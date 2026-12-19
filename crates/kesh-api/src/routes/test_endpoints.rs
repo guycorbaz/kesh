@@ -26,7 +26,6 @@
 //! des doublons (pas d'UNIQUE sur company name) ou des FK partielles.
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -56,6 +55,8 @@ pub fn router() -> Router<AppState> {
         // Story 37-2 (AC-3) — pilotage de la source factice des cours. Sur une
         // ligne : le registre des routes lit `.route("…", post(…))` ligne à ligne.
         .route("/exchange-rates/source", post(rate_source_handler))
+        // Story 90-3 (#1876) — forge l'état d'avant la 90-3 : frais sans compte désigné.
+        .route("/fee-account/clear", post(clear_fee_account))
 }
 
 /// Mutex global sérialisant tous les appels seed/reset (code review P2).
@@ -121,28 +122,13 @@ where
         match Json::<SeedRequest>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
             Err(rej) => {
-                let message = match &rej {
-                    JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
+                let message =
+                    crate::extractors::message_de_rejet(&rej, "SeedRequestExtractor", || {
                         format!(
                             "preset invalide ou corps JSON malformé, valeurs acceptées : {}",
                             VALID_PRESETS
                         )
-                    }
-                    JsonRejection::MissingJsonContentType(_) => {
-                        "Content-Type attendu : application/json".to_string()
-                    }
-                    // Code review pass 2 E3 : message générique pour éviter
-                    // de leaker les détails internes des variants futurs
-                    // (ex: `BytesRejection` peut inclure des infos hyper/h2
-                    // sensibles dans son Display). Les détails vont en log.
-                    _ => {
-                        tracing::warn!(
-                            rejection = %rej,
-                            "SeedRequestExtractor: unhandled JsonRejection variant"
-                        );
-                        "requête invalide (corps non-parsable)".to_string()
-                    }
-                };
+                    });
                 Err((
                     StatusCode::BAD_REQUEST,
                     Json(serde_json::json!({ "error": message })),
@@ -318,6 +304,18 @@ async fn password_reset_token_handler(
     .map_err(AppError::Database)?;
 
     Ok(Json(PasswordResetTokenResponse { token: token_clear }))
+}
+
+/// `POST /api/v1/_test/fee-account/clear` — Story 90-3 (#1876).
+///
+/// Retire la désignation du compte de produit des frais de rappel directement en base :
+/// l'API la refuse désormais tant qu'un niveau porte des frais, mais des données d'avant la
+/// 90-3 peuvent encore porter cet état, et l'avertissement au règlement doit le couvrir.
+async fn clear_fee_account(State(state): State<AppState>) -> Result<StatusCode, AppError> {
+    kesh_db::test_fixtures::clear_dunning_fee_account(&state.pool)
+        .await
+        .map_err(|e| AppError::Internal(format!("test_fixtures clear_dunning_fee_account: {e}")))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/v1/_test/reset` — alias de `seed { preset: "fresh" }`, amorçage

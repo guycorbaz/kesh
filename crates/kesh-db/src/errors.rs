@@ -4,6 +4,42 @@ use thiserror::Error;
 
 use crate::entities::AccountType;
 
+/// Story tva1-2a (#395) — la date qui juge les taux d'un refus
+/// [`DbError::VatRatesNotValidAtDate`] (`details.basis`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VatRateBasis {
+    /// La date du document (facture : création, modification, validation).
+    DocumentDate,
+    /// La date de la facture créditée (avoir, choix C-2-2).
+    InvoiceDate,
+    /// Le jour de Zurich (article : taux non échu au jour, choix C-2-3).
+    Today,
+}
+
+impl VatRateBasis {
+    /// La valeur côté API (`details.basis`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DocumentDate => "documentDate",
+            Self::InvoiceDate => "invoiceDate",
+            Self::Today => "today",
+        }
+    }
+}
+
+/// Story tva1-2a (#395) — un taux de TVA tel qu'un refus l'écrit
+/// (`details.rates`, message) : **normalisé**, zéros de fin retirés, puis
+/// complété à deux décimales, **sans arrondi** au-delà — `8.1`, `8.10`, `8.100`
+/// → `8.10` ; `8.101`, `8.1010` → `8.101`. L'écriture ne dépend donc pas de la
+/// graphie du premier de deux taux égaux qu'un `BTreeSet` garde.
+pub fn taux_affiche(rate: &rust_decimal::Decimal) -> String {
+    let mut n = rate.normalize();
+    if n.scale() < 2 {
+        n.rescale(2);
+    }
+    n.to_string()
+}
+
 /// Le champ d'un compte de différence de change refusé (Story 37-1, AC-3,
 /// AC-4 bis) — `details.field` de `FX_ACCOUNT_INVALID`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -82,6 +118,17 @@ impl FxAccountReason {
         Self::ForeignCurrency,
         Self::RevenueAccount,
     ];
+}
+
+/// Pourquoi une référence à un code TVA est refusée (Story tva1-4a, AC-4,
+/// AC-7) — porté par [`DbError::VatCodeReferenceRefused`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VatCodeReferenceReason {
+    /// Code inexistant, d'une autre société (non distingués, anti-IDOR), ou
+    /// supprimé entre-temps (1452 traduite).
+    Unknown,
+    /// Code inactif (sauf s'il est déjà le défaut du compte).
+    Inactive,
 }
 
 /// Le motif d'un refus `ACCOUNT_GROUP_INVALID` de la route groupée du plan
@@ -289,7 +336,8 @@ impl FxDesignation {
 /// Le site de configuration qui débite un compte en CHF et lui interdit une
 /// devise (Story 37-1, AC-4) — `details` de `ACCOUNT_CURRENCY_IN_USE`.
 ///
-/// Inventaire **clos** des sites de configuration : les dix rôles, les dix
+/// Inventaire **clos** des sites de configuration : les quatorze rôles (dix
+/// avant la Story tva1-4a, douze avant la 81-1c), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
 /// bancaire, le compte de produit par défaut d'un article et la contrepartie
 /// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
@@ -499,6 +547,12 @@ pub enum ReversalBlocker {
     /// contre-passe dans la même transaction — la contre-passation directe, elle,
     /// reste refusée : elle laisserait la transaction pointer une écriture annulée.
     MatchedBankTransaction,
+    /// Écriture de décompte d'un décompte de TVA (Story tva4b-1) → le chemin est
+    /// l'annulation de la comptabilisation depuis le décompte
+    /// (`DELETE /vat-returns/{id}/settlement`) : la contre-passation directe
+    /// laisserait `settlement_entry_id` sur une écriture annulée ; modifier,
+    /// supprimer ou coder sa TVA la ferait compter par un décompte suivant.
+    OwnedByVatReturn,
     /// Un compte de l'écriture a été **archivé** depuis.
     ///
     /// ⛔ **En DERNIER de la précédence, et c'est voulu** : c'est le seul motif
@@ -524,6 +578,7 @@ impl ReversalBlocker {
             Self::OwnedBySupplierInvoice => "OWNED_BY_SUPPLIER_INVOICE",
             Self::OwnedBySettlement => "OWNED_BY_SETTLEMENT",
             Self::MatchedBankTransaction => "MATCHED_BANK_TRANSACTION",
+            Self::OwnedByVatReturn => "OWNED_BY_VAT_RETURN",
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
         }
     }
@@ -613,19 +668,30 @@ impl ModificationGuard {
 }
 
 /// Motif d'**écran** : pourquoi la fiche n'offre pas « Modifier » (Story 15-8a,
-/// D8). Rendu par `journal_entries::modification_blocker`, sur l'état
-/// **présent** — la nouvelle date, le corps et la version d'un `PUT` restent
-/// contrôlés à l'écriture seule.
+/// D8). Rendu par `journal_entries::modification_state` (et son enveloppe
+/// `modification_blocker`), sur l'état **présent** — la nouvelle date, le corps
+/// et la version d'un `PUT` restent contrôlés à l'écriture seule.
 ///
 /// ⚠️ Ordre de précédence = celui des refus du `PUT` qui ne dépendent pas du
-/// corps : exercice clos, exercice postérieur clos, garde d'écriture, verrou de
-/// période (ancienne date), puis la marque de lettrage — rendue en
-/// `Guard(ModificationGuard::Lettered)`, elle parle **après** le verrou de
-/// période (Story 15-1a-ii, C126). L'écriture de réévaluation (Story 37-3a,
-/// `FxRevaluation`) parle juste après la garde d'écriture et **avant** le
-/// verrou de période et la marque de lettrage.
+/// corps : exercice clos, exercice postérieur clos, garde d'écriture, gel
+/// complet d'un compte (Story 88-2), verrou de période (ancienne date), puis la
+/// marque de lettrage — rendue en `Guard(ModificationGuard::Lettered)`, elle
+/// parle **après** le verrou de période (Story 15-1a-ii, C126). L'écriture de
+/// réévaluation (Story 37-3a, `FxRevaluation`) parle juste après la garde
+/// d'écriture et **avant** le gel complet, le verrou de période et la marque de
+/// lettrage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModificationBlocker {
+    /// Une ligne porte un compte **gelé complètement** à la date de l'écriture
+    /// (Story 88-2, AC-6) : le gel lui-même
+    /// ([`kesh_core::accounting::freezes::Gel::AccountFrozenFull`]), dont le
+    /// code (`ACCOUNT_FROZEN_FULL`) et l'étiquette (le numéro du compte) sont
+    /// ceux de la cause de `editPermission` — écrits une fois, dans `kesh-core`.
+    ///
+    /// ⛔ Ne porte qu'un `Gel::AccountFrozenFull` : se construit par
+    /// [`ModificationBlocker::account_frozen_full`], qui refuse tout autre gel
+    /// (revue de code P1 de 88-2, L2) ; `code()` le vérifie en débogage.
+    AccountFrozenFull(kesh_core::accounting::freezes::Gel),
     /// L'exercice de l'écriture est clôturé.
     FiscalYearClosed,
     /// Un exercice **postérieur** est clôturé : le bilan est cumulatif, il
@@ -643,9 +709,30 @@ pub enum ModificationBlocker {
 }
 
 impl ModificationBlocker {
-    /// Code d'écran — l'une des treize valeurs de `modificationBlockedBy`.
+    /// Le motif `ACCOUNT_FROZEN_FULL` d'un gel complet ; `None` pour tout autre
+    /// gel (Story 88-2, revue de code P1, L2).
+    pub fn account_frozen_full(gel: kesh_core::accounting::freezes::Gel) -> Option<Self> {
+        matches!(
+            gel,
+            kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+        )
+        .then_some(Self::AccountFrozenFull(gel))
+    }
+
+    /// Code d'écran — l'une des quatorze valeurs de `modificationBlockedBy`
+    /// (la quatorzième, `ACCOUNT_FROZEN_FULL`, Story 88-2).
     pub fn code(&self) -> &'static str {
         match self {
+            Self::AccountFrozenFull(gel) => {
+                debug_assert!(
+                    matches!(
+                        gel,
+                        kesh_core::accounting::freezes::Gel::AccountFrozenFull { .. }
+                    ),
+                    "ModificationBlocker::AccountFrozenFull porte un autre gel : {gel:?}"
+                );
+                gel.code()
+            }
             Self::FiscalYearClosed => "FISCAL_YEAR_CLOSED",
             Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
             Self::Guard(guard) => guard.code(),
@@ -654,10 +741,11 @@ impl ModificationBlocker {
         }
     }
 
-    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, borne
-    /// du verrou (`AAAA-MM-JJ`), ou code de lettrage.
+    /// Étiquette : nom de l'exercice postérieur clos, numéro de pièce, numéro
+    /// du compte gelé, borne du verrou (`AAAA-MM-JJ`), ou code de lettrage.
     pub fn label(&self) -> Option<String> {
         match self {
+            Self::AccountFrozenFull(gel) => gel.label(),
             Self::FiscalYearClosed => None,
             Self::LaterFiscalYearClosed { fiscal_year_name } => Some(fiscal_year_name.clone()),
             Self::Guard(guard) => guard.label(),
@@ -680,11 +768,14 @@ impl ModificationBlocker {
 /// des variantes ci-dessous, et c'est celle qu'un test vérifie ; sans quoi le
 /// motif rendu dépendrait de l'ordre des requêtes.
 ///
-/// ⚠️ **Les quatre autres empêchements (exercice clos, exercice postérieur clos,
-/// contre-passée, période verrouillée) ne sont PAS ici** : ils vivent dans
+/// ⚠️ **Les autres empêchements (exercice clos, exercice postérieur clos,
+/// contre-passée, décompte de TVA déposé, gel complet de compte, période
+/// verrouillée, gel des montants) ne sont PAS ici** : ils vivent dans
 /// [`super::repositories::journal_entries::delete_in_tx`] et gardent leurs
 /// variantes propres — `FiscalYearClosed`, `LaterFiscalYearClosed` (Story
-/// 15-12b), `EntryIsReversed`, `PeriodLocked`. La marque de lettrage
+/// 15-12b), `EntryIsReversed`, `VatReturnFrozen` puis `VatPeriodFiled` (Story
+/// 84-2), `AccountFrozen` (niveau `full`, Story 88-1b), `PeriodLocked`,
+/// `AccountFrozen` (niveau `amounts`). La marque de lettrage
 /// (`ModificationGuard::Lettered`, Story 15-1a-ii) est tenue au même point de
 /// passage, mais elle est inatteignable par la dévalidation d'une facture
 /// **client** (une facture lettrée a un règlement ou un avoir, refusés avant) :
@@ -758,7 +849,9 @@ impl UnvalidationBlocker {
 /// contre-passation, annulée) → les refus de `delete_in_tx` pour la
 /// **contre-passation** (annulée), puis pour l'**achat** : `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ENTRY_IS_REVERSED` (inatteignable),
-/// `PERIOD_LOCKED`, `ENTRY_LETTERED` — patron de sa fonction sœur
+/// `VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED` (Story 84-2),
+/// `ACCOUNT_FROZEN` (gel complet, Story 88-1b), `PERIOD_LOCKED`,
+/// `ACCOUNT_FROZEN` (gel des montants), `ENTRY_LETTERED` — patron de sa fonction sœur
 /// `invoices::unvalidate`, dont les empêchements propres à la pièce précèdent
 /// ceux de `delete_in_tx` (C-v017-4-40).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -772,7 +865,9 @@ pub enum SupplierUnvalidationBlocker {
     /// rapprochement. `document_id` = la transaction.
     PaidReconciled,
     /// La facture est engagée dans un lot de paiement `generated` : le fichier
-    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord.
+    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord s'il
+    /// n'a jamais été téléchargé ; sinon, un administrateur libère la facture
+    /// du lot (Story 89-1).
     InPaymentBatch,
     /// Facture **annulée alors qu'elle était payée** (Story v0172-annulees,
     /// C-v0172a-5, AC-6) : la trace `supplier_invoice.cancelled` nomme un
@@ -1009,8 +1104,9 @@ pub enum SettlementCancelBlocker {
     NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
-    /// parce que le lever est le geste le plus lourd — annuler le lot — et
-    /// qu'il serait vain avant un exercice clos.
+    /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
+    /// a été téléchargé, faire libérer la facture par un administrateur (Story
+    /// 89-1) — et qu'il serait vain avant un exercice clos.
     SupplierInvoiceInPaymentBatch,
 }
 
@@ -1413,6 +1509,49 @@ impl GroupStepError {
     }
 }
 
+/// Un refus propre au **recodage** des lignes sans code TVA (Story 82-3b,
+/// AC-4), porté par [`DbError::VatRecodingRefused`] — patron de
+/// [`DbError::VatLineRefused`]. Énumération **ouverte** à la Story 82-4a
+/// (appariement), dont les variantes se rangent d'elles-mêmes parmi les refus
+/// d'élément (`repositories::vat_recoding::refus_d_element` classe la variante
+/// entière).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusRecodage {
+    /// L'écriture est datée avant le 1er janvier de la première année
+    /// assujettie réglée ; `year` = `None` si la société n'en a aucune.
+    /// `400 VAT_RECODING_BEFORE_FIRST_YEAR`.
+    BeforeFirstYear { year: Option<i32> },
+    /// La ligne citée porte déjà un code. `409 VAT_RECODING_LINE_ALREADY_CODED`.
+    LineAlreadyCoded { line_id: i64 },
+    /// L'année est décomptée selon les contre-prestations reçues (C-82-3b-11).
+    /// `409 VAT_RECODING_RECEIVED_MODE`.
+    ReceivedMode,
+    /// TDFN ou taux forfaitaire, et l'écriture porte une ligne sur un compte de
+    /// TVA (C-82-3b-12). `409 VAT_RECODING_NET_RATE_VAT_LINE`.
+    NetRateVatLine {
+        method: kesh_core::accounting::vat_codes::VatMethod,
+    },
+    /// Story 82-4a (AC-4, pas 2) — une paire confirmée ne figure plus, à
+    /// l'identique, parmi celles que Kesh propose sur l'état relu sous verrou
+    /// (défaut de compte, code, taux ou réglage changés depuis l'aperçu, ou
+    /// ligne citée étrangère à l'écriture) ; `tax_line_id` = la première, par
+    /// `taxLineId` croissant. `409 VAT_PAIRING_NO_LONGER_MATCHES`.
+    PairingNoLongerMatches { tax_line_id: i64 },
+}
+
+impl RefusRecodage {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::BeforeFirstYear { .. } => "VAT_RECODING_BEFORE_FIRST_YEAR",
+            Self::LineAlreadyCoded { .. } => "VAT_RECODING_LINE_ALREADY_CODED",
+            Self::ReceivedMode => "VAT_RECODING_RECEIVED_MODE",
+            Self::NetRateVatLine { .. } => "VAT_RECODING_NET_RATE_VAT_LINE",
+            Self::PairingNoLongerMatches { .. } => "VAT_PAIRING_NO_LONGER_MATCHES",
+        }
+    }
+}
+
 /// Erreurs des opérations de persistance MariaDB.
 ///
 /// Les messages `Display` sont destinés au logging serveur uniquement.
@@ -1542,6 +1681,58 @@ pub enum DbError {
         /// L'exercice mono-devise visé, quand le refus porte sur lui.
         fiscal_year_id: Option<i64>,
     },
+
+    /// Une référence à un code TVA est refusée (Story tva1-4a, AC-4, AC-7) :
+    /// le code par défaut d'un compte (`defaultVatCodeId`) inconnu, d'une autre
+    /// société ou inactif, jugé par `accounts::create` / `update` ; ou la
+    /// traduction d'une 1452 sur `fk_jel_vat_code` / `fk_accounts_default_vat_code`
+    /// (raison `Unknown`). Mappé vers HTTP **400** `VALIDATION_ERROR`, message
+    /// i18n nommant `field`.
+    #[error("Code TVA refusé pour {field} ({reason:?})")]
+    VatCodeReferenceRefused {
+        /// Le champ côté API (`defaultVatCodeId`, `lines[].vat.codeId`).
+        field: &'static str,
+        /// La raison.
+        reason: VatCodeReferenceReason,
+    },
+
+    /// Un code TVA par défaut sur un compte de TVA (rôles `VatPayable`,
+    /// `VatRecoverable` et leurs variantes différées ; conception § 1.2), y
+    /// compris quand c'est le rôle qui change sur un compte qui porte un défaut
+    /// (Story tva1-4a, AC-4). Mappé vers HTTP **400**
+    /// `VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId` à la modification
+    /// seulement (à la création, le compte n'a pas encore d'identifiant).
+    #[error("Un compte de TVA ne porte pas de code TVA par défaut")]
+    VatDefaultOnVatAccount {
+        /// Le compte modifié ; `None` à la création.
+        account_id: Option<i64>,
+    },
+
+    /// Un refus de fond d'une écriture codée (Story tva1-4b, AC-4) : les dix
+    /// codes `VAT_*` de `kesh_core::accounting::vat_lines::CodeRefusTva`, jugés
+    /// par `vat_lines::controler_lignes` dans la transaction de l'écriture.
+    /// Mappé vers HTTP **400** au code du refus, `details: { line }` (et
+    /// `group` pour les refus de groupe, `reason` pour le rang 3).
+    #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
+    VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
+
+    /// Un refus du recodage des lignes sans code TVA (Story 82-3b, AC-4) :
+    /// borne basse de la première année assujettie, ligne déjà codée, année en
+    /// contre-prestations reçues, TDFN ou taux forfaitaire avec ligne de TVA.
+    /// Élément refusé du lot (`failed[]`) ; le `400` de la lecture hors borne
+    /// (`GET /vat-recoding/lines`) passe aussi par elle.
+    #[error("Recodage refusé ({})", .0.code())]
+    VatRecodingRefused(RefusRecodage),
+
+    /// Un refus de règle d'un décompte de TVA (Story 84-1, C-1-17) : création
+    /// d'un brouillon, suppression, dépôt, réouverture. Le refus typé porte son
+    /// code stable (`RefusDecompte::as_str`) et ses données ; jamais
+    /// [`DbError::IllegalStateTransition`], dont le `Display` est log-only.
+    /// Mappé vers HTTP **409** par le bras générique `vat_return_db_refusal`
+    /// de `kesh-api` ; les routes démêlent avant lui ceux dont leur fiche fixe
+    /// le corps.
+    #[error("Décompte de TVA refusé ({})", .0.as_str())]
+    VatReturnRefused(kesh_core::accounting::vat_returns::RefusDecompte),
 
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
@@ -1956,6 +2147,14 @@ pub enum DbError {
     #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
     DunningFeeAccountInvalid { account_id: i64 },
 
+    /// Des frais de rappel ne s'enregistrent pas sans compte de produit des frais
+    /// de rappel utilisable (Story 90-3, #1876) : création ou modification d'un
+    /// niveau dont les frais dépassent 0.00 alors qu'aucun compte utilisable n'est
+    /// désigné, ou effacement du compte désigné alors qu'un niveau porte des frais.
+    /// HTTP **400** `DUNNING_FEE_ACCOUNT_REQUIRED`.
+    #[error("Des frais de rappel exigent un compte de produit des frais de rappel utilisable")]
+    DunningFeeAccountRequired,
+
     /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
     /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
     /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
@@ -1970,6 +2169,22 @@ pub enum DbError {
     InvoiceBelowMinimum {
         total: rust_decimal::Decimal,
         minimum: rust_decimal::Decimal,
+    },
+
+    /// Story tva1-2a (#395) — un ou plusieurs taux de TVA ne sont pas valides à
+    /// la date qui les juge : date du document (facture), de la facture créditée
+    /// (avoir) ou jour de Zurich (article, taux non échu). Un taux échu,
+    /// désactivé, futur (pour un document) ou inconnu de la société y tombe.
+    ///
+    /// `rates` : les taux refusés, dédupliqués, en ordre croissant. Mappé vers
+    /// HTTP **400 `VAT_RATE_NOT_VALID_AT_DATE`**, `details { date, rates, basis }`
+    /// (taux écrits par [`taux_affiche`]). Levé **avant toute écriture** : ni
+    /// brouillon, ni numéro, ni écriture, ni version, ni audit.
+    #[error("Taux de TVA non valables au {date} : {rates:?}")]
+    VatRatesNotValidAtDate {
+        date: chrono::NaiveDate,
+        rates: Vec<rust_decimal::Decimal>,
+        basis: VatRateBasis,
     },
 
     /// Une ligne de facture fournisseur dont `quantité × prix` n'est pas au
@@ -2384,8 +2599,8 @@ pub enum DbError {
 
     /// Un brouillon de facture fournisseur garde l'**historique d'un lot de
     /// paiement** (Story v017-4a, AC-9, limite L8) : validé, placé dans un lot
-    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'ordre
-    /// transmis à la banque se garde (`payment_batch_items` en `RESTRICT`) : le
+    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'historique
+    /// du lot se garde (`payment_batch_items` en `RESTRICT`) : le
     /// brouillon ne se supprime pas. → **409**, `details.paymentBatchId`.
     #[error("Brouillon présent dans le lot de paiement {payment_batch_id}")]
     SupplierInvoiceHasPaymentBatchHistory { payment_batch_id: i64 },
@@ -2630,6 +2845,72 @@ pub enum DbError {
         attempted: chrono::NaiveDate,
     },
 
+    /// Une écriture touche un compte **gelé** à sa date (Story 88-1b, AC-2) :
+    /// une de ses lignes porte un compte dont la borne de gel (`level`, borne
+    /// `frozen_through` incluse) couvre la date de l'état gelé, `attempted` —
+    /// la date de l'écriture à la création et à la suppression ; au `PUT`,
+    /// l'ancienne date si c'est l'état « avant » qui refuse, la nouvelle sinon.
+    ///
+    /// ⚠️ C'est un **409** (l'état du compte refuse le geste), non le `400` de
+    /// [`DbError::PeriodLocked`]. Code `ACCOUNT_FROZEN` ; le texte vient de
+    /// `kesh-api` (aucun texte ici, code et détails seulement).
+    ///
+    /// ⛔ **Un seul constructeur** : `accounts::freeze_refusal`, qu'appellent
+    /// les cinq écrivains gardés (création, modification, suppression,
+    /// lettrage, réaffectation).
+    #[error("ACCOUNT_FROZEN ({account_number}, {level:?}, {frozen_through}, {attempted})")]
+    AccountFrozen {
+        account_id: i64,
+        account_number: String,
+        level: kesh_core::accounting::freezes::FreezeLevel,
+        frozen_through: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
+    },
+
+    // --- Les décomptes de TVA déposés (Story 84-2, AC-7, AC-9) ---
+    /// L'écriture est **comptée** par un décompte de TVA déposé : ni ses
+    /// montants ni ses codes TVA ne changent, elle ne se supprime pas
+    /// (`Gel::VatReturnFrozen`). → `409 VAT_RETURN_FROZEN`, `details {
+    /// vatReturnId, periodStart, periodEnd }`. Pour tout acteur : seule la
+    /// réouverture du décompte la lève.
+    ///
+    /// ⛔ **Un seul constructeur** : `journal_entries::refusal_of`.
+    #[error("VAT_RETURN_FROZEN ({vat_return_id}, {period_start}, {period_end})")]
+    VatReturnFrozen {
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+    },
+
+    /// Une ligne **codée** datée de la période d'un décompte de TVA déposé et
+    /// non rouvert serait créée, modifiée, supprimée ou recodée
+    /// (`Gel::VatPeriodFiled`) ; `attempted` = la date de l'état qui refuse.
+    /// → `409 VAT_PERIOD_FILED`, `details { vatReturnId, periodStart,
+    /// periodEnd, attempted }`.
+    ///
+    /// ⛔ **Un seul constructeur** : `journal_entries::refusal_of`.
+    #[error("VAT_PERIOD_FILED ({vat_return_id}, {period_start}, {period_end}, {attempted})")]
+    VatPeriodFiled {
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
+    },
+
+    /// Le changement d'un taux TVA modifierait le taux résolu à la date d'une
+    /// ligne comptée par un décompte déposé (Story 84-2, AC-9) : la première
+    /// ligne comptée en cause (plus petite date, puis plus petit décompte).
+    /// `vat_rate_id` vaut `None` à la création. → `409 VAT_RATE_FROZEN`,
+    /// `details { vatRateId, vatReturnId, periodStart, periodEnd, entryDate }`.
+    #[error("VAT_RATE_FROZEN ({vat_rate_id:?}, {vat_return_id}, {entry_date})")]
+    VatRateFrozen {
+        vat_rate_id: Option<i64>,
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+        entry_date: chrono::NaiveDate,
+    },
+
     // --- Changer le compte analytique après coup (Story 36-16a, #1167) ---
     //
     // Le geste change des écritures d'un exercice clos ou d'une période
@@ -2655,6 +2936,40 @@ pub enum DbError {
         .0.entry_count
     )]
     ProjectReassignmentClosedPeriodAdminOnly(ClosedPeriodExposure),
+
+    // --- Story 82-2a : le geste « attributs de ligne » -----------------------
+    //
+    // Même régime d'accusé que la réaffectation analytique (36-16a) : un geste
+    // en `NeedsAcknowledgement` (`freezes::edit_permission`) se refuse avant
+    // toute écriture, en nommant ce qui serait touché.
+    /// Des écritures exposées (exercice clos ou postérieur clos sur le libellé
+    /// ou un compte analytique, verrou de période) changeraient, et
+    /// l'Administrateur en session n'a pas accusé (`acknowledgeClosedPeriods`).
+    /// → `409 LINE_ATTRIBUTES_CLOSED_PERIOD`.
+    #[error(
+        "Modifier ces attributs toucherait {} écriture(s) d'une période close",
+        .0.entry_count
+    )]
+    LineAttributesClosedPeriod(ClosedPeriodExposure),
+
+    /// Même exposition, et l'auteur n'est pas un Administrateur en session
+    /// (Comptable, ou clé d'API quel que soit le rôle de son créateur) :
+    /// l'accusé n'y change rien. → `403
+    /// LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`.
+    #[error(
+        "Seul un Administrateur en session peut modifier les attributs de {} écriture(s) d'une période close",
+        .0.entry_count
+    )]
+    LineAttributesClosedPeriodAdminOnly(ClosedPeriodExposure),
+
+    /// Un `lineId` demandé n'est pas une ligne de l'écriture (autre écriture,
+    /// autre société, inexistant), jugé sous le verrou des lignes. `position` est
+    /// le rang 1-based de l'élément dans `lines` de la requête. → `400
+    /// VALIDATION_ERROR` à la route unitaire (`details.line` = `position`) ; code
+    /// interne `LINE_ATTRIBUTES_UNKNOWN_LINE`, que le lot du recodage rend tel
+    /// quel.
+    #[error("La ligne au rang {position} de la requête n'est pas une ligne de l'écriture")]
+    LineAttributesUnknownLine { position: usize },
 
     /// La facture est réglée dans un **groupe** (Story 43-6, #823, #1167) : un
     /// de ses règlements porte un identifiant de ligne
@@ -2809,6 +3124,76 @@ pub enum DbError {
     /// `409` `PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN`, `details.bankAccountId`.
     #[error("Le compte bancaire source n'a pas d'IBAN : id={bank_account_id}")]
     PaymentBatchAccountHasNoIban { bank_account_id: i64 },
+
+    /// Le compte source d'un lot de paiement n'a **pas d'IBAN suisse ou
+    /// liechtensteinois** — Story 101-1 (#1843). Le fichier `pain.001` désigne la
+    /// banque du compte débité par l'IID lu dans l'IBAN (`DbtrAgt/ClrSysMmbId`). Refus
+    /// **à la création du lot seulement** (`create_batch`, rien n'est écrit), jamais au
+    /// téléchargement. Mappé vers HTTP `409` `PAYMENT_BATCH_ACCOUNT_NOT_SWISS`,
+    /// `details.bankAccountId`.
+    #[error(
+        "Le compte bancaire source n'a pas d'IBAN suisse ou liechtensteinois : id={bank_account_id}"
+    )]
+    PaymentBatchAccountNotSwiss { bank_account_id: i64 },
+
+    /// Le compte source d'un lot de paiement a un **QR-IBAN** — Story 101-1 (#1843,
+    /// D2-bis). Le guide SIX interdit un QR-IBAN en `DbtrAcct` ; son IID nomme un
+    /// identifiant de QR-facture, non une banque. Même emplacement et même statut que
+    /// [`DbError::PaymentBatchAccountNotSwiss`] ; mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN`, `details.bankAccountId`.
+    #[error("Le compte bancaire source a un QR-IBAN : id={bank_account_id}")]
+    PaymentBatchAccountIsQrIban { bank_account_id: i64 },
+
+    /// Story 89-1 (#1873, M-5) — l'annulation **ordinaire** d'un lot dont le
+    /// fichier a été téléchargé, ou dont l'état est inconnu (lot d'avant la
+    /// migration, lot restauré). Rien n'est écrit, quel que soit le rôle : un
+    /// administrateur libère les factures ou annule le lot par
+    /// `cancel-declared`. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_DOWNLOADED`,
+    /// `details { paymentBatchId, downloadedAt, fileState }`.
+    #[error("Le fichier du lot {payment_batch_id} a été téléchargé ({file_state})")]
+    PaymentBatchFileDownloaded {
+        payment_batch_id: i64,
+        downloaded_at: Option<chrono::NaiveDateTime>,
+        file_state: &'static str,
+    },
+
+    /// Story 89-1 (M-5, B3-P1 MEDIUM-1) — l'annulation **par un
+    /// administrateur** d'un lot dont le fichier n'a jamais été téléchargé :
+    /// l'annulation ordinaire suffit. Rien n'est écrit. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_FILE_NOT_DOWNLOADED`, `details { paymentBatchId }`.
+    #[error("Le fichier du lot {payment_batch_id} n'a jamais été téléchargé")]
+    PaymentBatchFileNotDownloaded { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7) — le téléchargement du fichier d'un lot annulé. Rien
+    /// n'est écrit ni audité. Mappé vers HTTP `409` `PAYMENT_BATCH_CANCELLED`,
+    /// `details { paymentBatchId }`.
+    #[error("Le lot {payment_batch_id} est annulé : son fichier ne se télécharge plus")]
+    PaymentBatchCancelled { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7, B3-P1 HIGH-1) — le téléchargement du fichier d'un lot
+    /// dont au moins une ligne est libérée : le fichier gardé porte encore la
+    /// facture libérée, qui a pu entrer dans un autre lot. Rien n'est écrit ni
+    /// audité. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_PARTLY_RELEASED`,
+    /// `details { paymentBatchId, releasedCount }`.
+    #[error("Le lot {payment_batch_id} porte {released_count} ligne(s) libérée(s)")]
+    PaymentBatchFilePartlyReleased {
+        payment_batch_id: i64,
+        released_count: i64,
+    },
+
+    /// Story 89-1 (M-4) — la libération d'une ligne refusée. `reason`, évalué
+    /// dans cet ordre : `already_released`, `not_holding`,
+    /// `file_not_downloaded`, `debit_on_statement`, `invoice_not_open`. Rien
+    /// n'est écrit. Mappé vers HTTP `409` `PAYMENT_BATCH_ITEM_NOT_RELEASABLE`,
+    /// `details { paymentBatchId, supplierInvoiceId, reason }`.
+    #[error(
+        "La ligne de la facture {supplier_invoice_id} du lot {payment_batch_id} ne se libère pas : {reason}"
+    )]
+    PaymentBatchItemNotReleasable {
+        payment_batch_id: i64,
+        supplier_invoice_id: i64,
+        reason: &'static str,
+    },
 
     /// Pool épuisé ou timeout d'acquisition (retry-able côté API → 503).
     #[error("Pool de connexions épuisé ou timeout : {0}")]
@@ -3073,6 +3458,11 @@ impl DbError {
             Self::FxAccountInvalid { .. } => "FX_ACCOUNT_INVALID",
             Self::MultiCurrencyIrreversible => "MULTI_CURRENCY_IRREVERSIBLE",
             Self::MultiCurrencyDisabled { .. } => "MULTI_CURRENCY_DISABLED",
+            Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
+            Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
+            Self::VatLineRefused(refus) => refus.code.as_str(),
+            Self::VatRecodingRefused(refus) => refus.code(),
+            Self::VatReturnRefused(refus) => refus.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",
@@ -3106,8 +3496,10 @@ impl DbError {
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::DunningFeeAccountRequired => "DUNNING_FEE_ACCOUNT_REQUIRED",
             Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
+            Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
             Self::AccountHasEntries { .. } => "ACCOUNT_HAS_ENTRIES",
@@ -3154,18 +3546,35 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
-            Self::SupplierInvoiceDuplicate { .. } => "SUPPLIER_INVOICE_DUPLICATE",
-            Self::SupplierInvoiceProbableDuplicate { .. } => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            Self::SupplierInvoiceDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
+                    .error_code()
+            }
+            Self::SupplierInvoiceProbableDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameDateSameTotal
+                    .error_code()
+            }
             Self::JournalEntryProbableDuplicate { .. } => "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
             Self::EntryIsReversed => "ENTRY_IS_REVERSED",
             // ⚠️ Repli générique, comme `EntryNotReversable` : le code EXPOSÉ
             // vient du mappage `kesh-api`, qui rend `guard.code()`.
             Self::EntryNotModifiable(_) => "ENTRY_NOT_MODIFIABLE",
             Self::PeriodLocked { .. } => "PERIOD_LOCKED",
+            Self::AccountFrozen { .. } => "ACCOUNT_FROZEN",
+            Self::VatReturnFrozen { .. } => "VAT_RETURN_FROZEN",
+            Self::VatPeriodFiled { .. } => "VAT_PERIOD_FILED",
+            Self::VatRateFrozen { .. } => "VAT_RATE_FROZEN",
             Self::ProjectReassignmentClosedPeriod(_) => "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
             Self::ProjectReassignmentClosedPeriodAdminOnly(_) => {
                 "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY"
             }
+            Self::LineAttributesClosedPeriod(_) => "LINE_ATTRIBUTES_CLOSED_PERIOD",
+            Self::LineAttributesClosedPeriodAdminOnly(_) => {
+                "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY"
+            }
+            // Code interne (C-82-2a-p6-2) : la route unitaire rend
+            // `400 VALIDATION_ERROR` ; le lot du recodage le rend tel quel.
+            Self::LineAttributesUnknownLine { .. } => "LINE_ATTRIBUTES_UNKNOWN_LINE",
             Self::ProjectReassignmentGroupedSettlement { .. } => {
                 "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT"
             }
@@ -3185,6 +3594,13 @@ impl DbError {
             Self::ConfigurationRequired(_) => "CONFIGURATION_REQUIRED",
             Self::BankAccountClosed { .. } => "BANK_ACCOUNT_CLOSED",
             Self::PaymentBatchAccountHasNoIban { .. } => "PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN",
+            Self::PaymentBatchAccountNotSwiss { .. } => "PAYMENT_BATCH_ACCOUNT_NOT_SWISS",
+            Self::PaymentBatchAccountIsQrIban { .. } => "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
+            Self::PaymentBatchFileDownloaded { .. } => "PAYMENT_BATCH_FILE_DOWNLOADED",
+            Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+            Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",
+            Self::PaymentBatchFilePartlyReleased { .. } => "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+            Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
             Self::InvalidInput(_) => "INVALID_INPUT",
             Self::Invariant(_) => "INVARIANT_VIOLATION",

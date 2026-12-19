@@ -1,11 +1,12 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Tableau de bord}
 
-Le tableau de bord est votre page d'accueil après connexion. Il présente trois
-tuiles de synthèse, puis, dessous, les deux graphiques de l'exercice ouvert
-(section~\ref{sec:graphiques-accueil}) :
+Le tableau de bord est votre page d'accueil après connexion. Il présente d'abord les deux
+graphiques d'un exercice, que vous choisissez dans une liste
+(section~\ref{sec:graphiques-accueil}), puis, dessous, trois tuiles de synthèse, qui ne
+dépendent pas de ce choix :
 
-\keshscreenshot{dashboard.png}{Tableau de bord : les trois tuiles, puis les revenus et dépenses par mois et les principaux postes de charges.}  % TODO capture: dashboard avec donnees demo
+\keshscreenshot{dashboard.png}{Tableau de bord : la liste des exercices, les revenus et dépenses par mois et les principaux postes de charges, puis les trois tuiles.}  % TODO capture: dashboard avec donnees demo
 
 \begin{itemize}
     \item \textbf{Dernières écritures} — les cinq plus récentes (date, numéro, libellé,
@@ -14,7 +15,7 @@ tuiles de synthèse, puis, dessous, les deux graphiques de l'exercice ouvert
     \textbf{reste dû} total, dont la part échue. S'y ajoute, pour un comptable ou un
     administrateur, le nombre de factures à rappeler.
     \item \textbf{Comptes bancaires} — pour chaque compte, son \textbf{solde comptable} et,
-    si un relevé a été importé ou saisi, le solde de ce relevé et l'écart entre les deux
+    si un relevé \textbf{avec solde} a été importé ou saisi, le solde de ce relevé et l'écart entre les deux
     (détails ci-dessous).
 \end{itemize}
 
@@ -28,19 +29,67 @@ Les deux graphiques se lisent dans la \textbf{comptabilité} : les produits et l
 passés au journal, non les flux bancaires. Un virement reçu mais pas encore comptabilisé
 n'y figure pas, et une facture validée y figure à sa date même si elle n'est pas encaissée.
 
-\paragraph{Quel exercice.} L'exercice \textbf{ouvert à la date du jour} --- celle de Zurich, même
-la nuit (\S\ref{sec:date-du-jour}) ---, même vide. Si aucun
-exercice ne couvre ce jour, ou si celui qui le couvre est clos, l'accueil dit qu'aucun
-exercice n'est ouvert à la date du jour, sans montrer un autre exercice à la place.
+\paragraph{Quel exercice.} Une \textbf{liste unique}, au-dessus des deux graphiques, porte
+\textbf{tous les exercices} de la société, clos compris, du plus récent au plus ancien ; elle
+vaut pour les deux graphiques. Un exercice clos porte la mention \emph{(Clôturé)}. Les deux
+cartes nomment l'exercice affiché comme la liste. À l'ouverture de la page, l'exercice affiché est celui
+qui \textbf{couvre la date du jour} --- celle de Zurich, même la nuit
+(\S\ref{sec:date-du-jour}) ---, \textbf{ouvert ou clos}, même vide. Si aucun exercice ne
+couvre ce jour (l'exercice du jour n'est pas encore créé, ou un trou sépare deux exercices),
+c'est le \textbf{dernier exercice déjà terminé}. Choisir un autre exercice dans la liste
+remplace les deux graphiques, titres, tableaux et liens compris ; les liens suivent
+toujours l'exercice affiché. Le choix \textbf{n'est pas retenu} : au rechargement de la page,
+le défaut revient. Les trois tuiles ne changent pas avec le choix.
+
+Quand tous les exercices de la société commencent après la date du jour, aucun exercice n'est
+affiché d'office : l'accueil dit qu'il n'y a ni exercice en cours ni exercice terminé à
+afficher, et la liste reste active pour choisir l'exercice à venir. Une société sans aucun
+exercice voit le même message, sans liste. Si la liste des exercices ne peut pas se charger,
+les graphiques de l'exercice par défaut s'affichent quand même et l'accueil dit que la liste
+est indisponible. Si les graphiques ne peuvent pas se charger, l'accueil le dit, la liste reste en
+place et vous pouvez choisir un autre exercice, puis revenir à celui-ci ; recharger la page
+ramène à l'exercice par défaut. La date du jour change à minuit, heure de Zurich : une page déjà ouverte garde
+son exercice jusqu'au rechargement.
 
 \paragraph{Les barres.} Pour chaque mois, les revenus en vert, à gauche, et les dépenses en
 rouge, à droite, sans résultat ni cumul. La position et la légende disent laquelle est
-laquelle, sans la couleur ; au survol, chaque mois donne ses deux montants.
+laquelle, sans la couleur.
 Le graphique a \textbf{autant de mois que l'exercice}, et non douze :
 treize pour un exercice du 15 mars au 14 mars suivant. Sur un exercice long, tous les mois
 restent dessinés mais leurs étiquettes se clairsèment (au-delà de douze mois, un par
 trimestre ; au-delà de trente-six, chaque janvier) ; le tableau \emph{Détail par mois} les
 porte tous, et les chiffres. Un mois peut être négatif : sa barre part sous l'axe.
+
+\paragraph{Le total de l'exercice.} À \textbf{droite} du graphique, sous l'intitulé
+« Total de l'exercice », deux colonnes donnent le
+total de l'\textbf{exercice affiché} (non l'année civile) : les revenus en vert, à gauche, les
+dépenses en rouge, à droite, chacun avec son montant écrit au-dessus de sa colonne (au-dessous
+si le total est négatif ; \texttt{0.00} sans colonne s'il est nul). Ces deux montants seulement :
+ni résultat ni différence. Ils égalent la somme des mois du tableau \emph{Détail par mois} et
+changent avec l'exercice choisi dans la liste. Ces colonnes ont \textbf{leur propre échelle},
+séparée de celle des barres par un trait : on ne compare pas la hauteur d'une colonne du total à
+celle d'une barre d'un mois. Sur un écran étroit (fenêtre de moins de 1\,024~pixels), le total passe
+\textbf{sous} le graphique, séparé de lui par un trait horizontal. Pour les lecteurs d'écran, l'intitulé n'est pas lu à part : il ouvre le nom
+de l'image, qui porte aussi l'exercice et les deux montants.
+
+\paragraph{Survoler une barre.} Avec la souris, viser une barre du graphique l'\textbf{accentue}
+(les autres s'estompent) et écrit son \textbf{montant} sur une ligne sous la légende, avec le
+mois (« mars 2026 : revenus 1’200.00 ») ; quitter la zone efface les deux. Vous n'avez pas à
+viser la barre elle-même : la zone de chaque barre est la \textbf{moitié du mois}, sur toute la
+hauteur du graphique, la moitié gauche pour les revenus, la moitié droite pour les dépenses. Une
+barre très basse, ou un montant nul (la ligne écrit alors \texttt{0.00}, sans barre à accentuer),
+se vise donc aussi. Un clic dans la zone ouvre les écritures du \emph{mois}. Le
+graphique n'a pas d'arrêt de tabulation : au \textbf{clavier}, les montants se lisent dans le
+tableau \emph{Détail par mois}, dont chaque mois est un lien, sans que les barres soient accentuées.
+Au \textbf{doigt}, un toucher ouvre tout de suite les écritures du mois, sans montrer le montant :
+il se lit dans ce même tableau. La ligne du montant n'est pas relue par un lecteur d'écran, qui
+lit la description du graphique et le tableau.
+
+\paragraph{La disposition.} À partir d'une fenêtre de 1\,440~pixels, le graphique mensuel occupe
+les \textbf{deux tiers} de la largeur et les principaux postes de charges le \textbf{tiers} ; en
+dessous de 1\,440~pixels, les deux cartes sont \textbf{empilées} à pleine largeur, le graphique
+d'abord. Un exercice de plus de douze mois donne au graphique la largeur entière, et aux postes la
+ligne suivante.
 
 \paragraph{Ce qui est écarté, et ce qui ne l'est pas.}
 \begin{itemize}
@@ -106,10 +155,10 @@ compte du grand livre partagé par plusieurs comptes bancaires. Un compte bancai
 se lit sur l'écran \emph{Comptes bancaires} (\emph{Afficher les comptes clos},
 \S\ref{sec:clore-compte-bancaire}) et au plan comptable.
 
-Quand un relevé a été importé ou saisi, la tuile affiche aussi \emph{Relevé du \dots} : le solde de
+Quand un relevé \textbf{avec solde} a été importé ou saisi, la tuile affiche aussi \emph{Relevé du \dots} : le solde de
 clôture du relevé \textbf{dont la période se termine le plus tard} (et non du dernier enregistré), à sa
 date --- il se recalcule quand un relevé est supprimé (\S\ref{sec:supprimer-import}). Les relevés \textbf{CAMT.053}
-et les relevés \textbf{saisis à la main} (\S\ref{sec:releve-manuel}) portent un solde de clôture — un import CSV n'en a pas (\S\ref{sec:import-bancaire}). Si
+et les relevés \textbf{saisis à la main avec leurs soldes} (\S\ref{sec:releve-manuel}) portent un solde de clôture — un import CSV n'en a pas (\S\ref{sec:import-bancaire}), ni un relevé saisi sans soldes~: la tuile l'ignore, et ne montre ni «~Relevé du \dots~» ni écart pour un compte qui n'a que de tels relevés (s'il a aussi un relevé avec solde, elle montre le plus tardif de ceux-là). Si
 le solde comptable à cette date diffère du relevé, la tuile affiche l'\textbf{écart}
 (solde comptable − relevé) : typiquement un mouvement bancaire pas encore rapproché.
 

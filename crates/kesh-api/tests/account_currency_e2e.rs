@@ -484,6 +484,52 @@ async fn devise_refusee_sur_un_compte_employe_en_chf(pool: MySqlPool) {
     );
 }
 
+/// Story 94-6 (#1708, D6, refus 1) — une **devise** posée sur le compte de gains, puis sur le
+/// compte de conversion de la société, est refusée : `409 ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT`,
+/// `details == { designation }`, rien n'est écrit (le compte reste en CHF, sa `version` ne
+/// bouge pas). Le montage lit d'abord le compte en CHF (société multi-devises : le refus ne
+/// vient pas de `MULTI_CURRENCY_DISABLED`). Même mappage que `compte_de_difference_garde_par_l_api`,
+/// qui ne joue pas la devise ; le test apporte que `PUT /accounts/{id}` atteint la garde pour
+/// une devise. Mutation M18 (`currency_posed` → `false`, `accounts.rs`) : **rouge partagé**
+/// avec `account_currency_repository.rs` (gains, conversion, pertes), sans rouge propre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn devise_refusee_sur_un_compte_de_difference_de_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (gain, _perte, transit) = multi(&pool, &ctx).await;
+    let multi_devises: bool =
+        sqlx::query_scalar("SELECT multi_currency_enabled FROM companies WHERE id = ?")
+            .bind(ctx.s.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(multi_devises, "montage : société multi-devises");
+
+    for (id, designation) in [(gain, "gain"), (transit, "transit")] {
+        let (devise, version): (Option<String>, i32) =
+            sqlx::query_as("SELECT currency, version FROM accounts WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(devise, None, "montage : {designation} en CHF avant le PUT");
+
+        let (st, e) = modifier(&pool, &ctx, id, json!({ "currency": "EUR" })).await;
+        assert_eq!(
+            (st, code(&e)),
+            (409, "ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT"),
+            "{e}"
+        );
+        assert_eq!(e["error"]["details"], json!({ "designation": designation }));
+        let apres: (Option<String>, i32) =
+            sqlx::query_as("SELECT currency, version FROM accounts WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(apres, (None, version), "rien n'est écrit sur {designation}");
+    }
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn compte_de_difference_garde_par_l_api(pool: MySqlPool) {
     let ctx = monter(&pool).await;

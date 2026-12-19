@@ -18,7 +18,7 @@
 <script lang="ts">
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { formatInstant } from '$lib/features/reports/reports.api';
+	import { formatInstant } from '$lib/shared/utils/swiss-date';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import type { BankTransactionDto } from '$lib/features/bank-import/bank-import.types';
 	import { unrejectTransaction } from './reconciliation.api';

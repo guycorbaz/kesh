@@ -4,7 +4,7 @@ import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-client';
 import { errorMessageOf } from '$lib/shared/utils/error-message';
 import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
-import { formatInstant } from '$lib/features/reports/reports.api';
+import { formatInstant } from '$lib/shared/utils/swiss-date';
 import type { McpSendState } from './mcp-sends.types';
 
 /**

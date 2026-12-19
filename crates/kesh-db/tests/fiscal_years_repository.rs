@@ -955,6 +955,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -974,6 +975,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -993,6 +995,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
                 credit: Decimal::ZERO,
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: sales,
@@ -1000,6 +1003,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
                 credit: Decimal::new(100, 0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     };
@@ -1032,7 +1036,10 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
         fy.id,
         Acteur::utilisateur(user_id),
         make_entry(d),
-        // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+        // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+        // rougir ce test, `reopen_reactivates_entry_editability`. Cet appel seul reste
+        // `Confirmed` : il recrée à dessein l'écriture saisie avant la clôture (même date, même
+        // montant) ; les autres créations du test passent par `create`, donc `Refuse`.
         kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
     )
     .await

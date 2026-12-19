@@ -81,6 +81,7 @@ async fn post_fy(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -88,10 +89,14 @@ async fn post_fy(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
-        // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+        // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+        // rougir 1 test(s) de ce binaire : `l_ordre_des_lignes_est_stable`. Écritures
+        // identiques à dessein (décor, ce que ces tests jugent n'est pas le doublon) : tous les
+        // appels de cette fonction, collision ou non, restent `Confirmed`.
         kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
     )
     .await
@@ -499,6 +504,7 @@ async fn ouverture_bilan_cumule_resultat_repart_de_zero(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ventes,
@@ -506,6 +512,7 @@ async fn ouverture_bilan_cumule_resultat_repart_de_zero(pool: MySqlPool) {
                     credit: dec!(400.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

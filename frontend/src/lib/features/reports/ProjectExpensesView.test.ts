@@ -77,7 +77,7 @@ describe('ProjectExpensesView', () => {
 		await findByTestId('project-expenses-view');
 		await findByTestId('project-expenses-section-1');
 		await findByTestId('project-expenses-section-2');
-		expect(getByTestId('project-expenses-grand-total').textContent).toContain('340');
+		expect(getByTestId('project-expenses-grand-total').textContent?.trim()).toBe('340.00');
 	});
 
 	it("déplie une ligne de compte pour montrer les écritures (drill-down)", async () => {

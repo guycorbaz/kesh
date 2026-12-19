@@ -117,6 +117,7 @@ pub fn build_journal_entry_for_counterparty(
                 // Story 37-3a (AC-5) : la réconciliation n'écrit qu'en CHF ; un
                 // compte en devise est refusé par le contrôle central du dépôt.
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: counterparty_account_id,
@@ -124,6 +125,7 @@ pub fn build_journal_entry_for_counterparty(
                 credit: counterparty_credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }

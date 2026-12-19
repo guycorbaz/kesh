@@ -609,6 +609,10 @@ export interface DesignatedAccounts {
 	roundTo5Centimes?: boolean;
 	/** Story 56-4 — le compte de TVA due (l'icône « Grand livre » de la facturation). */
 	defaultVatPayableAccountId?: number | null;
+	/** Story 101-9b — le compte de pertes sur créances (la perte du rapprochement). */
+	defaultBadDebtAccountId?: number | null;
+	/** Story 101-9a/9b — le seuil de l'écart porté au compte d'arrondi. */
+	differenceRoundingThreshold?: string;
 }
 
 /**
@@ -630,6 +634,8 @@ export async function setDesignatedAccountsViaApi(
 			defaultBankFeesAccountId: settings.defaultBankFeesAccountId ?? null,
 			roundTo5Centimes: settings.roundTo5Centimes,
 			defaultVatPayableAccountId: settings.defaultVatPayableAccountId ?? null,
+			defaultBadDebtAccountId: settings.defaultBadDebtAccountId ?? null,
+			differenceRoundingThreshold: settings.differenceRoundingThreshold,
 		};
 		const put = await ctx.put('/api/v1/company/invoice-settings', {
 			data: { ...settings, ...accounts },
@@ -838,4 +844,98 @@ export async function mountFxRevaluation(ctx: APIRequestContext): Promise<FxReva
 	expect(month.ok(), `cours de décembre : ${month.status()} ${await month.text()}`).toBeTruthy();
 	await writeUsdViaApi(ctx, usdId, capitalId, '2025-06-15', '1000', '850.00', '0.85');
 	return { fyId, usdId, capitalId };
+}
+
+/** Un compte de produit imputable, en CHF, à un numéro unique : le compte des frais de rappel (Story 67-1b). */
+export async function feeIncomeAccount(ctx: APIRequestContext): Promise<number> {
+	const number = `R${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+	const res = await ctx.post('/api/v1/accounts', {
+		data: { number, name: 'Frais de rappel encaissés', accountType: 'Revenue' },
+	});
+	expect(res.ok(), `compte des frais : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return ((await res.json()) as { id: number }).id;
+}
+
+/** Désigne (ou efface, `null`) le compte de produit des frais aux réglages des rappels (Story 67-1b). */
+export async function setFeeAccount(ctx: APIRequestContext, id: number | null): Promise<void> {
+	const s = (await (await ctx.get('/api/v1/company/dunning-settings')).json()) as {
+		gracePeriodDays: number;
+		version: number;
+	};
+	const res = await ctx.put('/api/v1/company/dunning-settings', {
+		data: { gracePeriodDays: s.gracePeriodDays, feeIncomeAccountId: id, version: s.version },
+	});
+	expect(res.ok(), `réglages des rappels : ${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+/**
+ * Story 90-3 (#1876) — forge, **directement en base** (route de test `KESH_TEST_MODE`), l'état
+ * d'avant la 90-3 : des frais de rappel sans compte de produit désigné. L'API le refuse
+ * désormais (`PUT` des niveaux comme des réglages) ; des données d'avant la 90-3 peuvent
+ * pourtant le porter encore.
+ *
+ * ⚠️ Vide la désignation de **toutes** les sociétés de la base de test : sûr seulement parce
+ * que la suite tourne sur un seul worker (`workers: 1`, `playwright.config.ts`) et que la
+ * spec appelante est en mode `serial`. Ne pas l'appeler depuis une suite parallèle.
+ */
+export async function clearFeeAccountInDb(ctx: APIRequestContext): Promise<void> {
+	const res = await ctx.post('/api/v1/_test/fee-account/clear');
+	expect(res.status(), `retrait du compte des frais : ${await res.text()}`).toBe(204);
+}
+
+/**
+ * Story 90-3 (#1876) — les niveaux d'origine n'ont plus de frais, et des frais ne s'enregistrent
+ * pas sans compte de produit des frais utilisable. Désigne un compte neuf, puis pose les frais
+ * d'avant la story (niveau 2 : 20.00, niveau 3 : 40.00) ; rend l'identifiant du compte.
+ */
+export async function feeAccountAndSeededFees(ctx: APIRequestContext): Promise<number> {
+	const id = await feeIncomeAccount(ctx);
+	await setFeeAccount(ctx, id);
+	const levels = (await (await ctx.get('/api/v1/dunning-levels')).json()) as {
+		id: number;
+		levelNumber: number;
+		delayDays: number;
+		feeAmount: string;
+		version: number;
+	}[];
+	const wanted: Record<number, string> = { 2: '20.00', 3: '40.00' };
+	for (const l of levels) {
+		const fee = wanted[l.levelNumber];
+		if (fee === undefined || l.feeAmount === fee) continue;
+		const res = await ctx.put(`/api/v1/dunning-levels/${l.id}`, {
+			data: { delayDays: l.delayDays, feeAmount: fee, version: l.version },
+		});
+		expect(res.ok(), `frais du niveau ${l.levelNumber} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	}
+	return id;
+}
+
+/**
+ * Le compte de caisse 1000 du seed. Extrait d'`invoices-settle-version.spec.ts` (Story 99-4, #1984) :
+ * `invoices-paiement.spec.ts` règle aussi des factures par l'API.
+ */
+export async function caisse(ctx: APIRequestContext): Promise<number> {
+	const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
+		id: number;
+		number: string;
+	}[];
+	const found = accounts.find((a) => a.number === '1000');
+	expect(found, 'compte 1000 du seed').toBeTruthy();
+	return found!.id;
+}
+
+/**
+ * `POST` d'un règlement de `amount` par la caisse, à la `version` donnée, daté du jour à Zurich.
+ * Rend la réponse brute (l'appelant juge le statut).
+ */
+export async function settleByApi(ctx: APIRequestContext, id: number, amount: string, version: number) {
+	return ctx.post(`/api/v1/invoices/${id}/settlements`, {
+		data: {
+			settlementType: 'internal_account',
+			accountId: await caisse(ctx),
+			amount,
+			settledOn: todayInZurich(),
+			version,
+		},
+	});
 }

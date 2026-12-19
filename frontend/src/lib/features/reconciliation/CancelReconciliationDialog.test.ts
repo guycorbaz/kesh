@@ -134,12 +134,15 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du 20.12.2025');
-		expect(t).toContain("dans l'exercice « FY 2025 »");
+		expect(t).toContain('dans « FY 2025 »');
+		expect(t).not.toContain("l'exercice « FY 2025 »");
 		expect(t).not.toContain("aujourd'hui");
 		const tva = (await findByTestId('reconciliation-cancel-vat')).textContent ?? '';
-		// Story 63-1 (revue P3, M2) — une écriture propre ne change la TVA que si elle porte le
-		// compte d'impôt préalable : la phrase est conditionnelle, jamais « TVA comprise ».
-		expect(tva).toContain("Si cette écriture porte le compte d'impôt préalable");
+		// Story 63-1 (revue P3, M2), réécrite par la 82-5b (C-82-5-44) puis par la 83-6 (lignes
+		// codées, le décompte) — une écriture propre ne change le décompte de TVA que si elle porte
+		// des lignes codées de TVA : la phrase est conditionnelle, jamais « TVA comprise ».
+		expect(tva).toContain('Si cette écriture porte des lignes codées de TVA');
+		expect(tva).not.toContain("compte d'impôt préalable");
 		expect(tva).not.toContain('TVA comprise');
 		// Revue P1, L2 — le conseil dit aussi ce qui s'ensuit : un refus, qui protège la déclaration.
 		expect(tva).toContain("l'annulation sera alors refusée, ce qui protège la déclaration");
@@ -173,7 +176,7 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du —');
-		expect(t).toContain("dans l'exercice « — »");
+		expect(t).toContain('dans « — »');
 	});
 
 	it('Story 53-6a — les cinq genres nomment la date (mutation : un message oublié)', async () => {
@@ -195,7 +198,7 @@ describe('CancelReconciliationDialog', () => {
 			const { findByTestId } = monter();
 			const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 			expect(t, JSON.stringify(partial)).toContain('datée du 14.03.2026');
-			expect(t, JSON.stringify(partial)).toContain("dans l'exercice « 2026 »");
+			expect(t, JSON.stringify(partial)).toContain('dans « 2026 »');
 			cleanup();
 		}
 	});
@@ -584,5 +587,55 @@ describe('CancelReconciliationDialog — le compte de l’écart ouvre le grand 
 			expect(ligne, locale).toBeTruthy();
 			expect(ligne!.match(/\{\s*\$account\s*\}/g), locale).toHaveLength(1);
 		}
+	});
+});
+
+// Story tva4b-6 (AC-6) — l'annulation du paiement d'un décompte de TVA : la phrase dit ce qui est
+// défait, selon le sens ; aucune phrase de TVA (l'écriture de paiement ne porte pas de ligne codée).
+describe('CancelReconciliationDialog — paiement de TVA (Story tva4b-6)', () => {
+	const vatReturn = { year: 2026, period: 2, periodicity: 'quarterly', kind: 'initial', revision: 1 };
+
+	async function rendu(partial: Partial<ReconciliationTransactionResponse>) {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view(partial));
+		const r = monter();
+		const t = (await r.findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
+		const vat = r.queryByTestId('reconciliation-cancel-vat');
+		cleanup();
+		return { t, vat };
+	}
+
+	it('paiement ⇒ le décompte nommé redevient à payer, sans phrase de TVA (mutation : vatText montré)', async () => {
+		const { t, vat } = await rendu({
+			kind: 'vat_liability',
+			vatLiability: { target: { kind: 'vat_return', id: 12 }, direction: 'payment', vatReturn },
+		});
+		expect(t).toContain('le paiement du décompte TVA Trimestre 2 de 2026 sera retiré et le décompte redeviendra à payer');
+		expect(t).toContain('14.03.2026');
+		expect(vat).toBeNull();
+	});
+
+	it('remboursement ⇒ « redeviendra en attente de remboursement »', async () => {
+		const { t, vat } = await rendu({
+			kind: 'vat_liability',
+			vatLiability: { target: { kind: 'vat_return', id: 12 }, direction: 'refund', vatReturn },
+		});
+		expect(t).toContain('le remboursement du décompte TVA Trimestre 2 de 2026 sera retiré');
+		expect(t).toContain('redeviendra en attente de remboursement');
+		expect(vat).toBeNull();
+	});
+
+	it('cible inconnue ⇒ la phrase de l’écriture propre, sans « décompte » ni phrase de TVA', async () => {
+		const { t, vat } = await rendu({
+			kind: 'vat_liability',
+			vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', vatReturn: null },
+		});
+		expect(t).toContain('et la transaction redeviendra à rapprocher');
+		expect(t).not.toMatch(/décompte/i);
+		expect(vat).toBeNull();
+	});
+
+	it('les phrases des autres genres sont inchangées', async () => {
+		const { t } = await rendu({ kind: 'entry' });
+		expect(t).not.toMatch(/décompte/i);
 	});
 });

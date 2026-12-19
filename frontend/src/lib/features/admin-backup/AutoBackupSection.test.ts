@@ -469,10 +469,10 @@ describe('AutoBackupSection — sauvegardes du serveur (AC33, AC34)', () => {
 		expect(lignes).toHaveLength(3);
 		const mentions = lignes.map((l) => l.querySelector('[data-testid="server-backup-too-large"]'));
 		expect(mentions[0]?.textContent).toContain('limite 7 Mio');
-		// Story 32-1b (#711 L-B6) : l'équivalent décimal, dans l'unité des tailles listées —
-		// écrit tel qu'observé au run : `Intl` sépare le nombre de l'unité par une espace
-		// fine insécable (U+202F) en fr-CH.
-		expect(mentions[0]?.textContent).toContain('limite 7 Mio, soit 7,3 Mo');
+		// Story 32-1b (#711 L-B6) : l'équivalent décimal, dans l'unité des tailles listées. `Intl`
+		// sépare le nombre de l'unité par une espace fine (la sienne, qui change avec ICU) : le test
+		// dit « un blanc » (`\s`), non le glyphe (#1144, garde G1).
+		expect(mentions[0]?.textContent).toMatch(/limite 7 Mio, soit 7,3\sMo/);
 		expect(mentions[1]).toBeNull();
 		expect(mentions[2]).toBeNull();
 	});

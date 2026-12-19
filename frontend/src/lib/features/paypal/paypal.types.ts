@@ -15,6 +15,7 @@ import type {
 	ProviderReview,
 	ProviderReviewEntry,
 	ProviderReviewTransaction,
+	VatProposalView,
 } from '$lib/features/provider/provider-review.types';
 
 // ---------------------------------------------------------------------------
@@ -81,6 +82,8 @@ export type PaypalProposal = PaypalProposalFields & {
 	transaction: PaypalReviewTransaction;
 	otherTransaction?: PaypalReviewTransaction;
 	entry?: PaypalReviewEntry;
+	/** Story 82-5b — le code TVA proposé d'un `fee` ou d'une `rule` (omis sinon). */
+	vat?: VatProposalView;
 };
 
 export type PaypalProposalType = PaypalProposal['type'];
@@ -91,9 +94,15 @@ export type PaypalFinding = ProviderFinding;
 /** Réponse de `GET /api/v1/paypal/review`. */
 export type PaypalReview = ProviderReview<PaypalProposal>;
 
-/** Une proposition envoyée à `POST /api/v1/paypal/accept` (ses seuls champs ; `withdrawal` avec son compte). */
+/**
+ * Une proposition envoyée à `POST /api/v1/paypal/accept` (ses seuls champs ; `withdrawal` avec son
+ * compte). Story 82-5b (AC-2, C-82-5-31) : `fee` et `rule` portent **toujours** `vatCodeId`,
+ * le code montré à l'écran ou `null` (sans code).
+ */
 export type PaypalAcceptProposal =
-	| Exclude<PaypalProposalFields, { type: 'withdrawal' }>
+	| Exclude<PaypalProposalFields, { type: 'withdrawal' | 'fee' | 'rule' }>
+	| { type: 'fee'; bankTransactionId: number; feeAccountId: number; vatCodeId: number | null }
+	| { type: 'rule'; bankTransactionId: number; ruleId: number; counterpartyAccountId: number; vatCodeId: number | null }
 	| { type: 'withdrawal'; bankTransactionId: number; counterpartyAccountId: number };
 
 /** Un refus par proposition (*Pattern batch*, commun aux prestataires, 40-7d). */

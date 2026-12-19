@@ -77,7 +77,7 @@ describe('JournalEntryForm — la clé du bouton suit le mode (#324)', () => {
 
 	it('création : journal-entry-form-submit, jamais celle de la modification', () => {
 		render(JournalEntryForm, {
-			props: { accounts: COMPTES, accountsLoadError: false, onSuccess: vi.fn(), onCancel: vi.fn() }
+			props: { accounts: COMPTES, accountsLoadError: false, onRetryAccounts: () => {}, onSuccess: vi.fn(), onCancel: vi.fn() }
 		});
 		expect(screen.getByTestId('journal-entry-submit').textContent?.trim()).toBe('Valider');
 		expect(clesDuBouton()).toContain('journal-entry-form-submit');
@@ -89,6 +89,7 @@ describe('JournalEntryForm — la clé du bouton suit le mode (#324)', () => {
 			props: {
 				accounts: COMPTES,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				onSuccess: vi.fn(),
 				onCancel: vi.fn()

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{DunningLevel, NewDunningLevel, UpdateDunningLevel};
-use kesh_db::repositories::{audit_log, bank_accounts, dunning_levels};
+use kesh_db::repositories::{audit_log, bank_accounts, company_dunning_settings, dunning_levels};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -120,6 +120,14 @@ pub async fn create_dunning_level(
         .await
         .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
+    // Story 90-3 (#1876) : des frais exigent un compte de produit des frais utilisable.
+    // Un refus abandonne la transaction : ni niveau, ni audit.
+    company_dunning_settings::require_fee_account_for_fee(
+        &mut tx,
+        current_user.company_id,
+        body.fee_amount,
+    )
+    .await?;
 
     let new = NewDunningLevel {
         company_id: current_user.company_id,
@@ -175,6 +183,24 @@ pub async fn update_dunning_level(
         .await?
         .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
 
+    // Story 90-3 (#1876) — ordre des contrôles : corps (400), verrou, existence (404),
+    // version (409), puis frais (400 `DUNNING_FEE_ACCOUNT_REQUIRED`) : le refus des frais
+    // ne masque ni un 404 ni un 409. La version se compare ici, car `update_for_company`
+    // ne la compare qu'à son tour.
+    if before.version != body.version {
+        return Err(AppError::Database(
+            kesh_db::errors::DbError::OptimisticLockConflict,
+        ));
+    }
+    // Les frais DEMANDÉS sont jugés, non leur variation : un niveau existant à frais dont
+    // seul le délai change est refusé tant que le compte manque.
+    company_dunning_settings::require_fee_account_for_fee(
+        &mut tx,
+        current_user.company_id,
+        body.fee_amount,
+    )
+    .await?;
+
     let fields = UpdateDunningLevel {
         delay_days: body.delay_days,
         fee_amount: body.fee_amount,
@@ -212,7 +238,8 @@ pub async fn update_dunning_level(
     Ok(Json(updated.into()))
 }
 
-/// `DELETE /api/v1/dunning-levels/{id}` — supprime + renumérote (Administrateur).
+/// `DELETE /api/v1/dunning-levels/{id}` — supprime + renumérote (Administrateur) ; refuse
+/// (409 `DUNNING_LEVEL_IN_USE`) tant qu'un modèle ou une facture en cours en dépend (fix-2071).
 pub async fn delete_dunning_level(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -229,6 +256,30 @@ pub async fn delete_dunning_level(
     let before = dunning_levels::find_by_id_for_company(&mut tx, current_user.company_id, id)
         .await?
         .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+
+    // fix-2071 (#2071) — ordre : introuvable, version, dépendances, suppression. La version
+    // se contrôle ici, avant le comptage, pour qu'une version périmée rende toujours
+    // `OPTIMISTIC_LOCK_CONFLICT` (`delete_and_renumber` la revérifie, sans effet).
+    if before.version != body.version {
+        return Err(AppError::Database(
+            kesh_db::errors::DbError::OptimisticLockConflict,
+        ));
+    }
+    // `M` (plus haut niveau) est lu par le dépôt, dans cette transaction qui tient le verrou
+    // sentinelle : créer, modifier et supprimer un niveau le prennent tous.
+    let dependents = dunning_levels::count_dependents_in_tx(
+        &mut tx,
+        current_user.company_id,
+        before.level_number,
+    )
+    .await?;
+    if dependents.any() {
+        // La transaction est abandonnée : rien n'est écrit, pas d'audit.
+        return Err(AppError::DunningLevelInUse {
+            template_count: dependents.templates,
+            invoice_count: dependents.invoices,
+        });
+    }
 
     dunning_levels::delete_and_renumber(&mut tx, current_user.company_id, id, body.version).await?;
 

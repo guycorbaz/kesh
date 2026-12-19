@@ -3,11 +3,12 @@
 //! facture (`pdfStatus`), ses droits (tout rôle, clés d'API en lecture) et son
 //! `404` hors société.
 //!
-//! La matrice des rattachements (cinq branches, négatifs posés en SQL direct,
+//! La matrice des rattachements (six branches, négatifs posés en SQL direct,
 //! sociétés) est éprouvée sur la fonction que le service appelle,
 //! `kesh_report::documents::documents_of_entry`, dans
 //! `crates/kesh-report/tests/documents.rs` ; ici, des données écrites par
-//! l'application (validation, gel par `GET /pdf`, avoir).
+//! l'application (validation, gel par `GET /pdf`, avoir ; Story tva4b-2 : dépôt,
+//! pièce et comptabilisation d'un décompte de TVA, montage `common::decompte_tva`).
 //!
 //! Harnais recopié de `invoice_frozen_pdf_e2e.rs` (un `KESH_DOCUMENTS_DIR` par
 //! test : le gel écrit un fichier).
@@ -27,12 +28,16 @@ use kesh_api::mail::MockMailer;
 use kesh_api::middleware::rate_limit::RateLimiter;
 use kesh_api::{AppState, build_router};
 use kesh_db::entities::Language;
+use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::bank_account::NewBankAccount;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::credit_note::NewCreditNote;
 use kesh_db::entities::invoice::{NewInvoice, NewInvoiceLine};
+use kesh_db::entities::journal_entry::{Journal, NewJournalEntry, NewJournalEntryLine};
 use kesh_db::entities::user::{NewUser, Role};
-use kesh_db::repositories::{bank_accounts, contacts, credit_notes, invoices, users};
+use kesh_db::repositories::{
+    bank_accounts, contacts, credit_notes, invoices, journal_entries, users,
+};
 use kesh_db::test_fixtures::seed_accounting_company;
 use rust_decimal_macros::dec;
 use serde_json::{Value, json};
@@ -273,6 +278,14 @@ async fn ecriture_de_la_facture(pool: &MySqlPool, invoice_id: i64) -> i64 {
         .unwrap()
 }
 
+async fn version_de_la_facture(pool: &MySqlPool, facture: i64) -> i32 {
+    sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(facture)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 async fn documents(app: &TestApp, token: Option<&str>, entry_id: i64) -> reqwest::Response {
     let mut req = app
         .client
@@ -298,6 +311,10 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
     let ecriture = ecriture_de_la_facture(&pool, facture).await;
     let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    // Story 94-6 (#1737) — état avant toute lecture : `version` de la facture et dernier
+    // identifiant d'audit (relevé APRÈS `login` et `seed`, qui écrivent des traces).
+    let version_avant = version_de_la_facture(&pool, facture).await;
+    let audit_avant = common::audit_traces::max_audit_id(&pool).await;
 
     let liste = documents_json(&app, &token, ecriture).await;
     let numero: Option<String> =
@@ -320,6 +337,17 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
             .await
             .unwrap();
     assert_eq!(chemin, None, "la liste ne fige rien");
+    assert_eq!(
+        version_de_la_facture(&pool, facture).await,
+        version_avant,
+        "la liste ne touche pas `invoices.version`"
+    );
+    assert!(
+        common::audit_traces::audit_depuis(&pool, audit_avant)
+            .await
+            .is_empty(),
+        "la liste n'écrit aucune trace d'audit"
+    );
 
     let resp = app
         .client
@@ -329,8 +357,21 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
         .await
         .unwrap();
     assert_eq!(resp.status(), 200, "le PDF fige la facture");
+    // Contrôle positif de la sonde d'audit : le gel, lui, écrit exactement `invoice.pdf_frozen`.
+    let traces = common::audit_traces::audit_depuis(&pool, audit_avant).await;
+    let actions: Vec<&str> = traces.iter().map(|t| t.0.as_str()).collect();
+    assert_eq!(actions, ["invoice.pdf_frozen"], "le gel écrit sa trace");
+    let audit_apres_gel = common::audit_traces::max_audit_id(&pool).await;
     let liste = documents_json(&app, &token, ecriture).await;
     assert_eq!(liste[0]["pdfStatus"], "frozen");
+    assert_eq!(
+        common::audit_traces::max_audit_id(&pool).await,
+        audit_apres_gel,
+        "la liste d'une facture figée n'écrit rien non plus"
+    );
+    // `freeze_pdf` ne touche pas `version` : la mesure est purement négative pour le gel ;
+    // le contrôle positif est l'avoir ci-dessous, qui la hausse.
+    assert_eq!(version_de_la_facture(&pool, facture).await, version_avant);
 
     // Un avoir annule la facture figée : l'écriture de vente garde la facture
     // (annulée figée), celle de l'avoir porte l'avoir, sans `pdfStatus`.
@@ -345,6 +386,10 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
     )
     .await
     .unwrap();
+    assert!(
+        version_de_la_facture(&pool, facture).await > version_avant,
+        "contrôle positif : l'avoir hausse `invoices.version`, la mesure la voit"
+    );
     let (avoir, ecriture_avoir): (i64, i64) =
         sqlx::query_as("SELECT id, journal_entry_id FROM credit_notes WHERE invoice_id = ?")
             .bind(facture)
@@ -441,4 +486,273 @@ async fn droits_de_la_route(pool: MySqlPool) {
     }
 
     assert_eq!(documents(&app, None, ecriture).await.status(), 401);
+}
+
+/// Story 94-6 (#1737) — les négatifs de la matrice des rattachements, lus **par la route** :
+/// une écriture manuelle sans pièce, et l'écriture d'achat dont le document est `discarded`
+/// rendent `200` et `[]`, et le journal n'écrit pas `hasDocuments` pour les deux (champ absent
+/// quand il est faux). Contrôle
+/// positif : la vente d'une facture validée rend sa facture, `hasDocuments: true`. La matrice
+/// complète reste éprouvée dans `kesh-report/tests/documents.rs` (`ac4_…`).
+///
+/// Montage en SQL, réécrit en version minimale (les assistants de `kesh-report` dépendent d'un
+/// `Ctx` d'un autre crate). Pas de mutation propre : le cas `discarded` rougit sous M16
+/// (`isi.status` admet `discarded`, partagé avec `ac4_…`), le cas manuel sous M15
+/// (`has_documents` toujours vrai, partagé avec `ac3_…`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let facture = seed_invoice(&pool, &s, 1).await;
+    let vente = ecriture_de_la_facture(&pool, facture).await;
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ?")
+        .bind(s.company_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let compte = |numero: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM accounts WHERE company_id = ? AND number = ?",
+            )
+            .bind(s.company_id)
+            .bind(numero)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (banque, charges) = (compte("1100").await, compte("4000").await);
+    let nouvelle = async |libelle: &str| -> i64 {
+        journal_entries::create(
+            &pool,
+            fy,
+            Acteur::utilisateur(s.admin_id),
+            NewJournalEntry {
+                company_id: s.company_id,
+                entry_date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+                journal: Journal::Achats,
+                description: libelle.into(),
+                project_id: None,
+                lines: vec![
+                    NewJournalEntryLine {
+                        account_id: charges,
+                        debit: dec!(10),
+                        credit: dec!(0),
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                    NewJournalEntryLine {
+                        account_id: banque,
+                        debit: dec!(0),
+                        credit: dec!(10),
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                ],
+            },
+        )
+        .await
+        .expect("écriture")
+        .entry
+        .id
+    };
+    let manuelle = nouvelle("écriture manuelle sans pièce").await;
+    let achat = nouvelle("achat dont le document est écarté").await;
+
+    let si: i64 = sqlx::query(
+        "INSERT INTO supplier_invoices (company_id, contact_id, supplier_invoice_number, \
+             internal_number, status, invoice_date, purchase_journal_entry_id) \
+         VALUES (?, ?, 'EXT-1', 'FF-1', 'open', '2026-04-01', ?)",
+    )
+    .bind(s.company_id)
+    .bind(s.contact_id)
+    .bind(achat)
+    .execute(&pool)
+    .await
+    .expect("facture fournisseur")
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO imported_supplier_invoices (company_id, status, supplier_invoice_id, \
+             file_hash, storage_path, original_filename, mime_type, byte_size) \
+         VALUES (?, 'discarded', ?, ?, 'inbox/doc-1.pdf', 'doc-1.pdf', 'application/pdf', 1)",
+    )
+    .bind(s.company_id)
+    .bind(si)
+    .bind(format!("{:064}", 1))
+    .execute(&pool)
+    .await
+    .expect("document écarté");
+
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // Montage : les deux écritures négatives et la vente se lisent au journal, une fois.
+    let journal: Value = app
+        .client
+        .get(app.url(&format!("/api/v1/reports/journals?fiscalYearId={fy}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let lignes: Vec<&Value> = journal["journals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|j| j["entries"].as_array().unwrap())
+        .collect();
+    // Le journal n'écrit `hasDocuments` que s'il est vrai (champ absent sinon).
+    let a_justificatif = |id: i64| -> bool {
+        let vues: Vec<_> = lignes.iter().filter(|e| e["entryId"] == id).collect();
+        assert_eq!(vues.len(), 1, "montage : l'écriture {id} se lit au journal");
+        vues[0]["hasDocuments"] == true
+    };
+
+    for (qui, id) in [
+        ("écriture manuelle sans pièce", manuelle),
+        ("achat dont le document est écarté", achat),
+    ] {
+        let liste = documents_json(&app, &token, id).await;
+        assert_eq!(liste, json!([]), "{qui} : aucun justificatif");
+        assert!(!a_justificatif(id), "{qui} : journal");
+    }
+    // Contrôle positif : la vente de la facture validée a son justificatif.
+    let liste = documents_json(&app, &token, vente).await;
+    assert_eq!(liste.as_array().unwrap().len(), 1, "{liste}");
+    assert!(a_justificatif(vente), "vente : journal");
+}
+
+// ============================================================
+// Story tva4b-2 — les pièces du dépôt, justificatifs de l'écriture de décompte
+// (test 21 de la fiche)
+// ============================================================
+
+/// Données écrites par l'application : dépôt (84-3a), pièce (84-6a),
+/// comptabilisation (tva4b-1). Montage : `common::decompte_tva`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_de_decompte_montre_les_pieces_du_depot(pool: MySqlPool) {
+    use common::decompte_tva::{
+        INSTANT, comptabiliser, deposer_initial, monter_sur, vente_et_achat,
+    };
+    use common::tva::{forge_jwt, get, get_avec, instant, setup_avec_documents};
+
+    let docs = unique_dir("tva4b-2-docs");
+    let c = setup_avec_documents(&pool, instant(INSTANT), &docs).await;
+    let m = monter_sur(&pool, c).await;
+    let c = &m.c;
+    let cid = c.seeded.company_id;
+    vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+    let id = deposer_initial(c, 1).await;
+    let pdf = b"%PDF-1.4\n% confirmation de depot fictive tva4b-2\n%%EOF\n".to_vec();
+    let resp = c
+        .client
+        .post(format!("{}/api/v1/vat-returns/{id}/documents", c.base_url))
+        .bearer_auth(&c.admin)
+        .multipart(
+            reqwest::multipart::Form::new()
+                .text("kind", "portal_pdf")
+                .part(
+                    "file",
+                    reqwest::multipart::Part::bytes(pdf.clone()).file_name("confirmation.pdf"),
+                ),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201);
+    let piece: Value = resp.json().await.unwrap();
+    let piece_id = piece["document"]["id"].as_i64().unwrap();
+    let e = comptabiliser(c, id, "2025-03-31").await;
+
+    // La liste des justificatifs de l'écriture de décompte.
+    let (s, liste) = get(c, &format!("/api/v1/journal-entries/{e}/documents")).await;
+    assert_eq!(s, 200, "{liste}");
+    assert_eq!(
+        liste,
+        json!([{
+            "kind": "vatReturnDocument", "id": piece_id, "number": null,
+            "fileName": "confirmation.pdf", "vatReturnId": id, "documentKind": "portal_pdf"
+        }])
+    );
+    // La pièce se lit par la route de 84-6a, octets identiques.
+    let resp = c
+        .client
+        .get(format!(
+            "{}/api/v1/vat-returns/{id}/documents/{piece_id}",
+            c.base_url
+        ))
+        .bearer_auth(&c.admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.bytes().await.unwrap().to_vec(), pdf);
+    // Rôle Consultation et clé en lecture.
+    let consultation = seed_user(&pool, "consultation-tva4b2", Role::Consultation, cid).await;
+    let jwt = forge_jwt(consultation, "Consultation", cid);
+    let (s, b) = get_avec(
+        c,
+        &c.base_url,
+        &jwt,
+        &format!("/api/v1/journal-entries/{e}/documents"),
+    )
+    .await;
+    assert_eq!((s, &b), (200, &liste));
+    let (_, cle) = common::audit_traces::create_key_via_http(
+        &c.client,
+        &c.base_url,
+        &c.admin,
+        "Lecture",
+        "read",
+    )
+    .await;
+    let (s, b) = get_avec(
+        c,
+        &c.base_url,
+        &cle,
+        &format!("/api/v1/journal-entries/{e}/documents"),
+    )
+    .await;
+    assert_eq!((s, &b), (200, &liste));
+
+    // `hasDocuments` au journal et au grand livre.
+    let fy = c.seeded.fiscal_year_id;
+    let (s, journal) = get(
+        c,
+        &format!(
+            "/api/v1/reports/journals?fiscalYearId={fy}&periodStart=2025-01-01&periodEnd=2025-12-31"
+        ),
+    )
+    .await;
+    assert_eq!(s, 200, "{journal}");
+    let lignes: Vec<&Value> = journal["journals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|j| j["entries"].as_array().unwrap())
+        .filter(|r| r["entryId"] == e)
+        .collect();
+    assert_eq!(lignes.len(), 1, "{journal}");
+    assert_eq!(lignes[0]["hasDocuments"], true);
+    let (s, grand_livre) = get(
+        c,
+        "/api/v1/reports/general-ledger?from=2025-01-01&to=2025-12-31",
+    )
+    .await;
+    assert_eq!(s, 200, "{grand_livre}");
+    let lignes: Vec<&Value> = grand_livre["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["lines"].as_array().unwrap())
+        .filter(|l| l["entryId"] == e)
+        .collect();
+    assert!(!lignes.is_empty(), "{grand_livre}");
+    assert!(lignes.iter().all(|l| l["hasDocuments"] == true));
+    let _ = std::fs::remove_dir_all(&docs);
 }

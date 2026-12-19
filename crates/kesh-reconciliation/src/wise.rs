@@ -340,6 +340,16 @@ pub enum CardGroupProposal {
         bank_transaction_ids: Vec<i64>,
         rule_id: i64,
         counterparty_account_id: i64,
+        /// Story 82-5a (AC-5) — le choix du code TVA de la **charge** (les
+        /// lignes de frais et d'écart de change ne sont jamais codées,
+        /// C-82-5-12), à trois états comme celui de `Proposal::Rule` : absent,
+        /// `null`, nombre. Champ du corps seulement, omis par la revue.
+        #[serde(
+            default,
+            deserialize_with = "kesh_core::serde_option::double_option",
+            skip_serializing_if = "Option::is_none"
+        )]
+        vat_code_id: Option<Option<i64>>,
     },
 }
 
@@ -947,6 +957,7 @@ mod tests {
                 bank_transaction_ids: vec![10, 11],
                 rule_id: 3,
                 counterparty_account_id: 4,
+                vat_code_id: None,
             })
         );
         let frais: WiseProposal = serde_json::from_value(serde_json::json!({
@@ -957,7 +968,8 @@ mod tests {
             frais,
             WiseProposal::Common(Proposal::Fee {
                 bank_transaction_id: 1,
-                fee_account_id: 2
+                fee_account_id: 2,
+                vat_code_id: None,
             })
         );
         assert_eq!(serde_json::to_value(&groupe).unwrap()["type"], "card_group");
@@ -965,6 +977,51 @@ mod tests {
             serde_json::from_value::<WiseProposal>(serde_json::json!({ "type": "inconnu" }))
                 .is_err()
         );
+    }
+
+    /// Story 82-5a (AC-5) — `vatCodeId` à trois états **à travers l'enveloppe
+    /// `#[serde(untagged)]`**, où l'absence et le `null` passent par le tampon
+    /// de serde : absent → `None`, `null` → `Some(None)`, nombre →
+    /// `Some(Some(n))`, pour `card_group`, `fee` et `rule` ; et la proposition
+    /// servie par la revue (`None`) ne sérialise pas le champ.
+    #[test]
+    fn vat_code_id_a_trois_etats_a_travers_l_enveloppe() {
+        let lire = |extra: serde_json::Value, base: serde_json::Value| -> WiseProposal {
+            let mut v = base;
+            if let (Some(o), serde_json::Value::Object(e)) = (v.as_object_mut(), extra) {
+                o.extend(e);
+            }
+            serde_json::from_value(v).unwrap()
+        };
+        let choix = |p: &WiseProposal| -> Option<Option<i64>> {
+            match p {
+                WiseProposal::CardGroup(CardGroupProposal::CardGroup { vat_code_id, .. })
+                | WiseProposal::Common(Proposal::Fee { vat_code_id, .. })
+                | WiseProposal::Common(Proposal::Rule { vat_code_id, .. }) => *vat_code_id,
+                other => panic!("genre inattendu : {other:?}"),
+            }
+        };
+        let bases = [
+            serde_json::json!({ "type": "card_group", "bankTransactionIds": [10, 11],
+                                "ruleId": 3, "counterpartyAccountId": 4 }),
+            serde_json::json!({ "type": "fee", "bankTransactionId": 1, "feeAccountId": 2 }),
+            serde_json::json!({ "type": "rule", "bankTransactionId": 1, "ruleId": 3,
+                                "counterpartyAccountId": 4 }),
+        ];
+        for base in bases {
+            let absent = lire(serde_json::json!({}), base.clone());
+            let nul = lire(serde_json::json!({ "vatCodeId": null }), base.clone());
+            let nombre = lire(serde_json::json!({ "vatCodeId": 42 }), base.clone());
+            assert_eq!(choix(&absent), None, "{base}");
+            assert_eq!(choix(&nul), Some(None), "{base}");
+            assert_eq!(choix(&nombre), Some(Some(42)), "{base}");
+            let servi = serde_json::to_value(&absent).unwrap();
+            assert!(servi.get("vatCodeId").is_none(), "{servi}");
+            assert_eq!(
+                serde_json::to_value(&nul).unwrap()["vatCodeId"],
+                serde_json::Value::Null
+            );
+        }
     }
 
     // -----------------------------------------------------------------------

@@ -2,7 +2,8 @@
 //!
 //! Résolution override→défaut : [`get_effective`]/[`list_effective_for_company`]
 //! ne renvoient jamais d'erreur "introuvable" pour une combinaison
-//! type×langue valide — l'absence de ligne retombe sur le texte par défaut
+//! type×langue valide — l'absence de ligne propre retombe sur le modèle
+//! Générique personnalisé de la langue, puis sur le texte par défaut
 //! (cf. [`crate::entities::email_template_defaults`]).
 //!
 //! **Verrou optimiste `expectedVersion` à sémantique double** (contrairement
@@ -64,6 +65,9 @@ fn template_snapshot_json(t: &EmailTemplate) -> serde_json::Value {
 /// SLOT demandé (peut différer de `row.level_number` quand la cascade retombe
 /// sur l'override niveau 0 générique pour un slot N > 0) — cf. sémantique
 /// `EffectiveEmailTemplate::level_number`.
+///
+/// La version n'est rendue que pour une ligne propre au niveau demandé ; un
+/// niveau hérité du Générique n'a rien à verrouiller (#2082).
 fn to_effective_override(row: &EmailTemplate, requested_level: i16) -> EffectiveEmailTemplate {
     EffectiveEmailTemplate {
         template_type: row.template_type,
@@ -71,7 +75,7 @@ fn to_effective_override(row: &EmailTemplate, requested_level: i16) -> Effective
         level_number: requested_level,
         subject: row.subject.clone(),
         body: row.body.clone(),
-        version: Some(row.version),
+        version: (row.level_number == requested_level).then_some(row.version),
         is_default: false,
         allowed_variables: row.template_type.allowed_variables_owned(),
     }
@@ -375,8 +379,9 @@ pub async fn upsert_override(
     }
 }
 
-/// Restaure le défaut pour `(company_id, template_type, language)` en
-/// supprimant l'override s'il existe. **Idempotent** : aucune ligne existante
+/// Supprime la ligne propre à `(company_id, template_type, language, level_number)`
+/// si elle existe ; le niveau reprend alors la cascade (Générique personnalisé
+/// de la langue, sinon texte par défaut). **Idempotent** : aucune ligne propre
 /// → no-op silencieux (pas d'erreur, pas d'audit).
 pub async fn restore_default(
     pool: &MySqlPool,
@@ -401,7 +406,7 @@ pub async fn restore_default(
     .map_err(map_db_error)?;
 
     let Some(row) = existing else {
-        // Idempotent : déjà sur le défaut, rien à faire, pas d'audit.
+        // Idempotent : aucune ligne propre à ce niveau, rien à supprimer, pas d'audit.
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(());
     };

@@ -107,7 +107,7 @@ test('un compte créé avec son solde d’ouverture affiche ce solde dans la lis
 	await expect(page.getByTestId('create-bank-account-form')).toHaveCount(0);
 	const row = page.locator('[data-testid^="bank-account-row-"]', { hasText: 'Banque Solde E2E' });
 	await expect(row).toBeVisible();
-	await expect(row.locator('[data-testid^="balance-cell-"]')).toContainText(/1.234\.50/);
+	await expect(row.locator('[data-testid^="balance-cell-"]')).toContainText('1\u2019234.50');
 });
 
 test('un compte du plan déjà mouvementé : le motif s’affiche, aucun compte n’est créé', async ({ page }) => {

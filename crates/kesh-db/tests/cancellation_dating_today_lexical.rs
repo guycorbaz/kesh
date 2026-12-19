@@ -25,11 +25,10 @@
 //! n'est admis en production. Les espaces autour de `::` sont tolérés.
 //!
 //! **Angles morts écrits** :
-//! - un `#[cfg(test)] mod x;` **sans accolades** fait masquer par
-//!   `blocs_de_test` le code de production jusqu'à la fin du premier bloc qui
-//!   suit (`bloc_apres` prend la première `{`) — défaut de l'outil commun,
-//!   issue **#1760** ; à la date de la story, `kesh-report/src/lib.rs` masque
-//!   ainsi des `pub mod`/`pub use`, sans jeton ;
+//! - un `#[cfg(test)] mod x;` **sans accolades** masquait autrefois le code de
+//!   production jusqu'à la fin du premier bloc qui suit : **corrigé** par la
+//!   story 94-5 (#1760, `lexique::item_de_test` : l'item finit à son `;`, rien de ce
+//!   qui suit n'est masqué ; sondes dans `lexique_sondes.rs`) ;
 //! - une macro qui engendrerait le jeton (`concat_idents!`, macro procédurale) ;
 //! - une annulation **future** qui créerait son inverse par `create_in_tx`, daté
 //!   du jour, **sans** `CancellationDating` : aucun jeton, donc aucun relevé.

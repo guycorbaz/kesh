@@ -6,10 +6,12 @@
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Mail, FileText } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -42,7 +44,9 @@
 	);
 
 	let groups = $state<ContactGroup[]>([]);
-	let loading = $state(false);
+	// 105-4 (#2118) : `loading` vaut vrai dès l'ouverture ; `loadError` : l'avis d'une lecture en échec.
+	let loading = $state(true);
+	let loadError = $state('');
 	let loadSeq = 0;
 
 	// Sélection lot : Set d'invoiceId (réassigné pour la réactivité runes).
@@ -76,9 +80,17 @@
 	let manualError = $state('');
 	let manualTarget = $state<ReminderCandidate | null>(null);
 
+	/**
+	 * 105-4 (#2118) : la page est « occupée » tant qu'un envoi (groupé ou unitaire), un rappel manuel,
+	 * un aperçu ou une relecture de la liste est en cours ; pendant ce temps rien d'autre ne se lance
+	 * (le serveur accepte la ré-émission d'un même niveau : un second e-mail partirait au débiteur).
+	 */
+	const occupe = $derived(batchSending || sendingUnit || savingManual || previewLoading || loading);
+
 	async function load() {
 		if (!canManage) return;
 		const seq = ++loadSeq;
+		loadError = '';
 		loading = true;
 		try {
 			// La LISTE des candidats est le fetch primaire (fonction cœur de la
@@ -123,7 +135,12 @@
 			);
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) notifyError(err.message);
+			// 105-4 (#2118, charte TA7) : toujours un texte, dans l'avis à la place de la liste ; plus de
+			// toast. `selected` n'est pas vidée : elle revient, purgée, avec la liste relue.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('reminders-load-error', "Les rappels n'ont pas pu être chargés."),
+			);
 			groups = [];
 			emailByInvoice = new Map();
 		} finally {
@@ -155,7 +172,7 @@
 
 	// --- Envoi lot (anti-double-submit couches A/C) ---
 	async function submitBatch() {
-		if (batchSending || selected.size === 0 || overCap) return; // (A) + (C) garde
+		if (occupe || selected.size === 0 || overCap) return; // (A) + (C) garde
 		batchSending = true; // (C) avant l'appel
 		batchReport = null;
 		try {
@@ -173,6 +190,7 @@
 	// --- Envoi unitaire ---
 	async function openSend(inv: ReminderCandidate) {
 		if (inv.nextLevel === null) return; // terminale : pas d'envoi e-mail
+		if (occupe) return;
 		sendTarget = inv;
 		sendError = '';
 		sendPreview = null;
@@ -181,6 +199,8 @@
 		++previewSeq;
 		try {
 			sendPreview = await getReminderPreview(inv.invoiceId, inv.nextLevel);
+			// Ceinture : rien d'autre n'a pu occuper la page pendant l'aperçu (`previewLoading` est le sien).
+			if (batchSending || sendingUnit || savingManual || loading) return;
 			sendOpen = true;
 		} catch (err) {
 			if (isApiError(err)) notifyError(err.message);
@@ -268,6 +288,7 @@
 
 	// --- Rappel manuel ---
 	function openManual(inv: ReminderCandidate) {
+		if (occupe) return;
 		manualTarget = inv;
 		manualError = '';
 		manualOpen = true;
@@ -327,7 +348,8 @@
 			{i18nMsg('reminders-forbidden', 'Accès réservé aux comptables et administrateurs.')}
 		</p>
 	{:else}
-		<!-- Barre d'action lot -->
+		<!-- Barre d'action lot (105-4 : absente pendant le chargement et sous l'avis d'erreur) -->
+		{#if !loading && !loadError}
 		<div class="mb-4 flex flex-wrap items-center gap-3">
 			<span class="text-sm text-text-muted" data-testid="reminder-selected-count">
 				{i18nMsg('reminders-selected-count', '{ $n } sélectionnée(s)', { n: selected.size })}
@@ -339,7 +361,7 @@
 			{/if}
 			<Button
 				onclick={submitBatch}
-				disabled={batchSending || selected.size === 0 || overCap}
+				disabled={occupe || selected.size === 0 || overCap}
 				data-testid="reminder-batch-send"
 			>
 				{batchSending
@@ -347,6 +369,7 @@
 					: i18nMsg('reminders-batch-send', 'Envoyer les rappels sélectionnés')}
 			</Button>
 		</div>
+		{/if}
 
 		{#if batchReport}
 			<ReminderBatchReport report={batchReport} />
@@ -354,6 +377,21 @@
 
 		{#if loading}
 			<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+		{:else if loadError}
+			<!-- 105-4 (#2118, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+			<Notice tone="erreur" data-testid="reminders-load-error">
+				{loadError}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="reminders-retry"
+						onclick={() => void load()}
+					>
+						{i18nMsg('reminders-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
 		{:else if groups.length === 0}
 			<p class="text-sm text-text-muted" data-testid="reminders-empty">
 				{i18nMsg('reminders-empty', 'Aucune facture à rappeler.')}
@@ -411,6 +449,7 @@
 													variant="ghost"
 													size="sm"
 													onclick={() => openSend(inv)}
+													disabled={occupe}
 													data-testid="reminder-send-open"
 												>
 													<Mail class="h-4 w-4" aria-hidden="true" />
@@ -421,6 +460,7 @@
 												variant="ghost"
 												size="sm"
 												onclick={() => openManual(inv)}
+												disabled={occupe}
 												data-testid="reminder-manual-open"
 											>
 												<FileText class="h-4 w-4" aria-hidden="true" />

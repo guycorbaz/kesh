@@ -1,5 +1,6 @@
 // Story 26-2a (#622, AC6) — nom et libellé d'un compte bancaire.
 import { describe, expect, it } from 'vitest';
+import Big from 'big.js';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
 	BANK_ACCOUNT_DESCRIPTION_MAX,
@@ -15,6 +16,7 @@ import {
 	openingAmountPayload,
 	openingAmountPreview,
 	shortIban,
+	type OpeningAmountReading,
 } from './format';
 import openingAmountCases from './opening-amount-cases.json';
 import { admitsLedgerType } from './credit-card';
@@ -252,16 +254,28 @@ describe('Story 35-6 — la saisie du solde d’ouverture, table D3', () => {
 	});
 
 	// AC3 — l'aperçu de « 1_000 » (#1028) : mille, jamais « NaN CHF ». Le séparateur des
-	// milliers est celui de l'ICU qui exécute : espace fine U+202F sous Node 22.22, apostrophe
-	// sous Node 22.23 (CI de la PR #1143) — le test n'en fige aucun.
-	it('« 1_000 » s’affiche 1 000.00 CHF, jamais « NaN CHF »', () => {
+	// milliers est l'apostrophe (U+2019) quel que soit l'ICU de Node (94-10, #1953).
+	it('« 1_000 » s’affiche 1’000.00 CHF, jamais « NaN CHF »', () => {
+		expect(openingAmountPreview('1_000')).toBe('1\u2019000.00\u00a0CHF');
 		expect(openingAmountPreview('1_000')).toBe(formatChfBalance('1000'));
-		expect(openingAmountPreview('1_000')).toMatch(/^1\D000\.00\sCHF$/u);
 		expect(openingAmountPreview('1_000')).not.toContain('NaN');
 		expect(openingAmountPreview(`1${String.fromCharCode(0x202f)}234.50`)).toBe(
 			formatChfBalance('1234.50'),
 		);
 		expect(openingAmountPreview('0.500')).toBe(formatChfExact('0.500'));
+	});
+});
+
+// #1071 — la saisie claire porte toujours sa charge : le type le dit, `npm run check` le contrôle
+// (le `@ts-expect-error` rougit s'il devient inutile, c'est-à-dire si l'union se relâche).
+describe('OpeningAmountReading — union discriminée (#1071)', () => {
+	it('une saisie claire sans charge ne compile pas ; une autre saisie n’en porte pas', () => {
+		// @ts-expect-error — `clear` exige `payload`
+		const sansCharge: OpeningAmountReading = { kind: 'clear' };
+		expect(sansCharge.kind).toBe('clear');
+		const claire: OpeningAmountReading = openingAmountKind('12.50');
+		expect(claire.kind === 'clear' ? claire.payload : null).toBe('12.50');
+		expect(openingAmountKind('').payload).toBeUndefined();
 	});
 });
 
@@ -292,5 +306,76 @@ describe('linkableLedgerAccounts — type du compte bancaire', () => {
 			}).map((a) => a.id);
 			expect(rendu, kind).toEqual(attendu);
 		}
+	});
+});
+
+// Story 94-10 (#1953, AC-1 à AC-3) — la forme LITTÉRALE : apostrophe U+2019 des milliers, point
+// décimal, suffixe U+00A0 + CHF, signe moins devant le chiffre. Les comparaisons croisées plus
+// haut sont vraies par construction ; ces valeurs-ci ne le sont pas.
+describe('formatChfBalance — forme littérale (#1953)', () => {
+	const NBSP = '\u00a0';
+	const A = '\u2019';
+	const U202F = String.fromCharCode(0x202f);
+
+	it.each([
+		['18450.30', `18${A}450.30${NBSP}CHF`],
+		['-1234.5', `-1${A}234.50${NBSP}CHF`],
+		['1234.5650', `1${A}234.57${NBSP}CHF`],
+		['999.995', `1${A}000.00${NBSP}CHF`],
+		['-1234.565', `-1${A}234.57${NBSP}CHF`],
+		['1234567.89', `1${A}234${A}567.89${NBSP}CHF`]
+	])('%s s’écrit %s', (entree, attendu) => {
+		expect(formatChfBalance(entree)).toBe(attendu);
+		expect(formatChfBalance(new Big(entree))).toBe(attendu);
+		expect(formatChfBalance(entree)).not.toContain(U202F);
+	});
+
+	// Non-régression (sans milliers : déjà vert sur l'ancien code).
+	it.each([
+		['0', `0.00${NBSP}CHF`],
+		['-0.004', `0.00${NBSP}CHF`],
+		['-0.0000', `0.00${NBSP}CHF`],
+		['-0.001', `0.00${NBSP}CHF`],
+		['5', `5.00${NBSP}CHF`]
+	])('%s s’écrit %s (jamais « -0.00 »)', (entree, attendu) => {
+		expect(formatChfBalance(entree)).toBe(attendu);
+	});
+
+	// AC-2 — preuve indépendante de l'ICU : un `number` perdrait des chiffres.
+	it('un très grand montant s’écrit exactement, sans passer par un number', () => {
+		expect(formatChfBalance('12345678901234567.89')).toBe(
+			`12${A}345${A}678${A}901${A}234${A}567.89${NBSP}CHF`
+		);
+	});
+});
+
+describe('formatChfExact — forme littérale (#1953)', () => {
+	const NBSP = '\u00a0';
+	const A = '\u2019';
+
+	it.each([
+		['1234.5', `1${A}234.50${NBSP}CHF`],
+		['1234.567', `1${A}234.567${NBSP}CHF`],
+		['-1234.5675', `-1${A}234.5675${NBSP}CHF`],
+		// Non-régression (sans milliers : déjà vert sur l'ancien code).
+		['1.0050', `1.005${NBSP}CHF`],
+		['0.500', `0.50${NBSP}CHF`],
+		['1.2345', `1.2345${NBSP}CHF`],
+		['0', `0.00${NBSP}CHF`],
+		// L'arrondi préalable à 4 décimales : un reste sous 0,00005 s'efface sans signe.
+		['-0.00004', `0.00${NBSP}CHF`],
+		['-0.004', `-0.004${NBSP}CHF`]
+	])('%s s’écrit %s', (entree, attendu) => {
+		expect(formatChfExact(entree)).toBe(attendu);
+	});
+
+	it('un très grand montant à quatre décimales s’écrit exactement', () => {
+		expect(formatChfExact('12345678901234567.8912')).toBe(
+			`12${A}345${A}678${A}901${A}234${A}567.8912${NBSP}CHF`
+		);
+	});
+
+	it('l’aperçu du solde d’ouverture porte la forme littérale', () => {
+		expect(openingAmountPreview("1'234.50")).toBe(`1${A}234.50${NBSP}CHF`);
 	});
 });

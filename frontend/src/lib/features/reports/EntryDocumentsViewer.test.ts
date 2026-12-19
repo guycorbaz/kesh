@@ -13,22 +13,36 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('./reports.api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./reports.api')>()),
-	fetchInvoicePdf: vi.fn(),
-	fetchCreditNotePdf: vi.fn(),
 	fetchEntryDocuments: vi.fn(),
+}));
+vi.mock('$lib/features/invoices/invoices.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/invoices/invoices.api')>()),
+	fetchInvoicePdf: vi.fn(),
+}));
+vi.mock('$lib/features/credit-notes/credit-notes.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/credit-notes/credit-notes.api')>()),
+	fetchCreditNotePdf: vi.fn(),
 }));
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
 	fetchSupplierInvoiceSourceDocument: vi.fn(),
 }));
+// Story tva4b-6 — le lecteur d'une pièce du dépôt d'un décompte de TVA.
+vi.mock('$lib/features/vat-returns/vat-return-documents.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/vat-returns/vat-return-documents.api')>()),
+	fetchVatReturnDocument: vi.fn(),
+}));
 
-import * as api from './reports.api';
+import * as invoicesApi from '$lib/features/invoices/invoices.api';
+import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as supplierApi from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
+import * as vatDocsApi from '$lib/features/vat-returns/vat-return-documents.api';
 import EntryDocumentsViewer from './EntryDocumentsViewer.svelte';
 import type { EntryDocument } from './reports.types';
 
-const invoicePdf = vi.mocked(api.fetchInvoicePdf);
-const creditNotePdf = vi.mocked(api.fetchCreditNotePdf);
+const invoicePdf = vi.mocked(invoicesApi.fetchInvoicePdf);
+const creditNotePdf = vi.mocked(creditNotesApi.fetchCreditNotePdf);
 const supplierDoc = vi.mocked(supplierApi.fetchSupplierInvoiceSourceDocument);
+const vatDoc = vi.mocked(vatDocsApi.fetchVatReturnDocument);
 
 const pdf = () => new Blob(['%PDF-1.7'], { type: 'application/pdf' });
 const vide = () => new Blob([], { type: 'application/pdf' });
@@ -235,5 +249,48 @@ describe('EntryDocumentsViewer', () => {
 		await r.rerender({ documents: [facture(), avoir()] });
 		await new Promise((res) => setTimeout(res, 10));
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story tva4b-6 (AC-11, C-6-9) — les pièces du dépôt d'un décompte de TVA : le lecteur reçoit le décompte
+// ET la pièce, le PDF du portail est affiché d'office, une erreur d'API rend le message du serveur.
+describe('EntryDocumentsViewer — pièces du décompte TVA (Story tva4b-6)', () => {
+	const piece = (over: Partial<EntryDocument> = {}): EntryDocument => ({
+		kind: 'vatReturnDocument',
+		id: 31,
+		number: null,
+		fileName: 'portail-t2.pdf',
+		vatReturnId: 12,
+		documentKind: 'portal_pdf',
+		...over,
+	});
+	const xml = () => piece({ id: 30, documentKind: 'xml_sent', fileName: 'depot.xml' });
+
+	it('le PDF du portail est sélectionné d’office, lu par (vatReturnId, id) (mutation : lecteur appelé avec (kind, id))', async () => {
+		vatDoc.mockImplementation(async () => pdf());
+		const r = render(EntryDocumentsViewer, { documents: [xml(), piece()] });
+		const frame = await r.findByTestId('document-preview-frame');
+		expect(frame.getAttribute('title')).toBe('portail-t2.pdf');
+		expect(vatDoc).toHaveBeenCalledTimes(1);
+		expect(vatDoc).toHaveBeenCalledWith(12, 31);
+		expect(r.getByTestId('entry-documents-item-vatReturnDocument-31').getAttribute('aria-current')).toBe('true');
+		expect(r.getByTestId('entry-documents-item-vatReturnDocument-30').textContent?.trim()).toBe(
+			'Pièce du décompte TVA (XML envoyé) — depot.xml',
+		);
+	});
+
+	it('410 VAT_RETURN_DOCUMENT_GONE : le message du serveur', async () => {
+		vatDoc.mockRejectedValue({ code: 'VAT_RETURN_DOCUMENT_GONE', status: 410, message: 'Le fichier de cette pièce est absent.' });
+		const r = render(EntryDocumentsViewer, { documents: [piece()] });
+		expect((await r.findByTestId('document-preview-error')).textContent?.trim()).toBe(
+			'Le fichier de cette pièce est absent.',
+		);
+	});
+
+	it('les listes sans pièce de décompte gardent leur premier élément affiché', async () => {
+		const r = render(EntryDocumentsViewer, { documents: [facture(), avoir()] });
+		await r.findByTestId('document-preview-frame');
+		expect(invoicePdf).toHaveBeenCalledWith(42);
+		expect(vatDoc).not.toHaveBeenCalled();
 	});
 });

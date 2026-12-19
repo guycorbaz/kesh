@@ -49,7 +49,7 @@
 						</p>
 						{#if account.lastTransactionDate}
 							<p class="text-xs text-text-muted" data-testid="homepage-bank-last-tx-{account.id}">
-								{i18nMsg('homepage-bank-last-transaction', 'Dernière transaction')} : {formatSwissDate(
+								{i18nMsg('homepage-bank-last-transaction', 'Dernière transaction :')} {formatSwissDate(
 									account.lastTransactionDate,
 								)}
 							</p>

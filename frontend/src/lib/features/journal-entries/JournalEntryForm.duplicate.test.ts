@@ -83,6 +83,7 @@ async function mountSaisie() {
 		props: {
 			accounts: [CHF1, CHF2],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			onSuccess,
 			onCancel
 		}
@@ -296,8 +297,11 @@ describe('JournalEntryForm — création : J7 et gardes', () => {
 // Le cas permis de J2a et le câblage de `canWriteEntry` (relevé C)
 // ---------------------------------------------------------------------------
 
-/** Un cache dont le premier appel rend tout de suite, les suivants attendent qu'on les résolve. */
-function cacheDifferee() {
+/**
+ * Un cache dont le premier appel rend tout de suite, les suivants attendent qu'on les résolve.
+ * `toujoursResolu` : toutes les recherches répondent aussitôt (aucune n'est différée).
+ */
+function cacheDifferee(toujoursResolu = false) {
 	const resolutions: Array<(rate: string) => void> = [];
 	const reponse = (currency: string, date: string, rate: string) => ({
 		currency,
@@ -312,7 +316,7 @@ function cacheDifferee() {
 	let appels = 0;
 	const lookup = vi.fn((currency: string, date: string) => {
 		appels += 1;
-		if (appels === 1) return Promise.resolve(reponse(currency, date, '0.8846'));
+		if (appels === 1 || toujoursResolu) return Promise.resolve(reponse(currency, date, '0.8846'));
 		return new Promise((resolve) => {
 			resolutions.push((rate) => resolve(reponse(currency, date, rate)));
 		});
@@ -331,10 +335,11 @@ const val = (id: string) => (screen.getByTestId(id) as HTMLInputElement).value;
 
 /** Ligne 0 : USD 100 au débit (cours 0.8846) ; ligne 1 : CHF 88.46 au crédit. */
 async function saisieUsd(cache: ReturnType<typeof cacheDifferee>['cache']) {
-	render(JournalEntryForm, {
+	const view = render(JournalEntryForm, {
 		props: {
 			accounts: [CHF1, USD, GAIN, LOSS],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			multiCurrency: true,
 			companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 			rateLookup: cache,
@@ -351,6 +356,7 @@ async function saisieUsd(cache: ReturnType<typeof cacheDifferee>['cache']) {
 	await pick(1, '1000');
 	const montants = screen.getAllByPlaceholderText('0.00');
 	await fireEvent.input(montants[montants.length - 1], { target: { value: '88.46' } });
+	return view;
 }
 
 describe('JournalEntryForm — J2a et relevé C', () => {
@@ -392,6 +398,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, USD2, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
@@ -435,6 +442,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
@@ -458,6 +466,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
@@ -502,6 +511,30 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 		await tick();
 		expect(fetchRates).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('journal-entry-rate-unavailable')).not.toBeNull();
+		expect(createMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('89-8 AC5 : « Récupérer le mois » alors que la liste des comptes a échoué ne renvoie rien', async () => {
+		const { cache } = cacheDifferee(true);
+		const view = await saisieUsd(cache);
+		createMock.mockRejectedValueOnce({
+			code: 'RATE_UNAVAILABLE',
+			status: 400,
+			message: 'cours indisponible',
+			details: { currency: 'USD', month: '2026-03' }
+		});
+		await fireEvent.click(valider());
+		await tick();
+		const bouton = screen.getByRole('button', { name: 'Récupérer le mois' });
+		expect(createMock).toHaveBeenCalledTimes(1);
+
+		// La liste des comptes se relit puis échoue (les comptes restent ceux de la saisie : seul
+		// l'indicateur d'échec change, pour que le refus soit le seul obstacle) : la relance passe
+		// par `handleSubmit`, que `canSubmit` refuse ; rien ne part.
+		await view.rerender({ accountsLoadError: true });
+		await fireEvent.click(bouton);
+		await tick();
+		await tick();
 		expect(createMock).toHaveBeenCalledTimes(1);
 	});
 });

@@ -3,6 +3,7 @@
 // optionnelle), source unique de leur forme côté frontend ; même règle que
 // `bank_account_display_name` côté serveur (`kesh_db::entities::bank_account`).
 import Big from 'big.js';
+import { formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { isForeignCurrencyAccount, type AccountResponse } from '$lib/features/accounts/accounts.types';
 import { admitsLedgerType } from './credit-card';
 import { isAmbiguousThousands } from '$lib/shared/utils/amount-ambiguity';
@@ -60,27 +61,31 @@ export function bankAccountFullId(a: BankAccountIdSource): string | null {
 	return a.iban ?? cardLast4Label(a.cardLast4);
 }
 
+/** Suffixe de devise : espace insécable (U+00A0) puis `CHF`, que le « CHF » ne passe pas seul à la ligne. */
+export const CHF_SUFFIX = '\u00a0CHF';
+
 /**
- * Formate un solde CHF avec 2 décimales (locale `fr-CH`).
- * `null` → message i18n « Solde non disponible » fourni par le caller.
- *
- * Story 25-6-a (#389) — prend une **chaîne décimale ou un `Big`**, jamais un
- * `number` : l'arrondi au centime se fait en `big.js` (demi loin de zéro,
- * l'arrondi du dépôt) ; seul le résultat, déjà au centime, devient un `Number`
- * pour `Intl` — exact jusqu'à ~9·10¹³ CHF.
+ * Un montant arrondi à `decimals` décimales (demi loin de zéro). Un résultat nul s'écrit `0.00`,
+ * jamais « -0.00 » : c'est cet **arrondi préalable** qui le garantit, car il rend un zéro sans
+ * signe (`-0.004` arrondi à 2 décimales donne `0`), alors qu'un `toFixed(2)` direct sur
+ * `-0.004` écrirait « -0.00 » (les cas `-0.004` et `-0.0000` de `format.test.ts` le gardent).
  */
-export function formatChfBalance(balance: string | Big): string {
-	return new Intl.NumberFormat('fr-CH', {
-		style: 'currency',
-		currency: 'CHF',
-		minimumFractionDigits: 2,
-	}).format(toCentimeNumber(balance));
+function roundedAmount(amount: string | Big, decimals: number): Big {
+	return new Big(amount).round(decimals, Big.roundHalfUp);
 }
 
-/** Arrondi au centime ; un résultat nul rend `0`, jamais `-0` (« -0.00 CHF »). */
-function toCentimeNumber(balance: string | Big): number {
-	const rounded = new Big(balance).round(2, Big.roundHalfUp);
-	return rounded.eq(0) ? 0 : rounded.toNumber();
+/**
+ * Formate un solde CHF avec 2 décimales, à la manière des autres écrans : apostrophe des
+ * milliers (U+2019), point décimal, puis {@link CHF_SUFFIX} (`18’450.30 CHF`, `-1’234.50 CHF`).
+ * `null` → message i18n « Solde non disponible » fourni par le caller.
+ *
+ * Story 25-6-a (#389) — prend une **chaîne décimale ou un `Big`**, jamais un `number` :
+ * l'arrondi au centime se fait en `big.js` (demi loin de zéro, l'arrondi du dépôt), et le
+ * texte est écrit par `formatSwissAmount` sans repasser par un `number` — exact quel que
+ * soit le montant. Story 94-10 (#1953) : plus d'`Intl`, donc plus d'espace fine.
+ */
+export function formatChfBalance(balance: string | Big): string {
+	return `${formatSwissAmount(roundedAmount(balance, 2), 2)}${CHF_SUFFIX}`;
 }
 
 /**
@@ -246,7 +251,9 @@ export function defaultOpeningSide(
 export type OpeningAmountKind = 'empty' | 'ambiguous' | 'clear' | 'unreadable' | 'negative';
 
 /** Story 35-6 — le classement d'une saisie, et la charge à envoyer si elle est claire. */
-export type OpeningAmountReading = { kind: OpeningAmountKind; payload?: string };
+export type OpeningAmountReading =
+	| { kind: 'clear'; payload: string }
+	| { kind: Exclude<OpeningAmountKind, 'clear'>; payload?: undefined };
 
 /**
  * Story 35-6 (D1) — séparateurs de groupe : apostrophes droite et typographique et
@@ -342,38 +349,35 @@ export function openingAmountKind(raw: string): OpeningAmountReading {
  */
 export function openingAmountPayload(raw: string): string | null {
 	const reading = openingAmountKind(raw);
-	return reading.kind === 'clear' ? (reading.payload ?? null) : null;
+	return reading.kind === 'clear' ? reading.payload : null;
 }
 
 /**
  * Story 34-2 (revue P1, B-1) — le montant **tel qu'il sera écrit**, au format
- * suisse de `Intl` pour `fr-CH` (`1 234.50 CHF`, le séparateur de milliers est une
- * espace fine insécable, U+202F), exact jusqu'à quatre décimales
+ * suisse des autres écrans (`1’234.50 CHF`, apostrophe des milliers), exact jusqu'à quatre décimales
  * ({@link formatChfExact}), pour le montrer avant le geste ; `null` si la saisie
  * n'est pas claire ({@link openingAmountKind}, Story 35-6 : jamais « NaN CHF »,
- * #1028). Limites suivies : « 0.00 CHF » pour un montant nul (#1027), moteur sans
- * `Intl.NumberFormat` v3 (#1031).
+ * #1028).
  */
 export function openingAmountPreview(raw: string): string | null {
 	const amount = openingAmountPayload(raw);
 	return amount === null ? null : formatChfExact(amount);
 }
 
-/** Formateur CHF à deux décimales au moins, quatre au plus (la précision de la colonne). */
-const CHF_EXACT = new Intl.NumberFormat('fr-CH', {
-	style: 'currency',
-	currency: 'CHF',
-	minimumFractionDigits: 2,
-	maximumFractionDigits: 4,
-});
-
 /**
- * Story 34-2 — un montant décimal (chaîne) au format suisse, **sans arrondi**
- * jusqu'à quatre décimales : l'aperçu et l'avis disent ce que le serveur écrit
- * (`DECIMAL(19,4)`), là où {@link formatChfBalance} arrondit au centime.
- * La chaîne est passée telle quelle à `Intl.NumberFormat` (format exact des
- * décimaux sous forme de chaîne), sans passer par un `number`.
+ * Story 34-2 — un montant décimal (chaîne) au format suisse, **sans arrondi** jusqu'à quatre
+ * décimales : l'aperçu et l'avis disent ce que le serveur écrit (`DECIMAL(19,4)`), là où
+ * {@link formatChfBalance} arrondit au centime. De deux à quatre décimales : les zéros de queue
+ * au-delà de deux sont retirés (`1234.5` → `1’234.50`, `1.0050` → `1.005`) ; au-delà de quatre,
+ * arrondi demi loin de zéro.
+ *
+ * Story 94-10 (#1953, #1031) : le formatage se fait en `big.js` et `formatSwissAmount`, sans
+ * `Intl.NumberFormat` ni `number` : il est exact pour tout montant, sur tout moteur.
  */
 export function formatChfExact(amount: string): string {
-	return (CHF_EXACT.format as (value: string) => string)(amount);
+	const rounded = roundedAmount(amount, 4);
+	let decimals = 4;
+	const fixed = rounded.toFixed(4);
+	while (decimals > 2 && fixed[fixed.length - 1 - (4 - decimals)] === '0') decimals--;
+	return `${formatSwissAmount(rounded, decimals)}${CHF_SUFFIX}`;
 }

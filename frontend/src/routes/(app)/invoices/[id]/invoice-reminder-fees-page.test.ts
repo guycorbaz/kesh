@@ -70,7 +70,9 @@ vi.mock("$lib/features/reconciliation/CancelReconciliationDialog.svelte", async 
   default: (await import("$lib/features/reconciliation/CancelReconciliationDialogStub.test.svelte"))
     .default,
 }));
-vi.mock("$lib/features/invoices/invoices.api", () => ({
+// `importOriginal` : `fetchInvoicePdf` reste le vrai, et lit par `apiClient.getBlob` (`api.getBlob`).
+vi.mock("$lib/features/invoices/invoices.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/features/invoices/invoices.api")>()),
   getInvoice: api.getInvoice,
   listInvoiceSettlements: api.listInvoiceSettlements,
   cancelInvoiceSettlement: api.cancelInvoiceSettlement,

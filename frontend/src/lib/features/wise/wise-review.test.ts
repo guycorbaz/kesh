@@ -64,14 +64,14 @@ describe('wise-review — clé, transaction, corps (Story 39-11d2)', () => {
 
 	it('le corps d’un groupe : identifiants, règle, contrepartie ; sans lines ni merchantAmount', () => {
 		const body = wiseAcceptBody(groupe());
-		expect(body).toEqual({ type: 'card_group', bankTransactionIds: [7, 3, 4], ruleId: 2, counterpartyAccountId: 40 });
+		expect(body).toEqual({ type: 'card_group', bankTransactionIds: [7, 3, 4], ruleId: 2, counterpartyAccountId: 40, vatCodeId: null });
 		expect(Object.keys(body)).not.toContain('lines');
 		expect(Object.keys(body)).not.toContain('merchantAmount');
 	});
 
 	it('les corps des genres communs : leurs seuls champs', () => {
 		expect(wiseAcceptBody(conversion)).toEqual({ type: 'conversion', debitTransactionId: 11, creditTransactionId: 12 });
-		expect(wiseAcceptBody(frais(5, '2020-01-01'))).toEqual({ type: 'fee', bankTransactionId: 5, feeAccountId: 60 });
+		expect(wiseAcceptBody(frais(5, '2020-01-01'))).toEqual({ type: 'fee', bankTransactionId: 5, feeAccountId: 60, vatCodeId: null });
 		expect(
 			wiseAcceptBody({
 				type: 'link_entry',
@@ -83,7 +83,15 @@ describe('wise-review — clé, transaction, corps (Story 39-11d2)', () => {
 		).toEqual({ type: 'link_entry', bankTransactionId: 8, journalEntryId: 90 });
 		expect(
 			wiseAcceptBody({ type: 'rule', bankTransactionId: 9, ruleId: 3, counterpartyAccountId: 41, transaction: tx(9) }),
-		).toEqual({ type: 'rule', bankTransactionId: 9, ruleId: 3, counterpartyAccountId: 41 });
+		).toEqual({ type: 'rule', bankTransactionId: 9, ruleId: 3, counterpartyAccountId: 41, vatCodeId: null });
+	});
+
+	it('Story 82-5b — groupe codé : un seul choix, pour la charge ; le choix l’emporte', () => {
+		const g = { ...groupe(), vat: { status: 'coded' as const, vatCodeId: 12, code: 'X', label: 'x', method: 'effective' as const } };
+		expect(wiseAcceptBody(g)).toMatchObject({ vatCodeId: 12 });
+		expect(wiseAcceptBody(g, new Map([['card_group-7', null]]))).toMatchObject({ vatCodeId: null });
+		expect(wiseSelectedBodies([g], new Set(['card_group-7']), new Map([['card_group-7', 13]]))[0]).toMatchObject({ vatCodeId: 13 });
+		expect(wiseAcceptBody(conversion, new Map([['conversion-11', 13]]))).not.toHaveProperty('vatCodeId');
 	});
 
 	it('la sélection seule, dans l’ordre des dates, puis de la transaction', () => {
@@ -91,8 +99,8 @@ describe('wise-review — clé, transaction, corps (Story 39-11d2)', () => {
 		const bodies = wiseSelectedBodies(props, new Set(['card_group-7', 'fee-5', 'fee-2']));
 		expect(bodies.map((b) => b.type)).toEqual(['fee', 'fee', 'card_group']);
 		expect(bodies.slice(0, 2)).toEqual([
-			{ type: 'fee', bankTransactionId: 2, feeAccountId: 60 },
-			{ type: 'fee', bankTransactionId: 5, feeAccountId: 60 },
+			{ type: 'fee', bankTransactionId: 2, feeAccountId: 60, vatCodeId: null },
+			{ type: 'fee', bankTransactionId: 5, feeAccountId: 60, vatCodeId: null },
 		]);
 	});
 });

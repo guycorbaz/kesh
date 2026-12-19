@@ -30,7 +30,7 @@ describe('SessionIdleWarning (#895, AC-3)', () => {
 		// Le compte à rebours n'est pas dans l'élément annoncé (W6).
 		expect(annonce?.textContent).toBe(texte);
 		expect(annonce?.contains(getByTestId('session-idle-warning-countdown'))).toBe(false);
-		expect(texte).toContain('Rester connecté');
+		expect(texte).toContain('Continuer ma session');
 	});
 
 	it('le compte à rebours est muet pour un lecteur d’écran', () => {
@@ -38,7 +38,7 @@ describe('SessionIdleWarning (#895, AC-3)', () => {
 		expect(getByTestId('session-idle-warning-countdown').getAttribute('aria-hidden')).toBe('true');
 	});
 
-	it('un clic sur « Rester connecté » appelle onStay une fois', () => {
+	it('un clic sur « Continuer ma session » appelle onStay une fois', () => {
 		const onStay = vi.fn();
 		const { getByTestId } = render(SessionIdleWarning, { remainingMs: 30_000, onStay });
 		const bouton = getByTestId('session-idle-warning-stay');

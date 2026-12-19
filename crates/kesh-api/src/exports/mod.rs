@@ -21,5 +21,5 @@ pub mod csv_tables;
 pub mod global;
 pub mod metadata;
 
-pub use global::{GlobalExportMeta, build_global_export};
+pub use global::GlobalExportMeta;
 pub use metadata::{GlobalExportMetadata, TableMeta, build_metadata_json, sha256_hex};

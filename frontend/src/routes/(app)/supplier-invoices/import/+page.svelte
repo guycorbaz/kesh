@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Big from 'big.js';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	/**
@@ -43,7 +46,9 @@
 
 	let toComplete = $state<ImportedSupplierInvoice[]>([]);
 	let loading = $state(true);
-	let errorMsg = $state('');
+	// 105-4 (#2131) : l'avis d'une lecture en échec ; `retrying` : un *Réessayer* est en cours.
+	let loadError = $state('');
+	let retrying = $state(false);
 
 	let report = $state<InboxImportReport | null>(null);
 	let importing = $state(false);
@@ -189,6 +194,8 @@
 		// que soit son site (`onMount`, `safeReloadList`, `runImport`), rend la liste à jour :
 		// la ligne d'un doublon ne doit plus inviter à actualiser.
 		listReloadFailed = false;
+		// 105-4 : une liste lue avec succès lève l'avis d'un échec antérieur (un import réussi sous l'avis).
+		loadError = '';
 	}
 
 	/** Rechargement « best-effort » : ne propage jamais (évite une rejection non
@@ -206,15 +213,40 @@
 		}
 	}
 
-	onMount(async () => {
+	/**
+	 * 105-4 (#2131) : la lecture du montage et de *Réessayer*. Pas de jeton de séquence : *Réessayer* est
+	 * inactif tant qu'un import tourne et *Importer le dossier* l'est pendant un *Réessayer* (exclusion mutuelle).
+	 */
+	async function loadList() {
+		loadError = '';
+		loading = true;
 		try {
 			await reloadList();
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			// Toujours un texte, dans l'avis à la place de la liste (charte TA7).
+			loadError = errorMessageOf(
+				err,
+				i18nMsg(
+					'imported-supplier-invoices-load-error',
+					"Les documents à traiter n'ont pas pu être chargés.",
+				),
+			);
+			toComplete = [];
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	async function retry() {
+		retrying = true;
+		try {
+			await loadList();
+		} finally {
+			retrying = false;
+		}
+	}
+
+	onMount(loadList);
 
 	async function runImport() {
 		if (importing) return;
@@ -362,7 +394,7 @@
 		class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-60"
 		data-testid="inbox-import-trigger"
 		onclick={runImport}
-		disabled={importing}
+		disabled={importing || retrying}
 	>
 		{importing
 			? i18nMsg('imported-supplier-invoices-importing', 'Import en cours…')
@@ -519,8 +551,22 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
-{:else if errorMsg}
-	<p class="text-sm text-destructive">{errorMsg}</p>
+{:else if loadError}
+	<!-- 105-4 (#2131, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="imported-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="imported-retry"
+				disabled={importing}
+				onclick={() => void retry()}
+			>
+				{i18nMsg('imported-supplier-invoices-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if toComplete.length === 0}
 	<p class="text-sm text-text-muted" data-testid="imported-empty">
 		{i18nMsg('imported-supplier-invoices-empty', 'Aucun document à traiter.')}
@@ -549,10 +595,10 @@
 								>
 								<span class="ml-1">{row.creditorName}</span>
 								<span class="text-text-muted">
-									· {i18nMsg('imported-supplier-invoices-amount', 'Montant')}: {fmt(row.amount)}
+									· {i18nMsg('imported-supplier-invoices-amount', 'Montant :')} {fmt(row.amount)}
 									{row.currency}
 									{#if row.referenceValue}
-										· {i18nMsg('imported-supplier-invoices-reference', 'Réf.')}: <span
+										· {i18nMsg('imported-supplier-invoices-reference', 'Réf. :')} <span
 											class="font-mono">{row.referenceValue}</span
 										>
 									{/if}

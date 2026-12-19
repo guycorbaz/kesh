@@ -26,8 +26,13 @@
 
 	interface Props {
 		summary: Extract<HomepageSummary, { state: 'open' }>;
+		/** Le libellé de l'exercice dans la liste de l'accueil (95-5) ; à défaut, son nom. */
+		fiscalYearLabel?: string;
+		/** Sous une carte mensuelle pleine largeur (plus de douze mois), l'anneau prend aussi toute la largeur (95-6). */
+		fullWidth?: boolean;
 	}
-	let { summary }: Props = $props();
+	let { summary, fiscalYearLabel, fullWidth = false }: Props = $props();
+	let yearName = $derived(fiscalYearLabel ?? summary.fiscalYear.name);
 
 	const GEOMETRY = PIE_GEOMETRY;
 	const RING = fullRing(GEOMETRY);
@@ -79,11 +84,11 @@
 	}
 </script>
 
-<div class="rounded-lg border border-border bg-white p-6 shadow-sm" data-testid="homepage-card-expense-pie">
+<div class="rounded-lg border border-border bg-white p-6 shadow-sm {fullWidth ? 'min-[1440px]:col-span-3' : ''}" data-testid="homepage-card-expense-pie">
 	<h2 class="text-lg font-semibold text-text">
 		{i18nMsg('homepage-charts-pie-title', 'Principaux postes de charges')}
 	</h2>
-	<p class="text-sm text-text-muted">{summary.fiscalYear.name}</p>
+	<p class="text-sm text-text-muted">{yearName}</p>
 
 	{#if hasPosts}
 		<!-- Un seul écouteur sur l'image : le clavier passe par le tableau. -->
@@ -102,7 +107,7 @@
 						'homepage-charts-pie-desc-one',
 						'{ $year } : un seul compte de charges, { $top } ; total des dépenses { $total }.',
 						{
-							year: summary.fiscalYear.name,
+							year: yearName,
 							total: totalAmount,
 							top: summary.expensePosts[0].name,
 						},
@@ -112,7 +117,7 @@
 						'homepage-charts-pie-desc',
 						'{ $year } : { $count } comptes de charges, total des dépenses { $total }. Le plus gros : { $top }, { $share } %. Les parts suivent l’ordre du tableau, dans le sens horaire à partir de midi.',
 						{
-							year: summary.fiscalYear.name,
+							year: yearName,
 							count: accountCount,
 							total: totalAmount,
 							top: summary.expensePosts[0].name,

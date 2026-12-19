@@ -4,6 +4,8 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { Plus, Pencil, Lock, LockOpen, ClipboardCheck, ArrowLeftRight } from '@lucide/svelte';
 
 	import {
@@ -42,6 +44,9 @@
 	// --- State ---
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
 	let loading = $state(true);
+	// 105-3 (#2124) : texte de l'avis de lecture, '' si aucune erreur ; le jeton écarte une lecture dépassée.
+	let loadError = $state('');
+	let loadSeq = 0;
 
 	// Create dialog
 	let createOpen = $state(false);
@@ -177,17 +182,23 @@
 
 	// --- Loading ---
 	async function loadFiscalYears(): Promise<void> {
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
-			fiscalYears = await listFiscalYears();
+			const liste = await listFiscalYears();
+			if (seq !== loadSeq) return;
+			fiscalYears = liste;
 		} catch (err) {
-			if (isApiError(err)) {
-				notifyError(err.message);
-			} else {
-				notifyError(msg('error-unexpected', 'Erreur inattendue.'));
-			}
+			if (seq !== loadSeq) return;
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				msg('fiscal-year-load-error', "Les exercices comptables n'ont pas pu être chargés.")
+			);
+			fiscalYears = [];
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -385,7 +396,7 @@
 		}
 		// Code Review Pass 1 F11 — refresh hors du try/catch principal pour
 		// que `closeSubmitting` soit toujours libéré, même si le reload échoue.
-		// Le reload échoué affiche son propre toast via `loadFiscalYears`.
+		// Un reload échoué affiche l'avis de lecture (`loadError`) à la place du tableau.
 		await loadFiscalYears();
 	}
 
@@ -447,6 +458,20 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{msg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="fiscal-year-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="fiscal-year-retry"
+				onclick={() => loadFiscalYears()}
+			>
+				{msg('fiscal-year-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else}
 	{#if outOfOrder}
 		<!-- Story 15-12b (#543, AC 15) : la marche à suivre, dans l'ordre que les gardes
@@ -459,7 +484,7 @@
 		>
 			{i18nMsg(
 				'fiscal-year-out-of-order-warning',
-				'L’exercice « { $open } » est ouvert alors qu’un exercice postérieur, « { $closed } », est clôturé : rien ne peut y être enregistré tant que l’ordre n’est pas rétabli. Clôturez « { $open } » si ses comptes sont arrêtés, puis les exercices ouverts suivants, du plus ancien au plus récent. Sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent, « { $latest } » : Kesh ne rouvre un exercice que si aucun exercice plus récent n’est clôturé.',
+				'« { $open } » est ouvert alors qu’un exercice postérieur, « { $closed } », est clôturé : rien ne peut y être enregistré tant que l’ordre n’est pas rétabli. Clôturez « { $open } » si ses comptes sont arrêtés, puis les exercices ouverts suivants, du plus ancien au plus récent. Sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent, « { $latest } » : Kesh ne rouvre un exercice que si aucun exercice plus récent n’est clôturé.',
 				{
 					open: outOfOrder.open.name,
 					closed: outOfOrder.closed.name,
@@ -544,7 +569,7 @@
 									{@const closeHint = earlierOpen
 										? i18nMsg(
 												'fiscal-year-close-blocked-earlier-open',
-												`Clôturez d'abord l'exercice « ${earlierOpen.name} », plus ancien et encore ouvert.`,
+												`Clôturez d’abord « ${earlierOpen.name} », plus ancien et encore ouvert.`,
 												{ name: earlierOpen.name }
 											)
 										: undefined}
@@ -567,7 +592,7 @@
 									{@const reopenHint = blocker
 										? i18nMsg(
 												'fiscal-year-reopen-blocked-later-closed',
-												`Rouvrez d'abord l'exercice « ${blocker.name} », plus récent et encore clôturé.`,
+												`Rouvrez d’abord « ${blocker.name} », plus récent et encore clôturé.`,
 												{ name: blocker.name }
 											)
 										: undefined}
@@ -757,7 +782,7 @@
 				{#if closeTarget}
 					{i18nMsg(
 						'fiscal-year-close-confirmation-body',
-						`Vous êtes sur le point de clôturer l'exercice « ${closeTarget.name} ». Aucune écriture, facture ou paiement ne pourra plus y être enregistré tant qu'il reste clôturé ; seul un administrateur peut le rouvrir (avec un motif tracé). Confirmer ?`,
+						`Vous êtes sur le point de clôturer « ${closeTarget.name} ». Aucune écriture, facture ou paiement ne pourra plus y être enregistré tant qu’il reste clôturé ; seul un administrateur peut le rouvrir (avec un motif tracé). Confirmer ?`,
 						{ name: closeTarget.name }
 					)}
 				{/if}
@@ -856,7 +881,7 @@
 				{#if reopenTarget}
 					{i18nMsg(
 						'fiscal-year-reopen-confirmation-body',
-						`Vous êtes sur le point de rouvrir l'exercice « ${reopenTarget.name} ». Il redeviendra modifiable (saisie d'écritures) jusqu'à une nouvelle clôture. Un motif est obligatoire et sera conservé dans le journal d'audit.`,
+						`Vous êtes sur le point de rouvrir « ${reopenTarget.name} ». Il redeviendra modifiable (saisie d’écritures) jusqu’à une nouvelle clôture. Un motif est obligatoire et sera conservé dans le journal d’audit.`,
 						{ name: reopenTarget.name }
 					)}
 				{/if}

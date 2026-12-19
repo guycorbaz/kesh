@@ -220,6 +220,16 @@ const ATTENDU: Record<string, { jetons: string[]; motif: string }> = {
 		jetons: ['text-destructive'],
 		motif: 'C — action de page bordée ; rouge par le jeton défini (AC4)',
 	},
+	// Story 89-1 (#1873) — l'annulation d'un lot téléchargé par un administrateur, et la
+	// libération d'une facture : chacune ouvre un dialogue à case (`AttestationDialog`).
+	'routes/(app)/payment-batches/[id]/+page.svelte#payment-batch-cancel-declared': {
+		jetons: ['text-destructive'],
+		motif: 'C — action de page bordée, ouvre un dialogue à case ; rouge par le jeton défini (AC4)',
+	},
+	'routes/(app)/payment-batches/[id]/+page.svelte#payment-batch-item-release': {
+		jetons: ['text-destructive'],
+		motif: 'C — déclencheur de ligne bordé, ouvre un dialogue à case ; rouge par le jeton défini (AC4)',
+	},
 	'routes/(app)/supplier-invoices/[id]/+page.svelte#supplier-invoice-settlement-cancel': {
 		jetons: ['text-destructive'],
 		motif: 'C — action de page bordée ; rouge par le jeton défini (AC4)',
@@ -332,8 +342,9 @@ describe('AC6 — inventaire clos des boutons rouges posés à la main', () => {
 	});
 
 	// Story 37-3b : quatorze → quinze (le retrait d'un frais de l'assistant Conversion).
-	it('la table compte quinze entrées, chacune avec son motif', () => {
-		expect(Object.keys(ATTENDU)).toHaveLength(15);
+	// Story 89-1 : quinze → dix-sept (l'annulation d'un lot téléchargé, la libération d'une facture).
+	it('la table compte dix-sept entrées, chacune avec son motif', () => {
+		expect(Object.keys(ATTENDU)).toHaveLength(17);
 		for (const [cle, { motif }] of Object.entries(ATTENDU)) {
 			expect(motif.trim().length, cle).toBeGreaterThan(0);
 		}

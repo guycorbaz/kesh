@@ -11,7 +11,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
-use kesh_db::entities::{CreditNote, CreditNoteLine, LineType};
+use kesh_db::entities::{CreditNote, CreditNoteLine, CreditNoteListItem, LineType};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, credit_notes};
 use kesh_qrbill::{Currency, InvoiceLinePdf, InvoicePdfData};
@@ -89,15 +89,32 @@ pub struct CreditNoteResponse {
     pub credit_note_number: Option<String>,
     pub status: String,
     pub date: NaiveDate,
+    /// HT (Σ des lignes).
     pub total_amount: Decimal,
+    /// Total TVA comprise, arrondi recopié de la facture compris (Story 90-1,
+    /// #1874) — celui du PDF et de la liste, par [`credit_note_total_ttc`].
+    pub total_ttc: Decimal,
     pub journal_entry_id: Option<i64>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub lines: Vec<CreditNoteLineResponse>,
 }
 
+/// Le TTC d'un avoir : lignes TTC (TVA arrondie par ligne) + arrondi recopié de
+/// la facture (Story 25-4-c4-a). **Helper unique** du détail, de la réponse du
+/// `POST` et du PDF (Story 90-1, #1874) : les trois montrent le même montant.
+/// La liste le calcule en SQL (`credit_notes::list`), tenue d'accord par
+/// `kesh-db/tests/invoice_amount_due_parity.rs`.
+fn credit_note_total_ttc(cn: &CreditNote, lines: &[CreditNoteLine]) -> Decimal {
+    kesh_core::accounting::vat::invoice_total_ttc_rounded(
+        lines.iter().map(|l| (l.line_total, l.vat_rate)),
+        cn.rounding_amount,
+    )
+}
+
 impl CreditNoteResponse {
     fn from_parts(cn: CreditNote, lines: Vec<CreditNoteLine>) -> Self {
+        let total_ttc = credit_note_total_ttc(&cn, &lines);
         Self {
             id: cn.id,
             contact_id: cn.contact_id,
@@ -106,6 +123,7 @@ impl CreditNoteResponse {
             status: cn.status,
             date: cn.date,
             total_amount: cn.total_amount,
+            total_ttc,
             journal_entry_id: cn.journal_entry_id,
             version: cn.version,
             created_at: cn.created_at,
@@ -123,11 +141,16 @@ pub struct CreditNoteListItemResponse {
     pub credit_note_number: Option<String>,
     pub status: String,
     pub date: NaiveDate,
+    /// HT (Σ des lignes), inchangé.
     pub total_amount: Decimal,
+    /// Total TVA comprise, arrondi recopié compris (Story 90-1, #1874) : la
+    /// colonne « Total TTC » de la liste.
+    pub total_ttc: Decimal,
 }
 
-impl From<CreditNote> for CreditNoteListItemResponse {
-    fn from(cn: CreditNote) -> Self {
+impl From<CreditNoteListItem> for CreditNoteListItemResponse {
+    fn from(item: CreditNoteListItem) -> Self {
+        let cn = item.credit_note;
         Self {
             id: cn.id,
             contact_id: cn.contact_id,
@@ -136,6 +159,7 @@ impl From<CreditNote> for CreditNoteListItemResponse {
             status: cn.status,
             date: cn.date,
             total_amount: cn.total_amount,
+            total_ttc: item.total_ttc,
         }
     }
 }
@@ -222,7 +246,7 @@ pub async fn create_credit_note(
 /// `build_qrbill_inputs` côté facture.
 ///
 /// ⚠️ Cette extraction n'est pas cosmétique : facture et avoir partagent la
-/// **même** fonction de rendu (`draw_invoice_section`), si bien que la seule
+/// **même** fonction de rendu (`dessiner_pages`), si bien que la seule
 /// divergence possible entre les deux documents est **ici**, au site de
 /// construction. Un test posé dans `kesh-qrbill` ne pourrait donc pas voir un
 /// champ oublié côté avoir — il resterait vert. C'est le seul niveau où la
@@ -261,7 +285,7 @@ fn build_credit_note_pdf_data(
         // même titre que le nom et l'adresse : pas de copie dénormalisée sur
         // `invoices`, un changement doit se refléter sur les PDF régénérés.
         //
-        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `draw_invoice_section`
+        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `dessiner_pages`
         // est partagée par la facture et l'avoir : un test posé dans `pdf.rs` ne
         // peut STRUCTURELLEMENT pas discriminer les deux et resterait vert si
         // l'un des deux sites oubliait de renseigner le champ.
@@ -289,11 +313,9 @@ pub async fn get_credit_note_pdf(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    // Pas de pré-filtre `MAX_LINES_PER_PDF` ici : un avoir n'a PAS de section QR
-    // (pleine page disponible) → sa capacité géométrique réelle est bien plus
-    // haute que celle d'une facture. La garde de `draw_invoice_section`
-    // (plancher = marge basse pour l'avoir) refuse proprement le dépassement en
-    // 400 « trop de lignes » si besoin (#151 code-review).
+    // fix-1374 (#1374) : un avoir se rend sur autant de pages qu'il en faut, sans
+    // section de paiement ; seule une ligne plus haute qu'une page entière est
+    // refusée, en 400 `INVOICE_TOO_MANY_LINES_FOR_PDF` (phrase neutre).
 
     let contact = contacts::find_by_id(&state.pool, cn.contact_id)
         .await?
@@ -326,11 +348,9 @@ pub async fn get_credit_note_pdf(
 
     // TTC = HT + TVA (cohérent avec la contre-passation) — helper canonique
     // #246 (Story 21-2a), même arithmétique que le débit créance.
-    // Story 25-4-c4-a : arrondi figé recopié de la facture compris.
-    let ttc: Decimal = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        cn.rounding_amount,
-    );
+    // Story 25-4-c4-a : arrondi figé recopié de la facture compris. Story 90-1 :
+    // le même helper que le détail et le `POST`.
+    let ttc: Decimal = credit_note_total_ttc(&cn, &lines);
     // #151 : récap TVA de l'avoir (montants positifs — la contre-passation gère
     // le signe séparément ; le PDF « Avoir » présente les montants crédités).
     let subtotal_ht: Decimal = lines.iter().map(|l| l.line_total).sum();
@@ -471,7 +491,7 @@ mod tests {
     ///
     /// ⚠️ **Ce test ne peut PAS vivre dans `kesh-qrbill`**, et c'est tout son
     /// intérêt : facture et avoir partagent la **même** fonction de rendu
-    /// (`draw_invoice_section`, un seul appel par générateur). La seule
+    /// (`dessiner_pages`, un seul appel par générateur). La seule
     /// divergence possible entre les deux documents est donc **au site de
     /// construction** — ici. Un test de rendu resterait vert alors que l'avoir
     /// sortirait sans coordonnées, ce que D3 qualifie de « piège qui coûterait
@@ -549,7 +569,7 @@ mod tests {
     /// fixture de facture par `..base` — c'est précisément ce qui avait rendu
     /// muet le test d'AC5 de la Story 16-3a. La mutation à tuer est « ne pas
     /// renseigner `debtor_client_number` au site de construction de l'avoir » ;
-    /// aucun test posé dans `pdf.rs` ne peut la voir, `draw_invoice_section`
+    /// aucun test posé dans `pdf.rs` ne peut la voir, `dessiner_pages`
     /// étant partagée par les deux documents.
     #[test]
     fn credit_note_pdf_carries_the_debtor_client_number() {

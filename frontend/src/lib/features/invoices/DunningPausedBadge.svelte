@@ -5,14 +5,12 @@
   suspension est une décision délibérée de l'utilisateur, pas une alerte.
 
   Accessibilité : aria-label explicite — l'état ne repose jamais sur la seule
-  couleur (patron PaymentStatusBadge).
+  couleur.
 
   ⚠️ Contraste : le texte est `--color-text` (#1e293b), PAS `--color-text-muted`
-  comme le fond. Le patron `PaymentStatusBadge` colore le texte avec la même
-  variable que la teinte de fond — sur la variante neutre cela donne
+  comme le fond. La même variable pour le texte et pour sa teinte donnait
   #64748b sur #e0e3e8 = **3.69:1, sous le minimum AA de 4.5:1** (mesuré par
-  axe-core sur ce badge en liste peuplée). Ici : 11.4:1. Ne pas « harmoniser »
-  avec le patron sans re-vérifier le contraste.
+  axe-core sur ce badge en liste peuplée). Ici : 11.4:1.
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';

@@ -6,6 +6,11 @@
 //!
 //! Pré-requis : MariaDB (sqlx::test crée une DB éphémère par test).
 
+/// Story 107-1 (#1125) — de `tests/common/`, le jour de l'horloge de test.
+mod common {
+    pub mod jour;
+}
+
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -122,13 +127,30 @@ async fn mk_project(pool: &MySqlPool, company_id: i64, code: &str) -> i64 {
 }
 
 async fn post_expense(pool: &MySqlPool, seeded: &SeededCompany, project: i64) {
+    post_expense_au(
+        pool,
+        seeded,
+        project,
+        chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+    )
+    .await;
+}
+
+/// [`post_expense`] à la date donnée (Story 107-1, #1125 : le mode cumulé s'arrête
+/// au jour du test).
+async fn post_expense_au(
+    pool: &MySqlPool,
+    seeded: &SeededCompany,
+    project: i64,
+    entry_date: chrono::NaiveDate,
+) {
     journal_entries::create(
         pool,
         seeded.fiscal_year_id,
         Acteur::utilisateur(seeded.admin_user_id),
         NewJournalEntry {
             company_id: seeded.company_id,
-            entry_date: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            entry_date,
             journal: Journal::Achats,
             description: "Dépense projet".into(),
             project_id: None,
@@ -139,6 +161,7 @@ async fn post_expense(pool: &MySqlPool, seeded: &SeededCompany, project: i64) {
                     credit: rust_decimal::Decimal::ZERO,
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["2000"],
@@ -146,6 +169,7 @@ async fn post_expense(pool: &MySqlPool, seeded: &SeededCompany, project: i64) {
                     credit: rust_decimal_macros::dec!(120.00),
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -224,7 +248,14 @@ async fn project_expenses_export_pdf_and_csv(pool: MySqlPool) {
 async fn project_expenses_cumulative_mode(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let project = mk_project(&pool, seeded.company_id, "RENOV").await;
-    post_expense(&pool, &seeded, project).await;
+    // Story 107-1 (#1125) : le mode cumulé s'arrête au jour du test ; la dépense le suit.
+    post_expense_au(
+        &pool,
+        &seeded,
+        project,
+        crate::common::jour::jours_avant(10),
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     let jwt = forge_jwt(seeded.admin_user_id, seeded.company_id);
 
@@ -297,6 +328,63 @@ async fn project_expenses_multi_tenant_isolation(pool: MySqlPool) {
 }
 
 // ---- Story 19-6b : Rendement par projet ----
+
+/// #1981 — le coût investi lu par l'API ne compte pas une créance taguée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn project_return_cost_excludes_receivable(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let project = mk_project(&pool, seeded.company_id, "CREANCE").await;
+    post_expense(&pool, &seeded, project).await; // 120 de charge
+    // Facture client non payée : D 1100 1 080 / C 3000 1 080, deux lignes taguées.
+    journal_entries::create(
+        &pool,
+        seeded.fiscal_year_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+        NewJournalEntry {
+            company_id: seeded.company_id,
+            entry_date: chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(),
+            journal: Journal::Ventes,
+            description: "Facture client non payée".into(),
+            project_id: None,
+            lines: vec![
+                NewJournalEntryLine {
+                    account_id: seeded.accounts["1100"],
+                    debit: rust_decimal_macros::dec!(1080.00),
+                    credit: rust_decimal::Decimal::ZERO,
+                    project_id: Some(project),
+                    foreign: None,
+                    vat: None,
+                },
+                NewJournalEntryLine {
+                    account_id: seeded.accounts["3000"],
+                    debit: rust_decimal::Decimal::ZERO,
+                    credit: rust_decimal_macros::dec!(1080.00),
+                    project_id: Some(project),
+                    foreign: None,
+                    vat: None,
+                },
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(seeded.admin_user_id, seeded.company_id);
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reports/project-return?projectId={project}&mode=fiscal_year&fiscalYearId={}",
+            seeded.fiscal_year_id
+        )))
+        .bearer_auth(&jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["totals"]["coutInvesti"], "120.0000");
+    assert_eq!(body["totals"]["revenus"], "1080.0000");
+}
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn project_return_json_and_export(pool: MySqlPool) {

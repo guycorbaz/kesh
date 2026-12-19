@@ -5,13 +5,13 @@ import { PDF_SANS_QR, assertInboxDirsUsable, deposit, inboxHandshake, token, uni
 
 /**
  * Story v0174-session-2 (0.17.4, #895, AC-4) — l'avertissement avant la fermeture de la
- * session pour inactivité, avec « Rester connecté ».
+ * session pour inactivité, avec « Continuer ma session ».
  *
  * La durée N vaut 2 minutes le temps de la spec (posée par l'écran d'API, remise à 60 dans
  * `afterAll`, même en cas d'échec : `workers: 1`, la suite suivante ne doit pas hériter de
  * N = 2). L'horloge de la page est simulée (`page.clock`, installée avant la connexion) ;
  * celle du serveur ne l'est pas : son échéance réelle (connexion + 2 min) n'est jamais
- * atteinte pendant un cas, si bien que le battement qui suit « Rester connecté » est
+ * atteinte pendant un cas, si bien que le battement qui suit « Continuer ma session » est
  * accepté. On n'avance jamais l'horloge pendant une requête en vol (la minuterie de 30 s
  * d'`apiClient` se déclencherait) : attente du réseau au repos, ou de la réponse du
  * battement, avant chaque `fastForward`.
@@ -71,7 +71,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('Avertissement avant la fermeture pour inactivité (#895)', () => {
-	test('(a) l’avis paraît une minute avant ; « Rester connecté » garde la session', async ({ page }) => {
+	test('(a) l’avis paraît une minute avant ; « Continuer ma session » garde la session', async ({ page }) => {
 		await loginWithClock(page);
 		await expect(warning(page)).toHaveCount(0);
 		await page.clock.fastForward(W - 60_000 + 500);

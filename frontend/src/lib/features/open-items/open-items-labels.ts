@@ -7,7 +7,7 @@
  * code neuf du serveur fait rougir le type-check au lieu d'afficher du vide.
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr, formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { supplierInvoicePreferredNumber } from '$lib/features/supplier-invoices/supplier-invoice-label';
 import Big from 'big.js';
 import { sideOf, type LetterBlocker } from './open-items';
@@ -22,9 +22,13 @@ import type {
 
 /** Un montant décimal en notation suisse, deux décimales (quatre s'il porte une fraction de centime). */
 export function formatAmount(v: Big): string {
-	// Une fraction de centime (les montants sont à quatre décimales) s'affiche à
-	// quatre : « 0.00 » dirait nul un écart qui ne l'est pas (revue P1, E-7).
-	return formatSwissAmount(v, v.eq(v.round(2)) ? 2 : 4);
+	return formatSwissAmount(v, decimalesDe(v));
+}
+
+// Une fraction de centime (les montants sont à quatre décimales) s'affiche à
+// quatre : « 0.00 » dirait nul un écart qui ne l'est pas (revue P1, E-7).
+function decimalesDe(v: Big): number {
+	return v.eq(v.round(2)) ? 2 : 4;
 }
 
 /** `Exercice 2026 n° 12` — le numéro repart à 1 à chaque exercice (C127). */
@@ -94,11 +98,7 @@ function nothingDueLabel(): string {
 
 /** Montant décimal reçu en chaîne, formaté ; une chaîne illisible est rendue telle quelle. */
 export function formatAmountString(v: string): string {
-	try {
-		return formatAmount(new Big(v));
-	} catch {
-		return v;
-	}
+	return formatAmountOr(v, v, (r) => decimalesDe(new Big(r)));
 }
 
 /**
@@ -112,7 +112,9 @@ export function noCheckboxLabel(item: OpenItem): string {
 		});
 	}
 	if (item.documentState === 'nothingDue') return nothingDueLabel();
-	if (item.document && item.document.type !== 'bankTransaction') {
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte se lettre à la main (tva4b-1 C-1-8) :
+	// « son lettrage suit sa pièce » y serait faux, comme pour une transaction bancaire.
+	if (item.document && item.document.type !== 'bankTransaction' && item.document.type !== 'vatReturn') {
 		return i18nMsg(
 			'open-items-no-checkbox-document',
 			'son lettrage suit sa pièce et ses règlements',
@@ -164,6 +166,9 @@ export function documentLabel(doc: DocumentRef): string {
 			});
 		case 'bankTransaction':
 			return i18nMsg('open-items-document-bank-transaction', 'transaction bancaire');
+		// Story tva4b-6 (AC-21).
+		case 'vatReturn':
+			return i18nMsg('open-items-document-vat-return', 'décompte TVA');
 		default: {
 			const _exhaustif: never = doc.type;
 			void _exhaustif;
@@ -175,7 +180,9 @@ export function documentLabel(doc: DocumentRef): string {
 /**
  * Le motif d'un délettrage refusé d'avance (AC6) — au **texte même** que le
  * serveur emploie pour ce refus : les clés `error-lettering-*`, aucun texte
- * parallèle. Le suffixe du numéro de pièce n'est pas recomposé.
+ * parallèle. Le suffixe du numéro de pièce n'est pas recomposé. Exception :
+ * `ACCOUNT_FROZEN` (Story 88-1b), dont le refus du serveur nomme le compte et
+ * la borne que la prévision ne porte pas — une clé propre, générique.
  */
 export function dissolutionBlockerLabel(code: ManualDissolutionBlocker): string {
 	switch (code) {
@@ -193,6 +200,14 @@ export function dissolutionBlockerLabel(code: ManualDissolutionBlocker): string 
 			return i18nMsg(
 				'error-lettering-all-lines-in-closed-periods',
 				"Toutes ces lignes sont dans une période close — exercice clôturé, exercice suivi d'un exercice clôturé, ou période verrouillée : le lettrage n'y change plus.",
+			);
+		// Story 88-1b (AC-7, AC-13) — une écriture du groupe est gelée complètement. La
+		// prévision ne porte que le code : un texte générique, sous sa clé propre (le refus du
+		// `DELETE`, lui, nomme le compte et la borne).
+		case 'ACCOUNT_FROZEN':
+			return i18nMsg(
+				'error-lettering-account-frozen',
+				"Une écriture de ce lettrage touche un compte gelé complètement : le lettrage n'y change plus tant que le gel n'est pas levé.",
 			);
 		default: {
 			const _exhaustif: never = code;

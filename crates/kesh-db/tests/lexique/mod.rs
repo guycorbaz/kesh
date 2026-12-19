@@ -8,6 +8,11 @@
 //! bruts) du code, masquer chaînes et commentaires pour compter les accolades,
 //! repérer les blocs `#[cfg(test)]` et les fonctions (nom, corps), et lister
 //! les sources `crates/*/src/**/*.rs`.
+//!
+//! **Items `#[cfg(test)]`** (Story 94-5, #1760) : définis par leur forme, voir
+//! [`item_de_test`] (un item sans accolades ne masque rien) ; les chaînes brutes
+//! d'octets (`br"…"`) sont lues. Angles morts assumés : `/* */` imbriqués et `'\''`.
+//! Sondes : `kesh-db/tests/lexique_sondes.rs`.
 
 #![allow(dead_code)]
 
@@ -17,6 +22,15 @@ use std::path::{Path, PathBuf};
 pub struct Litteral {
     pub debut: usize,
     pub texte: String,
+}
+
+/// Un `r` en position `i` ouvre une chaîne brute (`r"…"`, `r#"…"#`, `br"…"`,
+/// `br#"…"#`) : le caractère qui précède n'est pas un identifiant, **ou** c'est un
+/// `b` lui-même non précédé d'un identifiant (#1099 / #1760 : `br"…"` était lu comme
+/// une chaîne échappée, dont l'antislash final n'est pas un échappement).
+fn debut_de_brute(b: &[u8], i: usize) -> bool {
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    i == 0 || !ident(b[i - 1]) || (b[i - 1] == b'b' && (i == 1 || !ident(b[i - 2])))
 }
 
 /// Découpe une source Rust : rend ses littéraux de chaîne (ordinaires et
@@ -49,9 +63,7 @@ pub fn decouper(source: &str) -> (Vec<Litteral>, String) {
                 effacer(&mut masque, i, fin);
                 i = fin;
             }
-            b'r' if matches!(b.get(i + 1), Some(b'"') | Some(b'#'))
-                && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) =>
-            {
+            b'r' if matches!(b.get(i + 1), Some(b'"') | Some(b'#')) && debut_de_brute(b, i) => {
                 let mut j = i + 1;
                 let mut dieses = 0;
                 while b.get(j) == Some(&b'#') {
@@ -135,17 +147,150 @@ pub fn bloc_apres(masque: &str, depuis: usize) -> Option<(usize, usize)> {
     None
 }
 
-/// Les intervalles des blocs `#[cfg(test)]` (module ou item à accolades).
+/// La forme d'un item précédé de `#[cfg(test)]` (voir [`item_de_test`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormeItem {
+    /// `mod x;` : aucun corps, rien d'autre n'est retiré.
+    ModSansCorps,
+    /// `mod x { … }`, accolade fermante comprise.
+    ModAvecCorps,
+    /// `use a::b;` ou `use a::{b, c};` (ses accolades sont les siennes).
+    Use,
+    /// `const` ou `static`, initialiseur compris (jusqu'au `;`).
+    ConstOuStatic,
+    /// `fn`, `async fn`, `unsafe fn`, `const fn`… et leur corps.
+    Fonction,
+    /// `struct`, `enum`, `union`, `trait`, `impl`, `type`, `macro_rules!`.
+    Type,
+    /// Aucune des formes ci-dessus : l'outil ne sait pas où l'item finit.
+    Inconnue,
+}
+
+/// Saute, à partir de `i`, les blancs.
+fn sauter_blancs(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+/// L'item qui suit un `#[cfg(test)]` dont la fin est en `depuis` : sa forme et la
+/// position de **son dernier octet** (le `;`, ou l'accolade fermante).
+///
+/// L'item est défini **par la forme** (#1760). Après d'éventuels autres attributs
+/// (`#[path = …]`, `#[allow(…)]`) et une visibilité (`pub`, `pub(crate)`…), il finit au
+/// **premier `;` ou `{` rencontré au niveau zéro** (parenthèses et crochets comptés :
+/// `const X: [u8; 3] = …;`, `&[ … ];`). Un `;` d'abord : l'item finit à ce `;` et
+/// **rien de ce qui suit n'est retiré** (`mod x;`, `const`, `static`). Un `{` d'abord :
+/// le bloc finit à son accolade fermante. **`use a::{b, c};` fait exception** : ses
+/// accolades sont les siennes, on va jusqu'au `;`.
+///
+/// **Angles mort assumés** (cas rares, sans effet sur les comptes ni les données ;
+/// décision du 2026-12-04) : les commentaires `/* */` imbriqués (`decouper` s'arrête au
+/// premier `*/` ; aucun ne s'imbrique dans `crates/*/src`) et le `'\''` (`decouper`
+/// cherche la quote fermante depuis `i + 2` et s'arrête sur la quote échappée :
+/// `['\'','{']` laisse `{` hors masque). Tous deux reviennent à la story de #727.
+pub fn item_de_test(masque: &str, depuis: usize) -> Option<(FormeItem, usize)> {
+    let b = masque.as_bytes();
+    let mut i = sauter_blancs(b, depuis);
+    // Autres attributs : `#[…]`, crochets appariés.
+    while b.get(i) == Some(&b'#') && b.get(i + 1) == Some(&b'[') {
+        let mut prof = 0usize;
+        while i < b.len() {
+            match b[i] {
+                b'[' => prof += 1,
+                b']' => {
+                    prof -= 1;
+                    if prof == 0 {
+                        i += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        i = sauter_blancs(b, i);
+    }
+    // Visibilité.
+    if masque[i..].starts_with("pub") && !b.get(i + 3).is_some_and(|c| c.is_ascii_alphanumeric()) {
+        i = sauter_blancs(b, i + 3);
+        if b.get(i) == Some(&b'(') {
+            while i < b.len() && b[i] != b')' {
+                i += 1;
+            }
+            i = sauter_blancs(b, i + 1);
+        }
+    }
+    let mot = |de: usize| -> &str {
+        let fin = masque[de..]
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .map_or(masque.len(), |n| de + n);
+        &masque[de..fin]
+    };
+    let premier = mot(i);
+    let forme = match premier {
+        "use" => FormeItem::Use,
+        "mod" => FormeItem::ModSansCorps, // précisé par la fin trouvée
+        "const" | "static" => {
+            let suite = sauter_blancs(b, i + premier.len());
+            match mot(suite) {
+                "fn" | "unsafe" | "async" | "extern" => FormeItem::Fonction,
+                _ => FormeItem::ConstOuStatic,
+            }
+        }
+        "fn" | "async" | "unsafe" | "extern" => FormeItem::Fonction,
+        "struct" | "enum" | "union" | "trait" | "impl" | "type" | "macro_rules" => FormeItem::Type,
+        _ => return Some((FormeItem::Inconnue, i.min(masque.len().saturating_sub(1)))),
+    };
+    let mut prof = 0i32;
+    let mut j = i;
+    while j < b.len() {
+        match b[j] {
+            b'(' | b'[' => prof += 1,
+            b')' | b']' => prof -= 1,
+            b';' if prof == 0 => {
+                return Some((forme, j));
+            }
+            b'{' if prof == 0 => {
+                if forme == FormeItem::Use {
+                    // Les accolades d'un `use` sont les siennes : jusqu'au `;`.
+                    j += 1;
+                    continue;
+                }
+                let (_, fin) = bloc_apres(masque, j)?;
+                let f = if forme == FormeItem::ModSansCorps {
+                    FormeItem::ModAvecCorps
+                } else {
+                    forme
+                };
+                return Some((f, fin));
+            }
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Les intervalles des items `#[cfg(test)]` (module, fonction, `use`, `const`…),
+/// définis par la forme de l'item (voir [`item_de_test`]) : un item sans accolades ne
+/// masque pas ce qui le suit. Un `#[cfg(test)]` dont l'item reste d'une forme inconnue
+/// ne retire que son attribut (la garde des items réels de `lexique_sondes` l'interdit
+/// sur `crates/*/src`).
 pub fn blocs_de_test(masque: &str) -> Vec<(usize, usize)> {
     let mut blocs = Vec::new();
     let mut depuis = 0;
     while let Some(n) = masque[depuis..].find("#[cfg(test)]") {
         let pos = depuis + n;
-        if let Some(bloc) = bloc_apres(masque, pos) {
-            blocs.push((pos, bloc.1));
-            depuis = bloc.1;
-        } else {
-            break;
+        let apres = pos + "#[cfg(test)]".len();
+        match item_de_test(masque, apres) {
+            Some((FormeItem::Inconnue, _)) => depuis = apres,
+            Some((_, fin)) => {
+                blocs.push((pos, fin));
+                depuis = fin + 1;
+            }
+            None => break,
         }
     }
     blocs

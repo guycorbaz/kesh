@@ -337,8 +337,9 @@
 	/**
 	 * Story 56-3 (AC-3) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
 	 * est ignorée. Au *Retour* et au rechargement, le montage lance `reload()`, puis `restore` du `snapshot`
-	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Le numéro
-	 * couvre aussi les bascules, la clôture et la réouverture.
+	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Il ordonne
+	 * aussi deux bascules cliquées de suite ; les lectures d'un envoi (clôture, réouverture, conflit de
+	 * version...) ne peuvent plus être concurrencées par une bascule, inactive pendant un envoi (96-4).
 	 */
 	let reloadSeq = 0;
 
@@ -619,9 +620,8 @@
 		openingError = null;
 		// Story 35-6 — la saisie est classée avant tout envoi ; seule une saisie claire part.
 		const reading = openingAmountKind(formOpeningAmount);
-		const refusal = openingAmountRefusal(reading.kind);
-		if (refusal !== null || reading.payload === undefined) {
-			openingError = refusal;
+		if (reading.kind !== 'clear') {
+			openingError = openingAmountRefusal(reading.kind);
 			return;
 		}
 		// Story 71-4 (#1048) : la route dédiée refuse un montant nul (`OPENING_COMPLEMENT_INVALID_AMOUNT`) ;
@@ -1021,7 +1021,7 @@
 			// Story 34-2 (#533, AC-7) — sans compte lié, les champs du solde sont
 			// masqués et rien n'est envoyé ; un montant vide n'envoie rien non plus. La
 			// charge est celle du classement (Story 35-6), que l'aperçu a montrée.
-			if (opening?.kind === 'clear' && opening.payload !== undefined) {
+			if (opening?.kind === 'clear') {
 				payload.openingBalance = { amount: opening.payload, side: formOpeningSide };
 			}
 			const created = await createBankAccount(payload);
@@ -1293,11 +1293,12 @@
 	 * `reload()` ; un formulaire de création, ou un mode dont le compte reste visible, est
 	 * conservé avec sa saisie.
 	 *
-	 * Story 56-3 (AC-3) — un `reload()` lancé par une clôture ou une réouverture réussie et
-	 * celui d'une bascule cliquée pendant ce temps sont ordonnés par leur numéro (`reloadSeq`) :
-	 * la dernière lecture LANCÉE gagne, une réponse plus ancienne arrivée après elle est
-	 * ignorée (l'angle mort B-3 de la 28-4b, « la dernière réponse arrivée gagne », est fermé).
-	 * L'indicateur de chargement retombe à l'application de la dernière lecture lancée.
+	 * Story 96-4 (#1856) — les deux bascules sont inactives (`disabled={submitting}`) pendant un
+	 * envoi (création, solde d'ouverture, modification, archivage, clôture, réouverture) et la
+	 * relecture qui le suit : une lecture lancée par une bascule ne peut donc supplanter ni celle
+	 * d'un envoi, ni celle d'un conflit de version (`resolveEditConflict`). `reloadSeq` reste la
+	 * garde du *Retour* et du rechargement (montage, puis `restore`) et ordonne deux bascules
+	 * cliquées de suite (l'indicateur `loading` ne les désactive pas).
 	 */
 	async function toggleAndReload(flip: () => void) {
 		flip();
@@ -1585,6 +1586,7 @@
 		<Button
 			variant="ghost"
 			onclick={handleToggleArchived}
+			disabled={submitting}
 			data-testid="toggle-archived"
 		>
 			{includeArchived
@@ -1594,6 +1596,7 @@
 		<Button
 			variant="ghost"
 			onclick={handleToggleClosed}
+			disabled={submitting}
 			data-testid="toggle-closed"
 		>
 			{includeClosed
@@ -1943,7 +1946,7 @@
 										</h2>
 										<!-- Story 34-11a2 (#972) — le type est affiché, non modifiable. -->
 										<p class="mb-3 text-sm" data-testid="edit-kind">
-											<span class="font-medium">{i18nMsg('bank-accounts-labels-kind', 'Type de compte')} :</span>
+											<span class="font-medium">{i18nMsg('bank-accounts-labels-kind-colon', 'Type de compte :')}</span>
 											{kindLabel(formKind)}
 											<span class="ml-2 text-xs text-text-muted">{i18nMsg('bank-accounts-help-kind-fixed', "Le type d'un compte ne se change pas après sa création.")}</span>
 										</p>

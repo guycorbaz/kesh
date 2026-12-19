@@ -5,6 +5,16 @@
 
 export type PaymentBatchStatus = 'generated' | 'confirmed' | 'cancelled';
 
+/**
+ * Story 89-1 (#1873, M-8) — l'état du fichier d'un lot : téléchargé au moins une fois,
+ * jamais téléchargé (lot tracé), ou inconnu (lot d'avant la mise à jour ou restauré,
+ * traité comme téléchargé).
+ */
+export type Pain001FileState = 'downloaded' | 'not_downloaded' | 'unknown';
+
+/** Story 89-1 (M-5) — le motif d'une annulation par un administrateur. */
+export type CancelDeclaration = 'payments_rejected' | 'debit_on_statement';
+
 export interface PaymentBatchItemResponse {
 	supplierInvoiceId: number;
 	/** Story 33-1b (#926, C-e331-26) — les deux numéros de la facture du lot. */
@@ -13,9 +23,24 @@ export interface PaymentBatchItemResponse {
 	position: number;
 	endToEndId: string;
 	amount: string;
+	/** Story 89-1 (M-4) — libération de la ligne par un administrateur. */
+	releasedAt: string | null;
+	/**
+	 * Story 89-1 (revue de code P1, LOW-1) — la ligne se libérerait maintenant, selon la
+	 * règle même de la libération (calculée par le serveur) ; l'écran n'offre « Libérer »
+	 * qu'à elle.
+	 */
+	releasable: boolean;
 }
 
-export interface PaymentBatchResponse {
+/** Story 89-1 (M-8) — l'état du fichier, commun à la fiche et à la liste. */
+export interface Pain001StateFields {
+	pain001DownloadedAt: string | null;
+	pain001FileState: Pain001FileState;
+	cancelDeclaration: CancelDeclaration | null;
+}
+
+export interface PaymentBatchResponse extends Pain001StateFields {
 	id: number;
 	bankAccountId: number;
 	status: PaymentBatchStatus;
@@ -28,7 +53,7 @@ export interface PaymentBatchResponse {
 	items: PaymentBatchItemResponse[];
 }
 
-export interface PaymentBatchListItemResponse {
+export interface PaymentBatchListItemResponse extends Pain001StateFields {
 	id: number;
 	bankAccountId: number;
 	status: PaymentBatchStatus;

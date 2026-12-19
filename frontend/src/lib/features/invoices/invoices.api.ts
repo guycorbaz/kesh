@@ -34,6 +34,8 @@ function buildQueryString(q: ListInvoicesQuery): string {
 	// Story 21-6a : `all` est le défaut backend (no-op) → jamais sérialisé,
 	// cohérent avec la convention « on n'écrit que le non-défaut » de syncUrl.
 	if (q.paused && q.paused !== 'all') p.set('paused', q.paused);
+	// Story 99-4 (#1984) : même convention, `all` (Toutes) n'est jamais écrit.
+	if (q.paymentStatus && q.paymentStatus !== 'all') p.set('paymentStatus', q.paymentStatus);
 	if (q.sortBy) p.set('sortBy', q.sortBy);
 	if (q.sortDirection) p.set('sortDirection', q.sortDirection);
 	if (q.limit !== undefined) p.set('limit', String(q.limit));
@@ -203,4 +205,15 @@ export async function exportDueDatesCsv(query: DueDatesQuery = {}): Promise<Blob
 		`/api/v1/invoices/due-dates/export.csv${buildDueDatesQueryString(query)}`,
 	);
 	return res.blob();
+}
+
+/**
+ * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
+ *
+ * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
+ * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
+ */
+export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
+	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
+	return response.blob();
 }

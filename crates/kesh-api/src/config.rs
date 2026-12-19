@@ -1806,6 +1806,39 @@ mod tests {
         );
     }
 
+    /// #960 (point 4) — le garde rend aussi une variable `KESH_*`, pas seulement `PATH` :
+    /// posée **hors** du garde (le verrou n'est pas réentrant), puis retirée sous un premier
+    /// garde, elle revient au second. La sonde est retirée à la main à la fin : le garde,
+    /// qui la croit de l'environnement d'origine, la rendrait encore.
+    /// Limite écrite : sous `cargo test` à plusieurs fils, un autre test pourrait reprendre la
+    /// sonde dans son instantané ; nextest et la CI (`--test-threads=1`) l'évitent.
+    #[test]
+    fn env_lock_restitue_une_variable_kesh_effacee() {
+        const SONDE: &str = "KESH_SONDE_ENV_LOCK_94_7";
+        // SAFETY: nom unique à ce test, que personne d'autre ne lit.
+        unsafe { env::set_var(SONDE, "d'origine") };
+        {
+            let _g = env_lock();
+            // SAFETY: le verrou est tenu.
+            unsafe { env::remove_var(SONDE) };
+            assert!(
+                env::var_os(SONDE).is_none(),
+                "montage : la sonde est effacée"
+            );
+        }
+        let rendue = {
+            let _g = env_lock();
+            env::var_os(SONDE)
+        };
+        // SAFETY: même nom unique ; le verrou est relâché, personne d'autre ne lit la sonde.
+        unsafe { env::remove_var(SONDE) };
+        assert_eq!(
+            rendue,
+            Some("d'origine".into()),
+            "la variable KESH_* effacée est rendue"
+        );
+    }
+
     /// Reset des variables d'environnement communes entre tests.
     pub(super) fn reset_env() {
         // SAFETY: caller must hold env_lock()

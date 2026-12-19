@@ -15,6 +15,7 @@
 	import IncompleteBanner from '$lib/shared/components/IncompleteBanner.svelte';
 	// Story 31-1c (#503, AC31) — échec ou retard de la sauvegarde automatique (Admin).
 	import BackupScheduleBanner from '$lib/features/admin-backup/BackupScheduleBanner.svelte';
+	import ClientNumberIssuesBanner from '$lib/features/contacts/ClientNumberIssuesBanner.svelte';
 	import ExchangeRateNoticesBanner from '$lib/features/exchange-rates/ExchangeRateNoticesBanner.svelte';
 	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -105,7 +106,7 @@
 				{ i18nKey: 'nav-home', fallback: 'Accueil', href: '/' },
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
-				{ i18nKey: 'nav-invoices', fallback: 'Facturer', href: '/invoices' },
+				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -147,6 +148,8 @@
 				// Story 15-1c-i (#518) — l'écran des postes ouverts (lettrage).
 				{ i18nKey: 'nav-open-items', fallback: 'Postes ouverts', href: '/open-items' },
 				{ i18nKey: 'nav-reports', fallback: 'Rapports', href: '/reports' },
+				// Story 83-2b (AC-1) — le décompte TVA tiré du grand livre, tous rôles.
+				{ i18nKey: 'nav-vat-form', fallback: 'Décompte TVA', href: '/vat' },
 			],
 			// Story 38-11d (AC-3) — la page PayPal, Comptable et plus (la revue et
 			// l'acceptation le sont, 38-11c2) ; toujours visible pour ces rôles : la page
@@ -170,7 +173,6 @@
 				{ i18nKey: 'nav-bank-profiles', fallback: 'Profils bancaires', href: '/bank-import/profiles' },
 				{ i18nKey: 'nav-reconciliation-rules', fallback: "Règles d'affectation", href: '/reconciliation/rules' },
 				{ i18nKey: 'nav-projects', fallback: 'Comptes analytiques', href: '/settings/projects' },
-				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 				{ i18nKey: 'nav-settings', fallback: 'Paramètres', href: '/settings' },
 			],
 			// Story 14-4 — écran « Soldes de départ » (bilan d'ouverture),
@@ -184,6 +186,10 @@
 				// Story 25-1c-b1 (#378) — consulter le journal d'audit : Comptable et
 				// Admin (la route refuse Consultation et les clés API).
 				{ i18nKey: 'nav-audit-log', fallback: "Journal d'audit", href: '/audit-log' },
+				// Story 96-7 (#1982) — l'export de souveraineté contient tout le journal
+				// d'audit : Comptable et Admin seulement (la route refuse Consultation et
+				// toute clé API ; le 403 fait foi, le menu ne protège rien).
+				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 			],
 			// (Idem pour les deux items admin-only : traduits par la story 23-3b.)
 			adminOnly: [
@@ -396,6 +402,8 @@
 	{/if}
 	<!-- Story 31-1c — indépendant des précédentes ; s'affiche seul pour un Admin. -->
 	<BackupScheduleBanner />
+	<!-- Story 106-1 (#2049) — numéros de client à corriger (Administrateur seulement). -->
+	<ClientNumberIssuesBanner />
 	<!-- Story 37-2 (AC-6) — corrections de l'AFC à acquitter (Administrateur, Comptable, multi-devises). -->
 	<ExchangeRateNoticesBanner />
 

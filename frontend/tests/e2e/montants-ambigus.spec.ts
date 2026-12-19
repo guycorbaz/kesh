@@ -38,6 +38,7 @@ import {
 } from './helpers/test-state';
 import {
 	createJournalEntryViaApi,
+	feeAccountAndSeededFees,
 	invoiceVersionViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
@@ -552,6 +553,8 @@ test('rappels, frais : « 1.250 » refusé comme ambigu, rien n’est écrit ; �
 	await login(page);
 	const ctx = await authedApiContext(page);
 	try {
+		// Story 90-3 (#1876) : des frais ne s'enregistrent pas sans compte de produit des frais.
+		await feeAccountAndSeededFees(ctx);
 		await page.goto('/settings/dunning');
 		await expect(page.getByTestId('dunning-level-row')).toHaveCount(3, { timeout: 5000 });
 		const before = await dunningLevels(ctx);

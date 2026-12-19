@@ -207,7 +207,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * G13 (Story 15-14a, #569 et #547) — les replis frontend **à site unique** suivent le catalogue.
  *
  * ⚠️ La garde ci-dessus ne voit pas ces clés : elle ne retient que celles qui portent **au
- * moins deux** replis distincts (`parTexte.size > 1`). Chacune des quatre-vingt-seize clés
+ * moins deux** replis distincts (`parTexte.size > 1`). Chacune des cent treize clés
  * ci-dessous n'a qu'un texte de repli (un site d'appel, ou plusieurs qui disent la même
  * chose) ; un repli resté à l'ancien texte n'y rougirait pas, et l'écran l'afficherait dès
  * que le catalogue manque (premier rendu, catalogue non chargé). *(« treize » jusqu'à la
@@ -216,7 +216,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * `bank-import-manual-load-error` ; 94 à celle de sa revue P2, avec
  * `bank-import-manual-preview-outdated-server` ; 96 à la Story v017-5, avec
  * `imported-supplier-invoices-badge-no-qr` et `imported-supplier-invoices-report-no-qr`,
- * recompté sur la liste.)*
+ * recompté sur la liste ; 97 à la Story 95-2, avec `invoice-validate-confirm-body` ; 98 à la Story 95-4, avec `invoice-edit-not-draft-validated` ; 97 à la fusion de la v0.26.0 dans la release des Epics 81 à 83, `vat-purchase-no-rates` retirée avec l'ancien assistant d'achat ; Epic 101, sur sa branche : 109 recompté sur la liste le 2026-12-09 (les entrées intermédiaires n'avaient pas mis le décompte à jour) ; 114 à la Story 99-4, avec les cinq clés du contrôle de paiement ; 113 à la fusion de l'Epic 101 dans la release du 2026-12-18, les deux côtés gardés, recompté sur la liste.)*
  *
  * Le tableau attendu à UN élément est l'anti-test-muet : un relevé vide, une clé disparue du
  * catalogue (`[undefined]`) ou un second repli divergent rougissent tous.
@@ -227,8 +227,20 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	'supplier-invoices-cancel-blocked-fiscal-year-closed',
 	'opening-balances-locked-first-year-closed',
 	'invoice-default-revenue-account-unusable',
-	// Revue de code P1, B-7 : le message renvoie à l'écran « Taux de TVA » (`vat-rates-title`).
-	'vat-purchase-no-rates',
+	// Story 94-8 (#1864) — les messages d'exercice réécrits au nom seul entre guillemets : un seul
+	// repli littéral chacun, tenu égal au catalogue (les quatre confirmations de la page des
+	// exercices à gabarit JS `${…}` ne sont pas des replis littéraux et n'y entrent pas).
+	'journal-entries-reverse-next-year-dialog-body',
+	'opening-balances-intro',
+	'opening-balances-complete-date-opening',
+	'opening-balances-complete-date-today',
+	'fiscal-years-checks-k1-attention',
+	'reports-nav-heading-several',
+	'reconciliation-cancel-confirm-entry',
+	'reconciliation-cancel-confirm-invoice',
+	'reconciliation-cancel-confirm-supplier-invoice',
+	'reconciliation-cancel-confirm-group',
+	'reconciliation-cancel-confirm-group-supplier',
 	// Revue de code P2, A-1/E2-2 : la réouverture prescrite est bornée aux exercices postérieurs.
 	'journal-entries-modify-blocked-later-fiscal-year-closed',
 	'fiscal-year-out-of-order-warning',
@@ -335,6 +347,20 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	// à `PREFIXES_REPLI_EGAL_AU_CATALOGUE`, et aucune autre garde ne comparait ces replis.
 	'imported-supplier-invoices-badge-no-qr',
 	'imported-supplier-invoices-report-no-qr',
+	// Story 95-2 (#1877) — le corps du dialogue de validation d'une facture : le repli de
+	// `invoices/[id]/+page.svelte` reprend la valeur fr-CH exacte.
+	'invoice-validate-confirm-body',
+	// Story 95-4 (#1955) — le refus de modification d'une facture validée : le repli de
+	// `invoices/[id]/edit/+page.svelte` reprend la valeur fr-CH exacte (un seul site d'appel).
+	'invoice-edit-not-draft-validated',
+	// Story 99-4 (#1984) — le contrôle « Paiement » de la liste des factures clients : une seule
+	// occurrence littérale de chaque clé, au repli égal à la valeur fr-CH (les quatre `due-dates-
+	// filter-*` sont reprises de l'échéancier, qui les compose et dont aucun site n'est littéral).
+	'invoice-payment-filter-label',
+	'due-dates-filter-all',
+	'due-dates-filter-unpaid',
+	'due-dates-filter-overdue',
+	'due-dates-filter-paid',
 ];
 
 describe('les replis frontend à site unique suivent le catalogue fr-CH (G13)', () => {

@@ -5,6 +5,10 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 
+/* Kesh n'a pas de thème sombre (Story 98-2) : sans cette ligne, Tailwind active les `dark:` des
+   composants dès que le système de l'utilisateur est en sombre. Rien ne pose la classe `dark`. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* === Design tokens Kesh (Story 1.9) === */
 
 @theme {
@@ -34,6 +38,53 @@
   --color-popover: #ffffff;
   --color-popover-foreground: #1e293b;
 
+  /* Couleurs employées par les composants et longtemps non définies (Story 98-2, #645) : Tailwind
+     n'engendre aucune règle pour une couleur absente, en silence. `jetons-non-definis.test.ts` les
+     tient toutes. Contrastes WCAG : texte courant sur muted 13,35:1 ; muted-foreground sur blanc
+     5,94:1 ; accent-foreground sur accent 7,15:1 ; ring sur blanc 3,68:1. */
+  --color-foreground: #1e293b;
+  --color-background: #ffffff;
+  --color-card: #ffffff;
+  --color-muted: #f1f5f9;
+  --color-surface-hover: #f1f5f9;
+  --color-muted-foreground: #566579;
+  --color-accent: #dbeafe;
+  --color-accent-foreground: #1e40af;
+  --color-ring: #3b82f6;
+  --color-warning-soft: #fbf1e6;
+  --color-error-soft: #fce9e9;
+
+  /* Textes d'état et texte secondaire (Story 98-2, #1971) : `text-warning` lit `--text-color-warning`
+     avant `--color-warning`, trop clair pour un texte (3,19:1). Bordures, fonds et graphiques gardent
+     `--color-*`. Contraste sur blanc, puis sur le pire fond d'avis (error-soft) : success 7,13 et 6,10 ;
+     warning 7,09 et 6,07 ; info 7,56 et 6,47 ; error 6,47 et 5,54 ; text-muted 5,94 et 5,09.
+     Tenus à 4,5:1 au moins par `theme-contrastes.test.ts`. */
+  --text-color-success: #166534;
+  --text-color-warning: #92400e;
+  --text-color-info: #075985;
+  --text-color-error: #b91c1c;
+  --text-color-text-muted: #566579;
+
+  /* Champs (Story 98-2) : le bord, 3,33:1 sur blanc, 3,19 sur surface-alt, 3,04 sur muted (3:1 exigé,
+     WCAG 1.4.11) ; le fond d'un champ désactivé. Une seule valeur donnerait un champ gris foncé. */
+  --border-color-input: #7f8ea3;
+  --background-color-input: #f1f5f9;
+
+  /* Pastille d'état (Story 98-1, #1970) — `StatusBadge` : un fond pâle et un texte foncé par
+     ton. Contraste WCAG du texte sur son fond, tenu à 4,5:1 au moins par
+     `status-badge.test.ts` : neutral 6,15, info 7,15, success 6,49, warning 5,69, danger 6,80.
+     Le fond de `warning` se détache de la ligne « en retard » de l'Échéancier (1,12:1 ; Story 98-2). */
+  --color-badge-neutral: #e2e8f0;
+  --color-badge-neutral-text: #475569;
+  --color-badge-info: #dbeafe;
+  --color-badge-info-text: #1e40af;
+  --color-badge-success: #dcfce7;
+  --color-badge-success-text: #166534;
+  --color-badge-warning: #fde68a;
+  --color-badge-warning-text: #92400e;
+  --color-badge-danger: #fee2e2;
+  --color-badge-danger-text: #991b1b;
+
   /* Graphiques de l'accueil (Story 34-10, #970, C-e342-15) — couleurs unies, en
      hexadécimal et non en alias : `homepage-charts.ts` en garde les valeurs, qu'un test
      tient égales nom par nom. Revenus = --color-success, dépenses = --color-destructive.
@@ -49,6 +100,45 @@
 
   /* Typographie — Inter comme police unique */
   --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+/* === Filets, champs, liens et contours (Story 98-2, #645, #1971) ===
+
+   Tailwind 4 remet les bordures à zéro SANS couleur : une bordure prendrait celle du texte. Les
+   règles de base cèdent à toute classe de couleur écrite à la balise (`border-error`,
+   `text-destructive`). Éprouvées dans le navigateur par `tests/e2e/theme-couleurs.spec.ts`. */
+
+@layer base {
+  /* Un filet sans couleur écrite est gris. */
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border);
+  }
+  /* Un champ sans couleur écrite prend le bord des champs. */
+  input,
+  select,
+  textarea {
+    border-color: var(--border-color-input);
+  }
+  /* Un lien souligné sans couleur écrite est bleu : une seule apparence de lien. */
+  a:where(.underline) {
+    color: var(--color-primary);
+  }
+  /* Un bouton ou un lien bleu ou rouge garde un contour de la couleur de son texte. */
+  :where(button, a):is(.text-primary, .text-destructive) {
+    border-color: currentColor;
+  }
+}
+
+@layer utilities {
+  /* Le gris des filets est trop pâle pour un champ (1,23:1). Un champ en erreur porte une autre
+     classe que `border-border`, jamais les deux. */
+  :is(input, select, textarea).border-border {
+    border-color: var(--border-color-input);
+  }
 }
 
 /* === Styles globaux === */

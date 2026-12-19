@@ -61,7 +61,7 @@
 				{/each}
 			</tbody>
 			<tfoot>
-				<tr class="border-t font-semibold" data-testid="aged-receivables-total">
+				<tr class="border-t border-text-muted font-semibold" data-testid="aged-receivables-total">
 					<td class="px-2 py-1">{i18nMsg('reports-aged-total-row', 'Total général')}</td>
 					<td class="px-2 py-1 text-right font-mono">{fmt(dto.totals.notDue)}</td>
 					<td class="px-2 py-1 text-right font-mono">{fmt(dto.totals.days1To30)}</td>

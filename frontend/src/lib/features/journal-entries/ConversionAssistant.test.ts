@@ -102,6 +102,7 @@ function mount() {
 	return render(ConversionAssistant, {
 		props: {
 			accounts: ACCOUNTS,
+			onRetryAccounts: () => {},
 			company: { fxGainAccountId: 31, fxLossAccountId: 32, fxTransitAccountId: 30 },
 			openFiscalYears: [{ startDate: '2026-01-01', endDate: '2026-12-31' }],
 			cache: cache(),
@@ -111,7 +112,7 @@ function mount() {
 }
 
 async function fill() {
-	mount();
+	const rendu = mount();
 	await pickIn('debit', '1021');
 	await pickIn('credit', '1022');
 	await waitFor(() =>
@@ -119,6 +120,7 @@ async function fill() {
 	);
 	await fireEvent.input(screen.getByTestId('conversion-debit-amount'), { target: { value: '1000' } });
 	await fireEvent.input(screen.getByTestId('conversion-credit-amount'), { target: { value: '1078.40' } });
+	return rendu;
 }
 
 describe('ConversionAssistant', () => {
@@ -345,5 +347,40 @@ describe('ConversionAssistant', () => {
 		await waitFor(() => expect(fields().disabled).toBe(false));
 		expect(conversionMock).not.toHaveBeenCalled();
 		expect(screen.getByTestId('conversion-submit')).toBeTruthy();
+	});
+
+	// Story 89-8 (#1938, D1-bis) : plan prêt, mais la liste des comptes en échec : rien ne s'envoie.
+	it('89-8 AC5 : plan prêt avec accountsLoadError → bouton désactivé ; la liste revient → actif', async () => {
+		const { rerender } = await fill();
+		expect((screen.getByTestId('conversion-submit') as HTMLButtonElement).disabled).toBe(false);
+		await rerender({ accountsLoadError: true });
+		await waitFor(() =>
+			expect((screen.getByTestId('conversion-submit') as HTMLButtonElement).disabled).toBe(true)
+		);
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		expect(conversionMock).not.toHaveBeenCalled();
+		await rerender({ accountsLoadError: false });
+		await waitFor(() =>
+			expect((screen.getByTestId('conversion-submit') as HTMLButtonElement).disabled).toBe(false)
+		);
+	});
+
+	it('89-8 : « Réessayer » relayé depuis les champs de compte des deux colonnes', async () => {
+		const onRetryAccounts = vi.fn();
+		render(ConversionAssistant, {
+			props: {
+				accounts: [],
+				accountsLoadError: true,
+				onRetryAccounts,
+				company: { fxGainAccountId: 31, fxLossAccountId: 32, fxTransitAccountId: 30 },
+				openFiscalYears: [{ startDate: '2026-01-01', endDate: '2026-12-31' }],
+				cache: cache(),
+				onDone: vi.fn()
+			}
+		});
+		const boutons = screen.getAllByTestId('account-retry');
+		expect(boutons.length).toBeGreaterThanOrEqual(2);
+		await fireEvent.click(boutons[0]);
+		expect(onRetryAccounts).toHaveBeenCalledTimes(1);
 	});
 });

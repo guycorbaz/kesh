@@ -60,6 +60,9 @@ const KNOWN_VIOLATIONS = new Set([
   // FTL (`invoice-col-*`, `invoice-filter-*`) plutôt qu'avec le nom du dossier.
   'src/lib/features/invoices/DunningPausedBadge.svelte:invoice-paused-badge',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-unavailable',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-load-failed',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-value-kept',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-retry',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:journal-entry-form-col-account',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-saved',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-title',
@@ -91,31 +94,14 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-col-project',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-project-none',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-project-archived',
-  // Story 18-1c — Assistant TVA achat (VatPurchaseAssistant). Les clés
-  // `vat-purchase-*` partagent le premier segment `vat` avec la feature
-  // vat-rates ; l'assistant réutilise aussi `vat-category-*` (dynamique) pour
-  // l'affichage des taux. Même situation que les clés `journal-entry-*` /
-  // `journal-${j}` ci-dessus (issue #30 — le dossier `journal-entries` pluriel
-  // ne matche pas le préfixe). Composant propre à la feature journal-entries.
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-title',
-  // Story 36-3 (#1051, D5) — le HT ambigu, même message que l'écriture manuelle.
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:journal-entry-form-amount-ambiguous',
-  // Story 36-3, revue P1 (B3, E3) — le HT illisible et le HT arrondi à zéro ont leur message.
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:journal-entry-form-amount-unreadable',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-ht-below-centime',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-config-required',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-no-rates',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-charge-account',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-ht',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-rate',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-rate-placeholder',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-category-${r.category}',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-counterparty',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-same-account',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-recoverable-conflict',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-insert',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-description',
-  'src/lib/features/journal-entries/VatPurchaseAssistant.svelte:vat-purchase-description-exempt',
+  // Story 18-1c, puis 82-1b — l'Assistant TVA (`VatAssistant`, qui remplace l'assistant
+  // d'achat de la 18-1c) : ses clés propres sont `journal-entries-vat-assistant-*`, dans
+  // l'espace de la feature ; il réemploie les deux messages de lecture du montant de
+  // l'écriture manuelle (Story 36-3, #1051, D5 ; revue P1 B3, E3), sous le montant et sous
+  // la TVA facturée. Même situation #30 (dossier `journal-entries` pluriel).
+  'src/lib/features/journal-entries/VatAssistant.svelte:journal-entry-form-amount-ambiguous',
+  'src/lib/features/journal-entries/VatAssistant.svelte:journal-entry-form-amount-unreadable',
+  // Les trois clés de la modale de remplacement gardent leur nom (C-82-1b-2).
   'src/lib/features/journal-entries/JournalEntryForm.svelte:vat-purchase-replace-title',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:vat-purchase-replace-message',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:vat-purchase-replace-confirm',

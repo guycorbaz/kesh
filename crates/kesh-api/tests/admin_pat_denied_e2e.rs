@@ -43,9 +43,14 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **57 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **72 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
+/// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
+/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant
+/// la 84-4a et la 96-6, qui en ajoutent un chacune, unies par la fusion de la
+/// v0.26.0 dans l'Epic 84, 71 avant la 106-1, unie par la fusion de
+/// l'Epic 106 dans release/2026-12-18), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -61,6 +66,9 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/profile/mode"),
     // Story 66-1a (#1771) — l'e-mail d'essai de l'Administrateur.
     ("POST", "/api/v1/admin/email-test"),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot, annuler un lot téléchargé.
+    ("POST", "/api/v1/payment-batches/1/items/1/release"),
+    ("POST", "/api/v1/payment-batches/1/cancel-declared"),
     ("GET", "/api/v1/users"),
     ("POST", "/api/v1/users"),
     ("GET", "/api/v1/users/1"),
@@ -71,6 +79,17 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("POST", "/api/v1/vat-rates"),
     ("PUT", "/api/v1/vat-rates/1"),
     ("DELETE", "/api/v1/vat-rates/1"),
+    // Story tva1-1a (#394) — les mutations des codes TVA.
+    ("POST", "/api/v1/vat-codes"),
+    ("POST", "/api/v1/vat-codes/swiss-set"),
+    ("PUT", "/api/v1/vat-codes/1"),
+    ("DELETE", "/api/v1/vat-codes/1"),
+    // Story tva1-3 — les mutations des réglages TVA.
+    ("POST", "/api/v1/vat-settings/registrations"),
+    ("PUT", "/api/v1/vat-settings/registrations/1"),
+    ("DELETE", "/api/v1/vat-settings/registrations/1"),
+    ("PUT", "/api/v1/vat-settings/years/2030"),
+    ("DELETE", "/api/v1/vat-settings/years/2030"),
     ("PUT", "/api/v1/company/dunning-settings"),
     ("POST", "/api/v1/dunning-levels"),
     ("PUT", "/api/v1/dunning-levels/1"),
@@ -93,16 +112,23 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/companies/current/currency-settings"),
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
+    // Story 96-6 (#1959) : le numéro IDE de la société.
+    ("PUT", "/api/v1/companies/current/ide"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
+    // Story 84-4a : rouvrir un décompte de TVA déposé, comme un exercice.
+    ("POST", "/api/v1/vat-returns/1/reopen"),
     // Story 24-4c (#380) : DÉVERROUILLER une période. Admin-only, comme la
     // réouverture d'exercice ci-dessus et pour la même raison — la POSE, elle,
     // vit dans `comptable_routes` et n'a pas à figurer ici.
     ("POST", "/api/v1/companies/current/books-lock/release"),
+    ("POST", "/api/v1/accounts/1/freeze/release"),
     // Story 31-1c (#503) — sauvegarde automatique et sauvegardes du serveur.
     // Le téléchargement porte en plus `ensure_not_pat` (GUARDED_BY_HANDLER).
     ("GET", "/api/v1/admin/backup-schedule"),
     ("PUT", "/api/v1/admin/backup-schedule"),
     ("POST", "/api/v1/admin/backup-schedule/run"),
+    // Story 106-1 (#2049) — les numéros de client à corriger (lecture).
+    ("GET", "/api/v1/admin/client-number-issues"),
     // Story v0172-session (0.17.3, CR #891) — la durée d'inactivité de la session.
     ("GET", "/api/v1/admin/session-settings"),
     ("PUT", "/api/v1/admin/session-settings"),
@@ -805,7 +831,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 57 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 72 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -896,7 +922,23 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // est arrêté par le gate de portée.
         // (15, 41) → (15, 42) : Story 66-1a (refs #1771) — le `POST` de l'e-mail
         // d'essai est arrêté par le gate de portée.
-        (15, 42),
+        // (15, 42) → (15, 46) : Story tva1-1a (refs #394) — les deux `POST`, le
+        // `PUT` et le `DELETE` des codes TVA sont arrêtés par le gate de portée.
+        // (15, 46) → (15, 51) : Story tva1-3 — le `POST`, les deux `PUT` et les
+        // deux `DELETE` des réglages TVA sont arrêtés par le gate de portée.
+        // (15, 51) → (15, 52) : Story 88-1a, à la fusion de l'Epic 88 — le
+        // `POST` de la levée d'un gel de compte est arrêté par le gate de portée.
+        // (15, 52) → (15, 54) : Story 89-1 (refs #1873), à la fusion de la v0.25.0 —
+        // les `POST` de la libération d'une facture d'un lot et de l'annulation d'un
+        // lot téléchargé sont arrêtés par le gate de portée.
+        // (15, 54) → (15, 55) : Story 96-6 (refs #1959), à la fusion de la v0.26.0 — le
+        // `PUT` du numéro IDE de la société est arrêté par le gate de portée.
+        // (15, 55) → (15, 56) : Story 84-4a, unie par la fusion de la v0.26.0 dans
+        // l'Epic 84 — le `POST` de la réouverture d'un décompte de TVA est arrêté par
+        // le gate de portée.
+        // (15, 56) → (16, 56) : Story 106-1 (refs #2049), unie par la fusion de l'Epic 106
+        // dans release/2026-12-18 — le `GET` des numéros de client à corriger atteint la couche.
+        (16, 56),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }
@@ -950,9 +992,10 @@ async fn head_couples_are_denied_too(pool: MySqlPool) {
     // Story 32-8b (refs #723) — les deux `GET` des envois (liste, détail).
     // 10 → 12 : Story 32-10a-iii (refs #723) — les deux `GET` des prompts
     // (liste, détail). 12 → 13 : Story v0172-session (refs #891) — le `GET` du
-    // réglage de la durée d'inactivité, sans garde dans son handler.
+    // réglage de la durée d'inactivité, sans garde dans son handler. 13 → 14 :
+    // Story 106-1 (refs #2049) — le `GET` des numéros de client à corriger.
     assert_eq!(
-        discriminating, 13,
+        discriminating, 14,
         "le nombre de couples HEAD discriminants a changé : un chemin dont le \
          handler rend déjà 403 par lui-même doit figurer dans GUARDED_BY_HANDLER"
     );

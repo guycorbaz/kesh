@@ -153,6 +153,7 @@
 	<tr
 		class:font-semibold={row.kind === 'group' || row.kind === 'subtotal'}
 		class:border-t={row.kind === 'subtotal'}
+		class:border-text-muted={row.kind === 'subtotal'}
 		class:opacity-60={row.active === false}
 		data-testid="grouped-{row.kind}-{row.accountNumber}"
 		data-depth={row.depth}

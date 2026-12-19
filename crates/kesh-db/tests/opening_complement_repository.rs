@@ -87,6 +87,7 @@ async fn setup(pool: &MySqlPool, fiscal_years: &[(NaiveDate, NaiveDate)]) -> Co 
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -126,6 +127,7 @@ fn entry(co: &Co, date: NaiveDate, lines: &[(&str, Decimal, Decimal)]) -> NewJou
                 credit: *credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             })
             .collect(),
     }

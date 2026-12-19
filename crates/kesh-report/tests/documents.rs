@@ -1,5 +1,6 @@
 //! Story 55-3a (#1607) — les justificatifs d'une écriture : la définition
-//! commune des cinq rattachements (`kesh_report::documents`), le booléen
+//! commune des six rattachements (`kesh_report::documents` ; le sixième, les
+//! pièces du dépôt d'un décompte de TVA, Story tva4b-2), le booléen
 //! `hasDocuments` du journal et du grand livre, et le contrat additif.
 //!
 //! Les données sont **posées en SQL direct** quand le cas est un négatif que
@@ -114,6 +115,7 @@ async fn ecriture(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate, libelle: &str) -
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.compte("3000"),
@@ -121,6 +123,7 @@ async fn ecriture(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate, libelle: &str) -
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -322,6 +325,40 @@ fn genres(docs: &[EntryDocument]) -> Vec<Resume> {
 
 fn periode() -> (NaiveDate, NaiveDate) {
     (ymd(DEBUT.0, DEBUT.1, DEBUT.2), ymd(FIN.0, FIN.1, FIN.2))
+}
+
+/// Le journal et le grand livre de la société A sur l'année de test (les mêmes appels pour
+/// AC-3 et AC-4).
+async fn rapports(pool: &MySqlPool, ctx: &Ctx) -> (JournalReport, GeneralLedger) {
+    let a = ctx.a.company_id;
+    let (from, to) = periode();
+    let journal = generate_journal_report(
+        pool,
+        a,
+        &ReportPeriod {
+            fiscal_year_id: ctx.a.fiscal_year_id,
+            start_date: from,
+            end_date: to,
+        },
+        None,
+    )
+    .await
+    .expect("journal");
+    let ledger = generate_general_ledger(
+        pool,
+        a,
+        &LedgerPeriod::new(from, to).unwrap(),
+        &LedgerOptions {
+            account_ids: None,
+            include_zero: false,
+            offset: 0,
+            limit: None,
+            focus_entry_id: None,
+        },
+    )
+    .await
+    .expect("grand livre");
+    (journal, ledger)
 }
 
 async fn avec_justificatifs(pool: &MySqlPool, company_id: i64) -> std::collections::HashSet<i64> {
@@ -575,33 +612,7 @@ async fn ac3_chaque_rattachement_rend_sa_liste_et_le_booleen_la_suit(pool: MySql
     // Le booléen du journal et du grand livre est vrai SI ET SEULEMENT SI la
     // liste est non vide, sur tous les cas.
     let ensemble = avec_justificatifs(&pool, a).await;
-    let (from, to) = periode();
-    let journal = generate_journal_report(
-        &pool,
-        a,
-        &ReportPeriod {
-            fiscal_year_id: ctx.a.fiscal_year_id,
-            start_date: from,
-            end_date: to,
-        },
-        None,
-    )
-    .await
-    .expect("journal");
-    let ledger = generate_general_ledger(
-        &pool,
-        a,
-        &LedgerPeriod::new(from, to).unwrap(),
-        &LedgerOptions {
-            account_ids: None,
-            include_zero: false,
-            offset: 0,
-            limit: None,
-            focus_entry_id: None,
-        },
-    )
-    .await
-    .expect("grand livre");
+    let (journal, ledger) = rapports(&pool, &ctx).await;
     let mut vus_journal = 0;
     for row in journal.journals.iter().flat_map(|j| &j.entries) {
         let attendu = !liste(&pool, a, row.entry_id).await.is_empty();
@@ -730,6 +741,55 @@ async fn ac4_les_filtres_ecartent_ce_que_le_schema_admet(pool: MySqlPool) {
     // Contrôle positif : la vente de A est bien vue (le montage n'est pas vide).
     assert!(ensemble.contains(&e_fa));
     assert_eq!(liste(&pool, a, e_fa).await.len(), 1);
+
+    // Story 94-6 (#1737) — les mêmes négatifs lus par les rapports eux-mêmes, `has_documents`
+    // affirmé **faux** de façon indépendante (non dérivé de `liste`, qui peut se tromper avec
+    // le rapport). Montage : chaque écriture négative se retrouve au journal et au grand
+    // livre ; la vente de A en est le contrôle positif (`true` aux deux).
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    let lignes_du_journal: Vec<_> = journal.journals.iter().flat_map(|j| &j.entries).collect();
+    let lignes_du_livre: Vec<_> = ledger.sections.iter().flat_map(|s| &s.lines).collect();
+    for (filtre, e) in &negatifs {
+        let au_journal: Vec<_> = lignes_du_journal
+            .iter()
+            .filter(|r| r.entry_id == *e)
+            .collect();
+        assert_eq!(
+            au_journal.len(),
+            1,
+            "montage : filtre {filtre}, l'écriture {e} se lit au journal"
+        );
+        assert!(
+            !au_journal[0].has_documents,
+            "journal, filtre {filtre} : l'écriture {e} n'a aucun justificatif"
+        );
+        let au_livre: Vec<_> = lignes_du_livre
+            .iter()
+            .filter(|l| l.entry_id == *e)
+            .collect();
+        assert!(
+            !au_livre.is_empty(),
+            "montage : filtre {filtre}, l'écriture {e} se lit au grand livre"
+        );
+        assert!(
+            au_livre.iter().all(|l| !l.has_documents),
+            "grand livre, filtre {filtre} : l'écriture {e} n'a aucun justificatif"
+        );
+    }
+    assert!(
+        lignes_du_journal
+            .iter()
+            .any(|r| r.entry_id == e_fa && r.has_documents),
+        "contrôle positif : la vente de A a un justificatif au journal"
+    );
+    assert!(
+        lignes_du_livre
+            .iter()
+            .filter(|l| l.entry_id == e_fa)
+            .all(|l| l.has_documents)
+            && lignes_du_livre.iter().any(|l| l.entry_id == e_fa),
+        "contrôle positif : la vente de A a un justificatif au grand livre"
+    );
 
     // `je.company_id` : la société B ne voit aucune écriture de A, même celles
     // qui portent une ligne de B.
@@ -982,4 +1042,312 @@ async fn ac6_le_champ_est_additif_et_les_exports_l_ignorent(pool: MySqlPool) {
     let pl_faux = texte(render_general_ledger_pdf(&bascule_ledger(false), &ctx_pdf).unwrap());
     assert!(pl_vrai.iter().any(|l| l.contains("JUSTIF-55")));
     assert_eq!(pl_vrai, pl_faux);
+}
+
+// ============================================================
+// Story tva4b-2 — les pièces du dépôt, justificatifs de l'écriture de décompte
+// (cas 13 à 19 de la fiche)
+// ============================================================
+
+/// Un décompte de la période `period` de 2026, posé en SQL direct ; rend son
+/// identifiant.
+async fn decompte_tva(
+    pool: &MySqlPool,
+    ctx: &Ctx,
+    company_id: i64,
+    (period, kind, revision, status): (i16, &str, i32, &str),
+    supersedes: Option<i64>,
+    ecriture: Option<i64>,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+         filed_at, filed_by, supersedes_id, settlement_entry_id, created_by) \
+         VALUES (?, 2026, ?, '2026-01-01', '2026-03-31', ?, ?, ?, 'effective', 'quarterly', \
+         'agreed', '{}', FALSE, '2026-04-10 10:00:00', ?, ?, ?, ?)",
+    )
+    .bind(company_id)
+    .bind(period)
+    .bind(kind)
+    .bind(revision)
+    .bind(status)
+    .bind(ctx.a.admin_user_id)
+    .bind(supersedes)
+    .bind(ecriture)
+    .bind(ctx.a.admin_user_id)
+    .execute(pool)
+    .await
+    .expect("décompte")
+    .last_insert_id() as i64
+}
+
+/// Une pièce du dépôt du décompte `vr`, posée en SQL direct ; rend son
+/// identifiant.
+async fn piece(pool: &MySqlPool, ctx: &Ctx, company_id: i64, vr: i64, kind: &str) -> i64 {
+    let n = ctx.suivant();
+    sqlx::query(
+        "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+         original_filename, mime_type, size_bytes, sha256, uploaded_by) \
+         VALUES (?, ?, ?, ?, ?, 'application/pdf', 1, ?, ?)",
+    )
+    .bind(vr)
+    .bind(company_id)
+    .bind(kind)
+    .bind(format!("{n:064x}.pdf"))
+    .bind(format!("piece-{n}.pdf"))
+    .bind(format!("{n:064x}"))
+    .bind(ctx.a.admin_user_id)
+    .execute(pool)
+    .await
+    .expect("pièce")
+    .last_insert_id() as i64
+}
+
+/// Un justificatif réduit à ce que les cas 13 à 19 comparent.
+type Piece = (EntryDocumentKind, i64, Option<i64>, Option<String>);
+
+fn pieces(docs: &[EntryDocument]) -> Vec<Piece> {
+    docs.iter()
+        .map(|d| (d.kind, d.id, d.vat_return_id, d.document_kind.clone()))
+        .collect()
+}
+
+/// Cas 13 et 14 (AC-7).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_de_decompte_avec_pdf_et_xml(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    let vr = decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, Some(e)).await;
+    let pdf = piece(&pool, &ctx, a, vr, "portal_pdf").await;
+    let xml = piece(&pool, &ctx, a, vr, "xml_sent").await;
+    let docs = liste(&pool, a, e).await;
+    assert_eq!(
+        pieces(&docs),
+        vec![
+            (
+                EntryDocumentKind::VatReturnDocument,
+                pdf,
+                Some(vr),
+                Some("portal_pdf".to_string())
+            ),
+            (
+                EntryDocumentKind::VatReturnDocument,
+                xml,
+                Some(vr),
+                Some("xml_sent".to_string())
+            ),
+        ]
+    );
+    assert_eq!(docs[0].number, None);
+    assert_eq!(docs[0].pdf_status, None);
+    assert!(docs[0].file_name.as_deref().unwrap().starts_with("piece-"));
+    let v = serde_json::to_value(&docs[0]).unwrap();
+    assert_eq!(v["kind"], "vatReturnDocument");
+    assert_eq!(v["vatReturnId"], vr);
+    assert_eq!(v["documentKind"], "portal_pdf");
+    assert!(v["number"].is_null());
+}
+
+/// Cas 14 (AC-7) : sans pièce, liste vide et pas de `hasDocuments`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_de_decompte_sans_piece(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, Some(e)).await;
+    assert!(liste(&pool, a, e).await.is_empty());
+    assert!(!avec_justificatifs(&pool, a).await.contains(&e));
+}
+
+/// Cas 15 (AC-12, M6) : une pièce d'une autre société pointant le décompte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn piece_d_une_autre_societe_non_rendue(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    let vr = decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, Some(e)).await;
+    piece(&pool, &ctx, ctx.b, vr, "portal_pdf").await;
+    assert!(liste(&pool, a, e).await.is_empty());
+    assert!(!avec_justificatifs(&pool, a).await.contains(&e));
+}
+
+/// Cas 16 (AC-12, M6) : un décompte d'une autre société désignant l'écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decompte_d_une_autre_societe_non_rendu(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    let vr = decompte_tva(
+        &pool,
+        &ctx,
+        ctx.b,
+        (1, "initial", 1, "filed"),
+        None,
+        Some(e),
+    )
+    .await;
+    piece(&pool, &ctx, ctx.b, vr, "portal_pdf").await;
+    assert!(liste(&pool, a, e).await.is_empty());
+    assert!(!avec_justificatifs(&pool, a).await.contains(&e));
+}
+
+/// Cas 17 (C-2-6, M7, M9) : chaque version ne montre que ses pièces.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn version_remplacee_montre_ses_pieces_seulement(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e1 = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA v1").await;
+    let e2 = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA v2").await;
+    let v1 = decompte_tva(
+        &pool,
+        &ctx,
+        a,
+        (1, "initial", 1, "superseded"),
+        None,
+        Some(e1),
+    )
+    .await;
+    let v2 = decompte_tva(
+        &pool,
+        &ctx,
+        a,
+        (1, "correction", 2, "filed"),
+        Some(v1),
+        Some(e2),
+    )
+    .await;
+    let p1 = piece(&pool, &ctx, a, v1, "portal_pdf").await;
+    let p2 = piece(&pool, &ctx, a, v2, "portal_pdf").await;
+    assert_eq!(
+        pieces(&liste(&pool, a, e1).await),
+        vec![(
+            EntryDocumentKind::VatReturnDocument,
+            p1,
+            Some(v1),
+            Some("portal_pdf".into())
+        )]
+    );
+    assert_eq!(
+        pieces(&liste(&pool, a, e2).await),
+        vec![(
+            EntryDocumentKind::VatReturnDocument,
+            p2,
+            Some(v2),
+            Some("portal_pdf".into())
+        )]
+    );
+}
+
+/// Cas 18 et 18 bis (AC-7, C-2-7) : une écriture ordinaire n'a aucune entrée de
+/// ce genre ; une facture garde sa branche ; une écriture annulée et son
+/// inverse n'ont pas de pièce.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_ordinaire_sans_entree_de_ce_genre(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let vente = ecriture(&pool, &ctx, ymd(2026, 3, 1), "Vente").await;
+    let f = facture(
+        &pool,
+        &ctx,
+        a,
+        ctx.contact_a,
+        "validated",
+        Some(vente),
+        true,
+    )
+    .await;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    let vr = decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, Some(e)).await;
+    let p = piece(&pool, &ctx, a, vr, "other").await;
+    let ordinaire = ecriture(&pool, &ctx, ymd(2026, 3, 2), "Ordinaire").await;
+    assert!(liste(&pool, a, ordinaire).await.is_empty());
+    assert_eq!(
+        genres(&liste(&pool, a, vente).await),
+        vec![(EntryDocumentKind::Invoice, f, Some(PdfStatus::Frozen))]
+    );
+    assert_eq!(
+        pieces(&liste(&pool, a, e).await),
+        vec![(
+            EntryDocumentKind::VatReturnDocument,
+            p,
+            Some(vr),
+            Some("other".into())
+        )]
+    );
+    // La facture ne porte pas les champs de la pièce.
+    let v = serde_json::to_value(&liste(&pool, a, vente).await[0]).unwrap();
+    assert!(v.get("vatReturnId").is_none() && v.get("documentKind").is_none());
+}
+
+/// Cas 18 bis (C-2-7).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn annulee_et_inverse_sans_piece(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let annulee = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte TVA").await;
+    let inverse = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Contre-passation").await;
+    let vr = decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, None).await;
+    piece(&pool, &ctx, a, vr, "portal_pdf").await;
+    sqlx::query(
+        "INSERT INTO vat_return_settlement_cancellations (company_id, vat_return_id, \
+         journal_entry_id, reversal_entry_id, cancelled_at, cancelled_by) \
+         VALUES (?, ?, ?, ?, '2026-04-20 09:00:00', ?)",
+    )
+    .bind(a)
+    .bind(vr)
+    .bind(annulee)
+    .bind(inverse)
+    .bind(ctx.a.admin_user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(liste(&pool, a, annulee).await.is_empty());
+    assert!(liste(&pool, a, inverse).await.is_empty());
+}
+
+/// Cas 19 (M8) : `entries_with_documents` et les deux rapports suivent l'union.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn entries_with_documents_suit_l_union(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let avec = ecriture(&pool, &ctx, ymd(2026, 3, 31), "Décompte avec pièce").await;
+    let vr = decompte_tva(&pool, &ctx, a, (1, "initial", 1, "filed"), None, Some(avec)).await;
+    piece(&pool, &ctx, a, vr, "portal_pdf").await;
+    let sans = ecriture(&pool, &ctx, ymd(2026, 6, 30), "Décompte sans pièce").await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+         filed_at, filed_by, settlement_entry_id, created_by) \
+         VALUES (?, 2026, 2, '2026-04-01', '2026-06-30', 'initial', 1, 'filed', 'effective', \
+         'quarterly', 'agreed', '{}', FALSE, '2026-07-10 10:00:00', ?, ?, ?)",
+    )
+    .bind(a)
+    .bind(ctx.a.admin_user_id)
+    .bind(sans)
+    .bind(ctx.a.admin_user_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let ensemble = avec_justificatifs(&pool, a).await;
+    assert!(ensemble.contains(&avec));
+    assert!(!ensemble.contains(&sans));
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    let au_journal: BTreeMap<i64, bool> = journal
+        .journals
+        .iter()
+        .flat_map(|j| &j.entries)
+        .map(|r| (r.entry_id, r.has_documents))
+        .collect();
+    assert_eq!(au_journal.get(&avec), Some(&true));
+    assert_eq!(au_journal.get(&sans), Some(&false));
+    for l in ledger.sections.iter().flat_map(|s| &s.lines) {
+        if l.entry_id == avec {
+            assert!(l.has_documents);
+        } else if l.entry_id == sans {
+            assert!(!l.has_documents);
+        }
+    }
 }

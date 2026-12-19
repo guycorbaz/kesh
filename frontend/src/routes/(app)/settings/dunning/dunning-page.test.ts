@@ -325,3 +325,20 @@ describe('champs vidés — délai et grâce (#1761)', () => {
 		expect(updateGraceMock.mock.calls[1][0]).toMatchObject({ gracePeriodDays: 3 });
 	});
 });
+
+// Story 90-3 (#1876, AC 6) — refus `DUNNING_FEE_ACCOUNT_REQUIRED` du serveur à la création :
+// message sous le formulaire, formulaire ouvert, frais saisis conservés. Garde de non-régression
+// (le chemin `formError` affiche déjà le message du serveur).
+describe('niveaux de rappel — frais sans compte des frais (Story 90-3, #1876)', () => {
+	it('refus 400 au POST : message sous le formulaire, formulaire ouvert, saisie conservée', async () => {
+		const message = 'Des frais de rappel exigent un compte de produit des frais de rappel utilisable.';
+		createMock.mockRejectedValue({ code: 'DUNNING_FEE_ACCOUNT_REQUIRED', message, status: 400 });
+		await ouvrir('create');
+		await taper('15.00');
+		await enregistrer();
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(blocCommun()?.textContent).toContain(message));
+		expect(frais()).not.toBeNull();
+		expect(frais().value).toBe('15.00');
+	});
+});

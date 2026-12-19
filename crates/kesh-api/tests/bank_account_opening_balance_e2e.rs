@@ -145,6 +145,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -272,6 +273,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.debts,
@@ -279,6 +281,7 @@ impl Ctx {
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

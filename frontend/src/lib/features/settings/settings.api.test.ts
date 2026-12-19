@@ -18,6 +18,7 @@ import {
 	updateCompanyAddress,
 	updateCompanyContactDetails,
 	updateCompanyEmail,
+	updateCompanyIde,
 	updateCompanyName,
 } from './settings.api';
 
@@ -29,6 +30,28 @@ describe('settings.api — updateCompanyName (v0190-nom-societe, #1097)', () => 
 		expect(apiClient.put).toHaveBeenCalledWith('/api/v1/companies/current/name', {
 			name: 'Démo SA',
 			version: 3,
+		});
+	});
+});
+
+describe('settings.api — updateCompanyIde (96-6, #1959)', () => {
+	// Le seul lien entre l'écran et la route est ce littéral de chemin.
+	it('PUT ideNumber + version au bon path', async () => {
+		(apiClient.put as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1, version: 4 });
+		await updateCompanyIde({ ideNumber: 'CHE-109.322.551 MWST', version: 3 });
+		expect(apiClient.put).toHaveBeenCalledWith('/api/v1/companies/current/ide', {
+			ideNumber: 'CHE-109.322.551 MWST',
+			version: 3,
+		});
+	});
+
+	// La clé n'est jamais omise : `null` est l'effacement, et part tel quel.
+	it('null part tel quel : c’est l’effacement', async () => {
+		(apiClient.put as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1, version: 5 });
+		await updateCompanyIde({ ideNumber: null, version: 4 });
+		expect(apiClient.put).toHaveBeenLastCalledWith('/api/v1/companies/current/ide', {
+			ideNumber: null,
+			version: 4,
 		});
 	});
 });

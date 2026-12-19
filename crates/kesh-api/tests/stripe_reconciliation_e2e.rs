@@ -2291,3 +2291,95 @@ async fn s74_2_reception_jamais_rattachee_pas_ecrite_deux_fois(pool: MySqlPool) 
     assert_deja_passe(s, &b, reception, ecriture);
     assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
 }
+
+/// Story 82-5a (L3 de la revue de code P1) — le code TVA de la ligne de frais
+/// Stripe, par la revue et l'acceptation Stripe : le compte de frais CHF porte
+/// un défaut hors champ, la revue le montre `coded` et l'acceptation de la
+/// proposition **renvoyée telle quelle** code la ligne en base seule, trace
+/// `vat` à l'audit ; un code d'achat explicite sur un autre frais CHF écrit la
+/// base et l'impôt préalable (7,7 % en 2020) au compte désigné. Codes
+/// retrouvés par genre et catégorie, jamais par leur nom.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s825a_frais_stripe_codes_par_la_revue_et_l_acceptation(pool: MySqlPool) {
+    use common::tva_contrepartie::{
+        assujettir, code_du_jeu, defaut_du_compte, derniere_trace, installer, lignes_codees,
+    };
+    use kesh_core::accounting::vat_codes::VatMethod;
+
+    let ctx = monter(&pool).await;
+    let c = ctx.seeded.company_id;
+    let tva = installer(&pool, c).await;
+    assujettir(&pool, c, 2020, &[(2020, VatMethod::Effective)]).await;
+    let hors = code_du_jeu(&pool, c, "outside", None, true, true).await;
+    let achat = code_du_jeu(&pool, c, "purchase", Some("normal"), true, false).await;
+    defaut_du_compte(&pool, ctx.frais_chf, Some(hors)).await;
+
+    let pur = ctx.tx("txn_TEST0004").await;
+    let sur_vente = ctx.tx("txn_TEST0001:FEE").await;
+    let revue = ctx.revue().await;
+    let p_pur = proposition(&revue, pur);
+    assert_eq!(p_pur["vat"]["status"], "coded", "{p_pur}");
+    assert_eq!(p_pur["vat"]["vatCodeId"], hors, "{p_pur}");
+    assert_eq!(proposition(&revue, sur_vente)["vat"]["status"], "coded");
+
+    // La proposition de la revue, renvoyée telle quelle (son `vat` compris).
+    let (s, b) = ctx.accepter(vec![p_pur]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let e = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let lignes = lignes_codees(&pool, e).await;
+    assert_eq!(lignes.len(), 2, "{lignes:?}");
+    let frais = lignes.iter().find(|l| l.0 == ctx.frais_chf).unwrap();
+    assert_eq!(
+        (frais.3, frais.4.as_deref(), frais.5),
+        (Some(hors), Some("base"), Some(1)),
+        "{lignes:?}"
+    );
+    let trace = derniere_trace(&pool, "provider.proposal_accepted").await;
+    assert_eq!(
+        trace["vat"],
+        json!({ "vat_code_id": hors, "source": "account", "tax_line": false }),
+        "{trace}"
+    );
+
+    // Un code d'achat explicite : base 2.97 et impôt préalable 0.23 (3.20 CHF
+    // TVA comprise à 7,7 %).
+    let mut p = proposition(&ctx.revue().await, sur_vente);
+    p["vatCodeId"] = json!(achat);
+    let (s, b) = ctx.accepter(vec![p]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let e = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let lignes = lignes_codees(&pool, e).await;
+    let codees: Vec<_> = lignes
+        .iter()
+        .filter(|l| l.3.is_some())
+        .map(|l| (l.0, l.1, l.2, l.3, l.4.clone(), l.5))
+        .collect();
+    assert_eq!(
+        codees,
+        vec![
+            (
+                ctx.frais_chf,
+                dec!(2.97),
+                dec!(0),
+                Some(achat),
+                Some("base".into()),
+                Some(1)
+            ),
+            (
+                tva.prealable,
+                dec!(0.23),
+                dec!(0),
+                Some(achat),
+                Some("tax".into()),
+                Some(1)
+            ),
+        ],
+        "{lignes:?}"
+    );
+    let trace = derniere_trace(&pool, "provider.proposal_accepted").await;
+    assert_eq!(
+        trace["vat"],
+        json!({ "vat_code_id": achat, "source": "override", "tax_line": true, "tax_line_computed": true }),
+        "{trace}"
+    );
+}

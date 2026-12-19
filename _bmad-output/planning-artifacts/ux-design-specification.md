@@ -655,13 +655,23 @@ Basée sur Tailwind Slate/Blue — éprouvée, accessible, cohérente avec le la
 | **Fond principal** | Blanc | `#ffffff` | Fond de page |
 | **Fond secondaire** | Gris très clair | `#f8fafc` | Lignes alternées, sidebar |
 | **Texte principal** | Gris foncé | `#1e293b` | Texte courant |
-| **Texte secondaire** | Gris moyen | `#64748b` | Labels, descriptions, désactivé |
-| **Bordures** | Gris clair | `#e2e8f0` | Séparateurs, contours de champs |
+| **Texte secondaire** | Gris moyen | `#566579` | Labels, descriptions, texte indicatif d'un champ |
+| **Bordures** | Gris clair | `#e2e8f0` | Séparateurs, filets de tableau, cadres, boutons secondaires |
+| **Bord d'un champ** | Gris moyen | `#7f8ea3` | Tous les champs et listes de saisie |
+| **Survol** | Gris très clair | `#f1f5f9` | Ligne survolée, en-têtes et pieds gris, champ désactivé |
+| **Élément désigné** | Bleu pâle | `#dbeafe` | Élément d'un menu ou d'une liste, texte `#1e40af` |
+| **Avis** | Orange et rouge pâles | `#fbf1e6`, `#fce9e9` | Fond d'un avertissement, d'une erreur |
+
+Un **texte d'état** ne prend pas la couleur de son rôle, trop claire pour être lue, mais une nuance plus foncée : succès `#166534`, erreur `#b91c1c`, attention `#92400e`, info `#075985`. La couleur du rôle reste celle des bordures, des fonds et des graphiques.
+
+Un **lien de texte** est toujours bleu (`#1e40af`) et souligné.
 
 **Ratios de contraste WCAG AA :**
-- Texte principal sur fond blanc : 13.5:1 (AA+)
-- Texte secondaire sur fond blanc : 4.6:1 (AA)
-- Bouton primaire (blanc sur bleu) : 7.2:1 (AA+)
+- Texte principal sur fond blanc : 14.63:1 (AA+)
+- Texte secondaire sur fond blanc : 5.94:1 (AA) ; sur un fond de survol : 5.43:1
+- Textes d'état sur fond blanc : 7.13:1 (succès), 6.47:1 (erreur), 7.09:1 (attention), 7.56:1 (info)
+- Bord d'un champ sur fond blanc : 3.33:1 (AA, éléments d'interface)
+- Bouton primaire (blanc sur bleu) : 8.72:1 (AA+)
 - Bouton destructif (blanc sur rouge foncé) : 6.47:1 (AA) ; texte destructif sur bandeau d'erreur : 5.46:1 (AA)
 
 ### Système Typographique

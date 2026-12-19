@@ -15,9 +15,9 @@
 				// Fond plein (Story 28-1, #640) : le jeton `destructive` n'était pas défini dans le thème,
 				// et l'ancienne variante (fond à 10 %, texte destructive) ne produisait aucune règle — le
 				// bouton se lisait comme du texte. Jetons et ratios WCAG : `app.css` (AC1). La bordure et
-				// l'anneau de focus suivent la couleur de la variante, non le jeton `ring` (absent, #645).
-				// Pas de `dark:` : voir C-28-1-7 (Kesh n'a pas de thème sombre ; le variant `dark` de
-				// Tailwind v4 suit prefers-color-scheme et rendrait le bouton pâle).
+				// l'anneau de focus suivent la couleur de la variante, non le bleu du jeton `ring`.
+				// Pas de `dark:` : voir C-28-1-7 (Kesh n'a pas de thème sombre ; le variant `dark` est
+				// inerte depuis la Story 98-2, voir `app.css`).
 				destructive: "bg-destructive text-destructive-foreground hover:bg-destructive-hover focus-visible:border-destructive focus-visible:ring-destructive/40",
 				// Story 55-2 (D17, AC-16) — un lien se voit sans la couleur : soulignement léger au repos.
 				link: `text-primary ${LINK_UNDERLINE_CLASS}`,

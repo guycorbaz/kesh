@@ -429,7 +429,7 @@ pub async fn autre_compte(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         NewBankAccount {
             company_id: seeded.company_id,
             bank_name: "Autre banque".into(),
-            iban: "CH4431999123000889012".into(),
+            iban: "CH5604835012345678009".into(),
             qr_iban: None,
             is_primary: false,
         },

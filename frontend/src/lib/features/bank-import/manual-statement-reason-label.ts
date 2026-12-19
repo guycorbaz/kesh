@@ -30,6 +30,7 @@ export const MANUAL_STATEMENT_REASON_LABELS: Record<string, [string, string]> = 
 	too_many_decimals: ['too-many-decimals', 'plus de deux décimales'],
 	too_many_digits: ['too-many-digits', 'plus de treize chiffres avant la virgule'],
 	unknown_direction: ['unknown-direction', 'sens inconnu (débit ou crédit attendu)'],
+	balances_incomplete: ['balances-incomplete', 'saisissez les deux soldes, ou aucun'],
 };
 
 /** Libellé traduit d'un `reason` ; code brut si inconnu. */

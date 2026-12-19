@@ -1,10 +1,9 @@
 /**
  * Le module de téléchargement partagé — Story 25-1c-b1 (#378).
  *
- * Les cas de `parseContentDispositionFilename` sont recopiés de
- * `features/export/exports.api.test.ts` **sans modification de leurs
- * assertions** (leur suppression là-bas relève de #438). `triggerDownload`, lui,
- * n'avait aucun test direct.
+ * Les cas de `parseContentDispositionFilename` ne vivent plus qu'ici : les copies
+ * de `exports.api.test.ts` et d'`admin-backup.api.test.ts` ont été retirées avec les
+ * copies du code (#438). `triggerDownload` est testé ici aussi, libération différée comprise.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { parseContentDispositionFilename, triggerDownload } from './download';
@@ -54,9 +53,11 @@ describe('triggerDownload', () => {
 		createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/x');
 		revokeObjectURL = vi.fn();
 		vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+		vi.useFakeTimers();
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
@@ -74,7 +75,14 @@ describe('triggerDownload', () => {
 		expect(clicked!.download).toBe('journal.csv');
 		expect(clicked!.getAttribute('href')).toBe('blob:http://localhost/x');
 		expect(clicked!.parentNode).toBeNull();
+		expect(clicked!.style.display).toBe('none');
+		// L'URL objet n'est libérée qu'après le délai (5 s), le temps que le navigateur lise le blob.
+		expect(revokeObjectURL).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(4999);
+		expect(revokeObjectURL).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
 		expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/x');
+		expect(revokeObjectURL).toHaveBeenCalledOnce();
 	});
 
 	it("libère l'URL et retire l'ancre MÊME si click() jette (mutation : revoke hors du finally)", () => {
@@ -87,6 +95,15 @@ describe('triggerDownload', () => {
 		});
 		expect(() => triggerDownload(new Blob(['x']), 'x.csv')).toThrow('bloqué');
 		expect(clicked!.parentNode).toBeNull();
+		vi.advanceTimersByTime(5000);
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/x');
+	});
+
+	it("la libération différée utilise la fonction capturée : elle survit à unstubAllGlobals", () => {
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+		triggerDownload(new Blob(['x']), 'x.csv');
+		vi.unstubAllGlobals(); // jsdom n'a pas URL.revokeObjectURL : un appel tardif jetterait
+		expect(() => vi.advanceTimersByTime(5000)).not.toThrow();
 		expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/x');
 	});
 });

@@ -5,7 +5,7 @@
 //
 // Story 16-1b — les props opt-in `allowClear` / `markInvalid` /
 // `requiredAccountType`. **Les tests d'ici sont orientés non-régression des
-// consommateurs stricts** (`JournalEntryForm`, `VatPurchaseAssistant`,
+// consommateurs stricts** (`JournalEntryForm`, `VatAssistant`,
 // `TransactionSplitModal`, `ManualMatchModal`) : le défaut de chaque prop doit
 // préserver le comportement antérieur — à une exception près, voulue : depuis la
 // Story 35-7 (#1000), un champ strict quitté jette son brouillon et réaffiche le
@@ -99,6 +99,30 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
 	});
 
+	// Revue de code P2 de la 81-5a, M-2 : un libellé coupé par la largeur de la colonne se relit au survol.
+	it('le champ porte le libellé complet du compte en `title`, et aucun `title` sans compte', () => {
+		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		expect((avec.getByRole('textbox') as HTMLInputElement).title).toBe('1000 — Caisse');
+		avec.unmount();
+		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		expect((sans.getByRole('textbox') as HTMLInputElement).hasAttribute('title')).toBe(false);
+	});
+
+	// Revue de code P3 de la 81-5a, L-3 : le `title` suit le compte choisi, non la frappe.
+	it('pendant la frappe, le `title` reste le libellé du compte choisi ; sans compte, rien', async () => {
+		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		const champ = avec.getByRole('textbox') as HTMLInputElement;
+		await fireEvent.focus(champ);
+		await fireEvent.input(champ, { target: { value: '44' } });
+		expect(champ.title).toBe('1000 — Caisse');
+		avec.unmount();
+		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		const vide = sans.getByRole('textbox') as HTMLInputElement;
+		await fireEvent.focus(vide);
+		await fireEvent.input(vide, { target: { value: '10' } });
+		expect(vide.hasAttribute('title')).toBe(false);
+	});
+
 	it("sans `allowClear` : vider le champ puis le quitter ne nullifie rien (dette #271) et réaffiche le compte (Story 35-7)", async () => {
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect });
@@ -166,9 +190,9 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		expect(onSelect).not.toHaveBeenCalled();
 	});
 
-	it('mode dégradé (`loadError`) : le brouillon tapé reste affiché au `blur` (Story 35-7, AC1)', async () => {
-		// `onSelect` nu : `value` n'est PAS mise à jour, sans quoi l'effet qui suit `value`
-		// réafficherait `7` de toute façon et le test ne distinguerait rien.
+	it('mode dégradé (`loadError`) : une saisie ne devient jamais un identifiant (89-8, #1938, AC1)', async () => {
+		// Ancien test (35-7) : `expect(onSelect).toHaveBeenCalledWith(7)` — il encodait le
+		// défaut #1938. Réécrit : plus aucun `onSelect` en mode dégradé.
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, {
 			accounts: [],
@@ -181,8 +205,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		await fireEvent.input(input, { target: { value: '7' } });
 		await fireEvent.blur(input);
 
-		expect(input.value).toBe('7');
-		expect(onSelect).toHaveBeenCalledWith(7);
+		expect(onSelect).not.toHaveBeenCalled();
 	});
 
 	it("sans `markInvalid` : AUCUN marqueur, même sur un compte `Expense` non-postable", () => {
@@ -1043,5 +1066,132 @@ describe('AccountAutocomplete — Entrée (Story 36-1, #1095, #1165)', () => {
 		expect(cadre.classList.contains('relative')).toBe(true);
 		expect(cadre.contains(input)).toBe(true);
 		expect(cadre.contains(statut(container))).toBe(false);
+	});
+});
+
+// ── Story 89-8 (#1938) — mode dégradé : lecture seule, message, « Réessayer » ──
+describe('AccountAutocomplete — mode dégradé (Story 89-8, #1938)', () => {
+	const V3000 = acc({ id: 1, number: '3000', name: 'Ventes', accountType: 'Revenue' });
+	const COMPTES = [V3000];
+	const MSG = /La liste des comptes n'a pas pu se charger : aucun compte ne peut être choisi et l'enregistrement est suspendu jusqu'à son chargement\./;
+	const KEPT = /Le compte déjà choisi est conservé\./;
+	type Props = ComponentProps<typeof AccountAutocomplete>;
+
+	/** Monte le champ et réinjecte `value` comme un parent. */
+	function monter(props: Partial<Omit<Props, 'onSelect'>> = {}) {
+		const onSelect = vi.fn();
+		let reinjecter: (p: Partial<Props>) => void = () => {};
+		const r = render(AccountAutocomplete, {
+			accounts: COMPTES,
+			value: null,
+			...props,
+			onSelect: (id: number | null) => {
+				onSelect(id);
+				reinjecter({ value: id });
+			},
+		});
+		reinjecter = r.rerender;
+		const input = r.getByRole('textbox') as HTMLInputElement;
+		return { ...r, input, onSelect };
+	}
+
+	for (const valeur of [null, 5]) {
+		it(`AC1 : lecture seule, vide, aucun onSelect sur frappe forcée (value: ${valeur})`, async () => {
+			const { input, onSelect } = monter({ value: valeur, loadError: true, accounts: [] });
+			expect(input.readOnly).toBe(true);
+			expect(input.value).toBe('');
+			expect(input.placeholder).toBe('Liste des comptes indisponible');
+			for (const v of ['abc', '7.5', '1e3', '3200', '0x10', '  12  ', '   ']) {
+				await fireEvent.input(input, { target: { value: v } });
+			}
+			await fireEvent.blur(input);
+			expect(onSelect).not.toHaveBeenCalled();
+		});
+	}
+
+	it('AC2 : la valeur posée est gardée (focus, blur, ×, Échap, Entrée)', async () => {
+		const { input, onSelect, queryByLabelText } = monter({
+			value: 5,
+			loadError: true,
+			allowClear: true,
+			accounts: [],
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		await fireEvent.focus(input);
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		const suit = await fireEvent.keyDown(input, { key: 'Enter' });
+		await fireEvent.blur(input);
+		expect(suit).toBe(true);
+		expect(onSelect).not.toHaveBeenCalled();
+	});
+
+	it('AC3 : le motif et « conservé » ; hors mode dégradé, rien', async () => {
+		const sans = monter({ value: null, loadError: true });
+		expect(sans.getByTestId('account-load-failed').closest('[role="status"]')!.textContent).toMatch(MSG);
+		expect(sans.queryByText(KEPT)).toBeNull();
+		sans.unmount();
+		const avec = monter({ value: 5, loadError: true });
+		const statut = avec.getByTestId('account-load-failed').closest('[role="status"]') as HTMLElement;
+		expect(statut.textContent).toMatch(MSG);
+		expect(statut.textContent).toMatch(KEPT);
+		expect(avec.input.getAttribute('aria-describedby')).toContain(statut.id);
+		expect(avec.input.getAttribute('aria-label')).toBe('Compte');
+		avec.rerender({ loadError: false });
+		await tick();
+		expect(avec.input.readOnly).toBe(false);
+		expect(avec.queryByTestId('account-load-failed')).toBeNull();
+	});
+
+	it('AC4a : « Réessayer » seulement avec onRetry, un clic = un appel', async () => {
+		const sans = monter({ loadError: true });
+		expect(sans.queryByRole('button', { name: 'Réessayer' })).toBeNull();
+		sans.unmount();
+		const onRetry = vi.fn();
+		const { getByRole, queryByRole, rerender } = monter({ loadError: true, onRetry });
+		await fireEvent.click(getByRole('button', { name: 'Réessayer' }));
+		expect(onRetry).toHaveBeenCalledTimes(1);
+		await rerender({ loadError: false });
+		await tick();
+		expect(queryByRole('button', { name: 'Réessayer' })).toBeNull();
+	});
+
+	it('AC4a : le focus du bouton passe au champ quand le chargement réussit', async () => {
+		const { getByRole, input, rerender } = monter({ loadError: true, onRetry: () => {} });
+		const bouton = getByRole('button', { name: 'Réessayer' });
+		bouton.focus();
+		expect(document.activeElement).toBe(bouton);
+		await rerender({ loadError: false });
+		await tick();
+		await tick();
+		expect(document.activeElement).toBe(input);
+	});
+
+	it("AC6 : aucun brouillon ne survit au changement de mode", async () => {
+		const { input, rerender } = monter({ value: 1, allowClear: true });
+		await fireEvent.input(input, { target: { value: 'zzz' } });
+		expect(input.value).toBe('zzz');
+		await rerender({ loadError: true });
+		await tick();
+		expect(input.value).toBe('');
+		await rerender({ loadError: false });
+		await tick();
+		expect(input.value).toBe('3000 — Ventes');
+	});
+
+	it('AC7a : bouton natif, juste après le champ, hors de la région de statut', async () => {
+		const { getByRole, getByTestId, input, container } = monter({ loadError: true, onRetry: () => {} });
+		const bouton = getByRole('button', { name: 'Réessayer' }) as HTMLButtonElement;
+		expect(bouton.tagName).toBe('BUTTON');
+		expect(bouton.type).toBe('button');
+		expect(bouton.tabIndex).toBeGreaterThanOrEqual(0);
+		const statut = getByTestId('account-load-failed').closest('[role="status"]')!;
+		expect(statut.contains(bouton)).toBe(false);
+		// Ordre du DOM : champ, puis région de statut, puis bouton (aucun autre contrôle entre).
+		const focalisables = Array.from(
+			container.querySelectorAll('input, button, [tabindex]'),
+		);
+		expect(focalisables).toEqual([input, bouton]);
+		input.focus();
+		expect(document.activeElement).toBe(input);
 	});
 });

@@ -486,6 +486,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.accounts["2000"],
@@ -493,9 +494,15 @@ impl Ctx {
                         credit: amount,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
+            // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`)
+            // fait rougir 1 test(s) de ce binaire :
+            // `ac2_un_lot_sur_un_compte_de_prestataire_est_refuse_par_proposition`. Écritures
+            // identiques à dessein (décor, ce que ces tests jugent n'est pas le doublon) : tous
+            // les appels de cette fonction, collision ou non, restent `Confirmed`.
             kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
         )
         .await

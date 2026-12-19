@@ -881,14 +881,23 @@ fn document_kind_table_is_closed() {
             false,
             "bankTransaction",
         ),
+        // Story tva4b-1 (AC-19, C-1-8) : l'écriture de décompte d'un décompte
+        // de TVA, lettrable à la main.
+        (
+            VatReturn,
+            ReversalBlocker::OwnedByVatReturn,
+            false,
+            "vatReturn",
+        ),
     ];
     for (kind, motif, bloque, chaine) in table {
         assert_eq!(kind.reversal_blocker(), motif, "{kind:?}");
         assert_eq!(kind.blocks_manual_lettering(), bloque, "{kind:?}");
         assert_eq!(kind.as_str(), chaine, "{kind:?}");
     }
-    // L'ordre de précédence (rangs 3 à 7) est l'ordre des variants.
+    // L'ordre de précédence (rangs 3 à 8) est l'ordre des variants.
     let mut tri = [
+        VatReturn,
         BankTransaction,
         Settlement,
         Invoice,
@@ -903,13 +912,14 @@ fn document_kind_table_is_closed() {
             CreditNote,
             SupplierInvoice,
             Settlement,
-            BankTransaction
+            BankTransaction,
+            VatReturn
         ]
     );
     // Table fermée : un variant neuf rend ce `match` non exhaustif.
     for (kind, _, _, _) in table {
         match kind {
-            Invoice | CreditNote | SupplierInvoice | Settlement | BankTransaction => {}
+            Invoice | CreditNote | SupplierInvoice | Settlement | BankTransaction | VatReturn => {}
         }
     }
 }

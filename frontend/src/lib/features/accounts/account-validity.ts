@@ -56,8 +56,9 @@ export interface AccountValidityOptions {
  * Un compte **non résolu** (`undefined`, absent de la liste fournie) renvoie
  * `false` : il n'y a rien à qualifier, et bloquer sur une liste incomplète
  * enfermerait l'utilisateur pour une raison qui ne le concerne pas. C'est
- * cohérent avec le mode dégradé de D10 — l'indisponibilité de la liste des
- * comptes ne doit pas empêcher de saisir une facture.
+ * cohérent avec la règle d'enregistrement : quand la liste des comptes ne se
+ * charge pas, le refus se porte sur l'enregistrement lui-même (`InvoiceForm`,
+ * `accountsLoaded`), non sur un jugement de validité de chaque compte.
  */
 export function isAccountUnusable(
 	account: AccountResponse | undefined,

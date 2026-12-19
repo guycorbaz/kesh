@@ -299,7 +299,7 @@ describe('ManualMatchModal — la liste des contreparties (Story 15-6d, Story 34
 			bankLedgerAccountId,
 			onSuccess: () => {},
 		});
-		await fireEvent.focus(getByRole('textbox', { name: 'Compte' }));
+		await fireEvent.focus(getByRole('textbox', { name: 'Compte de contrepartie' }));
 		const options = await findAllByRole('option');
 		const numbers = options.map((o) => o.querySelector('.font-mono')?.textContent?.trim() ?? '');
 		unmount();
@@ -498,6 +498,28 @@ describe('ManualMatchModal — libellés (Story 34-3, AC-1)', () => {
 			"Passer l'écriture",
 		);
 		expect(r.getByText('Écriture manuelle')).toBeTruthy();
+	});
+});
+
+// Story 94-1 (#1812) — le libellé *Compte de contrepartie* est relié au champ : le cliquer donne
+// le focus au champ, dont le nom accessible dit ce que le libellé visible dit.
+describe('ManualMatchModal — libellé relié au champ (Story 94-1, #1812)', () => {
+	it('le champ porte l\'id du `for` ; le libellé désigne le champ ; son nom est le libellé', async () => {
+		const r = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal(),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const libelle = (await r.findByText('Compte de contrepartie')) as HTMLLabelElement;
+		expect(libelle.getAttribute('for')).toBe('manual-match-counterparty');
+		const champ = r.getByRole('textbox', { name: 'Compte de contrepartie' });
+		expect(champ.id).toBe('manual-match-counterparty');
+		// jsdom ne déplace pas le focus au clic d'un libellé (le navigateur le fait) : il résout le
+		// contrôle associé, ce qui prouve la liaison `for` → `id`.
+		expect(libelle.control).toBe(champ);
 	});
 });
 

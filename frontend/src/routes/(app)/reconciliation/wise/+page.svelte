@@ -178,6 +178,7 @@
 	proposalTransactionId={wiseProposalTransactionId}
 	proposalKind={wiseProposalKindLabel}
 	acceptBodies={wiseSelectedBodies}
+	{accounts}
 	gapLabel={wiseGapLabel}
 	toReviewLabel={wiseToReviewLabel}
 	proposalLines={wiseProposalLines}

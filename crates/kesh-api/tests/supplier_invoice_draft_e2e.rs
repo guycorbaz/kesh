@@ -32,6 +32,11 @@ use sqlx::MySqlPool;
 #[path = "../../kesh-db/tests/support/fournisseur_rapproche.rs"]
 mod fournisseur_rapproche;
 
+/// Story 107-1 (#1125) — de `tests/common/`, le jour de l'horloge de test.
+mod common {
+    pub mod jour;
+}
+
 use fournisseur_rapproche::{Fournisseur, document};
 
 const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
@@ -1272,7 +1277,7 @@ async fn unvalidate_route_redrafts_a_cancelled_invoice_and_names_what_to_undo(po
     assert_eq!(
         e["error"]["message"],
         format!(
-            "Cette facture figure dans le lot de paiement n° {lot}, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon."
+            "Cette facture figure dans le lot de paiement n° {lot}, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon."
         )
     );
     assert_eq!(
@@ -1862,7 +1867,16 @@ async fn a_payment_batch_names_its_invoices(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn the_open_items_document_carries_both_numbers(pool: MySqlPool) {
     let c = setup(&pool).await;
-    let b = creer(&c, "ABC-PO", "10.00").await;
+    // Story 107-1 (#1125) : les postes ouverts s'arrêtent au jour du test ; la
+    // facture (décor partagé `corps`, daté de 2026-06-15) en dérive sa copie.
+    let mut corps_po = corps(&c, "ABC-PO", "10.00");
+    corps_po["invoiceDate"] = json!(
+        crate::common::jour::jours_avant(40)
+            .format("%Y-%m-%d")
+            .to_string()
+    );
+    let (s, b) = post(&c, "/api/v1/supplier-invoices", corps_po).await;
+    assert_eq!(s, 201, "{b}");
     let v = valider(&c, &b).await;
     let (s, body) = envoyer(
         &c,

@@ -298,8 +298,57 @@ const PREFIXES = [
  *
  * Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
  * page des lots) ; fusion dans epic/73 (2026-12-02) : 493 + 2 = **495**, à confirmer par la garde.
+ *
+ * Story 88-1b : **481 → 482**, relevé par la garde (`expected 482 to be 481`,
+ * `logs/1b-final/front-test-unit.log`) — `error-lettering-account-frozen`
+ * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé. Revue de code P1 de
+ * 88-1b : **482 → 483** (`expected 483 to be 482`) —
+ * `supplier-invoices-unvalidate-blocked-account-frozen` (`supplier-invoice-unvalidate.ts`).
+ *
+ * Reprise de `main` par l'Epic 88 (2026-12-05), les deux côtés gardés : 495 (main) + 2 (Epic 88 : 481 → 483)
+ * = **497**, à confirmer par la garde.
+ *
+ * Côté `main` (v0.25.0), de la base commune (495) : Story 89-1 (#1873, #1913) : **495 → 521**, relevé par la garde (`expected 521 to be 495`,
+ * `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné — les clés neuves de la fiche
+ * et de la liste des lots (état du fichier, marques, avertissement, libération, annulation par un
+ * administrateur, motifs, refus affichés) et `supplier-invoices-settlement-cancel-batch-attestation`.
+ * Revue de code P1 (MEDIUM-4) : **521 → 522**, relevé par la garde (`expected 522 to be 521`,
+ * `logs/r1-front-unit.log`) — `payment-batches-failed-held-by-payment-batch-final`.
+ * Revue de code P2 (MEDIUM-1) : **522 → 525**, relevé par la garde (`expected 525 to be 522`,
+ * vitest ciblé du 2026-12-05) — `payment-batches-release-warning-unknown`,
+ * `payment-batches-release-warning-not-downloaded`, `payment-batches-release-attestation-not-downloaded`.
+ * Revue de code P3 (LOW-5) : **525 → 527**, relevé par la garde (`expected 527 to be 525`,
+ * `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`) — `payment-batches-download-warning-confirmed`,
+ * `payment-batches-download-warning-confirmed-title`.
+ *
+ * Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07), les deux côtés gardés :
+ * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
+ * Story 98-4 (#1976) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `supplier-invoices-col-actions`, `supplier-invoices-view-aria`.
+ * Story 99-3 (#1584) : **533 → 533**, confirmé par la garde — trois clés retirées
+ * (`supplier-invoices-show-cancelled`, `-filter-status`, `-filter-show-all`) et trois neuves
+ * (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
+ * L'historique plus haut, qui nomme `-filter-status` et `-filter-show-all`, ne se réécrit pas.
+ * Story 98-8 (#2061, #2062) : **533 → 534**, relevé par la garde (`expected 534 to be 533`) —
+ * `payment-batches-view-aria`.
+ * Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 531, la 98-4 (+2) déjà
+ * contenue des deux côtés : 533 + 1 (98-8) = **534**, confirmé par la garde.
+ * Story 101-3 (#1987) : **534 → 536**, relevé par la garde (`expected 536 to be 534`) —
+ * `supplier-invoices-load-error` et `supplier-invoices-retry` (l'avis d'erreur de la liste).
+ * Story 105-4 (#2130, #2131) : **536 → 540**, relevé par la garde (`expected 540 to be 536`) —
+ * `payment-batches-load-error`, `payment-batches-retry`, `imported-supplier-invoices-load-error` et
+ * `imported-supplier-invoices-retry` (les deux autres préfixes de la story ne sont pas relevés).
+ *
+ * Story 106-4 (#906) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `payment-batches-count-one` et `payment-batches-count-other`.
  */
-const CLES_RELEVEES = 495;
+// Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
+// Story tva4b-6 (AC-21, 2026-12-13) : **534**, relevé par la garde (« expected 534 to be 533 ») —
+// `open-items-document-vat-return` (`open-items-labels.ts`), la pièce d'une ligne du compte de décompte.
+// Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
+// Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
+// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
+const CLES_RELEVEES = 545;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

@@ -133,7 +133,16 @@ async fn seed_creates_three_levels_and_stamps_seeded_at(pool: MySqlPool) {
         .unwrap();
     assert_eq!(levels.len(), 3);
     assert_eq!(levels[0].level_number, 1);
-    assert_eq!(levels[2].fee_amount.to_string(), "40.00");
+    // Story 90-3 (#1876, Q1 = A) : les niveaux d'origine sont sans frais, délais 10/10/10.
+    for level in &levels {
+        assert_eq!(
+            level.fee_amount.to_string(),
+            "0.00",
+            "niveau {}",
+            level.level_number
+        );
+        assert_eq!(level.delay_days, 10);
+    }
 }
 
 #[sqlx::test(migrations = "./test-schema")]

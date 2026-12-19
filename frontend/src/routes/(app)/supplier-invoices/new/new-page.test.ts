@@ -76,8 +76,12 @@ vi.mock("$lib/features/accounts/accounts.api", () => ({
       },
     ]),
 }));
+// Story tva1-2b (#395, AC-3, AC-7) : la page charge les taux de la date initiale par le store
+// (vrai), qui appelle l'API (moquée) avec cette date ; le cache du store, de module, est vidé
+// avant chaque test.
+const listVatRatesMock = vi.fn();
 vi.mock("$lib/features/vat-rates/vat-rates.api", () => ({
-  listVatRates: () => Promise.resolve([]),
+  listVatRates: (h?: boolean, d?: string) => listVatRatesMock(h, d),
 }));
 vi.mock("$lib/features/projects/projects.api", () => ({
   listProjects: () => Promise.resolve([]),
@@ -88,6 +92,8 @@ vi.mock("$lib/features/supplier-invoices/supplier-invoices.api", () => ({
 }));
 
 import Page from "./+page.svelte";
+import { resetVatRatesCache } from "$lib/features/vat-rates/vat-rates.store.svelte";
+import { todayLocal } from "$lib/features/open-items/open-items";
 import { fireEvent } from "@testing-library/svelte";
 import { goto } from "$app/navigation";
 import { notifySuccess } from "$lib/shared/utils/notify";
@@ -128,6 +134,9 @@ function doc(
 }
 
 beforeEach(() => {
+  resetVatRatesCache();
+  listVatRatesMock.mockReset();
+  listVatRatesMock.mockResolvedValue([]);
   role.value = "Comptable";
   url.value = new URL("http://localhost/supplier-invoices/new");
   getImportedMock.mockReset();
@@ -147,6 +156,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("page /supplier-invoices/new", () => {
+  // Story tva1-2b (#395, AC-3) : les taux de la date initiale (le jour même), par le store ;
+  // le formulaire, au montage, les relit à sa date — servis par le cache : un seul appel.
+  it("taux chargés à la date initiale du formulaire, une seule fois (cache du store)", async () => {
+    const { findByTestId } = render(Page);
+    await findByTestId("supplier-invoice-form");
+    await waitFor(() => expect(listVatRatesMock).toHaveBeenCalled());
+    expect(listVatRatesMock).toHaveBeenCalledWith(false, todayLocal());
+    expect(listVatRatesMock.mock.calls.every((c) => c[1] === todayLocal())).toBe(true);
+    expect(listVatRatesMock).toHaveBeenCalledTimes(1);
+  });
+
   it("sans document : le formulaire seul, avec le scan, sans lire les documents à traiter", async () => {
     const { findByTestId, queryByTestId } = render(Page);
     await findByTestId("supplier-invoice-form");

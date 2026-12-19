@@ -174,13 +174,26 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 		const lecture = page.waitForResponse(
 			(x) => x.url().endsWith('/api/v1/companies/current') && x.status() === 500,
 		);
+		// Le `catch` du store a tourné (il journalise) : sans cette attente, « aucun toast » peut passer
+		// avant lui (#1588).
+		const catchPasse = page.waitForEvent('console', (m) => m.text().includes('company identity'));
 		await login(page);
 		await lecture;
+		await catchPasse;
+		await page.waitForLoadState('networkidle');
+		// Deux images après le `catch` : tout toast, tout titre ou toute redirection qu'il aurait
+		// provoqués est rendu avant les assertions négatives (`networkidle` est déjà atteint sur une
+		// SPA, et ne garantit pas ce délai à lui seul).
+		await page.evaluate(
+			() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+		);
 		await expect(page).toHaveURL('/');
 		// sonde positive : le lien du logo est là
 		await expect(page.getByRole('link', { name: 'Kesh', exact: true })).toBeVisible();
-		await expect(page.getByTestId('company-name')).toHaveCount(0);
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		// Décomptes immédiats, non `toHaveCount(0)` : celui-ci réessaie jusqu'au délai, et un toast
+		// (quatre secondes) disparaît avant lui : l'assertion passait alors avec le toast (M8).
+		expect(await page.getByTestId('company-name').count()).toBe(0);
+		expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
 		expect(await page.title()).not.toContain(' — ');
 	});
 });

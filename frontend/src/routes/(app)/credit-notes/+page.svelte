@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
+	import { Eye } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { IconLink } from '$lib/components/ui/icon-link';
+	import { Notice } from '$lib/components/ui/notice';
 	import { listCreditNotes } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
@@ -8,23 +12,37 @@
 	} from '$lib/features/credit-notes/credit-note-helpers';
 	import type { CreditNoteListItemResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 	let items = $state<CreditNoteListItemResponse[]>([]);
 	let loading = $state(true);
-	let errorMsg = $state('');
+	let loadError = $state('');
 
-	onMount(async () => {
+	/**
+	 * 105-4 (#2129) : la lecture sort de l'`onMount` pour que *Réessayer* la rejoue. Pas de jeton de
+	 * séquence : les seuls déclencheurs sont le montage et *Réessayer*, que « Chargement… » remplace
+	 * aussitôt (le bouton disparaît) : aucune lecture ne peut en croiser une autre.
+	 */
+	async function load() {
+		loadError = '';
+		loading = true;
 		try {
 			const res = await listCreditNotes({ limit: 100 });
 			items = res.items;
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			// Toujours un texte, dans l'avis à la place de la liste (charte TA7).
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('credit-notes-load-error', "Les avoirs n'ont pas pu être chargés."),
+			);
+			items = [];
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(load);
 </script>
 
 <svelte:head>
@@ -34,9 +52,21 @@
 <h1 class="mb-6 text-2xl font-semibold">{i18nMsg('credit-notes-title', 'Avoirs')}</h1>
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
-{:else if errorMsg}
-	<p class="text-sm text-destructive">{errorMsg}</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="credit-notes-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="credit-notes-retry"
+				onclick={() => void load()}
+			>
+				{i18nMsg('credit-notes-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg(
@@ -51,7 +81,9 @@
 				<th class="py-2">{i18nMsg('credit-notes-col-number', 'N° d’avoir')}</th>
 				<th class="py-2">{i18nMsg('credit-notes-col-date', 'Date')}</th>
 				<th class="py-2">{i18nMsg('credit-notes-col-status', 'Statut')}</th>
-				<th class="py-2 text-right">{i18nMsg('credit-notes-col-total', 'Total HT')}</th>
+				<!-- Story 90-1 (#1874) : toutes les listes disent le total TVA comprise. -->
+				<th class="py-2 text-right">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</th>
+				<th class="py-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -59,13 +91,28 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="credit-note-row"
-					onclick={() => goto(`/credit-notes/${cn.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/credit-notes/${cn.id}`)}
 				>
 					<td class="py-2 font-mono">{cn.creditNoteNumber ?? `#${cn.id}`}</td>
 					<!-- Story v0171 (#879) : date en forme suisse. -->
 					<td class="py-2">{formatSwissDate(cn.date)}</td>
 					<td class="py-2">{creditNoteStatusLabel(cn.status)}</td>
-					<td class="py-2 text-right">{formatCreditNoteTotal(cn.totalAmount)}</td>
+					<td class="py-2 text-right" data-testid="credit-note-row-total">
+						{formatCreditNoteTotal(cn.totalTtc)}
+					</td>
+					<td class="py-2">
+						<div class="flex justify-end">
+							<IconLink
+								href={`/credit-notes/${cn.id}`}
+								label={i18nMsg('credit-notes-view-aria', 'Voir l’avoir { $ref }', {
+									ref: cn.creditNoteNumber ?? `#${cn.id}`,
+								})}
+								data-testid="credit-note-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</td>
 				</tr>
 			{/each}
 		</tbody>

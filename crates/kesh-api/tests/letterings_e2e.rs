@@ -142,6 +142,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -216,6 +217,7 @@ async fn ligne(
                     credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: contre,
@@ -223,6 +225,7 @@ async fn ligne(
                     credit: debit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

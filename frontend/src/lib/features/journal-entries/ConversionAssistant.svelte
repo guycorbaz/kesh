@@ -62,13 +62,23 @@
 	interface Props {
 		accounts: AccountResponse[];
 		accountsLoadError?: boolean;
+		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
+		onRetryAccounts: () => void;
 		company: Pick<CompanyJson, 'fxGainAccountId' | 'fxLossAccountId' | 'fxTransitAccountId'> | null;
 		openFiscalYears: { startDate: string; endDate: string }[];
 		cache: RateLookupCache;
 		onDone: () => void;
 	}
 
-	let { accounts, accountsLoadError = false, company, openFiscalYears, cache, onDone }: Props = $props();
+	let {
+		accounts,
+		accountsLoadError = false,
+		onRetryAccounts,
+		company,
+		openFiscalYears,
+		cache,
+		onDone
+	}: Props = $props();
 	// fx-filtre-comptes : exempté — l'assistant choisit ses comptes en devise par
 	// devise (37-3b, AC-2 bis) : `excludeForeignCurrency={false}` ; les frais n'offrent
 	// que le CHF et la devise de leur colonne.
@@ -291,7 +301,9 @@
 	async function submit() {
 		// L'envoi ordinaire ne part que de K1 et K7 ; la garde est synchrone (K2a
 		// dès le premier événement), un second événement d'envoi ne part pas.
-		if (plan.kind !== 'ready' || !canSendFrom(phase) || submitting) return;
+		// Story 89-8 (D1-bis) : garde défensive, non testée à part (seul le bouton désactivé
+		// l'atteint ; la page lit les comptes avant de monter l'assistant).
+		if (accountsLoadError || plan.kind !== 'ready' || !canSendFrom(phase) || submitting) return;
 		phase = 'J2a';
 		submitting = true;
 		// K2a : l'envoi attend les `lookup` en cours (cours proposé du mois de la
@@ -428,6 +440,7 @@
 				accounts={columnOptions(other)}
 				value={col.accountId}
 				loadError={accountsLoadError}
+				onRetry={onRetryAccounts}
 				excludeForeignCurrency={false}
 				ariaLabel={i18nMsg('journal-entries-conversion-account', 'Compte')}
 				onSelect={(id) => selectAccount(side, id)}
@@ -499,6 +512,7 @@
 						accounts={feeOptions(col.foreign?.currency ?? null)}
 						value={fee.accountId}
 						loadError={accountsLoadError}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={false}
 						ariaLabel={i18nMsg('journal-entries-conversion-fee-account', 'Compte du frais')}
 						onSelect={(id) => setFee(side, k, { accountId: id })}
@@ -678,7 +692,7 @@
 				<Button
 					type="button"
 					data-testid="conversion-submit"
-					disabled={plan.kind !== 'ready' || submitting || !canSendFrom(phase)}
+					disabled={plan.kind !== 'ready' || submitting || !canSendFrom(phase) || accountsLoadError}
 					onclick={submit}
 				>
 					{i18nMsg('journal-entries-conversion-submit', 'Passer les écritures')}

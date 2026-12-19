@@ -80,6 +80,7 @@ fn tel_quel(a: &Account) -> AccountUpdate {
         own_fx_accounts: OwnFxAccountsChange::Unchanged,
         mirror: MirrorChange::Unchanged,
         parent: Default::default(),
+        default_vat_code: Default::default(),
     }
 }
 

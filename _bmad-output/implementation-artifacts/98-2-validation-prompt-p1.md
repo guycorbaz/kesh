@@ -1,0 +1,41 @@
+# Prompt — validation P1 de la fiche `98-2-couleurs-filets-et-contrastes`, passe complète
+
+Tu valides, **en lecture seule**, la fiche de story 98-2 de Kesh (comptabilité suisse ; Rust/Axum, MariaDB, SvelteKit 5 runes, Tailwind v4), Epic 98 « Socle de l'interface », release visée du 18 décembre 2026. La story définit les couleurs manquantes du thème, rend les filets gris, les champs uniformes, les textes d'état lisibles et les liens d'une seule couleur, et passe `PaymentStatusBadge` sur `StatusBadge`. **Elle change l'allure de tous les écrans, presque uniquement par `app.css`.** Aucune migration, aucun changement d'API, aucun libellé neuf, aucun fichier d'écran de la TVA modifié. Décisions de Guy : D1 et I2 (2026-12-05), Q2 (2026-12-08). Les choix C-1 à C-11 sont de l'orchestration : tu les juges comme tels.
+
+- **Modèle : Sonnet** (la fiche a été écrite par Opus). La passe suivante change de modèle. **Contexte frais, passe complète** : jamais ciblée, jamais Haiku. Rapport en français. Aucun sous-agent.
+- **Worktree** : celui que l'orchestrateur te donne, branche `story/98-2-couleurs-filets-et-contrastes`. Fiche : `_bmad-output/implementation-artifacts/98-2-couleurs-filets-et-contrastes.md`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-98-socle-interface.md`. Chemins absolus dans tes commandes.
+- **Lis d'abord** : `CLAUDE.md` (Qualité du code, Recette visuelle, Review Iteration Rule, Inventorier les sites NON RÉSOLUS, Les cas rares s'écrivent, Règle de splitting, « Toute règle visible s'écrit au manuel ») ; `docs/agents-orchestration.md` ; la fiche `98-1-pastille-et-montant.md` et son Dev Agent Record ; `docs/manual/guide-de-redaction.md` ; `ux-design-specification.md`, § *Visual Design Foundation* ; les issues #645, #990, #996, #1866, #1971 et #1972, commentaires compris (`gh issue view N --json title,body,comments`).
+- **Captures** : `kesh-gate-logs/s98-1/{avant,apres}/`, voisin du dépôt (filets noirs, survol sans effet). À ouvrir.
+
+## Interdits
+
+Tu n'écris **aucun fichier** hors de ton rapport. Tu ne lances **ni** `cargo`, **ni** `npm` / `npx`, **ni** `make`, **ni** aucun `scripts/*` (dont `scripts/prepare-release.sh`, `scripts/test-fast.sh`, `scripts/gate-ci.sh`, `scripts/mem-guard.sh`, `scripts/recette-montee.sh`, `scripts/install-hooks.sh`), **ni** `docker`, `mariadb`, `sqlx`, `curl`, `wget`, **ni** `git add`, `commit`, `checkout`, `stash`, `restore`, `reset`, `push`, `worktree`, **ni** `gh` en écriture (`issue create|edit|comment|close`, `pr …`, `label`, `api -X`), **ni** `sed -i`, `perl -pi`, `tee`, `>`, `>>` vers un fichier, **ni** `pkill`, `killall`, `kill` par motif. Rien sous `~/kesh/`. Permis : `git log|show|diff|grep`, `grep`, `sed -n`, `cat`, `ls`, `wc`, `pdftotext … -` en tube, `gh … view|list` sans rafale, `python3 -c` pour les contrastes et les décomptes, et `node --input-type=module -e` **sans écriture**, pour interroger le moteur de Tailwind ou `svelte/compiler` d'un `node_modules` déjà présent.
+
+Rapport : `kesh-gate-logs/s98-2/validation-p1.md` (chemin absolu donné par l'orchestrateur), seul fichier écrit.
+
+## Axes (chacun exercé, ou déclaré non exercé avec sa raison)
+
+1. **Prémisses au code.** Relis chaque ligne citée. Les six issues sont-elles encore vraies ? Un commentaire d'issue apporte-t-il un site que la fiche oublie (menus, `ghost`, dialogues, `ProductPicker`) ?
+2. **Causes.** Les filets et les bords noirs viennent-ils bien de la remise à zéro de Tailwind 4 et de `border-input` ? Une autre source (bloc `<style>`, `ring`, `outline`, `divide-`, bibliothèque tierce) ?
+3. **Inventaires clos.** Recompte, par une méthode **à toi**, les douze noms, les bordures sans couleur (156 dans 43 fichiers), les champs `border-border` (101), les textes d'état et les 147 liens. Cherche les sites **non résolus** : classe en constante, en `.ts`, par `class:`, par `style=`.
+4. **Tailwind v4.** Les espaces `--text-color-*`, `--border-color-*` et `--background-color-*` ont-ils bien priorité sur `--color-*` pour `text-`, `border-` et `bg-`, opacité et variantes comprises ? Quelle utilité resterait sur l'ancienne valeur (`decoration-`, `placeholder:`, `fill-`, `var(--color-…)` des blocs `<style>`) ? Une collision naît-elle d'un nom neuf (`text-muted`, `ring-ring`, `bg-accent`, `accent-…`) ?
+5. **Cascade de C-5.** Ordre des couches et spécificité : la règle `*` écrase-t-elle quelque chose qu'elle ne doit pas ? La règle d'utilité bat-elle `.border-border` sans battre `border-error`, `aria-invalid:`, `focus:`, `focus-visible:border-ring` ? Cases à cocher, champs de fichier, champs `border-0` ou `border-transparent` ? `a:where(.underline)` colore-t-il un lien qui ne doit pas l'être (bouton, bandeau, texte blanc sur fond plein) ? `svelte-sonner` et `bits-ui` gardent-ils leurs bords ?
+6. **Contrastes.** Recalcule **tous** les ratios de la fiche (WCAG 2), pastilles comprises. Cherche un fond réellement employé que la fiche ne mesure pas, par emboîtement : un texte secondaire ou d'état sur un fond que la story **rend visible** (en-têtes, pieds de dialogue, infobulles, champs en lecture seule, élément désigné d'un menu).
+7. **Régressions d'allure.** Qu'est-ce qui devient moins bien ? Lignes de total des rapports, champs désactivés, boutons à bord nu, anneau de focus doublé du contour global, deux gris voisins. C-6 (pastille `warning`) est-il justifié sur la ligne teintée de l'Échéancier ?
+8. **Thème sombre.** C-7 rend-il inertes les 32 règles ? Une autre feuille réagit-elle à `prefers-color-scheme` ?
+9. **Tous les écrans, TVA comprise.** Les deux tableaux d'effets sont-ils complets et exacts ? Prends quatre écrans, dont deux de la TVA, et vérifie-les au source. La liste des fichiers touchés contient-elle un fichier que la TVA modifie ou déclare ?
+10. **Pastilles de paiement.** Table C-8 contre `paymentStatusOf` et D1 ; type unique ; perte de l'`aria-label` sans effet sur les tests ; compte de `RESTE` (28 dans 18).
+11. **Liens.** C-9 laisse-t-il un lien d'une autre couleur ? Le remplacement de D17 de l'Epic 55 est-il bien couvert par une décision de Guy ?
+12. **Gardes et tests.** Chaque AC a son test, qui rougit aujourd'hui pour la bonne raison. Tests vrais par construction ? La garde #990 (C-11) laisse-t-elle passer une vraie classe, par exemple dans un `.ts` ou un `class:x={…}` ? Que prouve une table vide ?
+13. **Tests existants.** Inventorie les tests unitaires, E2E et axe qui lisent une couleur, une classe ou `app.css` : lesquels rougiraient, la fiche les nomme-t-elle ?
+14. **Captures.** Les vues de T7 montrent-elles chaque état touché, avant et après, aux deux largeurs ? Sont-elles réalisables sur une base de démonstration ?
+15. **Manuel, PDF compris.** Relis contre le code `docs/manual/fr/chapitres/utilisateur/` et le PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '` (motifs : « couleur », « orange », « rouge », « gris », « bleu », « violet », « badge », « pastille », « En retard »). Une phrase devient-elle fausse ? Chaque règle visible a-t-elle sa phrase prévue en T8 ? Manuel d'administration, brochure, site et leurs captures compris.
+16. **Périmètre et coupe.** Recompte les modules de production. La story mélange-t-elle trop ? La ligne de coupe proposée est-elle praticable, chaque moitié tenant ses AC seule ?
+17. **Recoupements.** `git diff --name-only origin/main...<branche>` sur les branches actives des Epics 91 à 97 et 80.
+18. **Formes.** Notes de version sans nom d'epic ; aucun mot-clé de fermeture dans les commits (`git log origin/main..HEAD --format=%B`) ; aucun chemin personnel ni donnée réelle ; clé et statut de `sprint-status.yaml`, lus par un parseur YAML ; fichier d'epic cohérent avec la fiche.
+
+## Rapport
+
+Pour chaque finding : identifiant `V1-n`, sévérité (CRITICAL, HIGH, MEDIUM, LOW), axe, constat **avec la ligne lue citée** (`chemin:ligne` et extrait), conséquence, remède proposé. Tout CRITICAL ou HIGH qui affirme une absence ou un anti-pattern porte sa commande `grep -nF` et sa sortie. Un cas rare qui ne fausse ni les comptes ni les données se propose en angle mort, non en code.
+
+En fin de rapport : le décompte par sévérité, recompté ; la liste des **axes exercés** et **non exercés**, avec la raison ; les commandes lancées ; ton avis sur C-1 à C-11 et sur la coupe. Un « 0 finding » sans cette liste ne compte pas comme passe.

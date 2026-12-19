@@ -197,6 +197,8 @@ impl Ctx {
         assert!(read["cancellable"].is_boolean(), "{read}");
         assert!(read.get("sourceDocument").is_some(), "{read}");
         assert!(read.get("lastConfirmedBatch").is_some(), "{read}");
+        // Story 96-10 (#1880) : le lot « Créé » figure dans la réponse de chaque geste.
+        assert!(read.get("openPaymentBatch").is_some(), "{read}");
         assert!(!read["lines"].as_array().unwrap().is_empty(), "{read}");
     }
 }
@@ -509,4 +511,60 @@ fn the_guard_sees_a_reread_and_a_direct_commit() {
         ends_with_the_view(&late, "w"),
         Err("w attend 1 fois après commit_with_view".into())
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 96-9 (#1879) — la liste porte `openPaymentBatchId`, clé toujours présente
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// `GET /supplier-invoices?status=open`.
+    async fn liste_ouvertes(&self) -> Value {
+        self.send(
+            reqwest::Method::GET,
+            "/api/v1/supplier-invoices?status=open",
+            None,
+        )
+        .await
+    }
+}
+
+/// AC 1 : la clé est présente (`null`, jamais absente) avant tout lot, puis porte
+/// le numéro du lot créé ; la facture hors lot reste à `null`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s969_la_liste_porte_la_cle_open_payment_batch_id(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let a = ctx.open("S969-A").await;
+    let b = ctx.open("S969-B").await;
+    let avant = ctx.liste_ouvertes().await;
+    for item in avant["items"].as_array().unwrap() {
+        assert!(
+            item.as_object().unwrap().contains_key("openPaymentBatchId"),
+            "clé absente : {item}"
+        );
+        assert!(item["openPaymentBatchId"].is_null(), "{item}");
+    }
+    let lot = ctx
+        .post(
+            "/api/v1/payment-batches",
+            json!({
+                "bankAccountId": ctx.f.bank_account_id,
+                "requestedExecutionDate": "2026-07-01",
+                "supplierInvoiceIds": [a["id"]],
+            }),
+        )
+        .await;
+    let numero = lot["batch"]["id"].as_i64().expect("lot créé");
+    let apres = ctx.liste_ouvertes().await;
+    let champ = |id: &Value| {
+        apres["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| &i["id"] == id)
+            .map(|i| i["openPaymentBatchId"].clone())
+            .expect("facture listée")
+    };
+    assert_eq!(champ(&a["id"]), json!(numero));
+    assert!(champ(&b["id"]).is_null());
 }

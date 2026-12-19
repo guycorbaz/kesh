@@ -46,7 +46,8 @@ const COLUMNS: &str = "company_id, invoice_number_format, default_receivable_acc
     credit_note_number_format, supplier_internal_number_format, default_payable_account_id, \
     default_rounding_account_id, round_to_5_centimes, minimum_invoice_amount, \
     default_discount_account_id, default_bank_fees_account_id, default_bad_debt_account_id, \
-    group_settlement_max_difference, version, created_at, updated_at";
+    group_settlement_max_difference, difference_rounding_threshold, version, created_at, \
+    updated_at";
 
 /// Le plafond par défaut de l'écart d'un règlement groupé (Story 43-1a,
 /// C-43-24) : 5.00. **Seule** occurrence de la valeur dans le code Rust — elle ne
@@ -206,8 +207,33 @@ pub fn settings_snapshot_json(s: &CompanyInvoiceSettings) -> serde_json::Value {
         "defaultBankFeesAccountId": s.default_bank_fees_account_id,
         "defaultBadDebtAccountId": s.default_bad_debt_account_id,
         "groupSettlementMaxDifference": s.group_settlement_max_difference,
+        // Story 101-9a (#2050) : le seuil du compte d'arrondi, tracé avant et après.
+        "differenceRoundingThreshold": s.difference_rounding_threshold,
         "version": s.version,
     })
+}
+
+/// Les réglages de facturation de la société, **sans création ni verrou**
+/// (Story 82-1a, C-82-1a-11 ; partagée avec 82-5a, C-82-5-25) : `None` si la
+/// société n'a pas de ligne de réglages — rien n'est créé. Lecture pure, dans la
+/// transaction ou sur la connexion de l'appelant (patron de
+/// [`group_settlement_max_difference`]) : une route qui propose sans écrire ne
+/// passe ni par [`get_or_create_default`] (qui insère et valide sa propre
+/// transaction) ni par [`get_or_create_default_in_tx`] (`FOR UPDATE`).
+pub async fn find_by_company<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Option<CompanyInvoiceSettings>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+        "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ?"
+    ))
+    .bind(company_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Retourne la config de la company (ou la crée avec les DEFAULT si
@@ -404,6 +430,9 @@ fn is_no_op_change(
         // Story 43-7 (#823) : sans cette ligne, un `PUT` qui ne change QUE le
         // plafond serait jugé « sans changement » (200, rien d'écrit).
         && before.group_settlement_max_difference == changes.group_settlement_max_difference
+        // Story 101-9a (#2050) : sans cette ligne, un `PUT` qui ne change QUE le
+        // seuil du compte d'arrondi serait jugé « sans changement » (200, rien d'écrit).
+        && before.difference_rounding_threshold == changes.difference_rounding_threshold
 }
 
 /// Les dix comptes désignés, `(code, demandé, en place)`, dans l'ordre de
@@ -600,6 +629,7 @@ pub async fn update(
              round_to_5_centimes = ?, minimum_invoice_amount = ?, \
              default_discount_account_id = ?, default_bank_fees_account_id = ?, \
              default_bad_debt_account_id = ?, group_settlement_max_difference = ?, \
+             difference_rounding_threshold = ?, \
              version = version + 1 \
          WHERE company_id = ? AND version = ?",
     )
@@ -621,6 +651,7 @@ pub async fn update(
     .bind(changes.default_bank_fees_account_id)
     .bind(changes.default_bad_debt_account_id)
     .bind(changes.group_settlement_max_difference)
+    .bind(changes.difference_rounding_threshold)
     .bind(company_id)
     .bind(expected_version)
     .execute(&mut *tx)
@@ -2051,18 +2082,30 @@ pub async fn lock_vat_role_accounts_in_tx(
     company_id: i64,
 ) -> Result<VatRoleAccounts, DbError> {
     let types = VAT_SETTING_ACCOUNT_TYPES;
-    let recoverable = lock_usable_role_account(
+    let recoverable = usable_role_account(
         tx,
         company_id,
         AccountRole::VatRecoverable,
         types.recoverable,
+        AccountLock::Update,
     )
     .await?;
-    let payable =
-        lock_usable_role_account(tx, company_id, AccountRole::VatPayable, types.payable).await?;
-    let settlement =
-        lock_usable_role_account(tx, company_id, AccountRole::VatSettlement, types.settlement)
-            .await?;
+    let payable = usable_role_account(
+        tx,
+        company_id,
+        AccountRole::VatPayable,
+        types.payable,
+        AccountLock::Update,
+    )
+    .await?;
+    let settlement = usable_role_account(
+        tx,
+        company_id,
+        AccountRole::VatSettlement,
+        types.settlement,
+        AccountLock::Update,
+    )
+    .await?;
     Ok(VatRoleAccounts {
         payable,
         recoverable,
@@ -2070,26 +2113,74 @@ pub async fn lock_vat_role_accounts_in_tx(
     })
 }
 
-/// Une lecture ponctuelle verrouillante du compte qui porte `role`, retenu s'il
-/// est imputable et du type `expected` (cf. [`lock_vat_role_accounts_in_tx`]).
-async fn lock_usable_role_account(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+/// Le verrou d'une lecture de compte de rôle ([`usable_role_account`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountLock {
+    /// Sans verrou (lecture de conseil, `GET`).
+    None,
+    /// `LOCK IN SHARE MODE` (sous un geste qui ne range pas les comptes en
+    /// exclusif, Story tva4b-1, C-1-6).
+    Share,
+    /// `FOR UPDATE` ([`lock_vat_role_accounts_in_tx`]).
+    Update,
+}
+
+/// Une lecture ponctuelle du compte qui porte le rôle singleton `role`, retenu
+/// s'il est imputable et du type `expected` — la colonne générée
+/// `singleton_role` n'existe que pour un compte **actif** : un compte archivé
+/// n'est pas lu. `None` sans compte utilisable. **Une** requête et **un**
+/// contrôle (Story tva4b-1, C-1-6) : la démonstration la lit `FOR UPDATE`,
+/// l'écriture de décompte en partagé ou sans verrou.
+pub async fn usable_role_account(
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     role: AccountRole,
     expected: AccountType,
+    lock: AccountLock,
 ) -> Result<Option<i64>, DbError> {
-    let row = sqlx::query_as::<_, (i64, AccountType, bool)>(
-        "SELECT id, account_type, postable FROM accounts \
-         WHERE company_id = ? AND singleton_role = ? FOR UPDATE",
-    )
-    .bind(company_id)
-    .bind(role)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
+    let sql = match lock {
+        AccountLock::None => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ?"
+        }
+        AccountLock::Share => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ? LOCK IN SHARE MODE"
+        }
+        AccountLock::Update => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ? FOR UPDATE"
+        }
+    };
+    let row = sqlx::query_as::<_, (i64, AccountType, bool)>(sql)
+        .bind(company_id)
+        .bind(role)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
     Ok(row
         .filter(|(_, account_type, postable)| *postable && *account_type == expected)
         .map(|(id, _, _)| id))
+}
+
+/// Le compte de **décompte TVA** utilisable de la société (Story tva4b-1) :
+/// actif, de rôle `VatSettlement`, imputable, du type
+/// [`VAT_SETTING_ACCOUNT_TYPES`]`.settlement` ; `None` sinon. Aide publique
+/// unique, réemployée par le paiement (tva4b-4) — aucune seconde copie du
+/// contrôle.
+pub async fn usable_settlement_account(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    lock: AccountLock,
+) -> Result<Option<i64>, DbError> {
+    usable_role_account(
+        conn,
+        company_id,
+        AccountRole::VatSettlement,
+        VAT_SETTING_ACCOUNT_TYPES.settlement,
+        lock,
+    )
+    .await
 }
 
 /// Désigne les comptes de TVA de `accounts` dans la ligne de réglages de la
@@ -2167,6 +2258,8 @@ mod designated_changes_tests {
             // Story 43-1a (#823) : le plafond du règlement groupé, champ sans
             // défaut de l'entité (reprise de `main` après l'Epic 37).
             "groupSettlementMaxDifference": "5.0000",
+            // Story 101-9a (#2050) : le seuil du compte d'arrondi, idem.
+            "differenceRoundingThreshold": "0.0500",
         });
         let mut changes = serde_json::json!({
             "invoiceNumberFormat": "F", "defaultSalesJournal": "Ventes",
@@ -2175,6 +2268,8 @@ mod designated_changes_tests {
             "minimumInvoiceAmount": null,
             // Story 43-7 (#823) : le plafond, champ sans défaut de la mise à jour.
             "groupSettlementMaxDifference": "5.0000",
+            // Story 101-9a (#2050) : le seuil du compte d'arrondi, idem.
+            "differenceRoundingThreshold": "0.0500",
         });
         for (i, (column, _)) in DESIGNATED_ACCOUNT_COLUMNS.iter().enumerate() {
             before[camel(column)] = serde_json::json!(i as i64 + 1);

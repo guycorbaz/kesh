@@ -126,7 +126,7 @@ describe('AdminBackupPanel — Story 31-1b', () => {
 		const { getByTestId, findByTestId, queryByTestId } = render(AdminBackupPanel);
 		await fireEvent.click(getByTestId('admin-backup-export-button'));
 		const avis = await findByTestId('admin-backup-files-not-included');
-		expect(avis.textContent).toContain('3');
+		expect(avis.textContent).toMatch(/\b3\b/);
 		expect(avis.textContent).toContain('journal du serveur');
 		expect(queryByTestId('admin-backup-exceeds-import-limit')).toBeNull();
 	});

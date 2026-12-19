@@ -52,6 +52,7 @@ async fn monter(pool: &MySqlPool) -> Montage {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts["3000"],
@@ -59,6 +60,7 @@ async fn monter(pool: &MySqlPool) -> Montage {
                     credit: dec!(1),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -601,7 +603,11 @@ async fn special_characters_neither_leak_nor_fail(pool: MySqlPool) {
     let f = facture(&pool, &m, a, "F-1", dec!(10), jour(6, 1), "validated").await;
     let pct = facture(&pool, &m, a, "F-100%", dec!(10), jour(6, 2), "validated").await;
     // (`-` n'y est pas : il est littéral dans un numéro, `F-1` le contient.)
-    for q in ["%", "_", "\\", "*", "+", "\"", "%_%", "a%b", "~@<>()"] {
+    // `%%%` (trois caractères : `has_fulltext_token` vrai) envoyait `'%%%*'`
+    // au plein texte avant #2074 (erreur 1064).
+    for q in [
+        "%", "_", "\\", "*", "+", "\"", "%_%", "a%b", "~@<>()", "%%%",
+    ] {
         let found = chercher(&pool, &m, CandidateFamily::Client, Some(q), &[]).await;
         let expected: Vec<i64> = if q == "%" { vec![pct] } else { vec![] };
         assert_eq!(found, expected, "terme {q:?}");
@@ -617,6 +623,12 @@ async fn special_characters_neither_leak_nor_fail(pool: MySqlPool) {
             "terme {q:?}"
         );
     }
+    // #2074 : « @ » collé à un mot n'est plus une erreur 1064 ; `alpha x.ch*`
+    // retrouve le client « Alpha Conseil » par le mot `alpha`.
+    assert_eq!(
+        chercher(&pool, &m, CandidateFamily::Client, Some("alpha@x.ch"), &[]).await,
+        vec![f, pct]
+    );
     // Sonde : le même terme sans caractère spécial trouve bien.
     assert_eq!(
         chercher(&pool, &m, CandidateFamily::Client, Some("F-1"), &[]).await,

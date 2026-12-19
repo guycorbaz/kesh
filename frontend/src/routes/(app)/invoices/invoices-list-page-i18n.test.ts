@@ -22,6 +22,7 @@ const etat = vi.hoisted(() => ({
 	url: new URL('http://localhost/invoices'),
 	items: [] as unknown[],
 	total: 0,
+	echec: false,
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -46,12 +47,10 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20 })),
 }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
-	listInvoices: vi.fn(async () => ({
-		items: etat.items,
-		total: etat.total,
-		offset: 0,
-		limit: 20,
-	})),
+	listInvoices: vi.fn(async () => {
+		if (etat.echec) throw new Error('panne');
+		return { items: etat.items, total: etat.total, offset: 0, limit: 20 };
+	}),
 	deleteInvoice: vi.fn(async () => {
 		throw new Error('panne');
 	}),
@@ -113,15 +112,24 @@ const LITTERAUX_FRANCAIS = [
 	'Erreur lors de la suppression',
 	'doit être antérieure',
 	' facture',
+	// Story 99-4 (#1984) : le contrôle de paiement et ses quatre options.
+	'Paiement',
+	'Toutes',
+	'Impayées',
+	'En retard',
+	'Payées',
+	// Story 101-3 (#1987) : l'avis d'erreur de chargement et son bouton.
+	'ont pas pu être chargées',
+	'Réessayer',
 ];
 
 function sansLitteraux(html: string) {
 	for (const texte of LITTERAUX_FRANCAIS) {
 		expect(html, `« ${texte} » est resté en dur`).not.toContain(texte);
 	}
-	// « Date », « Contact » et « Total » : en-têtes de colonne, cherchés comme mots entiers
-	// (les clés `invoice-col-date`… sont en minuscules).
-	for (const mot of ['Date', 'Contact', 'Total']) {
+	// « Date », « Contact », « Total » et « Total TTC » (90-1, #1874) : en-têtes de colonne,
+	// cherchés comme expressions entières (les clés `invoice-col-date`… sont en minuscules).
+	for (const mot of ['Date', 'Contact', 'Total', 'Total TTC']) {
 		expect(html, `« ${mot} » est resté en dur`).not.toMatch(new RegExp(`>\\s*${mot}\\s*<`));
 	}
 }
@@ -132,13 +140,15 @@ afterEach(() => {
 	etat.url = new URL('http://localhost/invoices');
 	etat.items = [];
 	etat.total = 0;
+	etat.echec = false;
 	document.title = '';
 });
 
 describe('liste des factures — aucun texte français en dur (#339)', () => {
-	it('liste remplie : balisage, attributs, en-têtes, pagination', async () => {
+	it('liste remplie, deux pages : balisage, attributs, en-têtes, pagination', async () => {
 		etat.items = [facture()];
-		etat.total = 1;
+		// 21 factures pour une page de 20 : les deux boutons et la plage se lisent (98-3).
+		etat.total = 21;
 		const { container, findByTestId } = render(Page);
 		await findByTestId('invoice-row-date');
 		const html = container.innerHTML;
@@ -153,6 +163,11 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-status-draft',
 			'invoice-status-validated',
 			'invoice-status-cancelled',
+			'invoice-payment-filter-label',
+			'due-dates-filter-all',
+			'due-dates-filter-unpaid',
+			'due-dates-filter-overdue',
+			'due-dates-filter-paid',
 			'invoice-filter-contact-label',
 			'invoice-filter-contact-all',
 			'invoice-filter-date-from',
@@ -161,17 +176,32 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-col-contact',
 			'invoice-col-number',
 			'invoice-col-status',
-			'invoice-col-total',
+			'invoice-col-total-ttc',
 			'invoice-col-actions',
 			'common-previous',
 			'common-next',
+			'common-pagination',
 		]) {
 			expect(html, cle).toContain(`⟦${cle}⟧`);
 		}
+		expect(html).toContain('⟦common-pagination-range {"from":1,"to":20,"total":21}⟧');
 		// Les trois `aria-label`, avec la référence de la facture.
 		expect(html).toContain('⟦invoice-list-view-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
 		expect(html).toContain('⟦invoice-list-edit-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
 		expect(html).toContain('⟦invoice-list-delete-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
+	});
+
+	it('une seule page : ni plage, ni boutons, ni navigation (AC4)', async () => {
+		etat.items = [facture()];
+		etat.total = 3;
+		const { container, findByTestId } = render(Page);
+		await findByTestId('invoice-row-date');
+		const html = container.innerHTML;
+		expect(html).toContain('⟦invoice-list-count-other {"count":3}⟧');
+		for (const cle of ['common-previous', 'common-next', 'common-pagination']) {
+			expect(html, cle).not.toContain(cle);
+		}
+		expect(container.querySelector('nav')).toBeNull();
 	});
 
 	it('<title> : la clé du titre, suffixe « — Kesh » gardé', async () => {
@@ -206,6 +236,14 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 		sansLitteraux(container.innerHTML);
 	});
 
+	it('erreur de chargement : l’avis et le bouton viennent des clés invoice-list-load-error et invoice-list-retry (101-3)', async () => {
+		etat.echec = true;
+		const { container, findByTestId } = render(Page);
+		expect((await findByTestId('invoice-list-load-error')).textContent).toContain('⟦invoice-list-load-error⟧');
+		expect((await findByTestId('invoice-list-retry')).textContent).toContain('⟦invoice-list-retry⟧');
+		sansLitteraux(container.innerHTML);
+	});
+
 	it('dates inversées : message de plage et bouton de réinitialisation traduits', async () => {
 		etat.url = new URL('http://localhost/invoices?dateFrom=2026-05-01&dateTo=2026-04-01');
 		const { container } = render(Page);
@@ -227,7 +265,8 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 		expect(supprimer).not.toBeNull();
 		await fireEvent.click(supprimer!);
 		const confirmer = await waitFor(() => {
-			const b = [...document.body.querySelectorAll('button')].find((x) =>
+			// Dans le dialogue : chaque ligne porte aussi un bouton « Supprimer » (98-4).
+			const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) =>
 				x.textContent?.includes('⟦invoice-delete-button⟧'),
 			);
 			expect(b).toBeTruthy();

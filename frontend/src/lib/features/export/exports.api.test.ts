@@ -1,11 +1,8 @@
-// Story 9-2b — Tests Vitest pour `downloadGlobalExport` + parser RFC 5987 / 6266.
+// Story 9-2b — Tests Vitest pour `downloadGlobalExport`.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { authState } from '$lib/app/stores/auth.svelte';
-import {
-	downloadGlobalExport,
-	parseContentDispositionFilename,
-} from './exports.api';
+import { downloadGlobalExport } from './exports.api';
 
 function fakeJwt(): string {
 	const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
@@ -20,55 +17,7 @@ function fakeJwt(): string {
 }
 
 describe('exports.api — Story 9-2b', () => {
-	// ----------------------------------------------------------------------
-	// T12.1(d) + (e) — parseContentDispositionFilename (Pass 3 ECH3-H4)
-	// ----------------------------------------------------------------------
-
-	describe('parseContentDispositionFilename', () => {
-		it('AC #31(d) ASCII fallback : filename="…"', () => {
-			expect(
-				parseContentDispositionFilename(
-					'attachment; filename="kesh-export-foo-2026-05-15.zip"',
-				),
-			).toBe('kesh-export-foo-2026-05-15.zip');
-		});
-
-		it('AC #31(e) RFC 5987 UTF-8 percent-decoded (no language tag)', () => {
-			expect(
-				parseContentDispositionFilename(
-					"attachment; filename*=UTF-8''kesh-export-%C3%A9t%C3%A9-2026.zip",
-				),
-			).toBe('kesh-export-été-2026.zip');
-		});
-
-		it('AC #31(e) RFC 5987 UTF-8 percent-decoded WITH language tag (fr-CH)', () => {
-			// Story 9-2a Pass 1 code-review M14 — backend insère le tag langue.
-			expect(
-				parseContentDispositionFilename(
-					"attachment; filename=\"kesh-export-ci-test-company-2026-05-17.zip\"; filename*=UTF-8'fr-CH'kesh-export-ci-test-company-2026-05-17.zip",
-				),
-			).toBe('kesh-export-ci-test-company-2026-05-17.zip');
-		});
-
-		it('AC #31(e) returns null on null or empty header', () => {
-			expect(parseContentDispositionFilename(null)).toBeNull();
-			expect(parseContentDispositionFilename('')).toBeNull();
-		});
-
-		it('returns null on header without filename', () => {
-			expect(parseContentDispositionFilename('attachment')).toBeNull();
-		});
-
-		// Pass 1 code-review H6 (C4 Blind F02/F09 + C4-ECH-H2) — régression :
-		// header `filename*=UTF-8''` (valeur RFC 5987 vide) DOIT retourner null,
-		// pas une chaîne `"UTF-8''"` que la regex unquoted matcherait sans le
-		// lookahead `(?!\*)`.
-		it('returns null on RFC 5987 filename* with empty percent-encoded value', () => {
-			expect(
-				parseContentDispositionFilename("attachment; filename*=UTF-8''"),
-			).toBeNull();
-		});
-	});
+	// `parseContentDispositionFilename` est testé à `lib/shared/utils/download.test.ts` (#438).
 
 	// ----------------------------------------------------------------------
 	// T12.1(a) — downloadGlobalExport happy path
@@ -95,6 +44,7 @@ describe('exports.api — Story 9-2b', () => {
 		});
 
 		afterEach(() => {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 			authState.clearSession();
 		});
@@ -114,6 +64,7 @@ describe('exports.api — Story 9-2b', () => {
 			} as unknown as Response);
 			vi.stubGlobal('fetch', mockFetch);
 
+			vi.useFakeTimers();
 			await downloadGlobalExport();
 
 			expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -121,6 +72,9 @@ describe('exports.api — Story 9-2b', () => {
 			expect(calledUrl).toContain('/api/v1/exports/global.zip');
 			// Blob path effectivement utilisé
 			expect(createObjectURLSpy).toHaveBeenCalledOnce();
+			// Libération différée de 5 s (download.ts) : pas avant, puis une fois.
+			expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(5000);
 			expect(revokeObjectURLSpy).toHaveBeenCalledOnce();
 		});
 

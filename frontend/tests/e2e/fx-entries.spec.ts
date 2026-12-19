@@ -44,6 +44,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { retirerInscriptions } from './helpers/vat-settings';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -186,7 +187,31 @@ test.afterAll(async () => {
 	await seedTestState('with-company');
 });
 
+/**
+ * Story 82-1b, revue de code P1 (L-10) : le réglage TVA posé par le cas 5 (inscription, compte
+ * d'impôt préalable désigné) — `undefined` tant qu'aucun cas ne l'a posé ; sinon le compte
+ * désigné d'avant. Restauré ici, que le cas réussisse ou échoue : les cas suivants (`serial`)
+ * ne le supposent pas.
+ */
+let compteImpotAvant: unknown = undefined;
+
 test.afterEach(async ({ page }) => {
+	if (compteImpotAvant !== undefined) {
+		await clearAuthStorage(page);
+		await login(page);
+		const ctx = await authedApiContext(page);
+		try {
+			await retirerInscriptions(ctx);
+			const actuels = await api<Record<string, unknown>>(ctx, 'get', '/api/v1/company/invoice-settings');
+			await api(ctx, 'put', '/api/v1/company/invoice-settings', {
+				...actuels,
+				defaultVatRecoverableAccountId: compteImpotAvant ?? null,
+			});
+			compteImpotAvant = undefined;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+	}
 	await clearAuthStorage(page);
 });
 
@@ -302,18 +327,61 @@ test('4 — CHF saisi au lieu du cours ; USD → EUR ; une seule devise au séle
 
 test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bouton d’écart', async ({ page }) => {
 	await login(page);
+	// Story 82-1b (AC-9) : l'Assistant TVA appelle la route de 82-1a, qui exige le réglage TVA de
+	// la date (inscription, année 2026 en méthode effective, convention HT) et un compte d'impôt
+	// préalable désigné portant son rôle ; le code se retrouve par genre, catégorie et chiffre.
+	const ctx = await authedApiContext(page);
+	let achat: { code: string };
+	try {
+		await retirerInscriptions(ctx);
+		await api(ctx, 'post', '/api/v1/vat-codes/swiss-set');
+		const plan = await api<Array<{ id: number; role: string | null }>>(ctx, 'get', '/api/v1/accounts');
+		const impot =
+			plan.find((a) => a.role === 'VatRecoverable')?.id ??
+			(await api<{ id: number }>(ctx, 'post', '/api/v1/accounts', {
+				number: '1170',
+				name: 'Impôt préalable',
+				accountType: 'Asset',
+				role: 'VatRecoverable',
+			})).id;
+		const reglages = await api<Record<string, unknown>>(ctx, 'get', '/api/v1/company/invoice-settings');
+		compteImpotAvant = reglages.defaultVatRecoverableAccountId ?? null;
+		await api(ctx, 'put', '/api/v1/company/invoice-settings', { ...reglages, defaultVatRecoverableAccountId: impot });
+		await api(ctx, 'post', '/api/v1/vat-settings/registrations', {
+			registeredFrom: '2025-01-01',
+			registeredTo: null,
+			vatNumber: 'CHE-109.322.551',
+		});
+		await api(ctx, 'put', '/api/v1/vat-settings/years/2026', {
+			method: 'effective',
+			periodicity: 'quarterly',
+			consideration: 'agreed',
+			pricesIncludeVat: false,
+		});
+		const codes = await api<Array<{ code: string; kind: string; rateCategory: string | null; atDate?: { formBox: number | null } }>>(
+			ctx,
+			'get',
+			'/api/v1/vat-codes?date=2026-03-18',
+		);
+		achat = codes.find((c) => c.kind === 'purchase' && c.rateCategory === 'normal' && c.atDate?.formBox === 400)!;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
 	await openNewEntry(page, '2026-03-18', '');
-	await page.getByRole('button', { name: /Assistant TVA achat/ }).click();
-	const panel = page.getByTestId('vat-purchase-assistant');
-	await pickAccount(page, 0, '4000');
-	await pickAccount(page, 1, '1025');
-	await expect(panel.getByTestId('vat-purchase-fx-rate')).toHaveValue('0.88');
-	await panel.getByTestId('vat-purchase-fx-rate').fill('0.8850');
-	await panel.getByPlaceholder('0.00', { exact: true }).fill('12.29');
-	await panel.getByTestId('vat-purchase-rate').click();
-	await page.getByRole('option', { name: /8\.10/ }).click();
+	await page.getByRole('button', { name: /Assistant TVA/ }).click();
+	const panel = page.getByTestId('vat-assistant');
+	const comptesAssistant = panel.locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	await comptesAssistant.nth(0).fill('4000');
+	await page.getByRole('listbox').getByRole('option').filter({ hasText: '4000' }).first().click();
+	await comptesAssistant.nth(1).fill('1025');
+	await page.getByRole('listbox').getByRole('option').filter({ hasText: '1025' }).first().click();
+	await expect(panel.getByTestId('vat-assistant-fx-rate')).toHaveValue('0.88');
+	await panel.getByTestId('vat-assistant-fx-rate').fill('0.8850');
+	await panel.getByTestId('vat-assistant-amount').fill('12.29');
+	await panel.getByTestId('vat-assistant-vat-code').click();
+	await panel.getByTestId(`vat-assistant-vat-code-option-${achat.code}`).click();
 	await capture(page, '06-assistant-tva-usd');
-	await panel.getByTestId('vat-purchase-insert').click();
+	await panel.getByTestId('vat-assistant-insert').click();
 	// TVA CHF 0.89, charge 10.88, contrepartie USD 13.29 → 11.76 : un centime d'écart.
 	await expect(page.getByTestId('journal-entry-fx-difference-note')).toContainText('arrondi');
 	await page.getByTestId('journal-entry-add-fx-difference').click();
@@ -327,6 +395,7 @@ test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bo
 		'0.0100',
 	]);
 	expect(entry.lines[2].foreign).toMatchObject({ currency: 'USD', amount: '13.29', rate: '0.885' });
+	// Le réglage TVA posé pour ce cas est retiré par `afterEach` (`compteImpotAvant`).
 });
 
 test('6 — conversion EUR → USD par l’assistant : deux écritures, compte de conversion à 0', async ({ page }) => {

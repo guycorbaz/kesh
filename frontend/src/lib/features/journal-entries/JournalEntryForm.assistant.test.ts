@@ -24,7 +24,7 @@ vi.mock('$lib/shared/utils/notify', () => ({
 	notifyMissingFiscalYearOrFallback: vi.fn(() => false)
 }));
 vi.mock('$lib/shared/utils/local-date', () => ({ todayLocal: () => '2026-03-15' }));
-vi.mock('./VatPurchaseAssistant.svelte', async () => ({
+vi.mock('./VatAssistant.svelte', async () => ({
 	default: (await import('./test-stubs/VatAssistantStub.svelte')).default
 }));
 
@@ -67,6 +67,7 @@ async function saisieAvecModale() {
 		props: {
 			accounts: [account(1, '1000'), account(2, '2000')],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			onSuccess: vi.fn(),
 			onCancel: vi.fn()
 		}
@@ -169,6 +170,64 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		// Les lignes de l'assistant (50.00) remplacent celles du brouillon (100.00).
 		expect((screen.getAllByPlaceholderText('0.00')[0] as HTMLInputElement).value).toBe('50.00');
+	});
+
+	// #1849 — la phrase de la modale dit ce que « Remplacer » fait : les lignes et le journal
+	// sont remplacés, le libellé saisi est gardé (et non « tout le brouillon écrasé »).
+	it('la phrase annonce les lignes et le journal remplacés, le libellé gardé — et le libellé l’est', async () => {
+		await saisieAvecModale();
+		const phrase = within(screen.getByRole('dialog')).getByText(/Continuer/).textContent ?? '';
+		expect(phrase).toContain('remplacera les lignes et le journal');
+		expect(phrase).toContain('un libellé déjà saisi est gardé');
+		expect(phrase).not.toContain('écrasera');
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remplacer' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Vente 1');
+	});
+});
+
+// Story 82-1b (AC-3, AC-9, C-82-1b-8) — le journal rendu par l'assistant, et le rappel
+// `settled` sur chaque chemin de la confirmation (une seule fois par réponse).
+describe('JournalEntryForm — journal et `settled` de l’Assistant TVA (82-1b)', () => {
+	const g = globalThis as { __vatAssistantStubSettled?: (a: boolean) => void };
+	let settled: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		settled = vi.fn();
+		g.__vatAssistantStubSettled = settled as unknown as (a: boolean) => void;
+	});
+	afterEach(() => {
+		delete g.__vatAssistantStubSettled;
+	});
+
+	it('vente : le journal passe à « Ventes »', async () => {
+		render(JournalEntryForm, {
+			props: { accounts: [account(1, '1000'), account(2, '2000')], accountsLoadError: false, onRetryAccounts: () => {}, onSuccess: vi.fn(), onCancel: vi.fn() }
+		});
+		await fireEvent.click(screen.getByTestId('stub-vat-apply-sale'));
+		await tick();
+		expect(document.getElementById('entry-journal')?.textContent).toContain('Ventes');
+		expect(settled).toHaveBeenCalledWith(true);
+	});
+
+	it('Annuler : settled(false), une seule fois', async () => {
+		await saisieAvecModale();
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Annuler' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(settled.mock.calls).toEqual([[false]]);
+	});
+
+	it('Échap : settled(false), une seule fois', async () => {
+		await saisieAvecModale();
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(settled.mock.calls).toEqual([[false]]);
+	});
+
+	it('Remplacer : settled(true), une seule fois', async () => {
+		await saisieAvecModale();
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remplacer' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(settled.mock.calls).toEqual([[true]]);
 	});
 });
 

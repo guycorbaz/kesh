@@ -146,7 +146,7 @@ test('une rue collée de 71 caractères est refusée avec le champ et le nombre,
 
 		const erreur = page.getByTestId('settings-company-address-error');
 		await expect(erreur).toContainText('rue');
-		await expect(erreur).toContainText('71');
+		await expect(erreur).toContainText('(71)');
 		await expect(champ).toHaveValue(rue71);
 
 		const apres = await readCompany(ctx);

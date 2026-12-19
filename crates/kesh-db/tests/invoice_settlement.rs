@@ -105,6 +105,7 @@ async fn validated_invoice(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: revenue,
@@ -112,6 +113,7 @@ async fn validated_invoice(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -928,6 +930,7 @@ async fn residuel_reste_nul_laisse_paid_at(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["1100"],
@@ -935,6 +938,7 @@ async fn residuel_reste_nul_laisse_paid_at(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

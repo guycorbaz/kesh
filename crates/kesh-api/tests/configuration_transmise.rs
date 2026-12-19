@@ -250,10 +250,19 @@ const VARIABLES_DE_TEST: &[&str] = &[kesh_core::horloge::NOM_VARIABLE_INSTANT, "
 /// `[features]` (`default` compris), ni sous `[dependencies]` ou
 /// `[workspace.dependencies]` ; (2) le graphe résolu des dépendances **normales** de
 /// `kesh-api` (`cargo tree -e normal --offline`) ne l'active pas.
-const FEATURES_DE_TEST: &[(&str, &str)] = &[(
-    "crates/kesh-qrbill/Cargo.toml",
-    "test-support = [\"dep:sha2\"]",
-)];
+///
+/// Story 83-1a : `kesh-core` porte aussi une feature `test-support` (le générateur des
+/// propriétés du formulaire de TVA, `accounting::vat_form_generateur`), du **même nom** :
+/// une ligne n'est admise que si elle est la définition d'une entrée de **son** manifeste.
+const FEATURES_DE_TEST: &[(&str, &str)] = &[
+    (
+        "crates/kesh-qrbill/Cargo.toml",
+        "test-support = [\"dep:sha2\"]",
+    ),
+    ("crates/kesh-core/Cargo.toml", "test-support = []"),
+    // Story tva4b-4 (revue de code P3, L3) — la fabrique de `PaymentReadOutsideTx`.
+    ("crates/kesh-db/Cargo.toml", "test-support = []"),
+];
 
 /// Variables de `.env.example` que le code ne lit pas, utilisées par le
 /// service MariaDB de `docker-compose.yml` (et sa `DATABASE_URL`). Contrôle :
@@ -1165,13 +1174,28 @@ fn jetons_kesh(texte: &str) -> Vec<(String, bool)> {
     out
 }
 
+/// Story 83-5b — les codes de constatation du fichier XML de la TVA qui portent le
+/// préfixe `KESH_` (refus de la conversion : `KESH_AMOUNT_NOT_IN_CENTS`…). Ce ne
+/// sont pas des variables d'environnement ; la liste est **lue du code**
+/// (`CodeKesh::ALL`), jamais recopiée, si bien qu'un code ajouté y entre seul.
+fn codes_de_constatation_kesh() -> Vec<&'static str> {
+    kesh_api::services::vat_xml::CodeKesh::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .filter(|c| c.starts_with("KESH_"))
+        .collect()
+}
+
 fn controle_fantomes(corpus: &[(String, String)], lues: &BTreeSet<&str>) -> Vec<String> {
     let familles = noms_familles();
+    let codes = codes_de_constatation_kesh();
+    assert_eq!(codes.len(), 3, "montage : trois codes KESH_ du fichier XML");
     let connues: BTreeSet<&str> = lues
         .iter()
         .copied()
         .chain(HOTE.iter().copied())
         .chain(VARIABLES_DE_TEST.iter().copied())
+        .chain(codes)
         .chain(familles.iter().map(String::as_str))
         .collect();
     let mut erreurs = BTreeSet::new();
@@ -2250,19 +2274,26 @@ fn controle_manifeste_features_de_test(chemin: &str, texte: &str) -> (Vec<String
             continue;
         }
         let code = l.split('#').next().unwrap_or_default().trim();
-        for (manifeste, definition) in FEATURES_DE_TEST {
-            let nom = definition.split(" =").next().unwrap_or_default();
-            if !code.contains(nom) {
-                continue;
-            }
-            if section.starts_with("[dev-dependencies") {
-                en_dev += 1;
-            } else if !(section == "[features]" && chemin == *manifeste && code == *definition) {
-                erreurs.push(format!(
-                    "{chemin}:{} : la feature de test `{nom}` nommée sous {section} : {l}",
-                    i + 1
-                ));
-            }
+        // Story 83-1a : deux features de test peuvent porter le même nom ; une ligne se juge
+        // une fois, contre l'ensemble des définitions.
+        let Some(nom) = FEATURES_DE_TEST
+            .iter()
+            .map(|(_, definition)| definition.split(" =").next().unwrap_or_default())
+            .find(|nom| code.contains(nom))
+        else {
+            continue;
+        };
+        let est_une_definition = section == "[features]"
+            && FEATURES_DE_TEST
+                .iter()
+                .any(|(manifeste, definition)| chemin == *manifeste && code == *definition);
+        if section.starts_with("[dev-dependencies") {
+            en_dev += 1;
+        } else if !est_une_definition {
+            erreurs.push(format!(
+                "{chemin}:{} : la feature de test `{nom}` nommée sous {section} : {l}",
+                i + 1
+            ));
         }
     }
     (erreurs, en_dev)
@@ -2289,6 +2320,23 @@ fn s_features_de_test() {
     );
     assert!(e.is_empty(), "{e:?}");
     assert_eq!(dev, 1);
+    // Story 83-1a — la définition de `kesh-core`, du même nom, admise dans son manifeste,
+    // et comptée une fois en dev ; la définition de l'un dans le manifeste de l'autre,
+    // refusée.
+    let core = "crates/kesh-core/Cargo.toml";
+    let (e, dev) = controle_manifeste_features_de_test(
+        core,
+        "[features]\ntest-support = []\n\n[dev-dependencies]\n\
+         kesh-core = { path = \".\", features = [\"test-support\"] }\n",
+    );
+    assert!(e.is_empty(), "{e:?}");
+    assert_eq!(dev, 1);
+    refuse(core, "[features]\ntest-support = [\"dep:sha2\"]\n");
+    refuse(qr, "[features]\ntest-support = []\n");
+    refuse(
+        core,
+        "[features]\ntest-support = []\ndefault = [\"test-support\"]\n",
+    );
     // Activations refusées.
     refuse(
         qr,
@@ -2398,19 +2446,28 @@ fn la_feature_de_test_n_entre_pas_en_production() {
 }
 
 /// Les features de chaque ligne de `paquet` (dépendance, donc précédée d'une espace) dans une
-/// sortie de `cargo tree -f "{p} {f}"` (`├── kesh-qrbill v0.19.0 (/chemin) test-support`,
-/// suivie de ` (*)` si le paquet est déjà développé plus haut) : la liste qui suit la
-/// parenthèse du chemin, séparée par des virgules. Une entrée par occurrence du paquet.
+/// sortie de `cargo tree -f "{p} {f}"`, suivie de ` (*)` si le paquet est déjà développé plus
+/// haut. Trois formes, lues **après la version** : un paquet du workspace porte un chemin
+/// (`├── kesh-qrbill v0.19.0 (/chemin) test-support`, que la dernière `)` termine : un chemin
+/// peut en porter, la marque `(proc-macro)` aussi) ; un paquet du registre n'en porte pas
+/// (`tiers v1.0.0 test-support,std`) et ses features suivent directement la version. Les
+/// features sont séparées par des virgules. Une entrée par occurrence du paquet.
 fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
     let marque = format!(" {paquet} v");
     arbre
         .lines()
         .filter_map(|l| {
-            let reste = &l[l.find(&marque)?..];
-            let reste = reste.trim_end().trim_end_matches("(*)").trim_end();
-            let apres = reste.rsplit_once(')').map_or("", |(_, f)| f);
+            let debut = l.find(&marque)? + marque.len();
+            let reste = l[debut..].trim_end().trim_end_matches("(*)").trim_end();
+            // Le jeton de version, puis ce qui le suit.
+            let apres_version = reste.split_once(' ').map_or("", |(_, suite)| suite.trim());
+            let features = if apres_version.starts_with('(') {
+                apres_version.rsplit_once(')').map_or("", |(_, f)| f)
+            } else {
+                apres_version
+            };
             Some(
-                apres
+                features
                     .split(',')
                     .map(|f| f.trim().to_string())
                     .filter(|f| !f.is_empty())
@@ -2421,17 +2478,55 @@ fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
 }
 
 /// Story 49-1b (revue P2, L1) — [`features_du_paquet`] sur des lignes de `cargo tree`.
+///
+/// Story 94-6 (#1402, #1403) : les trois formes de ligne — paquet du registre sans chemin,
+/// chemin portant une parenthèse, paquet racine — sont lues, et la chaîne d'essai porte bien
+/// chacune des lignes (assertions de montage). Mutations : M1 (rendre `[]` sans `)`) rougit
+/// l'assertion `tiers` ; M2 (`rsplit_once` → `split_once`) rougit la ligne à parenthèse ; M3
+/// (marque sans espace de tête) rougit l'assertion `kesh-qrbill` (la première des deux) ; M3r
+/// (la marque sans espace de tête pour `kesh-api` seul) rougit l'assertion de la racine.
 #[test]
 fn s_features_du_paquet() {
     let arbre = "kesh-api v0.19.0 (/d/crates/kesh-api)\n\
                  ├── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill) test-support\n\
                  │   └── tiers v1.0.0 test-support,std\n\
+                 ├── kesh-qrbill v0.19.0 (/d/crates (x)/kesh-qrbill) test-support  (*)\n\
                  └── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill)  (*)\n\
                  └── autre-kesh-qrbill v1.0.0 test-support\n";
+    // Montage : chaque ligne lue plus bas est bien dans la chaîne.
+    assert_eq!(
+        arbre.lines().filter(|l| l.contains("tiers v1.0.0")).count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.contains("crates (x)/kesh-qrbill"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.starts_with("kesh-api v"))
+            .count(),
+        1
+    );
     assert_eq!(
         features_du_paquet(arbre, "kesh-qrbill"),
-        vec![vec!["test-support".to_string()], vec![]]
+        vec![
+            vec!["test-support".to_string()],
+            vec!["test-support".to_string()],
+            vec![]
+        ]
     );
+    // Un paquet du registre n'a pas de chemin : ses features suivent directement la version.
+    assert_eq!(
+        features_du_paquet(arbre, "tiers"),
+        vec![vec!["test-support".to_string(), "std".to_string()]]
+    );
+    // La racine (sans espace de tête) n'est pas une dépendance : la garde ne la cherche pas.
+    assert!(features_du_paquet(arbre, "kesh-api").is_empty());
     assert!(features_du_paquet(arbre, "absent").is_empty());
 }
 
@@ -3316,9 +3411,6 @@ fn les_volumes_cites_existent() {
 /// fait partie du fragment, si bien que sa présence est prouvée par le décompte
 /// lui-même — retirer le renvoi du manuel rend le fragment introuvable.
 const HYPER_BACKUP_HORS_SYNOLOGY: &[&str] = &[
-    // Avertissement sur les droits des logs (root) : juste, sans rapport avec
-    // la base (inventaire de l'AC 1, classe (iii)) — exempté, sans renvoi.
-    "Hyper Backup (qui tourne en root) les sauvegarde sans problème",
     // Tableau des méthodes : périmètre réel, renvoi conservé.
     "Hyper Backup DSM & Dossier du compose (documents, logs, .env, backup/) + dump de la base par une tâche planifiée (cf. \\ref{sec:backup-dsm}",
     // `keshtip` : le filet quotidien n'est juste qu'avec la tâche de dump.

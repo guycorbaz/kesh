@@ -144,4 +144,29 @@ test.describe("Annuler un règlement client — Story 25-3-a-1", () => {
       await disposeContextSafe(ctx);
     }
   });
+
+  // Story 96-11 (#1878) — la fenêtre « Créer un avoir » dit, avant le geste, qu'un avoir n'est
+  // pas possible ; une fois le règlement annulé, elle redevient la confirmation ordinaire.
+  test("« Créer un avoir » sur une facture réglée : l'avis, puis la confirmation une fois le règlement annulé", async ({
+    page,
+  }) => {
+    await login(page);
+    const id = await settledInvoice(page);
+    await page.goto(`/invoices/${id}`);
+    await expect(page.getByTestId("invoice-settlement-row")).toHaveCount(1);
+
+    await page.getByTestId("invoice-credit-note-button").click();
+    await expect(page.getByTestId("invoice-credit-note-blocked")).toBeVisible();
+    await expect(page.getByTestId("invoice-credit-note-confirm")).toHaveCount(0);
+    await page.getByTestId("invoice-credit-note-close").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByTestId("invoice-settlement-cancel").click();
+    await page.getByTestId("invoice-settlement-cancel-confirm").click();
+    await expect(page.getByTestId("invoice-settlements")).toHaveCount(0);
+
+    await page.getByTestId("invoice-credit-note-button").click();
+    await expect(page.getByTestId("invoice-credit-note-confirm")).toBeVisible();
+    await expect(page.getByTestId("invoice-credit-note-blocked")).toHaveCount(0);
+  });
 });

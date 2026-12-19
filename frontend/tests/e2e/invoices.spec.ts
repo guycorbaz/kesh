@@ -5,9 +5,17 @@ import {
 	createContactWithAddressViaApi,
 	ensurePrimaryBankAccountViaApi,
 	createAndValidateInvoiceViaApi,
+	createInvoiceWithLinesViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import {
+	nomDe120,
+	verifierDefilementDuTableau,
+	verifierHauteurParMode,
+	verifierLargeurDeListe,
+	verifierNomLong,
+} from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -195,10 +203,34 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// une liste vide en croyant que le filtre est cassé.
 	test('changer le filtre remet la pagination à zéro', async ({ page }) => {
 		await login(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Pagination SA'));
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// Une liste de 45 factures, simulée : la page 2 existe, et la page ne se replie pas
+		// d'elle-même sur la première (une page au-delà du total le fait, Story 98-3).
+		await page.route(
+			(url) => url.pathname === '/api/v1/invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				url.searchParams.delete('paused');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 45 } });
+			},
+		);
 		await page.goto('/invoices?offset=20');
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
+		// La pagination reste affichée pendant la relecture (98-4, C-9) : sans attendre la réponse, le test
+		// finirait avec une requête interceptée encore en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/invoices' && url.searchParams.has('paused');
+		});
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		expect(new URL((await relue).url()).searchParams.get('offset') ?? '0').toBe('0');
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
 	test('une valeur de filtre invalide dans l’URL retombe sur le défaut', async ({ page }) => {
@@ -211,24 +243,46 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// Étend le test axe historique de ce fichier, qui n'exerçait que l'empty
 	// state (son commentaire demandait explicitement d'aller jusqu'à l'état
 	// peuplé). Ce test a effectivement attrapé un défaut réel du badge 21-6a :
-	// le patron `PaymentStatusBadge` colore le texte avec la MÊME variable que
-	// la teinte de fond → 3.69:1, sous le minimum AA. Corrigé (11.4:1).
+	// il colorait le texte avec la MÊME variable que la teinte de fond → 3.69:1,
+	// sous le minimum AA. Corrigé (11.4:1).
 	//
 	// #256 CLOS : les boutons d'action des lignes (icône seule, `aria-hidden`)
 	// portent désormais un `aria-label` explicite, et le badge `.unpaid` adopte
 	// le patron AA-safe (texte primaire sur tint neutre). Le `disableRules
 	// (['button-name'])` historique est donc retiré — ce test enforce maintenant
 	// `button-name` ET `color-contrast` sur la liste peuplée (garde anti-régression).
-	test('axe-core sans violations sur la liste peuplée (badge suspendu)', async ({ page }) => {
+	//
+	// Story 98-1 (#1970) : un brouillon et une annulée s'y ajoutent, pour que le contraste
+	// des trois pastilles d'état de la liste soit mesuré sur le rendu réel. La liste se
+	// borne au contact du test : ses trois factures sont sur la première page.
+	test('axe-core sans violations sur la liste peuplée (pastilles d’état, badge suspendu)', async ({
+		page,
+	}) => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const name = uniq('A11y SA');
 		const contact = await createContactWithAddressViaApi(page, name);
 		const invoice = await createAndValidateInvoiceViaApi(page, contact);
 		await pauseInvoiceViaApi(page, invoice, 'contrôle a11y');
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		const cancelled = await createAndValidateInvoiceViaApi(page, contact);
+		const ctx = await authedApiContext(page);
+		try {
+			const avoir = await ctx.post('/api/v1/credit-notes', {
+				data: { invoiceId: cancelled, date: todayInZurich() },
+			});
+			expect(avoir.ok(), `avoir : ${avoir.status()} ${await avoir.text()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 
-		await page.goto('/invoices');
+		await page.goto(`/invoices?contactId=${contact}`);
 		await expect(page.getByTestId('invoice-paused-badge').first()).toBeVisible();
+		for (const status of ['draft', 'validated', 'cancelled']) {
+			await expect(
+				page.locator(`[data-testid="invoice-status-badge"][data-status="${status}"]`),
+			).toHaveCount(1);
+		}
 		await page.waitForLoadState('networkidle');
 		const results = await new AxeBuilder({ page }).analyze();
 		expect(results.violations).toEqual([]);
@@ -261,9 +315,9 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 	): Promise<void> {
 		const ctx = await authedApiContext(page);
 		try {
-			// #421 : la route refuse une date d'envoi future, comparée à l'heure
-			// UTC ; un midi fixe était futur avant 12:00 UTC. Une heure avant
-			// l'appel est passée à toute heure.
+			// #421 : la route refuse une date d'envoi d'un jour de Zurich à venir ;
+			// un midi fixe pouvait être futur. Une heure avant l'appel est passée
+			// à toute heure.
 			const sentAt = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19);
 			const res = await ctx.post(`/api/v1/invoices/${invoiceId}/reminders/manual`, {
 				// #249 : sentAt = NaiveDateTime (jamais date nue).
@@ -931,4 +985,117 @@ test('facture : le résiduel traverse la frontière HTTP (Story 24-2)', async ({
 	// ferait passer inaperçu le cas où ces lignes disent quelque chose.
 	await page.goto(`/invoices/${invoiceId}`);
 	await expect(page.getByTestId('invoice-amount-due')).toHaveCount(0);
+});
+
+// Story 90-1 (#1874, AC 1) — la ligne d'une facture à TVA, dans la liste, lit le même
+// total TVA comprise que sa fiche (« Total TTC »), et non le hors taxe.
+test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('TTC Liste'));
+	const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+
+	// 4.5 × 200.00 à 8.1 % : 900.00 HT, 972.90 TTC.
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const cellule = page.getByTestId('invoice-row-total');
+	await expect(cellule).toHaveCount(1);
+	await expect(cellule).toHaveText('972.90');
+	await expect(page.getByRole('columnheader', { name: 'Total TTC', exact: true })).toBeVisible();
+
+	await page.goto(`/invoices/${invoiceId}`);
+	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
+	await expect(pied).toHaveText('972.90');
+});
+
+// Story 98-4 (#1975) — Tab, Entrée et Espace ne se jouent pas dans jsdom : le tri au clavier se prouve ici.
+test('liste des factures : on trie au clavier, et le focus reste sur l’en-tête (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Tri clavier'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await createInvoiceWithLinesViaApi(page, contactId, 2, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(2);
+
+	const contact = page.getByTestId('invoices-sort-contact');
+	const total = page.getByTestId('invoices-sort-total');
+	const enTete = page.locator('th', { has: total });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	await contact.focus();
+	await page.keyboard.press('Tab');
+	await expect(total).toBeFocused();
+
+	const lue = (sens: string) =>
+		page.waitForResponse((r) => r.url().includes('sortBy=TotalTtc') && r.url().includes(`sortDirection=${sens}`));
+	const croissant = lue('Asc');
+	await page.keyboard.press('Enter');
+	expect((await croissant).ok()).toBeTruthy();
+	await expect(page).toHaveURL(/sortBy=TotalTtc/);
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(total).toBeFocused();
+
+	const decroissant = lue('Desc');
+	await page.keyboard.press('Space');
+	expect((await decroissant).ok()).toBeTruthy();
+	await expect(enTete).toHaveAttribute('aria-sort', 'descending');
+	await expect(total).toBeFocused();
+});
+
+// Story 98-4, revue P2 (AC10) — un nom très long passe à la ligne ; s'il ne se coupe pas, le tableau défile.
+test('liste des factures : un nom de 120 caractères ne cache ni le montant ni les actions (98-4)', async ({
+	page,
+}) => {
+	await login(page);
+	const nom = nomDe120(true);
+	const contact = await createContactViaApi(page, nom);
+	await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contact}`);
+	const total = page.getByTestId('invoice-row-total');
+	await expect(total).toHaveCount(1);
+	// Le dernier bouton de la ligne d'un brouillon : *Supprimer*, pour l'administrateur.
+	await verifierNomLong(page, nom, total, page.locator('tbody tr button').last());
+
+	const colle = await createContactViaApi(page, nomDe120(false));
+	await createInvoiceWithLinesViaApi(page, colle, 1, 'draft');
+	await page.goto(`/invoices?contactId=${colle}`);
+	await expect(total).toHaveCount(1);
+	await verifierDefilementDuTableau(page);
+});
+
+// Story 98-4, revue P1 (L1) — toute la cellule d'un en-tête triable trie, comme avant, et elle seule.
+test('liste des factures : toute la cellule de l’en-tête trie, la voisine non (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Cellule'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
+	await verifierLargeurDeListe(page);
+	// Un brouillon, vu par l'administrateur : la ligne porte ses trois actions, Supprimer compris.
+	await verifierHauteurParMode(page);
+
+	const enTete = page.locator('th', { has: page.getByTestId('invoices-sort-contact') });
+	const voisine = enTete.locator('xpath=following-sibling::th[1]');
+	const boite = (await enTete.boundingBox())!;
+	// La colonne voisine (N°, qui ne se trie pas), à son bord gauche : rien ne bouge.
+	await voisine.click({ position: { x: 3, y: 10 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	// Le bord droit de la cellule Contact, loin du libellé.
+	await enTete.click({ position: { x: boite.width - 3, y: 4 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(page).toHaveURL(/sortBy=ContactName/);
+});
+
+test('liste des factures : la bulle de l’icône Voir s’affiche au focus du clavier (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Bulle'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const voir = page.getByTestId('invoice-open');
+	await expect(voir).toHaveCount(1);
+	const bulle = page.locator('[data-slot="tooltip-content"]');
+	await expect(bulle).toHaveCount(0);
+	// Du dernier en-tête triable, Tab mène à la première action de la première ligne.
+	await page.getByTestId('invoices-sort-total').focus();
+	await page.keyboard.press('Tab');
+	await expect(voir).toBeFocused();
+	await expect(bulle).toBeVisible();
+	await expect(bulle).toHaveText((await voir.getAttribute('aria-label')) as string);
 });

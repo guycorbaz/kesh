@@ -242,34 +242,44 @@ async fn seed_validated_invoice(
     contact_id: i64,
     user_id: i64,
 ) -> i64 {
-    seed_validated_invoice_lines(pool, company_id, contact_id, user_id, 1).await
+    seed_validated_invoice_lines(pool, company_id, contact_id, user_id, false).await
 }
 
-/// Une facture validée de `n` lignes identiques (Story 35-2b : au-delà de
-/// `MAX_LINES_PER_PDF`, le PDF est refusé avant tout rendu).
+/// Une facture validée par le dépôt d'une ligne chiffrée, et, si `trop_haute`, d'un
+/// commentaire de 51 lignes imprimées : le seul refus du rendu depuis fix-1374 (#1374, D9),
+/// une ligne plus haute qu'une page.
 async fn seed_validated_invoice_lines(
     pool: &MySqlPool,
     company_id: i64,
     contact_id: i64,
     user_id: i64,
-    n: usize,
+    trop_haute: bool,
 ) -> i64 {
+    let mut lines = vec![NewInvoiceLine {
+        revenue_account_id: None,
+        line_type: kesh_db::entities::LineType::Priced,
+        description: "Prestation".into(),
+        quantity: dec!(1),
+        unit_price: dec!(100.00),
+        vat_rate: dec!(8.10),
+    }];
+    if trop_haute {
+        lines.push(NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Comment,
+            description: format!("Début{}Fin", "\n".repeat(50)),
+            quantity: dec!(0),
+            unit_price: dec!(0),
+            vat_rate: dec!(0),
+        });
+    }
     let new = NewInvoice {
         company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
         due_date: Some(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
         payment_terms: Some("30 jours net".into()),
-        lines: (0..n)
-            .map(|_| NewInvoiceLine {
-                revenue_account_id: None,
-                line_type: kesh_db::entities::LineType::Priced,
-                description: "Prestation".into(),
-                quantity: dec!(1),
-                unit_price: dec!(100.00),
-                vat_rate: dec!(8.10),
-            })
-            .collect(),
+        lines,
         project_id: None,
     };
     let (invoice, _lines) = invoices::create(pool, user_id, new).await.unwrap();
@@ -1242,13 +1252,23 @@ async fn test_sent_emails_endpoint_400_without_capture(pool: MySqlPool) {
 
 // --- Story 21-5b : envoi de rappels par e-mail -------------------------------
 
-/// Seed la config dunning (3 niveaux 0/20/40, grâce 5) via le seed lazy repo.
+/// Seed la config dunning (3 niveaux, grâce 5) via le seed lazy repo, puis pose les frais
+/// 0/20/40 d'avant la Story 90-3 (#1876), dont les niveaux d'origine sont sans frais :
+/// donnée posée directement, comme un administrateur les aurait fixées.
 async fn seed_dunning(pool: &MySqlPool, company_id: i64) {
     let mut tx = pool.begin().await.unwrap();
     company_dunning_settings::ensure_seeded_in_tx(&mut tx, company_id)
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE dunning_levels SET fee_amount = CASE level_number WHEN 2 THEN 20 WHEN 3 THEN 40 \
+         ELSE fee_amount END WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn reminder_count(pool: &MySqlPool, invoice_id: i64) -> i64 {
@@ -2652,11 +2672,11 @@ async fn send_reminder_batch_entete_qui_deborde_porte_le_message(pool: MySqlPool
 }
 
 /// Story 35-2b (revue P1 E2, E3) — un lot **mixte**, sous catalogue réel : une
-/// facture de dix lignes (au-delà de `MAX_LINES_PER_PDF`, refusée avant tout rendu,
-/// pour le rappel comme pour la facture), une facture envoyable et une facture
-/// payée. Le refus porte la phrase de `error-invoice-too-many-lines-for-pdf` avec
-/// `count` = 10, sans marque d'isolation ; l'envoi réussi reste dans `accepted` ;
-/// l'autre échec garde `details` nul.
+/// facture dont une ligne est plus haute qu'une page (fix-1374, D9 : le seul refus du
+/// rendu), une facture envoyable et une facture payée. Le refus porte la phrase neutre
+/// de `error-invoice-too-many-lines-for-pdf`, sans argument ni marque d'isolation, en
+/// `details = { message }` seul (D11) ; l'envoi réussi reste dans `accepted` ; l'autre
+/// échec garde `details` nul.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPool) {
     let mock = MockMailer::new();
@@ -2666,7 +2686,7 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
         .fetch_one(&pool)
         .await
         .unwrap();
-    let longue = seed_validated_invoice_lines(&pool, company_id, contact_id, admin_id, 10).await;
+    let longue = seed_validated_invoice_lines(&pool, company_id, contact_id, admin_id, true).await;
     let payee = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
     sqlx::query("UPDATE invoices SET paid_at = UTC_TIMESTAMP(6) WHERE id = ?")
         .bind(payee)
@@ -2699,10 +2719,11 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
             .unwrap_or_else(|| panic!("facture {id} absente de failed[] : {body}"))
     };
 
-    let mut args = kesh_i18n::FluentArgs::new();
-    args.set("count", 10_i64);
-    let attendu = phrase_fr("error-invoice-too-many-lines-for-pdf", Some(&args));
-    assert!(attendu.contains("10"), "{attendu}");
+    let attendu = phrase_fr("error-invoice-too-many-lines-for-pdf", None);
+    assert!(
+        !attendu.chars().any(|c| c.is_ascii_digit()),
+        "phrase neutre : {attendu}"
+    );
     let refus = echec(longue);
     assert_eq!(refus["errorCode"], "INVOICE_NOT_PDF_READY", "{refus}");
     assert_eq!(refus["details"], json!({ "message": attendu }), "{refus}");
@@ -3083,7 +3104,8 @@ async fn get_preview(
 }
 
 fn today_sent_at() -> String {
-    chrono::Utc::now()
+    kesh_api::horloge::horloge_de_test()
+        .maintenant()
         .naive_utc()
         .format("%Y-%m-%dT%H:%M:%S")
         .to_string()

@@ -16,7 +16,7 @@
 	<span>{msg('incomplete-banner-text', "Configuration incomplète : terminez-la avant d'utiliser Kesh.")}</span>
 	<a
 		href="/onboarding"
-		class="rounded px-3 py-1 text-sm font-medium text-blue-700 underline hover:text-blue-900"
+		class="rounded px-3 py-1 text-sm font-medium text-primary underline"
 	>
 		{msg('incomplete-banner-cta', 'Terminer la configuration')}
 	</a>

@@ -217,3 +217,28 @@ describe("fiche facture — validation refusée pour un compte désigné de mauv
     });
   }
 });
+
+// Story tva1-2b (#395, AC-2, AC-7) — un brouillon porte un taux qui n'était pas en vigueur à
+// la date de la facture : la validation est refusée en `VAT_RATE_NOT_VALID_AT_DATE`. Rejouer
+// la validation rend le même refus tant que le brouillon n'est pas corrigé : le message du
+// serveur s'affiche tel quel et le dialogue se ferme (la page de modification corrige).
+describe("fiche facture — validation refusée pour un taux hors de la date", () => {
+  const MSG =
+    "Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.";
+  it("le message du serveur est affiché tel quel et le dialogue se ferme", async () => {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    validateInvoiceMock.mockRejectedValue({
+      code: "VAT_RATE_NOT_VALID_AT_DATE",
+      status: 400,
+      message: MSG,
+      details: { date: "2026-06-15", rates: ["7.70"], basis: "invoice_date" },
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith(MSG));
+    await waitFor(() => expect(r.queryByTestId("invoice-validate-dialog")).toBeNull());
+  });
+});

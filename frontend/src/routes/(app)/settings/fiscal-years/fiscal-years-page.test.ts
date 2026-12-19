@@ -409,7 +409,9 @@ describe('bandeau « exercices dans le désordre » (état hérité)', () => {
 			expect(bandeau.getAttribute('role')).toBe('status');
 			const texte = bandeau.textContent ?? '';
 			// {open} = 2025 (le plus ancien ouvert), {closed} = 2026, {latest} = 2028 ≠ {closed}.
-			expect(texte).toContain('L’exercice « Exercice 2025 » est ouvert');
+			expect(texte).toContain('« Exercice 2025 » est ouvert');
+			// Story 94-8 (#1864) — le mot ne redouble pas le nom (mutation : « L’exercice « … » » remis).
+			expect(texte).not.toMatch(/exercice « Exercice/i);
 			expect(texte).toContain('un exercice postérieur, « Exercice 2026 », est clôturé');
 			expect(texte).toContain('Clôturez « Exercice 2025 » si ses comptes sont arrêtés');
 			expect(texte).toContain('en commençant par le plus récent, « Exercice 2028 »');

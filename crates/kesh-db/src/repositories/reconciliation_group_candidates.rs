@@ -240,13 +240,14 @@ where
                  WHERE si.company_id = ",
             );
             qb.push_bind(query.company_id);
-            qb.push(
+            // Story 89-1 (M-3) : la ligne non libérée d'un lot `generated`,
+            // par la constante partagée.
+            qb.push(format!(
                 " AND si.status = 'open' AND si.total_amount > 0 \
-                 AND NOT EXISTS (SELECT 1 FROM payment_batch_items pbi \
-                   JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-                   WHERE pbi.supplier_invoice_id = si.id AND pb.status = 'generated') \
+                 AND NOT EXISTS (SELECT 1 {open_line} AND pbi.supplier_invoice_id = si.id) \
                  AND si.invoice_date <= ",
-            );
+                open_line = crate::repositories::payment_batches::OPEN_BATCH_LINE_SQL,
+            ));
             qb.push_bind(query.latest_invoice_date);
             push_exclude(&mut qb, "si.id", query.exclude);
             push_search(&mut qb, query.family, query.q);

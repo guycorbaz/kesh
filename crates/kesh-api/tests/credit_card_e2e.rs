@@ -995,6 +995,7 @@ async fn retypage_refuse_avant_la_garde_des_ecritures(pool: MySqlPool) {
                     credit: rust_decimal::Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.passif,
@@ -1002,6 +1003,7 @@ async fn retypage_refuse_avant_la_garde_des_ecritures(pool: MySqlPool) {
                     credit: dec!(50.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

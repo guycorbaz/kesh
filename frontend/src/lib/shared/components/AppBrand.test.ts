@@ -52,4 +52,35 @@ describe('AppBrand (Story 1582)', () => {
 		expect(getByTestId('company-name').textContent).toBe('Marie Dupont');
 		expect(getByRole('link', { name: 'Kesh Marie Dupont' })).toBeTruthy();
 	});
+
+	// #1587 (D3) — la place du nom est réservée dès le premier rendu : « Kesh » et la zone de
+	// recherche ne bougent plus quand le nom arrive. jsdom ne mesure rien : on lit les classes.
+	describe('place réservée (#1587)', () => {
+		it('même largeur et même hauteur réservées avec `name` nul puis renseigné', () => {
+			const sans = render(AppBrand, { name: null });
+			const lienSans = sans.getByRole('link', { name: 'Kesh' });
+			const blocSans = lienSans.children[1] as HTMLElement;
+			const classesSans = Array.from(lienSans.classList).concat(Array.from(blocSans.classList));
+			sans.unmount();
+			const avec = render(AppBrand, { name: 'Dupont Sàrl' });
+			const lienAvec = avec.getByRole('link', { name: 'Kesh Dupont Sàrl' });
+			const blocAvec = lienAvec.children[1] as HTMLElement;
+			expect(lienAvec.classList.contains('w-56')).toBe(true);
+			expect(lienSans.classList.contains('w-56')).toBe(true);
+			expect(blocAvec.classList.contains('min-h-4')).toBe(true);
+			expect(blocSans.classList.contains('min-h-4')).toBe(true);
+			expect(classesSans).toContain('w-56');
+		});
+
+		it('sans nom : le bloc réservé existe, vide, sans data-testid ni title', () => {
+			const { getByRole, queryByTestId } = render(AppBrand, { name: null });
+			const lien = getByRole('link', { name: /^Kesh$/ });
+			const blocs = Array.from(lien.children);
+			expect(blocs.map((b) => b.tagName)).toEqual(['DIV', 'DIV']);
+			expect(blocs[1].textContent?.trim()).toBe('');
+			expect(blocs[1].hasAttribute('data-testid')).toBe(false);
+			expect(blocs[1].hasAttribute('title')).toBe(false);
+			expect(queryByTestId('company-name')).toBeNull();
+		});
+	});
 });

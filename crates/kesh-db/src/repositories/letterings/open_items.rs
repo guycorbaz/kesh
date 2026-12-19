@@ -313,7 +313,8 @@ fn client_invoice_of(document: &DocumentOwner) -> Option<i64> {
         DocumentKind::Settlement => document.invoice_id,
         DocumentKind::CreditNote
         | DocumentKind::SupplierInvoice
-        | DocumentKind::BankTransaction => None,
+        | DocumentKind::BankTransaction
+        | DocumentKind::VatReturn => None,
     }
 }
 

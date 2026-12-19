@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
+import { feeIncomeAccount, setFeeAccount } from './helpers/api-fixtures';
 
 /**
  * Tests E2E — Story 21-4 : page Réglages > Rappels débiteurs (settings/dunning).
@@ -40,6 +41,13 @@ test.describe('Réglages — Rappels débiteurs', () => {
 
 	test('CRUD : ajouter, modifier, supprimer un niveau', async ({ page }) => {
 		await loginAsAdmin(page);
+		// Story 90-3 (#1876) : un niveau avec frais exige un compte de produit des frais utilisable.
+		const ctx = await authedApiContext(page);
+		try {
+			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 		await page.goto('/settings/dunning');
 		await expect(page.getByTestId('dunning-level-row')).toHaveCount(3, { timeout: 5000 });
 

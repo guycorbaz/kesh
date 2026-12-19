@@ -174,7 +174,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-assets', 'Total actifs')}</td
 							>
@@ -218,7 +218,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-liabilities', 'Total passifs')}</td
 							>
@@ -292,7 +292,7 @@
 						</tr>
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-equity', 'Total capitaux propres')}</td
 							>

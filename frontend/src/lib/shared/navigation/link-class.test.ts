@@ -21,7 +21,7 @@
  *
  * Angle mort écrit : un `<Button href variant="…">` rend un `<a>` par `button.svelte`, dont la classe vient
  * de `buttonVariants` ; seule la variante `link` est tenue ici. Les `<Button href>` sont aujourd'hui de la
- * variante par défaut (bouton plein) ou `outline` (relevé du 2026-12-03).
+ * variante par défaut (bouton plein), `outline` ou `ghost` (`IconLink`, icône sans texte ; relevé du 2026-12-09).
  *
  * La racine des sources est résolue depuis CE fichier, non depuis le répertoire courant (#1645).
  */
@@ -310,7 +310,8 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 		'routes/(app)/supplier-invoices/new/+page.svelte': 2,
 		'routes/(app)/supplier-invoices/[id]/edit/+page.svelte': 1,
 		'lib/features/bank-import/BankProfileList.svelte': 1,
-		'routes/(app)/invoices/[id]/edit/+page.svelte': 2,
+		// 101-2 (#1986) : l'avis de rôle et son lien sont retirés (renvoi à la liste) ; reste l'avis « validée ou annulée ».
+		'routes/(app)/invoices/[id]/edit/+page.svelte': 1,
 	};
 
 	it('par site : le balayage de la 55-2 porte `LINK_UNDERLINE_CLASS` (mutation : `hover:underline` à sa place → rouge)', () => {
@@ -318,6 +319,60 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 			const avec = tags.filter((t) => t.file === file && t.name === 'a' && (t.cls ?? '').includes('LINK_UNDERLINE_CLASS'));
 			expect(avec.length, file).toBe(n);
 		}
+	});
+
+	/**
+	 * Story 98-2 (D1, #1971) — une seule couleur de lien : `text-primary`. Un lien souligné sans couleur
+	 * écrite la prend d'`app.css` (`a:where(.underline)`). Liste close des autres couleurs de texte écrites
+	 * sur une balise de lien : elles ne sont pas des liens de texte.
+	 */
+	const AUTRES_COULEURS: Record<string, number> = {
+		'routes/(app)/+layout.svelte text-text': 3, // menu latéral
+		'routes/(app)/journal-entries/+page.svelte text-text-muted': 1, // chevron d'une écriture
+		'routes/(app)/supplier-invoices/import/+page.svelte text-primary-foreground': 1, // bouton plein
+		'routes/(app)/bank-import/profiles/+page.svelte text-white': 1, // bouton plein
+	};
+
+	/** Les couleurs de texte au repos d'une classe : `text-…` sans variante, hors taille et alignement. */
+	function couleursDeTexte(cls: string): string[] {
+		return cls
+			.replace(/[{}"'`]/g, ' ')
+			.split(/\s+/)
+			.map((j) => /^text-([a-z-]+(?:-\d+)?)(?:\/\d+)?$/.exec(j)?.[1])
+			.filter((n): n is string => n !== undefined)
+			.filter((n) => ['white', 'black', 'current'].includes(n) || PALETTE.has(n) || COULEURS_THEME.includes(n))
+			.map((n) => `text-${n}`);
+	}
+
+	it('une seule couleur de lien : `text-primary`, hors d’une liste close', () => {
+		expect(couleursDeTexte('"text-sm text-blue-700 hover:text-red-500 text-right"')).toEqual(['text-blue-700']);
+		const autres: Record<string, number> = {};
+		let bleus = 0;
+		for (const t of tags) {
+			for (const c of couleursDeTexte(t.cls ?? '')) {
+				if (c === 'text-primary') bleus++;
+				else autres[`${t.file} ${c}`] = (autres[`${t.file} ${c}`] ?? 0) + 1;
+			}
+		}
+		expect(bleus).toBeGreaterThan(50);
+		expect(autres).toEqual(AUTRES_COULEURS);
+	});
+
+	it('aucun indigo dans la classe des liens ni de leurs icônes, qui sont en `text-primary`', () => {
+		const constante = (fichier: string, nom: string) => {
+			const m = new RegExp(`const ${nom} =\\s*'([^']+)'`).exec(readFileSync(join(SRC, fichier), 'utf8'));
+			expect(m, `${fichier} : ${nom}`).not.toBeNull();
+			return m![1];
+		};
+		for (const classe of [
+			constante('lib/shared/navigation/link-class.ts', 'LINK_CLASS'),
+			constante('lib/features/reports/LedgerIconLink.svelte', 'ICON_LINK_CLASS'),
+			constante('lib/features/reports/AccountInfo.svelte', 'BUTTON_CLASS'),
+		]) {
+			expect(classe).not.toContain('indigo');
+			expect(couleursDeTexte(classe)).toEqual(['text-primary']);
+		}
+		expect(tags.filter((t) => (t.cls ?? '').includes('indigo'))).toEqual([]);
 	});
 
 	it('par site : « Exercice entier », la variante `link` des boutons et la classe des comptes du plan', () => {

@@ -823,6 +823,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         debit: Decimal::new(1234, 2),
                         credit: Decimal::ZERO,
                         project_id: None,
+                        vat: None,
                         foreign: Some(kesh_db::entities::ForeignAmount {
                             declared_currency: None,
                             amount: Decimal::new(12_345_678, 4),
@@ -837,6 +838,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         credit: Decimal::new(617, 2),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: p.compte_cr,
@@ -844,6 +846,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         credit: Decimal::new(617, 2),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1269,6 +1272,7 @@ async fn grand_livre_pagine_egal_a_la_lecture_entiere(pool: MySqlPool) {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: p.compte_k1,
@@ -1276,6 +1280,7 @@ async fn grand_livre_pagine_egal_a_la_lecture_entiere(pool: MySqlPool) {
                         credit: montant,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1527,6 +1532,7 @@ async fn bilan_montants_une_seule_forme(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: passif,
@@ -1534,6 +1540,7 @@ async fn bilan_montants_une_seule_forme(pool: MySqlPool) {
                     credit: dix,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1702,6 +1709,7 @@ async fn une_ligne_en_devise_dans_kesh_ecriture(pool: MySqlPool) {
                     debit: Decimal::new(912, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(10, 0),
@@ -1716,6 +1724,7 @@ async fn une_ligne_en_devise_dans_kesh_ecriture(pool: MySqlPool) {
                     credit: Decimal::new(912, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1793,6 +1802,7 @@ async fn une_ecriture_de_reevaluation_dans_kesh_ecriture(pool: MySqlPool) {
                     debit: Decimal::new(1234, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::ZERO,
@@ -1807,6 +1817,7 @@ async fn une_ecriture_de_reevaluation_dans_kesh_ecriture(pool: MySqlPool) {
                     credit: Decimal::new(1234, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2269,6 +2280,7 @@ async fn compte_usd_mouvemente(pool: &MySqlPool, a: &Societe) -> i64 {
                     debit: Decimal::new(9100, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(100, 0),
@@ -2283,6 +2295,7 @@ async fn compte_usd_mouvemente(pool: &MySqlPool, a: &Societe) -> i64 {
                     credit: Decimal::new(9100, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2438,6 +2451,7 @@ async fn rapports_en_devise_par_le_mcp(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: usd_50(),
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ventes_usd,
@@ -2445,6 +2459,7 @@ async fn rapports_en_devise_par_le_mcp(pool: MySqlPool) {
                     credit: Decimal::new(4550, 2),
                     project_id: None,
                     foreign: usd_50(),
+                    vat: None,
                 },
             ],
         },
@@ -2533,6 +2548,7 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
         debit: Decimal::new(123_455, 2),
         credit: Decimal::ZERO,
         project_id: None,
+        vat: None,
         foreign: Some(kesh_db::entities::ForeignAmount {
             declared_currency: None,
             amount: Decimal::new(1_355_789, 3),
@@ -2551,6 +2567,7 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
                 credit: Decimal::new(123_455, 2),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ];
         async move {
@@ -3484,6 +3501,7 @@ async fn ecriture_usd(pool: &MySqlPool, s: &Societe, compte: i64, i: usize) {
                     debit: Decimal::new(123_455, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(1_355_789, 3),
@@ -3498,6 +3516,7 @@ async fn ecriture_usd(pool: &MySqlPool, s: &Societe, compte: i64, i: usize) {
                     credit: Decimal::new(123_455, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -3634,4 +3653,40 @@ async fn tailles_groupees_seuil(pool: MySqlPool) {
         "le seuil écrit ({}) est une borne basse : {lignes} lignes servies",
         outils::rapports::SEUIL_LIGNES_GROUPEES
     );
+}
+
+/// Story 88-2 (AC-6, AC-9) — `kesh_ecriture` ne porte pas `editPermission` :
+/// sous gel complet du compte de l'écriture piégée, sa sortie garde ses trois
+/// champs, et ni la permission ni le motif de modification n'y paraissent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn kesh_ecriture_n_expose_pas_edit_permission(pool: MySqlPool) {
+    let a = societe_piegee(&pool, "Société A 329", 'A').await;
+    let jeton = cle_de(&pool, &a, &LECTURE, SendValidation::Exempt).await;
+    let b = banc(&pool);
+    sqlx::query("UPDATE accounts SET frozen_full_through = ? WHERE id = ?")
+        .bind(a.p.exercice_fin)
+        .bind(a.p.compte_k1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fiche = structure(
+        &b.appeler(&jeton, "kesh_ecriture", json!({"id": a.p.ecriture}))
+            .await,
+        "kesh_ecriture",
+    );
+    let champs: BTreeSet<&str> = fiche
+        .as_object()
+        .expect("objet")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        champs,
+        BTreeSet::from(["contrePasseePar", "ecriture", "pieceSource"]),
+        "{fiche}"
+    );
+    let texte = fiche.to_string();
+    for absent in ["editPermission", "ACCOUNT_FROZEN_FULL", "freezes"] {
+        assert!(!texte.contains(absent), "{absent} absent : {fiche}");
+    }
 }

@@ -3,7 +3,8 @@
  *
  * Scénarios :
  *   1. AC #27 + #33 : page chargée + les onglets visibles (Bilan, Compte de résultat,
- *      Balance, Journaux, TVA, les deux rapports projet, Balance âgée, Grand livre)
+ *      Balance, Journaux, les deux rapports projet, Balance âgée, Grand livre ;
+ *      l'onglet TVA retiré par la Story 83-6, le décompte vit sur `/vat`)
  *   2. AC #28 (T12.1) : génération bilan via UI sur preset `with-company` (sans
  *      écritures → empty-state message attendu, mais le flow Generate→Response
  *      est vérifié end-to-end avec MariaDB up + audit best-effort)
@@ -47,20 +48,42 @@ async function login(page: Page): Promise<void> {
 	await expect(page).toHaveURL('/');
 }
 
-test('reports page loads with 9 tabs (AC #27 + #33, + Balance âgée 21-7, + Grand livre 24-1)', async ({ page }) => {
+test('reports page loads with 8 tabs (AC #27 + #33, + Balance âgée 21-7, + Grand livre 24-1, − TVA 83-6)', async ({ page }) => {
 	await login(page);
 	await page.goto('/reports');
 
 	await expect(page.getByRole('heading', { name: /rapports/i })).toBeVisible();
 
-	// 9 onglets : Bilan, Résultat, Balance, Journaux, TVA, Dépenses par projet,
+	// 8 onglets : Bilan, Résultat, Balance, Journaux, Dépenses par projet,
 	// Rendement par projet (19-6b), Balance âgée (21-7), + Grand livre (24-1).
+	// Story 83-6 : l'onglet TVA (l'ancien rapport par taux) SORT — le décompte vit
+	// sur `/vat`.
 	//
 	// ⚠️ Ce compte est le SEUL garde-fou du dépôt contre un onglet qui
-	// disparaîtrait. Il se met à jour en NOMMANT ce qui entre, jamais en
+	// disparaîtrait. Il se met à jour en NOMMANT ce qui entre ou sort, jamais en
 	// alignant le chiffre sur ce qu'on observe.
 	const tabs = page.getByRole('tab');
-	await expect(tabs).toHaveCount(9);
+	await expect(tabs).toHaveCount(8);
+	await expect(tabs.filter({ hasText: /^\s*TVA\s*$/ })).toHaveCount(0);
+	await capture836(page, '01-rapports-sans-onglet-tva');
+});
+
+/** Story 83-6 (AC-4) — capture de recette, hors du dépôt, si `KESH_CAPTURES_DIR` est posé. */
+async function capture836(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png`, fullPage: true });
+}
+
+test('Story 83-6 (AC-4) — une ancienne adresse de l’onglet TVA mène au décompte', async ({ page }) => {
+	await login(page);
+	await page.goto('/reports?tab=vat&fy=1&from=2026-01-01&to=2026-12-31');
+	// L'écran du décompte peut écrire sa propre recherche (année, période) : seule la page compte, et
+	// aucun paramètre de l'ancienne adresse n'y survit.
+	await expect(page).toHaveURL(/\/vat(\?.*)?$/);
+	expect(page.url()).not.toContain('tab=');
+	expect(page.url()).not.toContain('fy=');
+	await page.waitForLoadState('networkidle');
+	await capture836(page, '02-ancienne-adresse-menee-au-decompte');
 });
 
 test('reports project-expenses tab generates end-to-end (Story 19-6a)', async ({ page }) => {
@@ -185,67 +208,6 @@ test('reports page has zero axe a11y violations (populated state)', async ({ pag
 		.withTags(['wcag2a', 'wcag2aa'])
 		.analyze();
 	expect(results.violations).toEqual([]);
-});
-
-// Story 18-1f (AC2) — décompte TVA de bout-en-bout. Crée une facture validée avec
-// TVA via API (pattern `invoices.spec.ts`), puis génère le rapport TVA dans l'UI et
-// vérifie l'affichage du décompte (TVA due, récupérable, solde). Doit s'exécuter
-// AVANT le test no-fy (qui reseed la DB).
-async function createValidatedInvoiceWithVatViaApi(page: Page): Promise<void> {
-	const ctx = await authedApiContext(page);
-	try {
-		const today = todayInZurich();
-		const contactRes = await ctx.post('/api/v1/contacts', {
-			data: { contactType: 'Entreprise', name: `Client TVA ${today}`, isClient: true, isSupplier: false },
-		});
-		expect(contactRes.ok(), `create contact: ${contactRes.status()}`).toBeTruthy();
-		const contactId = (await contactRes.json()).id as number;
-
-		const invRes = await ctx.post('/api/v1/invoices', {
-			data: {
-				contactId,
-				date: today,
-				dueDate: today,
-				lines: [{ description: 'Prestation TVA', quantity: '1', unitPrice: '1000.00', vatRate: '8.10' }],
-			},
-		});
-		expect(invRes.ok(), `create invoice: ${invRes.status()}`).toBeTruthy();
-		const invoiceId = (await invRes.json()).id as number;
-		const valRes = await ctx.post(`/api/v1/invoices/${invoiceId}/validate`);
-		expect(valRes.ok(), `validate invoice: ${valRes.status()}`).toBeTruthy();
-	} finally {
-		await disposeContextSafe(ctx);
-	}
-}
-
-test('reports page generates VAT décompte with TVA due end-to-end (Story 18-1f AC2)', async ({
-	page,
-}) => {
-	await login(page);
-	// Facture validée à 8.1 % → l'écriture comptable porte 81.00 de TVA due.
-	await createValidatedInvoiceWithVatViaApi(page);
-
-	await page.goto('/reports');
-	await page.waitForLoadState('networkidle');
-
-	// Story 55-1a (D16) — le clic sur l'onglet TVA charge le décompte (plus de *Générer*).
-	await page.getByRole('tab', { name: /^TVA$/ }).click();
-	await page.waitForLoadState('networkidle');
-
-	// Le décompte affiche TVA due (81.00), TVA récupérable et solde.
-	const tabpanel = page.getByRole('tabpanel');
-	await expect(tabpanel).toBeVisible();
-	// Story 25-4-d2c : sélecteurs ANCRÉS — « TVA due nette » et « Total TVA des
-	// soldes » contiennent « TVA due » et « soldes » ; une sous-chaîne les attrape
-	// dès qu'un solde existe en base (l'E2E du solde en crée un).
-	await expect(tabpanel.getByRole('columnheader', { name: 'TVA due', exact: true })).toBeVisible();
-	await expect(tabpanel.getByText('81.00').first()).toBeVisible({ timeout: 5000 });
-	// Story 55-2 (AC-6) — la ligne « Comptes au grand livre » répète l'étiquette : la ligne du décompte se vise
-	// par sa cellule.
-	await expect(tabpanel.getByRole('cell', { name: /TVA récupérable/i })).toBeVisible();
-	await expect(tabpanel.getByTestId('vat-balance')).toBeVisible();
-	// Pas d'erreur backend rendue.
-	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 // ============================================================

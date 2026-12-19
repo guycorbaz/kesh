@@ -135,6 +135,20 @@ describe('réglages des rappels — compte de produit des frais (67-1b)', () => 
 		expect((await r.findByTestId('dunning-fee-account-error')).textContent).toContain(message);
 	});
 
+	it('refus DUNNING_FEE_ACCOUNT_REQUIRED de l’effacement : message affiché, sélecteur revenu au compte enregistré (90-3, mutation : choix non remis)', async () => {
+		const message = 'Des frais de rappel exigent un compte de produit des frais de rappel utilisable.';
+		m.getSettings.mockResolvedValue(settings(1));
+		m.updateSettings.mockRejectedValue({ code: 'DUNNING_FEE_ACCOUNT_REQUIRED', message, status: 400 });
+		const r = render(Page);
+		const select = (await r.findByTestId('dunning-fee-account-select')) as HTMLSelectElement;
+		await waitFor(() => expect(options()).toContain('1'));
+		await waitFor(() => expect(select.value).toBe('1'));
+		await fireEvent.change(select, { target: { value: '' } });
+		await fireEvent.click(r.getByTestId('dunning-fee-account-save'));
+		expect((await r.findByTestId('dunning-fee-account-error')).textContent).toContain(message);
+		await waitFor(() => expect(select.value).toBe('1'));
+	});
+
 	it('avertissement : niveau à frais, compte nul ; disparu après l’enregistrement d’un compte', async () => {
 		const r = render(Page);
 		expect(await r.findByTestId('dunning-fee-account-warning')).toBeTruthy();

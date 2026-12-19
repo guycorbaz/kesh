@@ -58,6 +58,7 @@ function monter() {
 		props: {
 			accounts: [account(1, '1000'), account(2, '2000')],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			onSuccess: vi.fn(),
 			onCancel: vi.fn(),
 			onStale: vi.fn()

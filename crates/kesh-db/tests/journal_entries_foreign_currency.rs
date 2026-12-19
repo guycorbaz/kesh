@@ -167,13 +167,34 @@ fn ecriture(dec: &Decor, date: NaiveDate, lines: Vec<NewJournalEntryLine>) -> Ne
     }
 }
 
+/// Saisie à la politique par défaut : un doublon est refusé.
 async fn creer(
     pool: &MySqlPool,
     dec: &Decor,
     new: NewJournalEntry,
 ) -> Result<kesh_db::entities::JournalEntryWithLines, DbError> {
-    // Story 53-1a : les cas de ce fichier saisissent la même écriture de référence
-    // plusieurs fois à dessein (ils jugent les devises, non le doublon) : `Confirmed`.
+    journal_entries::create_with_policy(
+        pool,
+        dec.s.fiscal_year_id,
+        Acteur::utilisateur(dec.s.admin_user_id),
+        new,
+        kesh_db::repositories::duplicate_policy::DuplicatePolicy::Refuse,
+    )
+    .await
+}
+
+/// Story 94-6 (#1652) — saisie **confirmée** (`Confirmed`), pour les seuls quatre cas qui
+/// saisissent la même écriture de référence plusieurs fois à dessein (ils jugent les devises,
+/// non le doublon) : `ac4_rang4_cours_afc`, `ac4_rang4_qualification_et_cours_deduit`,
+/// `ac7_put_cours_deduit_apparie_apres_les_lignes_a_cours` et
+/// `ac7_contre_passation_d_une_ligne_en_devise`. Relevé par exécution : ces quatre rougissent
+/// à la politique par défaut, les dix-neuf autres cas du fichier non. **Tous les appels de ces
+/// quatre cas** passent par cette fonction, collision ou non.
+async fn creer_confirme(
+    pool: &MySqlPool,
+    dec: &Decor,
+    new: NewJournalEntry,
+) -> Result<kesh_db::entities::JournalEntryWithLines, DbError> {
     journal_entries::create_with_policy(
         pool,
         dec.s.fiscal_year_id,
@@ -472,7 +493,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
     // (c) aucune ligne de la société pour le mois : `afc` → RATE_UNAVAILABLE ;
     // `manual` → passe. Une valeur publiée n'entre jamais dans le contrôle.
     publier(&pool, "USD", d(2026, 3, 1), dec!(0.91193)).await;
-    let e = creer(
+    let e = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
@@ -483,7 +504,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
         matches!(&e, DbError::RateUnavailable { currency, month } if currency == "USD" && *month == d(2026, 3, 1)),
         "{e:?}"
     );
-    creer(
+    creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Manual)),
@@ -500,7 +521,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
         "afc",
     )
     .await;
-    let e = creer(
+    let e = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
@@ -521,7 +542,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
         "manual",
     )
     .await;
-    let e = creer(
+    let e = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
@@ -538,7 +559,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
         ),
         "{e:?}"
     );
-    creer(
+    creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Manual)),
@@ -555,7 +576,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
         "ecb",
     )
     .await;
-    let e = creer(
+    let e = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
@@ -581,7 +602,7 @@ async fn ac4_rang4_cours_afc(pool: MySqlPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let e = creer(
+    let e = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
@@ -685,7 +706,7 @@ async fn ac4_rang4_cours_de_sa_societe(pool: MySqlPool) {
 async fn ac4_rang4_qualification_et_cours_deduit(pool: MySqlPool) {
     let dec = decor(&pool).await;
     // Aucune ligne de la société : sans provenance → `manual`, jamais 404.
-    let je = creer(&pool, &dec, usd_afc(&dec, dec!(0.91193), None))
+    let je = creer_confirme(&pool, &dec, usd_afc(&dec, dec!(0.91193), None))
         .await
         .unwrap();
     assert_eq!(
@@ -702,14 +723,14 @@ async fn ac4_rang4_qualification_et_cours_deduit(pool: MySqlPool) {
     )
     .await;
     // Cours égal à la ligne `afc` de la société → `afc`.
-    let je = creer(&pool, &dec, usd_afc(&dec, dec!(0.91193), None))
+    let je = creer_confirme(&pool, &dec, usd_afc(&dec, dec!(0.91193), None))
         .await
         .unwrap();
     assert_eq!(je.lines[0].foreign().unwrap().source, RateProvenance::Afc);
     // Cours différent (CHF cohérent) → `manual`, cours du client gardé.
     let mut autre = usd_afc(&dec, dec!(0.9119281363), None);
     autre.lines[0].debit = dec!(1125.83);
-    let je = creer(&pool, &dec, autre).await.unwrap();
+    let je = creer_confirme(&pool, &dec, autre).await.unwrap();
     let f = je.lines[0].foreign().unwrap();
     assert_eq!(
         (f.source, f.rate),
@@ -718,13 +739,13 @@ async fn ac4_rang4_qualification_et_cours_deduit(pool: MySqlPool) {
     // Cours déduit (marqueur) que le cours retenu redonne : le cours retenu, `afc`.
     let mut deduit = usd_afc(&dec, dec!(0.9119281363), None);
     deduit.lines[0].foreign.as_mut().unwrap().rate_derived = true;
-    let je = creer(&pool, &dec, deduit).await.unwrap();
+    let je = creer_confirme(&pool, &dec, deduit).await.unwrap();
     let f = je.lines[0].foreign().unwrap();
     assert_eq!((f.source, f.rate), (RateProvenance::Afc, dec!(0.91193)));
     // Même ligne annoncée `afc` : idem.
     let mut deduit_afc = usd_afc(&dec, dec!(0.9119281363), Some(RateProvenance::Afc));
     deduit_afc.lines[0].foreign.as_mut().unwrap().rate_derived = true;
-    let je = creer(&pool, &dec, deduit_afc).await.unwrap();
+    let je = creer_confirme(&pool, &dec, deduit_afc).await.unwrap();
     assert_eq!(je.lines[0].foreign().unwrap().rate, dec!(0.91193));
     // Cours déduit `manual` : jamais repris (CR6-P3-3).
     let mut deduit_manual = usd_afc(&dec, dec!(0.9119281363), Some(RateProvenance::Manual));
@@ -733,7 +754,7 @@ async fn ac4_rang4_qualification_et_cours_deduit(pool: MySqlPool) {
         .as_mut()
         .unwrap()
         .rate_derived = true;
-    let je = creer(&pool, &dec, deduit_manual).await.unwrap();
+    let je = creer_confirme(&pool, &dec, deduit_manual).await.unwrap();
     let f = je.lines[0].foreign().unwrap();
     assert_eq!(
         (f.source, f.rate),
@@ -1456,7 +1477,7 @@ async fn ac7_put_cours_deduit_apparie_apres_les_lignes_a_cours(pool: MySqlPool) 
             "afc",
         )
         .await;
-        let je = creer(
+        let je = creer_confirme(
             &pool,
             &dec,
             ecriture(
@@ -1757,14 +1778,14 @@ async fn ac7_contre_passation_d_une_ligne_en_devise(pool: MySqlPool) {
         "afc",
     )
     .await;
-    let je = creer(
+    let je = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),
     )
     .await
     .unwrap();
-    let je2 = creer(
+    let je2 = creer_confirme(
         &pool,
         &dec,
         usd_afc(&dec, dec!(0.91193), Some(RateProvenance::Afc)),

@@ -12,9 +12,9 @@
  */
 
 import Big from 'big.js';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import {
 	amountEntryPayload,
-	formatSwissAmount,
 	readJournalAmount,
 } from '$lib/features/journal-entries/balance';
 
@@ -23,17 +23,12 @@ import {
  * séparateur suisse : `"1’500.00"` (2 décimales, apostrophe typographique
  * U+2019 `’` comme séparateur milliers).
  *
- * Réutilise `formatSwissAmount` de `balance.ts` pour garder **une seule**
- * implémentation du pattern comptable. Retourne `""` si l'input est falsy
- * ou non parsable (défensif).
+ * Passe par `formatAmountOr` (`shared/utils/amount-format`) pour garder **une seule**
+ * implémentation du pattern comptable. Retourne `""` si l'input est falsy ;
+ * une valeur non parsable est rendue **telle quelle** (repli brut).
  */
 export function formatPrice(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return String(d);
-	}
+	return formatAmountOr(d, d ?? '');
 }
 
 /**

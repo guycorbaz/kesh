@@ -78,8 +78,8 @@ test.describe('56-4', () => {
 		await expect(lien).toHaveAttribute('href', GRAND_LIVRE_2025(scene.usdId), { timeout: 15000 });
 		await expect(lien).toHaveText('1027 Banque USD');
 		await expect(dialog.getByTestId('fiscal-year-checks-k9-accounts')).toContainText('1027 Banque USD : écart de');
-		// La ligne K9 seule : le reste du dialogue porte des défauts antérieurs à la story (contraste de « Rien à
-		// signaler », `text-success` à 3.29 ; bouton *Fermer* imbriqué dans `Dialog.Close`), tracés en issues.
+		// La ligne K9 seule : le reste du dialogue porte des défauts antérieurs à la story (bouton *Fermer*
+		// imbriqué dans `Dialog.Close`), tracés en issues. Le contraste de « Rien à signaler » est réglé (98-2).
 		await axeSansViolation(page, '[data-testid="fiscal-year-checks-row-FOREIGN_ACCOUNTS_NOT_REVALUED"]');
 		await lien.scrollIntoViewIfNeeded();
 		await lien.hover();

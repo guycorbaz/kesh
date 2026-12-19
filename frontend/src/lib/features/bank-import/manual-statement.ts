@@ -8,7 +8,11 @@
  *
  * Ce que le module porte :
  * - les totaux et l'**écart** (`arrivée − (départ + crédits − débits)`), un solde
- *   vide n'étant pas zéro (AC-21) ;
+ *   vide n'étant pas zéro (AC-21) ; depuis la 95-1 (#1875), les deux soldes sont
+ *   **facultatifs, les deux ou aucun** : sans soldes, ni solde calculé ni écart, et
+ *   rien ne bloque l'enregistrement de ce chef. « Aucun solde » se juge sur la
+ *   **chaîne vide** (`balanceState`), non sur `amountOf` (qui rend `null` aussi pour
+ *   un solde mal formé, lequel reste une erreur) ;
  * - les fautes d'une ligne vues côté client et la **raison unique** d'un
  *   « Enregistrer » inactif, la première de la séquence de l'AC-21 ;
  * - le corps envoyé (lignes vides retirées, montants normalisés `"-120.50"`) et la
@@ -34,7 +38,7 @@ export const MANUAL_DETAILS_MAX_CHARS = 500;
 /** Longueur maximale de la contrepartie, de la référence et du numéro du relevé. */
 export const MANUAL_SHORT_TEXT_MAX_CHARS = 255;
 
-/** Format d'un solde : signé, requis, treize chiffres, deux décimales. */
+/** Format d'un solde saisi : signé, treize chiffres, deux décimales (la chaîne vide n'est pas un solde : voir `balanceState`). */
 export const MANUAL_BALANCE_FORMAT: AmountFormatOptions = {
 	maxDecimals: 2,
 	maxIntegerDigits: 13,
@@ -112,6 +116,18 @@ export function isBlankLine(l: ManualLineInput): boolean {
 	return (Object.keys(l) as (keyof ManualLineInput)[]).every((k) => l[k].trim() === '');
 }
 
+/**
+ * L'état d'un solde saisi : `empty` (chaîne vide ou de blancs : « sans solde »),
+ * `valid` ou `invalid` (hors forme : une erreur, jamais une absence).
+ */
+export type BalanceState = 'empty' | 'valid' | 'invalid';
+
+export function balanceState(raw: string): BalanceState {
+	const t = raw.trim();
+	if (t === '') return 'empty';
+	return isValidAmount(t, MANUAL_BALANCE_FORMAT) ? 'valid' : 'invalid';
+}
+
 /** Un montant au format, ou `null` (vide ou hors forme). */
 function amountOf(raw: string, format: AmountFormatOptions): Big | null {
 	const t = raw.trim();
@@ -160,11 +176,11 @@ export function lineFaults(
 export interface ManualTotals {
 	totalDebits: Big;
 	totalCredits: Big;
-	/** `départ + crédits − débits` ; `null` tant que le solde de départ n'est pas valide. */
+	/** `départ + crédits − débits` ; `null` sans solde de départ valide. */
 	computedClosing: Big | null;
 	/** Le solde d'arrivée saisi ; `null` s'il est vide ou invalide. */
 	enteredClosing: Big | null;
-	/** `arrivée − calculé` ; `null` tant que les deux soldes ne sont pas saisis. */
+	/** `arrivée − calculé` ; `null` tant que les deux soldes ne sont pas saisis (et sans soldes). */
 	gap: Big | null;
 }
 
@@ -187,7 +203,8 @@ export function computeManualTotals(input: ManualStatementInput): ManualTotals {
 /**
  * La raison d'un « Enregistrer » inactif — **une seule**, la première de la séquence
  * de l'AC-21 : compte ; période (vide ou illisible, puis inversée) ; numéro ;
- * soldes ; nombre de lignes ; première ligne fautive (rang **affiché**, 1-based) ;
+ * soldes (un solde mal formé : `balances` ; un solde seul : `balances-incomplete`,
+ * 95-1) ; nombre de lignes ; première ligne fautive (rang **affiché**, 1-based) ;
  * écart ; aperçu ; cases.
  */
 export type ManualBlockReason =
@@ -196,6 +213,7 @@ export type ManualBlockReason =
 	| { kind: 'period-inverted' }
 	| { kind: 'statement-number' }
 	| { kind: 'balances' }
+	| { kind: 'balances-incomplete' }
 	| { kind: 'line-count' }
 	| { kind: 'line'; line: number }
 	| { kind: 'gap' }
@@ -213,17 +231,18 @@ export function saveBlockReason(input: ManualStatementInput, preview: ManualPrev
 	if (!isIsoDate(input.periodFrom) || !isIsoDate(input.periodTo)) return { kind: 'period' };
 	if (input.periodFrom > input.periodTo) return { kind: 'period-inverted' };
 	if (charCount(input.statementNumber) > MANUAL_SHORT_TEXT_MAX_CHARS) return { kind: 'statement-number' };
-	if (
-		amountOf(input.openingBalance, MANUAL_BALANCE_FORMAT) === null ||
-		amountOf(input.closingBalance, MANUAL_BALANCE_FORMAT) === null
-	) {
-		return { kind: 'balances' };
-	}
+	const opening = balanceState(input.openingBalance);
+	const closing = balanceState(input.closingBalance);
+	if (opening === 'invalid' || closing === 'invalid') return { kind: 'balances' };
+	if ((opening === 'empty') !== (closing === 'empty')) return { kind: 'balances-incomplete' };
 	if (input.lines.filter((l) => !isBlankLine(l)).length > MANUAL_MAX_LINES) return { kind: 'line-count' };
 	const faulty = input.lines.findIndex((l) => !isBlankLine(l) && lineFaults(l, input).length > 0);
 	if (faulty >= 0) return { kind: 'line', line: faulty + 1 };
-	const { gap } = computeManualTotals(input);
-	if (gap === null || !gap.eq(0)) return { kind: 'gap' };
+	// Sans soldes (les deux vides), aucun écart à exiger.
+	if (opening !== 'empty') {
+		const { gap } = computeManualTotals(input);
+		if (gap === null || !gap.eq(0)) return { kind: 'gap' };
+	}
 	if (!preview.previewSucceeded) return { kind: 'preview' };
 	if (preview.confirmationsMissing) return { kind: 'confirmations' };
 	return null;
@@ -247,7 +266,7 @@ function optional(s: string): string | null {
 /**
  * Un montant à envoyer : au format, normalisé en point à deux décimales (`toFixed(2)`
  * — un `Big` rend `"-120.5"` par `toString()`) ; hors forme, la saisie trimée telle
- * quelle, pour que le serveur la désigne ; vide → `''` (requis) ou `null`.
+ * quelle, pour que le serveur la désigne ; vide → `''` (sans solde).
  */
 function normalizedAmount(raw: string, format: AmountFormatOptions): string {
 	const t = raw.trim();

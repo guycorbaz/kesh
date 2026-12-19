@@ -1468,15 +1468,17 @@ async fn path_b_finalize_seeds_vat_rates(pool: MySqlPool) {
         .unwrap();
     assert_eq!(resp.status(), 200);
 
-    // 4 vat_rates en DB (DB-side check).
+    // 8 vat_rates en DB (DB-side check) : les 4 de 2024 et, depuis la Story
+    // tva1-1a (AC-9), les 4 de 2018-2023 posés par l'installation du jeu suisse.
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_rates WHERE company_id = ?")
         .bind(company_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(count, 4, "Path B finalize should seed 4 vat_rates");
+    assert_eq!(count, 8, "Path B finalize should seed 8 vat_rates");
 
-    // Et l'endpoint REST renvoie la même liste.
+    // L'endpoint REST, sans paramètre, ne rend que les 4 taux en vigueur : ceux de
+    // 2018-2023 sont échus (Story tva1-1a, AC-12).
     let resp = app
         .client
         .get(app.url("/api/v1/vat-rates"))
@@ -2300,7 +2302,7 @@ async fn close_with_an_earlier_open_year_returns_409_earlier_fiscal_year_open(po
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », plus ancien et encore ouvert"),
+        msg.starts_with("Clôturez d’abord « Exercice 2026 », plus ancien et encore ouvert"),
         "message attendu de error-fiscal-year-close-earlier-open, obtenu : {msg}"
     );
 
@@ -2337,7 +2339,7 @@ async fn create_before_a_closed_year_returns_400_later_fiscal_year_closed(pool: 
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », postérieur, est clôturé")
+        msg.starts_with("« Exercice 2026 », postérieur, est clôturé (le plus proche)")
             && msg.contains("aucun exercice ne peut être créé avant sa date de début"),
         "message de création attendu, obtenu : {msg}"
     );
@@ -2410,7 +2412,7 @@ async fn create_before_a_mono_currency_year_returns_400_later_fiscal_year_mono_c
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », postérieur, est mono-devise"),
+        msg.starts_with("« Exercice 2026 », postérieur, est mono-devise"),
         "message de error-fiscal-year-create-later-mono-currency attendu, obtenu : {msg}"
     );
     let n: i64 =

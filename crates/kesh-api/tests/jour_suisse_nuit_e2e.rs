@@ -251,6 +251,7 @@ impl Ctx {
                 currency: None,
                 own_fx_accounts: None,
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -350,6 +351,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["1000"],
@@ -357,6 +359,7 @@ impl Ctx {
                         credit: dec!(100.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1006,6 +1009,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["3000"],
@@ -1013,6 +1017,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(42.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1126,6 +1131,34 @@ async fn ac1_l_accueil_la_nuit_du_nouvel_an(pool: MySqlPool) {
         ),
         (json!("open"), json!("2026-01-01"), ctx.fy_2026),
         "l'accueil lit le nouvel exercice, au jour suisse : {b}"
+    );
+}
+
+/// 95-5 (#1951) — la même nuit, sans exercice 2026 : `defaultFiscalYear=true`
+/// rend l'exercice 2025, le dernier terminé, au jour suisse (`asOf` au
+/// 1er janvier) ; sans paramètre, la réponse reste `noOpenFiscalYear`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac1_l_accueil_la_nuit_du_nouvel_an_rend_l_exercice_de_l_an_passe(pool: MySqlPool) {
+    let ctx = monter(&pool, NUIT_DU_NOUVEL_AN, None).await;
+    let (s, b) = ctx
+        .app
+        .get("/api/v1/reports/homepage-summary?defaultFiscalYear=true")
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        (
+            b["state"].clone(),
+            b["asOf"].clone(),
+            b["fiscalYear"]["id"].as_i64()
+        ),
+        (json!("open"), json!("2026-01-01"), Some(ctx.fy_2025)),
+        "le dernier exercice terminé : {b}"
+    );
+    let (s, b) = ctx.app.get("/api/v1/reports/homepage-summary").await;
+    assert_eq!(
+        (s, b["state"].clone()),
+        (200, json!("noOpenFiscalYear")),
+        "{b}"
     );
 }
 
@@ -1302,6 +1335,45 @@ async fn ac2_minuit_pile_en_heure_d_ete(pool: MySqlPool) {
     );
 }
 
+/// Story 99-4 (#1984, AC3) — le filtre de paiement de la liste juge « en
+/// retard » au jour suisse, comme l'indicateur `isOverdue` de l'élément : une
+/// facture échue le `2026-03-10` est dans `paymentStatus=overdue` à 00 h 30 le
+/// 11 mars (échue hier), pas à 23 h 30 le 10 (échue aujourd'hui : non en
+/// retard) ; dans les deux cas elle reste dans `unpaid`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac3_la_liste_filtree_par_paiement_juge_au_jour_suisse(pool: MySqlPool) {
+    let ctx = monter(&pool, NUIT_DU_11_MARS, Some("Open")).await;
+    let (id, _) = ctx
+        .facture_a_echeance("Client Filtre SA", "2026-03-01", "2026-03-10")
+        .await;
+    let soir = spawn_app(&pool, instant(SOIR_DU_10_MARS)).await;
+    let mut vues = Vec::new();
+    for app in [&ctx.app, &soir] {
+        let mut ligne = Vec::new();
+        for filtre in ["overdue", "unpaid"] {
+            let (s, l) = app
+                .get(&format!(
+                    "/api/v1/invoices?paymentStatus={filtre}&limit=100"
+                ))
+                .await;
+            assert_eq!(s, 200, "{l}");
+            let present = l["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["id"] == id)
+                .map(|i| i["isOverdue"].as_bool().unwrap());
+            ligne.push(present);
+        }
+        vues.push(ligne);
+    }
+    assert_eq!(
+        vues,
+        [vec![Some(true), Some(true)], vec![None, Some(false)],],
+        "(00 h 30 le 11 mars : en retard ; 23 h 30 le 10 : impayée, non en retard)"
+    );
+}
+
 /// AC2, paiement (site 16 bis, remédiation P1 E1) — `paid_at` n'est pas un
 /// instant : les écrivains y posent la **date du règlement à minuit**
 /// (`invoice_settlements_write.rs`, `reconciliation.rs`). Une facture réglée par
@@ -1435,7 +1507,9 @@ async fn ac4_les_noms_de_fichiers_la_nuit_du_nouvel_an(pool: MySqlPool) {
         noms.push(dispo);
     }
     assert!(
-        noms[0].contains("filename=\"kesh-installation-2026-01-01.keshbackup\"")
+        noms[0].contains("filename=\"kesh-installation-")
+            && noms[0].contains("-2026-01-01-0030.keshbackup\"")
+            && !noms[0].contains("2025-12-31")
             && noms[1].contains("-2026-01-01.zip\"")
             && noms[2].contains("-2026-01-01.csv\""),
         "{noms:?}"
@@ -1504,6 +1578,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1511,6 +1586,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1575,6 +1651,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1582,6 +1659,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1632,6 +1710,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["3000"],
@@ -1639,6 +1718,7 @@ impl Ctx {
                         credit: dec!(42.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

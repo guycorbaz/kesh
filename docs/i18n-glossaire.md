@@ -119,7 +119,7 @@ passage des rollouts qui touchent ces domaines, pas ici.
 | montant | **Betrag** | **importo** | amount | `Montant trop élevé` |
 | montant HT | Betrag exkl. MWST | importo IVA esclusa | amount excl. VAT | `Montant HT` |
 | **montant TTC** | **Betrag inkl. MWST** | **importo IVA inclusa** | **amount incl. VAT** | `supplier-invoices-field-expected-amount` (story 23-3, passe 4). ⚠️ **Le pendant exact de *montant HT*, et il n'était protégé par rien** alors que celui-ci l'était — asymétrie relevée en passe 4. `credit-notes-col-total` et `-col-line-total`, encore à la dette, porteront la forme opposée |
-| **compte de charge** | **Aufwandskonto** | **conto di costo** | **expense account** | `vat-purchase-charge-account` (story 23-3, passe 4). ⚠️ **Le SEUL terme du domaine dont on ait la PREUVE qu'il dérive** : la passe 1 a dû corriger `Aufwandkonto` et `conto costi`, écrits trois fois chacun. ⚠️ **L'anglais s'en tire par coïncidence** (terme monolithique) — un contrôle mené sur lui seul ne l'aurait pas vu |
+| **compte de charge** | **Aufwandskonto** | **conto di costo** | **expense account** | `journal-entries-vat-assistant-account-purchase` (story 82-1b ; relevé d'abord sur `vat-purchase-charge-account`, story 23-3, passe 4, clé retirée avec l'ancien assistant d'achat). ⚠️ **Le SEUL terme du domaine dont on ait la PREUVE qu'il dérive** : la passe 1 a dû corriger `Aufwandkonto` et `conto costi`, écrits trois fois chacun. ⚠️ **L'anglais s'en tire par coïncidence** (terme monolithique) — un contrôle mené sur lui seul ne l'aurait pas vu |
 | exercice (comptable) | **Geschäftsjahr** | esercizio contabile | fiscal year | `Exercices comptables` |
 | résultat de l'exercice | Jahresergebnis | risultato dell'esercizio | current year result | `Résultat de l'exercice` |
 | bilan | Bilanz | bilancio | balance sheet | `Bilan` |
@@ -138,7 +138,7 @@ passage des rollouts qui touchent ces domaines, pas ici.
 | **localité** | **Ort** | **località** | **Town/city** | `field-city` (story 23-1b) |
 | **prénom** | **Vorname** | **nome** | **first name** | `field-first-name` (story 23-1b) |
 | **personne de contact** | **Kontaktperson** | **persona di contatto** | **contact person** | `contact-persons-title` — au pluriel dans les quatre catalogues (`Personnes de contact`, `Kontaktpersonen`, `Persone di contatto`, `Contact persons`), mis au singulier comme partout ailleurs ici (story 23-1b) |
-| **immuable** | **unveränderlich** | **immutabile** | **immutable** | `invoice-validate-confirm-body` (story 23-2) |
+| **immuable** | **unveränderlich** | **immutabile** | **immutable** | `invoice-validate-confirm-body` (story 23-2). *(2026-12-08, Story 95-2 : le terme n'a plus de clé qui l'emploie pour une facture ; l'allemand garde « unveränderlich » pour un règlement, dans `journal-entries-modify-blocked-detached-settlement` ; le dialogue de validation dit « ne se modifie qu'après dévalidation » et aucun libellé des catalogues ne promet plus une facture « immuable ».)* |
 | **validité** | **Gültigkeit** | **validità** | **validity** | `vat-rates-subtitle` (story 23-2) |
 | **bascule** (*changement de taux*) | **Umstellungsdatum** | **data di cambiamento** | **changeover date** | `vat-rates-field-switch-date` (story 23-2). ⚠️ **HOMONYME** — rien à voir avec la bascule-interrupteur de la partie B |
 | **virement** | **Überweisung** (`Banküberweisung` si le mode de paiement) | **bonifico** | **bank transfer** | `supplier-invoices-pay-transfer` (story 23-3). Usage bancaire suisse standard |

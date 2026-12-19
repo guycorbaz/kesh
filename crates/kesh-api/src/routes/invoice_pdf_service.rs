@@ -10,9 +10,9 @@
 //! qui le fige ; les rappels, par `invoice_email` (`resolve_language`).
 //!
 //! Héberge aussi les helpers PDF partagés avec `credit_notes.rs`
-//! (`MAX_LINES_PER_PDF`, `build_i18n`, `map_qrbill_error`,
-//! `sanitize_filename`, `split_lines`) — couplage route→service plutôt que
-//! route→route.
+//! (`build_i18n`, `map_qrbill_error`, `sanitize_filename`, `split_lines`) —
+//! couplage route→service plutôt que route→route. Le PDF se rend sur autant de
+//! pages qu'il en faut (fix-1374, #1374) : aucun pré-filtre sur le nombre de lignes.
 
 use kesh_db::entities::{BankAccount, Company, Invoice, InvoiceLine, LineType, contact::Contact};
 use kesh_db::errors::DbError;
@@ -75,29 +75,6 @@ pub(crate) fn vat_lines_pdf(
         .collect()
 }
 
-/// Borne v0.1 (grossière) du nombre de **lignes de la pièce** d'un PDF de facture A4
-/// mono-page — le pré-filtre de [`depasse_le_prefiltre`].
-pub const MAX_LINES_PER_PDF: usize = 9;
-
-/// Le **pré-filtre** du PDF d'une facture ou d'un rappel : la pièce a-t-elle plus de
-/// [`MAX_LINES_PER_PDF`] lignes ? Il compte les lignes **de la pièce**, avant toute
-/// géométrie. Seule source de ce pré-filtre : le rendu ([`render_document`], qui refuse
-/// alors par `InvoiceTooManyLinesForPdf`) et la validation
-/// ([`controler_la_capacite_du_pdf`], Story 49-4a) l'appellent tous deux.
-///
-/// La vérification **précise** (et autoritaire) est la garde de
-/// `kesh-qrbill::pdf::draw_invoice_section`, avant chaque ligne dessinée, qui rend
-/// `QrBillError::TooManyLines` : première ligne à 159 mm, pas de 5 mm, plancher au
-/// séparateur QR plus 15 mm pour le total, plus la réserve du récapitulatif (`4.5 × n + 1`
-/// mm s'il a `n > 0` lignes : sous-total, une par taux de TVA, et l'arrondi s'il n'est pas
-/// nul au centime), plus le bloc de rappel. Sans récapitulatif, **8 lignes imprimées**
-/// tiennent ; avec, moins. Au rendu, le pré-filtre passe pourtant **avant** toute
-/// géométrie : une pièce de plus de [`MAX_LINES_PER_PDF`] lignes est refusée sans que la
-/// garde précise soit consultée, même si certaines de ses lignes n'impriment rien.
-pub(crate) fn depasse_le_prefiltre(lignes_de_la_piece: usize) -> bool {
-    lignes_de_la_piece > MAX_LINES_PER_PDF
-}
-
 /// Les lignes du PDF d'une facture, par [`ligne_pdf`] — pour le rendu et pour le contrôle
 /// de la validation (une seule construction).
 fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
@@ -116,44 +93,43 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
         .collect()
 }
 
-/// Story 49-4a (#1364, D1) — les lignes d'un **brouillon** tiennent-elles sur la page de
-/// son PDF ? Appelé par la validation, **avant** toute écriture : une facture qui ne
-/// tiendrait pas est refusée quand le brouillon se corrige encore, au lieu d'être validée
-/// — numéro attribué, écriture passée — puis refusée au premier rendu.
-///
-/// Les mêmes paramètres que le rendu : les lignes par [`ligne_pdf`], le récapitulatif de
-/// TVA par [`vat_lines_pdf`], l'arrondi comme la validation le figera
-/// (`invoice_total_ttc` puis `invoice_rounding`, réglage `round_to_5_centimes` de la
-/// société). D'abord le contrôle géométrique de `kesh-qrbill`
-/// ([`kesh_qrbill::controler_les_lignes`] : lignes imprimées et place), **puis** le
-/// pré-filtre ([`depasse_le_prefiltre`] : lignes de la pièce et [`MAX_LINES_PER_PDF`]) —
-/// dans cet ordre, le refus du pré-filtre ne se lit que pour une pièce que le contrôle
-/// accepte, où sa place de 9 est juste. Ni contact, ni compte bancaire, ni société : la
-/// validation n'acquiert aucun prérequis neuf. Le bloc de rappel n'est pas réservé
-/// (décision de Guy du 2026-11-20).
+/// Story 49-4a (#1364, D1), réduite par fix-1374 (#1374, D10) — chaque ligne d'un
+/// **brouillon** tient-elle sur une page de son PDF ? Appelé par la validation, **avant**
+/// toute écriture : la facture se rend sur autant de pages qu'il en faut, et le seul refus
+/// restant — une ligne plus haute qu'une page entière, un commentaire fait surtout de lignes
+/// vides ou une désignation — se lit quand le brouillon se corrige encore. Le contrôle est celui de
+/// `kesh-qrbill` ([`kesh_qrbill::controler_les_lignes`], le plan même du rendu) ; il ne
+/// dépend ni du récapitulatif, ni de l'arrondi, ni du rappel.
 ///
 /// # Errors
 ///
-/// [`AppError::InvoiceLinesDoNotFitPdf`], avec les lignes demandées et offertes.
-pub(crate) fn controler_la_capacite_du_pdf(
-    lines: &[InvoiceLine],
-    round_to_5_centimes: bool,
-) -> Result<(), AppError> {
-    let paires = || lines.iter().map(|l| (l.line_total, l.vat_rate));
-    let ttc_brut = kesh_core::accounting::vat::invoice_total_ttc(paires());
-    let rounding = kesh_core::accounting::vat::invoice_rounding(ttc_brut, round_to_5_centimes);
-    kesh_qrbill::controler_les_lignes(&lignes_pdf(lines), &vat_lines_pdf(paires()), rounding)
-        .map_err(|hors| AppError::InvoiceLinesDoNotFitPdf {
+/// [`AppError::InvoiceLinesDoNotFitPdf`], avec le rang de la ligne, le début de son texte
+/// ([`extrait_de_ligne`]), ses lignes imprimées et celles d'une page.
+pub(crate) fn controler_la_capacite_du_pdf(lines: &[InvoiceLine]) -> Result<(), AppError> {
+    kesh_qrbill::controler_les_lignes(&lignes_pdf(lines)).map_err(|hors| {
+        AppError::InvoiceLinesDoNotFitPdf {
+            ligne: hors.ligne,
+            extrait: lines
+                .get(hors.ligne - 1)
+                .map(|l| extrait_de_ligne(&l.description))
+                .unwrap_or_default(),
             besoin: hors.besoin,
             place: hors.place,
-        })?;
-    if depasse_le_prefiltre(lines.len()) {
-        return Err(AppError::InvoiceLinesDoNotFitPdf {
-            besoin: lines.len(),
-            place: MAX_LINES_PER_PDF,
-        });
-    }
-    Ok(())
+        }
+    })
+}
+
+/// Le nombre de caractères au plus de l'extrait d'une ligne refusée (fix-1374, D11).
+const EXTRAIT_MAX_CARACTERES: usize = 30;
+
+/// Le début du texte d'une ligne, pour le message de validation (fix-1374, D11) : sa
+/// **première ligne**, coupée à la largeur du commentaire
+/// ([`kesh_qrbill::premiere_ligne_imprimee`] : sauts de ligne, caractères sans largeur, tiret
+/// conditionnel), rognée, 30 caractères au plus.
+pub(crate) fn extrait_de_ligne(description: &str) -> String {
+    kesh_qrbill::premiere_ligne_imprimee(description)
+        .map(|l| l.trim().chars().take(EXTRAIT_MAX_CARACTERES).collect())
+        .unwrap_or_default()
 }
 
 /// PDF de facture généré, prêt à être servi (handler HTTP) ou attaché
@@ -302,10 +278,6 @@ pub async fn render_document(
         return Err(AppError::InvoiceNotValidated);
     }
 
-    if depasse_le_prefiltre(lines.len()) {
-        return Err(AppError::InvoiceTooManyLinesForPdf(lines.len()));
-    }
-
     // Contact (débiteur).
     let contact = contacts::find_by_id(pool, invoice.contact_id)
         .await?
@@ -418,7 +390,7 @@ fn build_qrbill_inputs(
     let Some(a) = contact.structured_address() else {
         return Err(refus(CauseRefusPdf::AdresseClientRequise));
     };
-    adresse_complete("debtor", &a.postal_code, &a.city)?;
+    adresse_complete(Partie::Client, &a.postal_code, &a.city)?;
     let debtor = Address {
         address_type: AddressType::Structured,
         name: contact.name.clone(),
@@ -544,7 +516,7 @@ fn build_qrbill_inputs(
         // même titre que le nom et l'adresse : pas de copie dénormalisée sur
         // `invoices`, un changement doit se refléter sur les PDF régénérés.
         //
-        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `draw_invoice_section`
+        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `dessiner_pages`
         // est partagée par la facture et l'avoir : un test posé dans `pdf.rs` ne
         // peut STRUCTURELLEMENT pas discriminer les deux et resterait vert si
         // l'un des deux sites oubliait de renseigner le champ.
@@ -603,7 +575,7 @@ pub(crate) fn adresse_qr_du_creancier(
     creditor_country: &str,
 ) -> Result<Address, AppError> {
     let ca = company.structured_address();
-    adresse_complete("creditor", &ca.postal_code, &ca.city)?;
+    adresse_complete(Partie::Entreprise, &ca.postal_code, &ca.city)?;
     let creditor = Address {
         address_type: AddressType::Structured,
         name: company.name.clone(),
@@ -682,11 +654,21 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
             codepoint: *codepoint,
         },
         QrBillError::PdfGeneration(msg) => return AppError::PdfGenerationFailed(msg.clone()),
-        // #151 code-review : la garde géométrique (lignes + récap TVA débordant)
-        // remonte un 400 actionnable, pas un 500 opaque.
-        QrBillError::TooManyLines(n) => return AppError::InvoiceTooManyLinesForPdf(*n),
+        // fix-1374 (D10, D11) : le seul refus de la pagination — une ligne plus haute
+        // qu'une page — remonte un 400 actionnable, avec son diagnostic en `details`.
+        QrBillError::LigneHorsPage {
+            ligne,
+            besoin,
+            place,
+        } => {
+            return AppError::InvoiceTooManyLinesForPdf {
+                ligne: *ligne,
+                besoin: *besoin,
+                place: *place,
+            };
+        }
         // Story 16-3a (#151) — en-tête débordant sur le tableau. Actionnable par
-        // l'utilisateur, donc 400 et non 500 — même raisonnement que TooManyLines.
+        // l'utilisateur, donc 400 et non 500 — même raisonnement que LigneHorsPage.
         //
         // ⚠️ Variante DÉDIÉE et non `Validation` : l'écran de facture résout le
         // message par une liste blanche de codes, où `VALIDATION_ERROR` ne figure
@@ -694,7 +676,7 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
         //
         // ⚠️ L'ordonnée atteinte est la SEULE donnée de diagnostic du refus, et
         // `AppError::InvoicePdfHeaderOverflow` ne porte aucune charge — à la
-        // différence du jumeau `TooManyLines(n)`, qui conserve son compte. Sans
+        // différence du jumeau `LigneHorsPage`, qui conserve son compte. Sans
         // cette trace, un exploitant ne sait ni de combien le document dépassait,
         // ni si la cause est l'émetteur ou le destinataire, alors que le message
         // rendu énumère les deux hypothèses. On journalise donc `y` ici plutôt
@@ -865,7 +847,7 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
                 "unstructured_message" => (
                     "invoice-pdf-error-charset-invoice-number",
                     format!(
-                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
+                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Le numéro d'une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
                     ),
                 ),
                 _ => (
@@ -1084,10 +1066,10 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
 /// QR-facture ; le premier vide est nommé, par la même phrase que si
 /// `kesh-qrbill` l'avait refusé.
-fn adresse_complete(partie: &'static str, npa: &str, localite: &str) -> Result<(), AppError> {
+fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
     let (champ_npa, champ_localite) = match partie {
-        "creditor" => ("creditor.postal_code", "creditor.town"),
-        _ => ("debtor.postal_code", "debtor.town"),
+        Partie::Entreprise => ("creditor.postal_code", "creditor.town"),
+        Partie::Client => ("debtor.postal_code", "debtor.town"),
     };
     if kesh_qrbill::champ_vide_pour_qr(npa) {
         return Err(refus(CauseRefusPdf::ChampVide { champ: champ_npa }));
@@ -2162,6 +2144,36 @@ mod tests {
         assert_eq!(r.args[1], ("point", "U+2013".to_string()));
     }
 
+    /// #1100 — `adresse_complete` nomme le champ de la partie demandée : l'entreprise
+    /// (`creditor.*`) ou le client (`debtor.*`), NPA d'abord puis localité ; une adresse
+    /// complète passe.
+    #[test]
+    fn adresse_complete_nomme_le_champ_de_la_partie() {
+        use CauseRefusPdf as C;
+        let message = |r: Result<(), AppError>| match r {
+            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            autre => panic!("refus attendu : {autre:?}"),
+        };
+        let attendu = |champ: &'static str| match refus(C::ChampVide { champ }) {
+            AppError::InvoiceNotPdfReady(m) => m,
+            autre => panic!("{autre:?}"),
+        };
+        for (partie, npa, ville) in [
+            (Partie::Entreprise, "creditor.postal_code", "creditor.town"),
+            (Partie::Client, "debtor.postal_code", "debtor.town"),
+        ] {
+            assert_eq!(
+                message(adresse_complete(partie, " ", "Lausanne")),
+                attendu(npa)
+            );
+            assert_eq!(
+                message(adresse_complete(partie, "1003", "")),
+                attendu(ville)
+            );
+            assert!(adresse_complete(partie, "1003", "Lausanne").is_ok());
+        }
+    }
+
     /// D5 — chaque variante de `QrBillError` qui refuse en 400 passe par la cause
     /// attendue ; les trois autres gardent leur variante propre.
     #[test]
@@ -2221,8 +2233,16 @@ mod tests {
             assert_eq!(message(erreur), repli(cause));
         }
         assert!(matches!(
-            map_qrbill_error(QrBillError::TooManyLines(12)),
-            AppError::InvoiceTooManyLinesForPdf(12)
+            map_qrbill_error(QrBillError::LigneHorsPage {
+                ligne: 2,
+                besoin: 45,
+                place: 44
+            }),
+            AppError::InvoiceTooManyLinesForPdf {
+                ligne: 2,
+                besoin: 45,
+                place: 44
+            }
         ));
         assert!(matches!(
             map_qrbill_error(QrBillError::HeaderOverflow(1.0)),
@@ -2232,6 +2252,27 @@ mod tests {
             map_qrbill_error(QrBillError::PdfGeneration("x".into())),
             AppError::PdfGenerationFailed(_)
         ));
+    }
+
+    /// fix-1374 (D11) — l'extrait d'une ligne refusée : première ligne non vide, rognée, 30
+    /// caractères au plus, sauts de ligne du PDF compris.
+    #[test]
+    fn extrait_de_ligne_prend_la_premiere_ligne_non_vide() {
+        assert_eq!(extrait_de_ligne("Bonjour\nla suite"), "Bonjour");
+        assert_eq!(
+            extrait_de_ligne("\n\n  \r\n  Conditions  \nx"),
+            "Conditions"
+        );
+        assert_eq!(extrait_de_ligne("\u{2028}Texte\u{2029}y"), "Texte");
+        assert_eq!(
+            extrait_de_ligne("Un texte de plus de trente caractères au total"),
+            "Un texte de plus de trente car"
+        );
+        assert_eq!(extrait_de_ligne("\n\n\n"), "");
+        // Une première ligne faite de caractères invisibles est vide au PDF : l'extrait
+        // prend la suivante, comme le dessin (revue P1, L2).
+        assert_eq!(extrait_de_ligne("\u{200B}\nSuite"), "Suite");
+        assert_eq!(extrait_de_ligne("\u{200B}"), "");
     }
 
     /// Story 32-1a (#716, B3 = E3) — la clé du préfixe de la communication de la

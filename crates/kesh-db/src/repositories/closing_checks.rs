@@ -11,7 +11,7 @@
 //! |---|---|---|
 //! | K1 `EARLIER_FISCAL_YEAR_OPEN` | `blocking` | un exercice antérieur est ouvert (le plus ancien est rendu) |
 //! | K2 `PENDING_BANK_TRANSACTIONS` | `warning` | une transaction bancaire `pending` est datée (`booking_date`) dans Y |
-//! | K3 `BANK_STATEMENT_AT_YEAR_END` | `warning` | un compte bancaire examiné n'a pas de relevé arrêté au dernier jour de Y, ou un écart avec les livres |
+//! | K3 `BANK_STATEMENT_AT_YEAR_END` | `warning` | un compte bancaire examiné n'a pas de relevé à solde arrêté au dernier jour de Y, ou un écart avec les livres |
 //! | K4 `DRAFT_INVOICES` | `info` | une facture client en brouillon est datée dans Y |
 //! | K5 `IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE` | `info` | une pièce fournisseur importée attend d'être complétée |
 //! | K6 `INCONSISTENT_ENTRIES` | `anomaly` | une écriture incohérente (déséquilibrée, à moins de deux lignes, hors de son exercice, ou d'un autre exercice datée dans Y) |
@@ -83,9 +83,10 @@
 //!
 //! - **K5 n'est pas borné à l'exercice** : `imported_supplier_invoices` n'a pas
 //!   de date métier, seulement `created_at`.
-//! - **K3** ne compare que les relevés qui portent un solde (CAMT ; un CSV n'en
-//!   a pas). Un compte sans compte lié, à compte lié partagé, ou alimenté par
-//!   CSV seulement est **non vérifiable** (`notCheckable`), sans effet sur le
+//! - **K3** ne compare que les relevés qui portent un solde (CAMT, ou relevé
+//!   saisi avec ses soldes ; un CSV n'en a pas, ni un relevé saisi sans soldes,
+//!   95-1). Un compte sans compte lié, à compte lié partagé, ou alimenté par
+//!   des relevés sans solde seulement est **non vérifiable** (`notCheckable`), sans effet sur le
 //!   statut. Le relevé de référence est celui qui **se termine au plus tard le
 //!   dernier jour de Y** : un relevé à cheval sur la fin d'année ne compte pas.
 //! - **K4** ne compte que les factures **client** (`invoices`) : un avoir
@@ -306,7 +307,7 @@ pub enum StatementReason {
 pub enum NotCheckableReason {
     /// Sans compte de grand livre lié, ou compte lié partagé.
     NotComparable,
-    /// Aucun relevé à solde, toutes dates (CSV seulement).
+    /// Aucun relevé à solde, toutes dates (CSV, ou relevés saisis sans soldes, seulement).
     NoBalanceStatement,
 }
 
@@ -729,9 +730,9 @@ struct ExaminedAccount {
 ///
 /// 1. `NOT_COMPARABLE` — sans compte lié, ou compte lié partagé → `notCheckable` ;
 /// 2. `NO_BALANCE_STATEMENT` — aucun relevé à solde, toutes dates → `notCheckable` ;
-/// 3. `MISSING` — pas de relevé arrêté au plus tard le dernier jour de Y, ou
+/// 3. `MISSING` — pas de relevé à solde arrêté au plus tard le dernier jour de Y, ou
 ///    arrêté avant Y ;
-/// 4. `ENDS_BEFORE_YEAR_END` — relevé arrêté avant `MIN(Y.end_date, closed_on)` ;
+/// 4. `ENDS_BEFORE_YEAR_END` — relevé à solde arrêté avant `MIN(Y.end_date, closed_on)` ;
 /// 5. `GAP` — [`bank_accounts::statement_gap`] n'est pas nul.
 ///
 /// La borne SQL du relevé est `Y.end_date` pour tous les comptes ; la clôture
