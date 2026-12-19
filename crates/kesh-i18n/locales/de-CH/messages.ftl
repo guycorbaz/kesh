@@ -3127,7 +3127,6 @@ email-templates-level-label = Stufe
 
 # Story 21-6b — Mahnungen (Versand der Debitorenmahnungen)
 reminders-page-title = Mahnungen
-reminders-forbidden = Zugriff nur für Buchhalter und Administratoren.
 reminders-empty = Keine Rechnung zu mahnen.
 reminders-load-error = Die Mahnungen konnten nicht geladen werden.
 reminders-retry = Erneut versuchen
@@ -3643,7 +3642,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = Das späte
 supplier-invoices-err-invoice-date-plain = Geben Sie das Rechnungsdatum ein.
 # Story 30-2b (#685) — die Rechnung wird neben dem Dokument erfasst (cf. fr-CH).
 supplier-invoices-new-title = Neue Lieferantenrechnung
-supplier-invoices-new-forbidden = Ihre Rolle erlaubt kein Erfassen von Lieferantenrechnungen.
 supplier-invoices-new-load-error = Die Seite konnte nicht geladen werden.
 supplier-invoices-back-to-list = Zurück zu den Lieferantenrechnungen
 supplier-invoices-back-to-documents = Zurück zu den zu bearbeitenden Dokumenten

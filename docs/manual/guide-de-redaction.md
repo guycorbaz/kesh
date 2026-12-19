@@ -184,6 +184,8 @@ python3 -I scripts/langage-clair.py glossaire docs/manual/fr/chapitres/utilisate
 python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
 ```
 
+Sans `--label`, le chapitre est celui du premier `\section` du fichier, étiqueté ou non.
+
 - `mesure` : phrases au-dessus du seuil, paragraphes de plus de cinq phrases ;
 - `glossaire` : termes à éviter trouvés dans le chapitre ;
 - `structure` : parties manquantes, `\subsubsection` ou `\paragraph` restants, capture hors de la

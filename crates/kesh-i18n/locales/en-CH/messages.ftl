@@ -3132,7 +3132,6 @@ email-templates-level-label = Level
 
 # Story 21-6b — Reminders page (sending debtor reminders)
 reminders-page-title = Reminders
-reminders-forbidden = Access restricted to accountants and administrators.
 reminders-empty = No invoice to remind.
 reminders-load-error = The reminders could not be loaded.
 reminders-retry = Retry
@@ -3649,7 +3648,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later 
 supplier-invoices-err-invoice-date-plain = Enter the invoice date.
 # Story 30-2b (#685) — the invoice is created next to the document (cf. fr-CH).
 supplier-invoices-new-title = New supplier invoice
-supplier-invoices-new-forbidden = Your role does not allow recording a supplier invoice.
 supplier-invoices-new-load-error = The page could not be loaded.
 supplier-invoices-back-to-list = Back to supplier invoices
 supplier-invoices-back-to-documents = Back to the documents to process

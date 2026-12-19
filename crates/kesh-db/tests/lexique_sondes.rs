@@ -299,6 +299,13 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod candidate_order_tests",
             FormeItem::ModAvecCorps,
         ),
+        // Story 108-1 : les aides communes des tests du constructeur `DATABASE_ERROR`
+        // (`pub(crate)`, importées par les tests des autres fichiers de routes).
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod database_error_tests",
+            FormeItem::ModAvecCorps,
+        ),
         (
             "kesh-api/src/routes/reconciliation.rs",
             "mod debit_settlement_tests",

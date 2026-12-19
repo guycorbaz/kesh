@@ -111,8 +111,13 @@ describe('provider-labels — les refus du moteur commun', () => {
 		]);
 		// Les littéraux des corps, plus ceux de `fx_db_refusal` (`errors.rs`), vers qui
 		// `fx_failed_proposal` renvoie les refus du contrôle des devises.
+		// Story 108-1 : `DATABASE_ERROR` ne s'écrit plus dans `provider_accept.rs` mais dans le
+		// constructeur commun `database_error_failed_proposal`, que `db_refusal` appelle (appel
+		// vérifié ici, puis corps relu : le code reste un code du moteur, donc libellé).
+		expect(horsTests).toContain('super::reconciliation::database_error_failed_proposal(');
 		const autres =
-			importees.map((n) => corps(reco, n)).join('\n') + corps(erreurs, 'fx_db_refusal');
+			[...importees, 'database_error_failed_proposal'].map((n) => corps(reco, n)).join('\n') +
+			corps(erreurs, 'fx_db_refusal');
 		expect(corps(reco, 'fx_failed_proposal')).toContain('fx_db_refusal(');
 		// Trois codes ne sont pas des littéraux de ces corps : ils sortent de `DbError::error_code()`
 		// (`non_postable_failed_proposal`, et `fx_failed_proposal` pour les deux variantes qu'elle
