@@ -104,7 +104,7 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   G23 (c) lit le catalogue de l'écran, non le manuel : elle n'est pas touchée.
 - **Q-a (arbitrage de l'orchestrateur, 2026-12-19) — la garde G25 et `.mcp.json`.** `crates/kesh-api/tests/textes_coherents.rs` porte, dans `G25_EXCEPTIONS`
   (`[ExceptionG25; 10]`, l. 3264), l'exception `ExceptionG25 { fichier: "docs/manual/fr/admin-manual.tex", extrait: "racine du projet", lignes: 1 }`, motif
-  « dépôt de Claude Code, `.mcp.json` » (l. 3314-3319 à `ccebd1d50`). Le seul site est `le-serveur-mcp.tex:289` (la ligne `--scope project`, que M71 retire, B16) ;
+  « dépôt du client nommé, `.mcp.json` » (l. 3314-3319 à `ccebd1d50`). Le seul site est `le-serveur-mcp.tex:289` (la ligne `--scope project`, que M71 retire, B16) ;
   quand le compte tombe à 0, le test rougit (« exception périmée … n'excuse plus aucune occurrence », l. 3667). **On retire l'exception, sans garder de phrase
   « racine du projet »** : dans le **même commit** que le retrait de `.mcp.json` (B16, T2), la table passe à `[ExceptionG25; 9]` et `textes_coherents` tourne. C'est une
   édition de test, sans code de production ; le relevé des gardes de la 77-22c est donc G25, G26, G29, G18, G23 a et b.
@@ -161,9 +161,14 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   `le-serveur-mcp.tex` rend 0 (sonde positive : 1 sur le fichier d'avant, l. 289).
 - **AC15 — Le geste de chaque limite de B11** (arbitrage de l'orchestrateur) : dans « ce que la validation ne couvre pas », chaque puce (clé dispensée, clé d'API en
   renvoi à B3, agent qui pilote le navigateur, caractère visible trompeur) se termine par ce que l'administrateur fait. Sonde sur la puce du caractère trompeur :
-  `grep -ciE "refus(ez|er)"` rend 1 au moins (0 avant, l. 217-223 : aucune des quatre puces ne contient « refus »).
-- **AC16 — L'avis de l'Epic 110 (M74).** L'étape 1 de B17 cite l'avis « Modification non enregistrée » ou renvoie à B4 : `grep -c "Modification non enregistrée"` sur
-  B17 rend 1 ou plus, ou `grep -c "ref{sec:mcp-activer}"` sur l'étape 1 rend 1 (0 avant dans les deux cas, l. 299) ; texte relu au catalogue fr-CH de `origin/epic/110-corrections-0271`.
+  le mot « refuser » seul ne prouve pas le geste ; la puce dit **la phrase de geste** : « Refusez l'envoi (bouton \emph{Refuser}) dont le texte vous paraît étrange, même
+  si rien n'y est signalé ». Sondes : `sed -n '/Ce que la validation ne couvre pas/,/end{itemize}/p' le-serveur-mcp.tex | grep -c "Refusez l'envoi"` rend 1 et la même
+  commande avec `emph{Refuser}` rend 1 (**0 et 0 avant**, `grep -c "Refusez l'envoi"` et `grep -c "emph{Refuser}"` rendent 0 sur le fichier entier d'avant) ; sur le PDF
+  aplati, `grep -c "Refusez l’envoi"` (apostrophe typographique) rend 1 (0 avant). Contrôle par puce : `sed -n '/Ce que la validation ne couvre pas/,/end{itemize}/p'
+  le-serveur-mcp.tex | grep -c "\\item"` rend 4, et chacune des quatre se termine par un verbe de geste à l'impératif (*Ne dispensez qu'une clé…*, un renvoi à
+  B3 qui dit de ne pas donner de clé d'API au même agent, *Ne confiez pas une session d'Administrateur…*, *Refusez l'envoi…*), relevé fermé à l'étape 0.
+- **AC16 — L'avis de l'Epic 110 (M74).** **Branche retenue** : l'étape 1 de B17 **cite l'avis** « Modification non enregistrée » (et peut y ajouter le renvoi à B4, qui ne suffit pas seul) :
+  `grep -c "Modification non enregistrée"` sur B17 rend 1 au moins (0 avant, l. 299) ; `grep -c "ref{sec:mcp-activer}"` sur l'étape 1 rend 1 en plus (0 avant) ; texte relu au catalogue fr-CH de `origin/epic/110-corrections-0271`.
 
 ## Tâches
 
@@ -226,6 +231,7 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
   recoupement, l'étape 0 et l'AC16 le disent). **Remédiations** : M-1 et L8 (`configuration_transmise` aux *Gates* ; l'AC8 l'avait), M-2 (M5), L-3 (AC15), L-6 (183 phrases :
   178 + 5 de la l. 180), L-7 (l. 792 : `sec:mcp-envois` seulement), L-8, L-9 (inventaire). Preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44,
   16 omises.
+- 2026-12-19 : **Validation, bilan (P1 Sonnet, P2 Opus, P3 Sonnet).** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 b 0/1/6/8, c 0/2/3/5 ; P2 b 0/0/5/7, c 0/0/2/6 ; P3 b 0/0/0/5, c 0/0/0/3 (aucun finding au-dessus de LOW : arrêt de la boucle). Modèles : Sonnet, Opus, Sonnet. Décisions de Guy du 2026-12-19 : limites de conception gardées avec leur geste protecteur, défauts retirés du manuel et renvoyés à l'audit de sécurité, sans description. Rapport P3 : `kesh-gate-logs/e77/77-22/validation-bc-p3.md`. **LOW corrigés en un lot** (sonde « trois connexions » de l'AC12 remplacée par une sonde 0 avant / 1 après ; preuve de la révocation immédiate : M19 et `mcp_keys.rs:259`, non S45 ; R053 : celui de *Monitoring et logs* seul ; AC15 de la c : phrase de geste « Refusez l'envoi » et sondes par puce, branche de l'AC16 retenue ; défauts désignés par leur sujet seulement ; client nommé sans nom hors motifs de sonde). **Passe ciblée (Haiku) à suivre.**
 
 ## Dev Agent Record
 
