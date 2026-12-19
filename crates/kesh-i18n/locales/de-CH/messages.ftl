@@ -3255,6 +3255,8 @@ settings-company-address-conflict-reload-failed = Versionskonflikt und Neuladen 
 # Story 34-6 (#953) — Hinweis bei einem Versionskonflikt, gemeinsam für die drei Bearbeitungen der Gesellschaft.
 settings-company-conflict-changed = Inzwischen gespeichert: { $value }
 settings-company-conflict-merged = Aus der inzwischen gespeicherten Fassung übernommen: { $value }
+settings-company-conflict-changed-named = { $field } — inzwischen gespeichert: { $value }
+settings-company-conflict-merged-named = { $field } — aus der inzwischen gespeicherten Fassung übernommen: { $value }
 settings-company-conflict-will-replace = Versionskonflikt: Die Gesellschaft wurde inzwischen geändert. Erneutes Speichern ersetzt die unter den Feldern angegebenen gespeicherten Werte.
 settings-company-conflict-merged-notice = Versionskonflikt: Die Felder, die Sie nicht geändert hatten, haben den inzwischen gespeicherten Wert übernommen. Prüfen Sie und speichern Sie erneut.
 settings-company-conflict-already-saved = Diese Werte waren bereits gespeichert.

@@ -1840,7 +1840,7 @@ const ATTENDU = {
 	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
 	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
 	// Remédiation M3 (lots de paiement, avis d'échec de changement de page) : deux sites de plus (`payment-batches-load-error`, `payment-batches-retry`), 5543 + 2 = **5545**, confirmé par la garde.
-	sitesTotal: 5547,
+	sitesTotal: 5559,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

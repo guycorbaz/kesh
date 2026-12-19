@@ -3260,6 +3260,8 @@ settings-company-address-conflict-reload-failed = Version conflict and reload fa
 # Story 34-6 (#953) — notice of a version conflict, shared by the three company edits.
 settings-company-conflict-changed = Saved in the meantime: { $value }
 settings-company-conflict-merged = Taken from what was saved in the meantime: { $value }
+settings-company-conflict-changed-named = { $field } — saved in the meantime: { $value }
+settings-company-conflict-merged-named = { $field } — taken from what was saved in the meantime: { $value }
 settings-company-conflict-will-replace = Version conflict: the company was changed in the meantime. Saving again will replace the saved values shown under the fields.
 settings-company-conflict-merged-notice = Version conflict: the fields you had not changed have taken the value saved in the meantime. Check, then save again.
 settings-company-conflict-already-saved = These values were already saved.

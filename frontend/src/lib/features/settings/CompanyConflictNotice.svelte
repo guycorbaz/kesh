@@ -17,12 +17,22 @@
 	 * ⚠️ Les variables passent par le troisième argument d'`i18nMsg`, jamais par un
 	 * `.replace()` : le backend pré-résout Fluent sans arguments, et sa marque d'isolation
 	 * bidi ne se consomme qu'avec le paramètre.
+	 *
+	 * Story 110-7 : chaque ligne porte un `id` (`conflictLineId`) que le champ désigne par
+	 * `aria-describedby` (#997) ; la région vive de l'avis du bloc nomme en plus, dans une liste
+	 * `sr-only`, chaque champ avec sa valeur (`labels`, le libellé traduit de chaque champ) (#1011).
 	 */
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import type { CompanyConflictNoticeState } from './company-conflict';
+	import { conflictLineId, type CompanyConflictNoticeState } from './company-conflict';
 
-	type Props = { notice: CompanyConflictNoticeState | null; testid: string; field?: string };
-	let { notice, testid, field }: Props = $props();
+	type Props = {
+		notice: CompanyConflictNoticeState | null;
+		testid: string;
+		field?: string;
+		/** Le libellé traduit de chaque champ, pour l'annonce de l'avis du bloc. */
+		labels?: Record<string, string>;
+	};
+	let { notice, testid, field, labels = {} }: Props = $props();
 
 	let slug = $derived(field?.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
 
@@ -34,13 +44,13 @@
 {#if field !== undefined}
 	{#if notice}
 		{#if notice.changed.includes(field)}
-			<p class="mt-1 text-xs text-warning wrap-anywhere" data-testid="{testid}-changed-{slug}">
+			<p class="mt-1 text-xs text-warning wrap-anywhere" id={conflictLineId(testid, field)} data-testid="{testid}-changed-{slug}">
 				{i18nMsg('settings-company-conflict-changed', 'Enregistré entre-temps : { $value }', {
 					value: shown(notice.stored[field] ?? ''),
 				})}
 			</p>
 		{:else if notice.merged.includes(field)}
-			<p class="mt-1 text-xs text-text-muted wrap-anywhere" data-testid="{testid}-merged-{slug}">
+			<p class="mt-1 text-xs text-text-muted wrap-anywhere" id={conflictLineId(testid, field)} data-testid="{testid}-merged-{slug}">
 				{i18nMsg('settings-company-conflict-merged', 'Repris de l’enregistrement entre-temps : { $value }', {
 					value: shown(notice.stored[field] ?? ''),
 				})}
@@ -70,6 +80,27 @@
 						)}
 					</p>
 				{/if}
+				<!-- #1011 : l'annonce nomme chaque champ avec sa valeur ; la liste ne se voit pas, les
+				     lignes sous les champs, elles, ne sont pas vives : rien n'est dit deux fois. -->
+				<ul class="sr-only">
+					{#each notice.changed as f (f)}
+						<li>
+							{i18nMsg('settings-company-conflict-changed-named', '{ $field } — enregistré entre-temps : { $value }', {
+								field: labels[f] ?? f,
+								value: shown(notice.stored[f] ?? ''),
+							})}
+						</li>
+					{/each}
+					{#each notice.merged as f (f)}
+						<li>
+							{i18nMsg(
+								'settings-company-conflict-merged-named',
+								'{ $field } — repris de l’enregistrement entre-temps : { $value }',
+								{ field: labels[f] ?? f, value: shown(notice.stored[f] ?? '') },
+							)}
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	</div>

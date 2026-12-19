@@ -3412,6 +3412,8 @@ settings-company-address-conflict-reload-failed = Conflit de version et recharge
 # Story 34-6 (#953) — l'avis d'un conflit de version, commun aux trois éditions de la société.
 settings-company-conflict-changed = Enregistré entre-temps : { $value }
 settings-company-conflict-merged = Repris de l’enregistrement entre-temps : { $value }
+settings-company-conflict-changed-named = { $field } — enregistré entre-temps : { $value }
+settings-company-conflict-merged-named = { $field } — repris de l’enregistrement entre-temps : { $value }
 settings-company-conflict-will-replace = Conflit de version : la société a été modifiée entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.
 settings-company-conflict-merged-notice = Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.
 settings-company-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
