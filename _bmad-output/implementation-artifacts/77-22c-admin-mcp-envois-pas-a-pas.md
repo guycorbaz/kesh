@@ -104,7 +104,7 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   G23 (c) lit le catalogue de l'écran, non le manuel : elle n'est pas touchée.
 - **Q-a (arbitrage de l'orchestrateur, 2026-12-19) — la garde G25 et `.mcp.json`.** `crates/kesh-api/tests/textes_coherents.rs` porte, dans `G25_EXCEPTIONS`
   (`[ExceptionG25; 10]`, l. 3264), l'exception `ExceptionG25 { fichier: "docs/manual/fr/admin-manual.tex", extrait: "racine du projet", lignes: 1 }`, motif
-  « dépôt du client nommé, `.mcp.json` » (l. 3314-3319 à `ccebd1d50`). Le seul site est `le-serveur-mcp.tex:289` (la ligne `--scope project`, que M71 retire, B16) ;
+  « dépôt de Claude Code, `.mcp.json` (:3616) » (texte exact du code, cité ici comme texte à retirer ; l. 3314-3319 à `ccebd1d50`). Le seul site est `le-serveur-mcp.tex:289` (la ligne `--scope project`, que M71 retire, B16) ;
   quand le compte tombe à 0, le test rougit (« exception périmée … n'excuse plus aucune occurrence », l. 3667). **On retire l'exception, sans garder de phrase
   « racine du projet »** : dans le **même commit** que le retrait de `.mcp.json` (B16, T2), la table passe à `[ExceptionG25; 9]` et `textes_coherents` tourne. C'est une
   édition de test, sans code de production ; le relevé des gardes de la 77-22c est donc G25, G26, G29, G18, G23 a et b.
@@ -165,8 +165,9 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   si rien n'y est signalé ». Sondes : `sed -n '/Ce que la validation ne couvre pas/,/end{itemize}/p' le-serveur-mcp.tex | grep -c "Refusez l'envoi"` rend 1 et la même
   commande avec `emph{Refuser}` rend 1 (**0 et 0 avant**, `grep -c "Refusez l'envoi"` et `grep -c "emph{Refuser}"` rendent 0 sur le fichier entier d'avant) ; sur le PDF
   aplati, `grep -c "Refusez l’envoi"` (apostrophe typographique) rend 1 (0 avant). Contrôle par puce : `sed -n '/Ce que la validation ne couvre pas/,/end{itemize}/p'
-  le-serveur-mcp.tex | grep -c "\\item"` rend 4, et chacune des quatre se termine par un verbe de geste à l'impératif (*Ne dispensez qu'une clé…*, un renvoi à
-  B3 qui dit de ne pas donner de clé d'API au même agent, *Ne confiez pas une session d'Administrateur…*, *Refusez l'envoi…*), relevé fermé à l'étape 0.
+  le-serveur-mcp.tex | grep -c "\\item"` rend 4 (il compte les puces, il ne prouve pas leur geste) ; le geste se sonde puce par puce, sur le même `sed`, par
+  `grep -cF "Ne dispensez qu'une clé"`, `grep -cF "Ne confiez pas une session d'Administrateur"` et `grep -cF "Refusez l'envoi"`, qui rendent chacun 1 ; la quatrième puce (le renvoi à
+  B3, qui dit de ne pas donner de clé d'API au même agent) se lit à l'étape 0 et se consigne comme telle, relevé fermé.
 - **AC16 — L'avis de l'Epic 110 (M74).** **Branche retenue** : l'étape 1 de B17 **cite l'avis** « Modification non enregistrée » (et peut y ajouter le renvoi à B4, qui ne suffit pas seul) :
   `grep -c "Modification non enregistrée"` sur B17 rend 1 au moins (0 avant, l. 299) ; `grep -c "ref{sec:mcp-activer}"` sur l'étape 1 rend 1 en plus (0 avant) ; texte relu au catalogue fr-CH de `origin/epic/110-corrections-0271`.
 
@@ -232,6 +233,7 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
   178 + 5 de la l. 180), L-7 (l. 792 : `sec:mcp-envois` seulement), L-8, L-9 (inventaire). Preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44,
   16 omises.
 - 2026-12-19 : **Validation, bilan (P1 Sonnet, P2 Opus, P3 Sonnet).** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 b 0/1/6/8, c 0/2/3/5 ; P2 b 0/0/5/7, c 0/0/2/6 ; P3 b 0/0/0/5, c 0/0/0/3 (aucun finding au-dessus de LOW : arrêt de la boucle). Modèles : Sonnet, Opus, Sonnet. Décisions de Guy du 2026-12-19 : limites de conception gardées avec leur geste protecteur, défauts retirés du manuel et renvoyés à l'audit de sécurité, sans description. Rapport P3 : `kesh-gate-logs/e77/77-22/validation-bc-p3.md`. **LOW corrigés en un lot** (sonde « trois connexions » de l'AC12 remplacée par une sonde 0 avant / 1 après ; preuve de la révocation immédiate : M19 et `mcp_keys.rs:259`, non S45 ; R053 : celui de *Monitoring et logs* seul ; AC15 de la c : phrase de geste « Refusez l'envoi » et sondes par puce, branche de l'AC16 retenue ; défauts désignés par leur sujet seulement ; client nommé sans nom hors motifs de sonde). **Passe ciblée (Haiku) à suivre.**
+- 2026-12-19 : **P4 ciblée (Haiku) 0/0/0/5, LOW de texte corrigés et vérifiés par grep sans passe de plus ; validation terminée** (4 passes : Sonnet, Opus, Sonnet, Haiku ciblée). Prémisses relues avant correction (L-C : `grep -rn R053 docs/manual/fr` rend six sites ; L-E : `textes_coherents.rs:3319` porte « dépôt de Claude Code, `.mcp.json` (:3616) »). Vérifications : L-A `grep -cF "Ne dispensez qu'une clé"` sur la c = 2 (sonde de l'AC15 et ce relevé), `grep -cF "Refusez l'envoi"` = 1 sur la sonde ; L-B `grep -cF 'grep -oE "trois connexions.{0,300}"'` sur la b = 1, `grep -cF '[^.]*trois'` = 0 ; L-C `grep -cF 'numérotés par chapitre'` = 0 sur la b, la c et l'inventaire, `grep -cF 'cinq autres sites de `R053`'` = 1 sur la b et 1 sur l'inventaire ; L-D `grep -c "Claude Code" 77-22-inventaire-regles.md` = 0 ; L-E `grep -cF 'dépôt de Claude Code, `.mcp.json` (:3616)'` = 1 sur la c et 1 dans `textes_coherents.rs`, `grep -cF 'dépôt du client nommé'` sur la c = 0.
 
 ## Dev Agent Record
 
