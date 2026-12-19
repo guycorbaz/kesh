@@ -87,15 +87,8 @@ async fn monter(pool: &MySqlPool) -> Montage {
         Some("Compte courant"),
     )
     .await;
-    let prestataire = compte_bancaire(
-        pool,
-        s.company_id,
-        "Stripe",
-        None,
-        ledger_prestataire,
-        None,
-    )
-    .await;
+    let prestataire =
+        compte_bancaire(pool, s.company_id, "Stripe", None, ledger_prestataire, None).await;
     sqlx::query(
         "UPDATE bank_accounts SET provider = 'stripe', provider_account = 'Stripe boutique' \
          WHERE id = ?",
@@ -363,7 +356,13 @@ async fn une_ecriture_a_deux_liens_n_est_pas_une_reception(pool: MySqlPool) {
     // L'autre côté d'un virement : une seconde transaction liée à la même
     // écriture.
     let autre = m
-        .transaction(m.prestataire, jour(6, 18), jour(6, 18), dec!(-100.00), "CHF")
+        .transaction(
+            m.prestataire,
+            jour(6, 18),
+            jour(6, 18),
+            dec!(-100.00),
+            "CHF",
+        )
         .await;
     m.lier(autre, e).await;
     assert!(m.lire(&p).await.is_none(), "écriture liée deux fois ({t})");
@@ -496,7 +495,13 @@ async fn une_lecture_par_page_plusieurs_propositions(pool: MySqlPool) {
     let mut m = monter(&pool).await;
     let p1 = m.proposition().await;
     let t2 = m
-        .transaction(m.prestataire, jour(7, 10), jour(7, 10), dec!(-250.50), "CHF")
+        .transaction(
+            m.prestataire,
+            jour(7, 10),
+            jour(7, 10),
+            dec!(-250.50),
+            "CHF",
+        )
         .await;
     let p2 = DebitedProposal {
         bank_transaction_id: t2,

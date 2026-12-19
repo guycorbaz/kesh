@@ -176,11 +176,19 @@ pub struct ReviewResponse<P = Proposal> {
     pub to_review: Vec<ReviewFinding>,
     /// Décomptes.
     pub counts: BTreeMap<&'static str, usize>,
+    /// Story 110-4 (#1850) — les montants identiques déjà comptabilisés sur un
+    /// autre compte bancaire (information) ; liste vide quand rien.
+    pub same_amount_received: Vec<SameAmountReceivedView>,
 }
 
 impl<P> ReviewResponse<P> {
     /// La réponse d'une revue (triée par l'appelant, [`Review::sort`]).
-    pub fn of(account: String, fiscal_year_id: i64, review: Review<P>) -> Self {
+    pub fn of(
+        account: String,
+        fiscal_year_id: i64,
+        review: Review<P>,
+        same_amount_received: Vec<SameAmountReceivedView>,
+    ) -> Self {
         let counts = counts(&review);
         Self {
             account,
@@ -189,6 +197,7 @@ impl<P> ReviewResponse<P> {
             gaps: review.gaps,
             to_review: review.to_review,
             counts,
+            same_amount_received,
         }
     }
 }
@@ -566,6 +575,19 @@ pub async fn review(
         .map(|_| l),
         Err(e) => Err(e),
     };
+    // Story 110-4 (#1850) — le bleu, une fois la revue complète.
+    let bleu = match &loaded {
+        Ok(l) => {
+            received_elsewhere_for_review(
+                &mut tx,
+                current_user.company_id,
+                &l.review,
+                contrepartie_debitee_commune,
+            )
+            .await
+        }
+        Err(_) => Ok(Vec::new()),
+    };
     // Lecture seule : rien à conclure.
     let _ = tx.rollback().await;
     let loaded = loaded?;
@@ -573,6 +595,7 @@ pub async fn review(
         query.account,
         query.fiscal_year_id,
         loaded.review,
+        bleu?,
     ))
 }
 
@@ -627,18 +650,97 @@ pub struct SameAmountReceivedView {
 /// rend le compte du plan débité (`None` : genre sans bleu) et dont le montant
 /// est négatif. Partie pure de [`received_elsewhere_for_review`].
 pub fn debited_candidates<P>(
-    _review: &Review<P>,
-    _quoi: impl Fn(&P) -> Option<i64>,
+    review: &Review<P>,
+    quoi: impl Fn(&P) -> Option<i64>,
 ) -> BTreeMap<i64, Vec<reconciliation_link::DebitedProposal>> {
-    BTreeMap::new()
+    let mut out: BTreeMap<i64, Vec<reconciliation_link::DebitedProposal>> = BTreeMap::new();
+    for p in &review.proposals {
+        let t = &p.transaction;
+        if t.amount >= Decimal::ZERO {
+            continue;
+        }
+        let Some(ledger_account_id) = quoi(&p.proposal) else {
+            continue;
+        };
+        out.entry(t.bank_account_id)
+            .or_default()
+            .push(reconciliation_link::DebitedProposal {
+                bank_transaction_id: t.id,
+                booking_date: t.date,
+                amount: t.amount,
+                currency: t.currency.clone(),
+                ledger_account_id,
+            });
+    }
+    out
+}
+
+/// Story 110-4 (#1850) — le **bleu** d'une revue de prestataire : pour chaque
+/// proposition qui débite un compte bancaire de Kesh (`quoi`, voir
+/// [`debited_candidates`]), la première réception de montant identique déjà
+/// comptabilisée sur un autre compte bancaire du même compte du plan, à cinq
+/// jours au plus ([`reconciliation_link::received_elsewhere_for_page`]) ; une
+/// lecture par compte bancaire, dans la transaction de lecture de la revue, à
+/// appeler **après la complétion** de la revue (les versements Stripe et les
+/// genres propres de Wise n'existent qu'alors), dans l'ordre des propositions.
+/// Une **information** : rien n'est refusé ni confirmé.
+pub async fn received_elsewhere_for_review<P>(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    review: &Review<P>,
+    quoi: impl Fn(&P) -> Option<i64>,
+) -> Result<Vec<SameAmountReceivedView>, AppError> {
+    let candidates = debited_candidates(review, quoi);
+    let mut found = HashMap::new();
+    for (bank_account_id, proposals) in &candidates {
+        found.extend(
+            reconciliation_link::received_elsewhere_for_page(
+                &mut **tx,
+                company_id,
+                *bank_account_id,
+                proposals,
+            )
+            .await
+            .map_err(AppError::Database)?,
+        );
+    }
+    Ok(review
+        .proposals
+        .iter()
+        .filter_map(|p| {
+            let r = found.remove(&p.transaction.id)?;
+            let mut amount = r.amount;
+            amount.rescale(2);
+            Some(SameAmountReceivedView {
+                proposed_transaction_id: p.transaction.id,
+                bank_transaction_id: r.bank_transaction_id,
+                journal_entry_id: r.journal_entry_id,
+                entry_number: r.entry_number,
+                booking_date: r.booking_date,
+                bank_account_id: r.bank_account_id,
+                bank_account_label: r.bank_account_label,
+                amount,
+            })
+        })
+        .collect())
 }
 
 /// Le compte du plan que débite une proposition **commune** : la contrepartie
 /// d'une `rule` ou le retrait PayPal (contrepartie **préremplie**, rien quand
 /// elle est vide) ; `None` pour les autres genres (`fee`, `conversion`,
 /// `link_entry`).
-pub fn contrepartie_debitee_commune(_p: &Proposal) -> Option<i64> {
-    None
+pub fn contrepartie_debitee_commune(p: &Proposal) -> Option<i64> {
+    match p {
+        Proposal::Rule {
+            counterparty_account_id,
+            ..
+        } => Some(*counterparty_account_id),
+        Proposal::Withdrawal {
+            counterparty_account_id,
+            ..
+        } => *counterparty_account_id,
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1744,8 +1846,9 @@ pub const CONVERSION_REFUSED_MESSAGE: &str = "conversion refusée, détail au jo
 pub enum EchecCours {
     /// Aucun cours mensuel retenu (`RATE_UNAVAILABLE` à l'acceptation).
     Absent,
-    /// Conversion impossible (`FX_RATE_INVALID` à l'acceptation ; le message).
-    Invalide(String),
+    /// Conversion impossible (`FX_RATE_INVALID` à l'acceptation) ; le détail est
+    /// au journal, jamais dans un texte rendu (#2175).
+    Invalide,
     /// Erreur de base.
     Base(DbError),
 }
@@ -1767,8 +1870,18 @@ pub async fn chf_au_cours_du_mois(
     else {
         return Err(EchecCours::Absent);
     };
-    let chf = kesh_core::accounting::fx::fx_chf(&amount, &rate.rate)
-        .map_err(|e| EchecCours::Invalide(format!("{e:?}")))?;
+    let chf = kesh_core::accounting::fx::fx_chf(&amount, &rate.rate).map_err(|e| {
+        // `warn`, non `error` : la revue lit aussi ce calcul et absorbe l'échec
+        // (`vat` omis) ; un cours stocké hors bornes écrirait une ligne à chaque
+        // chargement (angle mort assumé, #2175).
+        tracing::warn!(
+            error = ?e,
+            currency,
+            %amount,
+            "CHF au cours du mois impossible"
+        );
+        EchecCours::Invalide
+    })?;
     Ok((chf, rate))
 }
 
@@ -1829,10 +1942,17 @@ pub async fn write_provider_entry(
         // cours s'en déduit.
         let chf = known.abs();
         let rate = kesh_core::accounting::fx::rate_from_chf(&amount, &chf).map_err(|e| {
+            tracing::warn!(
+                error = ?e,
+                currency = entry.ledger_currency,
+                %amount,
+                %chf,
+                "cours déduit du CHF connu impossible"
+            );
             failed(
                 id,
                 "FX_RATE_INVALID",
-                serde_json::json!({ "currency": entry.ledger_currency, "message": format!("{e:?}") }),
+                serde_json::json!({ "currency": entry.ledger_currency, "message": FX_RATE_INVALID_MESSAGE }),
             )
         })?;
         (
@@ -1862,10 +1982,10 @@ pub async fn write_provider_entry(
                     month: first_of_month(date),
                 },
             ),
-            EchecCours::Invalide(message) => failed(
+            EchecCours::Invalide => failed(
                 id,
                 "FX_RATE_INVALID",
-                serde_json::json!({ "currency": entry.ledger_currency, "message": message }),
+                serde_json::json!({ "currency": entry.ledger_currency, "message": FX_RATE_INVALID_MESSAGE }),
             ),
             EchecCours::Base(e) => db_refusal(id, e),
         })?;
@@ -2442,10 +2562,10 @@ pub async fn accept_conversion(
     };
     let plan = plan_conversion(&source, &target, source_rate).map_err(|e| match e {
         // La devise du côté dont le cours est en cause (revue P1, L4).
-        PlanError::RateInvalid { currency, message } => failed(
+        PlanError::RateInvalid { currency } => failed(
             id,
             "FX_RATE_INVALID",
-            serde_json::json!({ "currency": currency, "message": message }),
+            serde_json::json!({ "currency": currency, "message": FX_RATE_INVALID_MESSAGE }),
         ),
         // Montant nul, même devise, cours source absent : la paire jugée
         // ci-dessus ne le permet pas (défense en profondeur, motif constant).
@@ -2477,11 +2597,19 @@ pub async fn accept_conversion(
                 serde_json::json!({ "entryDate": date.to_string() }),
             )
         }
-        other => failed(
-            id,
-            "VALIDATION_ERROR",
-            serde_json::json!({ "reason": "conversion_refused", "message": format!("{other:?}") }),
-        ),
+        other => {
+            // Le détail au journal (forme champ), un texte constant au client (#2175).
+            tracing::warn!(
+                error = ?other,
+                bank_transaction_id = id,
+                "conversion de prestataire refusée"
+            );
+            failed(
+                id,
+                "VALIDATION_ERROR",
+                serde_json::json!({ "reason": "conversion_refused", "message": CONVERSION_REFUSED_MESSAGE }),
+            )
+        }
     })?;
     let (debit_entry, credit_entry) = match entries.as_slice() {
         [single] => (*single, *single),
@@ -2533,9 +2661,7 @@ mod tests {
         }
     }
 
-    fn revue_de(
-        propositions: Vec<(Proposal, i64, i64, &str)>,
-    ) -> Review<Proposal> {
+    fn revue_de(propositions: Vec<(Proposal, i64, i64, &str)>) -> Review<Proposal> {
         let mut review = Review::default();
         for (proposal, id, bank_account_id, montant) in propositions {
             review.proposals.push(ReviewProposal {

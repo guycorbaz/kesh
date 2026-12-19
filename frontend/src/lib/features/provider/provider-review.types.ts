@@ -108,6 +108,27 @@ export interface ProviderFinding {
 	details?: Record<string, unknown> | null;
 }
 
+/**
+ * Story 110-4 (#1850) — un montant identique déjà comptabilisé sur un autre compte bancaire
+ * (`sameAmountReceived[]` de la réponse), rattaché à sa proposition par `proposedTransactionId`.
+ * Une information : rien n'est refusé.
+ */
+export interface SameAmountReceived {
+	/** La transaction de la proposition qui porte le signal. */
+	proposedTransactionId: number;
+	/** La réception déjà comptabilisée. */
+	bankTransactionId: number;
+	journalEntryId: number;
+	/** Numéro de l'écriture (séquentiel par exercice). */
+	entryNumber: number;
+	/** Date comptable de la réception, `AAAA-MM-JJ`. */
+	bookingDate: string;
+	bankAccountId: number;
+	bankAccountLabel: string;
+	/** Montant reçu, deux décimales. */
+	amount: string;
+}
+
 /** Réponse de `GET /api/v1/<prestataire>/review`. */
 export interface ProviderReview<P extends ProviderProposalBase = ProviderProposalBase> {
 	account: string;
@@ -116,6 +137,8 @@ export interface ProviderReview<P extends ProviderProposalBase = ProviderProposa
 	gaps: ProviderFinding[];
 	toReview: ProviderFinding[];
 	counts?: Record<string, number>;
+	/** Story 110-4 — les montants identiques déjà comptabilisés (liste vide quand rien). */
+	sameAmountReceived?: SameAmountReceived[];
 }
 
 /** Un refus par proposition (*Pattern batch*). */

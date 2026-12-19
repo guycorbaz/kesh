@@ -2451,14 +2451,20 @@ async fn s110_4_bleu_versement_non_bloquant(pool: MySqlPool) {
     assert_eq!(jour, "2020-02-03", "{v}");
 
     let (reception, ecriture) = ctx
-        .reception_passee(ctx.ba_banque, ctx.banque, None, "125.15", "125.15", "2020-02-06")
+        .reception_passee(
+            ctx.ba_banque,
+            ctx.banque,
+            None,
+            "125.15",
+            "125.15",
+            "2020-02-06",
+        )
         .await;
-    let numero: i64 =
-        sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
-            .bind(ecriture)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let numero: i64 = sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
+        .bind(ecriture)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let revue = ctx.revue().await;
     let b = bleu_de(&revue, po).unwrap_or_else(|| panic!("le bleu manque : {revue}"));
     assert_eq!(b["bankTransactionId"], reception, "{b}");
@@ -2521,7 +2527,10 @@ async fn s110_4_bleu_compte_de_versement_wise(pool: MySqlPool) {
     assert_eq!(b["bankAccountLabel"], "Wise", "{b}");
     assert_eq!(b["amount"], "270.30", "{b}");
     // Le versement CHF, lui, n'a pas de réception : pas de bleu.
-    assert!(bleu_de(&revue, ctx.tx("po_TEST0001").await).is_none(), "{revue}");
+    assert!(
+        bleu_de(&revue, ctx.tx("po_TEST0001").await).is_none(),
+        "{revue}"
+    );
 }
 
 /// AC6 — pas de bleu : autre montant, réception non rapprochée, écriture
@@ -2531,14 +2540,28 @@ async fn s110_4_pas_de_bleu_quand_la_reception_ne_correspond_pas(pool: MySqlPool
     let ctx = monter(&pool).await;
     let po = ctx.tx("po_TEST0001").await;
     // Autre montant, bien comptabilisé.
-    ctx.reception_passee(ctx.ba_banque, ctx.banque, None, "125.16", "125.16", "2020-02-04")
-        .await;
+    ctx.reception_passee(
+        ctx.ba_banque,
+        ctx.banque,
+        None,
+        "125.16",
+        "125.16",
+        "2020-02-04",
+    )
+    .await;
     // Bon montant, en attente (non rapprochée).
     ctx.reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
         .await;
     // Bon montant, mais à six jours (le 3 février + 6).
-    ctx.reception_passee(ctx.ba_banque, ctx.banque, None, "125.15", "125.15", "2020-02-09")
-        .await;
+    ctx.reception_passee(
+        ctx.ba_banque,
+        ctx.banque,
+        None,
+        "125.15",
+        "125.15",
+        "2020-02-09",
+    )
+    .await;
     let revue = ctx.revue().await;
     assert!(bleu_de(&revue, po).is_none(), "{revue}");
     assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");

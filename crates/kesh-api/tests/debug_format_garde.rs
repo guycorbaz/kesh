@@ -201,13 +201,18 @@ fn chaque_site_de_refus_de_conversion_porte_la_constante() {
         let brut = lire(relatif);
         let n = sites(&brut).iter().filter(|(_, v)| v.is_some()).count();
         assert_eq!(
-            n, attendus,
+            n,
+            attendus,
             "{relatif} : l'inventaire clos de #2175 compte {attendus} sites de refus de conversion \
              portant un `message` (relevé : {:?})",
             sites(&brut)
         );
         avec_message += n;
-        fautes.extend(fautes_de_message(&brut).into_iter().map(|f| format!("{relatif} : {f}")));
+        fautes.extend(
+            fautes_de_message(&brut)
+                .into_iter()
+                .map(|f| format!("{relatif} : {f}")),
+        );
     }
     assert_eq!(avec_message, 5);
     assert!(fautes.is_empty(), "{fautes:#?}");

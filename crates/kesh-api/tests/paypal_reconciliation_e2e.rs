@@ -2823,7 +2823,13 @@ impl Ctx {
     /// Une réception `+montant` CHF sur le compte bancaire `bank`, datée `le`,
     /// comptabilisée `D ledger / C produit` et rapprochée de son écriture :
     /// (transaction, écriture).
-    async fn reception_passee(&self, bank: i64, ledger: i64, montant: &str, le: &str) -> (i64, i64) {
+    async fn reception_passee(
+        &self,
+        bank: i64,
+        ledger: i64,
+        montant: &str,
+        le: &str,
+    ) -> (i64, i64) {
         let t = self.autre_cote(bank, montant, le).await;
         let (s, b) = self
             .post(
@@ -2896,7 +2902,10 @@ async fn s110_4_pas_de_bleu_sans_contrepartie_prerempli(pool: MySqlPool) {
         .unwrap();
     let revue = ctx.revue().await;
     let v = proposition(&revue, retrait);
-    assert!(v.get("counterpartyAccountId").is_none_or(|c| c.is_null()), "{v}");
+    assert!(
+        v.get("counterpartyAccountId").is_none_or(|c| c.is_null()),
+        "{v}"
+    );
     assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
 }
 

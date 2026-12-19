@@ -1727,15 +1727,113 @@ pub struct ReceivedElsewhere {
 /// à côté de [`posted_elsewhere_for_page`]). Une proposition sans réception est
 /// absente de la table.
 pub async fn received_elsewhere_for_page<'e, E>(
-    _executor: E,
-    _company_id: i64,
-    _bank_account_id: i64,
-    _proposals: &[DebitedProposal],
+    executor: E,
+    company_id: i64,
+    bank_account_id: i64,
+    proposals: &[DebitedProposal],
 ) -> Result<std::collections::HashMap<i64, ReceivedElsewhere>, DbError>
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    Ok(std::collections::HashMap::new())
+    let mut out = std::collections::HashMap::new();
+    // Une proposition qui ne débite pas n'a pas de réception à chercher.
+    let debiting: Vec<&DebitedProposal> = proposals
+        .iter()
+        .filter(|p| p.amount < Decimal::ZERO)
+        .collect();
+    let (Some(first), Some(last)) = (
+        debiting.iter().map(|p| p.booking_date).min(),
+        debiting.iter().map(|p| p.booking_date).max(),
+    ) else {
+        return Ok(out);
+    };
+    let window = chrono::TimeDelta::days(SAME_AMOUNT_WINDOW_DAYS);
+    let mut ledgers: Vec<i64> = debiting.iter().map(|p| p.ledger_account_id).collect();
+    ledgers.sort_unstable();
+    ledgers.dedup();
+    let mut amounts: Vec<Decimal> = debiting.iter().map(|p| -p.amount).collect();
+    amounts.sort_unstable();
+    amounts.dedup();
+    // Les trois tables sont filtrées par société : la transaction (`?`), le
+    // compte bancaire et l'écriture (par égalité avec la transaction). La
+    // réception est rapprochée d'une écriture **vivante** (ni contre-passée, ni
+    // contre-passation) qui ne porte **que** elle (aucune autre transaction
+    // liée). Aucune exclusion de règlement.
+    let sql = format!(
+        "SELECT r.id, r.bank_account_id, r.booking_date, r.amount, r.currency, \
+                e.id, e.entry_number, ba.journal_account_id, ba.bank_name, ba.description \
+         FROM bank_transactions r \
+         JOIN bank_accounts ba ON ba.id = r.bank_account_id AND ba.company_id = r.company_id \
+         JOIN journal_entries e ON e.id = r.matched_entry_id AND e.company_id = r.company_id \
+         WHERE r.company_id = ? \
+           AND r.bank_account_id <> ? \
+           AND ba.journal_account_id IN ({}) \
+           AND r.amount IN ({}) \
+           AND r.booking_date BETWEEN ? AND ? \
+           AND e.reverses_entry_id IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM journal_entries x WHERE x.reverses_entry_id = e.id) \
+           AND (SELECT COUNT(*) FROM bank_transactions o \
+                 WHERE o.company_id = r.company_id AND o.matched_entry_id = e.id) = 1 \
+         ORDER BY r.id",
+        vec!["?"; ledgers.len()].join(", "),
+        vec!["?"; amounts.len()].join(", "),
+    );
+    let mut q = sqlx::query_as::<
+        _,
+        (
+            i64,
+            i64,
+            NaiveDate,
+            Decimal,
+            String,
+            i64,
+            i64,
+            i64,
+            String,
+            Option<String>,
+        ),
+    >(&sql)
+    .bind(company_id)
+    .bind(bank_account_id);
+    for l in &ledgers {
+        q = q.bind(*l);
+    }
+    for a in &amounts {
+        q = q.bind(*a);
+    }
+    let rows = q
+        .bind(first - window)
+        .bind(last + window)
+        .fetch_all(executor)
+        .await
+        .map_err(map_db_error)?;
+    for p in debiting {
+        // La première : la date comptable la plus proche, puis l'identifiant.
+        let best = rows
+            .iter()
+            .filter(|r| {
+                r.7 == p.ledger_account_id
+                    && r.3 == -p.amount
+                    && r.4 == p.currency
+                    && (r.2 - p.booking_date).num_days().abs() <= SAME_AMOUNT_WINDOW_DAYS
+            })
+            .min_by_key(|r| ((r.2 - p.booking_date).num_days().abs(), r.0));
+        if let Some(r) = best {
+            out.insert(
+                p.bank_transaction_id,
+                ReceivedElsewhere {
+                    bank_transaction_id: r.0,
+                    journal_entry_id: r.5,
+                    entry_number: r.6,
+                    booking_date: r.2,
+                    bank_account_id: r.1,
+                    bank_account_label: super::bank_accounts::account_label(&r.8, r.9.as_deref()),
+                    amount: r.3,
+                },
+            );
+        }
+    }
+    Ok(out)
 }
 
 /// Ce qu'on demande à [`link_entry_in_tx`].

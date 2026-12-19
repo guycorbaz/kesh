@@ -42,9 +42,9 @@ use kesh_db::repositories::bank_accounts::{BASE_CURRENCY, PayoutDestination as D
 use kesh_db::repositories::{bank_accounts, provider_review as reads};
 use kesh_reconciliation::provider_review::{EntryKind, Proposal, ProviderKind, Review};
 use kesh_reconciliation::stripe::{
-    KIND_PAYOUT, PAYOUT_ACCOUNT_NOT_CONFIGURED, PAYOUT_CATEGORY, PayoutDestination, PayoutVerdict,
-    SPEC, StripeReviewInput, StripeReviewProposal, classify, complete_review, judge_payout,
-    payout_lines,
+    KIND_PAYOUT, PAYOUT_ACCOUNT_NOT_CONFIGURED, PAYOUT_CATEGORY, PayoutDestination, PayoutProposal,
+    PayoutVerdict, SPEC, StripeReviewInput, StripeReviewProposal, classify, complete_review,
+    judge_payout, payout_lines,
 };
 use serde::Deserialize;
 use sqlx::MySql;
@@ -53,8 +53,8 @@ use super::contrepartie_tva::remplir_vat_revue;
 use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     ProviderAcceptResponse, ProviderAccepted, ProviderEntry, Refusal, ReviewQuery, ReviewResponse,
-    accept_common, check_counterparty, db_refusal, mark_reconciled, rejudge_writing, stale,
-    write_provider_entry,
+    SameAmountReceivedView, accept_common, check_counterparty, db_refusal, mark_reconciled,
+    rejudge_writing, stale, write_provider_entry,
 };
 use super::reconciliation::{FailedProposal, closed_account_failed};
 use crate::AppState;
@@ -79,20 +79,20 @@ pub async fn review(
     let review = load_review(&mut tx, current_user.company_id, &query).await;
     // Lecture seule : rien à conclure.
     let _ = tx.rollback().await;
+    let (review, same_amount_received) = review?;
     Ok(Json(ReviewResponse::of(
         query.account,
         query.fiscal_year_id,
-        review?,
+        review,
+        same_amount_received,
     )))
 }
 
 /// Le libellé d'un compte bancaire de versement : sa banque, et sa
-/// description si elle existe.
+/// description si elle existe ([`bank_accounts::account_label`], la forme que
+/// prend aussi le compte de la réception d'un montant identique, Story 110-4).
 fn destination_label(a: &BankAccount) -> String {
-    match a.description.as_deref() {
-        Some(d) => format!("{} · {d}", a.bank_name),
-        None => a.bank_name.clone(),
-    }
+    bank_accounts::account_label(&a.bank_name, a.description.as_deref())
 }
 
 /// Pourquoi le compte de versement `a` (faits `facts`) n'est **pas
@@ -124,7 +124,7 @@ async fn load_review(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
     query: &ReviewQuery,
-) -> Result<Review<StripeReviewProposal>, AppError> {
+) -> Result<(Review<StripeReviewProposal>, Vec<SameAmountReceivedView>), AppError> {
     let mut loaded = provider_accept::load_review_in_tx(
         tx,
         company_id,
@@ -221,7 +221,7 @@ async fn load_review(
     )
     .await?;
 
-    Ok(complete_review(
+    let review = complete_review(
         loaded.review,
         &StripeReviewInput {
             pending: &loaded.pending,
@@ -232,7 +232,22 @@ async fn load_review(
             unreceived_payouts: &unreceived,
             already_posted: &loaded.already_posted,
         },
-    ))
+    );
+    // Story 110-4 (#1850) — le bleu, **après** la complétion : les versements
+    // n'existent qu'ici. `L` d'un versement : le compte du plan de son compte de
+    // versement, déjà lu (`found`).
+    let same_amount_received =
+        provider_accept::received_elsewhere_for_review(tx, company_id, &review, |p| match p {
+            StripeReviewProposal::Payout(PayoutProposal::Payout {
+                payout_bank_account_id,
+                ..
+            }) => found
+                .get(payout_bank_account_id)
+                .and_then(|(a, _)| a.journal_account_id),
+            StripeReviewProposal::Common(c) => provider_accept::contrepartie_debitee_commune(c),
+        })
+        .await?;
+    Ok((review, same_amount_received))
 }
 
 // ---------------------------------------------------------------------------
