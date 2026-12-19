@@ -364,6 +364,33 @@ describe('page Paramètres — borne du verrou la nuit (Story 35-5a, AC4)', () =
 	it('à 00 h 30 le 2 juillet à Zurich (heure d’été, 22 h 30 UTC le 1er) : le 1er juillet', async () => {
 		expect(await borne('2026-07-01T22:30:00Z')).toBe('2026-07-01');
 	});
+
+	// Story 110-7 (#1129) — la borne se relit à l'entrée dans chacun des deux champs de date.
+	it('#1129 — page ouverte à 23 h 50, champ pris à 00 h 30 : la borne passe du 9 au 10 mars (verrou et déverrouillage)', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-03-10T22:50:00Z'));
+		const base = reponse(null);
+		fetchCompanyCurrentMock.mockResolvedValue({
+			...base,
+			company: { ...base.company, booksLockedThrough: '2026-01-31' } as CompanyCurrentResponse['company'],
+		});
+		const { findByTestId, container, getByTestId } = render(Page);
+		await findByTestId('settings-books-lock');
+		const lock = container.querySelector('#books-lock-through') as HTMLInputElement;
+		expect(lock.getAttribute('max')).toBe('2026-03-09');
+		vi.setSystemTime(new Date('2026-03-10T23:30:00Z'));
+		await fireEvent.focus(lock);
+		expect(lock.getAttribute('max')).toBe('2026-03-10');
+		vi.setSystemTime(new Date('2026-03-11T23:30:00Z'));
+		await fireEvent.click(getByTestId('books-lock-release-toggle'));
+		const unlock = container.querySelector('#books-unlock-through') as HTMLInputElement;
+		expect(unlock.getAttribute('max')).toBe('2026-03-10');
+		await fireEvent.focus(unlock);
+		expect(unlock.getAttribute('max')).toBe('2026-03-11');
+		authState.clearSession({ broadcast: false });
+	});
 });
 
 describe('page Paramètres — borne du verrou, poste hors de Suisse (Story 35-5a, revue P1 E1)', () => {
