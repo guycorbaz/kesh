@@ -1720,11 +1720,12 @@ async fn post_manual_description(
     let Some(je_id) = rep["journalEntryId"].as_i64() else {
         return (status, None, None);
     };
-    let libelle: String = sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
-        .bind(je_id)
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    let libelle: String =
+        sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+            .bind(je_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
     let audit: Value = sqlx::query_scalar(
         "SELECT details_json FROM audit_log \
          WHERE action = 'reconciliation.manual_matched' AND entity_id = ?",
@@ -1762,11 +1763,12 @@ async fn post_manual_without_description_uses_the_transaction_text(pool: MySqlPo
         assert_eq!(st, 200, "{nom}");
         assert_eq!(je.as_deref(), Some(attendu.as_str()), "écriture, {nom}");
         assert_eq!(audit.as_deref(), Some(attendu.as_str()), "audit, {nom}");
-        let status: String = sqlx::query_scalar("SELECT status FROM bank_transactions WHERE id = ?")
-            .bind(tx_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM bank_transactions WHERE id = ?")
+                .bind(tx_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(status, "reconciled", "{nom}");
     }
 }
@@ -1822,13 +1824,8 @@ async fn post_manual_typed_description_is_trimmed_then_capped(pool: MySqlPool) {
     // 200 caractères entourés de blancs : acceptés, écrits sans les blancs.
     let tx_id = seed_tx_with_details(&pool, &ctx, "200", "Texte du relevé").await;
     let deux_cents = "a".repeat(200);
-    let (st, je, _) = post_manual_description(
-        &pool,
-        &ctx,
-        tx_id,
-        Some(json!(format!("  {deux_cents}  "))),
-    )
-    .await;
+    let (st, je, _) =
+        post_manual_description(&pool, &ctx, tx_id, Some(json!(format!("  {deux_cents}  ")))).await;
     assert_eq!(st, 200);
     assert_eq!(je.as_deref(), Some(deux_cents.as_str()));
 

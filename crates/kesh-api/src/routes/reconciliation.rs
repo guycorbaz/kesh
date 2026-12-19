@@ -5834,10 +5834,13 @@ fn libelle_par_defaut(details: &str) -> String {
     if texte.is_empty() {
         return DEFAULT_MANUAL_DESCRIPTION.to_string();
     }
+    // `trim_end` : une coupe qui tombe sur un blanc ne laisse pas de blanc final.
     kesh_reconciliation::stripe::bounded_label(
         texte,
         kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS,
     )
+    .trim_end()
+    .to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -9115,5 +9118,8 @@ mod libelle_manuel_tests {
         assert_eq!(l.chars().count(), 200);
         assert!(l.chars().all(|c| c == 'é'));
         assert_eq!(libelle_par_defaut(&"a".repeat(200)).chars().count(), 200);
+        // Une coupe qui tombe sur un blanc ne laisse pas de blanc final.
+        let l = libelle_par_defaut(&format!("{} {}", "a".repeat(199), "b".repeat(50)));
+        assert_eq!(l, "a".repeat(199));
     }
 }

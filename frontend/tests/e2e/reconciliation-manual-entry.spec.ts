@@ -269,7 +269,7 @@ test('une écriture manuelle sans description reçoit le texte de la transaction
 	page,
 }, testInfo) => {
 	await login(page);
-	const cents = 50000 + (Date.now() % 30000);
+	const cents = 80000 + (Date.now() % 30000);
 	const amount = (cents / 100).toFixed(2);
 	const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
@@ -302,7 +302,9 @@ test('une écriture manuelle sans description reçoit le texte de la transaction
 		const champ = modal.locator('input[aria-autocomplete="list"]');
 		await champ.focus();
 		await champ.fill('2000');
-		await modal.getByRole('option').filter({ hasText: '2000' }).click();
+		const option = modal.getByRole('option').filter({ hasText: '2000' });
+		await expect(option).toHaveCount(1);
+		await option.click();
 		// Le champ « Description » reste vide.
 		await expect(modal.getByTestId('manual-match-description-input')).toHaveValue('');
 		await modal.screenshot({ path: capturePath(testInfo, 'e1106-ecriture-manuelle-sans-description') });
