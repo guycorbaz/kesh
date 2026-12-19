@@ -13,7 +13,7 @@
 use sqlx::mysql::MySqlPool;
 use sqlx::{Executor, MySql, Transaction};
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::bank_profile::{BankProfile, NewBankProfile};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::audit_log;
@@ -37,7 +37,7 @@ pub async fn create(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     new_profile: &NewBankProfile,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<BankProfile, DbError> {
     let result = sqlx::query(
         "INSERT INTO bank_profiles \
@@ -64,8 +64,8 @@ pub async fn create(
     // Audit log atomique
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "bank_profile.created".to_string(),
             "bank_profiles".to_string(),
             id,
@@ -220,7 +220,7 @@ pub async fn update(
     company_id: i64,
     id: i64,
     new_profile: &NewBankProfile,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<BankProfile, DbError> {
     // Vérifier que le profil existe et appartient à la company.
     let existing = find_by_id_for_company(&mut **tx, company_id, id)
@@ -285,8 +285,8 @@ pub async fn update(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "bank_profile.updated".to_string(),
             "bank_profiles".to_string(),
             id,
@@ -311,7 +311,7 @@ pub async fn delete(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<(), DbError> {
     let existing = find_by_id_for_company(&mut **tx, company_id, id)
         .await?
@@ -330,8 +330,8 @@ pub async fn delete(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "bank_profile.deleted".to_string(),
             "bank_profiles".to_string(),
             id,
@@ -411,7 +411,7 @@ mod tests {
         let new = make_new_profile("UBS");
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &new, user_id).await.unwrap();
+        let profile = create(&mut tx, company_id, &new, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
         tx.commit().await.unwrap();
 
         assert_eq!(profile.bank_name, "UBS");
@@ -433,7 +433,7 @@ mod tests {
         let user_a = seed_user(&pool, company_a).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_a, &make_new_profile("UBS"), user_a)
+        let profile = create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -459,13 +459,13 @@ mod tests {
         let user_b = seed_user(&pool, company_b).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &make_new_profile("UBS"), user_a)
+        create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
             .await
             .unwrap();
-        create(&mut tx, company_a, &make_new_profile("Raiffeisen"), user_a)
+        create(&mut tx, company_a, &make_new_profile("Raiffeisen"), crate::entities::Acteur::utilisateur(user_a))
             .await
             .unwrap();
-        create(&mut tx, company_b, &make_new_profile("PostFinance"), user_b)
+        create(&mut tx, company_b, &make_new_profile("PostFinance"), crate::entities::Acteur::utilisateur(user_b))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -485,10 +485,10 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_id, &make_new_profile("UBS"), user_id)
+        create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
-        let err = create(&mut tx, company_id, &make_new_profile("UBS"), user_id)
+        let err = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap_err();
         assert!(matches!(err, DbError::UniqueConstraintViolation(_)));
@@ -502,10 +502,10 @@ mod tests {
         let user_b = seed_user(&pool, company_b).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &make_new_profile("UBS"), user_a)
+        create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
             .await
             .unwrap();
-        create(&mut tx, company_b, &make_new_profile("UBS"), user_b)
+        create(&mut tx, company_b, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_b))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -517,7 +517,7 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let original = create(&mut tx, company_id, &make_new_profile("UBS"), user_id)
+        let original = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -528,7 +528,7 @@ mod tests {
         updated_profile.debit_sign = "negative".to_string();
 
         let mut tx = pool.begin().await.unwrap();
-        let result = update(&mut tx, company_id, original.id, &updated_profile, user_id)
+        let result = update(&mut tx, company_id, original.id, &updated_profile, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -568,7 +568,7 @@ mod tests {
         new.debit_sign = "negative".to_string();
 
         let mut tx = pool.begin().await.unwrap();
-        let created = create(&mut tx, company_id, &new, user_id).await.unwrap();
+        let created = create(&mut tx, company_id, &new, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
         tx.commit().await.unwrap();
 
         let read = find_by_id_for_company(&pool, company_id, created.id)
@@ -593,7 +593,7 @@ mod tests {
         let mut too_many = make_new_profile("Trop");
         too_many.header_row_count = 21;
         let mut tx = pool.begin().await.unwrap();
-        let err = create(&mut tx, company_id, &too_many, user_id)
+        let err = create(&mut tx, company_id, &too_many, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap_err();
         assert!(
@@ -605,7 +605,7 @@ mod tests {
         let mut bad_sign = make_new_profile("Autre");
         bad_sign.debit_sign = "autre".to_string();
         let mut tx = pool.begin().await.unwrap();
-        let err = create(&mut tx, company_id, &bad_sign, user_id)
+        let err = create(&mut tx, company_id, &bad_sign, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap_err();
         assert!(
@@ -620,13 +620,13 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), user_id)
+        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         tx.commit().await.unwrap();
 
         let mut tx = pool.begin().await.unwrap();
-        delete(&mut tx, company_id, profile.id, user_id)
+        delete(&mut tx, company_id, profile.id, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -661,10 +661,10 @@ mod tests {
         profile_b.filename_pattern = Some(r"^ubs-\d+\.csv$".to_string());
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &profile_a, user_a)
+        create(&mut tx, company_a, &profile_a, crate::entities::Acteur::utilisateur(user_a))
             .await
             .unwrap();
-        create(&mut tx, company_b, &profile_b, user_b)
+        create(&mut tx, company_b, &profile_b, crate::entities::Acteur::utilisateur(user_b))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -689,7 +689,7 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), user_id)
+        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         tx.commit().await.unwrap();
