@@ -3259,6 +3259,8 @@ settings-company-address-conflict-reload-failed = Version conflict and reload fa
 # Story 34-6 (#953) — notice of a version conflict, shared by the three company edits.
 settings-company-conflict-changed = Saved in the meantime: { $value }
 settings-company-conflict-merged = Taken from what was saved in the meantime: { $value }
+settings-company-conflict-changed-named = { $field } — saved in the meantime: { $value }
+settings-company-conflict-merged-named = { $field } — taken from what was saved in the meantime: { $value }
 settings-company-conflict-will-replace = Version conflict: the company was changed in the meantime. Saving again will replace the saved values shown under the fields.
 settings-company-conflict-merged-notice = Version conflict: the fields you had not changed have taken the value saved in the meantime. Check, then save again.
 settings-company-conflict-already-saved = These values were already saved.
@@ -4434,6 +4436,8 @@ mcp-server-settings-title = Server settings
 mcp-server-settings-updated = Last changed: { $date }
 mcp-server-state-off = Disabled: /mcp answers like an address that does not exist.
 mcp-server-state-on = Enabled: the server answers this company's MCP keys, from the allowed addresses.
+mcp-server-state-pending-off = Unsaved change: the server will be disabled when you save.
+mcp-server-state-pending-on = Unsaved change: the server will be enabled when you save.
 mcp-server-title = MCP server
 mcp-server-warning-filter-off = Filter disabled: every address is allowed.
 mcp-server-warning-network-any-v4 = { $entry } allows every IPv4 client; to allow both families, both entries are needed.
