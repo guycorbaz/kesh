@@ -1488,10 +1488,12 @@ fn reporter_le_235_negatif(
 /// Entrées : `e` (période et réglage de périodicité), `lines` (lignes comptées,
 /// chacune avec sa date d'écriture et ses contributions). Sortie : une somme par
 /// période qui porte au moins une ligne au 235 sans taux, dans l'ordre des
-/// périodes ; les lignes dont le total sans taux au 235 est nul sont ignorées.
+/// périodes (après la somme hors période, s'il y en a une : voir l'invariant) ;
+/// les lignes dont le total sans taux au 235 est nul sont ignorées.
 ///
-/// Invariant : une ligne hors de toute période de la périodicité (inatteignable,
-/// les périodes couvrent l'année) forme sa propre somme, jamais perdue.
+/// Invariant : les lignes hors de toute période de la périodicité (inatteignable,
+/// les périodes couvrent l'année) partagent une seule somme, rendue en tête
+/// (clé `None` du `BTreeMap`), jamais perdue.
 fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> Vec<Decimal> {
     let periodes: Vec<PeriodeCalendaire> = (e.periode.du.year()..=e.periode.au.year())
         .flat_map(|annee| periodes_de_l_annee(annee, e.reglage.periodicity))
