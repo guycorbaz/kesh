@@ -3974,3 +3974,185 @@ async fn export_global_rend_la_connexion_hors_transaction_et_au_meme_niveau(pool
     );
     assert_eq!(niveau_apres, niveau_avant, "niveau de session inchangé");
 }
+
+/// AC6 — le premier export d'une société sans ligne de réglages de **facturation**
+/// la crée (écriture idempotente, avant l'instantané) puis la lit : le CSV porte
+/// une ligne. (Les réglages de relance sont couverts par
+/// `export_global_zip_empty_company_explicit_row_count_map`.)
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_cree_puis_lit_les_reglages_de_facturation_absents(pool: MySqlPool) {
+    let ctx = seed_company(&pool, "co_110_5_cis", Role::Comptable).await;
+    sqlx::query("DELETE FROM company_invoice_settings WHERE company_id = ?")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM company_invoice_settings WHERE company_id = ?")
+            .bind(ctx.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(avant, 0, "assertion de montage : aucune ligne de réglages");
+    let entries = telecharger_export(pool, &ctx).await;
+    let (_, lignes) = lire_csv(&entries, "company_invoice_settings.csv");
+    assert_eq!(lignes.len(), 1, "la ligne créée paresseusement est lue");
+}
+
+/// Corps de production d'une fonction de `source` (déjà nu de ses commentaires
+/// et de ses tests) : de la ligne qui commence par `entete` à la première ligne
+/// réduite à `}` — jamais par comptage d'accolades (les `format!("{…}")` le
+/// fausseraient). Réécriture de `kesh_db::backup::tests::corps_de_production`,
+/// privée au module `tests` de `kesh-db` donc inatteignable d'ici.
+fn corps_de_fonction(source: &str, entete: &str) -> Result<String, String> {
+    let lignes: Vec<&str> = source.lines().collect();
+    let debut = lignes
+        .iter()
+        .position(|l| l.starts_with(entete))
+        .ok_or_else(|| format!("assertion de montage : `{entete}` introuvable"))?;
+    let fin = debut
+        + lignes[debut..]
+            .iter()
+            .position(|l| *l == "}")
+            .ok_or_else(|| format!("assertion de montage : fin de `{entete}` introuvable"))?;
+    if fin <= debut + 1 {
+        return Err(format!("assertion de montage : corps de `{entete}` vide"));
+    }
+    Ok(lignes[debut..=fin].join("\n"))
+}
+
+/// Toute espace retirée : rustfmt replie les appels longs sur plusieurs lignes.
+fn sans_espaces(s: &str) -> String {
+    s.split_whitespace().collect()
+}
+
+/// Contrôle lexical de `exports/global.rs` (AC1) : toute lecture de l'export
+/// passe par l'instantané. Rend le premier manquement.
+///
+/// - **le cœur** ne nomme ni `pool`, ni `Pool`, ni `.acquire(`, ni `::begin(` :
+///   sans autre exécuteur que `snap`, toute lecture passe par l'instantané, quel
+///   que soit le nom de sa fonction de dépôt (inventaire des sites non résolus) ;
+/// - **l'enveloppe** ne nomme `pool` que quatre fois — sa signature et la liste
+///   close des trois usages —, chaque chaîne de la liste close figurant une fois,
+///   et propage l'erreur de `snap.finish()` ;
+/// - **le délégant** ne fait que déléguer.
+///
+/// Le comptage de `\bpool\b` se fait sur le corps **non normalisé** (retirer les
+/// espaces collerait `pool` au mot qui le précède et ferait disparaître la
+/// frontière : faux vert) ; les chaînes se cherchent sur le corps normalisé.
+fn controle_lectures_de_l_export(source: &str) -> Result<(), String> {
+    let nu = sans_tests_ni_commentaires(source);
+    let mot_pool = regex::Regex::new(r"\bpool\b").expect("regex");
+
+    let coeur = sans_espaces(&corps_de_fonction(&nu, "async fn build_global_export_in(")?);
+    for interdit in ["pool", "Pool", ".acquire(", "::begin("] {
+        if coeur.contains(interdit) {
+            return Err(format!("le cœur nomme `{interdit}`"));
+        }
+    }
+
+    let enveloppe = corps_de_fonction(&nu, "pub async fn build_global_export_obs(")?;
+    let n = mot_pool.find_iter(&enveloppe).count();
+    if n != 4 {
+        return Err(format!("l'enveloppe nomme `pool` {n} fois (4 attendues)"));
+    }
+    let norme = sans_espaces(&enveloppe);
+    for permis in [
+        "company_invoice_settings::get_or_create_default(pool",
+        "company_dunning_settings::get_or_create_default(pool",
+        "ReadSnapshot::begin(pool",
+    ] {
+        let n = norme.matches(permis).count();
+        if n != 1 {
+            return Err(format!(
+                "`{permis}` figure {n} fois dans l'enveloppe (1 attendue)"
+            ));
+        }
+    }
+    let apres = norme
+        .split_once("snap.finish().await")
+        .ok_or("l'enveloppe n'appelle pas `snap.finish().await`")?
+        .1;
+    let propage = apres.starts_with('?')
+        || (apres.starts_with(".map_err(")
+            && apres
+                .split_once(';')
+                .is_some_and(|(avant, _)| avant.ends_with('?')));
+    if !propage {
+        return Err("l'erreur de `snap.finish()` n'est pas propagée".to_string());
+    }
+
+    let delegant = corps_de_fonction(&nu, "pub async fn build_global_export(")?;
+    let n = mot_pool.find_iter(&delegant).count();
+    let norme = sans_espaces(&delegant);
+    if n != 2 || !norme.contains("build_global_export_obs(pool") {
+        return Err(format!(
+            "le délégant nomme `pool` {n} fois, ou ne délègue pas à `build_global_export_obs(pool`"
+        ));
+    }
+    for interdit in ["ReadSnapshot", ".acquire(", ".begin("] {
+        if norme.contains(interdit) {
+            return Err(format!("le délégant nomme `{interdit}`"));
+        }
+    }
+    Ok(())
+}
+
+const SOURCE_GLOBAL: &str = include_str!("../src/exports/global.rs");
+
+/// AC1 — garde lexicale : toutes les lectures de l'export passent par
+/// l'instantané, et l'erreur de sa clôture est propagée.
+#[test]
+fn build_global_export_in_ne_lit_que_dans_l_instantane() {
+    controle_lectures_de_l_export(SOURCE_GLOBAL).expect("lectures de l'export");
+}
+
+/// Sondes positives de la garde : chaque manquement injecté est vu.
+#[test]
+fn la_garde_des_lectures_voit_chaque_manquement_injecte() {
+    let remplacer = |de: &str, par: &str| {
+        let texte = SOURCE_GLOBAL.replacen(de, par, 1);
+        assert_ne!(
+            texte, SOURCE_GLOBAL,
+            "assertion de montage : `{de}` introuvable"
+        );
+        texte
+    };
+    // Un `list_x(pool, …)` dans le cœur.
+    let texte = remplacer(
+        "fiscal_years::list_by_company(snap.conn(), company_id)",
+        "fiscal_years::list_by_company(pool, company_id)",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "cœur");
+    // Un `foo(pool, …)` ajouté à l'enveloppe.
+    let texte = remplacer(
+        "let mut snap = ReadSnapshot::begin(pool)",
+        "let _x = foo(pool, company_id);\n    let mut snap = ReadSnapshot::begin(pool)",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "enveloppe");
+    // Un `foo(pool, …)` substitué à un appel de la liste close : le compte
+    // reste à quatre, la liste close est incomplète.
+    let texte = remplacer(
+        "company_dunning_settings::get_or_create_default(pool, company_id)",
+        "foo(pool, company_id)",
+    );
+    assert!(
+        controle_lectures_de_l_export(&texte).is_err(),
+        "substitution"
+    );
+    // Une erreur de clôture avalée.
+    let texte = remplacer(
+        "snap.finish().await.map_err(map_db)?;",
+        "let _ = snap.finish().await;",
+    );
+    assert!(
+        controle_lectures_de_l_export(&texte).is_err(),
+        "finish avalé"
+    );
+    // Un délégant qui lit.
+    let texte = remplacer(
+        "build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await",
+        "build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await; let _a = pool.acquire()",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "délégant");
+}
