@@ -1,6 +1,6 @@
 # Story 110-6-rapprochement-manuel-sans-description : une écriture manuelle sans description reçoit un libellé tiré de la transaction (#935), et le rapprochement construit son acteur une fois (#1142)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-19 (Opus 5.5, pour l'orchestrateur), workflow `bmad-create-story`, sans développement. Tête de l'Epic 110 : `b82b2b769` (contient l'Epic 108, dont la 108-1 a modifié `routes/reconciliation.rs`). Branche de développement prévue : `story/110-6-rapprochement-manuel-sans-description`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-110-corrections-0271.md`. Release visée : **v0.27.1**, **sans migration**. Issues : **#935** (P3, `bug`, v0.27.1) ; intégrée : **#1142** (P3, `bug`, v0.27.1, même fichier). Priorité à l'ordre de l'epic : après la 110-2 (voir § *Dépendances*).*
 
@@ -100,16 +100,24 @@ Aucune : la décision de Guy (Q2) tranche #935 ; D2 à D5 sont à confirmer à l
 
 ### Agent Model Used
 
-*(à remplir)*
+Claude Opus 5.5 (`bmad-dev-story`, 2026-12-19).
 
 ### Debug Log References
 
-*(à remplir : journaux dans `kesh-gate-logs/e110/s110-6/`)*
+Journaux dans `kesh-gate-logs/e110/110-6/` : `rouge1.log` (4 tests rouges), `vert1.log` (fmt, clippy, gate ciblé), `vert2.log` (binaire `reconciliation_manual_e2e`, 25/25), `mut.log` (mutations), `vitest.log`. Cible : `/mnt/321aa18f-b3fd-467a-87ff-e792ae828c17/kesh-cargo/110-6`.
 
 ### Completion Notes List
 
-*(à remplir)*
+- **T0.** `git merge origin/epic/110-corrections-0271` : « Déjà à jour » (tête 613b3fed4). Lignes relues contre l'arbre : `ManualMatchBody.description: Option<String>` (`reconciliation.rs:5816-5826` avant édition), plafond sur le seul `Some` (`:5892`), `body.description.clone().unwrap_or_default()` (`:6063`), `"description": description` à l'audit (`:6223`) : conformes à la fiche. `grep -n "fn acteur" crates/kesh-api/src/audit.rs crates/kesh-api/src/middleware/auth.rs` : vide, la 110-2 n'est pas dans la branche.
+- **#935 fait** : `DEFAULT_MANUAL_DESCRIPTION`, `description_saisie` (trim, vide ⇒ `None`, appelée au pré-vol et dans la tentative), `libelle_par_defaut` (`bounded_label(details.trim(), ENTRY_DESCRIPTION_MAX_CHARS)`, sinon la constante) ; une seule variable `description` va à l'écriture et à l'audit ; `MAX_MANUAL_DESCRIPTION_LEN` inchangée.
+- **#1142 NON fait** : il exige `CurrentUser::acteur()` de la 110-2, absent de la branche d'epic ; rien copié de la 110-2. Reste à faire après son entrée : T2b et les trois tests par clé d'API manquants (`SupplierInvoiceGroup`, `VatLiability`, `accept_one_invoice`), AC 8. La story ne peut donc pas se clore (fiche : clôture après l'entrée de la 110-2) ; statut `review` pour #935 seulement.
+- **Écart à la fiche** : le statut HTTP de succès de la route est **200** (non 201) ; les tests l'assertent (existant : `assert_eq!(resp.status(), 200)`). Aucun changement de code d'état.
+- **Tests** : `reconciliation_manual_e2e.rs` : quatre tests neufs (AC 1-5, libellé de l'écriture et `audit_log.details.description`), les deux `is_string()` remplacés par l'égalité au libellé ; module unitaire `libelle_manuel_tests` (4 tests). Rouge d'abord (4 FAIL, `rouge1.log`, commit de tests seuls), puis vert.
+- **Spec Playwright** (AC 6) écrite dans `frontend/tests/e2e/reconciliation-manual-entry.spec.ts` (data-testid seulement) mais **non exécutée** (pas de montage E2E dans ce worktree) ; Vitest `e2e-selecteurs-traduits.test.ts` vert (3/3). Le commentaire périmé de la spec #1000 (« le serveur refuse l'écriture sans elle ») est corrigé.
+- **Mutations (AC 9), jouées** (`mut.log`, six, toutes rouges, fichier restauré) : M1 `unwrap_or_default` → 3 tests rouges ; M2 audit sur la saisie brute → 4 ; M3 `trim` retiré → 2 (dont les blancs) ; M4 plafond avant `trim` → 2 (201 espaces) ; M5 `bounded_label` retiré et M6 coupe en octets → le test accentué. Gate ciblé : `cargo fmt --check`, `clippy -p kesh-api --all-targets -D warnings`, nextest `reconciliation_manual_e2e`, `textes_coherents`, `services_motif`, `services_rollout` et `libelle_manuel_tests` verts (146 tests, un rouge de mon fait, corrigé : `vert2.log` 25/25). Gate complet non lancé (idefix).
+- **Doc** : `docs/api-external.md` (corps de `POST /reconciliation/manual`, paragraphe neuf) ; manuel `reconciliation-bancaire.tex` : paragraphe « Le libellé de l'écriture », marqueurs R1766 à R1770, phrase « refusée, jamais coupée » déplacée dans la règle 3. PDF non régénérés (hors branche de story). Marqueurs : dernier du manuel R1758 au relevé ; non recontrôlé contre la 110-4 (intégration).
+- **Recette visuelle (T5)** : non faite, aucun contrôle visible ne change ; captures prévues par la spec E2E si elle est rejouée. À faire par l'orchestrateur ou une passe ultérieure.
 
 ### File List
 
-*(à remplir)*
+`crates/kesh-api/src/routes/reconciliation.rs`, `crates/kesh-api/tests/reconciliation_manual_e2e.rs`, `frontend/tests/e2e/reconciliation-manual-entry.spec.ts`, `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, fiche et `sprint-status.yaml`.
