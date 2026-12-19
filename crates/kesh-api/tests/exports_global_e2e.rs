@@ -3688,6 +3688,47 @@ fn nom_csv_de(table: &str) -> String {
     }
 }
 
+/// Entrées périmées de la liste close : clé absente du schéma
+/// (`(table, colonne, table parente)`), ou dont la table fille **et** le parent
+/// sont désormais dans le ZIP (le détecteur la contrôlerait : l'exemption cache
+/// un orphelin possible). Une entrée périmée fait échouer le test.
+fn entrees_perimees(
+    liste: &[(&str, &str, &str)],
+    cles: &[(String, String, String)],
+    noms_zip: &[&str],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (table, col, _) in liste {
+        let Some((_, _, parent)) = cles.iter().find(|(t, c, _)| t == table && c == col) else {
+            out.push(format!(
+                "{table}.{col} : entrée périmée, clé absente du schéma"
+            ));
+            continue;
+        };
+        if noms_zip.contains(&nom_csv_de(table).as_str())
+            && noms_zip.contains(&nom_csv_de(parent).as_str())
+        {
+            out.push(format!(
+                "{table}.{col} : entrée périmée, table et parent sont dans le ZIP"
+            ));
+        }
+    }
+    out
+}
+
+/// Sondes positives de [`entrees_perimees`] (le garde rougit bien).
+#[test]
+fn sonde_entrees_perimees() {
+    let cles = vec![("a".to_string(), "x".to_string(), "p".to_string())];
+    let liste: &[(&str, &str, &str)] = &[("a", "x", "m")];
+    assert!(entrees_perimees(liste, &cles, &[]).is_empty());
+    let zip = [nom_csv_de("a"), nom_csv_de("p")];
+    let zip: Vec<&str> = zip.iter().map(String::as_str).collect();
+    assert_eq!(entrees_perimees(liste, &cles, &zip).len(), 1);
+    let liste2: &[(&str, &str, &str)] = &[("disparue", "x", "m")];
+    assert_eq!(entrees_perimees(liste2, &cles, &[]).len(), 1);
+}
+
 /// Lignes orphelines **du ZIP** : pour chaque clé étrangère du schéma
 /// (`information_schema.KEY_COLUMN_USAGE`, patron de `backup::tests::orphelins`),
 /// toute valeur non vide de la colonne fille doit figurer parmi celles de la
@@ -3755,9 +3796,15 @@ async fn orphelins_du_zip(pool: &MySqlPool, entries: &[(String, Vec<u8>)]) -> Co
             }
         }
     }
+    let cles: Vec<(String, String, String)> = fks
+        .iter()
+        .map(|(t, c, r, _, _)| (t.clone(), c.clone(), r.clone()))
+        .collect();
+    let noms_zip: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
+    inconnues.extend(entrees_perimees(CLES_NON_CONTROLEES, &cles, &noms_zip));
     assert!(
         inconnues.is_empty(),
-        "clés étrangères ni contrôlées ni listées (CLES_NON_CONTROLEES) :\n{}",
+        "clés étrangères ni contrôlées ni listées, ou entrée périmée (CLES_NON_CONTROLEES) :\n{}",
         inconnues.join("\n")
     );
     res

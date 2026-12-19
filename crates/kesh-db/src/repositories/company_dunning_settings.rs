@@ -37,6 +37,12 @@ fn is_no_op_change(
             .is_none_or(|wanted| wanted == before.fee_income_account_id)
 }
 
+/// Source unique du SELECT de la ligne de réglages ; `suffixe` : `""` ou
+/// `" FOR UPDATE"`.
+fn select_sql(suffixe: &str) -> String {
+    format!("SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?{suffixe}")
+}
+
 /// Lit la ligne de réglages de relance, **sans l'écrire ni la verrouiller** (Story
 /// 110-5, #465 : l'export de souveraineté la lit dans son instantané en lecture
 /// seule, où `get_or_create_default*` — `INSERT IGNORE`, `FOR UPDATE` — n'entrent
@@ -49,13 +55,11 @@ pub async fn find_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, CompanyDunningSettings>(&format!(
-        "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?"
-    ))
-    .bind(company_id)
-    .fetch_optional(executor)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(""))
+        .bind(company_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Get-or-create au niveau pool. MIRROR : garder synchronisé avec la variante `_in_tx`.
@@ -80,13 +84,11 @@ pub async fn get_or_create_default_in_tx(
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
-    sqlx::query_as::<_, CompanyDunningSettings>(&format!(
-        "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ? FOR UPDATE"
-    ))
-    .bind(company_id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(" FOR UPDATE"))
+        .bind(company_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Met à jour la grâce (verrou optimiste + no-op KF-004 + audit). `seeded_at`
@@ -368,11 +370,9 @@ pub async fn ensure_seeded_in_tx(
     .map_err(map_db_error)?;
 
     // Relire l'état post-seed.
-    sqlx::query_as::<_, CompanyDunningSettings>(&format!(
-        "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?"
-    ))
-    .bind(company_id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(""))
+        .bind(company_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }

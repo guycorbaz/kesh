@@ -165,6 +165,14 @@ Développement du 2026-12-19 (Sonnet 5.5, `bmad-dev-story`). Journaux dans `kesh
 
 **Fichiers touchés** : `crates/kesh-api/src/exports/global.rs`, `crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-db/src/snapshot.rs`, vingt-six fichiers de `crates/kesh-db/src/repositories/` (`git diff --name-only` contre la branche d'epic : les 24 de la fiche, `bank_imports.rs` compris pour son doc-comment, plus `vat_settings.rs` et `vat_returns.rs`), `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`, `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`.
 
+### Remédiation des 5 LOW de la revue P1 (2026-12-19)
+
+- L1/L2 : manuel R022 reformulé (saisies, modifications et suppressions absentes, livres tels qu'au début) ; la ligne de `company.csv` entière est lue avant l'instantané. Grep « n'y figure pas » / « nom de la société » dans `docs/manual/fr` : aucun autre site concerné.
+- L3 : doc-comment de `build_global_export_obs` (« chacune des 38 lectures »).
+- L4 : `company_dunning_settings::select_sql(suffixe)`, source unique du SELECT (comportement inchangé).
+- L5 : `entrees_perimees` fait rougir `CLES_NON_CONTROLEES` (clé absente du schéma, ou table et parent désormais dans le ZIP) ; sonde positive `sonde_entrees_perimees`.
+- Gate ciblé vert (fmt, clippy -D warnings, nextest `exports_global_e2e`, `textes_coherents`, `kesh-db` `company_dunning_settings`/`backup::` : 137/137), journal `kesh-gate-logs/e110/110-5/low-gate.log`. Gate complet non lancé.
+
 ## Change Log
 
 - 2026-12-19 — **Développement** (Sonnet 5.5) : voir le Dev Agent Record. Commits `340d5757e`, `f64071f8a`, `be10a7403`. Écart signalé : cinq formes `_on` ajoutées à `vat_settings`/`vat_returns`. Statut `review`.
