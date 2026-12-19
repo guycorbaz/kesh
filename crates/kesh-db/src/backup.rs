@@ -959,8 +959,8 @@ pub struct TableRestore {
 /// (non réinsérées), pour égaler les lignes de l'archive (garde de comptage du
 /// caller) ; le troisième élément est le nombre de ces entrées reconnues.
 /// `_kesh_version`, `_sqlx_migrations` et `onboarding_state` ne sont jamais
-/// touchées. Le caller
-/// (handler 17-3c) insère l'audit + le COMMIT dans la **même** transaction.
+/// touchées. Le caller (handler 17-3c) insère l'audit + le COMMIT dans la
+/// **même** transaction.
 pub async fn restore_tables_in_tx(
     tx: &mut Transaction<'_, MySql>,
     tables: &BTreeMap<String, TableRestore>,
