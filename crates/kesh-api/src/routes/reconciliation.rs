@@ -5811,6 +5811,35 @@ async fn reject_batch(
 /// (libellé court UX, F4 Pass 4 Sonnet).
 const MAX_MANUAL_DESCRIPTION_LEN: usize = 200;
 
+/// Libellé d'une écriture manuelle dont ni la saisie ni la transaction du
+/// relevé ne fournissent de texte (110-6, #935). Donnée de la société, comme
+/// les libellés « Règle '…' » et « Encaissement facture … » : non traduit.
+const DEFAULT_MANUAL_DESCRIPTION: &str = "Rapprochement manuel";
+
+/// La description saisie, **normalisée** : blancs de tête et de fin retirés,
+/// `None` si rien ne reste (champ omis, `null`, vide ou fait de blancs).
+/// Règle unique, appelée au pré-vol (plafond) et dans la tentative (libellé).
+fn description_saisie(body: &ManualMatchBody) -> Option<&str> {
+    body.description
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+}
+
+/// Libellé par défaut d'une écriture manuelle sans description : le texte de
+/// la transaction du relevé (`details`), borné comme le libellé d'une écriture
+/// de prestataire (`stripe::entry_label`), à défaut « Rapprochement manuel ».
+fn libelle_par_defaut(details: &str) -> String {
+    let texte = details.trim();
+    if texte.is_empty() {
+        return DEFAULT_MANUAL_DESCRIPTION.to_string();
+    }
+    kesh_reconciliation::stripe::bounded_label(
+        texte,
+        kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS,
+    )
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManualMatchBody {
@@ -5889,7 +5918,7 @@ pub async fn post_manual(
             "counterpartyAccountId doit être strictement positif".into(),
         ));
     }
-    if let Some(d) = &body.description
+    if let Some(d) = description_saisie(&body)
         && d.chars().count() > MAX_MANUAL_DESCRIPTION_LEN
     {
         return Err(AppError::Validation(format!(
@@ -6060,7 +6089,6 @@ async fn post_manual_once(
     current_user: &CurrentUser,
     bank_ledger_account_id: i64,
 ) -> Result<ManualMatchResponse, AppError> {
-    let description = body.description.clone().unwrap_or_default();
     let mut tx_outer = pool
         .begin()
         .await
@@ -6103,6 +6131,12 @@ async fn post_manual_once(
             let bank_tx_version_pre = tx.version;
             let booking_date = tx.booking_date;
             let entry_date = body.value_date.or(tx.value_date).unwrap_or(booking_date);
+            // Libellé écrit (110-6, #935) : la saisie normalisée, à défaut le
+            // texte de la transaction relue. **Une seule variable** : elle va
+            // à l'écriture (étape 7) et à l'audit (étape 9).
+            let description = description_saisie(body)
+                .map(str::to_string)
+                .unwrap_or_else(|| libelle_par_defaut(&tx.details));
             // Valeurs de l'audit (étape 9), lues dans la tentative (revue P1
             // de la 15-5e2, L-1/B-2).
             let was_previously_rejected = tx.auto_match_rejected_at.is_some();
@@ -9034,5 +9068,52 @@ pub(crate) mod database_error_tests {
                 "attempted": "2025-06-30",
             })),
         );
+    }
+}
+
+#[cfg(test)]
+mod libelle_manuel_tests {
+    //! Story 110-6 (#935) — libellé par défaut d'une écriture manuelle.
+    use super::*;
+
+    fn corps(description: Option<&str>) -> ManualMatchBody {
+        ManualMatchBody {
+            bank_account_id: 1,
+            bank_transaction_id: 1,
+            counterparty_account_id: 1,
+            description: description.map(str::to_string),
+            value_date: None,
+            project_id: None,
+        }
+    }
+
+    #[test]
+    fn la_saisie_est_normalisee_par_trim() {
+        assert_eq!(description_saisie(&corps(None)), None);
+        assert_eq!(description_saisie(&corps(Some(""))), None);
+        assert_eq!(description_saisie(&corps(Some("   \n"))), None);
+        assert_eq!(description_saisie(&corps(Some(&" ".repeat(201)))), None);
+        assert_eq!(description_saisie(&corps(Some("  Loyer  "))), Some("Loyer"));
+    }
+
+    #[test]
+    fn le_defaut_est_le_texte_du_releve() {
+        assert_eq!(libelle_par_defaut("  Frais de tenue  "), "Frais de tenue");
+        assert_eq!(libelle_par_defaut("L1\nL2"), "L1\nL2");
+    }
+
+    #[test]
+    fn sans_texte_le_defaut_est_la_constante() {
+        assert_eq!(libelle_par_defaut(""), "Rapprochement manuel");
+        assert_eq!(libelle_par_defaut(" \n\t "), "Rapprochement manuel");
+    }
+
+    #[test]
+    fn le_defaut_est_borne_en_caracteres() {
+        let long = "é".repeat(600);
+        let l = libelle_par_defaut(&long);
+        assert_eq!(l.chars().count(), 200);
+        assert!(l.chars().all(|c| c == 'é'));
+        assert_eq!(libelle_par_defaut(&"a".repeat(200)).chars().count(), 200);
     }
 }
