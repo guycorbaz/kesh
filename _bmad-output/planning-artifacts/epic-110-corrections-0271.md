@@ -54,7 +54,7 @@ Ordre : priorité (P2, puis P3, puis P4), puis l'usage réel du Project Lead (sa
 
 - **Dépend de** : rien pour les 110-1, 110-2, 110-3, 110-5, 110-7, 110-9 (PR #1997, Epics 84 et 104 dans `main` depuis le 2026-12-18).
 - **Epic 108 (pas encore dans `main`)** — fichiers communs :
-  - `crates/kesh-api/src/routes/provider_accept.rs` (108-1) ↔ 110-4 ; la garde neuve `crates/kesh-api/tests/database_error_garde.rs` (108-1) nomme les six sites de #2175 en exception : la 110-4 les retire ;
+  - `crates/kesh-api/src/routes/provider_accept.rs` (108-1) ↔ 110-4 ; la garde neuve `crates/kesh-api/tests/database_error_garde.rs` (108-1) ne porte aucune exception pour #2175 (lu au code le 2026-12-19, fiche 110-4) : seul son commentaire est à mettre à jour ;
   - `crates/kesh-api/src/routes/reconciliation.rs` (108-1) ↔ 110-6 ;
   - `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` (108-3) ↔ 110-8 (#2105) ;
   - `docs/api-external.md` (108-1, 108-7) ↔ 110-2, 110-6, 110-9 ;
