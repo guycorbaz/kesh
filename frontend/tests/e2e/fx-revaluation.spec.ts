@@ -119,27 +119,43 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	await expect(k9).toContainText('Bloquant');
 	const apercu = k9.getByTestId('fiscal-year-checks-k9-preview');
 	await expect(apercu.getByTestId('revaluation-panel')).toBeVisible();
-	// 1100 × 0.8912 = 980.32 ; 850 + 41.20 + 80 = 971.20 → +9.12.
+	// USD 1'001'100 × 0.8912 = 892'180.32 ; CHF 892'171.20 (dont 41.20 déjà réévalués) → +9.12.
 	await expect(apercu.getByTestId(`revaluation-delta-${usdId}`)).toContainText('9.12');
 	await expect(apercu.getByTestId(`revaluation-previous-${usdId}`)).toContainText('41.20');
 	await expect(apercu.getByTestId(`revaluation-after-${usdId}`)).toContainText('50.32');
 	const premiere = apercu.locator('[data-testid^="revaluation-previous-entry-"]').first();
 	await expect(premiere).toHaveAttribute('href', /^\/journal-entries\/\d+$/);
-	// 110-8 (#1963) — le dialogue tient dans son cadre : rien ne dépasse à droite, et le
-	// bouton du panneau de réévaluation est entièrement dans la boîte du dialogue.
+	// 110-8 (#1963) — le contenu tient dans sa carte : rien ne dépasse à droite, ni le bouton
+	// du panneau de réévaluation, ni le texte d'aide, ni le tableau. La mesure porte sur la
+	// carte K9 (son bord intérieur, bordure et marge comprises) et non sur le dialogue, dont
+	// la marge intérieure (16 px) masquerait un débordement.
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await dialog.screenshot({ path: capturePath(testInfo, '110-8-dialogue-cloture') });
 	const mesure = await dialog.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
 	expect(mesure.sw, 'le dialogue ne défile pas horizontalement').toBeLessThanOrEqual(mesure.cw);
 	const submit = apercu.getByTestId('revaluation-submit');
 	await submit.scrollIntoViewIfNeeded();
-	const boiteDialogue = await dialog.boundingBox();
-	const boiteBouton = await submit.boundingBox();
-	expect(boiteDialogue && boiteBouton).toBeTruthy();
-	expect(boiteBouton!.x).toBeGreaterThanOrEqual(boiteDialogue!.x);
-	expect(boiteBouton!.x + boiteBouton!.width).toBeLessThanOrEqual(
-		boiteDialogue!.x + boiteDialogue!.width,
-	);
+	const boiteCarte = await k9.boundingBox();
+	expect(boiteCarte).toBeTruthy();
+	const borneDroite = boiteCarte!.x + boiteCarte!.width;
+	const contenus = [
+		['le bouton « Réévaluer »', submit],
+		['le panneau de réévaluation', apercu.getByTestId('revaluation-panel')],
+		['le texte d’aide', k9.locator('p.text-text-muted').first()],
+	] as const;
+	for (const [nom, cible] of contenus) {
+		const boite = await cible.boundingBox();
+		expect(boite, nom).toBeTruthy();
+		expect(
+			boite!.x + boite!.width,
+			`${nom} reste dans la carte K9 (bord droit ${borneDroite})`,
+		).toBeLessThanOrEqual(borneDroite);
+	}
+	const debordeCarte = await apercu.evaluate((el) => {
+		const carte = el.closest('li');
+		return carte ? carte.scrollWidth - carte.clientWidth : 0;
+	});
+	expect(debordeCarte, 'la carte K9 ne déborde pas de sa propre largeur').toBeLessThanOrEqual(0);
 	// La ligne K9 seule : le panneau défile, sa capture n'en montrerait que le haut.
 	await k9.scrollIntoViewIfNeeded();
 	await k9.screenshot({ path: capturePath(testInfo, '37-5-k9-avis-apercu') });
