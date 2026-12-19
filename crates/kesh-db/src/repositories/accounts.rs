@@ -854,12 +854,15 @@ async fn first_linked_bank_account_refusing(
 
 /// `include_archived` : si `false`, seuls les comptes actifs sont retournés.
 /// Pas de pagination — un plan comptable est borné à ~200-400 comptes.
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     include_archived: bool,
-) -> Result<Vec<Account>, DbError> {
-    list_by_company_with(pool, company_id, include_archived).await
+) -> Result<Vec<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    list_by_company_with(executor, company_id, include_archived).await
 }
 
 /// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :

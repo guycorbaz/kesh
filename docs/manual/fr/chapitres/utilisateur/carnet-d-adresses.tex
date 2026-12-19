@@ -74,7 +74,7 @@ affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus 
 
 \subsubsection{Si le contact a changé entre-temps}\label{sec:conflit-contact}
 
-Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
+Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) (hors les mentions qui suivent la saisie et l'annonce au lecteur d'écran, propres à l'écran de la société) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
 
 \begin{itemize}
     \item Votre enregistrement est refusé, et Kesh \textbf{relit le contact} avant de vous laisser recommencer. Le formulaire reste ouvert et votre saisie n'est pas perdue. % R480
@@ -92,7 +92,7 @@ Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une
     \item Si vous avez changé le type du contact, une valeur enregistrée pour un champ que le nouveau type masque n'apparaît sous aucun champ. L'avis la compte quand même. % R492
 \end{itemize}
 
-\subsubsection{Recherche de contacts}
+\subsubsection{Recherche de contacts}\label{sec:recherche-contacts}
 
 La barre de recherche lit le \textbf{nom} par mots, et complète par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment.
 
@@ -103,6 +103,7 @@ La barre de recherche lit le \textbf{nom} par mots, et complète par une recherc
     \item Dans le nom, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~: Kesh les prend pour des espaces. % R1528
     \item Dans l'adresse e-mail et le numéro de client, la recherche prend le texte tel quel, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042} se retrouvent en entier ou par fragment. Un terme avec «~@~» ne donne jamais d'erreur. Le numéro IDE, lui, se cherche sans ses séparateurs (encadré ci-dessous). % R1529
     \item La recherche d'un nom retrouve aussi les fiches dont le nom contient l'un des mots du terme~: une adresse e-mail ramène donc, en plus du contact qui la porte, ceux dont le nom contient l'un de ses mots. % R1530
+    \item Le rôle \emph{Consultation} lit la liste des contacts, mais ne voit ni \emph{Nouveau contact} ni les icônes \emph{Modifier} et \emph{Archiver}~; dans une liste vide, il lit «~Aucun élément trouvé.~» % R1749
 \end{itemize}
 
 C'est ce qui permet de remonter d'une facture papier au contact : saisissez le numéro de client imprimé sur le document.
@@ -149,6 +150,7 @@ Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{M
 
 \begin{itemize}
     \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
+    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} comme la liste des contacts, selon la même règle (\S\ref{sec:recherche-contacts}). % R1750
 \end{itemize}
 
 Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1722

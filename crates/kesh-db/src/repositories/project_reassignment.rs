@@ -46,7 +46,8 @@
 //!    des montants ne l'empêche pas) ;
 //! 7. l'exposition → `403` (pas un Administrateur en session) ou `409` (sans
 //!    accusé) ;
-//! 8. les `UPDATE`, l'audit, le `COMMIT`.
+//! 8. les `UPDATE`, les audits (une trace par écriture modifiée, puis celle de
+//!    la facture), le `COMMIT`.
 //!
 //! **Aucun `UPDATE` ne précède l'étape 8** : un refus n'écrit rien. Les cycles
 //! connus (facture ↔ `companies` avec la validation, le règlement, le solde,
@@ -656,6 +657,74 @@ pub async fn reassign_lines_in_tx(
     Ok(())
 }
 
+/// Étape 8 — **une trace par écriture modifiée** (Story 110-3, #1450) : action
+/// `journal_entry.project_reassigned`, entité `journal_entry`, au nom de
+/// l'`acteur` (la clé d'API quand il y en a une), dans la transaction du geste.
+/// Elle se lit dans l'*Historique* de l'écriture ; la trace de la facture
+/// (`invoice.project_reassigned`) reste, écrite **après** celles-ci.
+///
+/// `changed_ids` : les écritures dont une ligne ne portait pas `to_project_id`
+/// (celles de [`reassign_lines_in_tx`]) ; `lines` : les lignes verrouillées
+/// **avant** l'`UPDATE` (leur compte antérieur est `fromProjectId`).
+///
+/// Les `details` sont construits **une fois** et répétés tels quels dans toutes
+/// les traces du geste (schéma unique sous ce code, réservé aussi à la Story
+/// 48-2a, qui y ajoute `visitedEntryId` à la place de `invoiceId`) :
+/// `{ invoiceId, lines: [{ entryId, lineId, fromProjectId, toProjectId }],
+/// journalEntryIds, closedPeriodsAcknowledged }`. `lines` ne porte que les
+/// lignes **qui changent** (compte différent de la cible, `NULL` compris),
+/// de toutes les écritures changées, par `lineId` croissant ;
+/// `closedPeriodsAcknowledged` est celui du **geste** (une écriture exposée a
+/// changé), non celui de l'écriture.
+///
+/// Les traces s'écrivent par identifiant d'écriture croissant ; un échec fait
+/// échouer le geste entier (même `tx`).
+pub async fn audit_reassigned_entries_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acteur: Acteur,
+    changed_ids: &[i64],
+    lines: &[LockedLine],
+    to_project_id: Option<i64>,
+    invoice_id: i64,
+    closed_periods_acknowledged: bool,
+) -> Result<(), DbError> {
+    if changed_ids.is_empty() {
+        return Ok(());
+    }
+    let changed_lines: Vec<serde_json::Value> = lines
+        .iter()
+        .filter(|l| changed_ids.contains(&l.entry_id) && l.project_id != to_project_id)
+        .map(|l| {
+            serde_json::json!({
+                "entryId": l.entry_id,
+                "lineId": l.id,
+                "fromProjectId": l.project_id,
+                "toProjectId": to_project_id,
+            })
+        })
+        .collect();
+    let details = serde_json::json!({
+        "invoiceId": invoice_id,
+        "lines": changed_lines,
+        "journalEntryIds": changed_ids,
+        "closedPeriodsAcknowledged": closed_periods_acknowledged,
+    });
+    for entry_id in changed_ids {
+        audit_log::insert_in_tx(
+            tx,
+            NewAuditLogEntry::par(
+                acteur,
+                "journal_entry.project_reassigned",
+                "journal_entry",
+                *entry_id,
+                Some(details.clone()),
+            ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Change le compte analytique d'une **facture client**, quel que soit son
 /// statut, et de toutes ses écritures : la vente, les règlements (rapprochés
 /// compris) et le solde du reste d'une facture payée ; la vente et l'avoir
@@ -682,9 +751,11 @@ pub async fn reassign_lines_in_tx(
 /// - `may_acknowledge` dit si l'auteur est un Administrateur **en session**
 ///   (pas une clé d'API) ; `acknowledge`, s'il a accusé l'avertissement de
 ///   période close. Cf. [`refuse_if_exposed`].
-/// - La trace `invoice.project_reassigned` est écrite **avant le `COMMIT`**, par
-///   l'`acteur` (la clé d'API quand il y en a une) : un échec de la trace fait
-///   échouer le geste entier.
+/// - Les traces sont écrites **avant le `COMMIT`**, par l'`acteur` (la clé d'API
+///   quand il y en a une) : d'abord une `journal_entry.project_reassigned` par
+///   écriture modifiée ([`audit_reassigned_entries_in_tx`]), puis
+///   `invoice.project_reassigned` (la facture, toujours, même brouillon) ; un
+///   échec de l'une d'elles fait échouer le geste entier.
 #[allow(clippy::too_many_arguments)]
 pub async fn reassign_invoice(
     pool: &MySqlPool,
@@ -799,6 +870,18 @@ pub async fn reassign_invoice(
             "changement de compte analytique : la facture n'a pas pu être mise à jour".into(),
         ));
     }
+    // Les traces des écritures modifiées d'abord, puis celle de la facture
+    // (Story 110-3) : même transaction, même acteur.
+    audit_reassigned_entries_in_tx(
+        &mut tx,
+        acteur,
+        &changed_ids,
+        &lines,
+        project_id,
+        invoice_id,
+        exposure.entry_count > 0,
+    )
+    .await?;
     audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::par(

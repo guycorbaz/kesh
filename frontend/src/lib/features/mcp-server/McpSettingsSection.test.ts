@@ -400,3 +400,39 @@ describe('McpSettingsSection — activation, adresse, restauration, réinitialis
 		}
 	});
 });
+
+// Story 110-7 (#804) — l'écran distingue l'état enregistré de la case cochée : sous la phrase
+// d'état (qui ne change qu'à l'enregistrement), une ligne « Modification non enregistrée ».
+describe('McpSettingsSection — modification non enregistrée de la case (#804)', () => {
+	const PHRASE_OFF = 'Désactivé : /mcp répond comme une adresse qui n’existe pas.';
+	const PHRASE_ON = 'Activé : le serveur répond aux clés MCP de cette société, depuis les adresses admises.';
+
+	it('serveur désactivé, on coche : « sera activé » paraît, la phrase « Désactivé » reste ; on décoche : elle disparaît', async () => {
+		const vue = await monter(reglages({ enabled: false }));
+		const ligne = vue.getByTestId('mcp-server-state-pending');
+		expect(ligne.getAttribute('role')).toBe('status');
+		expect(ligne.textContent?.trim()).toBe('');
+		await fireEvent.click(vue.getByTestId('mcp-server-settings-enabled'));
+		expect(vue.getByTestId('mcp-server-state-pending').textContent).toContain('sera activé à l’enregistrement');
+		expect(vue.getByTestId('mcp-server-state').textContent).toContain(PHRASE_OFF);
+		await fireEvent.click(vue.getByTestId('mcp-server-settings-enabled'));
+		expect(vue.getByTestId('mcp-server-state-pending').textContent?.trim()).toBe('');
+	});
+
+	it('on enregistre : la phrase passe à « Activé » et la ligne disparaît', async () => {
+		const vue = await monter(reglages({ enabled: false }));
+		mockApi.updateMcpServerSettings.mockResolvedValueOnce(reglages({ version: 1, enabled: true }));
+		await fireEvent.click(vue.getByTestId('mcp-server-settings-enabled'));
+		expect(vue.getByTestId('mcp-server-state-pending').textContent).toContain('sera activé');
+		await fireEvent.click(vue.getByTestId('mcp-server-settings-save'));
+		await waitFor(() => expect(vue.getByTestId('mcp-server-state').textContent).toContain(PHRASE_ON));
+		expect(vue.getByTestId('mcp-server-state-pending').textContent?.trim()).toBe('');
+	});
+
+	it('serveur activé, on décoche : « sera désactivé »', async () => {
+		const vue = await monter(reglages({ enabled: true }));
+		await fireEvent.click(vue.getByTestId('mcp-server-settings-enabled'));
+		expect(vue.getByTestId('mcp-server-state-pending').textContent).toContain('sera désactivé à l’enregistrement');
+		expect(vue.getByTestId('mcp-server-state').textContent).toContain(PHRASE_ON);
+	});
+});

@@ -1706,15 +1706,18 @@ where
 }
 
 /// Tous les lots de paiement d'une société (Story 25-5-a, #386).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<PaymentBatch>, DbError> {
+) -> Result<Vec<PaymentBatch>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, PaymentBatch>(&format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -1722,10 +1725,13 @@ pub async fn list_all_by_company(
 /// Tous les items de lots de paiement d'une société (Story 25-5-a, #386).
 ///
 /// ⚠️ Scoping par jointure : `payment_batch_items` n'a pas de `company_id`.
-pub async fn list_all_items_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_items_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<PaymentBatchItem>, DbError> {
+) -> Result<Vec<PaymentBatchItem>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, PaymentBatchItem>(
         "SELECT pbi.id, pbi.payment_batch_id, pbi.supplier_invoice_id, pbi.position, \
          pbi.end_to_end_id, pbi.amount, pbi.released_at, pbi.created_at \
@@ -1735,7 +1741,7 @@ pub async fn list_all_items_by_company(
          ORDER BY pbi.payment_batch_id, pbi.position",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

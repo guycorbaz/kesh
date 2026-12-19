@@ -1290,14 +1290,17 @@ pub async fn find_first_by_company(
 /// Limité à `MAX_LIST_LIMIT` exercices. Une entreprise a typiquement moins
 /// de 100 exercices sur toute sa durée de vie, donc la limite n'est pas
 /// atteignable en pratique mais garantit une borne défensive contre les OOM.
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<FiscalYear>, DbError> {
+) -> Result<Vec<FiscalYear>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, FiscalYear>(LIST_BY_COMPANY_SQL)
         .bind(company_id)
         .bind(MAX_LIST_LIMIT)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
 }

@@ -1713,6 +1713,10 @@ const CSV_HEADER_FALLBACKS: [&str; 8] = [
 ///
 /// Format : UTF-8 + BOM, séparateur `;`, CRLF, montants suisses (1'234.56),
 /// dates dd.mm.yyyy. Limite dure 10'000 lignes (sinon 400).
+///
+/// Ordre : celui de la liste (`sortBy`, `sortDirection`, mêmes valeurs ; par
+/// défaut échéance croissante, NULL en dernier, égalités par identifiant
+/// décroissant), toutes pages comprises (#1929).
 pub async fn export_due_dates_csv_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,

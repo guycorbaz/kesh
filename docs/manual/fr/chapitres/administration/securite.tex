@@ -181,7 +181,7 @@ Voici ce que fait Kesh pour la trace et l'intégrité des écritures, au regard 
 \begin{keshwarning}[title=\faExclamationTriangle\ Deux réserves à connaître avant de vous appuyer sur ces éléments]
 \textbf{Le journal d'audit est inaltérable sur une installation en service}, et il faut
 savoir à quoi cela tient. L'\textbf{import d'une sauvegarde} ne remplace plus la table~: les
-entrées de l'archive sont \textbf{fusionnées} avec celles de l'installation, et chaque entrée
+entrées de l'archive sont \textbf{fusionnées} avec celles de l'installation, sans réinsérer celles qui y figurent déjà à l'identique (manuel utilisateur, \emph{Journal d'audit}), et chaque entrée
 porte le nom de son auteur au moment de l'écriture --- il survit donc au remplacement des
 comptes utilisateurs. \faExclamationTriangle\ \textbf{Cette fusion suppose que la sauvegarde
 soit celle de votre propre installation.} Importer celle d'une \emph{autre} installation est techniquement

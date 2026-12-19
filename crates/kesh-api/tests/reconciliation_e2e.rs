@@ -12682,3 +12682,140 @@ async fn credit_minus_debit_671(pool: &MySqlPool, account_id: i64) -> Decimal {
     .await
     .unwrap()
 }
+
+// ============================================================
+// Story 108-1 (#936, AC2, AC3) — une panne de base en cours de lot ne
+// recopie pas son texte dans la réponse : `DATABASE_ERROR`, `details.message`
+// fixe, le détail au journal du serveur. Un lot de quatre genres
+// (`invoice`, `supplier_invoice`, `split`, `rule`) ; un déclencheur
+// `BEFORE UPDATE ON bank_transactions` sélectif frappe la transaction d'UN
+// genre, les trois autres propositions passent.
+// ============================================================
+
+/// Le lot de quatre genres sur le décor 301b : `(genre, transaction,
+/// proposition)`, dans l'ordre du corps.
+async fn lot_quatre_genres_108(pool: &MySqlPool, c: &Ctx301b) -> Vec<(&'static str, i64, Value)> {
+    let (inv_id, _) = client_invoice_301b(
+        pool,
+        c,
+        "Client Panne",
+        "CL-108",
+        day_301b(6, 1),
+        dec!(70.00),
+    )
+    .await;
+    let credit = tx_301b(pool, c, dec!(70.00), Some("CL-108"), None).await;
+    let sid = supplier_invoice_301b(pool, c, None, None, day_301b(6, 1), dec!(45.00)).await;
+    let debit = tx_301b(pool, c, dec!(-45.00), None, None).await;
+    let charges = c.seeded.accounts["4000"];
+    let split = tx_301b(pool, c, dec!(-21.00), None, None).await;
+    let rule = rule_301b(c, "Abonnement").await;
+    let ruled = tx_301b(pool, c, dec!(-12.00), None, Some("Abonnement mensuel")).await;
+    vec![
+        (
+            "invoice",
+            credit,
+            serde_json::json!({ "type": "invoice", "bankTransactionId": credit, "invoiceId": inv_id }),
+        ),
+        ("supplier_invoice", debit, supplier_prop_301b(debit, sid)),
+        (
+            "split",
+            split,
+            serde_json::json!({ "type": "split", "bankTransactionId": split, "splits": [
+                { "counterpartyAccountId": charges, "amount": "13.00", "description": "Ligne A" },
+                { "counterpartyAccountId": charges, "amount": "8.00", "description": "Ligne B" },
+            ] }),
+        ),
+        (
+            "rule",
+            ruled,
+            serde_json::json!({ "type": "rule", "bankTransactionId": ruled, "ruleId": rule["id"],
+              "counterpartyAccountId": charges }),
+        ),
+    ]
+}
+
+/// La panne frappe le genre `genre` : 200, sa proposition seule en `failed[]`
+/// (`DATABASE_ERROR`, `details` fixe), le témoin absent du corps brut, les
+/// trois autres acceptées, sa transaction restée `pending`. Rend la
+/// transaction frappée.
+async fn panne_sur_un_genre_108(pool: &MySqlPool, c: &Ctx301b, genre: &str) -> i64 {
+    use common::panne_de_base;
+    let lot = lot_quatre_genres_108(pool, c).await;
+    let frappee = lot
+        .iter()
+        .find(|(g, _, _)| *g == genre)
+        .map(|(_, tx, _)| *tx)
+        .expect("genre du lot");
+    panne_de_base::poser_sur_transaction(pool, frappee).await;
+    let resp = c
+        .app
+        .client
+        .post(c.app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&c.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": c.f.bank_account_id,
+            "proposals": lot.iter().map(|(_, _, p)| p.clone()).collect::<Vec<_>>(),
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "pattern batch : succès partiel = 200");
+    let brut = resp.text().await.unwrap();
+    panne_de_base::retirer(pool).await;
+
+    let body = panne_de_base::assert_panne_sans_fuite(&brut, panne_de_base::TEMOIN, frappee);
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    let accepted: Vec<i64> = body["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["bankTransactionId"].as_i64().unwrap())
+        .collect();
+    let sains: Vec<i64> = lot
+        .iter()
+        .filter(|(g, _, _)| *g != genre)
+        .map(|(_, tx, _)| *tx)
+        .collect();
+    assert_eq!(accepted, sains, "les propositions saines passent : {body}");
+    assert_eq!(tx_status(pool, frappee).await, "pending");
+    frappee
+}
+
+/// AC2 (genre `invoice`, `accept_one_invoice`) et **AC3** : le détail va au
+/// journal du serveur — texte interne, transaction et `context` dans un même
+/// évènement — et non à la réponse.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_an_invoice_is_not_copied_to_the_response(pool: MySqlPool) {
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let c = setup_301b(&pool).await;
+    let frappee = panne_sur_un_genre_108(&pool, &c, "invoice").await;
+    capture.exiger_ensemble(&[
+        "ERROR",
+        common::panne_de_base::TEMOIN,
+        &format!("bank_transaction_id={frappee}"),
+        "context=accept_one_invoice",
+    ]);
+}
+
+/// AC2, genre `supplier_invoice` (fermeture `database_error` d'
+/// `accept_one_supplier_invoice`, étape (7)).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_supplier_invoice_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "supplier_invoice").await;
+}
+
+/// AC2, genre `split` (`accept_one_split`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_split_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "split").await;
+}
+
+/// AC2, genre `rule` (`accept_one_rule`, étape 13 : `mark_reconciled_in_tx`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_rule_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "rule").await;
+}

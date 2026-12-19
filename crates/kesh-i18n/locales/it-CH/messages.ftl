@@ -3125,7 +3125,6 @@ email-templates-level-label = Livello
 
 # Story 21-6b — Solleciti (invio dei solleciti ai debitori)
 reminders-page-title = Solleciti
-reminders-forbidden = Accesso riservato a contabili e amministratori.
 reminders-empty = Nessuna fattura da sollecitare.
 reminders-load-error = Non è stato possibile caricare i solleciti.
 reminders-retry = Riprova
@@ -3253,6 +3252,8 @@ settings-company-address-conflict-reload-failed = Conflitto di versione e ricari
 # Story 34-6 (#953) — avviso di un conflitto di versione, comune alle tre modifiche della società.
 settings-company-conflict-changed = Salvato nel frattempo: { $value }
 settings-company-conflict-merged = Ripreso dal salvataggio nel frattempo: { $value }
+settings-company-conflict-changed-named = { $field } — salvato nel frattempo: { $value }
+settings-company-conflict-merged-named = { $field } — ripreso dal salvataggio nel frattempo: { $value }
 settings-company-conflict-will-replace = Conflitto di versione: la società è stata modificata nel frattempo. Salvare di nuovo sostituirà i valori salvati indicati sotto i campi.
 settings-company-conflict-merged-notice = Conflitto di versione: i campi che non avevate modificato hanno ripreso il valore salvato nel frattempo. Verificate, poi salvate di nuovo.
 settings-company-conflict-already-saved = Questi valori erano già salvati.
@@ -3644,7 +3645,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’eserci
 supplier-invoices-err-invoice-date-plain = Inserisci la data della fattura.
 # Story 30-2b (#685) — la fattura si crea accanto al documento (cf. fr-CH).
 supplier-invoices-new-title = Nuova fattura fornitore
-supplier-invoices-new-forbidden = Il tuo ruolo non consente di registrare una fattura fornitore.
 supplier-invoices-new-load-error = Non è stato possibile caricare la pagina.
 supplier-invoices-back-to-list = Torna alle fatture fornitori
 supplier-invoices-back-to-documents = Torna ai documenti da trattare
@@ -4431,6 +4431,8 @@ mcp-server-settings-title = Impostazioni del server
 mcp-server-settings-updated = Ultima modifica: { $date }
 mcp-server-state-off = Disattivato: /mcp risponde come un indirizzo che non esiste.
 mcp-server-state-on = Attivato: il server risponde alle chiavi MCP di questa società, dagli indirizzi ammessi.
+mcp-server-state-pending-off = Modifica non salvata: il server sarà disattivato al salvataggio.
+mcp-server-state-pending-on = Modifica non salvata: il server sarà attivato al salvataggio.
 mcp-server-title = Server MCP
 mcp-server-warning-filter-off = Filtro disattivato: ogni indirizzo è ammesso.
 mcp-server-warning-network-any-v4 = { $entry } ammette ogni client IPv4; per ammettere le due famiglie, servono le due voci.
@@ -4775,6 +4777,8 @@ reconciliation-failed-fx-revaluation = La registrazione interessata è una rival
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Conto analitico della fattura cambiato
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Conto analitico della registrazione cambiato
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Cambiare il conto analitico modificherebbe una registrazione di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
    *[other] Cambiare il conto analitico modificherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.

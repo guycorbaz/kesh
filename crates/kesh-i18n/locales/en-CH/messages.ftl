@@ -3132,7 +3132,6 @@ email-templates-level-label = Level
 
 # Story 21-6b — Reminders page (sending debtor reminders)
 reminders-page-title = Reminders
-reminders-forbidden = Access restricted to accountants and administrators.
 reminders-empty = No invoice to remind.
 reminders-load-error = The reminders could not be loaded.
 reminders-retry = Retry
@@ -3260,6 +3259,8 @@ settings-company-address-conflict-reload-failed = Version conflict and reload fa
 # Story 34-6 (#953) — notice of a version conflict, shared by the three company edits.
 settings-company-conflict-changed = Saved in the meantime: { $value }
 settings-company-conflict-merged = Taken from what was saved in the meantime: { $value }
+settings-company-conflict-changed-named = { $field } — saved in the meantime: { $value }
+settings-company-conflict-merged-named = { $field } — taken from what was saved in the meantime: { $value }
 settings-company-conflict-will-replace = Version conflict: the company was changed in the meantime. Saving again will replace the saved values shown under the fields.
 settings-company-conflict-merged-notice = Version conflict: the fields you had not changed have taken the value saved in the meantime. Check, then save again.
 settings-company-conflict-already-saved = These values were already saved.
@@ -3649,7 +3650,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later 
 supplier-invoices-err-invoice-date-plain = Enter the invoice date.
 # Story 30-2b (#685) — the invoice is created next to the document (cf. fr-CH).
 supplier-invoices-new-title = New supplier invoice
-supplier-invoices-new-forbidden = Your role does not allow recording a supplier invoice.
 supplier-invoices-new-load-error = The page could not be loaded.
 supplier-invoices-back-to-list = Back to supplier invoices
 supplier-invoices-back-to-documents = Back to the documents to process
@@ -4436,6 +4436,8 @@ mcp-server-settings-title = Server settings
 mcp-server-settings-updated = Last changed: { $date }
 mcp-server-state-off = Disabled: /mcp answers like an address that does not exist.
 mcp-server-state-on = Enabled: the server answers this company's MCP keys, from the allowed addresses.
+mcp-server-state-pending-off = Unsaved change: the server will be disabled when you save.
+mcp-server-state-pending-on = Unsaved change: the server will be enabled when you save.
 mcp-server-title = MCP server
 mcp-server-warning-filter-off = Filter disabled: every address is allowed.
 mcp-server-warning-network-any-v4 = { $entry } allows every IPv4 client; to allow both families, both entries are needed.
@@ -4780,6 +4782,8 @@ reconciliation-failed-fx-revaluation = The targeted entry is a revaluation of th
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Invoice analytical account changed
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Journal entry analytical account changed
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changing the analytical account would modify one entry of a closed fiscal year or a locked period. Confirm to continue.
    *[other] Changing the analytical account would modify { $entryCount } entries of a closed fiscal year or a locked period. Confirm to continue.

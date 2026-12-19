@@ -26,6 +26,10 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { ProductResponse } from '$lib/features/products/products.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2110) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/products') } }));
 

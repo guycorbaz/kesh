@@ -3405,17 +3405,20 @@ pub(crate) async fn delete_in_tx(
 /// N+1 sur 5 000+ écritures (spec §scope-tables).
 ///
 /// Tri stable `entry_date, id` (cohérent format d'export reproductible).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntry>, DbError> {
+) -> Result<Vec<JournalEntry>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntry>(&format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries \
          WHERE company_id = ? \
          ORDER BY entry_date, id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3429,10 +3432,13 @@ pub async fn list_all_by_company(
 ///
 /// Tri `entry_id, line_order` pour stabilité d'export (les lignes d'une même
 /// entry sont contiguës et ordonnées).
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntryLine>, DbError> {
+) -> Result<Vec<JournalEntryLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntryLine>(
         "SELECT jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
@@ -3446,7 +3452,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY jel.entry_id, jel.line_order",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

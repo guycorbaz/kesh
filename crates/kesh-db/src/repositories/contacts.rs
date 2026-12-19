@@ -420,17 +420,20 @@ pub async fn find_suppliers_by_invoice_iban(
 
 /// Liste simple (non paginée) — usage interne / tests.
 #[allow(dead_code)]
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     include_archived: bool,
-) -> Result<Vec<Contact>, DbError> {
+) -> Result<Vec<Contact>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     if include_archived {
         sqlx::query_as::<_, Contact>(&format!(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? ORDER BY name"
         ))
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
     } else {
@@ -438,7 +441,7 @@ pub async fn list_by_company(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? AND active = TRUE ORDER BY name"
         ))
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
     }

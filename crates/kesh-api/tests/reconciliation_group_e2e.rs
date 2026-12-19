@@ -3457,3 +3457,41 @@ async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool
     assert_eq!(lignes[0].1, d("2026-06-20"), "date de paiement");
     assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
 }
+
+/// Story 108-1 (#936, AC2) — une panne de base d'un règlement groupé
+/// (`group_error_to_failed_proposal` → `classify_db_error_to_failed_proposal`)
+/// ne recopie pas son texte dans la réponse : `DATABASE_ERROR`,
+/// `details.message` fixe ; la facture seule du même lot passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
+    use common::panne_de_base;
+    let ctx = monter(&pool).await;
+    let seule = ctx.facture("F-0", "45.00", "2026-06-01").await;
+    let a = ctx.facture("F-1", "10.00", "2026-06-01").await;
+    let b = ctx.facture("F-2", "20.00", "2026-06-01").await;
+    let t1 = ctx.transaction("45.00", "2026-06-20").await;
+    let t2 = ctx.transaction("30.00", "2026-06-20").await;
+    panne_de_base::poser_sur_transaction(&pool, t2).await;
+    let (s, body) = ctx
+        .accepter(json!([
+            { "type": "invoice", "bankTransactionId": t1, "invoiceId": seule },
+            { "type": "invoice_group", "bankTransactionId": t2, "invoiceIds": [a, b] }
+        ]))
+        .await;
+    panne_de_base::retirer(&pool).await;
+    assert_eq!(s, 200, "{body}");
+    let body = panne_de_base::assert_panne_sans_fuite(&body.to_string(), panne_de_base::TEMOIN, t2);
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    let acc = body["accepted"].as_array().unwrap();
+    assert_eq!(acc.len(), 1, "{body}");
+    assert_eq!(acc[0]["bankTransactionId"], t1);
+    for facture in [a, b] {
+        let payee = ctx
+            .scalaire(
+                "SELECT COUNT(*) FROM invoices WHERE id = ? AND paid_at IS NOT NULL",
+                facture,
+            )
+            .await;
+        assert_eq!(payee, 0, "le groupe frappé ne règle rien");
+    }
+}

@@ -17,15 +17,18 @@ const COLUMNS: &str =
     "id, company_id, level_number, delay_days, fee_amount, version, created_at, updated_at";
 
 /// Tous les niveaux d'une company, ordonnés par numéro de niveau.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<DunningLevel>, DbError> {
+) -> Result<Vec<DunningLevel>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, DunningLevel>(&format!(
         "SELECT {COLUMNS} FROM dunning_levels WHERE company_id = ? ORDER BY level_number"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

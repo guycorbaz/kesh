@@ -1273,3 +1273,68 @@ async fn un_pdf_fige_est_servi_tel_quel_meme_si_le_rendu_aurait_change(pool: MyS
         kesh_qrbill::empreinte::empreinte(&rendu)
     );
 }
+
+/// **108-6 (#293, AC6 et AC9)** — un numéro de facture qui déborde dans la langue du rendu
+/// (`FACTURE-CLIENT-2026-0001` en allemand, ≈ 73 mm) : le PDF figé par l'**ancien** rendu
+/// (`fixtures/avant-108-6/n5-de-ancien-rendu.pdf`, produit à l'étape 0 avant tout changement
+/// de `pdf.rs`) est servi octet pour octet à deux téléchargements ; fichier retiré → 410 ;
+/// *Refiger* produit un document neuf, qui diffère du fichier posé et porte le numéro coupé.
+///
+/// Garde de non-régression de `serve_frozen` (vraie avec ou sans la story pour la première
+/// moitié) : ce qui la prouve est le code, qui ne rend pas un PDF figé. L'envoi par courriel
+/// n'est pas testé : il passe par le même `get_or_freeze` (`invoice_email.rs`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_numero_long_fige_par_l_ancien_rendu_est_servi_tel_quel(pool: MySqlPool) {
+    const NUMERO: &str = "FACTURE-CLIENT-2026-0001";
+    let s = seed(&pool, Some(Language::De)).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    sqlx::query("UPDATE invoices SET invoice_number = ? WHERE id = ?")
+        .bind(NUMERO)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // AC9 : la facture au numéro long se télécharge (200) ; ce premier rendu la fige.
+    let rendu = pdf_bytes(&app, &token, id).await;
+    let inv = invoice(&pool, &s, id).await;
+
+    // Le fichier archivé de l'ancien rendu, posé par SQL sur les quatre colonnes.
+    let ancien = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/avant-108-6/n5-de-ancien-rendu.pdf"),
+    )
+    .unwrap();
+    std::fs::write(frozen_file(&app, &inv), &ancien).unwrap();
+    sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
+         pdf_frozen_at = '2026-11-02 10:00:00.000', pdf_language = 'DE' WHERE id = ?",
+    )
+    .bind(inv.pdf_storage_path.as_deref().unwrap())
+    .bind(sha256(&ancien))
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        assert_eq!(sha256(&pdf_bytes(&app, &token, id).await), sha256(&ancien));
+    }
+
+    // Fichier retiré : 410, puis le regel rend avec le code en fonction.
+    std::fs::remove_file(frozen_file(&app, &invoice(&pool, &s, id).await)).unwrap();
+    assert_eq!(get_pdf(&app, &token, id).await.status(), 410);
+    assert_eq!(refreeze(&app, &token, id).await.status(), 200);
+    let neuf = pdf_bytes(&app, &token, id).await;
+    assert_ne!(sha256(&neuf), sha256(&ancien));
+    for pdf in [&rendu, &neuf] {
+        let bloc: Vec<String> = kesh_qrbill::empreinte::textes(pdf)
+            .into_iter()
+            .filter(|(x, y, _)| (x - 120.0).abs() < 0.01 && *y < 275.0 && *y > 105.0)
+            .map(|(_, _, t)| t)
+            .collect();
+        assert!(bloc.iter().any(|t| t == "Rechnungsnummer:"), "{bloc:?}");
+        assert!(bloc.iter().any(|t| t == NUMERO), "{bloc:?}");
+    }
+}
