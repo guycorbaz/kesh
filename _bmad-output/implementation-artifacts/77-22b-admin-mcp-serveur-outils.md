@@ -5,8 +5,9 @@ Status: drafted
 *Fiche issue de la scission de la 77-22 (`77-22-admin-securite-mcp.md`, superseded), décidée par Guy le 2026-12-19 (courriel de 13 h 58, « D'accord avec tes
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
 `8a53d2e04`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Inventaire : section
-`## 77-22b` de `77-22-inventaire-regles.md` (lignes `M01`-`M39`, `M41`, `M84`). Clé de `sprint-status.yaml` : `77-22b-admin-mcp-serveur-outils`. **Avance tout de
-suite** (décision de Guy du 2026-12-19, Q7) : l'Epic 110 ne change aucun code MCP ; la ligne M09, que la 110-7 réécrit, se reprend à l'étape 0. Sœurs :
+`## 77-22b` de `77-22-inventaire-regles.md` (lignes `M01`-`M39`, `M41`, `M84`, `M85`). Clé de `sprint-status.yaml` : `77-22b-admin-mcp-serveur-outils`. **Avance tout de
+suite** (décision de Guy du 2026-12-19, Q7) : l'Epic 110 ajoute un avis à l'écran des réglages (`McpSettingsSection.svelte`, +17 lignes de frontend, et une phrase au
+manuel : l'état enregistré, puis « Modification non enregistrée … ») ; la ligne M09, que la 110-7 réécrit, se reprend à l'étape 0 et inscrit cet avis. Sœurs :
 `77-22a-admin-securite.md` (*Sécurité*) et `77-22c-admin-mcp-envois-pas-a-pas.md` (même fichier, sections suivantes ; **validées ensemble**, prompt commun
 `77-22bc-validate-prompt-p1.md`).*
 
@@ -20,23 +21,33 @@ En tant que relecteur, je veux que chaque règle de ces sections soit prouvée a
 ## Périmètre exact
 
 Les sections B1 à B9b du chapitre *Le serveur MCP* (`docs/manual/fr/chapitres/administration/le-serveur-mcp.tex`, l. 1 à 183 à `8a53d2e04` : du `\section` à la fin
-de « Les outils du serveur MCP et leurs portées »), **sauf** le paragraphe de la l. 180 (M40, journal d'un rapport), qui va à la 77-22c (B14).
+de « Les outils du serveur MCP et leurs portées »), **sauf** le paragraphe de la l. 180 (M40, journal d'un rapport), qui va à la 77-22c (B14). **Ce que la 77-22b
+en fait** : elle le **laisse en place, tel quel** (sa rédaction ancienne, ses `\textbf` et sa version restent), à sa place actuelle en fin de B9, jusqu'à ce que la
+77-22c le réécrive et le déplace en B14. **Toute mesure et tout contrôle de la 77-22b l'excluent** : AC2 et AC3 se jouent sur les lignes 1 à 179 et 181 à 183 de
+`8a53d2e04` (`--lignes` coupé autour de la l. 180), jamais sur 1 à 183.
 
 | Étiquettes à conserver | Citées par |
 |---|---|
-| `sec:mcp` | `mise-a-jour-de-kesh.tex:542` |
-| `sec:mcp-fonctionnement`, `sec:mcp-activer`, `sec:mcp-cles`, `sec:mcp-validation`, `sec:mcp-origin` | internes (et `premier-demarrage.tex:383` pour les sections MCP, à relire à l'étape 0) |
+| `sec:mcp` | `mise-a-jour-de-kesh.tex:542`, `securite.tex:126` |
+| `sec:mcp-cles` | `securite.tex:128`, `sauvegarde-et-restauration.tex:799`, `mise-a-jour-de-kesh.tex:55, 60`, `premier-demarrage.tex:383` |
+| `sec:mcp-activer` | `sauvegarde-et-restauration.tex:799`, `premier-demarrage.tex:383` |
+| `sec:mcp-fonctionnement`, `sec:mcp-validation`, `sec:mcp-origin` | internes (et `premier-demarrage.tex:383` pour les sections MCP, à relire à l'étape 0) |
 | `sec:mcp-filtre` | `installation.tex:314`, `monitoring-et-logs.tex:199` |
 | `sec:mcp-outils` | `mise-a-jour-de-kesh.tex:507` |
 
+(Relevé : `grep -rnoE "sec:mcp[a-z-]*" docs/manual/fr --include=*.tex`, hors `le-serveur-mcp.tex`, à `8a53d2e04`. Les étiquettes se gardent de toute façon : la garde de
+compilation les attrape.)
+
 **Titres cités hors du manuel, à garder mot pour mot** : « Le serveur MCP », « Comment fonctionne le serveur MCP », « Les outils du serveur MCP et leurs portées »
-(manuel utilisateur, `l-agent-ia-et-le-serveur-mcp.tex:10, 15-16, 56-57`, cités par leur texte).
+(manuel utilisateur, `l-agent-ia-et-le-serveur-mcp.tex:10, 15-16, 56-57`, cités par leur texte). **Titre à ajouter à cette liste** (arbitrage de l'orchestrateur,
+Q-c) : celui de B3 (`sec:mcp-garanties`), que le dernier paragraphe de ce chapitre du manuel utilisateur (« Ce que Kesh garantit… ») cite aujourd'hui sous « Comment
+fonctionne le serveur MCP » ; voir la ligne 77-15 de § *Recoupements*.
 
 **Étiquettes à poser** (libres sur `docs/manual` de `HEAD`, relevé du 2026-12-19, refs distantes comprises pour la troisième) : `sec:mcp-reparer-reglages` (B4b), `sec:mcp-masquage` (B9b), `sec:mcp-garanties` (B3, visée par la
 77-22c).
 
-**Hors périmètre** : les sections B10 à B17 (77-22c) et le cadre de fin du chapitre (`\keshfintroisparties`, note « chapitres réécrits » : 77-22c, à la livraison
-du chapitre entier) ; *Sécurité* (77-22a) ; la trace du filtre d'adresse (*Monitoring et logs*, `sec:mcp-journal-filtre`, 77-23) ; la recette du proxy (77-17) ; le
+**Hors périmètre** : les sections B10 à B17 (77-22c) et le cadre de fin du chapitre (`\keshfintroisparties` définitif, note « chapitres réécrits » : 77-22c, à la livraison
+du chapitre entier ; la 77-22b n'en pose qu'un provisoire avant B10, Dc11) ; *Sécurité* (77-22a) ; la trace du filtre d'adresse (*Monitoring et logs*, `sec:mcp-journal-filtre`, 77-23) ; la recette du proxy (77-17) ; le
 code et les catalogues de l'écran.
 
 **Marqueurs `% R…`** : **`R1900`-`R1999`** (plage d'accord des trois fiches : 77-22a `R1800`-`R1899`, 77-22b `R1900`-`R1999`, 77-22c `R2000`-`R2099`). Relevé du
@@ -47,10 +58,11 @@ n'est posé aujourd'hui dans `le-serveur-mcp.tex`.
 
 - **Mesure avant** (`python3 -I scripts/langage-clair.py mesure le-serveur-mcp.tex --lignes 1-183`) : **240 phrases**, 79 au-dessus du seuil, la plus longue de
   87 mots (l. 149), 5 paragraphes de plus de cinq phrases. Pour tout le chapitre : 418 phrases, 144 au-dessus, 41 erreurs de structure, 28 `\paragraph`.
-  **Taille** : 41 lignes d'inventaire, environ 240 phrases à reprendre (estimation par plage de lignes ; M40, l. 180, en fait partie mais va à la 77-22c).
-- **Mentions hors manuel dans ces lignes** : versions 0.16.0, 0.17.0, 0.15.0 ; #528, #759, #811, #812 ; le client MCP nommé et sa version (l. 132, 174) ; un VPN
-  nommé (l. 119) ; Traefik (l. 125).
-- **Gardes** : trois tests lisent ces sections (G18, G23 a et b, `mcp_matrice_manuel`) ; le texte actuel est exact pour l'essentiel.
+  **Taille** : 42 lignes d'inventaire (M01-M39, M41, M84, M85), environ 240 phrases mesurées sur les lignes 1 à 183, **dont celles de M40** (l. 180, laissée en place,
+  réécrite par la 77-22c) : les phrases à reprendre par la 77-22b sont donc moins nombreuses que 240.
+- **Mentions hors manuel dans ces lignes** : versions 0.16.0, 0.17.0, 0.15.0 ; #528, #759, #811, #812 ; le client MCP nommé et sa version (l. 4, 8, 132, 174 :
+  `awk 'NR<=183 && /Claude/{print NR}'` rend 4, 8, 132, 174 ; M01 et M02 ordonnent le retrait des l. 4 et 8, que l'AC2 attrape) ; un VPN nommé (l. 119) ; Traefik (l. 125).
+- **Gardes** : quatre tests lisent ces sections (G18, G23 a et b, `mcp_matrice_manuel`, et `configuration_transmise` pour la commande de B4b) ; le texte actuel est exact pour l'essentiel.
 
 ## Faussetés, promesses et réserves trouvées (retirées sans issue)
 
@@ -76,10 +88,10 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   | B1 | Le serveur MCP (`sec:mcp`) et son fonctionnement (`sec:mcp-fonctionnement`) | ce qu'est MCP, le protocole, sans session, les instructions remises ; désactivé par défaut ; les trois écrans, Administrateur seul ; le menu caché au Comptable si M84 se vérifie | M01-M04, M84 |
   | B2 | Le parcours d'une requête | la liste ordonnée des contrôles ; les réponses HTTP en renvoi au tableau de B15 (`sec:mcp-erreurs`, 77-22c) | M05-M06 |
   | B3 | Ce que Kesh garantit, et ce qu'il ne garantit pas (`sec:mcp-garanties`, **neuve**) | lecture seule par la connexion, ce qu'un appel écrit, ce qui part chez le fournisseur du modèle, l'enveloppe qui aide sans empêcher ; **la clé d'API qui contourne la validation, écrite ici une fois** (B11 y renvoie) ; limites connues sans numéro | M07-M08 |
-  | B4 | Activer le serveur (`sec:mcp-activer`) | l'écran, la forme canonique, le filtre activé par défaut (omise), l'adresse exacte, restauration et réinitialisation (renvoi vers `sec:sortir-demonstration`) | M09-M12 |
+  | B4 | Activer le serveur (`sec:mcp-activer`) | l'écran, l'avis d'état enregistré et de modification non enregistrée (Epic 110), la forme canonique, le filtre activé par défaut (omise), l'adresse exacte, restauration et réinitialisation (renvoi vers `sec:sortir-demonstration`) | M09-M12 |
   | B4b | Réparer une ligne de réglages (`sec:mcp-reparer-reglages`, **neuve**) | ligne illisible ou de version 0, entrée refusée posée hors de l'écran, bornes en tableau, la commande SQL ; **sauvegarde d'abord** (Dc8) | M13-M14 |
-  | B5 | Les clés du serveur MCP (`sec:mcp-cles`) | créer (nom de 255 caractères au plus : omise), portées (**bloc `% mcp-portees` conservé**), révoquer, dernière utilisation, créateur actif et Administrateur, portée inconnue, restauration ; l'attribution au journal en renvoi à B14 (`sec:mcp-journal`) | M15-M23 |
-  | B6 | La politique de validation (`sec:mcp-validation`) | requise ou dispensée ; ce qui passe outre (deux outils) ; l'échéance et le plafond en renvoi à B11 (`sec:mcp-limites-envoi`, posée par la 77-22c) | M24, M07 |
+  | B5 | Les clés du serveur MCP (`sec:mcp-cles`) | créer (**refus et bornes en liste ou en tableau : nom requis, 255 caractères au plus, au moins une portée, portée inconnue, expiration dans le futur et au plus le 9999-12-31 (UTC), politique inconnue : M85, omise**), portées (**bloc `% mcp-portees` conservé**), révoquer, dernière utilisation, créateur actif et Administrateur, portée inconnue, restauration ; l'attribution au journal en renvoi à B14 (`sec:mcp-journal`) | M15-M23, M85 |
+  | B6 | La politique de validation (`sec:mcp-validation`) | requise ou dispensée ; ce qui passe outre (deux outils) ; l'échéance et le plafond en renvoi à B11 (`sec:mcp-limites-envoi`, posée par la 77-22c ; **la tâche T3b de la 77-22c re-pointe ce renvoi**) | M24, M07 |
   | B7 | Le filtre d'adresse (`sec:mcp-filtre`) | pair TCP, mandataires déclarés, en-têtes jamais lus ; plages par défaut (**bloc `% mcp-reseaux-defaut` conservé**, `100.64.0.0/10` hors bloc, sans nom de VPN) ; familles entières ; aucune limite de débit ; « ce que le filtre ne garantit pas », **sans Traefik** ; jamais exposé à Internet ; **fragments G18 gardés** | M25-M32 |
   | B8 | L'en-tête Origin (`sec:mcp-origin`) | ce qu'il protège, origines propres, origines admises, `403` ou `401` selon l'étape (**fragment G18 gardé**), sans client nommé (Q2) | M33-M34 |
   | B9 | Les outils et leurs portées (`sec:mcp-outils`) | **bloc `% matrice-mcp` conservé** ; ce que Kesh rend, en puces ; ce qui n'est pas servi | M35-M37, M41 |
@@ -95,25 +107,31 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
     (b) le bloc `% mcp-portees`, les cinq portées dans l'ordre ; `sec:mcp-filtre` reste une sous-section (la garde lit `sous_section`) ;
   - **G18** (`MULTI_SOCIETE_ASSUME`, `textes_coherents.rs:1929-1940`) : « Sur une installation à plusieurs sociétés, la clé d'une société ainsi coupée », « quand
     elle vient d'une adresse qu'une autre société servie admet » (B7) et « admise par une autre société servie --- reçoit le 401 » (B8), une fois chacun ;
-  - **G26** (aucun nom de tiers nouveau) ; **G29** (liste des chapitres inchangée) ; les trois titres cités par le manuel utilisateur.
+  - **G26** (aucun nom de tiers nouveau) ; **G29** (liste des chapitres inchangée) ; les trois titres cités par le manuel utilisateur, plus celui de B3 (Q-c) ;
+  - **G14 à G16** (`configuration_transmise.rs`, qui lit le manuel d'administration assemblé) : la commande `docker compose exec mariadb` de B4b entre dans sa
+    grammaire (`les_services_cites_existent`) ; la commande doit nommer un service du compose. Le test est à jouer avec les gardes (AC8).
 - **Dc8 — Un geste qui écrit en base se précède d'une sauvegarde** : la suppression d'une ligne `mcp_server_settings` par SQL (B4b) ; une phrase, renvoi à
   *Sauvegarde et restauration*. Aucune commande n'est jouée sur la base du NAS.
 - **Dc11 — Ordre avec la 77-22c** : la 77-22b s'écrit d'abord, dans le même fichier ; la 77-22c suit, sur la tête de la 77-22b. Les renvois entre les deux passent
   **par étiquette seulement** (`sec:mcp-erreurs`, `sec:mcp-journal`, `sec:mcp-limites-envoi` dans un sens, `sec:mcp-garanties` dans l'autre), jamais par numéro de section ou de ligne.
+  **Cadre de la mise en page entre les deux livraisons** : la 77-22b pose `\keshdebuttroisparties` après le `\section` **et `\keshfintroisparties` avant B10** (le
+  premier `\paragraph` ancien), de sorte que les `\paragraph` anciens de B10 à B17 ne s'impriment pas en mise en page compacte ; la 77-22c **déplace** ce
+  `\keshfintroisparties` en fin de chapitre (T2). Le chapitre suivant rouvre `\keshdebuttroisparties` de lui-même.
 
 ## Recoupements
 
 | Avec | Quoi | Traitement |
 |---|---|---|
-| **77-22c** (même fichier) | B2 → B15, B5 → B14, B6 → B11, M40 (l. 180) | renvois par étiquette (Dc11) ; `sec:mcp-limites-envoi` posée par la 77-22c ; tant que la 77-22c n'est pas livrée, le renvoi de B6 vise `sec:mcp-envois` |
-| **77-22a** (*Sécurité*) | S50 renvoie à `sec:mcp` | étiquette conservée |
+| **77-22c** (même fichier) | B2 → B15, B5 → B14, B6 → B11, M40 (l. 180) | renvois par étiquette (Dc11) ; `sec:mcp-limites-envoi` posée par la 77-22c ; tant que la 77-22c n'est pas livrée, le renvoi de B6 vise `sec:mcp-envois` ; **la 77-22c le re-pointe vers `sec:mcp-limites-envoi`** (sa tâche T3b, son AC13) |
+| **77-22a** (*Sécurité*) | S50 renvoie à `sec:mcp` (règle en M08 et M51) | étiquette `sec:mcp` conservée ; la cible de S50 devient `sec:mcp-garanties` (inventaire corrigé) |
 | **77-19a** (livrée) | `premier-demarrage.tex:383` renvoie aux sections MCP ; la 77-19a demande que la l. 52 renvoie à `sec:sortir-demonstration` (boucle) | étiquettes conservées ; la boucle se ferme (M12) |
 | **77-17** (livrée) | `installation.tex:314` renvoie à `sec:mcp-filtre` ; Traefik retiré par décision de Guy du 2026-12-08 | étiquette conservée ; B7 sans Traefik |
 | **77-23** (livrée) | `monitoring-et-logs.tex:199` renvoie à `sec:mcp-filtre` ; `sec:mcp-journal-filtre` | étiquette conservée ; renvoi |
 | **77-21** (à venir) | `mise-a-jour-de-kesh.tex:507, 542` citent `sec:mcp-outils` et `sec:mcp` | étiquettes conservées |
-| **77-15** (manuel utilisateur, à venir) | cite trois titres de ces sections par leur texte | titres conservés |
-| **Epic 110** | la 110-7 réécrit M09 (l. 46) | relue à l'étape 0 ; la fiche suit `main` |
-| **Epic 80** (sur sa branche) | `epic/80` modifie 2 lignes de `le-serveur-mcp.tex` | à l'étape 0, dire laquelle des deux fiches (b ou c) les porte ; à leur entrée dans `main`, l'intégrateur les reporte (décision de Guy du 2026-12-12) |
+| **77-15** (manuel utilisateur, à venir) | cite trois titres de ces sections par leur texte ; son dernier paragraphe (« Ce que Kesh garantit… », `l-agent-ia-et-le-serveur-mcp.tex`) renvoie les garanties à « Comment fonctionne le serveur MCP », qu'elles vont quitter pour B3 | titres conservés ; **ligne de recoupement pour la 77-15** (arbitrage de l'orchestrateur, Q-c : on n'en fait pas une sous-partie de « Comment fonctionne… ») : la 77-15 cite aussi le titre de B3, `sec:mcp-garanties`, à la place du renvoi aux garanties de « Comment fonctionne… » ; la 77-22b ne touche pas le manuel utilisateur |
+| **Epic 110** | la 110-7 réécrit M09 (l. 46) et ajoute l'avis d'état enregistré / « Modification non enregistrée … » (`McpSettingsSection.svelte`, catalogue fr-CH) | relue à l'étape 0 ; la fiche suit `main` ; M09 inscrit l'avis |
+| **Garde `configuration_transmise`** (G14 à G16) | lit le manuel d'administration assemblé ; la commande de B4b est dans sa grammaire | jouée avec les gardes (AC8) |
+| **Epic 80** (sur sa branche) | `epic/80` modifie 2 lignes de `le-serveur-mcp.tex` : la **l. 55** (B4b, **portée par la 77-22b**) et la **l. 311** (B17, portée par la 77-22c) ; les deux changent la règle de refus d'une restauration (table manquante ou inconnue, renvoi au paragraphe *Compatibilité*) | M13 (« une version qui ne porte pas ces tables ») s'aligne dessus à l'étape 0 ; à leur entrée dans `main`, l'intégrateur les reporte (décision de Guy du 2026-12-12) |
 | **Écran du serveur MCP** (code) | `mcp-server-guarantee-proxy` nomme Traefik (garde G23 c) | relevé pour une issue (T5), **non modifié** |
 | **Issues nommées par le texte** | #759 (P3, ouverte), #528, #811, #812 (fermées) | règles sans numéro ; aucune issue ouverte ni fermée ici |
 
@@ -124,32 +142,36 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   `grep -niE "viendra|à confirmer|vraisemblablement|non éprouvé|observé"` sur les sections B1 à B9b ne rend que des usages justifiés par écrit (**sonde positive** : sur
   le fichier d'avant, au moins les lignes 132, 174, 178).
 - **AC2 — Aucune version, aucune issue, aucun tiers** dans les sections B1 à B9b : `grep -nE "\\bv?0\\.1[5-8]\\.[0-9]\\b|\\\\#[0-9]{2,4}"` : zéro ;
-  `grep -niE "Claude|Traefik|Tailscale"` : zéro.
-- **AC3 — Les trois parties, le langage clair**, mesurés sur les lignes de B1 à B9b (`--lignes A-B`) : aucune phrase au-dessus de 25 mots (20 dans une étape),
+  `grep -niE "Claude|Traefik|Tailscale"` : zéro. **Le paragraphe de la l. 180 (M40, laissé en place pour la 77-22c) est exclu** : les commandes se jouent sur les
+  lignes 1 à 179 et 181 à 183 de `8a53d2e04` (`sed -n '1,179p;181,183p'`) ; sur 1 à 183, elles rendent la l. 180 (« 0.17.5 ») à tort.
+- **AC3 — Les trois parties, le langage clair**, mesurés sur les lignes de B1 à B9b, **l. 180 exclue** (`--lignes 1-179`, puis `--lignes 181-183`) : aucune phrase au-dessus de 25 mots (20 dans une étape),
   aucun paragraphe de plus de cinq phrases, aucun terme à éviter (« encaissement » devient « règlement »), aucune partie manquante, aucun `\paragraph`.
   `\keshdebuttroisparties` suit le `\section`, une fois.
 - **AC4 — Les étiquettes et les titres.** Celles de § *Périmètre exact* résolvent (`grep -c 'label{<étiquette>}'` = 1) ; `sec:mcp-reparer-reglages` et
   `sec:mcp-masquage` et `sec:mcp-garanties` existent ; tout `\ref` vise une étiquette qui existe ; les trois titres cités par le manuel utilisateur sont présents mot pour mot.
-- **AC5 — Pas de doublon.** « 24 heures » et « 20 envois » : zéro dans B1 à B9b (renvoi) ; la clé d'API qui contourne la validation : une fois, en B3. Relevé fermé
-  (Dc3).
-- **AC6 — Toute règle visible s'écrit.** Le filtre activé par défaut (M10), le nom de clé de 255 caractères (M16), les bornes des réglages (M14, tableau), le menu
-  caché au Comptable (M84, si vrai).
+- **AC5 — Pas de doublon.** « 24 heures » et « 20 envois » : zéro dans B1 à B9b (renvoi), **après normalisation** `sed 's/~/ /g;s/\\_/_/g'` avant le `grep` (le fichier
+  écrit « 24 heures » à la l. 103 et « 24~heures » à la l. 206) ; la clé d'API qui contourne la validation : une fois, en B3. Relevé fermé (Dc3).
+- **AC6 — Toute règle visible s'écrit.** Le filtre activé par défaut (M10), le nom de clé de 255 caractères (M16), **les refus de la création d'une clé (M85 : nom
+  requis, au moins une portée, portée inconnue, expiration dans le futur et au plus le 9999-12-31 UTC, politique inconnue ; `grep -c "futur" le-serveur-mcp.tex` rend
+  1 ou plus après réécriture, 0 avant)**, les bornes des réglages (M14, tableau), l'avis d'état enregistré et de modification non enregistrée (M09), le menu caché au
+  Comptable (M84, si vrai).
 - **AC7 — Les faits cités se relisent.** Chaque message cité est égal à sa source (catalogue fr-CH par clé, `mcp/textes.rs`) ; la commande SQL de B4b a servi sur une
   installation jetable, ou est écrite « non éprouvée » dans la fiche.
 - **AC8 — Les gardes.** `textes_coherents` vert (G18 et ses trois fragments, G23 a et b, G26, G29) ; `mcp_matrice_manuel` vert.
 - **AC9 — Compilation.** `make -C docs/manual admin user` compile hors du dépôt, sans `undefined reference` ni `Overfull \hbox` nouveau ; **aucun PDF commité**.
 - **AC10 — Le manuel, PDF compris.** Le PDF compilé hors dépôt, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne dit plus « Tailscale », « Traefik »
-  ni « Claude Code 2.1.312 » dans les sections B1 à B9b ; il dit que le filtre d'adresse est activé par défaut. Base « avant » : le PDF du dépôt, aplati.
+  ni « Claude Code 2.1.312 » dans les sections B1 à B9b ; il dit que le filtre d'adresse est **activé par défaut** (sonde : `grep -c "activé par défaut"`, et non « filtre
+  d'adresse activé », qui est déjà le nom de la case dans le PDF du dépôt). Base « avant » : le PDF du dépôt, aplati.
 - **AC11 — Pas d'E2E.** Documentation : gardes de texte et compilation seulement.
 
 ## Tâches
 
-- [ ] **Étape 0** : relire au code les lignes « à relire » (M09, M11, M13, M18, M21, M29, M36, M39, M41, M84) ; `git diff main..origin/epic/110-corrections-0271
-  -- le-serveur-mcp.tex` (M09) et `origin/epic/80-baux-loyers` (lecture seule) ; relevé fermé des lignes « garde » (Dc3) ; la commande SQL de B4b sur une
+- [ ] **Étape 0** : relire au code les lignes « à relire » (M09, M11, M13, M18, M21, M29, M36, M39, M41, M84, M85) ; `git diff main..origin/epic/110-corrections-0271
+  -- le-serveur-mcp.tex` (M09, avis d'état) et `origin/epic/80-baux-loyers` (lecture seule ; l. 55 : M13) ; relevé fermé des lignes « garde » (Dc3) ; la commande SQL de B4b sur une
   installation jetable.
-- [ ] T0 — Recompter la section `## 77-22b` de l'inventaire (41 lignes, 3 omises) et dresser la table des marqueurs.
-- [ ] T1 — B1 à B4b ; `\keshdebuttroisparties` ; mesurer ; commit.
-- [ ] T2 — B5 à B9b ; commit.
+- [ ] T0 — Recompter la section `## 77-22b` de l'inventaire (42 lignes, 4 omises : M10, M16, M84, M85) et dresser la table des marqueurs.
+- [ ] T1 — B1 à B4b ; `\keshdebuttroisparties` ; mesurer (l. 180 exclue, AC2 et AC3) ; commit.
+- [ ] T2 — B5 à B9b ; **`\keshfintroisparties` provisoire avant B10** (Dc11) ; la l. 180 (M40) reste en place telle quelle ; commit.
 - [ ] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
 - [ ] T4 — L'inventaire final ; commit.
 - [ ] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-guarantee-proxy` qui nomme Traefik ; une issue si le Project Lead le veut ; commit.
@@ -184,6 +206,14 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 
 - 2026-12-19 : fiche issue de la scission de la 77-22 (Opus 5.5), décisions de Guy du 2026-12-19 (Q1, Q2, Q7, recommandations acceptées) ; 41 lignes d'inventaire
   (`M01`-`M39`, `M41`, `M84`), 3 omises, environ 240 phrases ; marqueurs `R1900`-`R1999`. Validation non commencée (prompt commun `77-22bc-validate-prompt-p1.md`).
+- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée sauf H2 (décision de Guy attendue) ; passe P2 (Opus) après la décision.** Rapport :
+  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b en attente de la décision de Guy** (passages de sécurité : B3 « limites connues » et « l'enveloppe qui
+  aide sans empêcher », B8 « ce qu'il protège », et les lignes d'inventaire M08, M30, M31, M33, M51, M64 ; laissés tels quels). **Arbitrages de l'orchestrateur** :
+  **Q-a** (H1, pour la 77-22c) : l'exception « racine du projet » de la garde G25 se retire dans la 77-22c, avec le retrait de `.mcp.json` ; **Q-c** : le titre de B3
+  s'ajoute aux titres cités par le manuel utilisateur, la 77-22 en avertit la 77-15 par une ligne de recoupement, sans sous-partie. **Remédiations** : M1 (l. 180
+  exclue des mesures), M2 (renvoi de B6 : tâche T3b de la 77-22c), M3 (`M85` et `M86` à l'inventaire, preuve de couverture rejouée : `diff` vide, `uniq -d` vide,
+  159 lignes = 73 + 42 + 44, 16 omises), M5 (Epic 110 : un avis à l'écran, inscrit en M09), M6 (sondes normalisées), M7 (Q-c) ; L1 à L4, L6, L8, L9 et L10 (L5 et L7 :
+  77-22c). Fiche de 42 lignes d'inventaire, 4 omises. Le Change Log d'origine reste vrai à sa date (41 lignes).
 
 ## Dev Agent Record
 

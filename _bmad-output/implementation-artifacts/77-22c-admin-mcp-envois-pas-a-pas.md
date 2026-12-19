@@ -5,7 +5,7 @@ Status: drafted
 *Fiche issue de la scission de la 77-22 (`77-22-admin-securite-mcp.md`, superseded), décidée par Guy le 2026-12-19 (courriel de 13 h 58, « D'accord avec tes
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
 `8a53d2e04`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Inventaire : section
-`## 77-22c` de `77-22-inventaire-regles.md` (lignes `M40`, `M42`-`M83`). Clé de `sprint-status.yaml` : `77-22c-admin-mcp-envois-pas-a-pas`. **Avance tout de
+`## 77-22c` de `77-22-inventaire-regles.md` (lignes `M40`, `M42`-`M83`, `M86`). Clé de `sprint-status.yaml` : `77-22c-admin-mcp-envois-pas-a-pas`. **Avance tout de
 suite** (décision de Guy du 2026-12-19, Q7) : l'Epic 110 ne touche aucune de ces sections. Sœurs : `77-22a-admin-securite.md` (*Sécurité*) et
 `77-22b-admin-mcp-serveur-outils.md` (même fichier, sections précédentes ; **validées ensemble**, prompt commun `77-22bc-validate-prompt-p1.md`).*
 
@@ -19,14 +19,18 @@ En tant que relecteur, je veux que chaque règle de ces sections soit prouvée a
 
 ## Périmètre exact
 
-Les sections B10 à B17 du chapitre *Le serveur MCP* (`docs/manual/fr/chapitres/administration/le-serveur-mcp.tex`, l. 184 à 313 à `8a53d2e04` : de « Les envois du
-serveur MCP » à la fin du chapitre), **plus** le paragraphe de la l. 180 (M40, journal d'un rapport, qui va à B14), **plus** le cadre de fin du chapitre.
+Les sections B10 à B17 du chapitre *Le serveur MCP* (`docs/manual/fr/chapitres/administration/le-serveur-mcp.tex`, l. 184 à 312 à `8a53d2e04` (`wc -l` : 312 lignes) : de « Les envois du
+serveur MCP » à la fin du chapitre), **plus** le paragraphe de la l. 180 (M40, journal d'un rapport, qui va à B14 ; la 77-22b le laisse en place tel quel), **plus**
+le cadre de fin du chapitre (la 77-22b pose un `\keshfintroisparties` provisoire avant B10 : la 77-22c le **déplace** en fin de chapitre, T2).
 
 | Étiquettes à conserver | Citées par |
 |---|---|
-| `sec:mcp-envois` | `premier-demarrage.tex:383` |
-| `sec:mcp-prompts` | `premier-demarrage.tex:383`, `sauvegarde-et-restauration.tex:792, 799`, `mise-a-jour-de-kesh.tex:55, 60` |
+| `sec:mcp-envois` | `premier-demarrage.tex:383`, `sauvegarde-et-restauration.tex:792, 799` |
+| `sec:mcp-prompts` | `premier-demarrage.tex:383` |
 | `sec:mcp-journal`, `sec:mcp-erreurs`, `sec:mcp-client`, `sec:mcp-brancher` | internes (et renvois de la 77-22b, Dc11) |
+
+(Relevé : `grep -rnoE "sec:mcp[a-z-]*" docs/manual/fr --include=*.tex`, hors `le-serveur-mcp.tex`, à `8a53d2e04`. `sauvegarde-et-restauration.tex:792, 799` cite
+aussi `sec:mcp-activer` et `sec:mcp-cles`, et `mise-a-jour-de-kesh.tex:55, 60` cite `sec:mcp-cles` : étiquettes de la 77-22b.)
 
 **Titre cité hors du manuel, à garder mot pour mot** (décision de Guy du 2026-12-19, Q2) : « Configurer un client » (message de l'écran `mcp-server-secret-client`,
 `crates/kesh-i18n/locales/fr-CH/messages.ftl:4491`, et ses trois sœurs).
@@ -47,7 +51,7 @@ l'écran (relevés seulement, T5).
 ## Contexte relevé (à `8a53d2e04`)
 
 - **Mesure avant** (`python3 -I scripts/langage-clair.py mesure le-serveur-mcp.tex --lignes 184-9999`) : **178 phrases**, 65 au-dessus du seuil, la plus longue de
-  93 mots (l. 296), 1 paragraphe de plus de cinq phrases. **Taille** : 43 lignes d'inventaire, environ 178 phrases à reprendre (estimation par plage de lignes,
+  93 mots (l. 296), 1 paragraphe de plus de cinq phrases. **Taille** : 44 lignes d'inventaire (M40, M42-M83, M86), environ 178 phrases à reprendre (estimation par plage de lignes,
   plus le paragraphe de la l. 180).
 - **Mentions hors manuel dans ces lignes** : le client MCP nommé (la plupart des 28 mentions du chapitre), sa version, ses commandes et ses fichiers ; deux récits de
   recette datés (27 et 28 octobre 2026) ; Traefik (l. 279) ; versions 0.16.0, 0.17.5, 0.18.0 ; #773, #811.
@@ -56,7 +60,7 @@ l'écran (relevés seulement, T5).
 
 | # | Texte | Pourquoi |
 |---|---|---|
-| P15 | « La réinitialisation… voir le paragraphe de la réinitialisation, dans la configuration de la société (`sec:configuration`) » (M65, l. 251) | **renvoi inexact** : la règle est à `sec:sortir-demonstration` |
+| P15 | « La réinitialisation… voir le paragraphe de la réinitialisation, dans la configuration de la société (`sec:configuration`) » (M65, l. 251) | **renvoi inexact** : la procédure de réinitialisation est à `sec:sortir-demonstration` (R1063 à R1069) ; `configuration.tex` ne contient aucun « MCP ». **Seul le renvoi de la procédure change** : les effets de la réinitialisation sur le serveur, les clés, les envois et les prompts restent écrits en B4, B5, B10 et B12 (`premier-demarrage.tex:383` y renvoie) |
 | P16 (partie) | Réserves « à confirmer », « vraisemblablement », « non éprouvé » (M44, M78, M79, et l. 279-308) | **sans objet** : le manuel décrit ce que fait Kesh, non ce qu'un client tiers fait ou ferait |
 
 Retirés aussi : les deux récits de recette datés (M69, M73), le client nommé et ses commandes (M70, M71, M76, M77), Traefik (M69), les versions et numéros d'issue
@@ -78,7 +82,7 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   |---|---|---|---|
   | B10 | Valider un envoi (`sec:mcp-envois`) | l'accusé, l'écran, **un tableau des trois gestes**, qui valide, sauvegarde et réinitialisation ; l'action d'audit en renvoi à B14 | M42-M46, M49, M52 |
   | B11 | Les limites d'un envoi (`sec:mcp-limites-envoi`, **neuve**) | échéance (24 h), nombre en attente (20), tailles (tableau), caractères invisibles, ce qui part sans validation, ce que la validation ne couvre pas ; la clé d'API qui contourne la validation **en renvoi à B3** (77-22b) | M47-M48, M50-M51 |
-  | B12 | Les prompts (`sec:mcp-prompts`) | standards, bornes du nom, de la description et du texte (omises, tableau), l'écran, l'historique, invisibles, revenir au standard, sauvegarde (renvoi corrigé vers `sec:sortir-demonstration`, P15) | M53-M57, M62-M63, M65 |
+  | B12 | Les prompts (`sec:mcp-prompts`) | standards, bornes du nom, de la description et du texte (omises, tableau), **refus : nom déjà pris, description vide, texte vide (M86, omise)**, l'écran, l'historique, invisibles, revenir au standard, sauvegarde (renvoi corrigé vers `sec:sortir-demonstration`, P15) | M53-M57, M62-M63, M65, M86 |
   | B13 | Les propositions d'un agent (`sec:mcp-propositions`, **neuve**) | proposer, approuver, refuser, recharger (cas rares en une phrase chacun), la marque, l'approbation par mégarde | M58-M61, M64 |
   | B14 | Ce qui est journalisé (`sec:mcp-journal`) | **tableau** action, quand, ce qu'elle porte ; la consultation d'un rapport (M40) ; ce qui ne s'écrit pas ; une entrée non écrite arrête la réponse ; « un appel écrit en base » en renvoi à B3 | M40, M66-M67 |
   | B15 | Ce que voit un client mal configuré (`sec:mcp-erreurs`) | **tableau `keshrefus`** (réponse, pourquoi, que faire) ; B2 (77-22b) y renvoie | M68 |
@@ -89,8 +93,14 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   « un appel écrit en base » : en B3 (77-22b), ici en renvoi. **Relevé fermé des lignes « garde »** à l'étape 0 (méthode de la 77-19a, Dc13).
 - **Dc4 — Aucune version, aucun numéro d'issue, aucun nom de tiers, aucune date de recette** dans le corps.
 - **Dc6 — Marqueurs** : une règle possédée porte `% R2000`…`% R2099` ; une règle de renvoi ou une étape n'en a pas. Le contrôle compare deux ensembles.
-- **Dc7 — Gardes de texte** : **G26** (aucun nom de tiers nouveau) ; **G29** ; le titre « Configurer un client » mot pour mot. La garde G23 (c) lit le catalogue de
-  l'écran, non le manuel : elle n'est pas touchée.
+- **Dc7 — Gardes de texte** : **G26** (aucun nom de tiers nouveau) ; **G29** ; le titre « Configurer un client » mot pour mot ; **G25** (voir Q-a ci-dessous). La garde
+  G23 (c) lit le catalogue de l'écran, non le manuel : elle n'est pas touchée.
+- **Q-a (arbitrage de l'orchestrateur, 2026-12-19) — la garde G25 et `.mcp.json`.** `crates/kesh-api/tests/textes_coherents.rs` porte, dans `G25_EXCEPTIONS`
+  (`[ExceptionG25; 10]`, l. 3264), l'exception `ExceptionG25 { fichier: "docs/manual/fr/admin-manual.tex", extrait: "racine du projet", lignes: 1 }`, motif
+  « dépôt de Claude Code, `.mcp.json` » (l. 3314-3319 à `ccebd1d50`). Le seul site est `le-serveur-mcp.tex:289` (la ligne `--scope project`, que M71 retire, B16) ;
+  quand le compte tombe à 0, le test rougit (« exception périmée … n'excuse plus aucune occurrence », l. 3667). **On retire l'exception, sans garder de phrase
+  « racine du projet »** : dans le **même commit** que le retrait de `.mcp.json` (B16, T2), la table passe à `[ExceptionG25; 9]` et `textes_coherents` tourne. C'est une
+  édition de test, sans code de production ; le relevé des gardes de la 77-22c est donc G25, G26, G29, G18, G23 a et b.
 - **Dc9 — Le pas à pas (B17) décrit l'écran actuel** : chaque texte cité se relit au catalogue fr-CH par clé, mot pour mot, à l'étape 0 ; ce que fait un client tiers
   ne s'écrit pas (Q2). Une épreuve sur installation jetable est souhaitable (AC7) ; à défaut, la fiche dit « non éprouvé », le manuel ne le dit pas.
 - **Dc11 — Ordre avec la 77-22b** : la 77-22c se développe sur la tête de la 77-22b ; renvois **par étiquette seulement**.
@@ -99,14 +109,15 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 
 | Avec | Quoi | Traitement |
 |---|---|---|
-| **77-22b** (même fichier) | B2 → B15, B5 → B14, B6 → B11 ; B3 porte la clé d'API et « un appel écrit en base » | `sec:mcp-limites-envoi` posée ici ; renvois vers B3 par `sec:mcp-garanties` (posée par la 77-22b) |
-| **77-19a** (livrée) | `premier-demarrage.tex:383` renvoie à `sec:mcp-prompts` et `sec:mcp-envois` | étiquettes conservées |
-| **77-20** (à venir) | `sauvegarde-et-restauration.tex:792, 799` citent `sec:mcp-prompts` | étiquette conservée ; la sauvegarde des envois et des prompts en une phrase ici, la procédure là |
-| **77-21** (à venir) | `mise-a-jour-de-kesh.tex:55, 60` citent `sec:mcp-prompts` | étiquette conservée |
-| **77-18** (livrée) | `sec:sortir-demonstration` (R1063 à R1069) | renvoi corrigé (P15) |
+| **77-22b** (même fichier) | B2 → B15, B5 → B14, B6 → B11 ; B3 porte la clé d'API et « un appel écrit en base » | `sec:mcp-limites-envoi` posée ici ; renvois vers B3 par `sec:mcp-garanties` (posée par la 77-22b) ; **le renvoi de B6 (provisoirement `sec:mcp-envois` dans la 77-22b) est re-pointé ici vers `sec:mcp-limites-envoi`** (T3b, AC13) ; la l. 180 (M40) reste en place jusqu'ici |
+| **77-19a** (livrée) | `premier-demarrage.tex:383` renvoie à `sec:mcp-prompts` et `sec:mcp-envois` (et à `sec:mcp-cles`, `sec:mcp-activer` de la 77-22b) | étiquettes conservées |
+| **77-20** (à venir) | `sauvegarde-et-restauration.tex:792, 799` citent `sec:mcp-envois` (et `sec:mcp-activer`, `sec:mcp-cles`, de la 77-22b) | étiquette conservée ; la sauvegarde des envois et des prompts en une phrase ici, la procédure là |
+| **77-21** (à venir) | `mise-a-jour-de-kesh.tex:55, 60` citent `sec:mcp-cles` (étiquette de la 77-22b) ; aucune citation de `sec:mcp-prompts` | étiquette conservée |
+| **77-18** (livrée) | `sec:sortir-demonstration` (R1063 à R1069) | renvoi de la procédure corrigé (P15) ; les effets sur le serveur MCP restent écrits ici |
 | **77-23** (livrée) | `sec:mcp-journal-filtre` (trace du filtre, M80) | renvoi |
 | **Écran du serveur MCP** (code) | `mcp-server-secret-client` (quatre catalogues) cite « § Configurer un client » et `.mcp.json` | titre gardé ; texte de l'écran relevé pour une issue (T5), **non modifié** |
-| **Epic 80** (sur sa branche) | 2 lignes de `le-serveur-mcp.tex` | voir la 77-22b ; à l'étape 0, dire laquelle des deux fiches les porte |
+| **Epic 80** (sur sa branche) | 2 lignes de `le-serveur-mcp.tex` : la l. 55 (B4b, portée par la 77-22b) et la **l. 311 (B17, portée par la 77-22c)** ; la règle de refus d'une restauration (table manquante ou inconnue, renvoi au paragraphe *Compatibilité*) | M83 (« tables compatibles ») s'aligne dessus à l'étape 0 ; à l'entrée de l'Epic 80 dans `main`, l'intégrateur reporte |
+| **Garde G25** (`textes_coherents.rs`) | l'exception « racine du projet » ne sert qu'à `--scope project` (B16) | retirée avec `.mcp.json` (Q-a, Dc7, T2) |
 | **Issues nommées par le texte** | #773 (P3, ouverte), #811 (fermée) | règles sans numéro ; aucune issue ouverte ni fermée ici |
 
 ## Critères d'acceptation
@@ -122,27 +133,37 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   `\keshdebuttroisparties` et `\keshfintroisparties` une fois chacun.
 - **AC4 — Les étiquettes et le titre.** Celles de § *Périmètre exact* résolvent ; `sec:mcp-limites-envoi` et `sec:mcp-propositions` existent ; tout `\ref` vise une
   étiquette qui existe ; `grep -cF "\\subsection{Configurer un client}"` = 1.
-- **AC5 — Pas de doublon.** Après `sed 's/\\_/_/g'` : « 24 » heures et « 20 » envois une fois chacun dans `le-serveur-mcp.tex` (B11) ; la clé d'API qui contourne la
+- **AC5 — Pas de doublon.** Après `sed 's/~/ /g;s/\\_/_/g'` (le fichier écrit « 24 heures » à la l. 103 et « 24~heures » à la l. 206 : sans la normalisation du `~`, le
+  compte varie de 1 à 2) : « 24 » heures et « 20 » envois une fois chacun dans `le-serveur-mcp.tex` (B11) ; la clé d'API qui contourne la
   validation une fois dans le fichier (B3). Relevé fermé (Dc3).
-- **AC6 — Toute règle visible s'écrit.** Les bornes des prompts (M55, tableau), les tailles d'un envoi (M47, tableau), les réponses du transport (M68, tableau), qui
+- **AC6 — Toute règle visible s'écrit.** Les bornes des prompts (M55, tableau) et leurs refus (M86 : nom déjà pris, description vide, texte vide), les tailles d'un envoi (M47, tableau), les réponses du transport (M68, tableau), qui
   valide (M49).
 - **AC7 — Les faits cités se relisent.** Chaque message cité est égal à sa source (catalogue fr-CH par clé, `mcp/textes.rs`), espaces et accents compris ; le pas à
   pas a été joué sur une installation jetable avec un client HTTP (jamais la base du NAS), ou est écrit « non éprouvé » dans la fiche, non dans le manuel.
-- **AC8 — Les gardes.** `textes_coherents` vert (G26, G29, et G18, G23 a et b toujours verts) ; `mcp_matrice_manuel` vert.
+- **AC8 — Les gardes.** `textes_coherents` vert (**G25 sans l'exception « racine du projet », la table à 9 entrées**, G26, G29, et G18, G23 a et b toujours verts) ;
+  `mcp_matrice_manuel` vert ; `configuration_transmise` vert.
 - **AC9 — Compilation.** `make -C docs/manual admin user` compile hors du dépôt, sans `undefined reference` ni `Overfull \hbox` nouveau ; **aucun PDF commité**.
 - **AC10 — Le manuel, PDF compris.** Le PDF compilé hors dépôt, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne dit plus « Claude Code 2.1.312 »,
   « Traefik », « recette du 28 octobre » ; il dit les bornes des prompts. Base « avant » : le PDF du dépôt, aplati.
 - **AC11 — La note.** La note « chapitres réécrits » liste *Le serveur MCP* (`\S\ref{sec:mcp}`), une fois.
 - **AC12 — Pas d'E2E.** Documentation : gardes de texte et compilation seulement.
+- **AC13 — Le renvoi de B6.** Dans B6 (livrée par la 77-22b), le `\ref` vise `sec:mcp-limites-envoi` : `grep -c 'ref{sec:mcp-limites-envoi}'` sur la section B6
+  rend 1 ; plus aucun `\ref{sec:mcp-envois}` ne tient lieu de renvoi aux limites.
+- **AC14 — La garde G25.** `grep -c 'extrait: "racine du projet"' crates/kesh-api/tests/textes_coherents.rs` rend 0, et `grep -cF "racine du projet"` sur
+  `le-serveur-mcp.tex` rend 0 (sonde positive : 1 sur le fichier d'avant, l. 289).
 
 ## Tâches
 
-- [ ] **Étape 0** : relire au code les lignes « à relire » (M40, M42, M45, M48, M52, M57 à M63, M66 à M68, M74, M78, M79, M82) ; relire chaque texte cité de B17 au
+- [ ] **Étape 0** : relire au code les lignes « à relire » (M40, M42, M45, M48, M52, M57 à M63, M66 à M68, M74, M78, M79, M82, M86) ; dire que la l. 311 (B17, M83) est
+  portée par la 77-22c et la lire contre `origin/epic/80-baux-loyers` ; relire chaque texte cité de B17 au
   catalogue fr-CH (Dc9) ; relevé fermé des lignes « garde » (Dc3) ; **épreuve du pas à pas** sur une installation jetable, avec un client HTTP.
-- [ ] T0 — Recompter la section `## 77-22c` de l'inventaire (43 lignes, 1 omise) et dresser la table des marqueurs.
+- [ ] T0 — Recompter la section `## 77-22c` de l'inventaire (44 lignes, 2 omises : M55, M86) et dresser la table des marqueurs.
 - [ ] T1 — B10 à B13 ; mesurer ; commit.
-- [ ] T2 — B14 à B17 ; `\keshfintroisparties` ; commit.
+- [ ] T2 — B14 à B17 ; **`\keshfintroisparties` déplacé de sa place provisoire (avant B10, posée par la 77-22b) en fin de chapitre** ; **dans le même commit que le
+  retrait de `.mcp.json` (B16) : retirer l'exception G25 « racine du projet » de `G25_EXCEPTIONS` (`textes_coherents.rs`, table à 9) et faire tourner
+  `textes_coherents`** (Q-a, H1) ; commit.
 - [ ] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
+- [ ] T3b — **Re-pointer le `\ref` de B6** (section de la 77-22b, `sec:mcp-validation`) de `sec:mcp-envois` vers `sec:mcp-limites-envoi`, une fois B11 posée (AC13).
 - [ ] T4 — La note « chapitres réécrits » ; l'inventaire final ; commit.
 - [ ] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-secret-client` (quatre catalogues) qui parle de « portée locale ou utilisateur » et de `.mcp.json` ;
   une issue si le Project Lead le veut ; commit.
@@ -177,6 +198,14 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
 
 - 2026-12-19 : fiche issue de la scission de la 77-22 (Opus 5.5), décisions de Guy du 2026-12-19 (Q1, Q2, Q7, recommandations acceptées) ; 43 lignes d'inventaire
   (`M40`, `M42`-`M83`), 1 omise, environ 178 phrases ; marqueurs `R2000`-`R2099`. Validation non commencée (prompt commun `77-22bc-validate-prompt-p1.md`).
+- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée sauf H2 (décision de Guy attendue) ; passe P2 (Opus) après la décision.** Rapport :
+  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b en attente de la décision de Guy** (passages de sécurité : B11 « ce que la validation ne couvre pas », B13
+  « l'approbation par mégarde », et les lignes d'inventaire M08, M30, M31, M33, M51, M64 ; laissés tels quels). **Arbitrages de l'orchestrateur** : **Q-a** (H1) :
+  l'exception « racine du projet » de la garde G25 (`textes_coherents.rs`) se retire, dans le même commit que `.mcp.json` (B16) : Dc7, T2, AC8, AC14 ; **Q-c** : le
+  titre de B3 s'ajoute côté manuel utilisateur dans la 77-22b, la 77-15 en est avertie par une ligne de recoupement, sans sous-partie. **Remédiations** : M2 (T3b et
+  AC13 : le renvoi de B6), M4 (`M86`, bornes et refus des prompts ; preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44, 16 omises),
+  M6 (sondes normalisées) ; L1, L4 à L7 (L5 : 312 lignes ; L7 : P15 réduite au renvoi de la procédure). Fiche de 44 lignes d'inventaire, 2 omises. Le Change Log
+  d'origine reste vrai à sa date (43 lignes).
 
 ## Dev Agent Record
 
