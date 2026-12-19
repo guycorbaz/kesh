@@ -1318,7 +1318,7 @@ async fn post_manual_emits_audit_log_pair(pool: MySqlPool) {
         "amount = String Decimal"
     );
     assert_eq!(
-        details_json["description"], "Frais TWINT mai",
+        details_json["description"], "Test audit pair",
         "l'audit porte le libellé écrit"
     );
     assert!(details_json["value_date"].is_string());

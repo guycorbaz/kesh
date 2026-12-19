@@ -223,7 +223,7 @@ test('le champ quitté sans choisir réaffiche le compte qui part au serveur (#1
 		await option.click();
 		await expect(champ).toHaveValue(/^2000 — /);
 		const libelle = await champ.inputValue();
-		// Une description : le serveur refuse l'écriture sans elle (« Valeur invalide »).
+		// Une description saisie : ce test porte sur le champ de contrepartie, non sur le libellé.
 		await modal.getByTestId('manual-match-description-input').fill(`Champ quitté ${unique}`);
 
 		// Le geste de #1000 : un texte tapé, jamais choisi, puis le champ quitté.
@@ -250,6 +250,76 @@ test('le champ quitté sans choisir réaffiche le compte qui part au serveur (#1
 		expect(compteAffiche, `le compte ${numeroAffiche} du libellé affiché existe`).toBeTruthy();
 		expect(corps.counterpartyAccountId).toBe(compteAffiche!.id);
 		await expect(modal).toBeHidden();
+	} finally {
+		if (txId !== null) {
+			await ctx.post(`/api/v1/reconciliation/transactions/${txId}/cancel`, { data: {} });
+		}
+		if (importId !== null) await ctx.delete(`/api/v1/bank-imports/${importId}`);
+		await disposeContextSafe(ctx);
+	}
+});
+
+/**
+ * Story 110-6 (#935, AC6) — le geste le plus court aboutit : champ « Description » laissé vide,
+ * *Passer l'écriture* passe l'écriture, qui porte comme libellé le texte de la transaction.
+ * Avant la story, le serveur répondait `400 CHECK_CONSTRAINT_VIOLATION` (libellé vide refusé par
+ * la base).
+ */
+test('une écriture manuelle sans description reçoit le texte de la transaction (#935)', async ({
+	page,
+}, testInfo) => {
+	await login(page);
+	const cents = 50000 + (Date.now() % 30000);
+	const amount = (cents / 100).toFixed(2);
+	const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+	const ctx = await authedApiContext(page);
+	let importId: number | null = null;
+	let txId: number | null = null;
+	try {
+		const details = `Frais de tenue de compte ${unique}`;
+		importId = await createManualDebitStatementViaApi(page, {
+			bankAccountId,
+			bookingDate: todayInZurich(),
+			amount,
+			counterpartyName: `Sans description ${unique}`,
+			details,
+		});
+		const detail = (await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+			transactions: Array<{ id: number }>;
+		};
+		expect(detail.transactions).toHaveLength(1);
+		txId = detail.transactions[0].id;
+
+		await page.goto('/reconciliation');
+		await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
+		const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`);
+		await expect(ligne).toBeVisible({ timeout: 10000 });
+		await ligne.getByTestId('manual-match-button').click();
+		const modal = page.getByTestId('manual-match-modal');
+		await expect(modal).toBeVisible();
+
+		const champ = modal.locator('input[aria-autocomplete="list"]');
+		await champ.focus();
+		await champ.fill('2000');
+		await modal.getByRole('option').filter({ hasText: '2000' }).click();
+		// Le champ « Description » reste vide.
+		await expect(modal.getByTestId('manual-match-description-input')).toHaveValue('');
+		await modal.screenshot({ path: capturePath(testInfo, 'e1106-ecriture-manuelle-sans-description') });
+
+		await modal.getByTestId('manual-match-submit').click();
+		await expect(modal).toBeHidden();
+		await expect(ligne).toHaveCount(0);
+
+		const apres = (await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+			transactions: Array<{ id: number; matchedEntryId: number | null }>;
+		};
+		const entryId = apres.transactions.find((t) => t.id === txId)?.matchedEntryId;
+		expect(entryId, 'la transaction est rapprochée d’une écriture').toBeTruthy();
+		const entry = (await (await ctx.get(`/api/v1/journal-entries/${entryId}`)).json()) as {
+			description: string;
+		};
+		expect(entry.description).toBe(details);
 	} finally {
 		if (txId !== null) {
 			await ctx.post(`/api/v1/reconciliation/transactions/${txId}/cancel`, { data: {} });
