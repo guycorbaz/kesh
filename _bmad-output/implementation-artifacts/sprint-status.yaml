@@ -1877,7 +1877,7 @@ development_status:
   110-4-versement-prestataire-ecrit-deux-fois: backlog  # #1850 P2 (+ #2175), ex-96-2 ; attend Q1
   110-5-export-souverainete-instantane: ready-for-dev  # #465 P2
   110-6-rapprochement-manuel-sans-description: backlog  # #935 P3 (+ #1142) ; attend Q1 et Q2
-  110-7-societe-et-reglages: drafted  # lot sans risque, huit issues
+  110-7-societe-et-reglages: ready-for-dev  # lot sans risque, huit issues
   110-8-ecrans-divers: backlog  # lot sans risque, cinq issues ; attend Q1 (fiscal-years)
   110-9-outillage-et-documentation: drafted  # lot sans risque, cinq issues
   110-10-solde-dette-epic: backlog  # plafond : deux issues
