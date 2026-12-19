@@ -161,7 +161,7 @@ Aucune question ouverte ne bloque le développement.
 
 **Fichiers touchés** : `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`, `company-conflict-describedby.test.ts` (neuf) ; `frontend/src/lib/features/settings/{company-conflict.ts, company-conflict.test.ts, CompanyConflictNotice.svelte, CompanyConflictNotice.test.ts (neuf)}` ; `frontend/src/lib/features/mcp-server/{McpSettingsSection.svelte, McpSettingsSection.test.ts}` ; `frontend/src/lib/shared/{i18n-keys.test.ts, i18n-repli-divergent-actif.test.ts}` ; `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ; trois `.tex` du manuel français.
 
-**Tests Rust des textes** : voir la ligne « Contrôle des catalogues et du manuel » ci-dessous.
+**Contrôle des catalogues et du manuel** (cible `kesh-rel0270`, sous `flock` de gate et `mem-guard`) : `cargo nextest run -E 'binary(textes_coherents)'` vert, 64 tests (`J/textes.log`) ; `cargo nextest run -p kesh-i18n` vert, 45 tests (`J/i18n-rust.log`). Ni fmt ni clippy lancés (aucun Rust modifié).
 
 ## Change Log
 
