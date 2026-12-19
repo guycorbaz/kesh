@@ -93,13 +93,13 @@ Aucune des huit n'est déjà corrigée dans `main`.
 
 ## Tâches (tests rouges d'abord)
 
-- [ ] **T0** — Étape 0 du dev : relire les lignes citées de la tête de la branche (les numéros dérivent) ; confirmer que `Input` transmet `onfocus` et `aria-describedby` (`restProps`).
-- [ ] **T1** — Tests rouges : § 1 (`CompanyConflictNotice.test.ts`, `company-conflict.test.ts`, page, garde par source), § 2, § 3, § 4, § 5. Les voir échouer pour la bonne raison avant d'écrire le correctif ; consigner chaque échec au Dev Agent Record.
-- [ ] **T2** — Correctifs : `company-conflict.ts` (`conflictLineId`, `describedBy`, `visibleNotice` ; l'état d'avis ne change pas), `CompanyConflictNotice.svelte`, `+page.svelte` (cinq avis visibles dérivés, dix `aria-describedby`, `adoptBankAccounts`/`bankSeq` et `adoptCompany` sans `full`, `maxLockDate` au focus), `McpSettingsSection.svelte`.
-- [ ] **T3** — i18n : quatre clés par locale (deux § 1, deux § 5), ordre et ton des fichiers existants, `sitesTotal` recompté, `npm run lint-i18n-ownership`.
-- [ ] **T4** — Manuel (§ Manuel) et Notes de version.
-- [ ] **T5** — Recette visuelle (§ ci-dessous).
-- [ ] **T6** — Gate et E2E (§ Gate) ; une revue de la story par le protocole complet (premier passage jamais ciblé).
+- [x] **T0** — Étape 0 du dev : relire les lignes citées de la tête de la branche (les numéros dérivent) ; confirmer que `Input` transmet `onfocus` et `aria-describedby` (`restProps`).
+- [x] **T1** — Tests rouges : § 1 (`CompanyConflictNotice.test.ts`, `company-conflict.test.ts`, page, garde par source), § 2, § 3, § 4, § 5. Les voir échouer pour la bonne raison avant d'écrire le correctif ; consigner chaque échec au Dev Agent Record.
+- [x] **T2** — Correctifs : `company-conflict.ts` (`conflictLineId`, `describedBy`, `visibleNotice` ; l'état d'avis ne change pas), `CompanyConflictNotice.svelte`, `+page.svelte` (cinq avis visibles dérivés, dix `aria-describedby`, `adoptBankAccounts`/`bankSeq` et `adoptCompany` sans `full`, `maxLockDate` au focus), `McpSettingsSection.svelte`.
+- [x] **T3** — i18n : quatre clés par locale (deux § 1, deux § 5), ordre et ton des fichiers existants, `sitesTotal` recompté, `npm run lint-i18n-ownership`.
+- [x] **T4** — Manuel (§ Manuel) et Notes de version.
+- [x] **T5** — Recette visuelle (§ ci-dessous).
+- [x] **T6** — Gate et E2E (§ Gate) ; une revue de la story par le protocole complet (premier passage jamais ciblé).
 
 ## Recette visuelle
 
@@ -162,6 +162,8 @@ Aucune question ouverte ne bloque le développement.
 **Fichiers touchés** : `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`, `company-conflict-describedby.test.ts` (neuf) ; `frontend/src/lib/features/settings/{company-conflict.ts, company-conflict.test.ts, CompanyConflictNotice.svelte, CompanyConflictNotice.test.ts (neuf)}` ; `frontend/src/lib/features/mcp-server/{McpSettingsSection.svelte, McpSettingsSection.test.ts}` ; `frontend/src/lib/shared/{i18n-keys.test.ts, i18n-repli-divergent-actif.test.ts}` ; `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ; trois `.tex` du manuel français.
 
 **Contrôle des catalogues et du manuel** (cible `kesh-rel0270`, sous `flock` de gate et `mem-guard`) : `cargo nextest run -E 'binary(textes_coherents)'` vert, 64 tests (`J/textes.log`) ; `cargo nextest run -p kesh-i18n` vert, 45 tests (`J/i18n-rust.log`). Ni fmt ni clippy lancés (aucun Rust modifié).
+
+**Remédiation de la revue P1 (Opus 5.5 ; rapport `kesh-gate-logs/e110/110-7-revue-p1.md`).** M1 : R1749 et R1750 bornées à l'écran de la société, et les trois renvois (`comptes-bancaires.tex`, `comptabilite-analytique.tex`, `carnet-d-adresses.tex`) excluent les mentions qui suivent la saisie et l'annonce au lecteur d'écran. L1 : la liste nommée de la région vive est figée sur les valeurs `stored` du conflit (`annonce` dans `CompanyConflictNotice.svelte`) ; les deux phrases du bloc suivent l'avis visible (#991, test existant), donc un retrait puis une réinsertion complets de ces phrases reste annoncé (angle mort assumé). L2 : la garde vérifie le rattachement de chaque `describedBy` à l'`Input` de son champ, sonde positive comprise. L3 : `try/finally` du test #1129. L4 : R1749 reformulée. L5 : indentation. L6 : tâches T0 à T6 cochées. **`CompanyConflictNotice` est partagé** avec `contacts/+page.svelte` et `bank-accounts/+page.svelte` (ils reçoivent désormais l'`id` des lignes) : leurs suites sont dans le test ciblé. **Ce qui a tourné** : `npm run check` 0 erreur (`J/rem-check.log`), `lint-i18n-ownership` PASS (`J/rem-ownership.log`), vitest ciblé `lib/features/settings`, `(app)/settings`, `contacts`, `bank-accounts` et `e2e-selecteurs-traduits` : 34 fichiers, 1036 tests verts (`J/rem-unit3.log` ; `rem-unit.log` est un lancement raté depuis la racine, `rem-unit2.log` a rougi sur le test #991 avant l'ajustement de L1) ; `binary(textes_coherents)` : `J/rem-textes.log`.
 
 ## Change Log
 

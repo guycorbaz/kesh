@@ -1228,7 +1228,7 @@
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-phone', 'Téléphone')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'phone')}
-									data-testid="settings-company-phone-input"
+								data-testid="settings-company-phone-input"
 							/>
 							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" field="phone" />
 							<Input
@@ -1238,7 +1238,7 @@
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-website', 'Site web')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'website')}
-									data-testid="settings-company-website-input"
+								data-testid="settings-company-website-input"
 							/>
 							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" field="website" />
 							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" labels={conflictLabels} />

@@ -30,6 +30,21 @@ describe('CompanyConflictNotice — région vive du bloc (#1011)', () => {
 		expect(region.textContent).toContain('NPA — repris de l’enregistrement entre-temps : 1004');
 	});
 
+	it('L1 — la région vive ne se réécrit pas quand l’avis visible suit la saisie ; elle suit un nouveau conflit', async () => {
+		const { getByTestId, rerender } = render(CompanyConflictNotice, { notice: AVIS, testid: TESTID, labels: LABELS });
+		const region = getByTestId(`${TESTID}-notice`).closest('[role="status"]') as HTMLElement;
+		const liste = region.querySelector('ul')!.innerHTML;
+		const noeud = region.querySelector('li') as HTMLElement;
+		// Un champ retouché puis rétabli : même `stored`, lignes visibles réduites puis rétablies.
+		await rerender({ notice: { ...AVIS, changed: [], merged: ['postalCode'] } });
+		expect(region.querySelector('ul')!.innerHTML).toBe(liste);
+		expect(region.querySelector('li')).toBe(noeud);
+		// Un nouveau refus (nouvelles valeurs relues) : l'annonce change.
+		await rerender({ notice: { changed: ['street'], merged: [], stored: { street: 'Autre rue' } } });
+		expect(region.textContent).toContain('Rue — enregistré entre-temps : Autre rue');
+		expect(region.textContent).not.toContain('NPA');
+	});
+
 	it('sans avis : la région vive existe, vide', () => {
 		const { container } = render(CompanyConflictNotice, { notice: null, testid: TESTID, labels: LABELS });
 		const region = container.querySelector('[role="status"]') as HTMLElement;

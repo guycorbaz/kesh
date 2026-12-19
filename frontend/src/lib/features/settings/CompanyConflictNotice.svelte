@@ -36,6 +36,22 @@
 
 	let slug = $derived(field?.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
 
+	/**
+	 * #1011 (revue P1, L1) : la région vive n'annonce que l'avis tel qu'il était au conflit. L'avis
+	 * visible suit la saisie (#991) ; réécrire la région à chaque frappe répéterait l'annonce. Le
+	 * liste nommée des champs ne change donc que pour un nouveau conflit (nouvelles valeurs
+	 * `stored`) ; les deux phrases du bloc, elles, suivent l'avis visible (#991).
+	 */
+	let figee: { stored: Record<string, string>; etat: CompanyConflictNoticeState } | null = null;
+	let annonce = $derived.by(() => {
+		if (!notice) {
+			figee = null;
+			return null;
+		}
+		if (figee === null || figee.stored !== notice.stored) figee = { stored: notice.stored, etat: notice };
+		return figee.etat;
+	});
+
 	function shown(value: string): string {
 		return value === '' ? i18nMsg('settings-company-conflict-empty', '(vide)') : value;
 	}
@@ -62,7 +78,7 @@
 	     son contenu apparaît au conflit. Une région créée avec son texte n'est pas annoncée par
 	     tous les lecteurs d'écran. -->
 	<div role="status" aria-live="polite">
-		{#if notice}
+		{#if notice && annonce}
 			<div class="space-y-1 text-xs text-warning" data-testid="{testid}-notice">
 				{#if notice.changed.length > 0}
 					<p>
@@ -83,20 +99,20 @@
 				<!-- #1011 : l'annonce nomme chaque champ avec sa valeur ; la liste ne se voit pas, les
 				     lignes sous les champs, elles, ne sont pas vives : rien n'est dit deux fois. -->
 				<ul class="sr-only">
-					{#each notice.changed as f (f)}
+					{#each annonce.changed as f (f)}
 						<li>
 							{i18nMsg('settings-company-conflict-changed-named', '{ $field } — enregistré entre-temps : { $value }', {
 								field: labels[f] ?? f,
-								value: shown(notice.stored[f] ?? ''),
+								value: shown(annonce.stored[f] ?? ''),
 							})}
 						</li>
 					{/each}
-					{#each notice.merged as f (f)}
+					{#each annonce.merged as f (f)}
 						<li>
 							{i18nMsg(
 								'settings-company-conflict-merged-named',
 								'{ $field } — repris de l’enregistrement entre-temps : { $value }',
-								{ field: labels[f] ?? f, value: shown(notice.stored[f] ?? '') },
+								{ field: labels[f] ?? f, value: shown(annonce.stored[f] ?? '') },
 							)}
 						</li>
 					{/each}
