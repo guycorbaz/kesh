@@ -21,7 +21,7 @@
 //! `Decimal` → string, `NaiveDateTime` → ISO 8601 `YYYY-MM-DDTHH:MM:SS[.mmm]`
 //! (précision sub-seconde préservée — colonnes `DATETIME(3)`), entiers → nombre JSON.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -1042,7 +1042,7 @@ async fn restore_body(
     // cohérent/lisible.
     let mut tables_restored = 0usize;
     let mut rows_restored = 0usize;
-    let audit_reconnues = 0usize;
+    let mut audit_reconnues = 0usize;
     for &table in ordre.iter().rev() {
         if table == "onboarding_state" {
             continue;
@@ -1086,6 +1086,16 @@ async fn restore_body(
             .join(", ");
         let placeholders = vec!["?"; kept.len()].join(", ");
         let sql = format!("INSERT INTO `{table}` ({cols_sql}) VALUES ({placeholders})");
+        // ⛔ Story 110-1 (#1964) — une entrée de l'archive identique (hors `id`) à
+        // une entrée déjà présente n'est pas réinsérée. Le journal local se lit
+        // ICI, une fois, flux vidé avant le premier `INSERT`. Toute erreur de
+        // lecture annule la restauration (`?`) : jamais de repli qui insérerait
+        // tout sans comparer.
+        let mut presentes = if table == "audit_log" {
+            cles_du_journal_local(tx, data, &kept).await?
+        } else {
+            None
+        };
         for row in &data.rows {
             if row.len() != data.column_names.len() {
                 return Err(DbError::Invariant(format!(
@@ -1093,6 +1103,18 @@ async fn restore_body(
                     row.len(),
                     data.column_names.len()
                 )));
+            }
+            if let Some(presentes) = presentes.as_mut() {
+                let cle = cle_d_entree(kept.iter().map(|&i| row[i].clone()).collect())?;
+                if let Some(n) = presentes.get_mut(&cle).filter(|n| **n > 0) {
+                    // Multiensemble : une copie locale n'absorbe qu'une entrée.
+                    *n -= 1;
+                    audit_reconnues += 1;
+                    // Comptée comme restaurée : la garde d'`admin.rs` compare
+                    // lignes insérées **et** reconnues aux lignes de l'archive.
+                    rows_restored += 1;
+                    continue;
+                }
             }
             // ⚠️ Les valeurs suivent `kept`, pas `row` : sur `audit_log` la
             // colonne `id` est écartée des DEUX côtés, faute de quoi le nombre de
@@ -1106,6 +1128,88 @@ async fn restore_body(
         }
     }
     Ok((tables_restored, rows_restored, audit_reconnues))
+}
+
+/// Clé d'une entrée du journal : **tableau JSON** des valeurs (jamais une
+/// concaténation : les chaînes sont échappées et délimitées, `null` reste
+/// distinct de `""`, et `("a","bc")` ne se confond pas avec `("ab","c")`).
+fn cle_d_entree(valeurs: Vec<Value>) -> Result<String, DbError> {
+    serde_json::to_string(&valeurs)
+        .map_err(|e| DbError::Invariant(format!("restore: clé d'entrée du journal : {e}")))
+}
+
+/// Story 110-1 (#1964) — multiensemble des entrées **déjà présentes** du
+/// journal d'audit, par clé ([`cle_d_entree`]).
+///
+/// `None` (aucun dédoublonnage, toutes les lignes s'insèrent) quand les
+/// colonnes de l'archive hors `id` ne sont pas **exactement** celles de la
+/// destination hors `id` (noms comparés sans casse, même nombre) : une archive
+/// d'un format différent ne se reconnaît pas, et le doublon reste plutôt qu'une
+/// trace perdue. Les colonnes se lisent dans `INFORMATION_SCHEMA` (aucune liste
+/// figée : une colonne ajoutée par une migration compte d'office) ; la clé se lit
+/// **par nom**, dans l'ordre de l'archive, chaque cellule décodée comme à
+/// l'export. Pas de comparaison en SQL (collation insensible à la casse).
+async fn cles_du_journal_local(
+    tx: &mut Transaction<'_, MySql>,
+    data: &TableRestore,
+    kept: &[usize],
+) -> Result<Option<HashMap<String, usize>>, DbError> {
+    let destination: Vec<(String, String)> = non_generated_columns_in_tx(tx, "audit_log")
+        .await?
+        .into_iter()
+        .filter(|(n, _)| !n.eq_ignore_ascii_case("id"))
+        .collect();
+    let mut a: Vec<String> = kept
+        .iter()
+        .map(|&i| data.column_names[i].to_ascii_lowercase())
+        .collect();
+    let mut d: Vec<String> = destination
+        .iter()
+        .map(|(n, _)| n.to_ascii_lowercase())
+        .collect();
+    a.sort();
+    d.sort();
+    if a != d {
+        return Ok(None);
+    }
+    // Noms et types de la destination, dans l'ordre de l'archive.
+    let mut colonnes: Vec<&(String, String)> = Vec::with_capacity(kept.len());
+    for &i in kept {
+        let nom = &data.column_names[i];
+        let Some(c) = destination
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(nom))
+        else {
+            return Err(DbError::Invariant(format!(
+                "restore: audit_log, colonne '{nom}' introuvable"
+            )));
+        };
+        if c.0.contains('`') {
+            return Err(DbError::Invariant(format!(
+                "restore: audit_log, colonne '{}' contient un backtick",
+                c.0
+            )));
+        }
+        colonnes.push(c);
+    }
+    let select = colonnes
+        .iter()
+        .map(|(n, _)| format!("`{n}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rows = sqlx::query(&format!("SELECT {select} FROM `audit_log`"))
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let mut presentes: HashMap<String, usize> = HashMap::new();
+    for row in &rows {
+        let mut valeurs = Vec::with_capacity(colonnes.len());
+        for (idx, (_, data_type)) in colonnes.iter().enumerate() {
+            valeurs.push(decode_cell(row, idx, data_type)?);
+        }
+        *presentes.entry(cle_d_entree(valeurs)?).or_insert(0) += 1;
+    }
+    Ok(Some(presentes))
 }
 
 /// Bind une valeur JSON (issue du NDJSON d'export) sur une requête paramétrée,
