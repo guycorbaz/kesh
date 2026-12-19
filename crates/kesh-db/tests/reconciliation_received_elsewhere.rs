@@ -503,6 +503,37 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
         tx.commit().await.unwrap();
         assert!(m.lire(&p).await.is_some(), "retour à la société ({table})");
     }
+    // Les trois lignes d'une autre société à la fois : seul le filtre de la
+    // transaction lue (`r.company_id = ?`) les écarte, les jointures s'accordant entre elles.
+    let montant = dec!(333.00);
+    let p = m.proposition_de(montant).await;
+    let (t, e, _) = m.reception(jour(6, 18), montant).await;
+    assert!(m.lire(&p).await.is_some(), "sonde positive (les trois)");
+    for (societe, attendu) in [(autre, false), (m.s.company_id, true)] {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        for (table, id) in [
+            ("bank_transactions", t),
+            ("bank_accounts", m.banque),
+            ("journal_entries", e),
+        ] {
+            sqlx::query(&format!("UPDATE {table} SET company_id = ? WHERE id = ?"))
+                .bind(societe)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        assert_eq!(
+            m.lire(&p).await.is_some(),
+            attendu,
+            "les trois lignes dans la société {societe}"
+        );
+    }
 }
 
 #[sqlx::test(migrations = "./test-schema")]

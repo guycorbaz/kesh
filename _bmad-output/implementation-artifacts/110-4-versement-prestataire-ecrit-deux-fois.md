@@ -1,6 +1,6 @@
 # Story 110-4-versement-prestataire-ecrit-deux-fois : la revue d'un prestataire signale, d'une ligne bleue, qu'un montant identique est déjà comptabilisé (#1850), et ses messages de refus de conversion ne recopient plus un `Debug` (#2175)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-19 (Opus 5.5, pour l'orchestrateur), workflow `bmad-create-story`, sans développement. **Reprend la fiche 96-2** (rédigée le 2026-12-07, réécrite le 2026-12-08 sur la décision de Guy « ok pour la version de Beat », arbre `main` d'alors), **réécrite contre le code de la branche `epic/110-corrections-0271`** (tête `b82b2b769`, qui contient l'Epic 82 de Beat, la 108-1 et l'Epic 104). Branche de développement prévue : `story/110-4-versement-prestataire-ecrit-deux-fois`, partie de l'Epic 110. Fichier d'epic : `_bmad-output/planning-artifacts/epic-110-corrections-0271.md`. Release visée : **v0.27.1** (provisoire jusqu'au tag), **sans migration**. Issues : **#1850** (P2, `bug`, milestone v0.27.1) et **#2175** (P3, `technical-debt`, v0.27.1), intégrée : même fichier `provider_accept.rs`, même release. Ex-96-2.*
 
@@ -168,11 +168,11 @@ Production : `crates/kesh-db/src/repositories/reconciliation_link.rs` (la lectur
 
 ### Agent Model Used
 
-*(à remplir)*
+Claude Opus 5.5, puis Claude Sonnet 5.5 à la reprise.
 
 ### Debug Log References
 
-*(à remplir : journaux dans `kesh-gate-logs/e110/s110-4/`)*
+Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e110/110-4/` (`t2-clippy.log`, `t3-nextest.log`, `t4`, `t5`, `t6-mut.log`, `t7.log`).
 
 ### Completion Notes List
 
@@ -180,9 +180,27 @@ Production : `crates/kesh-db/src/repositories/reconciliation_link.rs` (la lectur
 
 - Consigne « Edit seulement » : avant la reprise du 2026-12-19, des scripts Python ont réécrit du code (`bank_accounts.rs`, `provider_accept.rs`, `stripe.rs`, `wise.rs`, `reconciliation_link.rs`, `conversion.rs`, frontend) et `cat >>` a ajouté les tests e2e en fin de fichier. Écart commis, non défait ; dès la reprise, Edit seulement.
 - AC10 : le spec Playwright `provider-same-amount.spec.ts` se connecte en **Admin** et non en Comptable.
-- Deux hypothèses de tests non vérifiées à l'écriture : le cours manuel EUR « 1.00 » du test Stripe/Wise `s110_4_bleu_compte_de_versement_wise`, et la contrepartie banque d'un `card_group` du test Wise `s110_4_card_group_sans_bleu` (état de vérification : voir ci-dessous).
+- Deux hypothèses de tests non vérifiées à l'écriture, **vérifiées à l'exécution** : le cours manuel EUR « 1.00 » (`s110_4_bleu_compte_de_versement_wise`) et la contrepartie banque d'un `card_group` (`s110_4_card_group_sans_bleu`) passent au vert dans `t3-nextest.log`.
 - Marqueurs de manuel : seul R1759 est posé ; R1760 à R1765 restent inutilisés.
+- **Rouge Rust non prouvé sur les souches** : le seul run lancé sur les souches n'a jamais compilé (verrou de gate pris des heures par d'autres agents), puis le vert a été écrit. Le rouge se prouve par les mutations ci-dessous (toutes tuées). Seul le Vitest a été vu rouge avant son composant.
+- Un test écrit dans cette story était faux (comptes sans IBAN, genre `link_entry` absent de la fixture Wise, colonnes de `companies`) : corrigé ; la mutation M8a avait **survécu** (le filtre `r.company_id = ?` n'était couvert que par des tests déplaçant une seule table) : test « les trois lignes d'une autre société » ajouté, M8a tuée.
+- **Pas fait ici** (à l'orchestrateur) : Playwright `provider-same-amount.spec.ts` (écrit, jamais exécuté), recette visuelle (captures non prises), gate complet et E2E complet sur idefix, `scripts/test-fast.sh`.
+- Pas de 500 propositions en test d'intégration : mesure SQL directe sur ma base `kesh_110_4` (60 000 transactions rapprochées, 500 montants, fenêtre d'un an, pire cas) : plan sans balayage de table (index `idx_bank_transactions_company_account_date`, `eq_ref` sur `bank_accounts` et `journal_entries`, sous-requête sur `fk_bank_transactions_matched_entry`), 0,14 s. Non comparé à `posted_elsewhere_for_page`.
+
+**Ce qui a tourné (journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e110/110-4/`) :**
+
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`t2-clippy.log`).
+- nextest ciblé (`t3-nextest.log`) : kesh-db `reconciliation_received_elsewhere`, kesh-api (lib, `debug_format_garde`, `database_error_garde`, `textes_coherents`, `services_motif`, `services_rollout`, e2e Stripe, PayPal, Wise), kesh-reconciliation : 1409 verts, 13 rouges (défauts de test, corrigés), puis `t4`, `t5` (12/12 kesh-db) et `t7` (binaire kesh-db vert après l'ajout du test des trois lignes, `cargo fmt --check` vert).
+- Mutations AC11 (`t6-mut.log`, `t7.log`) : signe, devise, fenêtre 6 et 4, date de valeur, lien unique, écriture vivante, contre-passée, `company_id` (transaction, compte, écriture), tri inversé, exclusion de règlement (AC3), montant négatif (unitaire `candidates_du_bleu`), garde Debug et garde de constante : **toutes tuées**, M8a après l'ajout du test (une fois survivante).
+- Frontend : `npm run check` (0 erreur), `lint-i18n-ownership` vert, `test:unit` complet : 1 rouge, le décompte `sitesTotal` de `i18n-keys.test.ts` (5558 → 5560, corrigé, 11/11 verts).
 
 ### File List
 
-*(à remplir)*
+- `crates/kesh-db/src/repositories/reconciliation_link.rs`, `bank_accounts.rs`
+- `crates/kesh-api/src/routes/provider_accept.rs`, `stripe.rs`, `wise.rs`
+- `crates/kesh-reconciliation/src/conversion.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- Tests : `crates/kesh-db/tests/reconciliation_received_elsewhere.rs`, `crates/kesh-api/tests/{debug_format_garde,database_error_garde,stripe_reconciliation_e2e,paypal_reconciliation_e2e,wise_reconciliation_e2e}.rs`
+- Frontend : `SameAmountReceivedLine.svelte` (et son test), `ProviderReviewPage.svelte`, `provider-review.types.ts`, `i18n-keys.test.ts`, `tests/e2e/provider-same-amount.spec.ts`
+- Docs : `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/{comptes-prestataires,reconciliation-bancaire}.tex`
+- Fiche et `sprint-status.yaml`
