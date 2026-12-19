@@ -1671,7 +1671,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Ctx, i
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, caisse, version, ctx.seeded.admin_user_id)
+        accounts::archive(pool, caisse, version, Acteur::utilisateur(ctx.seeded.admin_user_id))
             .await
             .expect("archivage de la caisse");
     }
@@ -2027,7 +2027,7 @@ async fn monter_achat(
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, charge, version, ctx.seeded.admin_user_id)
+        accounts::archive(pool, charge, version, Acteur::utilisateur(ctx.seeded.admin_user_id))
             .await
             .expect("archivage du compte de charge");
     }
@@ -2654,7 +2654,7 @@ mod garde_usage_comptes_reglage {
             pool,
             account_id,
             a.version,
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type,

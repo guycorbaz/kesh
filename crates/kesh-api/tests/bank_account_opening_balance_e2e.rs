@@ -7,6 +7,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -133,7 +134,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

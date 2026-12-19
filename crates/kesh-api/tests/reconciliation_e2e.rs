@@ -3753,7 +3753,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     // Bank ledger 1020 + 2 counterparties classes 5/6.
     let bank_ledger_account_id = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1020".into(),
@@ -3773,7 +3773,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_a = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5000".into(),
@@ -3793,7 +3793,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_b = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5700".into(),
@@ -6689,17 +6689,17 @@ async fn setup_accept_split_ctx(pool: &MySqlPool, label: &str, iban: &str) -> Ac
         mirror_account_id: None,
         default_vat_code_id: None,
     };
-    let ledger = accounts::create(pool, user_id, mk("1020", "Banque", AccountType::Asset))
+    let ledger = accounts::create(pool, Acteur::utilisateur(user_id), mk("1020", "Banque", AccountType::Asset))
         .await
         .unwrap()
         .id;
-    let cp_a = accounts::create(pool, user_id, mk("5000", "Salaires", AccountType::Expense))
+    let cp_a = accounts::create(pool, Acteur::utilisateur(user_id), mk("5000", "Salaires", AccountType::Expense))
         .await
         .unwrap()
         .id;
     let cp_b = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         mk("5700", "Charges sociales", AccountType::Expense),
     )
     .await
@@ -6777,7 +6777,7 @@ async fn accept_split_with_non_postable_counterparty_fails_per_proposal(pool: My
     // vise doit échouer.
     let cp_np = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "6900".into(),
@@ -7261,7 +7261,7 @@ async fn accept_split_under_a_closed_later_year_lands_in_failed(pool: MySqlPool)
     let (fy_clos, nom) = poser_un_posterieur_clos(&pool, ctx.company_id).await;
     let charge = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "5000".into(),

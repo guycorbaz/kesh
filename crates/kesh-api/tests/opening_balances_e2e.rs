@@ -14,6 +14,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate, TimeDelta};
@@ -202,7 +203,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -950,7 +951,7 @@ async fn create_non_postable_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        seed.user_id,
+        Acteur::utilisateur(seed.user_id),
         NewAccount {
             company_id: seed.company_id,
             number: number.into(),

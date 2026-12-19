@@ -16,6 +16,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -921,7 +922,7 @@ async fn compte_archive_entre_temps(pool: MySqlPool) {
     let vente = code_de(&pool, s.id, DefautPropose::Vente).await;
     let (c, ok) = (s.compte("3200"), s.compte("3000"));
     let v = version(&pool, c).await;
-    accounts::archive(&pool, c, v, s.admin_id).await.unwrap();
+    accounts::archive(&pool, c, v, Acteur::utilisateur(s.admin_id)).await.unwrap();
     let (status, corps) = post(
         &app,
         &s.jwt,
@@ -1119,7 +1120,7 @@ async fn sous_compte_cree_pendant_le_lot(pool: MySqlPool) {
     let mut creation = pool.begin().await.unwrap();
     accounts::create_in_tx(
         &mut creation,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewAccount::new(
             s.id,
             "6501",
@@ -1182,7 +1183,7 @@ async fn sous_compte_cree_puis_archive_pendant_le_lot(pool: MySqlPool) {
     let mut creation = pool.begin().await.unwrap();
     let enfant = accounts::create_in_tx(
         &mut creation,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewAccount::new(
             s.id,
             "6501",

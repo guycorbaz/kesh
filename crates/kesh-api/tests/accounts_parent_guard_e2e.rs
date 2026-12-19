@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -195,7 +196,7 @@ async fn compte(
 ) -> i64 {
     accounts::create(
         pool,
-        c.admin_id,
+        Acteur::utilisateur(c.admin_id),
         NewAccount::new(
             c.company_id,
             numero,
@@ -354,7 +355,7 @@ async fn groupe_au_sous_compte_archive(
     let parent = compte(pool, c, numero_parent, account_type, None).await;
     let enfant = compte(pool, c, numero_enfant, account_type, Some(parent)).await;
     let v = etat(pool, enfant).await.1;
-    accounts::archive(pool, enfant, v, c.admin_id)
+    accounts::archive(pool, enfant, v, Acteur::utilisateur(c.admin_id))
         .await
         .unwrap();
     sqlx::query("UPDATE accounts SET postable = TRUE WHERE id = ?")

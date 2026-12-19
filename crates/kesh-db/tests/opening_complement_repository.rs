@@ -75,7 +75,7 @@ async fn setup(pool: &MySqlPool, fiscal_years: &[(NaiveDate, NaiveDate)]) -> Co 
     let mut acc = seeded.accounts.clone();
     let retained = accounts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewAccount {
             company_id,
             number: "2970".into(),

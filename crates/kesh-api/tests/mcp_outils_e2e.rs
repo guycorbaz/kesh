@@ -766,7 +766,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..71 {
         accounts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewAccount::new(
                 s.c,
                 format!("00{i:03}"),

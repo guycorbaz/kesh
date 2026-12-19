@@ -2235,7 +2235,7 @@ async fn sous_compte_sous_un_compte_de_bilan_en_devise(pool: MySqlPool) {
         Some(dec.usd),
     );
     sous_usd.currency = Some("USD".into());
-    match accounts::create(&pool, admin, sous_usd).await {
+    match accounts::create(&pool, Acteur::utilisateur(admin), sous_usd).await {
         Err(DbError::AccountForeignParentHasEntries {
             parent_account_id,
             currency,
@@ -2259,7 +2259,7 @@ async fn sous_compte_sous_un_compte_de_bilan_en_devise(pool: MySqlPool) {
         Some(parent),
     );
     detail.currency = Some("USD".into());
-    let enfant = accounts::create(&pool, admin, detail).await.unwrap().id;
+    let enfant = accounts::create(&pool, Acteur::utilisateur(admin), detail).await.unwrap().id;
     assert!(!postable(parent).await);
     poser(
         &pool,
@@ -2307,7 +2307,7 @@ async fn sous_compte_sous_un_compte_de_bilan_en_devise(pool: MySqlPool) {
     // jamais le refus propre aux comptes en devise.
     let err = accounts::create(
         &pool,
-        admin,
+        Acteur::utilisateur(admin),
         NewAccount::new(
             c,
             "1001",

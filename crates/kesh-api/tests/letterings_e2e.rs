@@ -15,6 +15,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta, Utc};
@@ -130,7 +131,7 @@ fn annee() -> i32 {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),

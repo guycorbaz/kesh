@@ -1379,7 +1379,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, caisse, version, seeded.admin_user_id)
+        accounts::archive(pool, caisse, version, Acteur::utilisateur(seeded.admin_user_id))
             .await
             .expect("archivage de la caisse");
     }

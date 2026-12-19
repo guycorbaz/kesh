@@ -1384,7 +1384,7 @@ mod garde_usage_comptes_reglage {
             pool,
             account_id,
             a.version,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type,

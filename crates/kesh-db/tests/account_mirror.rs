@@ -93,7 +93,7 @@ async fn modifier(
     let a = lire(pool, id).await;
     let mut changes = tel_quel(&a);
     f(&mut changes);
-    accounts::update(pool, id, a.version, s.admin_user_id, changes, true).await
+    accounts::update(pool, id, a.version, Acteur::utilisateur(s.admin_user_id), changes, true).await
 }
 
 async fn poser(
@@ -107,7 +107,7 @@ async fn poser(
 
 async fn archiver(pool: &MySqlPool, s: &SeededCompany, id: i64) -> Result<Account, DbError> {
     let a = lire(pool, id).await;
-    accounts::archive_guarded(pool, id, a.version, s.admin_user_id, true).await
+    accounts::archive_guarded(pool, id, a.version, Acteur::utilisateur(s.admin_user_id), true).await
 }
 
 fn refus(e: Result<Account, DbError>) -> (MirrorReason, Option<String>) {
@@ -258,7 +258,7 @@ async fn un_miroir_se_pose_a_la_creation_sous_le_meme_controle(pool: MySqlPool) 
         None,
     );
     new.mirror_account_id = Some(cible);
-    let cree = accounts::create(&pool, s.admin_user_id, new.clone())
+    let cree = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone())
         .await
         .expect("création avec miroir");
     assert_eq!(cree.mirror_account_id, Some(cible));
@@ -267,7 +267,7 @@ async fn un_miroir_se_pose_a_la_creation_sous_le_meme_controle(pool: MySqlPool) 
     let imputable = compte(&pool, s.company_id, "1177", "Asset", true, None).await;
     new.number = "2272".into();
     new.mirror_account_id = Some(imputable);
-    let (raison, _) = refus(accounts::create(&pool, s.admin_user_id, new).await);
+    let (raison, _) = refus(accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new).await);
     assert_eq!(raison, MirrorReason::NotPresentationAccount);
 }
 
@@ -297,12 +297,12 @@ async fn a_la_creation_le_refus_du_miroir_passe_avant_celui_du_parent(pool: MySq
     );
     new.parent_id = Some(gain);
     new.mirror_account_id = Some(imputable);
-    let (raison, _) = refus(accounts::create(&pool, s.admin_user_id, new.clone()).await);
+    let (raison, _) = refus(accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone()).await);
     assert_eq!(raison, MirrorReason::NotPresentationAccount);
 
     new.mirror_account_id = None;
     assert!(matches!(
-        accounts::create(&pool, s.admin_user_id, new).await,
+        accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new).await,
         Err(DbError::AccountIsFxDifferenceAccount { .. })
     ));
 }
@@ -342,14 +342,14 @@ async fn un_compte_de_groupe_n_est_pas_miroir_et_un_miroir_n_a_pas_d_enfant(pool
     let mut new = NewAccount::new(s.company_id, "2271", "Dettes", AccountType::Liability, None);
     new.mirror_account_id = Some(groupe);
     assert_eq!(
-        refus(accounts::create(&pool, s.admin_user_id, new.clone()).await).0,
+        refus(accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone()).await).0,
         MirrorReason::HasChildren
     );
     // … et dans le même geste : créer sous la cible en la prenant pour miroir.
     new.mirror_account_id = Some(cible);
     new.parent_id = Some(cible);
     assert_eq!(
-        refus(accounts::create(&pool, s.admin_user_id, new.clone()).await).0,
+        refus(accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone()).await).0,
         MirrorReason::HasChildren
     );
     let autre = compte(&pool, s.company_id, "2273", "Liability", false, None).await;
@@ -368,7 +368,7 @@ async fn un_compte_de_groupe_n_est_pas_miroir_et_un_miroir_n_a_pas_d_enfant(pool
     // Sens 2 : la cible devient miroir de 2270 ; elle ne reçoit plus d'enfant.
     poser(&pool, &s, source, cible).await.expect("pose");
     new.mirror_account_id = None;
-    let (raison, sources) = garde(accounts::create(&pool, s.admin_user_id, new.clone()).await);
+    let (raison, sources) = garde(accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone()).await);
     assert_eq!(raison, AccountIsMirrorReason::Child);
     assert_eq!(
         sources
@@ -672,7 +672,7 @@ async fn le_compte_miroir_ne_s_archive_ni_ne_change_tant_qu_il_est_designe(pool:
     // Une fois les liens retirés (la source archivée réactivée d'abord), le
     // miroir s'archive.
     let a = lire(&pool, source2).await;
-    accounts::reactivate(&pool, source2, a.version, s.admin_user_id, false)
+    accounts::reactivate(&pool, source2, a.version, Acteur::utilisateur(s.admin_user_id), false)
         .await
         .unwrap();
     for id in [source, source2] {

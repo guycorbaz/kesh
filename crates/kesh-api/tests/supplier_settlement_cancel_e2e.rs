@@ -546,7 +546,7 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    kesh_db::repositories::accounts::archive(&pool, charge, version, seeded.admin_user_id)
+    kesh_db::repositories::accounts::archive(&pool, charge, version, Acteur::utilisateur(seeded.admin_user_id))
         .await
         .unwrap();
     let v: Value = get(&app, &token, &format!("/api/v1/supplier-invoices/{id}"))
@@ -571,7 +571,7 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         &pool,
         charge,
         version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         false,
     )
     .await

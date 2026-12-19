@@ -204,7 +204,7 @@ async fn create_account(
     }
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

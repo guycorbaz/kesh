@@ -8,6 +8,7 @@
 //! ou rien, sur l'état complet de la société : nombre de comptes, `parent_id`,
 //! `postable`, `version` et nombre d'entrées d'audit, identiques avant et après.
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::{
     Account, AccountType, AccountUpdate, CurrencyChange, GroupKind, GroupMember, GroupProposal,
     MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, NewAccount, OwnFxAccountsChange,
@@ -29,7 +30,7 @@ async fn compte_dans(
 ) -> i64 {
     accounts::create(
         pool,
-        user,
+        Acteur::utilisateur(user),
         NewAccount::new(company, numero, format!("Compte {numero}"), type_, parent),
     )
     .await
@@ -100,7 +101,7 @@ async fn appliquer(
     s: &SeededCompany,
     groups: &[GroupProposal],
 ) -> Result<kesh_db::entities::account::GroupsOutcome, GroupStepError> {
-    accounts::apply_groups(pool, s.company_id, s.admin_user_id, groups).await
+    accounts::apply_groups(pool, s.company_id, Acteur::utilisateur(s.admin_user_id), groups).await
 }
 
 /// Le motif d'un refus `ACCOUNT_GROUP_INVALID` : `(groupIndex, motif, compte)`.
@@ -213,7 +214,7 @@ async fn ranger(
         pool,
         id,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name,
             account_type: a.account_type,
@@ -334,7 +335,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
         &pool,
         a2,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name,
             account_type: AccountType::Liability,
@@ -366,7 +367,7 @@ async fn comptes_archives_membre_rattachement_reutilisation(pool: MySqlPool) {
     let a1 = compte(&pool, &s, "1031", None).await;
     let archive = compte(&pool, &s, "1039", None).await;
     let v = lire(&pool, archive).await.version;
-    accounts::archive(&pool, archive, v, s.admin_user_id)
+    accounts::archive(&pool, archive, v, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
 
@@ -571,7 +572,7 @@ async fn numero_deja_porte(pool: MySqlPool) {
     let pris = compte(&pool, &s, "103", None).await;
     let archive = compte(&pool, &s, "107", None).await;
     let v = lire(&pool, archive).await.version;
-    accounts::archive(&pool, archive, v, s.admin_user_id)
+    accounts::archive(&pool, archive, v, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
 
@@ -684,7 +685,7 @@ async fn parent_mouvemente_d_un_groupe_cree_est_refuse(pool: MySqlPool) {
     // #1431.
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "109",
@@ -1241,7 +1242,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         )
         .await;
         assert!(!lire(pool, g).await.postable, "groupe non imputable");
-        accounts::archive(pool, c, lire(pool, c).await.version, s.admin_user_id)
+        accounts::archive(pool, c, lire(pool, c).await.version, Acteur::utilisateur(s.admin_user_id))
             .await
             .unwrap();
         let a = lire(pool, g).await;
@@ -1249,7 +1250,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
             pool,
             g,
             a.version,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type: a.account_type,
@@ -1269,7 +1270,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         (g, c)
     }
     async fn reactiver(pool: &MySqlPool, s: &SeededCompany, c: i64) -> Result<Account, DbError> {
-        accounts::reactivate(pool, c, lire(pool, c).await.version, s.admin_user_id, false).await
+        accounts::reactivate(pool, c, lire(pool, c).await.version, Acteur::utilisateur(s.admin_user_id), false).await
     }
 
     // Compte du plan d'un compte bancaire.
@@ -1335,7 +1336,7 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
     let avant = etat(&pool, &s).await;
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "1021",
@@ -1358,7 +1359,7 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
     ligne(&pool, &s, mouvemente).await;
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "109",

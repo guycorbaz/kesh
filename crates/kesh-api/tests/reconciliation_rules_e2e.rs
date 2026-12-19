@@ -11,6 +11,7 @@
 #[path = "common/jour.rs"]
 mod jour;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -212,7 +213,7 @@ async fn create_account_with_type(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -238,7 +239,7 @@ async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64, _compa
         .fetch_one(pool)
         .await
         .unwrap();
-    accounts::archive(pool, account_id, version, user_id)
+    accounts::archive(pool, account_id, version, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }

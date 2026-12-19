@@ -240,7 +240,7 @@ impl Ctx {
     async fn compte(&self, numero: &str, nature: AccountType, role: Option<AccountRole>) -> i64 {
         accounts::create(
             &self.pool,
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
             NewAccount {
                 company_id: self.s.company_id,
                 number: numero.into(),

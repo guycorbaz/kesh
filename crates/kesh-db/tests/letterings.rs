@@ -2517,7 +2517,7 @@ async fn group_detail_of_an_account_no_longer_letterable(pool: MySqlPool) {
         &pool,
         compte.id,
         compte.version,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         AccountUpdate {
             name: compte.name.clone(),
             account_type: AccountType::Expense,

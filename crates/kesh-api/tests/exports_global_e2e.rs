@@ -30,6 +30,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -244,7 +245,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

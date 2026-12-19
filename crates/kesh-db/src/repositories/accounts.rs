@@ -211,12 +211,12 @@ fn effective_postable(role: Option<AccountRole>, requested: bool, has_children: 
 /// partage, la cible du miroir `FOR UPDATE` s'il y en a un, puis le parent
 /// `FOR UPDATE` (il passera non imputable), puis les désignations propres et
 /// les comptes propres en lecture verrouillante.
-pub async fn create(pool: &MySqlPool, user_id: i64, new: NewAccount) -> Result<Account, DbError> {
+pub async fn create(pool: &MySqlPool, acteur: Acteur, new: NewAccount) -> Result<Account, DbError> {
     // Refus pur, avant de prendre une connexion (comme [`update`]) ;
     // [`create_in_tx`] le refait en tête, sans effet ici.
     check_role_account_type(new.role, new.account_type)?;
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let account = create_in_tx(&mut tx, user_id, new).await?;
+    let account = create_in_tx(&mut tx, acteur, new).await?;
     tx.commit().await.map_err(map_db_error)?;
     Ok(account)
 }
@@ -228,7 +228,7 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewAccount) -> Result<A
 /// l'appelant s'annule à l'abandon, avec ce qu'elle a déjà écrit.
 pub async fn create_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
-    user_id: i64,
+    acteur: Acteur,
     new: NewAccount,
 ) -> Result<Account, DbError> {
     check_role_account_type(new.role, new.account_type)?;
@@ -433,8 +433,8 @@ pub async fn create_in_tx(
     // de l'appelant.
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "account.created".to_string(),
             "account".to_string(),
             account.id,
@@ -1436,7 +1436,7 @@ pub async fn update(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: AccountUpdate,
     confirm_retype: bool,
 ) -> Result<Account, DbError> {
@@ -1450,7 +1450,7 @@ pub async fn update(
         company_id,
         id,
         version,
-        user_id,
+        acteur,
         changes,
         confirm_retype,
     )
@@ -1477,7 +1477,7 @@ pub async fn update_in_tx(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: AccountUpdate,
     confirm_retype: bool,
 ) -> Result<Account, DbError> {
@@ -1493,7 +1493,7 @@ pub async fn update_in_tx(
         company_id,
         id,
         version,
-        user_id,
+        acteur,
         company_lock,
         move |_| changes,
         confirm_retype,
@@ -1520,7 +1520,7 @@ pub async fn set_default_vat_code_in_tx(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     code_id: i64,
 ) -> Result<Account, DbError> {
     update_in_tx_selon(
@@ -1528,7 +1528,7 @@ pub async fn set_default_vat_code_in_tx(
         company_id,
         id,
         version,
-        user_id,
+        acteur,
         CompanyLock::Share,
         |before| AccountUpdate::default_vat_code_only(before, code_id),
         false,
@@ -1545,7 +1545,7 @@ async fn update_in_tx_selon(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     company_lock: CompanyLock,
     construire: impl FnOnce(&Account) -> AccountUpdate,
     confirm_retype: bool,
@@ -1812,8 +1812,8 @@ async fn update_in_tx_selon(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             action.to_string(),
             "account".to_string(),
             id,
@@ -1971,7 +1971,7 @@ pub fn check_groups_shape(groups: &[GroupProposal]) -> Result<(), DbError> {
 pub async fn apply_groups(
     pool: &MySqlPool,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     groups: &[GroupProposal],
 ) -> Result<GroupsOutcome, GroupStepError> {
     check_groups_shape(groups).map_err(GroupStepError::bare)?;
@@ -2133,7 +2133,7 @@ pub async fn apply_groups(
                 }
                 let group = create_in_tx(
                     &mut tx,
-                    user_id,
+                    acteur,
                     NewAccount {
                         company_id,
                         number: number.clone(),
@@ -2177,7 +2177,7 @@ pub async fn apply_groups(
                 default_vat_code: DefaultVatCodeChange::Unchanged,
             };
             let after = update_in_tx(
-                &mut tx, company_id, m.id, m.version, user_id, changes, false,
+                &mut tx, company_id, m.id, m.version, acteur, changes, false,
             )
             .await
             .map_err(|e| GroupStepError::at(i, Some(m.id), e))?;
@@ -2228,9 +2228,9 @@ pub async fn archive(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<Account, DbError> {
-    archive_guarded(pool, id, version, user_id, true).await
+    archive_guarded(pool, id, version, acteur, true).await
 }
 
 /// Archive un compte, et refuse sans confirmation un compte désigné dans les
@@ -2272,7 +2272,7 @@ pub async fn archive_guarded(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     confirm_designated: bool,
 ) -> Result<Account, DbError> {
     let company_id = company_of_account(pool, id).await?;
@@ -2373,8 +2373,8 @@ pub async fn archive_guarded(
     }
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "account.archived".to_string(),
             "account".to_string(),
             id,
@@ -2484,7 +2484,7 @@ pub async fn reactivate(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     clear_role: bool,
 ) -> Result<Account, DbError> {
     // Story 37-1 (37-1-CR-P2-7) — la société sur le pool, avant `begin()` : une
@@ -2634,8 +2634,8 @@ pub async fn reactivate(
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "account.reactivated".to_string(),
             "account".to_string(),
             id,
@@ -5191,7 +5191,7 @@ mod tests {
     ) -> i64 {
         create(
             pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: number.into(),
@@ -5227,7 +5227,7 @@ mod tests {
 
         journal_entries::create(
             pool,
-            fiscal_year_id,
+            crate::entities::Acteur::utilisateur(fiscal_year_id),
             crate::entities::audit_log::Acteur::utilisateur(admin_user_id),
             NewJournalEntry {
                 company_id,
@@ -5451,7 +5451,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5514,7 +5514,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5560,7 +5560,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5596,7 +5596,7 @@ mod tests {
             &pool,
             compte,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5636,7 +5636,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: "Nom modifié sans retypage".into(),
                 account_type: before.account_type,
@@ -5679,7 +5679,7 @@ mod tests {
             &pool,
             charge,
             before.version + 7, // version qui n'a jamais existé
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5730,7 +5730,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5803,7 +5803,7 @@ mod tests {
             &pool,
             charge,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: "Libellé corrigé".into(),
                 account_type: before.account_type,
@@ -5846,7 +5846,7 @@ mod tests {
             &pool,
             compte,
             before.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             AccountUpdate {
                 name: before.name.clone(),
                 account_type: AccountType::Asset,
@@ -5895,7 +5895,7 @@ mod tests {
             mirror_account_id: None,
             default_vat_code_id: None,
         };
-        let account = create(&pool, admin_user_id, new).await.unwrap();
+        let account = create(&pool, crate::entities::Acteur::utilisateur(admin_user_id), new).await.unwrap();
         assert_eq!(account.number, "T100");
         assert_eq!(account.name, "Test Create");
         assert_eq!(account.account_type, AccountType::Asset);
@@ -5919,7 +5919,7 @@ mod tests {
         // Créer un compte actif et un archivé
         let active = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T200".into(),
@@ -5939,7 +5939,7 @@ mod tests {
 
         let archived = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T201".into(),
@@ -5956,7 +5956,7 @@ mod tests {
         )
         .await
         .unwrap();
-        archive(&pool, archived.id, archived.version, admin_user_id)
+        archive(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(admin_user_id))
             .await
             .unwrap();
 
@@ -5982,7 +5982,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T300".into(),
@@ -6005,7 +6005,7 @@ mod tests {
             &pool,
             account.id,
             account.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             AccountUpdate {
                 name: "Updated".into(),
                 account_type: AccountType::Liability,
@@ -6030,7 +6030,7 @@ mod tests {
             &pool,
             account.id,
             account.version, // version 1, mais en DB c'est 2
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             AccountUpdate {
                 name: "Should Fail".into(),
                 account_type: AccountType::Asset,
@@ -6060,7 +6060,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T400".into(),
@@ -6079,7 +6079,7 @@ mod tests {
         .unwrap();
         assert!(account.active);
 
-        let archived = archive(&pool, account.id, account.version, admin_user_id)
+        let archived = archive(&pool, account.id, account.version, crate::entities::Acteur::utilisateur(admin_user_id))
             .await
             .unwrap();
         assert!(!archived.active);
@@ -6097,7 +6097,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T500".into(),
@@ -6118,7 +6118,7 @@ mod tests {
         // Duplicate number → UniqueConstraintViolation
         let err = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T500".into(),
@@ -6151,7 +6151,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T600".into(),
@@ -6208,7 +6208,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T601".into(),
@@ -6230,7 +6230,7 @@ mod tests {
             &pool,
             account.id,
             account.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             AccountUpdate {
                 name: "After Name".into(),
                 account_type: AccountType::Liability,
@@ -6299,7 +6299,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T602".into(),
@@ -6317,7 +6317,7 @@ mod tests {
         .await
         .unwrap();
 
-        let archived = archive(&pool, account.id, account.version, admin_user_id)
+        let archived = archive(&pool, account.id, account.version, crate::entities::Acteur::utilisateur(admin_user_id))
             .await
             .unwrap();
 
@@ -6411,7 +6411,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T800".into(),
@@ -6435,7 +6435,7 @@ mod tests {
             &pool,
             account.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             AccountUpdate {
                 name: account.name.clone(),
                 account_type: account.account_type,
@@ -6477,7 +6477,7 @@ mod tests {
 
         let account = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewAccount {
                 company_id,
                 number: "T801".into(),
@@ -6500,7 +6500,7 @@ mod tests {
             &pool,
             account.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             AccountUpdate {
                 name: "Test Rename Updated".into(),
                 account_type: account.account_type,
@@ -6546,7 +6546,7 @@ mod tests {
     ) -> Account {
         create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(
                 company_id,
                 number,
@@ -6605,7 +6605,7 @@ mod tests {
             &pool,
             a.id,
             a.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: a.account_type,
@@ -6664,7 +6664,7 @@ mod tests {
             &pool,
             a.id,
             a.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: a.account_type,
@@ -6687,7 +6687,7 @@ mod tests {
             &pool,
             a.id,
             a.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: a.account_type,
@@ -6730,7 +6730,7 @@ mod tests {
             &pool,
             other.id,
             other.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: other.name.clone(),
                 account_type: other.account_type,
@@ -6827,7 +6827,7 @@ mod tests {
         .await;
 
         // Archiver A → le rôle est libéré (singleton_role repasse à NULL).
-        let a = archive(&pool, a.id, a.version, user_id).await.unwrap();
+        let a = archive(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
         assert!(!a.active);
         assert_eq!(
             a.role,
@@ -6847,7 +6847,7 @@ mod tests {
         .await;
 
         // Réactiver A est refusé, en nommant B.
-        let err = reactivate(&pool, a.id, a.version, user_id, false)
+        let err = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .expect_err("le rôle Payable a été repris par B");
         match err {
@@ -6862,7 +6862,7 @@ mod tests {
             &pool,
             b.id,
             b.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: b.name.clone(),
                 account_type: b.account_type,
@@ -6879,7 +6879,7 @@ mod tests {
         .await
         .unwrap();
 
-        let a = reactivate(&pool, a.id, a.version, user_id, false)
+        let a = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .unwrap();
         assert!(a.active);
@@ -6905,7 +6905,7 @@ mod tests {
             true,
         )
         .await;
-        let a = archive(&pool, a.id, a.version, user_id).await.unwrap();
+        let a = archive(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
 
         // B reprend le rôle pendant l'archivage.
         mk(
@@ -6919,7 +6919,7 @@ mod tests {
         .await;
 
         // Sans le drapeau : refus (comportement nominal conservé).
-        let err = reactivate(&pool, a.id, a.version, user_id, false)
+        let err = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .expect_err("le rôle a été repris");
         assert!(
@@ -6928,7 +6928,7 @@ mod tests {
         );
 
         // Avec le drapeau : réactivé, sans le rôle.
-        let back = reactivate(&pool, a.id, a.version, user_id, true)
+        let back = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), true)
             .await
             .expect("réactivation sans le rôle");
         assert!(back.active);
@@ -6994,7 +6994,7 @@ mod tests {
 
         let err = create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T971", "Autre", AccountType::Asset, None)
                 .with_role(Some(AccountRole::Receivable), true),
         )
@@ -7016,7 +7016,7 @@ mod tests {
         // Un rôle multi-valué reste acceptable deux fois au `create`.
         create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T972", "Fonds", AccountType::Liability, None)
                 .with_role(Some(AccountRole::EquityOther), true),
         )
@@ -7024,7 +7024,7 @@ mod tests {
         .unwrap();
         create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T973", "Fonds 2", AccountType::Liability, None)
                 .with_role(Some(AccountRole::EquityOther), true),
         )
@@ -7045,7 +7045,7 @@ mod tests {
         // `Payable` sur une charge → refus au create.
         let err = create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T980", "Charges", AccountType::Expense, None)
                 .with_role(Some(AccountRole::Payable), true),
         )
@@ -7068,7 +7068,7 @@ mod tests {
             &pool,
             a.id,
             a.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: AccountType::Expense,
@@ -7092,7 +7092,7 @@ mod tests {
         // `DefaultRevenue` exige un compte de produit — et l'accepte.
         create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T982", "Ventes", AccountType::Revenue, None)
                 .with_role(Some(AccountRole::DefaultRevenue), true),
         )
@@ -7114,7 +7114,7 @@ mod tests {
         //    l'appelant demande explicitement `postable: true`.
         let result_account = create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(company_id, "T990", "Résultat", AccountType::Liability, None)
                 .with_role(Some(AccountRole::CurrentYearResult), true),
         )
@@ -7130,7 +7130,7 @@ mod tests {
         assert!(parent.postable);
         create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(
                 company_id,
                 "T992",
@@ -7154,7 +7154,7 @@ mod tests {
             &pool,
             parent.id,
             parent.version,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             AccountUpdate {
                 name: parent.name.clone(),
                 account_type: parent.account_type,
@@ -7192,7 +7192,7 @@ mod tests {
         let parent = mk(&pool, company_id, user_id, "T940", None, true).await;
         let child = create(
             &pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewAccount::new(
                 company_id,
                 "T941",
@@ -7205,11 +7205,11 @@ mod tests {
         .unwrap();
 
         // --- nominal : archiver puis réactiver
-        let archived = archive(&pool, child.id, child.version, user_id)
+        let archived = archive(&pool, child.id, child.version, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
         assert!(!archived.active);
-        let back = reactivate(&pool, archived.id, archived.version, user_id, false)
+        let back = reactivate(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .unwrap();
         assert!(back.active);
@@ -7227,7 +7227,7 @@ mod tests {
         assert_eq!(n.0, 1);
 
         // --- déjà actif : no-op, pas de bump, pas d'audit supplémentaire
-        let noop = reactivate(&pool, back.id, back.version, user_id, false)
+        let noop = reactivate(&pool, back.id, back.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .unwrap();
         assert_eq!(
@@ -7248,7 +7248,7 @@ mod tests {
         //     Code review 14-3a : le no-op était évalué avant le contrôle de
         //     version, si bien qu'un client travaillant sur une page obsolète
         //     recevait 200 avec une entité qu'il n'avait jamais vue.
-        let err = reactivate(&pool, back.id, back.version + 99, user_id, false)
+        let err = reactivate(&pool, back.id, back.version + 99, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .expect_err("version périmée sur un compte déjà actif");
         assert!(
@@ -7257,10 +7257,10 @@ mod tests {
         );
 
         // --- mauvaise version → conflit optimiste
-        let archived = archive(&pool, back.id, back.version, user_id)
+        let archived = archive(&pool, back.id, back.version, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
-        let err = reactivate(&pool, archived.id, archived.version + 99, user_id, false)
+        let err = reactivate(&pool, archived.id, archived.version + 99, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .expect_err("version incorrecte");
         assert!(
@@ -7271,10 +7271,10 @@ mod tests {
         // --- parent archivé → refus, avec une erreur qui NOMME le parent
         //     (le générique IllegalStateTransition était mappé côté API sur
         //     « Transition d'état interdite », sans dire quoi corriger).
-        archive(&pool, parent.id, parent.version, user_id)
+        archive(&pool, parent.id, parent.version, crate::entities::Acteur::utilisateur(user_id))
             .await
             .unwrap();
-        let err = reactivate(&pool, archived.id, archived.version, user_id, false)
+        let err = reactivate(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(user_id), false)
             .await
             .expect_err("parent archivé");
         match err {

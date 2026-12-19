@@ -1530,7 +1530,7 @@ mod tva_due_type {
             pool,
             account_id,
             a.version,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type,

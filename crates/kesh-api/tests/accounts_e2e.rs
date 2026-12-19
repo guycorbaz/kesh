@@ -11,6 +11,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -187,7 +188,7 @@ async fn mk_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             number,
@@ -226,7 +227,7 @@ async fn mk_typed_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             number,
@@ -730,7 +731,7 @@ async fn reactivate_refused_when_parent_archived(pool: MySqlPool) {
     let parent = mk_account(&pool, company_id, admin_id, "10", None).await;
     let child = accounts::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewAccount::new(
             company_id,
             "1000",
@@ -742,10 +743,10 @@ async fn reactivate_refused_when_parent_archived(pool: MySqlPool) {
     .await
     .unwrap();
 
-    accounts::archive(&pool, child.id, child.version, admin_id)
+    accounts::archive(&pool, child.id, child.version, Acteur::utilisateur(admin_id))
         .await
         .unwrap();
-    accounts::archive(&pool, parent, 1, admin_id).await.unwrap();
+    accounts::archive(&pool, parent, 1, Acteur::utilisateur(admin_id)).await.unwrap();
 
     let res = app
         .client
@@ -882,13 +883,13 @@ async fn reactivate_with_clear_role_succeeds_after_conflict(pool: MySqlPool) {
 
     let a = accounts::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewAccount::new(company_id, "1100", "Débiteurs", AccountType::Asset, None)
             .with_role(Some(AccountRole::Receivable), true),
     )
     .await
     .unwrap();
-    let a = accounts::archive(&pool, a.id, a.version, admin_id)
+    let a = accounts::archive(&pool, a.id, a.version, Acteur::utilisateur(admin_id))
         .await
         .unwrap();
     // B reprend le rôle.
@@ -947,7 +948,7 @@ async fn reactivate_refused_when_singleton_role_was_taken(pool: MySqlPool) {
         Some(AccountRole::Receivable),
     )
     .await;
-    accounts::archive(&pool, a, 1, admin_id).await.unwrap();
+    accounts::archive(&pool, a, 1, Acteur::utilisateur(admin_id)).await.unwrap();
     let b = mk_account(
         &pool,
         company_id,
@@ -1032,7 +1033,7 @@ async fn reactivate_is_scoped_to_company(pool: MySqlPool) {
     let other_company = create_company(&pool, "Autre SA").await;
     let other_admin = create_user(&pool, "other-admin", Role::Admin, other_company).await;
     let foreign = mk_account(&pool, other_company, other_admin, "1000", None).await;
-    accounts::archive(&pool, foreign, 1, other_admin)
+    accounts::archive(&pool, foreign, 1, Acteur::utilisateur(other_admin))
         .await
         .unwrap();
 
@@ -1394,7 +1395,7 @@ async fn put_parent_refuse_ce_que_la_creation_refuse_et_le_cycle(pool: MySqlPool
     let groupe = mk_account(&pool, company_id, admin_id, "10", None).await;
     let enfant = accounts::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewAccount::new(
             company_id,
             "100",
@@ -1408,7 +1409,7 @@ async fn put_parent_refuse_ce_que_la_creation_refuse_et_le_cycle(pool: MySqlPool
     .id;
     let petit_enfant = accounts::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewAccount::new(
             company_id,
             "1000",
@@ -1460,7 +1461,7 @@ async fn put_parent_refuse_ce_que_la_creation_refuse_et_le_cycle(pool: MySqlPool
 
     // Parent archivé : 400, comme à la création.
     let archive = mk_account(&pool, company_id, admin_id, "19", None).await;
-    accounts::archive(&pool, archive, 1, admin_id)
+    accounts::archive(&pool, archive, 1, Acteur::utilisateur(admin_id))
         .await
         .unwrap();
     let (status, body) = put_parent(
@@ -1499,7 +1500,7 @@ async fn mk_mirror_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             number,
@@ -1720,7 +1721,7 @@ async fn put_mirror_refus_et_details(pool: MySqlPool) {
     let imputable = mk("1170", AccountType::Asset, true).await;
     let passif = mk("2279", AccountType::Liability, false).await;
     let archivee = mk("1178", AccountType::Asset, false).await;
-    accounts::archive(&pool, archivee, 1, admin_id)
+    accounts::archive(&pool, archivee, 1, Acteur::utilisateur(admin_id))
         .await
         .unwrap();
     // Une cible qui a elle-même un miroir (2100 → 2101 n'est pas possible :
@@ -1738,7 +1739,7 @@ async fn put_mirror_refus_et_details(pool: MySqlPool) {
     assert_eq!(status, 200, "{body}");
     let fonds_propres = accounts::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewAccount::new(company_id, "2800", "Capital", AccountType::Liability, None)
             .with_role(Some(AccountRole::EquityCapital), true),
     )

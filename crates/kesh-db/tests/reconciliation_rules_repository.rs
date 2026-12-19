@@ -4,6 +4,7 @@
 //! 8 tests `#[sqlx::test(migrations = "./test-schema")]` — DB éphémère
 //! avec migrations auto-appliquées. Pattern hérité 8-1b/8-4/8-5a-zero.
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{
@@ -67,7 +68,7 @@ async fn create_test_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

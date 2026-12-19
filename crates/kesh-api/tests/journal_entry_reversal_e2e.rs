@@ -32,6 +32,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
@@ -176,7 +177,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -3642,7 +3643,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
         &pool,
         m.lettrable,
         version,
-        1,
+        Acteur::utilisateur(1),
         AccountUpdate {
             name: "Compte 1020".into(),
             account_type: AccountType::Expense,

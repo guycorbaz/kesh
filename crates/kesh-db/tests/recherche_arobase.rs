@@ -411,7 +411,7 @@ async fn journal_aucune_erreur(pool: MySqlPool) {
         comptes.push(
             accounts::create(
                 &pool,
-                user,
+                Acteur::utilisateur(user),
                 NewAccount {
                     company_id: company,
                     number: number.into(),

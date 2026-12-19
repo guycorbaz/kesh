@@ -364,7 +364,7 @@ async fn new_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -1415,7 +1415,7 @@ async fn archived_account_stays_a_post(pool: MySqlPool) {
     let c = setup(&pool, "archive").await;
     let archived = c.expense_account(&pool, "6100").await;
     c.charge(&pool, month_k(0), archived, dec!(90)).await;
-    accounts::archive(&pool, archived, 1, c.user_id)
+    accounts::archive(&pool, archived, 1, Acteur::utilisateur(c.user_id))
         .await
         .unwrap();
     let app = spawn_app(pool).await;
@@ -1507,7 +1507,7 @@ async fn mirror_leaves_the_homepage_on_real_balances(pool: MySqlPool) {
     let (u, f, co) = (c.user_id, c.fy_id, c.company_id);
     let mirror = accounts::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewAccount {
             company_id: co,
             number: "6100.1".into(),
@@ -1527,7 +1527,7 @@ async fn mirror_leaves_the_homepage_on_real_balances(pool: MySqlPool) {
     .id;
     let gains = accounts::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewAccount {
             company_id: co,
             number: "3100".into(),

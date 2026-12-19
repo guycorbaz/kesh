@@ -494,7 +494,7 @@ pub async fn semer(
     // K1 (Asset, lettrable) et K2 (Expense).
     let k1 = accounts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             seme(marque, "compte_k1_numero"),
@@ -506,7 +506,7 @@ pub async fn semer(
     .await?;
     let k2 = accounts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             seme(marque, "compte_k2_numero"),

@@ -197,7 +197,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let asset = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1000".into(),
@@ -218,7 +218,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let expense = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "6000".into(),

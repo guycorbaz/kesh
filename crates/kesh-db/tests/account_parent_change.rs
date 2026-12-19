@@ -3,6 +3,7 @@
 //! de la création, le refus d'un cycle, la postabilité du nouveau parent,
 //! l'audit, et la course qui fermerait un cycle par un ancêtre.
 
+use kesh_db::entities::Acteur;
 use std::time::Duration;
 
 use kesh_db::entities::account::{
@@ -22,7 +23,7 @@ const ATTENTE: Duration = Duration::from_secs(20);
 async fn compte(pool: &MySqlPool, s: &SeededCompany, numero: &str, parent: Option<i64>) -> i64 {
     accounts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             numero,
@@ -52,7 +53,7 @@ async fn ranger(
         pool,
         id,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name.clone(),
             account_type: a.account_type,
@@ -225,7 +226,7 @@ async fn parent_etranger_ou_archive_refuse(pool: MySqlPool) {
     ));
 
     let archive = compte(&pool, &s, "19", None).await;
-    accounts::archive(&pool, archive, 1, s.admin_user_id)
+    accounts::archive(&pool, archive, 1, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
     match ranger(&pool, &s, a, ParentChange::Under(archive)).await {
@@ -309,7 +310,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
         &pool,
         eur.id,
         eur.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: eur.name.clone(),
             account_type: eur.account_type,
@@ -347,7 +348,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
         &pool,
         eur.id,
         eur.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: eur.name.clone(),
             account_type: eur.account_type,
@@ -417,7 +418,7 @@ async fn sous_son_ancien_compte_propre_retire_dans_le_meme_put(pool: MySqlPool) 
             pool,
             id,
             a.version,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: a.account_type,
@@ -597,7 +598,7 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .await
         .unwrap();
     let v = lire(&pool, enfant).await.version;
-    let err = accounts::reactivate(&pool, enfant, v, s.admin_user_id, false)
+    let err = accounts::reactivate(&pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
         .await
         .unwrap_err();
     assert!(
@@ -619,7 +620,7 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .execute(&pool)
         .await
         .unwrap();
-    let err = accounts::reactivate(&pool, enfant, v, s.admin_user_id, false)
+    let err = accounts::reactivate(&pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
         .await
         .unwrap_err();
     assert!(
@@ -700,7 +701,7 @@ async fn reactivation_refusee(
     let avant = lire(pool, parent).await;
     let v = lire(pool, enfant).await.version;
     let numero = lire(pool, enfant).await.number;
-    let err = accounts::reactivate(pool, enfant, v, s.admin_user_id, false)
+    let err = accounts::reactivate(pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
         .await
         .unwrap_err();
     assert!(

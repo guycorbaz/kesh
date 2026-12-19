@@ -7284,7 +7284,7 @@ mod tests {
         let suffixe = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
         let neuf = accounts::create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             crate::entities::account::NewAccount {
                 company_id,
                 number: format!("9{}", suffixe % 900_000 + 100_000),

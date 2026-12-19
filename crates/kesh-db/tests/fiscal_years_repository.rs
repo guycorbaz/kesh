@@ -943,7 +943,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
     // Deux comptes postables pour une écriture équilibrée.
     let cash = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1000".into(),
@@ -963,7 +963,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
     .id;
     let sales = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "3000".into(),
