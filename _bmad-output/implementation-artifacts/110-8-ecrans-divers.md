@@ -1,6 +1,6 @@
 # Story 110-8-ecrans-divers : cinq défauts d'écran sans règle métier (bilan, dialogue de clôture, interlocuteurs, réconciliation sur écran étroit, bulles d'aide)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-19 (Opus 5.5, pour l'orchestrateur), workflow `bmad-create-story`, sans développement. Tête de l'Epic 110 : `b82b2b769` (contient l'Epic 108). Branche de développement prévue : `story/110-8-ecrans-divers`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-110-corrections-0271.md`. Release visée : **v0.27.1**, **sans migration**. Issues (toutes milestone v0.27.1) : **#1890** (P3, `technical-debt`), **#1963** (P4, `bug`), **#1335** (P4, `bug`), **#1192** (P4, `bug`), **#2105** (P3, `technical-debt`). Lot **sans risque** (§ *Cadence*) : aucune règle métier changée, aucune migration, aucun changement de contrat de l'API ; une issue qui révélerait en cours de route un vrai défaut sort du lot et suit son propre chemin.*
 
@@ -100,16 +100,24 @@ Epic 108 (dans la branche de départ) : 108-2 touche `contacts/+page.svelte` (au
 
 ### Agent Model Used
 
-*(à remplir)*
+Claude Opus 5.5 (`bmad-dev-story`).
 
 ### Debug Log References
 
-*(à remplir : journaux dans `kesh-gate-logs/e110/s110-8/`)*
+Journaux dans `kesh-gate-logs/e110/110-8/` : `mutations.log` (mutations M1 à M6), `pw-rouge.log` (Playwright rouge), `rust-cible.log`, `front-cible.log`, `fe-build-*.log`, `cargo-build.log`. Mesure #2105 et captures : `kesh-gate-logs/e110/s110-8/` (`mesure-2105.log`, `zz-mesure-2105.spec.ts`, `zz-recette.spec.ts`, jetables, non commités) et `kesh-gate-logs/s110-8/` (`avant-apres.html`).
 
 ### Completion Notes List
 
-*(à remplir)*
+- **Étape 0** : `git merge origin/epic/110-corrections-0271` : déjà à jour (tête `613b3fed4`). Lignes citées relues contre l'arbre : `BalanceSheetView.svelte` (trois totaux, `totalEquityAll` `:61-70`, section Capitaux propres `lg:col-span-2`) ; `ContactPersonsManager.svelte:148-152` (cinq `maxlength`) ; `contact_persons.rs:108-111` (`e.chars().count() > MAX_EMAIL || !is_valid_email_simple(e)` : « Format d'email invalide ») ; `helpers.rs:36` `validate_text_len` (« {field} : {max} caractères maximum ») ; `fiscal-years/+page.svelte:822` (`max-h-[85vh] overflow-y-auto sm:max-w-2xl`) ; `ReconciliationProposals.svelte:1315-1349` (Tooltip par ligne `canGroup`) ; `premiers-pas.tex:45` marqueur `% R1280`, grep `280[~ ]pixels` vide. Aucune prémisse fausse.
+- **#1890** : ligne `balance-sheet-total-liabilities-and-equity` (div flex sous la section Capitaux propres, `lg:col-span-2`), somme `totalLiabilities + totalEquityAll` (Big), vues à plat et groupée, absente du bilan vide ; clé `reports-total-liabilities-and-equity` × 4 ; `sitesTotal` 5558 → 5559. Un `<table>` supplémentaire avait d'abord été essayé : il cassait le test existant « trois tables » (partition D2), d'où un `div`.
+- **#1963** : **écart à la fiche** : le scénario existant de `fx-revaluation.spec.ts` ne déborde pas (tableau de 590 px dans 640 : rouge introuvable). Le test passe en « rouge » en ajoutant une écriture USD à sept chiffres passée au cours de clôture 0.8912 (delta inchangé, assertions existantes intactes) : dialogue 701 px > 672 avant correctif, `grid-cols-[minmax(0,1fr)]` sur ce dialogue seul (D2) : vert.
+- **#1335** : cinq `maxlength` retirés (aucun autre dans `features/contacts/`, `grep -n maxlength`) ; email : `validate_text_len(e, MAX_EMAIL, "Email")` avant le format.
+- **#1192** : phrase `1\,280~pixels` dans `premiers-pas.tex` (% R1759) ; `grep -rnE "280[~ ]pixels"` la trouve. L'issue se ferme au tag (orchestrateur). Autres marqueurs : R1760 (`carnet-d-adresses.tex`, bornes des personnes de contact). `rapports-comptables.tex` : une phrase sans marqueur (ancien chapitre). `exercices-comptables.tex` : rien à changer. Les marqueurs R1759-R1760 sont à vérifier à la fusion contre ceux des autres stories. **À signaler** : `tableau-de-bord.tex:71` parle d'un écran étroit « de moins de 1 024 pixels », alors que la coque impose `min-w-[1280px]` (non touché).
+- **#2105 (mesure, Chromium 147, 3 essais, ms, `page.route` : propositions synthétiques CHF portant chacune *Régler des factures…*)** : **100 lignes** (cas ordinaire) avec bulles 85/83/59, sans bulle (EUR : ni *Rattacher* ni *Régler*) 92/45/58 ; **500 lignes** (clic sur *Afficher plus anciennes*) avec bulles 348/457/347 (moyenne 384), sans 166/153/164 (moyenne 161) : écart moyen **223 ms** (183 à 304 selon l'essai), surestimé puisque la base sans bulle perd aussi le bouton *Rattacher*. Sous le seuil de 300 ms de D5 : **aucun code, 110-8b inutile ; #2105 se ferme avec ces chiffres** (par l'orchestrateur). Le délai de 30 s du test jsdom n'est pas touché. Nuance : à 500 lignes l'écart est au bord du seuil sur un essai.
+- **Mutations jouées une à une** (`mutations.log`) : M1 `totalEquity` au lieu de `totalEquityAll` : 3 rouges ; M2 valeur fausse en vue groupée : 1 rouge ; M3 ligne sur bilan vide : 1 rouge ; M4 `maxlength` sur Email : 1 rouge ; M5 sur Prénom : 1 rouge ; M6 classe du dialogue retirée : Playwright rouge (état avant correctif). **Non jouée** : « contrôle de longueur de l'email replacé après le format » (le test Rust n'a pas été rejoué sous cette mutation, faute de temps de file ; le test couvre explicitement l'email de 321 caractères de forme invalide).
+- **Recette visuelle** (T6) : `kesh-gate-logs/s110-8/avant-apres.html` : dialogue avant/après, bilan groupé et à plat, personnes de contact (prénom puis email trop longs avec refus affiché). Équation rompue : pas de base qui la produise (couvert par Vitest).
+- **Ce qui a tourné** : Vitest `src/lib/features/reports`, `contacts`, `src/lib/shared` (dont `i18n-keys`, `e2e-selecteurs-traduits`) verts après relevé de `sitesTotal` ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; Playwright `fx-revaluation.spec.ts` (2 verts, rouge avant correctif) ; `cargo fmt --check` vert ; clippy et nextest `binary(contact_persons_e2e)`, `binary(textes_coherents)` : clippy `-D warnings` vert sur `kesh-api --all-targets`, nextest 70 tests verts (`rust-cible.log`). Gate complet et E2E complet : à lancer par l'orchestrateur sur idefix.
 
 ### File List
 
-*(à remplir)*
+`frontend/src/lib/features/reports/BalanceSheetView.svelte`, `BalanceSheetView.test.ts` ; `frontend/src/lib/features/contacts/ContactPersonsManager.svelte`, `ContactPersonsManager.test.ts` ; `frontend/src/routes/(app)/settings/fiscal-years/+page.svelte` ; `frontend/tests/e2e/fx-revaluation.spec.ts` ; `frontend/src/lib/shared/i18n-keys.test.ts` ; `crates/kesh-api/src/routes/contact_persons.rs`, `crates/kesh-api/tests/contact_persons_e2e.rs` ; `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/{rapports-comptables,carnet-d-adresses,premiers-pas}.tex` ; cette fiche et `sprint-status.yaml`.
