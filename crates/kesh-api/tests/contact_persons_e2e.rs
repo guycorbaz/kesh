@@ -367,3 +367,38 @@ async fn invisible_person_names_are_refused_and_named_1343(pool: MySqlPool) {
     let person = create_person(&app, &ctx, "Anne\u{AD}Marie", "Dubarde").await;
     assert_eq!(person["firstName"], "Anne\u{AD}Marie");
 }
+
+/// 110-8 (#1335) — un email trop long est refusé en disant le maximum, qu'il soit de forme
+/// valide ou non (la longueur se contrôle avant le format) ; un email court de forme
+/// invalide garde « Format d'email invalide ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn too_long_email_names_its_maximum_1335(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = setup(&pool, &app).await;
+    let valide_long = format!("{}@exemple.ch", "a".repeat(321 - "@exemple.ch".len()));
+    let invalide_long = "a".repeat(321);
+    assert_eq!(valide_long.chars().count(), 321);
+    for (email, attendu) in [
+        (valide_long.as_str(), "Email : 320 caractères maximum"),
+        (invalide_long.as_str(), "Email : 320 caractères maximum"),
+        ("pas-un-email", "Format d'email invalide"),
+    ] {
+        let resp = app
+            .client
+            .post(app.url(&format!("/api/v1/contacts/{}/persons", ctx.contact_id)))
+            .bearer_auth(&ctx.jwt)
+            .json(&json!({"firstName": "Anna", "lastName": "Muster", "email": email}))
+            .send()
+            .await
+            .expect("POST persons");
+        assert_eq!(resp.status(), 400);
+        let body: Value = resp.json().await.expect("json");
+        assert_eq!(body["error"]["code"], "VALIDATION_ERROR", "{body}");
+        assert_eq!(body["error"]["message"], attendu, "{body}");
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM contact_persons")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(n, 0, "rien d'écrit");
+}

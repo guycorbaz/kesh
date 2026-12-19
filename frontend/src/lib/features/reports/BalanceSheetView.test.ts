@@ -318,3 +318,75 @@ describe('BalanceSheetView — bulle « i » (74-4a, AC-11)', () => {
 		expect(api.getAccountSummary).toHaveBeenLastCalledWith(1, '2026-12-31');
 	});
 });
+
+// Story 110-8 (#1890) — la ligne « Total passifs et capitaux propres », sous la section
+// Capitaux propres. Quatre composantes non nulles et distinctes : 7'300 + 40'000 + 2'500
+// + 1'200 = 51'000 ; omettre l'une d'elles change la somme affichée.
+describe('BalanceSheetView — Total passifs et capitaux propres (110-8, #1890)', () => {
+	const TID = 'balance-sheet-total-liabilities-and-equity';
+	const composantes = {
+		totalAssets: '51000',
+		totalLiabilities: '7300',
+		totalEquity: '40000',
+		retainedEarnings: '2500',
+		equityResult: '1200',
+	};
+	/** Vue groupée : mêmes valeurs, lignes de comptes sous `groupedRows`. */
+	const groupee = (overrides: Partial<BalanceSheetDto> = {}) =>
+		makeDto({
+			...composantes,
+			grouping: { detailLevel: 'all', subtotalPosition: 'header', maxDepth: 2, open: [], closed: [] },
+			groupedRows: {
+				assets: [
+					{ kind: 'account', depth: 1, accountId: 1, accountNumber: '1000', accountName: 'Caisse', balance: '51000', active: true, role: null },
+				],
+				liabilities: [],
+				equity: [],
+			},
+			...overrides,
+		});
+
+	it('vue à plat : la somme des quatre composantes, égale à « Total actifs »', () => {
+		const { getByTestId } = render(BalanceSheetView, { dto: makeDto({ ...composantes }) });
+		const ligne = getByTestId(TID);
+		expect(ligne.textContent).toContain('Total passifs et capitaux propres');
+		expect(ligne.textContent).toMatch(/51.000\.00/);
+	});
+
+	it('vue groupée : la même ligne, la même valeur', () => {
+		const { getByTestId } = render(BalanceSheetView, { dto: groupee() });
+		const ligne = getByTestId(TID);
+		expect(ligne.textContent).toContain('Total passifs et capitaux propres');
+		expect(ligne.textContent).toMatch(/51.000\.00/);
+	});
+
+	it('la ligne vient après la section Capitaux propres', () => {
+		const { getByTestId } = render(BalanceSheetView, { dto: makeDto({ ...composantes }) });
+		const equity = getByTestId('balance-sheet-equity');
+		const ligne = getByTestId(TID);
+		expect(equity.compareDocumentPosition(ligne) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('équation rompue : la ligne diffère de « Total actifs » et l’avertissement reste', () => {
+		const { getByTestId, getByRole } = render(BalanceSheetView, {
+			dto: makeDto({ ...composantes, totalAssets: '50000', equationHolds: false }),
+		});
+		expect(getByTestId(TID).textContent).toMatch(/51.000\.00/);
+		expect(getByRole('alert').textContent).toContain('Équation bilan déséquilibrée');
+	});
+
+	it('bilan vide : aucune ligne', () => {
+		const vide = makeDto({
+			assets: [],
+			liabilities: [],
+			equity: [],
+			totalAssets: '0',
+			totalLiabilities: '0',
+			totalEquity: '0',
+			retainedEarnings: '0',
+			equityResult: '0',
+		});
+		const { queryByTestId } = render(BalanceSheetView, { dto: vide });
+		expect(queryByTestId(TID)).toBeNull();
+	});
+});

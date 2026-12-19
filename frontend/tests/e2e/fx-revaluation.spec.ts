@@ -122,6 +122,20 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	await expect(apercu.getByTestId(`revaluation-after-${usdId}`)).toContainText('50.32');
 	const premiere = apercu.locator('[data-testid^="revaluation-previous-entry-"]').first();
 	await expect(premiere).toHaveAttribute('href', /^\/journal-entries\/\d+$/);
+	// 110-8 (#1963) — le dialogue tient dans son cadre : rien ne dépasse à droite, et le
+	// bouton du panneau de réévaluation est entièrement dans la boîte du dialogue.
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const mesure = await dialog.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+	expect(mesure.sw, 'le dialogue ne défile pas horizontalement').toBeLessThanOrEqual(mesure.cw);
+	const submit = apercu.getByTestId('revaluation-submit');
+	await submit.scrollIntoViewIfNeeded();
+	const boiteDialogue = await dialog.boundingBox();
+	const boiteBouton = await submit.boundingBox();
+	expect(boiteDialogue && boiteBouton).toBeTruthy();
+	expect(boiteBouton!.x).toBeGreaterThanOrEqual(boiteDialogue!.x);
+	expect(boiteBouton!.x + boiteBouton!.width).toBeLessThanOrEqual(
+		boiteDialogue!.x + boiteDialogue!.width,
+	);
 	// La ligne K9 seule : le panneau défile, sa capture n'en montrerait que le haut.
 	await k9.scrollIntoViewIfNeeded();
 	await k9.screenshot({ path: capturePath(testInfo, '37-5-k9-avis-apercu') });
