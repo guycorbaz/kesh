@@ -1254,6 +1254,62 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			expect(notifySuccessMock).not.toHaveBeenCalled();
 		});
 
+		// Story 110-7 (#1014) — la liste des comptes bancaires suit sa propre séquence : une
+		// relecture refusée pour sa version de société met quand même la liste à jour.
+		const COMPTE_B = { id: 8, bankName: 'PostFinance', description: null, iban: 'CH5604835012345678009', qrIban: null, isPrimary: false };
+		function avecComptes(r: CompanyCurrentResponse, comptes: boolean): CompanyCurrentResponse {
+			return { ...r, bankAccounts: comptes ? [...r.bankAccounts, COMPTE_B as never] : r.bankAccounts };
+		}
+
+		it('#1014 — une relecture refusée pour sa version met quand même à jour la liste des comptes', async () => {
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe());
+			let relire: (v: CompanyCurrentResponse) => void = () => {};
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relire = r)));
+			updateCompanyEmailMock.mockRejectedValueOnce(CONFLIT);
+			updateCompanyContactDetailsMock.mockResolvedValueOnce(
+				societe({ version: 10, website: 'https://moi.ch' }).company,
+			);
+			const { findByTestId, getByTestId, queryByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-email-edit'));
+			await fireEvent.click(getByTestId('settings-company-contact-edit'));
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(2));
+			await saisir(getByTestId, 'settings-company-website-input', 'https://moi.ch');
+			await fireEvent.click(getByTestId('settings-company-contact-save'));
+			await vi.waitFor(() => expect(getByTestId('settings-company-website').textContent).toBe('https://moi.ch'));
+			expect(queryByTestId('settings-bank-name-8')).toBeNull();
+			// La relecture revient, version 9 (refusée), avec un compte de plus.
+			relire(avecComptes(societe({ version: 9 }), true));
+			await findByTestId('settings-company-email-error');
+			await vi.waitFor(() => expect(queryByTestId('settings-bank-name-8')).not.toBeNull());
+			expect(queryByTestId('settings-bank-name-7')).not.toBeNull();
+		});
+
+		it('#1014 — une relecture plus ancienne n’écrase pas une liste plus fraîche', async () => {
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe());
+			let relireAncienne: (v: CompanyCurrentResponse) => void = () => {};
+			let relireRecente: (v: CompanyCurrentResponse) => void = () => {};
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relireAncienne = r)));
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relireRecente = r)));
+			updateCompanyEmailMock.mockRejectedValueOnce(CONFLIT);
+			updateCompanyContactDetailsMock.mockRejectedValueOnce(CONFLIT);
+			const { findByTestId, getByTestId, queryByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-email-edit'));
+			await fireEvent.click(getByTestId('settings-company-contact-edit'));
+			// Deux 409, deux relectures en vol : l'ancienne (e-mail) puis la récente (coordonnées).
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(2));
+			await saisir(getByTestId, 'settings-company-website-input', 'https://moi.ch');
+			await fireEvent.click(getByTestId('settings-company-contact-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(3));
+			// La plus récente se résout d'abord (A + B), la plus ancienne ensuite (A seul).
+			relireRecente(avecComptes(societe({ version: 9 }), true));
+			await vi.waitFor(() => expect(queryByTestId('settings-bank-name-8')).not.toBeNull());
+			relireAncienne(avecComptes(societe({ version: 9 }), false));
+			await findByTestId('settings-company-email-error');
+			expect(queryByTestId('settings-bank-name-8')).not.toBeNull();
+		});
+
 		// Revue P3 (P3-B6, E3-4) : l'avis est effacé au départ de l'envoi. Un refus d'une autre
 		// nature ne laisse pas un avis périmé, et un second conflit identique refait l'avis.
 		it('l’avis est effacé au départ du nouvel envoi', async () => {
