@@ -710,6 +710,49 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			).toContain('1004');
 		});
 
+		// Story 110-7 (#997) — chaque champ désigne sa ligne d'avis tant qu'elle est affichée.
+		it('#997 — le champ en conflit a aria-describedby égal à l’id de sa ligne ; sans conflit, aucun', async () => {
+			const { getByTestId, findByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, postalCode: '1004' } }),
+			);
+			const npa = getByTestId('settings-company-address-postal-code-input');
+			expect(npa.getAttribute('aria-describedby')).toBeNull();
+			await saisir(getByTestId, 'settings-company-address-postal-code-input', '1003');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			const ligne = await findByTestId('settings-company-address-conflict-changed-postal-code');
+			expect(ligne.id).not.toBe('');
+			await vi.waitFor(() => expect(npa.getAttribute('aria-describedby')).toBe(ligne.id));
+			expect(document.getElementById(ligne.id)).toBe(ligne);
+			expect(getByTestId('settings-company-address-city-input').getAttribute('aria-describedby')).toBeNull();
+		});
+
+		// Story 110-7 (#991) — « Repris… » décrit le champ ; « Enregistré entre-temps » décrit la
+		// valeur de l'autre, que le prochain envoi remplace : elle reste tant que le champ ne la porte pas.
+		it('#991 — la ligne « Repris » suit la saisie ; la ligne « Enregistré » reste jusqu’à la valeur enregistrée', async () => {
+			const { getByTestId, findByTestId, queryByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, street: 'Avenue Neuve', city: 'Nyon' } }),
+			);
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Ma rue');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			await findByTestId('settings-company-address-conflict-changed-street');
+			await findByTestId('settings-company-address-conflict-merged-city');
+			// Retoucher le champ repris : sa ligne disparaît ; le rétablir : elle revient.
+			await saisir(getByTestId, 'settings-company-address-city-input', 'Morges');
+			expect(queryByTestId('settings-company-address-conflict-merged-city')).toBeNull();
+			await saisir(getByTestId, 'settings-company-address-city-input', 'Nyon');
+			expect(queryByTestId('settings-company-address-conflict-merged-city')).not.toBeNull();
+			// Retoucher le champ en conflit vers une autre valeur : sa ligne et l'avis « remplacera » restent.
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Une troisième');
+			expect(queryByTestId('settings-company-address-conflict-changed-street')).not.toBeNull();
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent).toContain('remplacera');
+			// Y retaper la valeur enregistrée : la ligne disparaît, et l'avis « remplacera » avec elle.
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Avenue Neuve');
+			expect(queryByTestId('settings-company-address-conflict-changed-street')).toBeNull();
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent ?? '').not.toContain('remplacera');
+			// Le champ resté « repris » garde son avis de bloc.
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent).toContain('repris la valeur');
+		});
+
 		it('AC-3 — déjà enregistré : l’édition se ferme, la notification le dit, aucun second envoi (M3)', async () => {
 			const { getByTestId, queryByTestId } = await ouvrir(
 				relue({ addressStructured: { ...ADRESSE, city: 'Morges' } }),
