@@ -136,18 +136,28 @@ fn invariants(f: &Value) {
         CHIFFRE_IMPOT_DU,
         CHIFFRE_AVOIR,
     ];
+    // Correctif #2168, AC-16 : le 235 s'arrête à zéro, son excédent est porté
+    // au 200 ; les contributions par ligne restent celles des lignes.
+    let somme_sans_taux = |b: u16| -> Decimal {
+        contributions
+            .iter()
+            .filter(|c| c["rate"].is_null() && c["box"] == json!(b))
+            .map(|c| dec_de(&c["amount"]))
+            .sum()
+    };
+    let excedent = (-somme_sans_taux(CHIFFRE_DIMINUTIONS)).max(Decimal::ZERO);
     for x in f["figures"].as_array().unwrap() {
         let b = x["box"].as_u64().unwrap() as u16;
         if calcules.contains(&b) {
             continue;
         }
-        let s: Decimal = contributions
-            .iter()
-            .filter(|c| c["rate"].is_null() && c["box"] == json!(b))
-            .map(|c| dec_de(&c["amount"]))
-            .sum();
+        let s = if b == CHIFFRE_DIMINUTIONS || b == CHIFFRE_CONTRE_PRESTATIONS {
+            somme_sans_taux(b) + excedent
+        } else {
+            somme_sans_taux(b)
+        };
         assert_eq!(
-            s,
+            s.normalize(),
             dec_de(&x["amount"]),
             "Σ contributions ≠ chiffre {b} — {f}"
         );

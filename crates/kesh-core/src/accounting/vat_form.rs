@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use kesh_vat::Amount;
 use kesh_vat::tax::{ExactAmount, Overflow, Rounding, round};
 use rust_decimal::Decimal;
@@ -1055,6 +1055,7 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             payable
         }
     };
+    reporter_le_235_negatif(&mut fixes, sommes_235_par_periode(e, &lines));
     let fixe = |b: u16| fixes.get(&b).copied().unwrap_or_default();
     let deductions: Decimal = CHIFFRES_DES_DEDUCTIONS.iter().map(|&b| fixe(b)).sum();
     let figures = CHIFFRES_DU_FORMULAIRE
@@ -1448,19 +1449,91 @@ fn par_taux(chiffre: u16, rate: Decimal, part: PartContribution, amount: Decimal
     }
 }
 
+/// Correctif #2168, AC-16 (décision du décideur TVA du 2026-12-18) — **le 235
+/// d'une période s'arrête à zéro** : si la somme des contributions sans taux au
+/// 235 d'une période est négative (contre-passation d'une diminution d'une autre
+/// période, code de chiffre fixe 235 au crédit…), le 235 de cette période est
+/// porté à 0 et son excédent (l'opposé de la somme) **s'ajoute au 200**.
+///
+/// `sommes_235_par_periode` : la somme au 235 de chaque période de la
+/// périodicité que couvre le formulaire — une seule pour le formulaire d'une
+/// période ; pour la concordance annuelle (période `numero = 0`, C-2167-8), une
+/// par période de l'année, si bien que le formulaire de l'année est la **somme**
+/// des formulaires de ses périodes, 200 et 235 compris. Seule écriture de la
+/// règle. Appelé sur `fixes` avant le calcul du 289 et du 299 : le 299
+/// (`200 − 289`) et la TVA due ne changent pas, seuls 200, 235 et 289 se
+/// répartissent autrement. Les contributions **par ligne** restent celles de
+/// chaque ligne : pour une période reportée, la somme des contributions au 235
+/// (et au 200) diffère du chiffre de l'excédent. Aucun avertissement.
+fn reporter_le_235_negatif(
+    fixes: &mut BTreeMap<u16, Decimal>,
+    sommes_235_par_periode: impl IntoIterator<Item = Decimal>,
+) {
+    let excedent: Decimal = sommes_235_par_periode
+        .into_iter()
+        .map(|s| (-s).max(Decimal::ZERO))
+        .sum();
+    if excedent > Decimal::ZERO {
+        *fixes.entry(CHIFFRE_DIMINUTIONS).or_default() += excedent;
+        *fixes.entry(CHIFFRE_CONTRE_PRESTATIONS).or_default() += excedent;
+    }
+}
+
+/// Les sommes au 235 (contributions sans taux) des lignes comptées, par période
+/// de la périodicité de `e` qui recoupe sa période (C-2167-8) : la période
+/// elle-même pour un formulaire de période, les périodes de l'année pour la
+/// concordance annuelle. Une ligne hors de toute période de la périodicité
+/// (inatteignable : les périodes couvrent l'année) forme sa propre somme.
+fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> Vec<Decimal> {
+    let periodes: Vec<PeriodeCalendaire> = (e.periode.du.year()..=e.periode.au.year())
+        .flat_map(|annee| periodes_de_l_annee(annee, e.reglage.periodicity))
+        .filter(|p| p.du <= e.periode.au && e.periode.du <= p.au)
+        .collect();
+    let mut sommes: BTreeMap<Option<NaiveDate>, Decimal> = BTreeMap::new();
+    for l in lines {
+        let au_235: Decimal = l
+            .contributions
+            .iter()
+            .filter(|c| c.chiffre == CHIFFRE_DIMINUTIONS && c.rate.is_none())
+            .map(|c| c.amount)
+            .sum();
+        if au_235.is_zero() {
+            continue;
+        }
+        let cle = periodes
+            .iter()
+            .find(|p| p.du <= l.entry_date && l.entry_date <= p.au)
+            .map(|p| p.du);
+        *sommes.entry(cle).or_default() += au_235;
+    }
+    sommes.into_values().collect()
+}
+
 /// Les contributions d'une base `s = crédit − débit` d'un code de vente
 /// imposable, de chiffre 205 ou 235 (AC-6) ; `chiffre_par_taux` est son 3xx.
+///
+/// `contre_passation` : la ligne appartient à une contre-passation
+/// ([`LigneCodeeLue::est_contre_passation`]). Correctif #2168 : pour un code
+/// sans chiffre fixe ou d'option (205), une base **positive** portée par une
+/// contre-passation est celle d'une **diminution** annulée (sa base était au
+/// débit) ; elle compte au 235 avec `−s` (le 235 diminue), non au 200. Le 205 et
+/// le 3xx reçoivent `s` comme toute ligne. Une base négative d'une
+/// contre-passation (vente imposable annulée) reste au 235 avec `−s`, et un code
+/// de chiffre fixe 235 y va toujours : ces deux cas ne changent pas.
 fn contributions_de_vente(
     fixe: Option<u16>,
     chiffre_par_taux: u16,
     rate: Decimal,
     s: Decimal,
+    contre_passation: bool,
 ) -> Vec<Contribution> {
     let mut v = Vec::new();
     if fixe == Some(CHIFFRE_DIMINUTIONS) {
         v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
     } else {
-        if s > Decimal::ZERO {
+        if contre_passation && s > Decimal::ZERO {
+            v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
+        } else if s > Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s));
         } else if s < Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
@@ -1720,7 +1793,13 @@ fn contributions_de_ligne(
                     }
                 };
                 if est_base {
-                    contributions_de_vente(fixe, chiffre_par_taux, rate, l.credit - l.debit)
+                    contributions_de_vente(
+                        fixe,
+                        chiffre_par_taux,
+                        rate,
+                        l.credit - l.debit,
+                        l.est_contre_passation,
+                    )
                 } else {
                     let mut v = vec![par_taux(
                         chiffre_par_taux,
@@ -1732,7 +1811,13 @@ fn contributions_de_ligne(
                         if groupe.a_une_base {
                             base_declaree_ignoree = true;
                         } else {
-                            v.extend(contributions_de_vente(fixe, chiffre_par_taux, rate, s));
+                            v.extend(contributions_de_vente(
+                                fixe,
+                                chiffre_par_taux,
+                                rate,
+                                s,
+                                l.est_contre_passation,
+                            ));
                         }
                     }
                     v
