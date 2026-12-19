@@ -40,7 +40,7 @@
 	 * #1011 (revue P1, L1) : la région vive n'annonce que l'avis tel qu'il était au conflit. L'avis
 	 * visible suit la saisie (#991) ; réécrire la région à chaque frappe répéterait l'annonce. La
 	 * liste nommée des champs ne change donc que pour un nouveau conflit (nouvelles valeurs
-	 * `stored`) ; les deux phrases du bloc, elles, suivent l'avis visible (#991).
+	 * `stored`) ; les deux phrases du bloc, elles, suivent l'avis visible (#991). Angle mort assumé : si la saisie efface toutes les mentions, `annonce` retombe à null et la liste disparaît ; une mention qui revient la reconstruit sur l'état filtré du moment.
 	 */
 	let figee: { stored: Record<string, string>; etat: CompanyConflictNoticeState } | null = null;
 	let annonce = $derived.by(() => {
