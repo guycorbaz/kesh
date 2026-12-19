@@ -78,6 +78,12 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
 
 - **Q2** : le client MCP n'est plus nommé (M33 : « un client sans `Origin` n'est pas concerné », sans nom ni version de client).
 - **Q7** : la fiche avance tout de suite ; M09 (110-7) se relit contre `origin/epic/110-corrections-0271` et `main` à l'étape 0.
+- **H2 et Q-b (courriel de Guy du 2026-12-19, 14 h 42, « J'accepte »)** : deux sortes de limites de sécurité. **Les limites de conception** (le filtre n'est pas un
+  pare-feu ; derrière un mandataire, un mandataire qui pose `X-Forwarded-For` ; une clé dispensée et une clé d'API ne passent pas par la validation humaine ; l'enveloppe
+  aide sans empêcher ; la connexion de base est en lecture seule ; les outils disposent de trois connexions à la base, un appel peut attendre ; l'en-tête `Origin` ne
+  concerne que les requêtes venues d'un navigateur) **restent au manuel**, écrites en **comportement et geste protecteur seulement**, sans analyse d'attaque ni scénario
+  ni nom de scénario. **Les défauts** (M30, absence de limite de débit sur `/mcp` et lecture des réglages par toute requête ; le détail de l'abandon d'un appel de M08)
+  **sortent du manuel** : « renvoyé à l'audit de sécurité (décision de Guy du 2026-12-19) » ; la fiche ne les décrit pas plus que le manuel public.
 
 ## Décisions de la fiche (à confirmer par la validation)
 
@@ -87,13 +93,13 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   |---|---|---|---|
   | B1 | Le serveur MCP (`sec:mcp`) et son fonctionnement (`sec:mcp-fonctionnement`) | ce qu'est MCP, le protocole, sans session, les instructions remises ; désactivé par défaut ; les trois écrans, Administrateur seul ; le menu caché au Comptable si M84 se vérifie | M01-M04, M84 |
   | B2 | Le parcours d'une requête | la liste ordonnée des contrôles ; les réponses HTTP en renvoi au tableau de B15 (`sec:mcp-erreurs`, 77-22c) | M05-M06 |
-  | B3 | Ce que Kesh garantit, et ce qu'il ne garantit pas (`sec:mcp-garanties`, **neuve**) | lecture seule par la connexion, ce qu'un appel écrit, ce qui part chez le fournisseur du modèle, l'enveloppe qui aide sans empêcher ; **la clé d'API qui contourne la validation, écrite ici une fois** (B11 y renvoie) ; limites connues sans numéro | M07-M08 |
+  | B3 | Ce que Kesh garantit, et ce qu'il ne garantit pas (`sec:mcp-garanties`, **neuve**) | lecture seule par la connexion, ce qu'un appel écrit, ce qui part chez le fournisseur du modèle, l'enveloppe qui aide sans empêcher (comportement et geste, sans scénario) ; **la clé d'API qui contourne la validation, écrite ici une fois** (B11 y renvoie) ; seule limite connue : « les outils disposent de trois connexions à la base ; un appel peut attendre » (Q-b), sans numéro d'issue ni mention de l'abandon d'un appel (renvoyé à l'audit de sécurité) | M07-M08 |
   | B4 | Activer le serveur (`sec:mcp-activer`) | l'écran, l'avis d'état enregistré et de modification non enregistrée (Epic 110), la forme canonique, le filtre activé par défaut (omise), l'adresse exacte, restauration et réinitialisation (renvoi vers `sec:sortir-demonstration`) | M09-M12 |
   | B4b | Réparer une ligne de réglages (`sec:mcp-reparer-reglages`, **neuve**) | ligne illisible ou de version 0, entrée refusée posée hors de l'écran, bornes en tableau, la commande SQL ; **sauvegarde d'abord** (Dc8) | M13-M14 |
   | B5 | Les clés du serveur MCP (`sec:mcp-cles`) | créer (**refus et bornes en liste ou en tableau : nom requis, 255 caractères au plus, au moins une portée, portée inconnue, expiration dans le futur et au plus le 9999-12-31 (UTC), politique inconnue : M85, omise**), portées (**bloc `% mcp-portees` conservé**), révoquer, dernière utilisation, créateur actif et Administrateur, portée inconnue, restauration ; l'attribution au journal en renvoi à B14 (`sec:mcp-journal`) | M15-M23, M85 |
   | B6 | La politique de validation (`sec:mcp-validation`) | requise ou dispensée ; ce qui passe outre (deux outils) ; l'échéance et le plafond en renvoi à B11 (`sec:mcp-limites-envoi`, posée par la 77-22c ; **la tâche T3b de la 77-22c re-pointe ce renvoi**) | M24, M07 |
-  | B7 | Le filtre d'adresse (`sec:mcp-filtre`) | pair TCP, mandataires déclarés, en-têtes jamais lus ; plages par défaut (**bloc `% mcp-reseaux-defaut` conservé**, `100.64.0.0/10` hors bloc, sans nom de VPN) ; familles entières ; aucune limite de débit ; « ce que le filtre ne garantit pas », **sans Traefik** ; jamais exposé à Internet ; **fragments G18 gardés** | M25-M32 |
-  | B8 | L'en-tête Origin (`sec:mcp-origin`) | ce qu'il protège, origines propres, origines admises, `403` ou `401` selon l'étape (**fragment G18 gardé**), sans client nommé (Q2) | M33-M34 |
+  | B7 | Le filtre d'adresse (`sec:mcp-filtre`) | pair TCP, mandataires déclarés, en-têtes jamais lus ; plages par défaut (**bloc `% mcp-reseaux-defaut` conservé**, `100.64.0.0/10` hors bloc, sans nom de VPN) ; familles entières ; **le passage sur la limite de débit est retiré** (M30, renvoyé à l'audit de sécurité) ; « ce que le filtre ne garantit pas » (comportement et geste seuls), **sans Traefik** ; jamais exposé à Internet ; **fragments G18 gardés** | M25-M32 |
+  | B8 | L'en-tête Origin (`sec:mcp-origin`) | ce qu'il fait (il ne concerne que les requêtes venues d'un navigateur ; nom de scénario retiré), origines propres, origines admises, `403` ou `401` selon l'étape (**fragment G18 gardé**), sans client nommé (Q2) | M33-M34 |
   | B9 | Les outils et leurs portées (`sec:mcp-outils`) | **bloc `% matrice-mcp` conservé** ; ce que Kesh rend, en puces ; ce qui n'est pas servi | M35-M37, M41 |
   | B9b | Ce qui est masqué (`sec:mcp-masquage`, **neuve**) | masquage sans `contacts:read`, ce qui ne l'est pas, contacts et pièces, sans promesse de version future (P14) | M38-M39 |
 
@@ -175,6 +181,7 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
 - [ ] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
 - [ ] T4 — L'inventaire final ; commit.
 - [ ] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-guarantee-proxy` qui nomme Traefik ; une issue si le Project Lead le veut ; commit.
+- [ ] T5b — **Q-b** : le manuel retire le passage sur l'absence de limite de débit (`le-serveur-mcp.tex`, l. 121, avec la lecture des réglages par toute requête) ; la garde de `textes_coherents` qui le porterait serait ajustée : `grep -n "limite de débit" crates/kesh-api/tests/textes_coherents.rs` ne rend rien au 2026-12-19, aucune garde à ajuster, à reconfirmer à l'étape 0. La limite de B3 s'écrit en comportement seul (trois connexions, un appel peut attendre).
 - [ ] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
 
 ## Gates
@@ -206,9 +213,8 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 
 - 2026-12-19 : fiche issue de la scission de la 77-22 (Opus 5.5), décisions de Guy du 2026-12-19 (Q1, Q2, Q7, recommandations acceptées) ; 41 lignes d'inventaire
   (`M01`-`M39`, `M41`, `M84`), 3 omises, environ 240 phrases ; marqueurs `R1900`-`R1999`. Validation non commencée (prompt commun `77-22bc-validate-prompt-p1.md`).
-- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée sauf H2 (décision de Guy attendue) ; passe P2 (Opus) après la décision.** Rapport :
-  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b en attente de la décision de Guy** (passages de sécurité : B3 « limites connues » et « l'enveloppe qui
-  aide sans empêcher », B8 « ce qu'il protège », et les lignes d'inventaire M08, M30, M31, M33, M51, M64 ; laissés tels quels). **Arbitrages de l'orchestrateur** :
+- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée.** Rapport :
+  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b remédiés selon la décision de Guy du 2026-12-19 (limites de conception gardées, défauts renvoyés à l'audit) ; passe P2 (Opus) à suivre** (B3, B7, B8 ; lignes d'inventaire M08, M30, M31, M33, M51, M64). **Arbitrages de l'orchestrateur** :
   **Q-a** (H1, pour la 77-22c) : l'exception « racine du projet » de la garde G25 se retire dans la 77-22c, avec le retrait de `.mcp.json` ; **Q-c** : le titre de B3
   s'ajoute aux titres cités par le manuel utilisateur, la 77-22 en avertit la 77-15 par une ligne de recoupement, sans sous-partie. **Remédiations** : M1 (l. 180
   exclue des mesures), M2 (renvoi de B6 : tâche T3b de la 77-22c), M3 (`M85` et `M86` à l'inventaire, preuve de couverture rejouée : `diff` vide, `uniq -d` vide,

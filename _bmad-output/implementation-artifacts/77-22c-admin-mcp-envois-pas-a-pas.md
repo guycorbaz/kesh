@@ -68,6 +68,9 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 
 ## Décisions de Guy du 2026-12-19 appliquées à cette fiche
 
+- **H2 (courriel de Guy du 2026-12-19, 14 h 42, « J'accepte »)** : les limites de conception de B11 et B13 (clé dispensée, clé d'API, agent qui pilote le navigateur,
+  caractère visible trompeur, version approuvée qui ne se défait pas) **restent au manuel**, en **comportement et geste protecteur seulement**, sans analyse d'attaque ni
+  scénario. Les défauts à corriger vont à l'audit de sécurité (« renvoyé à l'audit de sécurité (décision de Guy du 2026-12-19) ») ; aucun ne relève de cette fiche.
 - **Q2** : **le client MCP n'est plus nommé**. B16 dit ce qu'un client doit envoyer (adresse exacte, transport HTTP, en-tête `Authorization: Bearer`) et la règle de
   prudence (ne jamais versionner la clé ; protéger le fichier où le client la garde ; que la clé ne reste pas dans l'historique du terminal). **Le titre
   « Configurer un client », que l'écran cite, est gardé.** Le texte de l'écran (`mcp-server-secret-client`, « portée locale ou utilisateur », `.mcp.json`) est
@@ -81,9 +84,9 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   | # | Section | Contenu | Lignes |
   |---|---|---|---|
   | B10 | Valider un envoi (`sec:mcp-envois`) | l'accusé, l'écran, **un tableau des trois gestes**, qui valide, sauvegarde et réinitialisation ; l'action d'audit en renvoi à B14 | M42-M46, M49, M52 |
-  | B11 | Les limites d'un envoi (`sec:mcp-limites-envoi`, **neuve**) | échéance (24 h), nombre en attente (20), tailles (tableau), caractères invisibles, ce qui part sans validation, ce que la validation ne couvre pas ; la clé d'API qui contourne la validation **en renvoi à B3** (77-22b) | M47-M48, M50-M51 |
+  | B11 | Les limites d'un envoi (`sec:mcp-limites-envoi`, **neuve**) | échéance (24 h), nombre en attente (20), tailles (tableau), caractères invisibles, ce qui part sans validation, ce que la validation ne couvre pas (limites de conception : comportement et geste protecteur, sans scénario) ; la clé d'API qui contourne la validation **en renvoi à B3** (77-22b) | M47-M48, M50-M51 |
   | B12 | Les prompts (`sec:mcp-prompts`) | standards, bornes du nom, de la description et du texte (omises, tableau), **refus : nom déjà pris, description vide, texte vide (M86, omise)**, l'écran, l'historique, invisibles, revenir au standard, sauvegarde (renvoi corrigé vers `sec:sortir-demonstration`, P15) | M53-M57, M62-M63, M65, M86 |
-  | B13 | Les propositions d'un agent (`sec:mcp-propositions`, **neuve**) | proposer, approuver, refuser, recharger (cas rares en une phrase chacun), la marque, l'approbation par mégarde | M58-M61, M64 |
+  | B13 | Les propositions d'un agent (`sec:mcp-propositions`, **neuve**) | proposer, approuver, refuser, recharger (cas rares en une phrase chacun), la marque, la version approuvée qui ne se défait pas et les gestes qui protègent (comportement seul, sans scénario) | M58-M61, M64 |
   | B14 | Ce qui est journalisé (`sec:mcp-journal`) | **tableau** action, quand, ce qu'elle porte ; la consultation d'un rapport (M40) ; ce qui ne s'écrit pas ; une entrée non écrite arrête la réponse ; « un appel écrit en base » en renvoi à B3 | M40, M66-M67 |
   | B15 | Ce que voit un client mal configuré (`sec:mcp-erreurs`) | **tableau `keshrefus`** (réponse, pourquoi, que faire) ; B2 (77-22b) y renvoie | M68 |
   | B16 | Configurer un client (`sec:mcp-client`, **titre conservé**) | ce qu'un client doit envoyer ; ne jamais versionner la clé ; protéger le fichier où le client la garde ; historique du terminal ; **aucun client nommé** (Q2) | M69-M72 |
@@ -198,9 +201,8 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
 
 - 2026-12-19 : fiche issue de la scission de la 77-22 (Opus 5.5), décisions de Guy du 2026-12-19 (Q1, Q2, Q7, recommandations acceptées) ; 43 lignes d'inventaire
   (`M40`, `M42`-`M83`), 1 omise, environ 178 phrases ; marqueurs `R2000`-`R2099`. Validation non commencée (prompt commun `77-22bc-validate-prompt-p1.md`).
-- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée sauf H2 (décision de Guy attendue) ; passe P2 (Opus) après la décision.** Rapport :
-  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b en attente de la décision de Guy** (passages de sécurité : B11 « ce que la validation ne couvre pas », B13
-  « l'approbation par mégarde », et les lignes d'inventaire M08, M30, M31, M33, M51, M64 ; laissés tels quels). **Arbitrages de l'orchestrateur** : **Q-a** (H1) :
+- 2026-12-19 : **Validation P1 (Sonnet) b 0/1/6/8, c 0/2/3/5 ; remédiée.** Rapport :
+  `kesh-gate-logs/e77/77-22/validation-bc-p1.md`. **H2 et Q-b remédiés selon la décision de Guy du 2026-12-19 (limites de conception gardées, défauts renvoyés à l'audit) ; passe P2 (Opus) à suivre** (B11, B13 ; lignes d'inventaire M51, M64). **Arbitrages de l'orchestrateur** : **Q-a** (H1) :
   l'exception « racine du projet » de la garde G25 (`textes_coherents.rs`) se retire, dans le même commit que `.mcp.json` (B16) : Dc7, T2, AC8, AC14 ; **Q-c** : le
   titre de B3 s'ajoute côté manuel utilisateur dans la 77-22b, la 77-15 en est avertie par une ligne de recoupement, sans sous-partie. **Remédiations** : M2 (T3b et
   AC13 : le renvoi de B6), M4 (`M86`, bornes et refus des prompts ; preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44, 16 omises),
