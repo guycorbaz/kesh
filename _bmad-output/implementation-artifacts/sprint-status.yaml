@@ -1873,7 +1873,7 @@ development_status:
   epic-110: in-progress  # 2026-12-19 kickoff rédigé (Opus 5.5) ; branche epic/110-corrections-0271 depuis main à 8a53d2e04 ; v0.27.1, sans migration ; Q1 à Q5 posées à Guy (départ de la branche, #935, #2076/#2092, #1828, #1450) ; liste soumise à l'agent de Beat ; planning-artifacts/epic-110-corrections-0271.md
   110-1-audit-restauration-sans-doublon: drafted  # #1964 P2
   110-2-acteur-cle-api-journal: drafted  # #431 P2
-  110-3-trace-par-ecriture-reimputee: drafted  # #1450 P2
+  110-3-trace-par-ecriture-reimputee: ready-for-dev  # #1450 P2
   110-4-versement-prestataire-ecrit-deux-fois: backlog  # #1850 P2 (+ #2175), ex-96-2 ; attend Q1
   110-5-export-souverainete-instantane: ready-for-dev  # #465 P2
   110-6-rapprochement-manuel-sans-description: backlog  # #935 P3 (+ #1142) ; attend Q1 et Q2
