@@ -539,3 +539,125 @@ async fn cle_cloture_un_exercice(pool: MySqlPool) {
     ctx.assert_a_la_cle(&pool, avant, &["fiscal_year.closed"])
         .await;
 }
+
+// ---------------------------------------------------------------------------
+// `journal_entries::create_opening_entry`, `opening_complement`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Saisit les soldes d'ouverture (1000 au débit, 2000 au crédit) sous `token`.
+    async fn ouverture(&self, token: &str) {
+        self.ok(
+            token,
+            Method::POST,
+            "/api/v1/opening-balances",
+            json!({ "lines": [
+                { "accountId": self.seeded.accounts["1000"], "debit": "1000.00", "credit": "0" },
+                { "accountId": self.seeded.accounts["2000"], "debit": "0", "credit": "1000.00" },
+            ]}),
+        )
+        .await;
+    }
+
+    /// Le compte de report à nouveau (rôle `RetainedEarnings`), par la route.
+    async fn report_a_nouveau(&self) {
+        self.ok(
+            &self.admin,
+            Method::POST,
+            "/api/v1/accounts",
+            json!({
+                "number": "2970", "name": "Report à nouveau",
+                "accountType": "Liability", "role": "RetainedEarnings"
+            }),
+        )
+        .await;
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_saisit_les_soldes_d_ouverture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ouverture(&ctx.cle).await;
+    ctx.assert_a_la_cle(&pool, avant, &["journal_entry.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_saisit_les_soldes_d_ouverture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ouverture(&ctx.admin).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["journal_entry.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_complete_les_soldes_d_ouverture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    ctx.report_a_nouveau().await;
+    ctx.ouverture(&ctx.admin).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        "/api/v1/opening-balances/complete",
+        json!({ "lines": [
+            { "accountId": ctx.seeded.accounts["1100"], "debit": "50.00", "credit": "0" },
+        ]}),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["journal_entry.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_saisit_le_solde_d_un_compte_bancaire(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    mark_onboarding_complete(&pool).await.unwrap();
+    ctx.report_a_nouveau().await;
+    let banque = ctx
+        .ok(
+            &ctx.admin,
+            Method::POST,
+            "/api/v1/bank-accounts",
+            json!({ "bankName": "Banque Test", "iban": "CH9300762011623852957", "isPrimary": true }),
+        )
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    // Le compte de banque propre (1100 et 1000 sont désignés par la facturation).
+    let compte_banque = ctx
+        .ok(
+            &ctx.admin,
+            Method::POST,
+            "/api/v1/accounts",
+            json!({ "number": "1020", "name": "Banque propre", "accountType": "Asset" }),
+        )
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+        .bind(compte_banque)
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/bank-accounts/{banque}/opening-balance"),
+        json!({ "amount": "75.25", "side": "debit" }),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &[
+            "bank_account.opening_balance_entered",
+            "journal_entry.created",
+        ],
+    )
+    .await;
+}
