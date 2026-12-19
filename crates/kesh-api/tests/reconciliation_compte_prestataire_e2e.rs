@@ -383,7 +383,7 @@ impl Ctx {
     async fn contact(&self, nom: &str) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,

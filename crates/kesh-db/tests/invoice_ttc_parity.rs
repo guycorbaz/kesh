@@ -21,6 +21,7 @@ mod jour;
 use chrono::NaiveDate;
 use jour::aujourd_hui_test;
 use kesh_core::accounting::vat::{invoice_total_ttc, invoice_total_ttc_rounded};
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::invoices::{
@@ -42,7 +43,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -189,7 +190,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,

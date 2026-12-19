@@ -3653,7 +3653,7 @@ mod tests {
         let suffix = short_uuid();
         let contact = contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,
@@ -6101,7 +6101,7 @@ mod tests {
     ) -> i64 {
         contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,

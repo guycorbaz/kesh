@@ -1113,7 +1113,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
 
     let contact = contacts::create(
         &pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewContact {
             company_id: cid,
             contact_type: ContactType::Entreprise,

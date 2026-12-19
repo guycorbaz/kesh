@@ -204,7 +204,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
 
     let contact_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,

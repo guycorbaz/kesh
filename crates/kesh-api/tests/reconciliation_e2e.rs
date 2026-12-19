@@ -19,6 +19,7 @@
 //! (`KESH_TEST_MODE=true`). Les tests utilisent `#[sqlx::test(migrator)]`
 //! qui crée une DB éphémère par test avec migrations auto-appliquées.
 
+use kesh_db::entities::Acteur;
 use kesh_db::repositories::company_invoice_settings::ClaimAccounts;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -246,7 +247,7 @@ async fn create_bank_account(pool: &MySqlPool, company_id: i64, iban: &str) -> i
 async fn create_contact(pool: &MySqlPool, company_id: i64, user_id: i64, name: &str) -> i64 {
     contacts_repo::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,
@@ -7585,7 +7586,7 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),

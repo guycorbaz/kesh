@@ -1998,7 +1998,7 @@ async fn write_off_cancel_and_rank_1_bis_under_a_frozen_lettering(pool: MySqlPoo
     // Le verrou ENSUITE, à la date de toutes les lignes (`D`).
     kesh_db::repositories::companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         D(),
         crate::jour::aujourd_hui_test(),

@@ -17,6 +17,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -118,7 +119,7 @@ async fn seed_base(pool: &MySqlPool) -> (i64, i64) {
 async fn seed_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,

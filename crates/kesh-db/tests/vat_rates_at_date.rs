@@ -12,6 +12,7 @@
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, UpdateVatRate};
 use kesh_db::errors::{DbError, VatRateBasis};
@@ -227,7 +228,7 @@ async fn poser_770_historique(pool: &MySqlPool, company_id: i64) -> i64 {
 async fn contact(pool: &MySqlPool, s: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
             company_id: s.company_id,
             contact_type: ContactType::Entreprise,

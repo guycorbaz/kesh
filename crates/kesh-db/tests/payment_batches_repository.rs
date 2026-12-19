@@ -80,7 +80,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
     .unwrap();
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,

@@ -9,6 +9,7 @@
 //! 2000 réutilisé en TVA due), 4 taux TVA suisses, FY 2020-2030.
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewInvoice, NewInvoiceLine};
 use kesh_db::errors::DbError;
@@ -23,7 +24,7 @@ const INVOICE_DATE: (i32, u32, u32) = (2026, 6, 15);
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,

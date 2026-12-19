@@ -21,6 +21,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::repositories::invoice_settlements::{
@@ -44,7 +45,7 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,

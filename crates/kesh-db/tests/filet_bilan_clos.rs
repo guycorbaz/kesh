@@ -265,7 +265,7 @@ async fn le_posterieur_parle_avant_le_verrou_de_periode(pool: MySqlPool) {
 async fn client(pool: &MySqlPool, s: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
             company_id: s.company_id,
             contact_type: ContactType::Entreprise,
@@ -491,7 +491,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     let contact_id = match existant {
         Some(id) => id,
         None => {
-            contacts::create(pool, s.admin_user_id, fournisseur)
+            contacts::create(pool, Acteur::utilisateur(s.admin_user_id), fournisseur)
                 .await
                 .expect("fournisseur")
                 .id

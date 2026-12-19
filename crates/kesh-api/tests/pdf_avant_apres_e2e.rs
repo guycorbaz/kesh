@@ -30,6 +30,7 @@
 //! ajoutée) ; la montée réelle d'une base 0.19.0 est éprouvée par la 49-1d. Angles morts du
 //! comparateur : voir `rendu_avant_apres.rs`.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -211,7 +212,7 @@ async fn seed(pool: &MySqlPool) -> Seeded {
     .unwrap();
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,

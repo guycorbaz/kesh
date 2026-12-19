@@ -9,6 +9,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -1432,7 +1433,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
 
     let client = kesh_db::repositories::contacts::create(
         &ctx.pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,
@@ -1487,7 +1488,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
     // refusés, rien d'écrit.
     let fournisseur = kesh_db::repositories::contacts::create(
         &ctx.pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,

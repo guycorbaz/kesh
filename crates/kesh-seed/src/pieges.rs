@@ -559,10 +559,15 @@ pub async fn semer(
     .await?;
 
     // Le client (chaque champ piégé, 32-9b) et le fournisseur (son nom).
-    let client = contacts::create(pool, user_id, client_piege(company_id, marque)).await?;
+    let client = contacts::create(
+        pool,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+        client_piege(company_id, marque),
+    )
+    .await?;
     let fournisseur = contacts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         contact(company_id, seme(marque, "fournisseur_nom"), false),
     )
     .await?;

@@ -27,6 +27,7 @@ mod common {
     pub mod jour;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -141,7 +142,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -860,7 +861,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),

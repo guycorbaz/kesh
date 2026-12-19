@@ -15,6 +15,7 @@
 //! ⚠️ `GET_LOCK('kesh_full_import')` est server-wide : en parallèle, les imports
 //! se sérialisent (CI tourne `--test-threads=1`).
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
@@ -830,7 +831,7 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
 
     let contact_id = contacts::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewContact {
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,
@@ -2049,7 +2050,7 @@ async fn full_import_letters_a_reopened_historical_piece(pool: MySqlPool) {
     // Story 35-5a0 (D4, revue P2) : le jour que reçoivent `lock_books` / `unlock_books`.
     companies::lock_books(
         &pool,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
         biz.ctx.company_id,
         borne,
         crate::common::jour::aujourd_hui_test(),

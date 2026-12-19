@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
@@ -859,7 +860,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..76 {
         let c = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(s.c, texte_de(tiers, &format!("Client {i}")), true, i, large),
         )
         .await
@@ -893,7 +894,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..71 {
         let fo = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(
                 s.c,
                 texte_de(tiers, &format!("Fournisseur {i}")),
@@ -1091,10 +1092,14 @@ async fn ids_de_contacts(b: &Banc, jeton: &str, args: Value) -> Vec<i64> {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn filtres_de_kesh_contacts_transmis(pool: MySqlPool) {
     let a = societe_piegee(&pool, "Société A 329", 'A').await;
-    let x = contacts::create(&pool, a.u, contact(a.c, "AAA archivé 329b".into(), false))
-        .await
-        .unwrap();
-    contacts::archive(&pool, x.id, x.version, a.u)
+    let x = contacts::create(
+        &pool,
+        Acteur::utilisateur(a.u),
+        contact(a.c, "AAA archivé 329b".into(), false),
+    )
+    .await
+    .unwrap();
+    contacts::archive(&pool, x.id, x.version, Acteur::utilisateur(a.u))
         .await
         .unwrap();
     let (c, fo, x) = (a.p.client, a.p.fournisseur, x.id);
@@ -2019,9 +2024,13 @@ async fn ac5_le_mcp_lit_le_jour_suisse_la_nuit_du_nouvel_an(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     let (c, u, jeton) = societe_servie(&pool, "Société échéances 355b", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 355b".into(), true))
-        .await
-        .unwrap();
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 355b".into(), true),
+    )
+    .await
+    .unwrap();
     let (f, _) = invoices::create(
         &pool,
         u,
@@ -2869,10 +2878,14 @@ async fn kesh_facture_porte_le_type_de_chaque_ligne(pool: MySqlPool) {
     use kesh_db::entities::LineType;
 
     let (c, u, jeton) = societe_servie(&pool, "Société types 49-1a", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 49-1a".into(), true))
-        .await
-        .unwrap()
-        .id;
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 49-1a".into(), true),
+    )
+    .await
+    .unwrap()
+    .id;
     let b = banc(&pool);
     let types = [LineType::Priced, LineType::Comment, LineType::Heading];
     let f = facture_typee(&pool, c, u, client, &types).await;

@@ -70,7 +70,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
 
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -862,7 +862,7 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
     // Contact client (is_supplier=false).
     let client_id = contacts::create(
         &pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         NewContact {
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -1612,7 +1612,7 @@ async fn figer(
     let cle = poser_groupe_document(pool, ctx.seeded.accounts["2000"], &[achat, paiement]).await;
     kesh_db::repositories::companies::lock_books(
         pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         ctx.seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),

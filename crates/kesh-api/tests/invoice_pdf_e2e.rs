@@ -11,6 +11,7 @@
 //! + validation via `kesh_db::repositories::invoices::validate_invoice`
 //!   (aucun INSERT manuel ni UPDATE direct sur `invoices.status` — KF-001 closed).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -121,7 +122,7 @@ async fn seed_base(pool: &MySqlPool) -> (i64, i64) {
 async fn seed_contact(pool: &MySqlPool, company_id: i64, user_id: i64, with_address: bool) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,

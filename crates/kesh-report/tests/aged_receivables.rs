@@ -15,6 +15,7 @@ mod jour;
 
 use chrono::{Duration, NaiveDate};
 use kesh_core::accounting::vat::invoice_total_ttc;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::repositories::invoices::ValidatedInvoice;
@@ -37,7 +38,7 @@ fn days_before(n: i64) -> NaiveDate {
 async fn mk_contact(pool: &MySqlPool, seeded: &SeededCompany, name: &str) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,

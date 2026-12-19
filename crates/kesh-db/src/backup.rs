@@ -2606,7 +2606,7 @@ mod tests {
             .expect("seed société");
         let contact = contacts::create(
             pool,
-            seeded.admin_user_id,
+            crate::entities::Acteur::utilisateur(seeded.admin_user_id),
             NewContact {
                 company_id: seeded.company_id,
                 contact_type: ContactType::Personne,

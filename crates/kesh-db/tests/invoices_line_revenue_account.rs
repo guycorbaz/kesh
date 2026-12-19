@@ -21,6 +21,7 @@
 //! Pré-requis : MariaDB démarré (`sqlx::test` crée une DB éphémère par test).
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{InvoiceUpdate, NewCreditNote, NewInvoice, NewInvoiceLine};
 use kesh_db::errors::{DbError, RevenueAccountRejection};
@@ -39,7 +40,7 @@ fn invoice_date() -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,

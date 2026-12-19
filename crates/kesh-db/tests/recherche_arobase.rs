@@ -97,7 +97,7 @@ async fn create_contact(
 ) -> i64 {
     contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,

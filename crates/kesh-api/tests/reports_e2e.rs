@@ -1618,7 +1618,7 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
 
     let contact_id = contacts::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewContact {
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,

@@ -282,8 +282,6 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`bank_profiles::delete` (lib.rs:888)"),
     ("crates/kesh-db/src/repositories/bank_profiles.rs", "update", User, 1, AConvertir,
         "`bank_profiles::update` (lib.rs:888)"),
-    ("crates/kesh-db/src/repositories/companies.rs", "lock_books", User, 1, AConvertir,
-        "`lock_company_books` (lib.rs:571)"),
     ("crates/kesh-db/src/repositories/companies.rs", "repair_installation_in_tx", User, 1, Systeme,
         "démarrage (`bootstrap.rs:411`) et restauration (`admin.rs:553`, `require_not_pat`) ; acteur choisi par l'appelant"),
     ("crates/kesh-db/src/repositories/companies.rs", "unlock_books", User, 1, AdminSansCle,
@@ -294,12 +292,6 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`update_dunning_settings` (lib.rs:302), `require_not_pat`"),
     ("crates/kesh-db/src/repositories/company_invoice_settings.rs", "update", User, 1, AdminSansCle,
         "`update_invoice_settings` (lib.rs:289), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "archive", User, 1, AConvertir,
-        "`archive_contact` (lib.rs:620)"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "create", User, 1, AConvertir,
-        "`create_contact` (lib.rs:613)"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "update", User, 1, AConvertir,
-        "`update_contact` (lib.rs:616)"),
     ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", User, 2, AConvertir,
         "`create_credit_note` (lib.rs:656)"),
     ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", ApiKeyNone, 1, AConvertir,
@@ -385,7 +377,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", Utilisateur, 1, AConvertir,
         "`validate_supplier_invoice` (lib.rs:671), l'écriture d'achat — 35-8a2"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
-    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 1, Fixture,
+    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 3, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
 ];
 

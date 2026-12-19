@@ -9,6 +9,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -1122,7 +1123,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
     let (admin, company) = (seeded.admin_user_id, seeded.company_id);
     let contact = contacts::create(
         &pool,
-        admin,
+        Acteur::utilisateur(admin),
         NewContact {
             company_id: company,
             contact_type: ContactType::Personne,

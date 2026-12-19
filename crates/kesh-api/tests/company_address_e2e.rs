@@ -7,6 +7,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -178,7 +179,7 @@ async fn seed_validated_invoice(pool: &MySqlPool, company_id: i64, admin_id: i64
     .unwrap();
     let contact = contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,

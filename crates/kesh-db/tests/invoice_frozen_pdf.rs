@@ -8,6 +8,7 @@
 //! puis pose. ⚠️ Chaque test nomme la mutation qu'il tue.
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::invoice::{NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::contacts;
@@ -26,7 +27,7 @@ async fn seed_validated(pool: &MySqlPool) -> Seeded {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,

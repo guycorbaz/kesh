@@ -1297,7 +1297,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         poser_groupe_document(pool, seeded.accounts["1100"], &[vente, entry_id, reste]).await;
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             d - chrono::Duration::days(10),
             today,
@@ -1355,7 +1355,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         // (même borne), ci-dessus.
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             d - chrono::Duration::days(10),
             today,
@@ -2117,7 +2117,7 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
     // pas figé — la borne `D − 11` laisse le règlement ouvert.
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent - chrono::Duration::days(1),
         crate::jour::aujourd_hui_test(),
@@ -2133,7 +2133,7 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
     // (a) Verrou posé ENSUITE, à la date du règlement : tout le groupe est clos.
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),
@@ -2190,7 +2190,7 @@ async fn settlement_cancel_is_refused_under_a_frozen_lettering(pool: MySqlPool) 
     let (seeded, inv_id, sid, _, cle, le_plus_recent) = facture_lettree(&pool).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),
@@ -2294,7 +2294,7 @@ async fn unreconcile_refuses_in_its_family_before_unlinking(pool: MySqlPool) {
         .expect("transaction rapprochée (montage)");
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),

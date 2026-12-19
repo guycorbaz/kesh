@@ -556,7 +556,7 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     let co = setup(&pool, &[(d(2020, 1, 1), d(2030, 12, 31))]).await;
     let contact = contacts::create(
         &pool,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         NewContact {
             company_id: co.company_id,
             contact_type: ContactType::Personne,

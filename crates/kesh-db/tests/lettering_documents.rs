@@ -765,7 +765,7 @@ async fn receivable_not_letterable_is_skipped(pool: MySqlPool) {
     // compte non lettrable parle d'abord…
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         jours_avant(90),
         crate::jour::aujourd_hui_test(),
@@ -817,7 +817,7 @@ async fn locked_period_cancel_is_refused_until_unlocked(pool: MySqlPool) {
 
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),
@@ -912,7 +912,7 @@ async fn historical_closed_history_abstains(pool: MySqlPool) {
     effacer_marques(&pool, cle_de(&pool, inv).await.expect("lettrée")).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),
@@ -1064,7 +1064,7 @@ async fn sync_step_5_recreates_or_abstains(pool: MySqlPool) {
     fabriquer(pool.clone()).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         jours_avant(90),
         crate::jour::aujourd_hui_test(),
@@ -1533,7 +1533,7 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
     assert!(fournisseur_lettree_document(&pool, s2).await);
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),

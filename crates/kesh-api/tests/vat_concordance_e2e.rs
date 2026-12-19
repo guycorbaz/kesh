@@ -27,6 +27,7 @@ mod common;
 #[path = "common/source_assainie.rs"]
 mod assainissement;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 
 use kesh_core::accounting::vat_codes::VatMethod;
@@ -190,7 +191,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     let s = &c.seeded;
     let contact = contacts::create(
         &c.pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
             company_id: s.company_id,
             contact_type: ContactType::Personne,

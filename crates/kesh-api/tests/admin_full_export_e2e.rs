@@ -12,6 +12,7 @@
 //!
 //! Pré-requis : MariaDB démarré (sqlx::test crée une DB éphémère par test).
 
+use kesh_db::entities::Acteur;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -630,7 +631,7 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     .unwrap();
     let contact = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,

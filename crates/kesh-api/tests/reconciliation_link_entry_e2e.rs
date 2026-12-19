@@ -31,6 +31,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
@@ -401,7 +402,7 @@ impl Ctx {
     async fn contact(&self, nom: &str, client: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,

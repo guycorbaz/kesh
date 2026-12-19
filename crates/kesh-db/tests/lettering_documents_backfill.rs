@@ -631,7 +631,7 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     if verrou {
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             societe_id,
             jour(250),
             crate::jour::aujourd_hui_test(),

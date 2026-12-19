@@ -23,6 +23,7 @@
 //! Consultation (403 sur les 3 routes), pré-check de capacité du lot (429 +
 //! `Retry-After` réel) et succès partiel (1 accepted / 2 failed + cap dur 20).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -191,7 +192,7 @@ async fn seed_contact(
 ) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,

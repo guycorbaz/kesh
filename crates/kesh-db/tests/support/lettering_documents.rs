@@ -30,6 +30,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::{
     NewCreditNote, NewInvoice, NewInvoiceLine, NewPaymentBatch, NewSupplierInvoice,
     NewSupplierInvoiceLine, SettlementChoice, SettlementWriteOffNature,
@@ -555,7 +556,7 @@ pub async fn seed_lettering_documents(pool: &MySqlPool) -> Fixture {
     factures.push(("soldée puis sous la borne", inv));
     companies::lock_books(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         ancienne,
         jour::aujourd_hui_test(),

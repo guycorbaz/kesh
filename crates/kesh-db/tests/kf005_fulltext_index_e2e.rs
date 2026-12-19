@@ -87,7 +87,7 @@ async fn seed_contacts(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         contacts::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,
@@ -489,7 +489,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     // retournerait les 2 factures.
     let contact_a = contacts::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewContact {
             company_id: company_a,
             contact_type: ContactType::Entreprise,
@@ -519,7 +519,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .id;
     let contact_b = contacts::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewContact {
             company_id: company_b,
             contact_type: ContactType::Entreprise,
