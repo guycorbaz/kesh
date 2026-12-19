@@ -357,7 +357,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", Utilisateur, 1, AConvertir,
         "`validate_supplier_invoice` (lib.rs:671), l'écriture d'achat — 35-8a2"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
-    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 3, Fixture,
+    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 6, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
 ];
 
