@@ -1,5 +1,8 @@
 # Prompt de la passe de validation P1 — fiche 77-22 (Sécurité, Le serveur MCP)
 
+> **Remplacé le 2026-12-19, jamais lancé** : la fiche 77-22 est scindée (décision de Guy du 2026-12-19, Q1). Le prompt de la validation P1 des 77-22b et 77-22c
+> est `77-22bc-validate-prompt-p1.md` ; la 77-22a n'a pas de prompt tant qu'elle attend la v0.27.1. Conservé pour mémoire.
+
 Passe **complète** (non ciblée), **modèle Sonnet**, **contexte frais** : première passe, jamais ciblée, jamais Haiku ; la fiche a été rédigée par Opus. Rien n'a encore
 été remédié : **tout se cherche**.
 
@@ -19,9 +22,7 @@ et `77-23-admin-monitoring-conformite.md`, puis la fiche à valider, son inventa
 
 1. **Inventaire contre le code.** Reprends au moins **toutes les lignes classées autre chose que « vraie »** et un échantillon d'au moins trente lignes « vraie »
    (dis lesquelles) parmi S01-S73 et M01-M84 : ouvre le fichier et la ligne cités, juge la classe et le sort. Une preuve qui ne dit pas ce qu'on lui fait dire est un
-   finding. Contrôle en particulier **P1** (S08 : la rotation de `KESH_JWT_SECRET` ne ferme pas les sessions) en lisant `crates/kesh-db/src/repositories/refresh_tokens.rs`,
-   `crates/kesh-api/src/routes/auth.rs` (`refresh`, `login`) et le client du frontend (`frontend/src/lib/shared/utils/api-client.ts`) : le renouvellement automatique
-   reprend-il vraiment la session après un 401 ? Recompte : 73 + 84 = 157 lignes ; 10 + 4 = 14 lignes *(omise)*.
+   finding. Recompte : 73 + 84 = 157 lignes ; 10 + 4 = 14 lignes *(omise)*.
 2. **Règles omises.** Cherche au code les règles visibles que ni les chapitres ni l'inventaire n'écrivent : connexion (blocage, messages, `429`), mot de passe
    oublié, cookies, en-têtes posés par Kesh (`middleware/csp.rs`), clés d'API (`routes/api_keys.rs`, `auth/api_key.rs`, gardes des handlers), rôles
    (`lib.rs` : `admin_routes`, `comptable_routes`, `authenticated_routes`), journal d'audit, serveur MCP (`mcp/*`, `routes/mcp*.rs`, `services/{cles_mcp,envois_mcp,prompts_mcp}.rs`,

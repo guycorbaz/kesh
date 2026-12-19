@@ -1,6 +1,12 @@
 # Story 77-22 : Manuel d'administration, « Sécurité » et « Le serveur MCP » (#1507)
 
-Status: drafted
+Status: superseded
+
+**Fiche remplacée le 2026-12-19** (décisions de Guy du 2026-12-19, courriel de 13 h 58, « D'accord avec tes recommandations » : Q1 à Q9 ci-dessous) : la story est
+scindée en `77-22a-admin-securite.md` (*Sécurité*, A1 à A12 et A9b, lignes `S01`-`S73`, `R1800`-`R1899`, validée après l'entrée de l'Epic 110 dans `main`, avec la
+v0.27.1), `77-22b-admin-mcp-serveur-outils.md` (*Le serveur MCP*, B1 à B9b, `M01`-`M39`, `M41`, `M84`, `R1900`-`R1999`) et `77-22c-admin-mcp-envois-pas-a-pas.md`
+(*Le serveur MCP*, B10 à B17, `M40`, `M42`-`M83`, `R2000`-`R2099`). L'inventaire `77-22-inventaire-regles.md` devient l'inventaire commun des trois fiches, en trois
+sections nommées ; la preuve de couverture (157 lignes, `diff` vide) est à son § *Décompte*. Ce fichier est conservé pour mémoire et ne se développe plus.
 
 *Fiche rédigée le 2026-12-19 (Opus 5.5) selon le gabarit des fiches 77-19a, 77-23 et 77-24, dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp`
 (partie de `origin/main` à `8a53d2e04` : v0.27.0, puis les Epics 84 et 104). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production,
@@ -85,7 +91,7 @@ utilisateur, chapitre … ») ; le code et les catalogues de l'écran.
 
 | # | Texte | Pourquoi | Gravité pour la production |
 |---|---|---|---|
-| P1 | « Une rotation [de `KESH_JWT_SECRET`] invalide tous les tokens existants, forçant les utilisateurs à se reconnecter » (S08, l. 24) | **fausse** : le jeton de renouvellement est gardé en empreinte sans lien avec le secret (`refresh_tokens.rs:33`) et le renouvellement signe un jeton neuf avec le secret courant (`routes/auth.rs:493-520`) : les sessions **reprennent** | **haute** : un administrateur qui croit fermer toutes les sessions après une fuite ne les ferme pas (S09 dit ce qui les ferme) |
+| P1 | « Une rotation [de `KESH_JWT_SECRET`] invalide tous les tokens existants, forçant les utilisateurs à se reconnecter » (S08, l. 24) | **fausse** : les sessions en cours reprennent au renouvellement suivant (comportement observable ; détail versé au dossier local de l'audit de sécurité, règle de Guy du 2026-12-19) | corrigée dans la 77-22a |
 | P2 | « Souscrire aux annonces de sécurité Kesh (label `security` sur les issues GitHub) » (S71, l. 235) | **promesse non tenue** : aucune étiquette `security` (`gh label list`, 2026-12-19), aucun `SECURITY.md`, aucun canal d'annonce | moyenne : l'administrateur attend des alertes qui ne viendront pas |
 | P3 | Utiliser un gestionnaire de secrets « pour les déploiements multi-instances » (S06, l. 22) | **promesse non tenue** : Kesh ne lit ses secrets que dans l'environnement ; une installation porte une société ; quatre noms de tiers | faible |
 | P4 | « Le mode HTTP plain doit être réservé strictement au développement local » (S01, l. 6) | **inexacte** : le HTTP sur un réseau de confiance est une voie documentée (`sec:lan-http-only`, R093) | faible : contradiction entre chapitres |
@@ -283,7 +289,7 @@ que ce qui a tourné. Revue : `bmad-code-review`, règle d'itération (contexte 
 ## Angles morts assumés
 
 - **Aucun geste ne ferme toutes les sessions d'un coup** (S09) : le manuel dit ce qui ferme les sessions d'un compte et celles du mode « rester connecté » ; un geste
-  global serait une fonction nouvelle, hors de cette story (à proposer en issue si Guy le veut, Q9).
+  global : renvoyé à l'audit de sécurité (Q9).
 - **Le blocage des connexions derrière un proxy** (S18) : défaut du logiciel connu, #173 (P2, ouverte) ; le manuel décrit l'effet, sans numéro.
 - **Le comportement d'un client MCP tiers** : non décrit (Q2) ; le manuel décrit ce que le serveur attend et répond.
 - **Les cas rares des écrans MCP** (rechargement après un conflit, panne à l'instant d'une validation, course à la coupure de « rester connecté ») : une phrase
@@ -330,8 +336,8 @@ que ce qui a tourné. Revue : `bmad-code-review`, règle d'itération (contexte 
 - **Q8 — Le texte de montée qui quitte *Sécurité*** (S12, S24 : 0.17.3, 0.17.4). *Recommandation* : l'ajouter tel quel à `sec:maj-0-17-4` dans cette story (une
   écriture bornée de *Mise à jour de Kesh*), pour qu'aucune consigne ne se perde avant la 77-21. *Variante* : le confier à la 77-21 par la synchronisation, au risque
   d'un trou entre les deux livraisons.
-- **Q9 — Un geste « fermer toutes les sessions » ?** Le manuel promettait que la rotation du secret le faisait (P1). *Recommandation* : écrire l'angle mort et
-  ouvrir une demande de changement (`feature_request.yml`) si Guy veut ce geste ; la fiche n'en ouvre aucune.
+- **Q9 — Un geste « fermer toutes les sessions » ?** *Recommandation* : écrire l'angle mort (ce qui ferme les sessions d'un compte) ; le geste : renvoyé à
+  l'audit de sécurité.
 
 ## Dev Notes
 
@@ -362,6 +368,8 @@ routes/{api_keys.rs,session_settings.rs,health.rs,mcp*.rs}, mcp/*, services/{cle
 
 - 2026-12-19 : fiche rédigée (Opus 5.5), inventaire de 157 lignes (73 + 84), 14 règles omises, seize faussetés ou promesses à retirer (dont P1 : la rotation du secret
   ne ferme pas les sessions), plage de marqueurs `R1800`-`R2099` ; scission en trois stories proposée (Q1). Validation non commencée.
+- 2026-12-19 : **superseded** (Opus 5.5) : décisions de Guy du 2026-12-19 (Q1 à Q9, recommandations acceptées) ; scission en 77-22a, 77-22b, 77-22c ; P1 et Q9
+  réduits au comportement observable (règle de Guy du 2026-12-19 sur la sécurité : les failles restent hors du dépôt public).
 
 ## Dev Agent Record
 
