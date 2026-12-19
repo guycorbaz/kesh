@@ -3614,3 +3614,363 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
     assert_eq!(verifiees, 47);
 }
+
+// ============================================================
+// Story 110-5 (#465) — l'export lit dans un instantané : aucune écriture
+// concurrente ne laisse une ligne fille sans son parent dans le ZIP.
+// ============================================================
+
+/// Clés étrangères du schéma que le détecteur ne contrôle pas, **avec le motif**
+/// (liste close, complète avant la capture du rouge : une clé ni contrôlée ni
+/// listée fait échouer le test). `(table, colonne, motif)`.
+const CLES_NON_CONTROLEES: &[(&str, &str, &str)] = &[
+    // Parent `users` : les comptes de connexion (mots de passe, jetons) sortent
+    // de l'export, il n'a pas de `users.csv` où chercher la clé.
+    ("bank_imports", "imported_by_user_id", MOTIF_USERS),
+    ("exchange_rates", "updated_by", MOTIF_USERS),
+    ("vat_returns", "created_by", MOTIF_USERS),
+    ("vat_returns", "filed_by", MOTIF_USERS),
+    ("vat_returns", "reopened_by", MOTIF_USERS),
+    ("vat_return_documents", "uploaded_by", MOTIF_USERS),
+    (
+        "vat_return_settlement_cancellations",
+        "cancelled_by",
+        MOTIF_USERS,
+    ),
+    // Table fille hors du ZIP : secrets, jetons, compteurs, réglages du serveur.
+    ("api_keys", "company_id", MOTIF_FILLE),
+    ("api_keys", "created_by_user_id", MOTIF_FILLE),
+    ("credit_note_number_sequences", "company_id", MOTIF_FILLE),
+    (
+        "credit_note_number_sequences",
+        "fiscal_year_id",
+        MOTIF_FILLE,
+    ),
+    ("email_templates", "company_id", MOTIF_FILLE),
+    ("invoice_number_sequences", "company_id", MOTIF_FILLE),
+    ("invoice_number_sequences", "fiscal_year_id", MOTIF_FILLE),
+    ("journal_entry_number_sequences", "company_id", MOTIF_FILLE),
+    (
+        "journal_entry_number_sequences",
+        "fiscal_year_id",
+        MOTIF_FILLE,
+    ),
+    ("mcp_keys", "company_id", MOTIF_FILLE),
+    ("mcp_keys", "created_by_user_id", MOTIF_FILLE),
+    ("mcp_prompts", "company_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "author_user_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "decided_by_user_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "author_mcp_key_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "prompt_id", MOTIF_FILLE),
+    ("mcp_sends", "company_id", MOTIF_FILLE),
+    ("mcp_sends", "decided_by_user_id", MOTIF_FILLE),
+    ("mcp_sends", "mcp_key_id", MOTIF_FILLE),
+    ("mcp_server_settings", "company_id", MOTIF_FILLE),
+    ("password_reset_tokens", "user_id", MOTIF_FILLE),
+    ("refresh_tokens", "user_id", MOTIF_FILLE),
+    ("users", "company_id", MOTIF_FILLE),
+];
+const MOTIF_USERS: &str = "parent `users`, hors de l'export";
+const MOTIF_FILLE: &str = "table fille hors de l'export";
+
+/// Résultat de [`orphelins_du_zip`] : les violations et les clés contrôlées.
+struct ControleZip {
+    violations: Vec<String>,
+    controlees: std::collections::BTreeSet<(String, String)>,
+}
+
+/// Nom du CSV d'une table : `<table>.csv`, sauf `companies` → `company.csv`.
+fn nom_csv_de(table: &str) -> String {
+    if table == "companies" {
+        "company.csv".to_string()
+    } else {
+        format!("{table}.csv")
+    }
+}
+
+/// Lignes orphelines **du ZIP** : pour chaque clé étrangère du schéma
+/// (`information_schema.KEY_COLUMN_USAGE`, patron de `backup::tests::orphelins`),
+/// toute valeur non vide de la colonne fille doit figurer parmi celles de la
+/// colonne référencée, **dans le ZIP**. Une table est dite exportée si le ZIP
+/// porte son `<table>.csv` — jamais d'après un registre de l'export. Les CSV se
+/// lisent par en-tête (`lire_csv`, BOM ôté, séparateur `;`), jamais par position.
+async fn orphelins_du_zip(pool: &MySqlPool, entries: &[(String, Vec<u8>)]) -> ControleZip {
+    let fks: Vec<(String, String, String, String, String)> = sqlx::query_as(
+        "SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME, \
+                CONSTRAINT_NAME \
+         FROM information_schema.KEY_COLUMN_USAGE \
+         WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL \
+         ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("clés étrangères");
+    let mut par_contrainte: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for (t, _, _, _, c) in &fks {
+        *par_contrainte.entry((t.clone(), c.clone())).or_default() += 1;
+    }
+    let mut res = ControleZip {
+        violations: Vec::new(),
+        controlees: Default::default(),
+    };
+    let mut inconnues: Vec<String> = Vec::new();
+    for (table, col, ref_table, ref_col, contrainte) in &fks {
+        if par_contrainte[&(table.clone(), contrainte.clone())] > 1 {
+            inconnues.push(format!("{table}.{col} : clé composite {contrainte}"));
+            continue;
+        }
+        if CLES_NON_CONTROLEES
+            .iter()
+            .any(|(t, c, _)| t == table && c == col)
+        {
+            continue;
+        }
+        let (csv_fille, csv_parent) = (nom_csv_de(table), nom_csv_de(ref_table));
+        let porte = |nom: &str| entries.iter().any(|(n, _)| n == nom);
+        if !porte(&csv_fille) || !porte(&csv_parent) {
+            inconnues.push(format!(
+                "{table}.{col} → {ref_table}.{ref_col} : table ou parent hors du ZIP"
+            ));
+            continue;
+        }
+        let (h_fille, lignes_fille) = lire_csv(entries, &csv_fille);
+        let (h_parent, lignes_parent) = lire_csv(entries, &csv_parent);
+        let (Some(i_fille), Some(i_parent)) = (
+            h_fille.iter().position(|h| h == col),
+            h_parent.iter().position(|h| h == ref_col),
+        ) else {
+            inconnues.push(format!(
+                "{table}.{col} → {ref_table}.{ref_col} : colonne absente des en-têtes"
+            ));
+            continue;
+        };
+        let parents: std::collections::HashSet<&str> =
+            lignes_parent.iter().map(|l| l[i_parent].as_str()).collect();
+        res.controlees.insert((table.clone(), col.clone()));
+        for ligne in &lignes_fille {
+            let v = ligne[i_fille].as_str();
+            if !v.is_empty() && !parents.contains(v) {
+                res.violations
+                    .push(format!("{table}.{col}={v} → {ref_table}.{ref_col} absent"));
+            }
+        }
+    }
+    assert!(
+        inconnues.is_empty(),
+        "clés étrangères ni contrôlées ni listées (CLES_NON_CONTROLEES) :\n{}",
+        inconnues.join("\n")
+    );
+    res
+}
+
+/// Cible de l'écriture concurrente : le parent dont la lecture déclenche l'écriture.
+#[derive(Clone, Copy)]
+enum CibleConcurrente {
+    Ecritures,
+    Factures,
+}
+
+/// Exporte pendant une saisie : à l'appel de l'observateur portant le nom du CSV
+/// du parent, une écriture neuve (parent + lignes) est **validée sur une autre
+/// connexion**. Le ZIP produit ne doit porter aucun orphelin.
+async fn ecrire_pendant_l_export(pool: MySqlPool, cible: CibleConcurrente) {
+    use kesh_api::exports::global::{BoxFuture, build_global_export_obs};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let ctx = seed_with_full_data(&pool, "co_110_5", Role::Comptable).await;
+    let compte = |numero: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM accounts WHERE company_id = ? AND number = ?",
+            )
+            .bind(ctx.company_id)
+            .bind(numero)
+            .fetch_one(&pool)
+            .await
+            .expect("compte du montage")
+        }
+    };
+    let (banque, ventes) = (compte("1000").await, compte("3000").await);
+    let company = companies::find_by_id(&pool, ctx.company_id)
+        .await
+        .unwrap()
+        .expect("société du montage");
+    let nom_cible = match cible {
+        CibleConcurrente::Ecritures => "journal_entries.csv",
+        CibleConcurrente::Factures => "invoices.csv",
+    };
+    let compteur = Arc::new(AtomicUsize::new(0));
+    let (pool_obs, compteur_obs) = (pool.clone(), Arc::clone(&compteur));
+    let (user_id, fy_id, company_id) = (ctx.user_id, ctx.fy_id, ctx.company_id);
+    let mut obs = move |nom: &'static str| -> BoxFuture<'static, ()> {
+        if nom != nom_cible {
+            return Box::pin(async {});
+        }
+        let pool = pool_obs.clone();
+        let compteur = Arc::clone(&compteur_obs);
+        Box::pin(async move {
+            match cible {
+                CibleConcurrente::Ecritures => {
+                    post_entry(
+                        &pool,
+                        user_id,
+                        fy_id,
+                        company_id,
+                        NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+                        Journal::Banque,
+                        "Saisie pendant l'export",
+                        banque,
+                        ventes,
+                        dec!(42.00),
+                    )
+                    .await;
+                }
+                CibleConcurrente::Factures => {
+                    let contact_id: i64 = sqlx::query_scalar(
+                        "SELECT id FROM contacts WHERE company_id = ? ORDER BY id LIMIT 1",
+                    )
+                    .bind(company_id)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("contact du montage");
+                    let facture_id: i64 = sqlx::query_scalar(
+                        "INSERT INTO invoices (company_id, contact_id, status, date, \
+                         total_amount, version) \
+                         VALUES (?, ?, 'draft', '2026-10-01', 100.00, 1) RETURNING id",
+                    )
+                    .bind(company_id)
+                    .bind(contact_id)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("facture concurrente");
+                    sqlx::query(
+                        "INSERT INTO invoice_lines (invoice_id, position, description, \
+                         quantity, unit_price, vat_rate, line_total) \
+                         VALUES (?, 1, 'Ligne concurrente', 1.00, 100.00, 8.10, 100.00)",
+                    )
+                    .bind(facture_id)
+                    .execute(&pool)
+                    .await
+                    .expect("ligne concurrente");
+                }
+            }
+            compteur.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+
+    let (zip, _) = build_global_export_obs(&pool, &company, "fr-CH", &mut obs)
+        .await
+        .expect("export");
+
+    // Assertion de montage : le geste concurrent a bien eu lieu, une seule fois.
+    assert_eq!(
+        compteur.load(Ordering::SeqCst),
+        1,
+        "assertion de montage : l'observateur n'a pas écrit à l'appel `{nom_cible}`"
+    );
+    let entries = assert_zip_response(&zip);
+    let controle = orphelins_du_zip(&pool, &entries).await;
+    // Assertion de montage : sans ces deux clés, le détecteur serait muet.
+    for (t, c) in [
+        ("journal_entry_lines", "entry_id"),
+        ("invoice_lines", "invoice_id"),
+    ] {
+        assert!(
+            controle
+                .controlees
+                .contains(&(t.to_string(), c.to_string())),
+            "assertion de montage : `{t}.{c}` n'a pas été contrôlée"
+        );
+    }
+    assert!(
+        controle.violations.is_empty(),
+        "lignes orphelines dans le ZIP : {:?}",
+        controle.violations
+    );
+}
+
+/// AC2 — une écriture comptable validée entre la lecture des écritures et celle
+/// de leurs lignes n'apparaît pas dans le ZIP, ni en ligne sans parent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_est_coherent_sous_ecriture_concurrente_ecritures(pool: MySqlPool) {
+    ecrire_pendant_l_export(pool, CibleConcurrente::Ecritures).await;
+}
+
+/// AC2 — idem pour une facture et ses lignes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_est_coherent_sous_ecriture_concurrente_factures(pool: MySqlPool) {
+    ecrire_pendant_l_export(pool, CibleConcurrente::Factures).await;
+}
+
+/// Sonde positive : `orphelins_du_zip` voit un orphelin fabriqué à la main
+/// (le CSV des écritures vidé de ses lignes de données, celui de leurs lignes
+/// intact).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn orphelins_du_zip_voit_un_orphelin_fabrique(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_110_5_sonde", Role::Comptable).await;
+    let mut entries = telecharger_export(pool.clone(), &ctx).await;
+    let sain = orphelins_du_zip(&pool, &entries).await;
+    assert!(
+        sain.violations.is_empty(),
+        "un export sans concurrence ne porte aucun orphelin : {:?}",
+        sain.violations
+    );
+    let (_, lignes) = lire_csv(&entries, "journal_entries.csv");
+    assert!(!lignes.is_empty(), "assertion de montage : des écritures");
+    let csv = entries
+        .iter_mut()
+        .find(|(n, _)| n == "journal_entries.csv")
+        .expect("journal_entries.csv");
+    // BOM + ligne d'en-têtes seulement.
+    let fin_entete = csv.1.iter().position(|b| *b == b'\n').expect("en-têtes");
+    csv.1.truncate(fin_entete + 1);
+    let fabrique = orphelins_du_zip(&pool, &entries).await;
+    assert!(
+        fabrique
+            .violations
+            .iter()
+            .any(|v| v.starts_with("journal_entry_lines.entry_id=")),
+        "la sonde doit voir `journal_entry_lines.entry_id` : {:?}",
+        fabrique.violations
+    );
+}
+
+/// AC4 — après un export, la connexion rendue au pool est hors transaction et
+/// son niveau d'isolation de session est inchangé (pool d'une seule connexion :
+/// celle de l'instantané est la seule, et elle revient).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_rend_la_connexion_hors_transaction_et_au_meme_niveau(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_110_5_session", Role::Comptable).await;
+    let company = companies::find_by_id(&pool, ctx.company_id)
+        .await
+        .unwrap()
+        .expect("société du montage");
+    let un = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .expect("pool d'une connexion");
+    async fn etat(p: &MySqlPool) -> (i64, String) {
+        let mut conn = p.acquire().await.expect("connexion");
+        let en_tx: i64 = sqlx::query_scalar("SELECT CAST(@@in_transaction AS SIGNED)")
+            .fetch_one(&mut *conn)
+            .await
+            .expect("@@in_transaction");
+        let niveau: String = sqlx::query_scalar("SELECT @@tx_isolation")
+            .fetch_one(&mut *conn)
+            .await
+            .expect("@@tx_isolation");
+        (en_tx, niveau)
+    }
+    let (_, niveau_avant) = etat(&un).await;
+    kesh_api::exports::global::build_global_export(&un, &company, "fr-CH")
+        .await
+        .expect("export");
+    let (en_tx, niveau_apres) = etat(&un).await;
+    assert_eq!(
+        en_tx, 0,
+        "la connexion rendue ne doit pas être en transaction"
+    );
+    assert_eq!(niveau_apres, niveau_avant, "niveau de session inchangé");
+}

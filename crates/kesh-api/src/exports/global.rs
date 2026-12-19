@@ -320,6 +320,24 @@ pub async fn build_global_export(
     company: &Company,
     locale_bcp47: &str,
 ) -> Result<(Vec<u8>, GlobalExportMeta), AppError> {
+    build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await
+}
+
+/// Futur boxé `Send`, alias local (std seule, comme `kesh_db::backup`).
+#[doc(hidden)]
+pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// Point d'entrée des tests de [`build_global_export`] (Story 110-5, #465) :
+/// même export, avec un **observateur** appelé et attendu après la lecture de
+/// certaines tables, avec le nom de leur CSV. Vide en production ; un test y
+/// place une écriture concurrente, validée sur une autre connexion.
+#[doc(hidden)]
+pub async fn build_global_export_obs(
+    pool: &MySqlPool,
+    company: &Company,
+    locale_bcp47: &str,
+    obs: &mut (dyn FnMut(&'static str) -> BoxFuture<'static, ()> + Send),
+) -> Result<(Vec<u8>, GlobalExportMeta), AppError> {
     let start = Instant::now();
     let company_id = company.id;
 
@@ -336,6 +354,7 @@ pub async fn build_global_export(
     let journal_entries_rows = journal_entries::list_all_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
+    obs("journal_entries.csv").await;
     let journal_entry_lines_rows = journal_entries::list_all_lines_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
@@ -349,6 +368,7 @@ pub async fn build_global_export(
     let invoices_rows = invoices::list_all_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
+    obs("invoices.csv").await;
     let invoice_lines_rows = invoices::list_all_lines_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
