@@ -21,7 +21,7 @@ use std::sync::Arc;
 use chrono::TimeDelta;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
-use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
 use reqwest::Method;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -286,5 +286,101 @@ async fn cle_archive_un_contact(pool: MySqlPool) {
     )
     .await;
     ctx.assert_a_la_cle(&pool, avant, &["contact.archived"])
+        .await;
+}
+
+// ---------------------------------------------------------------------------
+// `accounts`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Un compte de charges, par la route ; rend `(id, version)`.
+    async fn compte(&self, token: &str, numero: &str) -> (i64, i64) {
+        let c = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/accounts",
+                json!({ "number": numero, "name": format!("Compte {numero}"), "accountType": "Expense" }),
+            )
+            .await;
+        (c["id"].as_i64().unwrap(), c["version"].as_i64().unwrap())
+    }
+
+    /// Archive le compte `id` à `version` ; rend la version suivante.
+    async fn archive_compte(&self, token: &str, id: i64, version: i64) -> i64 {
+        let c = self
+            .ok(
+                token,
+                Method::PUT,
+                &format!("/api/v1/accounts/{id}/archive"),
+                json!({ "version": version }),
+            )
+            .await;
+        c["version"].as_i64().unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.compte(&ctx.cle, "6500").await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.compte(&ctx.admin, "6500").await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["account.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_un_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/accounts/{id}"),
+        json!({
+            "name": "Compte renommé", "accountType": "Expense",
+            "role": null, "postable": true, "version": version
+        }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_archive_un_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.archive_compte(&ctx.cle, id, version).await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.archived"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_reactive_un_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.compte(&ctx.admin, "6500").await;
+    let version = ctx.archive_compte(&ctx.admin, id, version).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/accounts/{id}/reactivate"),
+        json!({ "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.reactivated"])
         .await;
 }
