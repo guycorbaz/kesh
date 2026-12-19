@@ -49,3 +49,12 @@ Si l'échéance ne tient pas, l'epic se réduit : sortent d'abord la 108-7 (fonc
 ## Gates
 
 Gate complet et E2E complet à la clôture de chaque story (station et idefix), recette visuelle des contrôles visibles (rôle Consultation : chaque bouton masqué et chaque renvoi), captures hors dépôt dans `kesh-gate-logs/e108/`.
+
+## Issues ouvertes après la clôture de l'epic (2026-12-19)
+
+- #2178 (P4) et #2179 (P4) : PDF, numéro de client et nom très long (relevés de la 108-6).
+- #2180 (P2) : tuile Comptes bancaires de l'accueil au rôle Consultation (relevé de la 108-3).
+- #2181 (P3) : Préparer la clôture, « Ouvrir le rapprochement » au rôle Consultation (relevé de la 108-3).
+- #2182 (P2) : zone de dépôt de l'import bancaire au rôle Consultation (relevé de la 108-4).
+- #2183 (P3) : solde d'ouverture d'un compte clos ailleurs (D4 de la 108-5).
+- Doublons non rouverts : #2152 (recette_montee_script, commenté avec la mesure de 529 s), #940 (bandeau de base indisponible sur échec réseau).
