@@ -3326,7 +3326,8 @@ mod tests {
             ],
             "une colonne ajoutée à `audit_log` empêche les archives antérieures d'être \
              reconnues à la restauration : écrire la phrase au manuel \
-             (`tracabilite-journal-d-audit.tex`, `% R004`), puis mettre cette liste à jour"
+             (manuel utilisateur, chapitre « Journal d'audit », marqueur `% R004`), puis \
+             mettre cette liste à jour"
         );
     }
 }
