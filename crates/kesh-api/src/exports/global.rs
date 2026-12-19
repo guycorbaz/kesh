@@ -349,7 +349,7 @@ pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T
 
 /// Point d'entrée des tests de [`build_global_export`] (Story 110-5, #465) :
 /// même export, avec un **observateur** appelé et attendu après **chacune**
-/// des 38 lectures, avec le nom de leur CSV. Vide en production ; un test y
+/// de ses lectures (`lire!`), avec le nom de leur CSV. Vide en production ; un test y
 /// place une écriture concurrente, validée sur une autre connexion.
 #[doc(hidden)]
 pub async fn build_global_export_obs(
