@@ -14,6 +14,8 @@
 
 ## Objet
 
+> **Décisions de Guy du 2026-12-19 (fiche 91-1a1).** La TVA **n'est pas un onglet** (domaine « Exercice et TVA » du menu futur) ; **aucune redirection** `/settings/vat-rates` → `/settings/vat` ; les trois cartes de la TVA restent en bas de Facturation ; **ne reste que l'onglet Rappels** (`/settings/dunning`, sixième onglet), avec le retrait de la seule carte des rappels. Le texte ci-dessous, écrit le 2026-12-06, est caduc là où il dit le contraire.
+
 Les deux derniers onglets du plan de *Paramètres* : **TVA** (`/settings/vat` : taux, et comptes TVA séparés de Facturation) et **Rappels** (`/settings/dunning`), avec la redirection `/settings/vat-rates` → `/settings/vat`, le retrait des deux cartes du bas de l'onglet Facturation, et la réécriture une seule fois des textes « Paramètres → Taux de TVA » et « Rappels débiteurs » (que la 91-1c aura passés en « Paramètres → Facturation » pour l'intervalle) en « Paramètres → TVA » et « Paramètres → Rappels ».
 
 **#1252 est livrée entière par la 91-1a1** (Epic 91) et se ferme avec elle ; #1937 porte la suite.
