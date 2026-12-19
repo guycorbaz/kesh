@@ -1,5 +1,5 @@
 //! Le **codage TVA du solde** d'une facture client — escompte accordé, perte sur
-//! débiteur (correctif #2167, release 0.27.1).
+//! débiteur (correctif #2167).
 //!
 //! Un solde qui corrige la TVA (`SettlementWriteOffNature::corrects_vat`) débite
 //! la TVA due au prorata des taux de la facture
@@ -315,7 +315,6 @@ where
         company_id,
         settled_on,
         &comptes,
-        true,
         Lecture::Verrouillante,
     )
     .await

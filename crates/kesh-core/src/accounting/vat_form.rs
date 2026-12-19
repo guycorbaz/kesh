@@ -1479,11 +1479,19 @@ fn reporter_le_235_negatif(
     }
 }
 
-/// Les sommes au 235 (contributions sans taux) des lignes comptées, par période
-/// de la périodicité de `e` qui recoupe sa période (C-2167-8) : la période
-/// elle-même pour un formulaire de période, les périodes de l'année pour la
-/// concordance annuelle. Une ligne hors de toute période de la périodicité
-/// (inatteignable : les périodes couvrent l'année) forme sa propre somme.
+/// Calcule, pour le formulaire `e`, la somme au chiffre 235 (diminutions de la
+/// contre-prestation) des contributions **sans taux** de chaque ligne comptée de
+/// `lines`, regroupée par période de la périodicité du réglage de `e` qui
+/// recoupe sa période (C-2167-8) : la période elle-même pour un formulaire de
+/// période, les périodes de l'année pour la concordance annuelle.
+///
+/// Entrées : `e` (période et réglage de périodicité), `lines` (lignes comptées,
+/// chacune avec sa date d'écriture et ses contributions). Sortie : une somme par
+/// période qui porte au moins une ligne au 235 sans taux, dans l'ordre des
+/// périodes ; les lignes dont le total sans taux au 235 est nul sont ignorées.
+///
+/// Invariant : une ligne hors de toute période de la périodicité (inatteignable,
+/// les périodes couvrent l'année) forme sa propre somme, jamais perdue.
 fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> Vec<Decimal> {
     let periodes: Vec<PeriodeCalendaire> = (e.periode.du.year()..=e.periode.au.year())
         .flat_map(|annee| periodes_de_l_annee(annee, e.reglage.periodicity))
