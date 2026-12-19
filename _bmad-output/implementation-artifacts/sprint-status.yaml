@@ -1884,9 +1884,9 @@ development_status:
   110-1-audit-restauration-sans-doublon: ready-for-dev  # #1964 P2
   110-2-acteur-cle-api-journal: ready-for-dev  # #431 P2
   110-3-trace-par-ecriture-reimputee: ready-for-dev  # #1450 P2
-  110-4-versement-prestataire-ecrit-deux-fois: drafted  # #1850 P2 (+ #2175), ex-96-2 ; fiche réécrite le 2026-12-19 contre b82b2b769 (le bleu seul) ; Q1 tranchée (voie A, 2026-12-19) ; P3 (0/0/0/7) remédiée en un lot, passe ciblée à suivre
+  110-4-versement-prestataire-ecrit-deux-fois: ready-for-dev  # #1850 P2 (+ #2175), ex-96-2 ; fiche réécrite le 2026-12-19 contre b82b2b769 (le bleu seul) ; Q1 tranchée (voie A, 2026-12-19) ; validation terminée (P5 ciblée 0/0/0/3, 2026-12-19)
   110-5-export-souverainete-instantane: ready-for-dev  # #465 P2
-  110-6-rapprochement-manuel-sans-description: drafted  # #935 P3 (+ #1142) ; Q2 appliquée ; P3 (0/0/0/5) remédiée en un lot, passe ciblée à suivre ; #1142 après la 110-2
+  110-6-rapprochement-manuel-sans-description: ready-for-dev  # #935 P3 (+ #1142) ; Q2 appliquée ; validation terminée (P5 ciblée 0/0/0/2, 2026-12-19) ; #1142 après la 110-2
   110-7-societe-et-reglages: done  # lot sans risque, huit issues ; close le 2026-12-19 (gate idefix vert, KF-029 + 1 pollution)
   110-8-ecrans-divers: ready-for-dev  # validation terminée le 2026-12-19 (P6 ciblée 0/0/0/1) ; lot sans risque, cinq issues ; fiche rédigée le 2026-12-19 ; Q1 et Q2 tranchées (2026-12-19) ; P2 remédiée
   110-9-outillage-et-documentation: ready-for-dev  # lot sans risque, cinq issues ; G3 retirée (Guy, 2026-12-19), validation terminée (P6 ciblée 0/0/0/2)
