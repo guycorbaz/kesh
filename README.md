@@ -148,7 +148,7 @@ L'installation directe est possible depuis les sources, mais elle n'est pas enco
 
 - Rust, à la version fixée par `rust-toolchain.toml` (installée d'office par rustup)
 - Node.js 20 ou plus récent
-- `mold` (éditeur de liens, avec gcc 12.1 ou plus récent) : `.cargo/config.toml` l'impose, et `cargo build` échoue à l'édition de liens sans lui. Sans `mold`, lancez `cargo` avec `RUSTFLAGS=''`, qui retire ces options.
+- `mold` (éditeur de liens, avec gcc 12.1 ou plus récent) : `.cargo/config.toml` l'impose, et `cargo build` échoue à l'édition de liens sans lui. Sans `mold`, lancez `cargo` avec `RUSTFLAGS=''`, qui retire ces options. `scripts/gate-ci.sh` exige `mold` : il retire `RUSTFLAGS` (`env -i`).
 - Docker et Docker Compose
 - Pour les tests E2E : la locale `fr_CH.UTF-8` installée (`sudo locale-gen fr_CH.UTF-8`) — voir `docs/testing.md` § *Prérequis Playwright local*
 

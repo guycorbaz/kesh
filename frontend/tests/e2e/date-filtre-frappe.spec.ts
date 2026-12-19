@@ -117,6 +117,8 @@ for (const f of FILTRES) {
 		await expect(page.locator(f.ligne).first()).toBeVisible();
 		expect(refus, 'aucun refus du serveur').toEqual([]);
 		expect(envoyees.every((v) => v === f.attendueFinale)).toBe(true);
+		// L'événement attendu est l'arrivée des en-têtes de la réponse (`page.on('response')`) : un toast né
+		// du traitement de son corps, plus tard, n'est pas vu ici (angle mort assumé, un refus l'est par `refus`).
 		await aucunToast(page);
 
 		// La sortie du champ restaure une date laissée incomplète.
@@ -172,6 +174,8 @@ for (const f of FILTRES_FACTURES) {
 		await expect(champ).toHaveValue(f.tape);
 		await expect(ligne.first()).toBeVisible();
 		expect(refus, 'aucun refus du serveur').toEqual([]);
+		// L'événement attendu est l'arrivée des en-têtes de la réponse (`page.on('response')`) : un toast né
+		// du traitement de son corps, plus tard, n'est pas vu ici (angle mort assumé, un refus l'est par `refus`).
 		await aucunToast(page);
 		page.off('response', surReponse);
 	});

@@ -49,7 +49,6 @@ async function attendreEntree(page: Page, toast: Locator): Promise<void> {
 		.toBe(true);
 }
 
-const TOAST = '[data-sonner-toast]';
 const TOAST_ERREUR = '[data-sonner-toast][data-type="error"]';
 
 async function login(page: Page) {

@@ -31,5 +31,6 @@ export async function aucunToast(
 		: '[data-sonner-toast]';
 	let locator = page.locator(selecteur);
 	if (options.texte !== undefined) locator = locator.filter({ hasText: options.texte });
-	await aucunElement(page, locator, `aucun toast attendu (${selecteur})`);
+	const filtre = options.texte !== undefined ? `, texte ${options.texte}` : '';
+	await aucunElement(page, locator, `aucun toast attendu (${selecteur}${filtre})`);
 }

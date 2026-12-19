@@ -49,7 +49,7 @@ découlent, sans exception :
 
 ## 3. Le poste de dev
 
-**Prérequis** : Rust (la version est fixée par `rust-toolchain.toml`, installée d'office par rustup), Node.js ≥ 20, `mold` (imposé par `.cargo/config.toml` ; sans lui, `RUSTFLAGS=''` retire ses options), Docker
+**Prérequis** : Rust (la version est fixée par `rust-toolchain.toml`, installée d'office par rustup), Node.js ≥ 20, `mold` (imposé par `.cargo/config.toml` ; sans lui, `RUSTFLAGS=''` retire ses options, sauf avec `scripts/gate-ci.sh`, qui retire `RUSTFLAGS` (`env -i`) et exige `mold`), Docker
 et Docker Compose. `cargo install cargo-nextest` est recommandé. Pour les E2E, la locale **`fr_CH.UTF-8` installée**
 (`sudo locale-gen fr_CH.UTF-8`, contrôle `locale -a | grep -i fr_ch`) : la suite se lance sous `LANG=fr_CH.UTF-8`, et une
 locale nommée mais absente fait échouer sans bruit les dépôts de fichier (`docs/testing.md` § *Prérequis Playwright local*).
