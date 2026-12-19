@@ -110,7 +110,7 @@ dette (règle du 2026-12-05).
   | A4 | Le blocage après des échecs de connexion (`sec:blocage-connexion`, **neuve**) | par adresse, compteur en mémoire, `429` ; derrière un proxy, un blocage touche tout le monde ; le second compteur, fixe, du mot de passe oublié ; valeurs en renvoi à R912 à R914 | S17-S19 |
   | A5 | La durée d'inactivité (`sec:duree-inactivite`) | réglage, exactitude (les quatre écarts **en puces**), ce qui compte, l'échéance, clients hors navigateur (`R1277`) ; le paragraphe « Mise à jour » déménage (Q8) | S20-S25 |
   | A6 | Les sessions prolongées (`sec:rester-connecte`) | `R1271` à `R1277`, `R1272b`, `R1280`, `R1284` conservés, texte réécrit sans changer la règle | S26-S29 |
-  | A7 | Les clés d'API (`sec:api-keys`) | créer, portée, périmètre, stockage, expiration ; **la règle générale « aucune route d'administration »** et un renvoi au tableau des rôles (P7) ; **un tableau `keshrefus`** des opérations fermées aux clés (S34 à S39) ; ce que fait une clé `read-write` en une phrase ; les traces qu'une lecture écrit, en puces ; aucune limite de débit ; l'attribution au journal selon `main` à l'étape 0 (Dc5) ; le guide de l'API au tag (Q5) ; le serveur MCP en renvoi à `sec:mcp` (S50) | S30-S50, S72 |
+  | A7 | Les clés d'API (`sec:api-keys`) | créer, portée, périmètre, stockage, expiration ; **la règle générale « aucune route d'administration »** et un renvoi au tableau des rôles (P7) ; **un tableau `keshrefus`** des opérations fermées aux clés (S34 à S39) ; ce que fait une clé `read-write` en une phrase ; les traces qu'une lecture écrit, en puces ; **la dernière phrase du point « Moindre privilège » (S47) est retirée** (retiré du manuel, renvoyé à l'audit de sécurité, décision de Guy du 2026-12-19 ; T3b, AC14) ; l'attribution au journal selon `main` à l'étape 0 (Dc5) ; le guide de l'API au tag (Q5) ; le serveur MCP en renvoi à `sec:mcp` (S50) | S30-S50, S72 |
   | A8 | Les rôles (`sec:rbac-permissions`) | « trois rôles fixes, contrôlés à chaque requête » ; tableau `R1511`-`R1514` conservé, relu contre les routes entrées depuis | S51-S52 |
   | A9 | Le journal d'audit (`sec:conformite-audit`) | ce qui s'inscrit (`R1270`, **phrase gardée par `audit_route_registry`**), ce qui ne s'inscrit pas, insert-only, qui consulte (sans noms de colonnes, Q4), les deux réserves (import qui fusionne, réinitialisation qui vide), conservation en renvoi | S53-S55, S57, S64, S65 |
   | A9b | Les décomptes de TVA : droits et traces (`sec:tva-droits`, **neuve**) | **tableau** (geste, rôles, clés d'API, action d'audit), sans loi (Q3) | S56 |
@@ -184,6 +184,9 @@ dette (règle du 2026-12-05).
 - **AC12 — Le cadre, la note, l'annexe, la montée.** `\keshdebuttroisparties` suit le `\section` et `\keshfintroisparties` précède la fin du chapitre, une fois
   chacun ; la note « chapitres réécrits » liste *Sécurité* (`\S\ref{sec:securite}`) ; les entrées d'annexe de Dc10 existent, sans doublon ; `sec:maj-0-17-4` porte le
   texte de S12 et S24 et `securite.tex` n'en garde rien (`grep -nE "0\\.17\\.[34]|KESH_JWT_EXPIRY_MINUTES=480" securite.tex` : zéro).
+- **AC14 — Le retrait de S47 et de S72** (décision de Guy du 2026-12-19, arbitrage de l'orchestrateur, validation P2) : `grep -ciE "limit(e|ation) de d[ée]bit|rate-limiting" securite.tex`
+  rend 0 après réécriture (**1 avant**, l. 118) ; la phrase gardée de la l. 118 ne dit plus « La v0.2 » (`grep -c "La v0.2" securite.tex` : 0, 1 avant) et garde le conseil
+  d'expiration et de révocation ; le point « Moindre privilège » reste (`grep -c "Moindre privilège" securite.tex` rend 1).
 - **AC13 — Pas d'E2E.** Story de documentation : ni E2E ni gate complet ; gardes de texte et compilation seulement.
 
 ## Tâches
@@ -196,6 +199,7 @@ dette (règle du 2026-12-05).
 - [ ] T1 — A1 à A6 ; `\keshdebuttroisparties` après le `\section`, `sec:securite` ; mesurer ; commit.
 - [ ] T2 — A7 à A12 et A9b ; `\keshfintroisparties` ; commit.
 - [ ] T3 — **Manuel** (CLAUDE.md, *Toute règle visible s'écrit au manuel*) : les règles visibles de l'AC6 figurent au chapitre, chacune une fois.
+- [ ] T3b — **Retrait de S47** : retirer de `securite.tex` (l. 118, point « Moindre privilège ») la phrase qui annonce l'absence d'une limitation par clé, et la mention de version ; garder le conseil d'expiration et de révocation (AC14) ; commit. S72 suit le même sort (inventaire).
 - [ ] T4 — Hors du chapitre, une écriture bornée chacune : le texte de S12 et S24 ajouté tel quel à `sec:maj-0-17-4` (Q8) ; les trois renvois de *Premier démarrage*
   si un point de `sec:api-keys` change de nom ; la note « chapitres réécrits » ; les entrées d'annexe (Dc10) ; l'inventaire final ; commit.
 - [ ] T5 — **Relevé seulement** : `Referrer-Policy` absent de la recette du proxy (*Installation*) ; termes pour le glossaire (77-25) ; une issue par sujet si le
@@ -257,6 +261,9 @@ code : `crates/kesh-api/src/{routes/auth.rs, middleware/{csp.rs,rate_limit.rs,rb
 - 2026-12-19 : fiche issue de la scission de la 77-22 (Opus 5.5), décisions de Guy du 2026-12-19 (Q1 à Q9, recommandations acceptées) ; 73 lignes d'inventaire
   (`S01`-`S73`), 10 omises, environ 260 phrases ; marqueurs `R1800`-`R1899` ; P1 réduite au comportement observable (règle de Guy du 2026-12-19 sur la sécurité) ;
   validation après la v0.27.1 (Q7). Validation non commencée.
+- 2026-12-19 : **MEDIUM signalé par la validation P2 des fiches 77-22b et 77-22c (Opus), remédié ; passe P3 (Sonnet) à suivre pour ces deux fiches.** S47 (`securite.tex:118`) a la
+  même preuve que S72, déjà renvoyée à l'audit de sécurité : **même traitement** (arbitrage de l'orchestrateur, décision de Guy du 2026-12-19). Tâche T3b, AC14 et ligne A7 ajoutées ;
+  inventaire : S47 et S72 réécrites (retiré du manuel, renvoyé à l'audit de sécurité). Les 73 lignes restent 73 (preuve de couverture rejouée : `diff` vide, `uniq -d` vide).
 
 ## Dev Agent Record
 

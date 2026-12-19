@@ -6,7 +6,8 @@ Status: drafted
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
 `8a53d2e04`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Inventaire : section
 `## 77-22c` de `77-22-inventaire-regles.md` (lignes `M40`, `M42`-`M83`, `M86`). Clé de `sprint-status.yaml` : `77-22c-admin-mcp-envois-pas-a-pas`. **Avance tout de
-suite** (décision de Guy du 2026-12-19, Q7) : l'Epic 110 ne touche aucune de ces sections. Sœurs : `77-22a-admin-securite.md` (*Sécurité*) et
+suite** (décision de Guy du 2026-12-19, Q7) : l'Epic 110 touche **une règle de ces sections** : sous la case *Serveur activé*, il ajoute l'avis « Modification non enregistrée : … »
+(`mcp-server-state-pending-on` et `-off`, `McpSettingsSection.svelte`), que décrit l'étape 1 de B17 (M74) ; voir § *Recoupements* et l'étape 0. Sœurs : `77-22a-admin-securite.md` (*Sécurité*) et
 `77-22b-admin-mcp-serveur-outils.md` (même fichier, sections précédentes ; **validées ensemble**, prompt commun `77-22bc-validate-prompt-p1.md`).*
 
 ## Story
@@ -30,7 +31,7 @@ le cadre de fin du chapitre (la 77-22b pose un `\keshfintroisparties` provisoire
 | `sec:mcp-journal`, `sec:mcp-erreurs`, `sec:mcp-client`, `sec:mcp-brancher` | internes (et renvois de la 77-22b, Dc11) |
 
 (Relevé : `grep -rnoE "sec:mcp[a-z-]*" docs/manual/fr --include=*.tex`, hors `le-serveur-mcp.tex`, à `8a53d2e04`. `sauvegarde-et-restauration.tex:792, 799` cite
-aussi `sec:mcp-activer` et `sec:mcp-cles`, et `mise-a-jour-de-kesh.tex:55, 60` cite `sec:mcp-cles` : étiquettes de la 77-22b.)
+aussi `sec:mcp-activer` et `sec:mcp-cles` à la l. 799 seulement (la l. 792 ne cite que `sec:mcp-envois`), et `mise-a-jour-de-kesh.tex:55, 60` cite `sec:mcp-cles` : étiquettes de la 77-22b.)
 
 **Titre cité hors du manuel, à garder mot pour mot** (décision de Guy du 2026-12-19, Q2) : « Configurer un client » (message de l'écran `mcp-server-secret-client`,
 `crates/kesh-i18n/locales/fr-CH/messages.ftl:4491`, et ses trois sœurs).
@@ -51,8 +52,8 @@ l'écran (relevés seulement, T5).
 ## Contexte relevé (à `8a53d2e04`)
 
 - **Mesure avant** (`python3 -I scripts/langage-clair.py mesure le-serveur-mcp.tex --lignes 184-9999`) : **178 phrases**, 65 au-dessus du seuil, la plus longue de
-  93 mots (l. 296), 1 paragraphe de plus de cinq phrases. **Taille** : 44 lignes d'inventaire (M40, M42-M83, M86), environ 178 phrases à reprendre (estimation par plage de lignes,
-  plus le paragraphe de la l. 180).
+  93 mots (l. 296), 1 paragraphe de plus de cinq phrases. **Taille** : 44 lignes d'inventaire (M40, M42-M83, M86), **183 phrases à reprendre** : 178 sur les l. 184 à
+  312 plus 5 sur la l. 180 (M40, paragraphe laissé en place par la 77-22b).
 - **Mentions hors manuel dans ces lignes** : le client MCP nommé (la plupart des 28 mentions du chapitre), sa version, ses commandes et ses fichiers ; deux récits de
   recette datés (27 et 28 octobre 2026) ; Traefik (l. 279) ; versions 0.16.0, 0.17.5, 0.18.0 ; #773, #811.
 
@@ -70,7 +71,10 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 
 - **H2 (courriel de Guy du 2026-12-19, 14 h 42, « J'accepte »)** : les limites de conception de B11 et B13 (clé dispensée, clé d'API, agent qui pilote le navigateur,
   caractère visible trompeur, version approuvée qui ne se défait pas) **restent au manuel**, en **comportement et geste protecteur seulement**, sans analyse d'attaque ni
-  scénario. Les défauts à corriger vont à l'audit de sécurité (« renvoyé à l'audit de sécurité (décision de Guy du 2026-12-19) ») ; aucun ne relève de cette fiche.
+  scénario. Les défauts à corriger vont à l'audit de sécurité (« retiré du manuel, renvoyé à l'audit de sécurité (décision de Guy du 2026-12-19) ») ; aucun ne relève de
+  cette fiche. **Chaque limite gardée porte son geste** (arbitrage de l'orchestrateur, validation P2) : clé dispensée (ne dispenser qu'en connaissance de cause) ; clé d'API
+  (ne pas la donner au même agent, B3) ; agent qui pilote le navigateur (ne pas lui confier une session d'Administrateur) ; caractère visible trompeur (**lire le texte montré
+  et refuser l'envoi qui paraît étrange**, le bouton *Refuser* existant) ; version approuvée (la parade de M64).
 - **Q2** : **le client MCP n'est plus nommé**. B16 dit ce qu'un client doit envoyer (adresse exacte, transport HTTP, en-tête `Authorization: Bearer`) et la règle de
   prudence (ne jamais versionner la clé ; protéger le fichier où le client la garde ; que la clé ne reste pas dans l'historique du terminal). **Le titre
   « Configurer un client », que l'écran cite, est gardé.** Le texte de l'écran (`mcp-server-secret-client`, « portée locale ou utilisateur », `.mcp.json`) est
@@ -84,9 +88,9 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   | # | Section | Contenu | Lignes |
   |---|---|---|---|
   | B10 | Valider un envoi (`sec:mcp-envois`) | l'accusé, l'écran, **un tableau des trois gestes**, qui valide, sauvegarde et réinitialisation ; l'action d'audit en renvoi à B14 | M42-M46, M49, M52 |
-  | B11 | Les limites d'un envoi (`sec:mcp-limites-envoi`, **neuve**) | échéance (24 h), nombre en attente (20), tailles (tableau), caractères invisibles, ce qui part sans validation, ce que la validation ne couvre pas (limites de conception : comportement et geste protecteur, sans scénario) ; la clé d'API qui contourne la validation **en renvoi à B3** (77-22b) | M47-M48, M50-M51 |
+  | B11 | Les limites d'un envoi (`sec:mcp-limites-envoi`, **neuve**) | échéance (24 h), nombre en attente (20), tailles (tableau), caractères invisibles, ce qui part sans validation, ce que la validation ne couvre pas (limites de conception : comportement et **geste protecteur** — clé dispensée : ne dispenser qu'en connaissance de cause ; agent qui pilote le navigateur : ne pas lui confier une session d'Administrateur ; caractère visible trompeur : lire le texte montré et *Refuser* l'envoi qui paraît étrange —, sans scénario) ; la clé d'API qui contourne la validation **en renvoi à B3** (77-22b) | M47-M48, M50-M51 |
   | B12 | Les prompts (`sec:mcp-prompts`) | standards, bornes du nom, de la description et du texte (omises, tableau), **refus : nom déjà pris, description vide, texte vide (M86, omise)**, l'écran, l'historique, invisibles, revenir au standard, sauvegarde (renvoi corrigé vers `sec:sortir-demonstration`, P15) | M53-M57, M62-M63, M65, M86 |
-  | B13 | Les propositions d'un agent (`sec:mcp-propositions`, **neuve**) | proposer, approuver, refuser, recharger (cas rares en une phrase chacun), la marque, la version approuvée qui ne se défait pas et les gestes qui protègent (comportement seul, sans scénario) | M58-M61, M64 |
+  | B13 | Les propositions d'un agent (`sec:mcp-propositions`, **neuve**) | proposer, approuver, refuser, recharger (cas rares en une phrase chacun), la marque, la version approuvée qui ne se défait pas et les gestes qui protègent (comportement et gestes, sans scénario) | M58-M61, M64 |
   | B14 | Ce qui est journalisé (`sec:mcp-journal`) | **tableau** action, quand, ce qu'elle porte ; la consultation d'un rapport (M40) ; ce qui ne s'écrit pas ; une entrée non écrite arrête la réponse ; « un appel écrit en base » en renvoi à B3 | M40, M66-M67 |
   | B15 | Ce que voit un client mal configuré (`sec:mcp-erreurs`) | **tableau `keshrefus`** (réponse, pourquoi, que faire) ; B2 (77-22b) y renvoie | M68 |
   | B16 | Configurer un client (`sec:mcp-client`, **titre conservé**) | ce qu'un client doit envoyer ; ne jamais versionner la clé ; protéger le fichier où le client la garde ; historique du terminal ; **aucun client nommé** (Q2) | M69-M72 |
@@ -119,6 +123,7 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 | **77-18** (livrée) | `sec:sortir-demonstration` (R1063 à R1069) | renvoi de la procédure corrigé (P15) ; les effets sur le serveur MCP restent écrits ici |
 | **77-23** (livrée) | `sec:mcp-journal-filtre` (trace du filtre, M80) | renvoi |
 | **Écran du serveur MCP** (code) | `mcp-server-secret-client` (quatre catalogues) cite « § Configurer un client » et `.mcp.json` | titre gardé ; texte de l'écran relevé pour une issue (T5), **non modifié** |
+| **Epic 110** (sur sa branche) | la 110-7 ajoute sous la case *Serveur activé* l'avis « Modification non enregistrée : le serveur sera activé / désactivé à l'enregistrement » (`McpSettingsSection.svelte`, +17 ; catalogue fr-CH) ; l'étape 1 de B17 (M74, l. 299) décrit les textes sous la case avant et après l'enregistrement | lue à l'étape 0 contre `origin/epic/110-corrections-0271` ; l'avis se cite mot pour mot, ou renvoi à B4 (M09, 77-22b) ; la fiche suit `main` si l'Epic 110 y est entré |
 | **Epic 80** (sur sa branche) | 2 lignes de `le-serveur-mcp.tex` : la l. 55 (B4b, portée par la 77-22b) et la **l. 311 (B17, portée par la 77-22c)** ; la règle de refus d'une restauration (table manquante ou inconnue, renvoi au paragraphe *Compatibilité*) | M83 (« tables compatibles ») s'aligne dessus à l'étape 0 ; à l'entrée de l'Epic 80 dans `main`, l'intégrateur reporte |
 | **Garde G25** (`textes_coherents.rs`) | l'exception « racine du projet » ne sert qu'à `--scope project` (B16) | retirée avec `.mcp.json` (Q-a, Dc7, T2) |
 | **Issues nommées par le texte** | #773 (P3, ouverte), #811 (fermée) | règles sans numéro ; aucune issue ouverte ni fermée ici |
@@ -154,11 +159,17 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
   rend 1 ; plus aucun `\ref{sec:mcp-envois}` ne tient lieu de renvoi aux limites.
 - **AC14 — La garde G25.** `grep -c 'extrait: "racine du projet"' crates/kesh-api/tests/textes_coherents.rs` rend 0, et `grep -cF "racine du projet"` sur
   `le-serveur-mcp.tex` rend 0 (sonde positive : 1 sur le fichier d'avant, l. 289).
+- **AC15 — Le geste de chaque limite de B11** (arbitrage de l'orchestrateur) : dans « ce que la validation ne couvre pas », chaque puce (clé dispensée, clé d'API en
+  renvoi à B3, agent qui pilote le navigateur, caractère visible trompeur) se termine par ce que l'administrateur fait. Sonde sur la puce du caractère trompeur :
+  `grep -ciE "refus(ez|er)"` rend 1 au moins (0 avant, l. 217-223 : aucune des quatre puces ne contient « refus »).
+- **AC16 — L'avis de l'Epic 110 (M74).** L'étape 1 de B17 cite l'avis « Modification non enregistrée » ou renvoie à B4 : `grep -c "Modification non enregistrée"` sur
+  B17 rend 1 ou plus, ou `grep -c "ref{sec:mcp-activer}"` sur l'étape 1 rend 1 (0 avant dans les deux cas, l. 299) ; texte relu au catalogue fr-CH de `origin/epic/110-corrections-0271`.
 
 ## Tâches
 
 - [ ] **Étape 0** : relire au code les lignes « à relire » (M40, M42, M45, M48, M52, M57 à M63, M66 à M68, M74, M78, M79, M82, M86) ; dire que la l. 311 (B17, M83) est
-  portée par la 77-22c et la lire contre `origin/epic/80-baux-loyers` ; relire chaque texte cité de B17 au
+  portée par la 77-22c et la lire contre `origin/epic/80-baux-loyers` ; **lire M74 (étape 1 de B17, l. 299) contre `origin/epic/110-corrections-0271`** : l'avis
+  « Modification non enregistrée : … » (`mcp-server-state-pending-on` et `-off`) s'ajoute aux textes cités, mot pour mot, ou l'étape renvoie à B4 de la 77-22b, qui l'inscrit (M09, Dc3) ; relire chaque texte cité de B17 au
   catalogue fr-CH (Dc9) ; relevé fermé des lignes « garde » (Dc3) ; **épreuve du pas à pas** sur une installation jetable, avec un client HTTP.
 - [ ] T0 — Recompter la section `## 77-22c` de l'inventaire (44 lignes, 2 omises : M55, M86) et dresser la table des marqueurs.
 - [ ] T1 — B10 à B13 ; mesurer ; commit.
@@ -174,7 +185,7 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 
 ## Gates
 
-Documentation seule, par la place de la station et `scripts/mem-guard.sh` : `cargo nextest run -E 'binary(textes_coherents) | binary(mcp_matrice_manuel)'` ;
+Documentation seule, par la place de la station et `scripts/mem-guard.sh` : `cargo nextest run -E 'binary(textes_coherents) | binary(mcp_matrice_manuel) | binary(configuration_transmise)'` ;
 `make -C docs/manual admin user` sur une copie de travail. **Ni E2E ni gate complet.** Validation : `77-22bc-validate-prompt-p1.md`, commun avec la 77-22b.
 
 ## Angles morts assumés
@@ -208,6 +219,13 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
   AC13 : le renvoi de B6), M4 (`M86`, bornes et refus des prompts ; preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44, 16 omises),
   M6 (sondes normalisées) ; L1, L4 à L7 (L5 : 312 lignes ; L7 : P15 réduite au renvoi de la procédure). Fiche de 44 lignes d'inventaire, 2 omises. Le Change Log
   d'origine reste vrai à sa date (43 lignes).
+- 2026-12-19 : **Validation P2 (Opus) b 0/0/5/7, c 0/0/2/6 (+1 MEDIUM 77-22a), remédiée ; passe P3 (Sonnet) à suivre.** Rapport :
+  `kesh-gate-logs/e77/77-22/validation-bc-p2.md`. **Arbitrages de l'orchestrateur** : limites gardées avec geste protecteur (B11 : AC15) ; défauts retirés sans description ;
+  **Q-c, variante simple** : la 77-22b corrige elle-même le renvoi du manuel utilisateur (l'entrée de la P1, « la 77-15 en est avertie par une ligne de recoupement », est
+  remplacée : le Change Log de la 77-22b dit pourquoi, et L8 de la P2 est levée, les deux fiches disent la même chose) ; M5 : l'Epic 110 touche M74 (l'en-tête, le
+  recoupement, l'étape 0 et l'AC16 le disent). **Remédiations** : M-1 et L8 (`configuration_transmise` aux *Gates* ; l'AC8 l'avait), M-2 (M5), L-3 (AC15), L-6 (183 phrases :
+  178 + 5 de la l. 180), L-7 (l. 792 : `sec:mcp-envois` seulement), L-8, L-9 (inventaire). Preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44,
+  16 omises.
 
 ## Dev Agent Record
 
