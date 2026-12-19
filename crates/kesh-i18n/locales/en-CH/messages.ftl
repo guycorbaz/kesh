@@ -2469,6 +2469,7 @@ reports-section-expenses = Expenses
 reports-total-assets = Total Assets
 reports-total-liabilities = Total Liabilities
 reports-total-equity = Total equity
+reports-total-liabilities-and-equity = Total Liabilities and equity
 reports-total-revenues = Total Revenues
 reports-total-expenses = Total Expenses
 reports-total-debit = Total Debit

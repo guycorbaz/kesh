@@ -2469,6 +2469,7 @@ reports-section-expenses = Costi
 reports-total-assets = Totale attivi
 reports-total-liabilities = Totale passivi
 reports-total-equity = Totale patrimonio netto
+reports-total-liabilities-and-equity = Totale passivi e patrimonio netto
 reports-total-revenues = Totale ricavi
 reports-total-expenses = Totale costi
 reports-total-debit = Totale dare
