@@ -145,7 +145,7 @@ Règles exercées : **BO7** (l'adresse d'une page de saisie qu'un rôle ne peut 
 
 ## Notes de version
 
-*Corrigé* : au rôle *Consultation*, l'adresse de saisie ou de modification d'une facture fournisseur et l'adresse des rappels renvoient à la liste (la page n'affiche plus d'avis de refus) ; l'adresse de la saisie bancaire manuelle renvoie à la liste des imports et celle des documents à traiter à la liste des factures fournisseurs, au lieu de l'accueil. Kesh refusait déjà ces gestes. Aucun effet sur les comptes. (#2115, #2116)
+*Corrigé* : au rôle *Consultation*, l'adresse de saisie ou de modification d'une facture fournisseur renvoie à la liste des factures fournisseurs et l'adresse des rappels à l'échéancier (la page n'affiche plus d'avis de refus) ; l'adresse de la saisie bancaire manuelle renvoie à la liste des imports et celle des documents à traiter à la liste des factures fournisseurs, au lieu de l'accueil. Kesh refusait déjà ces gestes. Aucun effet sur les comptes. (#2115, #2116)
 
 ## Dev Agent Record
 

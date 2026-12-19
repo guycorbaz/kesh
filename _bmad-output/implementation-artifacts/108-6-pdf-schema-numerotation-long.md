@@ -115,7 +115,7 @@ Vérifier aussi `R154` et `R205` contre le code (PDF des manuels **aplatis** ava
 
 ## Notes de version
 
-*Corrigé* : sur le PDF d'une facture ou d'un avoir, un numéro de facture long (schéma de numérotation de plus d'une vingtaine de capitales) ou la référence de la facture d'origine d'un avoir ne sort plus de la feuille : il se coupe sur plusieurs lignes, sans rien perdre. Les PDF déjà émis (figés) ne changent pas ; seuls les PDF rendus de nouveau (premier téléchargement d'une facture validée, avoir, rappel) prennent la mise en page corrigée. Aucune migration.
+*Corrigé* : sur le PDF d'une facture, d'un avoir ou d'un rappel, un numéro de facture long (schéma de numérotation de plus d'une vingtaine de capitales) ou la référence de la facture d'origine d'un avoir ne sort plus de la feuille : il se coupe sur plusieurs lignes, sans rien perdre. Les PDF déjà émis (figés) ne changent pas ; seuls les PDF rendus de nouveau (premier téléchargement d'une facture validée, avoir, rappel) prennent la mise en page corrigée. Aucune migration. (#293)
 
 ## Angles morts assumés (cas rares : écrits, non codés)
 
