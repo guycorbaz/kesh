@@ -1884,7 +1884,7 @@ development_status:
   110-1-audit-restauration-sans-doublon: ready-for-dev  # #1964 P2
   110-2-acteur-cle-api-journal: ready-for-dev  # #431 P2
   110-3-trace-par-ecriture-reimputee: ready-for-dev  # #1450 P2
-  110-4-versement-prestataire-ecrit-deux-fois: drafted  # #1850 P2 (+ #2175), ex-96-2 ; fiche réécrite le 2026-12-19 contre b82b2b769 (le bleu seul) ; Q1 (retrait PayPal) à Guy ; validation à lancer
+  110-4-versement-prestataire-ecrit-deux-fois: drafted  # #1850 P2 (+ #2175), ex-96-2 ; fiche réécrite le 2026-12-19 contre b82b2b769 (le bleu seul) ; Q1 tranchée (voie A, 2026-12-19) ; P2 remédiée
   110-5-export-souverainete-instantane: ready-for-dev  # #465 P2
   110-6-rapprochement-manuel-sans-description: drafted  # #935 P3 (+ #1142) ; Q2 (libellé par défaut) appliquée ; fiche rédigée le 2026-12-19 ; #1142 après la 110-2 ; validation à lancer
   110-7-societe-et-reglages: done  # lot sans risque, huit issues ; close le 2026-12-19 (gate idefix vert, KF-029 + 1 pollution)
