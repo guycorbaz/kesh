@@ -87,8 +87,15 @@ async fn monter(pool: &MySqlPool) -> Montage {
         Some("Compte courant"),
     )
     .await;
-    let prestataire =
-        compte_bancaire(pool, s.company_id, "Stripe", None, ledger_prestataire, None).await;
+    let prestataire = compte_bancaire(
+        pool,
+        s.company_id,
+        "Stripe",
+        Some("CH5604835012345678009"),
+        ledger_prestataire,
+        None,
+    )
+    .await;
     sqlx::query(
         "UPDATE bank_accounts SET provider = 'stripe', provider_account = 'Stripe boutique' \
          WHERE id = ?",
@@ -303,7 +310,15 @@ async fn signe_devise_et_compte_du_plan_ecartent(pool: MySqlPool) {
     let (e, _) = m.ecriture(jour(6, 18)).await;
     m.lier(t, e).await;
     // Autre compte du plan.
-    let autre = compte_bancaire(&pool, m.s.company_id, "Poste", None, m.ledger_autre, None).await;
+    let autre = compte_bancaire(
+        &pool,
+        m.s.company_id,
+        "Poste",
+        Some("CH9300762011623852957"),
+        m.ledger_autre,
+        None,
+    )
+    .await;
     sqlx::query("UPDATE bank_accounts SET iban = 'CH9300762011623852957' WHERE id = ?")
         .bind(autre)
         .execute(&pool)
@@ -427,10 +442,10 @@ async fn la_premiere_candidate_est_la_plus_proche_puis_la_plus_petite(pool: MySq
 async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
     let mut m = monter(&pool).await;
     let autre: i64 = sqlx::query_scalar(
-        "INSERT INTO companies (name, address, city, postal_code, country, org_type, \
-         accounting_language, instance_language) \
-         VALUES ('Autre société', 'Rue 1', 'Lausanne', '1000', 'CH', 'Independant', \
-         'FR', 'FR') RETURNING id",
+        "INSERT INTO companies (name, address, org_type, accounting_language, \
+         instance_language) \
+         VALUES ('Autre société', 'Rue 1, 1000 Lausanne', 'Independant', 'FR', 'FR') \
+         RETURNING id",
     )
     .fetch_one(&pool)
     .await

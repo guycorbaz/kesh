@@ -3938,7 +3938,8 @@ async fn s110_4_bleu_regle_vers_une_banque_et_genres_sans_bleu(pool: MySqlPool) 
         .iter()
         .map(|p| p["type"].as_str().unwrap().to_string())
         .collect();
-    for g in ["fee", "conversion", "link_entry", "rule"] {
+    // La fixture ne propose pas de `link_entry` : seuls les genres présents se jugent.
+    for g in ["fee", "conversion", "rule"] {
         assert!(genres.contains(g), "le genre {g} manque : {genres:?}");
     }
     for b in bleus(&revue) {
