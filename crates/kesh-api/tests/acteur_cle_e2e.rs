@@ -879,6 +879,7 @@ async fn cle_cree_un_avoir(pool: MySqlPool) {
             "credit_note.created",
             "journal_entry.created",
             "invoice.cancelled",
+            "lettering.created",
         ],
     )
     .await;
@@ -904,6 +905,7 @@ async fn session_cree_un_avoir(pool: MySqlPool) {
             "credit_note.created",
             "journal_entry.created",
             "invoice.cancelled",
+            "lettering.created",
         ],
     )
     .await;
@@ -984,7 +986,7 @@ async fn cle_solde_le_reste_d_une_facture(pool: MySqlPool) {
         avant,
         &[
             "invoice.written_off",
-            "invoice.paid",
+            "lettering.created",
             "journal_entry.created",
         ],
     )
@@ -1317,7 +1319,11 @@ async fn cle_paie_une_facture_fournisseur(pool: MySqlPool) {
     ctx.assert_a_la_cle(
         &pool,
         avant,
-        &["supplier_invoice.paid", "journal_entry.created"],
+        &[
+            "supplier_invoice.paid",
+            "journal_entry.created",
+            "lettering.created",
+        ],
     )
     .await;
 }
@@ -1332,7 +1338,11 @@ async fn session_paie_une_facture_fournisseur(pool: MySqlPool) {
     ctx.assert_a_l_utilisateur(
         &pool,
         avant,
-        &["supplier_invoice.paid", "journal_entry.created"],
+        &[
+            "supplier_invoice.paid",
+            "journal_entry.created",
+            "lettering.created",
+        ],
     )
     .await;
 }
@@ -1357,7 +1367,8 @@ async fn cle_annule_une_facture_fournisseur(pool: MySqlPool) {
         avant,
         &[
             "supplier_invoice.cancelled",
-            "supplier_invoice.settlement_cancelled",
+            "lettering.created",
+            "lettering.removed",
             "journal_entry.reversed",
             "journal_entry.created",
         ],
@@ -1368,6 +1379,7 @@ async fn cle_annule_une_facture_fournisseur(pool: MySqlPool) {
 impl Ctx {
     /// Un compte bancaire lié au compte `1020`, par configuration ; rend son identifiant.
     async fn banque_liee(&self, pool: &MySqlPool) -> i64 {
+        mark_onboarding_complete(pool).await.unwrap();
         let grand_livre: i64 = sqlx::query_scalar(
             "INSERT INTO accounts (company_id, number, name, account_type, active, postable) \
              VALUES (?, '1020', 'Banque', 'Asset', 1, 1) RETURNING id",
@@ -1451,7 +1463,7 @@ async fn cle_confirme_un_lot_de_paiement(pool: MySqlPool) {
         &ctx.cle,
         Method::POST,
         &format!("/api/v1/payment-batches/{lot}/confirm"),
-        json!({}),
+        json!({ "paymentDate": common::jour::jours_avant(1) }),
     )
     .await;
     // Confirmer règle les factures du lot : le paiement, son écriture et le lot.
@@ -1462,6 +1474,7 @@ async fn cle_confirme_un_lot_de_paiement(pool: MySqlPool) {
             "payment_batch.confirmed",
             "supplier_invoice.paid",
             "journal_entry.created",
+            "lettering.created",
         ],
     )
     .await;

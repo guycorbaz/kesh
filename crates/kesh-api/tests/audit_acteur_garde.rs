@@ -315,7 +315,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
     // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`.
     // ── kesh-seed ───────────────────────────────────────────────────────────
-    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 6, Fixture,
+    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 10, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
 ];
 
