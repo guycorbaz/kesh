@@ -104,6 +104,9 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	try {
 		// Écriture tardive : USD 100 à 0.80 (80.00).
 		await writeUsdViaApi(ctx, usdId, capitalId, '2025-12-20', '100', '80.00', '0.80');
+		// 110-8 (#1963) — un solde à sept chiffres, passé au cours de clôture (0.8912 : delta
+		// inchangé) : les colonnes du tableau s'élargissent, comme sur une vraie société.
+		await writeUsdViaApi(ctx, usdId, capitalId, '2025-12-21', '1000000', '891200.00', '0.8912');
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -125,6 +128,7 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	// 110-8 (#1963) — le dialogue tient dans son cadre : rien ne dépasse à droite, et le
 	// bouton du panneau de réévaluation est entièrement dans la boîte du dialogue.
 	await page.setViewportSize({ width: 1440, height: 900 });
+	await dialog.screenshot({ path: capturePath(testInfo, '110-8-dialogue-cloture') });
 	const mesure = await dialog.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
 	expect(mesure.sw, 'le dialogue ne défile pas horizontalement').toBeLessThanOrEqual(mesure.cw);
 	const submit = apercu.getByTestId('revaluation-submit');
