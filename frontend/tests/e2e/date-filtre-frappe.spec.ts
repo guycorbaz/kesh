@@ -6,6 +6,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Story 33-4 (#606) — un filtre de date tapé au clavier, caractère par caractère.
@@ -106,7 +107,7 @@ for (const f of FILTRES) {
 		await page.waitForTimeout(400);
 		expect(envoyees, 'aucune requête tant que la date est incomplète').toEqual([]);
 		await expect(page.locator(f.ligne).first()).toBeVisible();
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		await aucunToast(page);
 
 		// `pressSequentially` refocaliserait le champ et recommencerait le segment de l'année :
 		// le dernier chiffre part du clavier, à la suite des autres.
@@ -116,7 +117,7 @@ for (const f of FILTRES) {
 		await expect(page.locator(f.ligne).first()).toBeVisible();
 		expect(refus, 'aucun refus du serveur').toEqual([]);
 		expect(envoyees.every((v) => v === f.attendueFinale)).toBe(true);
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		await aucunToast(page);
 
 		// La sortie du champ restaure une date laissée incomplète.
 		await page.locator('h1').first().click();
@@ -164,14 +165,14 @@ for (const f of FILTRES_FACTURES) {
 		await page.waitForTimeout(400);
 		expect(envoyees, 'aucune requête avant la sortie du champ').toEqual([]);
 		await expect(ligne.first()).toBeVisible();
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		await aucunToast(page);
 
 		await page.keyboard.press('Tab');
 		await expect.poll(() => envoyees).toContain(f.iso);
 		await expect(champ).toHaveValue(f.tape);
 		await expect(ligne.first()).toBeVisible();
 		expect(refus, 'aucun refus du serveur').toEqual([]);
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		await aucunToast(page);
 		page.off('response', surReponse);
 	});
 }
@@ -199,7 +200,6 @@ test('factures : un champ illisible ne part pas au serveur, ni avec une plage in
 	await expect(page).toHaveURL(/dateFrom=2020-06-01/);
 
 	const requetes: string[] = [];
-	const toasts = page.locator('[data-sonner-toast]');
 	const surRequete = (r: { url(): string }) => {
 		if (r.url().includes('/api/v1/invoices?')) requetes.push(r.url());
 	};
@@ -214,7 +214,7 @@ test('factures : un champ illisible ne part pas au serveur, ni avec une plage in
 	await jusqua.blur();
 	await page.waitForTimeout(500);
 	expect(requetes, 'aucune requête pendant qu’un champ est illisible').toEqual([]);
-	await expect(toasts).toHaveCount(0);
+	await aucunToast(page);
 	await expect(page.locator('[data-testid="invoice-row-date"]').first()).toBeVisible();
 	await expect(page).toHaveURL(/dateFrom=2020-06-01/);
 	await expect(page).not.toHaveURL(/dateTo=/);
