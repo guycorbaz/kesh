@@ -1,6 +1,6 @@
 # Story 110-9 : outillage et documentation (lot sans risque)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-19 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/110-corrections-0271` (tête `269f8548c`, arbre propre). Étape 0 faite : les cinq issues et leurs commentaires relus (`gh api`, lecture seule), chaque symptôme cherché au code de la branche, aux manuels (sources `.tex`) et au guide de l'API. Rien n'a été compilé ni exécuté pour cette fiche : aucune des mutations ci-dessous n'a encore été vue rouge. Lot **sans risque** (§ *Cadence*) : **aucun code de production, aucune migration, aucun changement de contrat de l'API** ; tests E2E, workflows de CI, manuels, guide de l'API. Une issue qui révélerait en cours de route un vrai défaut sort du lot et suit son propre chemin.*
 
@@ -242,17 +242,29 @@ Aucune.
 
 ### Agent Model Used
 
-*(à remplir)*
+Claude Opus 5.5 (bmad-dev-story).
 
 ### Debug Log References
 
-*(à remplir : journaux dans `kesh-gate-logs/e110-9/`)*
+Journaux dans `kesh-gate-logs/e110/110-9/` : `m0.log`, `m0-supplier.log`, `m1-A.log`, `m1-B.log`, `m2-1..3.log`, `m2-tep-1..3.log`, `manuel-make.log`, `gate-textes.log`, `probe/` (sonde de mold), `essai/` (workflow d'essai, contre-épreuve).
 
 ### Completion Notes List
 
-*(à remplir)*
+- **Étape 0** : `git merge origin/epic/110-corrections-0271` : déjà à jour. Greps de § 1 rejoués : quinze sites aux lignes de la fiche (le site 11 est à `fiscal-years.spec.ts:404-407`, `await expect(` à `:404`) ; `runs-on` (release et codeql sur 24.04) ; `compose pull` (`mise-a-jour-de-kesh.tex:41`) ; « créditée ou soldée » : cinq lignes, dont `api-external.md:804` hors lot. Les lignes `api-external.md:1046` et `:3536` de la fiche sont à `:1052` et `:3542` à cette tête.
+- **#1989** : `frontend/tests/e2e/helpers/toasts.ts` (`aucunElement`, `aucunToast`) ; quinze sites convertis, le site 15 déplacé après `emptyMsg.or(totalActifs)` ; quatre attentes de disparition marquées (`opening-balances.spec.ts:221`, `toast-erreur-persistante.spec.ts` ×3) ; règle et deux greps dans `docs/testing.md` § *Prouver qu'un message n'a pas paru*. Aucune garde automatique.
+  - **M0** (anciennes formes + injection à tous les sites à la fois, non en deux tours : l'injection de 2 s ne masque pas la suivante) : 70 verts, puis le fichier `supplier-invoice-unknown-outcome` rejoué (ses deux échecs initiaux venaient du montage : `KESH_INBOX_DIR` du runner non posé) : 5 verts. L'ancienne forme est aveugle.
+  - **M1 tour A** (injection dans le helper à chaque appel) : **18 rouges**, chacun au premier site de son test, dans le cadre du spec. **Tour B** (à partir du deuxième appel) : **7 rouges**, aux sites 2 (×5, `:120`) et 4 (×2, `:175`).
+  - **M2** (sans injection, neuf fichiers, 72 tests) : run 1 vert, run 2 vert, run 3 : **1 rouge**, `toast-erreur-persistante.spec.ts:118` à la ligne 138 (`toContainText` de l'alerte du dialogue, texte reçu « Erreur : Les données ont été modifiées. Rechargez la page. », avant tout appel du helper) ; ce fichier rejoué seul **trois fois : 6 verts à chaque fois**. Non rejoué sur `main` : **non classé « attendu »**, intermittence à signaler.
+  - Backend de l'E2E : `kesh-api` compilé de cette tête (cible `…/kesh-cargo/110-9`), port 3110, base `kesh_110_9`. C'est l'E2E ciblé des neuf specs ; l'E2E complet reste à jouer sur idefix.
+- **#1966** : `release.yml` et `codeql.yml` sur `ubuntu-26.04` ; **variante A** pour *Wait for MariaDB* (retrait de l'`apt install mariadb-client`, `mysqladmin ping` inchangé : le client préinstallé, comme `ci.yml:221-229`) ; `docs/ci.md` réécrit. YAML des deux fichiers relus par `yaml.safe_load` ; `actionlint` absent. `grep -rn "ubuntu-24.04" .github/workflows docs` vide. **Non fait** : la garde facultative de `ci-seuls-artefacts.test.sh`. **Remis à l'orchestrateur**, dans `kesh-gate-logs/e110/110-9/essai/` : `essai-release-26.yml` (copie du `release.yml` corrigé, version `0.27.0-essai`, `prerelease=true`, `contents: read`, sans push ni Release ni `cache-to` ; `grep -nE "docker push|action-gh-release|contents: write|git (tag|push)|push: true|cache-to"` : vide) et `contre-epreuve-A-skip-ssl.yml` (même fichier avec `--skip-ssl` au `mysqladmin`) ; l'essai sur branche et `workflow_dispatch` de `codeql.yml` sont à lancer par l'orchestrateur (non joués : `gh` en écriture interdit). **Repli** si *Build, smoke-test & push Docker image* rougit à la v0.27.1 : remettre `ubuntu-24.04` et l'étape *Wait for MariaDB* d'avant (avec son `sudo apt-get update && sudo apt-get install -y mariadb-client`), puis rejouer le tag ; l'échec précède `docker push`.
+- **#1908** : étape « Écrire la nouvelle version » avant « Tirer la nouvelle image » (`mise-a-jour-de-kesh.tex`), renvoi `sec:fixer-version` ; PDF hors dépôt : phrase présente une fois, avant « Tirer la nouvelle image ».
+- **#1275** : quatre sites corrigés (manuel utilisateur : deux, avec renvoi à `sec:solder-reste` ; guide de l'API : deux, `write-off`). Greps : « créditée ou soldée » ne rend plus que `api-external.md:804` ; « dont le reste a été soldé » : 2 au manuel, 2 au guide ; PDF utilisateur hors dépôt : 2 occurrences, ancienne phrase absente (sonde positive : le PDF du dépôt la contient encore).
+- **#1907 : NON TRAITÉ (manuel).** La procédure doit se rejouer à la lettre dans un conteneur minimal (`docker`), interdit à cette consigne ; D1 interdit d'écrire ce qui n'a pas tourné. Aucune sous-section `sec:installer-sources`, `installation.tex:33` et `prerequis-systeme.tex` inchangés. **Fait** : la sonde du piège mold (`probe/`, `cargo build -v` sur un crate témoin avec le `.cargo/config.toml` du dépôt) : sans remède, `-fuse-ld=mold` et `--thread-count=4` sont dans la commande ; avec `--config 'target.x86_64-unknown-linux-gnu.rustflags=[]'` ils y **restent** (concaténation, comme craint) ; avec `RUSTFLAGS=''` ils **disparaissent**. Vu au niveau des drapeaux seulement : aucun lien sans `mold` n'a été exécuté. En conséquence `README.md` (prérequis du développeur) et `docs/guide-developpeur.md` nomment `mold` et le remède `RUSTFLAGS=''`. `README.md:128` (« pas encore documentée ») reste vrai.
+- **Contrôles** : `npm run check` (0 erreur), `npm run lint-i18n-ownership` vert ; `test:unit`, `ci-seuls-artefacts.test.sh` et `cargo test -p kesh-api --test textes_coherents --test configuration_transmise --test mcp_matrice_manuel` : voir la dernière ligne de cette liste. `manuel-decoupe.py assembler` du maître d'administration : sans erreur. Compilation des manuels hors dépôt : aucun `undefined reference`, aucun PDF dans `git status`.
+- Gate complet et E2E complet : **non joués**, à faire sur idefix.
 
 ### File List
 
-*(à remplir)*
+`frontend/tests/e2e/helpers/toasts.ts` (neuf) ; `frontend/tests/e2e/{date-filtre-frappe,fx-entries,invoice-create-unknown-outcome,journal-entry-unknown-outcome,supplier-invoice-unknown-outcome,email-templates,fiscal-years,toast-erreur-persistante,reports,opening-balances}.spec.ts` ; `docs/testing.md` ; `.github/workflows/{release,codeql}.yml` ; `docs/ci.md` ; `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex` ; `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` ; `docs/api-external.md` ; `README.md` ; `docs/guide-developpeur.md` ; cette fiche ; `sprint-status.yaml`.
+
 - 2026-12-19 — **Passe P6 ciblée** (Sonnet, sur `829531345` ; rapport `kesh-gate-logs/e110/110-9-validation-p6-ciblee.md`) : 0/0/0/2, deux LOW de texte corrigés par l'orchestrateur (l. 178 : renvoi à une « sonde positive » retirée, remplacé ; l. 239 : axes de la P5 « 1 à 5 »), vérifiés par grep, sans passe de plus. **Boucle neuve (décision de Guy du 2026-12-19) close** : P5 ciblée Haiku 0/1/2/4, P6 ciblée Sonnet 0/0/0/2. Statut : ready-for-dev.
