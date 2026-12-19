@@ -1034,7 +1034,7 @@ async fn backfill_report(pool: &MySqlPool) -> Vec<Value> {
     // `details_json` est de type `JSON` : MariaDB l'expose en `BLOB`, pas en
     // `VARCHAR` — le décoder en `String` échoue au niveau du protocole.
     let details: Vec<u8> = sqlx::query_scalar(
-        "SELECT details_json FROM audit_log WHERE action = 'admin.full_import' \
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
          ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(pool)
@@ -4031,7 +4031,7 @@ async fn ac13_format_2_sur_installation_vierge(pool: MySqlPool) {
     );
 
     let details: Value = sqlx::query_scalar(
-        "SELECT details_json FROM audit_log WHERE action = 'admin.full_import' \
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
          ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(&pool)
@@ -8944,7 +8944,7 @@ const ECRITES_PAR_LA_RESTAURATION: &[&str] = &[
 /// Lit `audit_entries_already_present` au détail de la dernière `admin.full_import`.
 async fn entrees_reconnues(pool: &MySqlPool) -> u64 {
     let details: String = sqlx::query_scalar(
-        "SELECT details_json FROM audit_log WHERE action = 'admin.full_import' \
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
          ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(pool)
