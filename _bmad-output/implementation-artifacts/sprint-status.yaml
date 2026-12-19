@@ -1889,6 +1889,6 @@ development_status:
   110-6-rapprochement-manuel-sans-description: backlog  # #935 P3 (+ #1142) ; Q1 et Q2 (libellé par défaut) acceptées le 2026-12-19, fiche à rédiger
   110-7-societe-et-reglages: ready-for-dev  # lot sans risque, huit issues
   110-8-ecrans-divers: backlog  # lot sans risque, cinq issues ; Q1 acceptée le 2026-12-19, fiche à rédiger
-  110-9-outillage-et-documentation: drafted  # lot sans risque, cinq issues
+  110-9-outillage-et-documentation: drafted  # lot sans risque, cinq issues ; G3 retirée (Guy, 2026-12-19), passe ciblée à suivre
   110-10-solde-dette-epic: backlog  # plafond : deux issues
   epic-110-retrospective: optional
