@@ -2476,7 +2476,10 @@ async fn actor_labels(pool: &MySqlPool) -> Vec<String> {
 /// est neutralisée, alors qu'asserter la seule ligne d'origine passerait
 /// toujours : elle, la fusion la laisse intacte.
 ///
-/// ⚠️ **La fusion produit un DOUBLON attendu.** `audit_log` étant exclue du
+/// ⚠️ **La fusion produit un DOUBLON attendu — parce que les colonnes de l'archive
+/// diffèrent de celles de la base** (archive privée d'`actor_label`) : la
+/// restauration ne dédoublonne alors pas (Story 110-1, #1964 ; elle ne reconnaît
+/// une entrée identique que colonnes égales). `audit_log` étant exclue du
 /// `DELETE`, la ligne d'origine reste ET sa jumelle d'archive est réinsérée sous
 /// un nouvel `id`. Les deux doivent porter le même nom d'acteur — l'une parce
 /// qu'elle ne fut jamais touchée, l'autre par le rejeu.
@@ -2614,8 +2617,19 @@ async fn full_import_preserves_archived_actor_label_when_column_is_present(pool:
             .any(|c| c == "actor_label"),
         "montage : la colonne doit être PRÉSENTE au manifeste — c'est tout l'enjeu du cas"
     );
+    // Story 110-1 (#1964) — l'entrée locale est rendue DISTINCTE de celle de
+    // l'archive après l'export : identique, la copie d'archive serait reconnue
+    // et non insérée, et ce test ne prouverait plus que le libellé de l'archive
+    // n'est pas réécrit. (Après l'export, l'état local se corrige sans rien
+    // changer à l'archive.)
+    sqlx::query("UPDATE audit_log SET actor_label = 'nom_local' WHERE action = 'test.trace'")
+        .execute(&pool)
+        .await
+        .expect("libellé local rendu distinct de celui de l'archive");
     import_ok(&app, &ctx.jwt, &manifest, &data).await;
 
+    // `ORDER BY id` : la copie locale (plus petit `id`) d'abord, puis la copie
+    // d'archive insérée par l'import.
     let traces: Vec<String> = sqlx::query_scalar(
         "SELECT actor_label FROM audit_log WHERE action = 'test.trace' ORDER BY id ASC",
     )
@@ -2624,7 +2638,7 @@ async fn full_import_preserves_archived_actor_label_when_column_is_present(pool:
     .unwrap();
     assert_eq!(
         traces,
-        vec!["nom_d_alors".to_string(), "nom_d_alors".to_string()],
+        vec!["nom_local".to_string(), "nom_d_alors".to_string()],
         "le libellé de l'archive fait foi : un instantané ne se recalcule pas par jointure"
     );
 
@@ -2840,7 +2854,8 @@ async fn full_import_without_company_column_merges_archive_entries_as_null(pool:
 /// restaurée seraient la même société, et l'assertion serait vraie par construction
 /// (passe 1 de revue de code, Blind Hunter).
 ///
-/// La fusion DUPLIQUE chaque entrée exportée : la copie locale a le plus petit `id`.
+/// La fusion ne duplique que les entrées exportées qui DIFFÈRENT d'une locale (Story
+/// 110-1 : une entrée identique n'est pas réinsérée) ; la copie locale a le plus petit `id`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn characterization_full_import_keeps_company_ids_as_written(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -2862,6 +2877,23 @@ async fn characterization_full_import_keeps_company_ids_as_written(pool: MySqlPo
             .any(|c| c == "company_id"),
         "montage : la colonne doit être PRÉSENTE au manifeste — c'est le cas caractérisé"
     );
+    // Story 110-1 (#1964) — après l'export, l'entrée locale `test.verbatim` est
+    // rendue DISTINCTE de sa copie d'archive (libellé d'acteur) : identique, la
+    // copie d'archive serait reconnue et non insérée, et « verbatim » ne prouverait
+    // plus que la ligne fusionnée n'est pas recalculée. Son `company_id` reste 999.
+    let libelle_archive: String =
+        sqlx::query_scalar("SELECT actor_label FROM audit_log WHERE action = 'test.verbatim'")
+            .fetch_one(&pool)
+            .await
+            .expect("libellé de l'entrée exportée");
+    assert_ne!(
+        libelle_archive, "nom_local",
+        "montage : libellé d'archive distinct"
+    );
+    sqlx::query("UPDATE audit_log SET actor_label = 'nom_local' WHERE action = 'test.verbatim'")
+        .execute(&pool)
+        .await
+        .expect("libellé local rendu distinct");
 
     // Après l'export : C1 change d'identité LOCALEMENT, et U1 écrit sous cette identité.
     // Pour la base, c'est une autre société qui porte le même `id` que la C1 de l'archive.
@@ -2944,6 +2976,15 @@ async fn characterization_full_import_keeps_company_ids_as_written(pool: MySqlPo
         company_ids(&pool, "test.verbatim").await,
         vec![Some(999), Some(999)],
     );
+    // Deux copies distinctes, ordonnées par `id` : la locale, puis celle de
+    // l'archive, dont le libellé d'acteur n'a pas été réécrit non plus.
+    let libelles: Vec<String> = sqlx::query_scalar(
+        "SELECT actor_label FROM audit_log WHERE action = 'test.verbatim' ORDER BY id ASC",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(libelles, vec!["nom_local".to_string(), libelle_archive]);
 
     // L'entrée d'import porte la société RESTAURÉE : son acteur est le plus petit
     // administrateur du jeu restauré (U1), non l'importateur (U2, dans C2).
@@ -8873,4 +8914,111 @@ async fn full_import_round_trip_keeps_the_settlement_in_concordance_and_document
         docs_avant
     );
     assert_eq!(lire(telechargement).await, (200, contenu));
+}
+
+// ============================================================
+// Story 110-1 (#1964) — restaurer sur la même installation ne double pas le journal
+// ============================================================
+
+/// Entrées du journal par action, lues par un `SELECT COUNT(*)` indépendant de
+/// l'export (une assertion dont les deux côtés sortent du même extracteur est
+/// vraie par construction).
+async fn entrees_par_action(pool: &MySqlPool) -> BTreeMap<String, i64> {
+    let lignes: Vec<(String, i64)> =
+        sqlx::query_as("SELECT action, COUNT(*) FROM audit_log GROUP BY action")
+            .fetch_all(pool)
+            .await
+            .expect("décompte du journal");
+    lignes.into_iter().collect()
+}
+
+/// Les entrées que l'export puis la restauration écrivent eux-mêmes.
+const ECRITES_PAR_LA_RESTAURATION: &[&str] = &[
+    "admin.full_export",
+    "admin.full_import",
+    "installation.repaired",
+    "books.restored",
+    "account.freeze_restored",
+];
+
+/// Lit `audit_entries_already_present` au détail de la dernière `admin.full_import`.
+async fn entrees_reconnues(pool: &MySqlPool) -> u64 {
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("entrée admin.full_import");
+    let v: Value = serde_json::from_str(&details).unwrap();
+    v["audit_entries_already_present"]
+        .as_u64()
+        .expect("clé audit_entries_already_present")
+}
+
+/// Nombre de lignes de `audit_log` dans l'archive (NDJSON, une ligne par entrée).
+fn lignes_du_journal_de_l_archive(backup: &[u8]) -> u64 {
+    let (_, data) = unzip(backup);
+    data.get("audit_log")
+        .map(|b| b.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count() as u64)
+        .unwrap_or(0)
+}
+
+/// **AC1, AC4, AC5bis** — exporter puis restaurer sur la même installation, deux
+/// fois, ne copie aucune ancienne entrée ; seules s'ajoutent celles que l'export
+/// et la restauration écrivent eux-mêmes, et l'entrée de l'import dit combien
+/// d'entrées de l'archive étaient déjà présentes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sur_la_meme_installation_ne_double_pas_le_journal(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "meme_inst").await;
+    write_trace(&pool, ctx.user_id, "test.ancienne_a").await;
+    write_trace(&pool, ctx.user_id, "test.ancienne_b").await;
+    write_trace(&pool, ctx.user_id, "test.ancienne_b").await;
+
+    let anciennes = |m: &BTreeMap<String, i64>| -> BTreeMap<String, i64> {
+        m.iter()
+            .filter(|(a, _)| !ECRITES_PAR_LA_RESTAURATION.contains(&a.as_str()))
+            .map(|(a, n)| (a.clone(), *n))
+            .collect()
+    };
+    let avant = anciennes(&entrees_par_action(&pool).await);
+    assert_eq!(avant.get("test.ancienne_b"), Some(&2), "montage");
+
+    for tour in 1..=2 {
+        let etat_avant = entrees_par_action(&pool).await;
+        let backup = export_backup(&app, &ctx.jwt).await;
+        let dans_l_archive = lignes_du_journal_de_l_archive(&backup);
+        assert!(
+            dans_l_archive >= 3,
+            "tour {tour} : l'archive porte le journal"
+        );
+
+        let resp = post_import(&app, &ctx.jwt, backup).await;
+        assert_eq!(resp.status(), 200, "tour {tour} : l'import doit réussir");
+
+        let apres = entrees_par_action(&pool).await;
+        assert_eq!(
+            anciennes(&apres),
+            avant,
+            "tour {tour} : aucune ancienne entrée ne doit être copiée (AC1)"
+        );
+        // AC4 : l'export et la restauration n'écrivent chacun qu'une entrée de
+        // leur propre action ; une copie, au second tour, des entrées du premier
+        // les ferait croître de plus (la partition « anciennes / écrites » ne le
+        // verrait pas, vraie par construction).
+        for action in ["admin.full_export", "admin.full_import"] {
+            assert_eq!(
+                apres.get(action).copied().unwrap_or(0)
+                    - etat_avant.get(action).copied().unwrap_or(0),
+                1,
+                "tour {tour} : une seule entrée `{action}` neuve (AC4)"
+            );
+        }
+        assert_eq!(
+            entrees_reconnues(&pool).await,
+            dans_l_archive,
+            "tour {tour} : toutes les entrées de l'archive étaient déjà présentes (AC5bis)"
+        );
+    }
 }

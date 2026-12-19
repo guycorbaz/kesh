@@ -26,8 +26,9 @@ Rien à faire~: Kesh remplit le journal seul. Pour le garder avec vos livres, fa
     \item Aucun écran ne modifie une entrée. % R003
     \item Sur une installation en service, aucun écran ne supprime une entrée. Seule la réinitialisation efface le journal, avant la mise en service (\S\ref{sec:tracabilite-reinitialisation}).
     \item Cette protection ne vaut que dans Kesh. Elle n'arrête pas une personne qui ouvre les données de l'installation sans passer par Kesh.
-    \item L'import d'une sauvegarde ajoute les entrées de la sauvegarde aux vôtres. Elles gardent leur date et reçoivent un nouveau numéro. % R004
-    \item Si vous restaurez une sauvegarde sur la même installation, les anciennes entrées paraissent deux fois, à l'écran comme à l'export.
+    \item L'import d'une sauvegarde ajoute les entrées de la sauvegarde aux vôtres, \emph{sauf} celles qui y figurent déjà à l'identique (mêmes valeurs partout, hors le numéro) ; chaque entrée que vous avez déjà n'en absorbe qu'une seule, de sorte que deux entrées identiques réelles restent deux. Les autres gardent leur date et reçoivent un nouveau numéro. % R004
+    \item Restaurer une sauvegarde sur la même installation ne double donc pas les anciennes entrées. Deux entrées qui ne diffèrent que d'une milliseconde se gardent toutes les deux. Les copies déjà présentes dans le journal restent~: Kesh n'efface jamais une entrée.
+    \item Chaque restauration écrit ses propres entrées, neuves (par exemple \texttt{admin.full\_import}, \texttt{books.restored}). L'entrée \texttt{admin.full\_import} (bouton \emph{Afficher}) porte, à son détail, la clé \texttt{audit\_entries\_already\_present}~: le nombre d'entrées de la sauvegarde reconnues et non réinsérées (en général 0 pour la sauvegarde d'une autre installation).
     \item Kesh ne supprime jamais une entrée de lui-même. Aucune durée de conservation ne se règle. % R005
     \item Dans l'export de souveraineté, le journal est le fichier \texttt{audit\_log.csv}. La conservation légale reste à vous (\S\ref{sec:ce-que-fait-kesh}).
     \item Vous ne voyez que les entrées de votre société. % R006
