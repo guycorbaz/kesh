@@ -508,17 +508,20 @@ pub async fn archive(
 ///
 /// Distincte de [`list_by_company_paginated`] (qui propose un filtre
 /// `active`). Tri stable `id ASC`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<Product>, DbError> {
+) -> Result<Vec<Product>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Product>(&format!(
         "SELECT {COLUMNS} FROM products \
          WHERE company_id = ? \
          ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

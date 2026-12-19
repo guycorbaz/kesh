@@ -247,17 +247,20 @@ pub async fn find_by_company_id(
 ///
 /// Distincte de [`find_by_company_id`] (paginée + filtrée). Tri stable `id ASC`
 /// (les `imported_at` peuvent être identiques sur des imports batch).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<BankImport>, DbError> {
+) -> Result<Vec<BankImport>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, BankImport>(&format!(
         "SELECT {COLUMNS} FROM bank_imports \
          WHERE company_id = ? \
          ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -37,6 +37,27 @@ fn is_no_op_change(
             .is_none_or(|wanted| wanted == before.fee_income_account_id)
 }
 
+/// Lit la ligne de réglages de relance, **sans l'écrire ni la verrouiller** (Story
+/// 110-5, #465 : l'export de souveraineté la lit dans son instantané en lecture
+/// seule, où `get_or_create_default*` — `INSERT IGNORE`, `FOR UPDATE` — n'entrent
+/// pas). Même requête que [`get_or_create_default_in_tx`], sans `INSERT` ni
+/// `FOR UPDATE` ; `None` si la société n'a pas encore de ligne.
+pub async fn find_by_company<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Option<CompanyDunningSettings>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_as::<_, CompanyDunningSettings>(&format!(
+        "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?"
+    ))
+    .bind(company_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Get-or-create au niveau pool. MIRROR : garder synchronisé avec la variante `_in_tx`.
 pub async fn get_or_create_default(
     pool: &MySqlPool,

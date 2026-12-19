@@ -3898,10 +3898,13 @@ pub async fn commit_with_view<T, E: From<DbError>>(
 /// Toutes les factures fournisseurs d'une société (Story 25-5-a, #386).
 ///
 /// ⛔ **Non bornée** : cf. `credit_notes::list_all_by_company`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<SupplierInvoice>, DbError> {
+) -> Result<Vec<SupplierInvoice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, SupplierInvoice>(
         "SELECT id, company_id, contact_id, supplier_invoice_number, internal_number, status, \
          invoice_date, due_date, total_amount, creditor_iban, creditor_qr_iban, payment_reference, \
@@ -3911,7 +3914,7 @@ pub async fn list_all_by_company(
          FROM supplier_invoices WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3919,10 +3922,13 @@ pub async fn list_all_by_company(
 /// Toutes les lignes de factures fournisseurs d'une société (Story 25-5-a, #386).
 ///
 /// ⚠️ Scoping par jointure : `supplier_invoice_lines` n'a pas de `company_id`.
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<SupplierInvoiceLine>, DbError> {
+) -> Result<Vec<SupplierInvoiceLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, SupplierInvoiceLine>(
         "SELECT sil.id, sil.supplier_invoice_id, sil.position, sil.description, sil.quantity, \
          sil.unit_price, sil.vat_rate, sil.line_total, sil.expense_account_id, sil.created_at \
@@ -3932,7 +3938,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY sil.supplier_invoice_id, sil.position",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

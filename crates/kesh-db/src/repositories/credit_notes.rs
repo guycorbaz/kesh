@@ -976,17 +976,20 @@ pub async fn create_credit_note(
 /// ⛔ **Non bornée, et c'est voulu** : un export de souveraineté qui tronque ment
 /// sur ce qu'il contient. Les lectures paginées du même module servent l'écran,
 /// pas l'export.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<CreditNote>, DbError> {
+) -> Result<Vec<CreditNote>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, CreditNote>(
         "SELECT id, company_id, contact_id, invoice_id, credit_note_number, status, date, \
          total_amount, rounding_amount, journal_entry_id, version, created_at, updated_at \
          FROM credit_notes WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -996,10 +999,13 @@ pub async fn list_all_by_company(
 /// ⚠️ `credit_note_lines` **n'a pas de `company_id`** : le scoping passe par une
 /// jointure sur le parent. Sans elle, l'export d'une société emporterait les
 /// lignes de toutes les autres.
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<CreditNoteLine>, DbError> {
+) -> Result<Vec<CreditNoteLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, CreditNoteLine>(concat!(
         "SELECT ",
         credit_note_line_columns!("cnl."),
@@ -1009,7 +1015,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY cnl.credit_note_id, cnl.position"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
