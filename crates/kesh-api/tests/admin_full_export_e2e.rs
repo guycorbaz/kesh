@@ -660,7 +660,7 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     .unwrap();
     let (invoice, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id: contact.id,
@@ -680,9 +680,14 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, seeded.company_id, invoice.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
 
     // Document fournisseur synthétique, écrit par la primitive de production.
     let doc = kesh_api::document_storage::store_document(

@@ -217,7 +217,7 @@ async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

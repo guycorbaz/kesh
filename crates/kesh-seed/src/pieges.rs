@@ -575,7 +575,7 @@ pub async fn semer(
     // La facture : conditions et ligne piégées, validée, envoyée, suspendue.
     let (facture, _) = invoices::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewInvoice {
             company_id,
             contact_id: client.id,
@@ -594,7 +594,13 @@ pub async fn semer(
         },
     )
     .await?;
-    invoices::validate_invoice(pool, company_id, facture.id, user_id).await?;
+    invoices::validate_invoice(
+        pool,
+        company_id,
+        facture.id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+    )
+    .await?;
     let envoyee = invoices::mark_emailed(
         pool,
         company_id,
@@ -607,7 +613,7 @@ pub async fn semer(
     .await?;
     invoices::set_dunning_pause(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         facture.id,
         company_id,
         envoyee.version,
@@ -639,7 +645,7 @@ pub async fn semer(
                 expense_account_id: k2.id,
             }],
         },
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
     )
     .await?;
     // Story 33-1b (#926) — le numéro interne, qu'aucun dépôt ne laisse poser tel quel : un

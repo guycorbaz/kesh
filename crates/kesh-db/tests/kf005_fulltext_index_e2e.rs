@@ -121,7 +121,7 @@ async fn seed_products(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         products::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewProduct {
                 company_id,
                 name: format!("Produit-{company_id}-Marie-{i:04}"),
@@ -560,7 +560,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
 
     let (inv_a, _) = invoices::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewInvoice {
             company_id: company_a,
             contact_id: contact_a,
@@ -575,7 +575,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .unwrap();
     let (inv_b, _) = invoices::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewInvoice {
             company_id: company_b,
             contact_id: contact_b,

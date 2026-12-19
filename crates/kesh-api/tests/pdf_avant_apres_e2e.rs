@@ -266,7 +266,7 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
         .collect();
     let (invoice, _) = invoices::create(
         pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id: s.contact_id,
@@ -279,9 +279,14 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, s.company_id, invoice.id, s.admin_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        s.company_id,
+        invoice.id,
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .expect("validation");
     invoice.id
 }
 
@@ -313,7 +318,7 @@ async fn derouler(pool: MySqlPool, mode: ModeReferences) -> Vec<String> {
             invoice_id: b_prime,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .expect("avoir de (b')")

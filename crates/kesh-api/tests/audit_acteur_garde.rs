@@ -16,7 +16,8 @@
 //! # L'inventaire des sites NON RÉSOLUS (D4-ter du `CLAUDE.md`)
 //!
 //! On n'énumère pas les formes qui attribuent la clé ; on inventorie l'ensemble
-//! clos de ce qui ne l'attribue pas. **Cinq motifs**, cherchés sur la source
+//! clos de ce qui ne l'attribue pas. **Cinq motifs** (et un sixième, par
+//! signature : voir plus bas), cherchés sur la source
 //! assainie **jointe** (blancs et retours à la ligne tolérés entre le nom et sa
 //! parenthèse, et entre les arguments) :
 //!
@@ -31,6 +32,14 @@
 //!    plus, et la forme qui jetterait la clé est désormais
 //!    `Acteur::utilisateur(…)` (motif 2). Le motif reste, avec sa sonde (h),
 //!    par prudence contre un retour de l'ancienne signature.
+//!
+//! 6. **Par signature** (Story 110-2, #431) : une fonction de production dont un
+//!    paramètre est un `i64` nommé comme un utilisateur (`*user_id`, `uid`,
+//!    `*_uid`, `actor_id`, `*_actor_id`, `actor_*_id`, `acting_user`, `*_by`),
+//!    sans `Acteur`, `Actor`, `CurrentUser` ni `*api_key_id`, et dont le corps
+//!    écrit une trace ou construit un acteur, doit figurer dans [`SITES`] sous
+//!    une raison finale (ou dans [`ECRIVAINS_NUS_COMPLEMENT`], vide). Ce motif
+//!    ne rougit pas sur une forme inconnue : angles morts écrits plus bas.
 //!
 //! # Sa clé : le SITE, non le fichier
 //!
@@ -49,7 +58,8 @@
 //!
 //! Chaque site compté en a une ([`Raison`]) et cite l'appelant qui l'établit.
 //! Une fonction atteinte aussi par une route comptable n'entre dans aucune raison
-//! finale : elle est [`Raison::AConvertir`].
+//! finale : elle reçoit l'acteur (Story 110-2 : la raison `AConvertir` n'existe
+//! plus, la garde échoue fermée).
 //!
 //! ⚠️ **Une raison finale repose sur l'ensemble des appelants** (revue P1, B1 =
 //! E1) : le texte du site ne bouge pas quand une route comptable se met à appeler
@@ -120,6 +130,17 @@
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
 //!    une clé MCP n'est pas une clé REST (#1057).
+//! 10. **Le motif 6 (par signature)** ne voit ni un autre nom que ceux de la
+//!     Story 110-2, ni un autre type (`Option<i64>`, `&i64`, `u64` :
+//!     `invoice_email.rs` porte un `actor_user_id: Option<i64>`), ni un
+//!     identifiant porté par un champ de structure, une variante d'énumération ou
+//!     un n-uplet (`LinkRequest`, `RepairTrigger::Restore { actor_user_id, … }`,
+//!     `DemoFacts.actor`), ni un paramètre de closure, ni un appel par un import
+//!     renommé (`E::for_actor`). Une entrée construite par l'appelant et passée
+//!     toute faite est vue là où elle se construit, par les motifs 1 à 5.
+//!     Le `None` positionnel (angle mort 1), relevé à neuf à la Story 110-2 sur
+//!     les 24 fonctions à `*api_key_id: Option<i64>` : aucun en production ;
+//!     `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`, fixture) reste seul.
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;
@@ -167,14 +188,10 @@ enum Raison {
     /// Une fixture (`kesh-seed/src/pieges.rs`, derrière la fonctionnalité
     /// `pieges`) : pas de requête, pas de clé (Story 35-8a2).
     Fixture,
-    /// Tout le reste : une clé `read-write` peut y agir et n'est pas attribuée.
-    /// Les écritures des routes du journal et des rapprochements sont converties
-    /// depuis la 35-8a2 ; le reste au déploiement (Epic 36).
-    AConvertir,
 }
 
 use Motif::{ApiKeyNone, User, Utilisateur};
-use Raison::{AConvertir, AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Systeme};
+use Raison::{AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Systeme};
 
 /// **La table close des sites.** `(fichier, fonction englobante, motif, nombre,
 /// raison, appelant qui établit la raison)` — les lignes de `lib.rs` sont celles
@@ -193,6 +210,13 @@ use Raison::{AConvertir, AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restau
 /// client, paiement fournisseur) prennent l'acteur, que leurs routes et le
 /// dé-rapprochement leur passent — leurs six entrées `AConvertir` sortent de la
 /// table (93 entrées et 98 sites → 87 et 92).
+///
+/// Puis à la Story 110-2 (#431) : les quarante-sept entrées `AConvertir` (cinquante
+/// sites, quatorze dépôts) reçoivent l'acteur et sortent de la table, et la
+/// raison `AConvertir` disparaît ; la table dit **44 entrées** (30 `AdminSansCle`,
+/// 5 `PreAuth`, 3 `Definition`, 2 `Systeme`, 2 `Mcp`, 1 `Restauration`,
+/// 1 `Fixture`) et **55 sites** (recomptés depuis le tableau ; `semer` de
+/// `kesh-seed` porte les dix appels de la fixture).
 #[rustfmt::skip]
 const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     // ── kesh-api ────────────────────────────────────────────────────────────
@@ -278,84 +302,18 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`update_dunning_settings` (lib.rs:302), `require_not_pat`"),
     ("crates/kesh-db/src/repositories/company_invoice_settings.rs", "update", User, 1, AdminSansCle,
         "`update_invoice_settings` (lib.rs:289), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", User, 2, AConvertir,
-        "`create_credit_note` (lib.rs:656)"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", ApiKeyNone, 1, AConvertir,
-        "`create_credit_note` (lib.rs:656)"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", Utilisateur, 1, AConvertir,
-        "`create_credit_note` (lib.rs:656), l'écriture de l'avoir — 35-8a2"),
     ("crates/kesh-db/src/repositories/installation_settings.rs", "update_settings", User, 2, AdminSansCle,
         "`update_session_settings` (lib.rs:375), `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", User, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", ApiKeyNone, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", Utilisateur, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777), l'écriture du règlement — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", User, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", ApiKeyNone, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", Utilisateur, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786), l'écriture du solde du reste — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "create", User, 1, AConvertir,
-        "`create_invoice` (lib.rs:648)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
         "`delete_invoice` (lib.rs:322), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "set_dunning_pause", User, 1, AConvertir,
-        "`pause_dunning` (lib.rs:796)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", User, 1, AConvertir,
-        "`unvalidate_invoice_handler` (lib.rs:754)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", Utilisateur, 1, AConvertir,
-        "`unvalidate_invoice_handler` (lib.rs:754), la suppression de l'écriture (motif 5 jusqu'à la 35-8a2)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "update", User, 1, AConvertir,
-        "`update_invoice` (lib.rs:651)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", User, 1, AConvertir,
-        "`validate_invoice_handler` (lib.rs:748)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", Utilisateur, 1, AConvertir,
-        "`validate_invoice_handler` (lib.rs:748), l'écriture de la facture (AC4, limite assertée) — 35-8a2"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "cancel_batch", User, 1, AConvertir,
-        "`cancel_payment_batch` (lib.rs:743)"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "confirm_batch", User, 1, AConvertir,
-        "`confirm_payment_batch` (lib.rs:739)"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "create_batch", User, 1, AConvertir,
-        "`create_payment_batch` (lib.rs:735)"),
-    ("crates/kesh-db/src/repositories/products.rs", "archive", User, 1, AConvertir,
-        "`archive_product` (lib.rs:640)"),
-    ("crates/kesh-db/src/repositories/products.rs", "create", User, 1, AConvertir,
-        "`create_product` (lib.rs:633)"),
-    ("crates/kesh-db/src/repositories/products.rs", "update", User, 1, AConvertir,
-        "`update_product` (lib.rs:636)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "create_in_tx", User, 1, AConvertir,
-        "`reconciliation_rules::post_create` (lib.rs:984)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "soft_delete_by_id_for_company", User, 1, AConvertir,
-        "`reconciliation_rules::delete` (lib.rs:988)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "update_in_tx", User, 1, AConvertir,
-        "`reconciliation_rules::patch` (lib.rs:988)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", User, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", ApiKeyNone, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683), lettrage `reversal`"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", Utilisateur, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683), la contre-passation de l'achat — 35-8a2"),
     // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
     // `create_draft_in_tx_with_policy` ; deux traces, `supplier_invoice.created` et
     // `supplier_invoice.duplicate_confirmed` (règle 2 confirmée), au nom de
     // l'utilisateur de la clé pour une intégration (dette connue).
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "create_draft_in_tx_with_policy", User, 2, AConvertir,
-        "`create_supplier_invoice` (lib.rs:661), `complete_import`"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
         "`delete_supplier_invoice` (lib.rs:330), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "pay_in_tx", ApiKeyNone, 1, AConvertir,
-        "`pay_supplier_invoice` (lib.rs:679)"),
     // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
     // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`.
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "update_draft_in_tx_with_policy", User, 2, AConvertir,
-        "`update_supplier_invoice` (lib.rs:667)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", User, 1, AConvertir,
-        "`validate_supplier_invoice` (lib.rs:671)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", Utilisateur, 1, AConvertir,
-        "`validate_supplier_invoice` (lib.rs:671), l'écriture d'achat — 35-8a2"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
     ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 6, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
@@ -785,7 +743,7 @@ fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
          REFERENCES :\n  {}\n\n\
          Une référence NEUVE (une route, un appelant) : vérifier qu'aucune clé \
          `read-write` ne l'atteint — sinon la raison n'est plus finale, le site passe \
-         en `AConvertir` (ou mieux, reçoit l'acteur) ; puis inscrire la référence.",
+         doit recevoir l'acteur ; puis inscrire la référence.",
         e.join("\n  ")
     );
 }
@@ -795,7 +753,7 @@ fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
 #[test]
 fn chaque_site_de_raison_finale_a_sa_liste_de_references() {
     for (fichier, fonction, motif, _, raison, _) in SITES {
-        if matches!(raison, AConvertir | Definition) {
+        if matches!(raison, Definition) {
             continue;
         }
         assert!(
@@ -1059,4 +1017,271 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
             .any(|x| x.contains("NON DÉCLARÉE") && x.contains("fn handler")),
         "{e:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Motif 6 — par signature (Story 110-2, #431)
+// ---------------------------------------------------------------------------
+
+/// Un paramètre `i64` qui nomme un utilisateur : `*user_id`, `uid`, `*_uid`,
+/// `actor_id`, `*_actor_id`, `actor_*_id`, `acting_user`, `*_by`.
+static RE_ID_UTILISATEUR_NU: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b(\w*user_id|(?:\w+_)?uid|(?:\w+_)?actor(?:_\w+)?_id|acting_user|\w+_by)\s*:\s*i64",
+    )
+    .unwrap()
+});
+/// Ce qui dit qu'une fonction reçoit déjà une clé ou un acteur.
+static RE_PARAMETRE_ACTEUR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(Acteur|Actor|CurrentUser)\b|\w*api_key_id").unwrap());
+/// Ce que le corps fait quand il écrit une trace ou construit un acteur.
+static RE_CORPS_ECRIT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"NewAuditLogEntry::|audit_log::insert|build_audit_entry\s*\(|Acteur::utilisateur\s*\(|\bActeur\s*\{|\bActor\s*\{",
+    )
+    .unwrap()
+});
+
+/// `(nom, paramètres, corps)` de chaque `fn` à corps d'une source assainie.
+/// Les génériques (`<…>`) sont sautés ; une déclaration sans corps (`;`) est
+/// ignorée. Une fonction imbriquée figure à part, et son texte reste dans le
+/// corps de l'englobante (angle mort écrit à l'en-tête).
+fn fonctions_avec_corps(source: &str) -> Vec<(String, String, String)> {
+    let octets = source.as_bytes();
+    let mut out = Vec::new();
+    for c in RE_FN.captures_iter(source) {
+        let nom = c[1].to_string();
+        let mut i = c.get(0).unwrap().end();
+        let saute_blancs = |mut i: usize| {
+            while i < octets.len() && octets[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            i
+        };
+        i = saute_blancs(i);
+        if octets.get(i) == Some(&b'<') {
+            let mut profondeur = 0i32;
+            while i < octets.len() {
+                match octets[i] {
+                    b'<' => profondeur += 1,
+                    b'>' if i == 0 || octets[i - 1] != b'-' => {
+                        profondeur -= 1;
+                        if profondeur == 0 {
+                            i += 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            i = saute_blancs(i);
+        }
+        if octets.get(i) != Some(&b'(') {
+            continue;
+        }
+        let debut_params = i + 1;
+        let mut profondeur = 0i32;
+        while i < octets.len() {
+            match octets[i] {
+                b'(' => profondeur += 1,
+                b')' => {
+                    profondeur -= 1;
+                    if profondeur == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let params = source[debut_params..i.min(source.len())].to_string();
+        // Jusqu'au `{` du corps, ou au `;` d'une déclaration sans corps.
+        let mut j = i;
+        while j < octets.len() && octets[j] != b'{' && octets[j] != b';' {
+            j += 1;
+        }
+        if octets.get(j) != Some(&b'{') {
+            continue;
+        }
+        let mut profondeur = 0i32;
+        let mut fin = source.len();
+        let mut debut_ligne = j;
+        'lignes: for ligne in source[j..].split_inclusive('\n') {
+            let (o, f) = accolades_hors_chaines(ligne);
+            profondeur += o - f;
+            debut_ligne += ligne.len();
+            if profondeur <= 0 {
+                fin = debut_ligne;
+                break 'lignes;
+            }
+        }
+        out.push((nom, params, source[j..fin].to_string()));
+    }
+    out
+}
+
+/// Les fonctions de production d'une source **brute** qui prennent l'identifiant
+/// d'un utilisateur nu (sans acteur, sans clé) et écrivent une trace ou
+/// construisent un acteur.
+fn ecrivains_a_identifiant_nu(brut: &str) -> Vec<String> {
+    let source = source_assainie(brut);
+    fonctions_avec_corps(&source)
+        .into_iter()
+        .filter(|(_, params, corps)| {
+            RE_ID_UTILISATEUR_NU.is_match(params)
+                && !RE_PARAMETRE_ACTEUR.is_match(params)
+                && RE_CORPS_ECRIT.is_match(corps)
+        })
+        .map(|(nom, _, _)| nom)
+        .collect()
+}
+
+/// Les écrivains à identifiant nu **non admis** : ni une entrée de `table`
+/// (toutes de raison finale depuis la suppression d'`AConvertir`), ni la table
+/// complémentaire `complement`.
+fn ecrivains_nus_non_admis(
+    sources: &[(String, String)],
+    table: &[(&str, &str, Motif, usize, Raison, &str)],
+    complement: &[(&str, &str, Raison, &str)],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (fichier, brut) in sources {
+        for nom in ecrivains_a_identifiant_nu(brut) {
+            let admis = table.iter().any(|(f, g, ..)| f == fichier && *g == nom)
+                || complement
+                    .iter()
+                    .any(|(f, g, ..)| f == fichier && *g == nom);
+            if !admis {
+                out.push(format!("{fichier} / fn {nom}"));
+            }
+        }
+    }
+    out
+}
+
+/// **Les écrivains à identifiant nu sans entrée de `SITES`** — ceux que les cinq
+/// motifs ne voient pas (variable `None`, import renommé). Vide à la Story
+/// 110-2 : les onze fonctions qui restent sans clé ont déjà leur entrée de
+/// raison finale dans [`SITES`].
+#[rustfmt::skip]
+const ECRIVAINS_NUS_COMPLEMENT: &[(&str, &str, Raison, &str)] = &[];
+
+#[test]
+fn aucun_ecrivain_a_identifiant_nu_hors_des_raisons_finales() {
+    let e = ecrivains_nus_non_admis(&sources_du_depot(), SITES, ECRIVAINS_NUS_COMPLEMENT);
+    assert!(
+        e.is_empty(),
+        "⛔ Un écrivain de production ne prend qu'un identifiant d'utilisateur \
+         (`user_id: i64`) :\n  {}\n\n\
+         Une clé d'API qui l'atteint serait journalisée comme une personne (#431). \
+         Lui passer l'acteur (`acteur: Acteur`, `NewAuditLogEntry::par`, \
+         `current_user.acteur()` à la route) ; si aucune clé ne peut l'atteindre \
+         (route sous `require_not_pat`, pré-authentification, démarrage), \
+         l'inscrire dans `SITES` avec sa raison finale et ses références.",
+        e.join("\n  ")
+    );
+}
+
+/// (j) Un écrivain neuf à `user_id: i64` seul rougit, en nommant fichier et fonction.
+#[test]
+fn sonde_j_un_ecrivain_a_user_id_seul_rougit() {
+    let sources = [(
+        "crates/x/src/neuf.rs".to_string(),
+        "pub async fn ecrit(tx: &mut Tx, user_id: i64) {\n    NewAuditLogEntry::for_actor(user_id, cle_locale, \"a.b\", \"a\", 1, None);\n}\n"
+            .to_string(),
+    )];
+    let e = ecrivains_nus_non_admis(&sources, &[], &[]);
+    assert_eq!(e, ["crates/x/src/neuf.rs / fn ecrit"], "{e:?}");
+}
+
+/// (k) Le même écrivain, avec un paramètre `api_key_id: Option<i64>` (ou un
+/// `Acteur`, ou un `CurrentUser`), ne rougit pas.
+#[test]
+fn sonde_k_un_ecrivain_qui_recoit_la_cle_ne_rougit_pas() {
+    for params in [
+        "tx: &mut Tx, user_id: i64, api_key_id: Option<i64>",
+        "tx: &mut Tx, user_id: i64, actor_api_key_id: Option<i64>",
+        "tx: &mut Tx, acteur: Acteur, user_id: i64",
+        "tx: &mut Tx, u: &CurrentUser, user_id: i64",
+    ] {
+        let brut = format!(
+            "pub async fn ecrit({params}) {{\n    NewAuditLogEntry::for_actor(user_id, None, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert!(ecrivains_a_identifiant_nu(&brut).is_empty(), "{params}");
+    }
+}
+
+/// (l) Un écrivain dans un `mod tests` ne compte pas.
+#[test]
+fn sonde_l_un_ecrivain_de_test_ne_compte_pas() {
+    let brut = "#[cfg(test)]\nmod tests {\n    fn ecrit(user_id: i64) {\n        NewAuditLogEntry::user(user_id, \"a.b\", \"a\", 1, None);\n    }\n}\n";
+    assert!(ecrivains_a_identifiant_nu(brut).is_empty());
+}
+
+/// (m) Le même écrivain à `uid: i64` (et les autres noms de la Décision 6)
+/// rougit ; `company_id`, `invoice_id`, `contractor_id` et `guid` ne comptent pas.
+#[test]
+fn sonde_m_les_noms_d_utilisateur_de_la_decision_6() {
+    for nom in [
+        "user_id",
+        "uid",
+        "audit_uid",
+        "actor_id",
+        "actor_user_id",
+        "acting_user",
+        "created_by",
+        "cancelled_by",
+    ] {
+        let brut = format!(
+            "fn ecrit(tx: &mut Tx, {nom}: i64) {{\n    NewAuditLogEntry::user({nom}, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert_eq!(ecrivains_a_identifiant_nu(&brut), ["ecrit"], "{nom}");
+    }
+    for nom in [
+        "company_id",
+        "invoice_id",
+        "contractor_id",
+        "factor_id",
+        "guid",
+    ] {
+        let brut = format!(
+            "fn ecrit(tx: &mut Tx, {nom}: i64) {{\n    NewAuditLogEntry::user(1, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert!(ecrivains_a_identifiant_nu(&brut).is_empty(), "{nom}");
+    }
+}
+
+/// (n) Un écrivain dont `SITES` porte déjà une entrée de raison finale ne rougit
+/// pas ; un homonyme d'un autre fichier, si.
+#[test]
+fn sonde_n_un_ecrivain_deja_inscrit_ne_rougit_pas() {
+    let brut = "fn ecrit(user_id: i64) {\n    NewAuditLogEntry::user(user_id, \"a.b\", \"a\", 1, None);\n}\n"
+        .to_string();
+    let sources = [
+        ("crates/x/src/connu.rs".to_string(), brut.clone()),
+        ("crates/x/src/autre.rs".to_string(), brut),
+    ];
+    let table = [(
+        "crates/x/src/connu.rs",
+        "ecrit",
+        Motif::User,
+        1,
+        AdminSansCle,
+        "route sous `require_not_pat`",
+    )];
+    let e = ecrivains_nus_non_admis(&sources, &table, &[]);
+    assert_eq!(e, ["crates/x/src/autre.rs / fn ecrit"], "{e:?}");
+}
+
+/// Une fonction qui écrit sans clé mais par une forme que les cinq motifs ne
+/// voient pas (variable `None`) est attrapée par la signature seule.
+#[test]
+fn sonde_o_la_forme_invisible_aux_cinq_motifs_est_vue_par_la_signature() {
+    let brut = "fn ecrit(tx: &mut Tx, user_id: i64) {\n    let cle = None;\n    NewAuditLogEntry::for_actor(user_id, cle, \"a.b\", \"a\", 1, None);\n}\n";
+    assert!(
+        sites_de(brut).is_empty(),
+        "les cinq motifs ne voient pas cette forme"
+    );
+    assert_eq!(ecrivains_a_identifiant_nu(brut), ["ecrit"]);
 }

@@ -161,11 +161,12 @@ pub struct AuditLogEntry {
 ///
 /// ⛔ Le seul constructeur **nommé** sans clé est [`Acteur::utilisateur`]. Les
 /// champs sont publics : un littéral `Acteur { …, api_key_id: None }` — ou
-/// `letterings::Actor { …, api_key_id: None }`, son alias, que la production
-/// écrit encore à plusieurs endroits — construit aussi un acteur sans clé. La
-/// garde `crates/kesh-api/tests/audit_acteur_garde.rs` compte les deux formes
-/// (motifs 2 et 3), site par site, avec leur raison. Côté HTTP, l'acteur se tire
-/// du `CurrentUser` (`impl From<&CurrentUser> for Acteur`, `kesh-api/src/audit.rs`).
+/// `letterings::Actor { …, api_key_id: None }`, son alias — construit aussi un
+/// acteur sans clé. La garde `crates/kesh-api/tests/audit_acteur_garde.rs`
+/// compte ces formes (motifs 2 et 3), site par site, avec leur raison, et
+/// refuse (motif 6) un écrivain neuf qui ne prendrait qu'un `user_id: i64`.
+/// Côté HTTP, l'acteur se tire du `CurrentUser` : `current_user.acteur()`
+/// (`kesh-api/src/audit.rs`, Story 110-2).
 ///
 /// `letterings::Actor` en est un alias : le lettrage portait ce couple depuis
 /// la Story 15-1a.

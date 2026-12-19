@@ -1243,21 +1243,33 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         vat_rate: Decimal::new(81, 1),
         default_revenue_account_id: compte,
     };
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(usd)))
-        .await
-        .unwrap_err();
+    let err = products::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouveau(Some(usd)),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::AccountInForeignCurrency { .. }),
         "{err:?}"
     );
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(fx.gain)))
-        .await
-        .unwrap_err();
+    let err = products::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouveau(Some(fx.gain)),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(designation(err).0, FxDesignation::Gain);
 
-    let p = products::create(&pool, s.admin_user_id, nouveau(Some(s.accounts["3000"])))
-        .await
-        .unwrap();
+    let p = products::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouveau(Some(s.accounts["3000"])),
+    )
+    .await
+    .unwrap();
     let maj = |compte: Option<i64>, nom: &str| ProductUpdate {
         name: nom.into(),
         description: None,
@@ -1270,7 +1282,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(fx.perte), "A"),
     )
     .await
@@ -1281,7 +1293,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(usd), "A"),
     )
     .await
@@ -1302,7 +1314,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(usd), "Renommé"),
     )
     .await
@@ -1330,9 +1342,14 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
         provider_type: None,
     };
     let mut tx = pool.begin().await.unwrap();
-    let r = reconciliation_rules::create_in_tx(&mut tx, c, s.admin_user_id, &regle(usd, "a"))
-        .await
-        .unwrap();
+    let r = reconciliation_rules::create_in_tx(
+        &mut tx,
+        c,
+        Acteur::utilisateur(s.admin_user_id),
+        &regle(usd, "a"),
+    )
+    .await
+    .unwrap();
     assert_eq!(r.counterparty_account_id, usd);
     tx.commit().await.unwrap();
 
@@ -1340,7 +1357,7 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         c,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         &regle(s.accounts["4000"], "b"),
     )
     .await
@@ -1350,7 +1367,7 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
     let r = reconciliation_rules::update_in_tx(
         &mut tx,
         c,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         r.id,
         r.version,
         &UpdateReconciliationRule {

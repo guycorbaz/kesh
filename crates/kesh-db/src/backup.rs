@@ -2637,7 +2637,7 @@ mod tests {
         for id in &mut ids {
             let (invoice, _) = invoices::create(
                 pool,
-                seeded.admin_user_id,
+                crate::entities::Acteur::utilisateur(seeded.admin_user_id),
                 NewInvoice {
                     company_id: seeded.company_id,
                     contact_id: contact.id,

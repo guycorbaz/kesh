@@ -237,7 +237,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     let date = NaiveDate::from_ymd_opt(2026, 3, 5).unwrap();
     let (facture, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -257,9 +257,14 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, seeded.company_id, facture.id, seeded.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        facture.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     // Impôt préalable : débit du compte récupérable configuré (`1000`).
     poser_ecriture(pool, &seeded, "1000", "2000", dec!(8.10), None).await;

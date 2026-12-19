@@ -100,7 +100,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
             })
             .collect(),
     };
-    let (inv, lines) = invoices::create(&pool, seeded.admin_user_id, new)
+    let (inv, lines) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
 
@@ -128,10 +128,14 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .expect("compte d'arrondi");
 
     // Voie 4 — débit créance de l'écriture (validation de la facture).
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-            .await
-            .expect("validate invoice");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     let receivable = seeded.accounts["1100"];
     let creance = validated
         .journal_entry
@@ -239,7 +243,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
                 vat_rate: rate,
             }],
         };
-        let (inv, lines) = invoices::create(&pool, seeded.admin_user_id, new)
+        let (inv, lines) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
             .await
             .expect("create invoice");
         assert_eq!(
@@ -312,7 +316,7 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     ];
     let (inv, lignes) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -352,10 +356,14 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     kesh_db::test_fixtures::designate_rounding_account(&pool, seeded.company_id)
         .await
         .expect("compte d'arrondi");
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-            .await
-            .expect("validate invoice");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     let rounded = invoice_total_ttc_rounded(
         lignes.iter().map(|l| (l.line_total, l.vat_rate)),
         validated.invoice.rounding_amount,

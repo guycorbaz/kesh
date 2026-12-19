@@ -218,7 +218,7 @@ async fn open_invoice_of_au(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -421,7 +421,7 @@ async fn cancel_settlement_roles_and_refusals(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -471,7 +471,7 @@ async fn pay_then_cancel_the_invoice(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -847,7 +847,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         paid_on,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();

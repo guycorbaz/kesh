@@ -1082,7 +1082,7 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1100,7 +1100,7 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
         &pool,
         seeded.company_id,
         validated.invoice.id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1159,7 +1159,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
         .unwrap();
     let (draft, _) = invoices::create(
         &pool,
-        admin,
+        Acteur::utilisateur(admin),
         NewInvoice {
             company_id: company,
             contact_id: contact,
@@ -1179,7 +1179,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, company, draft.id, admin)
+    invoices::validate_invoice(&pool, company, draft.id, Acteur::utilisateur(admin))
         .await
         .unwrap();
     let note = credit_notes::create_credit_note(
@@ -1189,7 +1189,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
             invoice_id: draft.id,
             date: today(),
         },
-        admin,
+        Acteur::utilisateur(admin),
     )
     .await
     .unwrap();

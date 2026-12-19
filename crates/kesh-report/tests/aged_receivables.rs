@@ -81,7 +81,7 @@ async fn mk_validated(
     let date = due_date.unwrap_or_else(as_of);
     let (inv, _lines) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -101,9 +101,14 @@ async fn mk_validated(
     )
     .await
     .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice")
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice")
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -141,7 +146,7 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
     .await;
     invoices::set_dunning_pause(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         paused.invoice.id,
         seeded.company_id,
         paused.invoice.version,
@@ -168,7 +173,7 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
     // Brouillon (créé, non validé) → exclu.
     invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id: beta,
@@ -340,7 +345,7 @@ async fn settle(
         .expect("version de la facture");
     invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice_id,
         SettlementChoice::InternalAccount {
@@ -493,7 +498,7 @@ async fn aged_total_matches_receivable_ledger(pool: MySqlPool) {
             invoice_id: credited.invoice.id,
             date: days_before(2),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir");

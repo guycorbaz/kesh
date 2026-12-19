@@ -165,7 +165,7 @@ async fn create_and_find_by_id_scopes_by_company(pool: MySqlPool) {
     let created = reconciliation_rules::create_in_tx(
         &mut tx,
         company_a,
-        user_a,
+        Acteur::utilisateur(user_a),
         &make_rule(
             "Swisscom auto",
             ReconciliationMatchType::CounterpartyContains,
@@ -224,7 +224,7 @@ async fn unique_match_type_value_per_company_when_active(pool: MySqlPool) {
     reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 1",
             ReconciliationMatchType::CounterpartyContains,
@@ -241,7 +241,7 @@ async fn unique_match_type_value_per_company_when_active(pool: MySqlPool) {
     let conflict = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 2 même match",
             ReconciliationMatchType::CounterpartyContains,
@@ -277,7 +277,7 @@ async fn unique_partial_allows_create_when_existing_inactive(pool: MySqlPool) {
     let r1 = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 1",
             ReconciliationMatchType::CounterpartyContains,
@@ -292,10 +292,14 @@ async fn unique_partial_allows_create_when_existing_inactive(pool: MySqlPool) {
 
     // Soft-delete r1.
     let mut tx = pool.begin().await.unwrap();
-    let transitioned =
-        reconciliation_rules::soft_delete_by_id_for_company(&mut tx, company_id, user_id, r1.id)
-            .await
-            .unwrap();
+    let transitioned = reconciliation_rules::soft_delete_by_id_for_company(
+        &mut tx,
+        company_id,
+        Acteur::utilisateur(user_id),
+        r1.id,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     assert!(transitioned);
 
@@ -304,7 +308,7 @@ async fn unique_partial_allows_create_when_existing_inactive(pool: MySqlPool) {
     let r2 = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 2 reuse same match",
             ReconciliationMatchType::CounterpartyContains,
@@ -337,7 +341,7 @@ async fn unique_partial_conflicts_on_reactivation(pool: MySqlPool) {
     let r1 = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 1 (sera archivée)",
             ReconciliationMatchType::CounterpartyContains,
@@ -352,9 +356,14 @@ async fn unique_partial_conflicts_on_reactivation(pool: MySqlPool) {
 
     // Soft-delete r1.
     let mut tx = pool.begin().await.unwrap();
-    reconciliation_rules::soft_delete_by_id_for_company(&mut tx, company_id, user_id, r1.id)
-        .await
-        .unwrap();
+    reconciliation_rules::soft_delete_by_id_for_company(
+        &mut tx,
+        company_id,
+        Acteur::utilisateur(user_id),
+        r1.id,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     // Créer r2 active avec mêmes match → succès.
@@ -362,7 +371,7 @@ async fn unique_partial_conflicts_on_reactivation(pool: MySqlPool) {
     let r2 = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Rule 2 active",
             ReconciliationMatchType::CounterpartyContains,
@@ -386,7 +395,7 @@ async fn unique_partial_conflicts_on_reactivation(pool: MySqlPool) {
     let res = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r1.id,
         r1_after_delete.version,
         &UpdateReconciliationRule {
@@ -427,7 +436,7 @@ async fn list_filters_active(pool: MySqlPool) {
     let r1 = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "R1",
             ReconciliationMatchType::CounterpartyContains,
@@ -441,7 +450,7 @@ async fn list_filters_active(pool: MySqlPool) {
     reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "R2",
             ReconciliationMatchType::CounterpartyContains,
@@ -455,7 +464,7 @@ async fn list_filters_active(pool: MySqlPool) {
     reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "R3",
             ReconciliationMatchType::ReferenceContains,
@@ -469,9 +478,14 @@ async fn list_filters_active(pool: MySqlPool) {
     tx.commit().await.unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    reconciliation_rules::soft_delete_by_id_for_company(&mut tx, company_id, user_id, r1.id)
-        .await
-        .unwrap();
+    reconciliation_rules::soft_delete_by_id_for_company(
+        &mut tx,
+        company_id,
+        Acteur::utilisateur(user_id),
+        r1.id,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     // Sans filtre : 3 (R1 archivée + R2 + R3 actives).
@@ -518,7 +532,7 @@ async fn update_uses_optimistic_lock(pool: MySqlPool) {
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Initial",
             ReconciliationMatchType::CounterpartyContains,
@@ -537,7 +551,7 @@ async fn update_uses_optimistic_lock(pool: MySqlPool) {
     let r2 = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         1,
         &UpdateReconciliationRule {
@@ -556,7 +570,7 @@ async fn update_uses_optimistic_lock(pool: MySqlPool) {
     let res = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         1, // stale
         &UpdateReconciliationRule {
@@ -586,7 +600,7 @@ async fn soft_delete_sets_active_false_idempotent(pool: MySqlPool) {
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "To delete",
             ReconciliationMatchType::CounterpartyExact,
@@ -602,10 +616,14 @@ async fn soft_delete_sets_active_false_idempotent(pool: MySqlPool) {
 
     // Premier soft_delete → transition active=true→false (AC #110).
     let mut tx = pool.begin().await.unwrap();
-    let transitioned_1 =
-        reconciliation_rules::soft_delete_by_id_for_company(&mut tx, company_id, user_id, r.id)
-            .await
-            .unwrap();
+    let transitioned_1 = reconciliation_rules::soft_delete_by_id_for_company(
+        &mut tx,
+        company_id,
+        Acteur::utilisateur(user_id),
+        r.id,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     assert!(transitioned_1, "première transition doit être true→false");
 
@@ -618,10 +636,14 @@ async fn soft_delete_sets_active_false_idempotent(pool: MySqlPool) {
 
     // Second soft_delete → idempotent (AC #111), pas de nouvelle entrée audit.
     let mut tx = pool.begin().await.unwrap();
-    let transitioned_2 =
-        reconciliation_rules::soft_delete_by_id_for_company(&mut tx, company_id, user_id, r.id)
-            .await
-            .unwrap();
+    let transitioned_2 = reconciliation_rules::soft_delete_by_id_for_company(
+        &mut tx,
+        company_id,
+        Acteur::utilisateur(user_id),
+        r.id,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     assert!(!transitioned_2, "second soft_delete must be idempotent");
 
@@ -668,7 +690,7 @@ async fn increment_applied_count_atomic(pool: MySqlPool) {
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Counter test",
             ReconciliationMatchType::CounterpartyContains,
@@ -732,7 +754,7 @@ async fn create_with_default_project_persists(pool: MySqlPool) {
     let created = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule_with_project(
             "Swisscom projet",
             ReconciliationMatchType::CounterpartyContains,
@@ -767,7 +789,7 @@ async fn create_with_archived_project_rejected(pool: MySqlPool) {
     let res = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule_with_project(
             "Règle projet clos",
             ReconciliationMatchType::CounterpartyContains,
@@ -803,7 +825,7 @@ async fn create_with_unknown_or_cross_company_project_rejected(pool: MySqlPool) 
     let res = reconciliation_rules::create_in_tx(
         &mut tx,
         company_a,
-        user_a,
+        Acteur::utilisateur(user_a),
         &make_rule_with_project(
             "Règle projet fantôme",
             ReconciliationMatchType::CounterpartyContains,
@@ -825,7 +847,7 @@ async fn create_with_unknown_or_cross_company_project_rejected(pool: MySqlPool) 
     let res = reconciliation_rules::create_in_tx(
         &mut tx,
         company_a,
-        user_a,
+        Acteur::utilisateur(user_a),
         &make_rule_with_project(
             "Règle projet d'autrui",
             ReconciliationMatchType::CounterpartyExact,
@@ -859,7 +881,7 @@ async fn update_validates_new_project_but_grandfathers_unchanged(pool: MySqlPool
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "Base",
             ReconciliationMatchType::CounterpartyContains,
@@ -877,7 +899,7 @@ async fn update_validates_new_project_but_grandfathers_unchanged(pool: MySqlPool
     let updated = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         r.version,
         &UpdateReconciliationRule {
@@ -902,7 +924,7 @@ async fn update_validates_new_project_but_grandfathers_unchanged(pool: MySqlPool
     let relabeled = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         updated.version,
         &UpdateReconciliationRule {
@@ -921,7 +943,7 @@ async fn update_validates_new_project_but_grandfathers_unchanged(pool: MySqlPool
     let moved = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         relabeled.version,
         &UpdateReconciliationRule {
@@ -939,7 +961,7 @@ async fn update_validates_new_project_but_grandfathers_unchanged(pool: MySqlPool
     let cleared = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         moved.version,
         &UpdateReconciliationRule {
@@ -995,7 +1017,7 @@ async fn create_in_tx_rejects_non_postable_account(pool: MySqlPool) {
     let res = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "R",
             ReconciliationMatchType::CounterpartyContains,
@@ -1031,7 +1053,7 @@ async fn update_in_tx_guards_account_change_and_reactivation(pool: MySqlPool) {
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         &make_rule(
             "R",
             ReconciliationMatchType::CounterpartyContains,
@@ -1051,7 +1073,7 @@ async fn update_in_tx_guards_account_change_and_reactivation(pool: MySqlPool) {
     let res = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         99,
         &UpdateReconciliationRule {
@@ -1070,7 +1092,7 @@ async fn update_in_tx_guards_account_change_and_reactivation(pool: MySqlPool) {
     let r2 = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         1,
         &UpdateReconciliationRule {
@@ -1084,7 +1106,7 @@ async fn update_in_tx_guards_account_change_and_reactivation(pool: MySqlPool) {
     let r3 = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         r2.version,
         &UpdateReconciliationRule {
@@ -1101,7 +1123,7 @@ async fn update_in_tx_guards_account_change_and_reactivation(pool: MySqlPool) {
     let res = reconciliation_rules::update_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        Acteur::utilisateur(user_id),
         r.id,
         r3.version,
         &UpdateReconciliationRule {

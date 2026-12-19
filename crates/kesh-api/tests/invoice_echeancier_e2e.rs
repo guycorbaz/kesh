@@ -186,12 +186,18 @@ async fn create_validated_invoice(
         }],
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, admin_id, new).await.unwrap();
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(admin_id), new)
+        .await
+        .unwrap();
 
-    let validated =
-        kesh_db::repositories::invoices::validate_invoice(pool, company_id, inv.id, admin_id)
-            .await
-            .expect("validate_invoice");
+    let validated = kesh_db::repositories::invoices::validate_invoice(
+        pool,
+        company_id,
+        inv.id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
 
     (validated.invoice.id, validated.invoice.version)
 }
@@ -228,7 +234,7 @@ async fn list_due_dates_default_returns_only_unpaid_validated(pool: MySqlPool) {
     .await;
     let _ = invoices::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -459,7 +465,7 @@ async fn settle_on_draft_invoice_returns_409(pool: MySqlPool) {
     let contact_id = seed_contact(&pool, company_id, admin_id).await;
     let (inv, _) = invoices::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -1257,7 +1263,7 @@ async fn a_three_decimal_amount_is_refused_at_both_layers(pool: MySqlPool) {
 
     let err = kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         company_id,
         id,
         kesh_db::entities::SettlementChoice::InternalAccount { account_id: caisse },
@@ -1497,7 +1503,7 @@ async fn draft_123_44(pool: &MySqlPool) -> i64 {
     let contact_id = seed_contact(pool, company_id, admin_id).await;
     let (inv, _) = invoices::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -1540,9 +1546,14 @@ async fn the_invoice_carries_its_frozen_or_previewed_rounding(pool: MySqlPool) {
         "l'aperçu n'altère pas le TTC"
     );
 
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, draft, admin_id)
-        .await
-        .unwrap();
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        draft,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .unwrap();
     let v = get_invoice_json(&app, &token, draft).await;
     assert_eq!(v["roundingIsPreview"], false);
     assert_eq!(dec_of(&v["roundingAmount"]), dec!(0.01));
@@ -1576,10 +1587,14 @@ async fn the_unvalidation_response_carries_the_preview(pool: MySqlPool) {
     let (company_id, admin_id) = ids(&pool).await;
     designate_rounding(&pool, company_id).await;
     let id = draft_123_44(&pool).await;
-    let validated =
-        kesh_db::repositories::invoices::validate_invoice(&pool, company_id, id, admin_id)
-            .await
-            .unwrap();
+    let validated = kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .unwrap();
     let app = spawn_app(pool.clone()).await;
     let token = login(&app).await;
     let resp = app
@@ -1604,9 +1619,14 @@ async fn disabling_the_setting_leaves_issued_invoices_alone(pool: MySqlPool) {
     let (company_id, admin_id) = ids(&pool).await;
     designate_rounding(&pool, company_id).await;
     let id = draft_123_44(&pool).await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, id, admin_id)
-        .await
-        .unwrap();
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .unwrap();
     kesh_db::test_fixtures::disable_rounding_to_5_centimes(&pool, company_id)
         .await
         .unwrap();
@@ -2156,18 +2176,26 @@ async fn poser_jeu_paiement(
         }],
         project_id: None,
     };
-    let brouillon = invoices::create(pool, admin_id, brouillon_nouveau("Brouillon"))
-        .await
-        .unwrap()
-        .0
-        .id;
+    let brouillon = invoices::create(
+        pool,
+        Acteur::utilisateur(admin_id),
+        brouillon_nouveau("Brouillon"),
+    )
+    .await
+    .unwrap()
+    .0
+    .id;
     // Une annulée : montage direct en base (aucune route ne la produit sur une
     // facture jamais validée ; seul le statut compte pour le filtre).
-    let annulee = invoices::create(pool, admin_id, brouillon_nouveau("Annulée"))
-        .await
-        .unwrap()
-        .0
-        .id;
+    let annulee = invoices::create(
+        pool,
+        Acteur::utilisateur(admin_id),
+        brouillon_nouveau("Annulée"),
+    )
+    .await
+    .unwrap()
+    .0
+    .id;
     sqlx::query("UPDATE invoices SET status = 'cancelled' WHERE id = ?")
         .bind(annulee)
         .execute(pool)

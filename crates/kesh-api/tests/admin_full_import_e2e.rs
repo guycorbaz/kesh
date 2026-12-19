@@ -902,7 +902,7 @@ async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
 async fn validated_invoice_au(pool: &MySqlPool, biz: &Business, date: chrono::NaiveDate) -> i64 {
     let invoice_id = invoices::create(
         pool,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
@@ -934,9 +934,14 @@ async fn validated_invoice_au(pool: &MySqlPool, biz: &Business, date: chrono::Na
     .map(|(inv, _)| inv.id)
     .expect("création de la facture par le vrai chemin applicatif");
 
-    invoices::validate_invoice(pool, biz.ctx.company_id, invoice_id, biz.ctx.user_id)
-        .await
-        .expect("validation par le vrai chemin applicatif");
+    invoices::validate_invoice(
+        pool,
+        biz.ctx.company_id,
+        invoice_id,
+        Acteur::utilisateur(biz.ctx.user_id),
+    )
+    .await
+    .expect("validation par le vrai chemin applicatif");
 
     invoice_id
 }
@@ -1738,7 +1743,7 @@ async fn lettering_pieces_au(
         .expect("reste dû");
     let settlement_entry = invoice_settlements_write::settle_invoice(
         pool,
-        user,
+        Acteur::utilisateur(user),
         company,
         invoice,
         SettlementChoice::InternalAccount { account_id: caisse },
@@ -1785,7 +1790,7 @@ async fn lettering_pieces_au(
                     expense_account_id: biz.accounts["4000"],
                 }],
             },
-            user,
+            Acteur::utilisateur(user),
         )
         .await
         .expect("facture fournisseur")
@@ -1798,7 +1803,7 @@ async fn lettering_pieces_au(
         paid.id,
         SettlementChoice::InternalAccount { account_id: caisse },
         le,
-        user,
+        Acteur::utilisateur(user),
     )
     .await
     .expect("paiement")
@@ -1806,7 +1811,7 @@ async fn lettering_pieces_au(
     .settlement_journal_entry_id
     .expect("écriture de paiement");
     let cancelled = supplier_invoice("FF-ANNULEE").await;
-    supplier_invoices::cancel(pool, company, cancelled.id, user)
+    supplier_invoices::cancel(pool, company, cancelled.id, Acteur::utilisateur(user))
         .await
         .expect("annulation");
 
@@ -2384,7 +2389,7 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
 
     let invoice_id = invoices::create(
         &pool,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
@@ -2406,9 +2411,14 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
     .map(|(inv, _)| inv.id)
     .expect("le brouillon se crée : il ne porte aucune écriture");
 
-    let err = invoices::validate_invoice(&pool, biz.ctx.company_id, invoice_id, biz.ctx.user_id)
-        .await
-        .expect_err("valider produit l'écriture de vente — le verrou doit la refuser");
+    let err = invoices::validate_invoice(
+        &pool,
+        biz.ctx.company_id,
+        invoice_id,
+        Acteur::utilisateur(biz.ctx.user_id),
+    )
+    .await
+    .expect_err("valider produit l'écriture de vente — le verrou doit la refuser");
 
     assert!(
         matches!(err, kesh_db::errors::DbError::PeriodLocked { .. }),
@@ -4677,7 +4687,7 @@ async fn full_import_restores_a_supplier_invoice_under_the_centime(pool: MySqlPo
                     expense_account_id: biz.accounts["4000"],
                 }],
             },
-            biz.ctx.user_id,
+            Acteur::utilisateur(biz.ctx.user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -4694,7 +4704,7 @@ async fn full_import_restores_a_supplier_invoice_under_the_centime(pool: MySqlPo
             account_id: biz.accounts["1000"],
         },
         le,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
     )
     .await
     .expect("paiement de la facture sous le centime");
@@ -5691,7 +5701,7 @@ async fn facture_numerotee(
                 expense_account_id: biz.accounts["4000"],
             }],
         },
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -7332,7 +7342,7 @@ async fn full_import_of_a_0_18_0_backup_resets_the_group_ceiling(pool: MySqlPool
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
         c,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -7518,7 +7528,7 @@ async fn facture_et_avoir(pool: &MySqlPool, biz: &Business) {
             invoice_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap(),
         },
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
     )
     .await
     .expect("avoir");
@@ -7577,7 +7587,7 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
     };
     let (inv, _) = invoices::create(
         &pool,
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
@@ -7601,9 +7611,14 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
     )
     .await
     .expect("facture à commentaire");
-    invoices::validate_invoice(&pool, biz.ctx.company_id, inv.id, biz.ctx.user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        &pool,
+        biz.ctx.company_id,
+        inv.id,
+        Acteur::utilisateur(biz.ctx.user_id),
+    )
+    .await
+    .expect("validation");
     kesh_db::repositories::credit_notes::create_credit_note(
         &pool,
         kesh_db::entities::NewCreditNote {
@@ -7611,7 +7626,7 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
             invoice_id: inv.id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap(),
         },
-        biz.ctx.user_id,
+        Acteur::utilisateur(biz.ctx.user_id),
     )
     .await
     .expect("avoir");

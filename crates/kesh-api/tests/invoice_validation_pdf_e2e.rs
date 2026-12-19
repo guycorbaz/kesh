@@ -199,7 +199,7 @@ async fn brouillon(
 ) -> i64 {
     let (inv, _) = invoices::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -429,9 +429,14 @@ async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
     // La pièce refusée, validée par le dépôt (sans contrôle), est refusée au rendu : c'est le
     // refus que la validation devance.
     let sans_controle = brouillon(&pool, ids, lignes_trop_hautes).await;
-    invoices::validate_invoice(&pool, company_id, sans_controle, admin_id)
-        .await
-        .expect("validate_invoice par le dépôt");
+    invoices::validate_invoice(
+        &pool,
+        company_id,
+        sans_controle,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice par le dépôt");
     let resp = pdf(&app, &token, sans_controle).await;
     assert_eq!(resp.status(), 400);
     let body: serde_json::Value = resp.json().await.unwrap();
@@ -518,7 +523,7 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
         company_id,
         id,
         version,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         InvoiceUpdate {
             contact_id,
             date: common::jour::aujourd_hui_test(),
@@ -565,7 +570,7 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
         vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(PLACE + 1)],
     )
     .await;
-    invoices::validate_invoice(&pool, company_id, id, admin_id)
+    invoices::validate_invoice(&pool, company_id, id, Acteur::utilisateur(admin_id))
         .await
         .expect("validate_invoice par le dépôt");
     let avant = etat(&pool, id).await;

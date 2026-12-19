@@ -1208,7 +1208,7 @@ async fn les_autres_chemins_refusent_un_compte_stripe(pool: MySqlPool) {
                 expense_account_id: ctx.seeded.accounts["4000"],
             }],
         },
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

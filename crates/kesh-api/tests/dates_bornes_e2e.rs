@@ -355,7 +355,7 @@ impl Monde {
                     expense_account_id: self.compte("4000"),
                 }],
             },
-            self.societe.admin_user_id,
+            Acteur::utilisateur(self.societe.admin_user_id),
         )
         .await
         .expect("facture fournisseur")

@@ -156,7 +156,7 @@ pub async fn facture_payee(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur");
@@ -168,7 +168,7 @@ pub async fn facture_payee(
             bank_account_id: f.bank_account_id,
         },
         jour,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("règlement par virement");
@@ -335,7 +335,7 @@ pub async fn facture_ouverte(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur ouverte");
@@ -414,7 +414,7 @@ pub async fn lot_genere(
             requested_execution_date: NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
             supplier_invoice_ids: factures,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("création du lot");

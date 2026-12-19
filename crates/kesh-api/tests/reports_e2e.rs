@@ -1651,7 +1651,7 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     let date = NaiveDate::from_ymd_opt(2026, 7, 5).unwrap();
     let (inv, _) = invoices::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewInvoice {
             company_id: ctx.company_id,
             contact_id,
@@ -1671,9 +1671,14 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, ctx.company_id, inv.id, ctx.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        pool,
+        ctx.company_id,
+        inv.id,
+        Acteur::utilisateur(ctx.user_id),
+    )
+    .await
+    .unwrap();
 
     contact_name.to_string()
 }

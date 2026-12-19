@@ -1172,7 +1172,7 @@ async fn reglements_et_carte(pool: MySqlPool) {
                 expense_account_id: ctx.seeded.accounts["4000"],
             }],
         },
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

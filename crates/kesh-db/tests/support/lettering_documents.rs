@@ -92,7 +92,7 @@ pub async fn facture(
     .expect("contact");
     let (inv, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -112,9 +112,14 @@ pub async fn facture(
     )
     .await
     .expect("facture créée");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("facture validée");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture validée");
     inv.id
 }
 
@@ -157,7 +162,7 @@ pub async fn regler_par(
         .expect("version de la facture");
     let out = invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         choix,
@@ -197,7 +202,7 @@ pub async fn solder(
         .expect("version");
     let out = invoice_settlements_write::write_off_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         nature,
@@ -221,7 +226,7 @@ pub async fn crediter(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, le: Na
             invoice_id: inv,
             date: le,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir")
@@ -770,7 +775,7 @@ pub async fn facture_fournisseur(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -889,12 +894,19 @@ pub async fn payer_par(
     choix: SettlementChoice,
     le: NaiveDate,
 ) -> i64 {
-    supplier_invoices::pay(pool, seeded.company_id, id, choix, le, seeded.admin_user_id)
-        .await
-        .expect("paiement fournisseur")
-        .invoice
-        .settlement_journal_entry_id
-        .expect("écriture de règlement")
+    supplier_invoices::pay(
+        pool,
+        seeded.company_id,
+        id,
+        choix,
+        le,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("paiement fournisseur")
+    .invoice
+    .settlement_journal_entry_id
+    .expect("écriture de règlement")
 }
 
 /// Paie par virement depuis le compte bancaire des [`Achats`].
@@ -933,15 +945,21 @@ pub async fn payer_par_lot(
             requested_execution_date: le,
             supplier_invoice_ids: ids,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("lot créé");
     assert!(lot.failed.is_empty(), "montage : lot sans refus");
     let lot_id = lot.batch.expect("lot").batch.id;
-    payment_batches::confirm_batch(pool, seeded.company_id, lot_id, le, seeded.admin_user_id)
-        .await
-        .expect("lot confirmé");
+    payment_batches::confirm_batch(
+        pool,
+        seeded.company_id,
+        lot_id,
+        le,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("lot confirmé");
 }
 
 /// L'écriture d'achat d'une facture fournisseur.

@@ -5809,7 +5809,7 @@ async fn accept_refuses_when_a_partial_manual_settlement_lands_meanwhile(pool: M
     // (3) Le règlement manuel partiel, validé pendant l'attente.
     let partiel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -7843,7 +7843,7 @@ async fn accept_race_refuses_before_any_lettering(pool: MySqlPool) {
     // Le règlement manuel qui SOLDE la facture, pendant l'attente : il la lettre.
     let manuel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -11366,7 +11366,7 @@ async fn each_supplier_refusal_lands_in_failed(pool: MySqlPool) {
             account_id: c.seeded.accounts["1000"],
         },
         day_301b(6, 2),
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .unwrap();

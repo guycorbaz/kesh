@@ -555,7 +555,7 @@ impl Ctx {
                     expense_account_id: self.compte("4000"),
                 }],
             },
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
         )
         .await
         .expect("facture fournisseur")

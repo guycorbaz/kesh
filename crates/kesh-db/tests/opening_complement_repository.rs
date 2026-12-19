@@ -585,7 +585,7 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     .unwrap();
     let (invoice, _) = invoices::create(
         &pool,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         NewInvoice {
             company_id: co.company_id,
             contact_id: contact.id,
@@ -605,9 +605,14 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, co.company_id, invoice.id, co.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        co.company_id,
+        invoice.id,
+        Acteur::utilisateur(co.user_id),
+    )
+    .await
+    .unwrap();
     // Le compte débiteurs (1100) est mouvementé par la facture, et par elle seule.
     assert_eq!(
         refusal(complete(&pool, &co, &[debit(&co, "1100", dec!(5))], d(2026, 6, 1)).await).0,
@@ -618,9 +623,15 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
         .unwrap()
         .unwrap()
         .version;
-    invoices::unvalidate(&pool, co.company_id, invoice.id, co.user_id, version)
-        .await
-        .unwrap();
+    invoices::unvalidate(
+        &pool,
+        co.company_id,
+        invoice.id,
+        Acteur::utilisateur(co.user_id),
+        version,
+    )
+    .await
+    .unwrap();
     complete(&pool, &co, &[debit(&co, "1100", dec!(5))], d(2026, 6, 1))
         .await
         .expect("1100 redevenu complétable");

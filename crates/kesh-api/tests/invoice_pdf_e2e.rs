@@ -214,11 +214,18 @@ async fn seed_validated_invoice_with(
         lines,
         project_id: None,
     };
-    let (invoice, _lines) = invoices::create(pool, user_id, new).await.unwrap();
-
-    kesh_db::repositories::invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    let (invoice, _lines) = invoices::create(pool, Acteur::utilisateur(user_id), new)
         .await
-        .expect("validate_invoice");
+        .unwrap();
+
+    kesh_db::repositories::invoices::validate_invoice(
+        pool,
+        company_id,
+        invoice.id,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("validate_invoice");
 
     invoice.id
 }
@@ -273,7 +280,7 @@ async fn pdf_draft_invoice_returns_400_not_validated(pool: MySqlPool) {
     // Create invoice but do NOT validate.
     let (invoice, _) = invoices::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -576,7 +583,7 @@ async fn avoir_de(pool: &MySqlPool, company_id: i64, admin_id: i64, invoice_id: 
             invoice_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        admin_id,
+        Acteur::utilisateur(admin_id),
     )
     .await
     .unwrap()
@@ -1246,7 +1253,7 @@ async fn refus_du_pdf_d_un_avoir_sans_contact(pool: MySqlPool) {
             invoice_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        admin_id,
+        Acteur::utilisateur(admin_id),
     )
     .await
     .unwrap();
@@ -1475,7 +1482,7 @@ async fn pdf_d_un_avoir_reprend_le_commentaire(pool: MySqlPool) {
                 invoice_id,
                 date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
             },
-            admin_id,
+            Acteur::utilisateur(admin_id),
         )
         .await
         .unwrap();

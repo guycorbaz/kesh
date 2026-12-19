@@ -867,7 +867,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         .unwrap();
         let (f, _) = invoices::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewInvoice {
                 company_id: s.c,
                 contact_id: c.id,
@@ -887,7 +887,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         )
         .await
         .unwrap();
-        invoices::validate_invoice(pool, s.c, f.id, s.u)
+        invoices::validate_invoice(pool, s.c, f.id, Acteur::utilisateur(s.u))
             .await
             .unwrap();
     }
@@ -929,7 +929,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                     expense_account_id: p.compte_k2,
                 }],
             },
-            s.u,
+            Acteur::utilisateur(s.u),
         )
         .await
         .unwrap();
@@ -2033,7 +2033,7 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     .unwrap();
     let (f, _) = invoices::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
             company_id: c,
             contact_id: client.id,
@@ -2053,7 +2053,9 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, c, f.id, u).await.unwrap();
+    invoices::validate_invoice(&pool, c, f.id, Acteur::utilisateur(u))
+        .await
+        .unwrap();
 
     let mut vues = Vec::new();
     for maintenant in ["2026-03-10T23:30:00Z", "2026-03-10T22:30:00Z"] {
@@ -2850,7 +2852,7 @@ async fn facture_typee(
         .collect();
     invoices::create(
         pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
             company_id: c,
             contact_id: client,

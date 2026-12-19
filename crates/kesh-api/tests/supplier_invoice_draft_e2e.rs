@@ -14,6 +14,7 @@
 //! Story 63-1 (D3) : les gestes de la facture fournisseur ne prennent plus de
 //! date du jour — le module `common::jour` n'y sert plus et n'est plus inclus.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -1127,7 +1128,7 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
                 expense_account_id: c.seeded.accounts["4000"],
             }],
         },
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .expect("facture validée");
@@ -1139,7 +1140,7 @@ async fn annuler_depot(pool: &MySqlPool, c: &Ctx, id: i64) {
         pool,
         c.seeded.company_id,
         id,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .expect("annulation");
@@ -1263,7 +1264,7 @@ async fn unvalidate_route_redrafts_a_cancelled_invoice_and_names_what_to_undo(po
             requested_execution_date: jour(2026, 6, 25),
             supplier_invoice_ids: vec![lotee],
         },
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .expect("lot");

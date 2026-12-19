@@ -156,7 +156,7 @@ async fn create_posts_purchase_entry_open(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(1000.00), dec!(8.10)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("create supplier invoice");
@@ -186,7 +186,7 @@ async fn pay_internal_account_settles_payable_to_zero(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(1000.00), dec!(8.10)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -199,7 +199,7 @@ async fn pay_internal_account_settles_payable_to_zero(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("pay internal");
@@ -245,7 +245,7 @@ async fn pay_bank_transfer_uses_journal_account(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(500.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -258,7 +258,7 @@ async fn pay_bank_transfer_uses_journal_account(pool: MySqlPool) {
             bank_account_id: bank.id,
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("pay bank transfer");
@@ -283,7 +283,7 @@ async fn cancel_reverses_purchase_entry(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(1000.00), dec!(8.10)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -292,7 +292,7 @@ async fn cancel_reverses_purchase_entry(pool: MySqlPool) {
         &pool,
         ctx.seeded.company_id,
         created.invoice.id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("cancel");
@@ -347,7 +347,7 @@ async fn create_without_payable_account_fails_config(pool: MySqlPool) {
     let err = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(1000.00), dec!(8.10)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -360,7 +360,7 @@ async fn pay_cancelled_invoice_rejected(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -368,7 +368,7 @@ async fn pay_cancelled_invoice_rejected(pool: MySqlPool) {
         &pool,
         ctx.seeded.company_id,
         created.invoice.id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -381,7 +381,7 @@ async fn pay_cancelled_invoice_rejected(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -407,9 +407,13 @@ async fn create_with_non_expense_account_is_rejected(pool: MySqlPool) {
     let mut new = one_line(&ctx, dec!(100.00), dec!(0));
     new.lines[0].expense_account_id = ctx.seeded.accounts["1000"];
 
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::InactiveOrInvalidAccounts),
         "got {err:?}"
@@ -442,7 +446,7 @@ async fn create_with_non_postable_expense_account_is_rejected(pool: MySqlPool) {
     let err = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -498,7 +502,7 @@ async fn create_with_archived_expense_account_is_inactive_or_invalid(pool: MySql
     let err = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -517,9 +521,13 @@ async fn create_with_non_postable_asset_as_expense_is_inactive_or_invalid(pool: 
     set_flag(&pool, ctx.seeded.accounts["1000"], "postable", false).await;
     let mut new = one_line(&ctx, dec!(100.00), dec!(0));
     new.lines[0].expense_account_id = ctx.seeded.accounts["1000"];
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::InactiveOrInvalidAccounts),
         "got {err:?}"
@@ -541,9 +549,13 @@ async fn create_with_two_non_postable_expense_lines_names_both(pool: MySqlPool) 
     second.expense_account_id = other;
     // Ordre des lignes inverse de l'ordre des numéros : le refus trie.
     new.lines.insert(0, second);
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(
         named_non_postable(&err),
         vec![(first, "4000".to_string()), (other, "4400".to_string())]
@@ -564,9 +576,13 @@ async fn create_form_of_later_line_wins_over_non_postable_account(pool: MySqlPoo
     bad.expense_account_id = other;
     bad.quantity = dec!(0);
     new.lines.push(bad);
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::IllegalStateTransition(_)),
         "got {err:?}"
@@ -586,9 +602,13 @@ async fn create_form_of_later_line_wins_over_archived_account(pool: MySqlPool) {
     bad.expense_account_id = other;
     bad.unit_price = dec!(-5);
     new.lines.push(bad);
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::IllegalStateTransition(_)),
         "got {err:?}"
@@ -603,7 +623,7 @@ async fn pay_with_archived_account_is_inactive_or_invalid(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -616,7 +636,7 @@ async fn pay_with_archived_account_is_inactive_or_invalid(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -642,7 +662,7 @@ async fn pay_with_non_postable_account_is_rejected(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -662,7 +682,7 @@ async fn pay_with_non_postable_account_is_rejected(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -686,10 +706,13 @@ async fn cancel_paid_invoice_detaches_its_settlement(pool: MySqlPool) {
 
     let ctx = setup(&pool).await;
     let (c, u) = (ctx.seeded.company_id, ctx.seeded.admin_user_id);
-    let created =
-        supplier_invoices::create_validated(&pool, one_line(&ctx, dec!(100.00), dec!(8.10)), u)
-            .await
-            .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        one_line(&ctx, dec!(100.00), dec!(8.10)),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .unwrap();
     let paid = supplier_invoices::pay(
         &pool,
         c,
@@ -698,13 +721,13 @@ async fn cancel_paid_invoice_detaches_its_settlement(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .unwrap();
     let settlement = paid.invoice.settlement_journal_entry_id.unwrap();
 
-    let cancelled = supplier_invoices::cancel(&pool, c, created.invoice.id, u)
+    let cancelled = supplier_invoices::cancel(&pool, c, created.invoice.id, Acteur::utilisateur(u))
         .await
         .expect("une facture payée s'annule");
     let inv = &cancelled.invoice;
@@ -893,9 +916,13 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
 
     let mut new = one_line(&ctx, dec!(100.00), dec!(0));
     new.contact_id = client_id;
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, DbError::IllegalStateTransition(_)));
 }
 
@@ -905,7 +932,7 @@ async fn pay_foreign_internal_account_rejected(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -936,7 +963,7 @@ async fn pay_foreign_internal_account_rejected(pool: MySqlPool) {
             account_id: foreign_account_id,
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -949,7 +976,7 @@ async fn pay_already_paid_invoice_rejected(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -962,7 +989,7 @@ async fn pay_already_paid_invoice_rejected(pool: MySqlPool) {
         created.invoice.id,
         internal,
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -973,7 +1000,7 @@ async fn pay_already_paid_invoice_rejected(pool: MySqlPool) {
         created.invoice.id,
         internal,
         d(2026, 6, 21),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -985,9 +1012,13 @@ async fn create_with_date_outside_fiscal_year_rejected(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let mut new = one_line(&ctx, dec!(100.00), dec!(0));
     new.invoice_date = d(2099, 1, 1); // hors de tout exercice ouvert.
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, DbError::FiscalYearInvalid));
 }
 
@@ -997,7 +1028,7 @@ async fn pay_with_date_outside_fiscal_year_rejected(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1009,7 +1040,7 @@ async fn pay_with_date_outside_fiscal_year_rejected(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2099, 1, 1),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -1040,9 +1071,13 @@ async fn create_with_project_tags_all_purchase_lines(pool: MySqlPool) {
 
     let mut new = one_line(&ctx, dec!(100), dec!(8.1));
     new.project_id = Some(project_id);
-    let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert_eq!(created.invoice.project_id, Some(project_id));
 
     // Toutes les lignes de l'écriture d'achat portent le projet.
@@ -1067,9 +1102,13 @@ async fn create_with_archived_project_is_rejected(pool: MySqlPool) {
 
     let mut new = one_line(&ctx, dec!(100), dec!(8.1));
     new.project_id = Some(project_id);
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, kesh_db::errors::DbError::IllegalStateTransition(_)),
         "projet archivé → IllegalStateTransition, got {err:?}"
@@ -1084,9 +1123,13 @@ async fn pay_with_project_tags_settlement_entry(pool: MySqlPool) {
     let project_id = make_project(&pool, ctx.seeded.company_id, "RENOV", false).await;
     let mut new = one_line(&ctx, dec!(1000.00), dec!(8.10));
     new.project_id = Some(project_id);
-    let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     let paid = supplier_invoices::pay(
         &pool,
@@ -1096,7 +1139,7 @@ async fn pay_with_project_tags_settlement_entry(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("pay");
@@ -1126,15 +1169,19 @@ async fn cancel_nets_project_to_zero(pool: MySqlPool) {
     let project_id = make_project(&pool, ctx.seeded.company_id, "RENOV", false).await;
     let mut new = one_line(&ctx, dec!(1000.00), dec!(8.10));
     new.project_id = Some(project_id);
-    let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     supplier_invoices::cancel(
         &pool,
         ctx.seeded.company_id,
         created.invoice.id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("cancel");
@@ -1161,9 +1208,13 @@ async fn create_with_unknown_project_is_rejected(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let mut new = one_line(&ctx, dec!(100), dec!(8.1));
     new.project_id = Some(999_999); // n'existe pas / hors company
-    let err = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, kesh_db::errors::DbError::NotFound),
         "got {err:?}"
@@ -1178,9 +1229,13 @@ async fn pay_succeeds_when_project_archived_after_tagging(pool: MySqlPool) {
     let project_id = make_project(&pool, ctx.seeded.company_id, "RENOV", false).await;
     let mut new = one_line(&ctx, dec!(500.00), dec!(8.10));
     new.project_id = Some(project_id);
-    let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     // Archiver le projet après coup.
     sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
@@ -1198,7 +1253,7 @@ async fn pay_succeeds_when_project_archived_after_tagging(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("pay doit réussir même si le projet est archivé");
@@ -1231,9 +1286,13 @@ async fn paid_invoice(
     let mut new = one_line(ctx, dec!(100.00), dec!(0));
     new.invoice_date = inv_date;
     new.due_date = Some(inv_date);
-    let created = supplier_invoices::create_validated(pool, new, ctx.seeded.admin_user_id)
-        .await
-        .expect("création");
+    let created = supplier_invoices::create_validated(
+        pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("création");
     let paid = supplier_invoices::pay(
         pool,
         ctx.seeded.company_id,
@@ -1242,7 +1301,7 @@ async fn paid_invoice(
             account_id: ctx.seeded.accounts["1000"],
         },
         paid_on,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("règlement");
@@ -1334,7 +1393,7 @@ async fn two_full_cycles_pay_cancel_pay_cancel(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 25),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .expect("second règlement");
@@ -1355,11 +1414,15 @@ async fn two_full_cycles_pay_cancel_pay_cancel(pool: MySqlPool) {
 async fn not_paid_is_refused_with_its_code(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let (c, u) = (ctx.seeded.company_id, ctx.seeded.admin_user_id);
-    let open = supplier_invoices::create_validated(&pool, one_line(&ctx, dec!(50.00), dec!(0)), u)
-        .await
-        .unwrap()
-        .invoice
-        .id;
+    let open = supplier_invoices::create_validated(
+        &pool,
+        one_line(&ctx, dec!(50.00), dec!(0)),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .unwrap()
+    .invoice
+    .id;
     let err = supplier_invoices::cancel_settlement(&pool, c, open, Acteur::utilisateur(u))
         .await
         .expect_err("facture ouverte");
@@ -2016,11 +2079,15 @@ async fn monter_achat(
         let mut new = one_line(&ctx, dec!(100.00), dec!(0));
         new.invoice_date = dd - chrono::Duration::days(20);
         new.due_date = Some(new.invoice_date);
-        supplier_invoices::create_validated(pool, new, ctx.seeded.admin_user_id)
-            .await
-            .expect("création")
-            .invoice
-            .id
+        supplier_invoices::create_validated(
+            pool,
+            new,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("création")
+        .invoice
+        .id
     };
     if motifs.contains(&SettlementCancelBlocker::SupplierInvoiceInPaymentBatch) {
         engager_dans_un_lot(pool, &ctx, id).await;
@@ -2155,9 +2222,14 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
         // Story 63-1 : sans exercice au jour, l'annulation datée de l'achat passe.
         if attendu == NoOpenFiscalYearToday {
             assert!(lu.is_none(), "lecture, motifs {motifs:?} : {lu:?}");
-            supplier_invoices::cancel(&pool, ctx.seeded.company_id, id, ctx.seeded.admin_user_id)
-                .await
-                .expect("sans exercice au jour, l'annulation datée de l'achat passe");
+            supplier_invoices::cancel(
+                &pool,
+                ctx.seeded.company_id,
+                id,
+                Acteur::utilisateur(ctx.seeded.admin_user_id),
+            )
+            .await
+            .expect("sans exercice au jour, l'annulation datée de l'achat passe");
             continue;
         }
         assert_eq!(
@@ -2176,10 +2248,14 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
                 "la BORNE accompagne le motif"
             );
         }
-        let err =
-            supplier_invoices::cancel(&pool, ctx.seeded.company_id, id, ctx.seeded.admin_user_id)
-                .await
-                .expect_err("refusée");
+        let err = supplier_invoices::cancel(
+            &pool,
+            ctx.seeded.company_id,
+            id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect_err("refusée");
         let ok = match attendu {
             FiscalYearClosed | DocumentLetteringInClosedPeriods | SupplierInvoiceInPaymentBatch => {
                 matches!(
@@ -2200,12 +2276,18 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
 async fn a_second_cancellation_is_refused_with_its_code(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let (c, u) = (ctx.seeded.company_id, ctx.seeded.admin_user_id);
-    let id = supplier_invoices::create_validated(&pool, one_line(&ctx, dec!(50.00), dec!(0)), u)
+    let id = supplier_invoices::create_validated(
+        &pool,
+        one_line(&ctx, dec!(50.00), dec!(0)),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .unwrap()
+    .invoice
+    .id;
+    supplier_invoices::cancel(&pool, c, id, Acteur::utilisateur(u))
         .await
-        .unwrap()
-        .invoice
-        .id;
-    supplier_invoices::cancel(&pool, c, id, u).await.unwrap();
+        .unwrap();
     let mut conn = pool.acquire().await.unwrap();
     let lu = supplier_invoices::supplier_invoice_cancel_blocker(&mut conn, c, id)
         .await
@@ -2215,7 +2297,7 @@ async fn a_second_cancellation_is_refused_with_its_code(pool: MySqlPool) {
         lu.map(|h| h.0),
         Some(SettlementCancelBlocker::SupplierInvoiceCancelled)
     );
-    let err = supplier_invoices::cancel(&pool, c, id, u)
+    let err = supplier_invoices::cancel(&pool, c, id, Acteur::utilisateur(u))
         .await
         .expect_err("double annulation");
     assert!(
@@ -2244,7 +2326,10 @@ async fn a_concurrent_close_waits_for_the_invoice_cancellation(pool: MySqlPool) 
         .unwrap();
     let p = pool.clone();
     let (c, u) = (ctx.seeded.company_id, ctx.seeded.admin_user_id);
-    let annulation = tokio::spawn(async move { supplier_invoices::cancel(&p, c, id, u).await });
+    let annulation =
+        tokio::spawn(
+            async move { supplier_invoices::cancel(&p, c, id, Acteur::utilisateur(u)).await },
+        );
     let vue = kesh_db::test_fixtures::attendre_une_requete_en_cours(
         &pool,
         &["fiscal_years", "FOR UPDATE"],
@@ -2286,7 +2371,7 @@ async fn cancel_composes_and_rolls_back(pool: MySqlPool) {
         &mut tx,
         ctx.seeded.company_id,
         id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("annulation dans la transaction");
@@ -2340,9 +2425,14 @@ async fn another_company_cannot_cancel_the_invoice(pool: MySqlPool) {
     for t in tables {
         avant.push(count(&pool, &format!("SELECT COUNT(*) FROM {t}")).await);
     }
-    let err = supplier_invoices::cancel(&pool, other, id, ctx.seeded.admin_user_id)
-        .await
-        .expect_err("autre société");
+    let err = supplier_invoices::cancel(
+        &pool,
+        other,
+        id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("autre société");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
     let mut conn = pool.acquire().await.unwrap();
     let err = supplier_invoices::supplier_invoice_cancel_blocker(&mut conn, other, id)
@@ -2373,14 +2463,18 @@ async fn cancel_keeps_the_project_on_every_line(pool: MySqlPool) {
         vat_rate: dec!(0),
         expense_account_id: ctx.seeded.accounts["4000"],
     });
-    let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    let created = supplier_invoices::create_validated(
+        &pool,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     supplier_invoices::cancel(
         &pool,
         ctx.seeded.company_id,
         created.invoice.id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -2472,7 +2566,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(0)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("refusée");
@@ -2493,7 +2587,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(8.10)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("avec TVA : refusée");
@@ -2506,7 +2600,7 @@ mod garde_usage_comptes_reglage {
         supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(0)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect("sans TVA : la TVA récupérable n'est pas écrite, la saisie passe");
@@ -2527,7 +2621,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(8.10)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("refusée");
@@ -2561,8 +2655,9 @@ mod garde_usage_comptes_reglage {
             one_line(&ctx, dec!(100.00), dec!(8.10)),
             ctx.seeded.admin_user_id,
         );
-        let tache =
-            tokio::spawn(async move { supplier_invoices::create_validated(&p, new, u).await });
+        let tache = tokio::spawn(async move {
+            supplier_invoices::create_validated(&p, new, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, ACCESSEUR, || tache.is_finished()).await;
         assert!(
             vue,
@@ -2627,8 +2722,9 @@ mod garde_usage_comptes_reglage {
             one_line(&ctx, dec!(100.00), dec!(8.10)),
             ctx.seeded.admin_user_id,
         );
-        let tache =
-            tokio::spawn(async move { supplier_invoices::create_validated(&p, new, u).await });
+        let tache = tokio::spawn(async move {
+            supplier_invoices::create_validated(&p, new, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, EXERCICE, || tache.is_finished()).await;
         assert!(
             vue,
@@ -2736,7 +2832,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(0)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("refusée");
@@ -2773,7 +2869,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(8.10)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("avec TVA : refusée");
@@ -2792,7 +2888,7 @@ mod garde_usage_comptes_reglage {
         supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(0)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect("sans TVA : la TVA récupérable n'est pas écrite, la saisie passe");
@@ -2818,7 +2914,7 @@ mod garde_usage_comptes_reglage {
         let err = supplier_invoices::create_validated(
             &pool,
             one_line(&ctx, dec!(100.00), dec!(8.10)),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("refusée");
@@ -2893,7 +2989,7 @@ async fn pay_with_the_payable_account_as_internal_account_is_refused(pool: MySql
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(500.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -2907,7 +3003,7 @@ async fn pay_with_the_payable_account_as_internal_account_is_refused(pool: MySql
             account_id: payable,
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect_err("la dette comme contrepartie doit être refusée");
@@ -2943,7 +3039,7 @@ async fn pay_by_a_bank_account_linked_to_the_payable_account_is_refused(pool: My
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(500.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -2957,7 +3053,7 @@ async fn pay_by_a_bank_account_linked_to_the_payable_account_is_refused(pool: My
             bank_account_id: bank.id,
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect_err("un compte bancaire lié à la dette doit être refusé");
@@ -2983,9 +3079,14 @@ async fn supplier_invoice_cancel_letters_a_pair_that_cannot_be_dissolved_by_hand
             .fetch_one(&pool)
             .await
             .unwrap();
-    supplier_invoices::cancel(&pool, ctx.seeded.company_id, id, ctx.seeded.admin_user_id)
-        .await
-        .expect("annulation");
+    supplier_invoices::cancel(
+        &pool,
+        ctx.seeded.company_id,
+        id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation");
 
     let fournisseurs = ctx.seeded.accounts["2000"];
     let (ligne, key, origin): (i64, Option<i64>, Option<String>) = sqlx::query_as(
@@ -3103,7 +3204,7 @@ async fn supplier_cancels_are_refused_under_a_frozen_lettering(pool: MySqlPool) 
         matches!(err, DbError::SettlementNotCancellable { blocker: Fige }),
         "{err:?}"
     );
-    let err = supplier_invoices::cancel(&pool, company_id, id, user)
+    let err = supplier_invoices::cancel(&pool, company_id, id, Acteur::utilisateur(user))
         .await
         .expect_err("facture figée");
     assert!(
@@ -3193,9 +3294,13 @@ mod compte_bancaire_clos {
         let mut new = one_line(&ctx, dec!(100.00), dec!(0));
         new.invoice_date = dd - chrono::Duration::days(20);
         new.due_date = Some(new.invoice_date);
-        let created = supplier_invoices::create_validated(pool, new, ctx.seeded.admin_user_id)
-            .await
-            .expect("création");
+        let created = supplier_invoices::create_validated(
+            pool,
+            new,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("création");
         supplier_invoices::pay(
             pool,
             ctx.seeded.company_id,
@@ -3204,7 +3309,7 @@ mod compte_bancaire_clos {
                 bank_account_id: bank.id,
             },
             dd - chrono::Duration::days(10),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect("paiement par virement");
@@ -3282,10 +3387,14 @@ mod compte_bancaire_clos {
     async fn w28_annule_une_facture_payee_vers_un_compte_archive(pool: MySqlPool) {
         let (ctx, id) = monter_par_virement(&pool).await;
         archiver(&pool, compte_du_paiement(&pool, id).await).await;
-        let done =
-            supplier_invoices::cancel(&pool, ctx.seeded.company_id, id, ctx.seeded.admin_user_id)
-                .await
-                .expect("annulation de la facture payée vers un compte archivé");
+        let done = supplier_invoices::cancel(
+            &pool,
+            ctx.seeded.company_id,
+            id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("annulation de la facture payée vers un compte archivé");
         assert_eq!(done.invoice.status, "cancelled");
     }
 
@@ -3325,7 +3434,9 @@ mod compte_bancaire_clos {
         let p = pool.clone();
         let (c, u) = (ctx.seeded.company_id, ctx.seeded.admin_user_id);
         let result = pendant_une_cloture(&pool, &ctx, async move {
-            supplier_invoices::cancel(&p, c, id, u).await.map(|_| ())
+            supplier_invoices::cancel(&p, c, id, Acteur::utilisateur(u))
+                .await
+                .map(|_| ())
         })
         .await;
         assert!(
@@ -3349,7 +3460,7 @@ async fn pay_sets_paid_at_to_the_payment_date(pool: MySqlPool) {
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -3360,7 +3471,7 @@ async fn pay_sets_paid_at_to_the_payment_date(pool: MySqlPool) {
         created.invoice.id,
         SettlementChoice::InternalAccount { account_id },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -3458,7 +3569,7 @@ async fn create_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         let err = supplier_invoices::create_validated(
             &pool,
             with_lines(&ctx, lines),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("la ligne n'est pas au centime");
@@ -3483,7 +3594,7 @@ async fn create_judges_positivity_before_the_centime(pool: MySqlPool) {
         let err = supplier_invoices::create_validated(
             &pool,
             with_lines(&ctx, vec![line(&ctx, q, p, dec!(0))]),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .expect_err("ligne négative");
@@ -3513,9 +3624,13 @@ async fn a_created_invoice_has_a_total_in_centimes(pool: MySqlPool) {
     for (i, lines) in cas.into_iter().enumerate() {
         let mut new = with_lines(&ctx, lines);
         new.supplier_invoice_number = Some(format!("FF-C-{i}"));
-        let created = supplier_invoices::create_validated(&pool, new, ctx.seeded.admin_user_id)
-            .await
-            .expect("lignes au centime");
+        let created = supplier_invoices::create_validated(
+            &pool,
+            new,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("lignes au centime");
         let total = created.invoice.total_amount;
         assert!(
             total.normalize().scale() <= 2,
@@ -3591,14 +3706,19 @@ async fn the_wrappers_return_the_view_of_what_they_wrote(pool: MySqlPool) {
         }
     };
 
-    let draft = supplier_invoices::create_draft(&pool, one_line(&ctx, dec!(100.00), dec!(0)), u)
-        .await
-        .unwrap();
+    let draft = supplier_invoices::create_draft(
+        &pool,
+        one_line(&ctx, dec!(100.00), dec!(0)),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .unwrap();
     let id = draft.invoice.id;
 
-    let validated = supplier_invoices::validate(&pool, c, id, draft.invoice.version, u)
-        .await
-        .unwrap();
+    let validated =
+        supplier_invoices::validate(&pool, c, id, draft.invoice.version, Acteur::utilisateur(u))
+            .await
+            .unwrap();
     assert_eq!(validated.invoice.status, "open");
     assert!(validated.invoice.internal_number.is_some(), "numéro posé");
     assert!(validated.invoice_cancel_blocker.is_none());
@@ -3616,9 +3736,15 @@ async fn the_wrappers_return_the_view_of_what_they_wrote(pool: MySqlPool) {
     assert_eq!(unvalidated.invoice.status, "draft");
     assert_eq!(format!("{unvalidated:?}"), format!("{:?}", relue(id).await));
 
-    let validated = supplier_invoices::validate(&pool, c, id, unvalidated.invoice.version, u)
-        .await
-        .unwrap();
+    let validated = supplier_invoices::validate(
+        &pool,
+        c,
+        id,
+        unvalidated.invoice.version,
+        Acteur::utilisateur(u),
+    )
+    .await
+    .unwrap();
     let paid = supplier_invoices::pay(
         &pool,
         c,
@@ -3627,7 +3753,7 @@ async fn the_wrappers_return_the_view_of_what_they_wrote(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 6, 20),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .unwrap();
@@ -3654,7 +3780,9 @@ async fn the_wrappers_return_the_view_of_what_they_wrote(pool: MySqlPool) {
         format!("{:?}", relue(id).await)
     );
 
-    let cancelled = supplier_invoices::cancel(&pool, c, id, u).await.unwrap();
+    let cancelled = supplier_invoices::cancel(&pool, c, id, Acteur::utilisateur(u))
+        .await
+        .unwrap();
     assert_eq!(cancelled.invoice.status, "cancelled");
     assert!(cancelled.invoice_cancel_blocker.is_some(), "déjà annulée");
     assert_eq!(format!("{cancelled:?}"), format!("{:?}", relue(id).await));
@@ -3707,7 +3835,7 @@ async fn commit_with_view_rolls_back_on_error_and_commits_with_the_view(pool: My
     let id = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap()
@@ -3755,7 +3883,7 @@ async fn commit_with_view_rolls_back_when_the_view_cannot_be_read(pool: MySqlPoo
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -3814,7 +3942,7 @@ async fn pay_with_foreign_currency_internal_account_is_rejected(pool: MySqlPool)
     let created = supplier_invoices::create_validated(
         &pool,
         one_line(&ctx, dec!(100.00), dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -3846,7 +3974,7 @@ async fn pay_with_foreign_currency_internal_account_is_rejected(pool: MySqlPool)
         created.invoice.id,
         SettlementChoice::InternalAccount { account_id: usd },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -3893,9 +4021,14 @@ async fn s631_ac12_l_annulation_tient_l_exercice_de_l_achat_et_non_celui_du_jour
             .unwrap();
     let sonde = "SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE NOWAIT";
     let mut tx = pool.begin().await.unwrap();
-    supplier_invoices::cancel_in_tx(&mut tx, ctx.seeded.company_id, id, ctx.seeded.admin_user_id)
-        .await
-        .expect("annulation dans la transaction");
+    supplier_invoices::cancel_in_tx(
+        &mut tx,
+        ctx.seeded.company_id,
+        id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation dans la transaction");
     let libre_achat =
         kesh_db::test_fixtures::sonde_verrou_nowait(&pool, sonde, ctx.seeded.fiscal_year_id).await;
     let libre_du_jour = kesh_db::test_fixtures::sonde_verrou_nowait(&pool, sonde, courant).await;
@@ -3939,7 +4072,7 @@ async fn s969_facture(pool: &MySqlPool, ctx: &Ctx, prix: Decimal) -> (i64, Strin
     let c = supplier_invoices::create_validated(
         pool,
         one_line(ctx, prix, dec!(0)),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("facture");

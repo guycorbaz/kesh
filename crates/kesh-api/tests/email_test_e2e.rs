@@ -255,7 +255,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     .unwrap();
     let (invoice, _) = invoices::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewInvoice {
             company_id,
             contact_id: contact.id,
@@ -275,7 +275,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(user_id))
         .await
         .expect("validation");
     invoice.id

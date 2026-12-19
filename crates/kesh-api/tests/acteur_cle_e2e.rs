@@ -661,3 +661,827 @@ async fn cle_saisit_le_solde_d_un_compte_bancaire(pool: MySqlPool) {
     )
     .await;
 }
+
+// ---------------------------------------------------------------------------
+// `invoices`, `invoice_settlements_write`, `credit_notes`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Le client de la facture, créé en session.
+    async fn client_facture(&self) -> i64 {
+        self.contact(&self.admin, "Client de facture").await.0
+    }
+
+    /// Le corps d'une facture de 100.— sans TVA, datée de soixante jours avant le jour de test.
+    fn corps_facture(&self, contact_id: i64) -> Value {
+        json!({
+            "contactId": contact_id,
+            "date": common::jour::jours_avant(60),
+            "lines": [{
+                "description": "Prestation",
+                "quantity": "1",
+                "unitPrice": "100.00",
+                "vatRate": "0",
+            }],
+        })
+    }
+
+    /// Une facture brouillon, par la route ; rend `(id, version)`.
+    async fn brouillon(&self, token: &str, contact_id: i64) -> (i64, i64) {
+        let f = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/invoices",
+                self.corps_facture(contact_id),
+            )
+            .await;
+        (f["id"].as_i64().unwrap(), f["version"].as_i64().unwrap())
+    }
+
+    /// La version courante de la facture.
+    async fn version_facture(&self, id: i64) -> i64 {
+        self.ok(
+            &self.admin,
+            Method::GET,
+            &format!("/api/v1/invoices/{id}"),
+            Value::Null,
+        )
+        .await["version"]
+            .as_i64()
+            .unwrap()
+    }
+
+    /// Une facture validée (par session), rend son identifiant.
+    async fn validee(&self, contact_id: i64) -> i64 {
+        let (id, _) = self.brouillon(&self.admin, contact_id).await;
+        self.ok(
+            &self.admin,
+            Method::POST,
+            &format!("/api/v1/invoices/{id}/validate"),
+            json!({}),
+        )
+        .await;
+        id
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let avant = max_audit_id(&pool).await;
+    ctx.brouillon(&ctx.cle, client).await;
+    ctx.assert_a_la_cle(&pool, avant, &["invoice.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let avant = max_audit_id(&pool).await;
+    ctx.brouillon(&ctx.admin, client).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["invoice.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let (id, version) = ctx.brouillon(&ctx.admin, client).await;
+    let avant = max_audit_id(&pool).await;
+    let mut corps = ctx.corps_facture(client);
+    corps["version"] = json!(version);
+    corps["lines"][0]["unitPrice"] = json!("120.00");
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/invoices/{id}"),
+        corps,
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["invoice.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_valide_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let (id, _) = ctx.brouillon(&ctx.admin, client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/invoices/{id}/validate"),
+        json!({}),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &["invoice.validated", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_valide_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let (id, _) = ctx.brouillon(&ctx.admin, client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        &format!("/api/v1/invoices/{id}/validate"),
+        json!({}),
+    )
+    .await;
+    ctx.assert_a_l_utilisateur(
+        &pool,
+        avant,
+        &["invoice.validated", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_devalide_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let version = ctx.version_facture(id).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/invoices/{id}/unvalidate"),
+        json!({ "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &["invoice.unvalidated", "journal_entry.deleted"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_suspend_puis_reprend_les_rappels(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let version = ctx.version_facture(id).await;
+    let avant = max_audit_id(&pool).await;
+    let r = ctx
+        .ok(
+            &ctx.cle,
+            Method::PUT,
+            &format!("/api/v1/invoices/{id}/dunning-pause"),
+            json!({ "version": version, "note": "litige" }),
+        )
+        .await;
+    ctx.assert_a_la_cle(&pool, avant, &["invoice.dunning_paused"])
+        .await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/invoices/{id}/dunning-resume"),
+        json!({ "version": r["version"] }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["invoice.dunning_resumed"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_avoir(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": common::jour::jours_avant(30) }),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &[
+            "credit_note.created",
+            "journal_entry.created",
+            "invoice.cancelled",
+        ],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_avoir(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": common::jour::jours_avant(30) }),
+    )
+    .await;
+    ctx.assert_a_l_utilisateur(
+        &pool,
+        avant,
+        &[
+            "credit_note.created",
+            "journal_entry.created",
+            "invoice.cancelled",
+        ],
+    )
+    .await;
+}
+
+impl Ctx {
+    /// Règle `montant` d'une facture par le compte `1000` ; `token` fait le geste.
+    async fn regle(&self, token: &str, id: i64, montant: &str) {
+        let version = self.version_facture(id).await;
+        self.ok(
+            token,
+            Method::POST,
+            &format!("/api/v1/invoices/{id}/settlements"),
+            json!({
+                "settlementType": "internal_account",
+                "accountId": self.seeded.accounts["1000"],
+                "amount": montant,
+                "settledOn": common::jour::jours_avant(30),
+                "version": version,
+            }),
+        )
+        .await;
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_regle_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.regle(&ctx.cle, id, "40.00").await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &["invoice.partially_settled", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_regle_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.regle(&ctx.admin, id, "40.00").await;
+    ctx.assert_a_l_utilisateur(
+        &pool,
+        avant,
+        &["invoice.partially_settled", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_solde_le_reste_d_une_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    kesh_db::test_fixtures::designate_rounding_account(&pool, ctx.seeded.company_id)
+        .await
+        .unwrap();
+    let client = ctx.client_facture().await;
+    let id = ctx.validee(client).await;
+    ctx.regle(&ctx.admin, id, "99.97").await;
+    let version = ctx.version_facture(id).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/invoices/{id}/write-off"),
+        json!({
+            "nature": "rounding", "settledOn": common::jour::jours_avant(30), "version": version
+        }),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &[
+            "invoice.written_off",
+            "invoice.paid",
+            "journal_entry.created",
+        ],
+    )
+    .await;
+}
+
+// ---------------------------------------------------------------------------
+// `products`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Un article, par la route ; rend `(id, version)`.
+    async fn article(&self, token: &str, nom: &str) -> (i64, i64) {
+        let a = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/products",
+                json!({ "name": nom, "unitPrice": "100.00", "vatRate": "8.10" }),
+            )
+            .await;
+        (a["id"].as_i64().unwrap(), a["version"].as_i64().unwrap())
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_article(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.article(&ctx.cle, "Conseil").await;
+    ctx.assert_a_la_cle(&pool, avant, &["product.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_article(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.article(&ctx.admin, "Conseil").await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["product.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_un_article(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.article(&ctx.admin, "Conseil").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/products/{id}"),
+        json!({ "name": "Conseil modifié", "unitPrice": "120.00", "vatRate": "8.10", "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["product.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_archive_un_article(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.article(&ctx.admin, "Conseil").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/products/{id}/archive"),
+        json!({ "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["product.archived"])
+        .await;
+}
+
+// ---------------------------------------------------------------------------
+// `reconciliation_rules`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Une règle d'affectation, par la route ; rend son identifiant.
+    async fn regle_rapprochement(&self, token: &str) -> i64 {
+        self.ok(
+            token,
+            Method::POST,
+            "/api/v1/reconciliation/rules",
+            json!({
+                "label": "Swisscom",
+                "matchType": "counterparty_contains",
+                "matchValue": "Swisscom",
+                "counterpartyAccountId": self.seeded.accounts["4000"],
+                "priority": 100,
+            }),
+        )
+        .await["id"]
+            .as_i64()
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_une_regle_de_rapprochement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.regle_rapprochement(&ctx.cle).await;
+    ctx.assert_a_la_cle(&pool, avant, &["reconciliation_rule.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_une_regle_de_rapprochement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.regle_rapprochement(&ctx.admin).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["reconciliation_rule.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_une_regle_de_rapprochement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.regle_rapprochement(&ctx.admin).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PATCH,
+        &format!("/api/v1/reconciliation/rules/{id}"),
+        json!({ "expectedVersion": 1, "label": "Swisscom renommée" }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["reconciliation_rule.updated"])
+        .await;
+}
+
+/// AC3 — la suppression d'une règle **active** et celle d'une règle **déjà
+/// inactive**, faites par la même clé, portent la même attribution (#431 : la
+/// seconde était à la clé, la première à l'utilisateur).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_supprime_une_regle_active_puis_inactive(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.regle_rapprochement(&ctx.admin).await;
+    let chemin = format!("/api/v1/reconciliation/rules/{id}");
+
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(&ctx.cle, Method::DELETE, &chemin, Value::Null).await;
+    ctx.assert_a_la_cle(&pool, avant, &["reconciliation_rule.deleted"])
+        .await;
+
+    // La règle est désormais inactive : la route écrit une entrée « sans effet ».
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(&ctx.cle, Method::DELETE, &chemin, Value::Null).await;
+    ctx.assert_a_la_cle(&pool, avant, &["reconciliation_rule.deleted"])
+        .await;
+}
+
+// ---------------------------------------------------------------------------
+// `supplier_invoices`, `payment_batches`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Le compte créanciers par défaut posé (configuration : le seed n'en pose
+    /// pas) et un fournisseur, par la route ; rend son identifiant.
+    async fn fournisseur(&self, pool: &MySqlPool) -> i64 {
+        sqlx::query(
+            "UPDATE company_invoice_settings SET default_payable_account_id = ? \
+             WHERE company_id = ?",
+        )
+        .bind(self.seeded.accounts["2000"])
+        .bind(self.seeded.company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+        self.ok(
+            &self.admin,
+            Method::POST,
+            "/api/v1/contacts",
+            json!({ "contactType": "Entreprise", "name": "Fournisseur SA", "isSupplier": true }),
+        )
+        .await["id"]
+            .as_i64()
+            .unwrap()
+    }
+
+    /// Le corps d'une facture fournisseur de 100.— sans TVA.
+    fn corps_fournisseur(&self, fournisseur: i64, numero: &str) -> Value {
+        json!({
+            "contactId": fournisseur,
+            "supplierInvoiceNumber": numero,
+            "invoiceDate": "2026-06-15",
+            "lines": [{
+                "description": "Prestation",
+                "quantity": "1",
+                "unitPrice": "100.00",
+                "vatRate": "0",
+                "expenseAccountId": self.seeded.accounts["4000"],
+            }],
+        })
+    }
+
+    /// Une facture fournisseur brouillon ; rend `(id, version)`.
+    async fn brouillon_fournisseur(
+        &self,
+        token: &str,
+        fournisseur: i64,
+        numero: &str,
+    ) -> (i64, i64) {
+        let f = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/supplier-invoices",
+                self.corps_fournisseur(fournisseur, numero),
+            )
+            .await;
+        (f["id"].as_i64().unwrap(), f["version"].as_i64().unwrap())
+    }
+
+    /// Une facture fournisseur ouverte (validée par session), avec un IBAN de
+    /// créancier ; rend son identifiant.
+    async fn ouverte_fournisseur(&self, pool: &MySqlPool, fournisseur: i64, numero: &str) -> i64 {
+        let (id, version) = self
+            .brouillon_fournisseur(&self.admin, fournisseur, numero)
+            .await;
+        self.ok(
+            &self.admin,
+            Method::POST,
+            &format!("/api/v1/supplier-invoices/{id}/validate"),
+            json!({ "version": version }),
+        )
+        .await;
+        sqlx::query("UPDATE supplier_invoices SET creditor_iban = ? WHERE id = ?")
+            .bind("CH5604835012345678009")
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    /// Règle la facture fournisseur `id` par le compte `1000`.
+    async fn paie_fournisseur(&self, token: &str, id: i64) {
+        self.ok(
+            token,
+            Method::POST,
+            &format!("/api/v1/supplier-invoices/{id}/pay"),
+            json!({
+                "settlementType": "internal_account",
+                "accountId": self.seeded.accounts["1000"],
+                "paymentDate": "2026-06-20"
+            }),
+        )
+        .await;
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.brouillon_fournisseur(&ctx.cle, fournisseur, "FF-1")
+        .await;
+    ctx.assert_a_la_cle(&pool, avant, &["supplier_invoice.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.brouillon_fournisseur(&ctx.admin, fournisseur, "FF-1")
+        .await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["supplier_invoice.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let (id, version) = ctx
+        .brouillon_fournisseur(&ctx.admin, fournisseur, "FF-1")
+        .await;
+    let avant = max_audit_id(&pool).await;
+    let mut corps = ctx.corps_fournisseur(fournisseur, "FF-1");
+    corps["version"] = json!(version);
+    corps["lines"][0]["unitPrice"] = json!("120.00");
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/supplier-invoices/{id}"),
+        corps,
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["supplier_invoice.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_valide_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let (id, version) = ctx
+        .brouillon_fournisseur(&ctx.admin, fournisseur, "FF-1")
+        .await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/supplier-invoices/{id}/validate"),
+        json!({ "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &["supplier_invoice.validated", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_paie_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let id = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.paie_fournisseur(&ctx.cle, id).await;
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &["supplier_invoice.paid", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_paie_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let id = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.paie_fournisseur(&ctx.admin, id).await;
+    ctx.assert_a_l_utilisateur(
+        &pool,
+        avant,
+        &["supplier_invoice.paid", "journal_entry.created"],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_annule_une_facture_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let id = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    ctx.paie_fournisseur(&ctx.admin, id).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/supplier-invoices/{id}/cancel"),
+        json!({}),
+    )
+    .await;
+    // Annulation d'une facture payée : le règlement est défait, l'écriture contre-passée.
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &[
+            "supplier_invoice.cancelled",
+            "supplier_invoice.settlement_cancelled",
+            "journal_entry.reversed",
+            "journal_entry.created",
+        ],
+    )
+    .await;
+}
+
+impl Ctx {
+    /// Un compte bancaire lié au compte `1020`, par configuration ; rend son identifiant.
+    async fn banque_liee(&self, pool: &MySqlPool) -> i64 {
+        let grand_livre: i64 = sqlx::query_scalar(
+            "INSERT INTO accounts (company_id, number, name, account_type, active, postable) \
+             VALUES (?, '1020', 'Banque', 'Asset', 1, 1) RETURNING id",
+        )
+        .bind(self.seeded.company_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let banque = self
+            .ok(
+                &self.admin,
+                Method::POST,
+                "/api/v1/bank-accounts",
+                json!({ "bankName": "Banque Source", "iban": "CH9300762011623852957", "isPrimary": true }),
+            )
+            .await["id"]
+            .as_i64()
+            .unwrap();
+        sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+            .bind(grand_livre)
+            .bind(banque)
+            .execute(pool)
+            .await
+            .unwrap();
+        banque
+    }
+
+    /// Un lot de paiement d'une facture ; rend son identifiant.
+    async fn lot(&self, token: &str, banque: i64, facture: i64) -> i64 {
+        let r = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/payment-batches",
+                json!({
+                    "bankAccountId": banque,
+                    "requestedExecutionDate": "2026-07-01",
+                    "supplierInvoiceIds": [facture]
+                }),
+            )
+            .await;
+        r["batch"]["id"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("lot : {r}"))
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_lot_de_paiement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let facture = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let banque = ctx.banque_liee(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.lot(&ctx.cle, banque, facture).await;
+    ctx.assert_a_la_cle(&pool, avant, &["payment_batch.generated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_lot_de_paiement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let facture = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let banque = ctx.banque_liee(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.lot(&ctx.admin, banque, facture).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["payment_batch.generated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_confirme_un_lot_de_paiement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let facture = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let banque = ctx.banque_liee(&pool).await;
+    let lot = ctx.lot(&ctx.admin, banque, facture).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/payment-batches/{lot}/confirm"),
+        json!({}),
+    )
+    .await;
+    // Confirmer règle les factures du lot : le paiement, son écriture et le lot.
+    ctx.assert_a_la_cle(
+        &pool,
+        avant,
+        &[
+            "payment_batch.confirmed",
+            "supplier_invoice.paid",
+            "journal_entry.created",
+        ],
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_annule_un_lot_de_paiement(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let facture = ctx.ouverte_fournisseur(&pool, fournisseur, "FF-1").await;
+    let banque = ctx.banque_liee(&pool).await;
+    let lot = ctx.lot(&ctx.admin, banque, facture).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/payment-batches/{lot}/cancel"),
+        json!({}),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["payment_batch.cancelled"])
+        .await;
+}

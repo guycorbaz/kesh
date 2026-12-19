@@ -509,7 +509,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
     .id;
     let (invoice, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,

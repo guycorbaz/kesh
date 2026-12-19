@@ -173,7 +173,7 @@ async fn make_invoice(
                 expense_account_id: ctx.seeded.accounts["4000"],
             }],
         },
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap()
@@ -212,7 +212,7 @@ async fn create_batch_accepts_valid_invoices(pool: MySqlPool) {
     let outcome = payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![inv1, inv2]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -237,7 +237,7 @@ async fn create_batch_rejects_invalid_per_invoice(pool: MySqlPool) {
     let outcome = payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![ok, no_coords, 999_999]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -262,7 +262,7 @@ async fn confirm_batch_posts_settlements_no_self_block(pool: MySqlPool) {
     let outcome = payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![inv1, inv2]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -273,7 +273,7 @@ async fn confirm_batch_posts_settlements_no_self_block(pool: MySqlPool) {
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("confirmation aboutit (pas de self-block)");
@@ -301,10 +301,13 @@ async fn confirm_batch_posts_settlements_no_self_block(pool: MySqlPool) {
 async fn cancel_batch_unlocks_invoices(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
-    let outcome =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     let batch_id = outcome.batch.unwrap().batch.id;
 
     // Pendant generated : pay direct refusé.
@@ -316,7 +319,7 @@ async fn cancel_batch_unlocks_invoices(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -327,7 +330,7 @@ async fn cancel_batch_unlocks_invoices(pool: MySqlPool) {
         &pool,
         ctx.seeded.company_id,
         batch_id,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -342,7 +345,7 @@ async fn cancel_batch_unlocks_invoices(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -353,16 +356,23 @@ async fn cancel_batch_unlocks_invoices(pool: MySqlPool) {
 async fn invoice_cannot_be_in_two_generated_batches(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
-    payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-        .await
-        .unwrap()
-        .batch
-        .unwrap();
+    payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap();
     // 2e lot avec la même facture → refusée (déjà dans un lot generated).
-    let outcome2 =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome2 = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert!(outcome2.batch.is_none());
     assert_eq!(outcome2.failed[0].error_code, "ALREADY_IN_GENERATED_BATCH");
 }
@@ -371,20 +381,23 @@ async fn invoice_cannot_be_in_two_generated_batches(pool: MySqlPool) {
 async fn confirm_already_confirmed_rejected(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     payment_batches::confirm_batch(
         &pool,
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -393,7 +406,7 @@ async fn confirm_already_confirmed_rejected(pool: MySqlPool) {
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -416,7 +429,7 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
     let batch_id = payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![inv1, inv2]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap()
@@ -450,7 +463,7 @@ async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> i64 {
     let batch_id = payment_batches::create_batch(
         pool,
         new_batch(ctx, vec![inv1, inv2]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap()
@@ -565,7 +578,7 @@ async fn une_facture_au_total_sous_le_centime_est_refusee_les_autres_creees(pool
         let outcome = payment_batches::create_batch(
             &pool,
             new_batch(&ctx, vec![bonne, sous]),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .unwrap();
@@ -593,10 +606,13 @@ async fn un_lot_dont_toutes_les_factures_sont_sous_le_centime_n_existe_pas(pool:
     let sous = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("S"), dec!(100.00)).await;
     forger_total(&pool, sous, dec!(100.0050)).await;
 
-    let outcome =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![sous]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![sous]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert!(outcome.batch.is_none());
     assert_eq!(
         code_de(&outcome, sous).as_deref(),
@@ -615,10 +631,13 @@ async fn une_facture_au_centime_reste_acceptee(pool: MySqlPool) {
     let b = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(100.00)).await;
     forger_total(&pool, b, dec!(100.0000)).await;
 
-    let outcome =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a, b]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     let lot = outcome.batch.expect("lot créé");
     assert_eq!(lot.items.len(), 2);
@@ -635,7 +654,7 @@ async fn une_facture_au_centime_reste_acceptee(pool: MySqlPool) {
         ctx.seeded.company_id,
         lot.batch.id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("confirmation");
@@ -657,7 +676,7 @@ async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: My
     payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![dans_un_lot]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -698,7 +717,7 @@ async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: My
             &ctx,
             vec![dans_un_lot, retenue, iban_invalide, sans_coordonnees, bonne],
         ),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -730,14 +749,17 @@ async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: My
 async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let id = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("E"), dec!(100.00)).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![id]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé")
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![id]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch
+    .id;
     sous_centime::amener_sous_le_centime(&pool, id).await;
     // La ligne du lot, que le fichier lit, passe elle aussi à 100.0040 : `InstdAmt` 100.00
     // ne vaut alors que par l'arrondi du fichier.
@@ -752,7 +774,7 @@ async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("confirmation inchangée");
@@ -870,20 +892,23 @@ fn le_montant_du_fichier_est_celui_de_l_ecran() {
 
 /// Crée un lot `[id]` et le confirme à `on` ; rend l'id du lot.
 async fn confirmed_batch(pool: &MySqlPool, ctx: &Ctx, id: i64, on: NaiveDate) -> i64 {
-    let batch_id =
-        payment_batches::create_batch(pool, new_batch(ctx, vec![id]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé")
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        pool,
+        new_batch(ctx, vec![id]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch
+    .id;
     payment_batches::confirm_batch(
         pool,
         ctx.seeded.company_id,
         batch_id,
         on,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("confirmation");
@@ -988,7 +1013,7 @@ async fn last_confirmed_batch_is_historical_and_most_recent(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 7, 5),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .expect("règlement direct");
@@ -1076,10 +1101,13 @@ async fn create_batch_refuses_an_invoice_whose_payable_is_the_bank_ledger(pool: 
     let payable = ctx.seeded.accounts["2000"];
     link_bank(&pool, &ctx, payable).await;
 
-    let outcome =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a, b]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     let batch = outcome.batch.expect("B forme un lot");
     assert_eq!(batch.items.len(), 1);
     assert_eq!(batch.items[0].supplier_invoice_id, b);
@@ -1102,10 +1130,13 @@ async fn create_batch_refuses_an_invoice_whose_payable_is_the_bank_ledger(pool: 
     );
 
     // A seule : aucun lot n'est créé — donc aucun fichier pain.001.
-    let outcome =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap();
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert!(outcome.batch.is_none(), "aucun lot");
     assert_eq!(
         outcome.failed[0].error_code,
@@ -1144,7 +1175,7 @@ async fn create_batch_reports_a_purchase_entry_without_credit_line_per_invoice(p
     let outcome = payment_batches::create_batch(
         &pool,
         new_batch(&ctx, vec![ok, bad]),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1176,14 +1207,17 @@ async fn confirm_batch_refuses_then_passes_once_the_bank_is_relinked(pool: MySql
     let l1020 = ledger_1020(&pool, &ctx).await;
     link_bank(&pool, &ctx, l1020).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé")
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch
+    .id;
     let payable = ctx.seeded.accounts["2000"];
     link_bank(&pool, &ctx, payable).await;
     let entries_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
@@ -1196,7 +1230,7 @@ async fn confirm_batch_refuses_then_passes_once_the_bank_is_relinked(pool: MySql
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect_err("la confirmation doit être refusée");
@@ -1250,7 +1284,7 @@ async fn confirm_batch_refuses_then_passes_once_the_bank_is_relinked(pool: MySql
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("la confirmation passe après le remède");
@@ -1299,14 +1333,17 @@ async fn confirm_batch_rolls_back_the_invoices_settled_before_the_refused_one(po
     set_payable(payable).await.unwrap();
     let b = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(200.00)).await;
 
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé avec A et B")
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a, b]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé avec A et B")
+    .batch
+    .id;
     // Montage : A est réglée AVANT B — sans quoi le refus tomberait avant
     // toute écriture et le test passerait à vide.
     let order: Vec<i64> = sqlx::query_scalar(
@@ -1330,7 +1367,7 @@ async fn confirm_batch_rolls_back_the_invoices_settled_before_the_refused_one(po
         ctx.seeded.company_id,
         batch_id,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect_err("la confirmation doit être refusée sur B");
@@ -1407,7 +1444,9 @@ async fn lot_en_attente(
     let p = pool.clone();
     let nouveau = new_batch(ctx, vec![facture]);
     let user = ctx.seeded.admin_user_id;
-    let tache = tokio::spawn(async move { payment_batches::create_batch(&p, nouveau, user).await });
+    let tache = tokio::spawn(async move {
+        payment_batches::create_batch(&p, nouveau, Acteur::utilisateur(user)).await
+    });
     let vue = kesh_db::test_fixtures::attendre_une_requete_en_cours(
         pool,
         &["INSERT INTO payment_batches"],
@@ -1549,7 +1588,9 @@ async fn lot_bloque_sur_facture(
     let p = pool.clone();
     let nouveau = new_batch(ctx, ids);
     let user = ctx.seeded.admin_user_id;
-    let tache = tokio::spawn(async move { payment_batches::create_batch(&p, nouveau, user).await });
+    let tache = tokio::spawn(async move {
+        payment_batches::create_batch(&p, nouveau, Acteur::utilisateur(user)).await
+    });
     let vue = kesh_db::test_fixtures::attendre_des_requetes_en_cours(
         pool,
         &ATTENTE_SUR_FACTURE,
@@ -1604,10 +1645,13 @@ async fn two_concurrent_batches_never_take_the_same_invoice(pool: MySqlPool) {
     assert_eq!(lignes_de_lot(&pool).await, (1, 1));
 
     // Liste vide : ni lot, ni refus, ni erreur.
-    let vide =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![]), ctx.seeded.admin_user_id)
-            .await
-            .expect("liste vide");
+    let vide = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("liste vide");
     assert!(vide.batch.is_none() && vide.failed.is_empty(), "{vide:?}");
 }
 
@@ -1809,7 +1853,7 @@ async fn lock_for_bank_settlement_refuses_each_case(pool: MySqlPool) {
             bank_account_id: ctx.bank_id,
         },
         d(2026, 6, 20),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1857,14 +1901,17 @@ async fn lock_for_bank_settlement_refuses_each_case(pool: MySqlPool) {
 
     // En lot `generated` : refusée, quel que soit le compte du lot.
     let held = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(80.00)).await;
-    let batch =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![held]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![held]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     assert!(matches!(
         refus_301b(&pool, &ctx, held, ctx.bank_id, dec!(80.00)).await,
         Err(SupplierSettlementRefusal::InGeneratedBatch { payment_batch_id }) if payment_batch_id == batch
@@ -1921,14 +1968,17 @@ async fn the_payment_batch_guard_reads_past_the_view(pool: MySqlPool) {
         .fetch_one(&mut *acceptance)
         .await
         .unwrap();
-    let batch =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé sur l'autre connexion")
-            .batch
-            .id;
+    let batch = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé sur l'autre connexion")
+    .batch
+    .id;
 
     let r = supplier_invoices::lock_for_bank_settlement_in_tx(
         &mut acceptance,
@@ -1979,7 +2029,9 @@ async fn an_acceptance_and_a_batch_creation_on_the_same_account_do_not_deadlock(
     let p = pool.clone();
     let nouveau = new_batch(&ctx, vec![b]);
     let user = ctx.seeded.admin_user_id;
-    let lot = tokio::spawn(async move { payment_batches::create_batch(&p, nouveau, user).await });
+    let lot = tokio::spawn(async move {
+        payment_batches::create_batch(&p, nouveau, Acteur::utilisateur(user)).await
+    });
     assert!(
         kesh_db::test_fixtures::attendre_une_requete_en_cours(
             &pool,
@@ -2060,20 +2112,23 @@ async fn an_acceptance_and_a_batch_creation_on_the_same_account_do_not_deadlock(
 async fn confirming_a_batch_sets_paid_at_to_the_payment_date(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(64.00)).await;
-    let batch =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     payment_batches::confirm_batch(
         &pool,
         ctx.seeded.company_id,
         batch,
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -2121,10 +2176,13 @@ async fn create_batch_refuses_an_account_without_iban(pool: MySqlPool) {
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
     forge_card(&pool, &ctx).await;
 
-    let err =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .expect_err("un compte sans IBAN ne débite pas un pain.001");
+    let err = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("un compte sans IBAN ne débite pas un pain.001");
     assert!(
         matches!(err, DbError::PaymentBatchAccountHasNoIban { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
@@ -2146,14 +2204,17 @@ async fn create_batch_refuses_an_account_without_iban(pool: MySqlPool) {
 async fn generate_pain001_refuses_an_account_without_iban(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     forge_card(&pool, &ctx).await;
 
     let err = payment_batches::download_pain001(
@@ -2193,10 +2254,13 @@ async fn create_batch_refuses_a_closed_or_archived_card_by_its_state_first(pool:
         .execute(&pool)
         .await
         .unwrap();
-    let err =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .expect_err("carte close");
+    let err = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("carte close");
     assert!(
         matches!(err, DbError::BankAccountClosed { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
@@ -2207,10 +2271,13 @@ async fn create_batch_refuses_a_closed_or_archived_card_by_its_state_first(pool:
         .execute(&pool)
         .await
         .unwrap();
-    let err =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .expect_err("carte archivée");
+    let err = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("carte archivée");
     assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
     assert_eq!(batch_count(&pool, &ctx).await, 0, "aucun lot écrit");
 }
@@ -2253,14 +2320,17 @@ async fn facture_et_ligne(pool: &MySqlPool, batch: i64, inv: i64) -> (String, bo
 async fn lot_telecharge_de_deux(pool: &MySqlPool, ctx: &Ctx) -> (i64, i64, i64) {
     let f1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
     let f2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("R2"), dec!(50.00)).await;
-    let batch =
-        payment_batches::create_batch(pool, new_batch(ctx, vec![f1, f2]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot créé")
-            .batch
-            .id;
+    let batch = payment_batches::create_batch(
+        pool,
+        new_batch(ctx, vec![f1, f2]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch
+    .id;
     telecharger(pool, ctx, batch).await;
     (batch, f1, f2)
 }
@@ -2297,7 +2367,7 @@ async fn release_then_confirm_never_settles_the_released_invoice(pool: MySqlPool
     .await;
     let p = pool.clone();
     let confirmation = tokio::spawn(async move {
-        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), u).await
+        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), Acteur::utilisateur(u)).await
     });
     attendre_blocage(
         &pool,
@@ -2336,7 +2406,7 @@ async fn confirm_then_release_refuses_the_paid_invoice(pool: MySqlPool) {
     let tenue = tenir_facture(&pool, f1).await;
     let p = pool.clone();
     let confirmation = tokio::spawn(async move {
-        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), u).await
+        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), Acteur::utilisateur(u)).await
     });
     attendre_blocage(
         &pool,
@@ -2393,13 +2463,14 @@ async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
     let c = ctx.seeded.company_id;
     let u = ctx.seeded.admin_user_id;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
-    let batch = payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), u)
-        .await
-        .unwrap()
-        .batch
-        .expect("lot créé")
-        .batch
-        .id;
+    let batch =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), Acteur::utilisateur(u))
+            .await
+            .unwrap()
+            .batch
+            .expect("lot créé")
+            .batch
+            .id;
 
     let mut annulation = pool.begin().await.unwrap();
     sqlx::query("SELECT id FROM payment_batches WHERE id = ? FOR UPDATE")
@@ -2470,14 +2541,17 @@ async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
     let c = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R3"), dec!(300.00)).await;
     assert_eq!(lot_ouvert_de(&pool, &ctx, hors).await, None, "hors lot");
 
-    let lot_a =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot")
-            .batch
-            .id;
+    let lot_a = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a, b]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot")
+    .batch
+    .id;
     assert_eq!(
         lot_ouvert_de(&pool, &ctx, a).await,
         Some((lot_a, d(2026, 7, 1)))
@@ -2497,7 +2571,7 @@ async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
             account_id: ctx.seeded.accounts["1000"],
         },
         d(2026, 7, 2),
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -2529,14 +2603,17 @@ async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
 async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
-    let lot =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .expect("lot")
-            .batch
-            .id;
+    let lot = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![a]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot")
+    .batch
+    .id;
     assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
 
     let other = sqlx::query(
@@ -2565,9 +2642,14 @@ async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPo
         .await
         .unwrap();
 
-    payment_batches::cancel_batch(&pool, ctx.seeded.company_id, lot, ctx.seeded.admin_user_id)
-        .await
-        .unwrap();
+    payment_batches::cancel_batch(
+        &pool,
+        ctx.seeded.company_id,
+        lot,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert_eq!(lot_ouvert_de(&pool, &ctx, a).await, None, "lot annulé");
 }
 
@@ -2615,10 +2697,13 @@ async fn create_batch_refuse_un_compte_a_iban_etranger(pool: MySqlPool) {
     poser_iban(&pool, &ctx, IBAN_DE).await;
     let avant = ecritures_de_lot(&pool, &ctx).await;
 
-    let err =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .expect_err("un IBAN allemand ne débite pas un pain.001 suisse");
+    let err = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("un IBAN allemand ne débite pas un pain.001 suisse");
     assert!(
         matches!(err, DbError::PaymentBatchAccountNotSwiss { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
@@ -2640,10 +2725,13 @@ async fn create_batch_refuse_un_compte_a_qr_iban(pool: MySqlPool) {
     poser_iban(&pool, &ctx, QR_IBAN).await;
     let avant = ecritures_de_lot(&pool, &ctx).await;
 
-    let err =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .expect_err("un QR-IBAN n'est pas un compte débité");
+    let err = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("un QR-IBAN n'est pas un compte débité");
     assert!(
         matches!(err, DbError::PaymentBatchAccountIsQrIban { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
@@ -2658,14 +2746,17 @@ async fn create_batch_accepte_un_compte_liechtensteinois(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
     poser_iban(&pool, &ctx, IBAN_LI).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(xml.contains("<Cd>CHBCC</Cd>") && xml.contains("<MmbId>08810</MmbId>"));
 }
@@ -2676,14 +2767,17 @@ async fn create_batch_accepte_un_compte_liechtensteinois(pool: MySqlPool) {
 async fn le_fichier_d_un_compte_suisse_porte_l_iid(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
-    let batch_id =
-        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(xml.contains("<Cd>CHBCC</Cd>") && xml.contains("<MmbId>00762</MmbId>"));
     assert!(!xml.contains("NOTPROVIDED"));
@@ -2695,14 +2789,17 @@ async fn le_fichier_d_un_compte_suisse_porte_l_iid(pool: MySqlPool) {
 async fn telechargement_apres_changement_d_iban(pool: &MySqlPool, iban: &str) {
     let ctx = setup(pool).await;
     let inv = make_invoice(pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
-    let batch_id =
-        payment_batches::create_batch(pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
-            .await
-            .unwrap()
-            .batch
-            .unwrap()
-            .batch
-            .id;
+    let batch_id = payment_batches::create_batch(
+        pool,
+        new_batch(&ctx, vec![inv]),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+    .batch
+    .unwrap()
+    .batch
+    .id;
     poser_iban(pool, &ctx, iban).await;
     let xml = telecharger(pool, &ctx, batch_id).await;
     assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
@@ -2800,7 +2897,7 @@ async fn list_pagine_avec_un_ordre_total_et_borne_a_la_societe(pool: MySqlPool) 
         let outcome = payment_batches::create_batch(
             &pool,
             new_batch(&ctx, vec![inv]),
-            ctx.seeded.admin_user_id,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
         )
         .await
         .unwrap();
