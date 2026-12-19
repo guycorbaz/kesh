@@ -1896,7 +1896,13 @@ async fn dissolution_serializes_with_the_closing_of_its_year(pool: MySqlPool) {
         let pool = pool.clone();
         let (user, company, fy) = (m.s.admin_user_id, m.company(), m.fy25);
         tokio::spawn(async move {
-            kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(user), company, fy).await
+            kesh_db::repositories::fiscal_years::close(
+                &pool,
+                Acteur::utilisateur(user),
+                company,
+                fy,
+            )
+            .await
         })
     };
     let vue = attendre_une_requete_en_cours(

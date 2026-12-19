@@ -101,7 +101,13 @@ async fn appliquer(
     s: &SeededCompany,
     groups: &[GroupProposal],
 ) -> Result<kesh_db::entities::account::GroupsOutcome, GroupStepError> {
-    accounts::apply_groups(pool, s.company_id, Acteur::utilisateur(s.admin_user_id), groups).await
+    accounts::apply_groups(
+        pool,
+        s.company_id,
+        Acteur::utilisateur(s.admin_user_id),
+        groups,
+    )
+    .await
 }
 
 /// Le motif d'un refus `ACCOUNT_GROUP_INVALID` : `(groupIndex, motif, compte)`.
@@ -1242,9 +1248,14 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         )
         .await;
         assert!(!lire(pool, g).await.postable, "groupe non imputable");
-        accounts::archive(pool, c, lire(pool, c).await.version, Acteur::utilisateur(s.admin_user_id))
-            .await
-            .unwrap();
+        accounts::archive(
+            pool,
+            c,
+            lire(pool, c).await.version,
+            Acteur::utilisateur(s.admin_user_id),
+        )
+        .await
+        .unwrap();
         let a = lire(pool, g).await;
         accounts::update(
             pool,
@@ -1270,7 +1281,14 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         (g, c)
     }
     async fn reactiver(pool: &MySqlPool, s: &SeededCompany, c: i64) -> Result<Account, DbError> {
-        accounts::reactivate(pool, c, lire(pool, c).await.version, Acteur::utilisateur(s.admin_user_id), false).await
+        accounts::reactivate(
+            pool,
+            c,
+            lire(pool, c).await.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false,
+        )
+        .await
     }
 
     // Compte du plan d'un compte bancaire.

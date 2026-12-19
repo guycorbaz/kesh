@@ -2008,9 +2008,15 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
     kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE fiscal_year_id = ?")
             .bind(m.s.fiscal_year_id)

@@ -922,7 +922,9 @@ async fn compte_archive_entre_temps(pool: MySqlPool) {
     let vente = code_de(&pool, s.id, DefautPropose::Vente).await;
     let (c, ok) = (s.compte("3200"), s.compte("3000"));
     let v = version(&pool, c).await;
-    accounts::archive(&pool, c, v, Acteur::utilisateur(s.admin_id)).await.unwrap();
+    accounts::archive(&pool, c, v, Acteur::utilisateur(s.admin_id))
+        .await
+        .unwrap();
     let (status, corps) = post(
         &app,
         &s.jwt,

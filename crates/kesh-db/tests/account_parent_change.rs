@@ -598,9 +598,15 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .await
         .unwrap();
     let v = lire(&pool, enfant).await.version;
-    let err = accounts::reactivate(&pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
-        .await
-        .unwrap_err();
+    let err = accounts::reactivate(
+        &pool,
+        enfant,
+        v,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(
             err,
@@ -620,9 +626,15 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .execute(&pool)
         .await
         .unwrap();
-    let err = accounts::reactivate(&pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
-        .await
-        .unwrap_err();
+    let err = accounts::reactivate(
+        &pool,
+        enfant,
+        v,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(
             &err,

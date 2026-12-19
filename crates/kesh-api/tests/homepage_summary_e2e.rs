@@ -1258,7 +1258,9 @@ async fn closing_a_year_writes_no_entry_and_changes_nothing(pool: MySqlPool) {
         .unwrap();
     let before = count().await;
 
-    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev)
+        .await
+        .unwrap();
 
     const WHY: &str = "Une clôture écrit désormais : Guy a décidé d'écarter les écritures de \
                        clôture des graphiques (#918, C-e332-8), et cette synthèse ne sait pas les \
@@ -1594,8 +1596,12 @@ async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
     .await;
     let past_date = year_start().checked_sub_months(Months::new(2)).unwrap();
     post(&pool, u, prev, co, past_date, c.expense, c.bank, dec!(15)).await;
-    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev).await.unwrap();
-    fiscal_years::close(&pool, Acteur::utilisateur(u), co, c.fy_id).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev)
+        .await
+        .unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, c.fy_id)
+        .await
+        .unwrap();
     let app = spawn_app(pool).await;
 
     // Clos, et celui du jour : ses chiffres égalent le compte de résultat.

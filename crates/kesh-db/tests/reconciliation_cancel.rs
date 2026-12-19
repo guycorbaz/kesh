@@ -375,9 +375,15 @@ async fn s536a_ac3_un_exercice_rouvert_recoit_l_inverse_et_se_recloture(pool: My
     kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let avant = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, tx_id, Acteur::utilisateur(u))
@@ -926,9 +932,15 @@ async fn s536a_ac6_a_supplier_settlement_reverses_in_a_reopened_year(pool: MySql
     kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, r.bank_transaction_id, Acteur::utilisateur(u))

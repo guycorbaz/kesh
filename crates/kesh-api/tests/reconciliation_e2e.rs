@@ -5128,9 +5128,14 @@ async fn an_invoice_of_a_closed_year_paid_the_next_year_is_unreconcilable(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(ctx.user_id), ctx.company_id, fy_2025)
-        .await
-        .expect("clôture de 2025");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2025,
+    )
+    .await
+    .expect("clôture de 2025");
 
     let paid_on = NaiveDate::from_ymd_opt(2026, 1, 10).unwrap();
     let tx_id = seed_bank_transactions(
@@ -5196,9 +5201,14 @@ async fn a_closed_year_refuses_with_the_reconciliation_text(pool: MySqlPool) {
         "closed_manual",
     )
     .await;
-    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(ctx.user_id), ctx.company_id, fy_2024)
-        .await
-        .expect("clôture");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2024,
+    )
+    .await
+    .expect("clôture");
 
     let (_, view) = get_reco(&app, &ctx.jwt, tx_id).await;
     assert_eq!(
@@ -6689,14 +6699,22 @@ async fn setup_accept_split_ctx(pool: &MySqlPool, label: &str, iban: &str) -> Ac
         mirror_account_id: None,
         default_vat_code_id: None,
     };
-    let ledger = accounts::create(pool, Acteur::utilisateur(user_id), mk("1020", "Banque", AccountType::Asset))
-        .await
-        .unwrap()
-        .id;
-    let cp_a = accounts::create(pool, Acteur::utilisateur(user_id), mk("5000", "Salaires", AccountType::Expense))
-        .await
-        .unwrap()
-        .id;
+    let ledger = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("1020", "Banque", AccountType::Asset),
+    )
+    .await
+    .unwrap()
+    .id;
+    let cp_a = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("5000", "Salaires", AccountType::Expense),
+    )
+    .await
+    .unwrap()
+    .id;
     let cp_b = accounts::create(
         pool,
         Acteur::utilisateur(user_id),

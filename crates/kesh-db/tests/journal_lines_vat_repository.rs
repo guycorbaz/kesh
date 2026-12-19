@@ -543,9 +543,16 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
     // Absent = inchangé : un PUT qui renomme garde le défaut.
     let mut renomme = tel_quel(&c, DefaultVatCodeChange::Unchanged);
     renomme.name = "Renommé".into();
-    let c = accounts::update(&pool, c.id, c.version, Acteur::utilisateur(u), renomme, false)
-        .await
-        .unwrap();
+    let c = accounts::update(
+        &pool,
+        c.id,
+        c.version,
+        Acteur::utilisateur(u),
+        renomme,
+        false,
+    )
+    .await
+    .unwrap();
     assert_eq!(c.default_vat_code_id, Some(x));
 
     // Le code devient inactif : le reposer tel quel passe (déjà le défaut).
@@ -556,9 +563,16 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         .unwrap();
     let mut reposer = tel_quel(&c, DefaultVatCodeChange::Set(x));
     reposer.name = "Reposé".into();
-    let c = accounts::update(&pool, c.id, c.version, Acteur::utilisateur(u), reposer, false)
-        .await
-        .unwrap();
+    let c = accounts::update(
+        &pool,
+        c.id,
+        c.version,
+        Acteur::utilisateur(u),
+        reposer,
+        false,
+    )
+    .await
+    .unwrap();
     assert_eq!(c.default_vat_code_id, Some(x));
     // Un autre code inactif est refusé.
     assert!(matches!(

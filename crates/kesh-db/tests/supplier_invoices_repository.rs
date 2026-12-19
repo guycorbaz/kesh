@@ -1671,9 +1671,14 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Ctx, i
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, caisse, version, Acteur::utilisateur(ctx.seeded.admin_user_id))
-            .await
-            .expect("archivage de la caisse");
+        accounts::archive(
+            pool,
+            caisse,
+            version,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("archivage de la caisse");
     }
     if motifs.contains(&SettlementCancelBlocker::FiscalYearClosed) {
         fiscal_years::close(
@@ -2027,9 +2032,14 @@ async fn monter_achat(
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, charge, version, Acteur::utilisateur(ctx.seeded.admin_user_id))
-            .await
-            .expect("archivage du compte de charge");
+        accounts::archive(
+            pool,
+            charge,
+            version,
+            Acteur::utilisateur(ctx.seeded.admin_user_id),
+        )
+        .await
+        .expect("archivage du compte de charge");
     }
     // Story 63-1 (#1754, AC-8 b) : la borne du verrou au jour de l'achat (seuil
     // inclusif) — posée en SQL, après les écritures ; payée, le paiement

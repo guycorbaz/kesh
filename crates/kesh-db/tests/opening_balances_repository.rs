@@ -458,7 +458,9 @@ async fn create_opening_entry_rejected_if_first_year_closed(pool: MySqlPool) {
     )
     .await;
 
-    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy)
+        .await
+        .unwrap();
 
     let fy_start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     let err = journal_entries::create_opening_entry(
@@ -616,10 +618,12 @@ async fn create_opening_entry_concurrent_different_first_fys_serialized(pool: My
     );
 
     let ta = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p1, cid, fy2026, Acteur::utilisateur(uid), new_a).await
+        journal_entries::create_opening_entry(&p1, cid, fy2026, Acteur::utilisateur(uid), new_a)
+            .await
     });
     let tb = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p2, cid, fy2025, Acteur::utilisateur(uid), new_b).await
+        journal_entries::create_opening_entry(&p2, cid, fy2025, Acteur::utilisateur(uid), new_b)
+            .await
     });
 
     let (ra, rb) = tokio::join!(ta, tb);
@@ -700,10 +704,9 @@ async fn course_retypage_sous_societe(pool: MySqlPool, nom: &str, type_cible: &s
 
     let p = pool.clone();
     let new = opening_entry(cid, debut_2026(), cible, report);
-    let tache =
-        tokio::spawn(
-            async move { journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await },
-        );
+    let tache = tokio::spawn(async move {
+        journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await
+    });
     let en_attente = attendre_une_requete_en_cours(
         &pool,
         &["FROM companies WHERE id = ?", "FOR UPDATE"],
@@ -755,10 +758,9 @@ async fn course_retypage_sans_societe(pool: MySqlPool, nom: &str, type_cible: &s
 
     let p = pool.clone();
     let new = opening_entry(cid, debut_2026(), cible, report);
-    let tache =
-        tokio::spawn(
-            async move { journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await },
-        );
+    let tache = tokio::spawn(async move {
+        journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await
+    });
     let en_attente = attendre_une_requete_en_cours(
         &pool,
         &["account_type FROM accounts", "LOCK IN SHARE MODE"],
@@ -887,7 +889,9 @@ async fn verdict_b_premier_exercice_clos_prime_sur_le_type(pool: MySqlPool) {
         None,
     )
     .await;
-    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy)
+        .await
+        .unwrap();
 
     let r = journal_entries::create_opening_entry(
         &pool,

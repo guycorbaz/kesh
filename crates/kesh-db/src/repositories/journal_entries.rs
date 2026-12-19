@@ -1448,15 +1448,7 @@ pub async fn create_opening_entry(
 
     // Étape 5 : création atomique dans la même tx (re-lock ré-entrant).
     // Story 37-3a (AC-4 rang 2 bis) : exemptée de la règle d'une devise.
-    match create_opening_in_tx(
-        &mut tx,
-        fiscal_year_id,
-        acteur,
-        new,
-        true,
-    )
-    .await
-    {
+    match create_opening_in_tx(&mut tx, fiscal_year_id, acteur, new, true).await {
         Ok(result) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(result)
@@ -6490,9 +6482,14 @@ mod tests {
 
         // Clore l'exercice (Story 3.7 : signature audit-aware avec user_id +
         // company_id pour défense en profondeur multi-tenant — Code Review F2).
-        fiscal_years::close(&pool, crate::entities::Acteur::utilisateur(admin_user_id), company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let new = mk_entry(
             company_id,
@@ -8283,9 +8280,14 @@ mod tests {
         .await
         .unwrap();
 
-        fiscal_years::close(&pool, crate::entities::Acteur::utilisateur(admin_user_id), company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let result = update(
             &pool,

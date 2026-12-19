@@ -8,8 +8,8 @@
 //! M1 (portée ignorée) et M7 (« aucun exercice » confondu avec « aucune
 //! écriture »).
 
-use kesh_db::entities::Acteur;
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::{AccountRole, JournalEntryWithLines, NewAccount};
 use kesh_db::errors::DbError;

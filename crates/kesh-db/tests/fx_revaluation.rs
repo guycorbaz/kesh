@@ -1445,7 +1445,13 @@ async fn k9_recette_de_beat(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 async fn clore(pool: &MySqlPool, dec: &Decor) -> Result<FiscalYear, DbError> {
-    fiscal_years::close(pool, Acteur::utilisateur(dec.s.admin_user_id), dec.s.company_id, dec.fy).await
+    fiscal_years::close(
+        pool,
+        Acteur::utilisateur(dec.s.admin_user_id),
+        dec.s.company_id,
+        dec.fy,
+    )
+    .await
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -1548,7 +1554,8 @@ where
         .await
         .unwrap();
     let (p, u, c, id) = (pool.clone(), dec.s.admin_user_id, dec.s.company_id, dec.fy);
-    let cloture = tokio::spawn(async move { fiscal_years::close(&p, Acteur::utilisateur(u), c, id).await });
+    let cloture =
+        tokio::spawn(async move { fiscal_years::close(&p, Acteur::utilisateur(u), c, id).await });
     assert!(
         kesh_db::test_fixtures::attendre_une_requete_en_cours(
             pool,
@@ -2259,7 +2266,10 @@ async fn sous_compte_sous_un_compte_de_bilan_en_devise(pool: MySqlPool) {
         Some(parent),
     );
     detail.currency = Some("USD".into());
-    let enfant = accounts::create(&pool, Acteur::utilisateur(admin), detail).await.unwrap().id;
+    let enfant = accounts::create(&pool, Acteur::utilisateur(admin), detail)
+        .await
+        .unwrap()
+        .id;
     assert!(!postable(parent).await);
     poser(
         &pool,

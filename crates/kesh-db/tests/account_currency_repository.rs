@@ -115,7 +115,15 @@ async fn modifier(
     let a = lire(pool, id).await;
     let mut changes = tel_quel(&a);
     f(&mut changes);
-    accounts::update(pool, id, a.version, Acteur::utilisateur(s.admin_user_id), changes, false).await
+    accounts::update(
+        pool,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        changes,
+        false,
+    )
+    .await
 }
 
 fn usd() -> CurrencyChange {
@@ -124,7 +132,14 @@ fn usd() -> CurrencyChange {
 
 async fn archiver(pool: &MySqlPool, s: &SeededCompany, id: i64) -> Result<Account, DbError> {
     let a = lire(pool, id).await;
-    accounts::archive_guarded(pool, id, a.version, Acteur::utilisateur(s.admin_user_id), true).await
+    accounts::archive_guarded(
+        pool,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        true,
+    )
+    .await
 }
 
 /// Une écriture CHF à une ligne de débit sur `compte` et une de crédit sur
@@ -451,9 +466,15 @@ async fn reactivation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
             .await
             .unwrap();
         let e = lire(&pool, enfant).await;
-        let err = accounts::reactivate(&pool, enfant, e.version, Acteur::utilisateur(s.admin_user_id), false)
-            .await
-            .unwrap_err();
+        let err = accounts::reactivate(
+            &pool,
+            enfant,
+            e.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(designation(err), attendu, "parent {parent}");
         assert!(!lire(&pool, enfant).await.active);
     }
@@ -469,10 +490,16 @@ async fn reactivation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
         .unwrap();
     let e = lire(&pool, enfant).await;
     assert!(
-        accounts::reactivate(&pool, enfant, e.version, Acteur::utilisateur(s.admin_user_id), false)
-            .await
-            .unwrap()
-            .active
+        accounts::reactivate(
+            &pool,
+            enfant,
+            e.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false
+        )
+        .await
+        .unwrap()
+        .active
     );
 }
 
@@ -750,9 +777,16 @@ async fn ordre_des_refus_de_la_modification(pool: MySqlPool) {
     let a = lire(&pool, fx.gain).await;
     let mut c = tel_quel(&a);
     c.currency = usd();
-    let err = accounts::update(&pool, fx.gain, a.version + 1, Acteur::utilisateur(s.admin_user_id), c, false)
-        .await
-        .unwrap_err();
+    let err = accounts::update(
+        &pool,
+        fx.gain,
+        a.version + 1,
+        Acteur::utilisateur(s.admin_user_id),
+        c,
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
 
     // ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT avant ACCOUNT_CURRENCY_LOCKED : le compte
@@ -1062,9 +1096,15 @@ async fn archivage_d_un_compte_de_difference_sans_recours(pool: MySqlPool) {
     .await
     .unwrap();
     let a = lire(&pool, fx.gain).await;
-    let err = accounts::archive_guarded(&pool, fx.gain, a.version + 5, Acteur::utilisateur(s.admin_user_id), false)
-        .await
-        .unwrap_err();
+    let err = accounts::archive_guarded(
+        &pool,
+        fx.gain,
+        a.version + 5,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(designation(err).0, FxDesignation::Gain);
 
     // Le compte en devise qui désigne, lui, s'archive.

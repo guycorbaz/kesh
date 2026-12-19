@@ -685,6 +685,7 @@ pub async fn complete_opening_balances(
         .format(&locale, "opening-balances-complement-description", None);
     let today = state.horloge.aujourd_hui();
 
+    let acteur = current_user.acteur();
     let result = kesh_db::retry::retry_on_deadlock("opening_balances::complete", || {
         let pool = &state.pool;
         let lines = lines.clone();
@@ -693,7 +694,7 @@ pub async fn complete_opening_balances(
             opening_complement::create_opening_complement(
                 pool,
                 company.id,
-                current_user.acteur(),
+                acteur,
                 &lines,
                 description,
                 today,

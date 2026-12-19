@@ -1416,9 +1416,15 @@ async fn s536a_ac7_a_supplier_group_of_a_reopened_year_reverses_in_that_year(poo
     kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour = ecritures_de(&pool, m.s.fiscal_year_id).await;
 
     let (date, exercice) = derapprocher_et_dater(&pool, &m, bt).await;

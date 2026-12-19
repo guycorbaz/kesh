@@ -1813,9 +1813,15 @@ impl Ctx {
         kesh_db::repositories::fiscal_years::close(&self.pool, Acteur::utilisateur(u), c, fy)
             .await
             .expect("clôture");
-        kesh_db::repositories::fiscal_years::reopen(&self.pool, Acteur::utilisateur(u), c, fy, "correction".into())
-            .await
-            .expect("réouverture");
+        kesh_db::repositories::fiscal_years::reopen(
+            &self.pool,
+            Acteur::utilisateur(u),
+            c,
+            fy,
+            "correction".into(),
+        )
+        .await
+        .expect("réouverture");
     }
 }
 

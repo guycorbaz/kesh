@@ -411,7 +411,14 @@ mod tests {
         let new = make_new_profile("UBS");
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &new, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
+        let profile = create(
+            &mut tx,
+            company_id,
+            &new,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         assert_eq!(profile.bank_name, "UBS");
@@ -433,9 +440,14 @@ mod tests {
         let user_a = seed_user(&pool, company_a).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
-            .await
-            .unwrap();
+        let profile = create(
+            &mut tx,
+            company_a,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_a),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         // Cross-tenant : company_b ne voit pas le profil de company_a.
@@ -459,15 +471,30 @@ mod tests {
         let user_b = seed_user(&pool, company_b).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
-            .await
-            .unwrap();
-        create(&mut tx, company_a, &make_new_profile("Raiffeisen"), crate::entities::Acteur::utilisateur(user_a))
-            .await
-            .unwrap();
-        create(&mut tx, company_b, &make_new_profile("PostFinance"), crate::entities::Acteur::utilisateur(user_b))
-            .await
-            .unwrap();
+        create(
+            &mut tx,
+            company_a,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_a),
+        )
+        .await
+        .unwrap();
+        create(
+            &mut tx,
+            company_a,
+            &make_new_profile("Raiffeisen"),
+            crate::entities::Acteur::utilisateur(user_a),
+        )
+        .await
+        .unwrap();
+        create(
+            &mut tx,
+            company_b,
+            &make_new_profile("PostFinance"),
+            crate::entities::Acteur::utilisateur(user_b),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let (profiles_a, count_a) = list_by_company(&pool, company_a, 100, 0).await.unwrap();
@@ -485,12 +512,22 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
-        let err = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap_err();
+        create(
+            &mut tx,
+            company_id,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
+        let err = create(
+            &mut tx,
+            company_id,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, DbError::UniqueConstraintViolation(_)));
     }
 
@@ -502,12 +539,22 @@ mod tests {
         let user_b = seed_user(&pool, company_b).await;
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_a))
-            .await
-            .unwrap();
-        create(&mut tx, company_b, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_b))
-            .await
-            .unwrap();
+        create(
+            &mut tx,
+            company_a,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_a),
+        )
+        .await
+        .unwrap();
+        create(
+            &mut tx,
+            company_b,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_b),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
     }
 
@@ -517,9 +564,14 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let original = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        let original = create(
+            &mut tx,
+            company_id,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let mut updated_profile = make_new_profile("UBS");
@@ -528,9 +580,15 @@ mod tests {
         updated_profile.debit_sign = "negative".to_string();
 
         let mut tx = pool.begin().await.unwrap();
-        let result = update(&mut tx, company_id, original.id, &updated_profile, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        let result = update(
+            &mut tx,
+            company_id,
+            original.id,
+            &updated_profile,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         assert_eq!(result.date_format, "%d.%m.%Y");
@@ -568,7 +626,14 @@ mod tests {
         new.debit_sign = "negative".to_string();
 
         let mut tx = pool.begin().await.unwrap();
-        let created = create(&mut tx, company_id, &new, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
+        let created = create(
+            &mut tx,
+            company_id,
+            &new,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let read = find_by_id_for_company(&pool, company_id, created.id)
@@ -593,9 +658,14 @@ mod tests {
         let mut too_many = make_new_profile("Trop");
         too_many.header_row_count = 21;
         let mut tx = pool.begin().await.unwrap();
-        let err = create(&mut tx, company_id, &too_many, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap_err();
+        let err = create(
+            &mut tx,
+            company_id,
+            &too_many,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap_err();
         assert!(
             matches!(err, DbError::CheckConstraintViolation(_)),
             "{err:?}"
@@ -605,9 +675,14 @@ mod tests {
         let mut bad_sign = make_new_profile("Autre");
         bad_sign.debit_sign = "autre".to_string();
         let mut tx = pool.begin().await.unwrap();
-        let err = create(&mut tx, company_id, &bad_sign, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap_err();
+        let err = create(
+            &mut tx,
+            company_id,
+            &bad_sign,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap_err();
         assert!(
             matches!(err, DbError::CheckConstraintViolation(_)),
             "{err:?}"
@@ -620,15 +695,25 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        let profile = create(
+            &mut tx,
+            company_id,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let mut tx = pool.begin().await.unwrap();
-        delete(&mut tx, company_id, profile.id, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        delete(
+            &mut tx,
+            company_id,
+            profile.id,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let still_there = find_by_id_for_company(&pool, company_id, profile.id)
@@ -661,12 +746,22 @@ mod tests {
         profile_b.filename_pattern = Some(r"^ubs-\d+\.csv$".to_string());
 
         let mut tx = pool.begin().await.unwrap();
-        create(&mut tx, company_a, &profile_a, crate::entities::Acteur::utilisateur(user_a))
-            .await
-            .unwrap();
-        create(&mut tx, company_b, &profile_b, crate::entities::Acteur::utilisateur(user_b))
-            .await
-            .unwrap();
+        create(
+            &mut tx,
+            company_a,
+            &profile_a,
+            crate::entities::Acteur::utilisateur(user_a),
+        )
+        .await
+        .unwrap();
+        create(
+            &mut tx,
+            company_b,
+            &profile_b,
+            crate::entities::Acteur::utilisateur(user_b),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         // Match company_a only
@@ -689,9 +784,14 @@ mod tests {
         let user_id = seed_user(&pool, company_id).await;
 
         let mut tx = pool.begin().await.unwrap();
-        let profile = create(&mut tx, company_id, &make_new_profile("UBS"), crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        let profile = create(
+            &mut tx,
+            company_id,
+            &make_new_profile("UBS"),
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let cm = profile.parse_column_mapping().unwrap();

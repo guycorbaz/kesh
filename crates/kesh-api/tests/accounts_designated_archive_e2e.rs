@@ -755,9 +755,15 @@ async fn archived_write_off_account_refuses_a_write_off_of_that_nature(pool: MyS
 
 async fn reactivate(pool: &MySqlPool, seeded: &SeededCompany, id: i64) {
     let (_, version) = account_state(pool, id).await;
-    accounts::reactivate(pool, id, version, Acteur::utilisateur(seeded.admin_user_id), false)
-        .await
-        .expect("réactivé");
+    accounts::reactivate(
+        pool,
+        id,
+        version,
+        Acteur::utilisateur(seeded.admin_user_id),
+        false,
+    )
+    .await
+    .expect("réactivé");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

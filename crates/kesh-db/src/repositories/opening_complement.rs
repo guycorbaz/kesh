@@ -741,14 +741,7 @@ pub async fn create_opening_complement_in_tx(
             .collect(),
     };
     // Story 37-3a (AC-4 rang 2 bis) : exempté de la règle d'une devise.
-    journal_entries::create_opening_in_tx(
-        tx,
-        date.fiscal_year_id,
-        acteur,
-        new,
-        true,
-    )
-    .await
+    journal_entries::create_opening_in_tx(tx, date.fiscal_year_id, acteur, new, true).await
 }
 
 /// Refus par compte, **par catégorie** dans l'ordre de priorité, puis le plus

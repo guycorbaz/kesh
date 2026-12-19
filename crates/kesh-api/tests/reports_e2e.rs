@@ -3230,9 +3230,16 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
             default_vat_code: Default::default(),
             parent: Default::default(),
         };
-        accounts::update(&pool, source, a.version, Acteur::utilisateur(user_id), changes, true)
-            .await
-            .unwrap();
+        accounts::update(
+            &pool,
+            source,
+            a.version,
+            Acteur::utilisateur(user_id),
+            changes,
+            true,
+        )
+        .await
+        .unwrap();
     }
 
     // Écritures, chacune contre 2800 « Capital social ».

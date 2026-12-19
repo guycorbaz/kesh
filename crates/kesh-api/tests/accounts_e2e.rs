@@ -743,10 +743,17 @@ async fn reactivate_refused_when_parent_archived(pool: MySqlPool) {
     .await
     .unwrap();
 
-    accounts::archive(&pool, child.id, child.version, Acteur::utilisateur(admin_id))
+    accounts::archive(
+        &pool,
+        child.id,
+        child.version,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .unwrap();
+    accounts::archive(&pool, parent, 1, Acteur::utilisateur(admin_id))
         .await
         .unwrap();
-    accounts::archive(&pool, parent, 1, Acteur::utilisateur(admin_id)).await.unwrap();
 
     let res = app
         .client
@@ -948,7 +955,9 @@ async fn reactivate_refused_when_singleton_role_was_taken(pool: MySqlPool) {
         Some(AccountRole::Receivable),
     )
     .await;
-    accounts::archive(&pool, a, 1, Acteur::utilisateur(admin_id)).await.unwrap();
+    accounts::archive(&pool, a, 1, Acteur::utilisateur(admin_id))
+        .await
+        .unwrap();
     let b = mk_account(
         &pool,
         company_id,

@@ -2176,11 +2176,9 @@ pub async fn apply_groups(
                 mirror: MirrorChange::Unchanged,
                 default_vat_code: DefaultVatCodeChange::Unchanged,
             };
-            let after = update_in_tx(
-                &mut tx, company_id, m.id, m.version, acteur, changes, false,
-            )
-            .await
-            .map_err(|e| GroupStepError::at(i, Some(m.id), e))?;
+            let after = update_in_tx(&mut tx, company_id, m.id, m.version, acteur, changes, false)
+                .await
+                .map_err(|e| GroupStepError::at(i, Some(m.id), e))?;
             if after.version != m.version {
                 moved_ids.insert(m.id);
             }
@@ -5227,7 +5225,7 @@ mod tests {
 
         journal_entries::create(
             pool,
-            crate::entities::Acteur::utilisateur(fiscal_year_id),
+            fiscal_year_id,
             crate::entities::audit_log::Acteur::utilisateur(admin_user_id),
             NewJournalEntry {
                 company_id,
@@ -5895,7 +5893,13 @@ mod tests {
             mirror_account_id: None,
             default_vat_code_id: None,
         };
-        let account = create(&pool, crate::entities::Acteur::utilisateur(admin_user_id), new).await.unwrap();
+        let account = create(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            new,
+        )
+        .await
+        .unwrap();
         assert_eq!(account.number, "T100");
         assert_eq!(account.name, "Test Create");
         assert_eq!(account.account_type, AccountType::Asset);
@@ -5956,9 +5960,14 @@ mod tests {
         )
         .await
         .unwrap();
-        archive(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(admin_user_id))
-            .await
-            .unwrap();
+        archive(
+            &pool,
+            archived.id,
+            archived.version,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
 
         // Sans archivés
         let without = list_by_company(&pool, company_id, false).await.unwrap();
@@ -6079,9 +6088,14 @@ mod tests {
         .unwrap();
         assert!(account.active);
 
-        let archived = archive(&pool, account.id, account.version, crate::entities::Acteur::utilisateur(admin_user_id))
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            account.id,
+            account.version,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
         assert!(!archived.active);
         assert_eq!(archived.version, 2);
 
@@ -6317,9 +6331,14 @@ mod tests {
         .await
         .unwrap();
 
-        let archived = archive(&pool, account.id, account.version, crate::entities::Acteur::utilisateur(admin_user_id))
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            account.id,
+            account.version,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
 
         let entries = audit_log::find_by_entity(&pool, "account", archived.id, 10)
             .await
@@ -6827,7 +6846,14 @@ mod tests {
         .await;
 
         // Archiver A → le rôle est libéré (singleton_role repasse à NULL).
-        let a = archive(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
+        let a = archive(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         assert!(!a.active);
         assert_eq!(
             a.role,
@@ -6847,9 +6873,15 @@ mod tests {
         .await;
 
         // Réactiver A est refusé, en nommant B.
-        let err = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .expect_err("le rôle Payable a été repris par B");
+        let err = reactivate(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .expect_err("le rôle Payable a été repris par B");
         match err {
             DbError::AccountRoleAlreadyAssigned { account_id, .. } => {
                 assert_eq!(account_id, b.id);
@@ -6879,9 +6911,15 @@ mod tests {
         .await
         .unwrap();
 
-        let a = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .unwrap();
+        let a = reactivate(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .unwrap();
         assert!(a.active);
         assert_eq!(a.role, Some(AccountRole::Payable));
 
@@ -6905,7 +6943,14 @@ mod tests {
             true,
         )
         .await;
-        let a = archive(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id)).await.unwrap();
+        let a = archive(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
 
         // B reprend le rôle pendant l'archivage.
         mk(
@@ -6919,18 +6964,30 @@ mod tests {
         .await;
 
         // Sans le drapeau : refus (comportement nominal conservé).
-        let err = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .expect_err("le rôle a été repris");
+        let err = reactivate(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .expect_err("le rôle a été repris");
         assert!(
             matches!(err, DbError::AccountRoleAlreadyAssigned { .. }),
             "obtenu {err:?}"
         );
 
         // Avec le drapeau : réactivé, sans le rôle.
-        let back = reactivate(&pool, a.id, a.version, crate::entities::Acteur::utilisateur(user_id), true)
-            .await
-            .expect("réactivation sans le rôle");
+        let back = reactivate(
+            &pool,
+            a.id,
+            a.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            true,
+        )
+        .await
+        .expect("réactivation sans le rôle");
         assert!(back.active);
         assert_eq!(back.role, None, "le rôle doit avoir été retiré");
         assert_eq!(back.version, a.version + 1);
@@ -7205,13 +7262,24 @@ mod tests {
         .unwrap();
 
         // --- nominal : archiver puis réactiver
-        let archived = archive(&pool, child.id, child.version, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            child.id,
+            child.version,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
         assert!(!archived.active);
-        let back = reactivate(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .unwrap();
+        let back = reactivate(
+            &pool,
+            archived.id,
+            archived.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .unwrap();
         assert!(back.active);
         assert_eq!(back.version, archived.version + 1);
 
@@ -7227,9 +7295,15 @@ mod tests {
         assert_eq!(n.0, 1);
 
         // --- déjà actif : no-op, pas de bump, pas d'audit supplémentaire
-        let noop = reactivate(&pool, back.id, back.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .unwrap();
+        let noop = reactivate(
+            &pool,
+            back.id,
+            back.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             noop.version, back.version,
             "réactiver un compte actif = no-op"
@@ -7248,21 +7322,38 @@ mod tests {
         //     Code review 14-3a : le no-op était évalué avant le contrôle de
         //     version, si bien qu'un client travaillant sur une page obsolète
         //     recevait 200 avec une entité qu'il n'avait jamais vue.
-        let err = reactivate(&pool, back.id, back.version + 99, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .expect_err("version périmée sur un compte déjà actif");
+        let err = reactivate(
+            &pool,
+            back.id,
+            back.version + 99,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .expect_err("version périmée sur un compte déjà actif");
         assert!(
             matches!(err, DbError::OptimisticLockConflict),
             "attendu OptimisticLockConflict, obtenu {err:?}"
         );
 
         // --- mauvaise version → conflit optimiste
-        let archived = archive(&pool, back.id, back.version, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
-        let err = reactivate(&pool, archived.id, archived.version + 99, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .expect_err("version incorrecte");
+        let archived = archive(
+            &pool,
+            back.id,
+            back.version,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
+        let err = reactivate(
+            &pool,
+            archived.id,
+            archived.version + 99,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .expect_err("version incorrecte");
         assert!(
             matches!(err, DbError::OptimisticLockConflict),
             "obtenu {err:?}"
@@ -7271,12 +7362,23 @@ mod tests {
         // --- parent archivé → refus, avec une erreur qui NOMME le parent
         //     (le générique IllegalStateTransition était mappé côté API sur
         //     « Transition d'état interdite », sans dire quoi corriger).
-        archive(&pool, parent.id, parent.version, crate::entities::Acteur::utilisateur(user_id))
-            .await
-            .unwrap();
-        let err = reactivate(&pool, archived.id, archived.version, crate::entities::Acteur::utilisateur(user_id), false)
-            .await
-            .expect_err("parent archivé");
+        archive(
+            &pool,
+            parent.id,
+            parent.version,
+            crate::entities::Acteur::utilisateur(user_id),
+        )
+        .await
+        .unwrap();
+        let err = reactivate(
+            &pool,
+            archived.id,
+            archived.version,
+            crate::entities::Acteur::utilisateur(user_id),
+            false,
+        )
+        .await
+        .expect_err("parent archivé");
         match err {
             DbError::AccountParentArchived { ref parent_number } => {
                 assert_eq!(parent_number, "T940");

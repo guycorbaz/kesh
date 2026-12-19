@@ -796,10 +796,14 @@ async fn create_test_bank_profile_csv(pool: &MySqlPool, company_id: i64, user_id
         debit_sign: "positive".into(),
     };
     let mut tx = pool.begin().await.unwrap();
-    let p =
-        kesh_db::repositories::bank_profiles::create(&mut tx, company_id, &new_profile, Acteur::utilisateur(user_id))
-            .await
-            .expect("create bank_profile");
+    let p = kesh_db::repositories::bank_profiles::create(
+        &mut tx,
+        company_id,
+        &new_profile,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("create bank_profile");
     tx.commit().await.unwrap();
     p.id
 }
