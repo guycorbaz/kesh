@@ -813,7 +813,17 @@
 	// serveur — à 00 h 30 le 11 mars, le 10 mars (la veille UTC aurait rendu le 9),
 	// quel que soit le fuseau du poste (revue P1, E1 : la veille du jour du poste
 	// proposait, sur un poste à l'est de Zurich, une borne refusée).
-	const maxLockDate = dayBefore(todayInZurich());
+	//
+	// Story 110-7 (#1129) : la borne se RELIT à l'entrée dans chacun des deux champs de date
+	// (`onfocus`, comme `freezeToday` du gel de compte) : une page ouverte avant minuit ne
+	// garde pas la veille d'hier. Pas de recalcul à l'envoi (aucune comparaison à `max` n'y a
+	// lieu) ni de minuterie ; une borne périmée est plus restrictive que celle du serveur,
+	// jamais plus permissive. Angle mort assumé : un champ qui garde le focus de 23 h 59 à
+	// minuit passé garde la borne de la veille jusqu'à sa sortie.
+	let maxLockDate = $state(dayBefore(todayInZurich()));
+	function refreshMaxLockDate() {
+		maxLockDate = dayBefore(todayInZurich());
+	}
 
 	let lockThrough = $state('');
 	let unlockThrough = $state('');
@@ -1353,7 +1363,7 @@
 					<label for="books-lock-through" class="block text-sm font-medium mb-1">
 						{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
 					</label>
-					<Input id="books-lock-through" type="date" max={maxLockDate} bind:value={lockThrough} />
+					<Input id="books-lock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={lockThrough} />
 				</div>
 				<Button size="sm" onclick={submitLock} disabled={lockBusy || !lockThrough} data-testid="books-lock-submit">
 					{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
@@ -1376,7 +1386,7 @@
 						<label for="books-unlock-through" class="block text-sm font-medium mb-1">
 							{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
 						</label>
-						<Input id="books-unlock-through" type="date" max={maxLockDate} bind:value={unlockThrough} />
+						<Input id="books-unlock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={unlockThrough} />
 					</div>
 					<div class="grow">
 						<label for="books-unlock-motif" class="block text-sm font-medium mb-1">
