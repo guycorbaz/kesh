@@ -470,3 +470,72 @@ async fn cle_supprime_un_profil_bancaire(pool: MySqlPool) {
     ctx.assert_a_la_cle(&pool, avant, &["bank_profile.deleted"])
         .await;
 }
+
+// ---------------------------------------------------------------------------
+// `fiscal_years`
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Un exercice 2019 (le seed pose 2020-2030), par la route ; rend son identifiant.
+    async fn exercice(&self, token: &str) -> i64 {
+        self.ok(
+            token,
+            Method::POST,
+            "/api/v1/fiscal-years",
+            json!({ "name": "Exercice 2019", "startDate": "2019-01-01", "endDate": "2019-12-31" }),
+        )
+        .await["id"]
+            .as_i64()
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_exercice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.exercice(&ctx.cle).await;
+    ctx.assert_a_la_cle(&pool, avant, &["fiscal_year.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_exercice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.exercice(&ctx.admin).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["fiscal_year.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_renomme_un_exercice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.exercice(&ctx.admin).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/fiscal-years/{id}"),
+        json!({ "name": "Exercice 2019 renommé" }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["fiscal_year.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cloture_un_exercice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.exercice(&ctx.admin).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/fiscal-years/{id}/close"),
+        Value::Null,
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["fiscal_year.closed"])
+        .await;
+}
