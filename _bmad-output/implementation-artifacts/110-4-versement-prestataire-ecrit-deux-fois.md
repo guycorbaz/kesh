@@ -176,7 +176,12 @@ Production : `crates/kesh-db/src/repositories/reconciliation_link.rs` (la lectur
 
 ### Completion Notes List
 
-*(à remplir)*
+**Écarts déclarés (écrits au fil de la story, à jour à la clôture) :**
+
+- Consigne « Edit seulement » : avant la reprise du 2026-12-19, des scripts Python ont réécrit du code (`bank_accounts.rs`, `provider_accept.rs`, `stripe.rs`, `wise.rs`, `reconciliation_link.rs`, `conversion.rs`, frontend) et `cat >>` a ajouté les tests e2e en fin de fichier. Écart commis, non défait ; dès la reprise, Edit seulement.
+- AC10 : le spec Playwright `provider-same-amount.spec.ts` se connecte en **Admin** et non en Comptable.
+- Deux hypothèses de tests non vérifiées à l'écriture : le cours manuel EUR « 1.00 » du test Stripe/Wise `s110_4_bleu_compte_de_versement_wise`, et la contrepartie banque d'un `card_group` du test Wise `s110_4_card_group_sans_bleu` (état de vérification : voir ci-dessous).
+- Marqueurs de manuel : seul R1759 est posé ; R1760 à R1765 restent inutilisés.
 
 ### File List
 
