@@ -2015,10 +2015,7 @@ async fn an_entry_already_at_the_target_has_no_trace(pool: MySqlPool) {
     .await
     .unwrap();
     let before = lines_of(&pool, &entries).await;
-    let diverging = before
-        .iter()
-        .filter(|(_, _, p)| *p == Some(ctx.p))
-        .count();
+    let diverging = before.iter().filter(|(_, _, p)| *p == Some(ctx.p)).count();
     assert_eq!(diverging, 1, "montage : une seule ligne à P");
 
     let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
@@ -2279,5 +2276,8 @@ async fn the_entry_history_shows_the_reassignment(pool: MySqlPool) {
         .iter()
         .find(|i| i["action"] == REASSIGNED)
         .unwrap_or_else(|| panic!("la trace de réimputation manque : {journal}"));
-    assert_eq!(item["actionLabel"], "Compte analytique de l'écriture changé");
+    assert_eq!(
+        item["actionLabel"],
+        "Compte analytique de l'écriture changé"
+    );
 }

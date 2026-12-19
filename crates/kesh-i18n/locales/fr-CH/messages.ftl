@@ -4858,6 +4858,8 @@ reconciliation-failed-fx-revaluation = L’écriture visée est une réévaluati
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Compte analytique de la facture changé
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Compte analytique de l'écriture changé
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changer le compte analytique modifierait une écriture d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
    *[other] Changer le compte analytique modifierait { $entryCount } écritures d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
