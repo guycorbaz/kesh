@@ -179,7 +179,7 @@ async fn admin_ids(pool: &MySqlPool) -> (i64, i64) {
 async fn create_fy(pool: &MySqlPool, user_id: i64, company_id: i64, year: i32) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {year}"),
@@ -841,7 +841,7 @@ async fn post_no_fiscal_year_400(pool: MySqlPool) {
 async fn post_first_year_closed_400_distinct_message(pool: MySqlPool) {
     let (app, token) = bootstrap_admin(&pool).await;
     let seed = seed_ready(&pool).await;
-    fiscal_years::close(&pool, seed.user_id, seed.company_id, seed.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(seed.user_id), seed.company_id, seed.fy_id)
         .await
         .unwrap();
 
@@ -1131,7 +1131,7 @@ async fn status_ready(pool: MySqlPool) {
 async fn status_first_year_closed(pool: MySqlPool) {
     let (app, token) = bootstrap_admin(&pool).await;
     let seed = seed_ready(&pool).await;
-    fiscal_years::close(&pool, seed.user_id, seed.company_id, seed.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(seed.user_id), seed.company_id, seed.fy_id)
         .await
         .unwrap();
     let body = get_status(&app, &token).await;
@@ -1263,7 +1263,7 @@ async fn status_closed_with_entries_reports_already_has_entries(pool: MySqlPool)
         NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
     )
     .await;
-    fiscal_years::close(&pool, seed.user_id, seed.company_id, seed.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(seed.user_id), seed.company_id, seed.fy_id)
         .await
         .unwrap();
 
@@ -1420,7 +1420,7 @@ async fn post_closed_with_entries_409_already_has_entries(pool: MySqlPool) {
         NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
     )
     .await;
-    fiscal_years::close(&pool, seed.user_id, seed.company_id, seed.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(seed.user_id), seed.company_id, seed.fy_id)
         .await
         .unwrap();
 

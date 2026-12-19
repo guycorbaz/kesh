@@ -484,7 +484,7 @@ pub async fn semer(
         .ok_or_else(|| DbError::Invariant("aucun exercice ne couvre aujourd'hui".into()))?;
     fiscal_years::update_name(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         company_id,
         exercice.id,
         seme(marque, "exercice"),

@@ -231,7 +231,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
         None => {
             fiscal_years::create(
                 pool,
-                c.admin_id,
+                Acteur::utilisateur(c.admin_id),
                 NewFiscalYear {
                     company_id: c.company_id,
                     name: format!("Exercice {year}"),

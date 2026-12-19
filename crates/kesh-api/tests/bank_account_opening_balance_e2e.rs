@@ -179,7 +179,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
     let fy_start = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {year}"),

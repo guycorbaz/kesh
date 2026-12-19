@@ -214,7 +214,7 @@ async fn seed_company_with_name(pool: &MySqlPool, label: &str, role: Role, name:
     // FY 2026 (dans la fenêtre 2020-2030 réf. test_fixtures).
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "FY2026".into(),

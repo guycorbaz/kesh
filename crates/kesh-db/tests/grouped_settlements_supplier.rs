@@ -1413,10 +1413,10 @@ async fn s536a_ac7_a_supplier_group_of_a_reopened_year_reverses_in_that_year(poo
     let m = monter(&pool).await;
     let (fy, _, bt) = groupe_paye_en_2019(&pool, &m).await;
     let (c, u) = (m.s.company_id, m.s.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy, "correction".into())
+    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy, "correction".into())
         .await
         .expect("réouverture de 2019");
     let du_jour = ecritures_de(&pool, m.s.fiscal_year_id).await;
@@ -1424,7 +1424,7 @@ async fn s536a_ac7_a_supplier_group_of_a_reopened_year_reverses_in_that_year(poo
     let (date, exercice) = derapprocher_et_dater(&pool, &m, bt).await;
     assert_eq!((date, exercice), (en_2019(6, 15), fy));
     assert_eq!(ecritures_de(&pool, m.s.fiscal_year_id).await, du_jour);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("2019 se clôture de nouveau");
 }

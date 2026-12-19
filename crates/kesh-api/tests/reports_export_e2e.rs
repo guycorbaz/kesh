@@ -202,7 +202,7 @@ async fn seed_company_with_name(pool: &MySqlPool, label: &str, role: Role, name:
     // FY 2026 (dans la fenêtre 2020-2030 réf. test_fixtures)
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "FY2026".into(),
@@ -1168,7 +1168,7 @@ async fn jeu_pme(pool: &MySqlPool) -> JeuPme {
     let ctx = seed_company_with_name(pool, "pme_46_3", Role::Comptable, "Société PME 46-3").await;
     let fy_2025 = fiscal_years::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewFiscalYear {
             company_id: ctx.company_id,
             name: "FY2025".into(),

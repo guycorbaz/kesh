@@ -76,7 +76,7 @@ async fn create_user(pool: &MySqlPool, username: &str, company_id: i64) -> i64 {
 async fn create_fy(pool: &MySqlPool, user_id: i64, company_id: i64, name: &str, year: i32) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -458,7 +458,7 @@ async fn create_opening_entry_rejected_if_first_year_closed(pool: MySqlPool) {
     )
     .await;
 
-    fiscal_years::close(&pool, uid, cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy).await.unwrap();
 
     let fy_start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     let err = journal_entries::create_opening_entry(
@@ -887,7 +887,7 @@ async fn verdict_b_premier_exercice_clos_prime_sur_le_type(pool: MySqlPool) {
         None,
     )
     .await;
-    fiscal_years::close(&pool, uid, cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy).await.unwrap();
 
     let r = journal_entries::create_opening_entry(
         &pool,

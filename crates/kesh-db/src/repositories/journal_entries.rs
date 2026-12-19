@@ -6492,7 +6492,7 @@ mod tests {
 
         // Clore l'exercice (Story 3.7 : signature audit-aware avec user_id +
         // company_id pour défense en profondeur multi-tenant — Code Review F2).
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
+        fiscal_years::close(&pool, crate::entities::Acteur::utilisateur(admin_user_id), company_id, fy_id)
             .await
             .unwrap();
 
@@ -8285,7 +8285,7 @@ mod tests {
         .await
         .unwrap();
 
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
+        fiscal_years::close(&pool, crate::entities::Acteur::utilisateur(admin_user_id), company_id, fy_id)
             .await
             .unwrap();
 

@@ -250,7 +250,7 @@ async fn mk_fiscal_year(pool: &MySqlPool, company_id: i64, user_id: i64, jour: N
     let year = jour.year();
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {year}"),

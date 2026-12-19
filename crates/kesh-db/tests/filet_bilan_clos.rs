@@ -614,7 +614,7 @@ async fn la_reparation_par_reouverture_puis_cloture_dans_l_ordre(pool: MySqlPool
         journal_entries::create(&pool, n, Acteur::utilisateur(u), corps(&s, d(2026, 6, 1))).await;
     assert_posterieur_clos(r, n1, "Exercice 2027");
 
-    let r = fiscal_years::close(&pool, u, c, n2).await;
+    let r = fiscal_years::close(&pool, Acteur::utilisateur(u), c, n2).await;
     match r {
         Err(DbError::EarlierFiscalYearOpen { fiscal_year_id, .. }) => {
             assert_eq!(fiscal_year_id, n, "le PLUS ANCIEN antérieur ouvert")
@@ -622,16 +622,16 @@ async fn la_reparation_par_reouverture_puis_cloture_dans_l_ordre(pool: MySqlPool
         other => panic!("attendu EarlierFiscalYearOpen(N), obtenu {other:?}"),
     }
 
-    fiscal_years::reopen(&pool, u, c, n1, "réparation".into())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, n1, "réparation".into())
         .await
         .expect("réouverture de N+1 : rien de postérieur n'est clos");
-    fiscal_years::close(&pool, u, c, n)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n)
         .await
         .expect("clôture de N");
     let r =
         journal_entries::create(&pool, n, Acteur::utilisateur(u), corps(&s, d(2026, 6, 1))).await;
     assert!(matches!(r, Err(DbError::FiscalYearClosed)), "obtenu {r:?}");
-    fiscal_years::close(&pool, u, c, n1)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n1)
         .await
         .expect("clôture de N+1");
 
@@ -661,13 +661,13 @@ async fn la_reparation_directe_cloture_le_plus_ancien_ouvert(pool: MySqlPool) {
     let n1 = exercice(&pool, &s, 2027, "Closed").await;
     let _n2 = exercice(&pool, &s, 2028, "Closed").await;
 
-    let r = fiscal_years::reopen(&pool, u, c, n1, "à tort".into()).await;
+    let r = fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, n1, "à tort".into()).await;
     assert!(
         matches!(r, Err(DbError::Invariant(ref k)) if k == FY_REOPEN_LIFO_BLOCKED_KEY),
         "rouvrir N+1 avant N+2 est refusé : {r:?}"
     );
 
-    fiscal_years::close(&pool, u, c, n)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n)
         .await
         .expect("clôture de N, aucun antérieur ouvert");
     let r =

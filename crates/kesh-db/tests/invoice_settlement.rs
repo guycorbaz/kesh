@@ -1257,7 +1257,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
     if !motifs.contains(&SettlementCancelBlocker::NoOpenFiscalYearToday) {
         fiscal_years::create(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             kesh_db::entities::NewFiscalYear {
                 company_id: seeded.company_id,
                 name: "Courant".into(),
@@ -1386,7 +1386,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
     if motifs.contains(&SettlementCancelBlocker::FiscalYearClosed) {
         fiscal_years::close(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             seeded.fiscal_year_id,
         )
@@ -2556,7 +2556,7 @@ mod compte_bancaire_clos {
             .expect("raccourcir l'exercice");
         fiscal_years::create(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             kesh_db::entities::NewFiscalYear {
                 company_id: seeded.company_id,
                 name: "Courant".into(),

@@ -748,7 +748,7 @@ async fn a_closed_fiscal_year_is_announced_and_refused(pool: MySqlPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    kesh_db::repositories::fiscal_years::close(&pool, admin_id, company_id, fy_id)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(admin_id), company_id, fy_id)
         .await
         .unwrap();
 

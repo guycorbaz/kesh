@@ -953,7 +953,7 @@ async fn aucune_ligne_touchee(pool: MySqlPool) {
     let year = jour.year();
     let fy = fiscal_years::create(
         &pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewFiscalYear {
             company_id: s.id,
             name: format!("Exercice {year}"),

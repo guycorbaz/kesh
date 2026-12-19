@@ -81,7 +81,7 @@ async fn create_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),

@@ -150,7 +150,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let today = crate::common::jour::aujourd_hui_test();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),
@@ -1000,7 +1000,7 @@ async fn another_company_entry_is_not_found(pool: MySqlPool) {
     let year: i32 = today.format("%Y").to_string().parse().unwrap();
     let other_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: other_company,
             name: format!("Exercice {year}"),
@@ -1419,7 +1419,7 @@ fn annee_courante() -> i32 {
 async fn exercice_de(pool: &MySqlPool, company_id: i64, annee: i32, status: &str) -> i64 {
     let id = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -2782,7 +2782,7 @@ async fn put_and_delete_never_leak_the_existence_of_a_foreign_entry(pool: MySqlP
     let today = crate::common::jour::aujourd_hui_test();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),
@@ -2998,7 +2998,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
     let annee: i32 = today.format("%Y").to_string().parse().unwrap();
     let passe = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", annee - 1),
@@ -3781,7 +3781,7 @@ async fn next_year(pool: &MySqlPool, company_id: i64) -> i64 {
     let annee = annee_courante() + 1;
     fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -3854,7 +3854,7 @@ async fn the_reversal_at_next_fiscal_year_start_route(pool: MySqlPool) {
     let annee = annee_courante();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),

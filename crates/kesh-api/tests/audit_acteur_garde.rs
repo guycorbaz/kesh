@@ -284,8 +284,6 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`create_credit_note` (lib.rs:656)"),
     ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", Utilisateur, 1, AConvertir,
         "`create_credit_note` (lib.rs:656), l'écriture de l'avoir — 35-8a2"),
-    ("crates/kesh-db/src/repositories/fiscal_years.rs", "build_audit_entry", User, 1, AConvertir,
-        "`fiscal_years::create` ×2, `update`, `close`, `reopen` : `create_fiscal_year` (lib.rs:832), `close_fiscal_year` (lib.rs:840), `update_fiscal_year` (lib.rs:836), `reopen_fiscal_year` (lib.rs:485, admin) — une raison finale exigerait les cinq"),
     ("crates/kesh-db/src/repositories/installation_settings.rs", "update_settings", User, 2, AdminSansCle,
         "`update_session_settings` (lib.rs:375), `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
     ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", User, 1, AConvertir,

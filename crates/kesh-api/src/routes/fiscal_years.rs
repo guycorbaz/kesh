@@ -308,7 +308,7 @@ pub async fn create_fiscal_year(
     let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::create", || {
         let new = new.clone();
         let pool = state.pool.clone();
-        async move { fiscal_years::create(&pool, current_user.user_id, new).await }
+        async move { fiscal_years::create(&pool, current_user.acteur(), new).await }
     })
     .await
     .map_err(map_create_error)?;
@@ -346,7 +346,7 @@ pub async fn update_fiscal_year(
         async move {
             fiscal_years::update_name(
                 &pool,
-                current_user.user_id,
+                current_user.acteur(),
                 current_user.company_id,
                 id,
                 name,
@@ -525,7 +525,7 @@ pub async fn close_fiscal_year(
     let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::close", || {
         fiscal_years::close(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             current_user.company_id,
             id,
         )
@@ -589,7 +589,7 @@ pub async fn reopen_fiscal_year(
         async move {
             fiscal_years::reopen(
                 &pool,
-                current_user.user_id,
+                current_user.acteur(),
                 current_user.company_id,
                 id,
                 motif,

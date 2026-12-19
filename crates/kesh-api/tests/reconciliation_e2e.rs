@@ -5128,7 +5128,7 @@ async fn an_invoice_of_a_closed_year_paid_the_next_year_is_unreconcilable(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2025)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(ctx.user_id), ctx.company_id, fy_2025)
         .await
         .expect("clôture de 2025");
 
@@ -5196,7 +5196,7 @@ async fn a_closed_year_refuses_with_the_reconciliation_text(pool: MySqlPool) {
         "closed_manual",
     )
     .await;
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2024)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(ctx.user_id), ctx.company_id, fy_2024)
         .await
         .expect("clôture");
 

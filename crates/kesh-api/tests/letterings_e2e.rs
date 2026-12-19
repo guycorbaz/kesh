@@ -163,7 +163,7 @@ async fn setup(pool: &MySqlPool) -> Monde {
     let y = annee();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {y}"),
@@ -481,7 +481,7 @@ async fn foreign_lines_and_groups_are_not_found(pool: MySqlPool) {
     let y = annee();
     let ofy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: other,
             name: format!("Exercice {y}"),

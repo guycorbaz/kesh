@@ -509,7 +509,7 @@ async fn closed_year_n_settled_and_cancelled_in_n1(pool: MySqlPool) {
         .unwrap();
     fiscal_years::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         kesh_db::entities::NewFiscalYear {
             company_id: seeded.company_id,
             name: "N+1".into(),
@@ -522,7 +522,7 @@ async fn closed_year_n_settled_and_cancelled_in_n1(pool: MySqlPool) {
     let inv = facture(&pool, &seeded, dec!(100.00), jours_avant(100)).await;
     fiscal_years::close(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         seeded.fiscal_year_id,
     )

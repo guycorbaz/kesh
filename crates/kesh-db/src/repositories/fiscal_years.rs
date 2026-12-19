@@ -136,7 +136,7 @@ use chrono::NaiveDate;
 use serde_json::json;
 use sqlx::mysql::MySqlPool;
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{FiscalYear, FiscalYearStatus, NewFiscalYear, RateKind};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::MAX_LIST_LIMIT;
@@ -302,12 +302,12 @@ fn snapshot_json(fy: &FiscalYear) -> serde_json::Value {
 /// Construit l'entrée d'audit log à partir d'un snapshot direct ou d'un
 /// wrapper `{before, after}`.
 fn build_audit_entry(
-    user_id: i64,
+    acteur: Acteur,
     action: &str,
     entity_id: i64,
     details: serde_json::Value,
 ) -> NewAuditLogEntry {
-    NewAuditLogEntry::user(user_id, action, "fiscal_year", entity_id, Some(details))
+    NewAuditLogEntry::par(acteur, action, "fiscal_year", entity_id, Some(details))
 }
 
 // --- Création ---
@@ -346,7 +346,7 @@ fn build_audit_entry(
 /// remappe en messages génériques.
 pub async fn create(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     new: NewFiscalYear,
 ) -> Result<FiscalYear, DbError> {
     // Story 3.7 Code Review Pass 1 F3 — pré-validation applicative de la
@@ -456,7 +456,7 @@ pub async fn create(
     // Audit log : snapshot direct (1 état).
     audit_log::insert_in_tx(
         &mut tx,
-        build_audit_entry(user_id, "fiscal_year.created", fy.id, details),
+        build_audit_entry(acteur, "fiscal_year.created", fy.id, details),
     )
     .await?;
 
@@ -525,7 +525,7 @@ pub async fn create_for_seed(pool: &MySqlPool, new: NewFiscalYear) -> Result<Fis
 /// n'a **aucun** exercice — il n'y a donc aucun exercice clos après lui.
 pub async fn create_if_absent_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
-    user_id: i64,
+    acteur: Acteur,
     new: NewFiscalYear,
 ) -> Result<Option<FiscalYear>, DbError> {
     // Pass 2 HP2-H1 : `FROM dual` requis pour portabilité MariaDB.
@@ -602,7 +602,7 @@ pub async fn create_if_absent_in_tx(
 
     audit_log::insert_in_tx(
         tx,
-        build_audit_entry(user_id, "fiscal_year.created", fy.id, snapshot_json(&fy)),
+        build_audit_entry(acteur, "fiscal_year.created", fy.id, snapshot_json(&fy)),
     )
     .await?;
 
@@ -625,7 +625,7 @@ pub async fn create_if_absent_in_tx(
 /// mais le repo lui-même refuse désormais toute mutation cross-tenant.
 pub async fn update_name(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     id: i64,
     new_name: String,
@@ -695,7 +695,7 @@ pub async fn update_name(
     });
     audit_log::insert_in_tx(
         &mut tx,
-        build_audit_entry(user_id, "fiscal_year.updated", id, audit_details),
+        build_audit_entry(acteur, "fiscal_year.updated", id, audit_details),
     )
     .await?;
 
@@ -1495,7 +1495,7 @@ pub async fn lock_with_earlier_in_tx(
 /// contourner K9 en oubliant de les passer.
 pub async fn close(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     id: i64,
 ) -> Result<FiscalYear, DbError> {
@@ -1593,7 +1593,7 @@ pub async fn close(
 
     audit_log::insert_in_tx(
         &mut tx,
-        build_audit_entry(user_id, "fiscal_year.closed", fy.id, snapshot_json(&fy)),
+        build_audit_entry(acteur, "fiscal_year.closed", fy.id, snapshot_json(&fy)),
     )
     .await?;
 
@@ -1638,7 +1638,7 @@ pub async fn close(
 /// **jamais** en `IllegalStateTransition` (dont le `Display` est log-only).
 pub async fn reopen(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     id: i64,
     motif: String,
@@ -1722,7 +1722,7 @@ pub async fn reopen(
     });
     audit_log::insert_in_tx(
         &mut tx,
-        build_audit_entry(user_id, "fiscal_year.reopened", id, audit_details),
+        build_audit_entry(acteur, "fiscal_year.reopened", id, audit_details),
     )
     .await?;
 

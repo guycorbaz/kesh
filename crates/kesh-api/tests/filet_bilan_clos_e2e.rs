@@ -134,7 +134,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let today = crate::common::jour::aujourd_hui_test();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),

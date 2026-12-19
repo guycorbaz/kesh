@@ -2005,10 +2005,10 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
     let bt = transaction(&pool, &m, dec!(300.00), en_2019(6, 15)).await;
     regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
     let (c, u) = (m.s.company_id, m.s.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy, "correction".into())
+    kesh_db::repositories::fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, fy, "correction".into())
         .await
         .expect("réouverture de 2019");
     let du_jour: i64 =
@@ -2035,7 +2035,7 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
             .await
             .unwrap();
     assert_eq!(apres, du_jour, "rien dans l'exercice du jour");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("2019 se clôture de nouveau");
 }

@@ -1445,7 +1445,7 @@ async fn k9_recette_de_beat(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 async fn clore(pool: &MySqlPool, dec: &Decor) -> Result<FiscalYear, DbError> {
-    fiscal_years::close(pool, dec.s.admin_user_id, dec.s.company_id, dec.fy).await
+    fiscal_years::close(pool, Acteur::utilisateur(dec.s.admin_user_id), dec.s.company_id, dec.fy).await
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -1548,7 +1548,7 @@ where
         .await
         .unwrap();
     let (p, u, c, id) = (pool.clone(), dec.s.admin_user_id, dec.s.company_id, dec.fy);
-    let cloture = tokio::spawn(async move { fiscal_years::close(&p, u, c, id).await });
+    let cloture = tokio::spawn(async move { fiscal_years::close(&p, Acteur::utilisateur(u), c, id).await });
     assert!(
         kesh_db::test_fixtures::attendre_une_requete_en_cours(
             pool,
@@ -1819,7 +1819,7 @@ async fn deux_exercices_cumul_exact(pool: MySqlPool) {
     assert_eq!(p23[0].delta, dec!(-10.00));
     assert_eq!(p23[0].counterpart_account_id, dec.perte);
     // K9 de N-1 levé par la passation au cours par défaut : la clôture passe.
-    fiscal_years::close(&pool, dec.s.admin_user_id, c, fy23)
+    fiscal_years::close(&pool, Acteur::utilisateur(dec.s.admin_user_id), c, fy23)
         .await
         .expect("N-1 réévalué au cours retenu : clôture permise");
 

@@ -90,7 +90,7 @@ async fn create_and_find_by_id(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
     assert!(created.id > 0);
     assert_eq!(created.status, FiscalYearStatus::Open);
     assert_eq!(created.name, "Exercice 2026");
@@ -109,7 +109,7 @@ async fn test_create_writes_audit_log(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     let entries = audit_log::find_by_entity(&pool, "fiscal_year", created.id, 10)
         .await
@@ -142,7 +142,7 @@ async fn missing_company_is_not_found(pool: MySqlPool) {
 
     let mut new = ny("Exercice fantôme", 2026);
     new.company_id = 999_999;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     assert!(matches!(result, Err(DbError::NotFound)), "{result:?}");
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fiscal_years")
         .fetch_one(&pool)
@@ -162,12 +162,12 @@ async fn test_create_rejects_duplicate_name(pool: MySqlPool) {
 
     let mut a = ny("Exercice 2026", 2026);
     a.company_id = company_id;
-    fiscal_years::create(&pool, user_id, a).await.unwrap();
+    fiscal_years::create(&pool, Acteur::utilisateur(user_id), a).await.unwrap();
 
     // Même nom, dates différentes → erreur namespacée FY_NAME_DUPLICATE_KEY.
     let mut b = ny("Exercice 2026", 2027);
     b.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, b).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), b).await;
     match result {
         Err(DbError::Invariant(s)) => assert_eq!(s, FY_NAME_DUPLICATE_KEY),
         other => panic!("expected Invariant(FY_NAME_DUPLICATE_KEY), got {other:?}"),
@@ -182,7 +182,7 @@ async fn test_create_rejects_overlap_with_existing(pool: MySqlPool) {
     // Exercice 2027 (Jan-Dec).
     let mut existing = ny("Exercice 2027", 2027);
     existing.company_id = company_id;
-    fiscal_years::create(&pool, user_id, existing)
+    fiscal_years::create(&pool, Acteur::utilisateur(user_id), existing)
         .await
         .unwrap();
 
@@ -193,7 +193,7 @@ async fn test_create_rejects_overlap_with_existing(pool: MySqlPool) {
         start_date: NaiveDate::from_ymd_opt(2027, 7, 1).unwrap(),
         end_date: NaiveDate::from_ymd_opt(2028, 6, 30).unwrap(),
     };
-    let result = fiscal_years::create(&pool, user_id, overlap).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), overlap).await;
     match result {
         Err(DbError::Invariant(s)) => assert_eq!(s, FY_OVERLAP_KEY),
         other => panic!("expected Invariant(FY_OVERLAP_KEY), got {other:?}"),
@@ -212,7 +212,7 @@ async fn check_constraint_rejects_equal_dates(pool: MySqlPool) {
         start_date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
         end_date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
     };
-    let result = fiscal_years::create(&pool, user_id, bad).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), bad).await;
     assert!(
         matches!(result, Err(DbError::CheckConstraintViolation(_))),
         "end_date == start_date doit violer CHECK, got {result:?}"
@@ -230,7 +230,7 @@ async fn check_constraint_end_date_must_be_after_start(pool: MySqlPool) {
         start_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
         end_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
     };
-    let result = fiscal_years::create(&pool, user_id, bad).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), bad).await;
     assert!(
         matches!(result, Err(DbError::CheckConstraintViolation(_))),
         "end_date < start_date doit retourner CheckConstraintViolation, got {result:?}"
@@ -250,7 +250,7 @@ async fn test_list_by_company_orders_by_start_date_desc(pool: MySqlPool) {
         let mut new = ny("placeholder", year);
         new.name = format!("Exercice {year}");
         new.company_id = company_id;
-        fiscal_years::create(&pool, user_id, new).await.unwrap();
+        fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
     }
 
     let list = fiscal_years::list_by_company(&pool, company_id)
@@ -274,10 +274,10 @@ async fn close_open_to_closed(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
     assert_eq!(created.status, FiscalYearStatus::Open);
 
-    let closed = fiscal_years::close(&pool, user_id, company_id, created.id)
+    let closed = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
     assert_eq!(closed.status, FiscalYearStatus::Closed);
@@ -288,7 +288,7 @@ async fn close_fails_on_missing(pool: MySqlPool) {
     let company_id = create_company(&pool).await;
     let user_id = create_admin_user(&pool, company_id).await;
 
-    let result = fiscal_years::close(&pool, user_id, company_id, 999_999).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, 999_999).await;
     assert!(matches!(result, Err(DbError::NotFound)));
 }
 
@@ -299,13 +299,13 @@ async fn close_fails_on_already_closed(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
-    fiscal_years::close(&pool, user_id, company_id, created.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
 
-    let result = fiscal_years::close(&pool, user_id, company_id, created.id).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id).await;
     assert!(matches!(result, Err(DbError::IllegalStateTransition(_))));
 }
 
@@ -316,9 +316,9 @@ async fn test_close_writes_audit_log(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
-    fiscal_years::close(&pool, user_id, company_id, created.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
 
@@ -343,9 +343,9 @@ async fn test_close_fiscal_year_with_no_journal_entries(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
-    let closed = fiscal_years::close(&pool, user_id, company_id, created.id)
+    let closed = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
     assert_eq!(closed.status, FiscalYearStatus::Closed);
@@ -362,10 +362,10 @@ async fn test_update_name_writes_audit_log_with_before_after(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     let renamed =
-        fiscal_years::update_name(&pool, user_id, company_id, created.id, "FY 2026".into())
+        fiscal_years::update_name(&pool, Acteur::utilisateur(user_id), company_id, created.id, "FY 2026".into())
             .await
             .unwrap();
     assert_eq!(renamed.name, "FY 2026");
@@ -390,10 +390,10 @@ async fn test_update_name_rejects_empty(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     let result =
-        fiscal_years::update_name(&pool, user_id, company_id, created.id, "   ".into()).await;
+        fiscal_years::update_name(&pool, Acteur::utilisateur(user_id), company_id, created.id, "   ".into()).await;
     match result {
         Err(DbError::Invariant(s)) => assert_eq!(s, FY_NAME_EMPTY_KEY),
         other => panic!("expected Invariant(FY_NAME_EMPTY_KEY), got {other:?}"),
@@ -407,16 +407,16 @@ async fn test_update_name_rejects_duplicate_name(pool: MySqlPool) {
 
     let mut a = ny("Exercice 2026", 2026);
     a.company_id = company_id;
-    fiscal_years::create(&pool, user_id, a).await.unwrap();
+    fiscal_years::create(&pool, Acteur::utilisateur(user_id), a).await.unwrap();
 
     let mut b = ny("Exercice 2027", 2027);
     b.company_id = company_id;
-    let b_created = fiscal_years::create(&pool, user_id, b).await.unwrap();
+    let b_created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), b).await.unwrap();
 
     // Renommer 2027 en "Exercice 2026" doit échouer (autre row même nom).
     let result = fiscal_years::update_name(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         company_id,
         b_created.id,
         "Exercice 2026".into(),
@@ -434,7 +434,7 @@ async fn test_update_name_not_found(pool: MySqlPool) {
     let user_id = create_admin_user(&pool, company_id).await;
 
     let result =
-        fiscal_years::update_name(&pool, user_id, company_id, 999_999, "anything".into()).await;
+        fiscal_years::update_name(&pool, Acteur::utilisateur(user_id), company_id, 999_999, "anything".into()).await;
     assert!(matches!(result, Err(DbError::NotFound)));
 }
 
@@ -471,7 +471,7 @@ async fn test_create_if_absent_in_tx_creates_when_empty(pool: MySqlPool) {
     let mut tx = pool.begin().await.unwrap();
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let result = fiscal_years::create_if_absent_in_tx(&mut tx, user_id, new)
+    let result = fiscal_years::create_if_absent_in_tx(&mut tx, Acteur::utilisateur(user_id), new)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -494,14 +494,14 @@ async fn test_create_if_absent_in_tx_skips_when_exists(pool: MySqlPool) {
     // Pré-insérer un fiscal_year.
     let mut existing = ny("Exercice 2025", 2025);
     existing.company_id = company_id;
-    fiscal_years::create(&pool, user_id, existing)
+    fiscal_years::create(&pool, Acteur::utilisateur(user_id), existing)
         .await
         .unwrap();
 
     let mut tx = pool.begin().await.unwrap();
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let result = fiscal_years::create_if_absent_in_tx(&mut tx, user_id, new)
+    let result = fiscal_years::create_if_absent_in_tx(&mut tx, Acteur::utilisateur(user_id), new)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -554,7 +554,7 @@ async fn test_find_by_id_in_company_returns_none_for_other_company(pool: MySqlPo
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_a;
-    let fy_a = fiscal_years::create(&pool, user_a, new).await.unwrap();
+    let fy_a = fiscal_years::create(&pool, Acteur::utilisateur(user_a), new).await.unwrap();
 
     // Lookup avec company_b doit retourner None (anti-énumération).
     let result = fiscal_years::find_by_id_in_company(&pool, company_b, fy_a.id)
@@ -610,7 +610,7 @@ async fn test_update_name_rejects_cross_tenant(pool: MySqlPool) {
 
     // user_a (company_a) tente de renommer fy_b → NotFound (pas autorisé).
     let result =
-        fiscal_years::update_name(&pool, user_a, company_a, fy_b.id, "hijacked".into()).await;
+        fiscal_years::update_name(&pool, Acteur::utilisateur(user_a), company_a, fy_b.id, "hijacked".into()).await;
     assert!(matches!(result, Err(DbError::NotFound)));
 
     // Vérifier que le nom n'a PAS changé en DB.
@@ -631,7 +631,7 @@ async fn test_close_rejects_cross_tenant(pool: MySqlPool) {
     new.company_id = company_b;
     let fy_b = fiscal_years::create_for_seed(&pool, new).await.unwrap();
 
-    let result = fiscal_years::close(&pool, user_a, company_a, fy_b.id).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_a), company_a, fy_b.id).await;
     assert!(matches!(result, Err(DbError::NotFound)));
 
     // Vérifier que le statut n'a PAS changé.
@@ -654,7 +654,7 @@ async fn test_create_rejects_name_too_long(pool: MySqlPool) {
     let too_long_name = "a".repeat(FY_NAME_MAX_LEN + 1);
     let mut new = ny(&too_long_name, 2026);
     new.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     match result {
         Err(DbError::Invariant(s)) => assert_eq!(s, FY_NAME_TOO_LONG_KEY),
         other => panic!("expected Invariant(FY_NAME_TOO_LONG_KEY), got {other:?}"),
@@ -668,11 +668,11 @@ async fn test_update_name_rejects_name_too_long(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     let too_long_name = "x".repeat(FY_NAME_MAX_LEN + 1);
     let result =
-        fiscal_years::update_name(&pool, user_id, company_id, created.id, too_long_name).await;
+        fiscal_years::update_name(&pool, Acteur::utilisateur(user_id), company_id, created.id, too_long_name).await;
     match result {
         Err(DbError::Invariant(s)) => assert_eq!(s, FY_NAME_TOO_LONG_KEY),
         other => panic!("expected Invariant(FY_NAME_TOO_LONG_KEY), got {other:?}"),
@@ -687,7 +687,7 @@ async fn test_create_accepts_name_at_max_length(pool: MySqlPool) {
     let max_name = "a".repeat(FY_NAME_MAX_LEN);
     let mut new = ny(&max_name, 2026);
     new.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     assert!(result.is_ok(), "name at exactly MAX_LEN should be accepted");
 }
 
@@ -722,7 +722,7 @@ async fn test_create_if_absent_in_tx_idempotent_on_unique_violation(pool: MySqlP
     let mut tx = pool.begin().await.unwrap();
     let mut new = ny("Exercice 2027", 2027);
     new.company_id = company_id;
-    let result = fiscal_years::create_if_absent_in_tx(&mut tx, user_id, new)
+    let result = fiscal_years::create_if_absent_in_tx(&mut tx, Acteur::utilisateur(user_id), new)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -745,13 +745,13 @@ async fn reopen_closed_writes_audit_with_motif(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
-    fiscal_years::close(&pool, user_id, company_id, created.id)
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
 
     let motif = "Correction TVA Q3 oubliée";
-    let reopened = fiscal_years::reopen(&pool, user_id, company_id, created.id, motif.to_string())
+    let reopened = fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, created.id, motif.to_string())
         .await
         .unwrap();
     assert_eq!(reopened.status, FiscalYearStatus::Open);
@@ -779,10 +779,10 @@ async fn reopen_already_open_returns_invariant_no_audit(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     let result =
-        fiscal_years::reopen(&pool, user_id, company_id, created.id, "motif".to_string()).await;
+        fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, created.id, "motif".to_string()).await;
     assert!(
         matches!(result, Err(DbError::Invariant(ref k)) if k == FY_REOPEN_ALREADY_OPEN_KEY),
         "expected FY_REOPEN_ALREADY_OPEN_KEY, got {result:?}"
@@ -807,18 +807,18 @@ async fn reopen_missing_and_cross_tenant_return_notfound(pool: MySqlPool) {
 
     // Inexistant.
     let missing =
-        fiscal_years::reopen(&pool, user_a, company_a, 999_999, "motif".to_string()).await;
+        fiscal_years::reopen(&pool, Acteur::utilisateur(user_a), company_a, 999_999, "motif".to_string()).await;
     assert!(matches!(missing, Err(DbError::NotFound)));
 
     // Cross-tenant : exercice de B clos, réouverture tentée par A → NotFound.
     let mut new = ny("Exercice B 2026", 2026);
     new.company_id = company_b;
-    let fy_b = fiscal_years::create(&pool, user_b, new).await.unwrap();
-    fiscal_years::close(&pool, user_b, company_b, fy_b.id)
+    let fy_b = fiscal_years::create(&pool, Acteur::utilisateur(user_b), new).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(user_b), company_b, fy_b.id)
         .await
         .unwrap();
 
-    let cross = fiscal_years::reopen(&pool, user_a, company_a, fy_b.id, "motif".to_string()).await;
+    let cross = fiscal_years::reopen(&pool, Acteur::utilisateur(user_a), company_a, fy_b.id, "motif".to_string()).await;
     assert!(matches!(cross, Err(DbError::NotFound)));
 }
 
@@ -831,31 +831,31 @@ async fn reopen_lifo_blocked_then_ordered_ok(pool: MySqlPool) {
 
     let mut y2025 = ny("Exercice 2025", 2025);
     y2025.company_id = company_id;
-    let fy2025 = fiscal_years::create(&pool, user_id, y2025).await.unwrap();
+    let fy2025 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y2025).await.unwrap();
     let mut y2026 = ny("Exercice 2026", 2026);
     y2026.company_id = company_id;
-    let fy2026 = fiscal_years::create(&pool, user_id, y2026).await.unwrap();
+    let fy2026 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y2026).await.unwrap();
 
-    fiscal_years::close(&pool, user_id, company_id, fy2025.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy2025.id)
         .await
         .unwrap();
-    fiscal_years::close(&pool, user_id, company_id, fy2026.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy2026.id)
         .await
         .unwrap();
 
     // Rouvrir le plus ancien alors que le plus récent est clos → bloqué.
     let blocked =
-        fiscal_years::reopen(&pool, user_id, company_id, fy2025.id, "motif".to_string()).await;
+        fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy2025.id, "motif".to_string()).await;
     assert!(
         matches!(blocked, Err(DbError::Invariant(ref k)) if k == FY_REOPEN_LIFO_BLOCKED_KEY),
         "expected FY_REOPEN_LIFO_BLOCKED_KEY, got {blocked:?}"
     );
 
     // Rouvrir le plus récent d'abord → OK, puis le plus ancien → OK.
-    fiscal_years::reopen(&pool, user_id, company_id, fy2026.id, "motif".to_string())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy2026.id, "motif".to_string())
         .await
         .unwrap();
-    fiscal_years::reopen(&pool, user_id, company_id, fy2025.id, "motif".to_string())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy2025.id, "motif".to_string())
         .await
         .unwrap();
 }
@@ -868,16 +868,16 @@ async fn reopen_lifo_permissive_when_later_open(pool: MySqlPool) {
 
     let mut y2025 = ny("Exercice 2025", 2025);
     y2025.company_id = company_id;
-    let fy2025 = fiscal_years::create(&pool, user_id, y2025).await.unwrap();
+    let fy2025 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y2025).await.unwrap();
     let mut y2026 = ny("Exercice 2026", 2026);
     y2026.company_id = company_id;
-    let _fy2026 = fiscal_years::create(&pool, user_id, y2026).await.unwrap();
+    let _fy2026 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y2026).await.unwrap();
 
     // Seul le plus ancien est clos ; le plus récent reste ouvert → réouverture OK.
-    fiscal_years::close(&pool, user_id, company_id, fy2025.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy2025.id)
         .await
         .unwrap();
-    fiscal_years::reopen(&pool, user_id, company_id, fy2025.id, "motif".to_string())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy2025.id, "motif".to_string())
         .await
         .unwrap();
 }
@@ -896,16 +896,16 @@ async fn reopen_lifo_three_years_intercalated(pool: MySqlPool) {
 
     let mut y1 = ny("Exercice 2024", 2024);
     y1.company_id = company_id;
-    let fy1 = fiscal_years::create(&pool, user_id, y1).await.unwrap();
+    let fy1 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y1).await.unwrap();
     let mut y2 = ny("Exercice 2025", 2025);
     y2.company_id = company_id;
-    let _fy2 = fiscal_years::create(&pool, user_id, y2).await.unwrap();
+    let _fy2 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y2).await.unwrap();
     let mut y3 = ny("Exercice 2026", 2026);
     y3.company_id = company_id;
-    let fy3 = fiscal_years::create(&pool, user_id, y3).await.unwrap();
+    let fy3 = fiscal_years::create(&pool, Acteur::utilisateur(user_id), y3).await.unwrap();
 
     // FY1 clos, FY2 ouvert, FY3 clos — ce dernier par SQL (état hérité).
-    fiscal_years::close(&pool, user_id, company_id, fy1.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy1.id)
         .await
         .unwrap();
     poser_clos(&pool, fy3.id).await;
@@ -913,7 +913,7 @@ async fn reopen_lifo_three_years_intercalated(pool: MySqlPool) {
     // Rouvrir FY1 est bloqué : FY3 (postérieur, clos) existe — même avec FY2
     // ouvert intercalé, la garde ne dépend pas de l'adjacence.
     let blocked =
-        fiscal_years::reopen(&pool, user_id, company_id, fy1.id, "motif".to_string()).await;
+        fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy1.id, "motif".to_string()).await;
     assert!(
         matches!(blocked, Err(DbError::Invariant(ref k)) if k == FY_REOPEN_LIFO_BLOCKED_KEY),
         "expected FY_REOPEN_LIFO_BLOCKED_KEY (FY3 postérieur clos), got {blocked:?}"
@@ -938,7 +938,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let fy = fiscal_years::create(&pool, user_id, new).await.unwrap();
+    let fy = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
 
     // Deux comptes postables pour une écriture équilibrée.
     let cash = accounts::create(
@@ -1016,7 +1016,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
         .expect("create while open should succeed");
 
     // Clos : création bloquée.
-    fiscal_years::close(&pool, user_id, company_id, fy.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy.id)
         .await
         .unwrap();
     let blocked =
@@ -1028,7 +1028,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
 
     // Rouvert : création de nouveau OK (statut vivant Open — aucune modif de
     // journal_entries.rs requise).
-    fiscal_years::reopen(&pool, user_id, company_id, fy.id, "motif".to_string())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, fy.id, "motif".to_string())
         .await
         .unwrap();
     journal_entries::create_with_policy(
@@ -1046,7 +1046,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
     .expect("create after reopen should succeed");
 
     // Re-clos : re-bloqué.
-    fiscal_years::close(&pool, user_id, company_id, fy.id)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, fy.id)
         .await
         .unwrap();
     let reblocked =
@@ -1067,12 +1067,12 @@ async fn close_already_closed_message_no_longer_claims_reopen_forbidden(pool: My
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let created = fiscal_years::create(&pool, user_id, new).await.unwrap();
-    fiscal_years::close(&pool, user_id, company_id, created.id)
+    let created = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id)
         .await
         .unwrap();
 
-    let result = fiscal_years::close(&pool, user_id, company_id, created.id).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, created.id).await;
     match result {
         Err(DbError::IllegalStateTransition(msg)) => {
             assert!(
@@ -1105,7 +1105,7 @@ async fn find_first_by_company_returns_oldest_start_date(pool: MySqlPool) {
     for year in [2026, 2024, 2025] {
         let mut new = ny(&format!("Exercice {year}"), year);
         new.company_id = company_id;
-        fiscal_years::create(&pool, user_id, new).await.unwrap();
+        fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap();
     }
 
     let first = fiscal_years::find_first_by_company(&pool, company_id)
@@ -1157,11 +1157,11 @@ async fn find_first_by_company_is_tenant_scoped(pool: MySqlPool) {
     // Company B possède un exercice PLUS ANCIEN (2020) que le premier de A (2025).
     let mut new_b = ny("Exercice B 2020", 2020);
     new_b.company_id = company_b;
-    fiscal_years::create(&pool, user_b, new_b).await.unwrap();
+    fiscal_years::create(&pool, Acteur::utilisateur(user_b), new_b).await.unwrap();
 
     let mut new_a = ny("Exercice A 2025", 2025);
     new_a.company_id = company_a;
-    fiscal_years::create(&pool, user_a, new_a).await.unwrap();
+    fiscal_years::create(&pool, Acteur::utilisateur(user_a), new_a).await.unwrap();
 
     let first_a = fiscal_years::find_first_by_company(&pool, company_a)
         .await
@@ -1190,7 +1190,7 @@ async fn poser_clos(pool: &MySqlPool, id: i64) {
 async fn exercice(pool: &MySqlPool, user_id: i64, company_id: i64, annee: i32) -> i64 {
     let mut new = ny(&format!("Exercice {annee}"), annee);
     new.company_id = company_id;
-    fiscal_years::create(pool, user_id, new).await.unwrap().id
+    fiscal_years::create(pool, Acteur::utilisateur(user_id), new).await.unwrap().id
 }
 
 async fn statut(pool: &MySqlPool, id: i64) -> Option<FiscalYearStatus> {
@@ -1243,7 +1243,7 @@ async fn close_is_refused_while_an_earlier_year_is_open(pool: MySqlPool) {
     let y2025 = exercice(&pool, user_id, company_id, 2025).await;
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
 
-    let result = fiscal_years::close(&pool, user_id, company_id, y2026).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026).await;
     match result {
         Err(DbError::EarlierFiscalYearOpen {
             fiscal_year_id,
@@ -1258,10 +1258,10 @@ async fn close_is_refused_while_an_earlier_year_is_open(pool: MySqlPool) {
     assert_eq!(audits(&pool, "fiscal_year.closed", y2026).await, 0);
 
     // Dans l'ordre, les deux passent.
-    fiscal_years::close(&pool, user_id, company_id, y2025)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2025)
         .await
         .unwrap();
-    fiscal_years::close(&pool, user_id, company_id, y2026)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026)
         .await
         .unwrap();
     assert_eq!(statut(&pool, y2026).await, Some(FiscalYearStatus::Closed));
@@ -1279,14 +1279,14 @@ async fn close_names_the_oldest_earlier_open_year_whatever_the_ids(pool: MySqlPo
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
     assert!(y2024 > y2025, "montage : 2024 doit avoir le plus grand id");
 
-    let result = fiscal_years::close(&pool, user_id, company_id, y2026).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026).await;
     assert!(
         matches!(&result, Err(DbError::EarlierFiscalYearOpen { fiscal_year_id, fiscal_year_name })
             if *fiscal_year_id == y2024 && fiscal_year_name == "Exercice 2024"),
         "attendu EarlierFiscalYearOpen nommant 2024, obtenu {result:?}"
     );
     // 2025 se clôture-t-il ? Non : 2024 le précède, ouvert.
-    let result = fiscal_years::close(&pool, user_id, company_id, y2025).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2025).await;
     assert!(
         matches!(&result, Err(DbError::EarlierFiscalYearOpen { fiscal_year_id, .. }) if *fiscal_year_id == y2024),
         "attendu EarlierFiscalYearOpen nommant 2024, obtenu {result:?}"
@@ -1303,7 +1303,7 @@ async fn close_ignores_the_open_years_of_another_company(pool: MySqlPool) {
     let _autre_2025 = exercice(&pool, other_user, other, 2025).await;
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
 
-    fiscal_years::close(&pool, user_id, company_id, y2026)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026)
         .await
         .unwrap();
     assert_eq!(statut(&pool, y2026).await, Some(FiscalYearStatus::Closed));
@@ -1321,9 +1321,9 @@ async fn close_precedence_not_found_before_earlier_open(pool: MySqlPool) {
     let other_user = create_admin_user(&pool, other).await;
     let autre_2026 = exercice(&pool, other_user, other, 2026).await;
 
-    let missing = fiscal_years::close(&pool, user_id, company_id, 999_999).await;
+    let missing = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, 999_999).await;
     assert!(matches!(missing, Err(DbError::NotFound)), "{missing:?}");
-    let cross = fiscal_years::close(&pool, user_id, company_id, autre_2026).await;
+    let cross = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, autre_2026).await;
     assert!(matches!(cross, Err(DbError::NotFound)), "{cross:?}");
     assert_eq!(
         statut(&pool, autre_2026).await,
@@ -1342,7 +1342,7 @@ async fn close_precedence_already_closed_before_earlier_open(pool: MySqlPool) {
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
     poser_clos(&pool, y2026).await;
 
-    let result = fiscal_years::close(&pool, user_id, company_id, y2026).await;
+    let result = fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026).await;
     assert!(
         matches!(result, Err(DbError::IllegalStateTransition(_))),
         "attendu IllegalStateTransition, obtenu {result:?}"
@@ -1366,7 +1366,7 @@ async fn close_returns_not_found_when_the_year_vanishes_before_its_lock(pool: My
         .unwrap();
     let cloture = {
         let pool = pool.clone();
-        tokio::spawn(async move { fiscal_years::close(&pool, user_id, company_id, y2026).await })
+        tokio::spawn(async move { fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026).await })
     };
     assert!(
         attendre_une_requete_en_cours(&pool, MOTIF_ETAPE_C, || cloture.is_finished()).await,
@@ -1393,17 +1393,17 @@ async fn create_is_refused_before_a_closed_year(pool: MySqlPool) {
     let user_id = create_admin_user(&pool, company_id).await;
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
     let y2027 = exercice(&pool, user_id, company_id, 2027).await;
-    fiscal_years::close(&pool, user_id, company_id, y2026)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026)
         .await
         .unwrap();
-    fiscal_years::close(&pool, user_id, company_id, y2027)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2027)
         .await
         .unwrap();
     let avant = nombre_exercices(&pool, company_id).await;
 
     let mut new = ny("Exercice 2025", 2025);
     new.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     match result {
         Err(DbError::LaterFiscalYearClosed {
             fiscal_year_id,
@@ -1446,10 +1446,10 @@ async fn create_precedence_overlap_before_later_closed(pool: MySqlPool) {
     let y2024 = exercice(&pool, user_id, company_id, 2024).await;
     let y2026 = exercice(&pool, user_id, company_id, 2026).await;
     // 2025 n'existe pas : clôturer 2024 puis 2026 respecte l'ordre.
-    fiscal_years::close(&pool, user_id, company_id, y2024)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2024)
         .await
         .unwrap();
-    fiscal_years::close(&pool, user_id, company_id, y2026)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2026)
         .await
         .unwrap();
 
@@ -1459,7 +1459,7 @@ async fn create_precedence_overlap_before_later_closed(pool: MySqlPool) {
         start_date: NaiveDate::from_ymd_opt(2024, 7, 1).unwrap(),
         end_date: NaiveDate::from_ymd_opt(2025, 6, 30).unwrap(),
     };
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     assert!(
         matches!(&result, Err(DbError::Invariant(k)) if k == FY_OVERLAP_KEY),
         "attendu FY_OVERLAP_KEY, obtenu {result:?}"
@@ -1485,7 +1485,7 @@ async fn close_sees_a_concurrent_reopening_of_an_earlier_year(pool: MySqlPool) {
     let user_id = create_admin_user(&pool, company_id).await;
     let n = exercice(&pool, user_id, company_id, 2025).await;
     let l = exercice(&pool, user_id, company_id, 2026).await;
-    fiscal_years::close(&pool, user_id, company_id, n)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, n)
         .await
         .unwrap();
     let n_start = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
@@ -1512,7 +1512,7 @@ async fn close_sees_a_concurrent_reopening_of_an_earlier_year(pool: MySqlPool) {
         let pool = pool.clone();
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::close", || {
-                fiscal_years::close(&pool, user_id, company_id, l)
+                fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, l)
             })
             .await
         })
@@ -1560,7 +1560,7 @@ async fn close_after_a_concurrent_close_of_the_previous_year_succeeds(pool: MySq
         let pool = pool.clone();
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::close", || {
-                fiscal_years::close(&pool, user_id, company_id, suivant)
+                fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, suivant)
             })
             .await
         })
@@ -1612,7 +1612,7 @@ async fn creation_contre_cloture(
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::close", || {
                 essais.fetch_add(1, Ordering::SeqCst);
-                fiscal_years::close(&pool, user_id, company_id, y)
+                fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y)
             })
             .await
         })
@@ -1631,7 +1631,7 @@ async fn creation_contre_cloture(
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::create", || {
                 essais.fetch_add(1, Ordering::SeqCst);
-                fiscal_years::create(&pool, user_id, new.clone())
+                fiscal_years::create(&pool, Acteur::utilisateur(user_id), new.clone())
             })
             .await
         })
@@ -1731,7 +1731,7 @@ async fn create_against_close_with_a_closed_earlier_year_never_leaves_an_open_ye
     let company_id = create_company(&pool).await;
     let user_id = create_admin_user(&pool, company_id).await;
     let m = exercice(&pool, user_id, company_id, 2020).await;
-    fiscal_years::close(&pool, user_id, company_id, m)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, m)
         .await
         .unwrap();
     let y = exercice(&pool, user_id, company_id, 2026).await;
@@ -1785,7 +1785,7 @@ async fn close_waits_for_a_creation_whose_guard_holds_the_later_year(pool: MySql
         let pool = pool.clone();
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::close", || {
-                fiscal_years::close(&pool, user_id, company_id, y)
+                fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y)
             })
             .await
         })
@@ -1837,7 +1837,7 @@ async fn create_ignores_the_closed_years_of_another_company(pool: MySqlPool) {
     let autre = create_other_company(&pool).await;
     let autre_user = create_admin_user(&pool, autre).await;
     let y_autre = exercice(&pool, autre_user, autre, 2026).await;
-    fiscal_years::close(&pool, autre_user, autre, y_autre)
+    fiscal_years::close(&pool, Acteur::utilisateur(autre_user), autre, y_autre)
         .await
         .unwrap();
 
@@ -1845,7 +1845,7 @@ async fn create_ignores_the_closed_years_of_another_company(pool: MySqlPool) {
     let user_id = create_admin_user(&pool, company_id).await;
     let mut new = ny("Exercice 2025", 2025);
     new.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     assert!(
         result.is_ok(),
         "un exercice clos d'une autre société ne garde rien : {result:?}"
@@ -1862,13 +1862,13 @@ async fn create_right_after_a_closed_year_is_allowed(pool: MySqlPool) {
     let company_id = create_company(&pool).await;
     let user_id = create_admin_user(&pool, company_id).await;
     let y2025 = exercice(&pool, user_id, company_id, 2025).await;
-    fiscal_years::close(&pool, user_id, company_id, y2025)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, y2025)
         .await
         .unwrap();
 
     let mut new = ny("Exercice 2026", 2026);
     new.company_id = company_id;
-    let result = fiscal_years::create(&pool, user_id, new).await;
+    let result = fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await;
     assert!(
         result.is_ok(),
         "un exercice clos antérieur et adjacent ne garde rien : {result:?}"
@@ -1901,7 +1901,7 @@ async fn close_against_a_reversal_deadlocks_and_the_replay_resolves_it(pool: MyS
     let m = exercice(&pool, user_id, company_id, today.year() - 6).await;
     let n = exercice(&pool, user_id, company_id, today.year() - 5).await;
     let _t = exercice(&pool, user_id, company_id, today.year()).await;
-    fiscal_years::close(&pool, user_id, company_id, m)
+    fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, m)
         .await
         .unwrap();
 
@@ -1919,7 +1919,7 @@ async fn close_against_a_reversal_deadlocks_and_the_replay_resolves_it(pool: MyS
         tokio::spawn(async move {
             retry_on_deadlock("fiscal_years::close", || {
                 essais.fetch_add(1, Ordering::SeqCst);
-                fiscal_years::close(&pool, user_id, company_id, n)
+                fiscal_years::close(&pool, Acteur::utilisateur(user_id), company_id, n)
             })
             .await
         })
@@ -2024,11 +2024,11 @@ async fn exercice_cree_prend_le_mode_de_la_societe_par_les_trois_chemins(pool: M
             }
             let new = nouvel_exercice(company_id, "Exercice 2027", (2027, 1, 1), (2027, 12, 31));
             let fy = match chemin {
-                "create" => fiscal_years::create(&pool, user_id, new).await.unwrap(),
+                "create" => fiscal_years::create(&pool, Acteur::utilisateur(user_id), new).await.unwrap(),
                 "create_for_seed" => fiscal_years::create_for_seed(&pool, new).await.unwrap(),
                 _ => {
                     let mut tx = pool.begin().await.unwrap();
-                    let fy = fiscal_years::create_if_absent_in_tx(&mut tx, user_id, new)
+                    let fy = fiscal_years::create_if_absent_in_tx(&mut tx, Acteur::utilisateur(user_id), new)
                         .await
                         .unwrap()
                         .expect("aucun exercice : créé");
@@ -2080,7 +2080,7 @@ async fn genre_d_ouverture_suit_la_cloture_du_precedent(pool: MySqlPool) {
     // Premier exercice → `day`.
     let a = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2025", (2025, 1, 1), (2025, 12, 31)),
     )
     .await
@@ -2094,7 +2094,7 @@ async fn genre_d_ouverture_suit_la_cloture_du_precedent(pool: MySqlPool) {
     fixer_cloture(a.id, "month").await;
     let b = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2026", (2026, 1, 1), (2026, 12, 31)),
     )
     .await
@@ -2120,7 +2120,7 @@ async fn genre_d_ouverture_suit_la_cloture_du_precedent(pool: MySqlPool) {
     fixer_cloture(c.id, "month").await;
     let d = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2029", (2029, 1, 1), (2029, 12, 31)),
     )
     .await
@@ -2159,7 +2159,7 @@ async fn genre_d_ouverture_suit_la_cloture_du_precedent(pool: MySqlPool) {
     fixer_cloture(x.id, "month").await;
     let f = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2031", (2031, 1, 1), (2031, 12, 31)),
     )
     .await
@@ -2188,7 +2188,7 @@ async fn creation_avant_un_exercice_mono_devise_refusee_en_multi_devises(pool: M
     let user_id = create_admin_user(&pool, company_id).await;
     let n = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2026", (2026, 1, 1), (2026, 12, 31)),
     )
     .await
@@ -2208,21 +2208,21 @@ async fn creation_avant_un_exercice_mono_devise_refusee_en_multi_devises(pool: M
     let audits = creations_auditees(&pool).await;
 
     let avant = nouvel_exercice(company_id, "E2025", (2025, 1, 1), (2025, 12, 31));
-    match fiscal_years::create(&pool, user_id, avant.clone()).await {
+    match fiscal_years::create(&pool, Acteur::utilisateur(user_id), avant.clone()).await {
         Err(DbError::LaterFiscalYearClosed { fiscal_year_id, .. }) => {
             assert_eq!(fiscal_year_id, n.id)
         }
         other => panic!("attendu LaterFiscalYearClosed (ordre), obtenu {other:?}"),
     }
 
-    fiscal_years::reopen(&pool, user_id, company_id, n.id, "correction".into())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(user_id), company_id, n.id, "correction".into())
         .await
         .unwrap();
     assert!(
         !mode_de(&pool, n.id).await.0,
         "rouvert, il reste mono-devise"
     );
-    match fiscal_years::create(&pool, user_id, avant).await {
+    match fiscal_years::create(&pool, Acteur::utilisateur(user_id), avant).await {
         Err(DbError::LaterFiscalYearMonoCurrency {
             fiscal_year_id,
             fiscal_year_name,
@@ -2243,7 +2243,7 @@ async fn creation_avant_un_exercice_mono_devise_refusee_en_multi_devises(pool: M
     // Après lui, un exercice se crée, multi-devises.
     let suivant = fiscal_years::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         nouvel_exercice(company_id, "E2027", (2027, 1, 1), (2027, 12, 31)),
     )
     .await
@@ -2263,7 +2263,7 @@ async fn creation_avant_un_exercice_ouvert_admise_hors_mono_devise(pool: MySqlPo
     societe_multi_devises(&pool, multi).await;
     let n = fiscal_years::create(
         &pool,
-        user_multi,
+        Acteur::utilisateur(user_multi),
         nouvel_exercice(multi, "M2026", (2026, 1, 1), (2026, 12, 31)),
     )
     .await
@@ -2271,7 +2271,7 @@ async fn creation_avant_un_exercice_ouvert_admise_hors_mono_devise(pool: MySqlPo
     assert!(n.multi_currency);
     let avant = fiscal_years::create(
         &pool,
-        user_multi,
+        Acteur::utilisateur(user_multi),
         nouvel_exercice(multi, "M2025", (2025, 1, 1), (2025, 12, 31)),
     )
     .await
@@ -2283,14 +2283,14 @@ async fn creation_avant_un_exercice_ouvert_admise_hors_mono_devise(pool: MySqlPo
     let user_mono = create_admin_user(&pool, mono).await;
     fiscal_years::create(
         &pool,
-        user_mono,
+        Acteur::utilisateur(user_mono),
         nouvel_exercice(mono, "S2026", (2026, 1, 1), (2026, 12, 31)),
     )
     .await
     .unwrap();
     let avant = fiscal_years::create(
         &pool,
-        user_mono,
+        Acteur::utilisateur(user_mono),
         nouvel_exercice(mono, "S2025", (2025, 1, 1), (2025, 12, 31)),
     )
     .await

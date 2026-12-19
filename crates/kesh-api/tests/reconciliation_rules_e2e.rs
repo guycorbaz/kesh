@@ -307,7 +307,7 @@ async fn open_fiscal_year_2026(pool: &MySqlPool, company_id: i64, user_id: i64) 
     use kesh_db::repositories::fiscal_years;
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "2026".into(),
@@ -1942,7 +1942,7 @@ async fn cancelling_a_rule_reconciliation_reverses_its_entry(pool: MySqlPool) {
         let year = chrono::Datelike::year(&today);
         kesh_db::repositories::fiscal_years::create(
             &pool,
-            ctx.user_id,
+            Acteur::utilisateur(ctx.user_id),
             NewFiscalYear {
                 company_id: ctx.company_id,
                 name: format!("{year}"),
