@@ -1663,6 +1663,81 @@ where
     Ok(out)
 }
 
+/// Story 110-4 (#1850) — la fenêtre du « montant identique déjà comptabilisé » :
+/// cinq jours au plus entre les dates comptables (`booking_date`) de la
+/// proposition et de la réception (décision de Guy du 2026-12-08, « 5 jours
+/// par exemple »).
+pub const SAME_AMOUNT_WINDOW_DAYS: i64 = 5;
+
+/// Une proposition de prestataire qui **débite** un compte bancaire de Kesh, vue
+/// par [`received_elsewhere_for_page`] : sa transaction (montant signé, devise,
+/// date comptable) et le compte du plan `L` qu'elle débite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebitedProposal {
+    /// La transaction proposée (celle du compte du prestataire).
+    pub bank_transaction_id: i64,
+    /// Sa date comptable (`booking_date`).
+    pub booking_date: NaiveDate,
+    /// Son montant signé (négatif : la proposition débite).
+    pub amount: Decimal,
+    /// Sa devise.
+    pub currency: String,
+    /// Le compte du plan que la proposition débite.
+    pub ledger_account_id: i64,
+}
+
+/// La réception déjà comptabilisée qu'a trouvée [`received_elsewhere_for_page`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceivedElsewhere {
+    /// La transaction reçue.
+    pub bank_transaction_id: i64,
+    /// L'écriture qui la comptabilise.
+    pub journal_entry_id: i64,
+    /// Le numéro de cette écriture (séquentiel par exercice).
+    pub entry_number: i64,
+    /// La date comptable de la réception.
+    pub booking_date: NaiveDate,
+    /// Le compte bancaire de la réception.
+    pub bank_account_id: i64,
+    /// Le libellé de ce compte ([`super::bank_accounts::account_label`]).
+    pub bank_account_label: String,
+    /// Le montant reçu (positif).
+    pub amount: Decimal,
+}
+
+/// Story 110-4 (#1850) — pour chaque proposition de `proposals` (toutes d'un
+/// même compte bancaire `bank_account_id`, qui **débitent** : montant négatif),
+/// **la première réception déjà comptabilisée** : une transaction `R` qui
+///
+/// - (a) est sur **un autre compte bancaire** de la société dont le compte du
+///   plan est celui que débite la proposition ;
+/// - (b) a pour montant `-t.amount`, dans la même devise ;
+/// - (c) a une date comptable à [`SAME_AMOUNT_WINDOW_DAYS`] jours au plus de
+///   celle de `t` ;
+/// - (d) est rapprochée d'une écriture **vivante** (ni contre-passée, ni
+///   contre-passation) ;
+/// - (e) est **la seule transaction liée à cette écriture** (exclut l'écriture
+///   d'un virement rapprochée des deux côtés).
+///
+/// « Première » : la date la plus proche, puis l'identifiant le plus petit.
+/// Aucune exclusion de règlement : une réception qui a réglé une facture
+/// compte. Une lecture par appel (une par compte bancaire de la revue),
+/// ordinaire, sans verrou, filtrée par `company_id` sur les trois tables ;
+/// générique sur l'exécuteur (la revue la fait dans sa transaction de lecture,
+/// à côté de [`posted_elsewhere_for_page`]). Une proposition sans réception est
+/// absente de la table.
+pub async fn received_elsewhere_for_page<'e, E>(
+    _executor: E,
+    _company_id: i64,
+    _bank_account_id: i64,
+    _proposals: &[DebitedProposal],
+) -> Result<std::collections::HashMap<i64, ReceivedElsewhere>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    Ok(std::collections::HashMap::new())
+}
+
 /// Ce qu'on demande à [`link_entry_in_tx`].
 #[derive(Debug, Clone, Copy)]
 pub struct LinkEntryRequest<'a> {

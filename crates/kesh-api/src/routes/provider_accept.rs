@@ -596,6 +596,51 @@ pub fn contrepartie_commune(p: &Proposal) -> Option<ContrepartieRevue> {
     }
 }
 
+/// Story 110-4 (#1850) — le **bleu** d'une proposition de la revue : un montant
+/// identique déjà comptabilisé sur un autre compte bancaire (voir
+/// [`received_elsewhere_for_review`]). Un élément de la table
+/// `sameAmountReceived` de la réponse, rattaché à sa proposition par
+/// `proposedTransactionId`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SameAmountReceivedView {
+    /// La transaction de la proposition qui porte le bleu.
+    pub proposed_transaction_id: i64,
+    /// La réception déjà comptabilisée.
+    pub bank_transaction_id: i64,
+    /// L'écriture qui la comptabilise.
+    pub journal_entry_id: i64,
+    /// Son numéro (séquentiel par exercice).
+    pub entry_number: i64,
+    /// La date comptable de la réception.
+    pub booking_date: NaiveDate,
+    /// Son compte bancaire.
+    pub bank_account_id: i64,
+    /// Le libellé de ce compte.
+    pub bank_account_label: String,
+    /// Le montant reçu, deux décimales (chaîne décimale en JSON).
+    pub amount: Decimal,
+}
+
+/// Les propositions de `review` qui **débitent** un compte bancaire de Kesh,
+/// regroupées par compte bancaire de leur transaction : celles dont `quoi`
+/// rend le compte du plan débité (`None` : genre sans bleu) et dont le montant
+/// est négatif. Partie pure de [`received_elsewhere_for_review`].
+pub fn debited_candidates<P>(
+    _review: &Review<P>,
+    _quoi: impl Fn(&P) -> Option<i64>,
+) -> BTreeMap<i64, Vec<reconciliation_link::DebitedProposal>> {
+    BTreeMap::new()
+}
+
+/// Le compte du plan que débite une proposition **commune** : la contrepartie
+/// d'une `rule` ou le retrait PayPal (contrepartie **préremplie**, rien quand
+/// elle est vide) ; `None` pour les autres genres (`fee`, `conversion`,
+/// `link_entry`).
+pub fn contrepartie_debitee_commune(_p: &Proposal) -> Option<i64> {
+    None
+}
+
 // ---------------------------------------------------------------------------
 // Acceptation : corps, réponse, pré-vol
 // ---------------------------------------------------------------------------
@@ -1685,6 +1730,15 @@ async fn cours_du_mois(
     )
 }
 
+/// Le `details.message` de `FX_RATE_INVALID` : un texte **constant**, jamais le
+/// `Debug` d'un type interne (#2175) ; le détail est au journal du serveur.
+pub const FX_RATE_INVALID_MESSAGE: &str =
+    "le cours de change ne peut pas se calculer, détail au journal du serveur";
+
+/// Le `details.message` de `VALIDATION_ERROR` / `conversion_refused` : constant
+/// comme [`FX_RATE_INVALID_MESSAGE`] (#2175).
+pub const CONVERSION_REFUSED_MESSAGE: &str = "conversion refusée, détail au journal du serveur";
+
 /// Pourquoi un montant en devise n'a pas de CHF au cours du mois.
 #[derive(Debug)]
 pub enum EchecCours {
@@ -2477,6 +2531,128 @@ mod tests {
             currency_movement: cur.parse().unwrap(),
             linked: 0,
         }
+    }
+
+    fn revue_de(
+        propositions: Vec<(Proposal, i64, i64, &str)>,
+    ) -> Review<Proposal> {
+        let mut review = Review::default();
+        for (proposal, id, bank_account_id, montant) in propositions {
+            review.proposals.push(ReviewProposal {
+                proposal,
+                transaction: kesh_reconciliation::provider_review::TransactionSummary {
+                    id,
+                    bank_account_id,
+                    date: NaiveDate::from_ymd_opt(2026, 6, 18).unwrap(),
+                    amount: montant.parse().unwrap(),
+                    currency: "CHF".into(),
+                    provider_type: None,
+                    name: None,
+                    transaction_id: None,
+                    counterparty_email: None,
+                },
+                other_transaction: None,
+                entry: None,
+                vat: None,
+            });
+        }
+        review
+    }
+
+    fn regle(id: i64, contrepartie: i64) -> Proposal {
+        Proposal::Rule {
+            bank_transaction_id: id,
+            rule_id: 1,
+            counterparty_account_id: contrepartie,
+            vat_code_id: None,
+        }
+    }
+
+    /// Story 110-4 — la table des candidates : une entrée par proposition qui
+    /// débite, regroupée par compte bancaire ; ni les frais, ni les crédits.
+    #[test]
+    fn candidates_du_bleu_une_par_proposition_qui_debite() {
+        let review = revue_de(vec![
+            (regle(1, 500), 1, 10, "-100.00"),
+            (regle(2, 501), 2, 10, "-20.00"),
+            (regle(3, 500), 3, 11, "-5.00"),
+            // Crédite la banque : écartée.
+            (regle(4, 500), 4, 10, "50.00"),
+            // Frais : aucun compte débité.
+            (
+                Proposal::Fee {
+                    bank_transaction_id: 5,
+                    fee_account_id: 600,
+                    vat_code_id: None,
+                },
+                5,
+                10,
+                "-1.00",
+            ),
+            // Conversion et rattachement : jamais de bleu.
+            (
+                Proposal::Conversion {
+                    debit_transaction_id: 6,
+                    credit_transaction_id: 7,
+                },
+                6,
+                10,
+                "-30.00",
+            ),
+            (
+                Proposal::LinkEntry {
+                    bank_transaction_id: 8,
+                    journal_entry_id: 9,
+                },
+                8,
+                10,
+                "-40.00",
+            ),
+            // Retrait : la contrepartie préremplie, rien quand elle est vide.
+            (
+                Proposal::Withdrawal {
+                    bank_transaction_id: 12,
+                    counterparty_account_id: Some(502),
+                },
+                12,
+                11,
+                "-60.00",
+            ),
+            (
+                Proposal::Withdrawal {
+                    bank_transaction_id: 13,
+                    counterparty_account_id: None,
+                },
+                13,
+                11,
+                "-70.00",
+            ),
+        ]);
+        let table = debited_candidates(&review, contrepartie_debitee_commune);
+        let ids = |c: i64| -> Vec<(i64, i64)> {
+            table
+                .get(&c)
+                .map(|v| {
+                    v.iter()
+                        .map(|p| (p.bank_transaction_id, p.ledger_account_id))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        assert_eq!(ids(10), vec![(1, 500), (2, 501)]);
+        assert_eq!(ids(11), vec![(3, 500), (12, 502)]);
+        assert_eq!(table.len(), 2);
+        // Le montant et la devise sont ceux de la transaction.
+        assert_eq!(table[&10][0].amount, Decimal::new(-10000, 2));
+        assert_eq!(table[&10][0].currency, "CHF");
+    }
+
+    #[test]
+    fn candidates_du_bleu_table_vide_sans_proposition_qui_debite() {
+        let review = revue_de(vec![(regle(4, 500), 4, 10, "50.00")]);
+        assert!(debited_candidates(&review, contrepartie_debitee_commune).is_empty());
+        let vide: Review<Proposal> = Review::default();
+        assert!(debited_candidates(&vide, contrepartie_debitee_commune).is_empty());
     }
 
     #[test]
