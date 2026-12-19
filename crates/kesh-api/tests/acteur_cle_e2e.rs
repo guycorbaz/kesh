@@ -1,0 +1,290 @@
+//! Story 110-2 (#431) — **toute action faite par une clé d'API est journalisée
+//! au nom de la clé** : `actor_type = 'api_key'`, `actor_api_key_id` = la clé,
+//! `user_id` = son créateur, pour **toutes** les entrées que le geste écrit
+//! (le geste et ses sous-gestes : écriture, contre-passation, lettrage…).
+//!
+//! Un test relève l'identifiant maximal d'`audit_log` avant le geste
+//! (`max_audit_id`), joue le geste par HTTP sous le jeton de la clé
+//! `read-write`, puis lit **toutes** les entrées écrites depuis
+//! (`audit_depuis`) et les compare à la liste exacte des actions attendues
+//! (`assert_toutes_a_la_cle`) : un site du chemin qui perdrait la clé, sous
+//! quelque forme que ce soit, rougit. Les tests `session_*` sont les témoins
+//! (AC2) : le même geste, fait par session, reste à `('user', NULL, utilisateur)`.
+//!
+//! ⛔ **Les états se construisent par les routes** ; la configuration (société,
+//! comptes, exercice) vient de `seed_accounting_company`.
+
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::TimeDelta;
+use kesh_api::config::Config;
+use kesh_api::{AppState, build_router};
+use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use reqwest::Method;
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+
+mod common {
+    pub mod audit_traces;
+    pub mod jour;
+}
+use common::audit_traces::{
+    assert_toutes_a_l_utilisateur, assert_toutes_a_la_cle, audit_depuis, create_key_via_http,
+    createur_de_la_cle, max_audit_id,
+};
+
+const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
+const ADMIN_PASSWORD: &str = "admin123";
+
+// ---------------------------------------------------------------------------
+// Montage
+// ---------------------------------------------------------------------------
+
+fn test_config() -> Config {
+    Config::from_fields_for_test(
+        "mysql://test:test@localhost:3306/test".to_string(),
+        "admin".to_string(),
+        ADMIN_PASSWORD.to_string(),
+        String::from_utf8(TEST_JWT_SECRET.to_vec()).unwrap(),
+        TimeDelta::minutes(15),
+        TimeDelta::days(30),
+        TimeDelta::minutes(15),
+        100,
+        TimeDelta::minutes(30),
+        12,
+    )
+}
+
+/// Le contexte d'un test : le serveur, la session de l'Administrateur, la clé
+/// `read-write` qu'il a créée, et la société semée.
+struct Ctx {
+    base_url: String,
+    client: reqwest::Client,
+    /// Jeton de session de l'Administrateur.
+    admin: String,
+    /// Secret clair de la clé `read-write`.
+    cle: String,
+    cle_id: i64,
+    /// Le créateur de la clé (`user_id` attendu des entrées de la clé).
+    createur: i64,
+    seeded: SeededCompany,
+}
+
+impl Ctx {
+    fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base_url, path)
+    }
+
+    /// Une requête sous `token`, rendue brute : statut et corps.
+    async fn envoie(&self, token: &str, method: Method, path: &str, body: Value) -> (u16, Value) {
+        let mut req = self
+            .client
+            .request(method, self.url(path))
+            .bearer_auth(token);
+        if !body.is_null() {
+            req = req.json(&body);
+        }
+        let resp = req.send().await.unwrap();
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap();
+        (
+            status,
+            serde_json::from_str(&text).unwrap_or(Value::String(text)),
+        )
+    }
+
+    /// Une requête qui doit réussir (2xx).
+    async fn ok(&self, token: &str, method: Method, path: &str, body: Value) -> Value {
+        let (status, corps) = self.envoie(token, method.clone(), path, body).await;
+        assert!(
+            (200..300).contains(&status),
+            "{method} {path} : {status} {corps}"
+        );
+        corps
+    }
+
+    /// Les entrées d'audit écrites depuis `avant`, attendues **toutes à la clé**
+    /// (`actions` : liste exacte, multiplicité comprise).
+    async fn assert_a_la_cle(&self, pool: &MySqlPool, avant: i64, actions: &[&str]) {
+        let traces = audit_depuis(pool, avant).await;
+        assert_toutes_a_la_cle(&traces, self.cle_id, self.createur, actions);
+    }
+
+    /// Le témoin de session : toutes à `('user', NULL, administrateur)`.
+    async fn assert_a_l_utilisateur(&self, pool: &MySqlPool, avant: i64, actions: &[&str]) {
+        let traces = audit_depuis(pool, avant).await;
+        assert_toutes_a_l_utilisateur(&traces, self.seeded.admin_user_id, actions);
+    }
+}
+
+async fn login(client: &reqwest::Client, base_url: &str, username: &str) -> String {
+    let body: Value = client
+        .post(format!("{base_url}/api/v1/auth/login"))
+        .json(&json!({ "username": username, "password": ADMIN_PASSWORD }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    body["accessToken"]
+        .as_str()
+        .unwrap_or_else(|| panic!("login {username} : {body}"))
+        .to_string()
+}
+
+async fn setup(pool: &MySqlPool) -> Ctx {
+    let seeded = seed_accounting_company(pool).await.unwrap();
+    let config = test_config();
+    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
+    let i18n = Arc::new(
+        kesh_i18n::I18nBundle::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales")
+                .as_path(),
+        )
+        .expect("load test i18n"),
+    );
+    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
+    let state =
+        AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n);
+    let app = build_router(state, "nonexistent-static-dir".to_string());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let base_url = format!("http://{addr}");
+    let client = reqwest::Client::new();
+    let admin = login(&client, &base_url, "admin").await;
+    let (cle_id, cle) =
+        create_key_via_http(&client, &base_url, &admin, "cle-110-2", "read-write").await;
+    let createur = createur_de_la_cle(pool, cle_id).await;
+    assert_eq!(
+        createur, seeded.admin_user_id,
+        "la clé est celle de l'admin"
+    );
+    Ctx {
+        base_url,
+        client,
+        admin,
+        cle,
+        cle_id,
+        createur,
+        seeded,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Les gestes, rejouables sous n'importe quel jeton
+// ---------------------------------------------------------------------------
+
+impl Ctx {
+    /// Un contact client, par la route ; rend `(id, version)`.
+    async fn contact(&self, token: &str, nom: &str) -> (i64, i64) {
+        let c = self
+            .ok(
+                token,
+                Method::POST,
+                "/api/v1/contacts",
+                json!({ "contactType": "Entreprise", "name": nom, "isClient": true }),
+            )
+            .await;
+        (c["id"].as_i64().unwrap(), c["version"].as_i64().unwrap())
+    }
+
+    /// Pose le verrou de période (`books.locked`), en deçà de la veille.
+    async fn verrouille(&self, token: &str) {
+        let jusqu_au = common::jour::jours_avant(30);
+        self.ok(
+            token,
+            Method::POST,
+            "/api/v1/companies/current/books-lock",
+            json!({ "through": jusqu_au }),
+        )
+        .await;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pilote : `companies`, `contacts`
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_verrouille_les_livres(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.verrouille(&ctx.cle).await;
+    ctx.assert_a_la_cle(&pool, avant, &["books.locked"]).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_verrouille_les_livres(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.verrouille(&ctx.admin).await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["books.locked"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_contact(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.contact(&ctx.cle, "Client créé par clé").await;
+    ctx.assert_a_la_cle(&pool, avant, &["contact.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_contact(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.contact(&ctx.admin, "Client créé en session").await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["contact.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_un_contact(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.contact(&ctx.admin, "Client à modifier").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/contacts/{id}"),
+        json!({
+            "contactType": "Entreprise", "name": "Client modifié", "isClient": true,
+            "version": version,
+        }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["contact.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_archive_un_contact(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.contact(&ctx.admin, "Client à archiver").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/contacts/{id}/archive"),
+        json!({ "version": version }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["contact.archived"])
+        .await;
+}
