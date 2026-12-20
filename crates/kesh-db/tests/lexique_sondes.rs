@@ -316,6 +316,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod fx_failed_proposal_tests",
             FormeItem::ModAvecCorps,
         ),
+        // Story 110-6 : le libellé par défaut d'un rapprochement manuel (#935).
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod libelle_manuel_tests",
+            FormeItem::ModAvecCorps,
+        ),
         (
             "kesh-api/src/routes/reconciliation.rs",
             "mod non_credit_settlement_tests",

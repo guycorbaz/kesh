@@ -142,11 +142,21 @@ Pour passer en comptabilité une transaction qu'aucune facture ne règle --- int
 
 \begin{enumerate}
     \item Cliquer sur \emph{Écriture manuelle} sur la ligne de la transaction.
-    \item Choisir le \textbf{compte de contrepartie}~: le sélecteur propose \textbf{tout compte actif et imputable} de la société, de toute classe, \textbf{sauf celui de la banque} --- le compte du grand livre relié au compte bancaire (voir plus bas). Ouverte sans rien taper, la liste ne montre que les \textbf{premiers} comptes du plan (vingt au plus, dans l'ordre des numéros)~: tapez le numéro ou une partie du nom pour atteindre les autres. Compléter au besoin la description (200 caractères au plus~: plus longue, même collée, elle est \textbf{refusée, jamais coupée}, le message dit le maximum et votre saisie reste à l'écran), la date de valeur et le compte analytique.
+    \item Choisir le \textbf{compte de contrepartie}~: le sélecteur propose \textbf{tout compte actif et imputable} de la société, de toute classe, \textbf{sauf celui de la banque} --- le compte du grand livre relié au compte bancaire (voir plus bas). Ouverte sans rien taper, la liste ne montre que les \textbf{premiers} comptes du plan (vingt au plus, dans l'ordre des numéros)~: tapez le numéro ou une partie du nom pour atteindre les autres. Compléter au besoin la description (facultative~; voir « Le libellé de l'écriture » ci-dessous), la date de valeur et le compte analytique.
     \item Cliquer sur \emph{Passer l'écriture}.
 \end{enumerate}
 
 Kesh passe \textbf{une} écriture entre le compte de la banque et ce compte de contrepartie.
+
+\paragraph{Le libellé de l'écriture.}
+% R1766
+La description est \textbf{facultative}.
+% R1767
+Laissée vide ou faite de blancs, Kesh reprend le texte de la transaction du relevé~---~celui de la colonne \emph{Détails} du détail de l'import~---, raccourci à 200 caractères au plus (un texte plus long est coupé~; s'il contient «~\texttt{) - }», la fin à partir du dernier «~\texttt{) - }» est gardée et le milieu remplacé par «~\dots~», sauf si cette fin seule atteint 200 caractères, auquel cas le texte est simplement coupé), et, si la transaction ne porte aucun texte, «~Rapprochement manuel~».
+% R1768
+Une description saisie est écrite sans ses blancs de tête et de fin~; elle compte 200 caractères au plus (par l'API~; à l'écran, le plafond compte la saisie avant le retrait des blancs). Plus longue, même collée, elle est \textbf{refusée, jamais coupée}~: le message dit le maximum et votre saisie reste à l'écran.
+% R1769
+Le libellé d'une écriture de rapprochement \textbf{ne se modifie pas ensuite} (voir «~Les écritures de pièce et les contre-passations~» au chapitre des écritures comptables)~: pour le changer, annulez le rapprochement (\S\ref{sec:annuler-rapprochement}) et repassez l'écriture avec une description.
 
 \paragraph{Une écriture manuelle ne règle aucune facture.} Le compte débiteurs et le compte créanciers sont proposés comme les autres, mais une écriture manuelle sur l'un d'eux ne règle \textbf{aucune} facture~: la facture resterait due, sans lettrage, et rien d'autre ne le signalerait. Quand le compte choisi porte le rôle \emph{Créances clients} ou \emph{Dettes fournisseurs} (voir «~Rôles des comptes~»), un avis le dit sous le sélecteur, sans rien bloquer, et rappelle le geste juste~:
 \begin{itemize}
