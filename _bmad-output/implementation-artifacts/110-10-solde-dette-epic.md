@@ -130,6 +130,7 @@ Aucune. Le sort de la dette des Epics 94 et 96 est tranché par la règle (D5).
 - 2026-12-20 — **Développement** (Opus 5.5) : A1, A2, B faits, A3 écarté avec preuve ; test de volume 127 ms / 50 867 octets (profil dev). T8 (capture) non faite ; gate complet et E2E laissés à l'orchestrateur. Fiche `review`.
 - 2026-12-20 — **Revue de code P1 (Opus 5.5)** (rapport `kesh-gate-logs/e110/110-10-revue-p1.md`, tête 8838016f3) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW**. M1 (recette visuelle absente) : captures prises par l'orchestrateur (T8). LOW corrigés en un lot par le dev (418f6de38) : commentaire de `sprint-status.yaml`, comptage des mille écritures (L2), commentaire de tête du test de volume, double forme du montant en angle mort, journal de `cargo fmt`.
 - 2026-12-20 — **Revue de code P2 (Sonnet 5.5)** (rapport `kesh-gate-logs/e110/110-10-revue-p2.md`, tête 418f6de38) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**, tous de texte ; le code est juste et les captures montrent la devise en CHF et en EUR. M1 (Dev Agent Record périmé : T8, journaux, dernière mesure, Change Log) et les LOW (« 2 à 5 s » ; objectif et AC1 accordés à l'angle mort de la double forme) corrigés par l'orchestrateur dans la fiche ; passe P3 ciblée due.
+- 2026-12-20 — **Revue de code P3 ciblée (Haiku 5.5)** sur 437707ad0 (rapport `kesh-gate-logs/e110/110-10-revue-p3.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW de texte** (journaux et recette absents des *Debug Log References* ; nom de la base de recette sans trace), corrigés par l'orchestrateur et vérifiés par `grep`, sans passe de plus. **Revue close en 3 passes** : P1 Opus 0/0/1/5, P2 Sonnet 0/0/1/3, P3 ciblée Haiku 0/0/0/2. Reste : gate complet sur idefix.
 
 ## Dev Agent Record
 
@@ -139,7 +140,7 @@ Opus 5.5 (workflow `bmad-dev-story`).
 
 ### Debug Log References
 
-Journaux dans `kesh-gate-logs/e110/110-10/` : `perf-avant.log`, `perf-apres.log`, `mut-a.log`, `mut-b.log`, `mut-c.log`, `vitest-provider.log`, `clippy.log`, `nextest.log`, `check.log`, `lint.log`, `unit.log`, `make-fr.log`.
+Journaux dans `kesh-gate-logs/e110/110-10/` : `perf-avant.log`, `perf-apres.log`, `mut-a.log`, `mut-b.log`, `mut-c.log`, `vitest-provider.log`, `clippy.log`, `nextest.log`, `check.log`, `lint.log`, `unit.log`, `make-fr.log`, `perf-apres2.log`, `fmt.log` ; captures et scripts de la recette visuelle dans `recette/`.
 
 ### Completion Notes List
 
@@ -149,7 +150,7 @@ Journaux dans `kesh-gate-logs/e110/110-10/` : `perf-avant.log`, `perf-apres.log`
 - **T5 (B)** : essai « avant » rouge au montage (`JournalEntryProbableDuplicate`, `perf-avant.log`). Après correction (libellé `Perf test entry {i}`, `entry_ids` supprimée, commentaire de tête corrigé, `eprintln!` avant les `assert!`) : **PASS, durée 127,47 ms, taille 50 867 octets** pour mille écritures (`perf-apres.log`) ; après le LOW L2 de la revue P1 (comptage des mille écritures dans `journal_entries.csv`), **115,99 ms, 50 842 octets, 1000 retrouvées** (`perf-apres2.log`) ; `cargo fmt --check` : `fmt.log`, rc 0, profil `dev` (non optimisé), seuils (10 s, 5 Mio) tenus et intacts ; `#[ignore]` conservé. D4 non déclenchée : I4 n'est pas à ouvrir.
 - **T6 (manuel)** : `comptes-prestataires.tex` « le montant et sa devise » : `grep -c` = 1 sur le `.tex` et = 1 sur le PDF aplati local. PDF non commités (restaurés par `git checkout`).
 - **T7 (gate ciblé, tout a tourné)** : `cargo fmt --check` OK ; `clippy --workspace --all-targets -D warnings` OK ; nextest `binary(exports_global_e2e) | binary(textes_coherents)` : 105 passés, 1 ignoré ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `test:unit` : 583 fichiers, 10 321 tests passés ; `make fr` sans `undefined reference`. **Non joués** : gate complet `gate-ci.sh`, E2E Playwright (`provider-same-amount.spec.ts`) et `scripts/test-fast.sh`, laissés à l'orchestrateur (au push de la PR).
-- **T8 (recette visuelle) : faite le 2026-12-20 par un agent de l'orchestrateur** (base jetable `kesh_110_10_recette`, supprimée ensuite ; fr-CH, 1280 px, thème clair, tête 8838016f3) : `kesh-gate-logs/e110/110-10/recette/a-paypal-chf-page.png`, `a-paypal-chf-ligne.png` (« 1’000.00 CHF »), `b-wise-eur-page.png`, `b-wise-eur-ligne.png` (« 1’000.00 EUR », monté sur deux comptes Wise EUR : PayPal ne propose pas de retrait en devise étrangère). Aucun défaut ; relues par la revue P2.
+- **T8 (recette visuelle) : faite le 2026-12-20 par un agent de l'orchestrateur** (base jetable `kesh_110_10_recette`, supprimée ensuite — nom donné par le compte rendu de l'agent de recette, sans trace dans les journaux ; fr-CH, 1280 px, thème clair, tête 8838016f3) : `kesh-gate-logs/e110/110-10/recette/a-paypal-chf-page.png`, `a-paypal-chf-ligne.png` (« 1’000.00 CHF »), `b-wise-eur-page.png`, `b-wise-eur-ligne.png` (« 1’000.00 EUR », monté sur deux comptes Wise EUR : PayPal ne propose pas de retrait en devise étrangère). Aucun défaut ; relues par la revue P2.
 - I1 = #2192 (traitée). I2, I3 : à ouvrir par l'orchestrateur ; I4 : sans objet.
 
 ### File List
