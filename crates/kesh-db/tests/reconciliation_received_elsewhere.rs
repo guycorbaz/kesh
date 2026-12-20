@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use kesh_db::repositories::reconciliation_link::{
-    DebitedProposal, ReceivedElsewhere, SAME_AMOUNT_WINDOW_DAYS, received_elsewhere_for_page,
+    DebitedProposal, ReceivedElsewhere, received_elsewhere_for_page,
 };
 use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
 use rust_decimal::Decimal;
@@ -234,7 +234,8 @@ impl Montage {
         company_id: i64,
         ps: &[DebitedProposal],
     ) -> HashMap<i64, ReceivedElsewhere> {
-        received_elsewhere_for_page(&self.pool, company_id, self.prestataire, ps)
+        let mut conn = self.pool.acquire().await.expect("connexion");
+        received_elsewhere_for_page(&mut conn, company_id, self.prestataire, ps)
             .await
             .expect("lecture")
     }
@@ -257,7 +258,6 @@ async fn la_reception_a_trois_jours_est_rendue_avec_ses_champs(pool: MySqlPool) 
 
 #[sqlx::test(migrations = "./test-schema")]
 async fn la_fenetre_est_de_cinq_jours_inclus(pool: MySqlPool) {
-    assert_eq!(SAME_AMOUNT_WINDOW_DAYS, 5);
     let mut m = monter(&pool).await;
     for (jour_r, attendu, montant) in [
         (jour(6, 12), false, dec!(101.00)), // -6
@@ -503,36 +503,51 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
         tx.commit().await.unwrap();
         assert!(m.lire(&p).await.is_some(), "retour à la société ({table})");
     }
-    // Les trois lignes d'une autre société à la fois : seul le filtre de la
-    // transaction lue (`r.company_id = ?`) les écarte, les jointures s'accordant entre elles.
-    let montant = dec!(333.00);
-    let p = m.proposition_de(montant).await;
-    let (t, e, _) = m.reception(jour(6, 18), montant).await;
-    assert!(m.lire(&p).await.is_some(), "sonde positive (les trois)");
-    for (societe, attendu) in [(autre, false), (m.s.company_id, true)] {
-        let mut tx = pool.begin().await.unwrap();
-        sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        for (table, id) in [
-            ("bank_transactions", t),
-            ("bank_accounts", m.banque),
-            ("journal_entries", e),
-        ] {
-            sqlx::query(&format!("UPDATE {table} SET company_id = ? WHERE id = ?"))
-                .bind(societe)
-                .bind(id)
+    // Deux jeux de lignes d'une autre société, déplacées **ensemble** :
+    // - la transaction et son écriture, le compte restant à la société lue : seul
+    //   le filtre `r.company_id = ?` les écarte (l'écriture suit la transaction,
+    //   le compte a été filtré à part) ;
+    // - les trois : seul le filtre de société des comptes les écarte.
+    for (jeu, tables) in [
+        (
+            "transaction et écriture",
+            vec!["bank_transactions", "journal_entries"],
+        ),
+        (
+            "les trois",
+            vec!["bank_transactions", "bank_accounts", "journal_entries"],
+        ),
+    ] {
+        let montant = dec!(333.00) + Decimal::from(tables.len() as i64);
+        let p = m.proposition_de(montant).await;
+        let (t, e, _) = m.reception(jour(6, 18), montant).await;
+        assert!(m.lire(&p).await.is_some(), "sonde positive ({jeu})");
+        let ligne = |table: &str| match table {
+            "bank_transactions" => t,
+            "bank_accounts" => m.banque,
+            _ => e,
+        };
+        for (societe, attendu) in [(autre, false), (m.s.company_id, true)] {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
                 .execute(&mut *tx)
                 .await
                 .unwrap();
+            for table in &tables {
+                sqlx::query(&format!("UPDATE {table} SET company_id = ? WHERE id = ?"))
+                    .bind(societe)
+                    .bind(ligne(table))
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
+            tx.commit().await.unwrap();
+            assert_eq!(
+                m.lire(&p).await.is_some(),
+                attendu,
+                "{jeu} dans la société {societe}"
+            );
         }
-        tx.commit().await.unwrap();
-        assert_eq!(
-            m.lire(&p).await.is_some(),
-            attendu,
-            "les trois lignes dans la société {societe}"
-        );
     }
 }
 
@@ -582,6 +597,10 @@ async fn une_lecture_par_page_plusieurs_propositions(pool: MySqlPool) {
 /// AC3 — une réception qui a **réglé une facture client** (règlement par
 /// virement sur la banque de la réception) compte aussi : aucune exclusion de
 /// règlement (`ENTRY_NOT_REVERSED_NOR_SETTLEMENT` n'est pas réutilisé).
+/// Fixture simplifiée : la facture porte l'écriture de la réception comme
+/// écriture de vente, ce qui n'est pas réaliste mais sans effet, la lecture
+/// ignorant les factures ; le règlement groupé (plusieurs factures, une
+/// écriture) n'est pas joué à part.
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_reception_qui_a_regle_une_facture_compte_aussi(pool: MySqlPool) {
     let mut m = monter(&pool).await;
@@ -624,5 +643,105 @@ async fn une_reception_qui_a_regle_une_facture_compte_aussi(pool: MySqlPool) {
     assert!(
         m.lire(&p).await.is_some(),
         "la réception qui a réglé une facture est signalée"
+    );
+}
+
+/// Le garde défensif de la lecture : une proposition qui **crédite** (montant
+/// positif) n'a aucune réception à chercher, même si une réception du montant
+/// opposé existe (revue P1, L5).
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_proposition_qui_credite_ne_cherche_rien(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    // Une « réception » de −100.00 que chercherait un crédit de +100.00.
+    let t = m
+        .transaction(m.banque, jour(6, 18), jour(6, 18), dec!(-100.00), "CHF")
+        .await;
+    let (e, _) = m.ecriture(jour(6, 18)).await;
+    m.lier(t, e).await;
+    let credit = DebitedProposal {
+        bank_transaction_id: m
+            .transaction(m.prestataire, jour(6, 18), jour(6, 18), dec!(100.00), "CHF")
+            .await,
+        booking_date: jour(6, 18),
+        amount: dec!(100.00),
+        currency: "CHF".into(),
+        ledger_account_id: m.ledger_banque,
+    };
+    assert!(m.lire(&credit).await.is_none(), "un crédit ne cherche rien");
+}
+
+/// AC12 — mesure (non exécutée par défaut) : 500 propositions contre 30 000
+/// réceptions, la lecture du bleu et `posted_elsewhere_for_page`. Lancer avec
+/// `--run-ignored only` ; les durées vont à la sortie d'erreur.
+#[sqlx::test(migrations = "./test-schema")]
+#[ignore = "mesure de l'AC12, à lancer à la main"]
+async fn mesure_500_propositions_contre_posted_elsewhere(pool: MySqlPool) {
+    use kesh_db::repositories::{
+        bank_transactions, reconciliation_link::posted_elsewhere_for_page,
+    };
+    let mut m = monter(&pool).await;
+    let n = 30_000_i64;
+    // 30 000 réceptions rapprochées sur la banque, étalées sur 300 jours.
+    let import = m.import_de(m.banque).await;
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) \
+         SELECT ?, ?, 100000 + seq, DATE_ADD('2026-01-01', INTERVAL seq % 300 DAY), 'Banque', 'x' \
+         FROM seq_1_to_30000",
+    )
+    .bind(m.s.company_id)
+    .bind(m.s.fiscal_year_id)
+    .execute(&pool)
+    .await
+    .expect("écritures");
+    sqlx::query(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         value_date, amount, currency, details, status, matched_entry_id) \
+         SELECT ?, ?, ?, DATE_ADD('2026-01-01', INTERVAL seq % 300 DAY), \
+                DATE_ADD('2026-01-01', INTERVAL seq % 300 DAY), (seq % 2000) + 0.5, 'CHF', 'v', \
+                'reconciled', \
+                (SELECT id FROM journal_entries WHERE company_id = ? AND entry_number = 100000 + seq) \
+         FROM seq_1_to_30000",
+    )
+    .bind(m.s.company_id)
+    .bind(import)
+    .bind(m.banque)
+    .bind(m.s.company_id)
+    .execute(&pool)
+    .await
+    .expect("réceptions");
+    // 500 propositions pending sur le compte du prestataire, au 18 juin.
+    let mut ps = Vec::new();
+    for i in 0..500 {
+        let montant = Decimal::from(i) + dec!(0.5);
+        ps.push(m.proposition_de(montant).await);
+    }
+    let import_p = m.import_de(m.prestataire).await;
+    let txs = bank_transactions::list_by_import(&pool, m.s.company_id, import_p)
+        .await
+        .expect("transactions");
+    let t0 = std::time::Instant::now();
+    let mut conn = pool.acquire().await.expect("connexion");
+    let bleu = received_elsewhere_for_page(&mut conn, m.s.company_id, m.prestataire, &ps)
+        .await
+        .expect("bleu");
+    let d_bleu = t0.elapsed();
+    let t1 = std::time::Instant::now();
+    let deja = posted_elsewhere_for_page(
+        &pool,
+        m.s.company_id,
+        m.prestataire,
+        m.ledger_banque,
+        "CHF",
+        &txs,
+    )
+    .await
+    .expect("posted_elsewhere");
+    let d_deja = t1.elapsed();
+    eprintln!(
+        "MESURE AC12 : {n} réceptions, 500 propositions : bleu {d_bleu:?} ({} trouvées), \
+         posted_elsewhere_for_page {d_deja:?} ({} trouvées)",
+        bleu.len(),
+        deja.len()
     );
 }

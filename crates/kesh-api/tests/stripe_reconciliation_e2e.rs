@@ -2435,10 +2435,12 @@ impl Ctx {
     }
 }
 
-/// AC1, AC2, AC9 — le versement Stripe de 125.15 CHF, sa réception comptabilisée
+/// AC1, AC2 — le versement Stripe de 125.15 CHF, sa réception comptabilisée
 /// `D banque / C produit` à trois jours : la revue porte le bleu (champs
 /// compris) et l'acceptation passe comme avant ; une fois acceptée et sa
-/// réception rattachée à l'écriture du versement, plus de bleu.
+/// réception rattachée à l'écriture du versement, la revue n'a plus de
+/// proposition à signaler (la transaction n'est plus en attente). Le bleu qui
+/// disparaît avec sa cause est dans `s110_4_le_bleu_disparait_avec_sa_cause`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s110_4_bleu_versement_non_bloquant(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -2533,8 +2535,40 @@ async fn s110_4_bleu_compte_de_versement_wise(pool: MySqlPool) {
     );
 }
 
-/// AC6 — pas de bleu : autre montant, réception non rapprochée, écriture
-/// contre-passée, fenêtre dépassée.
+/// Le bleu disparaît avec sa cause : la réception annulée (rapprochement
+/// annulé, écriture contre-passée) pendant que le versement attend encore, la
+/// revue n'a plus de bleu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_le_bleu_disparait_avec_sa_cause(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    let (reception, _) = ctx
+        .reception_passee(
+            ctx.ba_banque,
+            ctx.banque,
+            None,
+            "125.15",
+            "125.15",
+            "2020-02-06",
+        )
+        .await;
+    let revue = ctx.revue().await;
+    assert!(bleu_de(&revue, po).is_some(), "le bleu est là : {revue}");
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{reception}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "annulation : {b}");
+    let revue = ctx.revue().await;
+    assert_eq!(proposition(&revue, po)["type"], "payout", "{revue}");
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
+}
+
+/// AC6 — pas de bleu : autre montant, réception non rapprochée, fenêtre
+/// dépassée (l'écriture contre-passée est couverte côté `kesh-db`,
+/// `une_ecriture_contre_passee_ou_une_contre_passation_ne_compte_pas`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s110_4_pas_de_bleu_quand_la_reception_ne_correspond_pas(pool: MySqlPool) {
     let ctx = monter(&pool).await;

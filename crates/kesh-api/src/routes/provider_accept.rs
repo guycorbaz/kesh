@@ -695,7 +695,7 @@ pub async fn received_elsewhere_for_review<P>(
     for (bank_account_id, proposals) in &candidates {
         found.extend(
             reconciliation_link::received_elsewhere_for_page(
-                &mut **tx,
+                tx,
                 company_id,
                 *bank_account_id,
                 proposals,

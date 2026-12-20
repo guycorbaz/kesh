@@ -92,6 +92,24 @@ fn sonde_positive_un_debug_injecte_rougit() {
     }
 }
 
+/// Les lignes **telles qu'elles étaient sur `main`** avant la correction
+/// (`conversion.rs`, `provider_accept.rs`, `wise.rs`) : la garde doit toutes
+/// les voir (revue P1, L13). Copie littérale des sites d'origine.
+#[test]
+fn sonde_positive_les_sites_d_origine_de_main_rougissent() {
+    let sites_d_origine = [
+        "            message: format!(\"{e:?}\"),",
+        "        .map_err(|e| EchecCours::Invalide(format!(\"{e:?}\")))?;",
+        "                serde_json::json!({ \"currency\": entry.ledger_currency, \"message\": format!(\"{e:?}\") }),",
+        "            serde_json::json!({ \"reason\": \"conversion_refused\", \"message\": format!(\"{other:?}\") }),",
+        "                    serde_json::json!({ \"currency\": currency, \"message\": format!(\"{e:?}\") }),",
+    ];
+    for site in sites_d_origine {
+        let source = format!("fn f() {{\n{site}\n}}\n");
+        assert_eq!(lignes_debug(&source).len(), 1, "site d'origine : {site}");
+    }
+}
+
 #[test]
 fn sonde_negative_un_debug_en_test_ne_compte_pas() {
     let source = "fn prod() {}\n\

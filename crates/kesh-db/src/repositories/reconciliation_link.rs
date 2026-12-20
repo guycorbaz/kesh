@@ -1726,15 +1726,12 @@ pub struct ReceivedElsewhere {
 /// générique sur l'exécuteur (la revue la fait dans sa transaction de lecture,
 /// à côté de [`posted_elsewhere_for_page`]). Une proposition sans réception est
 /// absente de la table.
-pub async fn received_elsewhere_for_page<'e, E>(
-    executor: E,
+pub async fn received_elsewhere_for_page(
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     bank_account_id: i64,
     proposals: &[DebitedProposal],
-) -> Result<std::collections::HashMap<i64, ReceivedElsewhere>, DbError>
-where
-    E: sqlx::Executor<'e, Database = MySql>,
-{
+) -> Result<std::collections::HashMap<i64, ReceivedElsewhere>, DbError> {
     let mut out = std::collections::HashMap::new();
     // Une proposition qui ne débite pas n'a pas de réception à chercher.
     let debiting: Vec<&DebitedProposal> = proposals
@@ -1754,71 +1751,76 @@ where
     let mut amounts: Vec<Decimal> = debiting.iter().map(|p| -p.amount).collect();
     amounts.sort_unstable();
     amounts.dedup();
-    // Les trois tables sont filtrées par société : la transaction (`?`), le
-    // compte bancaire et l'écriture (par égalité avec la transaction). La
-    // réception est rapprochée d'une écriture **vivante** (ni contre-passée, ni
+    // 1 — les **autres** comptes bancaires de la société dont le compte du plan
+    // est l'un de ceux que les propositions débitent. Deux lectures, non une
+    // jointure : avec `r.bank_account_id <> ?` ou une jointure sur le compte, la
+    // date n'arrête plus le parcours de l'index
+    // `(company_id, bank_account_id, booking_date)` et la lecture suit tout
+    // l'historique de la société (revue P1, M3) ; avec une liste d'identifiants
+    // constants, c'est un parcours par plages de dates.
+    let sql_accounts = format!(
+        "SELECT id, journal_account_id, bank_name, description FROM bank_accounts \
+         WHERE company_id = ? AND id <> ? AND journal_account_id IN ({})",
+        vec!["?"; ledgers.len()].join(", "),
+    );
+    let mut qa = sqlx::query_as::<_, (i64, i64, String, Option<String>)>(&sql_accounts)
+        .bind(company_id)
+        .bind(bank_account_id);
+    for l in &ledgers {
+        qa = qa.bind(*l);
+    }
+    let accounts = qa.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if accounts.is_empty() {
+        return Ok(out);
+    }
+    // 2 — leurs transactions rapprochées, dans la fenêtre de dates. La société
+    // est filtrée sur la transaction (`?`) et l'écriture (par égalité avec la
+    // transaction) ; les comptes l'ont été à la lecture 1. La réception est
+    // rapprochée d'une écriture **vivante** (ni contre-passée, ni
     // contre-passation) qui ne porte **que** elle (aucune autre transaction
     // liée). Aucune exclusion de règlement.
     let sql = format!(
         "SELECT r.id, r.bank_account_id, r.booking_date, r.amount, r.currency, \
-                e.id, e.entry_number, ba.journal_account_id, ba.bank_name, ba.description \
+                e.id, e.entry_number \
          FROM bank_transactions r \
-         JOIN bank_accounts ba ON ba.id = r.bank_account_id AND ba.company_id = r.company_id \
          JOIN journal_entries e ON e.id = r.matched_entry_id AND e.company_id = r.company_id \
          WHERE r.company_id = ? \
-           AND r.bank_account_id <> ? \
-           AND ba.journal_account_id IN ({}) \
-           AND r.amount IN ({}) \
+           AND r.bank_account_id IN ({}) \
            AND r.booking_date BETWEEN ? AND ? \
+           AND r.amount IN ({}) \
            AND e.reverses_entry_id IS NULL \
            AND NOT EXISTS (SELECT 1 FROM journal_entries x WHERE x.reverses_entry_id = e.id) \
            AND (SELECT COUNT(*) FROM bank_transactions o \
                  WHERE o.company_id = r.company_id AND o.matched_entry_id = e.id) = 1 \
          ORDER BY r.id",
-        vec!["?"; ledgers.len()].join(", "),
+        vec!["?"; accounts.len()].join(", "),
         vec!["?"; amounts.len()].join(", "),
     );
-    let mut q = sqlx::query_as::<
-        _,
-        (
-            i64,
-            i64,
-            NaiveDate,
-            Decimal,
-            String,
-            i64,
-            i64,
-            i64,
-            String,
-            Option<String>,
-        ),
-    >(&sql)
-    .bind(company_id)
-    .bind(bank_account_id);
-    for l in &ledgers {
-        q = q.bind(*l);
+    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, String, i64, i64)>(&sql)
+        .bind(company_id);
+    for a in &accounts {
+        q = q.bind(a.0);
     }
+    q = q.bind(first - window).bind(last + window);
     for a in &amounts {
         q = q.bind(*a);
     }
-    let rows = q
-        .bind(first - window)
-        .bind(last + window)
-        .fetch_all(executor)
-        .await
-        .map_err(map_db_error)?;
+    let rows = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    let ledger_of: std::collections::HashMap<i64, i64> =
+        accounts.iter().map(|a| (a.0, a.1)).collect();
     for p in debiting {
         // La première : la date comptable la plus proche, puis l'identifiant.
         let best = rows
             .iter()
             .filter(|r| {
-                r.7 == p.ledger_account_id
+                ledger_of.get(&r.1) == Some(&p.ledger_account_id)
                     && r.3 == -p.amount
                     && r.4 == p.currency
                     && (r.2 - p.booking_date).num_days().abs() <= SAME_AMOUNT_WINDOW_DAYS
             })
             .min_by_key(|r| ((r.2 - p.booking_date).num_days().abs(), r.0));
         if let Some(r) = best {
+            let account = accounts.iter().find(|a| a.0 == r.1);
             out.insert(
                 p.bank_transaction_id,
                 ReceivedElsewhere {
@@ -1827,7 +1829,9 @@ where
                     entry_number: r.6,
                     booking_date: r.2,
                     bank_account_id: r.1,
-                    bank_account_label: super::bank_accounts::account_label(&r.8, r.9.as_deref()),
+                    bank_account_label: account
+                        .map(|a| super::bank_accounts::account_label(&a.2, a.3.as_deref()))
+                        .unwrap_or_default(),
                     amount: r.3,
                 },
             );

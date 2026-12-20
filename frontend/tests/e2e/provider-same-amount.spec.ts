@@ -9,13 +9,12 @@
  * 3. un relevé saisi à la main sur la banque : la réception de 1000.00 (01.03.2020), comptabilisée
  *    par la réconciliation générique (`POST /reconciliation/manual`) **avant** la revue.
  *
- * À l'écran : la revue PayPal porte la ligne bleue et sa pastille (ciblées par `data-testid`, jamais
- * par un libellé traduit) ; le rapprochement de la réception annulé (`…/cancel`), la revue ne la
- * porte plus.
- *
- * Connecté en Admin (écart à l'AC10, qui nomme un Comptable : aucune fixture de Comptable dans le
- * harnais ; la ligne est une information, sans geste réservé). Thème clair. Pré-requis : MariaDB up
- * + KESH_TEST_MODE=true.
+ * Le montage se fait en Admin, puis le parcours en **Comptable** (`createUser`, `api-fixtures.ts`) :
+ * à l'écran, la revue PayPal porte la ligne et sa pastille (ciblées par `data-testid`, jamais par un
+ * libellé traduit) ; la sortie du manuel se joue dans l'ordre : annuler le rapprochement de la
+ * réception (par l'API, `…/cancel`), la revue ne porte plus la ligne ; accepter le retrait (par
+ * l'API, pour lire l'écriture écrite) ; rattacher la réception à cette écriture (`…/link-entry`) ;
+ * la revue n'a plus de proposition. Thème clair. Pré-requis : MariaDB up + KESH_TEST_MODE=true.
  */
 
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
@@ -27,6 +26,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
 
 const FIXTURE = path.join(
 	process.cwd(),
@@ -48,10 +48,10 @@ test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 });
 
-async function login(page: Page): Promise<void> {
+async function login(page: Page, username = 'admin', password = 'admin123'): Promise<void> {
 	await page.goto('/login');
-	await page.fill('#username', 'admin');
-	await page.fill('#password', 'admin123');
+	await page.fill('#username', username);
+	await page.fill('#password', password);
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 }
@@ -98,6 +98,7 @@ test('la revue PayPal signale un montant identique déjà comptabilisé, puis le
 	const ctx = await authedApiContext(page);
 	let withdrawalTxId = 0;
 	let receptionTxId = 0;
+	let counterpartyAccountId = 0;
 	try {
 		const paypalLedger = await ensureAccount(ctx, '1098', 'PayPal CHF 110-4', 'Asset');
 		const bankLedger = await ensureAccount(ctx, '1097', 'Banque de réception 110-4', 'Asset');
@@ -164,16 +165,27 @@ test('la revue PayPal signale un montant identique déjà comptabilisé, puis le
 		);
 		const year = years.find((y) => y.startDate <= '2020-02-28' && y.endDate >= '2020-02-28')!;
 		const review = await api<{
-			proposals: Array<{ type: string; transaction: { id: number } }>;
+			proposals: Array<{
+				type: string;
+				transaction: { id: number };
+				counterpartyAccountId?: number | null;
+			}>;
 			sameAmountReceived: Array<{ proposedTransactionId: number; bankTransactionId: number }>;
 		}>(ctx, 'get', `/api/v1/paypal/review?account=${encodeURIComponent(PAYPAL)}&fiscalYearId=${year.id}`);
-		withdrawalTxId = review.proposals.find((p) => p.type === 'withdrawal')!.transaction.id;
+		const withdrawal = review.proposals.find((p) => p.type === 'withdrawal')!;
+		withdrawalTxId = withdrawal.transaction.id;
+		counterpartyAccountId = withdrawal.counterpartyAccountId!;
 		// La frontière HTTP : le champ traverse jusqu'ici.
 		expect(review.sameAmountReceived.map((b) => b.proposedTransactionId)).toEqual([withdrawalTxId]);
 		expect(review.sameAmountReceived[0].bankTransactionId).toBe(receptionTxId);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
+
+	// Le parcours se joue en Comptable (AC10).
+	await clearAuthStorage(page);
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
 
 	await page.goto('/reconciliation/paypal');
 	const ligne = page.getByTestId(`paypal-same-amount-${withdrawalTxId}`);
@@ -197,5 +209,38 @@ test('la revue PayPal signale un montant identique déjà comptabilisé, puis le
 	}
 	await page.reload();
 	await expect(page.getByTestId(`paypal-proposal-${withdrawalTxId}`)).toBeVisible({ timeout: 15000 });
+	await expect(page.getByTestId(`paypal-same-amount-${withdrawalTxId}`)).toHaveCount(0);
+
+	// La suite du manuel : accepter le retrait, puis rattacher la réception à son écriture.
+	const ctx3 = await authedApiContext(page);
+	try {
+		const accepted = await ctx3.post('/api/v1/paypal/accept', {
+			data: {
+				account: PAYPAL,
+				proposals: [
+					{
+						type: 'withdrawal',
+						bankTransactionId: withdrawalTxId,
+						counterpartyAccountId,
+					},
+				],
+			},
+		});
+		expect(accepted.ok(), await accepted.text()).toBeTruthy();
+		const body = (await accepted.json()) as {
+			accepted: Array<{ journalEntryIds: number[] }>;
+			failed: unknown[];
+		};
+		expect(body.failed).toEqual([]);
+		const entryId = body.accepted[0].journalEntryIds[0];
+		const linked = await ctx3.post(`/api/v1/reconciliation/transactions/${receptionTxId}/link-entry`, {
+			data: { journalEntryId: entryId },
+		});
+		expect(linked.ok(), await linked.text()).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx3);
+	}
+	await page.reload();
+	await expect(page.getByTestId(`paypal-proposal-${withdrawalTxId}`)).toHaveCount(0);
 	await expect(page.getByTestId(`paypal-same-amount-${withdrawalTxId}`)).toHaveCount(0);
 });

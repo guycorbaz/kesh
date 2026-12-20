@@ -520,16 +520,17 @@ async fn build_wise_review(
             }),
     })
     .await?;
-    // Story 110-4 (#1850) — le bleu, une fois toutes les propositions posées :
-    // seules les `rule` dont la contrepartie est un compte bancaire débitent ;
-    // `fee`, `conversion`, `link_entry` et `card_group` n'en portent jamais.
+    review.sort();
+    // Story 110-4 (#1850) — le bleu, une fois toutes les propositions posées et
+    // **triées** (l'ordre du bleu suit celui des propositions rendues) : seules
+    // les `rule` dont la contrepartie est un compte bancaire débitent ; `fee`,
+    // `conversion`, `link_entry` et `card_group` n'en portent jamais.
     let same_amount_received =
         provider_accept::received_elsewhere_for_review(tx, company_id, &review, |p| match p {
             WiseProposal::Common(c) => provider_accept::contrepartie_debitee_commune(c),
             WiseProposal::CardGroup(_) => None,
         })
         .await?;
-    review.sort();
     // `map_proposals` ne sait pas échouer : la première erreur est gardée
     // à part, la revue construite avec elle est jetée.
     let failure = std::cell::RefCell::new(None);
