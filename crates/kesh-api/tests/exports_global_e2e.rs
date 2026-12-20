@@ -1489,7 +1489,9 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
 #[ignore]
 async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_perf", Role::Comptable).await;
-    // Insertion bulk de ~1000 entries via SQL VALUES (...), (...).
+    // Mille écritures postées une à une par `post_entry` (donc `journal_entries::create`). Le libellé
+    // porte l'indice : à date égale, un libellé identique ferait refuser l'écriture par la règle
+    // anti-doublon (`JournalEntryProbableDuplicate`).
     let acc_asset = create_acc(
         &pool,
         ctx.user_id,
@@ -1509,7 +1511,6 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     )
     .await;
 
-    let mut entry_ids = Vec::with_capacity(1000);
     for i in 0..1000 {
         let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(i % 365);
         post_entry(
@@ -1519,15 +1520,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
             ctx.company_id,
             date,
             Journal::Ventes,
-            "Perf test entry",
+            &format!("Perf test entry {i}"),
             acc_asset,
             acc_rev,
             dec!(10.00),
         )
         .await;
-        if i % 100 == 0 {
-            entry_ids.push(i);
-        }
     }
 
     let app = spawn_app(pool).await;
@@ -1542,6 +1540,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let body = resp.bytes().await.unwrap();
     let elapsed = start.elapsed();
+    // La mesure sort du test lui-même (visible avec `--no-capture`), avant tout `assert!`.
+    eprintln!(
+        "PERF export_global_zip_large_dataset_perf : durée = {:?}, taille = {} octets",
+        elapsed,
+        body.len()
+    );
     assert!(
         elapsed < std::time::Duration::from_secs(10),
         "AC #29(g) perf : export > 10s pour ~1000 entries (got {:?})",
