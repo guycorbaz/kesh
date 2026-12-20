@@ -1,6 +1,6 @@
 # Story 110-10 : solde de la dette de l'Epic 110 (deux sujets sans risque)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/110-10-solde-dette-epic` (partie de `origin/epic/110-corrections-0271`, tête `619500720`). Étape 0 faite : les neuf fiches `110-*.md`, les rapports `fusion-*.md`, `110-*-revue-fusion.md` et `110-*-revue-p*.md` de `kesh-gate-logs/e110/`, et `decisions-a-reporter.md` (section « Solde 110-10 » et ligne « LOW cosmétique ») relus ; chaque point cherché au code de la branche, aux manuels (sources `.tex`) et au guide de l'API. Rien n'a été compilé ni exécuté pour cette fiche. **Aucun changement de règle métier, de migration ni de contrat de l'API.** Le plafond de l'epic est **deux issues** (`epic-110-corrections-0271.md`, ligne 110-10) : seul le **sujet B** compte contre ce plafond (une issue, P3) ; les points du **sujet A** sont des LOW de revue, corrigés dans la story (décision de Guy du 2026-11-27) ; ce qui n'est pas traité est nommé au § *Écarté et nommé*.*
 
@@ -131,6 +131,7 @@ Aucune. Le sort de la dette des Epics 94 et 96 est tranché par la règle (D5).
 - 2026-12-20 — **Revue de code P1 (Opus 5.5)** (rapport `kesh-gate-logs/e110/110-10-revue-p1.md`, tête 8838016f3) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW**. M1 (recette visuelle absente) : captures prises par l'orchestrateur (T8). LOW corrigés en un lot par le dev (418f6de38) : commentaire de `sprint-status.yaml`, comptage des mille écritures (L2), commentaire de tête du test de volume, double forme du montant en angle mort, journal de `cargo fmt`.
 - 2026-12-20 — **Revue de code P2 (Sonnet 5.5)** (rapport `kesh-gate-logs/e110/110-10-revue-p2.md`, tête 418f6de38) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**, tous de texte ; le code est juste et les captures montrent la devise en CHF et en EUR. M1 (Dev Agent Record périmé : T8, journaux, dernière mesure, Change Log) et les LOW (« 2 à 5 s » ; objectif et AC1 accordés à l'angle mort de la double forme) corrigés par l'orchestrateur dans la fiche ; passe P3 ciblée due.
 - 2026-12-20 — **Revue de code P3 ciblée (Haiku 5.5)** sur 437707ad0 (rapport `kesh-gate-logs/e110/110-10-revue-p3.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW de texte** (journaux et recette absents des *Debug Log References* ; nom de la base de recette sans trace), corrigés par l'orchestrateur et vérifiés par `grep`, sans passe de plus. **Revue close en 3 passes** : P1 Opus 0/0/1/5, P2 Sonnet 0/0/1/3, P3 ciblée Haiku 0/0/0/2. Reste : gate complet sur idefix.
+- 2026-12-20 — **Clôture** (orchestrateur, Opus 5.5) : gate complet du serveur d'exécution, run `20261220-184041`, tête `d2027fda7` : gate-ci 9 393 passés, 0 échoué ; frontend vert ; E2E : les sept échecs de la KF-029 plus `supplier-internal-number.spec.ts:142`, défaut du test, sans lien avec la story, ouvert en #2195 (KF-076, détail au Dev Agent Record). Statut : done.
 
 ## Dev Agent Record
 
