@@ -1024,12 +1024,64 @@ async fn une_cle_d_api_est_l_acteur_du_groupe(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn une_cle_d_api_est_l_acteur_du_groupe_fournisseur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let a = ctx
-        .facture_fournisseur("Gamma", "FF-1", "G-1", "R1", "120.00", "2026-06-01")
-        .await;
-    let b = ctx
-        .facture_fournisseur("Gamma", "FF-2", "G-2", "R2", "80.00", "2026-06-01")
-        .await;
+    // Deux factures fournisseur aux écritures d'achat réelles (la facture seule
+    // posée en SQL par `facture_fournisseur` ne se règle pas).
+    let s = &ctx.seeded;
+    let contact = ctx.contact("Gamma").await;
+    let mut ids = Vec::new();
+    for (interne, montant) in [("FF-1", "120.00"), ("FF-2", "80.00")] {
+        let m = dec(montant);
+        let je = journal_entries::create_with_policy(
+            &pool,
+            s.fiscal_year_id,
+            Acteur::utilisateur(s.admin_user_id),
+            NewJournalEntry {
+                company_id: s.company_id,
+                entry_date: d("2026-06-01"),
+                journal: Journal::Achats,
+                description: format!("Achat {interne}"),
+                project_id: None,
+                lines: vec![
+                    NewJournalEntryLine {
+                        account_id: s.accounts["4000"],
+                        debit: m,
+                        credit: Decimal::ZERO,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                    NewJournalEntryLine {
+                        account_id: s.accounts["2000"],
+                        debit: Decimal::ZERO,
+                        credit: m,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                ],
+            },
+            kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
+        )
+        .await
+        .expect("écriture d'achat");
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO supplier_invoices (company_id, contact_id, internal_number, status, \
+             invoice_date, due_date, total_amount, purchase_journal_entry_id) \
+             VALUES (?, ?, ?, 'open', ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(s.company_id)
+        .bind(contact)
+        .bind(interne)
+        .bind(d("2026-06-01"))
+        .bind(d("2026-06-01"))
+        .bind(m)
+        .bind(je.entry.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let (a, b) = (ids[0], ids[1]);
     let tx = ctx.transaction("-200.00", "2026-06-20").await;
     let (key_id, secret) = common::create_key_via_http(
         &ctx.app.client,
