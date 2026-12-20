@@ -534,6 +534,22 @@ fn propriete_b_bases_egales_delta_nul() {
     }
 }
 
+/// L'excédent du 235 (correctif #2168, AC-16) des lignes `lignes` : Σ, par
+/// trimestre de la date de la ligne, de `max(−s_t, 0)`.
+fn excedent_235_par_trimestre(lignes: &[LigneInstantanee]) -> Decimal {
+    use chrono::Datelike;
+    let mut par: std::collections::BTreeMap<(i32, u32), Decimal> =
+        std::collections::BTreeMap::new();
+    for l in lignes
+        .iter()
+        .filter(|l| l.form_box == Some(235) && l.rate.is_none())
+    {
+        *par.entry((l.entry_date.year(), (l.entry_date.month() - 1) / 3))
+            .or_default() += l.amount + l.base_amount;
+    }
+    par.values().map(|s| (-*s).max(Decimal::ZERO)).sum()
+}
+
 /// (c) Les lignes du delta somment au delta de chaque chiffre fixe et de chaque
 /// ligne par taux ; (d) payable = taxDue − inputTax.
 #[test]
@@ -541,8 +557,15 @@ fn propriete_c_et_d_les_lignes_somment_au_delta() {
     for graine in 0..300 {
         let depose = entree_tiree(graine);
         let courant = entree_tiree(graine + 10_000);
-        let (d_, lignes, _) = concordance(&depose, &courant, false);
+        let (d_, lignes, bs) = concordance(&depose, &courant, false);
         assert_eq!(d_.totals.payable, d_.totals.tax_due - d_.totals.input_tax);
+        // Correctif #2168, AC-16 : le 235 de chaque trimestre s'arrête à zéro,
+        // l'excédent va au 200 ; les lignes restent celles de chaque ligne. Le
+        // delta du 200 et du 235 est donc celui des lignes plus la différence
+        // des excédents, grand livre moins périodes déposées.
+        let gl = instantane(&courant).1;
+        let deposees: Vec<LigneInstantanee> = bs.iter().flat_map(|b| b.lignes.clone()).collect();
+        let report = excedent_235_par_trimestre(&gl) - excedent_235_par_trimestre(&deposees);
         for &b in CHIFFRES_DU_FORMULAIRE.iter().filter(|b| {
             ![
                 CHIFFRE_DEDUCTIONS,
@@ -557,6 +580,7 @@ fn propriete_c_et_d_les_lignes_somment_au_delta() {
                 .filter(|l| l.form_box == Some(b) && l.rate.is_none())
                 .map(|l| l.amount + l.base_amount)
                 .sum();
+            let s = if b == 200 || b == 235 { s + report } else { s };
             assert_eq!(s, chiffre(&d_, b), "graine {graine}, chiffre {b}");
         }
         for p in d_.supplies_per_rate.iter().chain(&d_.acquisitions) {

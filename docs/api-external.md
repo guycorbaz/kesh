@@ -1018,6 +1018,7 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 | Compte du règlement archivé | `ACCOUNT_ARCHIVED` | `400`, `details.rejected[]` nomme les comptes |
 | L'exercice du règlement est suivi d'un exercice clôturé — la contre-passation y changerait son bilan ; état hérité de données antérieures à la v0.13.0 *(depuis la v0.13.0)* | `LATER_FISCAL_YEAR_CLOSED` | `400`, `details.fiscalYearId` / `fiscalYearName` |
 | Règlement (ou solde) dans une période verrouillée — sa date est au plus tard la borne du verrou ; un administrateur recule le verrou avant sa date *(depuis la v0.21.0 ; avant, la contre-passation était datée du jour)* | `PERIOD_LOCKED` | `400`, `details.lockedThrough` / `attempted` |
+| Solde **codé** (escompte ou perte d'une facture dont l'écriture de vente a été recodée, ou solde recodé à la main) dont la date est dans une période de TVA **déposée** et non rouverte — la contre-passation, datée du solde, recopie les codes et est refusée à sa création, après les motifs qui précèdent ; rien n'est écrit ; rouvrir le décompte d'abord *(depuis la v0.28.0 ; non annoncé par `cancellable` ni `cancelBlockedBy`)*. ⚠️ Changement de contrat : depuis la v0.28.0, l'escompte et la perte d'une facture recodée sont codés d'eux-mêmes, si bien que « solde, dépôt de la période, annulation », qui rendait `200`, rend ce refus | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` |
 | Règlement (ou solde) dont l'écriture touche un compte **gelé** à sa date, l'un ou l'autre niveau — la contre-passation, datée du règlement, est refusée à sa création, après les motifs qui précèdent ; un administrateur lève le gel d'abord *(depuis la 88-1b ; non annoncé par `cancellable`)* | `ACCOUNT_FROZEN` | `409`, `details` du `PUT` d'une écriture |
 | Facture ou règlement introuvable (ou d'une autre société) | `NOT_FOUND` | `404` |
 
@@ -1029,7 +1030,7 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 
 ### Solder le reste d'une facture
 
-**`POST /api/v1/invoices/{id}/write-off`** — écriture (`read-write`), ouverte aux clés comme `POST /invoices/{id}/settlements`. Corps : `{ nature, settledOn, version }`, `nature` parmi `discount` (escompte accordé), `bank_fees` (frais bancaires retenus par la banque du client), `bad_debt` (perte sur débiteur), `rounding` (reste d'arrondi, moins de 5 centimes). **Sans montant** : le serveur solde **tout** le reste dû, au reste exact, si bien que la facture est payée. La `version` de la facture est exigée — un écran périmé, ou un reste qui a changé depuis la lecture, est refusé en `409 OPTIMISTIC_LOCK_CONFLICT`. L'écriture, au journal OD, débite le compte de la nature (réglé dans *Administration → Facturation*), crédite la créance ; pour `discount` et `bad_debt`, elle débite aussi la **TVA due au prorata des taux** de la facture. Le solde apparaît dans la liste des règlements (`settlementType = write_off`) et s'annule comme eux. Réponse : `{ invoice, journalEntryId, amount }`.
+**`POST /api/v1/invoices/{id}/write-off`** — écriture (`read-write`), ouverte aux clés comme `POST /invoices/{id}/settlements`. Corps : `{ nature, settledOn, version }`, `nature` parmi `discount` (escompte accordé), `bank_fees` (frais bancaires retenus par la banque du client), `bad_debt` (perte sur débiteur), `rounding` (reste d'arrondi, moins de 5 centimes). **Sans montant** : le serveur solde **tout** le reste dû, au reste exact, si bien que la facture est payée. La `version` de la facture est exigée — un écran périmé, ou un reste qui a changé depuis la lecture, est refusé en `409 OPTIMISTIC_LOCK_CONFLICT`. L'écriture, au journal OD, débite le compte de la nature (réglé dans *Administration → Facturation*), crédite la créance ; pour `discount` et `bad_debt`, elle débite aussi la **TVA due au prorata des taux** de la facture ; quand l'écriture de vente est codée taux par taux, ces lignes reprennent ses codes (*depuis la v0.28.0*). Le solde apparaît dans la liste des règlements (`settlementType = write_off`) et s'annule comme eux. Réponse : `{ invoice, journalEntryId, amount }`.
 
 | Refus | Code | Statut |
 |---|---|---|
@@ -2521,7 +2522,15 @@ les chiffres 200 à 910 du formulaire, dans son ordre ; les ventes imposables et
 les acquisitions se détaillent par chiffre et par taux (le chiffre d'une vente ou
 d'une acquisition suit la version du formulaire à la date de l'écriture) ;
 `lines` liste chaque ligne codée suisse de la période avec ce qu'elle apporte à
-chaque chiffre, si bien que le décompte se reproduit depuis le grand livre. Les
+chaque chiffre, si bien que le décompte se reproduit depuis le grand livre.
+*Depuis la v0.28.0* ([#2168](https://github.com/guycorbaz/kesh/issues/2168)), la
+contre-passation d'une diminution de contre-prestation codée (base positive d'un
+code de vente imposable sans chiffre fixe ou d'option) contribue au 235 avec le
+signe opposé, et non plus au 200 ; et le chiffre 235 de `figures` ne descend
+jamais sous zéro : une somme négative est portée à `0` et son excédent ajouté au
+200 (le 299 et la TVA due n'en changent pas) — les `contributions` de `lines`
+restent celles de chaque ligne, si bien que leur somme au 200 et au 235 diffère
+alors du chiffre de cet excédent. Les
 montants sont des chaînes décimales en CHF. Un avertissement `blocking` signale
 une ligne (ou le solde) que le formulaire ne compte pas. Le côté impôt préalable
 d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 405 ;
@@ -3079,7 +3088,7 @@ acquisitions, totals, periods, lines }` :
   (`returnId`), `year_not_ended` (`till`) ; `ready` = aucun blocage et une différence ;
   `provisional` = année non finie ou période non déposée (comptée pour zéro) ;
 - `figures` `[{ box, filed, ledger, delta, declared }]`, tous les chiffres : `filed` = Σ
-  des dernières versions déposées, `ledger` = le grand livre de l'année ; pour 500 et 510,
+  des dernières versions déposées, `ledger` = le grand livre de l'année (au 200 et au 235, la somme des périodes requises, le 235 de chacune plafonné à zéro : la somme des `lines` en diffère alors de l'excédent) ; pour 500 et 510,
   chaque colonne est tirée du solde (`max(solde, 0)`, `max(−solde, 0)`), si bien que le
   `delta` de ces deux lignes n'est pas `ledger − filed` (le solde se lit à
   `totals.payable`) ; `suppliesPerRate`, `acquisitions` `[{ box, category, rate,

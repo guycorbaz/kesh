@@ -36,7 +36,7 @@ use crate::repositories::settlement_cancellation::{
 };
 use crate::repositories::{
     audit_log, company_dunning_settings, company_invoice_settings, fiscal_years, invoice_reminders,
-    invoice_settlements, invoices, journal_entries,
+    invoice_settlements, invoices, journal_entries, solde_tva,
 };
 
 /// Ce que rend un règlement enregistré : l'écriture créée, le résiduel après, et
@@ -705,8 +705,10 @@ pub async fn write_off_invoice(
     )
     .await?;
 
-    // (5) La TVA corrigée, au prorata des taux (escompte, perte).
-    let shares = if nature.corrects_vat() {
+    // (5) La TVA corrigée, au prorata des taux (escompte, perte), et les taux
+    //     attendus de la facture — la suite des lignes de TVA due de son
+    //     écriture de vente, que la décision de codage apparie (correctif #2167).
+    let (shares, attendus) = if nature.corrects_vat() {
         // Story 49-1a (AC10 c) : les lignes chiffrées seules. Une ligne neutre
         // ne changerait rien (`vat_breakdown_by_rate` écarte le taux 0) ; le
         // filtre dit l'intention.
@@ -722,9 +724,13 @@ pub async fn write_off_invoice(
             lines.iter().copied(),
             rounding_amount,
         );
-        kesh_core::accounting::vat::write_off_vat_shares(lines, total_ttc, amount)
+        let attendus = solde_tva::taux_attendus(&lines);
+        (
+            kesh_core::accounting::vat::write_off_vat_shares(lines, total_ttc, amount),
+            attendus,
+        )
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     // (5 bis) La fraction de centime d'un reste exact à quatre décimales va au
     //         compte de différences d'arrondi (convention du règlement au centime) ;
@@ -791,6 +797,40 @@ pub async fn write_off_invoice(
         .await?
         .ok_or(DbError::FiscalYearInvalid)?;
     let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
+    // (6 bis) Correctif #2167 — la décision de codage (AC-1), après les verrous
+    //         du flux (comptes, TVA due, exercice) et avant `create_in_tx` :
+    //         version codée si l'écriture de vente est codée taux par taux, que
+    //         les contrôles de fond ne la refusent pas et que la date n'est pas
+    //         dans une période de TVA déposée ; sinon le repli, l'écriture de la
+    //         0.27.0. Les frais bancaires, le reste d'arrondi et un escompte dont
+    //         toutes les parts s'arrondissent à zéro (`shares` vide) ne lisent
+    //         rien de plus. Aucun verrou exclusif : comptes et `vat_returns` en
+    //         partagé, dans l'ordre de `create_in_tx` (module `solde_tva`).
+    let share_vat = if shares.is_empty() {
+        None
+    } else {
+        solde_tva::decider_codage_du_solde(
+            &mut tx,
+            company_id,
+            invoice_id,
+            sale_entry_id,
+            settled_on,
+            &attendus,
+            &shares,
+            |attrs| {
+                invoice_settlements::write_off_journal_lines_with_vat(
+                    nature_account_id,
+                    receivable_account_id,
+                    vat_account_id,
+                    rounding_account_id,
+                    amount,
+                    &shares,
+                    Some(attrs),
+                )
+            },
+        )
+        .await?
+    };
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
@@ -801,13 +841,14 @@ pub async fn write_off_invoice(
             journal: Journal::OD,
             description: format!("Solde facture {label} — {}", nature.entry_label()),
             project_id,
-            lines: invoice_settlements::write_off_journal_lines(
+            lines: invoice_settlements::write_off_journal_lines_with_vat(
                 nature_account_id,
                 receivable_account_id,
                 vat_account_id,
                 rounding_account_id,
                 amount,
                 &shares,
+                share_vat.as_deref(),
             )?,
         },
         // Flux automatique : garde de postabilité désactivée (14-3b, D-A0) ; le
