@@ -6,6 +6,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { createInvoiceWithLinesViaApi } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — valider une facture pose le rôle client (Story 72-6b, #2083).
@@ -97,7 +98,7 @@ test.describe('Valider une facture pose le rôle client', () => {
 
 		await validerParLEcran(page, facture);
 		await expect(page.locator(NOTIFICATION_SUCCES)).toHaveCount(1);
-		await expect(page.locator(NOTIFICATION_INFO)).toHaveCount(0);
+		await aucunToast(page, { type: 'info' });
 		await capture(page, 'une-notification');
 	});
 });

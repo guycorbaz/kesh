@@ -1,6 +1,6 @@
 # 108-2 — Lentille de la revue P2 (passe ciblée)
 
-Passe ciblée, une seule lentille, en contexte frais, sur **le seul commit de la dernière remédiation** : `611f066de` (lot des six LOW de la revue P1), diff aplati `/home/gcorbaz/devel/kesh-gate-logs/e108/108-2-lot-low.diff` (`fccc7ac77..611f066de`).
+Passe ciblée, une seule lentille, en contexte frais, sur **le seul commit de la dernière remédiation** : `611f066de` (lot des six LOW de la revue P1), diff aplati `kesh-gate-logs/e108/108-2-lot-low.diff` (`fccc7ac77..611f066de`).
 
 **Lentille : « ce que le lot vient d'écrire est-il juste ? »**
 

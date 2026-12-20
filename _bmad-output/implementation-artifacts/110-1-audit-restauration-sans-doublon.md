@@ -129,7 +129,7 @@ Aucune qui retienne la story. Une à confirmer, non bloquante (recommandation : 
 
 ## Dev Agent Record
 
-Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e110/110-1/` (un `.log`, un `.diff` et un `.bilan` par mutation).
+Journaux : `kesh-gate-logs/e110/110-1/` (un `.log`, un `.diff` et un `.bilan` par mutation).
 
 **Étape 0** : `git merge --no-ff origin/epic/110-corrections-0271` : « Déjà à jour », rien n'a bougé. Lignes de la fiche relues contre l'arbre : `restore_body` (boucle d'insertion), `decode_cell`, garde `rows_restored` d'`admin.rs` conformes à la fiche (numéros décalés de quelques lignes, sans effet).
 

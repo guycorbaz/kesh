@@ -20,7 +20,8 @@
 //!
 //! **Un seul instantané** (Story 110-5, #465) : toutes les tables se lisent dans
 //! un `kesh_db::snapshot::ReadSnapshot` (une connexion, une vue de la base, lectures
-//! non verrouillantes), comme la sauvegarde d'installation (Story 28-3, #633).
+//! non verrouillantes), comme la sauvegarde d'installation (Story 28-3, #633) —
+//! sauf la société (`company.csv`), que l'appelant a lue juste avant.
 //! Une saisie ou une suppression validée pendant l'export n'y laisse donc ni ligne
 //! fille sans son parent, ni parent privé de ses lignes. Les deux seules
 //! écritures de l'export (`get_or_create_default` des réglages de facturation
@@ -425,8 +426,8 @@ struct LignesLues {
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
 }
 
-/// Cœur de la lecture : toutes les tables, dans l'instantané, une requête
-/// chacune, et l'observateur appelé (et attendu) après chacune avec le nom de
+/// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
+/// l'appelant, dans l'instantané, une requête chacune, et l'observateur appelé (et attendu) après chacune avec le nom de
 /// son CSV.
 ///
 /// Il ne reçoit **aucun pool** : une lecture neuve écrite ici n'a d'autre

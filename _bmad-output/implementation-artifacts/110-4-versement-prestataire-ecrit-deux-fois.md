@@ -173,7 +173,7 @@ Claude Opus 5.5, puis Claude Sonnet 5.5 à la reprise.
 
 ### Debug Log References
 
-Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e110/110-4/` (`t2-clippy.log`, `t3-nextest.log`, `t4`, `t5`, `t6-mut.log`, `t7.log`).
+Journaux dans `kesh-gate-logs/e110/110-4/` (`t2-clippy.log`, `t3-nextest.log`, `t4`, `t5`, `t6-mut.log`, `t7.log`).
 
 ### Completion Notes List
 
@@ -195,7 +195,7 @@ Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e110/110-4/` (`t2-clippy.log`,
   - Écart supplémentaire : la réécriture de `received_elsewhere_for_page` a été faite par un script Python (écart à « Edit seulement » **récidivé**), puis les tests et le reste par Edit. Les scripts de mutation (`mut/*.sh`) emploient `sed` sur les sources, restaurés et touchés après chaque mutation.
   - M8a (filtre `r.company_id = ?`) survit tant que la lecture 1 filtre les comptes par société : tuée par un cas qui déplace la transaction et son écriture sans le compte.
 
-**Ce qui a tourné (journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e110/110-4/`) :**
+**Ce qui a tourné (journaux dans `kesh-gate-logs/e110/110-4/`) :**
 
 - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`t2-clippy.log`).
 - nextest ciblé (`t3-nextest.log`) : kesh-db `reconciliation_received_elsewhere`, kesh-api (lib, `debug_format_garde`, `database_error_garde`, `textes_coherents`, `services_motif`, `services_rollout`, e2e Stripe, PayPal, Wise), kesh-reconciliation : 1409 verts, 13 rouges (défauts de test, corrigés), puis `t4`, `t5` (12/12 kesh-db) et `t7` (binaire kesh-db vert après l'ajout du test des trois lignes, `cargo fmt --check` vert).

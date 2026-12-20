@@ -122,7 +122,7 @@ Une règle s'écrit une fois ; ailleurs on renvoie (décision de Guy du 2026-12-
 
 ## Gate
 
-Frontend, depuis `/home/gcorbaz/devel/kesh-e110/frontend` (via `scripts/mem-guard.sh`, verrou de gate) :
+Frontend, depuis `kesh-e110/frontend` (via `scripts/mem-guard.sh`, verrou de gate) :
 - `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit` ;
 - E2E des specs touchées : `company-name.spec.ts`, `company-address.spec.ts`, `company-contact-details.spec.ts`, `company-ide.spec.ts`, `company-name-header.spec.ts`, `mcp-server.spec.ts` (la phrase d'état) ; si un spec dépend du texte « Désactivé » sous la case, l'adapter dans la story ;
 - **gate complet à la clôture de la story, et avant tout push**, même sans Rust : les catalogues `crates/kesh-i18n/locales/*/messages.ftl` sont lus par les tests Rust (`crates/kesh-i18n/src/loader.rs:48`, tests de `kesh-api`), et les chapitres du manuel par `crates/kesh-api/tests/textes_coherents.rs` (G29 et suivantes) ; le fichier d'epic l'impose (« Gate complet et E2E complet à la clôture de chaque story ») ; base remise à zéro avant. Entre deux passes de revue : gate ciblé frontend + `cargo nextest run -E 'binary(textes_coherents)'` si le manuel a bougé. E2E complet à la clôture de la story. Un rouge s'écarte contre `docs/testing.md` § *Les échecs attendus*, rejoué sur `main` avant d'être classé.
@@ -143,7 +143,7 @@ Aucune question ouverte ne bloque le développement.
 
 ## Dev Agent Record
 
-*Agent : Sonnet 5.5, workflow `bmad-dev-story`, 2026-12-19. Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e110/110-7/` (notés `J/`), captures : `/home/gcorbaz/devel/kesh-gate-logs/s110-7/` (`avant-apres.html`, `arbre-acces.txt`).*
+*Agent : Sonnet 5.5, workflow `bmad-dev-story`, 2026-12-19. Journaux : `kesh-gate-logs/e110/110-7/` (notés `J/`), captures : `kesh-gate-logs/s110-7/` (`avant-apres.html`, `arbre-acces.txt`).*
 
 **Étape 0.** `git merge --no-ff origin/epic/110-corrections-0271` : « Déjà à jour », rien à fusionner. Lignes de la fiche relues contre l'arbre : `adoptCompany` (`+page.svelte:245` après édition, `if (full) data = full` supprimé), `reloadAfterConflict` (`adoptCompany(fresh.company, seq, fresh)` à la l. 155), `maxLockDate` (`const maxLockDate = dayBefore(todayInZurich())`), `McpSettingsSection.svelte` (`{#if lus.enabled}` sous la case liée à `actif`) : toutes conformes à la fiche (les numéros de ligne ont dérivé de quelques unités, sans effet). `Input` transmet `restProps` (`onfocus`, `aria-describedby` passent : les tests le prouvent).
 

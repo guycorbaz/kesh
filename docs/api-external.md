@@ -993,7 +993,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 
 *(Depuis la v0.28.0, [#1929](https://github.com/guycorbaz/kesh/issues/1929).)*
 
-⚠️ **L'ordre des lignes de `GET /invoices/due-dates/export.csv` change, sans rupture du contrat** : le fichier suit désormais `sortBy` et `sortDirection`, comme `GET /invoices/due-dates` (jusqu'à la v0.27.0, il était toujours ordonné par échéance, ce que ce guide disait). Sans `sortBy`, l'ordre reste par échéance croissante, factures sans échéance en dernier. À tri égal, les lignes se départagent par identifiant **décroissant**, comme la liste (auparavant croissant). Mêmes route, colonnes, lignes et codes ; une valeur de tri inconnue reste refusée en `400`.
+⚠️ **L'ordre des lignes de `GET /invoices/due-dates/export.csv` change** : le fichier suit désormais `sortBy` et `sortDirection`, comme `GET /invoices/due-dates` (jusqu'à la v0.27.0, il était toujours ordonné par échéance, ce que ce guide disait). Sans `sortBy`, l'ordre reste par échéance croissante, factures sans échéance en dernier. À tri égal, les lignes se départagent par identifiant **décroissant**, comme la liste (auparavant croissant). Mêmes route, colonnes, lignes et codes ; une valeur de tri inconnue reste refusée en `400`.
 
 ### Filtrer la liste des factures par paiement — `paymentStatus`
 
