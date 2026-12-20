@@ -1888,7 +1888,7 @@ development_status:
   110-5-export-souverainete-instantane: done  # #465 P2 ; 2026-12-19 gate complet vert sur idefix (run 20261219-094715, tête 4cb3084), E2E : 7 échecs = KF-029
   110-6-rapprochement-manuel-sans-description: ready-for-dev  # #935 P3 (+ #1142) ; Q2 appliquée ; validation terminée (P5 ciblée 0/0/0/2, 2026-12-19) ; #1142 après la 110-2
   110-7-societe-et-reglages: done  # lot sans risque, huit issues ; close le 2026-12-19 (gate idefix vert, KF-029 + 1 pollution)
-  110-8-ecrans-divers: ready-for-dev  # validation terminée le 2026-12-19 (P6 ciblée 0/0/0/1) ; lot sans risque, cinq issues ; fiche rédigée le 2026-12-19 ; Q1 et Q2 tranchées (2026-12-19) ; P2 remédiée
+  110-8-ecrans-divers: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (288f8ab5d)
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
   110-10-solde-dette-epic: backlog  # plafond : deux issues
   epic-110-retrospective: optional

@@ -2469,6 +2469,7 @@ reports-section-expenses = Aufwand
 reports-total-assets = Total Aktiven
 reports-total-liabilities = Total Passiven
 reports-total-equity = Total Eigenkapital
+reports-total-liabilities-and-equity = Total Passiven und Eigenkapital
 reports-total-revenues = Total Ertrag
 reports-total-expenses = Total Aufwand
 reports-total-debit = Total Soll

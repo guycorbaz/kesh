@@ -2562,6 +2562,7 @@ reports-section-expenses = Charges
 reports-total-assets = Total actifs
 reports-total-liabilities = Total passifs
 reports-total-equity = Total capitaux propres
+reports-total-liabilities-and-equity = Total passifs et capitaux propres
 reports-total-revenues = Total produits
 reports-total-expenses = Total charges
 reports-total-debit = Total débit
