@@ -1,0 +1,56 @@
+# Story 111.6 : sauvegarde automatique — un champ vidé ne devient plus 0 (#1813)
+
+Status: drafted
+
+*Epic 111 (corrections de la v0.28.0), story 111-6 ; issue [#1813](https://github.com/guycorbaz/kesh/issues/1813) (**P3** au kickoff). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Modèle : `integerOf` des rappels (story 71-1b, #1761).*
+
+## Prémisse vérifiée au code — deux écarts avec l'issue
+
+1. **Le fichier a changé de dossier** : `frontend/src/lib/features/admin-backup/AutoBackupSection.svelte` (et non `features/settings/`). Les lignes de l'issue tiennent : `Number(intervalHours)` / `Number(retentionCount)` en `:101-102` (`formUnchanged`) et `:180-181` (`save`).
+2. **Seule la rétention est concernée.** La fréquence est un `<select>` (`:346-356`, options 6, 12, 24, 168 par `BACKUP_INTERVAL_HOURS`) : elle ne peut pas être vidée. La rétention est un `<input type="number" min={RETENTION_MIN} max={RETENTION_MAX} bind:value={retentionCount}>` (`:359-366`) ; Svelte 5 lie un champ vidé à `null`, et `Number(null)` vaut `0` (doc de `lib/shared/utils/number-input.ts:1-8`). **La mécanique de l'issue est exacte pour la rétention.**
+
+## Ce que fait aujourd'hui le serveur d'un 0 (gravité)
+
+- `PUT /api/v1/admin/backup-schedule` (`crates/kesh-api/src/routes/backup_schedule.rs:115-152`) : `BackupScheduleSettings::is_valid()` exige une fréquence dans `[6, 12, 24, 168]` et une rétention dans `RETENTION_MIN..=RETENTION_MAX` = **1..=60** (`crates/kesh-db/src/repositories/backup_schedule.rs:28-35`, `:121-122`). Un 0 est **refusé en 400 `VALIDATION_ERROR`**, « rien d'écrit, aucun audit » (doc de la route, `:127-131`), message `admin-backup-schedule-error-out-of-domain` : « Réglage de sauvegarde hors domaine : fréquence 6, 12, 24 ou 168 heures, de 1 à 60 sauvegardes conservées. » La base le refuse aussi (contraintes `chk_kesh_backup_schedule_retention`, test `repositories/backup_schedule.rs:358-362`).
+- **Conséquence : aucun effacement, aucune écriture.** La rétention 0 n'atteint jamais la purge. L'écran affiche déjà `saveError` (`:195-198`, `auto-backup-save-error`) avec le message du serveur. **La prémisse « sans message » est donc fausse à la lettre** : il y a un message, mais il est générique (il nomme tout le domaine, pas le champ vidé) et écrit dans la langue de l'installation. **Gravité : P3 maintenu, voire cosmétique** (un aller-retour réseau et un message peu précis, rien d'altéré). Pas de P1/P2.
+- Écart voisin de même nature : une saisie décimale (`1.5`) part en JSON non entier vers un `i32` ; elle est refusée par le serveur avec un message de désérialisation, non par le message ci-dessus (non exécuté ici, `cargo` interdit : à constater au test d'intégration, voir T1).
+
+## Critères d'acceptation
+
+1. **AC1** : rétention **vidée** (ou espaces seuls, ou non entière : `1.5`, `1e1`) ⇒ **aucun appel** à `saveBackupSchedule`, message sous le champ, `data-testid="auto-backup-retention-error"`, `role="alert"`, le champ en `aria-invalid` ; l'avis disparaît à la saisie suivante.
+2. **AC2** : `0` saisi **explicitement** reste un entier lisible par `integerOf` (doc `number-input.ts:25`) : il part au serveur, qui le refuse (400, message du serveur déjà affiché) — **le client ne double pas la borne 1..60** (variante la plus simple : le serveur est l'autorité du domaine, comportement actuel conservé). Voir Question 1.
+3. **AC3** : une saisie valide (`12`) s'enregistre comme aujourd'hui (`retentionCount: 12`, `version` de `formBase`) : test existant `AutoBackupSection.test.ts:155-170` inchangé.
+4. **AC4** : `formUnchanged` lit la rétention par `integerOf` : un champ vidé est **modifié** (jamais égal à la base), donc `applyState` ne l'écrase pas à la relecture d'un état (comportement E-6 conservé).
+5. **AC5** : la fréquence garde `Number(intervalHours)` (sélecteur, jamais vide) — **aucun changement** ; ne pas la passer par `integerOf`.
+6. **AC6 (clé neuve)** : `admin-backup-auto-retention-error` dans les **quatre** `messages.ftl` (voisine de `admin-backup-auto-retention`, `fr-CH:2692`), texte proposé : « Le nombre de sauvegardes conservées doit être un nombre entier. » ; `sitesTotal` (`i18n-keys.test.ts`) recompté **par la garde**.
+7. **AC7 (serveur inchangé)** : aucun fichier Rust.
+
+## Tâches
+
+- [ ] **T0** — Relire `:97-104`, `:171-203`, `:359-366` à la tête de la branche d'epic rebasée.
+- [ ] **T1 — Tests rouges d'abord** (commit « test rouge », `refs #1813`), dans `admin-backup/AutoBackupSection.test.ts` (patron `:150-170`, `fireEvent.input(…, { target: { value: '' } })`), **chaque test nomme sa mutation** : (a) vidé ⇒ `saveBackupSchedule` non appelé + `auto-backup-retention-error` visible (**M1** : remettre `Number(retentionCount)` à `save` → rouge) ; (b) `1.5` ⇒ même refus (**M2** : `Number()` encore → rouge) ; (c) puis `12` ⇒ appel et avis disparu ; (d) **vidé puis relecture d'état** (`reread` après « Sauvegarder maintenant ») ⇒ le champ reste vide, non écrasé (**M3** : `formUnchanged` en `Number()` → `Number(null)` = 0 ≠ 7 reste « modifié », donc ce cas ne distingue pas : le test sert de sonde positive d'AC4 ; déclarer M3 **non jouable** si le cas passe déjà au rouge de départ, au Dev Agent Record) ; (e) `0` explicite ⇒ appel part (AC2). Un cas Playwright **n'est pas ajouté** : `tests/e2e/backup-schedule.spec.ts:150-162` couvre la saisie valide, et le refus est un test de composant (angle mort assumé : aucune preuve navigateur du message).
+- [ ] **T2 — Le code** (`AutoBackupSection.svelte` et quatre `.ftl`) : `import { integerOf } from '$lib/shared/utils/number-input'` ; `retentionCount` typé `NumberInputValue` ; `save()` : `const retention = integerOf(retentionCount)` ; si `null` → `retentionError = i18nMsg(…)` et `return` avant `saving = true` ; sinon `retentionCount: retention`. `formUnchanged` : `integerOf(retentionCount) === formBase.retentionCount`. Avis rendu sous l'`<input>` (`:359-366`), `aria-describedby`.
+- [ ] **T3 — Propagation** : `grep -rn "Number(" frontend/src --include=*.svelte` sur les champs `type="number"` liés par `bind:value` (le symptôme de #1761) ; `grep -rn "integerOf" frontend/src` : sites actuels `routes/(app)/settings/dunning/+page.svelte:268,344`. **Tout autre champ numérique lu par `Number(…)` se note au Dev Agent Record** ; un défaut réel sort en issue (hors périmètre, une issue par problème).
+- [ ] **T4 — Recette visuelle** (hors dépôt, `kesh-gate-logs/e111/111-6/`, thème clair, base jetable) : le champ vidé avec son message ; le champ valide.
+- [ ] **T5 — Manuel** : voir ci-dessous.
+- [ ] **T6 — Gates** : ciblé (`npm run check`, `npx vitest run src/lib/features/admin-backup src/lib/shared`, `lint-i18n-ownership`) ; complet au push, E2E complet au dernier commit de code.
+
+## Question pour Guy
+
+1. **Doubler la borne 1..60 côté écran ?** Recommandation : **non** (le serveur la dit déjà ; seule la saisie *vide ou illisible* est traitée, ce que demande l'issue). Variante plus complète si Guy la veut : refuser aussi 0 et plus de 60 avec le même message, en lisant `RETENTION_MIN`/`RETENTION_MAX` déjà importés (`:39-40`).
+
+## Manuel (T5)
+
+`docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`, `\paragraph{Fréquence et rétention.}` (`:935`, qui dit déjà « de 1 à 60 ») : une phrase, **une fois** : un champ de nombre de sauvegardes vidé ou qui n'est pas un nombre entier est refusé par l'écran, rien n'est enregistré ; hors de 1 à 60, c'est le serveur qui refuse. Le chapitre n'a pas de puces `\keshregles` (grep = 0) : phrase de paragraphe + marqueur `% R<n>` (relever le plus haut sur toutes les refs). Contrôle : PDF aplati, « conservées ».
+
+## Version, modules
+
+Aucune migration ; contrat inchangé ; release `c`. **Modules** : un seul (`features/admin-backup`). Les catalogues ne comptent pas.
+
+## Notes de version
+
+Sauvegarde automatique : un nombre de sauvegardes conservées laissé vide ou non entier est désormais refusé par l'écran, avec un message qui nomme le champ, au lieu d'être lu comme 0 puis refusé par le serveur.
+
+## Dev Agent Record / File List / Change Log
+
+*(à remplir ; déclarer les mutations non jouées.)*

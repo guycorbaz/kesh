@@ -1933,14 +1933,14 @@ development_status:
   epic-110-retrospective: optional
 
   epic-111: backlog  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
-  111-1-facture-fournisseur-plafonds: backlog
-  111-2-compte-parent-non-imputable-trace: backlog
-  111-3-e2e-pool-timed-out: backlog
-  111-4-accueil-tuile-comptes-consultation: backlog
-  111-5-import-bancaire-depot-consultation: backlog
-  111-6-sauvegarde-auto-champ-vide: backlog
-  111-7-total-de-ligne-arrondi-ecran: backlog
-  111-8-reglements-part-frais-rappel: backlog
-  111-9-carte-de-credit-facture-client: backlog
+  111-1-facture-fournisseur-plafonds: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-2-compte-parent-non-imputable-trace: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-3-e2e-pool-timed-out: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-4-accueil-tuile-comptes-consultation: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-5-import-bancaire-depot-consultation: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-6-sauvegarde-auto-champ-vide: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-7-total-de-ligne-arrondi-ecran: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-8-reglements-part-frais-rappel: drafted  # 2026-12-20 fiche rédigée, à valider
+  111-9-carte-de-credit-facture-client: drafted  # 2026-12-20 fiche rédigée, à valider
   111-10-solde-dette-epic: backlog
   epic-111-retrospective: optional
