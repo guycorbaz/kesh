@@ -699,9 +699,9 @@ fn duplicate_confirmed_details(finding: &DuplicateFinding) -> serde_json::Value 
 pub async fn create_draft(
     pool: &MySqlPool,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
-    create_draft_with_policy(pool, new, user_id, DuplicatePolicy::Refuse).await
+    create_draft_with_policy(pool, new, acteur, DuplicatePolicy::Refuse).await
 }
 
 /// [`create_draft`] avec la politique anti-doublon de la requête (Story 48-12a,
@@ -709,11 +709,11 @@ pub async fn create_draft(
 pub async fn create_draft_with_policy(
     pool: &MySqlPool,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
     policy: DuplicatePolicy,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     in_own_tx!(pool, |tx| create_draft_in_tx_with_policy(
-        &mut tx, new, user_id, policy
+        &mut tx, new, acteur, policy
     )
     .await)
 }
@@ -725,9 +725,9 @@ pub async fn create_draft_with_policy(
 pub async fn create_validated(
     pool: &MySqlPool,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
-    in_own_tx!(pool, |tx| create_validated_in_tx(&mut tx, new, user_id)
+    in_own_tx!(pool, |tx| create_validated_in_tx(&mut tx, new, acteur)
         .await)
 }
 
@@ -735,16 +735,16 @@ pub async fn create_validated(
 pub async fn create_validated_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     let company_id = new.company_id;
-    let draft = create_draft_in_tx(tx, new, user_id).await?;
+    let draft = create_draft_in_tx(tx, new, acteur).await?;
     validate_in_tx(
         tx,
         company_id,
         draft.invoice.id,
         draft.invoice.version,
-        user_id,
+        acteur,
     )
     .await
 }
@@ -926,9 +926,9 @@ async fn reread(
 pub async fn create_draft_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
-    create_draft_in_tx_with_policy(tx, new, user_id, DuplicatePolicy::Refuse).await
+    create_draft_in_tx_with_policy(tx, new, acteur, DuplicatePolicy::Refuse).await
 }
 
 /// [`create_draft_in_tx`] avec la politique anti-doublon de la requête (Story
@@ -943,7 +943,7 @@ pub async fn create_draft_in_tx(
 pub async fn create_draft_in_tx_with_policy(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
     policy: DuplicatePolicy,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     // D3 — le fournisseur d'abord, avant toute lecture ordinaire. Absent : la
@@ -989,8 +989,8 @@ pub async fn create_draft_in_tx_with_policy(
     let created = reread(tx, new.company_id, inv_id).await?;
     audit_log::insert_in_tx(
         &mut *tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "supplier_invoice.created".to_string(),
             "supplier_invoice".to_string(),
             inv_id,
@@ -1003,8 +1003,8 @@ pub async fn create_draft_in_tx_with_policy(
     if let Some(finding) = &confirmed {
         audit_log::insert_in_tx(
             &mut *tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "supplier_invoice.duplicate_confirmed".to_string(),
                 "supplier_invoice".to_string(),
                 inv_id,
@@ -1083,10 +1083,10 @@ pub async fn update_draft(
     id: i64,
     version: i32,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     in_own_tx!(pool, |tx| update_draft_in_tx(
-        &mut tx, company_id, id, version, new, user_id
+        &mut tx, company_id, id, version, new, acteur
     )
     .await)
 }
@@ -1107,7 +1107,7 @@ pub async fn update_draft_in_tx(
     id: i64,
     version: i32,
     new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     update_draft_in_tx_with_policy(
         tx,
@@ -1115,7 +1115,7 @@ pub async fn update_draft_in_tx(
         id,
         version,
         new,
-        user_id,
+        acteur,
         DuplicatePolicy::Refuse,
     )
     .await
@@ -1137,7 +1137,7 @@ pub async fn update_draft_in_tx_with_policy(
     id: i64,
     version: i32,
     mut new: NewSupplierInvoice,
-    user_id: i64,
+    acteur: Acteur,
     policy: DuplicatePolicy,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     use kesh_core::payment_text::normalize_supplier_invoice_number;
@@ -1210,8 +1210,8 @@ pub async fn update_draft_in_tx_with_policy(
     let after = reread(tx, company_id, id).await?;
     audit_log::insert_in_tx(
         &mut *tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "supplier_invoice.updated".to_string(),
             "supplier_invoice".to_string(),
             id,
@@ -1225,8 +1225,8 @@ pub async fn update_draft_in_tx_with_policy(
     if let Some(finding) = &confirmed {
         audit_log::insert_in_tx(
             &mut *tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "supplier_invoice.duplicate_confirmed".to_string(),
                 "supplier_invoice".to_string(),
                 id,
@@ -1497,10 +1497,10 @@ pub async fn validate(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceSettlementView, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let result = validate_in_tx(&mut tx, company_id, id, version, user_id).await;
+    let result = validate_in_tx(&mut tx, company_id, id, version, acteur).await;
     let (view, _) = commit_with_view(tx, company_id, result, |_| id).await?;
     Ok(view)
 }
@@ -2096,7 +2096,7 @@ pub async fn validate_in_tx(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{company_invoice_settings, fiscal_years, journal_entries};
@@ -2325,8 +2325,7 @@ pub async fn validate_in_tx(
     let je = journal_entries::create_in_tx(
         &mut *tx,
         fy.id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         NewJournalEntry {
             company_id,
             entry_date: invoice_date,
@@ -2370,8 +2369,8 @@ pub async fn validate_in_tx(
     let validated = reread(tx, company_id, id).await?;
     audit_log::insert_in_tx(
         &mut *tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "supplier_invoice.validated".to_string(),
             "supplier_invoice".to_string(),
             id,
@@ -2485,13 +2484,13 @@ pub async fn pay(
     id: i64,
     choice: SettlementChoice,
     payment_date: chrono::NaiveDate,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceSettlementView, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     let result = async {
         // Guard lot-membership dans le wrapper (JAMAIS dans pay_in_tx — H-FRESH-1).
         guard_not_in_generated_batch(&mut tx, company_id, id).await?;
-        pay_in_tx(&mut tx, company_id, id, choice, payment_date, user_id).await
+        pay_in_tx(&mut tx, company_id, id, choice, payment_date, acteur).await
     }
     .await;
     let (view, _) = commit_with_view(tx, company_id, result, |_| id).await?;
@@ -2505,27 +2504,16 @@ pub async fn pay(
 /// guard lot ici, sinon la confirmation se self-bloquerait).
 ///
 /// Enveloppe d'une ligne de [`pay_in_tx_as`] (Story 30-1b, AC-b9) : l'acteur
-/// est l'utilisateur, sans clé d'API — `pay` et `confirm_batch` ne changent pas.
+/// entier, clé d'API comprise, y passe tel quel (Story 110-2, #431).
 pub async fn pay_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
     choice: SettlementChoice,
     payment_date: chrono::NaiveDate,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
-    pay_in_tx_as(
-        tx,
-        company_id,
-        id,
-        choice,
-        payment_date,
-        letterings::Actor {
-            user_id,
-            api_key_id: None,
-        },
-    )
-    .await
+    pay_in_tx_as(tx, company_id, id, choice, payment_date, acteur).await
 }
 
 /// Le corps du règlement d'une facture fournisseur, **avec son acteur**
@@ -2747,8 +2735,8 @@ pub async fn pay_in_tx_as(
     let je = journal_entries::create_in_tx(
         tx,
         fy.id,
-        // Story 35-8a2 (#431) : l'acteur du règlement — la clé du rapprochement
-        // (`accept_one_supplier_invoice`) ; `pay_in_tx` le construit sans clé.
+        // L'acteur du règlement, clé d'API comprise : la clé du rapprochement
+        // (`accept_one_supplier_invoice`) ou celle de la requête (`pay_in_tx`).
         actor,
         NewJournalEntry {
             company_id,
@@ -3165,7 +3153,7 @@ pub async fn cancel_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
     use crate::errors::SettlementCancelBlocker;
     use crate::repositories::journal_entries::{self, ReversalAuthority};
@@ -3243,10 +3231,7 @@ pub async fn cancel_in_tx(
         company_id,
         id,
         purchase_fiscal_year_id,
-        letterings::Actor {
-            user_id,
-            api_key_id: None,
-        },
+        acteur,
     )
     .await?;
 
@@ -3255,8 +3240,7 @@ pub async fn cancel_in_tx(
         tx,
         company_id,
         purchase_entry_id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         ReversalAuthority::SupplierPurchase {
             supplier_invoice_id: id,
         },
@@ -3315,8 +3299,8 @@ pub async fn cancel_in_tx(
     }
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "supplier_invoice.cancelled".to_string(),
             "supplier_invoice".to_string(),
             id,
@@ -3345,10 +3329,10 @@ pub async fn cancel(
     pool: &MySqlPool,
     company_id: i64,
     id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<SupplierInvoiceSettlementView, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let result = cancel_in_tx(&mut tx, company_id, id, user_id).await;
+    let result = cancel_in_tx(&mut tx, company_id, id, acteur).await;
     let (view, _) = commit_with_view(tx, company_id, result, |_| id).await?;
     Ok(view)
 }

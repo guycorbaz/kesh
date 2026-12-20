@@ -372,12 +372,18 @@ async fn s536a_ac2_l_inverse_d_une_ecriture_seule_est_datee_de_l_origine(pool: M
 async fn s536a_ac3_un_exercice_rouvert_recoit_l_inverse_et_se_recloture(pool: MySqlPool) {
     let (seeded, fy_2019, entry, tx_id) = monter(&pool).await;
     let (c, u) = (seeded.company_id, seeded.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let avant = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, tx_id, Acteur::utilisateur(u))
@@ -387,7 +393,7 @@ async fn s536a_ac3_un_exercice_rouvert_recoit_l_inverse_et_se_recloture(pool: My
     let ((_, date, fy, _), _) = inverse_de(&pool, entry).await;
     assert_eq!((date, fy), (jour(2019, 6, 3), fy_2019));
     assert_eq!(ecritures_de(&pool, seeded.fiscal_year_id).await, avant);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -594,9 +600,14 @@ async fn the_classification_knows_the_supplier_settlement(pool: MySqlPool) {
     assert_eq!(kind_of(&pool, c, bt_propre).await, Some("entry"));
 
     // Le règlement détaché : la facture payée puis annulée.
-    supplier_invoices::cancel(&pool, c, r.supplier_invoice_id, seeded.admin_user_id)
-        .await
-        .expect("annulation de la facture payée");
+    supplier_invoices::cancel(
+        &pool,
+        c,
+        r.supplier_invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation de la facture payée");
     assert_eq!(
         kind_of(&pool, c, r.bank_transaction_id).await,
         Some("entry"),
@@ -923,12 +934,18 @@ async fn s536a_ac6_a_supplier_settlement_reverses_in_a_reopened_year(pool: MySql
     let fy_2019 = exercice_2019(&pool, c).await;
     let f = preparer(&pool, &seeded).await;
     let r = reglement_rapproche(&pool, &seeded, f, "FF-2019R", jour(2019, 6, 3), dec!(75.50)).await;
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, r.bank_transaction_id, Acteur::utilisateur(u))
@@ -943,7 +960,7 @@ async fn s536a_ac6_a_supplier_settlement_reverses_in_a_reopened_year(pool: MySql
         .await
         .unwrap();
     assert_eq!(statut, "open");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -1053,7 +1070,7 @@ async fn unreconciliation_and_invoice_cancellation_race_without_a_mixed_state(po
     let facture = r.supplier_invoice_id;
     let annulation = tokio::spawn(async move {
         retry_on_deadlock("test::supplier_invoices::cancel", || {
-            supplier_invoices::cancel(&p, c, facture, u)
+            supplier_invoices::cancel(&p, c, facture, Acteur::utilisateur(u))
         })
         .await
     });

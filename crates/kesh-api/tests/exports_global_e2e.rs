@@ -30,6 +30,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -213,7 +214,7 @@ async fn seed_company_with_name(pool: &MySqlPool, label: &str, role: Role, name:
     // FY 2026 (dans la fenêtre 2020-2030 réf. test_fixtures).
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "FY2026".into(),
@@ -244,7 +245,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

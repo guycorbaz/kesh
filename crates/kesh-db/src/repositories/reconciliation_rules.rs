@@ -17,7 +17,7 @@
 use sqlx::mysql::MySqlPool;
 use sqlx::{Executor, MySql, Transaction};
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::reconciliation_rule::{
     NewReconciliationRule, ReconciliationRule, UpdateReconciliationRule,
 };
@@ -187,7 +187,7 @@ where
 pub async fn create_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     new_rule: &NewReconciliationRule,
 ) -> Result<ReconciliationRule, DbError> {
     // Story 19-5 — valide le projet analytique par défaut (s'il est fourni)
@@ -242,8 +242,8 @@ pub async fn create_in_tx(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation_rule.created".to_string(),
             "reconciliation_rules".to_string(),
             id,
@@ -293,7 +293,7 @@ pub async fn create_in_tx(
 pub async fn update_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     id: i64,
     expected_version: i32,
     patch: &UpdateReconciliationRule,
@@ -418,8 +418,8 @@ pub async fn update_in_tx(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation_rule.updated".to_string(),
             "reconciliation_rules".to_string(),
             id,
@@ -465,7 +465,7 @@ pub async fn update_in_tx(
 pub async fn soft_delete_by_id_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     id: i64,
 ) -> Result<bool, DbError> {
     let result = sqlx::query(
@@ -482,8 +482,8 @@ pub async fn soft_delete_by_id_for_company(
     if transitioned {
         audit_log::insert_in_tx(
             tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "reconciliation_rule.deleted".to_string(),
                 "reconciliation_rules".to_string(),
                 id,

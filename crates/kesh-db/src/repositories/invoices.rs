@@ -777,7 +777,7 @@ fn priced_line_without_account(l: &InvoiceLine) -> bool {
 /// Crée une facture brouillon + ses lignes + audit log, atomiquement.
 pub async fn create(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     new: NewInvoice,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if new.lines.is_empty() {
@@ -882,8 +882,8 @@ pub async fn create(
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.created".to_string(),
             "invoice".to_string(),
             invoice.id,
@@ -1229,7 +1229,7 @@ pub async fn update(
     company_id: i64,
     id: i64,
     expected_version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: InvoiceUpdate,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if changes.lines.is_empty() {
@@ -1475,8 +1475,8 @@ pub async fn update(
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.updated".to_string(),
             "invoice".to_string(),
             id,
@@ -1659,7 +1659,7 @@ pub async fn unvalidate(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     version: i32,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -1826,25 +1826,17 @@ pub async fn unvalidate(
         // drapeau — exercice clos, exercice postérieur clos (Story 15-12b,
         // #543 ; ancien C-15-8-29), contre-passation, période verrouillée
         // (#443) — tiennent, et la marque de lettrage (Story 15-1a-ii),
-        // inatteignable ici, aussi. Pas de clé d'API ici (`Acteur::utilisateur`) :
-        // `unvalidate` n'en reçoit pas (`AConvertir` de la garde des acteurs,
-        // déploiement à l'Epic 36, #431).
+        // inatteignable ici, aussi. L'acteur (utilisateur et clé d'API) est
+        // celui de l'appelant : la suppression de l'écriture porte la clé.
         if let Some(je_id) = current.journal_entry_id {
-            journal_entries::delete_in_tx(
-                &mut tx,
-                company_id,
-                je_id,
-                Acteur::utilisateur(user_id),
-                false,
-            )
-            .await?;
+            journal_entries::delete_in_tx(&mut tx, company_id, je_id, acteur, false).await?;
         }
 
         // Étape 6 : l'audit NOMME le geste, avec l'état d'avant.
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.unvalidated".to_string(),
                 "invoice".to_string(),
                 invoice_id,
@@ -2235,7 +2227,7 @@ pub async fn validate_invoice(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<ValidatedInvoice, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
@@ -2607,9 +2599,8 @@ pub async fn validate_invoice(
         let je = journal_entries::create_in_tx(
             &mut tx,
             fy.id,
-            // Story 35-8a2 (#431) : au nom de l'utilisateur, même par clé (AC4 ;
-            // `AConvertir`, Epic 36).
-            Acteur::utilisateur(user_id),
+            // L'acteur de l'appelant, clé d'API comprise (Story 110-2, #431).
+            acteur,
             NewJournalEntry {
                 company_id,
                 entry_date: invoice_before.date,
@@ -2695,8 +2686,8 @@ pub async fn validate_invoice(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.validated".to_string(),
                 "invoice".to_string(),
                 invoice_id,
@@ -2758,7 +2749,7 @@ pub async fn validate_invoice(
 /// reste dans la balance âgée / l'échéancier — elle ne sort que de la liste « à rappeler ».
 pub async fn set_dunning_pause(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     id: i64,
     company_id: i64,
     expected_version: i32,
@@ -2841,8 +2832,8 @@ pub async fn set_dunning_pause(
         });
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 action.to_string(),
                 "invoice".to_string(),
                 id,
@@ -3672,7 +3663,7 @@ mod tests {
         let suffix = short_uuid();
         let contact = contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,
@@ -3768,7 +3759,13 @@ mod tests {
             ],
             project_id: None,
         };
-        let (inv, lines) = create(&pool, admin_user_id, new).await.unwrap();
+        let (inv, lines) = create(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            new,
+        )
+        .await
+        .unwrap();
         assert_eq!(inv.status, "draft");
         assert_eq!(inv.version, 1);
         assert_eq!(inv.total_amount, dec!(1400.0000));
@@ -3790,7 +3787,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -3831,7 +3828,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -3853,7 +3850,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3888,7 +3885,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -3907,7 +3904,7 @@ mod tests {
             company_id,
             inv.id,
             999,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3934,7 +3931,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -3957,7 +3954,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3985,7 +3982,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4004,7 +4001,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -4041,7 +4038,7 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4142,9 +4139,15 @@ mod tests {
 
         // Nettoyage : la facture ne part qu'une fois dévalidée — ce qui vérifie
         // au passage que le chemin de sortie annoncé par le refus existe.
-        unvalidate(&pool, company_id, id, admin_user_id, 2)
-            .await
-            .expect("la dévalidation est le chemin que le refus désigne");
+        unvalidate(
+            &pool,
+            company_id,
+            id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            2,
+        )
+        .await
+        .expect("la dévalidation est le chemin que le refus désigne");
         delete(&pool, company_id, id, admin_user_id)
             .await
             .expect("un brouillon se supprime");
@@ -4162,7 +4165,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4199,7 +4202,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4233,7 +4236,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4278,7 +4281,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4318,7 +4321,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4364,7 +4367,7 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4406,7 +4409,7 @@ mod tests {
         for d in [old_date, mid_date, new_date] {
             let (inv, _) = create(
                 &pool,
-                admin_user_id,
+                crate::entities::Acteur::utilisateur(admin_user_id),
                 NewInvoice {
                     company_id,
                     contact_id,
@@ -4456,7 +4459,7 @@ mod tests {
 
         let (inv_in, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4471,7 +4474,7 @@ mod tests {
         .unwrap();
         let (inv_out, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -4740,9 +4743,15 @@ mod tests {
         version: i32,
         je_id: i64,
     ) -> (Result<Invoice, DbError>, String, Option<String>, bool) {
-        let r = unvalidate(pool, company_id, invoice_id, user_id, version)
-            .await
-            .map(|(invoice, _lines)| invoice);
+        let r = unvalidate(
+            pool,
+            company_id,
+            invoice_id,
+            crate::entities::Acteur::utilisateur(user_id),
+            version,
+        )
+        .await
+        .map(|(invoice, _lines)| invoice);
         let (statut, numero): (String, Option<String>) =
             sqlx::query_as("SELECT status, invoice_number FROM invoices WHERE id = ?")
                 .bind(invoice_id)
@@ -5406,7 +5415,7 @@ mod tests {
     ) -> (i64, i32, i64) {
         let (inv, _) = create(
             pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -5734,7 +5743,7 @@ mod tests {
             // Setup : invoice v=1 avec 1 ligne « Item original ».
             let (inv, _lines) = create(
                 &pool,
-                admin_user_id,
+                crate::entities::Acteur::utilisateur(admin_user_id),
                 NewInvoice {
                     company_id,
                     contact_id,
@@ -5765,7 +5774,7 @@ mod tests {
                     company_id,
                     id,
                     expected_version,
-                    admin_user_id,
+                    crate::entities::Acteur::utilisateur(admin_user_id),
                     InvoiceUpdate {
                         contact_id,
                         date: today(),
@@ -5785,7 +5794,7 @@ mod tests {
                     company_id,
                     id,
                     expected_version,
-                    admin_user_id,
+                    crate::entities::Acteur::utilisateur(admin_user_id),
                     InvoiceUpdate {
                         contact_id,
                         date: today(),
@@ -5914,7 +5923,7 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -5940,7 +5949,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -5989,7 +5998,7 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -6012,7 +6021,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -6050,7 +6059,7 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,
@@ -6075,7 +6084,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -6120,7 +6129,7 @@ mod tests {
     ) -> i64 {
         contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,
@@ -6187,7 +6196,7 @@ mod tests {
         let due = today();
         let (inv_marie, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id: contact_marie,
@@ -6202,7 +6211,7 @@ mod tests {
         .unwrap();
         let (inv_pierre, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id: contact_pierre,
@@ -6298,7 +6307,7 @@ mod tests {
         .await;
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
                 company_id,
                 contact_id,

@@ -12,6 +12,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -181,7 +182,7 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
     .unwrap();
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
@@ -233,7 +234,7 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
 async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceLine>) -> i64 {
     let (invoice, _) = invoices::create(
         pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id: s.contact_id,
@@ -246,9 +247,14 @@ async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceL
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, s.company_id, invoice.id, s.admin_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        s.company_id,
+        invoice.id,
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .expect("validation");
     invoice.id
 }
 
@@ -655,14 +661,20 @@ async fn devalider_detache_et_revalider_fige_un_nouveau_document(pool: MySqlPool
     let ancien = pdf_bytes(&app, &token, id).await;
     let inv = invoice(&pool, &s, id).await;
 
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, inv.version)
-        .await
-        .unwrap();
+    invoices::unvalidate(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_id),
+        inv.version,
+    )
+    .await
+    .unwrap();
     assert!(invoice(&pool, &s, id).await.pdf_storage_path.is_none());
     // Le fichier reste sur le disque.
     assert!(frozen_file(&app, &inv).exists());
 
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_id)
+    invoices::validate_invoice(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id))
         .await
         .unwrap();
     let nouveau = pdf_bytes(&app, &token, id).await;
@@ -688,7 +700,7 @@ async fn une_facture_annulee_garde_son_pdf_fige(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -708,7 +720,7 @@ async fn une_facture_annulee_jamais_rendue_n_a_pas_de_pdf(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -787,10 +799,16 @@ async fn un_rendu_perime_est_refuse_puis_refait(pool: MySqlPool) {
         actor_api_key_id: None,
     };
     let v_rendu = invoice(&pool, &s, id).await.version;
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, v_rendu)
-        .await
-        .unwrap();
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_id)
+    invoices::unvalidate(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_id),
+        v_rendu,
+    )
+    .await
+    .unwrap();
+    invoices::validate_invoice(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id))
         .await
         .unwrap();
 
@@ -827,7 +845,7 @@ async fn une_devalidation_intercalee_ne_laisse_rien_de_fige(pool: MySqlPool) {
         actor_api_key_id: None,
     };
     let v = invoice(&pool, &s, id).await.version;
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, v)
+    invoices::unvalidate(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id), v)
         .await
         .unwrap();
 
@@ -973,7 +991,7 @@ async fn refiger_une_facture_annulee_est_refuse(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1003,7 +1021,7 @@ async fn une_facture_annulee_figee_ne_s_envoie_pas(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1038,7 +1056,7 @@ async fn le_410_d_une_facture_annulee_ne_propose_pas_de_refiger(pool: MySqlPool)
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1085,7 +1103,7 @@ async fn le_service_refuse_l_envoi_d_une_facture_annulee_figee(pool: MySqlPool) 
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1164,7 +1182,7 @@ async fn un_envoi_n_adopte_pas_le_gel_d_une_facture_annulee_entre_temps(pool: My
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();

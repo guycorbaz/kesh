@@ -2739,7 +2739,7 @@ mod tests {
             .expect("seed société");
         let contact = contacts::create(
             pool,
-            seeded.admin_user_id,
+            crate::entities::Acteur::utilisateur(seeded.admin_user_id),
             NewContact {
                 company_id: seeded.company_id,
                 contact_type: ContactType::Personne,
@@ -2770,7 +2770,7 @@ mod tests {
         for id in &mut ids {
             let (invoice, _) = invoices::create(
                 pool,
-                seeded.admin_user_id,
+                crate::entities::Acteur::utilisateur(seeded.admin_user_id),
                 NewInvoice {
                     company_id: seeded.company_id,
                     contact_id: contact.id,

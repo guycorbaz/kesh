@@ -1242,7 +1242,7 @@ async fn finalize_inner(
     // (`create_if_absent_in_tx`) garantit l'idempotence sous finalize concurrent.
     // Audit log inséré uniquement si la création a effectivement eu lieu — par
     // le dépôt lui-même : `finalize` n'écrit PAS sa propre entrée d'exercice
-    // (Story 15-7a2, AC 7 ; son attribution par `::user` est la dette #431).
+    // (Story 15-7a2, AC 7).
     let new_fy = NewFiscalYear {
         company_id: company.id,
         name: exercice.nom.clone(),
@@ -1251,7 +1251,7 @@ async fn finalize_inner(
     };
     if let Err(e) = kesh_db::repositories::fiscal_years::create_if_absent_in_tx(
         &mut tx,
-        current_user.user_id,
+        current_user.acteur(),
         new_fy,
     )
     .await

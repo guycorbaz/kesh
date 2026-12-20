@@ -19,6 +19,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
@@ -141,7 +142,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let debut = today - chrono::Duration::days(30);
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),
@@ -168,7 +169,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -711,7 +712,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test() - chrono::Duration::days(3),

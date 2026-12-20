@@ -708,7 +708,7 @@ pub async fn create_contact(
         salutation: req.salutation.unwrap_or_default(),
     };
 
-    let contact = contacts::create(&state.pool, current_user.user_id, new)
+    let contact = contacts::create(&state.pool, current_user.acteur(), new)
         .await
         .map_err(map_contact_error)?;
 
@@ -774,7 +774,7 @@ pub async fn update_contact(
         salutation: req.salutation.unwrap_or_default(),
     };
 
-    let contact = contacts::update(&state.pool, id, req.version, current_user.user_id, changes)
+    let contact = contacts::update(&state.pool, id, req.version, current_user.acteur(), changes)
         .await
         .map_err(map_contact_error)?;
 
@@ -800,7 +800,7 @@ pub async fn archive_contact(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    let contact = contacts::archive(&state.pool, id, req.version, current_user.user_id).await?;
+    let contact = contacts::archive(&state.pool, id, req.version, current_user.acteur()).await?;
 
     // #245 : uniformité API — le libellé est posé sur les 5 endpoints contacts.
     let company = get_company_for(&current_user, &state.pool).await?;

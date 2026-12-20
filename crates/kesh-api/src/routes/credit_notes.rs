@@ -228,7 +228,7 @@ pub async fn create_credit_note(
                 invoice_id: req.invoice_id,
                 date: req.date,
             },
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;

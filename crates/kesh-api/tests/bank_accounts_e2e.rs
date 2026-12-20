@@ -12,6 +12,7 @@
 //! forgé directement avec le secret de test.
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -192,7 +193,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -213,7 +214,7 @@ async fn create_account(
 }
 
 async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64) {
-    accounts::archive(pool, account_id, 1, user_id)
+    accounts::archive(pool, account_id, 1, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }

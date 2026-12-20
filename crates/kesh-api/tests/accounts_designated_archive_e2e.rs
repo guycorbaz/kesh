@@ -4,6 +4,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -295,7 +296,7 @@ async fn draft_invoice(
     let date = NaiveDate::from_ymd_opt(2026, 4, 1).unwrap();
     let (invoice, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -327,9 +328,14 @@ async fn validate_new_invoice(
     let id = draft_invoice(pool, seeded, price, vat, revenue)
         .await
         .expect("brouillon");
-    invoices::validate_invoice(pool, seeded.company_id, id, seeded.admin_user_id)
-        .await
-        .map(|_| id)
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .map(|_| id)
 }
 
 async fn validate_new_supplier_invoice(
@@ -368,7 +374,7 @@ async fn validate_new_supplier_invoice(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon fournisseur");
@@ -377,7 +383,7 @@ async fn validate_new_supplier_invoice(
         seeded.company_id,
         draft.invoice.id,
         draft.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .map(|_| draft.invoice.id)
@@ -454,7 +460,13 @@ async fn archived_default_revenue_refuses_a_line_without_its_own_account(pool: M
         let draft = draft_invoice(&pool, &seeded, dec!(100.00), dec!(0), None)
             .await
             .expect("le brouillon ne contrôle pas le compte par défaut");
-        invoices::validate_invoice(&pool, seeded.company_id, draft, seeded.admin_user_id).await
+        invoices::validate_invoice(
+            &pool,
+            seeded.company_id,
+            draft,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
     };
     validate_without_own_account()
         .await
@@ -645,7 +657,7 @@ async fn archived_rounding_refuses_what_writes_a_rounding(pool: MySqlPool) {
         .expect("hors arrondi à 5 centimes, la validation n'emploie pas ce compte");
     let err = invoice_settlements_write::settle_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice,
         SettlementChoice::InternalAccount {
@@ -720,7 +732,7 @@ async fn archived_write_off_account_refuses_a_write_off_of_that_nature(pool: MyS
                     .unwrap();
                 invoice_settlements_write::write_off_invoice(
                     &pool,
-                    user,
+                    Acteur::utilisateur(user),
                     company_id,
                     invoice,
                     nature,
@@ -754,9 +766,15 @@ async fn archived_write_off_account_refuses_a_write_off_of_that_nature(pool: MyS
 
 async fn reactivate(pool: &MySqlPool, seeded: &SeededCompany, id: i64) {
     let (_, version) = account_state(pool, id).await;
-    accounts::reactivate(pool, id, version, seeded.admin_user_id, false)
-        .await
-        .expect("réactivé");
+    accounts::reactivate(
+        pool,
+        id,
+        version,
+        Acteur::utilisateur(seeded.admin_user_id),
+        false,
+    )
+    .await
+    .expect("réactivé");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -829,7 +847,7 @@ async fn archived_payable_refuses_the_payment_of_a_validated_supplier_invoice_un
                 account_id: seeded.accounts["1000"],
             },
             NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
     };
     pay(witness).await.expect("témoin");

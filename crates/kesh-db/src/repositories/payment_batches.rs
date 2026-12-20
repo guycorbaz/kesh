@@ -273,7 +273,7 @@ pub fn lock_invoices_sql(n: usize) -> String {
 pub async fn create_batch(
     pool: &MySqlPool,
     new: NewPaymentBatch,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<CreateBatchOutcome, DbError> {
     let NewPaymentBatch {
         company_id,
@@ -507,8 +507,8 @@ pub async fn create_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.generated".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
@@ -772,7 +772,7 @@ pub async fn confirm_batch(
     company_id: i64,
     batch_id: i64,
     payment_date: chrono::NaiveDate,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<PaymentBatchWithItems, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -841,7 +841,7 @@ pub async fn confirm_batch(
                     bank_account_id: batch.bank_account_id,
                 },
                 payment_date,
-                user_id,
+                acteur,
             )
             .await;
             match paid {
@@ -914,8 +914,8 @@ pub async fn confirm_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.confirmed".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
@@ -1025,7 +1025,7 @@ pub async fn cancel_batch(
     pool: &MySqlPool,
     company_id: i64,
     batch_id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<PaymentBatchWithItems, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -1051,8 +1051,8 @@ pub async fn cancel_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.cancelled".to_string(),
                 "payment_batch".to_string(),
                 batch_id,

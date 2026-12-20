@@ -20,7 +20,7 @@ use rust_decimal::Decimal;
 use sqlx::MySqlPool;
 
 use crate::entities::{
-    CreditNote, CreditNoteLine, CreditNoteListItem, InvoiceLine, JournalEntryWithLines,
+    Acteur, CreditNote, CreditNoteLine, CreditNoteListItem, InvoiceLine, JournalEntryWithLines,
     NewAuditLogEntry, NewCreditNote,
 };
 use crate::errors::{DbError, NumberedDocument, map_db_error};
@@ -396,7 +396,7 @@ fn generate_credit_note_journal_lines(
 pub async fn create_credit_note(
     pool: &MySqlPool,
     new: NewCreditNote,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<IssuedCreditNote, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
@@ -790,8 +790,7 @@ pub async fn create_credit_note(
         let je = journal_entries::create_in_tx(
             &mut tx,
             fy.id,
-            // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-            crate::entities::audit_log::Acteur::utilisateur(user_id),
+            acteur,
             NewJournalEntry {
                 company_id,
                 entry_date: date,
@@ -895,17 +894,8 @@ pub async fn create_credit_note(
         // crédite la créance de la vente (15-6a) — facture et avoir sont lettrés
         // `document`. Exercice tenu : celui de l'avoir, verrouillé en (4). ⛔ Un
         // avoir n'est jamais refusé à cause du lettrage (abstention, P3).
-        super::letterings::sync_invoice_in_tx(
-            &mut tx,
-            company_id,
-            invoice_id,
-            fy.id,
-            super::letterings::Actor {
-                user_id,
-                api_key_id: None,
-            },
-        )
-        .await?;
+        super::letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur)
+            .await?;
 
         // (12) Relire l'avoir + lignes.
         let cn = sqlx::query_as::<_, CreditNote>(FIND_CREDIT_NOTE_SCOPED_SQL)
@@ -919,8 +909,8 @@ pub async fn create_credit_note(
         // (13) Audit : credit_note.created + invoice.cancelled (AC11).
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "credit_note.created".to_string(),
                 "credit_note".to_string(),
                 cn_id,
@@ -933,8 +923,8 @@ pub async fn create_credit_note(
         .await?;
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.cancelled".to_string(),
                 "invoice".to_string(),
                 invoice_id,

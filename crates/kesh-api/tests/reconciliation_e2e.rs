@@ -19,6 +19,7 @@
 //! (`KESH_TEST_MODE=true`). Les tests utilisent `#[sqlx::test(migrator)]`
 //! qui crée une DB éphémère par test avec migrations auto-appliquées.
 
+use kesh_db::entities::Acteur;
 use kesh_db::repositories::company_invoice_settings::ClaimAccounts;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -246,7 +247,7 @@ async fn create_bank_account(pool: &MySqlPool, company_id: i64, iban: &str) -> i
 async fn create_contact(pool: &MySqlPool, company_id: i64, user_id: i64, name: &str) -> i64 {
     contacts_repo::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,
@@ -3752,7 +3753,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     // Bank ledger 1020 + 2 counterparties classes 5/6.
     let bank_ledger_account_id = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1020".into(),
@@ -3772,7 +3773,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_a = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5000".into(),
@@ -3792,7 +3793,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_b = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5700".into(),
@@ -5127,9 +5128,14 @@ async fn an_invoice_of_a_closed_year_paid_the_next_year_is_unreconcilable(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2025)
-        .await
-        .expect("clôture de 2025");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2025,
+    )
+    .await
+    .expect("clôture de 2025");
 
     let paid_on = NaiveDate::from_ymd_opt(2026, 1, 10).unwrap();
     let tx_id = seed_bank_transactions(
@@ -5195,9 +5201,14 @@ async fn a_closed_year_refuses_with_the_reconciliation_text(pool: MySqlPool) {
         "closed_manual",
     )
     .await;
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2024)
-        .await
-        .expect("clôture");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2024,
+    )
+    .await
+    .expect("clôture");
 
     let (_, view) = get_reco(&app, &ctx.jwt, tx_id).await;
     assert_eq!(
@@ -5798,7 +5809,7 @@ async fn accept_refuses_when_a_partial_manual_settlement_lands_meanwhile(pool: M
     // (3) Le règlement manuel partiel, validé pendant l'attente.
     let partiel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -6688,17 +6699,25 @@ async fn setup_accept_split_ctx(pool: &MySqlPool, label: &str, iban: &str) -> Ac
         mirror_account_id: None,
         default_vat_code_id: None,
     };
-    let ledger = accounts::create(pool, user_id, mk("1020", "Banque", AccountType::Asset))
-        .await
-        .unwrap()
-        .id;
-    let cp_a = accounts::create(pool, user_id, mk("5000", "Salaires", AccountType::Expense))
-        .await
-        .unwrap()
-        .id;
+    let ledger = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("1020", "Banque", AccountType::Asset),
+    )
+    .await
+    .unwrap()
+    .id;
+    let cp_a = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("5000", "Salaires", AccountType::Expense),
+    )
+    .await
+    .unwrap()
+    .id;
     let cp_b = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         mk("5700", "Charges sociales", AccountType::Expense),
     )
     .await
@@ -6776,7 +6795,7 @@ async fn accept_split_with_non_postable_counterparty_fails_per_proposal(pool: My
     // vise doit échouer.
     let cp_np = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "6900".into(),
@@ -7260,7 +7279,7 @@ async fn accept_split_under_a_closed_later_year_lands_in_failed(pool: MySqlPool)
     let (fy_clos, nom) = poser_un_posterieur_clos(&pool, ctx.company_id).await;
     let charge = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "5000".into(),
@@ -7585,7 +7604,7 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),
@@ -7824,7 +7843,7 @@ async fn accept_race_refuses_before_any_lettering(pool: MySqlPool) {
     // Le règlement manuel qui SOLDE la facture, pendant l'attente : il la lettre.
     let manuel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -11347,7 +11366,7 @@ async fn each_supplier_refusal_lands_in_failed(pool: MySqlPool) {
             account_id: c.seeded.accounts["1000"],
         },
         day_301b(6, 2),
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .unwrap();

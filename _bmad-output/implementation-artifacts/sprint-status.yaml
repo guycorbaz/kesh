@@ -1882,7 +1882,7 @@ development_status:
   epic-108-retrospective: optional
   epic-110: in-progress  # 2026-12-19 kickoff rédigé (Opus 5.5) ; branche epic/110-corrections-0271 depuis main à 8a53d2e04 ; v0.27.1, sans migration ; Q1 à Q4 tranchées par Guy le 2026-12-19 (départ de l'Epic 108, libellé par défaut, #2076/#2092 avec l'Epic 72, #1828 en v0.28.0), Q5 (#1450) sans réponse ; liste soumise à l'agent de Beat ; planning-artifacts/epic-110-corrections-0271.md
   110-1-audit-restauration-sans-doublon: done  # #1964 P2 ; 2026-12-19 close, gate idefix vert (87b938815)
-  110-2-acteur-cle-api-journal: ready-for-dev  # #431 P2
+  110-2-acteur-cle-api-journal: done  # #431 P2 ; 2026-12-20 close, gate idefix vert (05182f80c, run 20261220-124923 : gate-ci 9423/0, front 0, E2E 851 passés et les 7 KF-029 seuls)
   110-3-trace-par-ecriture-reimputee: done  # #1450 P2 ; 2026-12-19 close, gate idefix vert (a39174669)
   110-4-versement-prestataire-ecrit-deux-fois: done  # 2026-12-20 close, gate idefix (58737aa8a) : 7 KF-029 + 2 échecs TVA par #2006 (hors branche)
   110-5-export-souverainete-instantane: done  # #465 P2 ; 2026-12-19 gate complet vert sur idefix (run 20261219-094715, tête 4cb3084), E2E : 7 échecs = KF-029

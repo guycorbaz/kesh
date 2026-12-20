@@ -193,7 +193,7 @@ async fn create_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -216,7 +216,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -237,7 +237,7 @@ async fn create_acc(
 }
 
 async fn archive_acc(pool: &MySqlPool, account_id: i64, user_id: i64) {
-    accounts::archive(pool, account_id, 1, user_id)
+    accounts::archive(pool, account_id, 1, Acteur::utilisateur(user_id))
         .await
         .unwrap();
 }
@@ -1618,7 +1618,7 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
 
     let contact_id = contacts::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewContact {
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,
@@ -1651,7 +1651,7 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     let date = NaiveDate::from_ymd_opt(2026, 7, 5).unwrap();
     let (inv, _) = invoices::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewInvoice {
             company_id: ctx.company_id,
             contact_id,
@@ -1671,9 +1671,14 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, ctx.company_id, inv.id, ctx.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        pool,
+        ctx.company_id,
+        inv.id,
+        Acteur::utilisateur(ctx.user_id),
+    )
+    .await
+    .unwrap();
 
     contact_name.to_string()
 }
@@ -1937,7 +1942,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
 
     let acc_9000 = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "9000".into(),
@@ -2019,7 +2024,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
 
     let compte = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "9000".into(),
@@ -3165,7 +3170,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
         async move {
             accounts::create(
                 &pool,
-                user_id,
+                Acteur::utilisateur(user_id),
                 NewAccount {
                     company_id,
                     number,
@@ -3230,9 +3235,16 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
             default_vat_code: Default::default(),
             parent: Default::default(),
         };
-        accounts::update(&pool, source, a.version, user_id, changes, true)
-            .await
-            .unwrap();
+        accounts::update(
+            &pool,
+            source,
+            a.version,
+            Acteur::utilisateur(user_id),
+            changes,
+            true,
+        )
+        .await
+        .unwrap();
     }
 
     // Écritures, chacune contre 2800 « Capital social ».
@@ -3653,7 +3665,7 @@ async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(p
         &pool,
         m.id,
         m.version,
-        ex.user_id,
+        Acteur::utilisateur(ex.user_id),
         AccountUpdate {
             name: m.name.clone(),
             account_type: m.account_type,

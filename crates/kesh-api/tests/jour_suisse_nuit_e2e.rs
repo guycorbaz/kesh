@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -239,7 +240,7 @@ impl Ctx {
     async fn compte(&self, numero: &str, nature: AccountType, role: Option<AccountRole>) -> i64 {
         accounts::create(
             &self.pool,
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
             NewAccount {
                 company_id: self.s.company_id,
                 number: numero.into(),
@@ -373,7 +374,7 @@ impl Ctx {
     async fn contact(&self, nom: &str, fournisseur: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
             NewContact {
                 company_id: self.s.company_id,
                 contact_type: ContactType::Entreprise,
@@ -487,7 +488,7 @@ impl Ctx {
                     expense_account_id: self.s.accounts["4000"],
                 }],
             },
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -1809,12 +1810,18 @@ impl Ctx {
     /// l'utilisateur), sans rien d'autre dans les livres.
     async fn cloturer_puis_rouvrir(&self, fy: i64) {
         let (c, u) = (self.s.company_id, self.s.admin_user_id);
-        kesh_db::repositories::fiscal_years::close(&self.pool, u, c, fy)
+        kesh_db::repositories::fiscal_years::close(&self.pool, Acteur::utilisateur(u), c, fy)
             .await
             .expect("clôture");
-        kesh_db::repositories::fiscal_years::reopen(&self.pool, u, c, fy, "correction".into())
-            .await
-            .expect("réouverture");
+        kesh_db::repositories::fiscal_years::reopen(
+            &self.pool,
+            Acteur::utilisateur(u),
+            c,
+            fy,
+            "correction".into(),
+        )
+        .await
+        .expect("réouverture");
     }
 }
 
@@ -1871,7 +1878,7 @@ async fn s536a_ac3_une_ecriture_d_un_exercice_rouvert_est_contre_passee_dans_cel
     assert_eq!(ctx.ecritures_de(fy_2026).await, dans_2026, "rien dans 2026");
     kesh_db::repositories::fiscal_years::close(
         &pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         ctx.s.company_id,
         ctx.fy_2025,
     )
@@ -2586,7 +2593,7 @@ async fn s631_ac6_une_facture_fournisseur_d_un_exercice_rouvert_s_y_contre_passe
     assert_eq!(ctx.ecritures_de(fy_2026).await, dans_2026, "rien dans 2026");
     kesh_db::repositories::fiscal_years::close(
         &pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         ctx.s.company_id,
         ctx.fy_2025,
     )
