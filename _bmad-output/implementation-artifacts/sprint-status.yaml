@@ -1924,9 +1924,9 @@ development_status:
   110-3-trace-par-ecriture-reimputee: done  # #1450 P2 ; 2026-12-19 close, gate idefix vert (a39174669)
   110-4-versement-prestataire-ecrit-deux-fois: done  # 2026-12-20 close, gate idefix (58737aa8a) : 7 KF-029 + 2 échecs TVA par #2006 (hors branche)
   110-5-export-souverainete-instantane: done  # #465 P2 ; 2026-12-19 gate complet vert sur idefix (run 20261219-094715, tête 4cb3084), E2E : 7 échecs = KF-029
-  110-6-rapprochement-manuel-sans-description: ready-for-dev  # #935 P3 (+ #1142) ; Q2 appliquée ; validation terminée (P5 ciblée 0/0/0/2, 2026-12-19) ; #1142 après la 110-2
+  110-6-rapprochement-manuel-sans-description: review  # #935 et #1142 faits (review, 2026-12-20) ; la 110-2 fusionnée dans la branche de story
   110-7-societe-et-reglages: done  # lot sans risque, huit issues ; close le 2026-12-19 (gate idefix vert, KF-029 + 1 pollution)
   110-8-ecrans-divers: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (288f8ab5d)
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
-  110-10-solde-dette-epic: backlog  # plafond : deux issues
+  110-10-solde-dette-epic: review  # 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
