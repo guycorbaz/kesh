@@ -1935,7 +1935,7 @@ development_status:
   epic-112: backlog  # 2026-12-20 kickoff ; nettoyage, 67 issues sans risque ; cinq stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
   112-1-manuels-et-site: drafted  # 2026-12-20 fiche rédigée, à valider
   112-2-documentation-et-gardes: drafted  # 2026-12-20 fiche rédigée, à valider
-  112-3-tests-rust: backlog
-  112-4-tests-e2e-et-recette: backlog
-  112-5-frontend-textes-accessibilite: backlog
+  112-3-tests-rust: drafted  # 2026-12-20 fiche rédigée, à valider
+  112-4-tests-e2e-et-recette: drafted  # 2026-12-20 fiche rédigée, à valider
+  112-5-frontend-textes-accessibilite: drafted  # 2026-12-20 fiche rédigée, à valider
   epic-112-retrospective: optional
