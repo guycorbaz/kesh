@@ -9426,6 +9426,39 @@ async fn unreject_returns_409_when_the_account_is_locked(pool: MySqlPool) {
         .unwrap();
 }
 
+/// Story 110-6 (#1142) — `POST /reconciliation/reject` par une clé d'API en
+/// écriture : `reconciliation.rejected` porte la clé (site `reject_batch`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_api_key_rejects_and_is_named_in_the_audit(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let tx_id = seed_txs_285(&pool, &ctx, "rj", 1).await[0];
+    let app = spawn_app(pool.clone()).await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/settings/api-keys"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({ "name": "rw", "scope": "read-write" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201);
+    let body: Value = resp.json().await.unwrap();
+    let (key_id, key) = (
+        body["id"].as_i64().unwrap(),
+        body["key"].as_str().unwrap().to_string(),
+    );
+    reject_285(&app, &key, ctx.bank_account_id, &[tx_id]).await;
+    let traces: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
+         WHERE action = 'reconciliation.rejected' AND entity_id = ?",
+    )
+    .bind(tx_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(traces, vec![("api_key".to_string(), Some(key_id))]);
+}
+
 /// B6 (AC4) — une clé d'API `read-write` annule un rejet, et la ligne d'audit
 /// la nomme.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -11675,15 +11708,41 @@ async fn an_api_key_rule_and_split_entries_are_attributed_to_the_key(pool: MySql
             .expect("journalEntryId"),
     ));
 
+    // Les échecs se collectent : une mutation de site (110-6) doit nommer les
+    // écritures qui perdent la clé, sans que la première masque les autres.
     let attendu = ("api_key".to_string(), Some(key_id), c.seeded.admin_user_id);
+    let mut echecs: Vec<&str> = Vec::new();
     for (genre, je_id) in ecritures {
-        assert_eq!(
-            common::audit_actor_unique(&pool, "journal_entry.created", "journal_entry", je_id)
-                .await,
-            attendu,
-            "écriture du rapprochement {genre}"
-        );
+        let lu = common::audit_actor_unique(&pool, "journal_entry.created", "journal_entry", je_id)
+            .await;
+        if lu != attendu {
+            echecs.push(genre);
+        }
     }
+    // Traces secondaires (L2 de la revue de 110-6) : même acteur, pour la règle
+    // et pour les deux ventilations.
+    for action in [
+        "reconciliation_rule.applied",
+        "reconciliation.split_applied",
+    ] {
+        let traces: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT actor_type, actor_api_key_id FROM audit_log WHERE action = ?")
+                .bind(action)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(!traces.is_empty(), "{action} : aucune trace");
+        if traces
+            .iter()
+            .any(|t| t != &("api_key".to_string(), Some(key_id)))
+        {
+            echecs.push(action);
+        }
+    }
+    assert!(
+        echecs.is_empty(),
+        "écritures ou traces qui perdent la clé : {echecs:?}"
+    );
 }
 
 /// T-b24 (AC-b10) — **la fiche et la réconciliation règlent la même facture**,
