@@ -4269,9 +4269,8 @@ async fn accept_one_supplier_invoice(
     //     `pay_in_tx_as`.
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            actor.user_id,
-            actor.api_key_id,
+        NewAuditLogEntry::par(
+            actor,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
