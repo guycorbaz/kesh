@@ -15,6 +15,10 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2109) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 
@@ -1463,5 +1467,87 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		expect(zone('contact-form-blocked-reason')).not.toBeNull();
 		expect(motif()).toBe('');
 		expect(bouton().disabled).toBe(false);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 72-6a (#2083) — un client qui a des factures émises le reste
+// ---------------------------------------------------------------------------
+
+describe('72-6a — la case « Client » grisée', () => {
+	const parTestid = (id: string) =>
+		document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const cc = () => parTestid('contact-form-is-client') as HTMLInputElement;
+	const phrase = () => parTestid('contact-form-is-client-locked-hint');
+
+	async function editer(contact: ContactResponse) {
+		repondre({}, [contact]);
+		render(Page);
+		await settle(30);
+		await ouvrirEdition();
+	}
+
+	it('AC 11 : 3 factures émises → case désactivée et cochée, phrase au pluriel, aria-describedby (M14)', async () => {
+		await editer(c({ id: 70, name: 'Dupont SA', clientInvoiceCount: 3 }));
+		expect(cc().disabled).toBe(true);
+		expect(cc().checked).toBe(true);
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 3 factures émises : il reste client.');
+		expect(cc().getAttribute('aria-describedby')).toBe(phrase()?.id);
+	});
+
+	it('AC 11 : 1 facture émise → phrase au singulier (M14, clé -one)', async () => {
+		await editer(c({ id: 71, name: 'Dupont SA', clientInvoiceCount: 1 }));
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 1 facture émise : il reste client.');
+	});
+
+	it('AC 11 : sans facture, non client à factures, ou création → case active, aucune phrase', async () => {
+		await editer(c({ id: 72, name: 'A SA', clientInvoiceCount: 0 }));
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+		await fermer();
+		document.body.innerHTML = '';
+		vi.clearAllMocks();
+		await editer(c({ id: 73, name: 'B SA', isClient: false, clientInvoiceCount: 4 }));
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+		await fermer();
+		await ouvrirCreation();
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+	});
+
+	it('AC 12 : la charge utile d’une case grisée envoie isClient: true (M15)', async () => {
+		updateContactMock.mockResolvedValueOnce(c({ id: 74, name: 'Dupont SA' }));
+		await editer(c({ id: 74, name: 'Dupont SA', clientInvoiceCount: 2 }));
+		const form = champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form);
+		await settle(30);
+		expect((updateContactMock.mock.calls[0][1] as { isClient: boolean }).isClient).toBe(true);
+	});
+
+	it('AC 13 : écran périmé — le 409 recoche, grise, affiche le nombre du serveur, notifie et recharge (M16)', async () => {
+		const { notifyError } = await import('$lib/shared/utils/notify');
+		updateContactMock.mockRejectedValueOnce({
+			status: 409,
+			code: 'CONTACT_CLIENT_HAS_INVOICES',
+			message: 'Ce contact a des factures émises : il reste client.',
+			details: { invoiceCount: 2 }
+		});
+		await editer(c({ id: 75, name: 'Dupont SA', clientInvoiceCount: 0 }));
+		expect(cc().disabled).toBe(false);
+		await fireEvent.click(cc());
+		expect(cc().checked).toBe(false);
+		await fireEvent.input(champ('form-phone'), { target: { value: '021 555 00 00' } });
+		const appelsListe = listContactsMock.mock.calls.length;
+		const form = champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form);
+		await settle(50);
+		expect(cc().checked).toBe(true);
+		expect(cc().disabled).toBe(true);
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 2 factures émises : il reste client.');
+		expect(notifyError).toHaveBeenCalledWith('Ce contact a des factures émises : il reste client.');
+		expect((champ('form-phone') as HTMLInputElement).value).toBe('021 555 00 00');
+		expect(listContactsMock.mock.calls.length).toBeGreaterThan(appelsListe);
+		expect(document.querySelector('#form-email')).not.toBeNull(); // formulaire resté ouvert
 	});
 });

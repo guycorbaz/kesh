@@ -13,6 +13,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -459,7 +460,7 @@ async fn pat_mutation_is_audited_as_api_key(pool: MySqlPool) {
     .id;
     let asset_account_id = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "1020".into(),

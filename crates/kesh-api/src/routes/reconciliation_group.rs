@@ -245,8 +245,9 @@ fn conclude(
 /// au classement de `lettering_error_to_failed_proposal`
 /// (`classify_db_error_to_failed_proposal`), même classement que l'unitaire —
 /// `INTERNAL_ERROR` (après `tracing::error!`) pour `Invariant`, `NotFound` et
-/// les refus de lettrage exclus par construction, `DATABASE_ERROR` avec
-/// `details.message` pour le reste (un interblocage est rejoué par le lot).
+/// les refus de lettrage exclus par construction, `DATABASE_ERROR` au
+/// `details.message` fixe pour le reste, le texte de l'erreur au journal
+/// (Story 108-1 ; un interblocage est rejoué par le lot).
 /// Le journal nomme le règlement groupé (revue P2, P2-6). Jamais une
 /// `AppError`.
 ///
@@ -1039,7 +1040,8 @@ mod tests {
     /// AC2, D2 (L3) — une erreur de base d'un groupe se classe comme dans
     /// l'unitaire : un refus de lettrage exclu par construction et un
     /// `Invariant` en `INTERNAL_ERROR` sans détail, une erreur SQL en
-    /// `DATABASE_ERROR` avec son message — jamais une `AppError`.
+    /// `DATABASE_ERROR` au `details.message` fixe, sans le texte de l'erreur
+    /// (Story 108-1, #936) — jamais une `AppError`.
     #[test]
     fn a_database_error_is_classified_like_the_unit_settlement() {
         let lettered = group_error_to_failed_proposal(
@@ -1054,7 +1056,16 @@ mod tests {
         assert_eq!(invariant.error_code, "INTERNAL_ERROR");
         let sql = group_error_to_failed_proposal(7, DbError::Sqlx(sqlx::Error::PoolTimedOut));
         assert_eq!(sql.error_code, "DATABASE_ERROR");
-        assert!(sql.details.unwrap()["message"].is_string());
+        assert_eq!(
+            sql.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        for err in crate::routes::reconciliation::database_error_tests::erreurs_internes() {
+            let f = group_error_to_failed_proposal(7, err);
+            crate::routes::reconciliation::database_error_tests::assert_panne_sans_fuite(&f, 7);
+        }
     }
 
     /// D2 (mutation a) — la conclusion d'un geste groupé rend une `DbError`

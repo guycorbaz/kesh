@@ -26,8 +26,9 @@ Rien à faire~: Kesh remplit le journal seul. Pour le garder avec vos livres, fa
     \item Aucun écran ne modifie une entrée. % R003
     \item Sur une installation en service, aucun écran ne supprime une entrée. Seule la réinitialisation efface le journal, avant la mise en service (\S\ref{sec:tracabilite-reinitialisation}).
     \item Cette protection ne vaut que dans Kesh. Elle n'arrête pas une personne qui ouvre les données de l'installation sans passer par Kesh.
-    \item L'import d'une sauvegarde ajoute les entrées de la sauvegarde aux vôtres. Elles gardent leur date et reçoivent un nouveau numéro. % R004
-    \item Si vous restaurez une sauvegarde sur la même installation, les anciennes entrées paraissent deux fois, à l'écran comme à l'export.
+    \item L'import d'une sauvegarde ajoute les entrées de la sauvegarde aux vôtres, \emph{sauf} celles qui y figurent déjà à l'identique (mêmes valeurs partout, hors le numéro) ; chaque entrée que vous avez déjà n'en absorbe qu'une seule, de sorte que deux entrées identiques réelles restent deux. Les autres gardent leur date et reçoivent un nouveau numéro. % R004
+    \item Restaurer une sauvegarde sur la même installation ne double donc pas les anciennes entrées. Deux entrées qui ne diffèrent que d'une milliseconde se gardent toutes les deux. Les copies déjà présentes dans le journal restent~: Kesh n'efface jamais une entrée.
+    \item Chaque restauration écrit ses propres entrées, neuves (par exemple \texttt{admin.full\_import}, \texttt{books.restored}). L'entrée \texttt{admin.full\_import} (bouton \emph{Afficher}) porte, à son détail, la clé \texttt{audit\_entries\_already\_present}~: le nombre d'entrées de la sauvegarde reconnues et non réinsérées (en général 0 pour la sauvegarde d'une autre installation).
     \item Kesh ne supprime jamais une entrée de lui-même. Aucune durée de conservation ne se règle. % R005
     \item Dans l'export de souveraineté, le journal est le fichier \texttt{audit\_log.csv}. La conservation légale reste à vous (\S\ref{sec:ce-que-fait-kesh}).
     \item Vous ne voyez que les entrées de votre société. % R006
@@ -84,6 +85,7 @@ Pour suivre une facture, un contact ou un compte :
     \item Ce numéro est interne à Kesh. Ce n'est ni le numéro imprimé sur une facture, ni celui d'une écriture.
     \item Kesh ignore un numéro nul, négatif ou à virgule.
     \item Le geste \emph{Modifier les attributs} d'une écriture (\S\ref{sec:modifier-attributs}) se retrouve sous l'action «~Attributs de ligne modifiés~». Son entrée porte l'écriture avant et après, et dit si l'Administrateur a confirmé l'avertissement de période close.
+    \item Le changement de compte analytique d'une facture laisse aussi une entrée au nom de chaque écriture modifiée, sous l'action «~Compte analytique de l'écriture changé~». L'\emph{Historique} de l'écriture la montre (\S\ref{sec:reimputation-analytique}).
     \item Seule la fiche d'une écriture porte le lien \emph{Historique}.
     \item Les dates sont des jours de Zurich. Le tableau montre l'heure de Zurich, quel que soit le réglage de votre ordinateur. % R010
     \item Kesh refuse une date de début qui suit la date de fin~: «~La date de début doit précéder ou égaler la date de fin.~» Corrigez l'une des deux. % R011
@@ -168,15 +170,16 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
     \item Repérez l'entrée dans le journal (\S\ref{sec:tracabilite-consulter}).
     \item Lisez la colonne \emph{Auteur}~: «~(clé API)~» signale un programme.
     \item Lisez la colonne \emph{Action}~: «~Outil du serveur MCP appelé~» signale un agent.
+    \item Pour lire le numéro de la clé API, exportez le journal en CSV~: la colonne \emph{Clé API} le porte.
     \item Cliquez sur \emph{Afficher} pour lire le numéro de la clé du serveur MCP.
 \end{keshetapes}
 
 \keshregles
 
 \begin{itemize}
-    \item \keshAttention\ \textbf{Sans «~(clé API)~», l'opération peut aussi venir d'une clé.} Beaucoup d'opérations d'une clé API ne portent pas cette marque. Celles d'un agent ne la portent jamais. % R024
-    \item Exemples~: les factures clients (validation, dévalidation) et fournisseurs (validation, paiement depuis la fiche). S'y ajoutent les avoirs, les règlements saisis sur une facture, les contacts, les articles, les comptes, les lots de paiement et la clôture d'un exercice.
-    \item Le manuel d'administration en cite d'autres (\emph{Sécurité}, \emph{Clés API (PAT)}, point «~L'attribution n'est pas encore complète~»).
+    \item Une opération faite par une clé API porte toujours «~(clé API)~» dans la colonne \emph{Auteur}, avec toutes les entrées qu'elle écrit (la facture et son écriture, le règlement et son lettrage, par exemple). Le nom affiché est celui du créateur de la clé~; l'écran n'affiche pas le numéro de la clé.
+    \item Les entrées écrites par une clé avant la v0.28.0 peuvent ne pas porter cette marque. Elles ne se corrigent pas~: le journal est inaltérable.
+    \item Celles d'un agent du serveur MCP ne la portent jamais.
     \item Une clé ne libère jamais une facture d'un lot de paiement et n'annule jamais un lot téléchargé. Seul l'\emph{Administrateur} connecté le fait.
 \end{itemize}
 

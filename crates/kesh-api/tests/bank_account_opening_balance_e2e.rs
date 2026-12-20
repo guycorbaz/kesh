@@ -7,6 +7,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -133,7 +134,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -178,7 +179,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
     let fy_start = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {year}"),

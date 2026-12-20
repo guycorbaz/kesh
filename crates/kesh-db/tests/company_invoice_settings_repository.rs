@@ -1,5 +1,6 @@
 //! Tests pour le repository company_invoice_settings (Story 2.6).
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{CompanyInvoiceSettingsUpdate, Journal, Language, NewCompany, OrgType};
 use kesh_db::repositories::{accounts, companies, company_invoice_settings};
@@ -2191,7 +2192,7 @@ async fn create_sub_account(
     let parent = account_id_by_number(pool, company_id, parent_number).await;
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         kesh_db::entities::NewAccount {
             company_id,
             number: number.into(),

@@ -27,6 +27,7 @@ mod common;
 #[path = "common/source_assainie.rs"]
 mod assainissement;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 
 use kesh_core::accounting::vat_codes::VatMethod;
@@ -190,7 +191,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     let s = &c.seeded;
     let contact = contacts::create(
         &c.pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
             company_id: s.company_id,
             contact_type: ContactType::Personne,
@@ -221,7 +222,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     let date = d(2026, 6, 15);
     let (facture, _) = invoices::create(
         &c.pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id: contact,
@@ -241,9 +242,14 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     )
     .await
     .unwrap();
-    let validee = invoices::validate_invoice(&c.pool, s.company_id, facture.id, s.admin_user_id)
-        .await
-        .expect("validation");
+    let validee = invoices::validate_invoice(
+        &c.pool,
+        s.company_id,
+        facture.id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("validation");
     let ecriture = validee
         .invoice
         .journal_entry_id
@@ -285,7 +291,7 @@ async fn credit_note_vat_seen_by_concordance(pool: MySqlPool) {
             invoice_id: facture,
             date: d(2026, 7, 1),
         },
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .expect("avoir");

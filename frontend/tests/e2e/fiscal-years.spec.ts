@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — Gestion des exercices comptables (Story 3.7).
@@ -401,9 +402,7 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 
 		// Assertion 2 : le toast NE doit PAS contenir « Créez d'abord » (différencier
 		// du toast FY_INVALID/NO_FY pour confirmer le branching helper).
-		await expect(
-			page.locator('[data-sonner-toast]').filter({ hasText: /Créez d'abord/ })
-		).toHaveCount(0);
+		await aucunToast(page, { texte: /Créez d'abord/ });
 
 		// Assertion 3 : clic action → navigation paramètres (même behavior helper).
 		await toast.getByRole('button', { name: /Ouvrir Paramètres/i }).click();

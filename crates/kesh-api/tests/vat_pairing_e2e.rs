@@ -868,7 +868,7 @@ async fn facture_validee(
 ) -> i64 {
     let (inv, _) = invoices::create(
         pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
             company_id: c.cid(),
             contact_id: contact,
@@ -891,12 +891,17 @@ async fn facture_validee(
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, c.cid(), inv.id, c.seeded.admin_user_id)
-        .await
-        .expect("validation")
-        .journal_entry
-        .entry
-        .id
+    invoices::validate_invoice(
+        pool,
+        c.cid(),
+        inv.id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
+    )
+    .await
+    .expect("validation")
+    .journal_entry
+    .entry
+    .id
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -980,7 +985,7 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
                         })
                         .collect(),
                 },
-                seeded.admin_user_id,
+                Acteur::utilisateur(seeded.admin_user_id),
             )
             .await
             .expect("facture fournisseur")

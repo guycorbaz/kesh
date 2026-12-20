@@ -1759,15 +1759,25 @@ async fn lettering_invariants(pool: MySqlPool) {
     let annulee_payee =
         facture_fournisseur(&pool, &m.s, &ach, dec!(70), d(2026, 7, 1), Some("P-3")).await;
     let detache = payer(&pool, &m.s, &ach, annulee_payee, le).await;
-    supplier_invoices::cancel(&pool, m.company(), annulee_payee, m.s.admin_user_id)
-        .await
-        .expect("facture payée annulée");
+    supplier_invoices::cancel(
+        &pool,
+        m.company(),
+        annulee_payee,
+        Acteur::utilisateur(m.s.admin_user_id),
+    )
+    .await
+    .expect("facture payée annulée");
     let detache_contre_passe =
         facture_fournisseur(&pool, &m.s, &ach, dec!(80), d(2026, 7, 1), Some("P-4")).await;
     let detache2 = payer(&pool, &m.s, &ach, detache_contre_passe, le).await;
-    supplier_invoices::cancel(&pool, m.company(), detache_contre_passe, m.s.admin_user_id)
-        .await
-        .expect("facture payée annulée");
+    supplier_invoices::cancel(
+        &pool,
+        m.company(),
+        detache_contre_passe,
+        Acteur::utilisateur(m.s.admin_user_id),
+    )
+    .await
+    .expect("facture payée annulée");
     journal_entries::reverse(
         &pool,
         m.company(),
@@ -1896,7 +1906,13 @@ async fn dissolution_serializes_with_the_closing_of_its_year(pool: MySqlPool) {
         let pool = pool.clone();
         let (user, company, fy) = (m.s.admin_user_id, m.company(), m.fy25);
         tokio::spawn(async move {
-            kesh_db::repositories::fiscal_years::close(&pool, user, company, fy).await
+            kesh_db::repositories::fiscal_years::close(
+                &pool,
+                Acteur::utilisateur(user),
+                company,
+                fy,
+            )
+            .await
         })
     };
     let vue = attendre_une_requete_en_cours(
@@ -2284,9 +2300,14 @@ async fn group_detail_of_reversal_pairs(pool: MySqlPool) {
     let s = societe(&pool).await;
     let a = achats(&pool, &s).await;
     let si = facture_fournisseur(&pool, &s, &a, dec!(60.00), jours_avant(100), Some("FF-12")).await;
-    supplier_invoices::cancel(&pool, s.company_id, si, s.admin_user_id)
-        .await
-        .expect("annulation de la facture fournisseur");
+    supplier_invoices::cancel(
+        &pool,
+        s.company_id,
+        si,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("annulation de la facture fournisseur");
     let achat = achat(&pool, si).await;
     let (ligne_achat, cle): (i64, Option<i64>) = sqlx::query_as(
         "SELECT id, lettering_key FROM journal_entry_lines WHERE entry_id = ? AND account_id = ?",
@@ -2517,7 +2538,7 @@ async fn group_detail_of_an_account_no_longer_letterable(pool: MySqlPool) {
         &pool,
         compte.id,
         compte.version,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         AccountUpdate {
             name: compte.name.clone(),
             account_type: AccountType::Expense,

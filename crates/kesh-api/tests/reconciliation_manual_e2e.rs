@@ -17,6 +17,7 @@
 //! Pré-requis : MariaDB démarré localement.
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -202,7 +203,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -223,7 +224,7 @@ async fn create_account(
 }
 
 async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64) {
-    accounts::archive(pool, account_id, 1, user_id)
+    accounts::archive(pool, account_id, 1, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }
@@ -994,7 +995,10 @@ async fn post_manual_reverses_auto_rejection_when_auto_match_rejected_at_set(poo
     assert!(details_json["counterparty_account_id"].is_i64());
     assert!(details_json["journal_entry_id"].is_i64());
     assert!(details_json["amount"].is_string());
-    assert!(details_json["description"].is_string());
+    assert_eq!(
+        details_json["description"], "Annulation rejet",
+        "l'audit porte le libellé écrit"
+    );
     assert!(details_json["value_date"].is_string());
 }
 
@@ -1314,7 +1318,10 @@ async fn post_manual_emits_audit_log_pair(pool: MySqlPool) {
         details_json["amount"].is_string(),
         "amount = String Decimal"
     );
-    assert!(details_json["description"].is_string());
+    assert_eq!(
+        details_json["description"], "Test audit pair",
+        "l'audit porte le libellé écrit"
+    );
     assert!(details_json["value_date"].is_string());
 }
 
@@ -1654,4 +1661,179 @@ async fn post_manual_bank_ledger_counterparty_precedes_not_pending(pool: MySqlPo
     assert_eq!(body["error"]["code"], "VALIDATION_ERROR", "{body}");
     let status = assert_nothing_written_15_6d(&pool, &ctx, tx_id).await;
     assert_eq!(status, "reconciled", "statut inchangé");
+}
+
+// ============================================================
+// Story 110-6 (refs #935) — libellé par défaut d'une écriture manuelle
+// ============================================================
+
+/// Transaction `pending` de 50 CHF dont `details` (le texte du relevé) est donné.
+async fn seed_tx_with_details(pool: &MySqlPool, ctx: &ManualCtx, tag: &str, details: &str) -> i64 {
+    let day = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let mut tx = make_new_tx(
+        ctx.company_id,
+        ctx.bank_account_id,
+        day,
+        dec!(-50.00),
+        "REF-110-6",
+    );
+    tx.details = details.to_string();
+    seed_bank_transactions(
+        pool,
+        ctx.company_id,
+        ctx.bank_account_id,
+        ctx.user_id,
+        &unique_hash(tag),
+        day,
+        vec![tx],
+    )
+    .await[0]
+}
+
+/// Passe l'écriture manuelle avec `description` (`None` : champ omis) et rend
+/// `(statut HTTP, libellé de l'écriture, description de l'audit)` ; les deux
+/// libellés valent `None` si rien n'a été écrit.
+async fn post_manual_description(
+    pool: &MySqlPool,
+    ctx: &ManualCtx,
+    tx_id: i64,
+    description: Option<Value>,
+) -> (u16, Option<String>, Option<String>) {
+    let app = spawn_app(pool.clone()).await;
+    let mut body = json!({
+        "bankAccountId": ctx.bank_account_id,
+        "bankTransactionId": tx_id,
+        "counterpartyAccountId": ctx.counterparty_account_id,
+    });
+    if let Some(d) = description {
+        body["description"] = d;
+    }
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/manual"))
+        .bearer_auth(&ctx.jwt)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    let rep: Value = resp.json().await.unwrap();
+    let Some(je_id) = rep["journalEntryId"].as_i64() else {
+        return (status, None, None);
+    };
+    let libelle: String =
+        sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+            .bind(je_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let audit: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log \
+         WHERE action = 'reconciliation.manual_matched' AND entity_id = ?",
+    )
+    .bind(tx_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let audit_desc = audit["description"].as_str().map(str::to_string);
+    (status, Some(libelle), audit_desc)
+}
+
+async fn ctx_110_6(pool: &MySqlPool) -> ManualCtx {
+    setup_full(pool, "Acme", "CH4431999123000889012", Role::Comptable).await
+}
+
+/// AC1 et AC2 — description omise, `null`, vide, de blancs (dont 201) : le
+/// libellé est le texte de la transaction, à l'écriture comme à l'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn post_manual_without_description_uses_the_transaction_text(pool: MySqlPool) {
+    let ctx = ctx_110_6(&pool).await;
+    let cas: Vec<(&str, Option<Value>)> = vec![
+        ("omise", None),
+        ("null", Some(Value::Null)),
+        ("vide", Some(json!(""))),
+        ("blancs", Some(json!("   "))),
+        ("201 blancs", Some(json!(" ".repeat(201)))),
+    ];
+    for (nom, d) in cas {
+        let tx_id =
+            seed_tx_with_details(&pool, &ctx, nom, &format!("Frais de tenue de compte {nom}"))
+                .await;
+        let attendu = format!("Frais de tenue de compte {nom}");
+        let (st, je, audit) = post_manual_description(&pool, &ctx, tx_id, d).await;
+        assert_eq!(st, 200, "{nom}");
+        assert_eq!(je.as_deref(), Some(attendu.as_str()), "écriture, {nom}");
+        assert_eq!(audit.as_deref(), Some(attendu.as_str()), "audit, {nom}");
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM bank_transactions WHERE id = ?")
+                .bind(tx_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "reconciled", "{nom}");
+    }
+}
+
+/// AC3 — transaction sans texte : « Rapprochement manuel ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn post_manual_without_description_nor_text_uses_the_constant(pool: MySqlPool) {
+    let ctx = ctx_110_6(&pool).await;
+    for (i, details) in ["", "   \n "].iter().enumerate() {
+        let tx_id = seed_tx_with_details(&pool, &ctx, &format!("vide{i}"), details).await;
+        let (st, je, audit) = post_manual_description(&pool, &ctx, tx_id, None).await;
+        assert_eq!(st, 200);
+        assert_eq!(je.as_deref(), Some("Rapprochement manuel"));
+        assert_eq!(audit.as_deref(), Some("Rapprochement manuel"));
+    }
+}
+
+/// AC4 — texte long : borné à 200 caractères (règle de `bounded_label`),
+/// jamais coupé au milieu d'un caractère ; les retours à la ligne sont gardés.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn post_manual_default_label_is_bounded_in_characters(pool: MySqlPool) {
+    let ctx = ctx_110_6(&pool).await;
+    let long = "é".repeat(600);
+    let tx_id = seed_tx_with_details(&pool, &ctx, "long", &long).await;
+    let (st, je, audit) = post_manual_description(&pool, &ctx, tx_id, None).await;
+    assert_eq!(st, 200);
+    let attendu = kesh_reconciliation::stripe::bounded_label(
+        &long,
+        kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS,
+    );
+    assert_eq!(attendu.chars().count(), 200);
+    assert_eq!(je.as_deref(), Some(attendu.as_str()));
+    assert_eq!(audit.as_deref(), Some(attendu.as_str()));
+
+    let tx_id = seed_tx_with_details(&pool, &ctx, "lignes", "  Ligne 1\nLigne 2  ").await;
+    let (_, je, audit) = post_manual_description(&pool, &ctx, tx_id, None).await;
+    assert_eq!(je.as_deref(), Some("Ligne 1\nLigne 2"));
+    assert_eq!(audit.as_deref(), Some("Ligne 1\nLigne 2"));
+}
+
+/// AC5 — description saisie : écrite sans ses blancs de tête et de fin ;
+/// plafond de 200 caractères contrôlé après ce retrait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn post_manual_typed_description_is_trimmed_then_capped(pool: MySqlPool) {
+    let ctx = ctx_110_6(&pool).await;
+    let tx_id = seed_tx_with_details(&pool, &ctx, "saisie", "Texte du relevé").await;
+    let (st, je, audit) =
+        post_manual_description(&pool, &ctx, tx_id, Some(json!("  Loyer  "))).await;
+    assert_eq!(st, 200);
+    assert_eq!(je.as_deref(), Some("Loyer"));
+    assert_eq!(audit.as_deref(), Some("Loyer"));
+
+    // 200 caractères entourés de blancs : acceptés, écrits sans les blancs.
+    let tx_id = seed_tx_with_details(&pool, &ctx, "200", "Texte du relevé").await;
+    let deux_cents = "a".repeat(200);
+    let (st, je, _) =
+        post_manual_description(&pool, &ctx, tx_id, Some(json!(format!("  {deux_cents}  ")))).await;
+    assert_eq!(st, 200);
+    assert_eq!(je.as_deref(), Some(deux_cents.as_str()));
+
+    // 201 caractères après retrait des blancs : refus inchangé.
+    let tx_id = seed_tx_with_details(&pool, &ctx, "201", "Texte du relevé").await;
+    let (st, je, _) =
+        post_manual_description(&pool, &ctx, tx_id, Some(json!("a".repeat(201)))).await;
+    assert_eq!(st, 400);
+    assert!(je.is_none());
 }

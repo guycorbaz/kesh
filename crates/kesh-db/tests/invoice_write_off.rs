@@ -82,7 +82,7 @@ async fn validated_invoice(
     .expect("contact");
     let inv = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -188,7 +188,7 @@ async fn write_off(
     let v = version(pool, inv).await;
     invoice_settlements_write::write_off_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         nature,
@@ -201,7 +201,7 @@ async fn write_off(
 async fn settle_cash(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, amount: Decimal) -> i64 {
     let out = invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         SettlementChoice::InternalAccount {
@@ -502,7 +502,7 @@ async fn write_off_refusals(pool: MySqlPool) {
             invoice_id: inv,
             date: D(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir");
@@ -533,7 +533,7 @@ async fn write_off_refusals(pool: MySqlPool) {
     let v = version(&pool, inv).await;
     let err = invoice_settlements_write::write_off_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         Nature::Discount,
@@ -547,7 +547,7 @@ async fn write_off_refusals(pool: MySqlPool) {
     // Date avant la facture.
     let err = invoice_settlements_write::write_off_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         Nature::Discount,
@@ -564,7 +564,7 @@ async fn write_off_refusals(pool: MySqlPool) {
     // Date hors de tout exercice ouvert.
     let err = invoice_settlements_write::write_off_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         Nature::Discount,
@@ -731,16 +731,22 @@ async fn a_settlement_cannot_be_cancelled_while_a_write_off_exists(pool: MySqlPo
                 invoice_id: inv,
                 date: D()
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .is_err()
     );
     let v = version(&pool, inv).await;
     assert!(
-        invoices::unvalidate(&pool, seeded.company_id, inv, seeded.admin_user_id, v)
-            .await
-            .is_err()
+        invoices::unvalidate(
+            &pool,
+            seeded.company_id,
+            inv,
+            Acteur::utilisateur(seeded.admin_user_id),
+            v
+        )
+        .await
+        .is_err()
     );
 
     // Le solde s'annule : TVA contre-passée, reste rétabli, facture rouverte.
@@ -1530,7 +1536,7 @@ mod tva_due_type {
             pool,
             account_id,
             a.version,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type,
@@ -1865,8 +1871,16 @@ mod tva_due_type {
             .unwrap();
         let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
         let tache = tokio::spawn(async move {
-            invoice_settlements_write::write_off_invoice(&p, u, c, inv, Nature::Discount, D(), v)
-                .await
+            invoice_settlements_write::write_off_invoice(
+                &p,
+                Acteur::utilisateur(u),
+                c,
+                inv,
+                Nature::Discount,
+                D(),
+                v,
+            )
+            .await
         });
         let vue = attendre_une_requete_en_cours(&pool, ACCESSEUR_TVA, || tache.is_finished()).await;
         assert!(
@@ -1998,7 +2012,7 @@ async fn write_off_cancel_and_rank_1_bis_under_a_frozen_lettering(pool: MySqlPoo
     // Le verrou ENSUITE, à la date de toutes les lignes (`D`).
     kesh_db::repositories::companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         D(),
         crate::jour::aujourd_hui_test(),

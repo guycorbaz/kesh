@@ -14,6 +14,7 @@
 
 #![allow(dead_code)]
 
+use kesh_db::entities::Acteur;
 use std::path::Path;
 
 use kesh_db::entities::bank_account::NewBankAccount;
@@ -42,7 +43,7 @@ pub async fn seed_company_with_invoice(pool: &MySqlPool) -> (SeededCompany, i64)
     .expect("compte bancaire");
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
@@ -71,7 +72,7 @@ pub async fn seed_company_with_invoice(pool: &MySqlPool) -> (SeededCompany, i64)
     .expect("client");
     let (invoice, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id: contact.id,
@@ -91,9 +92,14 @@ pub async fn seed_company_with_invoice(pool: &MySqlPool) -> (SeededCompany, i64)
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, seeded.company_id, invoice.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
     (seeded, invoice.id)
 }
 

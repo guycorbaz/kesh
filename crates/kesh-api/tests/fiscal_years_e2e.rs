@@ -2,6 +2,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{Datelike, TimeDelta};
@@ -1516,7 +1517,7 @@ async fn path_b_finalize_idempotent_with_existing_fiscal_year(pool: MySqlPool) {
     // deux.
     let preexisting = kesh_db::repositories::fiscal_years::create(
         &pool,
-        admin_user_id,
+        Acteur::utilisateur(admin_user_id),
         NewFiscalYear {
             company_id,
             name: "Pre-existing".into(),
@@ -1722,7 +1723,7 @@ async fn update_name_repo_rejects_cross_tenant(pool: MySqlPool) {
     // de Other Co (company 2). Le repo doit retourner NotFound, pas autoriser.
     let result = kesh_db::repositories::fiscal_years::update_name(
         &pool,
-        admin_user_id,
+        Acteur::utilisateur(admin_user_id),
         admin_company_id,
         other_fy.id,
         "hacked".into(),
@@ -1775,7 +1776,7 @@ async fn close_repo_rejects_cross_tenant(pool: MySqlPool) {
 
     let result = kesh_db::repositories::fiscal_years::close(
         &pool,
-        admin_user_id,
+        Acteur::utilisateur(admin_user_id),
         admin_company_id,
         other_fy.id,
     )

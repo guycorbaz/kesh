@@ -11,7 +11,6 @@
 //! atteint zéro.
 
 use rust_decimal::Decimal;
-use sqlx::MySqlPool;
 
 /// Colonnes de la table, dans l'ordre attendu par `FromRow`. Centralisées :
 /// une colonne ajoutée sans passer par ici casse la compilation, pas le runtime.
@@ -393,6 +392,10 @@ pub fn settlement_journal_lines(
 /// Inatteignable par le prorata ([`kesh_core::accounting::vat::write_off_vat_shares`]),
 /// elle protège la fonction de ce qu'on lui passe. Des parts sans compte de TVA
 /// sont de même une erreur de l'appelant.
+///
+/// Toutes les lignes sont **sans code TVA** : c'est l'écriture d'un solde non
+/// codé (le **repli** du correctif #2167), enveloppe de
+/// [`write_off_journal_lines_with_vat`] sans attributs.
 pub fn write_off_journal_lines(
     nature_account_id: i64,
     receivable_account_id: i64,
@@ -401,6 +404,43 @@ pub fn write_off_journal_lines(
     amount: Decimal,
     vat_shares: &[kesh_core::accounting::vat::VatRateShare],
 ) -> Result<Vec<NewJournalEntryLine>, DbError> {
+    write_off_journal_lines_with_vat(
+        nature_account_id,
+        receivable_account_id,
+        vat_account_id,
+        rounding_account_id,
+        amount,
+        vat_shares,
+        None,
+    )
+}
+
+/// Les lignes de l'écriture d'un solde ([`write_off_journal_lines`]), où
+/// **chaque ligne de TVA due d'une part** reçoit, si `share_vat` est donné, les
+/// attributs TVA de **sa** part (correctif #2167, C-2167-1) : `share_vat[i]` va
+/// à la ligne de `vat_shares[i]`. La ligne de la nature, la fraction de centime
+/// et la créance restent **sans code** ; comptes, montants, ordre et nombre des
+/// lignes sont ceux de `share_vat = None` — seuls les attributs diffèrent.
+///
+/// ⛔ `share_vat` d'une autre longueur que `vat_shares` → [`DbError::Invariant`].
+pub fn write_off_journal_lines_with_vat(
+    nature_account_id: i64,
+    receivable_account_id: i64,
+    vat_account_id: Option<i64>,
+    rounding_account_id: Option<i64>,
+    amount: Decimal,
+    vat_shares: &[kesh_core::accounting::vat::VatRateShare],
+    share_vat: Option<&[crate::entities::LineVat]>,
+) -> Result<Vec<NewJournalEntryLine>, DbError> {
+    if let Some(attrs) = share_vat
+        && attrs.len() != vat_shares.len()
+    {
+        return Err(DbError::Invariant(format!(
+            "solde : {} attributs TVA pour {} parts",
+            attrs.len(),
+            vat_shares.len()
+        )));
+    }
     let total_vat: Decimal = vat_shares.iter().map(|s| s.vat_amount).sum();
     if total_vat >= amount {
         return Err(DbError::Invariant(format!(
@@ -464,14 +504,19 @@ pub fn write_off_journal_lines(
         let vat_account_id = vat_account_id.ok_or_else(|| {
             DbError::Invariant("solde : des parts de TVA sans compte de TVA due".into())
         })?;
-        lines.extend(vat_shares.iter().map(|share| NewJournalEntryLine {
-            account_id: vat_account_id,
-            debit: share.vat_amount,
-            credit: Decimal::ZERO,
-            project_id: None,
-            foreign: None,
-            vat: None,
-        }));
+        lines.extend(
+            vat_shares
+                .iter()
+                .enumerate()
+                .map(|(i, share)| NewJournalEntryLine {
+                    account_id: vat_account_id,
+                    debit: share.vat_amount,
+                    credit: Decimal::ZERO,
+                    project_id: None,
+                    foreign: None,
+                    vat: share_vat.map(|attrs| attrs[i].clone()),
+                }),
+        );
     }
     lines.push(NewJournalEntryLine {
         account_id: receivable_account_id,
@@ -982,15 +1027,18 @@ pub fn claim_account_refusal_details(
 /// contient. ⚠️ Cette table est née à l'**Epic 24** — c'est-à-dire APRÈS
 /// l'écriture de l'issue #386, qui ne la mentionne donc pas. *L'export se
 /// périmait à chaque epic ; c'est ce que la garde d'exhaustivité ferme.*
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<InvoiceSettlement>, DbError> {
+) -> Result<Vec<InvoiceSettlement>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, InvoiceSettlement>(&format!(
         "SELECT {COLUMNS} FROM invoice_settlements WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -306,6 +306,10 @@ pub struct InvoiceResponse {
     /// ailleurs (non calculé, même discipline que `amountDue`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpaid_reminder_fees: Option<Decimal>,
+    /// Story 72-6b (#2083) — rendu par `POST /invoices/{id}/validate` seulement :
+    /// `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_marked_client: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -322,6 +326,12 @@ impl InvoiceResponse {
     pub(crate) fn with_settlement(mut self, settled: Decimal, due: Decimal) -> Self {
         self.amount_settled = Some(settled);
         self.amount_due = Some(due);
+        self
+    }
+
+    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
+    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
+        self.contact_marked_client = Some(marked);
         self
     }
 
@@ -434,6 +444,7 @@ impl InvoiceResponse {
             amount_settled: None,
             amount_due: None,
             unpaid_reminder_fees: None,
+            contact_marked_client: None,
             version: invoice.version,
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
@@ -903,7 +914,7 @@ pub async fn create_invoice(
     // `invoices::create` ouvre sa propre transaction et n'écrit rien hors
     // d'elle : un rejeu ne double rien.
     let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::create", || {
-        invoices::create(&state.pool, current_user.user_id, new.clone())
+        invoices::create(&state.pool, current_user.acteur(), new.clone())
     })
     .await?;
     Ok((
@@ -977,7 +988,7 @@ pub async fn update_invoice(
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
             changes.clone(),
         )
     })
@@ -1010,6 +1021,9 @@ pub async fn delete_invoice(
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e1, #536) par l'enveloppe
 /// `DbError` [`kesh_db::retry::retry_on_deadlock`].
 ///
+/// **Pose du rôle « client »** (Story 72-6b, #2083) : la validation coche la case
+/// « Client » du contact qui ne l'avait pas ; la réponse porte `contactMarkedClient`.
+///
 /// **Capacité du PDF** (Story 49-4a, #1364 ; fix-1374, #1374) : le PDF se rend sur
 /// autant de pages qu'il en faut ; un brouillon dont une ligne est plus haute qu'une
 /// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
@@ -1032,14 +1046,17 @@ pub async fn validate_invoice_handler(
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.user_id)
+        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
-    Ok(Json(InvoiceResponse::from_parts(
-        validated.invoice,
-        validated.lines,
-        state.horloge.aujourd_hui(),
-    )))
+    Ok(Json(
+        InvoiceResponse::from_parts(
+            validated.invoice,
+            validated.lines,
+            state.horloge.aujourd_hui(),
+        )
+        .with_contact_marked_client(validated.client_role_added),
+    ))
 }
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
@@ -1087,7 +1104,7 @@ pub async fn unvalidate_invoice_handler(
             &state.pool,
             company.id,
             id,
-            current_user.user_id,
+            current_user.acteur(),
             payload.version,
         )
     })
@@ -1370,7 +1387,7 @@ pub async fn settle_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::settle", || {
         kesh_db::repositories::invoice_settlements_write::settle_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             choice,
@@ -1449,7 +1466,7 @@ pub async fn write_off_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::write_off", || {
         kesh_db::repositories::invoice_settlements_write::write_off_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             nature,
@@ -1713,6 +1730,10 @@ const CSV_HEADER_FALLBACKS: [&str; 8] = [
 ///
 /// Format : UTF-8 + BOM, séparateur `;`, CRLF, montants suisses (1'234.56),
 /// dates dd.mm.yyyy. Limite dure 10'000 lignes (sinon 400).
+///
+/// Ordre : celui de la liste (`sortBy`, `sortDirection`, mêmes valeurs ; par
+/// défaut échéance croissante, NULL en dernier, égalités par identifiant
+/// décroissant), toutes pages comprises (#1929).
 pub async fn export_due_dates_csv_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,

@@ -242,11 +242,14 @@ impl BankAccountListFilter {
 ///   de facturation) ;
 /// - `include_archived` : + les archivés, clos ou non (toggle UI « afficher
 ///   archivés ») ; les deux : **tous** (export ZIP souveraineté).
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     filter: BankAccountListFilter,
-) -> Result<Vec<BankAccount>, DbError> {
+) -> Result<Vec<BankAccount>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     // (archivé ⇒ inclus si include_archived) ; (non archivé ⇒ ouvert, ou clos
     // si include_closed).
     let sql = match (filter.include_archived, filter.include_closed) {
@@ -273,7 +276,7 @@ pub async fn list_by_company(
     };
     sqlx::query_as::<_, BankAccount>(sql)
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
 }
@@ -1715,6 +1718,17 @@ impl ProviderBalance {
     /// La devise du solde, `CHF` pour la monnaie de base.
     pub fn currency(&self) -> &str {
         self.ledger_currency.as_deref().unwrap_or(BASE_CURRENCY)
+    }
+}
+
+/// Le libellé d'un compte bancaire montré à l'écran : sa banque, suivie de « · »
+/// et de sa description quand elle existe. **Une seule forme** pour la revue
+/// d'un prestataire : le compte de versement Stripe et le compte de la
+/// réception d'un montant identique (Story 110-4, #1850).
+pub fn account_label(bank_name: &str, description: Option<&str>) -> String {
+    match description {
+        Some(d) => format!("{bank_name} · {d}"),
+        None => bank_name.to_string(),
     }
 }
 

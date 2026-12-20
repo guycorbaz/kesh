@@ -39,6 +39,7 @@
 //! régression subie par `accounts_role_backfill.rs` en Story 16-1a, où un test
 //! est devenu muet en gardant ses assertions vertes pour la mauvaise raison.
 
+use kesh_db::entities::Acteur;
 use sqlx::MySqlPool;
 
 use kesh_db::test_fixtures::seed_accounting_company;
@@ -1224,7 +1225,7 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
     // les deux taux distincts forcent DEUX lignes de crédit de TVA.
     let invoice_id = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,
@@ -1256,9 +1257,14 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
     .map(|(inv, _)| inv.id)
     .expect("création de la facture par le vrai chemin applicatif");
 
-    invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-        .await
-        .expect("validation par le vrai chemin applicatif");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation par le vrai chemin applicatif");
 
     // L'invariant de la condition (3), MESURÉ sur la sortie du moteur et non
     // supposé : l'écriture porte exactement UNE ligne de crédit égale à

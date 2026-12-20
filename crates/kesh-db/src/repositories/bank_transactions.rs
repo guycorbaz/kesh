@@ -30,17 +30,20 @@ pub(crate) const COLUMNS: &str = "id, company_id, import_id, bank_account_id, bo
 /// Story 9-2b T3.2.7 — Liste **toutes** les transactions bancaires d'une
 /// company sans filtre `import_id`, pour l'export global ZIP. Tri stable
 /// `id ASC` (ordre d'insertion).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<BankTransaction>, DbError> {
+) -> Result<Vec<BankTransaction>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, BankTransaction>(&format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? \
          ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

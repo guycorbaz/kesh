@@ -2347,6 +2347,8 @@ provider-select-all = Alle ankreuzen
 provider-select-none = Alle abwählen
 provider-accept = Auswahl akzeptieren
 provider-accept-progress = Paket { $current } von { $total }
+provider-review-same-amount-badge = Gleicher Betrag
+provider-review-same-amount-received = Ein gleicher Betrag ({ $amount }) vom { $date } ist bereits auf { $account } verbucht (Buchung Nr. { $entry }). Prüfen Sie vor dem Akzeptieren, dass es sich nicht um diesen Vorgang handelt.
 provider-col-date = Datum
 provider-col-kind = Art
 provider-col-amount = Betrag
@@ -2469,6 +2471,7 @@ reports-section-expenses = Aufwand
 reports-total-assets = Total Aktiven
 reports-total-liabilities = Total Passiven
 reports-total-equity = Total Eigenkapital
+reports-total-liabilities-and-equity = Total Passiven und Eigenkapital
 reports-total-revenues = Total Ertrag
 reports-total-expenses = Total Aufwand
 reports-total-debit = Total Soll
@@ -3127,7 +3130,6 @@ email-templates-level-label = Stufe
 
 # Story 21-6b — Mahnungen (Versand der Debitorenmahnungen)
 reminders-page-title = Mahnungen
-reminders-forbidden = Zugriff nur für Buchhalter und Administratoren.
 reminders-empty = Keine Rechnung zu mahnen.
 reminders-load-error = Die Mahnungen konnten nicht geladen werden.
 reminders-retry = Erneut versuchen
@@ -3255,6 +3257,8 @@ settings-company-address-conflict-reload-failed = Versionskonflikt und Neuladen 
 # Story 34-6 (#953) — Hinweis bei einem Versionskonflikt, gemeinsam für die drei Bearbeitungen der Gesellschaft.
 settings-company-conflict-changed = Inzwischen gespeichert: { $value }
 settings-company-conflict-merged = Aus der inzwischen gespeicherten Fassung übernommen: { $value }
+settings-company-conflict-changed-named = { $field } — inzwischen gespeichert: { $value }
+settings-company-conflict-merged-named = { $field } — aus der inzwischen gespeicherten Fassung übernommen: { $value }
 settings-company-conflict-will-replace = Versionskonflikt: Die Gesellschaft wurde inzwischen geändert. Erneutes Speichern ersetzt die unter den Feldern angegebenen gespeicherten Werte.
 settings-company-conflict-merged-notice = Versionskonflikt: Die Felder, die Sie nicht geändert hatten, haben den inzwischen gespeicherten Wert übernommen. Prüfen Sie und speichern Sie erneut.
 settings-company-conflict-already-saved = Diese Werte waren bereits gespeichert.
@@ -3643,7 +3647,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = Das späte
 supplier-invoices-err-invoice-date-plain = Geben Sie das Rechnungsdatum ein.
 # Story 30-2b (#685) — die Rechnung wird neben dem Dokument erfasst (cf. fr-CH).
 supplier-invoices-new-title = Neue Lieferantenrechnung
-supplier-invoices-new-forbidden = Ihre Rolle erlaubt kein Erfassen von Lieferantenrechnungen.
 supplier-invoices-new-load-error = Die Seite konnte nicht geladen werden.
 supplier-invoices-back-to-list = Zurück zu den Lieferantenrechnungen
 supplier-invoices-back-to-documents = Zurück zu den zu bearbeitenden Dokumenten
@@ -4430,6 +4433,8 @@ mcp-server-settings-title = Servereinstellungen
 mcp-server-settings-updated = Letzte Änderung: { $date }
 mcp-server-state-off = Deaktiviert: /mcp antwortet wie eine Adresse, die nicht existiert.
 mcp-server-state-on = Aktiviert: Der Server antwortet den MCP-Schlüsseln dieser Firma, von den zugelassenen Adressen aus.
+mcp-server-state-pending-off = Nicht gespeicherte Änderung: Der Server wird beim Speichern deaktiviert.
+mcp-server-state-pending-on = Nicht gespeicherte Änderung: Der Server wird beim Speichern aktiviert.
 mcp-server-title = MCP-Server
 mcp-server-warning-filter-off = Filter deaktiviert: Jede Adresse ist zugelassen.
 mcp-server-warning-network-any-v4 = { $entry } lässt jeden IPv4-Client zu; um beide Familien zuzulassen, braucht es beide Einträge.
@@ -4774,6 +4779,8 @@ reconciliation-failed-fx-revaluation = Die betroffene Buchung ist eine Neubewert
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Analytisches Konto der Rechnung geändert
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Analytisches Konto der Buchung geändert
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Das Ändern des analytischen Kontos würde eine Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.
    *[other] Das Ändern des analytischen Kontos würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.
@@ -6548,3 +6555,11 @@ contacts-client-number-issues-reason-collision = Kollidiert mit: { $others }
 contacts-client-number-issues-reason-overlong = Zu lang: { $chars } Zeichen nach der Normalisierung (höchstens 50)
 contacts-client-number-issues-empty = Keine Kundennummer muss korrigiert werden.
 contacts-client-number-issues-error = Die zu korrigierenden Kundennummern konnten nicht gelesen werden.
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = Dieser Kontakt hat ausgestellte Rechnungen: Er bleibt Kunde.
+contact-form-is-client-locked-hint-one = Dieser Kontakt hat 1 ausgestellte Rechnung: Er bleibt Kunde.
+contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte Rechnungen: Er bleibt Kunde.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Der Kontakt dieser Rechnung war kein Kunde: Kesh hat sein Kästchen « Kunde » angekreuzt.

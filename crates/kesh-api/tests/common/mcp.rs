@@ -9,6 +9,7 @@
 //!
 //! Aucune donnée réelle : fixtures synthétiques et valeurs piégées.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -47,7 +48,7 @@ pub const TEST_JWT_SECRET: &str = "test-secret-32-bytes-minimum-test-secret-padd
 pub async fn compte(pool: &MySqlPool, company_id: i64, user_id: i64, numero: &str, nom: &str) {
     kesh_db::repositories::accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         kesh_db::entities::NewAccount::new(
             company_id,
             numero,

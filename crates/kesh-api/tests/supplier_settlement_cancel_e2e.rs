@@ -27,6 +27,7 @@ mod common {
     pub mod jour;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -141,7 +142,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -217,7 +218,7 @@ async fn open_invoice_of_au(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -420,7 +421,7 @@ async fn cancel_settlement_roles_and_refusals(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -470,7 +471,7 @@ async fn pay_then_cancel_the_invoice(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -545,9 +546,14 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    kesh_db::repositories::accounts::archive(&pool, charge, version, seeded.admin_user_id)
-        .await
-        .unwrap();
+    kesh_db::repositories::accounts::archive(
+        &pool,
+        charge,
+        version,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     let v: Value = get(&app, &token, &format!("/api/v1/supplier-invoices/{id}"))
         .await
         .json()
@@ -570,7 +576,7 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         &pool,
         charge,
         version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         false,
     )
     .await
@@ -841,7 +847,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         paid_on,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -860,7 +866,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),

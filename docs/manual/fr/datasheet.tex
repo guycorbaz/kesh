@@ -56,7 +56,7 @@ Exports & Données comptables et journal d'audit en archive ZIP de fichiers CSV,
 \begin{tabular}{LW}
 Déploiement & Docker Compose ; image Docker \texttt{gcorbaz/kesh}. Le conteneur écoute sur le port 80. \\
 Base de données & MariaDB 10.11 (image du fichier compose) ; 10.7 au minimum. MySQL n'est pas pris en charge. \\
-Matériel & Minimum : 1 processeur, 1 Go de mémoire, 5 Go de disque. Recommandé : 2 à 4 processeurs, 4 Go, 50 Go (conservation de dix ans comprise). \\
+Matériel & Minimum : 1 processeur, 1 Go de mémoire, 5 Go de disque. Recommandé : 2 à 4 processeurs, 4 Go, 50 Go (conservation de dix ans comprise). Écran du poste : 1280 pixels de large au moins. \\
 En production & Accès par HTTPS seulement, derrière un reverse proxy qui termine TLS. Ne jamais exposer directement le port 80 de Kesh ni le port 3306 de MariaDB sur Internet. \\
 \end{tabular}
 

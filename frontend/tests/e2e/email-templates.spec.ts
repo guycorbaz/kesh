@@ -6,6 +6,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — Story 20-2 (Epic 20 #224) : section Admin « Modèles d'e-mail ».
@@ -277,7 +278,7 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 			// Toast par son type, non par son libellé traduit (garde KF-043, #326) :
 			// un succès s'affiche, et aucune erreur (le conflit de version en est une).
 			await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
-			await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
+			await aucunToast(page, { type: 'error' });
 
 			// Rechargement : Rappel 1 porte l'objet saisi, Rappel 2 reste sur le Générique.
 			await page.reload();

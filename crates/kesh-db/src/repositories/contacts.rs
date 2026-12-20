@@ -1,8 +1,8 @@
 //! Repository CRUD pour `Contact` (Story 4.1).
 //!
 //! Pattern strictement calqué sur `accounts.rs` post-Story 3.5 :
-//! - Toutes les mutations (`create`, `update`, `archive`) acceptent `user_id`
-//!   et insèrent une entrée `audit_log` dans la même transaction.
+//! - Toutes les mutations (`create`, `update`, `archive`) acceptent l'`Acteur`
+//!   (l'utilisateur et, pour une clé d'API, la clé) et insèrent une entrée `audit_log` dans la même transaction.
 //! - Rollback explicite sur erreur audit (cohérence stylistique).
 //! - Convention `details_json` : snapshot direct pour create/archive,
 //!   wrapper `{before, after}` pour update.
@@ -18,7 +18,7 @@ use sqlx::mysql::MySqlPool;
 use kesh_core::listing::SortDirection;
 use kesh_core::text::canonical_key;
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::contact::{Contact, ContactType, ContactUpdate, NewContact};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::audit_log;
@@ -249,7 +249,7 @@ fn client_number_columns(raw: Option<&str>) -> (Option<String>, Option<String>) 
     }
 }
 
-pub async fn create(pool: &MySqlPool, user_id: i64, new: NewContact) -> Result<Contact, DbError> {
+pub async fn create(pool: &MySqlPool, acteur: Acteur, new: NewContact) -> Result<Contact, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     // Colonne `address` dérivée (#213) des composants structurés.
@@ -315,8 +315,8 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewContact) -> Result<C
     // Audit log (snapshot direct, pattern Story 3.5 create).
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "contact.created".to_string(),
             "contact".to_string(),
             contact.id,
@@ -420,17 +420,20 @@ pub async fn find_suppliers_by_invoice_iban(
 
 /// Liste simple (non paginée) — usage interne / tests.
 #[allow(dead_code)]
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     include_archived: bool,
-) -> Result<Vec<Contact>, DbError> {
+) -> Result<Vec<Contact>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     if include_archived {
         sqlx::query_as::<_, Contact>(&format!(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? ORDER BY name"
         ))
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
     } else {
@@ -438,7 +441,7 @@ pub async fn list_by_company(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? AND active = TRUE ORDER BY name"
         ))
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
     }
@@ -521,11 +524,17 @@ fn is_no_op_change(before: &Contact, changes: &ContactUpdate) -> bool {
 
 /// Met à jour un contact actif. Verrouillage optimiste + audit log (wrapper before/after).
 /// Retourne `IllegalStateTransition` si le contact est archivé.
+///
+/// **Un client qui a des factures émises le reste** (Story 72-6a, #2083) : décocher
+/// `is_client` d'un contact qui a des factures émises (validées, ou annulées par un
+/// avoir ; [`invoices::count_issued_by_contact`](crate::repositories::invoices::count_issued_by_contact))
+/// rend `DbError::ContactClientHasInvoices { count }`, sans rien écrire. Le refus
+/// vient après le conflit de version et le court-circuit « rien n'a changé ».
 pub async fn update(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: ContactUpdate,
 ) -> Result<Contact, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -563,6 +572,21 @@ pub async fn update(
     if is_no_op_change(&before, &changes) {
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(before);
+    }
+
+    // Story 72-6a (#2083, D2-D3) : un client qui a des factures émises le reste.
+    // Après le verrou de version et le no-op, avant l'UPDATE ; seule la DÉCOCHE
+    // est refusée (un non-client à factures se modifie, et se coche, comme avant).
+    // Le décompte lit la société du contact (`before.company_id`), sans verrou :
+    // aucun cycle de verrous avec la validation d'une facture (D9, E3 assumé).
+    if before.is_client && !changes.is_client {
+        let count =
+            crate::repositories::invoices::count_issued_by_contact(&mut *tx, before.company_id, id)
+                .await?;
+        if count > 0 {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::ContactClientHasInvoices { count });
+        }
     }
 
     let display = crate::entities::contact::derive_contact_address_display(
@@ -630,8 +654,8 @@ pub async fn update(
     });
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "contact.updated".to_string(),
             "contact".to_string(),
             id,
@@ -648,13 +672,79 @@ pub async fn update(
     Ok(after)
 }
 
+/// Story 72-6b (#2083, D1) — valider une facture **pose** le rôle « client » de
+/// son contact. Appelée par `invoices::validate_invoice` dans sa transaction,
+/// entre l'`UPDATE` de la facture et l'audit `invoice.validated` ; elle prend une
+/// **transaction**, jamais le pool : la pose ne survit pas à un refus.
+///
+/// Lecture **verrouillante** (`FOR UPDATE`, lecture courante, jamais l'instantané
+/// de la transaction, E2 et E5). Contact absent de la société : `Ok(false)`
+/// (branche défensive, l'étape 6 de la validation refuse avant). Rôle déjà posé :
+/// `Ok(false)`, ni version ni audit. Sinon `is_client = TRUE`, `version + 1`, une
+/// ligne `contact.updated` (`before`/`after`, `cause: "invoice.validated"`,
+/// `invoiceId`) au nom de l'utilisateur, et `Ok(true)`. Aucun filtre `active` : un
+/// contact archivé qui reçoit une facture est un client de l'histoire. Ne retire
+/// jamais le rôle.
+pub async fn ensure_client_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    contact_id: i64,
+    invoice_id: i64,
+    acteur: Acteur,
+) -> Result<bool, DbError> {
+    let before =
+        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
+            .bind(contact_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let Some(before) = before else {
+        return Ok(false);
+    };
+    if before.is_client {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE contacts SET is_client = TRUE, version = version + 1 WHERE id = ? AND company_id = ?",
+    )
+    .bind(contact_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let after = sqlx::query_as::<_, Contact>(FIND_BY_ID_SQL)
+        .bind(contact_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let details = serde_json::json!({
+        "before": contact_snapshot_json(&before),
+        "after": contact_snapshot_json(&after),
+        "cause": "invoice.validated",
+        "invoiceId": invoice_id,
+    });
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "contact.updated".to_string(),
+            "contact".to_string(),
+            contact_id,
+            Some(details),
+        ),
+    )
+    .await?;
+    Ok(true)
+}
+
 /// Archive un contact (active = false). Verrouillage optimiste + audit log.
 /// Retourne `IllegalStateTransition` si le contact est déjà archivé.
 pub async fn archive(
     pool: &MySqlPool,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<Contact, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -708,8 +798,8 @@ pub async fn archive(
     // Audit log (snapshot direct, pattern Story 3.5 archive).
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "contact.archived".to_string(),
             "contact".to_string(),
             id,
@@ -805,7 +895,7 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact 001"),
         )
         .await
@@ -831,7 +921,7 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Audit"),
         )
         .await
@@ -874,11 +964,15 @@ mod tests {
 
         let mut a = new_contact(company_id, "TestContact IDE A");
         a.ide_number = Some("CHE109322551".into());
-        create(&pool, admin_user_id, a).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), a)
+            .await
+            .unwrap();
 
         let mut b = new_contact(company_id, "TestContact IDE B");
         b.ide_number = Some("CHE109322551".into());
-        let err = create(&pool, admin_user_id, b).await.unwrap_err();
+        let err = create(&pool, Acteur::utilisateur(admin_user_id), b)
+            .await
+            .unwrap_err();
         assert!(matches!(err, DbError::UniqueConstraintViolation(_)));
 
         cleanup_test_contacts(&pool, company_id).await;
@@ -893,14 +987,14 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Null A"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Null B"),
         )
         .await
@@ -919,7 +1013,9 @@ mod tests {
 
         let mut n = new_contact(company_id, "TestContact MWST");
         n.ide_number = Some("CHE109322551".into());
-        let contact = create(&pool, admin_user_id, n).await.unwrap();
+        let contact = create(&pool, Acteur::utilisateur(admin_user_id), n)
+            .await
+            .unwrap();
 
         assert_eq!(contact.ide_number, Some("CHE109322551".to_string()));
         assert_eq!(contact.ide_number.as_ref().unwrap().len(), 12);
@@ -936,7 +1032,7 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Lock"),
         )
         .await
@@ -946,7 +1042,7 @@ mod tests {
             &pool,
             contact.id,
             contact.version,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             ContactUpdate {
                 contact_type: ContactType::Personne,
                 name: "TestContact Lock Updated".into(),
@@ -980,7 +1076,7 @@ mod tests {
             &pool,
             contact.id,
             1,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             ContactUpdate {
                 contact_type: ContactType::Personne,
                 name: "Should Fail".into(),
@@ -1020,7 +1116,7 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Before"),
         )
         .await
@@ -1030,7 +1126,7 @@ mod tests {
             &pool,
             contact.id,
             contact.version,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             ContactUpdate {
                 contact_type: ContactType::Personne,
                 name: "TestContact After".into(),
@@ -1097,20 +1193,25 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact ToArch"),
         )
         .await
         .unwrap();
-        let archived = archive(&pool, contact.id, contact.version, admin_user_id)
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            contact.id,
+            contact.version,
+            Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
 
         let err = update(
             &pool,
             archived.id,
             archived.version,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             ContactUpdate {
                 contact_type: ContactType::Entreprise,
                 name: "Should Fail".into(),
@@ -1150,16 +1251,21 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Arch"),
         )
         .await
         .unwrap();
         assert!(contact.active);
 
-        let archived = archive(&pool, contact.id, contact.version, admin_user_id)
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            contact.id,
+            contact.version,
+            Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
         assert!(!archived.active);
         assert_eq!(archived.version, 2);
 
@@ -1187,18 +1293,28 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact DoubleArch"),
         )
         .await
         .unwrap();
-        let archived = archive(&pool, contact.id, contact.version, admin_user_id)
-            .await
-            .unwrap();
+        let archived = archive(
+            &pool,
+            contact.id,
+            contact.version,
+            Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
 
-        let err = archive(&pool, archived.id, archived.version, admin_user_id)
-            .await
-            .unwrap_err();
+        let err = archive(
+            &pool,
+            archived.id,
+            archived.version,
+            Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, DbError::IllegalStateTransition(_)));
 
         cleanup_test_contacts(&pool, company_id).await;
@@ -1213,10 +1329,14 @@ mod tests {
 
         let mut p1 = new_contact(company_id, "TestContact Personne 1");
         p1.contact_type = ContactType::Personne;
-        create(&pool, admin_user_id, p1).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), p1)
+            .await
+            .unwrap();
 
         let e1 = new_contact(company_id, "TestContact Entreprise 1");
-        create(&pool, admin_user_id, e1).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), e1)
+            .await
+            .unwrap();
 
         let result = list_by_company_paginated(
             &pool,
@@ -1256,12 +1376,16 @@ mod tests {
         let mut client = new_contact(company_id, "TestContact ClientOnly");
         client.is_client = true;
         client.is_supplier = false;
-        create(&pool, admin_user_id, client).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), client)
+            .await
+            .unwrap();
 
         let mut supplier = new_contact(company_id, "TestContact SupplierOnly");
         supplier.is_client = false;
         supplier.is_supplier = true;
-        create(&pool, admin_user_id, supplier).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), supplier)
+            .await
+            .unwrap();
 
         let result = list_by_company_paginated(
             &pool,
@@ -1295,21 +1419,21 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Alpha SA"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Beta GmbH"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Gamma Srl"),
         )
         .await
@@ -1351,14 +1475,14 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact 100% Promo"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Other"),
         )
         .await
@@ -1399,7 +1523,9 @@ mod tests {
 
         let mut porteur = new_contact(company_id, "TestContact Porteur IDE");
         porteur.ide_number = Some("CHE109322551".into());
-        create(&pool, admin_user_id, porteur).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), porteur)
+            .await
+            .unwrap();
 
         let cherche = |terme: &str| ContactListQuery {
             search: Some(terme.to_string()),
@@ -1451,7 +1577,9 @@ mod tests {
 
         let mut porteur = new_contact(company_id, "TestContact Etoiles");
         porteur.ide_number = Some("CHE116281838".into());
-        create(&pool, admin_user_id, porteur).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), porteur)
+            .await
+            .unwrap();
 
         // Le fragment `1162` ne survivrait pas seul à cette branche : on vérifie
         // qu'un terme d'opérateurs n'explose pas et ne remonte rien d'absurde.
@@ -1473,7 +1601,9 @@ mod tests {
         let mut second = new_contact(company_id, "TestContact Tilde");
         // ⚠️ 12 caractères exactement — la colonne est un `VARCHAR(12)`.
         second.ide_number = Some("CHE~11628183".into());
-        create(&pool, admin_user_id, second).await.unwrap();
+        create(&pool, Acteur::utilisateur(admin_user_id), second)
+            .await
+            .unwrap();
         let par_ide = list_by_company_paginated(
             &pool,
             company_id,
@@ -1528,9 +1658,13 @@ mod tests {
             "TestContact Jean Rochat",
             "TestContact Jean Zwahlen",
         ] {
-            create(&pool, admin_user_id, new_contact(company_id, nom))
-                .await
-                .unwrap();
+            create(
+                &pool,
+                Acteur::utilisateur(admin_user_id),
+                new_contact(company_id, nom),
+            )
+            .await
+            .unwrap();
         }
 
         let result = list_by_company_paginated(
@@ -1572,9 +1706,13 @@ mod tests {
             "TestContact Mueller AG",
             "TestContact Muller SA",
         ] {
-            create(&pool, admin_user_id, new_contact(company_id, nom))
-                .await
-                .unwrap();
+            create(
+                &pool,
+                Acteur::utilisateur(admin_user_id),
+                new_contact(company_id, nom),
+            )
+            .await
+            .unwrap();
         }
 
         let result = list_by_company_paginated(
@@ -1615,7 +1753,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Camargo Associes"),
         )
         .await
@@ -1668,21 +1806,21 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Charlie"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Alpha"),
         )
         .await
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Bravo"),
         )
         .await
@@ -1777,21 +1915,26 @@ mod tests {
 
         let active = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Active"),
         )
         .await
         .unwrap();
         let to_arch = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact ToArchive"),
         )
         .await
         .unwrap();
-        archive(&pool, to_arch.id, to_arch.version, admin_user_id)
-            .await
-            .unwrap();
+        archive(
+            &pool,
+            to_arch.id,
+            to_arch.version,
+            Acteur::utilisateur(admin_user_id),
+        )
+        .await
+        .unwrap();
 
         let default_list = list_by_company_paginated(
             &pool,
@@ -1857,7 +2000,7 @@ mod tests {
     async fn payment_terms_days_roundtrip_and_isolated_update_bumps_version() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
 
         let mut new = new_contact(company_id, "TestContact PTD 21-1");
         new.default_payment_terms_days = Some(30);
@@ -1911,7 +2054,9 @@ mod tests {
         let mut new = new_contact(company_id, "TestContact NoOp");
         new.address = Some("Rue 1".into());
         new.email = Some("a@b.ch".into());
-        let contact = create(&pool, admin_user_id, new).await.unwrap();
+        let contact = create(&pool, Acteur::utilisateur(admin_user_id), new)
+            .await
+            .unwrap();
         let version_initial = contact.version;
         let updated_at_initial = contact.updated_at;
 
@@ -1919,7 +2064,7 @@ mod tests {
             &pool,
             contact.id,
             version_initial,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             contact_to_update(&contact),
         )
         .await
@@ -1961,7 +2106,7 @@ mod tests {
 
         let contact = create(
             &pool,
-            admin_user_id,
+            Acteur::utilisateur(admin_user_id),
             new_contact(company_id, "TestContact Partial"),
         )
         .await
@@ -1971,9 +2116,15 @@ mod tests {
         let mut changes = contact_to_update(&contact);
         changes.name = "TestContact Partial Renamed".into();
 
-        let result = update(&pool, contact.id, version_initial, admin_user_id, changes)
-            .await
-            .unwrap();
+        let result = update(
+            &pool,
+            contact.id,
+            version_initial,
+            Acteur::utilisateur(admin_user_id),
+            changes,
+        )
+        .await
+        .unwrap();
         assert_eq!(result.version, version_initial + 1);
         assert_eq!(result.name, "TestContact Partial Renamed");
 
@@ -2008,7 +2159,7 @@ mod tests {
     async fn client_number_roundtrip_and_isolated_update_bumps_version() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut new = new_contact(company_id, "TestContact CN Roundtrip");
@@ -2049,7 +2200,7 @@ mod tests {
     async fn client_number_rejects_duplicate_between_active_contacts() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Dup A");
@@ -2074,7 +2225,7 @@ mod tests {
     async fn client_number_allows_multiple_nulls() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let a = create(
@@ -2107,7 +2258,7 @@ mod tests {
     async fn client_number_uniqueness_is_case_insensitive() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Case A");
@@ -2134,7 +2285,7 @@ mod tests {
     async fn client_number_uniqueness_folds_unicode_composition() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN NFC");
@@ -2160,7 +2311,7 @@ mod tests {
     async fn client_number_uniqueness_sees_through_zero_width_characters() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN ZW A");
@@ -2185,7 +2336,7 @@ mod tests {
     async fn client_number_same_number_coexists_across_companies() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let other_company_id: i64 = sqlx::query_scalar(
@@ -2232,7 +2383,7 @@ mod tests {
     async fn client_number_accents_distinguish_two_clients() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Acc A");
@@ -2287,7 +2438,7 @@ mod tests {
     async fn entirely_invisible_client_number_is_stored_as_null() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Invisible");
@@ -2309,7 +2460,7 @@ mod tests {
     async fn search_matches_the_displayed_client_number() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Search");
@@ -2351,7 +2502,7 @@ mod tests {
     async fn archived_contact_releases_its_client_number() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut a = new_contact(company_id, "TestContact CN Archived");
@@ -2380,7 +2531,7 @@ mod tests {
     async fn client_number_change_is_written_to_audit_log() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
-        let user_id = get_admin_user_id(&pool).await;
+        let user_id = Acteur::utilisateur(get_admin_user_id(&pool).await);
         cleanup_test_contacts(&pool, company_id).await;
 
         let mut new = new_contact(company_id, "TestContact CN Audit");

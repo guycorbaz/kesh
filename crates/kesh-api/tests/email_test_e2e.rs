@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -225,7 +226,7 @@ async fn audits_essai(pool: &MySqlPool) -> Vec<(i64, String, i64, Value)> {
 async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,
@@ -254,7 +255,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     .unwrap();
     let (invoice, _) = invoices::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewInvoice {
             company_id,
             contact_id: contact.id,
@@ -274,7 +275,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(user_id))
         .await
         .expect("validation");
     invoice.id

@@ -520,7 +520,7 @@ async fn t_b5_i_la_contre_passation_d_abord_puis_la_cloture(pool: MySqlPool) {
     let (p, company, user) = (pool.clone(), s.company_id, s.admin_user_id);
     let b = tokio::spawn(async move {
         kesh_db::retry::retry_on_deadlock("test::close", || {
-            fiscal_years::close(&p, user, company, n1)
+            fiscal_years::close(&p, Acteur::utilisateur(user), company, n1)
         })
         .await
     });

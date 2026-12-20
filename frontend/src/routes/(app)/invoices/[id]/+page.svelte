@@ -89,6 +89,7 @@
 	} from '$lib/shared/utils/settlement-cancel-blocked';
 	import {
 		notifyError,
+		notifyInfo,
 		notifyMissingFiscalYearOrFallback,
 		notifySuccess,
 		notifyWarning
@@ -626,6 +627,16 @@
 						})
 					: i18nMsg('invoice-validate-success-no-number', 'Facture validée'),
 			);
+			// Story 72-6b (#2083) : lue sur la réponse de la validation (`updated`),
+			// jamais sur la facture relue par `getInvoice`, qui n'a pas le champ.
+			if (updated.contactMarkedClient === true) {
+				notifyInfo(
+					i18nMsg(
+						'invoice-validate-contact-marked-client',
+						"Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».",
+					),
+				);
+			}
 			validateOpen = false;
 		} catch (err) {
 			if (isApiError(err)) {
