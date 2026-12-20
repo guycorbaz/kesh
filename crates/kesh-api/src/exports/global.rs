@@ -18,12 +18,17 @@
 //! trois (19, 18, 18), tous faux après la 25-5-a (revue P1). Le seul nombre
 //! qui compte est **dérivé** de [`TABLES_EXPORTEES`].
 //!
-//! ⚠️ **Lectures successives, sans instantané commun** : chaque table est lue
-//! par sa propre requête sur le pool. Une écriture concurrente pendant
-//! l'export peut donc y laisser une incohérence (ligne fille sans parent).
-//! Défaut antérieur à la 25-5-a, tracé par #465. La sauvegarde d'installation,
-//! elle, lit dans un instantané (`kesh_db::snapshot::ReadSnapshot`, Story 28-3,
-//! #633), réutilisable ici.
+//! **Un seul instantané** (Story 110-5, #465) : toutes les tables se lisent dans
+//! un `kesh_db::snapshot::ReadSnapshot` (une connexion, une vue de la base, lectures
+//! non verrouillantes), comme la sauvegarde d'installation (Story 28-3, #633) —
+//! sauf la société (`company.csv`), que l'appelant a lue juste avant.
+//! Une saisie ou une suppression validée pendant l'export n'y laisse donc ni ligne
+//! fille sans son parent, ni parent privé de ses lignes. Les deux seules
+//! écritures de l'export (`get_or_create_default` des réglages de facturation
+//! et de relance, idempotentes) passent **avant** l'ouverture de l'instantané,
+//! qui est en lecture seule ; la sérialisation, après sa clôture, ne touche plus
+//! la base. Garde : `build_global_export_in_ne_lit_que_dans_l_instantane`
+//! (`tests/exports_global_e2e.rs`).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -64,12 +69,28 @@ use crate::exports::csv_tables::{
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
-use kesh_db::entities::Company;
+use kesh_db::entities::audit_log::AuditLogEntry;
+use kesh_db::entities::contact_person::ContactPerson;
+use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
+use kesh_db::entities::vat_return::{
+    VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord,
+    VatReturnSettlementCancellationRecord,
+};
+use kesh_db::entities::{
+    Account, BankAccount, BankImport, BankProfile, BankTransaction, Company,
+    CompanyDunningSettings, CompanyInvoiceSettings, Contact, CreditNote, CreditNoteLine,
+    DunningLevel, FiscalYear, Invoice, InvoiceLine, InvoiceReminder, InvoiceSettlement,
+    JournalEntry, JournalEntryLine, PaymentBatch, PaymentBatchItem, Product, Project,
+    ReconciliationRule, SupplierInvoice, SupplierInvoiceLine, VatCode, VatCodeEquivalence, VatRate,
+    VatRegistration, VatYear,
+};
+use kesh_db::repositories::exchange_rates::CompanyRate;
 use kesh_db::repositories::{
     accounts, bank_accounts, bank_imports, bank_profiles, bank_transactions,
     company_dunning_settings, company_invoice_settings, contacts, dunning_levels, fiscal_years,
     invoice_reminders, invoices, journal_entries, reconciliation_rules, vat_rates,
 };
+use kesh_db::snapshot::ReadSnapshot;
 // Story 25-5-a (#386).
 use kesh_db::repositories::{
     audit_log, contact_persons, credit_notes, imported_supplier_invoices, invoice_settlements,
@@ -320,170 +341,407 @@ pub async fn build_global_export(
     company: &Company,
     locale_bcp47: &str,
 ) -> Result<(Vec<u8>, GlobalExportMeta), AppError> {
+    build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await
+}
+
+/// Futur boxé `Send`, alias local (std seule, comme `kesh_db::backup`).
+#[doc(hidden)]
+pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// Point d'entrée des tests de [`build_global_export`] (Story 110-5, #465) :
+/// même export, avec un **observateur** appelé et attendu après **chacune**
+/// de ses lectures (`lire!`), avec le nom de leur CSV. Vide en production ; un test y
+/// place une écriture concurrente, validée sur une autre connexion.
+#[doc(hidden)]
+pub async fn build_global_export_obs(
+    pool: &MySqlPool,
+    company: &Company,
+    locale_bcp47: &str,
+    obs: &mut (dyn FnMut(&'static str) -> BoxFuture<'static, ()> + Send),
+) -> Result<(Vec<u8>, GlobalExportMeta), AppError> {
     let start = Instant::now();
     let company_id = company.id;
 
-    // -------- 1. Une requête par table exportée --------
+    // Les deux seules écritures de l'export (lazy-create idempotent : la ligne
+    // est injectée avec ses défauts si elle manque), **avant** l'instantané, qui
+    // est en lecture seule. Le seed lazy des niveaux de relance n'est PAS
+    // déclenché (souveraineté = photo de l'état réel, pas d'effet de bord
+    // métier). L'instantané les relit : elles sont validées avant son ouverture.
+    company_invoice_settings::get_or_create_default(pool, company_id)
+        .await
+        .map_err(map_db)?;
+    company_dunning_settings::get_or_create_default(pool, company_id)
+        .await
+        .map_err(map_db)?;
+
+    let mut snap = ReadSnapshot::begin(pool).await.map_err(map_db)?;
+    let lu = build_global_export_in(&mut snap, company, obs).await?;
+    // Erreur de clôture propagée : l'export échoue même si tout est lu (C-28-3-20).
+    snap.finish().await.map_err(map_db)?;
+    assembler_le_zip(lu, company, locale_bcp47, start)
+}
+
+/// Les lignes lues dans l'instantané, une par table exportée, rendues par
+/// [`build_global_export_in`] puis sérialisées par [`assembler_le_zip`] après la
+/// clôture de l'instantané.
+struct LignesLues {
+    company_rows: Vec<Company>,
+    fiscal_years_rows: Vec<FiscalYear>,
+    accounts_rows: Vec<Account>,
+    journal_entries_rows: Vec<JournalEntry>,
+    journal_entry_lines_rows: Vec<JournalEntryLine>,
+    contacts_rows: Vec<Contact>,
+    products_rows: Vec<Product>,
+    invoices_rows: Vec<Invoice>,
+    invoice_lines_rows: Vec<InvoiceLine>,
+    bank_accounts_rows: Vec<BankAccount>,
+    bank_imports_rows: Vec<BankImport>,
+    bank_transactions_rows: Vec<BankTransaction>,
+    vat_rates_rows: Vec<VatRate>,
+    cis_rows: Vec<CompanyInvoiceSettings>,
+    dunning_levels_rows: Vec<DunningLevel>,
+    cds_rows: Vec<CompanyDunningSettings>,
+    invoice_reminders_rows: Vec<InvoiceReminder>,
+    reconciliation_rules_rows: Vec<ReconciliationRule>,
+    bank_profiles_rows: Vec<BankProfile>,
+    credit_notes_rows: Vec<CreditNote>,
+    credit_note_lines_rows: Vec<CreditNoteLine>,
+    supplier_invoices_rows: Vec<SupplierInvoice>,
+    supplier_invoice_lines_rows: Vec<SupplierInvoiceLine>,
+    payment_batches_rows: Vec<PaymentBatch>,
+    payment_batch_items_rows: Vec<PaymentBatchItem>,
+    invoice_settlements_rows: Vec<InvoiceSettlement>,
+    projects_rows: Vec<Project>,
+    contact_persons_rows: Vec<ContactPerson>,
+    imported_supplier_invoices_rows: Vec<ImportedSupplierInvoice>,
+    audit_log_rows: Vec<AuditLogEntry>,
+    exchange_rates_rows: Vec<CompanyRate>,
+    vat_codes_rows: Vec<VatCode>,
+    vat_code_equivalences_rows: Vec<VatCodeEquivalence>,
+    vat_registrations_rows: Vec<VatRegistration>,
+    vat_years_rows: Vec<VatYear>,
+    vat_returns_rows: Vec<VatReturnRecord>,
+    vat_return_lines_rows: Vec<VatReturnLineRecord>,
+    vat_return_documents_rows: Vec<VatReturnDocumentRecord>,
+    vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
+}
+
+/// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
+/// l'appelant, dans l'instantané, une requête chacune, et l'observateur appelé (et attendu) après chacune avec le nom de
+/// son CSV.
+///
+/// Il ne reçoit **aucun pool** : une lecture neuve écrite ici n'a d'autre
+/// exécuteur que l'instantané (garde lexicale de `tests/exports_global_e2e.rs`).
+async fn build_global_export_in(
+    snap: &mut ReadSnapshot,
+    company: &Company,
+    obs: &mut (dyn FnMut(&'static str) -> BoxFuture<'static, ()> + Send),
+) -> Result<LignesLues, AppError> {
+    let company_id = company.id;
+
+    // Une lecture, puis l'observateur : un test y place l'écriture concurrente,
+    // validée avant la lecture suivante.
+    macro_rules! lire {
+        ($csv:literal, $lecture:expr) => {{
+            let rows = $lecture.await.map_err(map_db)?;
+            obs($csv).await;
+            rows
+        }};
+    }
+
     let company_rows = vec![company.clone()];
-    let fiscal_years_rows = fiscal_years::list_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
+    let fiscal_years_rows = lire!(
+        "fiscal_years.csv",
+        fiscal_years::list_by_company(snap.conn(), company_id)
+    );
     // accounts/contacts : verrouiller include_archived=true (souveraineté).
-    let accounts_rows =
-        accounts::list_by_company(pool, company_id, /*include_archived=*/ true)
-            .await
-            .map_err(map_db)?;
-    let journal_entries_rows = journal_entries::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let journal_entry_lines_rows = journal_entries::list_all_lines_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let contacts_rows =
-        contacts::list_by_company(pool, company_id, /*include_archived=*/ true)
-            .await
-            .map_err(map_db)?;
-    let products_rows = kesh_db::repositories::products::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let invoices_rows = invoices::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let invoice_lines_rows = invoices::list_all_lines_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
+    let accounts_rows = lire!(
+        "accounts.csv",
+        accounts::list_by_company(snap.conn(), company_id, /*include_archived=*/ true)
+    );
+    let journal_entries_rows = lire!(
+        "journal_entries.csv",
+        journal_entries::list_all_by_company(snap.conn(), company_id)
+    );
+    let journal_entry_lines_rows = lire!(
+        "journal_entry_lines.csv",
+        journal_entries::list_all_lines_by_company(snap.conn(), company_id)
+    );
+    let contacts_rows = lire!(
+        "contacts.csv",
+        contacts::list_by_company(snap.conn(), company_id, /*include_archived=*/ true)
+    );
+    let products_rows = lire!(
+        "products.csv",
+        kesh_db::repositories::products::list_all_by_company(snap.conn(), company_id)
+    );
+    let invoices_rows = lire!(
+        "invoices.csv",
+        invoices::list_all_by_company(snap.conn(), company_id)
+    );
+    let invoice_lines_rows = lire!(
+        "invoice_lines.csv",
+        invoices::list_all_lines_by_company(snap.conn(), company_id)
+    );
     // Story v014-1 : include_archived=true pour souveraineté CO Art. 957
     // (conservation 10 ans). Cohérent pattern accounts/contacts ci-dessus.
     // Story 28-4a (#642) : les comptes clos aussi — tous les comptes.
-    let bank_accounts_rows =
-        bank_accounts::list_by_company(pool, company_id, bank_accounts::BankAccountListFilter::ALL)
-            .await
-            .map_err(map_db)?;
-    let bank_imports_rows = bank_imports::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let bank_transactions_rows = bank_transactions::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let vat_rates_rows = vat_rates::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    // lazy-create OK : write idempotent, row injectée avec defaults si absente.
-    let cis_row = company_invoice_settings::get_or_create_default(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let cis_rows = vec![cis_row];
-    let dunning_levels_rows = dunning_levels::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    // lazy-create OK (write idempotent). Le seed lazy des niveaux n'est PAS déclenché
-    // par l'export (souveraineté = photo de l'état réel, pas d'effet de bord métier).
-    let cds_row = company_dunning_settings::get_or_create_default(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let cds_rows = vec![cds_row];
-    let invoice_reminders_rows = invoice_reminders::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let reconciliation_rules_rows = reconciliation_rules::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let bank_profiles_rows = bank_profiles::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
+    let bank_accounts_rows = lire!(
+        "bank_accounts.csv",
+        bank_accounts::list_by_company(
+            snap.conn(),
+            company_id,
+            bank_accounts::BankAccountListFilter::ALL
+        )
+    );
+    let bank_imports_rows = lire!(
+        "bank_imports.csv",
+        bank_imports::list_all_by_company(snap.conn(), company_id)
+    );
+    let bank_transactions_rows = lire!(
+        "bank_transactions.csv",
+        bank_transactions::list_all_by_company(snap.conn(), company_id)
+    );
+    let vat_rates_rows = lire!(
+        "vat_rates.csv",
+        vat_rates::list_all_by_company(snap.conn(), company_id)
+    );
+    // Les lignes des deux réglages ont été créées avant l'instantané (écritures
+    // idempotentes de l'enveloppe) : on les relit, sans écrire.
+    let cis_rows = vec![
+        lire!(
+            "company_invoice_settings.csv",
+            company_invoice_settings::find_by_company(snap.conn(), company_id)
+        )
+        .ok_or_else(|| {
+            AppError::GlobalExportFailed("réglages de facturation absents de l'instantané".into())
+        })?,
+    ];
+    let dunning_levels_rows = lire!(
+        "dunning_levels.csv",
+        dunning_levels::list_all_by_company(snap.conn(), company_id)
+    );
+    let cds_rows = vec![
+        lire!(
+            "company_dunning_settings.csv",
+            company_dunning_settings::find_by_company(snap.conn(), company_id)
+        )
+        .ok_or_else(|| {
+            AppError::GlobalExportFailed("réglages de relance absents de l'instantané".into())
+        })?,
+    ];
+    let invoice_reminders_rows = lire!(
+        "invoice_reminders.csv",
+        invoice_reminders::list_all_by_company(snap.conn(), company_id)
+    );
+    let reconciliation_rules_rows = lire!(
+        "reconciliation_rules.csv",
+        reconciliation_rules::list_all_by_company(snap.conn(), company_id)
+    );
+    let bank_profiles_rows = lire!(
+        "bank_profiles.csv",
+        bank_profiles::list_all_by_company(snap.conn(), company_id)
+    );
 
     // -------- 1-bis. Story 25-5-a (#386) : les onze tables comptables qui
     // manquaient. Toutes ces lectures sont NON BORNÉES et scopées `company_id` ;
     // cf. leurs doc-comments côté dépôt.
-    let credit_notes_rows = credit_notes::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let credit_note_lines_rows = credit_notes::list_all_lines_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let supplier_invoices_rows = supplier_invoices::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let supplier_invoice_lines_rows =
-        supplier_invoices::list_all_lines_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    let payment_batches_rows = payment_batches::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let payment_batch_items_rows = payment_batches::list_all_items_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let invoice_settlements_rows = invoice_settlements::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
+    let credit_notes_rows = lire!(
+        "credit_notes.csv",
+        credit_notes::list_all_by_company(snap.conn(), company_id)
+    );
+    let credit_note_lines_rows = lire!(
+        "credit_note_lines.csv",
+        credit_notes::list_all_lines_by_company(snap.conn(), company_id)
+    );
+    let supplier_invoices_rows = lire!(
+        "supplier_invoices.csv",
+        supplier_invoices::list_all_by_company(snap.conn(), company_id)
+    );
+    let supplier_invoice_lines_rows = lire!(
+        "supplier_invoice_lines.csv",
+        supplier_invoices::list_all_lines_by_company(snap.conn(), company_id)
+    );
+    let payment_batches_rows = lire!(
+        "payment_batches.csv",
+        payment_batches::list_all_by_company(snap.conn(), company_id)
+    );
+    let payment_batch_items_rows = lire!(
+        "payment_batch_items.csv",
+        payment_batches::list_all_items_by_company(snap.conn(), company_id)
+    );
+    let invoice_settlements_rows = lire!(
+        "invoice_settlements.csv",
+        invoice_settlements::list_all_by_company(snap.conn(), company_id)
+    );
     // include_archived = true : souveraineté, cf. accounts/contacts plus haut.
-    let projects_rows =
-        projects::list_by_company(pool, company_id, /*include_archived=*/ true)
-            .await
-            .map_err(map_db)?;
-    let contact_persons_rows = contact_persons::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    let imported_supplier_invoices_rows =
-        imported_supplier_invoices::list_all_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    let audit_log_rows = audit_log::list_all_by_company(pool, company_id)
-        .await
-        .map_err(map_db)?;
-    // Story 37-2 — cours retenus (le dépôt des cours prend une connexion).
-    let exchange_rates_rows = {
-        let mut conn = pool
-            .acquire()
-            .await
-            .map_err(|e| map_db(kesh_db::errors::map_db_error(e)))?;
-        kesh_db::repositories::exchange_rates::list_all_by_company(&mut conn, company_id)
-            .await
-            .map_err(map_db)?
-    };
+    let projects_rows = lire!(
+        "projects.csv",
+        projects::list_by_company(snap.conn(), company_id, /*include_archived=*/ true)
+    );
+    let contact_persons_rows = lire!(
+        "contact_persons.csv",
+        contact_persons::list_all_by_company(snap.conn(), company_id)
+    );
+    let imported_supplier_invoices_rows = lire!(
+        "imported_supplier_invoices.csv",
+        imported_supplier_invoices::list_all_by_company(snap.conn(), company_id)
+    );
+    let audit_log_rows = lire!(
+        "audit_log.csv",
+        audit_log::list_all_by_company(snap.conn(), company_id)
+    );
+    // Story 37-2 — cours retenus (le dépôt des cours lit sur la connexion de
+    // l'instantané).
+    let exchange_rates_rows = lire!(
+        "exchange_rates.csv",
+        kesh_db::repositories::exchange_rates::list_all_by_company(snap.conn(), company_id)
+    );
     // Story tva1-1a (#394) — tous les codes (actifs ou non) et leurs
     // équivalences, scopées par la société de leur code.
-    let vat_codes_rows = kesh_db::repositories::vat_codes::list_by_company(pool, company_id, true)
-        .await
-        .map_err(map_db)?;
-    let vat_code_equivalences_rows =
-        kesh_db::repositories::vat_codes::list_equivalences_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
+    let vat_codes_rows = lire!(
+        "vat_codes.csv",
+        kesh_db::repositories::vat_codes::list_by_company(snap.conn(), company_id, true)
+    );
+    let vat_code_equivalences_rows = lire!(
+        "vat_code_equivalences.csv",
+        kesh_db::repositories::vat_codes::list_equivalences_by_company(snap.conn(), company_id)
+    );
     // Story tva1-3 — les inscriptions et les années de TVA de la société.
     // Story 81-1c (AC-5, C-1c-23) : l'export n'est pas une lecture du réglage
     // suisse — il lit TOUTES les inscriptions (toutes juridictions et tous
     // régimes) ; les années, réglage du décompte suisse, restent celles du
     // chargeur.
-    let vat_registrations_rows =
-        kesh_db::repositories::vat_settings::list_all_registrations_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    let (_, vat_years_rows) =
-        kesh_db::repositories::vat_settings::load_for_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    // Story 84-1 — les décomptes de TVA, leurs lignes et leurs pièces.
-    let vat_returns_rows =
-        kesh_db::repositories::vat_returns::list_all_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    let vat_return_lines_rows =
-        kesh_db::repositories::vat_returns::list_all_lines_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    let vat_return_documents_rows =
-        kesh_db::repositories::vat_returns::list_all_documents_by_company(pool, company_id)
-            .await
-            .map_err(map_db)?;
-    // Story tva4b-1 — l'historique des comptabilisations annulées.
-    let vat_return_settlement_cancellations_rows =
-        kesh_db::repositories::vat_returns::list_all_settlement_cancellations_by_company(
-            pool, company_id,
+    let vat_registrations_rows = lire!(
+        "vat_registrations.csv",
+        kesh_db::repositories::vat_settings::list_all_registrations_by_company_on(
+            snap.conn(),
+            company_id
         )
-        .await
-        .map_err(map_db)?;
+    );
+    // Les années : le « (_, années) » du chargeur ; son élément « inscriptions
+    // suisses » est jeté.
+    let (_, vat_years_rows) = lire!(
+        "vat_years.csv",
+        kesh_db::repositories::vat_settings::load_for_company_on(snap.conn(), company_id)
+    );
+    // Story 84-1 — les décomptes de TVA, leurs lignes et leurs pièces.
+    let vat_returns_rows = lire!(
+        "vat_returns.csv",
+        kesh_db::repositories::vat_returns::list_all_by_company_on(snap.conn(), company_id)
+    );
+    let vat_return_lines_rows = lire!(
+        "vat_return_lines.csv",
+        kesh_db::repositories::vat_returns::list_all_lines_by_company_on(snap.conn(), company_id)
+    );
+    let vat_return_documents_rows = lire!(
+        "vat_return_documents.csv",
+        kesh_db::repositories::vat_returns::list_all_documents_by_company_on(
+            snap.conn(),
+            company_id
+        )
+    );
+    // Story tva4b-1 — l'historique des comptabilisations annulées.
+    let vat_return_settlement_cancellations_rows = lire!(
+        "vat_return_settlement_cancellations.csv",
+        kesh_db::repositories::vat_returns::list_all_settlement_cancellations_by_company_on(
+            snap.conn(),
+            company_id
+        )
+    );
+
+    Ok(LignesLues {
+        company_rows,
+        fiscal_years_rows,
+        accounts_rows,
+        journal_entries_rows,
+        journal_entry_lines_rows,
+        contacts_rows,
+        products_rows,
+        invoices_rows,
+        invoice_lines_rows,
+        bank_accounts_rows,
+        bank_imports_rows,
+        bank_transactions_rows,
+        vat_rates_rows,
+        cis_rows,
+        dunning_levels_rows,
+        cds_rows,
+        invoice_reminders_rows,
+        reconciliation_rules_rows,
+        bank_profiles_rows,
+        credit_notes_rows,
+        credit_note_lines_rows,
+        supplier_invoices_rows,
+        supplier_invoice_lines_rows,
+        payment_batches_rows,
+        payment_batch_items_rows,
+        invoice_settlements_rows,
+        projects_rows,
+        contact_persons_rows,
+        imported_supplier_invoices_rows,
+        audit_log_rows,
+        exchange_rates_rows,
+        vat_codes_rows,
+        vat_code_equivalences_rows,
+        vat_registrations_rows,
+        vat_years_rows,
+        vat_returns_rows,
+        vat_return_lines_rows,
+        vat_return_documents_rows,
+        vat_return_settlement_cancellations_rows,
+    })
+}
+
+/// Sérialisation, SHA-256, manifeste et ZIP : après la clôture de l'instantané,
+/// sans aucun accès à la base.
+fn assembler_le_zip(
+    lu: LignesLues,
+    company: &Company,
+    locale_bcp47: &str,
+    start: Instant,
+) -> Result<(Vec<u8>, GlobalExportMeta), AppError> {
+    let LignesLues {
+        company_rows,
+        fiscal_years_rows,
+        accounts_rows,
+        journal_entries_rows,
+        journal_entry_lines_rows,
+        contacts_rows,
+        products_rows,
+        invoices_rows,
+        invoice_lines_rows,
+        bank_accounts_rows,
+        bank_imports_rows,
+        bank_transactions_rows,
+        vat_rates_rows,
+        cis_rows,
+        dunning_levels_rows,
+        cds_rows,
+        invoice_reminders_rows,
+        reconciliation_rules_rows,
+        bank_profiles_rows,
+        credit_notes_rows,
+        credit_note_lines_rows,
+        supplier_invoices_rows,
+        supplier_invoice_lines_rows,
+        payment_batches_rows,
+        payment_batch_items_rows,
+        invoice_settlements_rows,
+        projects_rows,
+        contact_persons_rows,
+        imported_supplier_invoices_rows,
+        audit_log_rows,
+        exchange_rates_rows,
+        vat_codes_rows,
+        vat_code_equivalences_rows,
+        vat_registrations_rows,
+        vat_years_rows,
+        vat_returns_rows,
+        vat_return_lines_rows,
+        vat_return_documents_rows,
+        vat_return_settlement_cancellations_rows,
+    } = lu;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
     //

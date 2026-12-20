@@ -27,6 +27,7 @@ mod fournisseur_rapproche;
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::imported_supplier_invoice::{
     ImportedSupplierInvoice, NewImportedSupplierInvoice,
 };
@@ -108,7 +109,7 @@ async fn facture_ouverte(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur");
@@ -439,7 +440,7 @@ async fn completer_dans(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -846,7 +847,7 @@ async fn cancelled_invoices_take_a_document_and_the_detached_settlement_loses_it
 
     // Ouverte puis annulée : rattacher, puis détacher.
     let (annulee, _) = facture_ouverte(&pool, &seeded, f, "FF-A", dec!(20)).await;
-    supplier_invoices::cancel(&pool, c, annulee, seeded.admin_user_id)
+    supplier_invoices::cancel(&pool, c, annulee, Acteur::utilisateur(seeded.admin_user_id))
         .await
         .expect("annulée");
     let avant = etat_facture(&pool, annulee).await;
@@ -877,7 +878,7 @@ async fn cancelled_invoices_take_a_document_and_the_detached_settlement_loses_it
     rattacher(&pool, c, doc_p.id, payee)
         .await
         .expect("rattaché");
-    supplier_invoices::cancel(&pool, c, payee, seeded.admin_user_id)
+    supplier_invoices::cancel(&pool, c, payee, Acteur::utilisateur(seeded.admin_user_id))
         .await
         .expect("payée puis annulée");
     assert_eq!(

@@ -341,7 +341,7 @@ impl Ctx {
         let contact_id = self.contact(client).await;
         let inv = invoices::create(
             &self.pool,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             NewInvoice {
                 company_id: s.company_id,
                 contact_id,
@@ -1017,6 +1017,160 @@ async fn une_cle_d_api_est_l_acteur_du_groupe(pool: MySqlPool) {
             ("api_key".to_string(), Some(key_id))
         ]
     );
+}
+
+/// Story 110-6 (#1142) — `supplier_invoice_group` par une clé d'API : l'audit de
+/// `reconciliation.accepted` porte la clé (site `SupplierInvoiceGroup` du dispatch).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_du_groupe_fournisseur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Deux factures fournisseur aux écritures d'achat réelles (la facture seule
+    // posée en SQL par `facture_fournisseur` ne se règle pas).
+    let s = &ctx.seeded;
+    let contact = ctx.contact("Gamma").await;
+    let mut ids = Vec::new();
+    for (interne, montant) in [("FF-1", "120.00"), ("FF-2", "80.00")] {
+        let m = dec(montant);
+        let je = journal_entries::create_with_policy(
+            &pool,
+            s.fiscal_year_id,
+            Acteur::utilisateur(s.admin_user_id),
+            NewJournalEntry {
+                company_id: s.company_id,
+                entry_date: d("2026-06-01"),
+                journal: Journal::Achats,
+                description: format!("Achat {interne}"),
+                project_id: None,
+                lines: vec![
+                    NewJournalEntryLine {
+                        account_id: s.accounts["4000"],
+                        debit: m,
+                        credit: Decimal::ZERO,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                    NewJournalEntryLine {
+                        account_id: s.accounts["2000"],
+                        debit: Decimal::ZERO,
+                        credit: m,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                ],
+            },
+            kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
+        )
+        .await
+        .expect("écriture d'achat");
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO supplier_invoices (company_id, contact_id, internal_number, status, \
+             invoice_date, due_date, total_amount, purchase_journal_entry_id) \
+             VALUES (?, ?, ?, 'open', ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(s.company_id)
+        .bind(contact)
+        .bind(interne)
+        .bind(d("2026-06-01"))
+        .bind(d("2026-06-01"))
+        .bind(m)
+        .bind(je.entry.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let (a, b) = (ids[0], ids[1]);
+    let tx = ctx.transaction("-200.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "supplier_invoice_group", "bankTransactionId": tx,
+                  "supplierInvoiceIds": [a, b] }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let (actor, key): (String, Option<i64>) = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
+         WHERE action = 'reconciliation.accepted' AND entity_id = ?",
+    )
+    .bind(tx)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((actor.as_str(), key), ("api_key", Some(key_id)));
+}
+
+/// Story 110-6 (#1142) — une proposition `invoice` (une facture seule) par une
+/// clé d'API : l'audit de `reconciliation.accepted` et celui du paiement portent
+/// la clé (site `accept_one_invoice`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_d_une_facture_seule(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let f = ctx.facture("F-1", "45.00", "2026-06-01").await;
+    let tx = ctx.transaction("45.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "invoice", "bankTransactionId": tx, "invoiceId": f }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let je = body["accepted"][0]["journalEntryId"]
+        .as_i64()
+        .expect("journalEntryId");
+    // Chaque trace est unique et porte la clé (écriture de règlement, lettrage,
+    // règlement de la facture, rapprochement).
+    let attendu = (
+        "api_key".to_string(),
+        Some(key_id),
+        ctx.seeded.admin_user_id,
+    );
+    for (action, entity_type, entity) in [
+        ("reconciliation.accepted", "bank_transaction", tx),
+        ("invoice.paid", "invoice", f),
+        ("journal_entry.created", "journal_entry", je),
+    ] {
+        assert_eq!(
+            common::audit_actor_unique(&pool, action, entity_type, entity).await,
+            attendu,
+            "{action}"
+        );
+    }
+    let lettrages: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log WHERE action = 'lettering.created'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lettrages, vec![("api_key".to_string(), Some(key_id))]);
 }
 
 // ============================================================
@@ -3456,4 +3610,42 @@ async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool
     assert_eq!(lignes[1].0, "write_off");
     assert_eq!(lignes[0].1, d("2026-06-20"), "date de paiement");
     assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
+}
+
+/// Story 108-1 (#936, AC2) — une panne de base d'un règlement groupé
+/// (`group_error_to_failed_proposal` → `classify_db_error_to_failed_proposal`)
+/// ne recopie pas son texte dans la réponse : `DATABASE_ERROR`,
+/// `details.message` fixe ; la facture seule du même lot passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
+    use common::panne_de_base;
+    let ctx = monter(&pool).await;
+    let seule = ctx.facture("F-0", "45.00", "2026-06-01").await;
+    let a = ctx.facture("F-1", "10.00", "2026-06-01").await;
+    let b = ctx.facture("F-2", "20.00", "2026-06-01").await;
+    let t1 = ctx.transaction("45.00", "2026-06-20").await;
+    let t2 = ctx.transaction("30.00", "2026-06-20").await;
+    panne_de_base::poser_sur_transaction(&pool, t2).await;
+    let (s, body) = ctx
+        .accepter(json!([
+            { "type": "invoice", "bankTransactionId": t1, "invoiceId": seule },
+            { "type": "invoice_group", "bankTransactionId": t2, "invoiceIds": [a, b] }
+        ]))
+        .await;
+    panne_de_base::retirer(&pool).await;
+    assert_eq!(s, 200, "{body}");
+    let body = panne_de_base::assert_panne_sans_fuite(&body.to_string(), panne_de_base::TEMOIN, t2);
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    let acc = body["accepted"].as_array().unwrap();
+    assert_eq!(acc.len(), 1, "{body}");
+    assert_eq!(acc[0]["bankTransactionId"], t1);
+    for facture in [a, b] {
+        let payee = ctx
+            .scalaire(
+                "SELECT COUNT(*) FROM invoices WHERE id = ? AND paid_at IS NOT NULL",
+                facture,
+            )
+            .await;
+        assert_eq!(payee, 0, "le groupe frappé ne règle rien");
+    }
 }

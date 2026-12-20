@@ -1123,7 +1123,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
 
     let contact = contacts::create(
         &pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewContact {
             company_id: cid,
             contact_type: ContactType::Entreprise,
@@ -1153,7 +1153,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
     .id;
     let (facture, _) = invoices::create(
         &pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
             company_id: cid,
             contact_id: contact,
@@ -1173,9 +1173,14 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, cid, facture.id, c.seeded.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        cid,
+        facture.id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     let f = formulaire(&c, 2025, 2).await;
     assert_eq!(chiffre(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(100));

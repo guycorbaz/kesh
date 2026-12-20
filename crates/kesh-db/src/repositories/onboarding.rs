@@ -179,7 +179,7 @@ pub async fn update_step_in_tx(
 /// globale, l'étape porte sur l'installation et non sur une société), avec
 /// `details = {"from", "to", "step"}`. L'acteur est **threadé** (`user_id`,
 /// `api_key_id`) : `for_actor` attribue l'entrée au jeton d'API quand la
-/// route en a été atteinte — jamais `::user` (dette #431).
+/// route en a été atteinte — jamais `::user`.
 ///
 /// Helper **unique** des routes d'onboarding (15-7a2) et du seed de
 /// démonstration (15-7b1, 15-7b2), d'où sa place dans `kesh-db`. Distinct de

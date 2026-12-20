@@ -430,7 +430,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         refus(
             accounts::create(
                 &pool,
-                u,
+                Acteur::utilisateur(u),
                 nouveau(&s, "3200", AccountType::Revenue, None, Some(x + 1000))
             )
             .await
@@ -444,7 +444,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         refus(
             accounts::create(
                 &pool,
-                u,
+                Acteur::utilisateur(u),
                 nouveau(&s, "3201", AccountType::Revenue, None, Some(autre_societe))
             )
             .await
@@ -458,7 +458,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         refus(
             accounts::create(
                 &pool,
-                u,
+                Acteur::utilisateur(u),
                 nouveau(&s, "3202", AccountType::Revenue, None, Some(inactif))
             )
             .await
@@ -472,7 +472,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         refus(
             accounts::create(
                 &pool,
-                u,
+                Acteur::utilisateur(u),
                 nouveau(
                     &s,
                     "2201",
@@ -496,7 +496,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
             refus(
                 accounts::create(
                     &pool,
-                    u,
+                    Acteur::utilisateur(u),
                     nouveau(&s, numero, AccountType::Liability, Some(role), Some(x))
                 )
                 .await
@@ -509,7 +509,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         refus(
             accounts::create(
                 &pool,
-                u,
+                Acteur::utilisateur(u),
                 nouveau(
                     &s,
                     "2203",
@@ -529,7 +529,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
     // Création valide : le défaut est posé, l'audit le porte.
     let c = accounts::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         nouveau(&s, "3203", AccountType::Revenue, None, Some(x)),
     )
     .await
@@ -543,9 +543,16 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
     // Absent = inchangé : un PUT qui renomme garde le défaut.
     let mut renomme = tel_quel(&c, DefaultVatCodeChange::Unchanged);
     renomme.name = "Renommé".into();
-    let c = accounts::update(&pool, c.id, c.version, u, renomme, false)
-        .await
-        .unwrap();
+    let c = accounts::update(
+        &pool,
+        c.id,
+        c.version,
+        Acteur::utilisateur(u),
+        renomme,
+        false,
+    )
+    .await
+    .unwrap();
     assert_eq!(c.default_vat_code_id, Some(x));
 
     // Le code devient inactif : le reposer tel quel passe (déjà le défaut).
@@ -556,9 +563,16 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         .unwrap();
     let mut reposer = tel_quel(&c, DefaultVatCodeChange::Set(x));
     reposer.name = "Reposé".into();
-    let c = accounts::update(&pool, c.id, c.version, u, reposer, false)
-        .await
-        .unwrap();
+    let c = accounts::update(
+        &pool,
+        c.id,
+        c.version,
+        Acteur::utilisateur(u),
+        reposer,
+        false,
+    )
+    .await
+    .unwrap();
     assert_eq!(c.default_vat_code_id, Some(x));
     // Un autre code inactif est refusé.
     assert!(matches!(
@@ -566,7 +580,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
             &pool,
             c.id,
             c.version,
-            u,
+            Acteur::utilisateur(u),
             tel_quel(&c, DefaultVatCodeChange::Set(inactif)),
             false
         )
@@ -584,7 +598,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
     tva_role.account_type = AccountType::Liability;
     tva_role.role = Some(AccountRole::VatPayableDeferred);
     assert!(matches!(
-        accounts::update(&pool, c.id, c.version, u, tva_role, true).await.unwrap_err(),
+        accounts::update(&pool, c.id, c.version, Acteur::utilisateur(u), tva_role, true).await.unwrap_err(),
         DbError::VatDefaultOnVatAccount { account_id: Some(id) } if id == c.id
     ));
 
@@ -594,7 +608,7 @@ async fn le_defaut_d_un_compte_et_ses_refus(pool: MySqlPool) {
         &pool,
         c.id,
         c.version,
-        u,
+        Acteur::utilisateur(u),
         tel_quel(&c, DefaultVatCodeChange::Clear),
         false,
     )
@@ -622,7 +636,7 @@ async fn changer_le_defaut_ne_touche_aucune_ligne(pool: MySqlPool) {
         &pool,
         compte.id,
         compte.version,
-        u,
+        Acteur::utilisateur(u),
         tel_quel(&compte, DefaultVatCodeChange::Set(x)),
         false,
     )
@@ -640,7 +654,7 @@ async fn changer_le_defaut_ne_touche_aucune_ligne(pool: MySqlPool) {
         &pool,
         compte.id,
         compte.version,
-        u,
+        Acteur::utilisateur(u),
         tel_quel(&compte, DefaultVatCodeChange::Set(y)),
         false,
     )

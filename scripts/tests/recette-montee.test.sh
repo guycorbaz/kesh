@@ -7,8 +7,20 @@
 # lisent leur réglage (`conf`) et écrivent leurs journaux dans leur propre dossier.
 #
 # Lancé par `crates/kesh-db/tests/recette_montee_script.rs` (gate et CI) ; lançable seul.
+#
+# Usage : recette-montee.test.sh [1|2|3]. Sans argument, tout est joué. Les trois parties
+# (#2152) tiennent chacune dans l'enveloppe de 600 s du test Rust et se lancent ensemble :
+# chaque copie a son dossier et réserve ses ports.
 
 set -euo pipefail
+
+PARTIE=${1:-toutes}
+case "$PARTIE" in toutes | 1 | 2 | 3) ;; *) echo "recette-montee.test.sh : partie inconnue : $PARTIE (1, 2 ou 3)" >&2; exit 2 ;; esac
+# Vrai si la partie $1 se joue. Un numéro que personne ne lancerait arrête le test.
+partie() {
+  case "$1" in 1 | 2 | 3) ;; *) echo "recette-montee.test.sh : bloc d'une partie inconnue : $1" >&2; exit 2 ;; esac
+  [ "$PARTIE" = toutes ] || [ "$PARTIE" = "$1" ]
+}
 
 SCRIPTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT_SRC="$SCRIPTS_DIR/recette-montee.sh"
@@ -125,6 +137,8 @@ case "${1:-}" in
       *"FROM bank_transactions WHERE amount > 0"*) echo 3 ;;
       "SELECT COUNT(*) FROM invoice_settlements") echo 3 ;;
       *"FROM invoice_settlements WHERE journal_entry_line_id IS NOT NULL"*) echo 2 ;;
+      "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'") echo "${NB_DECOMPTES:-1}" ;;
+      "SELECT COUNT(*) FROM vat_return_settlement_cancellations") echo "${NB_ANNULATIONS_TVA:-1}" ;;
       "SELECT COUNT(*) FROM credit_notes") echo "${NB_AVOIRS:-1}" ;;
       # Revue P1 (B3) : « un seul principal » et « lié au 1020 » se règlent séparément.
       *"FROM bank_accounts WHERE is_primary"*"journal_account_id ="*) echo "${LIEN_1020:-1}" ;;
@@ -271,6 +285,8 @@ case "$methode /$chemin" in
     reponse="{\"id\":$n,\"creditNoteNumber\":\"AV-$n\",\"lines\":[{\"description\":\"Conseil\"}]}" ;;
   "POST /api/v1/bank-imports/manual") : > "$FX/releve-saisi"; reponse='{"id":2}' ;;
   "POST /api/v1/reconciliation/accept") reponse='{"accepted":[{"id":1}],"failed":[]}' ;;
+  "GET /api/v1/vat-codes") reponse='[{"id":7,"code":"EXPORT"},{"id":8,"code":"TVA"}]' ;;
+  "GET /api/v1/vat-returns/"[0-9]*/settlement) reponse='{"version":2,"state":"proposed","proposal":{"fingerprint":"f"}}' ;;
   "GET /api/v1/vat-periods/"[0-9]*)
     # Story 83-6 (AC-5) : la sonde du décompte. `SONDE_TVA` : 200 (défaut), 409, 500, html, autre409.
     annee=${chemin##*/}
@@ -303,7 +319,7 @@ case "/$chemin" in
     else exit 7; fi ;;
   /api/v1/auth/login) reponse='{"accessToken":"jeton-factice"}' ;;
   /api/v1/accounts)
-    reponse='[{"id":1,"number":"1000","accountType":"Asset","active":true,"postable":true},{"id":2,"number":"1100","accountType":"Asset","active":true,"postable":true},{"id":3,"number":"2000","accountType":"Liability","active":true,"postable":true},{"id":4,"number":"6000","accountType":"Expense","active":true,"postable":true}]' ;;
+    reponse='[{"id":1,"number":"1000","accountType":"Asset","active":true,"postable":true},{"id":2,"number":"1100","accountType":"Asset","active":true,"postable":true},{"id":3,"number":"2000","accountType":"Liability","active":true,"postable":true},{"id":4,"number":"6000","accountType":"Expense","active":true,"postable":true},{"id":5,"number":"3000","accountType":"Revenue","active":true,"postable":true}]' ;;
   /api/v1/bank-accounts) reponse='[]' ;;
   /api/v1/bank-imports/preview) reponse='{"previewFingerprint":"f"}' ;;
   /api/v1/company/invoice-settings) reponse='{}' ;;
@@ -536,6 +552,8 @@ avec() {
   done
 }
 
+# === Partie 1 : refus, chemin nominal, conteneurs, écart d'empreinte ==================
+if partie 1; then
 # --- AC-5 : les refus --------------------------------------------------------------
 echo "  options inconnues"
 for opt in --base --host --database-url --journal --env-file; do
@@ -820,6 +838,8 @@ preparer "N_REEL=1" "ECART=invoices"
 avec --diff-attendu migrations,invoice; lancer "${AV[@]}"
 [ "$RC" -eq 12 ] && ok "un nom proche ne couvre pas" || fail "code $RC"
 
+fi # partie 1
+
 # --- Story 49-1d : S1 à S14 ---------------------------------------------------------
 # Un scénario : réglages du factice, code attendu, texte que la sortie doit porter (vide : aucun),
 # puis `--` et les options du script.
@@ -834,6 +854,9 @@ scenario() { # $1 = titre, $2 = code attendu, $3 = texte attendu, reste = conf�
   else fail "$titre : code $RC au lieu de $attendu ; $(/usr/bin/grep -m1 'ÉCHEC\|refus' "$FX/sortie" || tail -1 "$FX/sortie")"; fi
 }
 RELEASE=(--diff-attendu migrations,invoice_lines,credit_note_lines,api)
+
+# === Partie 2 : les données, avant et après ===========================================
+if partie 2; then
 echo "  S1 à S4 : --diff-attendu n'admet qu'un ajout (D2)"
 scenario "S1 colonne ajoutée à invoice_lines, nommée" 0 "" ECART=invoice_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 [ -s "$FX/mutool.log" ] && ok "S1 : le mutool factice est appelé" || fail "S1 : mutool factice jamais appelé"
@@ -866,6 +889,11 @@ scenario "S16d crochet en échec après l'import seulement" 15 "crochet --apres 
 echo '[ "$PHASE_APRES" != 2 ] || exit 1' > "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16f crochet en échec en phase 2 seulement" 12 "crochet --apres en échec" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16e valeur d'avant de api changée par l'import, nommée" 15 "api (valeurs d'avant changées" ECART_IMPORT=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}" --import
+echo "  S21 : le décompte de TVA du peuplement (release 0.28.0)"
+scenario "S21a décompte non déposé" 11 "décompte de TVA : un dépôt attendu" NB_DECOMPTES=0 -- "${BASE_ARGS[@]}"
+scenario "S21b comptabilisation jamais annulée" 11 "décompte de TVA : une comptabilisation annulée attendue" NB_ANNULATIONS_TVA=0 -- "${BASE_ARGS[@]}"
+scenario "S21c dépôt refusé par l'API" 11 "brouillon du décompte : refus de l'API" API_ECHEC=/vat-returns -- "${BASE_ARGS[@]}"
+scenario "S21d image sans la table : aucun décompte peuplé" 0 "table vat_returns absente avant la montée" TABLE_ABSENTE_AVANT=vat_returns API_ECHEC=/vat-returns -- "${BASE_ARGS[@]}"
 echo "  S20 : une table de l'empreinte absente de la base d'avant (Epic 104, #397)"
 scenario "S20a table absente avant, née de la montée, retour et import compris" 0 "table vat_returns absente avant la montée" TABLE_ABSENTE_AVANT=vat_returns -- "${BASE_ARGS[@]}" --import
 scenario "S20b table absente avant et jamais créée" 12 "table vat_returns absente avant et toujours absente" TABLE_TOUJOURS_ABSENTE=vat_returns -- "${BASE_ARGS[@]}"
@@ -887,6 +915,10 @@ else
     && ok "S18 identite.txt : empreinte du binaire relevée" || fail "S18 identite.txt : « $(cat "$D/journal/identite.txt" 2>/dev/null) »"
 fi
 scenario "S17b ni import ni crochet : dit NON JOUÉ" 0 "vert ; phase 3 : jouée ; import : NON JOUÉ ; crochet : NON JOUÉ" -- "${BASE_ARGS[@]}"
+fi # partie 2
+
+# === Partie 3 : rendus, peuplement, import, journal, migrations, crochet ==============
+if partie 3; then
 echo "  S6, S7, S14 : rendus (D4 b, D5)"
 scenario "S6 trame différente, texte égal" 16 "F4 : page 1, trame différente" RENDU_ECART=oui -- "${BASE_ARGS[@]}"
 scenario "S6c trame vide des deux côtés" 16 "trame vide" TRAME_VIDE=oui -- "${BASE_ARGS[@]}"
@@ -1019,6 +1051,7 @@ SONDE=$(mktemp "$WORK/sonde.XXXXXX"); echo 'x=/volume1/y' > "$SONDE"
 if /usr/bin/grep -rniE "$MOTIF" "$SCRIPT_SRC" "$FIXTURES_SRC"; then fail "chemin de la station"; else ok "aucun"; fi
 if /usr/bin/grep -rn gcorbaz "$SCRIPT_SRC" "$FIXTURES_SRC" | /usr/bin/grep -v 'gcorbaz/kesh:'; then fail "gcorbaz hors de l'image"; else ok "gcorbaz seulement dans gcorbaz/kesh:"; fi
 /usr/bin/grep -q 'CH4431999123000889012' "$FIXTURES_SRC/releve-A.xml" && ok "IBAN d'exemple" || fail "IBAN du relevé"
+fi # partie 3
 
 echo
 echo "fin $(date +%T.%N)"

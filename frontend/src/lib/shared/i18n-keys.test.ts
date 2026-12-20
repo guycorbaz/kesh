@@ -1840,7 +1840,15 @@ const ATTENDU = {
 	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
 	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
 	// Remédiation M3 (lots de paiement, avis d'échec de changement de page) : deux sites de plus (`payment-batches-load-error`, `payment-batches-retry`), 5543 + 2 = **5545**, confirmé par la garde.
-	sitesTotal: 5545,
+	// Story 108-2 (#2109, #2110) : deux sites de plus (`common-empty` des listes vides des contacts et des articles au rôle Consultation), 5545 + 2 = **5547**, confirmé par la garde.
+	// Story 108-4 (#2115) : trois sites de moins (l'avis de refus des pages de saisie et de modification d'une facture fournisseur, deux appels de `supplier-invoices-new-forbidden`, et celui des rappels, `reminders-forbidden`), 5547 − 3 = **5544**, confirmé par la garde.
+	// Story 110-7 (lot Société et réglages) : quatorze sites de plus (5545 → 5559 sur sa base), 5544 + 14 = **5558** après la fusion de l'Epic 108 (somme, à confirmer par la garde au gate de l'epic).
+	// Story 110-8 (#1890) : un site de plus (`reports-total-liabilities-and-equity`), 5558 + 1 = **5559** (relevé par la garde).
+	// Story 110-4 (ligne à pastille bleue, SameAmountReceivedLine) : deux sites de plus, 5559 + 2 = **5561** après la fusion avec la 110-8, confirmé par la garde.
+	// Story 72-6a (#2083) : les deux clés de la phrase sous la case « Client » (`contact-form-is-client-locked-hint`, `…-one`) : 4315 + 2 = **4317**, relevé par la garde.
+	// Story 72-6b (#2083) : `invoice-validate-contact-marked-client` (seconde notification de la validation) : 4317 + 1 = **4318**, relevé par la garde.
+	// Fusion de l'Epic 72 dans la release du 2026-12-22 (72-6a, 72-6b : trois sites) : les deux côtés gardés, 5561 + 3 = **5564**, à confirmer par la garde.
+	sitesTotal: 5564,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

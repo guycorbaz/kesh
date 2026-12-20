@@ -19,6 +19,7 @@
 //! (`KESH_TEST_MODE=true`). Les tests utilisent `#[sqlx::test(migrator)]`
 //! qui crée une DB éphémère par test avec migrations auto-appliquées.
 
+use kesh_db::entities::Acteur;
 use kesh_db::repositories::company_invoice_settings::ClaimAccounts;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -246,7 +247,7 @@ async fn create_bank_account(pool: &MySqlPool, company_id: i64, iban: &str) -> i
 async fn create_contact(pool: &MySqlPool, company_id: i64, user_id: i64, name: &str) -> i64 {
     contacts_repo::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,
@@ -3752,7 +3753,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     // Bank ledger 1020 + 2 counterparties classes 5/6.
     let bank_ledger_account_id = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1020".into(),
@@ -3772,7 +3773,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_a = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5000".into(),
@@ -3792,7 +3793,7 @@ async fn accept_with_explicit_split_type_runs_split_flow(pool: MySqlPool) {
     .id;
     let cp_b = accounts::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "5700".into(),
@@ -5127,9 +5128,14 @@ async fn an_invoice_of_a_closed_year_paid_the_next_year_is_unreconcilable(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2025)
-        .await
-        .expect("clôture de 2025");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2025,
+    )
+    .await
+    .expect("clôture de 2025");
 
     let paid_on = NaiveDate::from_ymd_opt(2026, 1, 10).unwrap();
     let tx_id = seed_bank_transactions(
@@ -5195,9 +5201,14 @@ async fn a_closed_year_refuses_with_the_reconciliation_text(pool: MySqlPool) {
         "closed_manual",
     )
     .await;
-    kesh_db::repositories::fiscal_years::close(&pool, ctx.user_id, ctx.company_id, fy_2024)
-        .await
-        .expect("clôture");
+    kesh_db::repositories::fiscal_years::close(
+        &pool,
+        Acteur::utilisateur(ctx.user_id),
+        ctx.company_id,
+        fy_2024,
+    )
+    .await
+    .expect("clôture");
 
     let (_, view) = get_reco(&app, &ctx.jwt, tx_id).await;
     assert_eq!(
@@ -5798,7 +5809,7 @@ async fn accept_refuses_when_a_partial_manual_settlement_lands_meanwhile(pool: M
     // (3) Le règlement manuel partiel, validé pendant l'attente.
     let partiel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -6688,17 +6699,25 @@ async fn setup_accept_split_ctx(pool: &MySqlPool, label: &str, iban: &str) -> Ac
         mirror_account_id: None,
         default_vat_code_id: None,
     };
-    let ledger = accounts::create(pool, user_id, mk("1020", "Banque", AccountType::Asset))
-        .await
-        .unwrap()
-        .id;
-    let cp_a = accounts::create(pool, user_id, mk("5000", "Salaires", AccountType::Expense))
-        .await
-        .unwrap()
-        .id;
+    let ledger = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("1020", "Banque", AccountType::Asset),
+    )
+    .await
+    .unwrap()
+    .id;
+    let cp_a = accounts::create(
+        pool,
+        Acteur::utilisateur(user_id),
+        mk("5000", "Salaires", AccountType::Expense),
+    )
+    .await
+    .unwrap()
+    .id;
     let cp_b = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         mk("5700", "Charges sociales", AccountType::Expense),
     )
     .await
@@ -6776,7 +6795,7 @@ async fn accept_split_with_non_postable_counterparty_fails_per_proposal(pool: My
     // vise doit échouer.
     let cp_np = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "6900".into(),
@@ -7260,7 +7279,7 @@ async fn accept_split_under_a_closed_later_year_lands_in_failed(pool: MySqlPool)
     let (fy_clos, nom) = poser_un_posterieur_clos(&pool, ctx.company_id).await;
     let charge = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "5000".into(),
@@ -7585,7 +7604,7 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),
@@ -7824,7 +7843,7 @@ async fn accept_race_refuses_before_any_lettering(pool: MySqlPool) {
     // Le règlement manuel qui SOLDE la facture, pendant l'attente : il la lettre.
     let manuel = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         ctx.company_id,
         inv_id,
         SettlementChoice::BankTransfer {
@@ -9405,6 +9424,39 @@ async fn unreject_returns_409_when_the_account_is_locked(pool: MySqlPool) {
         .fetch_one(&mut *hold_conn)
         .await
         .unwrap();
+}
+
+/// Story 110-6 (#1142) — `POST /reconciliation/reject` par une clé d'API en
+/// écriture : `reconciliation.rejected` porte la clé (site `reject_batch`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_api_key_rejects_and_is_named_in_the_audit(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let tx_id = seed_txs_285(&pool, &ctx, "rj", 1).await[0];
+    let app = spawn_app(pool.clone()).await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/settings/api-keys"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({ "name": "rw", "scope": "read-write" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201);
+    let body: Value = resp.json().await.unwrap();
+    let (key_id, key) = (
+        body["id"].as_i64().unwrap(),
+        body["key"].as_str().unwrap().to_string(),
+    );
+    reject_285(&app, &key, ctx.bank_account_id, &[tx_id]).await;
+    let traces: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
+         WHERE action = 'reconciliation.rejected' AND entity_id = ?",
+    )
+    .bind(tx_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(traces, vec![("api_key".to_string(), Some(key_id))]);
 }
 
 /// B6 (AC4) — une clé d'API `read-write` annule un rejet, et la ligne d'audit
@@ -11347,7 +11399,7 @@ async fn each_supplier_refusal_lands_in_failed(pool: MySqlPool) {
             account_id: c.seeded.accounts["1000"],
         },
         day_301b(6, 2),
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -11656,15 +11708,41 @@ async fn an_api_key_rule_and_split_entries_are_attributed_to_the_key(pool: MySql
             .expect("journalEntryId"),
     ));
 
+    // Les échecs se collectent : une mutation de site (110-6) doit nommer les
+    // écritures qui perdent la clé, sans que la première masque les autres.
     let attendu = ("api_key".to_string(), Some(key_id), c.seeded.admin_user_id);
+    let mut echecs: Vec<&str> = Vec::new();
     for (genre, je_id) in ecritures {
-        assert_eq!(
-            common::audit_actor_unique(&pool, "journal_entry.created", "journal_entry", je_id)
-                .await,
-            attendu,
-            "écriture du rapprochement {genre}"
-        );
+        let lu = common::audit_actor_unique(&pool, "journal_entry.created", "journal_entry", je_id)
+            .await;
+        if lu != attendu {
+            echecs.push(genre);
+        }
     }
+    // Traces secondaires (L2 de la revue de 110-6) : même acteur, pour la règle
+    // et pour les deux ventilations.
+    for action in [
+        "reconciliation_rule.applied",
+        "reconciliation.split_applied",
+    ] {
+        let traces: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT actor_type, actor_api_key_id FROM audit_log WHERE action = ?")
+                .bind(action)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(!traces.is_empty(), "{action} : aucune trace");
+        if traces
+            .iter()
+            .any(|t| t != &("api_key".to_string(), Some(key_id)))
+        {
+            echecs.push(action);
+        }
+    }
+    assert!(
+        echecs.is_empty(),
+        "écritures ou traces qui perdent la clé : {echecs:?}"
+    );
 }
 
 /// T-b24 (AC-b10) — **la fiche et la réconciliation règlent la même facture**,
@@ -12662,4 +12740,307 @@ async fn credit_minus_debit_671(pool: &MySqlPool, account_id: i64) -> Decimal {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+// ============================================================
+// Story 108-1 (#936, AC2, AC3) — une panne de base en cours de lot ne
+// recopie pas son texte dans la réponse : `DATABASE_ERROR`, `details.message`
+// fixe, le détail au journal du serveur. Un lot de quatre genres
+// (`invoice`, `supplier_invoice`, `split`, `rule`) ; un déclencheur
+// `BEFORE UPDATE ON bank_transactions` sélectif frappe la transaction d'UN
+// genre, les trois autres propositions passent.
+// ============================================================
+
+/// Le lot de quatre genres sur le décor 301b : `(genre, transaction,
+/// proposition)`, dans l'ordre du corps.
+async fn lot_quatre_genres_108(pool: &MySqlPool, c: &Ctx301b) -> Vec<(&'static str, i64, Value)> {
+    let (inv_id, _) = client_invoice_301b(
+        pool,
+        c,
+        "Client Panne",
+        "CL-108",
+        day_301b(6, 1),
+        dec!(70.00),
+    )
+    .await;
+    let credit = tx_301b(pool, c, dec!(70.00), Some("CL-108"), None).await;
+    let sid = supplier_invoice_301b(pool, c, None, None, day_301b(6, 1), dec!(45.00)).await;
+    let debit = tx_301b(pool, c, dec!(-45.00), None, None).await;
+    let charges = c.seeded.accounts["4000"];
+    let split = tx_301b(pool, c, dec!(-21.00), None, None).await;
+    let rule = rule_301b(c, "Abonnement").await;
+    let ruled = tx_301b(pool, c, dec!(-12.00), None, Some("Abonnement mensuel")).await;
+    vec![
+        (
+            "invoice",
+            credit,
+            serde_json::json!({ "type": "invoice", "bankTransactionId": credit, "invoiceId": inv_id }),
+        ),
+        ("supplier_invoice", debit, supplier_prop_301b(debit, sid)),
+        (
+            "split",
+            split,
+            serde_json::json!({ "type": "split", "bankTransactionId": split, "splits": [
+                { "counterpartyAccountId": charges, "amount": "13.00", "description": "Ligne A" },
+                { "counterpartyAccountId": charges, "amount": "8.00", "description": "Ligne B" },
+            ] }),
+        ),
+        (
+            "rule",
+            ruled,
+            serde_json::json!({ "type": "rule", "bankTransactionId": ruled, "ruleId": rule["id"],
+              "counterpartyAccountId": charges }),
+        ),
+    ]
+}
+
+/// La panne frappe le genre `genre` : 200, sa proposition seule en `failed[]`
+/// (`DATABASE_ERROR`, `details` fixe), le témoin absent du corps brut, les
+/// trois autres acceptées, sa transaction restée `pending`. Rend la
+/// transaction frappée.
+async fn panne_sur_un_genre_108(pool: &MySqlPool, c: &Ctx301b, genre: &str) -> i64 {
+    use common::panne_de_base;
+    let lot = lot_quatre_genres_108(pool, c).await;
+    let frappee = lot
+        .iter()
+        .find(|(g, _, _)| *g == genre)
+        .map(|(_, tx, _)| *tx)
+        .expect("genre du lot");
+    panne_de_base::poser_sur_transaction(pool, frappee).await;
+    let resp = c
+        .app
+        .client
+        .post(c.app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&c.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": c.f.bank_account_id,
+            "proposals": lot.iter().map(|(_, _, p)| p.clone()).collect::<Vec<_>>(),
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "pattern batch : succès partiel = 200");
+    let brut = resp.text().await.unwrap();
+    panne_de_base::retirer(pool).await;
+
+    let body = panne_de_base::assert_panne_sans_fuite(&brut, panne_de_base::TEMOIN, frappee);
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    let accepted: Vec<i64> = body["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["bankTransactionId"].as_i64().unwrap())
+        .collect();
+    let sains: Vec<i64> = lot
+        .iter()
+        .filter(|(g, _, _)| *g != genre)
+        .map(|(_, tx, _)| *tx)
+        .collect();
+    assert_eq!(accepted, sains, "les propositions saines passent : {body}");
+    assert_eq!(tx_status(pool, frappee).await, "pending");
+    frappee
+}
+
+/// AC2 (genre `invoice`, `accept_one_invoice`) et **AC3** : le détail va au
+/// journal du serveur — texte interne, transaction et `context` dans un même
+/// évènement — et non à la réponse.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_an_invoice_is_not_copied_to_the_response(pool: MySqlPool) {
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let c = setup_301b(&pool).await;
+    let frappee = panne_sur_un_genre_108(&pool, &c, "invoice").await;
+    capture.exiger_ensemble(&[
+        "ERROR",
+        common::panne_de_base::TEMOIN,
+        &format!("bank_transaction_id={frappee}"),
+        "context=accept_one_invoice",
+    ]);
+}
+
+/// AC2, genre `supplier_invoice` (fermeture `database_error` d'
+/// `accept_one_supplier_invoice`, étape (7)).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_supplier_invoice_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "supplier_invoice").await;
+}
+
+/// AC2, genre `split` (`accept_one_split`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_split_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "split").await;
+}
+
+/// AC2, genre `rule` (`accept_one_rule`, étape 13 : `mark_reconciled_in_tx`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_database_failure_on_a_rule_is_not_copied_to_the_response(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    panne_sur_un_genre_108(&pool, &c, "rule").await;
+}
+
+// ============================================================
+// Story 72-0 (#2076) — la référence QR d'une facture client
+// ============================================================
+
+/// AC 9 — un paiement qui porte la référence QR (QRR) de la **seconde** de deux
+/// factures du même client et du même montant est proposé sur elle, et son
+/// acceptation la règle, elle seule. Sans la QRR, l'ordre d'imputation mettrait
+/// la première en tête.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_payment_with_the_qr_reference_is_proposed_on_the_designated_invoice(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "QrrAcme", "CH4431999123000889012", Role::Comptable).await;
+    let day = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let inv_date = NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+    let (first, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "F-2026-010",
+        inv_date,
+        dec!(250.00),
+    )
+    .await;
+    let (second, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "F-2026-011",
+        inv_date,
+        dec!(250.00),
+    )
+    .await;
+    assert!(
+        first < second,
+        "décor : la première passe d'abord à score égal"
+    );
+    let qrr = kesh_qrbill::validation::build_qrr(ctx.company_id as u64, second as u64).unwrap();
+    let tx_ids = seed_bank_transactions(
+        &pool,
+        ctx.company_id,
+        ctx.bank_account_id,
+        ctx.user_id,
+        &unique_hash("qrr_designates_72_0"),
+        day,
+        day,
+        vec![make_new_tx(
+            ctx.company_id,
+            ctx.bank_account_id,
+            day,
+            Some(day),
+            dec!(250.00),
+            "CHF",
+            &qrr,
+            Some("QrrAcme Client"),
+        )],
+    )
+    .await;
+    let tx_id = tx_ids[0];
+
+    let app = spawn_app(pool.clone()).await;
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reconciliation/proposals?bankAccountId={}",
+            ctx.bank_account_id
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    let proposal = body["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["bankTransactionId"].as_i64() == Some(tx_id))
+        .expect("proposition de la transaction")
+        .clone();
+    let candidates = proposal["candidates"].as_array().unwrap();
+    assert_eq!(
+        candidates[0]["invoiceId"].as_i64(),
+        Some(second),
+        "{proposal}"
+    );
+    assert_eq!(candidates[0]["score"]["referenceScore"].as_f64(), Some(1.0));
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": [{ "type": "invoice", "bankTransactionId": tx_id, "invoiceId": second }],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(
+        body["accepted"][0]["score"]["referenceScore"].as_f64(),
+        Some(1.0)
+    );
+    for (inv, paid) in [(second, true), (first, false)] {
+        let paid_at: Option<NaiveDateTime> =
+            sqlx::query_scalar("SELECT paid_at FROM invoices WHERE id = ?")
+                .bind(inv)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(paid_at.is_some(), paid, "facture {inv}");
+    }
+}
+
+/// AC 10 — une facture légèrement trop payée (3 centimes) désignée par sa seule
+/// référence QR masque la règle d'affectation : la règle n'est pas proposée
+/// (`candidates` vide) et son acceptation est refusée
+/// (`RECONCILIATION_RULE_MASKED`, `invoice_slightly_overpaid`). Décor neutre :
+/// la contrepartie ne nomme pas le client, et le numéro de la facture
+/// (`CL-1B46`) ne figure pas dans la QRR ni n'en partage les quatre premiers
+/// caractères — seule la QRR peut masquer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    let rule = rule_301b(&c, "Recette").await;
+    let (inv_id, _) = client_invoice_301b(
+        &pool,
+        &c,
+        "Client Duval",
+        "CL-1B46",
+        day_301b(6, 1),
+        dec!(100.00),
+    )
+    .await;
+    let qrr =
+        kesh_qrbill::validation::build_qrr(c.seeded.company_id as u64, inv_id as u64).unwrap();
+    let tx = tx_301b(&pool, &c, dec!(100.03), Some(&qrr), Some("Recette Bel-Air")).await;
+
+    let proposals = proposals_301b(&c, c.f.bank_account_id).await;
+    let candidates = proposals[&tx]["candidates"].as_array().unwrap();
+    assert!(
+        candidates.is_empty(),
+        "la QRR de la facture trop payée masque la règle : {candidates:?}"
+    );
+
+    let body = accept_301b(
+        &c,
+        &c.jwt,
+        c.f.bank_account_id,
+        serde_json::json!([{
+            "type": "rule", "bankTransactionId": tx, "ruleId": rule["id"],
+            "counterpartyAccountId": c.seeded.accounts["4000"],
+        }]),
+    )
+    .await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(
+        body["failed"][0]["details"]["reason"],
+        "invoice_slightly_overpaid"
+    );
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], inv_id);
+    assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
 }

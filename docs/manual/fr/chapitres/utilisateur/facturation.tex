@@ -56,7 +56,7 @@ Rien à faire~: chaque geste change l'état.
     \item Au clavier, \emph{Tab} atteint l'en-tête, puis \emph{Entrée} ou \emph{Espace} trie. % R472
     \item Au bout de chaque ligne, l'icône \emph{Voir} ouvre la facture et, sur un brouillon, l'icône \emph{Modifier} le formulaire. Une bulle d'aide les nomme, au survol de la souris ou au clavier. % R473
     \item Le bouton \emph{Supprimer} n'apparaît que sur un brouillon, et pour l'administrateur seulement. % R474
-    \item Dans la liste des factures et sur la page d'une facture, le rôle \emph{Consultation} ne voit ni les boutons ni les icônes des gestes qui lui sont refusés~; s'il ouvre l'adresse d'une page de saisie de facture, Kesh le renvoie à la liste des factures. % R1711
+    \item Dans la liste des factures, sur la page d'une facture et dans l'échéancier, le rôle \emph{Consultation} ne voit ni les boutons ni les icônes des gestes qui lui sont refusés~; s'il ouvre l'adresse d'une page de saisie de facture, Kesh le renvoie à la liste des factures. % R1711
     \item Un ancien favori qui triait sur le hors taxe retombe sur le tri par date~; dans l'échéancier, sur le tri par échéance. % R448
     \item Le pied du formulaire d'une facture montre le total hors taxe, \emph{Total HT}. Le total TVA comprise se lit sur la fiche, avec le récapitulatif de la TVA. % R450
     \item La liste des factures montre 20~factures par page, avec leur nombre (« 3 factures »). % R462
@@ -302,6 +302,7 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
     \item L'avoir échappe à ces contrôles~: une facture émise doit rester annulable. Un compte archivé peut toutefois le bloquer (\S\ref{sec:avoir-compte-archive}). % R073
     \item Une validation qui croise une autre opération est rejouée. Après trois échecs, elle échoue sans rien enregistrer. % R075
+    \item Valider une facture coche la case \emph{Client} de son contact si elle ne l'était pas, et le dit à l'écran (\S\ref{sec:client-reste-client}). % R1601
 \end{itemize}
 
 \begin{keshrefus}
@@ -466,6 +467,9 @@ Comparez votre saisie aux valeurs affichées sous les champs, corrigez-la au bes
     \item Si la société porte déjà vos valeurs, l'édition se ferme sur «~Ces valeurs étaient déjà enregistrées.~» % R128
     \item Si aucun champ du bloc n'a changé ailleurs, le message dit seulement que les données ont été rechargées. % R129
     \item Chaque bloc ouvert se contrôle à part~: aucun n'écrase en silence les champs changés ailleurs. % R130
+    \item Sur l'écran de la société seulement, les mentions suivent votre saisie. \emph{Repris de l'enregistrement entre-temps} disparaît dès que le champ ne porte plus la valeur reprise, et revient si vous lui rendez cette valeur. \emph{Enregistré entre-temps} reste affichée tant que le champ ne porte pas cette valeur, puisqu'enregistrer la remplacera. % R1756
+    \item Sur l'écran de la société seulement, un lecteur d'écran entend, avec l'avis du bloc, chaque champ nommé avec sa valeur, et chaque champ annonce sa mention. La liste des champs nommés n'est pas réannoncée à chaque frappe~; les phrases de l'avis suivent la règle précédente. % R1757
+    \item Après la restauration d'une sauvegarde, un onglet resté ouvert sur \emph{Paramètres} peut refuser chaque enregistrement de la société comme modifiée entre-temps~: rechargez la page (manuel d'administration, «~Sauvegarde et restauration~»). % R1758
 \end{itemize}
 
 %%── 14 ──
@@ -528,6 +532,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
     \item Kesh refuse un numéro impossible~: plus de 64 octets, une accolade dans le nom de l'exercice, ou déjà attribué. Aucun numéro n'est consommé~; la facture reste brouillon. % R154 % R155
     \item Pour les 64 octets, une lettre accentuée compte deux octets, «~€~» trois, un émoji quatre. % R156
+    \item Sur le PDF d'une facture, d'un avoir ou d'un rappel, le numéro s'imprime entier. Si la ligne «~libellé~: numéro~» est plus large que l'espace du bloc de droite (70~mm, libellé compris~: selon la langue, une vingtaine de capitales en français, moins en allemand), elle se coupe sur plusieurs lignes, entre deux mots~; un numéro sans espace passe entier sous le libellé, et ne se coupe au milieu, sans trait d'union ajouté, que s'il est lui-même plus large que 70~mm. La référence de la facture d'origine d'un avoir se coupe de même, et les lignes suivantes (client, date, échéance) descendent d'autant. Les pages de suite coupent de même~; un numéro qui demande quatre lignes ou plus, libellé compris (une cinquantaine de capitales larges, comme W ou M) chevauche les titres de colonnes d'une page de suite, sans effet sur les comptes. % 108-6 (#293)
     \item Kesh refuse aussi de créer un avoir dont il ne peut pas produire le numéro. Le message nomme le format, l'exercice et la cause. % R157
     \item Le message d'un tel refus, facture ou avoir, demande à un administrateur de corriger le format dans \emph{Administration} → \emph{Facturation}. % R158
     \item Les numéros s'attribuent dans l'ordre et ne se réattribuent jamais (CO art. 957a). Supprimer un brouillon numéroté laisse un trou. % R159 % R160
@@ -552,6 +557,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Le PDF est dans la langue de correspondance du client, à défaut dans celle des documents de la société. % R162
     \item Chaque téléchargement donne le même PDF~: le document émis, figé (\S\ref{sec:pdf-fige}). % R163
     \item Un compte principal à QR-IBAN donne ce QR-IBAN et une référence QRR~; sinon, l'IBAN sans référence structurée. % R164 % R165
+    \item Au rapprochement bancaire, un paiement qui porte cette référence QRR désigne la facture (\S\ref{sec:reference-qr-rapprochement}).
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
     \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
     \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main
@@ -796,7 +802,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item Chaque ligne montre le total TVA comprise et le reste dû. % R259
     \item On trie l'échéancier en cliquant l'en-tête \emph{Date}, \emph{Échéance}, \emph{Client} ou \emph{Total TTC}, ou au clavier (\emph{Tab}, puis \emph{Entrée} ou \emph{Espace}). La liste s'ouvre triée par échéance, de la plus proche à la plus lointaine. Un appui sur une autre colonne la trie par ordre croissant pour \emph{Date}, \emph{Échéance} et \emph{Client}, par ordre décroissant pour \emph{Total TTC}~; un appui sur la colonne déjà triée, \emph{Échéance} comprise, inverse le sens, et une flèche le montre. Tout tri ramène à la première page. La liste est relue derrière «~Chargement…~», puis le focus revient sur l'en-tête trié. % R1260
     \item Cliquer l'en-tête \emph{Total TTC} trie l'échéancier sur le total TVA comprise. % R451
-    \item L'export CSV garde l'ordre des échéances, quel que soit le tri affiché. Sa colonne \emph{Total} est le total TVA comprise. % R451
+    \item L'export CSV suit le tri affiché~: mêmes filtres, mêmes lignes et même ordre que la liste, toutes pages comprises~; à tri égal, la dernière facture créée vient d'abord. Il compte 10~000 lignes au plus~: au-delà, Kesh refuse l'export par «~Trop de résultats~», affinez les filtres. Sa colonne \emph{Total} est le total TVA comprise. % R451
     \item L'export CSV porte la même colonne \emph{Reste dû}. % R263
     \item Les totaux du haut additionnent les restes dus. % R261
     \item Une facture réglée en partie porte le statut \emph{Partiellement payée}. % R260
@@ -986,7 +992,7 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. % R334
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. Le rôle \emph{Consultation} qui ouvre l'adresse est renvoyé à l'échéancier~; l'entrée du menu reste visible. % R334
     \item Seul l'\emph{Administrateur} règle niveaux, délais et frais. % R335
     \item Un niveau de rappel ne se supprime pas tant que des modèles d'e-mail ou des factures impayées déjà rappelées en dépendent (manuel d'administration). % R1291
     \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336

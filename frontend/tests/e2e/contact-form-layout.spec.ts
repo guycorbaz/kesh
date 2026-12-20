@@ -44,7 +44,7 @@ const boite = async (page: Page, sel: string) => {
 };
 const fiche = (page: Page) => page.locator('[data-slot="dialog-content"]');
 
-/** Repère d'un élément focalisé : son `id`, son `data-testid`, ou « annuler » pour le bouton du pied. */
+/** Repère d'un élément focalisé : son `id` ou son `data-testid`. */
 const reperer = (page: Page) =>
 	page.evaluate(() => {
 		const e = document.activeElement as HTMLElement | null;
@@ -52,7 +52,6 @@ const reperer = (page: Page) =>
 		if (e.id) return e.id;
 		const t = e.getAttribute('data-testid');
 		if (t) return t;
-		if (e.tagName === 'BUTTON' && e.getAttribute('type') === 'button' && e.closest('form')) return 'annuler';
 		return `${e.tagName.toLowerCase()}?`;
 	});
 
@@ -122,7 +121,7 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 	test('AC4 — ordre de tabulation d’une entreprise, à 1280 et à 600 px (M3, M4)', async ({ page }) => {
 		const attendu = [
 			'form-type', 'form-name', 'contact-form-is-client', 'contact-form-is-supplier', 'form-ide',
-			'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'annuler', 'contact-form-submit',
+			'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'contact-form-cancel', 'contact-form-submit',
 		];
 		await ouvrirCreation(page, 1280);
 		expect(await parcours(page, { 'form-name': 'Atelier Essai Deux Colonnes' })).toEqual(attendu);

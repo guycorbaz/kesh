@@ -76,7 +76,7 @@ async fn create_user(pool: &MySqlPool, username: &str, company_id: i64) -> i64 {
 async fn create_fy(pool: &MySqlPool, user_id: i64, company_id: i64, name: &str, year: i32) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -100,7 +100,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -361,7 +361,7 @@ async fn create_opening_entry_happy_path_od_with_audit(pool: MySqlPool) {
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, fy_start, asset, retained),
     )
     .await
@@ -421,7 +421,7 @@ async fn create_opening_entry_rejected_if_company_has_entries_in_any_fy(pool: My
         &pool,
         cid,
         fy_first,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, fy_start, asset, liab),
     )
     .await
@@ -458,14 +458,16 @@ async fn create_opening_entry_rejected_if_first_year_closed(pool: MySqlPool) {
     )
     .await;
 
-    fiscal_years::close(&pool, uid, cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy)
+        .await
+        .unwrap();
 
     let fy_start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     let err = journal_entries::create_opening_entry(
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, fy_start, asset, liab),
     )
     .await
@@ -503,7 +505,7 @@ async fn create_opening_entry_not_found_for_missing_fy(pool: MySqlPool) {
         &pool,
         cid,
         999_999,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, fy_start, asset, liab),
     )
     .await
@@ -545,10 +547,10 @@ async fn create_opening_entry_concurrent_generation_is_serialized(pool: MySqlPoo
     let new2 = opening_entry(cid, fy_start, asset, retained);
 
     let t1 = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p1, cid, fy, uid, new1).await
+        journal_entries::create_opening_entry(&p1, cid, fy, Acteur::utilisateur(uid), new1).await
     });
     let t2 = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p2, cid, fy, uid, new2).await
+        journal_entries::create_opening_entry(&p2, cid, fy, Acteur::utilisateur(uid), new2).await
     });
 
     let (r1, r2) = tokio::join!(t1, t2);
@@ -616,10 +618,12 @@ async fn create_opening_entry_concurrent_different_first_fys_serialized(pool: My
     );
 
     let ta = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p1, cid, fy2026, uid, new_a).await
+        journal_entries::create_opening_entry(&p1, cid, fy2026, Acteur::utilisateur(uid), new_a)
+            .await
     });
     let tb = tokio::spawn(async move {
-        journal_entries::create_opening_entry(&p2, cid, fy2025, uid, new_b).await
+        journal_entries::create_opening_entry(&p2, cid, fy2025, Acteur::utilisateur(uid), new_b)
+            .await
     });
 
     let (ra, rb) = tokio::join!(ta, tb);
@@ -700,10 +704,9 @@ async fn course_retypage_sous_societe(pool: MySqlPool, nom: &str, type_cible: &s
 
     let p = pool.clone();
     let new = opening_entry(cid, debut_2026(), cible, report);
-    let tache =
-        tokio::spawn(
-            async move { journal_entries::create_opening_entry(&p, cid, fy, uid, new).await },
-        );
+    let tache = tokio::spawn(async move {
+        journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await
+    });
     let en_attente = attendre_une_requete_en_cours(
         &pool,
         &["FROM companies WHERE id = ?", "FOR UPDATE"],
@@ -755,10 +758,9 @@ async fn course_retypage_sans_societe(pool: MySqlPool, nom: &str, type_cible: &s
 
     let p = pool.clone();
     let new = opening_entry(cid, debut_2026(), cible, report);
-    let tache =
-        tokio::spawn(
-            async move { journal_entries::create_opening_entry(&p, cid, fy, uid, new).await },
-        );
+    let tache = tokio::spawn(async move {
+        journal_entries::create_opening_entry(&p, cid, fy, Acteur::utilisateur(uid), new).await
+    });
     let en_attente = attendre_une_requete_en_cours(
         &pool,
         &["account_type FROM accounts", "LOCK IN SHARE MODE"],
@@ -808,7 +810,7 @@ async fn create_opening_entry_refuse_revenue_et_expense(pool: MySqlPool) {
             &pool,
             cid,
             fy,
-            uid,
+            Acteur::utilisateur(uid),
             opening_entry(cid, debut_2026(), cible, report),
         )
         .await;
@@ -862,7 +864,7 @@ async fn verdict_a_deja_des_ecritures_prime_sur_le_type(pool: MySqlPool) {
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, debut_2026(), cible, revenue),
     )
     .await;
@@ -887,13 +889,15 @@ async fn verdict_b_premier_exercice_clos_prime_sur_le_type(pool: MySqlPool) {
         None,
     )
     .await;
-    fiscal_years::close(&pool, uid, cid, fy).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(uid), cid, fy)
+        .await
+        .unwrap();
 
     let r = journal_entries::create_opening_entry(
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, debut_2026(), cible, revenue),
     )
     .await;
@@ -928,7 +932,7 @@ async fn verdict_c_type_precede_comptes_inactifs(pool: MySqlPool) {
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, debut_2026(), cible, revenue),
     )
     .await;
@@ -957,7 +961,7 @@ async fn verdict_d_compte_d_une_autre_societe_reste_invalide(pool: MySqlPool) {
         &pool,
         cid,
         fy,
-        uid,
+        Acteur::utilisateur(uid),
         opening_entry(cid, debut_2026(), cible, etranger),
     )
     .await;

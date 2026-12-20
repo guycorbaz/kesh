@@ -30,7 +30,7 @@ use crate::repositories::invoice_settlements::{
     ClaimSubject, FeeLine, GapAccountRole, PaymentAgainstDue,
 };
 use crate::repositories::journal_entries::{CancellationDating, ReversalAuthority};
-use crate::repositories::letterings::{self, Actor};
+use crate::repositories::letterings;
 use crate::repositories::settlement_cancellation::{
     SettlementCancelHit, settlement_entry_cancel_blocker,
 };
@@ -118,7 +118,7 @@ async fn read_after_write_in_tx(
 #[allow(clippy::too_many_arguments)]
 pub async fn settle_invoice(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     invoice_id: i64,
     choice: SettlementChoice,
@@ -421,8 +421,7 @@ pub async fn settle_invoice(
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         NewJournalEntry {
             company_id,
             entry_date: settled_on,
@@ -503,17 +502,7 @@ pub async fn settle_invoice(
     //     de l'écriture de règlement, verrouillé en (5). ⛔ Un règlement n'est
     //     jamais refusé à cause du lettrage : la synchronisation s'abstient plutôt que
     //     de refuser (compte non lettrable, périodes closes).
-    letterings::sync_invoice_in_tx(
-        &mut tx,
-        company_id,
-        invoice_id,
-        fy.id,
-        Actor {
-            user_id,
-            api_key_id: None,
-        },
-    )
-    .await?;
+    letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur).await?;
 
     // (9) ⛔ L'audit, dans la MÊME transaction. Un règlement est un fait
     //     comptable : s'il s'enregistre sans laisser de trace, la piste d'audit
@@ -526,8 +515,8 @@ pub async fn settle_invoice(
     };
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             action,
             "invoice",
             invoice_id,
@@ -617,7 +606,7 @@ pub struct WriteOffOutcome {
 #[allow(clippy::too_many_arguments)]
 pub async fn write_off_invoice(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     invoice_id: i64,
     nature: SettlementWriteOffNature,
@@ -845,8 +834,7 @@ pub async fn write_off_invoice(
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         NewJournalEntry {
             company_id,
             entry_date: settled_on,
@@ -912,24 +900,14 @@ pub async fn write_off_invoice(
     // (8 bis) Le lettrage de la pièce (Story 15-1a2-i, P4) : le solde éteint la
     //     facture, qui est lettrée `document` avec ses règlements et son solde.
     //     Exercice tenu : celui de l'écriture de solde, verrouillé en (6).
-    letterings::sync_invoice_in_tx(
-        &mut tx,
-        company_id,
-        invoice_id,
-        fy.id,
-        Actor {
-            user_id,
-            api_key_id: None,
-        },
-    )
-    .await?;
+    letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur).await?;
 
     // (9) L'audit, dans la même transaction.
     let vat_corrected: Decimal = shares.iter().map(|s| s.vat_amount).sum();
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.written_off",
             "invoice",
             invoice_id,

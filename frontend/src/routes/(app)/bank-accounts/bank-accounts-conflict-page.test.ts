@@ -10,6 +10,9 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } },
+}));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -105,6 +108,9 @@ const AUTRE_COMPTE: BankAccountSummary = { ...BA, id: 6, bankName: 'UBS', isPrim
 function conflict409(code = 'OPTIMISTIC_LOCK_CONFLICT') {
 	return { code, message: 'Conflit de version — la ressource a été modifiée', status: 409 };
 }
+function closed409() {
+	return { code: 'BANK_ACCOUNT_CLOSED', message: 'Le compte est clos', status: 409 };
+}
 function notFound404() {
 	return { code: 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND', message: 'Compte bancaire introuvable', status: 404 };
 }
@@ -124,6 +130,12 @@ type Rendered = ReturnType<typeof mount>;
 async function openEdit(r: Rendered, id = 5) {
 	await fireEvent.click(await r.findByTestId(`edit-button-${id}`));
 	await r.findByTestId('edit-bank-account-form');
+}
+
+// L'envoi est fini quand les bascules « archivés » et « clos » se réactivent (Story 96-4 : elles
+// restent inactives pendant l'envoi, relecture comprise) : on ne compte les relectures qu'après.
+async function envoiTermine(r: Rendered) {
+	await waitFor(() => expect((r.getByTestId('toggle-archived') as HTMLButtonElement).disabled).toBe(false));
 }
 
 beforeEach(() => {
@@ -322,6 +334,27 @@ describe('modification — 409 OPTIMISTIC_LOCK_CONFLICT (Story 73-1a, D1, AC1)',
 		expect(r.queryByTestId('edit-conflict-notice')).toBeNull();
 		expect(updateBankAccountMock).toHaveBeenCalledTimes(1);
 	});
+
+});
+
+describe('modification — BANK_ACCOUNT_CLOSED (Story 108-5, AC5)', () => {
+	// Story 108-5 (#1820, AC5) — cas que l'écran n'atteint pas aujourd'hui (le serveur ne rend ce code
+	// qu'à une version à jour d'un compte clos), mais que la même fonction traite.
+	it('409 BANK_ACCOUNT_CLOSED à la modification : relit, le formulaire se referme sur l\'avis (M2)', async () => {
+		const r = render(Page);
+		await openEdit(r);
+		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
+		const avant = listCalls();
+		listBankAccountsMock.mockResolvedValue([AUTRE_COMPTE]);
+		updateBankAccountMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+
+		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
+		expect(r.queryByTestId('edit-bank-account-form')).toBeNull();
+		expect(listCalls()).toBe(avant + 1);
+		expect(updateBankAccountMock).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe('modification — 404 BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND (Story 73-1a, D2, AC3)', () => {
@@ -424,35 +457,126 @@ describe('archivage (Story 73-1a, D2, AC3)', () => {
 		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
 	});
 
-	it('409 BANK_ACCOUNT_CLOSED : message dans le dialogue, rien n\'est relu', async () => {
+	// Story 108-5 (#1820) — `BANK_ACCOUNT_CLOSED` à l'archivage : le compte a été clos ailleurs, le
+	// serveur le refuse AVANT la comparaison de version ; sans relecture le même refus se rejouait.
+	it('409 BANK_ACCOUNT_CLOSED, comptes clos masqués : relit une fois, le dialogue se referme sur l\'avis (M1)', async () => {
 		const r = render(Page);
 		await openArchive(r);
 		const avant = listCalls();
-		archiveBankAccountMock.mockRejectedValueOnce({
-			code: 'BANK_ACCOUNT_CLOSED',
-			message: 'Le compte est clos',
-			status: 409,
-		});
+		listBankAccountsMock.mockResolvedValue([AUTRE_COMPTE]);
+		archiveBankAccountMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('archive-confirm-button'));
+
+		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
+		expect(r.queryByTestId('archive-confirm')).toBeNull();
+		expect(listCalls()).toBe(avant + 1);
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(archiveBankAccountMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('409 BANK_ACCOUNT_CLOSED, comptes clos affichés, compte relu clos : même fermeture (M3, M4)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('toggle-closed'));
+		await openArchive(r);
+		const avant = listCalls();
+		listBankAccountsMock.mockResolvedValue([{ ...BA, closedOn: '2026-12-01', version: 6 }, AUTRE_COMPTE]);
+		archiveBankAccountMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('archive-confirm-button'));
+
+		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
+		expect(r.queryByTestId('archive-confirm')).toBeNull();
+		expect(listCalls()).toBe(avant + 1);
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(archiveBankAccountMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('409 BANK_ACCOUNT_CLOSED dont le compte relu est ouvert : le dialogue reste ouvert avec le message du serveur, la liste est relue (M5)', async () => {
+		const r = render(Page);
+		await openArchive(r);
+		const avant = listCalls();
+		archiveBankAccountMock.mockRejectedValueOnce(closed409());
 		await fireEvent.click(r.getByTestId('archive-confirm-button'));
 
 		expect((await r.findByTestId('archive-error')).textContent).toContain('clos');
-		expect(listCalls()).toBe(avant);
+		// L'envoi est fini quand le bouton se réactive (`submitting` retombe après la relecture).
+		await waitFor(() =>
+			expect((r.getByTestId('archive-confirm-button') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(r.getByTestId('archive-confirm')).toBeTruthy();
+		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
+		expect(listCalls()).toBe(avant + 1);
 		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it('un autre 409 à l\'archivage (sonde : PROVIDER_ACCOUNT_IN_USE, code que la route ne rend pas) : message du serveur, aucune relecture (M7)', async () => {
+		const r = render(Page);
+		await openArchive(r);
+		const avant = listCalls();
+		archiveBankAccountMock.mockRejectedValueOnce(conflict409('PROVIDER_ACCOUNT_IN_USE'));
+		await fireEvent.click(r.getByTestId('archive-confirm-button'));
+
+		expect((await r.findByTestId('archive-error')).textContent).toContain('Conflit de version');
+		await waitFor(() =>
+			expect((r.getByTestId('archive-confirm-button') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(listCalls()).toBe(avant);
+		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
 	});
 
 	it('le message d\'un refus précédent ne reste pas à la réouverture du dialogue', async () => {
 		const r = render(Page);
 		await openArchive(r);
-		archiveBankAccountMock.mockRejectedValueOnce({
-			code: 'BANK_ACCOUNT_CLOSED',
-			message: 'Le compte est clos',
-			status: 409,
-		});
+		archiveBankAccountMock.mockRejectedValueOnce(closed409());
 		await fireEvent.click(r.getByTestId('archive-confirm-button'));
 		await r.findByTestId('archive-error');
 		await fireEvent.click(r.getByTestId('archive-cancel-button'));
 		await openArchive(r);
 		expect(r.queryByTestId('archive-error')).toBeNull();
+	});
+});
+
+// Story 108-5 (#1820, D1) — la clôture et la réouverture ne relisent pas sur `BANK_ACCOUNT_CLOSED` :
+// le compte qu'elles visent est légitimement clos ou archivé (`closeIfStale` faux).
+describe('clôture et réouverture — BANK_ACCOUNT_CLOSED ne relit rien (Story 108-5, D1)', () => {
+	it('clôture : 409 BANK_ACCOUNT_CLOSED garde le message dans le dialogue, sans relecture ni avis (M6)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('close-5'));
+		await r.findByTestId('close-confirm');
+		const avant = listCalls();
+		closeBankAccountMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('close-confirm-button'));
+
+		await waitFor(() => expect(closeBankAccountMock).toHaveBeenCalledTimes(1));
+		await waitFor(() =>
+			expect((r.getByTestId('close-confirm-button') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(r.getByTestId('close-error').textContent).toContain('clos');
+		expect(listCalls()).toBe(avant);
+		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
+	});
+
+	it('réouverture (sonde : la route rend BANK_ACCOUNT_NOT_CLOSED, ce code teste la condition closeIfStale) : aucune relecture (M6)', async () => {
+		listBankAccountsMock.mockResolvedValue([
+			{ ...BA, closedOn: '2026-12-01', version: 6 },
+			AUTRE_COMPTE,
+		]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('toggle-closed'));
+		await fireEvent.click(await r.findByTestId('reopen-5'));
+		await r.findByTestId('reopen-confirm');
+		const avant = listCalls();
+		reopenBankAccountMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('reopen-confirm-button'));
+
+		await waitFor(() => expect(reopenBankAccountMock).toHaveBeenCalledTimes(1));
+		await waitFor(() =>
+			expect((r.getByTestId('reopen-confirm-button') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(r.getByTestId('reopen-error').textContent).toContain('clos');
+		expect(listCalls()).toBe(avant);
+		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
 	});
 });
 

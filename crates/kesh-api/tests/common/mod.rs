@@ -8,6 +8,7 @@
 //! quatre helpers d'audit ci-dessous.)*
 #![allow(dead_code)]
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{Language, NewCompany, OrgType};
 use kesh_db::repositories::companies;
@@ -261,7 +262,14 @@ pub async fn settle_at_current_version(
 > {
     let version = invoice_version(pool, invoice_id).await;
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
-        pool, user_id, company_id, invoice_id, choice, amount, settled_on, version,
+        pool,
+        Acteur::utilisateur(user_id),
+        company_id,
+        invoice_id,
+        choice,
+        amount,
+        settled_on,
+        version,
     )
     .await
 }
@@ -297,6 +305,10 @@ pub mod decompte_tva;
 /// La capture générique de `tracing`, tous niveaux et toutes cibles (Story
 /// 32-6a, AC-a14).
 pub mod capture_trace;
+
+/// La panne de base provoquée en cours de lot de rapprochement : déclencheur
+/// sélectif, chaîne témoin, assertion de non-fuite (Story 108-1, AC2).
+pub mod panne_de_base;
 
 /// Le marqueur commun des secrets de prestataire (Story 38-12a, socle S9).
 pub mod secrets_prestataire;

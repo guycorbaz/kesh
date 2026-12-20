@@ -23,6 +23,7 @@
 //! Consultation (403 sur les 3 routes), pré-check de capacité du lot (429 +
 //! `Retry-After` réel) et succès partiel (1 accepted / 2 failed + cap dur 20).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -191,7 +192,7 @@ async fn seed_contact(
 ) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,
@@ -282,8 +283,10 @@ async fn seed_validated_invoice_lines(
         lines,
         project_id: None,
     };
-    let (invoice, _lines) = invoices::create(pool, user_id, new).await.unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    let (invoice, _lines) = invoices::create(pool, Acteur::utilisateur(user_id), new)
+        .await
+        .unwrap();
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(user_id))
         .await
         .expect("validate_invoice");
     invoice.id
@@ -604,7 +607,7 @@ async fn draft_invoice_returns_400_not_validated(pool: MySqlPool) {
     // Facture créée mais PAS validée.
     let (invoice, _) = invoices::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,

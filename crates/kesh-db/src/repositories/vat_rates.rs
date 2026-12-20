@@ -160,15 +160,18 @@ const VAT_RATE_COLS: &str = "id, company_id, category, label, rate, valid_from, 
 /// Story 9-2b — Liste **tous** les taux TVA d'une company sans filtre `active`,
 /// pour l'export global ZIP et la **vue historique admin** (Story 11-1). Tri
 /// stable `id ASC` (le handler ré-ordonne pour l'affichage admin).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<VatRate>, DbError> {
+) -> Result<Vec<VatRate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, VatRate>(&format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -1349,7 +1349,7 @@ pub async fn create_opening_entry(
     pool: &MySqlPool,
     company_id: i64,
     fiscal_year_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     new: NewJournalEntry,
 ) -> Result<JournalEntryWithLines, DbError> {
     use super::fiscal_years::{
@@ -1443,18 +1443,8 @@ pub async fn create_opening_entry(
     }
 
     // Étape 5 : création atomique dans la même tx (re-lock ré-entrant).
-    // Story 35-8a2 (#431) : le bilan d'ouverture reste au nom de l'utilisateur
-    // (`AConvertir` de la garde des acteurs ; déploiement à l'Epic 36).
     // Story 37-3a (AC-4 rang 2 bis) : exemptée de la règle d'une devise.
-    match create_opening_in_tx(
-        &mut tx,
-        fiscal_year_id,
-        Acteur::utilisateur(user_id),
-        new,
-        true,
-    )
-    .await
-    {
+    match create_opening_in_tx(&mut tx, fiscal_year_id, acteur, new, true).await {
         Ok(result) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(result)
@@ -3466,17 +3456,20 @@ pub(crate) async fn delete_in_tx(
 /// N+1 sur 5 000+ écritures (spec §scope-tables).
 ///
 /// Tri stable `entry_date, id` (cohérent format d'export reproductible).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntry>, DbError> {
+) -> Result<Vec<JournalEntry>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntry>(&format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries \
          WHERE company_id = ? \
          ORDER BY entry_date, id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3490,10 +3483,13 @@ pub async fn list_all_by_company(
 ///
 /// Tri `entry_id, line_order` pour stabilité d'export (les lignes d'une même
 /// entry sont contiguës et ordonnées).
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntryLine>, DbError> {
+) -> Result<Vec<JournalEntryLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntryLine>(
         "SELECT jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
@@ -3507,7 +3503,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY jel.entry_id, jel.line_order",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -6543,9 +6539,14 @@ mod tests {
 
         // Clore l'exercice (Story 3.7 : signature audit-aware avec user_id +
         // company_id pour défense en profondeur multi-tenant — Code Review F2).
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let new = mk_entry(
             company_id,
@@ -7335,7 +7336,7 @@ mod tests {
         let suffixe = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
         let neuf = accounts::create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             crate::entities::account::NewAccount {
                 company_id,
                 number: format!("9{}", suffixe % 900_000 + 100_000),
@@ -8336,9 +8337,14 @@ mod tests {
         .await
         .unwrap();
 
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let result = update(
             &pool,

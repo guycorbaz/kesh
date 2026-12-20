@@ -22,6 +22,7 @@ import {
 } from './helpers/test-state';
 import { PNG_SANS_QR, deposit, importViaApi, token, uniqueCopy } from './helpers/inbox';
 import { todayInZurich } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -312,7 +313,7 @@ test('fiche fournisseur : second rattachement refusé sur son propre document, l
 	await row.getByTestId('attach-document-submit').click();
 	// Une notification de succès, non d'avertissement (sélecteur sans libellé traduit, KF-043).
 	await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
-	await expect(page.locator('[data-sonner-toast][data-type="warning"]')).toHaveCount(0);
+	await aucunToast(page, { type: 'warning' });
 	await expect(page.getByTestId('supplier-invoice-document-name')).toHaveText(name);
 	await capture(page, testInfo, 'e348-propre-document-joint');
 });
