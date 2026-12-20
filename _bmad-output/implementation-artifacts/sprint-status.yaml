@@ -1,3 +1,4 @@
+# last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
 # last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
@@ -1930,3 +1931,16 @@ development_status:
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
   110-10-solde-dette-epic: done  # 2026-12-20 close, gate complet vert (KF-076 #2195 hors story) ; 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
+
+  epic-111: backlog  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  111-1-facture-fournisseur-plafonds: backlog
+  111-2-compte-parent-non-imputable-trace: backlog
+  111-3-e2e-pool-timed-out: backlog
+  111-4-accueil-tuile-comptes-consultation: backlog
+  111-5-import-bancaire-depot-consultation: backlog
+  111-6-sauvegarde-auto-champ-vide: backlog
+  111-7-total-de-ligne-arrondi-ecran: backlog
+  111-8-reglements-part-frais-rappel: backlog
+  111-9-carte-de-credit-facture-client: backlog
+  111-10-solde-dette-epic: backlog
+  epic-111-retrospective: optional
