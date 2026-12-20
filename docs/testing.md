@@ -188,6 +188,21 @@ test('homepage affiche la company seedée', async ({ page }) => {
 | State singleton muté par chaque test (ex: `onboarding_state.step_completed`) | `beforeEach` | Chaque test doit re-partir de zéro, la mutation est irréversible dans le run. |
 | Mutations scopées à des rows individuelles (contact, product, etc.) | `beforeAll` | Les tests utilisent des suffixes uniques (`Date.now()`) — pas de collision. |
 
+## Prouver qu'un message n'a pas paru (#1989)
+
+**Pour prouver qu'un message n'a pas paru, attendre l'événement qui devrait le produire, puis lire une seule fois** : `aucunToast` (toasts, éventuellement par `type` ou par `texte`) et `aucunElement` (tout autre locator, par exemple `getByRole('alert')`), de `frontend/tests/e2e/helpers/toasts.ts`. Modèle : `company-name-header.spec.ts` (#1588).
+
+- **On attend la disparition** d'un toast qu'on a vu (`toHaveCount(0, { timeout })`) ; on ne **prouve pas son absence** d'un coup par un `toHaveCount(0)` nu : il réessaie jusqu'au délai de l'assertion (5 s) et se satisfait d'un toast passager (succès et information : 4 s, avertissement : 6 s ; l'erreur est durable, `notify.ts`). Une attente de disparition légitime porte, à la ligne qui précède, le commentaire `// attend la disparition d'un toast vu`.
+- **Aucun `.catch` sur une assertion** : il avale l'échec, le contrôle ne rougit jamais.
+- **À la revue de code**, d'une story qui touche `frontend/tests/e2e`, rejouer ces deux commandes, qui **listent** les sites touchant un toast (elles ne jugent pas) ; le relecteur lit chaque site et, quand le locator est tenu par une variable ou une constante, suit ses emplois jusqu'à l'`expect` :
+
+  ```sh
+  grep -rn "data-sonner-toast" frontend/tests/e2e
+  grep -rnE "\b(TOAST|TOAST_ERREUR)\b" frontend/tests/e2e   # emplois des constantes de locator
+  ```
+
+  Angle mort : un toast désigné sans le jeton `data-sonner-toast` (rôle ARIA, classe CSS, `getByLabel(/Notifications/)`) n'est pas listé.
+
 ## Sécurité : le gate `KESH_TEST_MODE`
 
 L'endpoint `/api/v1/_test/*` est une porte ouverte sur la DB complète (truncate + re-seed). Sa sécurité repose sur **trois couches** :
