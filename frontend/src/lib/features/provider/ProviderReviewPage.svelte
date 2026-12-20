@@ -681,7 +681,7 @@
 								<td class="py-2">
 									{@render proposalAction?.(p, key)}
 									{#if sameAmount}
-										<SameAmountReceivedLine view={sameAmount} {testId} />
+										<SameAmountReceivedLine view={sameAmount} currency={p.transaction.currency} {testId} />
 									{/if}
 									<!-- Story 82-5b (AC-1, AC-2) — le code TVA, rendu une fois ici pour les trois prestataires. -->
 									{#if isVatCodable(p.type)}

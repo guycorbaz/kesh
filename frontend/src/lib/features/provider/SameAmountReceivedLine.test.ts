@@ -27,25 +27,32 @@ const VUE: SameAmountReceived = {
 
 describe('SameAmountReceivedLine', () => {
 	it('porte les testid de la ligne et de la pastille', () => {
-		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe' });
+		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe', currency: 'CHF' });
 		expect(getByTestId('stripe-same-amount-42')).toBeTruthy();
 		expect(getByTestId('stripe-same-amount-badge-42')).toBeTruthy();
 	});
 
 	it('la pastille est de ton info et dit le mot', () => {
-		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe' });
+		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe', currency: 'CHF' });
 		const badge = getByTestId('stripe-same-amount-badge-42');
 		expect(badge.textContent).toBe('Montant identique');
 		expect(badge.className).toMatch(/info/);
 	});
 
 	it('le texte montre le montant et la date au format suisse, le compte et le numéro', () => {
-		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe' });
+		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe', currency: 'CHF' });
 		const t = getByTestId('stripe-same-amount-42').textContent ?? '';
-		expect(t).toContain('1’234.50');
+		expect(t).toContain('1’234.50 CHF');
 		expect(t).toContain('06.02.2020');
 		expect(t).toContain('UBS · Compte courant');
 		expect(t).toContain('écriture n° 12');
 		expect(t).toContain('Vérifiez');
+	});
+
+	it('la devise reçue est collée au montant (EUR)', () => {
+		const { getByTestId } = render(SameAmountReceivedLine, { view: VUE, testId: 'stripe', currency: 'EUR' });
+		const t = getByTestId('stripe-same-amount-42').textContent ?? '';
+		expect(t).toContain('1’234.50 EUR');
+		expect(t).not.toContain('CHF');
 	});
 });
