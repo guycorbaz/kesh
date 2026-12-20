@@ -1610,6 +1610,9 @@ async fn cle_finalise_l_installation(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // La ligne `onboarding_state` n'existe pas encore : on la pose, puis on la
+    // ramène à l'étape 7, celle d'où `finalize` s'exécute.
+    mark_onboarding_complete(&pool).await.unwrap();
     sqlx::query("UPDATE onboarding_state SET step_completed = 7")
         .execute(&pool)
         .await

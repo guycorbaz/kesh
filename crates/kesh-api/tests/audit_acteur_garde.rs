@@ -210,7 +210,7 @@ use Raison::{AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Syst
 /// sites, quatorze dépôts) reçoivent l'acteur et sortent de la table, et la
 /// raison `AConvertir` disparaît ; la table dit **44 entrées** (30 `AdminSansCle`,
 /// 5 `PreAuth`, 3 `Definition`, 2 `Systeme`, 2 `Mcp`, 1 `Restauration`,
-/// 1 `Fixture`) et **55 sites** (recomptés depuis le tableau ; `semer` de
+/// 1 `Fixture`) et **59 sites** (recomptés depuis le tableau ; `semer` de
 /// `kesh-seed` porte les dix appels de la fixture).
 #[rustfmt::skip]
 const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
