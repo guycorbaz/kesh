@@ -1144,10 +1144,7 @@ pub async fn prepare_accept<P: EngineProposal>(
     let entries_to_lock = reads::existing_entry_ids(pool, company_id, &wanted).await?;
     Ok(PreparedAccept {
         company_id,
-        acteur: Acteur {
-            user_id: current_user.user_id,
-            api_key_id: current_user.api_key_id,
-        },
+        acteur: current_user.acteur(),
         account: body.account,
         eligible,
         lock_ids,
