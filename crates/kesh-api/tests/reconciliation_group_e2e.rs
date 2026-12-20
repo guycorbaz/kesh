@@ -1019,6 +1019,92 @@ async fn une_cle_d_api_est_l_acteur_du_groupe(pool: MySqlPool) {
     );
 }
 
+/// Story 110-6 (#1142) — `supplier_invoice_group` par une clé d'API : l'audit de
+/// `reconciliation.accepted` porte la clé (site `SupplierInvoiceGroup` du dispatch).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_du_groupe_fournisseur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let a = ctx
+        .facture_fournisseur("Gamma", "FF-1", "G-1", "R1", "120.00", "2026-06-01")
+        .await;
+    let b = ctx
+        .facture_fournisseur("Gamma", "FF-2", "G-2", "R2", "80.00", "2026-06-01")
+        .await;
+    let tx = ctx.transaction("-200.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "supplier_invoice_group", "bankTransactionId": tx,
+                  "supplierInvoiceIds": [a, b] }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let (actor, key): (String, Option<i64>) = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
+         WHERE action = 'reconciliation.accepted' AND entity_id = ?",
+    )
+    .bind(tx)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((actor.as_str(), key), ("api_key", Some(key_id)));
+}
+
+/// Story 110-6 (#1142) — une proposition `invoice` (une facture seule) par une
+/// clé d'API : l'audit de `reconciliation.accepted` et celui du paiement portent
+/// la clé (site `accept_one_invoice`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_d_une_facture_seule(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let f = ctx.facture("F-1", "45.00", "2026-06-01").await;
+    let tx = ctx.transaction("45.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "invoice", "bankTransactionId": tx, "invoiceId": f }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    for (action, entity) in [("reconciliation.accepted", tx), ("invoice.paid", f)] {
+        let (actor, key): (String, Option<i64>) = sqlx::query_as(
+            "SELECT actor_type, actor_api_key_id FROM audit_log \
+             WHERE action = ? AND entity_id = ?",
+        )
+        .bind(action)
+        .bind(entity)
+        .fetch_one(&pool)
+        .await
+        .unwrap_or_else(|e| panic!("{action} : {e}"));
+        assert_eq!((actor.as_str(), key), ("api_key", Some(key_id)), "{action}");
+    }
+}
+
 // ============================================================
 // AC4 — le lot, l'ordre des refus, la concurrence
 // ============================================================
