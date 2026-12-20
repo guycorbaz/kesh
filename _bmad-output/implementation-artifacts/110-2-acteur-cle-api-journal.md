@@ -1,6 +1,6 @@
 # Story 110-2 : toute action faite par une clé d'API est journalisée au nom de la clé
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-19 (Opus 5.5), `bmad-create-story`. Epic 110 (corrections de la v0.27.1), **sans migration** : les colonnes `actor_type` et `actor_api_key_id` existent depuis la Story 17-2a (`crates/kesh-db/src/entities/audit_log.rs:110-121`, champs de `NewAuditLogEntry` `:200-210`). Issue : **#431** (P2 : piste de contrôle incomplète ; usage réel du Project Lead : clé d'API REST). Reprend la **101-6** (`101-6-cle-api-journal-attribution`, `backlog`, aucune fiche écrite) ; le kickoff de l'Epic 110 la nommait `110-2-cle-api-journal-attribution`. Branche de story : `story/110-2-acteur-cle-api-journal`, depuis `epic/110-corrections-0271`. Code lu à `bb36fca58`. **`kesh-db` touché (dépôts) : gate complet même en cours de boucle.** Patron : Stories 35-8a1, 35-8a2 et 36-4 (`Acteur`, `NewAuditLogEntry::par`, garde `audit_acteur_garde.rs`, aide de test `common/audit_traces.rs`).*
 
@@ -219,6 +219,7 @@ Code de production : **trois crates** — `kesh-db` (14 dépôts), `kesh-api` (`
 - 2026-12-19 — Validation P4 ciblée (Haiku 5.5, contexte frais, rapport `kesh-gate-logs/e110/110-2-validate-p4.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW** sur la réécriture P3 (cadence, renvoi du manuel, expression du motif 6, corps `Acteur::utilisateur(` de `create_opening_entry` `journal_entries.rs:1456` et `create_opening_complement_in_tx` `opening_complement.rs:747`, expression du guide sur `api-external.md` `:744`, `:1101`, `:1295`). Aucune correction. Boucle close : la remédiation P3 ne touche que du texte. Statut `drafted` inchangé.
 - 2026-12-19 — **Validation terminée** (orchestrateur) : P1 Sonnet 0/0/4/5, P2 Opus 0/0/3/6, P3 Sonnet 0/0/2/3, P4 ciblée Haiku 0/0/0/0. Statut ready-for-dev. Q1 et Q2 soumises à Guy par courriel le 2026-12-19 ; la story n'en dépend pas (Q1 ne change que la ligne des Notes de version, Q2 laisse la route en l'état), le développement suit les recommandations et s'ajuste à la réponse. Signature envoyée à l'agent de Beat.
 - 2026-12-19 — Q1, Q2 : recommandations acceptées par Guy le 2026-12-19 (pas de ⚠️ ni de `b` ; `POST /accounts/vat-defaults` reste fermée aux clés). Les deux questions ne sont plus en attente.
+- 2026-12-20 — **Clôture** : gate complet sur idefix vert à la tête 05182f80c (run `20261220-124923-story_110-2-acteur-cle-api-journal-tout`) : gate-ci code 0 (9423 passés, 0 échoué), frontend code 0, E2E 851 passés, 28 ignorés et 7 échecs, exactement les sept de la KF-029 (mode-expert:26 et :41, onboarding-path-b:65 et :92, onboarding:57, :77 et :150). Story `done`.
 
 ## Dev Agent Record
 
