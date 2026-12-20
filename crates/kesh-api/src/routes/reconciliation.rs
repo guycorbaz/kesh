@@ -4088,7 +4088,7 @@ async fn contact_for_score(
 /// 6. le **règlement** (`pay_in_tx_as`, virement depuis le compte de
 ///    l'import, daté de la date de paiement, acteur et clé d'API compris) ;
 /// 7. le **lien** de la transaction (`… AND status = 'pending' AND version = ?`) ;
-/// 8. l'audit `reconciliation.accepted` (`for_actor`).
+/// 8. l'audit `reconciliation.accepted` (`NewAuditLogEntry::par`, par l'acteur).
 ///
 /// ⛔ Aucune garde « dépense déjà réglée par un autre chemin » : l'angle mort
 /// L1 (#671).
