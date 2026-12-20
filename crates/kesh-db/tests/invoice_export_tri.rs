@@ -28,6 +28,7 @@ mod jour;
 
 use chrono::NaiveDate;
 use kesh_core::listing::SortDirection;
+use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::{LineType, NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::invoices::{
@@ -47,7 +48,7 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn contact(pool: &MySqlPool, seeded: &SeededCompany, name: &str) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -103,12 +104,17 @@ async fn facture(
         }],
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
     sqlx::query("UPDATE invoices SET date = ?, due_date = ? WHERE id = ?")
         .bind(date)
         .bind(due)

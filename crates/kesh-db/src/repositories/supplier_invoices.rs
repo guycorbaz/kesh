@@ -2504,7 +2504,7 @@ pub async fn pay(
 /// guard lot ici, sinon la confirmation se self-bloquerait).
 ///
 /// Enveloppe d'une ligne de [`pay_in_tx_as`] (Story 30-1b, AC-b9) : l'acteur
-/// est l'utilisateur, sans clé d'API — `pay` et `confirm_batch` ne changent pas.
+/// entier, clé d'API comprise, y passe tel quel (Story 110-2, #431).
 pub async fn pay_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,

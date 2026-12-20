@@ -76,17 +76,12 @@
 //! # Angles morts, écrits
 //!
 //! 1. Le `None` positionnel passé à une fonction **autre que** `delete_in_tx` qui
-//!    prend `actor_api_key_id: Option<i64>` (26 fonctions de `src` hors
-//!    `delete_in_tx` à la fiche de la 35-8a1, P3 — relevé daté, non recompté
-//!    depuis). Depuis la Story 36-4, qui a converti
-//!    `reconciliation_cancel::cancel_in_tx` et `cancel_reconciliation_once`
-//!    (`routes/reconciliation.rs`) : `git grep -nE
-//!    'actor_api_key_id:\s*Option<i64>' -- crates/ ':!crates/*/tests/*'` rend 28
-//!    lignes, dont 6 champs et 1 doc-comment, soit 21 lignes de paramètre (23 après
-//!    la Story 35-8a2, qui avait converti `delete_in_tx`, `delete_by_id`, `update`
-//!    et `update_in_tx`) ; un `None` positionnel passé à l'une d'elles :
-//!    `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`) aujourd'hui — à
-//!    reprendre au déploiement (Epic 36, lot 36-11d).
+//!    prend `actor_api_key_id: Option<i64>` : relevé à neuf à la Story 110-2 sur les
+//!    24 fonctions de production à `*api_key_id: Option<i64>` (hors `for_actor`),
+//!    appels cherchés avec un `None` à une position d'argument : **aucun** en
+//!    production (angle mort 10). Reste `kesh-seed/src/pieges.rs`
+//!    (`invoices::mark_emailed`, fixture). Un `None` à une position d'argument
+//!    de plus ne serait pas vu des cinq premiers motifs.
 //! 2. Un fichier de `src` **entièrement** sous `#[cfg(test)]` par un `mod x;` ou
 //!    un `#[path]` de son parent (`pre_upgrade_backup/tests.rs`,
 //!    `kesh-core/src/bank_imports/manual_tests.rs`,
@@ -306,14 +301,8 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`update_session_settings` (lib.rs:375), `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
         "`delete_invoice` (lib.rs:322), `require_not_pat`"),
-    // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
-    // `create_draft_in_tx_with_policy` ; deux traces, `supplier_invoice.created` et
-    // `supplier_invoice.duplicate_confirmed` (règle 2 confirmée), au nom de
-    // l'utilisateur de la clé pour une intégration (dette connue).
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
         "`delete_supplier_invoice` (lib.rs:330), `require_not_pat`"),
-    // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
-    // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`.
     // ── kesh-seed ───────────────────────────────────────────────────────────
     ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 10, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),

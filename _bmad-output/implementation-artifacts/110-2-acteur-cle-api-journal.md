@@ -245,7 +245,7 @@ Attendus écrits à l'aveugle, qui omettaient une entrée réellement écrite et
 
 ### Mutations T9 (journaux `kesh-gate-logs/e110/110-2/mut/M*.log`, binaires `acteur_cle_e2e` et `audit_acteur_garde`)
 
-Toutes tuées, aucune survivante : M1 (`cle_verrouille_les_livres`, garde), M2 (`cle_cree_un_contact`, garde), M3 (40 rouges), M4 (`cle_valide_une_facture` seul), M5 (`cle_cree_un_avoir`, garde), M6 (`cle_cree_un_exercice`, `cle_renomme_un_exercice`, `cle_cloture_un_exercice`, garde), M7 (`cle_paie_une_facture_fournisseur`, `cle_confirme_un_lot_de_paiement`, garde), M8 et M8b (`aucun_ecrivain_a_identifiant_nu_hors_des_raisons_finales`, seul), M9 (`cle_supprime_une_regle_active_puis_inactive`, garde). M7 est jouée sur `pay_in_tx_as` (le corps du règlement, appelé par `pay_in_tx`), non sur `pay_in_tx` qui ne fait que déléguer. Mutations temporaires restaurées par `git restore`.
+Toutes tuées, aucune survivante : M1 (`cle_verrouille_les_livres`, garde), M2 (`cle_cree_un_contact`, garde), M3 (40 rouges), M4 (`cle_valide_une_facture` seul), M5 (`cle_cree_un_avoir`, garde), M6 (`cle_cree_un_exercice`, `cle_renomme_un_exercice`, `cle_cloture_un_exercice`, garde), M7 (`cle_paie_une_facture_fournisseur`, `cle_confirme_un_lot_de_paiement`, garde), M8 et M8b (`aucun_ecrivain_a_identifiant_nu_hors_des_raisons_finales`, seul), M9 (`cle_supprime_une_regle_active_puis_inactive`, garde). M7 remplace l'argument que `pay_in_tx` passe à `pay_in_tx_as` (le corps du règlement) : l'acteur sans clé. Mutations temporaires restaurées par `git restore`.
 
 ### Écarts à la fiche
 

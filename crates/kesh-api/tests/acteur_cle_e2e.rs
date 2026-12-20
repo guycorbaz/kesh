@@ -1498,3 +1498,167 @@ async fn cle_annule_un_lot_de_paiement(pool: MySqlPool) {
     ctx.assert_a_la_cle(&pool, avant, &["payment_batch.cancelled"])
         .await;
 }
+
+// ---------------------------------------------------------------------------
+// Revue P1 de la 110-2 : routes de la table A sans test, témoin de session,
+// export CSV du journal
+// ---------------------------------------------------------------------------
+
+/// Témoin de session de `opening_complement` : le même geste, en session.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_complete_les_soldes_d_ouverture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    ctx.report_a_nouveau().await;
+    ctx.ouverture(&ctx.admin).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        "/api/v1/opening-balances/complete",
+        json!({ "lines": [
+            { "accountId": ctx.seeded.accounts["1100"], "debit": "50.00", "credit": "0" },
+        ]}),
+    )
+    .await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["journal_entry.created"])
+        .await;
+}
+
+impl Ctx {
+    /// Un document fournisseur sans QR, déposé par le dépôt ; rend son identifiant.
+    async fn document_fournisseur(&self, pool: &MySqlPool) -> i64 {
+        let dossier = std::env::temp_dir().join(format!("kesh-110-2-docs-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let doc = kesh_api::document_storage::store_document(
+            &dossier,
+            b"document fictif de la 110-2",
+            "pdf",
+            "document-fictif.pdf",
+            kesh_api::document_storage::mime_for_ext("pdf"),
+        )
+        .expect("store_document");
+        kesh_db::repositories::imported_supplier_invoices::create(
+            pool,
+            &kesh_db::entities::NewImportedSupplierInvoice::without_qr(self.seeded.company_id, doc),
+        )
+        .await
+        .expect("document fournisseur")
+        .id
+    }
+
+    /// Le corps de `POST /imported-supplier-invoices/{id}/complete`.
+    fn corps_completion(&self, fournisseur: i64, numero: &str) -> Value {
+        json!({
+            "contactId": fournisseur,
+            "invoiceDate": "2026-06-15",
+            "supplierInvoiceNumber": numero,
+            "dueDate": "2026-07-15",
+            "lines": [{
+                "description": "Prestation",
+                "quantity": "1",
+                "unitPrice": "100.00",
+                "vatRate": "0",
+                "expenseAccountId": self.seeded.accounts["4000"],
+            }],
+        })
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_complete_un_document_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let doc = ctx.document_fournisseur(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        &format!("/api/v1/imported-supplier-invoices/{doc}/complete"),
+        ctx.corps_completion(fournisseur, "FF-C-1"),
+    )
+    .await;
+    let traces = audit_depuis(&pool, avant).await;
+    assert!(!traces.is_empty(), "la complétion n'a rien écrit");
+    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
+    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, &actions);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_complete_un_document_fournisseur(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let fournisseur = ctx.fournisseur(&pool).await;
+    let doc = ctx.document_fournisseur(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        &format!("/api/v1/imported-supplier-invoices/{doc}/complete"),
+        ctx.corps_completion(fournisseur, "FF-C-2"),
+    )
+    .await;
+    let traces = audit_depuis(&pool, avant).await;
+    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
+    assert_toutes_a_l_utilisateur(&traces, ctx.seeded.admin_user_id, &actions);
+}
+
+/// La finalisation de l'installation par une clé : l'exercice créé porte la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_finalise_l_installation(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    sqlx::query("DELETE FROM fiscal_years WHERE company_id = ?")
+        .bind(ctx.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE onboarding_state SET step_completed = 7")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        "/api/v1/onboarding/finalize",
+        json!({}),
+    )
+    .await;
+    let traces = audit_depuis(&pool, avant).await;
+    assert!(
+        traces.iter().any(|(a, ..)| a == "fiscal_year.created"),
+        "le montage doit faire créer l'exercice : {traces:?}"
+    );
+    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
+    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, &actions);
+}
+
+/// L'export CSV du journal (session d'administrateur, la route est fermée aux
+/// clés) porte le numéro de la clé dans la colonne *Clé API* pour un geste de clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_export_csv_porte_le_numero_de_la_cle(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    ctx.contact(&ctx.cle, "Contact de la clé").await;
+    let resp = ctx
+        .client
+        .get(ctx.url("/api/v1/audit-log/export.csv"))
+        .bearer_auth(&ctx.admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let octets = resp.bytes().await.unwrap();
+    let texte = String::from_utf8(octets[3..].to_vec()).expect("CSV en UTF-8 avec BOM");
+    let mut lignes = texte.lines();
+    let entete: Vec<&str> = lignes.next().unwrap().split(';').collect();
+    let col = entete
+        .iter()
+        .position(|c| *c == "Clé API")
+        .unwrap_or_else(|| panic!("colonne « Clé API » absente : {entete:?}"));
+    let cle = ctx.cle_id.to_string();
+    let porteuses = lignes
+        .filter(|l| l.split(';').nth(col) == Some(cle.as_str()))
+        .count();
+    assert!(
+        porteuses >= 1,
+        "aucune ligne de l'export ne porte la clé {cle} en colonne {col}"
+    );
+}
