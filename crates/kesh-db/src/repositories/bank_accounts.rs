@@ -1721,6 +1721,17 @@ impl ProviderBalance {
     }
 }
 
+/// Le libellé d'un compte bancaire montré à l'écran : sa banque, suivie de « · »
+/// et de sa description quand elle existe. **Une seule forme** pour la revue
+/// d'un prestataire : le compte de versement Stripe et le compte de la
+/// réception d'un montant identique (Story 110-4, #1850).
+pub fn account_label(bank_name: &str, description: Option<&str>) -> String {
+    match description {
+        Some(d) => format!("{bank_name} · {d}"),
+        None => bank_name.to_string(),
+    }
+}
+
 /// La monnaie de base de Kesh : un compte du plan sans devise est en CHF.
 pub const BASE_CURRENCY: &str = "CHF";
 
