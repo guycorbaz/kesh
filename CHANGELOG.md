@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.28.0] — Non publié
+## [0.28.0] — 2026-12-22
 
 **Le compte d'un client par l'API, l'escompte et la perte codés au décompte de TVA, un journal d'audit qui nomme la clé d'API, et des écrans qui ne proposent plus à chacun que ce qu'il peut faire.** Cette version ne porte **aucune migration** : pour revenir à la 0.27.0, on remet l'image précédente. Elle change le contrat de l'API sur les points qui suivent.
 
