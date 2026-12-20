@@ -423,6 +423,15 @@
 		} else if (e.key === 'Enter') {
 			handleEnter(e);
 		} else if (e.key === 'Escape') {
+			// Story 85-4b (revue P1, L3 ; revue P2, L-3) : liste ouverte, Échap la ferme et s'arrête
+			// là — ni le panneau de page (`PagePanel`, qui lit `defaultPrevented`) ni une fenêtre
+			// (bits-ui écoute `document` et ne lit pas `defaultPrevented` : d'où `stopPropagation`,
+			// comme `VatCodeSelect`) ne se ferment, la saisie n'est pas perdue. Liste fermée : Échap
+			// reste à qui l'attend (le panneau, une fenêtre).
+			if (open) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
 			open = false;
 			highlightIndex = -1;
 		}

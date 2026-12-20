@@ -589,6 +589,10 @@ async fn export_global_zip_invoice_lines_expose_revenue_account(pool: MySqlPool)
 /// colonne existante ne se décale —, chaque ligne a l'arité de l'en-tête, une
 /// ligne de forme 0.19.0 sort `priced`, un commentaire et un titre sortent
 /// sous leur type.
+///
+/// Story 85-2 (AC-7) : `line_type` garde sa place relative ; les colonnes des
+/// documents codés (`vat_code_id`, `price_type`) le suivent, en fin de ligne,
+/// vide et `net` pour ces lignes d'avant l'Epic 85.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_line_type", Role::Comptable).await;
@@ -677,12 +681,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|c| c.trim_matches('"').to_string())
             .collect();
         assert_eq!(
-            header.last().unwrap(),
-            "line_type",
-            "{fichier} : dernière colonne"
+            &header[header.len() - 3..],
+            ["line_type", "vat_code_id", "price_type"],
+            "{fichier} : `line_type`, puis les colonnes des documents codés (85-2)"
         );
         assert_eq!(
-            header[header.len() - 2],
+            header[header.len() - 4],
             "created_at",
             "{fichier} : aucune colonne existante décalée"
         );
@@ -690,7 +694,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|row| {
                 let cells: Vec<&str> = row.split(';').collect();
                 assert_eq!(cells.len(), header.len(), "{fichier} : arité de {row}");
-                cells.last().unwrap().trim_matches('"').to_string()
+                assert_eq!(
+                    &cells[cells.len() - 2..],
+                    ["", "net"],
+                    "{fichier} : défauts des documents codés"
+                );
+                cells[cells.len() - 3].trim_matches('"').to_string()
             })
             .collect();
         assert_eq!(lus, types, "{fichier} : types exportés");
@@ -1454,7 +1463,12 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
             .map(|c| c.trim_matches('"').to_string())
             .collect()
     };
-    assert_eq!(entete("vat_codes.csv").last().unwrap(), "jurisdiction");
+    // Story 85-6b1 : `reverse_charge` suit `jurisdiction`, en fin de ligne.
+    let codes = entete("vat_codes.csv");
+    assert_eq!(
+        codes[codes.len() - 2..],
+        ["jurisdiction".to_string(), "reverse_charge".to_string()]
+    );
     assert_eq!(entete("vat_rates.csv").last().unwrap(), "jurisdiction");
     let e = entete("vat_registrations.csv");
     assert_eq!(&e[e.len() - 2..], ["jurisdiction", "scheme"]);
@@ -2253,7 +2267,7 @@ async fn export_global_zip_includes_archived_products(pool: MySqlPool) {
         .trim_start_matches('\u{feff}');
     assert_eq!(
         header,
-        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at",
+        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at;vat_code_id;price_type",
         "en-tête CSV des produits — la nouvelle colonne est à sa position dans COLUMNS"
     );
 
@@ -3135,8 +3149,9 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 }
 
 /// Story 101-9a (#2050, AC6 c) — `company_invoice_settings.csv` porte le seuil du
-/// compte d'arrondi, à l'échelle de la colonne, **en dernière colonne** (après
-/// `updated_at` : un lecteur par position ne se décale pas). Lu par son nom.
+/// compte d'arrondi, à l'échelle de la colonne, **juste après `updated_at`** (place
+/// publiée par la v0.27.0, en dernière colonne jusqu'aux deux colonnes de la Story 85-2 qui
+/// la suivent : un lecteur par position ne se décale pas). Lu par son nom.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_porte_le_seuil_du_compte_d_arrondi_en_derniere_colonne(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_1019a_seuil", Role::Comptable).await;
@@ -3163,8 +3178,14 @@ async fn export_global_porte_le_seuil_du_compte_d_arrondi_en_derniere_colonne(po
         .iter()
         .position(|c| c == "difference_rounding_threshold")
         .unwrap_or_else(|| panic!("colonne absente : {h:?}"));
-    assert_eq!(i, h.len() - 1, "dernière colonne : {h:?}");
+    // Reprise de main v0.27.0 dans l'Epic 85 : la place publiée (juste après `updated_at`)
+    // ne bouge pas ; seules les deux colonnes de la Story 85-2 la suivent, en fin de ligne.
     assert_eq!(h[i - 1], "updated_at", "après updated_at : {h:?}");
+    assert_eq!(
+        &h[i + 1..],
+        ["default_product_price_type", "price_display"],
+        "après le seuil, les seules colonnes de la 85-2 : {h:?}"
+    );
     assert_eq!(rows[0][i], "0.2500");
 }
 
@@ -3435,13 +3456,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     );
     ins!(
         "INSERT INTO supplier_invoice_lines (supplier_invoice_id, position, description, quantity, \
-         unit_price, vat_rate, line_total, expense_account_id) VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?) RETURNING id",
+         unit_price, vat_rate, line_total, expense_account_id, vat_amount, declared_base_amount) \
+         VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         si_id,
         v4,
         v4,
         v2,
         v4,
-        fictif + 3
+        fictif + 3,
+        v4,
+        v4
     );
     // payment_batches / payment_batch_items
     let pb_id = ins!(
@@ -3533,9 +3557,11 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // Story 84-1 : + `vat_returns.amount_due`, `vat_return_lines.line_amount`,
         // `amount`, `base_amount` (à quatre) et `vat_return_lines.rate` (à deux) :
         // 46, à 4 : 30, à 2 : 13 (recompté depuis `information_schema`).
+        // Story 85-2 : + `supplier_invoice_lines.vat_amount` et
+        // `declared_base_amount` (à quatre) : 48, à 4 : 32.
         // Story 101-9a : + `company_invoice_settings.difference_rounding_threshold`
-        // (DECIMAL(19,4)) : 47 = 46 + 1, à 4 : 30 + 1 (fusion release/2026-12-18).
-        (47, 31, 13, 3),
+        // (DECIMAL(19,4)) : 49, à 4 : 33 (reprise de main v0.27.0 dans l'Epic 85).
+        (49, 33, 13, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3611,6 +3637,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
     // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
     // Story 84-1 : cinq colonnes de plus (`vat_returns`, `vat_return_lines`).
+    // Story 85-2 : deux de plus (`supplier_invoice_lines.vat_amount`,
+    // `declared_base_amount`).
     // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
-    assert_eq!(verifiees, 47);
+    assert_eq!(verifiees, 49);
 }

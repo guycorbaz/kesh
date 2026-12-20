@@ -868,6 +868,8 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
             pool,
             s.u,
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.c,
                 contact_id: c.id,
                 date: jour,
@@ -875,6 +877,8 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 payment_terms: Some(texte_de(conditions, "30 jours net")),
                 project_id: None,
                 lines: vec![NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: texte_de(libelle, "Prestation"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(12_345, 2),
@@ -907,6 +911,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         supplier_invoices::create_validated(
             pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: s.c,
                 contact_id: fo.id,
                 supplier_invoice_number: Some(texte_de(
@@ -921,6 +926,9 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: texte_de(libelle, "Achat"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(4321, 2),
@@ -985,6 +993,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
         (16, 2, 4, 8, 22, 16, 12)
     };
     NewContact {
+        vat_number: None,
         address_street: Some(texte_de(rue, "Rue des Fixtures")),
         address_building: Some(texte_de(bat, "12")),
         address_postal_code: Some(texte_de(npa, "1000")),
@@ -1003,6 +1012,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
 
 fn contact(company_id: i64, nom: String, client: bool) -> NewContact {
     NewContact {
+        vat_number: None,
         company_id,
         contact_type: ContactType::Entreprise,
         name: nom,
@@ -2026,6 +2036,8 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
         &pool,
         u,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client.id,
             date: date(2026, 3, 1),
@@ -2033,6 +2045,8 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(10_000, 2),
@@ -2826,6 +2840,8 @@ async fn facture_typee(
         .map(|lt| {
             let priced = *lt == LineType::Priced;
             NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: if priced { "Prestation" } else { "Note" }.into(),
                 quantity: if priced { Decimal::ONE } else { Decimal::ZERO },
                 unit_price: if priced {
@@ -2843,6 +2859,8 @@ async fn facture_typee(
         pool,
         u,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client,
             date: date(2026, 3, 1),

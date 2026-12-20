@@ -22,22 +22,45 @@
 //! deux lignes de récapitulatif (plancher 130), 5 avec quatre (139), 4 avec cinq (143,5) ; un
 //! bloc de rappel de `k` lignes réserve `4,5 × k` mm de plus. Le mode `ecrire` vérifie, pour
 //! chaque pièce dite « à la capacité exacte », qu'une rangée de plus était refusée.
+//!
+//! **Story 85-11 (C-11-11, C-11-14).** Le pied complet, le libellé du total selon les taux et
+//! les conditions à gauche du total changent le rendu de ces pièces ; certaines passent sur deux
+//! pages, la section de paiement seule sur la seconde (cas (B)). `une-page-avant-1374/` n'est
+//! jamais régénéré : l'écart du rendu se **classe** contre lui (`classer_les_ecarts`, C-11-8),
+//! et le rendu d'aujourd'hui se compare exactement à `une-page-apres-85-11/`, capturé une fois
+//! par `capturer_references_une_page_apres_85_11` (`KESH_REFERENCES=ecrire`). Les deux
+//! assertions du mode d'écriture (une page, une rangée de plus refusée) ne valent que pour le
+//! jeu d'avant.
 
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use kesh_qrbill::empreinte::{ModeReferences, ecrire_ou_comparer, empreinte, mode_references};
+use kesh_qrbill::empreinte::{
+    ModeReferences, ecrire_ou_comparer, empreinte, mode_references, textes_par_page,
+};
+use kesh_qrbill::fixtures::{classer_les_ecarts, pied_du_recapitulatif};
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date, validation::build_qrr,
 };
 use printpdf::OffsetDateTime;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
+/// Reprise de main (v0.27.0) dans l'Epic 85 — une ligne de TVA du récapitulatif, telle que ces
+/// tests l'écrivaient avant que la pièce ne porte son pied (`InvoicePdfData::pied`, Story 85-6).
+struct InvoiceVatLinePdf {
+    rate_percent: Decimal,
+    amount: Decimal,
+}
 fn dossier_des_references() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/une-page-avant-1374")
+}
+
+/// Les références de la Story 85-11 (C-11-14).
+fn dossier_apres_85_11() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/une-page-apres-85-11")
 }
 
 /// Date de création figée (elle n'entre pas dans l'empreinte).
@@ -147,10 +170,16 @@ fn facture(
         debtor_address_lines: vec!["Chemin du Modèle 3".into(), "1200 Genève".into()],
         debtor_client_number: None,
         lines: lignes,
-        subtotal_ht,
-        vat_lines,
-        rounding: arrondi,
-        total,
+        pied: pied_du_recapitulatif(
+            subtotal_ht,
+            vat_lines.iter().map(|v| (v.rate_percent, v.amount)),
+            arrondi,
+            total,
+        ),
+        mentions: Vec::new(),
+        creditor_vat_number: None,
+        debtor_vat_number: None,
+        supply_country: None,
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
@@ -174,17 +203,17 @@ fn lignes(n: usize, prix: Decimal, taux: &[Decimal]) -> Vec<InvoiceLinePdf> {
 
 /// Pose un arrondi à 5 centimes non nul sur la pièce (comme S2 de `rendu_avant_apres.rs`).
 fn arrondir(data: &mut QrBillData, inv: &mut InvoicePdfData) {
-    let brut = inv.total;
+    let brut = inv.pied.total;
     let arrondi = (brut * dec!(20)).round() / dec!(20) - brut;
     assert!(!arrondi.is_zero(), "la pièce doit porter un arrondi");
-    inv.rounding = arrondi;
-    inv.total = brut + arrondi;
-    data.amount = Some(inv.total.round_dp(2));
+    inv.pied.arrondi = arrondi;
+    inv.pied.total = brut + arrondi;
+    data.amount = Some(inv.pied.total.round_dp(2));
 }
 
 /// Pose un rappel sur la pièce : `regle` déjà réglé (zéro : aucun), `frais`.
 fn rappel(data: &mut QrBillData, inv: &mut InvoicePdfData, regle: Decimal, frais: Decimal) {
-    let reste = inv.total - regle;
+    let reste = inv.pied.total - regle;
     inv.reminder = Some(ReminderPdf {
         amount_settled: regle,
         amount_due: reste,
@@ -278,7 +307,7 @@ fn pieces() -> Vec<(&'static str, Piece, bool)> {
             Decimal::ZERO,
             None,
         );
-        assert_eq!(inv.vat_lines.len(), 1);
+        assert_eq!(inv.pied.taux_positifs().count(), 1);
         sortie.push((
             "P03-facture-pleine-recap-deux-lignes",
             Piece::Facture(data, inv),
@@ -362,7 +391,7 @@ fn pieces() -> Vec<(&'static str, Piece, bool)> {
             Some("30 jours net"),
         );
         arrondir(&mut data, &mut inv);
-        assert_eq!(inv.vat_lines.len(), 3);
+        assert_eq!(inv.pied.taux_positifs().count(), 3);
         sortie.push((
             "P08-recap-cinq-lignes-arrondi",
             Piece::Facture(data, inv),
@@ -380,7 +409,7 @@ fn pieces() -> Vec<(&'static str, Piece, bool)> {
             "Merci de votre confiance.\nLivraison franco domicile.",
         ));
         let (data, inv) = facture("F-1374-0009", l, Decimal::ZERO, Some("30 jours net"));
-        assert_eq!(inv.vat_lines.len(), 3);
+        assert_eq!(inv.pied.taux_positifs().count(), 3);
         sortie.push((
             "P09-commentaire-au-plancher",
             Piece::Facture(data, inv),
@@ -409,8 +438,12 @@ fn pieces() -> Vec<(&'static str, Piece, bool)> {
     sortie
 }
 
-/// Rend chaque pièce, l'écrit ou la compare selon `mode` ; rend les écarts par pièce.
-fn verifier(mode: ModeReferences) -> Vec<String> {
+/// Rend chaque pièce, l'écrit ou la compare selon `mode` dans `dossier` ; rend les écarts par
+/// pièce. Story 85-11 (C-11-14) : en écriture, la stabilité de deux rendus vaut pour tout
+/// dossier ; « une page » et « une rangée de plus refusée » ne valent que pour le jeu d'avant
+/// la pagination.
+fn verifier(mode: ModeReferences, dossier: &Path) -> Vec<String> {
+    let jeu_d_avant = dossier == dossier_des_references();
     let mut ecarts = Vec::new();
     for (nom, piece, a_la_capacite) in pieces() {
         let pdf = piece
@@ -418,9 +451,11 @@ fn verifier(mode: ModeReferences) -> Vec<String> {
             .unwrap_or_else(|e| panic!("{nom} : rendu refusé : {e}"));
         let obtenue = empreinte(&pdf);
         if mode == ModeReferences::Ecrire {
-            assert_eq!(obtenue.pages, 1, "{nom} : une page attendue");
             let second = empreinte(&piece.rendre().expect("second rendu"));
             assert_eq!(obtenue, second, "{nom} : deux rendus, deux empreintes");
+        }
+        if mode == ModeReferences::Ecrire && jeu_d_avant {
+            assert_eq!(obtenue.pages, 1, "{nom} : une page attendue");
             if a_la_capacite {
                 assert!(
                     piece.avec_une_rangee_de_plus().rendre().is_err(),
@@ -428,7 +463,7 @@ fn verifier(mode: ModeReferences) -> Vec<String> {
                 );
             }
         }
-        let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
+        let chemin = dossier.join(format!("{nom}.empreinte"));
         for e in ecrire_ou_comparer(mode, &chemin, &obtenue) {
             ecarts.push(format!("{nom} : {e}"));
         }
@@ -441,7 +476,7 @@ fn verifier(mode: ModeReferences) -> Vec<String> {
 #[test]
 #[ignore = "capture des références d'une page (étape 0 de fix-1374) : KESH_REFERENCES=ecrire|comparer"]
 fn capturer_references_une_page() {
-    let ecarts = verifier(mode_references());
+    let ecarts = verifier(mode_references(), &dossier_des_references());
     assert!(
         ecarts.is_empty(),
         "écarts à la référence :\n{}",
@@ -449,13 +484,68 @@ fn capturer_references_une_page() {
     );
 }
 
-/// **AC-1b** — les dix pièces d'une page se rendent comme avant la pagination.
+/// **T5 (Story 85-11, C-11-14)** — capture (`KESH_REFERENCES=ecrire`) ou relecture des
+/// références `une-page-apres-85-11/`, dans un dossier neuf. Ne se lance qu'à la main.
 #[test]
-fn dix_pieces_d_une_page_se_rendent_comme_avant_la_pagination() {
-    let ecarts = verifier(ModeReferences::Comparer);
+#[ignore = "capture des références d'une page de la 85-11 : KESH_REFERENCES=ecrire|comparer"]
+fn capturer_references_une_page_apres_85_11() {
+    let dossier = dossier_apres_85_11();
+    let mode = mode_references();
+    let ecarts = verifier(mode, &dossier);
+    if mode == ModeReferences::Ecrire {
+        kesh_qrbill::empreinte::ecrire_sans_ecraser(
+            &dossier.join("sources.sha256"),
+            &kesh_qrbill::empreinte::sources_sha256(
+                &Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .canonicalize()
+                    .expect("racine du dépôt"),
+                &[
+                    "crates/kesh-qrbill/src/pdf.rs",
+                    "crates/kesh-qrbill/src/types.rs",
+                    "crates/kesh-qrbill/src/fixtures.rs",
+                    "crates/kesh-qrbill/src/largeurs.rs",
+                    "crates/kesh-qrbill/src/texte.rs",
+                    "crates/kesh-qrbill/src/generator.rs",
+                ],
+            ),
+        );
+    }
     assert!(
         ecarts.is_empty(),
-        "le rendu d'une pièce d'une page a changé :\n{}",
+        "écarts à la référence :\n{}",
         ecarts.join("\n")
+    );
+}
+
+/// **AC-1b (fix-1374), réécrit par la Story 85-11 (AC-13, C-11-11)** — les dix pièces se
+/// rendent comme à leur capture de la 85-11 (empreinte exacte, `une-page-apres-85-11/`), et
+/// leur écart au rendu d'avant la pagination (`une-page-avant-1374/`, gelé) n'est fait que
+/// d'écarts classés (C-8) ; le tableau des écarts admis s'imprime (`--no-capture`).
+#[test]
+fn dix_pieces_d_une_page_se_rendent_comme_avant_la_pagination() {
+    let mut rouges = Vec::new();
+    for (nom, piece, _) in pieces() {
+        let pdf = piece.rendre().expect("rendu");
+        let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
+        let avant = kesh_qrbill::empreinte::Empreinte::relire(
+            &std::fs::read_to_string(&chemin).expect("référence"),
+        )
+        .expect("empreinte relue")
+        .textes;
+        let qr = matches!(piece, Piece::Facture(..));
+        let classement = classer_les_ecarts(&avant, &textes_par_page(&pdf), qr);
+        for a in &classement.admis {
+            println!("une-page-avant-1374 {nom} : {a}");
+        }
+        for e in classement.non_classes {
+            rouges.push(format!("{nom} : {e}"));
+        }
+    }
+    rouges.extend(verifier(ModeReferences::Comparer, &dossier_apres_85_11()));
+    assert!(
+        rouges.is_empty(),
+        "le rendu d'une pièce a changé hors des catégories admises :\n{}",
+        rouges.join("\n")
     );
 }

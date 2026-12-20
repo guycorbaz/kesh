@@ -348,8 +348,14 @@ const PREFIXES = [
 // Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
 // Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
 // Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
-const CLES_RELEVEES = 545;
-
+// Story 85-7b : **588**, relevé par la garde (« expected 588 to be 533 ») — ligne codée, bascule
+// HT / TTC, totaux du miroir, colonnes et refus de la fiche ; `-line-ht` et `-line-total` retirées.
+// Revue de code P3 de la Story 85-5 : 534, relevé par la garde (« expected 534 to be 533 ») —
+// `supplier-invoices-cancel-blocked-vat-period-filed`.
+// Fusion de 85-5 dans l'epic : les deux côtés gardés, recompté par la garde : **589**
+// (« expected 589 to be 0 »).
+// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 545 + (589 − 533) = **601**, relevé par la garde (« expected 601 to be 0 »).
+const CLES_RELEVEES = 601;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {
@@ -392,11 +398,15 @@ describe('une clé, un repli — domaine supplier-invoices', () => {
 	it('les deux totaux restent DEUX clés — la fusion ne peut pas revenir', () => {
 		const releve = replisParCle();
 		// ⚠️ L'assertion porte sur les DEUX sens, pas seulement sur l'existence des clés :
-		// une fusion qui ferait disparaître `-line-total` passerait un simple `toBeDefined`.
+		// une fusion qui ferait disparaître la clé de la colonne de brut passerait un simple
+		// `toBeDefined`. Story 85-7b (AC-11) : la colonne « Total HT » de la fiche (`-line-total`,
+		// fausse pour une pièce en TTC) est remplacée par *Net* et *Brut* ; la garde porte sur la
+		// clé neuve du brut d'une ligne (`-detail-col-gross`), jamais fusionnée avec `-col-total`.
 		const colTotal = releve.get('supplier-invoices-col-total');
-		const ligneTotal = releve.get('supplier-invoices-line-total');
+		const colBrut = releve.get('supplier-invoices-detail-col-gross');
 		expect([...(colTotal?.keys() ?? [])]).toEqual(['TTC']);
-		expect([...(ligneTotal?.keys() ?? [])]).toEqual(['Total HT']);
+		expect([...(colBrut?.keys() ?? [])]).toEqual(['Brut']);
+		expect(releve.get('supplier-invoices-line-total')).toBeUndefined();
 	});
 
 	// ⚠️ **La fusion ne peut pas revenir — et la garde générique ci-dessus ne suffirait PAS à

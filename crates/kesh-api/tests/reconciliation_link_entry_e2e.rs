@@ -403,6 +403,7 @@ impl Ctx {
             &self.pool,
             self.seeded.admin_user_id,
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -536,6 +537,7 @@ impl Ctx {
         let id = supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some(numero.into()),
@@ -547,6 +549,9 @@ impl Ctx {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: dec("1"),
                     unit_price: dec(montant),

@@ -2544,6 +2544,294 @@ pub(crate) fn vat_return_db_refusal(
     ))
 }
 
+/// Story 85-4a — statut, code, message traduit et `details` d'un refus d'un
+/// **document de vente codé** ([`DbError::VatDocumentRefused`]). `None` pour
+/// toute autre variante. Une seule table pour la réponse HTTP. `details.line`
+/// est la position 1-based de la ligne de facture (absente pour un article).
+pub(crate) fn vat_document_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_db::errors::RefusDocumentTva as R;
+    let DbError::VatDocumentRefused(r) = e else {
+        return None;
+    };
+    // Le message d'un refus de code sur une LIGNE est celui des rangs 1 et 2 de
+    // l'Epic 81 (une seule écriture du texte, `vat_line_db_refusal`) ; sans ligne
+    // (un article), le message propre au document.
+    let message_de_rang = |code, line: usize| {
+        let refus = DbError::VatLineRefused(kesh_core::accounting::vat_lines::RefusTva {
+            code,
+            ligne: line,
+            groupe: None,
+            motif_non_assujetti: None,
+        });
+        vat_line_db_refusal(&refus).map(|r| r.2).unwrap_or_default()
+    };
+    let code_et_ligne = |line: &Option<usize>, vat_code_id: &i64| match line {
+        Some(l) => serde_json::json!({ "line": l, "vatCodeId": vat_code_id }),
+        None => serde_json::json!({ "vatCodeId": vat_code_id }),
+    };
+    use kesh_core::accounting::vat_lines::CodeRefusTva;
+    let (message, details) = match r {
+        R::CodeNotFound { line, vat_code_id } => (
+            match line {
+                Some(l) => message_de_rang(CodeRefusTva::CodeNotFound, *l),
+                None => t(
+                    "error-vat-document-code-not-found",
+                    "Le code TVA de l’article est inconnu dans la société.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::CodeInactive { line, vat_code_id } => (
+            match line {
+                Some(l) => message_de_rang(CodeRefusTva::CodeInactive, *l),
+                None => t(
+                    "error-vat-document-code-inactive",
+                    "Le code TVA choisi pour l’article est désactivé.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::SaleCodeExpected { line, vat_code_id } => (
+            match line {
+                Some(l) => line_message(
+                    "error-vat-line-sale-code-expected",
+                    *l,
+                    "ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.",
+                ),
+                None => t(
+                    "error-vat-sale-code-expected",
+                    "Ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::ProductNotFound { line, product_id } => (
+            line_message(
+                "error-invoice-line-product-not-found",
+                *line,
+                "article introuvable dans la société.",
+            ),
+            serde_json::json!({ "line": line, "productId": product_id }),
+        ),
+        R::PriceTypeNotServed { line } => (
+            match line {
+                Some(l) => line_message(
+                    "error-line-price-type-not-served",
+                    *l,
+                    "les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.",
+                ),
+                None => t(
+                    "error-price-type-not-served",
+                    "Les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.",
+                ),
+            },
+            match line {
+                Some(l) => serde_json::json!({ "line": l, "priceType": "gross" }),
+                None => serde_json::json!({ "priceType": "gross" }),
+            },
+        ),
+        R::CodeRequired { lines } => {
+            let positions: Vec<String> = lines.iter().map(|l| l.position.to_string()).collect();
+            let mut args = FluentArgs::new();
+            args.set("lines", positions.join(", "));
+            (
+                t_args(
+                    "error-vat-code-required",
+                    &format!(
+                        "Ligne(s) {} : un code TVA est exigé à cette date ; choisissez le code de chaque ligne avant de valider.",
+                        positions.join(", ")
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "lines": lines.iter().map(|l| serde_json::json!({
+                        "position": l.position,
+                        "proposedVatCodeId": l.proposed_vat_code_id,
+                        "proposedSource": l.proposed_source,
+                    })).collect::<Vec<_>>(),
+                }),
+            )
+        }
+        R::UnpricedLineField { line, field } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("field", *field);
+            (
+                t_args(
+                    "error-invoice-unpriced-line-vat-field",
+                    &format!(
+                        "Ligne {line} : une ligne de commentaire ou de titre ne porte pas de champ {field}."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line, "field": field }),
+            )
+        }
+        // Revues de code P1 (M1), P3 (L-1) : une phrase par cause, traduite, sans
+        // texte de `kesh-core` ; `details.reason` est la valeur de la cause
+        // (`as_str`), écrite une seule fois, dans `kesh-core`.
+        R::ContactVatNumberInvalid { cause } => {
+            use kesh_core::accounting::vat_settings::NumeroTvaContactInvalide as N;
+            let message = match cause {
+                N::FormeSuisse => t(
+                    "error-contact-vat-number-invalid-swiss",
+                    "Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.",
+                ),
+                N::FormeEtrangere => t(
+                    "error-contact-vat-number-invalid-foreign",
+                    "Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.",
+                ),
+            };
+            (
+                message,
+                serde_json::json!({ "field": "vatNumber", "reason": cause.as_str() }),
+            )
+        }
+        // Story 85-7a — les refus d'une facture fournisseur codée.
+        R::SupplierLineVatNotBelowGross { line } => (
+            line_message(
+                "error-supplier-line-vat-not-below-gross",
+                *line,
+                "la TVA facturée doit être inférieure au montant TVA comprise de la ligne.",
+            ),
+            serde_json::json!({ "line": line }),
+        ),
+        R::SupplierLineVatNotAllowed { line } => (
+            line_message(
+                "error-supplier-line-vat-not-allowed",
+                *line,
+                "une ligne d’acquisition ou de TVA seule ne porte pas de TVA facturée.",
+            ),
+            serde_json::json!({ "line": line, "field": "vatAmount" }),
+        ),
+        // Revue de code P3 (HIGH-1) : une ligne « sans impôt préalable » ne porte
+        // jamais de TVA.
+        R::SupplierLineNoInputTaxCarriesVat { line, field } => (
+            line_message(
+                "error-supplier-line-no-input-tax-carries-vat",
+                *line,
+                "un code d’achat sans impôt préalable ne porte pas de TVA ; une TVA facturée à déduire appelle un code d’impôt préalable.",
+            ),
+            serde_json::json!({ "line": line, "field": field }),
+        ),
+        R::SupplierLineField { line, field } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("field", *field);
+            (
+                t_args(
+                    "error-supplier-line-field",
+                    &format!(
+                        "Ligne {line} : le champ {field} n’a pas une valeur admise pour cette ligne."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line, "field": field }),
+            )
+        }
+        R::SupplierLineVatCodeKind {
+            line,
+            vat_code_id,
+            kind,
+            jurisdiction,
+        } => (
+            line_message(
+                "error-supplier-line-vat-code-kind",
+                *line,
+                "une facture fournisseur porte un code d’impôt préalable ou d’impôt sur les acquisitions, suisse ; une ligne de TVA seule, un code d’impôt préalable.",
+            ),
+            serde_json::json!({
+                "line": line,
+                "vatCodeId": vat_code_id,
+                "kind": kind,
+                "jurisdiction": jurisdiction,
+            }),
+        ),
+        R::AcquisitionRateMissing {
+            line,
+            vat_code_id,
+            date,
+        } => {
+            let date_ch = date.format("%d.%m.%Y").to_string();
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("date", date_ch.clone());
+            (
+                t_args(
+                    "error-vat-acquisition-rate-missing",
+                    &format!(
+                        "Ligne {line} : le code d’acquisition n’a aucun taux en vigueur le {date_ch} ; l’impôt sur les acquisitions ne peut pas être calculé."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "line": line,
+                    "vatCodeId": vat_code_id,
+                    "date": date.to_string(),
+                }),
+            )
+        }
+        // Revue de code P1 (M2) — patron #1924 : un constat, puis l'administrateur
+        // et la page ; une clé par réglage, le compte nommé.
+        // Revue de code P2 (LOW-3) : la clé se choisit sur l'énumération du
+        // compte, `match` exhaustif, jamais sur une chaîne.
+        R::SupplierVatAccountInvalid {
+            compte,
+            account_number,
+        } => {
+            use kesh_core::accounting::purchase::CompteTvaAchat;
+            let (role, setting) = R::role_et_reglage_du_compte_d_achat(*compte);
+            let mut args = FluentArgs::new();
+            args.set("account", account_number.clone());
+            let message = match compte {
+                CompteTvaAchat::TvaDue => t_args(
+                    "error-supplier-vat-account-invalid-payable",
+                    &format!(
+                        "Le compte {account_number}, désigné comme compte de TVA due dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une acquisition y écrit l’impôt dû : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
+                    ),
+                    &args,
+                ),
+                CompteTvaAchat::ImpotPrealable => t_args(
+                    "error-supplier-vat-account-invalid-recoverable",
+                    &format!(
+                        "Le compte {account_number}, désigné comme compte d’impôt préalable dans Administration → Facturation, ne porte pas le rôle d’impôt préalable au plan comptable : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
+                    ),
+                    &args,
+                ),
+            };
+            (
+                message,
+                serde_json::json!({
+                    "role": role,
+                    "setting": setting.api_value(),
+                    "reason": "wrong_role",
+                }),
+            )
+        }
+        R::AmountMismatch { expected, actual } => {
+            let mut args = FluentArgs::new();
+            args.set("actual", actual.to_string());
+            args.set("expected", expected.to_string());
+            (
+                t_args(
+                    "error-supplier-amount-mismatch",
+                    &format!(
+                        "Le total des lignes ({actual}) ne correspond pas au montant du QR ({expected})."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "expected": expected.to_string(),
+                    "actual": actual.to_string(),
+                }),
+            )
+        }
+    };
+    Some((StatusCode::BAD_REQUEST, r.code(), message, details))
+}
+
 /// Story 82-3b (AC-4, C-82-3b-6) — les `details` d'un **élément refusé** du lot
 /// de recodage, pris à la **même** source que la réponse d'erreur unitaire de
 /// chaque code : aucune table recopiée (`PERIOD_LOCKED` compris depuis l'Epic
@@ -2576,6 +2864,7 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
         DbError::LineAttributesUnknownLine { position } => Some(unknown_line_details(*position)),
         DbError::EntryIsFxRevaluation => fx_db_refusal(e).map(|r| r.3),
         DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
+        DbError::VatDocumentRefused(_) => vat_document_refusal(e).map(|r| r.3),
         DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
         DbError::VatReturnFrozen { .. } | DbError::VatPeriodFiled { .. } => vat_freeze_details(e),
         // Story tva4b-1 (revue de code P1, H1) — l'écriture de décompte : les
@@ -3775,6 +4064,20 @@ fn designated_account_wrong_type_response(
         .map(|a| {
             let compte = a.account_number.clone();
             let reglage = designated_setting_label(a.setting);
+            // Story 85-4a (Q-4a-3) : un compte du bon type sans le rôle que
+            // l'écriture codée exige (TVA due) — phrase propre, qui nomme le compte.
+            if a.role.is_some() {
+                let mut args = FluentArgs::new();
+                args.set("account", compte.clone());
+                args.set("setting", reglage.clone());
+                return t_args(
+                    "error-designated-account-wrong-role",
+                    &format!(
+                        "Le compte {compte}, désigné comme {reglage} dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA."
+                    ),
+                    &args,
+                );
+            }
             let reel = designated_account_type_label(a.actual_type);
             let attendu = designated_account_type_label(a.expected_type);
             let fallback = format!(
@@ -3788,10 +4091,26 @@ fn designated_account_wrong_type_response(
             t_args("error-designated-account-wrong-type", &fallback, &args)
         })
         .collect();
-    phrases.push(t(
-        "error-designated-account-wrong-type-action",
-        "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.",
-    ));
+    // Story 85-8b (AC-2, C-8b-3) — la phrase d'action parle du rôle de TVA due
+    // quand tous les comptes refusés le sont pour **ce** rôle (`expected` lu, la
+    // phrase le nomme) ; sinon (type seul, autre rôle, ou liste mêlée) celle du
+    // type. Un littéral de repli entier par clé (garde G9).
+    let action = if accounts.iter().all(|a| {
+        a.role
+            .as_ref()
+            .is_some_and(|r| r.expected == kesh_db::entities::AccountRole::VatPayable.as_str())
+    }) {
+        t(
+            "error-designated-account-wrong-role-action",
+            "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte de passif qui porte le rôle de TVA due, ou rendre ce rôle au compte, au plan comptable —, puis l’opération pourra être relancée telle quelle.",
+        )
+    } else {
+        t(
+            "error-designated-account-wrong-type-action",
+            "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.",
+        )
+    };
+    phrases.push(action);
     let body = serde_json::json!({
         "error": {
             "code": "DESIGNATED_ACCOUNT_WRONG_TYPE",
@@ -8241,6 +8560,12 @@ impl IntoResponse for AppError {
                         vat_line_db_refusal(&e).expect("vat_line_db_refusal couvre VatLineRefused");
                     coded_response(status, code, message, details)
                 }
+                // Story 85-4a — les refus d'un document de vente codé.
+                e @ DbError::VatDocumentRefused(_) => {
+                    let (status, code, message, details) = vat_document_refusal(&e)
+                        .expect("vat_document_refusal couvre VatDocumentRefused");
+                    coded_response(status, code, message, details)
+                }
                 // Story 15-12a (#543) — la clôture d'un exercice précédé d'un
                 // exercice ouvert. 409, comme les autres refus de transition de
                 // l'écran des exercices, mais un code DÉDIÉ : l'écran traduit
@@ -8465,6 +8790,35 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 85-1 (#525, #1198) — la TVA de la facture ne se retrouve pas
+                // sur son écriture de vente : l'avoir et le solde ne peuvent pas la
+                // contre-passer. 409 (l'état des livres, non la requête, est en
+                // cause) ; le remède est une écriture manuelle.
+                DbError::SaleVatNotFound {
+                    sale_entry_id,
+                    expected,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "SALE_VAT_NOT_FOUND",
+                            "message": t(
+                                "error-sale-vat-not-found",
+                                "La TVA de cette facture ne se retrouve pas sur son écriture de vente sous la forme attendue (écriture retouchée, ou TVA répartie autrement). Corrigez par une écriture manuelle.",
+                            ),
+                            "details": {
+                                "saleEntryId": sale_entry_id,
+                                "expected": expected
+                                    .iter()
+                                    .map(|(rate, amount)| serde_json::json!({
+                                        "rate": rate.to_string(),
+                                        "amount": amount.to_string(),
+                                    }))
+                                    .collect::<Vec<_>>(),
+                            },
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 15-6b (#474) — un règlement viserait le compte qu'il
                 // solde. 400 (la donnée proposée est invalide), un code pour les
                 // quatre rôles ; le message suit le rôle (le remède diffère).
@@ -8567,6 +8921,13 @@ impl IntoResponse for AppError {
                         SettlementCancelBlocker::PeriodLocked => (
                             "settlement-cancel-blocked-period-locked",
                             "Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+                        ),
+                        // Story 85-5 (revue de code P3, M1) — même statut que
+                        // `PeriodLocked` : inatteignable ICI (le socle le refuse
+                        // au clic, `409 VAT_PERIOD_FILED`) ; la lecture l'annonce.
+                        SettlementCancelBlocker::VatPeriodFiled => (
+                            "settlement-cancel-blocked-vat-period-filed",
+                            "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
                         ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
@@ -9056,8 +9417,9 @@ impl IntoResponse for AppError {
                 // Story 35-3 (#537) — un compte DÉSIGNÉ dans les réglages de
                 // facturation n'a plus le TYPE que son réglage exige (retypé après
                 // sa désignation) et une écriture veut y passer : la validation
-                // d'une facture ou d'une facture fournisseur, et, depuis la Story
-                // 36-9 (#1044), le solde du reste (TVA due). Code propre, et non
+                // d'une facture ou d'une facture fournisseur (le solde du reste
+                // ne le rend plus depuis la Story 85-1 : il lit la TVA sur
+                // l'écriture de vente). Code propre, et non
                 // `INACTIVE_OR_INVALID_ACCOUNTS`, anonyme : le compte vient des
                 // réglages, non de la requête, et le Comptable qui agit doit
                 // savoir lequel et où le faire corriger. Bras générique, quelle
@@ -9440,6 +9802,12 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-period-locked",
             "L'écriture de ce rapprochement est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
         ),
+        // Story 85-5 (revue de code P3, M1) — atteignable comme `PeriodLocked`
+        // (les dé-rapprochements groupés refusent eux-mêmes tout motif de la queue).
+        SettlementCancelBlocker::VatPeriodFiled => (
+            "reconciliation-cancel-blocked-vat-period-filed",
+            "L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+        ),
         // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
         // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
         // couvre la date. Clé et repli conservés, le `match` reste exhaustif
@@ -9507,6 +9875,11 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::PeriodLocked => (
             "supplier-invoices-cancel-blocked-period-locked",
             "L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        // Story 85-5 (revue de code P3, M1) — même statut que `PeriodLocked`.
+        SettlementCancelBlocker::VatPeriodFiled => (
+            "supplier-invoices-cancel-blocked-vat-period-filed",
+            "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
@@ -9746,12 +10119,6 @@ fn settlement_counterparty_message(
             "error-settlement-write-off-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de cette nature de solde, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
-            ),
-        ),
-        (SettlementAccountRole::VatPayable, _) => (
-            "error-settlement-vat-payable-account-is-receivable",
-            format!(
-                "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
             ),
         ),
         (SettlementAccountRole::DunningFeeIncome, _) => (
@@ -11530,7 +11897,6 @@ mod tests {
         for (role, marker) in [
             (SettlementAccountRole::Rounding, "différences d'arrondi"),
             (SettlementAccountRole::WriteOffNature, "nature de solde"),
-            (SettlementAccountRole::VatPayable, "TVA due"),
         ] {
             let resp =
                 AppError::from(claim_refusal(role, ClaimSide::Receivable, None)).into_response();
@@ -11741,6 +12107,77 @@ mod tests {
                     attendu,
                     "repli de {key} et {{position}}"
                 );
+            }
+        }
+    }
+
+    /// Story 85-8b (AC-2, T-6, C-8b-3) — la phrase d'action du refus
+    /// `DESIGNATED_ACCOUNT_WRONG_TYPE` : celle du **rôle** quand tous les comptes
+    /// refusés le sont pour leur rôle ; celle du **type** sinon (type seul, ou
+    /// liste mêlée, non atteignable aujourd'hui) ; code et `details` inchangés.
+    #[tokio::test]
+    async fn la_phrase_d_action_suit_la_nature_des_refus() {
+        use kesh_db::entities::AccountType;
+        use kesh_db::errors::{
+            DesignatedSetting, RoleRefuse, WrongTypeDesignatedAccount, WrongTypeDesignatedAccounts,
+        };
+        let role = WrongTypeDesignatedAccount {
+            account_id: 1,
+            account_number: "2200".into(),
+            setting: DesignatedSetting::VatPayable,
+            expected_type: AccountType::Liability,
+            actual_type: AccountType::Liability,
+            role: Some(RoleRefuse {
+                expected: "VatPayable",
+                actual: None,
+            }),
+        };
+        let type_seul = WrongTypeDesignatedAccount {
+            account_id: 2,
+            account_number: "1100".into(),
+            setting: DesignatedSetting::Receivable,
+            expected_type: AccountType::Asset,
+            actual_type: AccountType::Liability,
+            role: None,
+        };
+        // Revue de code P1 (L-5) : un refus de rôle **autre** que la TVA due
+        // (non atteignable aujourd'hui) ne reçoit pas la phrase qui la nomme.
+        let autre_role = WrongTypeDesignatedAccount {
+            account_id: 3,
+            account_number: "1170".into(),
+            setting: DesignatedSetting::VatRecoverable,
+            expected_type: AccountType::Asset,
+            actual_type: AccountType::Asset,
+            role: Some(RoleRefuse {
+                expected: "VatRecoverable",
+                actual: None,
+            }),
+        };
+        let phrase_de_type =
+            "désigner un compte du bon type, ou rendre au compte son type d’origine";
+        let phrase_de_role = "qui porte le rôle de TVA due, ou rendre ce rôle au compte";
+        for (cas, comptes, de_role) in [
+            ("rôle seul", vec![role.clone()], true),
+            ("type seul", vec![type_seul.clone()], false),
+            ("autre rôle", vec![autre_role], false),
+            ("mêlé", vec![role, type_seul], false),
+        ] {
+            let resp =
+                designated_account_wrong_type_response(&WrongTypeDesignatedAccounts::new(comptes));
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{cas}");
+            assert_eq!(
+                body["error"]["code"], "DESIGNATED_ACCOUNT_WRONG_TYPE",
+                "{cas}"
+            );
+            let message = body["error"]["message"].as_str().unwrap();
+            let action = &message[message.rfind("Rien n’a été enregistré").expect(cas)..];
+            if de_role {
+                assert!(action.contains(phrase_de_role), "{cas} : {message}");
+                assert!(!action.contains("type"), "{cas} : {message}");
+            } else {
+                assert!(action.contains(phrase_de_type), "{cas} : {message}");
+                assert!(!action.contains("rôle"), "{cas} : {message}");
             }
         }
     }

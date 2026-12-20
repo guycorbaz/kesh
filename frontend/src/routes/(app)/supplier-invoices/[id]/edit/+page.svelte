@@ -46,6 +46,7 @@
 		SupplierInvoiceResponse,
 	} from '$lib/features/supplier-invoices/supplier-invoices.types';
 	import SupplierInvoiceForm from '$lib/features/supplier-invoices/SupplierInvoiceForm.svelte';
+	import { clePiece, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import {
 		supplierInvoiceDifferences,
 		type RefusalNotice,
@@ -163,7 +164,9 @@
 		const sent: CreateSupplierInvoiceRequest = { ...req };
 		delete sent.confirmNotDuplicate;
 		lastSent = sent;
-		await updateSupplierInvoice(id, { ...req, version });
+		const updated = await updateSupplierInvoice(id, { ...req, version });
+		// Story 85-7b (AC-12) : les avertissements du `PUT`, retenus AVANT le `goto` vers la fiche.
+		retenir(clePiece('supplier-invoice', id), updated?.warnings);
 		notifySuccess(i18nMsg('supplier-invoices-updated', 'Brouillon enregistré.'));
 		await goto(`/supplier-invoices/${id}`);
 	}

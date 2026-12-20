@@ -21,19 +21,21 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
+use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_form::CodeDuFormulaire;
 use kesh_core::accounting::vat_lines::{
     self as core_vat_lines, AvertissementTva, CodeAvertissementTva, CodeLu, EntreeProposition,
-    LigneACoder, Proposition, TauxALaDate,
+    GenreDeDocument, LigneACoder, Proposition, TauxALaDate,
 };
 use kesh_core::accounting::vat_settings::StatutTva;
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use kesh_core::types::format_two_decimals;
+use rust_decimal::Decimal;
 use sqlx::{MySql, Transaction};
 
 use super::{accounts, vat_codes, vat_rates, vat_settings};
 use crate::entities::{NewJournalEntryLine, VatCode};
-use crate::errors::DbError;
+use crate::errors::{DbError, RefusDocumentTva};
 
 /// Rôle (texte, `None` = aucun) et type (texte) des comptes d'une écriture, lus
 /// par le contrôle des comptes sous son verrou partagé (`journal_entries`).
@@ -76,6 +78,7 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
         active: c.active,
         deductible_pct: c.deductible_pct,
         form_box,
+        reverse_charge: c.reverse_charge,
     })
 }
 
@@ -225,8 +228,258 @@ pub async fn proposer_code(
     else {
         return Ok(None);
     };
-    let lue = proposer_code_du_defaut(tx, company_id, compte.default_vat_code_id, date).await?;
+    let lue = proposer_code_du_defaut(
+        tx,
+        company_id,
+        None,
+        None,
+        compte.default_vat_code_id,
+        date,
+        None,
+    )
+    .await?;
     Ok(Some((lue.proposition, lue.statut)))
+}
+
+/// Un code lu dans la société, et ce que les règles en lisent ; `None` si le
+/// code est inconnu ou d'une autre société.
+async fn lire_code(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<(VatCode, CodeLu)>, DbError> {
+    match vat_codes::find_by_id_for_company(tx, company_id, id).await? {
+        Some(c) => {
+            let lu = code_lu(&c)?;
+            Ok(Some((c, lu)))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Story 85-4a (AC-4) — **le** helper de lecture des équivalences d'un code
+/// (méthode, cible, ce qu'on lit de la cible), pour le défaut du compte **et**
+/// pour le code de l'article : une seule lecture pour les deux rangs. Les codes
+/// cibles lus s'ajoutent à `lus`.
+async fn lire_equivalences(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    code_id: i64,
+    lus: &mut HashMap<i64, VatCode>,
+) -> Result<Vec<(VatMethod, i64, CodeLu)>, DbError> {
+    let mut equivalences = Vec::new();
+    for e in vat_codes::equivalences_of_in_tx(tx, code_id).await? {
+        let Some(methode) = e.method() else {
+            continue;
+        };
+        if let Some((cible, lu)) = lire_code(tx, company_id, e.equivalent_code_id).await? {
+            equivalences.push((methode, e.equivalent_code_id, lu));
+            lus.insert(e.equivalent_code_id, cible);
+        }
+    }
+    Ok(equivalences)
+}
+
+/// Un code (article ou défaut du compte) et, société assujettie, ses
+/// équivalences ([`lire_equivalences`]) ; rien pour `None` ou un code inconnu.
+#[allow(clippy::type_complexity)]
+async fn lire_avec_equivalences(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: Option<i64>,
+    assujettie: bool,
+    lus: &mut HashMap<i64, VatCode>,
+) -> Result<(Option<(i64, CodeLu)>, Vec<(VatMethod, i64, CodeLu)>), DbError> {
+    let Some(id) = id else {
+        return Ok((None, Vec::new()));
+    };
+    let Some((c, lu)) = lire_code(tx, company_id, id).await? else {
+        return Ok((None, Vec::new()));
+    };
+    lus.insert(id, c);
+    let eqs = if assujettie {
+        lire_equivalences(tx, company_id, id, lus).await?
+    } else {
+        Vec::new()
+    };
+    Ok((Some((id, lu)), eqs))
+}
+
+/// Story 85-4a (AC-5, C-4a-18) — le taux d'un code à une date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TauxDuCode {
+    /// La catégorie du code a un taux actif à la date.
+    Taux(Decimal),
+    /// Code sans catégorie (exportation, hors champ…) : taux 0.
+    SansCategorie,
+    /// La catégorie n'a aucun taux actif à la date : le taux envoyé reste.
+    SansTaux,
+}
+
+impl TauxDuCode {
+    /// Le taux à poser sur la ligne, `None` pour [`TauxDuCode::SansTaux`].
+    pub fn taux(&self) -> Option<Decimal> {
+        match self {
+            Self::Taux(r) => Some(*r),
+            Self::SansCategorie => Some(Decimal::ZERO),
+            Self::SansTaux => None,
+        }
+    }
+}
+
+/// Story 85-4a (AC-5, C-4a-18) — **le** taux d'un code à une date, dans la
+/// juridiction du code (`find_for_category_at_date` : taux actifs seulement).
+/// Seule lecture du taux d'un code : article (jour de Zurich), ligne de facture
+/// (date de la facture), compatibilité d'une proposition, et 85-7a.
+pub async fn taux_du_code<'e, E>(
+    executor: E,
+    company_id: i64,
+    code: &CodeLu,
+    date: NaiveDate,
+) -> Result<TauxDuCode, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let Some(categorie) = code.rate_category.as_deref() else {
+        return Ok(TauxDuCode::SansCategorie);
+    };
+    Ok(
+        match vat_rates::find_for_category_at_date(
+            executor,
+            company_id,
+            code.jurisdiction,
+            categorie,
+            date,
+        )
+        .await?
+        {
+            Some(r) => TauxDuCode::Taux(r.rate),
+            None => TauxDuCode::SansTaux,
+        },
+    )
+}
+
+/// Story 85-4a (AC-1, AC-3) — **le** contrôle d'un code posé sur un article ou
+/// une ligne de vente : le code existe dans la société (`VAT_CODE_NOT_FOUND`,
+/// même réponse pour une autre société), est actif si `exiger_actif`
+/// (`VAT_CODE_INACTIVE` ; un brouillon ne le juge pas, la validation si), et
+/// passe le contrôle de genre de `kesh-core` (`VAT_SALE_CODE_EXPECTED`). `line`
+/// est la position 1-based de la ligne de facture (`None` pour un article).
+pub async fn controler_code_de_vente(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    vat_code_id: i64,
+    line: Option<usize>,
+    exiger_actif: bool,
+) -> Result<CodeLu, DbError> {
+    let Some((_, lu)) = lire_code(tx, company_id, vat_code_id).await? else {
+        return Err(DbError::VatDocumentRefused(
+            RefusDocumentTva::CodeNotFound { line, vat_code_id },
+        ));
+    };
+    if exiger_actif && !lu.active {
+        return Err(DbError::VatDocumentRefused(
+            RefusDocumentTva::CodeInactive { line, vat_code_id },
+        ));
+    }
+    if !core_vat_lines::code_de_vente_admis(&lu) {
+        return Err(DbError::VatDocumentRefused(
+            RefusDocumentTva::SaleCodeExpected { line, vat_code_id },
+        ));
+    }
+    Ok(lu)
+}
+
+/// Story 85-4a — un code lu dans la société (`None` si inconnu), exposé aux
+/// dépôts des documents.
+pub async fn code_lu_de_la_societe(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<CodeLu>, DbError> {
+    Ok(lire_code(tx, company_id, id).await?.map(|(_, lu)| lu))
+}
+
+/// Une ligne codée d'un document, pour la pré-passe des positions
+/// ([`pre_passe_par_positions`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneDePrePasse {
+    /// Position 1-based de la ligne du document (le `details.line` d'un refus).
+    pub rang: usize,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Le compte de la ligne (produit ou charge), lu dans la société.
+    pub compte: i64,
+    pub code: i64,
+}
+
+/// Story 85-7a (revue de code P1, L3) — **la** pré-passe des contrôles de code
+/// d'un document (facture client, 85-4a AC-7 ; facture fournisseur, 85-7a
+/// AC-6) : une `LigneACoder` « base » par ligne codée, **rang = position** de la
+/// ligne du document, rôle et type de son compte, groupes par
+/// [`core_vat_lines::groupes_des_codes`] ; les rangs de
+/// [`core_vat_lines::controler_lignes`] par [`controler_tva_in_tx`]. Les
+/// avertissements sont **jetés** (ils ne portent que des bases : la « TVA
+/// oubliée » y serait signalée à tort). Un refus nomme la position.
+pub async fn pre_passe_par_positions(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    date: NaiveDate,
+    lignes: &[LigneDePrePasse],
+) -> Result<(), DbError> {
+    if lignes.is_empty() {
+        return Ok(());
+    }
+    let groupes = core_vat_lines::groupes_des_codes(lignes.iter().map(|l| l.code));
+    let mut roles: HashMap<i64, (Option<AccountRole>, AccountType)> = HashMap::new();
+    let mut a_coder = Vec::with_capacity(lignes.len());
+    for l in lignes {
+        if let std::collections::hash_map::Entry::Vacant(e) = roles.entry(l.compte) {
+            let a = accounts::find_by_id_in_company(&mut **tx, l.compte, company_id)
+                .await?
+                .ok_or_else(|| DbError::Invariant(format!("compte {} introuvable", l.compte)))?;
+            e.insert(role_et_type(
+                a.role.map(|r| r.as_str()),
+                a.account_type.as_str(),
+            )?);
+        }
+        let (role, account_type) = roles[&l.compte];
+        a_coder.push(LigneACoder {
+            rang: l.rang,
+            debit: l.debit,
+            credit: l.credit,
+            vat: Some(kesh_core::accounting::vat_lines::LineVat {
+                code_id: l.code,
+                role: kesh_core::accounting::vat_lines::VatLineRole::Base,
+                group: groupes[&l.code],
+                base_amount: None,
+            }),
+            role,
+            account_type,
+        });
+    }
+    let _ = controler_tva_in_tx(tx, company_id, date, &a_coder, &HashSet::new()).await?;
+    Ok(())
+}
+
+/// Story 85-7a (revue de code P1, L3) — **le** jugement du rôle d'un compte de
+/// réglage (TVA due d'une facture client, 85-4a Q-4a-3 ; impôt préalable et TVA
+/// due d'une facture fournisseur, 85-7a AC-17) : le compte actif de la société,
+/// et `true` s'il porte `role_attendu`. `None` pour un compte introuvable,
+/// d'une autre société ou archivé — que les refus existants nomment ailleurs.
+pub async fn role_du_compte_de_reglage(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    role_attendu: &str,
+) -> Result<Option<(crate::entities::Account, bool)>, DbError> {
+    Ok(accounts::find_by_id_in_company(&mut **tx, id, company_id)
+        .await?
+        .filter(|a| a.active)
+        .map(|a| {
+            let conforme = a.role.map(|r| r.as_str()) == Some(role_attendu);
+            (a, conforme)
+        }))
 }
 
 /// Ce que lit [`proposer_code_du_defaut`] : la proposition, le statut TVA de la
@@ -246,51 +499,51 @@ pub struct PropositionLue {
 /// cibles (société assujettie seulement), puis la règle pure
 /// [`core_vat_lines::proposer_code`]. Lectures ordinaires, dans la transaction
 /// de l'appelant.
+///
+/// Story 85-4a (AC-4) — reçoit aussi le code **saisi** (`saisi`) et le code de
+/// l'**article** (`article`, l'identifiant de `products.vat_code_id` que
+/// l'appelant a lu dans la société) : le code de l'article est lu (même lecture
+/// non verrouillante) avec, société assujettie, ses équivalences, par le même
+/// helper que le défaut ([`lire_equivalences`]) ; `genre` filtre les rangs par
+/// le contrôle de genre (`Some(Vente)` pour une ligne de facture). Les appelants
+/// des écritures passent `None, None, …, None` : comportement inchangé.
 pub async fn proposer_code_du_defaut(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
+    saisi: Option<i64>,
+    article: Option<i64>,
     default_vat_code_id: Option<i64>,
     date: NaiveDate,
+    genre: Option<GenreDeDocument>,
 ) -> Result<PropositionLue, DbError> {
     let statut = vat_settings::status_at_on(tx, company_id, date).await?;
     let mut lus: HashMap<i64, VatCode> = HashMap::new();
-    let defaut = match default_vat_code_id {
-        Some(id) => match vat_codes::find_by_id_for_company(tx, company_id, id).await? {
-            Some(c) => {
-                let lu = code_lu(&c)?;
-                lus.insert(id, c);
-                Some((id, lu))
-            }
-            None => None,
-        },
-        None => None,
-    };
-    let mut equivalences = Vec::new();
+    let assujettie = matches!(statut, StatutTva::Assujetti { .. });
+    if let Some(id) = saisi
+        && let Some((c, _)) = lire_code(tx, company_id, id).await?
+    {
+        lus.insert(id, c);
+    }
+    let (code_article, equivalences_article) =
+        lire_avec_equivalences(tx, company_id, article, assujettie, &mut lus).await?;
+    let (defaut, equivalences) =
+        lire_avec_equivalences(tx, company_id, default_vat_code_id, assujettie, &mut lus).await?;
     // Story 83-4a (AC-15) : les acquisitions actives, candidates de la famille.
     let mut acquisitions = Vec::new();
-    if let (Some((id, _)), StatutTva::Assujetti { .. }) = (&defaut, &statut) {
-        for e in vat_codes::equivalences_of_in_tx(tx, *id).await? {
-            let Some(methode) = e.method() else {
-                continue;
-            };
-            if let Some(cible) =
-                vat_codes::find_by_id_for_company(tx, company_id, e.equivalent_code_id).await?
-            {
-                equivalences.push((methode, e.equivalent_code_id, code_lu(&cible)?));
-                lus.insert(e.equivalent_code_id, cible);
-            }
-        }
+    if defaut.is_some() && assujettie {
         for a in vat_codes::active_acquisitions_in_tx(tx, company_id).await? {
             acquisitions.push((a.id, a.code.clone(), code_lu(&a)?));
         }
     }
     let proposition = core_vat_lines::proposer_code(EntreeProposition {
-        saisi: None,
-        article: None,
+        saisi,
+        article: code_article.as_ref().map(|(id, c)| (*id, c)),
+        equivalences_article: &equivalences_article,
         defaut: defaut.as_ref().map(|(id, c)| (*id, c)),
         equivalences: &equivalences,
         acquisitions: &acquisitions,
         statut: &statut,
+        genre_de_document: genre,
     });
     let code = proposition.code_id.and_then(|id| lus.remove(&id));
     Ok(PropositionLue {
@@ -301,8 +554,9 @@ pub async fn proposer_code_du_defaut(
 }
 
 /// Un avertissement en JSON (`POST` / `PUT /journal-entries`, `warnings`, et
-/// audit, `vatWarnings`) : `{ code, line, group, expected, found }` ou
-/// `{ code, line, group, category }`. Montants par `format_two_decimals`.
+/// audit, `vatWarnings`) : `{ code, line, group, expected, found }`,
+/// `{ code, line, group, category }` ou `{ code, line, group }` (Story 85-8a1).
+/// Montants par `format_two_decimals`.
 pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
     let mut o = serde_json::Map::new();
     o.insert("code".into(), a.code.as_str().into());
@@ -321,6 +575,8 @@ pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
                 o.insert("category".into(), c.clone().into());
             }
         }
+        // Story 85-8a1 (AC-4) — `{ code, line, group }`, sans champ de plus.
+        CodeAvertissementTva::PurchaseCodeOnRevenue => {}
     }
     serde_json::Value::Object(o)
 }

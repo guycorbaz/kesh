@@ -169,6 +169,80 @@ validation, avec un message qui le nomme, dit le réglage et les deux types~; co
 comme pour une facture client (désigner un compte du bon type, ou rendre au compte son
 type d'origine), puis relancez la validation.
 
+\subsection{Le code TVA des lignes}\label{sec:code-tva-facture-fournisseur}
+
+\emph{Depuis la release de l'Epic~85.} Ce que dit la loi --- l'impôt préalable, l'impôt sur les
+acquisitions, la décision de taxation de l'importation --- et ce que la validation écrit sont au
+chapitre de la TVA (\S\ref{sec:factures-fournisseur-codees}). Cette section dit comment se
+remplit l'écran.
+
+\textbf{Prix de la pièce~: HT ou TTC.} En tête du formulaire, la bascule \emph{HT}~/~\emph{TTC} dit
+le sens des montants des lignes~: hors taxe, la TVA s'ajoute~; TVA comprise, elle est extraite.
+À la création et à la complétion d'une pièce importée, elle prend la convention de l'année de la
+date de la pièce (réglage de l'année, \emph{Prix TTC}), et la suit quand la date change, tant que
+vous ne l'avez pas touchée~; sans réglage, ou hors assujettissement, elle vaut \emph{HT}. Tant que
+la date n'est pas saisie, elle montre \emph{HT} et dit «~selon la date~»~; si la convention de
+l'année n'a pas pu être lue, elle montre \emph{HT} et vous demande de vérifier. À l'édition d'un
+brouillon, elle garde la valeur du brouillon, même si la date change d'année. Ce qui s'affiche
+est ce qui part~: les libellés des prix suivent la bascule (\emph{Prix HT}, \emph{Prix TTC}).
+
+\textbf{Le code proposé.} Pour une société inscrite à la date de la pièce, chaque ligne porte une
+colonne \emph{Code TVA}. Dès que vous choisissez le compte de charge, Kesh propose le code de ce
+compte (ou son équivalent pour la méthode de l'année), affiché «~Selon compte~:~…~» --- la même
+proposition que l'enregistrement. Sur une ligne neuve dont vous n'avez pas encore choisi le taux,
+elle se place et la ligne prend le taux du code à la date. Si vous avez choisi un taux, elle ne se
+place que si le taux du code égale celui de la ligne~; sinon la ligne dit «~Proposé~:~…~--- non
+appliqué~: le taux de la ligne diffère~» et le bouton \emph{Appliquer} la pose. Un code que vous
+choisissez n'est jamais remplacé~; un code proposé se repropose quand le compte ou la date
+changent. Le sélecteur n'offre que les codes d'achat suisses~: impôt préalable, achat sans impôt
+préalable, impôt sur les acquisitions (au taux de la dette fiscale nette ou au taux forfaitaire,
+il n'y a pas d'impôt préalable, et l'achat sans impôt préalable n'est ni offert ni proposé~:
+défaut du compte, il n'est pas posé sur la ligne). Le code
+d'acquisition de la famille du code proposé s'y place en tête de son groupe, sans jamais être
+choisi pour vous. Une ligne codée prend le taux de son code à la date, en lecture seule.
+
+\textbf{Sans impôt préalable ou acquisition~?} Un achat qui ne porte pas de TVA à déduire
+(assurance, frais bancaires, fournisseur suisse non assujetti) se code «~sans impôt
+préalable~». Une prestation achetée à un fournisseur établi à l'étranger, qui ne facture pas la
+TVA suisse, relève en revanche de l'impôt sur les acquisitions~: choisissez le code d'acquisition.
+Choisissez sciemment entre les deux~: si le fournisseur a son adresse hors de Suisse et du
+Liechtenstein et que la ligne est codée «~sans impôt préalable~», l'enregistrement et la
+validation l'avertissent («~l'impôt sur les acquisitions est peut-être dû~»), sans rien refuser.
+
+\textbf{La TVA facturée.} Une ligne ordinaire a un champ \emph{TVA facturée (facultatif)}. Vide, il
+montre la TVA attendue («~attendue~:~8.10~») et Kesh retient cette attendue. Saisi, il envoie la
+TVA écrite sur la pièce~; \textbf{un 0 saisi est une TVA nulle} --- aucune déduction, et en TTC le net
+égale le brut. Un écart de plus d'un centime avec l'attendue est signalé sous la ligne («~TVA
+saisie 0.00, attendue 8.10~: juste si la pièce porte cette TVA, sinon corrigez~»), sans bloquer.
+En TTC, une TVA égale ou supérieure au montant de la ligne est refusée avant l'envoi. Une ligne
+codée «~sans impôt préalable~» n'a pas ce champ~: elle ne porte jamais de TVA.
+
+\textbf{La part non déductible.} Pour un code déductible en partie, la ligne montre la part
+déductible et la part portée à la charge~; le pied du formulaire en donne les totaux, avec le
+net, la TVA et le brut, qu'il compare au montant du QR-code.
+
+\textbf{L'acquisition.} Une ligne au code d'acquisition n'a pas de champ de TVA facturée~: elle montre
+le taux de l'impôt sur les acquisitions, la TVA due et sa part déductible, et rappelle que la
+dette envers le fournisseur est le montant facturé.
+
+\textbf{La TVA d'importation.} \emph{Ajouter une ligne de TVA d'importation} ajoute dans la page une
+ligne de TVA seule~: la \emph{Description} (la référence de la décision de taxation), le
+\emph{Montant de la TVA}, la \emph{Valeur déclarée}, le \emph{Code} (impôt préalable) et le
+\emph{Compte de charge}, compte de frais de douane ou de transport qui ne reçoit que la part non
+déductible. Sans valeur déclarée plus grande que zéro, l'envoi s'arrête et le champ le dit~:
+sans elle, la ligne serait passée en charge, sans rien déduire. Pour une année que le décompte
+ne compte pas encore, une ligne d'acquisition ou de TVA d'importation s'écrit comme une charge
+ordinaire~; l'avertissement de l'enregistrement le dit en nommant la ligne.
+
+\textbf{Les refus et les avertissements.} Un refus de l'enregistrement qui nomme une ligne s'affiche
+sous elle, le curseur sur le champ en cause~; un taux qui n'est pas en vigueur à la date marque
+les lignes sans code qui le portent. Les avertissements de l'enregistrement s'affichent en tête
+de la fiche, une fois. À la validation, un refus qui nomme des lignes reste dans la fenêtre~:
+quand un code est exigé, elle liste les lignes sans code, avec le code proposé~; le bouton
+\emph{Modifier la facture} ouvre le brouillon, qui reproposera les codes. Sur la fiche, chaque ligne
+montre son code, son net, sa TVA (et sa part non déductible) et son brut~; la fiche dit la
+convention de la pièce et le numéro TVA du fournisseur.
+
 \subsection{Le numéro interne}\label{sec:numero-interne-fournisseur}
 
 Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} est la seule que l'on trie (un premier clic sur l'en-tête donne l'ordre croissant, un second l'ordre décroissant, et une flèche montre le sens~; le tri ramène à la première page~; au clavier, \emph{Tab} puis \emph{Entrée} ou \emph{Espace}), et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
@@ -374,7 +448,12 @@ Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'
           vous voulez bien la repasser en brouillon pour la retirer ou la corriger, confirmez-le
           (le journal d'audit garde la confirmation). Ce refus vient après celui de l'exercice
           clôturé de l'achat ou de la contre-passation, et avant celui d'un exercice \emph{suivant}
-          clôturé, puis celui du verrou de période~;
+          clôturé~;
+    \item l'écriture d'achat porte un \textbf{code TVA} et sa date tombe dans une
+          \textbf{période de TVA déposée}~: la contre-passation
+          changerait un décompte déposé~; le repassage est refusé au clic, et le message le dit.
+          Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur
+          de rouvrir le décompte. Ce refus vient avant celui du verrou de période~;
     \item la date de l'achat ou de la contre-passation est sous le \textbf{verrou de période}~:
           le refus nomme la date du verrou (depuis la version~0.17.4)~; un administrateur fait
           reculer le verrou avant elle (\S\ref{sec:verrou-periode})~;
@@ -661,7 +740,10 @@ jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} de 
 son paiement est figé par une période close (un administrateur fait reculer le verrou avant la
 date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
 \S\ref{sec:verrou-periode}), un compte de l'achat
-a été \textbf{archivé} (réactivez-le), l'achat est dans une \textbf{période verrouillée} (sa
+a été \textbf{archivé} (réactivez-le), l'écriture d'achat porte un \textbf{code TVA} et tombe dans
+une \textbf{période de TVA déposée} (la raison nomme la période~: corrigez par une écriture datée
+d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte), l'achat est dans une
+\textbf{période verrouillée} (sa
 date est au plus tard la borne du verrou, indiquée~: un administrateur fait reculer le verrou
 avant sa date), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
 lot s'il n'a pas été téléchargé~; sinon, un administrateur libère la facture du lot,

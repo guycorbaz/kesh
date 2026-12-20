@@ -11,7 +11,7 @@ vi.mock('./vat-rates.store.svelte', () => ({
 	getVatRates: (date?: string) => getMock(date),
 }));
 
-import { TauxALaDate, libelleTauxHorsDate } from './vat-rates-at-date.svelte';
+import { TauxALaDate, libelleTaux, libelleTauxHorsDate } from './vat-rates-at-date.svelte';
 
 const R = (rate: string, id = 1) => ({ id, category: 'normal', label: 'n', rate, validFrom: '2018-01-01', validTo: null, active: true, version: 1 });
 
@@ -174,7 +174,24 @@ describe('chargeur daté (tva1-2b, AC-1)', () => {
 });
 
 describe('libellé d’un taux hors de la date (tva1-2b, AC-5, un seul site)', () => {
-	it('le taux suivi de « (non valide au JJ.MM.AAAA) »', () => {
-		expect(libelleTauxHorsDate('8.10', '2023-05-01')).toBe('8.10 % (non valide au 01.05.2023)');
+	// Story 85-4b (AC-18) : le nombre par `formatSwissRate`, le « % » du gabarit (français ici :
+	// le repli), un seul `%` ; la branche sans date passe par `common-vat-rate`.
+	it('le taux suivi de « (non valide au JJ.MM.AAAA) », écrit par la locale', () => {
+		expect(libelleTauxHorsDate('8.10', '2023-05-01', 'fr-CH')).toBe('8,1 % (non valide au 01.05.2023)');
+		expect(libelleTauxHorsDate('7.7000', '2023-05-01', 'de-CH')).toBe('7.7 % (non valide au 01.05.2023)');
+	});
+
+	it('sans date : le taux seul, par `common-vat-rate`, un seul « % »', () => {
+		expect(libelleTauxHorsDate('8.10', null, 'fr-CH')).toBe('8,1 %');
+		expect(libelleTauxHorsDate('8.10', null, 'fr-CH').match(/%/g)).toHaveLength(1);
+	});
+});
+
+describe('libelleTaux — le taux seul (85-4b, AC-18, clé `common-vat-rate`)', () => {
+	it('sans zéro final, virgule en français, point ailleurs ; entier et zéro sans décimale', () => {
+		expect(libelleTaux('8.10', 'fr-CH')).toBe('8,1 %');
+		expect(libelleTaux('8.10', 'de-CH')).toBe('8.1 %');
+		expect(libelleTaux('8.00', 'fr-CH')).toBe('8 %');
+		expect(libelleTaux('0.00', 'fr-CH')).toBe('0 %');
 	});
 });

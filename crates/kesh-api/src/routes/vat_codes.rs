@@ -35,6 +35,7 @@ use kesh_core::accounting::vat_codes::{
     MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod, est_categorie_refusee,
     valider_code,
 };
+use kesh_core::accounting::vat_lines::GenreDeDocument;
 use kesh_core::accounting::vat_settings::StatutTva;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -43,7 +44,10 @@ use sqlx::{MySql, Transaction};
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::{audit_log, bank_accounts, vat_codes, vat_lines, vat_rates};
+use kesh_db::repositories::{
+    accounts, audit_log, bank_accounts, products, sale_documents_vat, vat_codes, vat_lines,
+    vat_rates,
+};
 
 use crate::AppState;
 use crate::dates_recues::borner;
@@ -138,6 +142,9 @@ pub struct VatCodeResponse {
     /// Juridiction du code (`CH` = décompte suisse ; Story 81-1c, AC-4).
     /// Toujours rendue ; jamais acceptée en écriture.
     pub jurisdiction: String,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » ;
+    /// toujours rendu.
+    pub reverse_charge: bool,
     /// Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans
     /// `date`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,6 +162,7 @@ impl VatCodeResponse {
         Self {
             id: c.id,
             jurisdiction: c.jurisdiction,
+            reverse_charge: c.reverse_charge,
             at_date: None,
             code: c.code,
             label: c.label,
@@ -208,6 +216,11 @@ pub struct VatCodeBody {
     pub active: Option<bool>,
     #[serde(default)]
     pub equivalences: Vec<EquivalenceBody>,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » :
+    /// absent (`None`) = `false` au `POST`, valeur enregistrée gardée au `PUT`
+    /// (C-6b1-3) ; `null` (`Some(None)`) refusé, champ `reverseCharge`.
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub reverse_charge: Option<Option<bool>>,
 }
 
 /// Corps de `PUT /api/v1/vat-codes/{id}` : les champs et la `version`.
@@ -229,12 +242,12 @@ pub struct DeleteVatCodeBody {
 impl_validation_extractor!(
     CreateVatCodeExtractor,
     VatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen)"
 );
 impl_validation_extractor!(
     UpdateVatCodeExtractor,
     UpdateVatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `version` i32"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen), `version` i32"
 );
 impl_validation_extractor!(DeleteVatCodeExtractor, DeleteVatCodeBody, "`version` i32");
 
@@ -337,15 +350,26 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
             d
         }
     };
-    let regle = valider_code(&VatCodeRules {
+    // Story 85-6b1 (AC-1) : absent = `false` ici (le `PUT` le remplace ensuite par
+    // la valeur enregistrée, [`attribut_effectif`]) ; `null` refusé.
+    let reverse_charge = match b.reverse_charge {
+        None => false,
+        Some(Some(v)) => v,
+        Some(None) => {
+            return Err(champ(
+                "reverseCharge",
+                "l'attribut d'autoliquidation est un booléen (true ou false)",
+            ));
+        }
+    };
+    let regle = regle_du_code(
         kind,
         form_box,
-        rate_category: rate_category.as_deref(),
+        rate_category.as_deref(),
         methods,
         deductible_pct,
-    })
-    .map_err(|e| champ(e.champ(), e))
-    .err();
+        reverse_charge,
+    );
     let regle = match (regle, regles) {
         (Some(e), Regles::Levees) => return Err(e),
         (r, _) => r,
@@ -383,11 +407,52 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
                 methods,
                 deductible_pct,
                 active: b.active.unwrap_or(true),
+                reverse_charge,
             },
             equivalences,
         },
         regle,
     ))
+}
+
+/// Le refus de règle de `valider_code`, rendu comme refus `400` qui nomme son champ.
+fn regle_du_code(
+    kind: VatCodeKind,
+    form_box: Option<u16>,
+    rate_category: Option<&str>,
+    methods: MethodSet,
+    deductible_pct: Decimal,
+    reverse_charge: bool,
+) -> Option<AppError> {
+    valider_code(&VatCodeRules {
+        kind,
+        form_box,
+        rate_category,
+        methods,
+        deductible_pct,
+        reverse_charge,
+    })
+    .map_err(|e| champ(e.champ(), e))
+    .err()
+}
+
+/// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, l'attribut **effectif** : celui du corps
+/// s'il est présent, sinon la valeur enregistrée (un client qui ignore le champ ne
+/// l'efface pas). Rend le refus de règle **recalculé** sur cette valeur (règle
+/// différée), que le handler lève comme celui d'`analyser`.
+fn attribut_effectif(b: &VatCodeBody, lu: &VatCode, a: &mut Analyse) -> Option<AppError> {
+    if b.reverse_charge.is_none() {
+        a.fields.reverse_charge = lu.reverse_charge;
+    }
+    let f = &a.fields;
+    regle_du_code(
+        f.kind,
+        f.form_box,
+        f.rate_category.as_deref(),
+        f.methods,
+        f.deductible_pct,
+        f.reverse_charge,
+    )
 }
 
 /// Story 81-1c (AC-10, C-1c-28) — `true` si le corps analysé d'un `PUT` ne fait
@@ -421,6 +486,8 @@ fn ne_fait_que_desactiver(lu: &VatCode, eqs_lues: &[VatCodeEquivalence], a: &Ana
             == lu.rate_category.as_deref().map(str::as_bytes)
         && lu.methods() == f.methods
         && lu.deductible_pct == f.deductible_pct
+        // Story 85-6b1 (AC-1) : l'attribut effectif aussi.
+        && lu.reverse_charge == f.reverse_charge
         && lues == recues
 }
 
@@ -502,6 +569,8 @@ fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
         "methods": c.methods().to_vec().iter().map(|m| m.as_str()).collect::<Vec<_>>(),
         "deductible_pct": c.deductible_pct.to_string(),
         "active": c.active,
+        // Story 85-6b1 (AC-1) : l'attribut d'autoliquidation.
+        "reverse_charge": c.reverse_charge,
         "version": c.version,
         "equivalences": eqs.iter().map(|e| serde_json::json!({
             "method": e.method,
@@ -529,6 +598,44 @@ pub struct ProposalQuery {
     pub account_id: Option<String>,
     #[serde(default)]
     pub date: Option<String>,
+    /// Story 85-4a (AC-4) — le contexte de la proposition, énumération fermée
+    /// ([`ContexteDeProposition`]) : `sale_document` pour une ligne de facture
+    /// client. Absent : réponses de l'Epic 81 inchangées.
+    #[serde(default)]
+    pub context: Option<String>,
+    /// Story 85-4a (AC-4) — l'article de la ligne (seulement avec un contexte).
+    #[serde(default)]
+    pub product_id: Option<String>,
+}
+
+/// Story 85-4a (AC-4, C-4a-19) — le contexte d'une proposition, lu en
+/// énumération fermée : `sale_document` → genre `Vente` ; `purchase_document` →
+/// genre `Achat` (Story 85-7a, AC-3). Une valeur inconnue → `400`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContexteDeProposition {
+    /// Une ligne de facture client.
+    DocumentDeVente,
+    /// Story 85-7a — une ligne de facture fournisseur.
+    DocumentDAchat,
+}
+
+impl ContexteDeProposition {
+    /// La valeur du paramètre `context`, ou `None` si elle est inconnue.
+    pub fn depuis(s: &str) -> Option<Self> {
+        match s {
+            "sale_document" => Some(Self::DocumentDeVente),
+            "purchase_document" => Some(Self::DocumentDAchat),
+            _ => None,
+        }
+    }
+
+    /// Le genre de document de la proposition.
+    pub fn genre(&self) -> GenreDeDocument {
+        match self {
+            Self::DocumentDeVente => GenreDeDocument::Vente,
+            Self::DocumentDAchat => GenreDeDocument::Achat,
+        }
+    }
 }
 
 /// Réponse de `GET /api/v1/vat-codes/proposal` (AC-3).
@@ -549,7 +656,9 @@ pub struct ProposalResponse {
 
 /// `GET /api/v1/vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` — le code TVA
 /// proposé pour un compte à une date (Story tva1-4b, AC-3) : le défaut du compte
-/// s'il est actif et valide pour la méthode en vigueur, sinon son équivalent,
+/// s'il est actif, valide pour la méthode en vigueur et offert à cette méthode
+/// (le code sans impôt préalable ne l'est qu'en méthode effective, Story
+/// 85-8a2), sinon son équivalent,
 /// sinon rien ; hors assujettissement, le défaut seulement s'il est admis.
 /// `accountId` d'une autre société → `404`. Les lectures se font dans une
 /// transaction de lecture (C-4b-p3-2), jamais validée.
@@ -559,12 +668,38 @@ pub async fn get_vat_code_proposal(
     query: Result<Query<ProposalQuery>, QueryRejection>,
 ) -> Result<Json<ProposalResponse>, AppError> {
     let q = requete(query)?;
-    let account_id = match q.account_id.as_deref().map(str::trim) {
-        None | Some("") => return Err(champ("accountId", "paramètre requis")),
-        Some(s) => s
-            .parse::<i64>()
-            .map_err(|_| champ("accountId", format!("« {s} » n'est pas un identifiant")))?,
+    let identifiant = |v: Option<&str>, nom: &'static str| -> Result<Option<i64>, AppError> {
+        match v.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(s) => s
+                .parse::<i64>()
+                .map(Some)
+                .map_err(|_| champ(nom, format!("« {s} » n'est pas un identifiant"))),
+        }
     };
+    // Story 85-4a (AC-4) : `context` en énumération fermée ; `productId`
+    // seulement avec lui ; `accountId` facultatif dans ce contexte.
+    let contexte = match q.context.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(s) => Some(
+            ContexteDeProposition::depuis(s)
+                .ok_or_else(|| champ("context", format!("« {s} » n'est pas un contexte connu")))?,
+        ),
+    };
+    let product_id = identifiant(q.product_id.as_deref(), "productId")?;
+    // Story 85-7a (AC-3) : une facture fournisseur n'a pas d'article ; sa ligne a
+    // toujours un compte de charge.
+    let de_vente = contexte == Some(ContexteDeProposition::DocumentDeVente);
+    if product_id.is_some() && !de_vente {
+        return Err(champ(
+            "productId",
+            "paramètre admis seulement avec context=sale_document",
+        ));
+    }
+    let account_id = identifiant(q.account_id.as_deref(), "accountId")?;
+    if account_id.is_none() && !de_vente {
+        return Err(champ("accountId", "paramètre requis"));
+    }
     let date = match q.date.as_deref() {
         None | Some("") => return Err(champ("date", "paramètre requis (AAAA-MM-JJ)")),
         Some(s) => {
@@ -574,8 +709,60 @@ pub async fn get_vat_code_proposal(
             d
         }
     };
+    let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
-    let lu = vat_lines::proposer_code(&mut tx, current_user.company_id, account_id, date).await?;
+    let lu = match contexte {
+        None => {
+            // `account_id` présent : contrôlé ci-dessus.
+            let compte = account_id.ok_or_else(|| champ("accountId", "paramètre requis"))?;
+            vat_lines::proposer_code(&mut tx, company_id, compte, date).await?
+        }
+        Some(c) => {
+            // Un compte ou un article d'une autre société → `404`, comme avant.
+            if let Some(compte) = account_id
+                && accounts::find_by_id_in_company(&mut *tx, compte, company_id)
+                    .await?
+                    .is_none()
+            {
+                let _ = tx.rollback().await;
+                return Err(AppError::Database(DbError::NotFound));
+            }
+            let code_article = match product_id {
+                Some(pid) => match products::find_by_id_with(&mut *tx, company_id, pid).await? {
+                    Some(p) => p.vat_code_id,
+                    None => {
+                        let _ = tx.rollback().await;
+                        return Err(AppError::Database(DbError::NotFound));
+                    }
+                },
+                None => None,
+            };
+            match c.genre() {
+                GenreDeDocument::Vente => {
+                    let lue = sale_documents_vat::proposer_pour_une_ligne_de_vente(
+                        &mut tx,
+                        company_id,
+                        date,
+                        account_id,
+                        code_article,
+                    )
+                    .await?;
+                    Some((lue.proposition, lue.statut))
+                }
+                GenreDeDocument::Achat => {
+                    // `accountId` présent : contrôlé ci-dessus. La proposition
+                    // de l'enregistrement d'une facture fournisseur (DRY).
+                    let compte =
+                        account_id.ok_or_else(|| champ("accountId", "paramètre requis"))?;
+                    let lue = kesh_db::repositories::supplier_documents_vat::proposer_pour_une_ligne_d_achat(
+                        &mut tx, company_id, date, compte,
+                    )
+                    .await?;
+                    Some((lue.proposition, lue.statut))
+                }
+            }
+        }
+    };
     tx.rollback()
         .await
         .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;
@@ -714,7 +901,7 @@ pub async fn update_vat_code(
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
-    let (mut a, regle) = analyser(&body.fields, Regles::Differees)?;
+    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
@@ -725,6 +912,8 @@ pub async fn update_vat_code(
     if before.version != body.version {
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
+    // Story 85-6b1 (AC-1) : la règle différée s'évalue sur l'attribut effectif.
+    let regle = attribut_effectif(&body.fields, &before, &mut a);
     let jurisdiction = before.juridiction().ok_or_else(|| {
         AppError::Internal(format!(
             "vat_codes {id} : juridiction mal formée {:?}",
@@ -993,7 +1182,70 @@ mod tests {
             deductible_pct: None,
             active: None,
             equivalences: vec![],
+            reverse_charge: None,
         }
+    }
+
+    /// Story 85-6b1 (AC-1) — l'attribut d'autoliquidation au corps d'un code : absent =
+    /// `false`, `null` refusé (champ `reverseCharge`), admis sur une vente 221 sans
+    /// catégorie, refusé (levé au `POST`, différé au `PUT`) sur une vente imposable.
+    #[test]
+    fn analyse_l_attribut_d_autoliquidation() {
+        let (a, regle) = analyser(
+            &body("sale", Some(221), None, &["effective"]),
+            Regles::Levees,
+        )
+        .unwrap();
+        assert!(regle.is_none());
+        assert!(!a.fields.reverse_charge);
+        let dedie = VatCodeBody {
+            reverse_charge: Some(Some(true)),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let (a, regle) = analyser(&dedie, Regles::Levees).unwrap();
+        assert!(regle.is_none());
+        assert!(a.fields.reverse_charge);
+        let nul = VatCodeBody {
+            reverse_charge: Some(None),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let m = message(analyser(&nul, Regles::Differees).unwrap_err());
+        assert!(m.starts_with("reverseCharge :"), "{m}");
+        let impose = VatCodeBody {
+            reverse_charge: Some(Some(true)),
+            ..body("sale", None, Some("normal"), &["effective"])
+        };
+        let m = message(analyser(&impose, Regles::Levees).unwrap_err());
+        assert!(m.starts_with("reverseCharge :"), "{m}");
+        let (_, regle) = analyser(&impose, Regles::Differees).unwrap();
+        assert!(message(regle.expect("règle différée")).starts_with("reverseCharge :"));
+    }
+
+    /// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, un attribut absent garde la valeur
+    /// enregistrée, et la règle s'évalue sur cette valeur effective ; présent, il
+    /// remplace.
+    #[test]
+    fn put_attribut_absent_garde_la_valeur_lue() {
+        let mut lu = code_lu(Some(221), None, true);
+        lu.reverse_charge = true;
+        let b = body("sale", Some(221), None, &["effective"]);
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&b, &lu, &mut a).is_none());
+        assert!(a.fields.reverse_charge, "absent : la valeur lue est gardée");
+        // Absent, mais le genre change vers une vente imposable : le refus nomme
+        // `reverseCharge` (il faut envoyer `false`).
+        let b = body("sale", None, Some("normal"), &["effective"]);
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        let refus = attribut_effectif(&b, &lu, &mut a).expect("refus");
+        assert!(message(refus).starts_with("reverseCharge :"));
+        // Présent à `false` : il remplace.
+        let b = VatCodeBody {
+            reverse_charge: Some(Some(false)),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&b, &lu, &mut a).is_none());
+        assert!(!a.fields.reverse_charge);
     }
 
     fn message(e: AppError) -> String {
@@ -1059,6 +1311,7 @@ mod tests {
             created_at: t,
             updated_at: t,
             jurisdiction: "CH".into(),
+            reverse_charge: false,
         }
     }
 

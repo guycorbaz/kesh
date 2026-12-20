@@ -32,7 +32,7 @@ use crate::util::search::{escape_boolean_ft, escape_like};
 // n'est pas un champ de `Contact`.
 pub(crate) const COLUMNS: &str = "id, company_id, contact_type, name, first_name, last_name, is_client, is_supplier, \
     address, address_street, address_building, address_postal_code, address_city, \
-    address_country, email, phone, ide_number, client_number, default_payment_terms, default_payment_terms_days, \
+    address_country, email, phone, ide_number, vat_number, client_number, default_payment_terms, default_payment_terms_days, \
     language, salutation, active, version, created_at, updated_at";
 
 // ⚠️ Duplique `COLUMNS` mot pour mot : deux chaînes distinctes écrites à la
@@ -41,7 +41,7 @@ pub(crate) const COLUMNS: &str = "id, company_id, contact_type, name, first_name
 // silencieusement amnésique sur le champ.
 const FIND_BY_ID_SQL: &str = "SELECT id, company_id, contact_type, name, first_name, last_name, is_client, is_supplier, \
     address, address_street, address_building, address_postal_code, address_city, \
-    address_country, email, phone, ide_number, client_number, default_payment_terms, default_payment_terms_days, \
+    address_country, email, phone, ide_number, vat_number, client_number, default_payment_terms, default_payment_terms_days, \
     language, salutation, active, version, created_at, updated_at FROM contacts WHERE id = ?";
 
 /// Snapshot JSON d'un contact pour l'audit log (Story 3.5 pattern + P8 `companyId`).
@@ -61,6 +61,8 @@ fn contact_snapshot_json(c: &Contact) -> serde_json::Value {
         // contact, unique par société. L'omettre rendrait l'audit aveugle à sa
         // modification sans rien casser ni faire échouer la compilation.
         "clientNumber": c.client_number,
+        // Story 85-2 : le numéro TVA du contact, comme l'IDE.
+        "vatNumber": c.vat_number,
         "defaultPaymentTerms": c.default_payment_terms,
         "defaultPaymentTermsDays": c.default_payment_terms_days,
         "language": c.language.map(|l| l.as_str()),
@@ -265,9 +267,10 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewContact) -> Result<C
     let result = sqlx::query(
         "INSERT INTO contacts (company_id, contact_type, name, first_name, last_name, is_client, is_supplier, \
          address, address_street, address_building, address_postal_code, address_city, \
-         address_country, email, phone, ide_number, client_number, client_number_canonical, \
-         default_payment_terms, default_payment_terms_days, language, salutation) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         address_country, email, phone, ide_number, vat_number, client_number, \
+         client_number_canonical, default_payment_terms, default_payment_terms_days, language, \
+         salutation) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_type)
@@ -285,6 +288,7 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewContact) -> Result<C
     .bind(&new.email)
     .bind(&new.phone)
     .bind(&new.ide_number)
+    .bind(&new.vat_number)
     .bind(&client_number)
     .bind(&client_number_canonical)
     .bind(&new.default_payment_terms)
@@ -508,6 +512,7 @@ fn is_no_op_change(before: &Contact, changes: &ContactUpdate) -> bool {
         && before.email == changes.email
         && before.phone == changes.phone
         && before.ide_number == changes.ide_number
+        && before.vat_number == changes.vat_number
         // Story 16-3b : sans cette ligne, attribuer son numéro à une fiche
         // existante sans rien changer d'autre — le geste central de la story —
         // est classé no-op : rollback, `200 OK`, et la donnée est perdue en
@@ -578,7 +583,8 @@ pub async fn update(
         "UPDATE contacts SET contact_type = ?, name = ?, first_name = ?, last_name = ?, is_client = ?, is_supplier = ?, \
          address = ?, address_street = ?, address_building = ?, address_postal_code = ?, \
          address_city = ?, address_country = ?, \
-         email = ?, phone = ?, ide_number = ?, client_number = ?, client_number_canonical = ?, \
+         email = ?, phone = ?, ide_number = ?, vat_number = ?, client_number = ?, \
+         client_number_canonical = ?, \
          default_payment_terms = ?, default_payment_terms_days = ?, language = ?, salutation = ?, \
          version = version + 1 \
          WHERE id = ? AND version = ? AND active = TRUE",
@@ -598,6 +604,7 @@ pub async fn update(
     .bind(&changes.email)
     .bind(&changes.phone)
     .bind(&changes.ide_number)
+    .bind(&changes.vat_number)
     .bind(&client_number)
     .bind(&client_number_canonical)
     .bind(&changes.default_payment_terms)
@@ -772,6 +779,7 @@ mod tests {
 
     fn new_contact(company_id: i64, name: &str) -> NewContact {
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: name.to_string(),
@@ -948,6 +956,7 @@ mod tests {
             contact.version,
             admin_user_id,
             ContactUpdate {
+                vat_number: None,
                 contact_type: ContactType::Personne,
                 name: "TestContact Lock Updated".into(),
                 first_name: None,
@@ -982,6 +991,7 @@ mod tests {
             1,
             admin_user_id,
             ContactUpdate {
+                vat_number: None,
                 contact_type: ContactType::Personne,
                 name: "Should Fail".into(),
                 first_name: None,
@@ -1032,6 +1042,7 @@ mod tests {
             contact.version,
             admin_user_id,
             ContactUpdate {
+                vat_number: None,
                 contact_type: ContactType::Personne,
                 name: "TestContact After".into(),
                 first_name: None,
@@ -1112,6 +1123,7 @@ mod tests {
             archived.version,
             admin_user_id,
             ContactUpdate {
+                vat_number: None,
                 contact_type: ContactType::Entreprise,
                 name: "Should Fail".into(),
                 first_name: None,
@@ -1826,6 +1838,7 @@ mod tests {
 
     fn contact_to_update(c: &Contact) -> ContactUpdate {
         ContactUpdate {
+            vat_number: c.vat_number.clone(),
             contact_type: c.contact_type,
             name: c.name.clone(),
             first_name: None,

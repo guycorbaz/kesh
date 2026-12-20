@@ -1620,6 +1620,7 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
         pool,
         ctx.user_id,
         NewContact {
+            vat_number: None,
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,
             name: contact_name.into(),
@@ -1653,6 +1654,8 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
         pool,
         ctx.user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: ctx.company_id,
             contact_id,
             date,
@@ -1660,6 +1663,8 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

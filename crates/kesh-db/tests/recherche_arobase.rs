@@ -100,6 +100,7 @@ async fn create_contact(
         user_id,
         NewContact {
             company_id,
+            vat_number: None,
             contact_type: ContactType::Entreprise,
             name: name.into(),
             first_name: None,
@@ -276,6 +277,8 @@ async fn semer_factures(pool: &MySqlPool, user: i64, company: i64) -> (i64, i64)
     let client = create_contact(pool, user, company, "Alpha Conseil", None).await;
     let day = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
     let ligne = NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Conseil".into(),
@@ -296,6 +299,8 @@ async fn semer_factures(pool: &MySqlPool, user: i64, company: i64) -> (i64, i64)
                 payment_terms: terms,
                 lines: vec![ligne.clone()],
                 project_id: None,
+                reverse_charge: None,
+                vat_rounding: Default::default(),
             },
         )
         .await
@@ -363,6 +368,8 @@ async fn articles_aucune_erreur(pool: MySqlPool) {
             unit_price: dec!(10.00),
             vat_rate: dec!(8.1),
             default_revenue_account_id: None,
+            vat_code_id: None,
+            price_type: Default::default(),
         },
     )
     .await

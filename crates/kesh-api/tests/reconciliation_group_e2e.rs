@@ -343,6 +343,8 @@ impl Ctx {
             &self.pool,
             s.admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.company_id,
                 contact_id,
                 date: d(date),
@@ -352,6 +354,8 @@ impl Ctx {
                 lines: lignes
                     .iter()
                     .map(|(ht, taux)| NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
                         description: "Prestation".into(),
                         quantity: Decimal::ONE,
                         unit_price: *ht,
@@ -365,7 +369,7 @@ impl Ctx {
         .await
         .expect("facture")
         .0;
-        let ttc = kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied());
+        let ttc = pied_de(lignes).total;
         let ht: Decimal = lignes.iter().map(|(h, _)| *h).sum();
         let mut lines = vec![
             NewJournalEntryLine {
@@ -385,11 +389,11 @@ impl Ctx {
                 vat: None,
             },
         ];
-        for taux in kesh_core::accounting::vat::vat_breakdown_by_rate(lignes.iter().copied()) {
+        for taux in pied_de(lignes).par_taux.iter().filter(|t| !t.tva.is_zero()) {
             lines.push(NewJournalEntryLine {
                 account_id: s.accounts["2000"],
                 debit: Decimal::ZERO,
-                credit: taux.vat_amount,
+                credit: taux.tva,
                 project_id: None,
                 foreign: None,
                 vat: None,
@@ -2856,7 +2860,7 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     let tva_due = ctx.seeded.accounts["2000"];
     let lignes = [(dec("92.51"), dec("8.1"))];
     assert_eq!(
-        kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied()),
+        pied_de(&lignes).total,
         dec("100.00"),
         "montage : 100.00 TTC"
     );
@@ -2930,7 +2934,7 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     assert_eq!(s, 200, "{solde}");
     let entree_solde = solde["journalEntryId"].as_i64().unwrap();
     let parts = kesh_core::accounting::vat::write_off_vat_shares(
-        lignes.iter().copied(),
+        &kesh_core::accounting::vat::entrees_par_taux(&pied_de(&lignes).par_taux),
         dec("100.00"),
         dec("0.40"),
     );
@@ -3024,9 +3028,14 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     );
 }
 
-/// Story 101-9b — AC21 (côté API) et AC22. (1) Le solde refusé faute de compte
-/// de TVA due : le paiement reste écrit et rapproché, la facture ouverte de
-/// 0.40, une seule écriture ; le compte désigné, le solde passe depuis la fiche.
+/// Story 101-9b — AC21 (côté API) et AC22. (1) Le solde refusé après le
+/// paiement : le paiement reste écrit et rapproché, la facture ouverte de 0.40,
+/// une seule écriture ; le compte désigné, le solde passe depuis la fiche.
+/// *(Reprise de main v0.27.0 dans l'Epic 85 : depuis la Story 85-1 (#1198), les
+/// comptes de TVA d'un solde se lisent sur l'écriture de vente, non dans les
+/// réglages ; le compte de TVA due non désigné ne refuse plus rien. Le refus
+/// après le paiement est donc provoqué par le compte de pertes non désigné, et
+/// le solde passe sans compte de TVA due désigné.)*
 /// (2) Sans TVA (taux 0), le compte de TVA due non désigné ne bloque pas : pertes
 /// au débit 0.40, aucune ligne de TVA. (3) Le rattachement manqué : la
 /// transaction en attente porte `alreadyBooked`, *Rattacher* la rapproche.
@@ -3066,26 +3075,44 @@ async fn s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva(pool: MySqlPoo
     let entree = r["journalEntryId"].as_i64().unwrap();
     let (s, b) = ctx.rattacher_reglement(tx, entree).await;
     assert_eq!(s, 200, "{b}");
+    let pertes_sans_designation = |id: Option<i64>| {
+        let pool = pool.clone();
+        let company_id = ctx.company_id();
+        async move {
+            sqlx::query(
+                "UPDATE company_invoice_settings SET default_bad_debt_account_id = ? \
+                 WHERE company_id = ?",
+            )
+            .bind(id)
+            .bind(company_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    pertes_sans_designation(None).await;
     let avant = ctx.empreinte().await;
     let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
     assert_eq!(s, 400, "{b}");
-    assert_eq!(b["error"]["code"], "CONFIGURATION_REQUIRED", "{b}");
+    assert_eq!(
+        b["error"]["code"], "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+        "{b}"
+    );
     assert_eq!(ctx.empreinte().await, avant, "rien d'écrit par le refus");
     assert_eq!(ctx.statut_transaction(tx).await.0, "reconciled");
     let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
     assert_eq!(num(&f["amountDue"]), dec("0.40"), "{f}");
     assert!(f["paidAt"].is_null());
-    sqlx::query(
-        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
-         WHERE company_id = ?",
-    )
-    .bind(tva_due)
-    .bind(ctx.company_id())
-    .execute(&pool)
-    .await
-    .unwrap();
+    pertes_sans_designation(Some(pertes)).await;
+    // Le compte de TVA due reste NON désigné : la part de TVA va au compte de la
+    // ligne de TVA de la vente (85-1).
     let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
     assert_eq!(s, 200, "{b}");
+    let e = b["journalEntryId"].as_i64().unwrap();
+    assert!(
+        ctx.solde_ligne(e, pertes).await.is_some(),
+        "la perte est passée : {b}"
+    );
 
     // (2) Sans TVA, compte de TVA due non désigné.
     sans_tva_due().await;
@@ -3456,4 +3483,21 @@ async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool
     assert_eq!(lignes[1].0, "write_off");
     assert_eq!(lignes[0].1, d("2026-06-20"), "date de paiement");
     assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
+}
+
+/// Reprise de main (v0.27.0) dans l'Epic 85 — le pied des lignes `(HT, taux)` d'une facture de
+/// test, à la règle d'arrondi par défaut d'une pièce créée par le dépôt, sans arrondi aux 5
+/// centimes : `total` est le TTC, `par_taux` la TVA de chaque taux (Story 85-3, qui a remplacé
+/// `invoice_total_ttc` et `vat_breakdown_by_rate`).
+fn pied_de(lignes: &[(Decimal, Decimal)]) -> kesh_core::accounting::pied::Pied {
+    let lignes: Vec<kesh_core::accounting::pied::LignePied> = lignes
+        .iter()
+        .map(|(ht, taux)| kesh_core::accounting::pied::LignePied::net(*ht, *taux))
+        .collect();
+    kesh_core::accounting::pied::pied(
+        &lignes,
+        Default::default(),
+        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied d'une facture de test hors taxe")
 }

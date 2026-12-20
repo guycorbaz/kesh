@@ -227,6 +227,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
         pool,
         user_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Court SA".into(),
@@ -256,12 +257,16 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
         pool,
         user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id: contact.id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: Some(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

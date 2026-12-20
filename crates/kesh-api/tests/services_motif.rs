@@ -206,6 +206,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Synthétique SA".into(),
@@ -239,6 +240,8 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -246,6 +249,8 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),
@@ -2977,10 +2982,13 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // Story tva1-2a (#395) : 16 → 17 `async fn` — l'aide `controler_les_taux`, le
     // contrôle des taux à la date des deux mutants `create_invoice` et
     // `update_invoice` (remplace l'appel au module `vat`, hors de ce fichier).
+    // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
+    // préparation codée des lignes des deux mutants `create_invoice` et
+    // `update_invoice` (dépôt `sale_documents_vat`).
     (
         "routes/invoices.rs",
         14,
-        17,
+        18,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -2996,6 +3004,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[
             "controler_les_taux",
             "ensure_contact_belongs_to_company",
+            "preparer_les_lignes",
             "with_draft_rounding_preview",
         ],
     ),

@@ -191,6 +191,37 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     // Story 49-1a : `line_type` (`20261118000002`), écrit et lu par les gestes
     // vivants de la facture et de l'avoir.
     common::colonnes_types_de_ligne(pool, poser).await;
+    // Story 85-4a — la validation d'une facture lit le statut TVA de sa date
+    // (`vat_settings::status_at_on`) : les deux tables de `20261203000003`,
+    // postérieures à la fenêtre, posées vides le temps de la fixture (aucune
+    // inscription : société non assujettie, écriture d'avant), retirées avant la
+    // montée qui les recrée.
+    let tables: [&str; 2] = if poser {
+        [
+            "CREATE TABLE vat_registrations (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             company_id BIGINT NOT NULL, registered_from DATE NOT NULL, registered_to DATE NULL, \
+             vat_number VARCHAR(32) NOT NULL, version INT NOT NULL DEFAULT 0, \
+             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             jurisdiction CHAR(2) NOT NULL DEFAULT 'CH', scheme VARCHAR(16) NOT NULL DEFAULT 'domestic')",
+            "CREATE TABLE vat_years (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             company_id BIGINT NOT NULL, year SMALLINT NOT NULL, method VARCHAR(16) NOT NULL, \
+             periodicity VARCHAR(16) NOT NULL, consideration VARCHAR(16) NOT NULL, \
+             received_authorized_on DATE NULL, afc_reference VARCHAR(64) NULL, \
+             prices_include_vat BOOLEAN NOT NULL DEFAULT FALSE, \
+             round_payable_to_5ct BOOLEAN NOT NULL DEFAULT FALSE, version INT NOT NULL DEFAULT 0, \
+             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3))",
+        ]
+    } else {
+        ["DROP TABLE vat_registrations", "DROP TABLE vat_years"]
+    };
+    for sql in tables {
+        sqlx::query(sql)
+            .execute(pool)
+            .await
+            .expect("tables du réglage TVA, postérieures à la fenêtre");
+    }
     // Story 38-11b — le paiement fournisseur lit `bank_accounts.provider`
     // (refus d'un compte PayPal), colonne de `20261120000001` : même geste.
     let sql = if poser {

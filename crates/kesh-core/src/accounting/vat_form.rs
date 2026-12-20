@@ -46,13 +46,13 @@ use crate::accounting::vat_chiffres::{
 };
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{
-    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_tva, tva_attendue,
+    CodeLu, VatLineRole, est_code_d_achat, est_cote_impot_prealable, tolerance_tva, tva_attendue,
 };
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
     inscription_a_la_date,
 };
-use crate::chart_of_accounts::AccountRole;
+use crate::chart_of_accounts::{AccountRole, AccountType};
 
 // ---------------------------------------------------------------------------
 // Les chiffres du formulaire connus par leur numéro (AC-8, AC-14 ; C-1a-6)
@@ -433,6 +433,9 @@ pub struct LigneCodeeLue {
     pub account_name: String,
     /// Le rôle du compte (classe le côté d'une ligne de TVA d'acquisition).
     pub account_role: Option<AccountRole>,
+    /// Story 85-8a1 (AC-6, C-8a1-12) — le type du compte (signale un code
+    /// d'achat sur la base d'un compte de produit).
+    pub account_type: AccountType,
     pub vat_code_id: i64,
     pub vat_role: VatLineRole,
     pub vat_group: i16,
@@ -582,6 +585,12 @@ pub enum CodeAvertissementFormulaire {
     /// n'est jamais avertie ; la diminution d'une vente ancienne à son taux non plus
     /// (Q-1-8).
     RateOfOtherPeriod,
+    /// Story 85-8a1 (AC-6) — une ligne de base d'un compte de produit porte un
+    /// code d'achat ou d'acquisition : le montant n'est pas pris en compte au
+    /// chiffre 200, au débit comme au crédit (la base d'un achat n'est comptée
+    /// nulle part, celle d'une acquisition à la base du chiffre d'acquisition de
+    /// sa date, de signe débit − crédit). Non bloquant (C-8a1-6).
+    PurchaseCodeOnRevenue,
 }
 
 /// Code `VAT_FORM_FOREIGN_LINE_IGNORED`.
@@ -602,10 +611,12 @@ pub const VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT: &str = "VAT_FORM_NON_DEDUCTIBLE_NOT
 pub const VAT_FORM_CORRECTION_NEGATIVE: &str = "VAT_FORM_CORRECTION_NEGATIVE";
 /// Code `VAT_FORM_RATE_OF_OTHER_PERIOD` (Story 83-4a, Q-4a-1).
 pub const VAT_FORM_RATE_OF_OTHER_PERIOD: &str = "VAT_FORM_RATE_OF_OTHER_PERIOD";
+/// Code `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (Story 85-8a1).
+pub const VAT_FORM_PURCHASE_CODE_ON_REVENUE: &str = "VAT_FORM_PURCHASE_CODE_ON_REVENUE";
 
 impl CodeAvertissementFormulaire {
-    /// Les neuf codes, dans l'ordre de déclaration.
-    pub const ALL: [CodeAvertissementFormulaire; 9] = [
+    /// Les dix codes, dans l'ordre de déclaration.
+    pub const ALL: [CodeAvertissementFormulaire; 10] = [
         Self::ForeignLineIgnored,
         Self::DeclaredBaseIgnored,
         Self::BoxUnresolved,
@@ -615,6 +626,7 @@ impl CodeAvertissementFormulaire {
         Self::NonDeductibleNotSplit,
         Self::CorrectionNegative,
         Self::RateOfOtherPeriod,
+        Self::PurchaseCodeOnRevenue,
     ];
 
     /// La constante du code (représentation JSON).
@@ -629,11 +641,16 @@ impl CodeAvertissementFormulaire {
             Self::NonDeductibleNotSplit => VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT,
             Self::CorrectionNegative => VAT_FORM_CORRECTION_NEGATIVE,
             Self::RateOfOtherPeriod => VAT_FORM_RATE_OF_OTHER_PERIOD,
+            Self::PurchaseCodeOnRevenue => VAT_FORM_PURCHASE_CODE_ON_REVENUE,
         }
     }
 
     /// `true` si le code laisse une ligne (ou le solde) non comptée : le XML est
     /// alors refusé. **Seul endroit** où le caractère bloquant s'écrit.
+    /// Exceptions, non bloquantes bien qu'elles laissent une base non comptée :
+    /// `DeclaredBaseIgnored` (la ligne garde son impôt) et, Story 85-8a1
+    /// (C-8a1-6), `PurchaseCodeOnRevenue` — la base d'un achat sur un compte de
+    /// produit n'est comptée à aucun chiffre, et le signal ne bloque pas.
     pub fn est_bloquant(&self) -> bool {
         match self {
             // Story 83-4a (AC-6) : les deux avertissements des corrections et de la
@@ -643,7 +660,8 @@ impl CodeAvertissementFormulaire {
             | Self::DeclaredBaseIgnored
             | Self::NonDeductibleNotSplit
             | Self::CorrectionNegative
-            | Self::RateOfOtherPeriod => false,
+            | Self::RateOfOtherPeriod
+            | Self::PurchaseCodeOnRevenue => false,
             Self::BoxUnresolved
             | Self::RateMissingAtDate
             | Self::TaxOnUntaxedCode
@@ -999,6 +1017,18 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             }
             lines.push(ligne_du_formulaire(l, code.code.clone(), Vec::new()));
             continue;
+        }
+        // Story 85-8a1 (AC-6) — un code d'achat ou d'acquisition sur la base d'un
+        // compte de produit : signalé par ligne, sans changer la contribution
+        // (C-8a1-10), après le contrôle d'inscription et avant les contributions.
+        if l.vat_role == VatLineRole::Base
+            && l.account_type == AccountType::Revenue
+            && est_code_d_achat(&code.lu)
+        {
+            warnings.push(AvertissementFormulaire::de_ligne(
+                C::PurchaseCodeOnRevenue,
+                l.line_id,
+            ));
         }
         let cle = (l.entry_id, l.vat_group);
         let groupe = Groupe {
@@ -1755,6 +1785,10 @@ fn contributions_de_ligne(
             if est_base {
                 // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE`).
                 Vec::new()
+            } else if crate::accounting::vat_lines::est_sans_impot_prealable(&code.lu) {
+                // Story 85-7a (C-0-17) : un achat sans impôt préalable n'a pas
+                // d'impôt ; sa ligne de TVA ne compte à aucun chiffre.
+                return Err(sans_impot());
             } else {
                 let admis = code.lu.kind.form_boxes();
                 match fixe

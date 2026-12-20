@@ -14,7 +14,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -54,9 +54,11 @@
 	} from '$lib/features/contacts/contacts.types';
 	import {
 		formatIdeNumber,
+		formatVatNumber,
 		normalizeIdeForApi,
 		validateIdeFormat
 	} from '$lib/features/contacts/contact-helpers';
+	import { PagePanel } from '$lib/components/ui/page-panel';
 
 	const CONTACT_TYPES: ContactType[] = ['Personne', 'Entreprise'];
 
@@ -175,6 +177,12 @@
 			formCountry.trim().toUpperCase() === unknownCountryCode.trim().toUpperCase(),
 	);
 	let formIde = $state('');
+	// Story 85-4b (AC-11) — numéro TVA ('' = non renseigné, part en `null`) et son refus
+	// (`CONTACT_VAT_NUMBER_INVALID`), affiché sous le champ tant que la saisie ne change pas.
+	let formVatNumber = $state('');
+	let vatNumberError = $state('');
+	let vatNumberErrorFor = $state('');
+	const vatNumberErrorShown = $derived(vatNumberError && formVatNumber === vatNumberErrorFor ? vatNumberError : '');
 	// Story 16-3b (#151) — numéro de client ('' = non renseigné).
 	let formClientNumber = $state('');
 	let formPaymentTerms = $state('');
@@ -207,6 +215,7 @@
 			formCity,
 			formCountry,
 			formIde,
+			formVatNumber,
 			formClientNumber,
 			formPaymentTerms,
 			formPaymentTermsDays,
@@ -484,6 +493,8 @@
 		formCountry = 'CH';
 		unknownCountryCode = null;
 		formIde = '';
+		formVatNumber = '';
+		vatNumberError = '';
 		formClientNumber = '';
 		formPaymentTerms = '';
 		formPaymentTermsDays = '';
@@ -511,6 +522,10 @@
 		formCountry = c.addressStructured?.country || 'CH';
 		unknownCountryCode = c.addressCountryKnown === false ? formCountry : null;
 		formIde = formatIdeNumber(c.ideNumber);
+		// Story 85-4b (AC-11) — relu affiché (`formatVatNumber`) : le serveur relit séparateurs et
+		// suffixe ; sans cette ligne, le `PUT` (remplacement complet) effacerait le numéro.
+		formVatNumber = formatVatNumber(c.vatNumber, i18nLocale());
+		vatNumberError = '';
 		// ⚠️ `PUT` est un FULL-REPLACE et le même payload sert à créer et à
 		// modifier : sans cette ligne, modifier un simple téléphone EFFACERAIT
 		// le numéro de client, sans qu'aucune compilation ne casse.
@@ -637,6 +652,9 @@
 					country: formCountry.trim() || 'CH'
 				},
 				ideNumber: normalizeIdeForApi(formIde),
+				// Story 85-4b (AC-11) : TOUJOURS envoyé (remplacement complet) ; vide → `null`,
+				// sinon le texte tel quel (le serveur retire espaces, points et tirets).
+				vatNumber: formVatNumber.trim() === '' ? null : formVatNumber,
 				clientNumber: formClientNumber.trim() || null,
 				// #245 (review BH-2) : quand le délai est renseigné, le texte libre
 				// est REMPLACÉ (null) — sinon un texte legacy invisible (champ
@@ -699,6 +717,14 @@
 						'Un contact avec ce numéro de client existe déjà'
 					);
 					notifyError(formError);
+				} else if (
+					err.code === 'CONTACT_VAT_NUMBER_INVALID' &&
+					(err.details as { field?: string } | undefined)?.field === 'vatNumber'
+				) {
+					// Story 85-4b (AC-9, AC-11) : sous le champ (`details.field`), message du serveur.
+					vatNumberError = err.message;
+					vatNumberErrorFor = formVatNumber;
+					document.getElementById('form-vat-number')?.focus();
 				} else {
 					formError = err.message;
 					notifyError(err.message);
@@ -732,6 +758,8 @@
 			city: formCity.trim(),
 			country: formCountry,
 			ideNumber: formIde,
+			// Story 85-11 (AC-15) : la saisie, comparée par `normalizeVatNumber`.
+			vatNumber: formVatNumber,
 			clientNumber: formClientNumber.trim(),
 			paymentTermsDays: formPaymentTermsDays.trim(),
 			paymentTerms: formPaymentTerms.trim(),
@@ -785,6 +813,10 @@
 			case 'ideNumber':
 				formIde = formatIdeNumber(src.ideNumber);
 				break;
+			case 'vatNumber':
+				// Story 85-11 (AC-15) : le numéro relu, affiché comme au chargement du contact.
+				formVatNumber = formatVatNumber(src.vatNumber, i18nLocale());
+				break;
 			case 'clientNumber':
 				formClientNumber = src.clientNumber;
 				break;
@@ -822,6 +854,8 @@
 			isClient: yesNo(src.isClient),
 			isSupplier: yesNo(src.isSupplier),
 			ideNumber: formatIdeNumber(src.ideNumber),
+			// Story 85-11 (AC-15) : mise en forme suisse pour un numéro `CHE…`, tel quel sinon.
+			vatNumber: formatVatNumber(src.vatNumber, i18nLocale()),
 			paymentCondition:
 				src.paymentTermsDays.trim() !== ''
 					? days === 1
@@ -977,6 +1011,18 @@
 			{i18nMsg('contact-list-new', 'Nouveau contact')}
 		</Button>
 	</div>
+
+	{#if formOpen}
+		<PagePanel
+			title={editing
+				? i18nMsg('contact-form-edit-title', 'Modifier le contact')
+				: i18nMsg('contact-form-create-title', 'Nouveau contact')}
+			testid="contact-form-panel"
+			onclose={() => (formOpen = false)}
+		>
+			{@render formulaireContact()}
+		</PagePanel>
+	{/if}
 
 	<!-- Filtres -->
 	<div class="flex flex-wrap gap-3 mb-4 items-end">
@@ -1188,23 +1234,10 @@
 	{/if}
 </div>
 
-<!-- Create/Edit dialog -->
-<Dialog.Root bind:open={formOpen}>
-	<!-- Story 20-3b2 : le formulaire a grandi (langue + civilité) — scroll
-	     interne pour que le footer reste atteignable (E2E « Créer » hors
-	     viewport sinon). -->
-	<!-- Story 99-2 (#1985) : la fiche s'ouvre à 768 px sur deux colonnes. `sm:max-w-sm` du
-	     composant partagé ne cède qu'à une classe de MÊME variante : `max-w-lg` (sans préfixe)
-	     laissait la fenêtre à 384 px dès 640 px d'écran. Le composant n'est pas modifié. -->
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[min(48rem,calc(100%-2rem))]">
-		<Dialog.Header>
-			<Dialog.Title>
-				{editing
-					? i18nMsg('contact-form-edit-title', 'Modifier le contact')
-					: i18nMsg('contact-form-create-title', 'Nouveau contact')}
-			</Dialog.Title>
-		</Dialog.Header>
-
+<!-- Story 85-4b (AC-19, C-4b-13) — le formulaire du contact, rendu par le panneau de la page
+     (`PagePanel`, au-dessus de la liste) et non plus dans une fenêtre qui défile : mêmes champs,
+     mêmes gardes, même `<form>` et même bouton `type="submit"`. -->
+{#snippet formulaireContact()}
 		<form
 			class="space-y-3"
 			onsubmit={(e) => {
@@ -1378,6 +1411,41 @@
 				</div>
 				<p class="text-xs text-muted-foreground mt-1">
 					{i18nMsg('contact-form-ide-help', 'Format : CHE-123.456.789')}
+				</p>
+			</div>
+
+			<!-- Story 85-4b (AC-11) — le numéro TVA, à côté de l'IDE : envoyé toujours (remplacement
+			     complet), le refus `CONTACT_VAT_NUMBER_INVALID` sous le champ. -->
+			<div>
+				<!-- Charte FO2 : le champ facultatif le dit à son libellé (revue P1, M3). -->
+				<label for="form-vat-number">{i18nMsg('contact-form-vat-number', 'Numéro TVA (facultatif)')}</label>
+				<Input
+					id="form-vat-number"
+					type="text"
+					bind:value={formVatNumber}
+					data-testid="contact-form-vat-number"
+					class={vatNumberErrorShown ? 'border-destructive' : undefined}
+					aria-invalid={!!vatNumberErrorShown}
+					aria-describedby={vatNumberErrorShown
+						? 'form-vat-number-error form-vat-number-help'
+						: 'form-vat-number-help'}
+				/>
+				{@render conflictLine('vatNumber')}
+				{#if vatNumberErrorShown}
+					<p
+						id="form-vat-number-error"
+						class="mt-1 text-xs text-destructive"
+						role="alert"
+						data-testid="contact-form-vat-number-error"
+					>
+						{vatNumberErrorShown}
+					</p>
+				{/if}
+				<p id="form-vat-number-help" class="text-xs text-muted-foreground mt-1">
+					{i18nMsg(
+						'contact-form-vat-number-help',
+						'Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).'
+					)}
 				</p>
 			</div>
 
@@ -1616,8 +1684,7 @@
 				</Button>
 			</div>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
+{/snippet}
 
 <!-- Archive confirm dialog -->
 <Dialog.Root bind:open={archiveOpen}>

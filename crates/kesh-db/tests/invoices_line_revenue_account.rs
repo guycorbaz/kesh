@@ -41,6 +41,7 @@ async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
         pool,
         admin_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client 16-1a".into(),
@@ -130,6 +131,8 @@ async fn set_default_revenue(pool: &MySqlPool, company_id: i64, account_id: Opti
 fn lines_from(spec: &[(Decimal, Decimal, Option<i64>)]) -> Vec<NewInvoiceLine> {
     spec.iter()
         .map(|(price, rate, account)| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             description: "Ligne".into(),
             quantity: dec!(1),
             unit_price: *price,
@@ -147,6 +150,8 @@ async fn create_draft(
     spec: &[(Decimal, Decimal, Option<i64>)],
 ) -> Result<i64, DbError> {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: invoice_date(),
@@ -440,6 +445,7 @@ async fn update_rejects_invalid_account(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(archived))]),
         },
     )
@@ -934,6 +940,7 @@ async fn draft_crud_survives_archived_company_default(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(200.00), dec!(0), None)]),
         },
     )
@@ -1034,6 +1041,7 @@ async fn changing_only_the_account_is_not_a_no_op(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(services))]),
         },
     )

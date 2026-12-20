@@ -95,6 +95,34 @@ describe('WriteOffDialog', () => {
 	});
 });
 
+// Story 85-5 (AC-11 b, C-5-11, C-5-15) — la phrase sur le code TVA, pour les seules natures qui
+// corrigent la TVA ; aucun champ de plus.
+describe('WriteOffDialog — la phrase du code TVA (85-5)', () => {
+	it('présente pour un escompte et une perte, absente sinon (mutation : phrase toujours rendue)', async () => {
+		const r = open('0.0040');
+		expect(r.queryByTestId('write-off-vat-note')).toBeNull();
+		for (const [nature, attendue] of [
+			['discount', true],
+			['bad_debt', true],
+			['bank_fees', false],
+			['rounding', false],
+		] as const) {
+			await fireEvent.click(r.getByTestId(`write-off-nature-${nature}`));
+			expect(r.queryByTestId('write-off-vat-note') !== null, nature).toBe(attendue);
+		}
+	});
+
+	it('le dialogue ne gagne aucun champ (mutation : champ ajouté)', async () => {
+		const r = open('60.0000');
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		// Les radios de nature et la date : aucune autre saisie.
+		const saisies = r.container.ownerDocument.querySelectorAll(
+			'input:not([type="radio"]), select, textarea',
+		);
+		expect(saisies).toHaveLength(1);
+	});
+});
+
 // Story v0174-correctifs-3 (#889, AC-3.6, site 3) — la date par défaut d'un solde est celle
 // du poste : à 00 h 30 le 5 novembre à Zurich, le 5.
 describe('WriteOffDialog — date par défaut locale (#889)', () => {

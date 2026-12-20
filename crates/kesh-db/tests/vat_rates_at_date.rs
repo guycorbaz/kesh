@@ -229,6 +229,7 @@ async fn contact(pool: &MySqlPool, s: &SeededCompany) -> i64 {
         pool,
         s.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: s.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client daté".into(),
@@ -264,12 +265,16 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, date: NaiveDate, taux: D
         pool,
         s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

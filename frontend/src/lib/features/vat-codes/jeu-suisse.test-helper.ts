@@ -1,5 +1,7 @@
 /**
- * Story 81-1d — le jeu suisse de vingt-neuf codes (Story 83-4a : deux familles d'acquisitions),
+ * Story 81-1d — le jeu suisse de trente et un codes (Story 83-4a : deux familles d'acquisitions ;
+ * Story 85-7b : l'achat sans impôt préalable, `SANSIP` ; Story 85-6b1 : les services à un
+ * assujetti de l'UE, `PSETRUE`),
  * tel que `GET /vat-codes` le rend (genre
  * dans l'ordre de déclaration, puis code), et sa lecture à une date (`atDate`), pour les tests
  * du sélecteur de code TVA.
@@ -45,7 +47,23 @@ const JEU: [string, VatCodeKind, number | null, string | null, VatMethod[]][] = 
 	['REDDED', 'correction', 420, null, EFF],
 	['SUBV', 'outside', 900, null, TOUTES],
 	['DONS', 'outside', 910, null, TOUTES],
+	// Story 85-7b (registre C-0-17) — l'achat sans impôt préalable : genre `purchase`, ni chiffre
+	// ni catégorie. Placé au jeu suisse après `IPIHEB` ; écrit ici **en dernier** pour que les
+	// vingt-neuf codes d'avant gardent leurs identifiants (1 à 29) : il reçoit le 30. La liste
+	// rendue est triée comme le serveur (genre puis code), où il prend sa place.
+	['SANSIP', 'purchase', null, null, TOUTES],
+	// Story 85-6b1 (AC-2) — les services à un assujetti de l'UE (autoliquidation) : vente, 221,
+	// sans catégorie. Placé au jeu suisse après `PSETR` ; écrit ici **en dernier** (précédent
+	// `SANSIP`) pour que les trente codes d'avant gardent leurs identifiants (1 à 30) : il reçoit
+	// le 31. Son attribut d'autoliquidation est posé par `AVEC_AUTOLIQUIDATION` (Story 85-6b2).
+	['PSETRUE', 'sale', 221, null, TOUTES],
 ];
+
+/**
+ * Story 85-6b2 (AC-3) — les codes du jeu qui portent l'attribut d'autoliquidation
+ * (`reverseCharge`), lus par `jeuSuisse()` : le quintuplet de `JEU` n'a pas de place pour lui.
+ */
+const AVEC_AUTOLIQUIDATION: ReadonlySet<string> = new Set(['PSETRUE']);
 
 /** Un code de fixture ; `over` remplace des champs. */
 export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; code: string }): VatCodeResponse {
@@ -61,14 +79,27 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
 		inUse: false,
 		equivalences: [],
 		jurisdiction: 'CH',
+		// Story 85-6b2 (AC-3) : sans attribut d'autoliquidation par défaut.
+		reverseCharge: false,
 		...over,
 	};
 }
 
-/** Les vingt-neuf codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE`, triés comme le serveur. */
+/**
+ * Les trente et un codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE`, 30 pour `SANSIP`
+ * (Story 85-7b) et 31 pour `PSETRUE` (Story 85-6b1), triés comme le serveur.
+ */
 export function jeuSuisse(): VatCodeResponse[] {
 	const codes = JEU.map(([code, kind, formBox, rateCategory, methods], i) =>
-		codeDeFixture({ id: i + 1, code, kind, formBox, rateCategory, methods: [...methods] }),
+		codeDeFixture({
+			id: i + 1,
+			code,
+			kind,
+			formBox,
+			rateCategory,
+			methods: [...methods],
+			reverseCharge: AVEC_AUTOLIQUIDATION.has(code),
+		}),
 	);
 	const rang = (k: VatCodeKind) => VAT_CODE_KINDS.indexOf(k);
 	return codes.sort((a, b) => rang(a.kind) - rang(b.kind) || a.code.localeCompare(b.code));

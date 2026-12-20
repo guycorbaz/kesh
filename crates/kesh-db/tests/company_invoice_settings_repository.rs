@@ -268,6 +268,8 @@ async fn update_no_op_returns_unchanged_entity_no_audit(pool: MySqlPool) {
         version_initial,
         admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: settings.invoice_number_format.clone(),
             default_receivable_account_id: settings.default_receivable_account_id,
             default_revenue_account_id: settings.default_revenue_account_id,
@@ -346,6 +348,8 @@ async fn update_partial_change_bumps_version(pool: MySqlPool) {
         version_initial,
         admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: "F-{YEAR}-{SEQ:05}".into(),
             default_receivable_account_id: settings.default_receivable_account_id,
             default_revenue_account_id: settings.default_revenue_account_id,
@@ -446,6 +450,8 @@ async fn update_vat_accounts_round_trip(pool: MySqlPool) {
         settings.version,
         admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: settings.invoice_number_format.clone(),
             default_receivable_account_id: settings.default_receivable_account_id,
             default_revenue_account_id: settings.default_revenue_account_id,
@@ -546,6 +552,8 @@ async fn update_vat_account_foreign_id_rejected_by_fk(pool: MySqlPool) {
         settings_a.version,
         admin_a,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: settings_a.invoice_number_format.clone(),
             default_receivable_account_id: settings_a.default_receivable_account_id,
             default_revenue_account_id: settings_a.default_revenue_account_id,
@@ -1003,6 +1011,8 @@ async fn update_rounding_account_round_trip(pool: MySqlPool) {
         settings.version,
         admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: settings.invoice_number_format.clone(),
             default_receivable_account_id: settings.default_receivable_account_id,
             default_revenue_account_id: settings.default_revenue_account_id,
@@ -1310,6 +1320,8 @@ async fn update_write_off_accounts_round_trip(pool: MySqlPool) {
             .await
             .unwrap();
         let mut changes = CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: settings.invoice_number_format.clone(),
             default_receivable_account_id: settings.default_receivable_account_id,
             default_revenue_account_id: settings.default_revenue_account_id,
@@ -1453,6 +1465,8 @@ fn update_with_receivable(
     receivable: Option<i64>,
 ) -> CompanyInvoiceSettingsUpdate {
     CompanyInvoiceSettingsUpdate {
+        default_product_price_type: Default::default(),
+        price_display: Default::default(),
         invoice_number_format: s.invoice_number_format.clone(),
         default_receivable_account_id: receivable,
         default_revenue_account_id: s.default_revenue_account_id,
@@ -2468,8 +2482,8 @@ async fn settings_row_state(pool: &MySqlPool, company_id: i64) -> Option<(i32, [
          credit_note_number_format, supplier_internal_number_format, default_payable_account_id, \
          default_rounding_account_id, round_to_5_centimes, minimum_invoice_amount, \
          default_discount_account_id, default_bank_fees_account_id, default_bad_debt_account_id, \
-         group_settlement_max_difference, difference_rounding_threshold, version, created_at, \
-         updated_at \
+         group_settlement_max_difference, difference_rounding_threshold, default_product_price_type, \
+         price_display, version, created_at, updated_at \
          FROM company_invoice_settings WHERE company_id = ?",
     )
     .bind(company_id)

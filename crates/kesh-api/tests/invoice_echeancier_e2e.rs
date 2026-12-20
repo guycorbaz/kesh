@@ -122,6 +122,7 @@ async fn seed_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
         pool,
         admin_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -170,12 +171,16 @@ async fn create_validated_invoice(
     amount: rust_decimal::Decimal,
 ) -> (i64, i32) {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date,
         due_date: Some(due_date),
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Stub".into(),
@@ -229,12 +234,16 @@ async fn list_due_dates_default_returns_only_unpaid_validated(pool: MySqlPool) {
         &pool,
         admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
             due_date: Some(NaiveDate::from_ymd_opt(2026, 4, 30).unwrap()),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Draft".into(),
@@ -460,6 +469,8 @@ async fn settle_on_draft_invoice_returns_409(pool: MySqlPool) {
         &pool,
         admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
@@ -467,6 +478,8 @@ async fn settle_on_draft_invoice_returns_409(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Brouillon".into(),
@@ -1493,12 +1506,16 @@ async fn draft_123_44(pool: &MySqlPool) -> i64 {
         pool,
         admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -2135,12 +2152,16 @@ async fn poser_jeu_paiement(
     let fin_avril = NaiveDate::from_ymd_opt(2026, 4, 30).unwrap();
     let loin = NaiveDate::from_ymd_opt(2099, 12, 31).unwrap();
     let brouillon_nouveau = |description: &str| NewInvoice {
+        reverse_charge: None,
+        vat_rounding: Default::default(),
         company_id,
         contact_id,
         date: avril,
         due_date: Some(fin_avril),
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: description.into(),

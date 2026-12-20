@@ -181,6 +181,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -1958,6 +1959,16 @@ async fn complete_closed_fiscal_year_keeps_to_complete(pool: MySqlPool) {
     .await;
 
     // Date hors de tout exercice ouvert (le seed couvre 2020-2030).
+    // Story 85-7a (#396 a) : le taux se contrôle à la date de la pièce ; le
+    // taux 0 de 2015 est déclaré (le semis ne pose que ceux de 2024).
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', 0, '2010-01-01', NULL)",
+    )
+    .bind(ctx.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut body = complete_body(
         ctx.supplier_id,
         ctx.seeded.accounts["4000"],
@@ -2976,6 +2987,7 @@ async fn make_contact(pool: &MySqlPool, ctx: &Ctx, name: &str) -> i64 {
         pool,
         ctx.seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),

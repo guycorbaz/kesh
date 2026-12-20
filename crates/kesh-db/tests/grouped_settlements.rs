@@ -255,6 +255,8 @@ async fn facture(
         pool,
         s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -262,6 +264,8 @@ async fn facture(
             payment_terms: None,
             project_id,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -1574,6 +1578,8 @@ async fn the_ceiling_set_through_the_settings_is_read_by_the_gesture(pool: MySql
         s.version,
         m.s.admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: s.invoice_number_format.clone(),
             default_receivable_account_id: s.default_receivable_account_id,
             default_revenue_account_id: s.default_revenue_account_id,

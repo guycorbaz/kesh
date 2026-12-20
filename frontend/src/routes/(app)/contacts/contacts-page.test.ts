@@ -21,7 +21,8 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts')
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	// Les arguments sont interpolés comme le fait le vrai `i18nMsg`.
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
-		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH'
 }));
 
 vi.mock('$lib/shared/utils/notify', () => ({
@@ -1463,5 +1464,93 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		expect(zone('contact-form-blocked-reason')).not.toBeNull();
 		expect(motif()).toBe('');
 		expect(bouton().disabled).toBe(false);
+	});
+});
+
+// Story 85-4b (AC-19) — le formulaire du contact dans un PANNEAU de la page : aucune fenêtre, la
+// liste reste montée, focus au premier champ, *Annuler* et Échap ferment.
+describe('Contact — panneau de la page (85-4b, AC-19)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		repondre({}, [c({ id: 1, name: 'Démo SA' })]);
+	});
+
+	it('Nouveau : un panneau, sans fenêtre, la liste montée ; Annuler et Échap le ferment', async () => {
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		const panneau = () => document.querySelector('[data-testid="contact-form-panel"]');
+		expect(panneau()).not.toBeNull();
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		expect(document.querySelector('table')).not.toBeNull();
+		expect(panneau()!.contains(document.activeElement)).toBe(true);
+		expect(document.querySelector('[data-testid="contact-form-submit"]')?.getAttribute('type')).toBe('submit');
+		// Charte FO2 (revue P1, M3) : le numéro TVA, facultatif, le dit à son libellé.
+		expect(document.querySelector('label[for="form-vat-number"]')?.textContent).toContain('(facultatif)');
+		await fermer();
+		expect(panneau()).toBeNull();
+		await ouvrirCreation();
+		await fireEvent.keyDown(champ('form-name'), { key: 'Escape' });
+		await settle(20);
+		expect(panneau()).toBeNull();
+	});
+});
+
+// Story 85-4b (AC-11) — le numéro TVA : toujours envoyé (remplacement complet), vide → `null`,
+// saisi → tel quel, relu affiché par `formatVatNumber`, refus sous le champ.
+describe('Contact — numéro TVA (85-4b, AC-11)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('création : champ vide → `vatNumber: null` ; texte saisi → tel quel', async () => {
+		repondre({});
+		createContactMock.mockResolvedValue(c({ id: 9, name: 'Démo SA' }));
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await saisir('form-name', 'Démo SA', 20);
+		const form = () => champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form());
+		await settle(30);
+		expect((createContactMock.mock.calls[0][0] as { vatNumber: unknown }).vatNumber).toBeNull();
+		await ouvrirCreation();
+		await saisir('form-name', 'Gmbh', 20);
+		await saisir('form-vat-number', 'DE 123.456.789', 20);
+		await fireEvent.submit(form());
+		await settle(30);
+		expect((createContactMock.mock.calls[1][0] as { vatNumber: unknown }).vatNumber).toBe('DE 123.456.789');
+	});
+
+	it('modification d’un autre champ : le numéro relu repart (jamais effacé), affiché avec séparateurs', async () => {
+		repondre({}, [c({ id: 4, name: 'Démo SA', vatNumber: 'CHE109322551' } as never)]);
+		updateContactMock.mockResolvedValue(c({ id: 4, name: 'Démo SA' }));
+		render(Page);
+		await settle(20);
+		await ouvrirEdition();
+		expect((champ('form-vat-number') as HTMLInputElement).value).toBe('CHE-109.322.551 TVA');
+		await saisir('form-phone', '0791234567', 20);
+		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
+		await settle(30);
+		expect((updateContactMock.mock.calls[0][1] as { vatNumber: unknown }).vatNumber).toBe('CHE-109.322.551 TVA');
+	});
+
+	it('refus `CONTACT_VAT_NUMBER_INVALID` : le message sous le champ, pas au pied', async () => {
+		repondre({});
+		createContactMock.mockRejectedValueOnce({
+			code: 'CONTACT_VAT_NUMBER_INVALID',
+			status: 400,
+			message: 'Numéro TVA suisse invalide : chiffre de contrôle faux.',
+			details: { field: 'vatNumber', reason: 'swiss_format' },
+		});
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await saisir('form-name', 'Démo SA', 20);
+		await saisir('form-vat-number', 'CHE-109.322.552', 20);
+		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
+		await settle(30);
+		expect(zone('contact-form-vat-number-error').textContent?.trim()).toBe(
+			'Numéro TVA suisse invalide : chiffre de contrôle faux.',
+		);
+		expect(document.querySelector('[data-testid="contact-form-error"]')).toBeNull();
 	});
 });

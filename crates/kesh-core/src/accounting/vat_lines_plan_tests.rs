@@ -52,6 +52,7 @@ fn code(kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> CodeLu {
         active: true,
         deductible_pct: pct,
         form_box: None,
+        reverse_charge: false,
     }
 }
 

@@ -274,6 +274,7 @@ impl Ctx {
             &self.pool,
             self.seeded.admin_user_id,
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),

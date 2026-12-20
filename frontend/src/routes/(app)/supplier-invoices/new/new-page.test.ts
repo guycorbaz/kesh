@@ -17,6 +17,7 @@ vi.mock("$app/state", () => ({
   },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _key: string,
     fallback: string,
@@ -85,6 +86,15 @@ vi.mock("$lib/features/vat-rates/vat-rates.api", () => ({
 }));
 vi.mock("$lib/features/projects/projects.api", () => ({
   listProjects: () => Promise.resolve([]),
+}));
+// Story 85-7b (AC-1, AC-2) : le formulaire lit le statut TVA et les codes de la date ; société non
+// inscrite, sans code.
+vi.mock("$lib/features/vat-settings/vat-settings.api", () => ({
+  getVatStatus: vi.fn(async () => ({ subject: false, reason: "not_registered", registration: null, setting: null })),
+}));
+vi.mock("$lib/features/vat-codes/vat-codes.api", () => ({
+  listVatCodes: vi.fn(async () => []),
+  proposeVatCode: vi.fn(async () => ({ vatCodeId: null, source: null, method: null })),
 }));
 vi.mock("$lib/features/supplier-invoices/supplier-invoices.api", () => ({
   createSupplierInvoice: vi.fn(),
@@ -329,6 +339,57 @@ describe("page /supplier-invoices/new", () => {
       expect(notifySuccess).toHaveBeenCalledWith("Brouillon enregistré."),
     );
     expect(goto).toHaveBeenCalledWith("/supplier-invoices/33");
+  });
+
+  // Story 85-7b (AC-12, AC-15, AC-19) — la complétion reçoit LA MÊME requête que la création pour
+  // une saisie donnée (convention, `vatCodeId` des lignes) ; les avertissements de la réponse sont
+  // retenus pour la fiche avant le `goto`. Mutation : omettre `vatCodeId` ou `pricesIncludeVat` dans
+  // la branche `document` → rouge.
+  it("complétion et création : la même requête, codes et convention compris ; avertissements retenus", async () => {
+    const { createSupplierInvoice } = await import(
+      "$lib/features/supplier-invoices/supplier-invoices.api"
+    );
+    const { prendre } = await import("$lib/features/invoices/invoice-warnings.svelte");
+    completeMock.mockReset();
+    vi.mocked(createSupplierInvoice).mockReset();
+    listContactsMock.mockResolvedValue({
+      items: [{ id: 1, name: "Dubarde SA", isSupplier: true }],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    });
+    async function saisir() {
+      const r = render(Page);
+      await r.findByTestId("supplier-invoice-form");
+      const q = (id: string) =>
+        r.container.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
+      const sup = q("supplier-invoice-supplier") as unknown as HTMLSelectElement;
+      sup.value = "1";
+      await fireEvent.change(sup);
+      await fireEvent.input(q("supplier-invoice-date"), { target: { value: "2026-10-01" } });
+      await fireEvent.input(q("supplier-invoice-line-desc"), { target: { value: "Prestation" } });
+      await fireEvent.input(q("supplier-invoice-line-unit-price"), { target: { value: "100.00" } });
+      const acc = q("supplier-invoice-line-account") as unknown as HTMLSelectElement;
+      acc.value = "40";
+      await fireEvent.change(acc);
+      await fireEvent.click(r.getByTestId("supplier-invoice-submit"));
+      return r;
+    }
+    vi.mocked(createSupplierInvoice).mockResolvedValue({ id: 41, warnings: [] } as never);
+    await saisir();
+    await waitFor(() => expect(createSupplierInvoice).toHaveBeenCalledTimes(1));
+    cleanup();
+    url.value = new URL("http://localhost/supplier-invoices/new?document=7");
+    getImportedMock.mockResolvedValue(doc({ creditorIban: null, amount: null, referenceType: null }));
+    completeMock.mockResolvedValue({ id: 42, status: "draft", warnings: [{ code: "VAT_DOCUMENT_NOT_CODED", details: { reason: "flat_rate" } }] });
+    await saisir();
+    await waitFor(() => expect(completeMock).toHaveBeenCalledTimes(1));
+    const cree = vi.mocked(createSupplierInvoice).mock.calls[0][0];
+    const complete = completeMock.mock.calls[0][1];
+    expect(complete).toEqual(cree);
+    expect(complete).toHaveProperty("pricesIncludeVat", false);
+    expect(complete.lines[0]).toHaveProperty("vatCodeId", null);
+    expect(prendre("supplier-invoice:42")).toEqual([{ code: "VAT_DOCUMENT_NOT_CODED", details: { reason: "flat_rate" } }]);
   });
 
   it("pour un rôle Consultation, la page ne propose rien", async () => {

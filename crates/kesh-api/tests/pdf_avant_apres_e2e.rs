@@ -45,9 +45,10 @@ use kesh_db::entities::invoice::{NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::{bank_accounts, contacts, credit_notes, invoices};
 use kesh_db::test_fixtures::{designate_rounding_account, seed_accounting_company};
 use kesh_qrbill::empreinte::{
-    ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
+    Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     sources_sha256,
 };
+use kesh_qrbill::fixtures::{LIBELLES_FRANCAIS, montants_comparables};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::json;
@@ -79,8 +80,15 @@ fn racine_du_depot() -> PathBuf {
         .expect("racine du dépôt")
 }
 
+/// Les références gelées de la 0.19.0 (capture de la 49-1b).
 fn dossier_des_references() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/avant-0.20.0")
+}
+
+/// Les références de la Story 85-6 (pied complet, écriture des taux ; recapturées pour ce
+/// motif, `kesh-qrbill/tests/rendu_avant_apres.rs`).
+fn dossier_apres_85_6() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/apres-85-6")
 }
 
 struct TestApp {
@@ -213,6 +221,7 @@ async fn seed(pool: &MySqlPool) -> Seeded {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -254,6 +263,8 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
         .iter()
         .map(
             |(description, quantity, unit_price, vat_rate)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: LineType::Priced,
                 description: (*description).into(),
@@ -267,6 +278,8 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
         pool,
         s.admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: s.contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -298,8 +311,15 @@ const PIECE_C: &[Ligne] = &[("Frais de dossier", dec!(1), dec!(33.33), dec!(8.10
 /// pièces de l'AC2, les rend par le HTTP (facture jamais téléchargée, avoir), écrit ou
 /// compare leurs empreintes selon `mode`, puis rend de nouveau (a) et (b) par un **regel**
 /// après suppression du fichier archivé (D7 c) et les compare à la même référence. Rend
-/// les écarts, par pièce.
-async fn derouler(pool: MySqlPool, mode: ModeReferences) -> Vec<String> {
+/// les écarts, par pièce, et les rendus (premier rendu de chaque pièce, puis les regels).
+///
+/// Story 85-6 : `dossier` dit quelles références écrire ou relire — `None` : aucune (l'oracle
+/// des montants, `aucun_montant_ne_change_par_le_http`, lit les rendus).
+async fn derouler(
+    pool: MySqlPool,
+    mode: ModeReferences,
+    dossier: Option<&Path>,
+) -> (Vec<String>, Vec<(String, Vec<u8>)>) {
     let s = seed(&pool).await;
     let a = facture_validee(&pool, &s, PIECE_A).await;
     let b = facture_validee(&pool, &s, PIECE_B).await;
@@ -327,8 +347,13 @@ async fn derouler(pool: MySqlPool, mode: ModeReferences) -> Vec<String> {
 
     let app = spawn_app(pool.clone()).await;
     let mut ecarts = Vec::new();
+    let mut rendus = Vec::new();
     let mut comparer = |nom: &str, pdf: &[u8], mode: ModeReferences| {
-        let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
+        rendus.push((nom.to_string(), pdf.to_vec()));
+        let Some(dossier) = dossier else {
+            return;
+        };
+        let chemin = dossier.join(format!("{nom}.empreinte"));
         for e in ecrire_ou_comparer(mode, &chemin, &empreinte(pdf)) {
             ecarts.push(format!("{nom} : {e}"));
         }
@@ -369,7 +394,7 @@ async fn derouler(pool: MySqlPool, mode: ModeReferences) -> Vec<String> {
         // Le regel se compare toujours à la référence, écrite plus haut en mode `ecrire`.
         comparer(nom, &pdf, ModeReferences::Comparer);
     }
-    ecarts
+    (ecarts, rendus)
 }
 
 /// **T0-bis** — capture (`KESH_REFERENCES=ecrire`) ou relecture (`comparer`, par défaut)
@@ -377,11 +402,23 @@ async fn derouler(pool: MySqlPool, mode: ModeReferences) -> Vec<String> {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 #[ignore = "capture des références de la 0.19.0 (étape 0 de la 49-1b) : KESH_REFERENCES=ecrire|comparer"]
 async fn capturer_references_http_avant_0_20_0(pool: MySqlPool) {
+    capturer(pool, &dossier_des_references()).await;
+}
+
+/// **T0-ter (Story 85-6)** — capture des références HTTP du rendu de la 85-6.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "capture des références de la 85-6 : KESH_REFERENCES=ecrire|comparer"]
+async fn capturer_references_http_apres_85_6(pool: MySqlPool) {
+    capturer(pool, &dossier_apres_85_6()).await;
+}
+
+/// Capture (`KESH_REFERENCES=ecrire`) ou relecture des références d'un dossier.
+async fn capturer(pool: MySqlPool, dossier: &Path) {
     let mode = mode_references();
-    let ecarts = derouler(pool, mode).await;
+    let (ecarts, _) = derouler(pool, mode, Some(dossier)).await;
     if mode == ModeReferences::Ecrire {
         ecrire_sans_ecraser(
-            &dossier_des_references().join("sources.sha256"),
+            &dossier.join("sources.sha256"),
             &sources_sha256(&racine_du_depot(), SOURCES_DU_RENDU),
         );
     }
@@ -392,15 +429,50 @@ async fn capturer_references_http_avant_0_20_0(pool: MySqlPool) {
     );
 }
 
-/// **T3 (AC2)** — les quatre pièces chiffrées (a) à (d), créées au dépôt et rendues par le
-/// HTTP (facture jamais téléchargée, avoir), puis le regel de (a) et (b), se rendent comme
-/// en 0.19.0 : même montage que la capture, références relues.
+/// **T3 (AC2 de la 49-1b ; Story 85-6)** — les quatre pièces chiffrées (a) à (d), créées au
+/// dépôt et rendues par le HTTP (facture jamais téléchargée, avoir), puis le regel de (a) et
+/// (b), se rendent comme à leur capture de la 85-6 (pied complet, écriture des taux ; les
+/// références de 0.19.0 restent gelées dans `avant-0.20.0/`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn quatre_pieces_chiffrees_se_rendent_comme_en_0_19_0(pool: MySqlPool) {
-    let ecarts = derouler(pool, ModeReferences::Comparer).await;
+async fn quatre_pieces_chiffrees_se_rendent_comme_a_la_85_6(pool: MySqlPool) {
+    let (ecarts, _) = derouler(pool, ModeReferences::Comparer, Some(&dossier_apres_85_6())).await;
     assert!(
         ecarts.is_empty(),
-        "le PDF d'une pièce chiffrée a changé depuis la 0.19.0 :\n{}",
+        "le PDF d'une pièce chiffrée a changé depuis la 85-6 :\n{}",
         ecarts.join("\n")
     );
+}
+
+/// **AC-3 (Story 85-6), par le HTTP** — aucun montant d'une pièce existante (`per_line`) ne
+/// change : total, TVA par taux, arrondi, sous-total (net) et section de paiement de chaque
+/// rendu (premier rendu et regel) égaux à ceux de la référence gelée de 0.19.0 — l'oracle
+/// est le texte du rendu d'avant (`kesh_qrbill::fixtures::montants_comparables`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn aucun_montant_ne_change_par_le_http(pool: MySqlPool) {
+    let (_, rendus) = derouler(pool, ModeReferences::Comparer, None).await;
+    assert_eq!(rendus.len(), 6, "quatre rendus et deux regels");
+    let mut ecarts = Vec::new();
+    for (nom, pdf) in &rendus {
+        let qr = !nom.contains("avoir");
+        let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
+        let avant = Empreinte::relire(&std::fs::read_to_string(&chemin).unwrap())
+            .unwrap()
+            .textes;
+        let avant = montants_comparables(&avant, &LIBELLES_FRANCAIS, qr);
+        // Story 85-11 : une pièce paginée se lit page par page, empilée (la section est celle
+        // de la dernière page).
+        let apres = montants_comparables(
+            &kesh_qrbill::fixtures::textes_empiles(&kesh_qrbill::empreinte::textes_par_page(pdf)),
+            &LIBELLES_FRANCAIS,
+            qr,
+        );
+        assert!(
+            avant.iter().any(|(g, m)| g == "total" && m.len() == 1),
+            "{nom} : l'oracle doit lire le total"
+        );
+        if avant != apres {
+            ecarts.push(format!("{nom} :\n  avant {avant:?}\n  après {apres:?}"));
+        }
+    }
+    assert!(ecarts.is_empty(), "{}", ecarts.join("\n"));
 }

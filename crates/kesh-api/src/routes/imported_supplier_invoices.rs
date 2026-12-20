@@ -158,11 +158,14 @@ pub async fn complete_import(
     Json(req): Json<CreateSupplierInvoiceRequest>,
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let view = crate::retry::retry_app_on_deadlock("imported_supplier_invoices::complete", || {
-        complete_import_once(&state.pool, &current_user, company.id, id, &req)
-    })
-    .await?;
-    Ok(Json(SupplierInvoiceResponse::from_view(view)))
+    let (view, saisie) =
+        crate::retry::retry_app_on_deadlock("imported_supplier_invoices::complete", || {
+            complete_import_once(&state.pool, &current_user, company.id, id, &req)
+        })
+        .await?;
+    Ok(Json(
+        SupplierInvoiceResponse::from_view(view).avec_saisie(&saisie),
+    ))
 }
 
 /// Une tentative de la complétion d'une facture importée : ouvre la
@@ -184,7 +187,13 @@ async fn complete_import_once(
     company_id: i64,
     id: i64,
     req: &CreateSupplierInvoiceRequest,
-) -> Result<supplier_invoices::SupplierInvoiceSettlementView, AppError> {
+) -> Result<
+    (
+        supplier_invoices::SupplierInvoiceSettlementView,
+        kesh_db::repositories::supplier_documents_vat::SaisieTvaAchat,
+    ),
+    AppError,
+> {
     let user_id = current_user.user_id;
 
     let mut tx = pool
@@ -209,7 +218,7 @@ async fn complete_import_once(
         // (3) à (6) Les règles « document », extraites (Story v017-4a, AC-7) :
         //     la même fonction juge le `PUT` d'un brouillon né de la
         //     complétion. Ordre des refus inchangé.
-        let new = new_from_document(&staging, req, company_id)?;
+        let (new, montant_du_qr) = new_from_document(&staging, req, company_id)?;
 
         // (7) Création du BROUILLON dans la MÊME transaction (DC6) — Story
         //     v017-4a (#849, AC-7) : la complétion n'écrit plus au journal.
@@ -218,11 +227,15 @@ async fn complete_import_once(
         //     ne la précède ici (le staging est une lecture verrouillante,
         //     `new_from_document` est pur) ; le refus de doublon vient après le
         //     statut du document et ses règles.
-        let created = supplier_invoices::create_draft_in_tx_with_policy(
+        //     Story 85-7a (AC-16, C-7a-13) : `AMOUNT_MISMATCH` se juge dans le
+        //     dépôt, sur le Σ brut des lignes résolues (code, taux, forme,
+        //     convention), après les refus de code et de taux.
+        let (created, saisie) = supplier_invoices::create_draft_in_tx_with_options(
             &mut tx,
             new,
             user_id,
             req.duplicate_policy(),
+            req.options_saisie(montant_du_qr),
         )
         .await?;
 
@@ -256,13 +269,13 @@ async fn complete_import_once(
         )
         .await?;
 
-        Ok(created)
+        Ok((created, saisie))
     }
     .await;
 
-    let (view, _) =
-        supplier_invoices::commit_with_view(tx, company_id, result, |c| c.invoice.id).await?;
-    Ok(view)
+    let (view, (_, saisie)) =
+        supplier_invoices::commit_with_view(tx, company_id, result, |c| c.0.invoice.id).await?;
+    Ok((view, saisie))
 }
 
 /// Les **règles « document »** d'une facture née d'un document (Story 30-2b ;
@@ -271,8 +284,10 @@ async fn complete_import_once(
 /// de refus — devise (`CURRENCY_NOT_SUPPORTED`, document avec QR seulement),
 /// routage IBAN et cohérence QRR (`IBAN_REFERENCE_MISMATCH`), la conversion
 /// commune (échelle des lignes, échéance, coordonnées : `QR_FIELDS_FROM_DOCUMENT`
-/// si le corps en porte), la forme des lignes, puis `AMOUNT_MISMATCH` si le TTC
-/// diffère du montant du QR.
+/// si le corps en porte). Rend aussi le **montant du QR** (`None` sans QR) :
+/// depuis la Story 85-7a (C-7a-13), la forme des lignes puis `AMOUNT_MISMATCH`
+/// se jugent dans le dépôt, sur les lignes résolues (code, taux, forme,
+/// convention), après les refus de code et de taux.
 ///
 /// **Deux appelants** : la complétion (le document lu sous verrou) et le `PUT`
 /// d'un brouillon **né de la complétion** de ce document (`link_origin =
@@ -282,7 +297,7 @@ pub(crate) fn new_from_document(
     staging: &ImportedSupplierInvoice,
     req: &CreateSupplierInvoiceRequest,
     company_id: i64,
-) -> Result<kesh_db::entities::NewSupplierInvoice, AppError> {
+) -> Result<(kesh_db::entities::NewSupplierInvoice, Option<Decimal>), AppError> {
     {
         // (3) Devise — CHF UNIQUEMENT en v0.4 (F-OPUS-1, décision Guy 2026-06-30).
         //     Story 30-2a (C-30-2-19) : le contrôle ne vaut que pour un document
@@ -348,44 +363,17 @@ pub(crate) fn new_from_document(
         // l'« extension future » de la 12-5c), validation de l'AC12-bis.
         let new = req.to_new_supplier_invoice(company_id, source)?;
 
-        // (5 bis) Story v017-3b (#687, AC-6, D9) — la passe de FORME des lignes,
-        //     la même fonction et le même ordre que la saisie (positivité →
-        //     centime → TVA), AVANT `AMOUNT_MISMATCH` : une ligne sous le centime
-        //     se nomme, au lieu d'un écart au QR qu'elle rendait inatteignable.
-        //     Son refus passe par la seule conversion `DbError` → `AppError`.
-        let line_totals = supplier_invoices::purchase_lines_form(&new.lines)?;
-
-        // (6) Réconciliation montant (F2) : si le QR porte un montant (jamais un
-        //     document sans QR, dont `amount` est `None` — Story 30-2a), exiger
-        //     l'égalité EXACTE Σ lignes TTC == staging.amount (pleine précision,
-        //     PAS round2 — garantit total_amount == staging.amount ==
-        //     expected_payment_amount par construction, F-OPUS-2). Σ TTC calculé
-        //     par la fonction pure unique du total d'une facture fournisseur
-        //     (`purchase_invoice_totals`, Story v017-4a, C-v017-4-27) — celle
-        //     du brouillon et de l'écriture d'achat.
-        if let Some(qr_amount) = staging.amount {
-            // Les `line_total` de la passe de forme : aucun second produit.
-            let pairs: Vec<(Decimal, Decimal)> = new
-                .lines
-                .iter()
-                .zip(&line_totals)
-                .map(|(l, &line_total)| (line_total, l.vat_rate))
-                .collect();
-            let (_, _, sum_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs);
-            if sum_ttc != qr_amount {
-                return Err(AppError::ImportCompletionRejected {
-                    error_code: "AMOUNT_MISMATCH",
-                    message: format!(
-                        "Le total des lignes ({sum_ttc}) ne correspond pas au montant du QR ({qr_amount})."
-                    ),
-                    details: Some(serde_json::json!({
-                        "expected": qr_amount.to_string(),
-                        "actual": sum_ttc.to_string(),
-                    })),
-                });
-            }
-        }
-        Ok(new)
+        // (5 bis) et (6) — Story 85-7a (AC-16, C-7a-13, mutation M3c) : la
+        //     passe de forme des lignes (v017-3b, D9) et la réconciliation du
+        //     montant (F2) **sortent** de cette fonction pure. Le Σ brut dépend
+        //     de lectures (genre du code — une acquisition est à TVA 0 —, taux du
+        //     code qui remplace `vatRate`, convention lue à l'année) : le dépôt
+        //     le juge après la résolution des lignes, dans la transaction, avant
+        //     l'écriture (`OptionsSaisie::montant_du_qr`), à l'égalité EXACTE
+        //     (`total_amount` = montant du QR = `expected_payment_amount` par
+        //     construction, F-OPUS-2). Un document sans QR (`amount` à `None`,
+        //     Story 30-2a) n'est pas comparé.
+        Ok((new, staging.amount))
     }
 }
 

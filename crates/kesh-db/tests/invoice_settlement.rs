@@ -65,6 +65,8 @@ async fn validated_invoice(
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -72,6 +74,8 @@ async fn validated_invoice(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -1405,6 +1409,11 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         // l'évalue pas) — comme les motifs d'autres gestes.
         SettlementCancelBlocker::PeriodLocked => {
             origine && matches!(err, DbError::PeriodLocked { .. })
+        }
+        // Story 85-5 (revue de code P3, M1) — le socle refuse la contre-passation
+        // codée datée d'une période de TVA déposée (étape 1-tva).
+        SettlementCancelBlocker::VatPeriodFiled => {
+            matches!(err, DbError::VatPeriodFiled { .. })
         }
         SettlementCancelBlocker::NoOpenFiscalYearToday if origine => false,
         SettlementCancelBlocker::InvoiceCredited

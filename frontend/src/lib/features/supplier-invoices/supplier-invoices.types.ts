@@ -5,6 +5,7 @@
 
 import type { SupplierSettlementCancelCode } from './settlement-cancel';
 import type { SupplierInvoiceCancelCode } from './invoice-cancel';
+import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 
 /**
  * Statut d'une facture fournisseur. Story v017-4b (#849, AC-21) : `draft` — un
@@ -20,8 +21,28 @@ export interface SupplierInvoiceLineResponse {
 	quantity: string;
 	unitPrice: string;
 	vatRate: string;
+	/** Le montant saisi : net quand `pricesIncludeVat` vaut `false`, brut sinon (85-7a). */
 	lineTotal: string;
 	expenseAccountId: number;
+	// Story 85-7b (AC-15) — les champs de 85-7a (AC-16). Toujours rendus par le serveur ;
+	// facultatifs ici pour les réponses simulées antérieures (absent = `null`).
+	/** Le code TVA de la ligne, `null` sans code. */
+	vatCodeId?: number | null;
+	/** La TVA facturée saisie ; `null` : la TVA attendue est retenue. */
+	vatAmount?: string | null;
+	/** La valeur déclarée d'une ligne de TVA seule (TVA d'importation) ; `null` sinon. */
+	declaredBaseAmount?: string | null;
+	/** Réponses d'écriture seulement : d'où vient le code (`entered`, `account`, `equivalence`). */
+	vatCodeSource?: 'entered' | 'account' | 'equivalence';
+	/** Réponses d'écriture seulement : l'acquisition de la famille du code proposé, jamais posée. */
+	acquisitionCodeId?: number;
+	/** Parts calculées à la date de la pièce, à chaque lecture (`null` si elles ne se calculent pas). */
+	lineNet?: string | null;
+	lineVat?: string | null;
+	lineGross?: string | null;
+	deductibleVat?: string | null;
+	nonDeductibleVat?: string | null;
+	acquisitionTax?: string | null;
 }
 
 export interface SupplierInvoiceResponse {
@@ -50,6 +71,19 @@ export interface SupplierInvoiceResponse {
 	version: number;
 	createdAt: string;
 	lines: SupplierInvoiceLineResponse[];
+	/**
+	 * Story 85-7b (AC-1, AC-15) — la convention de la pièce : `true`, les montants de ligne sont
+	 * des bruts (TVA comprise). Toujours rendue par le serveur (85-7a) ; facultative ici pour les
+	 * réponses simulées antérieures (absente = `false`).
+	 */
+	pricesIncludeVat?: boolean;
+	/** Story 85-7b (AC-11) — le numéro TVA du fournisseur, lu au contact ; absent s'il n'en a pas. */
+	supplierVatNumber?: string;
+	/**
+	 * Story 85-7b (AC-12) — les avertissements de l'écriture : réponses de `POST`, `PUT`, complétion
+	 * et validation seulement, **jamais d'un `GET`**.
+	 */
+	warnings?: DocumentWarning[];
 	/**
 	 * Story 25-3-a-2 (#414) — le règlement peut-il être annulé ?
 	 *
@@ -165,8 +199,15 @@ export interface CreateSupplierInvoiceLineRequest {
 	description: string;
 	quantity: string;
 	unitPrice: string;
+	/** Requis (85-7a) : `0` pour une acquisition et une ligne de TVA seule. */
 	vatRate: string;
 	expenseAccountId: number;
+	/** Story 85-7b (AC-15) — le code affiché (proposé et placé, ou choisi) ; `null` : colonne vide. */
+	vatCodeId: number | null;
+	/** La TVA facturée **saisie** (≥ 0, « 0 » compris) ; absente : le serveur retient l'attendue. */
+	vatAmount?: string;
+	/** La valeur déclarée d'une ligne de TVA seule (> 0) ; sa présence fait la forme. */
+	declaredBaseAmount?: string;
 }
 
 export interface CreateSupplierInvoiceRequest {
@@ -180,6 +221,11 @@ export interface CreateSupplierInvoiceRequest {
 	expectedPaymentAmount?: string | null;
 	/** Projet analytique (Epic 19, Story 19-3) — document-level, optionnel. */
 	projectId?: number | null;
+	/**
+	 * Story 85-7b (AC-1, C-7b-4) — la convention de la pièce, **toujours envoyée** (création,
+	 * complétion, édition) : ce qui s'affiche est ce qui part.
+	 */
+	pricesIncludeVat: boolean;
 	lines: CreateSupplierInvoiceLineRequest[];
 	/**
 	 * Story 48-12a/48-12b (#975) — `true` lève le refus « doublon probable » (même date et

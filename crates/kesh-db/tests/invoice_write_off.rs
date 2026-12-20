@@ -25,7 +25,10 @@ use kesh_db::repositories::{
     credit_notes, invoice_settlements, invoice_settlements_write, invoices, reconciliation,
     reconciliation_cancel,
 };
-use kesh_db::test_fixtures::{SeededCompany, designate_rounding_account, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, designate_rounding_account,
+    seed_accounting_company,
+};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -84,6 +87,8 @@ async fn validated_invoice(
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: D(),
@@ -93,6 +98,8 @@ async fn validated_invoice(
             lines: lines
                 .iter()
                 .map(|(ht, rate)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: *ht,
@@ -107,7 +114,17 @@ async fn validated_invoice(
     .expect("facture")
     .0;
 
-    let ttc = kesh_core::accounting::vat::invoice_total_ttc(lines.iter().copied());
+    // Story 85-3 : le pied `per_line` (la règle de la facture du montage).
+    let pied = kesh_core::accounting::pied::pied(
+        &lines
+            .iter()
+            .map(|(ht, rate)| kesh_core::accounting::pied::LignePied::net(*ht, *rate))
+            .collect::<Vec<_>>(),
+        kesh_core::accounting::VatRounding::PerLine,
+        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied");
+    let ttc = pied.brut;
     let total_ht: Decimal = lines.iter().map(|(ht, _)| *ht).sum();
     let mut entry_lines = vec![
         NewJournalEntryLine {
@@ -127,11 +144,13 @@ async fn validated_invoice(
             vat: None,
         },
     ];
-    for rate in kesh_core::accounting::vat::vat_breakdown_by_rate(lines.iter().copied()) {
+    // Par taux CROISSANT, comme la vente réelle (`generate_invoice_journal_lines`) :
+    // le lecteur de la TVA de la vente (Story 85-1) recoupe cet ordre.
+    for rate in pied.taux_positifs().collect::<Vec<_>>().into_iter().rev() {
         entry_lines.push(NewJournalEntryLine {
             account_id: seeded.accounts["2000"],
             debit: Decimal::ZERO,
-            credit: rate.vat_amount,
+            credit: rate.tva,
             project_id: None,
             foreign: None,
             vat: None,
@@ -592,17 +611,14 @@ async fn write_off_refusals(pool: MySqlPool) {
         .await
         .unwrap();
 
-    // Compte TVA absent (la nature corrige la TVA).
+    // Story 85-1 : le réglage de TVA due n'est plus lu par le solde (la TVA se
+    // corrige sur le compte de la vente) ; un réglage vide ne refuse rien. Les
+    // frais bancaires, sans TVA, passent de toute façon.
     sqlx::query("UPDATE company_invoice_settings SET default_vat_payable_account_id = NULL WHERE company_id = ?")
         .bind(seeded.company_id)
         .execute(&pool)
         .await
         .unwrap();
-    let err = write_off(&pool, &seeded, inv, Nature::Discount)
-        .await
-        .unwrap_err();
-    assert!(matches!(err, DbError::ConfigurationRequired(_)), "{err:?}");
-    // … mais les frais bancaires, sans TVA, passent.
     write_off(&pool, &seeded, inv, Nature::BankFees)
         .await
         .expect("frais sans compte TVA");
@@ -854,22 +870,27 @@ async fn a_written_off_invoice_is_no_reconciliation_candidate(pool: MySqlPool) {
 }
 
 /// La garde `Σ TVA < A` de la fonction pure — inatteignable par le prorata,
-/// donc exercée avec des parts injectées.
+/// donc exercée avec des parts injectées (chacune avec son compte, Story 85-1).
 #[test]
 fn write_off_lines_refuse_vat_reaching_the_amount() {
     use kesh_core::accounting::vat::VatRateShare;
-    let share = |vat| VatRateShare {
-        rate_percent: dec!(8.10),
-        base_ht: dec!(0),
-        vat_amount: vat,
+    let share = |vat| invoice_settlements::PartDeSolde {
+        share: VatRateShare {
+            rate_percent: dec!(8.10),
+            base_ht: dec!(0),
+            vat_amount: vat,
+            vat_code_id: None,
+        },
+        account_id: 3,
+        vat: None,
     };
     let err = invoice_settlements::write_off_journal_lines(
         1,
         2,
-        Some(3),
         None,
         dec!(1.00),
         &[share(dec!(1.00))],
+        &[],
     )
     .unwrap_err();
     assert!(matches!(err, DbError::Invariant(_)), "{err:?}");
@@ -877,21 +898,16 @@ fn write_off_lines_refuse_vat_reaching_the_amount() {
     let lines = invoice_settlements::write_off_journal_lines(
         1,
         2,
-        Some(3),
         None,
         dec!(1.00),
         &[share(dec!(0.99))],
+        &[],
     )
     .unwrap();
     let debit: Decimal = lines.iter().map(|l| l.debit).sum();
     let credit: Decimal = lines.iter().map(|l| l.credit).sum();
     assert_eq!(debit, credit);
     assert_eq!(lines[0].debit, dec!(0.01));
-    // Des parts sans compte de TVA : erreur de l'appelant.
-    assert!(
-        invoice_settlements::write_off_journal_lines(1, 2, None, None, dec!(10), &[share(dec!(1))])
-            .is_err()
-    );
 }
 
 /// Revue P1 (B1) — la **fraction de centime** d'un reste exact à quatre décimales
@@ -901,7 +917,7 @@ fn write_off_lines_refuse_vat_reaching_the_amount() {
 fn write_off_lines_route_the_sub_centime_to_the_rounding_account() {
     // 10.0050 → 10.01 au centime, écart −0.0050 au crédit du compte d'arrondi 9.
     let lines =
-        invoice_settlements::write_off_journal_lines(1, 2, None, Some(9), dec!(10.0050), &[])
+        invoice_settlements::write_off_journal_lines(1, 2, Some(9), dec!(10.0050), &[], &[])
             .unwrap();
     let got: Vec<_> = lines
         .iter()
@@ -917,12 +933,11 @@ fn write_off_lines_route_the_sub_centime_to_the_rounding_account() {
     );
     // Sans compte d'arrondi : erreur de l'appelant, rien n'est écrit en charge.
     assert!(
-        invoice_settlements::write_off_journal_lines(1, 2, None, None, dec!(10.0050), &[]).is_err()
+        invoice_settlements::write_off_journal_lines(1, 2, None, dec!(10.0050), &[], &[]).is_err()
     );
     // Nature `rounding` : le compte de la nature EST le compte d'arrondi.
-    let lines =
-        invoice_settlements::write_off_journal_lines(9, 2, None, Some(9), dec!(0.0040), &[])
-            .unwrap();
+    let lines = invoice_settlements::write_off_journal_lines(9, 2, Some(9), dec!(0.0040), &[], &[])
+        .unwrap();
     let got: Vec<_> = lines
         .iter()
         .map(|l| (l.account_id, l.debit, l.credit))
@@ -1059,12 +1074,16 @@ async fn discount_with_several_rates_a_zero_rate_line_and_frozen_rounding(pool: 
     );
 }
 
-/// Revue P1 (B2) — un compte de TVA due archivé est refusé à la relecture, avec
-/// le refus de configuration, avant toute écriture.
+/// Revue P1 (B2), réécrit à la Story 85-1 (AC-7) — le compte de TVA **de la
+/// vente** archivé est refusé `InactiveOrInvalidAccounts` (le refus que
+/// `create_in_tx` rend pour une créance archivée), avant toute écriture ; actif
+/// mais NON imputable, il passe (doctrine de la contre-passation : « mêmes
+/// comptes que l'origine, seule l'inactivité bloque »).
 #[sqlx::test(migrations = "./test-schema")]
 async fn an_archived_vat_payable_account_is_refused(pool: MySqlPool) {
     let seeded = company(&pool).await;
     let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
     sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
         .bind(seeded.accounts["2000"])
         .execute(&pool)
@@ -1073,17 +1092,64 @@ async fn an_archived_vat_payable_account_is_refused(pool: MySqlPool) {
     let err = write_off(&pool, &seeded, inv, Nature::Discount)
         .await
         .unwrap_err();
-    assert!(matches!(err, DbError::ConfigurationRequired(_)), "{err:?}");
-    // Revue P2 (L3) : actif mais NON imputable — refusé de même.
+    assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
+    assert_nothing_written(&pool, inv, v, n).await;
+    // Actif mais NON imputable : le solde passe.
     sqlx::query("UPDATE accounts SET active = TRUE, postable = FALSE WHERE id = ?")
         .bind(seeded.accounts["2000"])
         .execute(&pool)
         .await
         .unwrap();
-    let err = write_off(&pool, &seeded, inv, Nature::Discount)
+    write_off(&pool, &seeded, inv, Nature::Discount)
         .await
-        .unwrap_err();
-    assert!(matches!(err, DbError::ConfigurationRequired(_)), "{err:?}");
+        .expect("un compte de TVA non imputable ne refuse plus le solde");
+}
+
+/// Revue de code P2 (L-2) — l'inactivité du compte de TVA **de la vente** se lit
+/// **sous le verrou partagé**, non sur un instantané : une transaction tient
+/// `2000` `FOR UPDATE` et l'archive sans conclure ; le solde est vu en attente
+/// sur le verrou partagé des comptes de la vente ; la transaction valide ; le
+/// solde lit l'archivage validé et refuse. Sous une lecture non verrouillante de
+/// `active`, l'instantané du solde, ouvert avant l'archivage, y verrait encore un
+/// compte actif et passerait.
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_sale_vat_account_activity_is_read_fresh_under_the_lock(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let vat = seeded.accounts["2000"];
+    let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
+
+    let mut bloqueuse = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM accounts WHERE id = ? FOR UPDATE")
+        .bind(vat)
+        .fetch_all(&mut *bloqueuse)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(vat)
+        .execute(&mut *bloqueuse)
+        .await
+        .unwrap();
+    let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
+    let tache = tokio::spawn(async move {
+        invoice_settlements_write::write_off_invoice(&p, u, c, inv, Nature::Discount, D(), v).await
+    });
+    let vue = attendre_une_requete_en_cours(
+        &pool,
+        &["FROM accounts FORCE INDEX (PRIMARY)", "LOCK IN SHARE MODE"],
+        || tache.is_finished(),
+    )
+    .await;
+    assert!(
+        vue,
+        "le solde n'a pas été vu en attente sur le verrou partagé des comptes de la vente : {:?}",
+        tache.await.map(|r| r.map(|o| o.journal_entry_id))
+    );
+    bloqueuse.commit().await.unwrap();
+
+    let err = tache.await.expect("tâche").expect_err("refusé");
+    assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
+    assert_nothing_written(&pool, inv, v, n).await;
 }
 
 /// Revue P1 (B3) — le **dé-rapprochement** rencontre le motif : la transaction
@@ -1221,9 +1287,8 @@ async fn a_sub_half_centime_remainder_under_another_nature_goes_to_the_rounding_
 /// reste nul au centime.
 #[test]
 fn write_off_lines_put_a_sub_half_centime_remainder_on_the_rounding_account() {
-    let lines =
-        invoice_settlements::write_off_journal_lines(1, 2, None, Some(9), dec!(0.0040), &[])
-            .unwrap();
+    let lines = invoice_settlements::write_off_journal_lines(1, 2, Some(9), dec!(0.0040), &[], &[])
+        .unwrap();
     let got: Vec<_> = lines
         .iter()
         .map(|l| (l.account_id, l.debit, l.credit))
@@ -1420,9 +1485,11 @@ async fn the_rounding_nature_on_the_receivable_is_refused_as_rounding(pool: MySq
 
 /// Story 15-6b, test 10 ter — **ordre des refus du solde** : la nature égale à
 /// la créance est refusée aussitôt la créance lue, AVANT la lecture de la TVA
-/// due — donc avant son `CONFIGURATION_REQUIRED`.
+/// de la vente. Depuis la Story 85-1 le réglage de TVA due n'est plus lu : le
+/// refus de la nature est exercé sur une vente retouchée, dont la TVA serait
+/// sinon introuvable.
 #[sqlx::test(migrations = "./test-schema")]
-async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool: MySqlPool) {
+async fn a_nature_on_the_receivable_is_refused_before_a_sale_vat_not_found(pool: MySqlPool) {
     let seeded = company(&pool).await;
     let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
     retype_receivable(&pool, &seeded, "Expense").await;
@@ -1433,7 +1500,9 @@ async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool
         Some(seeded.accounts["1100"]),
     )
     .await;
-    designate(&pool, &seeded, "default_vat_payable_account_id", None).await;
+    // Vente retouchée : sans la nature égale à la créance, le solde serait
+    // refusé `SALE_VAT_NOT_FOUND` ; c'est la nature qui doit être nommée.
+    repoint_sale_vat_lines(&pool, inv, seeded.accounts["1100"]).await;
     let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
 
     let err = write_off(&pool, &seeded, inv, Nature::Discount)
@@ -1452,14 +1521,17 @@ async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool
     assert_nothing_written(&pool, inv, v, n).await;
 }
 
-/// Story 15-6b — **TVA due = créance** : la créance retypée en passif passe le
-/// contrôle de type de la TVA due (Story 36-9) ; la comparaison est alors sa
-/// seule garde.
+/// Story 15-6b, réécrit à la Story 85-1 (C-1-4) — **TVA de la vente = créance** :
+/// la ligne de TVA de l'écriture de vente, repointée sur la créance (écriture
+/// retouchée), n'est pas une ligne de TVA de la vente. Le solde est refusé
+/// `SALE_VAT_NOT_FOUND` (et non `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, dont
+/// le remède, « désignez un autre compte », ne répare rien) ; rien n'est écrit.
+/// Le réglage de TVA due, lui, n'est plus lu : il peut désigner la créance sans
+/// effet.
 #[sqlx::test(migrations = "./test-schema")]
 async fn a_vat_payable_account_that_is_the_receivable_is_refused(pool: MySqlPool) {
     let seeded = company(&pool).await;
     let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-    retype_receivable(&pool, &seeded, "Liability").await;
     designate(
         &pool,
         &seeded,
@@ -1467,50 +1539,30 @@ async fn a_vat_payable_account_that_is_the_receivable_is_refused(pool: MySqlPool
         Some(seeded.accounts["1100"]),
     )
     .await;
+    repoint_sale_vat_lines(&pool, inv, seeded.accounts["1100"]).await;
     let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
 
     let err = write_off(&pool, &seeded, inv, Nature::Discount)
         .await
         .unwrap_err();
-    assert!(
-        matches!(
-            err,
-            DbError::SettlementCounterpartyIsClaimAccount {
-                claim: ClaimSide::Receivable,
-                role: SettlementAccountRole::VatPayable,
-                ..
-            }
-        ),
-        "{err:?}"
-    );
+    assert_eq!(err.error_code(), "SALE_VAT_NOT_FOUND", "{err:?}");
     assert_nothing_written(&pool, inv, v, n).await;
 }
 
 // ---------------------------------------------------------------------------
-// Story 36-9 (#1044) — le compte de TVA due du solde contrôle son type
+// Story 36-9 (#1044), levé par la Story 85-1 — le compte de TVA du solde est
+// celui de la vente, retypé ou non
 // ---------------------------------------------------------------------------
 
-/// Story 36-9 (#1044) — le solde du reste en escompte ou en perte écrit la
-/// correction de TVA sur le compte de TVA due **des réglages** : s'il n'est plus
-/// un passif (retypé depuis sa désignation), le solde est refusé
-/// `DesignatedAccountsWrongType`, comme la validation d'une facture (Story 35-3),
-/// et rien n'est écrit. Retypage par `accounts::update`, le chemin réel, sauf
-/// l'AC5 (exception écrite).
+/// Story 85-1 (AC-7, C-1-2) — le solde du reste en escompte ou en perte corrige
+/// la TVA sur le compte de TVA **de la vente**, non sur celui des réglages : le
+/// contrôle de type de la Story 36-9 ne s'y applique plus (« mêmes comptes que
+/// l'origine, seule l'inactivité bloque », 15-6a). Retypage par
+/// `accounts::update`, le chemin réel.
 mod tva_due_type {
     use super::*;
     use kesh_db::entities::{AccountRole, AccountType, AccountUpdate};
-    use kesh_db::errors::DesignatedSetting;
     use kesh_db::repositories::accounts;
-    use kesh_db::test_fixtures::attendre_une_requete_en_cours;
-
-    /// Motifs de la requête verrouillante de `vat_payable_account_for_write`
-    /// (Story 36-9, D1) : la liste de colonnes la distingue du verrou partagé de
-    /// la validation (`… active, postable, account_type FROM accounts FORCE
-    /// INDEX`) et de celui des comptes de nature (`SELECT id FROM accounts`).
-    const ACCESSEUR_TVA: &[&str] = &[
-        "SELECT id, number, postable, account_type FROM accounts WHERE id",
-        "FOR UPDATE",
-    ];
 
     /// Modifie un compte par `accounts::update` (celui de `PUT
     /// /api/v1/accounts/{id}`), confirmation du retypage donnée : type et rôle
@@ -1548,142 +1600,6 @@ mod tva_due_type {
         )
         .await
         .expect("accounts::update : le retypage d'un compte désigné passe");
-    }
-
-    /// `(id, numéro, réglage, attendu, réel)` d'un `DesignatedAccountsWrongType`.
-    fn wrong_type(err: DbError) -> Vec<(i64, String, DesignatedSetting, AccountType, AccountType)> {
-        match err {
-            DbError::DesignatedAccountsWrongType(list) => list
-                .iter()
-                .map(|a| {
-                    (
-                        a.account_id,
-                        a.account_number.clone(),
-                        a.setting,
-                        a.expected_type,
-                        a.actual_type,
-                    )
-                })
-                .collect(),
-            other => panic!("attendu DesignatedAccountsWrongType, obtenu {other:?}"),
-        }
-    }
-
-    /// Le refus attendu pour la TVA due `2000` de type `actual`.
-    fn vat_refusal(
-        seeded: &SeededCompany,
-        actual: AccountType,
-    ) -> Vec<(i64, String, DesignatedSetting, AccountType, AccountType)> {
-        vec![(
-            seeded.accounts["2000"],
-            "2000".to_string(),
-            DesignatedSetting::VatPayable,
-            AccountType::Liability,
-            actual,
-        )]
-    }
-
-    /// AC1 — la TVA due `2000`, de rôle `VatPayable`, retypée en actif **en
-    /// gardant son rôle** (un rôle de bilan admet l'actif) : l'escompte et la
-    /// perte sont refusés, rien n'est écrit.
-    #[sqlx::test(migrations = "./test-schema")]
-    async fn a_vat_payable_retyped_as_an_asset_keeping_its_role_is_refused(pool: MySqlPool) {
-        let seeded = company(&pool).await;
-        let vat = seeded.accounts["2000"];
-        update_account(
-            &pool,
-            &seeded,
-            vat,
-            AccountType::Liability,
-            Some(AccountRole::VatPayable),
-        )
-        .await;
-        assert_eq!(
-            accounts::find_by_id(&pool, vat)
-                .await
-                .unwrap()
-                .unwrap()
-                .role,
-            Some(AccountRole::VatPayable),
-            "montage : le rôle est posé"
-        );
-        let discount = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        let bad_debt = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        update_account(
-            &pool,
-            &seeded,
-            vat,
-            AccountType::Asset,
-            Some(AccountRole::VatPayable),
-        )
-        .await;
-        assert_eq!(
-            accounts::find_by_id(&pool, vat)
-                .await
-                .unwrap()
-                .unwrap()
-                .role,
-            Some(AccountRole::VatPayable),
-            "montage : le rôle est gardé au retypage"
-        );
-
-        for (inv, nature) in [(discount, Nature::Discount), (bad_debt, Nature::BadDebt)] {
-            let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-            let err = write_off(&pool, &seeded, inv, nature)
-                .await
-                .expect_err("le solde est refusé");
-            assert_eq!(
-                wrong_type(err),
-                vat_refusal(&seeded, AccountType::Asset),
-                "{nature:?}"
-            );
-            assert_nothing_written(&pool, inv, v, n).await;
-        }
-    }
-
-    /// AC2 — la TVA due sans rôle, retypée seule en charge : même refus.
-    #[sqlx::test(migrations = "./test-schema")]
-    async fn a_vat_payable_retyped_as_an_expense_is_refused(pool: MySqlPool) {
-        let seeded = company(&pool).await;
-        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        update_account(
-            &pool,
-            &seeded,
-            seeded.accounts["2000"],
-            AccountType::Expense,
-            None,
-        )
-        .await;
-        let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-
-        let err = write_off(&pool, &seeded, inv, Nature::Discount)
-            .await
-            .expect_err("le solde est refusé");
-        assert_eq!(wrong_type(err), vat_refusal(&seeded, AccountType::Expense));
-        assert_nothing_written(&pool, inv, v, n).await;
-    }
-
-    /// Revue P1 (B3, E2) — la TVA due retypée en **produit** : même refus. Le
-    /// contrôle est « n'est plus un passif », non une liste de types.
-    #[sqlx::test(migrations = "./test-schema")]
-    async fn a_vat_payable_retyped_as_a_revenue_is_refused(pool: MySqlPool) {
-        let seeded = company(&pool).await;
-        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        update_account(
-            &pool,
-            &seeded,
-            seeded.accounts["2000"],
-            AccountType::Revenue,
-            None,
-        )
-        .await;
-        let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-
-        let err = write_off(&pool, &seeded, inv, Nature::BadDebt)
-            .await
-            .expect_err("le solde est refusé");
-        assert_eq!(wrong_type(err), vat_refusal(&seeded, AccountType::Revenue));
-        assert_nothing_written(&pool, inv, v, n).await;
     }
 
     /// AC3 — garde de non-régression (vert au départ) : ce qui ne corrige pas la
@@ -1732,153 +1648,35 @@ mod tva_due_type {
         }
     }
 
-    /// AC4 — **ordre des refus** du compte de TVA due (D2, D3) : retypé et
-    /// archivé → `ConfigurationRequired` ; retypé et non imputable → le refus de
-    /// type ; désigné sur la créance non retypée (un actif) → le refus de type,
-    /// avant la comparaison à la créance.
+    /// Story 85-1 — la TVA due de la vente retypée (en actif, gardant son rôle ;
+    /// en charge ; en produit) ne refuse plus l'escompte ni la perte : la TVA est
+    /// corrigée sur ce compte, tel qu'il est.
     #[sqlx::test(migrations = "./test-schema")]
-    async fn the_type_comes_after_archived_and_before_non_postable_and_claim(pool: MySqlPool) {
+    async fn solde_tva_due_retypee_n_est_plus_refusee(pool: MySqlPool) {
         let seeded = company(&pool).await;
         let vat = seeded.accounts["2000"];
-        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        update_account(&pool, &seeded, vat, AccountType::Asset, None).await;
-        let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-
-        // Retypé ET archivé : l'archivage prime.
-        sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
-            .bind(vat)
-            .execute(&pool)
-            .await
-            .unwrap();
-        let err = write_off(&pool, &seeded, inv, Nature::Discount)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(err, DbError::ConfigurationRequired(ref s) if s == "default_vat_payable_account_id"),
-            "{err:?}"
-        );
-        assert_nothing_written(&pool, inv, v, n).await;
-
-        // Retypé ET non imputable : le type prime.
-        sqlx::query("UPDATE accounts SET active = TRUE, postable = FALSE WHERE id = ?")
-            .bind(vat)
-            .execute(&pool)
-            .await
-            .unwrap();
-        let err = write_off(&pool, &seeded, inv, Nature::Discount)
-            .await
-            .unwrap_err();
-        assert_eq!(wrong_type(err), vat_refusal(&seeded, AccountType::Asset));
-        assert_nothing_written(&pool, inv, v, n).await;
-
-        // Désigné sur la créance `1100`, non retypée (un actif) : le type d'abord.
-        designate(
-            &pool,
-            &seeded,
-            "default_vat_payable_account_id",
-            Some(seeded.accounts["1100"]),
-        )
-        .await;
-        let err = write_off(&pool, &seeded, inv, Nature::Discount)
-            .await
-            .unwrap_err();
-        assert_eq!(
-            wrong_type(err),
-            vec![(
-                seeded.accounts["1100"],
-                "1100".to_string(),
-                DesignatedSetting::VatPayable,
-                AccountType::Liability,
+        for (account_type, role, nature) in [
+            (
                 AccountType::Asset,
-            )]
-        );
-        assert_nothing_written(&pool, inv, v, n).await;
-    }
-
-    /// AC4 — une nature égale à la créance précède le refus de type de la TVA
-    /// due : la nature est lue et comparée avant.
-    #[sqlx::test(migrations = "./test-schema")]
-    async fn a_nature_on_the_receivable_precedes_a_retyped_vat_payable(pool: MySqlPool) {
-        let seeded = company(&pool).await;
-        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        update_account(
-            &pool,
-            &seeded,
-            seeded.accounts["2000"],
-            AccountType::Asset,
-            None,
-        )
-        .await;
-        retype_receivable(&pool, &seeded, "Expense").await;
-        designate(
-            &pool,
-            &seeded,
-            "default_discount_account_id",
-            Some(seeded.accounts["1100"]),
-        )
-        .await;
-        let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-
-        let err = write_off(&pool, &seeded, inv, Nature::Discount)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                DbError::SettlementCounterpartyIsClaimAccount {
-                    role: SettlementAccountRole::WriteOffNature,
-                    ..
-                }
+                Some(AccountRole::VatPayable),
+                Nature::Discount,
             ),
-            "la nature précède le type de la TVA due : {err:?}"
-        );
-        assert_nothing_written(&pool, inv, v, n).await;
-    }
-
-    /// AC5 — **le type se lit frais, sous le verrou** (patron
-    /// `the_type_is_read_fresh_under_the_lock` de la 35-3) : une transaction tient
-    /// `2000` `FOR UPDATE` et le retype en actif sans conclure ; le solde est vu
-    /// en attente sur l'accesseur de la TVA due ; la transaction valide ; le
-    /// solde lit le type validé et refuse.
-    ///
-    /// Exception à la règle « retypage par `accounts::update` » : celui-ci
-    /// commite lui-même et ne se tient pas ouvert. Sous une lecture du type
-    /// séparée et non verrouillante (mutation M3), l'instantané REPEATABLE READ
-    /// du solde, ouvert avant le retypage, y verrait encore un passif.
-    #[sqlx::test(migrations = "./test-schema")]
-    async fn the_vat_payable_type_is_read_fresh_under_the_lock(pool: MySqlPool) {
-        let seeded = company(&pool).await;
-        let vat = seeded.accounts["2000"];
-        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
-        let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
-
-        let mut bloqueuse = pool.begin().await.unwrap();
-        sqlx::query("SELECT id, name FROM accounts WHERE id = ? FOR UPDATE")
-            .bind(vat)
-            .fetch_all(&mut *bloqueuse)
-            .await
-            .unwrap();
-        sqlx::query("UPDATE accounts SET account_type = 'Asset' WHERE id = ?")
-            .bind(vat)
-            .execute(&mut *bloqueuse)
-            .await
-            .unwrap();
-        let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
-        let tache = tokio::spawn(async move {
-            invoice_settlements_write::write_off_invoice(&p, u, c, inv, Nature::Discount, D(), v)
+            (AccountType::Expense, None, Nature::BadDebt),
+            (AccountType::Revenue, None, Nature::Discount),
+        ] {
+            let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
+            update_account(&pool, &seeded, vat, account_type, role).await;
+            let out = write_off(&pool, &seeded, inv, nature)
                 .await
-        });
-        let vue = attendre_une_requete_en_cours(&pool, ACCESSEUR_TVA, || tache.is_finished()).await;
-        assert!(
-            vue,
-            "le solde n'a pas été vu en attente sur l'accesseur de la TVA due : {:?}",
-            tache.await.map(|r| r.map(|o| o.journal_entry_id))
-        );
-        bloqueuse.commit().await.unwrap();
-
-        let err = tache.await.expect("tâche").expect_err("refusé");
-        assert_eq!(wrong_type(err), vat_refusal(&seeded, AccountType::Asset));
-        assert_nothing_written(&pool, inv, v, n).await;
+                .unwrap_or_else(|e| panic!("{account_type:?} : le solde passe : {e:?}"));
+            let lines = entry_lines(&pool, out.journal_entry_id).await;
+            assert!(
+                lines
+                    .iter()
+                    .any(|(account, debit, _)| *account == vat && *debit == dec!(8.10)),
+                "{account_type:?} : la TVA est corrigée sur le compte de la vente : {lines:?}"
+            );
+        }
     }
 }
 
@@ -2100,4 +1898,289 @@ async fn la_sortie_du_solde_porte_la_facture_relue(pool: MySqlPool) {
     assert_eq!(out.amount, dec!(10.00));
     assert_eq!(out.amount_settled, dec!(100.00));
     assert_eq!(out.amount_due, Decimal::ZERO);
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-1 (#1198) — le solde corrige la TVA sur le compte de la VENTE
+// ---------------------------------------------------------------------------
+
+/// Un compte de passif de plus (`number`), pour y désigner la TVA due des
+/// réglages « depuis » la vente.
+async fn new_vat_account(pool: &MySqlPool, seeded: &SeededCompany, number: &str) -> i64 {
+    sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, ?, 'TVA due (nouvelle)', 'Liability')",
+    )
+    .bind(seeded.company_id)
+    .bind(number)
+    .execute(pool)
+    .await
+    .expect("compte de TVA")
+    .last_insert_id() as i64
+}
+
+/// Les lignes de TVA de l'écriture de vente de `inv` (crédit sur le compte `2000`
+/// du montage), dans l'ordre de `id` : `(id, crédit)`.
+async fn sale_vat_line_ids(
+    pool: &MySqlPool,
+    seeded: &SeededCompany,
+    inv: i64,
+) -> Vec<(i64, Decimal)> {
+    sqlx::query_as(
+        "SELECT jel.id, jel.credit FROM journal_entry_lines jel \
+         JOIN invoices i ON i.journal_entry_id = jel.entry_id \
+         WHERE i.id = ? AND jel.account_id = ? AND jel.credit > 0 ORDER BY jel.id",
+    )
+    .bind(inv)
+    .bind(seeded.accounts["2000"])
+    .fetch_all(pool)
+    .await
+    .expect("lignes de TVA de la vente")
+}
+
+/// Repointe **toutes** les lignes de TVA de la vente de `inv` sur `account_id`
+/// (écriture retouchée à la main).
+async fn repoint_sale_vat_lines(pool: &MySqlPool, inv: i64, account_id: i64) {
+    sqlx::query(
+        "UPDATE journal_entry_lines jel JOIN invoices i ON i.journal_entry_id = jel.entry_id \
+         SET jel.account_id = ? WHERE i.id = ? AND jel.credit > 0 \
+         AND jel.account_id = (SELECT id FROM accounts WHERE company_id = i.company_id AND number = '2000')",
+    )
+    .bind(account_id)
+    .bind(inv)
+    .execute(pool)
+    .await
+    .expect("repointage");
+}
+
+/// Pose, par SQL, les attributs de TVA `tax` (code, groupe 1) sur les lignes
+/// `ids` : la vente est alors « codée » (écriture construite à la main jusqu'à
+/// la 85-4a).
+async fn code_sale_vat_lines(pool: &MySqlPool, seeded: &SeededCompany, ids: &[i64]) {
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, active) \
+         VALUES (?, ?, 'Libellé', 'outside', 900, TRUE, TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(seeded.company_id)
+    .bind(format!("T85-{}", ids[0]))
+    .fetch_one(pool)
+    .await
+    .expect("code TVA");
+    for id in ids {
+        sqlx::query(
+            "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = 'tax', vat_group = 1 \
+             WHERE id = ?",
+        )
+        .bind(code)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("attributs de TVA");
+    }
+}
+
+/// AC-6 — le réglage *TVA due* change entre la vente et le solde : la correction
+/// de TVA d'un escompte ou d'une perte est au débit du compte que la vente a
+/// crédité (2000), le nouveau compte n'est pas mouvementé, et le compte de la
+/// vente revient à zéro.
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_escompte_tva_sur_le_compte_de_la_vente(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let other = new_vat_account(&pool, &seeded, "2001").await;
+    for nature in [Nature::Discount, Nature::BadDebt] {
+        let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+        designate(
+            &pool,
+            &seeded,
+            "default_vat_payable_account_id",
+            Some(other),
+        )
+        .await;
+        let out = write_off(&pool, &seeded, inv, nature).await.expect("solde");
+        assert_eq!(
+            entry_lines(&pool, out.journal_entry_id).await,
+            vec![
+                (seeded.accounts["4000"], dec!(100.00), dec!(0)),
+                (seeded.accounts["2000"], dec!(8.10), dec!(0)),
+                (seeded.accounts["1100"], dec!(0), dec!(108.10)),
+            ],
+            "{nature:?}"
+        );
+        assert_eq!(balance(&pool, other).await, dec!(0), "{nature:?}");
+        designate(
+            &pool,
+            &seeded,
+            "default_vat_payable_account_id",
+            Some(seeded.accounts["2000"]),
+        )
+        .await;
+    }
+    assert_eq!(balance(&pool, seeded.accounts["2000"]).await, dec!(0));
+}
+
+/// AC-6 — le réglage *TVA due* vidé depuis la vente n'empêche plus le solde.
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_sans_reglage_tva_due(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    designate(&pool, &seeded, "default_vat_payable_account_id", None).await;
+    let out = write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .expect("solde sans réglage de TVA due");
+    assert!(entry_lines(&pool, out.journal_entry_id).await.contains(&(
+        seeded.accounts["2000"],
+        dec!(8.10),
+        dec!(0)
+    )));
+}
+
+/// AC-6, M5 — chaque part va au compte de la ligne de **son** taux : la vente est
+/// écrite par taux croissant, les parts du solde sont par taux décroissant. La
+/// ligne de 2.60 % est repointée sur un autre compte ; l'appariement par
+/// position inverserait les deux comptes.
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_deux_taux_chaque_part_sur_le_compte_de_son_taux(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let other = new_vat_account(&pool, &seeded, "2001").await;
+    let inv = validated_invoice(
+        &pool,
+        &seeded,
+        &[(dec!(100.00), dec!(8.10)), (dec!(50.00), dec!(2.60))],
+    )
+    .await;
+    let vat_lines = sale_vat_line_ids(&pool, &seeded, inv).await;
+    assert_eq!(
+        vat_lines.iter().map(|l| l.1).collect::<Vec<_>>(),
+        vec![dec!(1.30), dec!(8.10)],
+        "la vente est écrite par taux croissant"
+    );
+    sqlx::query("UPDATE journal_entry_lines SET account_id = ? WHERE id = ?")
+        .bind(other)
+        .bind(vat_lines[0].0)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let out = write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .expect("solde");
+    assert_eq!(
+        entry_lines(&pool, out.journal_entry_id).await,
+        vec![
+            (seeded.accounts["4000"], dec!(150.00), dec!(0)),
+            (seeded.accounts["2000"], dec!(8.10), dec!(0)),
+            (other, dec!(1.30), dec!(0)),
+            (seeded.accounts["1100"], dec!(0), dec!(159.40)),
+        ]
+    );
+}
+
+/// AC-6, AC-2, M3 — une ligne de TVA de la vente retouchée (montant) : le solde
+/// qui corrige la TVA est refusé `SALE_VAT_NOT_FOUND`, rien n'est écrit. C-1-9 :
+/// un solde qui ne corrige aucune TVA (frais bancaires) ne lit pas la vente et
+/// passe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_vente_retouchee_refuse_sauf_sans_tva(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    let vat_lines = sale_vat_line_ids(&pool, &seeded, inv).await;
+    sqlx::query("UPDATE journal_entry_lines SET credit = 8.00 WHERE id = ?")
+        .bind(vat_lines[0].0)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
+
+    let err = write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .unwrap_err();
+    assert_eq!(err.error_code(), "SALE_VAT_NOT_FOUND", "{err:?}");
+    assert_nothing_written(&pool, inv, v, n).await;
+
+    write_off(&pool, &seeded, inv, Nature::BankFees)
+        .await
+        .expect("des frais bancaires ne corrigent aucune TVA : la vente n'est pas lue");
+}
+
+/// AC-6 (vente codée), C-1-6 — la forme codée (lignes `tax` dont la somme égale la
+/// TVA attendue) sur **un seul** compte : toutes les parts vont à ce compte. Sur
+/// **deux** comptes : `SALE_VAT_NOT_FOUND` (la ventilation par code est à 85-5).
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_vente_codee_un_compte_passe_deux_comptes_refuse(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let other = new_vat_account(&pool, &seeded, "2001").await;
+    let rates = [(dec!(100.00), dec!(8.10)), (dec!(50.00), dec!(2.60))];
+
+    // Un seul compte (celui de la vente, 2000) : passe.
+    let inv = validated_invoice(&pool, &seeded, &rates).await;
+    let ids: Vec<i64> = sale_vat_line_ids(&pool, &seeded, inv)
+        .await
+        .iter()
+        .map(|l| l.0)
+        .collect();
+    code_sale_vat_lines(&pool, &seeded, &ids).await;
+    let out = write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .expect("vente codée sur un compte");
+    let lines = entry_lines(&pool, out.journal_entry_id).await;
+    assert!(lines.contains(&(seeded.accounts["2000"], dec!(8.10), dec!(0))));
+    assert!(lines.contains(&(seeded.accounts["2000"], dec!(1.30), dec!(0))));
+
+    // Deux comptes : refusé.
+    let inv = validated_invoice(&pool, &seeded, &rates).await;
+    let lines = sale_vat_line_ids(&pool, &seeded, inv).await;
+    let ids: Vec<i64> = lines.iter().map(|l| l.0).collect();
+    code_sale_vat_lines(&pool, &seeded, &ids).await;
+    sqlx::query("UPDATE journal_entry_lines SET account_id = ? WHERE id = ?")
+        .bind(other)
+        .bind(ids[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
+    let err = write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .unwrap_err();
+    assert_eq!(err.error_code(), "SALE_VAT_NOT_FOUND", "{err:?}");
+    assert_nothing_written(&pool, inv, v, n).await;
+}
+
+/// AC-8 — l'annulation d'un solde contre-passe l'écriture du solde elle-même :
+/// la correction de TVA revient sur l'ancien compte (celui de la vente), même
+/// si le réglage a changé entre-temps.
+#[sqlx::test(migrations = "./test-schema")]
+async fn solde_annule_contre_passe_l_ancien_compte(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let other = new_vat_account(&pool, &seeded, "2001").await;
+    let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    write_off(&pool, &seeded, inv, Nature::Discount)
+        .await
+        .expect("solde");
+    let write_off_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM invoice_settlements WHERE invoice_id = ? AND settlement_type = 'write_off'",
+    )
+    .bind(inv)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    designate(
+        &pool,
+        &seeded,
+        "default_vat_payable_account_id",
+        Some(other),
+    )
+    .await;
+
+    invoice_settlements_write::cancel_settlement(
+        &pool,
+        Acteur::utilisateur(seeded.admin_user_id),
+        seeded.company_id,
+        inv,
+        write_off_id,
+    )
+    .await
+    .expect("annulation du solde");
+    assert_eq!(balance(&pool, seeded.accounts["2000"]).await, dec!(-8.10));
+    assert_eq!(balance(&pool, other).await, dec!(0));
 }

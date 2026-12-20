@@ -319,6 +319,7 @@ impl Ctx {
             &self.pool,
             self.seeded.admin_user_id,
             NewContact {
+                vat_number: None,
                 company_id: self.seeded.company_id,
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -1242,6 +1243,7 @@ async fn les_autres_chemins_refusent_un_compte_paypal(pool: MySqlPool) {
     let ff = supplier_invoices::create_validated(
         &ctx.pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.seeded.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some("FF-1".into()),
@@ -1253,6 +1255,9 @@ async fn les_autres_chemins_refusent_un_compte_paypal(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),

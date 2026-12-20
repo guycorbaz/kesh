@@ -497,6 +497,8 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
         pool,
         ctx.s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: ctx.s.company_id,
             contact_id,
             date,
@@ -504,6 +506,8 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100),

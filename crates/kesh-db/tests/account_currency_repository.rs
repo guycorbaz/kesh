@@ -1086,6 +1086,8 @@ fn reglages_tels_quels(
     r: &kesh_db::entities::CompanyInvoiceSettings,
 ) -> CompanyInvoiceSettingsUpdate {
     CompanyInvoiceSettingsUpdate {
+        default_product_price_type: Default::default(),
+        price_display: Default::default(),
         invoice_number_format: r.invoice_number_format.clone(),
         default_receivable_account_id: r.default_receivable_account_id,
         default_revenue_account_id: r.default_revenue_account_id,
@@ -1195,6 +1197,8 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
     let c = s.company_id;
     let usd = compte(&pool, c, "3990", "Revenue", Some("USD"), None).await;
     let nouveau = |compte: Option<i64>| NewProduct {
+        vat_code_id: None,
+        price_type: Default::default(),
         company_id: c,
         name: "Article".into(),
         description: None,
@@ -1218,6 +1222,8 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         .await
         .unwrap();
     let maj = |compte: Option<i64>, nom: &str| ProductUpdate {
+        vat_code_id: None,
+        price_type: Default::default(),
         name: nom.into(),
         description: None,
         unit_price: Decimal::new(10, 0),

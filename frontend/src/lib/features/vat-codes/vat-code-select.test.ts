@@ -31,8 +31,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 
 import {
+	CHIFFRE_DIMINUTIONS,
 	GENRES_PAR_TYPE_DE_COMPTE,
+	JURIDICTION_SUISSE,
+	codesDAchat,
+	codeSansImpotPrealable,
+	codesDeVente,
 	etatDuCode,
+	juridictionDe,
 	filtrer,
 	libelleOption,
 	optionsDuSelecteur,
@@ -42,6 +48,7 @@ import {
 	type OptionsDuSelecteur,
 } from './vat-code-select';
 import { aLaDate, codeDeFixture, jeuSuisse, par } from './jeu-suisse.test-helper';
+import { exigeLAssujettissement } from '$lib/features/provider/vat-proposal';
 import type { VatMethod } from './vat-codes.types';
 import type { AccountType } from '$lib/features/accounts/accounts.types';
 
@@ -82,7 +89,12 @@ describe('optionsDuSelecteur — type × méthode', () => {
 			it(`${type} × ${method ?? 'toutes méthodes'} : principales du filtre, autres hors filtre, rien d’invalide`, () => {
 				const o = optionsDuSelecteur(JEU, { ...BASE, accountType: type, method });
 				const genres = GENRES_PAR_TYPE_DE_COMPTE[type];
-				const valides = JEU.filter((c) => method === null || c.methods.includes(method));
+				// Story 85-7b (revue P1 M1) : hors méthode effective, le code sans impôt préalable n'est pas
+				// valide (pas d'impôt préalable), quoiqu'il porte toutes les méthodes.
+				const horsEffective = method !== null && method !== 'effective';
+				const valides = JEU.filter(
+					(c) => (method === null || c.methods.includes(method)) && !(horsEffective && codeSansImpotPrealable(c)),
+				);
 				for (const g of o.principales) {
 					expect(genres).toContain(g.kind);
 					for (const opt of g.options) expect(opt.code.kind).toBe(g.kind);
@@ -110,7 +122,22 @@ describe('optionsDuSelecteur — type × méthode', () => {
 		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'net_tax_rate' });
 		expect(tous(o)).not.toContain('IPI');
 		expect(tous(o)).not.toContain('TVA');
+		// Story 85-7b (revue P1 M1, C-82-1b-12) : `SANSIP` vaut toutes méthodes, mais hors méthode
+		// effective il n'y a pas d'impôt préalable : il n'est ni offert ni compté.
 		expect(codesDe(o.principales)).toEqual(['APSETRI', 'APSETRIRED', 'APSETRM', 'APSETRMRED', 'COR', 'CORRED']);
+		expect(tous(o)).not.toContain('SANSIP');
+	});
+
+	it('Story 85-7b (revue P1 M1) — le code sans impôt préalable seul : offert en méthode effective ou inconnue, jamais au taux net ni au forfait (mutation)', () => {
+		const seul = [par(JEU, 'SANSIP')];
+		const offre = (method: VatMethod | null) => tous(optionsDuSelecteur(seul, { ...BASE, kind: 'purchase', method }));
+		expect(offre('effective')).toEqual(['SANSIP']);
+		expect(offre(null)).toEqual(['SANSIP']);
+		expect(offre('net_tax_rate')).toEqual([]);
+		expect(offre('flat_rate')).toEqual([]);
+		// Porté par une ligne relue, il reste lisible (valeur gardée), même au taux net.
+		const garde = optionsDuSelecteur(seul, { ...BASE, kind: 'purchase', method: 'net_tax_rate', stored: seul[0].id, value: seul[0].id });
+		expect(codesDe(garde.principales.filter((g) => g.kind === null))).toEqual(['SANSIP']);
 	});
 
 	it('Story 83-4a (AC-15) : l’acquisition de la famille proposée en tête de son groupe, rien d’autre ne bouge', () => {
@@ -143,7 +170,8 @@ describe('optionsDuSelecteur — genre préféré (`kind`, écran des codes)', (
 		const liste = [...JEU, etranger];
 		const o = optionsDuSelecteur(liste, { ...BASE, kind: 'purchase', method: 'effective' });
 		expect(genresDe(o.principales)).toEqual(['purchase']);
-		expect(codesDe(o.principales)).toEqual(['IPI', 'IPIHEB', 'IPIRED', 'IPM', 'IPMHEB', 'IPMRED']);
+		// Story 85-7b : le jeu porte l'achat sans impôt préalable (`SANSIP`).
+		expect(codesDe(o.principales)).toEqual(['IPI', 'IPIHEB', 'IPIRED', 'IPM', 'IPMHEB', 'IPMRED', 'SANSIP']);
 		// Le code étranger du même genre reste aux autres, son groupe en tête.
 		expect(genresDe(o.autres)).toEqual(['purchase', 'sale', 'acquisition', 'outside', 'correction']);
 		expect(o.autres[0].options.map((x) => x.code.code)).toEqual(['DE19']);
@@ -426,5 +454,128 @@ describe('texteDeValeur (AC-1.5)', () => {
 		const tva = par(JEU, 'TVA').id;
 		expect(t({ value: tva })).toBe('Ventes au taux normal, 8,1 % (TVA · 303)');
 		expect(t({ value: tva, codes: en2023 })).toBe('Ventes au taux normal, 7,7 % (TVA · 302)');
+	});
+
+	it('Story 85-4b (AC-2 (a)) — proposée par l’article : « Selon l’article : … »', () => {
+		const tva = par(JEU, 'TVA').id;
+		expect(t({ value: tva, provenance: 'article' })).toBe(
+			'Selon l’article : Ventes au taux normal, 8,1 % (TVA · 303)',
+		);
+	});
+});
+
+describe('Story 85-4b (AC-1) — codesDeVente', () => {
+	const ventes = codesDeVente(JEU).map((c) => c.code);
+
+	it('ni achat, ni acquisition, ni correction ; jamais une diminution (chiffre 235)', () => {
+		for (const c of ['IPM', 'IPI', 'APSETRM', 'DEGR', 'COR']) expect(ventes).not.toContain(c);
+		// Story 85-7b (revue d'intégration de 85-4b) : l'achat sans impôt préalable, d'achat sans
+		// chiffre ni catégorie, n'est jamais un code de vente.
+		expect(ventes).not.toContain('SANSIP');
+		for (const c of ['DIMCP', 'DIMCPRED', 'DIMCPHEB']) expect(ventes).not.toContain(c);
+		expect(CHIFFRE_DIMINUTIONS).toBe(235);
+	});
+
+	it('les ventes imposables, exonérées et hors champ y sont', () => {
+		for (const c of ['TVA', 'TVARED', 'TVAHEB', 'OPTION', 'EXPORT', 'EXONERE', 'PSETR', 'SUBV', 'DONS']) {
+			expect(ventes).toContain(c);
+		}
+	});
+
+	it('un code d’une autre juridiction n’y figure pas ; un code sans juridiction rendue compte pour la Suisse', () => {
+		const de = codeDeFixture({ id: 900, code: 'DEVAT', kind: 'sale', rateCategory: 'normal', jurisdiction: 'DE' });
+		const sansJuridiction = { ...codeDeFixture({ id: 901, code: 'LEGACY', kind: 'sale' }), jurisdiction: undefined };
+		const liste = codesDeVente([...JEU, de, sansJuridiction]).map((c) => c.code);
+		expect(liste).not.toContain('DEVAT');
+		expect(liste).toContain('LEGACY');
+		expect(juridictionDe(sansJuridiction)).toBe(JURIDICTION_SUISSE);
+	});
+
+	it('un code de vente inactif y figure, n’est offert dans aucun groupe, et porté s’affiche par son libellé marqué', () => {
+		const tva = par(JEU, 'TVA');
+		const liste = JEU.map((c) => (c.id === tva.id ? { ...c, active: false } : c));
+		const ventesInactif = codesDeVente(liste);
+		expect(ventesInactif.map((c) => c.code)).toContain('TVA');
+		const offre = optionsDuSelecteur(ventesInactif, { ...BASE, accountType: 'Revenue', jurisdiction: 'CH' });
+		expect(tous(offre)).not.toContain('TVA');
+		const porte = optionsDuSelecteur(ventesInactif, {
+			...BASE,
+			accountType: 'Revenue',
+			jurisdiction: 'CH',
+			stored: tva.id,
+			value: tva.id,
+		});
+		expect(codesDe(porte.principales.filter((g) => g.kind === null))).toEqual(['TVA']);
+		const texte = texteDeValeur({
+			value: tva.id,
+			provenance: null,
+			accountDefault: null,
+			codes: ventesInactif,
+			method: null,
+			locale: 'fr-CH',
+		});
+		expect(texte).toBe('Ventes au taux normal, 8,1 % (TVA · 303) (inactif)');
+		expect(texte).not.toContain('#');
+	});
+
+	it('avec `codesDeVente`, « Autres codes… » n’offre plus ni achat, ni diminution, ni code étranger', () => {
+		const de = codeDeFixture({ id: 900, code: 'DEVAT', kind: 'sale', rateCategory: 'normal', jurisdiction: 'DE' });
+		const offre = optionsDuSelecteur(codesDeVente([...JEU, de]), {
+			...BASE,
+			accountType: 'Revenue',
+			jurisdiction: 'CH',
+		});
+		expect(codesDe(offre.autres)).toEqual([]);
+		expect(tous(offre)).not.toContain('DIMCP');
+	});
+});
+
+describe('Story 85-7b (AC-3) — codesDAchat', () => {
+	const achats = codesDAchat(JEU).map((c) => c.code);
+
+	it('impôt préalable, sans impôt préalable et acquisitions ; ni vente, ni correction, ni hors champ', () => {
+		for (const c of ['IPM', 'IPMRED', 'IPI', 'IPIHEB', 'SANSIP', 'APSETRM', 'APSETRIRED']) expect(achats).toContain(c);
+		for (const c of ['TVA', 'EXPORT', 'DIMCP', 'DEGR', 'COR', 'REDDED', 'SUBV', 'DONS']) expect(achats).not.toContain(c);
+	});
+
+	it('un code d’une autre juridiction est exclu ; un code d’achat inactif est gardé', () => {
+		const de = codeDeFixture({ id: 900, code: 'DEVST', kind: 'purchase', rateCategory: 'normal', jurisdiction: 'DE' });
+		const ipm = par(JEU, 'IPM');
+		const liste = [...JEU.map((c) => (c.id === ipm.id ? { ...c, active: false } : c)), de];
+		const codes = codesDAchat(liste).map((c) => c.code);
+		expect(codes).not.toContain('DEVST');
+		expect(codes).toContain('IPM');
+	});
+
+	it('ligne de TVA seule : le genre `purchase` seul, jamais une acquisition', () => {
+		const tvaSeule = codesDAchat(JEU, { tvaSeule: true });
+		expect(tvaSeule.every((c) => c.kind === 'purchase')).toBe(true);
+		expect(tvaSeule.map((c) => c.code)).toContain('IPI');
+		expect(tvaSeule.map((c) => c.code)).not.toContain('APSETRM');
+		// Revue P1 M2 : jamais le code sans impôt préalable, que le serveur y refuse toujours (mutation).
+		expect(tvaSeule.map((c) => c.code)).not.toContain('SANSIP');
+		// La ligne ordinaire, elle, l'offre.
+		expect(codesDAchat(JEU).map((c) => c.code)).toContain('SANSIP');
+	});
+
+	it('revue P1 L2 — un seul prédicat : `codeSansImpotPrealable` égale la ligne `purchase / none / none` de `HORS_ASSUJETTISSEMENT`', () => {
+		for (const kind of ['purchase', 'sale', 'acquisition', 'correction', 'outside'] as const) {
+			for (const rateCategory of [null, 'normal']) {
+				for (const formBox of [null, 400]) {
+					for (const jurisdiction of ['CH', 'DE']) {
+						const c = codeDeFixture({ id: 1, code: 'X', kind, rateCategory, formBox, jurisdiction });
+						const parLaTable = jurisdiction === 'CH' && kind === 'purchase' && !exigeLAssujettissement(c);
+						expect(codeSansImpotPrealable(c), `${kind}/${rateCategory}/${formBox}/${jurisdiction}`).toBe(parLaTable);
+					}
+				}
+			}
+		}
+	});
+
+	it('avec `codesDAchat`, un compte de charge n’offre ni correction ni code de vente, même sous « Autres codes… »', () => {
+		const offre = optionsDuSelecteur(codesDAchat(JEU), { ...BASE, accountType: 'Expense', jurisdiction: 'CH' });
+		expect(tous(offre)).not.toContain('DEGR');
+		expect(tous(offre)).not.toContain('TVA');
+		expect(codesDe(offre.autres)).toEqual([]);
 	});
 });

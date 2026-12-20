@@ -322,7 +322,9 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`write_off_invoice_handler` (lib.rs:786)"),
     ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", Utilisateur, 1, AConvertir,
         "`write_off_invoice_handler` (lib.rs:786), l'écriture du solde du reste — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "create", User, 1, AConvertir,
+    // Story 85-4a : `create` et `update` délèguent à leur forme qui porte les
+    // avertissements de l'enregistrement ; le site d'audit y a déménagé.
+    ("crates/kesh-db/src/repositories/invoices.rs", "create_avec_avertissements", User, 1, AConvertir,
         "`create_invoice` (lib.rs:648)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
         "`delete_invoice` (lib.rs:322), `require_not_pat`"),
@@ -332,7 +334,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`unvalidate_invoice_handler` (lib.rs:754)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", Utilisateur, 1, AConvertir,
         "`unvalidate_invoice_handler` (lib.rs:754), la suppression de l'écriture (motif 5 jusqu'à la 35-8a2)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "update", User, 1, AConvertir,
+    ("crates/kesh-db/src/repositories/invoices.rs", "update_avec_avertissements", User, 1, AConvertir,
         "`update_invoice` (lib.rs:651)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", User, 1, AConvertir,
         "`validate_invoice_handler` (lib.rs:748)"),
@@ -369,20 +371,24 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
     // `create_draft_in_tx_with_policy` ; deux traces, `supplier_invoice.created` et
     // `supplier_invoice.duplicate_confirmed` (règle 2 confirmée), au nom de
-    // l'utilisateur de la clé pour une intégration (dette connue).
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "create_draft_in_tx_with_policy", User, 2, AConvertir,
+    // l'utilisateur de la clé pour une intégration (dette connue). Story 85-7a : le
+    // corps est passé dans `create_draft_in_tx_with_options` (mêmes traces).
+    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "create_draft_in_tx_with_options", User, 2, AConvertir,
         "`create_supplier_invoice` (lib.rs:661), `complete_import`"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
         "`delete_supplier_invoice` (lib.rs:330), `require_not_pat`"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "pay_in_tx", ApiKeyNone, 1, AConvertir,
         "`pay_supplier_invoice` (lib.rs:679)"),
     // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
-    // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`.
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "update_draft_in_tx_with_policy", User, 2, AConvertir,
+    // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`. Story
+    // 85-7a : puis dans `update_draft_in_tx_with_options` (mêmes traces).
+    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "update_draft_in_tx_with_options", User, 2, AConvertir,
         "`update_supplier_invoice` (lib.rs:667)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", User, 1, AConvertir,
+    // Story 85-7a : le corps de `validate_in_tx` est passé dans
+    // `validate_in_tx_avec_avertissements` (mêmes traces, `vatWarnings` en plus).
+    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx_avec_avertissements", User, 1, AConvertir,
         "`validate_supplier_invoice` (lib.rs:671)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", Utilisateur, 1, AConvertir,
+    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx_avec_avertissements", Utilisateur, 1, AConvertir,
         "`validate_supplier_invoice` (lib.rs:671), l'écriture d'achat — 35-8a2"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
     ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 1, Fixture,

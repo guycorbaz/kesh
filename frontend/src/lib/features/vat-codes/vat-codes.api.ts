@@ -14,6 +14,7 @@
 
 import { apiClient } from '$lib/shared/utils/api-client';
 import type {
+	ContexteDeDocument,
 	SwissSetReport,
 	UpdateVatCodePayload,
 	VatCodePayload,
@@ -35,11 +36,32 @@ export async function listVatCodes(date?: string): Promise<VatCodeResponse[]> {
 /**
  * Story 81-5a (AC-3) — le code proposé pour le compte `accountId` à la date `date`
  * (`AAAA-MM-JJ`), route de 81-4b ouverte à tous les rôles. Lecture seule.
+ *
+ * Story 85-4b (AC-2 (c), C-4b-15) — `contexte` : un **contexte de document** discriminé par sa clé
+ * `context` (`ContexteDeDocument`). Absent : la requête d'avant, `accountId` requis. Posé : la
+ * requête porte `context` (sa valeur, lue du contexte), `accountId` seulement s'il n'est pas
+ * `null` (le serveur prend alors le compte des réglages, 85-4a AC-4) et `productId` seulement
+ * s'il est posé — jamais `productId` sans `context`, que le serveur refuse (`400`).
  */
-export async function proposeVatCode(accountId: number, date: string): Promise<VatCodeProposal> {
-	return apiClient.get<VatCodeProposal>(
-		`${BASE}/proposal?accountId=${encodeURIComponent(String(accountId))}&date=${encodeURIComponent(date)}`,
-	);
+export async function proposeVatCode(accountId: number, date: string): Promise<VatCodeProposal>;
+export async function proposeVatCode(
+	accountId: number | null,
+	date: string,
+	contexte: ContexteDeDocument,
+): Promise<VatCodeProposal>;
+export async function proposeVatCode(
+	accountId: number | null,
+	date: string,
+	contexte?: ContexteDeDocument,
+): Promise<VatCodeProposal> {
+	const params: string[] = [];
+	if (contexte) params.push(`context=${encodeURIComponent(contexte.context)}`);
+	if (accountId !== null) params.push(`accountId=${encodeURIComponent(String(accountId))}`);
+	params.push(`date=${encodeURIComponent(date)}`);
+	if (contexte && 'productId' in contexte && contexte.productId !== undefined) {
+		params.push(`productId=${encodeURIComponent(String(contexte.productId))}`);
+	}
+	return apiClient.get<VatCodeProposal>(`${BASE}/proposal?${params.join('&')}`);
 }
 
 /** Crée un code (Administrateur). */
@@ -77,6 +99,8 @@ export function payloadOf(c: VatCodeResponse): VatCodePayload {
 		deductiblePct: c.deductiblePct,
 		active: c.active,
 		equivalences: c.equivalences.map((e) => ({ ...e })),
+		// Story 85-6b2 (AC-3) : l'attribut reçu, recopié — le corps reste plein.
+		reverseCharge: c.reverseCharge ?? false,
 	};
 }
 

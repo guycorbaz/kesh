@@ -50,6 +50,10 @@ const AUTRES_CODES_VAT = [
 	'VAT_RETURN_FROZEN',
 	'VAT_PERIOD_FILED',
 	'VAT_RATE_FROZEN',
+	// Story 85-4a — les refus d'une facture client codée (validation, ligne de
+	// facture, article) : ce ne sont pas des refus de ligne d'écriture.
+	'VAT_CODE_REQUIRED',
+	'VAT_SALE_CODE_EXPECTED',
 	// Hors relevé de la garde (aucune ligne `| \`<statut>\` | \`VAT_…\` |` au § 10), donc hors liste :
 	// `VAT_RATE_MISSING_AT_DATE` (avertissement après l'envoi, tableau des avertissements du § 10 ;
 	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),

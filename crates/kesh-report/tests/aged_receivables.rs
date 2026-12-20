@@ -2,7 +2,7 @@
 //!
 //! Vérifie : ventilation par bucket ET aux frontières (30/31, 60/61, 90/91),
 //! réconciliation (Σ buckets = total ligne ; Σ lignes = total général),
-//! parité TTC au centime avec le helper Rust `invoice_total_ttc`, scoping
+//! parité TTC au centime avec le pied Rust (Story 85-3), scoping
 //! multi-tenant, invariant D10 (facture suspendue INCLUSE), exclusion des
 //! factures payées / brouillons, et `due_date NULL` → « Non échu ».
 //!
@@ -14,7 +14,21 @@
 mod jour;
 
 use chrono::{Duration, NaiveDate};
-use kesh_core::accounting::vat::invoice_total_ttc;
+/// Le TTC Rust d'une pièce `per_line` (les montages de ce fichier) : le pied de
+/// `kesh-core` (Story 85-3 ; avant elle, `vat::invoice_total_ttc`).
+fn invoice_total_ttc(lines: impl IntoIterator<Item = (Decimal, Decimal)>) -> Decimal {
+    use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
+    pied(
+        &lines
+            .into_iter()
+            .map(|(m, t)| LignePied::net(m, t))
+            .collect::<Vec<_>>(),
+        kesh_core::accounting::VatRounding::PerLine,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied")
+    .total
+}
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::repositories::invoices::ValidatedInvoice;
@@ -39,6 +53,7 @@ async fn mk_contact(pool: &MySqlPool, seeded: &SeededCompany, name: &str) -> i64
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),
@@ -82,6 +97,8 @@ async fn mk_validated(
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -89,6 +106,8 @@ async fn mk_validated(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -169,6 +188,8 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: beta,
             date: as_of(),
@@ -176,6 +197,8 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Brouillon".into(),

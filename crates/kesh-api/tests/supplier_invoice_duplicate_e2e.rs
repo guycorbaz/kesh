@@ -448,6 +448,7 @@ async fn unvalidation_of_a_cancelled_duplicate_by_api_key(pool: MySqlPool) {
 
 fn facture(c: &Ctx, numero: &str) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: c.seeded.company_id,
         contact_id: c.f.supplier_id,
         supplier_invoice_number: Some(numero.into()),
@@ -459,6 +460,9 @@ fn facture(c: &Ctx, numero: &str) -> NewSupplierInvoice {
         expected_payment_amount: None,
         project_id: None,
         lines: vec![NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: None,
+            declared_base_amount: None,
             description: "Fourniture".into(),
             quantity: dec!(1),
             unit_price: dec!(10),

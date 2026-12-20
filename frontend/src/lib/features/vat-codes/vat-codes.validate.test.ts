@@ -85,9 +85,27 @@ describe('validateVatCodeForm', () => {
 	});
 
 	it('règles du tableau : chiffre et catégorie', () => {
+		expect(validateVatCodeForm(form({ kind: 'acquisition', formBox: null }))).toBe(
+			'form-box-required',
+		);
+		// Story 85-7a (C-0-17) : l'achat sans impôt préalable, sans chiffre ni catégorie. Une
+		// catégorie posée sans chiffre (revue de code P3, LOW-4) : c'est le chiffre qui manque.
 		expect(validateVatCodeForm(form({ kind: 'purchase', formBox: null }))).toBe(
 			'form-box-required',
 		);
+		expect(
+			validateVatCodeForm(form({ kind: 'purchase', formBox: null, rateCategory: '' })),
+		).toBeNull();
+		// Sa part déductible n'est pas jugée : elle part à 100.
+		expect(
+			validateVatCodeForm(
+				form({ kind: 'purchase', formBox: null, rateCategory: '', deductible: '50' }),
+			),
+		).toBeNull();
+		expect(deductiblePayload('purchase', '50', null)).toBe('100');
+		expect(deductiblePayload('purchase', '50', 400)).toBe('50');
+		// Une vente à 220 avec catégorie reste « catégorie de trop » (aucun chiffre oublié).
+		expect(validateVatCodeForm(form({ formBox: 220 }))).toBe('category-forbidden');
 		expect(validateVatCodeForm(form({ kind: 'purchase', formBox: 220 }))).toBe(
 			'form-box-not-allowed',
 		);

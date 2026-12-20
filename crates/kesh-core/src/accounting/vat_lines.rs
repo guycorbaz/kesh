@@ -39,6 +39,10 @@ use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::chart_of_accounts::{AccountRole, AccountType};
 
+#[path = "vat_lines_documents.rs"]
+mod documents;
+pub use documents::*;
+
 /// Rôle TVA d'une ligne d'écriture. Les quatre valeurs sont déclarées dès
 /// TVA-1 (principe 7 de la conception) ; les deux différées servent le mode
 /// « contre-prestations reçues » (TVA-7) et sont refusées par l'API d'ici là.
@@ -136,13 +140,18 @@ pub struct CodeLu {
     /// `None` sans chiffre. Pour une acquisition, le chiffre de sa **déduction**
     /// (Story 83-4a, AC-11, C-4a-5 : lu par la proposition et le formulaire).
     pub form_box: Option<u16>,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » :
+    /// lu par la proposition de la case de la facture et ses avertissements.
+    pub reverse_charge: bool,
 }
 
 impl CodeLu {
     /// `true` pour un code **imposable ou d'impôt préalable** (rang 3 de l'AC-4,
     /// C-4-16) : une vente avec catégorie de taux, un achat, une acquisition, une
     /// correction. Un tel code n'a pas de sens à une date non assujettie ; un
-    /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a.
+    /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a,
+    /// comme, depuis la Story 85-7a (C-0-17), l'achat **sans impôt préalable**
+    /// (genre `purchase` sans catégorie, hors champ : aucune TVA à déduire).
     ///
     /// **Faux pour un code d'une autre juridiction que `CH`** (Story 81-1c,
     /// AC-7.2, Q-1c-5) : l'assujettissement **suisse** ne juge pas un code
@@ -154,10 +163,25 @@ impl CodeLu {
         }
         match self.kind {
             VatCodeKind::Sale => self.rate_category.is_some(),
-            VatCodeKind::Purchase | VatCodeKind::Acquisition | VatCodeKind::Correction => true,
+            // La règle de l'achat sans impôt préalable, écrite une fois (revue
+            // de code P3, LOW-3).
+            VatCodeKind::Purchase => !est_sans_impot_prealable(self),
+            VatCodeKind::Acquisition | VatCodeKind::Correction => true,
             VatCodeKind::Outside => false,
         }
     }
+}
+
+/// Story 85-8a1 (AC-1, AC-4, AC-6) — **le** prédicat « code d'achat » : genre
+/// `purchase` ou `acquisition`, lu par le genre, jamais par un nom ; le genre
+/// `correction` en est exclu (C-8a1-4 : une correction de l'impôt préalable peut
+/// légitimement s'appuyer sur un produit). Lu par trois sites, une seule
+/// définition : l'avertissement de [`controler_lignes`]
+/// (`VAT_PURCHASE_CODE_ON_REVENUE`), celui du formulaire
+/// (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`) et le repli d'une diminution (avoir,
+/// solde) qui ne recopie jamais un tel code.
+pub fn est_code_d_achat(c: &CodeLu) -> bool {
+    matches!(c.kind, VatCodeKind::Purchase | VatCodeKind::Acquisition)
 }
 
 /// D'où vient un code proposé.
@@ -210,9 +234,12 @@ impl Proposition {
 pub struct EntreeProposition<'a> {
     /// Le code saisi sur la ligne.
     pub saisi: Option<i64>,
-    /// Le code de l'article — toujours `None` jusqu'à TVA-5 (le paramètre
-    /// existe pour l'ordre).
-    pub article: Option<i64>,
+    /// Le code de l'article (Story 85-4a, AC-4) : son identifiant et ce qu'on en
+    /// lit, comme `defaut`. `None` hors des documents.
+    pub article: Option<(i64, &'a CodeLu)>,
+    /// Story 85-4a (AC-4, C-4a-9, C-0-15) — les équivalences du code de
+    /// l'article, comme `equivalences` porte celles du défaut du compte.
+    pub equivalences_article: &'a [(VatMethod, i64, CodeLu)],
     /// Le défaut du compte : son identifiant et ce qu'on en lit.
     pub defaut: Option<(i64, &'a CodeLu)>,
     /// Les équivalences du défaut : méthode, code cible, et ce qu'on lit du
@@ -223,6 +250,13 @@ pub struct EntreeProposition<'a> {
     pub acquisitions: &'a [(i64, String, CodeLu)],
     /// Le statut TVA de la société à la date.
     pub statut: &'a StatutTva,
+    /// Story 85-4a (AC-4, C-4a-19) — le genre du document : `Some(Vente)` filtre
+    /// les rangs article, compte et équivalence par le contrôle de genre
+    /// ([`code_de_vente_admis`]) ; `None` pour les écritures, la contrepartie, le
+    /// rapprochement et le recodage (aucun contrôle de genre). La règle de méthode
+    /// ([`offert_a_la_methode`]) ne dépend pas de ce champ : elle vaut pour toute
+    /// proposition à une date assujettie (Story 85-8a2, AC-6).
+    pub genre_de_document: Option<GenreDeDocument>,
 }
 
 /// Le code proposé pour une ligne (AC-2, conception § 1.3) : le saisi l'emporte ;
@@ -244,6 +278,21 @@ pub struct EntreeProposition<'a> {
 /// égale le chiffre du code proposé et de même catégorie ; le plus petit par code
 /// court s'il y en a plusieurs. La règle ne lit que genre, chiffre, catégorie,
 /// juridiction et méthode, jamais un nom.
+///
+/// Story 85-4a (AC-4, C-4a-9, C-4a-19, C-0-15) — **le rang « article » est
+/// filtré comme le défaut du compte** : proposé s'il est actif et valide pour la
+/// méthode (société assujettie) ou admis hors assujettissement (non assujettie) ;
+/// sinon, société assujettie seulement, remplacé par son équivalent pour la
+/// méthode (source `article`) ; sinon sauté. Avec `genre_de_document`, les rangs
+/// article (et son équivalent), compte et équivalence sautent un code qui ne
+/// passe pas le contrôle de genre ; un code d'article refusé au genre est sauté
+/// **sans** chercher d'équivalent. Le code **saisi** reste rendu tel quel.
+///
+/// Story 85-8a2 (AC-6, C-8a2-2, C-8a2-3) — à une date assujettie, les rangs
+/// « compte » et « équivalence » appliquent **la** règle de méthode
+/// ([`offert_a_la_methode`]) à toute proposition, avec ou sans genre de
+/// document : le code « sans impôt préalable » n'est proposé qu'en méthode
+/// effective. Hors assujettissement, rien ne change (il y reste proposé).
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
@@ -253,15 +302,35 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     if let Some(id) = entree.saisi {
         return propose(id, SourceProposition::Saisi);
     }
-    if let Some(id) = entree.article {
-        return propose(id, SourceProposition::Article);
+    let admis = |c: &CodeLu| entree.genre_de_document.is_none_or(|g| g.admet(c));
+    if let Some((id, article)) = entree.article
+        && admis(article)
+    {
+        match entree.statut {
+            StatutTva::NonAssujetti { .. } => {
+                if article.active && !article.exige_l_assujettissement() {
+                    return propose(id, SourceProposition::Article);
+                }
+            }
+            StatutTva::Assujetti { reglage, .. } => {
+                let methode = reglage.method;
+                if article.active && article.methods.contains(methode) {
+                    return propose(id, SourceProposition::Article);
+                }
+                if let Some((eid, _)) =
+                    equivalent_pour_la_methode(entree.equivalences_article, methode, admis)
+                {
+                    return propose(eid, SourceProposition::Article);
+                }
+            }
+        }
     }
     let Some((defaut_id, defaut)) = entree.defaut else {
         return Proposition::AUCUNE;
     };
     match entree.statut {
         StatutTva::NonAssujetti { .. } => {
-            if defaut.active && !defaut.exige_l_assujettissement() {
+            if defaut.active && !defaut.exige_l_assujettissement() && admis(defaut) {
                 propose(defaut_id, SourceProposition::Compte)
             } else {
                 Proposition::AUCUNE
@@ -269,21 +338,24 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
         }
         StatutTva::Assujetti { reglage, .. } => {
             let methode = reglage.method;
+            // Story 85-7b (revue de code P3, MEDIUM-1), Story 85-8a2 (AC-6, C-8a2-2) : à
+            // une date assujettie, **toute** proposition suit la règle de méthode
+            // (`offert_a_la_methode`), quel que soit le genre du document — avec ou sans
+            // genre ; le contrôle de genre s'y ajoute quand le document en a un.
+            let admis = |c: &CodeLu| {
+                entree.genre_de_document.is_none_or(|g| g.admet(c))
+                    && offert_a_la_methode(c, methode)
+            };
             let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
                 acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
                 ..propose(id, source)
             };
-            if defaut.active && defaut.methods.contains(methode) {
+            if defaut.active && defaut.methods.contains(methode) && admis(defaut) {
                 return avec_famille(defaut_id, SourceProposition::Compte, defaut);
             }
-            entree
-                .equivalences
-                .iter()
-                .find(|(m, _, cible)| {
-                    *m == methode && cible.active && cible.methods.contains(methode)
-                })
-                .map_or(Proposition::AUCUNE, |(_, id, cible)| {
-                    avec_famille(*id, SourceProposition::Equivalence, cible)
+            equivalent_pour_la_methode(entree.equivalences, methode, admis)
+                .map_or(Proposition::AUCUNE, |(id, cible)| {
+                    avec_famille(id, SourceProposition::Equivalence, cible)
                 })
         }
     }
@@ -403,6 +475,11 @@ pub enum CodeAvertissementTva {
     AmountDeviation,
     /// Aucun taux de la catégorie à la date.
     RateMissingAtDate,
+    /// Story 85-8a1 (AC-4) — une ligne de base (ou de base différée) d'un compte
+    /// de produit porte un code d'achat ou d'acquisition ([`est_code_d_achat`]) :
+    /// le montant n'est pas pris en compte au chiffre 200, au débit comme au
+    /// crédit (revue de code P1, L1). Jamais un refus (Q-8a1-1).
+    PurchaseCodeOnRevenue,
 }
 
 impl CodeAvertissementTva {
@@ -411,6 +488,7 @@ impl CodeAvertissementTva {
         match self {
             Self::AmountDeviation => "VAT_AMOUNT_DEVIATION",
             Self::RateMissingAtDate => "VAT_RATE_MISSING_AT_DATE",
+            Self::PurchaseCodeOnRevenue => "VAT_PURCHASE_CODE_ON_REVENUE",
         }
     }
 }
@@ -846,11 +924,31 @@ pub fn controler_lignes(
         }
     }
     // Avertissements, groupe par groupe (le code du groupe est unique et connu :
-    // rangs 1 et 9).
+    // rangs 1 et 9), puis dans l'ordre des lignes.
     let mut sortie = Vec::new();
     for (g, membres) in &groupes {
         if let Some(c) = codes.get(&membres[0].1.code_id) {
-            sortie.extend(avertissements_du_groupe(*g, membres, c, statut, taux));
+            let mut du_groupe = avertissements_du_groupe(*g, membres, c, statut, taux);
+            // Story 85-8a1 (AC-4) — un code d'achat ou d'acquisition sur la base
+            // d'un compte de produit, au débit comme au crédit : émis ici, non dans
+            // `avertissements_du_groupe` que la concordance rejoue (un seul lieu).
+            if est_code_d_achat(c) {
+                du_groupe.extend(
+                    membres
+                        .iter()
+                        .filter(|(l, v)| !v.role.is_tax() && l.account_type == AccountType::Revenue)
+                        .map(|(l, v)| AvertissementTva {
+                            code: CodeAvertissementTva::PurchaseCodeOnRevenue,
+                            ligne: l.rang,
+                            groupe: v.group,
+                            attendu: None,
+                            trouve: None,
+                            categorie: None,
+                        }),
+                );
+                du_groupe.sort_by_key(|a| a.ligne);
+            }
+            sortie.extend(du_groupe);
         }
     }
     Ok(sortie)

@@ -123,6 +123,7 @@ async fn monter(pool: &MySqlPool) -> Monte {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client Types".into(),
@@ -254,8 +255,11 @@ async fn body_0_19_0_is_accepted_and_reads_back_priced(pool: MySqlPool) {
 }
 
 /// Les clés d'une ligne de facture en 0.19.0, plus la seule ajoutée par la
-/// 0.20.0 : `lineType` (AC12).
-const CLES_DE_LIGNE: [&str; 11] = [
+/// 0.20.0 : `lineType` (AC12) ; plus, depuis la Story 85-4a, `priceType` et
+/// `vatCodeId` (et `vatCodeSource` pour une ligne codée à l'enregistrement,
+/// absente ici : aucune ligne n'est codée dans une société non assujettie sans
+/// code par défaut).
+const CLES_DE_LIGNE: [&str; 13] = [
     "createdAt",
     "description",
     "id",
@@ -263,9 +267,11 @@ const CLES_DE_LIGNE: [&str; 11] = [
     "lineTotal",
     "lineType",
     "position",
+    "priceType",
     "quantity",
     "revenueAccountId",
     "unitPrice",
+    "vatCodeId",
     "vatRate",
 ];
 

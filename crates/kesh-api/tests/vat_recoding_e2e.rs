@@ -981,6 +981,8 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
         pool,
         c.seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c.cid(),
             contact_id: contact,
             date,
@@ -988,6 +990,8 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: LineType::Priced,
                 description: "Prestation".into(),
@@ -999,9 +1003,9 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, c.cid(), inv.id, c.seeded.admin_user_id)
+    // Story 85-4a : la vente non codée d'avant l'Epic 85, validée sans codes.
+    common::tva::valider_sans_codes(pool, c.cid(), inv.id, c.seeded.admin_user_id)
         .await
-        .expect("validation")
         .journal_entry
         .entry
         .id
@@ -1812,4 +1816,81 @@ async fn mesure_d_un_lot_plein(pool: MySqlPool) {
         duree.as_secs_f64() < delai_s / 4.0,
         "{duree:?} contre {delai_s} s"
     );
+}
+
+/// Story 85-8a2 (AC-6, AC-7 (f), C-8a2-5) — le recodage suit la règle de méthode : une
+/// ligne de charge d'une année en TDFN dont le compte a pour défaut le code d'achat « sans
+/// impôt préalable » (genre `purchase`, ni catégorie ni chiffre, valable en toutes
+/// méthodes) n'est plus proposée à ce code (`DEFAULT_NOT_VALID`) ; dans une année en
+/// méthode effective, elle l'est.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_code_sans_impot_prealable_n_est_propose_qu_en_methode_effective(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    inscrire(
+        &pool,
+        &c,
+        d(2021, 1, 1),
+        &[
+            (2024, VatMethod::NetTaxRate, VatConsideration::Agreed),
+            (2025, VatMethod::Effective, VatConsideration::Agreed),
+        ],
+    )
+    .await;
+    let sansip = code(&pool, &c, "SIP", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("4000"), sansip).await;
+    let lignes = [
+        (c.compte("4000"), "10.00", "0"),
+        (c.compte("1000"), "0", "10.00"),
+    ];
+    let (tdfn, _, lt) = ecrire(&c, "2024-03-02", &lignes).await;
+    let page = lire_2024(&c).await;
+    assert_eq!(
+        ligne(ecriture(&page, tdfn), lt[0])["proposal"],
+        json!({ "vatCodeId": null, "reason": "DEFAULT_NOT_VALID" })
+    );
+    let (eff, _, le) = ecrire(&c, "2025-03-02", &lignes).await;
+    let (s, page) = lire(&c, "from=2025-01-01&to=2025-12-31").await;
+    assert_eq!(s, 200, "{page}");
+    assert_eq!(
+        ligne(ecriture(&page, eff), le[0])["proposal"]["vatCodeId"],
+        sansip
+    );
+}
+
+/// Story 85-8a1 (AC-4, AC-7 c) — un code d'achat proposé (défaut du compte) ou
+/// choisi pour la ligne d'un produit : la vérification à blanc (`check`) et
+/// l'application rendent `VAT_PURCHASE_CODE_ON_REVENUE`, l'audit du geste le
+/// retient ; jamais un refus (à côté du rang 8, `controles_a_blanc`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2024(&pool, &c, VatMethod::Effective).await;
+    let achat = code(&pool, &c, "AF", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("3000"), achat).await;
+    let (a, av, la) = vente_simple(&c, "2024-03-02").await;
+    let page = lire_2024(&c).await;
+    let attendu = json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 2, "group": 1 }]);
+    assert_eq!(
+        ecriture(&page, a)["check"],
+        json!({ "warnings": attendu }),
+        "{page}"
+    );
+    let (s, r) = appliquer(
+        &c,
+        &json!({ "entries": [element(a, av, &[(la[1], achat)])] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["accepted"][0]["warnings"], attendu, "{r}");
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'journal_entry.line_attributes_changed' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details["vatWarnings"], attendu, "{details}");
 }

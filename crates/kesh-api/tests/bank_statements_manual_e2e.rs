@@ -976,6 +976,7 @@ async fn seed_validated_invoice(c: &Ctx, pool: &MySqlPool, amount: Decimal) -> i
         pool,
         c.user_id,
         NewContact {
+            vat_number: None,
             company_id: c.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Exemple SA".into(),

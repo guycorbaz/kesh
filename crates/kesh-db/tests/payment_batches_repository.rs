@@ -82,6 +82,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -155,6 +156,7 @@ async fn make_invoice(
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.seeded.company_id,
             contact_id: ctx.supplier_id,
             supplier_invoice_number: Some(numero_unique("FF")),
@@ -166,6 +168,9 @@ async fn make_invoice(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price,

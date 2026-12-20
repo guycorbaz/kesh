@@ -1002,7 +1002,8 @@ test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)',
 	await expect(page.getByRole('columnheader', { name: 'Total TTC', exact: true })).toBeVisible();
 
 	await page.goto(`/invoices/${invoiceId}`);
-	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
+	// Story 85-4b (AC-6) : le pied commun nomme ce total « Total à payer ».
+	const pied = page.getByTestId('invoices-footer-total-amount');
 	await expect(pied).toHaveText('972.90');
 });
 

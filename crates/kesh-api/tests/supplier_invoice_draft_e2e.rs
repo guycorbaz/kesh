@@ -1109,6 +1109,7 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
     let v = kesh_db::repositories::supplier_invoices::create_validated(
         pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: c.seeded.company_id,
             contact_id: c.f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -1120,6 +1121,9 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -2184,6 +2188,10 @@ async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_post(pool: MySqlPo
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_put(pool: MySqlPool) {
     let c = setup(&pool).await;
+    // Story 85-7a (#396 a) : le taux se contrôle à la date ; 8,13 % est déclaré.
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, c.seeded.company_id, dec!(8.13))
+        .await
+        .unwrap();
     let (s, b) = post(
         &c,
         "/api/v1/supplier-invoices",

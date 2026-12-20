@@ -301,12 +301,16 @@ async fn poser_facture_au_taux(
         pool,
         s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
             due_date: Some(echeance),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),
@@ -397,9 +401,14 @@ async fn poser_facture_fournisseur(
     .execute(pool)
     .await
     .expect("compte fournisseurs");
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, s.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: s.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some(numero.into()),
@@ -411,6 +420,9 @@ async fn poser_facture_fournisseur(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation synthétique".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),

@@ -20,7 +20,7 @@ use crate::repositories::{accounts, audit_log};
 use crate::util::search::escape_boolean_ft;
 
 const COLUMNS: &str = "id, company_id, name, description, unit_price, vat_rate, \
-    default_revenue_account_id, active, version, created_at, updated_at";
+    default_revenue_account_id, vat_code_id, price_type, active, version, created_at, updated_at";
 
 /// Toujours scopé par `company_id` (anti-IDOR multi-tenant).
 ///
@@ -30,7 +30,8 @@ const COLUMNS: &str = "id, company_id, name, description, unit_price, vat_rate, 
 /// **à l'exécution** — et met toutes les routes produits en 500. Toute
 /// évolution du schéma doit toucher **les deux** constantes.
 const FIND_BY_ID_SCOPED_SQL: &str = "SELECT id, company_id, name, description, unit_price, \
-    vat_rate, default_revenue_account_id, active, version, created_at, updated_at FROM products \
+    vat_rate, default_revenue_account_id, vat_code_id, price_type, active, version, created_at, \
+    updated_at FROM products \
     WHERE id = ? AND company_id = ?";
 
 /// Snapshot JSON d'un produit pour l'audit log.
@@ -44,6 +45,8 @@ fn product_snapshot_json(p: &Product) -> serde_json::Value {
         "unitPrice": p.unit_price.to_string(),
         "vatRate": p.vat_rate.to_string(),
         "defaultRevenueAccountId": p.default_revenue_account_id,
+        "vatCodeId": p.vat_code_id,
+        "priceType": p.price_type.as_str(),
         "active": p.active,
         "version": p.version,
     })
@@ -178,8 +181,8 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
 
     let result = sqlx::query(
         "INSERT INTO products (company_id, name, description, unit_price, vat_rate, \
-         default_revenue_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+         default_revenue_account_id, vat_code_id, price_type) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.name)
@@ -187,6 +190,8 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
     .bind(new.unit_price)
     .bind(new.vat_rate)
     .bind(new.default_revenue_account_id)
+    .bind(new.vat_code_id)
+    .bind(new.price_type.as_str())
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -243,6 +248,25 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
+/// Story 85-4a — [`find_by_id`] sur un exécuteur quelconque (transaction de
+/// lecture de la préparation d'un brouillon, route de proposition) : actif ou
+/// archivé, scopé par `company_id`, lecture non verrouillante.
+pub async fn find_by_id_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<Product>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)
+}
+
 /// Liste paginée avec filtres dynamiques.
 pub async fn list_by_company_paginated(
     pool: &MySqlPool,
@@ -295,6 +319,8 @@ fn is_no_op_change(before: &Product, changes: &ProductUpdate) -> bool {
         && before.unit_price == changes.unit_price
         && before.vat_rate == changes.vat_rate
         && before.default_revenue_account_id == changes.default_revenue_account_id
+        && before.vat_code_id == changes.vat_code_id
+        && before.price_type == changes.price_type
 }
 
 /// Met à jour un produit actif. Verrouillage optimiste + audit {before, after}.
@@ -370,7 +396,8 @@ pub async fn update(
 
     let rows = sqlx::query(
         "UPDATE products SET name = ?, description = ?, unit_price = ?, vat_rate = ?, \
-         default_revenue_account_id = ?, version = version + 1 \
+         default_revenue_account_id = ?, vat_code_id = ?, price_type = ?, \
+         version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
@@ -378,6 +405,8 @@ pub async fn update(
     .bind(changes.unit_price)
     .bind(changes.vat_rate)
     .bind(changes.default_revenue_account_id)
+    .bind(changes.vat_code_id)
+    .bind(changes.price_type.as_str())
     .bind(id)
     .bind(company_id)
     .bind(version)
@@ -570,6 +599,8 @@ mod tests {
             unit_price: dec!(100.00),
             vat_rate: dec!(8.10),
             default_revenue_account_id: None,
+            vat_code_id: None,
+            price_type: Default::default(),
         }
     }
 
@@ -698,6 +729,8 @@ mod tests {
                 unit_price: dec!(250.5000),
                 vat_rate: dec!(2.60),
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
         )
         .await
@@ -718,6 +751,8 @@ mod tests {
                 unit_price: dec!(0),
                 vat_rate: dec!(0),
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
         )
         .await
@@ -754,6 +789,8 @@ mod tests {
                 unit_price: dec!(200.0000),
                 vat_rate: dec!(8.10),
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
         )
         .await
@@ -822,6 +859,8 @@ mod tests {
                 unit_price: dec!(1),
                 vat_rate: dec!(0),
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
         )
         .await
@@ -1459,6 +1498,8 @@ mod tests {
             unit_price: p.unit_price,
             vat_rate: p.vat_rate,
             default_revenue_account_id: p.default_revenue_account_id,
+            vat_code_id: p.vat_code_id,
+            price_type: p.price_type,
         }
     }
 

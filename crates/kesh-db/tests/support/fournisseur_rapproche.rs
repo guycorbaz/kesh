@@ -73,6 +73,7 @@ pub async fn preparer(pool: &MySqlPool, seeded: &SeededCompany) -> Fournisseur {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur rapproché SA".into(),
@@ -134,9 +135,14 @@ pub async fn facture_payee(
     jour: NaiveDate,
     montant: Decimal,
 ) -> (i64, i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -148,6 +154,9 @@ pub async fn facture_payee(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -313,9 +322,14 @@ pub async fn facture_ouverte(
     echeance: Option<NaiveDate>,
     montant: Decimal,
 ) -> (i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: numero.map(String::from),
@@ -327,6 +341,9 @@ pub async fn facture_ouverte(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,

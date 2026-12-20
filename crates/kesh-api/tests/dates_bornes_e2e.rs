@@ -226,6 +226,7 @@ impl Monde {
             &self.pool,
             self.societe.admin_user_id,
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: format!("Contact {}", seq()),
@@ -336,6 +337,7 @@ impl Monde {
         supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some(format!("FF-{}", seq())),
@@ -347,6 +349,9 @@ impl Monde {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Fournitures".into(),
                     quantity: rust_decimal::Decimal::ONE,
                     unit_price: dec!(50.00),
