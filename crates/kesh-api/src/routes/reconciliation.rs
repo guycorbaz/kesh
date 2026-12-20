@@ -2762,10 +2762,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                letterings::Actor {
-                    user_id: acteur.user_id,
-                    api_key_id: acteur.api_key_id,
-                },
+                acteur,
                 *bank_transaction_id,
                 *supplier_invoice_id,
                 batch_size,
@@ -3759,18 +3756,9 @@ async fn accept_one_invoice(
     //     avant (g), il prendrait les lignes avant la facture (C-15-1a2-6).
     //     Exercice tenu : celui de (d). Acteur : la clé d'API, s'il y en a une.
     //     Toute erreur est per-proposal.
-    letterings::sync_invoice_in_tx(
-        tx,
-        company_id,
-        invoice_id,
-        fiscal_year.id,
-        letterings::Actor {
-            user_id: acteur.user_id,
-            api_key_id: acteur.api_key_id,
-        },
-    )
-    .await
-    .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
+    letterings::sync_invoice_in_tx(tx, company_id, invoice_id, fiscal_year.id, acteur)
+        .await
+        .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
 
     // Step 9 — audit log reconciliation.accepted.
     let details_accepted = serde_json::json!({
@@ -3793,9 +3781,8 @@ async fn accept_one_invoice(
     });
     let entry_accepted = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            acteur.user_id,
-            acteur.api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -3836,14 +3823,7 @@ async fn accept_one_invoice(
     });
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            acteur.user_id,
-            acteur.api_key_id,
-            action,
-            "invoice",
-            invoice_id,
-            Some(details_paid),
-        ),
+        NewAuditLogEntry::par(acteur, action, "invoice", invoice_id, Some(details_paid)),
     )
     .await
     .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
@@ -4707,9 +4687,8 @@ async fn accept_one_split(
     });
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            acteur.user_id,
-            acteur.api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.split_applied",
             "bank_transaction",
             bank_transaction_id,
@@ -5347,9 +5326,8 @@ async fn accept_one_rule(
     }
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            acteur.user_id,
-            acteur.api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation_rule.applied",
             "reconciliation_rules",
             rule_id,
@@ -5383,9 +5361,8 @@ async fn accept_one_rule(
     });
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            acteur.user_id,
-            acteur.api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -5731,9 +5708,8 @@ async fn reject_batch(
         });
         audit_log::insert_in_tx(
             tx_outer,
-            NewAuditLogEntry::for_actor(
-                acteur.user_id,
-                acteur.api_key_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "reconciliation.rejected",
                 "bank_transaction",
                 rejected[0].bank_transaction_id,
@@ -6215,9 +6191,8 @@ async fn post_manual_once(
             });
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    acteur.user_id,
-                    acteur.api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.manual_matched",
                     "bank_transaction",
                     bank_transaction_id,
@@ -6697,9 +6672,8 @@ async fn post_split_once(
             });
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    acteur.user_id,
-                    acteur.api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.split_applied",
                     "bank_transaction",
                     bank_transaction_id,
@@ -7022,7 +6996,7 @@ pub async fn post_cancel_reconciliation(
     let company_id = current_user.company_id;
     // Story 36-4 (#1131) : l'acteur de la requête, clé d'API comprise, passé
     // entier au dépôt (C-36-4-1).
-    let acteur = Acteur::from(&current_user);
+    let acteur = current_user.acteur();
     // Revue P2 (B2-1) : corps brut, jamais refusé pour sa forme ou son type.
     let expect_unlink_only = parse_cancel_expectation(&body)?;
     // Story 53-6a (#1674, D6) : le geste ne lit plus la date du jour — la
@@ -7315,9 +7289,8 @@ async fn unreject_once(
 
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    acteur.user_id,
-                    acteur.api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.unrejected",
                     "bank_transaction",
                     bank_transaction_id,

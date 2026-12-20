@@ -1143,18 +1143,34 @@ async fn une_cle_d_api_est_l_acteur_d_une_facture_seule(pool: MySqlPool) {
         .await;
     assert_eq!(s, 200, "{body}");
     assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
-    for (action, entity) in [("reconciliation.accepted", tx), ("invoice.paid", f)] {
-        let (actor, key): (String, Option<i64>) = sqlx::query_as(
-            "SELECT actor_type, actor_api_key_id FROM audit_log \
-             WHERE action = ? AND entity_id = ?",
-        )
-        .bind(action)
-        .bind(entity)
-        .fetch_one(&pool)
-        .await
-        .unwrap_or_else(|e| panic!("{action} : {e}"));
-        assert_eq!((actor.as_str(), key), ("api_key", Some(key_id)), "{action}");
+    let je = body["accepted"][0]["journalEntryId"]
+        .as_i64()
+        .expect("journalEntryId");
+    // Chaque trace est unique et porte la clé (écriture de règlement, lettrage,
+    // règlement de la facture, rapprochement).
+    let attendu = (
+        "api_key".to_string(),
+        Some(key_id),
+        ctx.seeded.admin_user_id,
+    );
+    for (action, entity_type, entity) in [
+        ("reconciliation.accepted", "bank_transaction", tx),
+        ("invoice.paid", "invoice", f),
+        ("journal_entry.created", "journal_entry", je),
+    ] {
+        assert_eq!(
+            common::audit_actor_unique(&pool, action, entity_type, entity).await,
+            attendu,
+            "{action}"
+        );
     }
+    let lettrages: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log WHERE action = 'lettering.created'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lettrages, vec![("api_key".to_string(), Some(key_id))]);
 }
 
 // ============================================================
