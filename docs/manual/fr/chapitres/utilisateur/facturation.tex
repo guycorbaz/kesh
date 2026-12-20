@@ -302,6 +302,7 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
     \item L'avoir échappe à ces contrôles~: une facture émise doit rester annulable. Un compte archivé peut toutefois le bloquer (\S\ref{sec:avoir-compte-archive}). % R073
     \item Une validation qui croise une autre opération est rejouée. Après trois échecs, elle échoue sans rien enregistrer. % R075
+    \item Valider une facture coche la case \emph{Client} de son contact si elle ne l'était pas, et le dit à l'écran (\S\ref{sec:client-reste-client}). % R1601
 \end{itemize}
 
 \begin{keshrefus}
@@ -556,6 +557,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Le PDF est dans la langue de correspondance du client, à défaut dans celle des documents de la société. % R162
     \item Chaque téléchargement donne le même PDF~: le document émis, figé (\S\ref{sec:pdf-fige}). % R163
     \item Un compte principal à QR-IBAN donne ce QR-IBAN et une référence QRR~; sinon, l'IBAN sans référence structurée. % R164 % R165
+    \item Au rapprochement bancaire, un paiement qui porte cette référence QRR désigne la facture (\S\ref{sec:reference-qr-rapprochement}).
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
     \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
     \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main

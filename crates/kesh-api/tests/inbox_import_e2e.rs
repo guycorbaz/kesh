@@ -3189,6 +3189,14 @@ async fn supplier_candidates_by_iban(pool: MySqlPool) {
         .map(|c| c["id"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, vec![a, g, b], "ordre, filtres et plafond : {body}");
+    // 72-6a (AC 8) : le décompte de factures émises n'existe que sur les contacts
+    // du carnet ; il est absent des candidats fournisseur.
+    for c in body["candidates"].as_array().unwrap() {
+        assert!(
+            c.get("clientInvoiceCount").is_none(),
+            "clientInvoiceCount absent des candidats : {body}"
+        );
+    }
     assert!(
         !body.to_string().contains("CH93") && !body.to_string().contains("ch93"),
         "l'IBAN ne sort pas dans la réponse : {body}"

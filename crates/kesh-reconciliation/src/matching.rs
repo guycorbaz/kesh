@@ -10,9 +10,14 @@
 //!   solde une facture réglée en partie porte ce reste, pas le TTC — et
 //!   encore moins le HT `invoice.total_amount` (#246). Le crate restant pur
 //!   (pas d'accès DB), le caller fournit ce montant dans le tuple candidat.
-//! - **Référence** (0.40) : `1.0` si containment bidirectionnel post
-//!   normalisation `coalesce(reference, end_to_end_id, transaction_id)`
-//!   vs `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
+//! - **Référence** (0.40) : sur `coalesce(reference, end_to_end_id,
+//!   transaction_id)`. Si c'est une **référence QR valide** (blancs retirés,
+//!   27 chiffres, contrôle juste — `kesh_qrbill::validation::read_qrr`, Story
+//!   72-0, #2076) : `1.0` si et seulement si c'est la QRR Kesh de type facture
+//!   de **cette** facture (même société, même identifiant), `0.0` sinon —
+//!   jamais de comparaison au numéro. Sinon, règle de repli : `1.0` si
+//!   containment bidirectionnel post normalisation vs
+//!   `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
 //!   bidirectionnel, sinon `0.0`.
 //! - **Contact** (0.10) : `1.0` si substring bidirectionnel sur
 //!   `tx.counterparty_name` ↔ `contact.name` post normalisation,
@@ -47,6 +52,7 @@ use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::entities::supplier_invoice::SupplierInvoice;
 use kesh_db::repositories::reconciliation::{PayableDocument, imputation_order};
+use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use rust_decimal::Decimal;
 
 /// Un document que [`propose_matches`] sait noter : une facture client ou une
@@ -54,9 +60,13 @@ use rust_decimal::Decimal;
 ///
 /// Le montant et le contact se notent de la même façon pour les deux ; seule
 /// la **référence** diffère :
-/// - [`Invoice`] garde **exactement** la règle d'avant la story — containment
-///   bidirectionnel de `coalesce(reference, end_to_end_id, transaction_id)`
-///   contre `invoice_number`, demi-score si préfixe commun ≥ 4 ;
+/// - [`Invoice`] : si `coalesce(reference, end_to_end_id, transaction_id)` est
+///   une référence QR valide (Story 72-0, #2076), `1.0` pour la seule facture
+///   que désigne la QRR Kesh de type facture (société et identifiant), `0.0`
+///   pour toute autre — une QRR d'un autre type, d'une autre société ou d'un
+///   autre créancier ne désigne aucune facture client ; sinon, la règle d'avant
+///   la Story 30-1b, inchangée — containment bidirectionnel contre
+///   `invoice_number`, demi-score si préfixe commun ≥ 4 ;
 /// - [`SupplierInvoice`] : le **maximum de deux égalités normalisées** contre
 ///   la même valeur de la transaction — la référence de paiement
 ///   (`payment_reference`, QRR/SCOR à l'import d'un QR, texte libre à la
@@ -75,12 +85,30 @@ pub trait MatchableDocument: PayableDocument {
 
 impl MatchableDocument for Invoice {
     fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        reference_score(
+        let (tx_ref, tx_eid, tx_tid) = (
             tx.reference.as_deref(),
             tx.end_to_end_id.as_deref(),
             tx.transaction_id.as_deref(),
-            self.invoice_number.as_deref(),
-        )
+        );
+        // Story 72-0 (#2076, D2) : une QRR valide se juge par son identité,
+        // jamais par containment ni préfixe — `read_qrr` retire les blancs et
+        // contrôle la QRR, une seule fois.
+        match read_qrr(coalesce(tx_ref, tx_eid, tx_tid)) {
+            QrrReading::NotAQrr => {
+                reference_score(tx_ref, tx_eid, tx_tid, self.invoice_number.as_deref())
+            }
+            QrrReading::ValidOther => 0.0,
+            QrrReading::Kesh(q) => {
+                if q.kind == KeshQrrKind::Invoice
+                    && i64::try_from(q.company_id) == Ok(self.company_id)
+                    && i64::try_from(q.document_id) == Ok(self.id)
+                {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+        }
     }
 }
 
@@ -998,5 +1026,191 @@ mod tests {
             p.iter().map(|p| p.document_id).collect::<Vec<_>>(),
             [102, 101]
         );
+    }
+
+    // --- Story 72-0 (#2076) : la référence QR d'une facture client ----------
+    //
+    // Les QRR sont des littéraux figés, recalculés indépendamment (modulo 10
+    // récursif) ; le premier test les recoupe avec `build_qrr`, pour qu'aucune
+    // assertion ne soit vraie par construction.
+
+    /// QRR Kesh « facture », société 1, facture 11.
+    const QRR_1_11: &str = "000000000000100000000000119";
+    /// QRR Kesh « facture », société 1, facture 314.
+    const QRR_1_314: &str = "000000000000100000000003146";
+    /// QRR Kesh « facture », société 2, facture 314.
+    const QRR_2_314: &str = "000000000000200000000003142";
+    /// QRR Kesh « relevé » (`000001`), société 1, pièce 314.
+    const QRR_STMT_1_314: &str = "000001000000100000000003143";
+    /// QRR Kesh « relevé » (`000001`), société 1, pièce 11.
+    const QRR_STMT_1_11: &str = "000001000000100000000000117";
+    /// QRR Kesh « facture », société 1, facture 999 (qui n'est pas candidate).
+    const QRR_1_999: &str = "000000000000100000000009990";
+    /// QRR officielle de la directive SIX : préfixe inconnu.
+    const QRR_SIX: &str = "210000000003139471430009017";
+    /// QRR valide à société nulle.
+    const QRR_COMPANY_ZERO: &str = "000000000000000000000001008";
+    /// QRR valide à préfixe inconnu et société nulle.
+    const QRR_UNKNOWN_COMPANY_ZERO: &str = "000002000000000000000000078";
+
+    /// La forme imprimée d'une QRR, celle que Kesh imprime (`format_qrr`),
+    /// avec `sep` pour séparateur. Jamais réécrite ici.
+    fn grouped(qrr: &str, sep: char) -> String {
+        kesh_qrbill::pdf::format_qrr(qrr).replace(' ', &sep.to_string())
+    }
+
+    /// Une facture client d'une société donnée, au montant de 250.00.
+    fn client_invoice(company_id: i64, id: i64, number: Option<&str>) -> Invoice {
+        let mut inv = make_invoice(id, dec!(250.00), number, 50);
+        inv.company_id = company_id;
+        inv
+    }
+
+    /// Note de référence de chaque facture, par identifiant (toutes les
+    /// factures sont au montant de la transaction, donc toutes proposées).
+    fn reference_scores(tx: &BankTransaction, invoices: Vec<Invoice>) -> Vec<(i64, f64)> {
+        let cands: Vec<_> = invoices.into_iter().map(|i| cand(i, None)).collect();
+        let mut out: Vec<(i64, f64)> = propose_matches(tx, &cands)
+            .into_iter()
+            .map(|p| (p.document_id, p.score.reference_score))
+            .collect();
+        out.sort_by_key(|(id, _)| *id);
+        out
+    }
+
+    #[test]
+    fn qrr_literals_agree_with_build_qrr() {
+        use kesh_qrbill::validation::build_qrr;
+        assert_eq!(build_qrr(1, 11).unwrap(), QRR_1_11);
+        assert_eq!(build_qrr(1, 314).unwrap(), QRR_1_314);
+        assert_eq!(build_qrr(2, 314).unwrap(), QRR_2_314);
+        assert_eq!(build_qrr(1, 999).unwrap(), QRR_1_999);
+        assert_eq!(grouped(QRR_1_11, ' '), "00 00000 00000 10000 00000 00119");
+    }
+
+    /// AC 4 — la QRR désigne la facture 11, devant la 10 du même montant
+    /// (l'ordre d'imputation, à score égal, mettrait la 10 en tête).
+    #[test]
+    fn a_kesh_qrr_designates_its_invoice_among_equal_amounts() {
+        let tx = make_tx(dec!(250.00), Some(QRR_1_11), None);
+        let a = client_invoice(1, 10, Some("F-2026-010"));
+        let b = client_invoice(1, 11, Some("F-2026-011"));
+        let p = propose_matches(&tx, &[cand(a, None), cand(b, None)]);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0].document_id, 11);
+        assert!((p[0].score.reference_score - 1.0).abs() < 1e-10);
+        assert_eq!(p[1].document_id, 10);
+        assert_eq!(p[1].score.reference_score, 0.0);
+    }
+
+    /// AC 5 — une QRR ne note plus une facture dont le numéro figure par
+    /// hasard dans ses chiffres (`{SEQ:05}`, `{SEQ}` seul), ni par préfixe.
+    #[test]
+    fn a_kesh_qrr_no_longer_scores_an_invoice_number_found_in_its_digits() {
+        let tx = make_tx(dec!(250.00), Some(QRR_1_314), None);
+        let scores = reference_scores(
+            &tx,
+            vec![
+                client_invoice(1, 7, Some("00031")),
+                client_invoice(1, 8, Some("0000-1")),
+                client_invoice(1, 9, Some("1")),
+                client_invoice(1, 314, Some("F-2026-314")),
+            ],
+        );
+        assert_eq!(scores, vec![(7, 0.0), (8, 0.0), (9, 0.0), (314, 1.0)]);
+    }
+
+    /// AC 6 — une QRR valide qui n'est pas la QRR Kesh de cette facture note
+    /// 0, même quand le numéro de la facture figure dans ses chiffres (sans
+    /// quoi le repli sur le numéro ne se verrait pas).
+    #[test]
+    fn a_valid_qrr_that_is_not_this_invoice_scores_zero() {
+        for (qrr, number) in [
+            (QRR_2_314, "00031"),                // autre société, même identifiant
+            (QRR_STMT_1_314, "00031"),           // type relevé, même société et identifiant
+            (QRR_SIX, "00031"),                  // préfixe inconnu (QRR SIX)
+            (QRR_COMPANY_ZERO, "00000"),         // société nulle
+            (QRR_UNKNOWN_COMPANY_ZERO, "00000"), // préfixe inconnu, société nulle
+        ] {
+            assert!(
+                qrr.contains(number),
+                "décor : le numéro {number} doit figurer dans {qrr}"
+            );
+            let tx = make_tx(dec!(250.00), Some(qrr), None);
+            let scores = reference_scores(&tx, vec![client_invoice(1, 314, Some(number))]);
+            assert_eq!(scores, vec![(314, 0.0)], "QRR {qrr}");
+        }
+    }
+
+    /// AC 7 — ce qui n'est pas une QRR Kesh valide garde la note d'avant : une
+    /// chaîne de 27 chiffres au contrôle faux, ou une référence SCOR, se juge
+    /// par le numéro de la facture (repli), non par la lecture de la QRR.
+    #[test]
+    fn what_is_not_a_valid_qrr_keeps_the_fallback_score() {
+        // 27 chiffres, contrôle faux (le bon est 6) ; contient « 00031 ».
+        let bad_check = "000000000000100000000003147";
+        assert!(bad_check.contains("00031"));
+        assert!(matches!(read_qrr(bad_check), QrrReading::NotAQrr));
+        let tx = make_tx(dec!(250.00), Some(bad_check), None);
+        assert_eq!(
+            reference_scores(&tx, vec![client_invoice(1, 314, Some("00031"))]),
+            vec![(314, 1.0)]
+        );
+        // SCOR : le numéro de la facture y figure.
+        let scor = "RF18539007547034";
+        assert!(matches!(read_qrr(scor), QrrReading::NotAQrr));
+        let tx = make_tx(dec!(250.00), Some(scor), None);
+        assert_eq!(
+            reference_scores(&tx, vec![client_invoice(1, 314, Some("5390075"))]),
+            vec![(314, 1.0)]
+        );
+    }
+
+    /// AC 8 — la QRR se lit aussi dans `end_to_end_id` et `transaction_id`,
+    /// et sous sa forme imprimée (groupes de cinq, blancs quelconques).
+    #[test]
+    fn a_kesh_qrr_is_read_through_the_fallbacks_and_with_blanks() {
+        let invoice = || client_invoice(1, 11, Some("F-2026-011"));
+
+        let mut in_eid = make_tx(dec!(250.00), None, None);
+        in_eid.end_to_end_id = Some(QRR_1_11.to_string());
+        assert_eq!(reference_scores(&in_eid, vec![invoice()]), vec![(11, 1.0)]);
+
+        let mut in_tid = make_tx(dec!(250.00), None, None);
+        in_tid.transaction_id = Some(QRR_1_11.to_string());
+        assert_eq!(reference_scores(&in_tid, vec![invoice()]), vec![(11, 1.0)]);
+
+        for sep in [' ', '\u{00A0}', '\t'] {
+            let tx = make_tx(dec!(250.00), Some(&grouped(QRR_1_11, sep)), None);
+            assert_eq!(
+                reference_scores(&tx, vec![invoice()]),
+                vec![(11, 1.0)],
+                "séparateur {sep:?}"
+            );
+        }
+    }
+
+    /// AC 11 — test de documentation (D5) : une QRR qui ne désigne aucune
+    /// candidate ne crée rien ; `propose_matches` rend les mêmes candidates,
+    /// dans le même ordre, qu'avec une référence vide.
+    #[test]
+    fn a_qrr_designating_nothing_adds_no_candidate() {
+        let invoices = || {
+            vec![
+                cand(client_invoice(1, 10, Some("F-2026-010")), None),
+                cand(client_invoice(1, 11, Some("F-2026-011")), None),
+            ]
+        };
+        let shape = |reference: Option<&str>| {
+            let tx = make_tx(dec!(250.00), reference, None);
+            propose_matches(&tx, &invoices())
+                .into_iter()
+                .map(|p| (p.document_id, p.score.amount_score, p.score.contact_score))
+                .collect::<Vec<_>>()
+        };
+        let baseline = shape(None);
+        assert_eq!(baseline.len(), 2);
+        assert_eq!(shape(Some(QRR_STMT_1_11)), baseline);
+        assert_eq!(shape(Some(QRR_1_999)), baseline);
     }
 }

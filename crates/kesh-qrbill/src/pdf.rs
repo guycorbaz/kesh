@@ -3000,8 +3000,11 @@ fn format_iban(iban: &str) -> String {
     out
 }
 
-/// Format QRR (27 digits) as groups — SIX: `XX XXXXX XXXXX XXXXX XXXXX XXXXX` (2+5×5).
-fn format_qrr(qrr: &str) -> String {
+/// Forme imprimée d'une QRR de 27 chiffres, en groupes séparés par une espace —
+/// SIX : `XX XXXXX XXXXX XXXXX XXXXX XXXXX` (2 + 5×5). Toute autre longueur est
+/// rendue telle quelle. Publique pour que les tests des autres crates lisent la
+/// forme que Kesh imprime vraiment, non une copie.
+pub fn format_qrr(qrr: &str) -> String {
     if qrr.len() != 27 {
         return qrr.to_string();
     }

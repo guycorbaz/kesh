@@ -524,6 +524,12 @@ fn is_no_op_change(before: &Contact, changes: &ContactUpdate) -> bool {
 
 /// Met à jour un contact actif. Verrouillage optimiste + audit log (wrapper before/after).
 /// Retourne `IllegalStateTransition` si le contact est archivé.
+///
+/// **Un client qui a des factures émises le reste** (Story 72-6a, #2083) : décocher
+/// `is_client` d'un contact qui a des factures émises (validées, ou annulées par un
+/// avoir ; [`invoices::count_issued_by_contact`](crate::repositories::invoices::count_issued_by_contact))
+/// rend `DbError::ContactClientHasInvoices { count }`, sans rien écrire. Le refus
+/// vient après le conflit de version et le court-circuit « rien n'a changé ».
 pub async fn update(
     pool: &MySqlPool,
     id: i64,
@@ -566,6 +572,21 @@ pub async fn update(
     if is_no_op_change(&before, &changes) {
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(before);
+    }
+
+    // Story 72-6a (#2083, D2-D3) : un client qui a des factures émises le reste.
+    // Après le verrou de version et le no-op, avant l'UPDATE ; seule la DÉCOCHE
+    // est refusée (un non-client à factures se modifie, et se coche, comme avant).
+    // Le décompte lit la société du contact (`before.company_id`), sans verrou :
+    // aucun cycle de verrous avec la validation d'une facture (D9, E3 assumé).
+    if before.is_client && !changes.is_client {
+        let count =
+            crate::repositories::invoices::count_issued_by_contact(&mut *tx, before.company_id, id)
+                .await?;
+        if count > 0 {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::ContactClientHasInvoices { count });
+        }
     }
 
     let display = crate::entities::contact::derive_contact_address_display(
@@ -649,6 +670,72 @@ pub async fn update(
 
     tx.commit().await.map_err(map_db_error)?;
     Ok(after)
+}
+
+/// Story 72-6b (#2083, D1) — valider une facture **pose** le rôle « client » de
+/// son contact. Appelée par `invoices::validate_invoice` dans sa transaction,
+/// entre l'`UPDATE` de la facture et l'audit `invoice.validated` ; elle prend une
+/// **transaction**, jamais le pool : la pose ne survit pas à un refus.
+///
+/// Lecture **verrouillante** (`FOR UPDATE`, lecture courante, jamais l'instantané
+/// de la transaction, E2 et E5). Contact absent de la société : `Ok(false)`
+/// (branche défensive, l'étape 6 de la validation refuse avant). Rôle déjà posé :
+/// `Ok(false)`, ni version ni audit. Sinon `is_client = TRUE`, `version + 1`, une
+/// ligne `contact.updated` (`before`/`after`, `cause: "invoice.validated"`,
+/// `invoiceId`) au nom de l'utilisateur, et `Ok(true)`. Aucun filtre `active` : un
+/// contact archivé qui reçoit une facture est un client de l'histoire. Ne retire
+/// jamais le rôle.
+pub async fn ensure_client_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    contact_id: i64,
+    invoice_id: i64,
+    acteur: Acteur,
+) -> Result<bool, DbError> {
+    let before =
+        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
+            .bind(contact_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let Some(before) = before else {
+        return Ok(false);
+    };
+    if before.is_client {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE contacts SET is_client = TRUE, version = version + 1 WHERE id = ? AND company_id = ?",
+    )
+    .bind(contact_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let after = sqlx::query_as::<_, Contact>(FIND_BY_ID_SQL)
+        .bind(contact_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let details = serde_json::json!({
+        "before": contact_snapshot_json(&before),
+        "after": contact_snapshot_json(&after),
+        "cause": "invoice.validated",
+        "invoiceId": invoice_id,
+    });
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "contact.updated".to_string(),
+            "contact".to_string(),
+            contact_id,
+            Some(details),
+        ),
+    )
+    .await?;
+    Ok(true)
 }
 
 /// Archive un contact (active = false). Verrouillage optimiste + audit log.

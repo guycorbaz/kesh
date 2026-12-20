@@ -6556,3 +6556,11 @@ contacts-client-number-issues-reason-collision = In collisione con: { $others }
 contacts-client-number-issues-reason-overlong = Troppo lungo: { $chars } caratteri dopo la normalizzazione (al massimo 50)
 contacts-client-number-issues-empty = Nessun numero cliente da correggere.
 contacts-client-number-issues-error = Non è stato possibile leggere i numeri cliente da correggere.
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = Questo contatto ha fatture emesse: resta cliente.
+contact-form-is-client-locked-hint-one = Questo contatto ha 1 fattura emessa: resta cliente.
+contact-form-is-client-locked-hint = Questo contatto ha { $count } fatture emesse: resta cliente.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Il contatto di questa fattura non era cliente: Kesh ha spuntato la sua casella « Cliente ».

@@ -281,6 +281,23 @@ pub const INVOICE_TTC_DERIVED_JOIN_SQL: &str = concat!(
 /// `lt.ttc` nu.
 pub const INVOICE_TTC_DERIVED_SQL: &str = "(COALESCE(lt.ttc, 0) + i.rounding_amount)";
 
+/// Le prédicat **« facture ouverte »** d'une créance client : validée et non
+/// payée (Story 72-1, #2083, D2). **Prérequis : alias `i` sur `invoices`.**
+///
+/// Écrit une fois, lu par les trois lectures qui calculent un solde par client :
+/// la balance âgée (`kesh_report::aged_receivables`), la liste des factures
+/// ouvertes du compte client ([`super::customer_accounts::open_invoices`]) et
+/// l'échéancier ([`due_dates_summary`]) — si bien que le solde du compte, la
+/// ligne de la balance âgée et le total de l'échéancier ne peuvent pas diverger
+/// sur ce qu'est une facture ouverte.
+///
+/// **Sites laissés en l'état** (inventaire clos, fiche 72-1, D2) : les filtres
+/// « non payées » et « en retard » de la liste des factures (même texte), et les
+/// prédicats de l'éligibilité au rappel et des candidates du rapprochement, qui
+/// ajoutent leurs propres conditions et ne calculent aucun solde par client. Un
+/// `grep "paid_at IS NULL"` les retrouve.
+pub const OPEN_RECEIVABLE_INVOICE_SQL: &str = "i.status = 'validated' AND i.paid_at IS NULL";
+
 /// TTC canonique d'UNE facture (#246) via la forme scalaire — pour les
 /// call-sites qui n'ont pas les lignes chargées (ex. re-score de la
 /// réconciliation, 21-2b). Générique sur l'executor (utilisable en tx).
@@ -931,6 +948,70 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
+/// Nombre de factures **émises** d'un contact dans une société (Story 72-6a,
+/// D1) : validées (payées ou non), ou annulées par un avoir émis — la définition
+/// de « facture du compte » de la chronologie du compte client
+/// ([`CHRONOLOGY_INVOICE_SQL`]). Un brouillon ne compte pas.
+///
+/// Prend un exécuteur : le pool, ou la transaction de `contacts::update`
+/// (`&mut *tx`). Lecture cohérente, sans verrou.
+pub async fn count_issued_by_contact<'e, E>(
+    executor: E,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<i64, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT COUNT(*) FROM invoices i \
+         WHERE i.company_id = ? AND i.contact_id = ? AND {}",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ))
+    .bind(company_id)
+    .bind(contact_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Comme [`count_issued_by_contact`], pour plusieurs contacts en **une seule**
+/// requête groupée (liste des contacts, Story 72-6a, D5). Les contacts sans
+/// facture émise valent `0` dans la table rendue.
+pub async fn count_issued_by_contacts(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, i64>, DbError> {
+    let mut counts: std::collections::HashMap<i64, i64> =
+        contact_ids.iter().map(|id| (*id, 0)).collect();
+    if contact_ids.is_empty() {
+        return Ok(counts);
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "SELECT i.contact_id, COUNT(*) FROM invoices i WHERE i.company_id = ",
+    );
+    qb.push_bind(company_id);
+    qb.push(format!(
+        " AND {} AND i.contact_id IN (",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ));
+    let mut sep = qb.separated(", ");
+    for id in contact_ids {
+        sep.push_bind(*id);
+    }
+    qb.push(") GROUP BY i.contact_id");
+    let rows: Vec<(i64, i64)> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+    for (contact_id, n) in rows {
+        counts.insert(contact_id, n);
+    }
+    Ok(counts)
+}
+
 /// Retourne une facture par ID avec ses lignes, scopée par `company_id`.
 pub async fn find_by_id_with_lines(
     pool: &MySqlPool,
@@ -1108,7 +1189,8 @@ pub async fn due_dates_summary(
     ));
     qb.push(" WHERE i.company_id = ");
     qb.push_bind(company_id);
-    qb.push(" AND i.status = 'validated' AND i.paid_at IS NULL");
+    // Story 72-1 (D2) : le prédicat « ouverte », écrit une fois.
+    qb.push(format!(" AND {OPEN_RECEIVABLE_INVOICE_SQL}"));
 
     if let Some(cid) = query.contact_id {
         qb.push(" AND i.contact_id = ");
@@ -1890,6 +1972,9 @@ pub struct ValidatedInvoice {
     pub invoice: Invoice,
     pub lines: Vec<InvoiceLine>,
     pub journal_entry: crate::entities::JournalEntryWithLines,
+    /// Story 72-6b (#2083) : `true` si la validation a **posé** le rôle « client »
+    /// sur le contact de la facture (il ne l'avait pas) ; `false` s'il l'avait déjà.
+    pub client_role_added: bool,
 }
 
 /// Génère les lignes d'écriture comptable de la validation d'une facture de
@@ -2150,7 +2235,22 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      (fk_journal_entries_company), chaque compte
 ///                                      écrit (fk_jel_account), chaque projet tagué
 ///                                      (fk_jel_project)
+/// (8 bis)    contacts                  FOR UPDATE, après l'`UPDATE` de la facture
+///                                      (Story 72-6b : pose du rôle « client »,
+///                                      `contacts::ensure_client_in_tx`)
 /// ```
+///
+/// **Cycles rares, sans perte, non codés** (Story 72-6b, revue P1, L-1). La pose
+/// du rôle (8 bis) ajoute deux cycles possibles, tous deux rejoués sur
+/// interblocage. (a) Un contact à la fois client et fournisseur : la création ou la
+/// modification d'une facture fournisseur tient le contact `FOR UPDATE`
+/// (`supplier_invoices::lock_supplier_in_tx`) puis demande un verrou partagé sur le
+/// compte de ses lignes ; la validation tient le compte d'arrondi (2 bis') puis
+/// demande le contact. Il faut un écart d'arrondi et une ligne fournisseur sur le
+/// compte d'arrondi (6940 des plans livrés, de type charge). (b) Le repassage d'une
+/// facture fournisseur annulée tient l'exercice puis le fournisseur et balaie les
+/// exercices postérieurs ; une validation datée dans l'un d'eux le tient puis
+/// demande le contact (selon le plan d'exécution, non rejoué).
 ///
 /// L'étape (2 ter) ne prend aucun verrou. Le contrôle des taux, juste avant elle
 /// (Story tva1-2a, #395), non plus : lecture simple dans la transaction, comme le
@@ -2665,6 +2765,18 @@ pub async fn validate_invoice(
             .await
             .map_err(map_db_error)?;
 
+        // (8 bis) Story 72-6b (#2083, D1) : valider une facture pose le rôle
+        // « client » du contact, dans cette transaction, avant l'audit
+        // `invoice.validated` (la ligne `contact.updated` le précède).
+        let client_role_added = super::contacts::ensure_client_in_tx(
+            &mut tx,
+            company_id,
+            invoice_before.contact_id,
+            invoice_id,
+            acteur,
+        )
+        .await?;
+
         // (9) Audit log.
         let audit_details = serde_json::json!({
             "before": invoice_snapshot_json(&invoice_before, &lines_pre_materialization),
@@ -2700,6 +2812,7 @@ pub async fn validate_invoice(
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
+            client_role_added,
         })
     }
     .await;

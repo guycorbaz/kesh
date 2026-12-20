@@ -267,8 +267,9 @@ where
 }
 
 /// Un montant de frais à deux décimales exactement (`0.00` sans frais) : les frais
-/// sont tenus au centime, et l'API les rend sous cette forme.
-fn at_centime(mut v: rust_decimal::Decimal) -> rust_decimal::Decimal {
+/// sont tenus au centime, et l'API les rend sous cette forme. `pub(crate)` : le
+/// compte client (`customer_accounts`, Story 72-1) rend ses frais sous la même forme.
+pub(crate) fn at_centime(mut v: rust_decimal::Decimal) -> rust_decimal::Decimal {
     v.rescale(2);
     v
 }
