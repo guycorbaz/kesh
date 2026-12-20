@@ -1483,14 +1483,16 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
 // AC #29(g) — Large dataset perf (1000 entries, < 10s, < 5 MB)
 // ============================================================
 //
-// `#[ignore]` par défaut — coût ~30s en CI sandbox. Exécuter manuel via
-// `cargo test --ignored` pré-PR.
+// `#[ignore]` par défaut — test de volume, à lancer à la main (mesuré : export en ~0,13 s, test
+// entier en ~5 s, profil dev) : `cargo nextest run --run-ignored only --no-capture`.
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 #[ignore]
 async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_perf", Role::Comptable).await;
-    // Insertion bulk de ~1000 entries via SQL VALUES (...), (...).
+    // Mille écritures postées une à une par `post_entry` (donc `journal_entries::create`). Le libellé
+    // porte l'indice : à date égale, un libellé identique ferait refuser l'écriture par la règle
+    // anti-doublon (`JournalEntryProbableDuplicate`).
     let acc_asset = create_acc(
         &pool,
         ctx.user_id,
@@ -1510,7 +1512,6 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     )
     .await;
 
-    let mut entry_ids = Vec::with_capacity(1000);
     for i in 0..1000 {
         let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(i % 365);
         post_entry(
@@ -1520,15 +1521,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
             ctx.company_id,
             date,
             Journal::Ventes,
-            "Perf test entry",
+            &format!("Perf test entry {i}"),
             acc_asset,
             acc_rev,
             dec!(10.00),
         )
         .await;
-        if i % 100 == 0 {
-            entry_ids.push(i);
-        }
     }
 
     let app = spawn_app(pool).await;
@@ -1543,6 +1541,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let body = resp.bytes().await.unwrap();
     let elapsed = start.elapsed();
+    // La mesure sort du test lui-même (visible avec `--no-capture`), avant tout `assert!`.
+    eprintln!(
+        "PERF export_global_zip_large_dataset_perf : durée = {:?}, taille = {} octets",
+        elapsed,
+        body.len()
+    );
     assert!(
         elapsed < std::time::Duration::from_secs(10),
         "AC #29(g) perf : export > 10s pour ~1000 entries (got {:?})",
@@ -1553,6 +1557,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
         "AC #29(g) perf : ZIP > 5 MB pour ~1000 entries (got {} bytes)",
         body.len()
     );
+    // La mesure ne vaut que si l'export contient bien les mille écritures du jeu.
+    let entries = assert_zip_response(&body);
+    let csv = String::from_utf8_lossy(entry_bytes(&entries, "journal_entries.csv")).into_owned();
+    let n = csv.matches("Perf test entry ").count();
+    eprintln!("PERF écritures du jeu retrouvées dans journal_entries.csv : {n}");
+    assert_eq!(n, 1000, "l'export doit contenir les 1000 écritures du jeu");
 }
 
 // ============================================================

@@ -1890,5 +1890,5 @@ development_status:
   110-7-societe-et-reglages: done  # lot sans risque, huit issues ; close le 2026-12-19 (gate idefix vert, KF-029 + 1 pollution)
   110-8-ecrans-divers: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (288f8ab5d)
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
-  110-10-solde-dette-epic: backlog  # plafond : deux issues
+  110-10-solde-dette-epic: done  # 2026-12-20 close, gate complet vert (KF-076 #2195 hors story) ; 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
