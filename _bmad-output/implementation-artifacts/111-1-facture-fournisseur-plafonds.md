@@ -26,6 +26,10 @@ En tant qu'utilisateur qui saisit ou complète une facture fournisseur, je veux 
 - **Q1 — nombre de lignes.** La décision couvre les trois plafonds de ligne, pas le nombre de lignes. Sans borne, 1 001 lignes à 10^12 débordent `DECIMAL(19,4)` à l'écriture (erreur de base, 500). Recommandation : **200 lignes au plus**, comme la facture client (même constante partagée). *Le développement suit la recommandation tant que Guy n'a pas répondu ; sans réponse, T2 omet la borne du nombre de lignes et la fiche le déclare.*
 - **Q2 — pièce déjà enregistrée au-delà d'un plafond.** Un brouillon ou une pièce importée dont une ligne dépasse déjà un plafond (possible entre 10^12 et 10^15) serait refusé à sa prochaine sauvegarde. Recommandation : **ne pas coder** (cas rare, ne fausse pas les comptes) ; une phrase au manuel.
 
+## Coordination avec l'Epic 85 (contributeur)
+
+L'Epic 85 modifie `routes/supplier_invoices.rs` (code TVA par ligne) et `imported_supplier_invoices.rs`. La forme de T2 et T3 lui a été envoyée le 2026-12-20. **Prévenir l'agent du contributeur avant le premier commit de code, et si la forme change à la validation** ; si l'Epic 85 est déjà dans `main`, partir de son code, sinon le second arrivé résout.
+
 ## Critères d'acceptation
 
 - **AC1** — `POST /supplier-invoices` avec une quantité > 10^6, un prix > 10^9, ou `quantité × prix` > 10^12 rend **400 `VALIDATION_ERROR`** : « Ligne N : quantité trop élevée », « prix unitaire trop élevé », « total de ligne trop élevé » (mêmes textes que la facture client), rien d'écrit. Valeurs limites **acceptées** : exactement 10^6, 10^9, 10^12.
