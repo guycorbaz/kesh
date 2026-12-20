@@ -2308,9 +2308,7 @@ pub async fn post_accept(
     // exception, tenue par le registre (`RETRY_WITH_AUTORISE`).
     use kesh_db::retry::{DEFAULT_MAX_DEADLOCK_ATTEMPTS, retry_with};
     let company_id = current_user.company_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let bank_account_id = body.bank_account_id;
     // Story 43-2 — la date du jour, lue une fois avant les rejeux (patron du
     // dé-rapprochement), pour le règlement groupé.
@@ -2345,8 +2343,7 @@ pub async fn post_accept(
                     &pool,
                     company_id,
                     bank_account_id,
-                    user_id,
-                    actor_api_key_id,
+                    acteur,
                     proposals,
                     batch_size,
                     aujourd_hui,
@@ -2371,8 +2368,7 @@ async fn accept_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposals: Vec<AcceptProposalInput>,
     batch_size: i64,
     aujourd_hui: NaiveDate,
@@ -2400,8 +2396,7 @@ async fn accept_once(
                 tx_inner,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 &proposals,
                 batch_size,
                 aujourd_hui,
@@ -2545,8 +2540,7 @@ async fn accept_batch(
     tx_outer: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposals: &[AcceptProposalInput],
     batch_size: i64,
     aujourd_hui: NaiveDate,
@@ -2621,8 +2615,7 @@ async fn accept_batch(
                     tx_outer,
                     company_id,
                     bank_account_id,
-                    user_id,
-                    actor_api_key_id,
+                    acteur,
                     proposal,
                     batch_size,
                     aujourd_hui,
@@ -2705,8 +2698,7 @@ async fn accept_one(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposal: &AcceptProposalInput,
     batch_size: i64,
     aujourd_hui: NaiveDate,
@@ -2721,8 +2713,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 *invoice_id,
                 batch_size,
@@ -2738,8 +2729,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 splits,
                 *value_date,
@@ -2756,8 +2746,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 *rule_id,
                 *counterparty_account_id,
@@ -2774,8 +2763,8 @@ async fn accept_one(
                 company_id,
                 bank_account_id,
                 letterings::Actor {
-                    user_id,
-                    api_key_id: actor_api_key_id,
+                    user_id: acteur.user_id,
+                    api_key_id: acteur.api_key_id,
                 },
                 *bank_transaction_id,
                 *supplier_invoice_id,
@@ -2796,10 +2785,7 @@ async fn accept_one(
                     bank_transaction_id: *bank_transaction_id,
                     difference_account_id: *difference_account_id,
                     batch_size,
-                    acteur: Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     aujourd_hui,
                 },
                 invoice_ids,
@@ -2819,10 +2805,7 @@ async fn accept_one(
                     bank_transaction_id: *bank_transaction_id,
                     difference_account_id: *difference_account_id,
                     batch_size,
-                    acteur: Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     aujourd_hui,
                 },
                 supplier_invoice_ids,
@@ -2847,10 +2830,7 @@ async fn accept_one(
                     bank_transaction_id: *bank_transaction_id,
                     target: target.target(),
                     batch_size,
-                    acteur: Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                 },
                 libelles,
             )
@@ -3125,8 +3105,7 @@ async fn accept_one_invoice(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     bank_transaction_id: i64,
     invoice_id: i64,
     batch_size: i64,
@@ -3629,10 +3608,7 @@ async fn accept_one_invoice(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
@@ -3789,8 +3765,8 @@ async fn accept_one_invoice(
         invoice_id,
         fiscal_year.id,
         letterings::Actor {
-            user_id,
-            api_key_id: actor_api_key_id,
+            user_id: acteur.user_id,
+            api_key_id: acteur.api_key_id,
         },
     )
     .await
@@ -3818,8 +3794,8 @@ async fn accept_one_invoice(
     let entry_accepted = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+            acteur.user_id,
+            acteur.api_key_id,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -3842,7 +3818,7 @@ async fn accept_one_invoice(
     };
     let details_paid = serde_json::json!({
         "paid_at": paid_at_to_set.map(|d| d.and_utc()),
-        "paid_by_user_id": user_id,
+        "paid_by_user_id": acteur.user_id,
         "paid_via": "reconciliation",
         "reconciliation_audit_id": entry_accepted.id,
         "settlement_journal_entry_id": journal_entry_id,
@@ -3861,8 +3837,8 @@ async fn accept_one_invoice(
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+            acteur.user_id,
+            acteur.api_key_id,
             action,
             "invoice",
             invoice_id,
@@ -4365,8 +4341,7 @@ async fn accept_one_split(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     bank_transaction_id: i64,
     splits: &[SplitProposalLine],
     value_date: Option<NaiveDate>,
@@ -4661,10 +4636,7 @@ async fn accept_one_split(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
@@ -4736,8 +4708,8 @@ async fn accept_one_split(
     if let Err(e) = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+            acteur.user_id,
+            acteur.api_key_id,
             "reconciliation.split_applied",
             "bank_transaction",
             bank_transaction_id,
@@ -4969,8 +4941,7 @@ async fn accept_one_rule(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     bank_transaction_id: i64,
     rule_id: i64,
     counterparty_account_id: i64,
@@ -5285,10 +5256,7 @@ async fn accept_one_rule(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
@@ -5380,8 +5348,8 @@ async fn accept_one_rule(
     if let Err(e) = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+            acteur.user_id,
+            acteur.api_key_id,
             "reconciliation_rule.applied",
             "reconciliation_rules",
             rule_id,
@@ -5416,8 +5384,8 @@ async fn accept_one_rule(
     if let Err(e) = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+            acteur.user_id,
+            acteur.api_key_id,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -5564,9 +5532,7 @@ pub async fn post_reject(
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let bank_account_id = body.bank_account_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     let lock_result = with_account_lock(
@@ -5575,15 +5541,7 @@ pub async fn post_reject(
         bank_account_id,
         LOCK_TIMEOUT_SECS,
         async move |tx_inner| {
-            reject_batch(
-                tx_inner,
-                company_id,
-                bank_account_id,
-                user_id,
-                actor_api_key_id,
-                &ids,
-            )
-            .await
+            reject_batch(tx_inner, company_id, bank_account_id, acteur, &ids).await
         },
     )
     .await;
@@ -5683,8 +5641,7 @@ async fn reject_batch(
     tx_outer: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     ids: &[i64],
 ) -> Result<RejectResponse, ReconciliationError> {
     let mut rejected: Vec<RejectedProposal> = Vec::new();
@@ -5775,8 +5732,8 @@ async fn reject_batch(
         audit_log::insert_in_tx(
             tx_outer,
             NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+                acteur.user_id,
+                acteur.api_key_id,
                 "reconciliation.rejected",
                 "bank_transaction",
                 rejected[0].bank_transaction_id,
@@ -6099,9 +6056,7 @@ async fn post_manual_once(
     let bank_account_id = body.bank_account_id;
     let bank_transaction_id = body.bank_transaction_id;
     let counterparty_account_id = body.counterparty_account_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     // Étapes 5 à 9 dans `with_account_lock` (atomicité §validation-handler-side
@@ -6201,10 +6156,7 @@ async fn post_manual_once(
                     tx_inner,
                     fiscal_year.id,
                     // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-                    Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     new_je,
                     false,
                 )
@@ -6264,8 +6216,8 @@ async fn post_manual_once(
             audit_log::insert_in_tx(
                 tx_inner,
                 NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                    acteur.user_id,
+                    acteur.api_key_id,
                     "reconciliation.manual_matched",
                     "bank_transaction",
                     bank_transaction_id,
@@ -6635,9 +6587,7 @@ async fn post_split_once(
     let bank_account_id = body.bank_account_id;
     let bank_transaction_id = body.bank_transaction_id;
     let body_value_date = body.value_date;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     let lock_result: Result<i64, ReconciliationError> = with_account_lock(
@@ -6700,10 +6650,7 @@ async fn post_split_once(
                     tx_inner,
                     fiscal_year.id,
                     // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-                    Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     new_je,
                     false,
                 )
@@ -6751,8 +6698,8 @@ async fn post_split_once(
             audit_log::insert_in_tx(
                 tx_inner,
                 NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                    acteur.user_id,
+                    acteur.api_key_id,
                     "reconciliation.split_applied",
                     "bank_transaction",
                     bank_transaction_id,
@@ -7288,8 +7235,7 @@ pub async fn post_unreject_transaction(
         &state.pool,
         current_user.company_id,
         id,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
     )
     .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
@@ -7302,8 +7248,7 @@ async fn unreject_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     bank_transaction_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<(), AppError> {
     let bank_account_id =
         bank_account_of_transaction(pool, company_id, bank_transaction_id).await?;
@@ -7371,8 +7316,8 @@ async fn unreject_once(
             audit_log::insert_in_tx(
                 tx_inner,
                 NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                    acteur.user_id,
+                    acteur.api_key_id,
                     "reconciliation.unrejected",
                     "bank_transaction",
                     bank_transaction_id,
