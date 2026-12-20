@@ -253,7 +253,7 @@ async fn facture(
     .expect("contact");
     let inv = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id,
@@ -986,7 +986,7 @@ async fn a_concurrent_partial_settlement_is_refused_by_the_version(pool: MySqlPo
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -1230,7 +1230,7 @@ async fn a_grouped_entry_refuses_modification_and_keeps_its_line_keys(pool: MySq
         .unwrap();
     let nouveau = kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2005,12 +2005,18 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
     let bt = transaction(&pool, &m, dec!(300.00), en_2019(6, 15)).await;
     regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
     let (c, u) = (m.s.company_id, m.s.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE fiscal_year_id = ?")
             .bind(m.s.fiscal_year_id)
@@ -2035,7 +2041,7 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
             .await
             .unwrap();
     assert_eq!(apres, du_jour, "rien dans l'exercice du jour");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -2076,7 +2082,7 @@ async fn a_grouped_invoice_refuses_a_credit_note_and_a_manual_unlettering(pool: 
             invoice_id: a,
             date: jour(11, 17),
         },
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
     )
     .await;
     assert!(
@@ -2248,7 +2254,7 @@ async fn each_invoice_and_bank_account_refusal_writes_nothing(pool: MySqlPool) {
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2474,7 +2480,7 @@ async fn three_invoices_one_partly_settled_and_a_five_franc_gap(pool: MySqlPool)
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2779,7 +2785,7 @@ async fn step_four_refuses_before_the_date_when_nothing_is_due_or_the_sale_is_ma
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {

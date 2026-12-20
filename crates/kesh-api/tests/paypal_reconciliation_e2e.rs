@@ -2803,3 +2803,130 @@ async fn cout_de_la_revue_600_transactions_600_ecritures(pool: MySqlPool) {
     assert_eq!(liens, 600, "les 600 ventes rattachables");
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
 }
+
+// ============================================================
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
+// identique déjà comptabilisé sur un autre compte bancaire (retrait PayPal,
+// voie A : la contrepartie **préremplie**)
+// ============================================================
+
+/// La table `sameAmountReceived` de la revue : une liste d'objets (vide quand
+/// rien), jamais absente.
+fn bleus(revue: &Value) -> Vec<Value> {
+    revue["sameAmountReceived"]
+        .as_array()
+        .unwrap_or_else(|| panic!("`sameAmountReceived` doit être une liste : {revue}"))
+        .clone()
+}
+
+impl Ctx {
+    /// Une réception `+montant` CHF sur le compte bancaire `bank`, datée `le`,
+    /// comptabilisée `D ledger / C produit` et rapprochée de son écriture :
+    /// (transaction, écriture).
+    async fn reception_passee(
+        &self,
+        bank: i64,
+        ledger: i64,
+        montant: &str,
+        le: &str,
+    ) -> (i64, i64) {
+        let t = self.autre_cote(bank, montant, le).await;
+        let (s, b) = self
+            .post(
+                "/api/v1/journal-entries",
+                json!({
+                    "entryDate": le,
+                    "journal": "Banque",
+                    "description": "Encaissement",
+                    "lines": [
+                        { "accountId": ledger, "debit": montant, "credit": "0" },
+                        { "accountId": self.produit, "debit": "0", "credit": montant },
+                    ],
+                }),
+            )
+            .await;
+        assert_eq!(s, 201, "écriture : {b}");
+        let e = b["id"].as_i64().unwrap();
+        let (s, b) = self.rattacher(t, e).await;
+        assert_eq!(s, 200, "rattachement de la réception : {b}");
+        (t, e)
+    }
+}
+
+/// AC4 (voie A), AC2 — le retrait de 1000.00 CHF (28 février) : sa contrepartie
+/// préremplie est la banque principale ; la réception de 1000.00 comptabilisée
+/// sur ce compte le 1er mars donne le bleu, et l'acceptation passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_bleu_retrait_sur_la_contrepartie_prerempli(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let revue = ctx.revue().await;
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "rien avant : {revue}");
+    let v = proposition(&revue, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    assert_eq!(v["counterpartyAccountId"], ctx.banque, "prérempli : {v}");
+
+    let ba = ctx.ba_banque().await;
+    let (reception, ecriture) = ctx
+        .reception_passee(ba, ctx.banque, "1000.00", "2020-03-01")
+        .await;
+    let revue = ctx.revue().await;
+    let tous = bleus(&revue);
+    assert_eq!(tous.len(), 1, "{revue}");
+    let b = &tous[0];
+    assert_eq!(b["proposedTransactionId"], retrait, "{b}");
+    assert_eq!(b["bankTransactionId"], reception, "{b}");
+    assert_eq!(b["journalEntryId"], ecriture, "{b}");
+    assert_eq!(b["bookingDate"], "2020-03-01", "{b}");
+    assert_eq!(b["bankAccountId"], ba, "{b}");
+    assert_eq!(b["bankAccountLabel"], "Banque", "{b}");
+    assert_eq!(b["amount"], "1000.00", "{b}");
+    // Non bloquant : l'acceptation passe comme avant.
+    let (s, b) = ctx.accepter(vec![proposition(&revue, retrait)]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC4 (voie A) — sans compte bancaire principal, la contrepartie préremplie est
+/// vide : pas de bleu, même avec la réception.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_pas_de_bleu_sans_contrepartie_prerempli(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let ba = ctx.ba_banque().await;
+    ctx.reception_passee(ba, ctx.banque, "1000.00", "2020-03-01")
+        .await;
+    sqlx::query("UPDATE bank_accounts SET is_primary = FALSE WHERE id = ?")
+        .bind(ba)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let revue = ctx.revue().await;
+    let v = proposition(&revue, retrait);
+    assert!(
+        v.get("counterpartyAccountId").is_none_or(|c| c.is_null()),
+        "{v}"
+    );
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
+}
+
+/// AC4 (voie A) — la réception est sur un **autre** compte du plan que la
+/// contrepartie préremplie : pas de bleu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_pas_de_bleu_sur_un_autre_compte_du_plan(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let c = ctx.seeded.company_id;
+    let autre_ledger = compte(&pool, c, "1040", "Asset", None).await;
+    let autre_ba: i64 = sqlx::query_scalar(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Poste', 'CH3908704016075473007', FALSE, ?) RETURNING id",
+    )
+    .bind(c)
+    .bind(autre_ledger)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    ctx.reception_passee(autre_ba, autre_ledger, "1000.00", "2020-03-01")
+        .await;
+    let revue = ctx.revue().await;
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
+}

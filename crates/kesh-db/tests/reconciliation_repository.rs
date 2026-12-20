@@ -16,6 +16,7 @@
 //! création/validation invoice.
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_db::entities::Acteur;
 use kesh_db::entities::{
     BankImportSourceFormat, ContactType, NewBankAccount, NewBankImport, NewBankTransaction,
     NewContact, NewUser, OrgType, Role,
@@ -86,7 +87,7 @@ async fn create_test_bank_account(pool: &MySqlPool, company_id: i64, iban: &str)
 async fn create_test_contact(pool: &MySqlPool, company_id: i64, user_id: i64, name: &str) -> i64 {
     contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             contact_type: ContactType::Entreprise,

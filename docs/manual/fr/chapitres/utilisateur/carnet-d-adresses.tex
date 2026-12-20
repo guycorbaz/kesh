@@ -70,11 +70,12 @@ elles n'apparaissent jamais sur les factures ni les paiements. Le bouton
 et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un prénom
 fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…) ---
 affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
+Les champs d'une personne sont bornés~: prénom et nom 70 caractères au plus, fonction 100, email 320, téléphone 50. Plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran. % R1772
 \end{keshnote}
 
 \subsubsection{Si le contact a changé entre-temps}\label{sec:conflit-contact}
 
-Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
+Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) (hors les mentions qui suivent la saisie et l'annonce au lecteur d'écran, propres à l'écran de la société) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
 
 \begin{itemize}
     \item Votre enregistrement est refusé, et Kesh \textbf{relit le contact} avant de vous laisser recommencer. Le formulaire reste ouvert et votre saisie n'est pas perdue. % R480

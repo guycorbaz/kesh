@@ -903,7 +903,7 @@ pub async fn create_invoice(
     // `invoices::create` ouvre sa propre transaction et n'écrit rien hors
     // d'elle : un rejeu ne double rien.
     let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::create", || {
-        invoices::create(&state.pool, current_user.user_id, new.clone())
+        invoices::create(&state.pool, current_user.acteur(), new.clone())
     })
     .await?;
     Ok((
@@ -977,7 +977,7 @@ pub async fn update_invoice(
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
             changes.clone(),
         )
     })
@@ -1032,7 +1032,7 @@ pub async fn validate_invoice_handler(
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.user_id)
+        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
     Ok(Json(InvoiceResponse::from_parts(
@@ -1087,7 +1087,7 @@ pub async fn unvalidate_invoice_handler(
             &state.pool,
             company.id,
             id,
-            current_user.user_id,
+            current_user.acteur(),
             payload.version,
         )
     })
@@ -1370,7 +1370,7 @@ pub async fn settle_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::settle", || {
         kesh_db::repositories::invoice_settlements_write::settle_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             choice,
@@ -1449,7 +1449,7 @@ pub async fn write_off_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::write_off", || {
         kesh_db::repositories::invoice_settlements_write::write_off_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             nature,

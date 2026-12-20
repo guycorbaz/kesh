@@ -2437,6 +2437,8 @@ provider-select-all = Tout cocher
 provider-select-none = Tout décocher
 provider-accept = Accepter la sélection
 provider-accept-progress = Lot { $current } sur { $total }
+provider-review-same-amount-badge = Montant identique
+provider-review-same-amount-received = Un montant identique ({ $amount }), du { $date }, est déjà comptabilisé sur { $account } (écriture n° { $entry }). Vérifiez qu’il ne s’agit pas de cette opération avant de l’accepter.
 provider-col-date = Date
 provider-col-kind = Genre
 provider-col-amount = Montant
@@ -2562,6 +2564,7 @@ reports-section-expenses = Charges
 reports-total-assets = Total actifs
 reports-total-liabilities = Total passifs
 reports-total-equity = Total capitaux propres
+reports-total-liabilities-and-equity = Total passifs et capitaux propres
 reports-total-revenues = Total produits
 reports-total-expenses = Total charges
 reports-total-debit = Total débit
@@ -3411,6 +3414,8 @@ settings-company-address-conflict-reload-failed = Conflit de version et recharge
 # Story 34-6 (#953) — l'avis d'un conflit de version, commun aux trois éditions de la société.
 settings-company-conflict-changed = Enregistré entre-temps : { $value }
 settings-company-conflict-merged = Repris de l’enregistrement entre-temps : { $value }
+settings-company-conflict-changed-named = { $field } — enregistré entre-temps : { $value }
+settings-company-conflict-merged-named = { $field } — repris de l’enregistrement entre-temps : { $value }
 settings-company-conflict-will-replace = Conflit de version : la société a été modifiée entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.
 settings-company-conflict-merged-notice = Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.
 settings-company-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
@@ -4512,6 +4517,8 @@ mcp-server-settings-title = Réglages du serveur
 mcp-server-settings-updated = Dernière modification : { $date }
 mcp-server-state-off = Désactivé : /mcp répond comme une adresse qui n’existe pas.
 mcp-server-state-on = Activé : le serveur répond aux clés MCP de cette société, depuis les adresses admises.
+mcp-server-state-pending-off = Modification non enregistrée : le serveur sera désactivé à l’enregistrement.
+mcp-server-state-pending-on = Modification non enregistrée : le serveur sera activé à l’enregistrement.
 mcp-server-title = Serveur MCP
 mcp-server-warning-filter-off = Filtre désactivé : toute adresse est admise.
 mcp-server-warning-network-any-v4 = { $entry } admet tout client IPv4 ; pour admettre les deux familles, il faut les deux entrées.
@@ -4856,6 +4863,8 @@ reconciliation-failed-fx-revaluation = L’écriture visée est une réévaluati
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Compte analytique de la facture changé
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Compte analytique de l'écriture changé
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changer le compte analytique modifierait une écriture d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
    *[other] Changer le compte analytique modifierait { $entryCount } écritures d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.

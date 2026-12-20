@@ -15,6 +15,7 @@
 //!
 //! Pré-requis : MariaDB démarré localement.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -203,7 +204,7 @@ async fn create_account(
     }
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -478,7 +479,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
         .unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
@@ -508,7 +509,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
     .id;
     let (invoice, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id,

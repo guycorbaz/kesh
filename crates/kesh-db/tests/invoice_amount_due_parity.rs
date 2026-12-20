@@ -21,6 +21,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::repositories::invoice_settlements::{
@@ -44,7 +45,7 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -112,19 +113,24 @@ async fn validated(
             .collect(),
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     inv.id
 }
 
 async fn settle(pool: &MySqlPool, seeded: &SeededCompany, invoice_id: i64, amount: Decimal) -> i64 {
     invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice_id,
         SettlementChoice::InternalAccount {
@@ -151,7 +157,7 @@ async fn credit(
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir")
@@ -591,7 +597,7 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
     let contact = make_contact(&pool, &seeded).await;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             company_id: seeded.company_id,
             contact_id: contact,
@@ -624,7 +630,10 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
         seeded.admin_user_id,
         inv.id,
     );
-    let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+    let tache =
+        tokio::spawn(
+            async move { invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await },
+        );
     let vue = attendre_une_requete_en_cours(
         &pool,
         &["FROM accounts WHERE id", "account_type IN", "FOR UPDATE"],
@@ -688,7 +697,7 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
         async move {
             let (inv, lignes) = invoices::create(
                 &pool,
-                admin,
+                Acteur::utilisateur(admin),
                 NewInvoice {
                     company_id: company,
                     contact_id: contact,
@@ -701,7 +710,7 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
             )
             .await
             .expect("create invoice");
-            invoices::validate_invoice(&pool, company, inv.id, admin)
+            invoices::validate_invoice(&pool, company, inv.id, Acteur::utilisateur(admin))
                 .await
                 .expect("validate invoice");
             (inv.id, lignes)

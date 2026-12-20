@@ -802,8 +802,9 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "invoice_pdf::refreeze_invoice_pdf", Traced, SansEcritureAuJournal),
     ("post", "invoices::settle_invoice_handler", Traced, Rejouee),
     ("post", "invoices::write_off_invoice_handler", Traced, Rejouee),
-    // Story 36-16a (#1167) — `invoice.project_reassigned`, dans la transaction ;
-    // réécrit les lignes et les versions des écritures de la facture.
+    // Story 36-16a (#1167) — `invoice.project_reassigned`, dans la transaction,
+    // et (Story 110-3) une `journal_entry.project_reassigned` par écriture
+    // modifiée, avant elle ; réécrit les lignes et les versions des écritures de la facture.
     ("post", "invoices::reassign_project_handler", Traced, Rejouee),
     ("post", "invoices::cancel_invoice_settlement_handler", Traced, Rejouee),
     ("post", "supplier_invoices::cancel_supplier_invoice_settlement", Traced, Rejouee),

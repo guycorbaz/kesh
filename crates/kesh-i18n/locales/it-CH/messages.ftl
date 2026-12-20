@@ -2347,6 +2347,8 @@ provider-select-all = Seleziona tutto
 provider-select-none = Deseleziona tutto
 provider-accept = Accetta la selezione
 provider-accept-progress = Lotto { $current } su { $total }
+provider-review-same-amount-badge = Importo identico
+provider-review-same-amount-received = Un importo identico ({ $amount }), del { $date }, è già contabilizzato su { $account } (scrittura n. { $entry }). Verificate che non si tratti di questa operazione prima di accettarla.
 provider-col-date = Data
 provider-col-kind = Genere
 provider-col-amount = Importo
@@ -2469,6 +2471,7 @@ reports-section-expenses = Costi
 reports-total-assets = Totale attivi
 reports-total-liabilities = Totale passivi
 reports-total-equity = Totale patrimonio netto
+reports-total-liabilities-and-equity = Totale passivi e patrimonio netto
 reports-total-revenues = Totale ricavi
 reports-total-expenses = Totale costi
 reports-total-debit = Totale dare
@@ -3252,6 +3255,8 @@ settings-company-address-conflict-reload-failed = Conflitto di versione e ricari
 # Story 34-6 (#953) — avviso di un conflitto di versione, comune alle tre modifiche della società.
 settings-company-conflict-changed = Salvato nel frattempo: { $value }
 settings-company-conflict-merged = Ripreso dal salvataggio nel frattempo: { $value }
+settings-company-conflict-changed-named = { $field } — salvato nel frattempo: { $value }
+settings-company-conflict-merged-named = { $field } — ripreso dal salvataggio nel frattempo: { $value }
 settings-company-conflict-will-replace = Conflitto di versione: la società è stata modificata nel frattempo. Salvare di nuovo sostituirà i valori salvati indicati sotto i campi.
 settings-company-conflict-merged-notice = Conflitto di versione: i campi che non avevate modificato hanno ripreso il valore salvato nel frattempo. Verificate, poi salvate di nuovo.
 settings-company-conflict-already-saved = Questi valori erano già salvati.
@@ -4429,6 +4434,8 @@ mcp-server-settings-title = Impostazioni del server
 mcp-server-settings-updated = Ultima modifica: { $date }
 mcp-server-state-off = Disattivato: /mcp risponde come un indirizzo che non esiste.
 mcp-server-state-on = Attivato: il server risponde alle chiavi MCP di questa società, dagli indirizzi ammessi.
+mcp-server-state-pending-off = Modifica non salvata: il server sarà disattivato al salvataggio.
+mcp-server-state-pending-on = Modifica non salvata: il server sarà attivato al salvataggio.
 mcp-server-title = Server MCP
 mcp-server-warning-filter-off = Filtro disattivato: ogni indirizzo è ammesso.
 mcp-server-warning-network-any-v4 = { $entry } ammette ogni client IPv4; per ammettere le due famiglie, servono le due voci.
@@ -4773,6 +4780,8 @@ reconciliation-failed-fx-revaluation = La registrazione interessata è una rival
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Conto analitico della fattura cambiato
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Conto analitico della registrazione cambiato
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Cambiare il conto analitico modificherebbe una registrazione di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
    *[other] Cambiare il conto analitico modificherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.

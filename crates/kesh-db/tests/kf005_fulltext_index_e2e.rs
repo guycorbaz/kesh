@@ -87,7 +87,7 @@ async fn seed_contacts(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         contacts::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewContact {
                 company_id,
                 contact_type: ContactType::Entreprise,
@@ -121,7 +121,7 @@ async fn seed_products(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         products::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewProduct {
                 company_id,
                 name: format!("Produit-{company_id}-Marie-{i:04}"),
@@ -197,7 +197,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let asset = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1000".into(),
@@ -218,7 +218,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let expense = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "6000".into(),
@@ -489,7 +489,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     // retournerait les 2 factures.
     let contact_a = contacts::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewContact {
             company_id: company_a,
             contact_type: ContactType::Entreprise,
@@ -519,7 +519,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .id;
     let contact_b = contacts::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewContact {
             company_id: company_b,
             contact_type: ContactType::Entreprise,
@@ -560,7 +560,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
 
     let (inv_a, _) = invoices::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewInvoice {
             company_id: company_a,
             contact_id: contact_a,
@@ -575,7 +575,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .unwrap();
     let (inv_b, _) = invoices::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewInvoice {
             company_id: company_b,
             contact_id: contact_b,

@@ -185,7 +185,7 @@ async fn complete_import_once(
     id: i64,
     req: &CreateSupplierInvoiceRequest,
 ) -> Result<supplier_invoices::SupplierInvoiceSettlementView, AppError> {
-    let user_id = current_user.user_id;
+    let acteur = current_user.acteur();
 
     let mut tx = pool
         .begin()
@@ -221,7 +221,7 @@ async fn complete_import_once(
         let created = supplier_invoices::create_draft_in_tx_with_policy(
             &mut tx,
             new,
-            user_id,
+            acteur,
             req.duplicate_policy(),
         )
         .await?;

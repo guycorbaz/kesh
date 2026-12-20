@@ -23,6 +23,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::errors::{DbError, SettlementCancelBlocker};
 use kesh_db::repositories::journal_entries::DocumentKind;
 use kesh_db::repositories::letterings::{
@@ -694,7 +695,7 @@ async fn nothing_due_on_a_line_open_today(pool: MySqlPool) {
     assert_eq!(n, 1, "montage : la ligne de créance de l'avoir déplacée");
     companies::lock_books(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.company(),
         le,
         crate::jour::aujourd_hui_test(),
@@ -783,7 +784,7 @@ async fn view_fields_origins_and_periods(pool: MySqlPool) {
     // Sous la borne.
     companies::lock_books(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.company(),
         jours_avant(45),
         crate::jour::aujourd_hui_test(),
@@ -883,7 +884,7 @@ async fn as_of_under_the_lock_is_stable_until_an_admin_unlocks(pool: MySqlPool) 
     let borne = jours_avant(80);
     companies::lock_books(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.company(),
         borne,
         crate::jour::aujourd_hui_test(),
@@ -965,7 +966,7 @@ async fn as_of_above_the_lock_moves(pool: MySqlPool) {
     let cle = lettrer(&pool, &m, &[a, b]).await;
     companies::lock_books(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.company(),
         jours_avant(60),
         crate::jour::aujourd_hui_test(),

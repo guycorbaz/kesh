@@ -219,6 +219,23 @@ Cochez les propositions (ou \emph{Tout cocher}), puis \emph{Accepter la sélecti
     \item Le téléchargement se lance à la main, depuis la page (aucun téléchargement périodique)~; les versements manuels ne se téléchargent pas.
 \end{itemize}
 
+\subsection{Un montant identique déjà comptabilisé}\label{sec:montant-identique}
+
+Les revues de Stripe, de PayPal et de Wise signalent, \textbf{avant l'acceptation}, qu'un montant identique est déjà comptabilisé sur un autre de vos comptes bancaires. Le signal est une ligne sous la proposition, repérée par la pastille bleue \emph{Montant identique}. Elle donne le montant, la date, le compte et le numéro de l'écriture.
+
+\begin{itemize}
+    \item \textbf{Quelles propositions.} Le signal ne concerne que les propositions qui \textbf{débitent un compte bancaire de Kesh}~: un versement Stripe, une règle dont la contrepartie est un compte bancaire, un retrait PayPal. Une conversion Wise débite aussi un compte bancaire, mais elle n'est jamais signalée. Il en va de même des frais, des rattachements, des paiements par carte groupés et d'une proposition qui crédite la banque.
+    \item \textbf{Quand elle s'affiche.} Une réception de même montant et de même devise, de sens contraire, est comptabilisée sur un \textbf{autre compte bancaire}, lié au même compte du plan que celui que la proposition débite. Sa date comptable est à \textbf{cinq jours au plus} de celle de la proposition. Elle est rapprochée d'une écriture que ne partage \textbf{aucune autre transaction}, et qui n'est ni contre-passée ni elle-même une contre-passation. Une réception qui a réglé une facture client est signalée aussi. Si plusieurs réceptions conviennent, Kesh montre la plus proche de la proposition. Une même réception peut être signalée pour deux propositions du même montant.
+    \item \textbf{Retrait PayPal.} Kesh cherche la réception sur les comptes bancaires liés à la contrepartie \textbf{préremplie} du retrait, celle du compte bancaire principal. Sans compte principal, la contrepartie est vide et Kesh ne signale rien. Si vous changez la contrepartie à l'acceptation, le signal portait sur l'ancienne.
+    \item \textbf{Elle ne bloque rien.} Kesh ne refuse pas la proposition et ne demande aucune confirmation.
+    \item \textbf{Ce qu'elle ne voit pas.} Tout ce qui ne remplit pas ces conditions, et en particulier une écriture saisie au journal sans transaction rapprochée.
+    \item \textbf{Ce qu'elle ne prouve pas.} Un montant identique n'est pas forcément la même opération. C'est à vous d'en juger.
+    \item \textbf{Si c'est la même entrée d'argent.} Annulez le rapprochement de la réception (\S\ref{sec:annuler-rapprochement}, page Wise pour un compte Wise)~: Kesh \textbf{contre-passe} l'écriture de la réception, et retire le règlement si elle réglait une facture, qui redevient à régler. Acceptez ensuite la proposition, puis rattachez la réception à l'écriture du prestataire. Dans un exercice clôturé ou une période verrouillée, l'annulation est refusée~: un administrateur rouvre l'exercice.
+    \item \textbf{Ce qui reste refusé.} Une transaction que l'écriture d'un prestataire nomme déjà (\S\ref{sec:comptes-paypal}), et une réception dont l'écriture est déjà passée par la revue (\S\ref{sec:deja-comptabilisee}).
+\end{itemize}
+
+Le signal est lu à l'ouverture de la revue~: une réception comptabilisée ensuite n'apparaît qu'au rechargement. Il ne corrige pas les versements déjà comptés deux fois~: une écriture en double se contre-passe.
+
 \subsection{Le code TVA à l'acceptation}\label{sec:tva-acceptation}
 
 Les pages Wise (\S\ref{sec:comptes-wise}), PayPal (\S\ref{sec:comptes-paypal}) et Stripe (\S\ref{sec:compte-stripe}), et les propositions par règle de la réconciliation bancaire (\S\ref{sec:regles-affectation}), montrent, \textbf{avant l'acceptation}, le code TVA que Kesh posera sur la ligne du compte de contrepartie --- le compte de frais d'une proposition \emph{Frais}, le compte de la règle, la charge d'un paiement par carte groupé de Wise --- et la ligne de TVA qu'il écrira. Rien n'est codé sans avoir été montré~; ce qui est écrit est ce qui est affiché.

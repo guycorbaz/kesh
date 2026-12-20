@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -275,7 +276,7 @@ async fn seed_bank_and_contact(pool: &MySqlPool, company_id: i64, admin_id: i64)
     .unwrap();
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             company_id,
             contact_type: ContactType::Personne,
@@ -313,7 +314,7 @@ async fn seed_validated_invoice(
 ) -> i64 {
     let (invoice, _) = invoices::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
             company_id,
             contact_id,
@@ -333,7 +334,7 @@ async fn seed_validated_invoice(
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, admin_id)
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(admin_id))
         .await
         .expect("validation");
     invoice.id
@@ -845,7 +846,7 @@ async fn a_credit_note_and_a_reminder_take_the_new_ide(pool: MySqlPool) {
             invoice_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        admin_id,
+        Acteur::utilisateur(admin_id),
     )
     .await
     .unwrap();

@@ -2347,6 +2347,8 @@ provider-select-all = Select all
 provider-select-none = Deselect all
 provider-accept = Accept the selection
 provider-accept-progress = Batch { $current } of { $total }
+provider-review-same-amount-badge = Identical amount
+provider-review-same-amount-received = An identical amount ({ $amount }) dated { $date } is already booked on { $account } (entry no. { $entry }). Check that it is not this transaction before accepting it.
 provider-col-date = Date
 provider-col-kind = Kind
 provider-col-amount = Amount
@@ -2469,6 +2471,7 @@ reports-section-expenses = Expenses
 reports-total-assets = Total Assets
 reports-total-liabilities = Total Liabilities
 reports-total-equity = Total equity
+reports-total-liabilities-and-equity = Total Liabilities and equity
 reports-total-revenues = Total Revenues
 reports-total-expenses = Total Expenses
 reports-total-debit = Total Debit
@@ -3259,6 +3262,8 @@ settings-company-address-conflict-reload-failed = Version conflict and reload fa
 # Story 34-6 (#953) — notice of a version conflict, shared by the three company edits.
 settings-company-conflict-changed = Saved in the meantime: { $value }
 settings-company-conflict-merged = Taken from what was saved in the meantime: { $value }
+settings-company-conflict-changed-named = { $field } — saved in the meantime: { $value }
+settings-company-conflict-merged-named = { $field } — taken from what was saved in the meantime: { $value }
 settings-company-conflict-will-replace = Version conflict: the company was changed in the meantime. Saving again will replace the saved values shown under the fields.
 settings-company-conflict-merged-notice = Version conflict: the fields you had not changed have taken the value saved in the meantime. Check, then save again.
 settings-company-conflict-already-saved = These values were already saved.
@@ -4434,6 +4439,8 @@ mcp-server-settings-title = Server settings
 mcp-server-settings-updated = Last changed: { $date }
 mcp-server-state-off = Disabled: /mcp answers like an address that does not exist.
 mcp-server-state-on = Enabled: the server answers this company's MCP keys, from the allowed addresses.
+mcp-server-state-pending-off = Unsaved change: the server will be disabled when you save.
+mcp-server-state-pending-on = Unsaved change: the server will be enabled when you save.
 mcp-server-title = MCP server
 mcp-server-warning-filter-off = Filter disabled: every address is allowed.
 mcp-server-warning-network-any-v4 = { $entry } allows every IPv4 client; to allow both families, both entries are needed.
@@ -4778,6 +4785,8 @@ reconciliation-failed-fx-revaluation = The targeted entry is a revaluation of th
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Invoice analytical account changed
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Journal entry analytical account changed
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changing the analytical account would modify one entry of a closed fiscal year or a locked period. Confirm to continue.
    *[other] Changing the analytical account would modify { $entryCount } entries of a closed fiscal year or a locked period. Confirm to continue.

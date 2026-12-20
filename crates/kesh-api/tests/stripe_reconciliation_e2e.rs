@@ -2383,3 +2383,220 @@ async fn s825a_frais_stripe_codes_par_la_revue_et_l_acceptation(pool: MySqlPool)
         "{trace}"
     );
 }
+
+// ============================================================
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
+// identique déjà comptabilisé sur un autre compte bancaire
+// ============================================================
+
+/// La table `sameAmountReceived` de la revue : une liste d'objets (vide quand
+/// rien), jamais absente.
+fn bleus(revue: &Value) -> Vec<Value> {
+    revue["sameAmountReceived"]
+        .as_array()
+        .unwrap_or_else(|| panic!("`sameAmountReceived` doit être une liste : {revue}"))
+        .clone()
+}
+
+/// L'entrée de la table pour la proposition de la transaction `id`.
+fn bleu_de(revue: &Value, id: i64) -> Option<Value> {
+    bleus(revue)
+        .into_iter()
+        .find(|b| b["proposedTransactionId"] == id)
+}
+
+impl Ctx {
+    /// Une réception `+montant` sur `bank`, datée `le`, comptabilisée par une
+    /// écriture `D ledger / C produit` rapprochée d'elle (le geste de la
+    /// réconciliation générique) : (transaction, écriture).
+    async fn reception_passee(
+        &self,
+        bank: i64,
+        ledger: i64,
+        devise: Option<(&str, &str)>,
+        montant: &str,
+        chf: &str,
+        le: &str,
+    ) -> (i64, i64) {
+        let devise_txt = if devise.is_some() { "EUR" } else { "CHF" };
+        let t = self.reception(bank, montant, devise_txt, le).await;
+        let e = self
+            .ecriture(
+                le,
+                "Encaissement",
+                (ledger, devise),
+                (self.produit, None),
+                chf,
+            )
+            .await;
+        let (s, b) = self.rattacher(t, e).await;
+        assert_eq!(s, 200, "rattachement de la réception : {b}");
+        (t, e)
+    }
+}
+
+/// AC1, AC2 — le versement Stripe de 125.15 CHF, sa réception comptabilisée
+/// `D banque / C produit` à trois jours : la revue porte le bleu (champs
+/// compris) et l'acceptation passe comme avant ; une fois acceptée et sa
+/// réception rattachée à l'écriture du versement, la revue n'a plus de
+/// proposition à signaler (la transaction n'est plus en attente). Le bleu qui
+/// disparaît avec sa cause est dans `s110_4_le_bleu_disparait_avec_sa_cause`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_bleu_versement_non_bloquant(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    let revue = ctx.revue().await;
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "rien avant : {revue}");
+    let v = proposition(&revue, po);
+    assert_eq!(v["type"], "payout", "{v}");
+    let jour = v["transaction"]["date"].as_str().unwrap().to_string();
+    assert_eq!(jour, "2020-02-03", "{v}");
+
+    let (reception, ecriture) = ctx
+        .reception_passee(
+            ctx.ba_banque,
+            ctx.banque,
+            None,
+            "125.15",
+            "125.15",
+            "2020-02-06",
+        )
+        .await;
+    let numero: i64 = sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
+        .bind(ecriture)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let revue = ctx.revue().await;
+    let b = bleu_de(&revue, po).unwrap_or_else(|| panic!("le bleu manque : {revue}"));
+    assert_eq!(b["bankTransactionId"], reception, "{b}");
+    assert_eq!(b["journalEntryId"], ecriture, "{b}");
+    assert_eq!(b["entryNumber"], numero, "{b}");
+    assert_eq!(b["bookingDate"], "2020-02-06", "{b}");
+    assert_eq!(b["bankAccountId"], ctx.ba_banque, "{b}");
+    assert_eq!(b["bankAccountLabel"], "Banque", "{b}");
+    assert_eq!(b["amount"], "125.15", "{b}");
+    assert_eq!(bleus(&revue).len(), 1, "un seul bleu : {revue}");
+    // Les autres propositions (frais, rattachements) n'en portent pas.
+    for p in revue["proposals"].as_array().unwrap() {
+        if p["type"] != "payout" {
+            assert!(
+                bleu_de(&revue, p["transaction"]["id"].as_i64().unwrap()).is_none(),
+                "{p}"
+            );
+        }
+    }
+
+    // AC2 — non bloquant : la proposition de la revue s'accepte comme avant.
+    let (s, b) = ctx.accepter(vec![proposition(&revue, po)]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let versement = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    assert_ne!(versement, ecriture);
+    // La sortie du manuel : annuler le rapprochement de la réception, puis la
+    // rattacher à l'écriture du versement ; la revue n'a plus rien à signaler.
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{reception}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "annulation : {b}");
+    let (s, b) = ctx.rattacher(reception, versement).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(bleus(&ctx.revue().await), Vec::<Value>::new());
+}
+
+/// AC5 — le compte de versement est un compte Wise (EUR) : la réception Wise
+/// passée `D Wise / C produit` donne le bleu au versement `po_TEST0002`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_bleu_compte_de_versement_wise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0002").await;
+    let (reception, ecriture) = ctx
+        .reception_passee(
+            ctx.ba_wise,
+            ctx.wise_eur_ledger,
+            Some(("270.30", "1.00")),
+            "270.30",
+            "270.30",
+            "2020-02-11",
+        )
+        .await;
+    let revue = ctx.revue().await;
+    let b = bleu_de(&revue, po).unwrap_or_else(|| panic!("le bleu manque : {revue}"));
+    assert_eq!(b["bankTransactionId"], reception, "{b}");
+    assert_eq!(b["journalEntryId"], ecriture, "{b}");
+    assert_eq!(b["bankAccountLabel"], "Wise", "{b}");
+    assert_eq!(b["amount"], "270.30", "{b}");
+    // Le versement CHF, lui, n'a pas de réception : pas de bleu.
+    assert!(
+        bleu_de(&revue, ctx.tx("po_TEST0001").await).is_none(),
+        "{revue}"
+    );
+}
+
+/// Le bleu disparaît avec sa cause : la réception annulée (rapprochement
+/// annulé, écriture contre-passée) pendant que le versement attend encore, la
+/// revue n'a plus de bleu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_le_bleu_disparait_avec_sa_cause(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    let (reception, _) = ctx
+        .reception_passee(
+            ctx.ba_banque,
+            ctx.banque,
+            None,
+            "125.15",
+            "125.15",
+            "2020-02-06",
+        )
+        .await;
+    let revue = ctx.revue().await;
+    assert!(bleu_de(&revue, po).is_some(), "le bleu est là : {revue}");
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{reception}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "annulation : {b}");
+    let revue = ctx.revue().await;
+    assert_eq!(proposition(&revue, po)["type"], "payout", "{revue}");
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
+}
+
+/// AC6 — pas de bleu : autre montant, réception non rapprochée, fenêtre
+/// dépassée (l'écriture contre-passée est couverte côté `kesh-db`,
+/// `une_ecriture_contre_passee_ou_une_contre_passation_ne_compte_pas`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_pas_de_bleu_quand_la_reception_ne_correspond_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    // Autre montant, bien comptabilisé.
+    ctx.reception_passee(
+        ctx.ba_banque,
+        ctx.banque,
+        None,
+        "125.16",
+        "125.16",
+        "2020-02-04",
+    )
+    .await;
+    // Bon montant, en attente (non rapprochée).
+    ctx.reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    // Bon montant, mais à six jours (le 3 février + 6).
+    ctx.reception_passee(
+        ctx.ba_banque,
+        ctx.banque,
+        None,
+        "125.15",
+        "125.15",
+        "2020-02-09",
+    )
+    .await;
+    let revue = ctx.revue().await;
+    assert!(bleu_de(&revue, po).is_none(), "{revue}");
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
+}

@@ -11,6 +11,7 @@
 #![allow(dead_code)]
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::SettlementChoice;
 use kesh_db::errors::DbError;
 use kesh_db::repositories::invoice_settlements_write::{self, SettlementOutcome};
@@ -39,7 +40,14 @@ pub async fn settle_at_current_version(
 ) -> Result<SettlementOutcome, DbError> {
     let version = version_de(pool, invoice_id).await;
     invoice_settlements_write::settle_invoice(
-        pool, user_id, company_id, invoice_id, choice, amount, settled_on, version,
+        pool,
+        Acteur::utilisateur(user_id),
+        company_id,
+        invoice_id,
+        choice,
+        amount,
+        settled_on,
+        version,
     )
     .await
 }

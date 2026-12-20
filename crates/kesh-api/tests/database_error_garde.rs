@@ -28,7 +28,11 @@
 //!   (limite de `strip_line_comments`) ;
 //! - un `#[cfg(test)]` qui ne serait pas seul sur sa ligne (`source_assainie`
 //!   ne masque que l'attribut exact) ;
-//! - la recopie d'une erreur sous un **autre** code (suivie à #2175).
+//! - la recopie d'une erreur sous un **autre** code : les refus de conversion
+//!   des prestataires (`FX_RATE_INVALID`, `conversion_refused`) rendent un
+//!   `message` constant, et le code de production de cinq fichiers n'a aucun
+//!   formatage `Debug`, gardé par `debug_format_garde.rs` (#2175, Story 110-4).
+//!   Les autres sites ne sont pas couverts.
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;

@@ -407,7 +407,7 @@ pub async fn post_create(
     let rule = reconciliation_rules::create_in_tx(
         &mut tx,
         current_user.company_id,
-        current_user.user_id,
+        current_user.acteur(),
         &new_rule,
     )
     .await
@@ -545,7 +545,7 @@ pub async fn patch(
     let updated = reconciliation_rules::update_in_tx(
         &mut tx,
         current_user.company_id,
-        current_user.user_id,
+        current_user.acteur(),
         id,
         req.expected_version,
         &patch_data,
@@ -591,7 +591,7 @@ pub async fn delete(
     let transitioned = reconciliation_rules::soft_delete_by_id_for_company(
         &mut tx,
         current_user.company_id,
-        current_user.user_id,
+        current_user.acteur(),
         id,
     )
     .await?;

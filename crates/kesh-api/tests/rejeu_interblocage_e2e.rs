@@ -28,6 +28,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -248,7 +249,7 @@ async fn requete(
 async fn contact(pool: &MySqlPool, ctx: &Contexte, nom: &str, fournisseur: bool) -> i64 {
     contacts::create(
         pool,
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
         NewContact {
             company_id: ctx.company_id(),
             contact_type: ContactType::Entreprise,
@@ -2391,7 +2392,7 @@ async fn payment_batch_creation_is_replayed_when_it_is_the_deadlock_victim(pool:
                 expense_account_id: ctx.compte("4000"),
             }],
         },
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
