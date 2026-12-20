@@ -2385,7 +2385,7 @@ async fn s825a_frais_stripe_codes_par_la_revue_et_l_acceptation(pool: MySqlPool)
 }
 
 // ============================================================
-// Story 110-4 (#1850) — la revue signale d'une ligne bleue un montant
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
 // identique déjà comptabilisé sur un autre compte bancaire
 // ============================================================
 

@@ -521,8 +521,8 @@ async fn build_wise_review(
     })
     .await?;
     review.sort();
-    // Story 110-4 (#1850) — le bleu, une fois toutes les propositions posées et
-    // **triées** (l'ordre du bleu suit celui des propositions rendues) : seules
+    // Story 110-4 (#1850) — la pastille bleue, une fois toutes les propositions posées et
+    // **triées** (l'ordre des pastilles suit celui des propositions rendues) : seules
     // les `rule` dont la contrepartie est un compte bancaire débitent ; `fee`,
     // `conversion`, `link_entry` et `card_group` n'en portent jamais.
     let same_amount_received =

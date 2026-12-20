@@ -575,8 +575,8 @@ pub async fn review(
         .map(|_| l),
         Err(e) => Err(e),
     };
-    // Story 110-4 (#1850) — le bleu, une fois la revue complète.
-    let bleu = match &loaded {
+    // Story 110-4 (#1850) — la pastille bleue, une fois la revue complète.
+    let same_amount_received = match &loaded {
         Ok(l) => {
             received_elsewhere_for_review(
                 &mut tx,
@@ -595,7 +595,7 @@ pub async fn review(
         query.account,
         query.fiscal_year_id,
         loaded.review,
-        bleu?,
+        same_amount_received?,
     ))
 }
 
@@ -619,7 +619,7 @@ pub fn contrepartie_commune(p: &Proposal) -> Option<ContrepartieRevue> {
     }
 }
 
-/// Story 110-4 (#1850) — le **bleu** d'une proposition de la revue : un montant
+/// Story 110-4 (#1850) — la **pastille bleue** d'une proposition de la revue : un montant
 /// identique déjà comptabilisé sur un autre compte bancaire (voir
 /// [`received_elsewhere_for_review`]). Un élément de la table
 /// `sameAmountReceived` de la réponse, rattaché à sa proposition par
@@ -627,7 +627,7 @@ pub fn contrepartie_commune(p: &Proposal) -> Option<ContrepartieRevue> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SameAmountReceivedView {
-    /// La transaction de la proposition qui porte le bleu.
+    /// La transaction de la proposition qui porte la pastille.
     pub proposed_transaction_id: i64,
     /// La réception déjà comptabilisée.
     pub bank_transaction_id: i64,
@@ -647,7 +647,7 @@ pub struct SameAmountReceivedView {
 
 /// Les propositions de `review` qui **débitent** un compte bancaire de Kesh,
 /// regroupées par compte bancaire de leur transaction : celles dont `quoi`
-/// rend le compte du plan débité (`None` : genre sans bleu) et dont le montant
+/// rend le compte du plan débité (`None` : genre sans pastille) et dont le montant
 /// est négatif. Partie pure de [`received_elsewhere_for_review`].
 pub fn debited_candidates<P>(
     review: &Review<P>,
@@ -675,12 +675,12 @@ pub fn debited_candidates<P>(
     out
 }
 
-/// Story 110-4 (#1850) — le **bleu** d'une revue de prestataire : pour chaque
+/// Story 110-4 (#1850) — la **pastille bleue** d'une revue de prestataire : pour chaque
 /// proposition qui débite un compte bancaire de Kesh (`quoi`, voir
 /// [`debited_candidates`]), la première réception de montant identique déjà
 /// comptabilisée sur un autre compte bancaire du même compte du plan, à cinq
-/// jours au plus ([`reconciliation_link::received_elsewhere_for_page`]) ; une
-/// lecture par compte bancaire, dans la transaction de lecture de la revue, à
+/// jours au plus ([`reconciliation_link::received_elsewhere_for_page`]) ; deux
+/// lectures par compte bancaire de proposition, dans la transaction de lecture de la revue, à
 /// appeler **après la complétion** de la revue (les versements Stripe et les
 /// genres propres de Wise n'existent qu'alors), dans l'ordre des propositions.
 /// Une **information** : rien n'est refusé ni confirmé.
@@ -2715,7 +2715,7 @@ mod tests {
                 10,
                 "-1.00",
             ),
-            // Conversion et rattachement : jamais de bleu.
+            // Conversion et rattachement : jamais de pastille.
             (
                 Proposal::Conversion {
                     debit_transaction_id: 6,

@@ -1,6 +1,6 @@
 <!--
 @component
-Story 110-4 (#1850) — la ligne bleue d'une proposition de prestataire : un montant identique est
+Story 110-4 (#1850) — la ligne à pastille bleue d'une proposition de prestataire : un montant identique est
 déjà comptabilisé sur un autre compte bancaire. Une **information** : un `StatusBadge` de ton
 `info` (le mot écrit) et une phrase ; rien ne bloque l'acceptation, rien ne demande de
 confirmation. Rendue une fois par `ProviderReviewPage`, pour Stripe, PayPal et Wise.

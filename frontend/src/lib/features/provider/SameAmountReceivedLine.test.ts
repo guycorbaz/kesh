@@ -1,4 +1,4 @@
-// Story 110-4 (#1850) — la ligne bleue d'une proposition de prestataire : un `StatusBadge` de ton
+// Story 110-4 (#1850) — la ligne à pastille bleue d'une proposition de prestataire : un `StatusBadge` de ton
 // `info` (le mot écrit) et le texte, avec le montant et la date au format suisse, le compte et le
 // numéro de l'écriture. Ciblée par `data-testid`, jamais par un libellé traduit.
 

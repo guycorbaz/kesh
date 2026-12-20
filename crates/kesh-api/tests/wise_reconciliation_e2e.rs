@@ -3854,7 +3854,7 @@ async fn s825a_paiement_par_carte_groupe_refus_par_proposition_et_null(pool: MyS
 }
 
 // ============================================================
-// Story 110-4 (#1850) — la revue signale d'une ligne bleue un montant
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
 // identique déjà comptabilisé sur un autre compte bancaire
 // ============================================================
 

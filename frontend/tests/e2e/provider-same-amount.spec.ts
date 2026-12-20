@@ -1,5 +1,5 @@
 /**
- * Story 110-4 (#1850, AC10) — la revue d'un prestataire signale d'une ligne bleue qu'un montant
+ * Story 110-4 (#1850, AC10) — la revue d'un prestataire signale d'une ligne à pastille bleue qu'un montant
  * identique est déjà comptabilisé sur un autre compte bancaire ; le bleu disparaît avec sa cause.
  *
  * Montage par l'API seule (patron de `reconciliation-already-booked-provider.spec.ts`) :

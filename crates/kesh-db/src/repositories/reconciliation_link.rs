@@ -1721,11 +1721,18 @@ pub struct ReceivedElsewhere {
 ///
 /// « Première » : la date la plus proche, puis l'identifiant le plus petit.
 /// Aucune exclusion de règlement : une réception qui a réglé une facture
-/// compte. Une lecture par appel (une par compte bancaire de la revue),
-/// ordinaire, sans verrou, filtrée par `company_id` sur les trois tables ;
-/// générique sur l'exécuteur (la revue la fait dans sa transaction de lecture,
-/// à côté de [`posted_elsewhere_for_page`]). Une proposition sans réception est
-/// absente de la table.
+/// compte. **Deux lectures par appel** (les autres comptes bancaires du compte
+/// du plan, puis leurs transactions dans la fenêtre de dates ; un appel par
+/// compte bancaire de la revue), ordinaires, sans verrou, filtrées par
+/// `company_id` sur les trois tables ; sur la connexion de l'appelant (la revue
+/// la fait dans sa transaction de lecture, à côté de
+/// [`posted_elsewhere_for_page`]). Une proposition sans réception est absente
+/// de la table.
+///
+/// Angle mort assumé : la requête de la lecture 2 porte un `?` par montant
+/// distinct de la page ; au-delà de 65 535 paramètres d'une requête préparée,
+/// elle échouerait ; cas rare d'une revue de plusieurs dizaines de milliers de
+/// montants, non codé.
 pub async fn received_elsewhere_for_page(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -1820,7 +1827,17 @@ pub async fn received_elsewhere_for_page(
             })
             .min_by_key(|r| ((r.2 - p.booking_date).num_days().abs(), r.0));
         if let Some(r) = best {
-            let account = accounts.iter().find(|a| a.0 == r.1);
+            // Inatteignable : le filtre ci-dessus a retenu `r` par `ledger_of`,
+            // donc son compte est dans `accounts`. Un repli muet cacherait une
+            // rupture de cette prémisse : on la journalise et on saute la ligne.
+            let Some(account) = accounts.iter().find(|a| a.0 == r.1) else {
+                tracing::warn!(
+                    bank_account_id = r.1,
+                    bank_transaction_id = r.0,
+                    "montant identique : compte de la réception absent de la lecture 1"
+                );
+                continue;
+            };
             out.insert(
                 p.bank_transaction_id,
                 ReceivedElsewhere {
@@ -1829,9 +1846,10 @@ pub async fn received_elsewhere_for_page(
                     entry_number: r.6,
                     booking_date: r.2,
                     bank_account_id: r.1,
-                    bank_account_label: account
-                        .map(|a| super::bank_accounts::account_label(&a.2, a.3.as_deref()))
-                        .unwrap_or_default(),
+                    bank_account_label: super::bank_accounts::account_label(
+                        &account.2,
+                        account.3.as_deref(),
+                    ),
                     amount: r.3,
                 },
             );

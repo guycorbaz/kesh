@@ -233,7 +233,7 @@ async fn load_review(
             already_posted: &loaded.already_posted,
         },
     );
-    // Story 110-4 (#1850) — le bleu, **après** la complétion : les versements
+    // Story 110-4 (#1850) — la pastille bleue, **après** la complétion : les versements
     // n'existent qu'ici. `L` d'un versement : le compte du plan de son compte de
     // versement, déjà lu (`found`).
     let same_amount_received =

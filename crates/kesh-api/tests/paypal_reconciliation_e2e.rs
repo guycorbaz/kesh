@@ -2805,7 +2805,7 @@ async fn cout_de_la_revue_600_transactions_600_ecritures(pool: MySqlPool) {
 }
 
 // ============================================================
-// Story 110-4 (#1850) — la revue signale d'une ligne bleue un montant
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
 // identique déjà comptabilisé sur un autre compte bancaire (retrait PayPal,
 // voie A : la contrepartie **préremplie**)
 // ============================================================

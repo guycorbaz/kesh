@@ -551,6 +551,57 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
     }
 }
 
+/// Une page à **deux comptes du plan** : chaque proposition ne voit que la
+/// réception d'un compte bancaire lié à **son** compte du plan, jamais celle
+/// d'un compte lié à l'autre (revue P2, L4 : le filtre Rust par compte du plan
+/// ne se voit que sur une page qui les mêle).
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_page_a_deux_comptes_du_plan_ne_les_melange_pas(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    let poste = compte_bancaire(
+        &pool,
+        m.s.company_id,
+        "Poste",
+        Some("CH9300762011623852957"),
+        m.ledger_autre,
+        None,
+    )
+    .await;
+    // P1 (100.00) débite la banque ; P2 (77.00) débite l'autre compte du plan.
+    let p1 = m.proposition_de(dec!(100.00)).await;
+    let t2 = m
+        .transaction(m.prestataire, jour(6, 18), jour(6, 18), dec!(-77.00), "CHF")
+        .await;
+    let p2 = DebitedProposal {
+        bank_transaction_id: t2,
+        booking_date: jour(6, 18),
+        amount: dec!(-77.00),
+        currency: "CHF".into(),
+        ledger_account_id: m.ledger_autre,
+    };
+    // La réception de 100.00 est sur la Poste (autre compte du plan), celle de
+    // 77.00 sur la banque : croisées, aucune ne correspond.
+    for (compte, montant) in [(poste, dec!(100.00)), (m.banque, dec!(77.00))] {
+        let t = m
+            .transaction(compte, jour(6, 19), jour(6, 19), montant, "CHF")
+            .await;
+        let (e, _) = m.ecriture(jour(6, 19)).await;
+        m.lier(t, e).await;
+    }
+    let table = m.lire_pour(m.s.company_id, &[p1.clone(), p2.clone()]).await;
+    assert!(table.is_empty(), "réceptions croisées : {table:?}");
+    // Sonde positive : une réception de 77.00 sur la Poste est vue par P2.
+    let t = m
+        .transaction(poste, jour(6, 20), jour(6, 20), dec!(77.00), "CHF")
+        .await;
+    let (e, _) = m.ecriture(jour(6, 20)).await;
+    m.lier(t, e).await;
+    let table = m.lire_pour(m.s.company_id, &[p1, p2]).await;
+    assert_eq!(table.len(), 1, "{table:?}");
+    assert_eq!(table[&t2].bank_transaction_id, t);
+    assert_eq!(table[&t2].bank_account_id, poste);
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_lecture_par_page_plusieurs_propositions(pool: MySqlPool) {
     let mut m = monter(&pool).await;

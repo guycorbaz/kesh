@@ -94,11 +94,13 @@ fn sonde_positive_un_debug_injecte_rougit() {
 
 /// Les lignes **telles qu'elles étaient sur `main`** avant la correction
 /// (`conversion.rs`, `provider_accept.rs`, `wise.rs`) : la garde doit toutes
-/// les voir (revue P1, L13). Copie littérale des sites d'origine.
+/// les voir (revue P1, L13) : les six sites d'origine, copiés littéralement
+/// (`conversion.rs` en compte deux, à 12 et à 8 espaces).
 #[test]
 fn sonde_positive_les_sites_d_origine_de_main_rougissent() {
     let sites_d_origine = [
         "            message: format!(\"{e:?}\"),",
+        "        message: format!(\"{e:?}\"),",
         "        .map_err(|e| EchecCours::Invalide(format!(\"{e:?}\")))?;",
         "                serde_json::json!({ \"currency\": entry.ledger_currency, \"message\": format!(\"{e:?}\") }),",
         "            serde_json::json!({ \"reason\": \"conversion_refused\", \"message\": format!(\"{other:?}\") }),",
