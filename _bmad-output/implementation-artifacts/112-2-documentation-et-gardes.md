@@ -1,0 +1,160 @@
+# Story 112-2 : documentation du dépôt, commentaires, gardes de textes (lot sans risque ; #1137 sans objet, #1943 en partie)
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, pour l'Epic 112 (`epic/112-nettoyage`). Le code se lit sur la branche de la 0.28.0 (`kesh-rel0280`, tête `ad81a4500`), le développement part de `main` après l'entrée de la 0.28.0. Étape 0 faite : les treize issues et leurs commentaires relus (`gh api`, lecture seule), chaque prémisse cherchée au code **actuel** (`audit_acteur_garde.rs` est celui de la 110-2, tête `05182f80c`). Rien n'a été compilé ni exécuté pour cette fiche (`cargo` interdit) : aucune des mutations ci-dessous n'a encore été vue rouge, et la durée de 12,8 s de #1136 n'est pas remesurée. Lot **sans risque** : aucun code de production fonctionnel, aucune migration, aucun changement de contrat ; commentaires, planning, guide de l'API, tests et gardes.*
+
+## Questions pour Guy (ouvertes, avec recommandation)
+
+**Q1. #1943 : le PDF anglais de la brochure et de la fiche technique se commite-t-il ?** `git ls-files docs/manual | grep pdf` ne rend que les quatre PDF français ; `docs/manual/en/` ne suit que des `.tex`. `CLAUDE.md` (4-ter) dit que les PDF « restent aussi dans le dépôt », sans distinguer la langue. **Recommandation : oui**, pour les deux PDF anglais (`brochure-en`, `datasheet-en`), comme les français ; sinon, écrire au point 4-ter qu'ils ne sont qu'attachés à la release. La fiche **ne tranche pas** : l'issue #1943 reste ouverte pour ce point si la réponse tarde ; le reste de l'issue se fait.
+
+**Q2. #1943, point 4-bis de `CLAUDE.md` (« `make fr` »)** : écrire `make fr brochure-en datasheet-en` est un changement de `CLAUDE.md`, donc de l'orchestrateur, pas du développeur. À poser avec la réponse à Q1.
+
+## Story
+
+En tant que mainteneur de Kesh,
+je veux que la documentation du dépôt et les commentaires disent ce que le code fait, que les gardes de textes lisent les fichiers qu'elles prétendent lire, et que la garde des acteurs du journal d'audit éprouve ses deux sens,
+afin qu'aucune phrase fausse ni aucune garde muette ne subsiste dans les fichiers qui servent de référence.
+
+## Ce qui se lit au code (`ad81a4500`)
+
+| Issue | Prio | État au code | Décision |
+|---|---|---|---|
+| **#1274** | P4 | Les 16 sites de l'issue **ont disparu** (`git grep -nE '\bStor(y|ies) [0-9]+[-.][0-9]+' docs/api-external.md docs/manual` ne rend plus ceux de 2026-11-18). Restent **16 sites neufs** (15 sur une ligne, un coupé sur deux) dans `docs/api-external.md`, de la même classe : `Story 81-1c` ×8 (`:1996, :2369, :2396, :2401, :2412, :2451, :2578` et une autre), `Story 81-6` (`:2419`), `Story 83-3b` (`:2707`), `Story 83-4a` ×4 (`:2414, :2444, :2502, :2651`, plus `:2638` coupé sur deux lignes), `Story 47-1` (`:1983`). Les commentaires `.tex` (`mise-a-jour-de-kesh.tex:304, :328`, `comptes-bancaires.tex:73`, `reconciliation-bancaire.tex:128`) ne sont pas dans le PDF. | **retenue**, sites réactualisés (§ 1) |
+| **#1427** | P3 | Faux, à corriger : `architecture.md:274`, les deux schémas (`:91-100`, `:675-682`), `:719` et `:778` ; `epics.md:275` (ARCH-11) et `:973`. `architecture.md:271-272` (graphe) est **déjà** juste. **Pas des défauts** : `epic-8.md:24` (« kesh-import (publishable, zero internal deps) » : `kesh-import` n'a aucune dépendance interne, `Cargo.toml`), `epics.md:1056` et `:1281` (import, payment : vrai), `CLAUDE.md:39` (import seul), `README.md` (aucune phrase). | **retenue**, sites corrigés (§ 2) |
+| **#1794** | P4 | Quatre sites vivants, lignes dérivées : `i18n-literal-reader.test.ts:80, :127`, `i18n-literal-reader.js:275`, `i18n-keys.test.ts:2219` (**et non** `:1456`). Les symboles existent : `navGroups` (`routes/(app)/+layout.svelte:100`), `navTestid` (`:314-315`, qui porte le `href.replace`). | **retenue** (§ 3) |
+| **#1139** | P3 | La phrase est à `invoice.rs:41-42` et se **vérifie** : à la Story 5.4 (commit `8b1e479a1`), `mark_invoice_paid_handler` posait `paid_at = req.paid_at.unwrap_or_else(\|\| chrono::Utc::now().naive_utc())` (`routes/invoices.rs:820-822` à ce commit) : sans date du client, **l'instant UTC courant**, heure comprise. Aujourd'hui, les trois écrivains posent minuit. | **retenue** : reformuler avec la preuve (§ 4) |
+| **#1384** | P4 | `amount-entry-centimes.ts:12-14` cite « 10.01000 » comme refusé par le client « même quand le serveur l'accepterait ». Faux pour les frais de rappel : `validate_fee` appelle `scale_within(fee, 2)` (`dunning_levels.rs:82-88`, `limits.rs:36-38` : `value.scale() <= max_scale`), et « 10.01000 » garde l'échelle 5. Le module sert aussi `settings/dunning/+page.svelte`, `reminder-fee.ts` et `settings/invoicing/+page.svelte`. | **retenue** (§ 5) |
+| **#1942** | P3 | G19 (`textes_coherents.rs:2222-2271`) ne lit que `raw.githubusercontent.com`. Site : **41** `releases/download/v0.27.0/` (10 fichiers), **2** `blob/v0.27.0/` (`website/issues.html`, `website/en/issues.html`), **2** `gcorbaz/kesh:0.27.0` (`website/installer.html:77`, `website/en/install.html:77`) ; tous égaux à `\keshVersion` (`kesh-style.sty:76`, `0.27.0`) aujourd'hui. | **retenue** (§ 6) |
+| **#1943** | P3 | **En partie vraie.** `manuels_fr()` (`:88-95`) lit `fr/marketing-brochure.tex` et `fr/datasheet.tex` seuls ; `G4-ter` (`:699`) et `G25_DOCUMENTS` (`:3230`) aussi. **Mais** G19 lit déjà `website/` en entier et `docs/manual/**/*.tex` (`:2237`) donc l'anglais ; G26 lit tous les fichiers versionnés. `en/*.pdf` non suivis : confirmé. `CLAUDE.md` 4-bis (« `make fr` ») : confirmé (`Makefile:59`, `fr:` ne construit pas `brochure-en` `:68`). | **retenue en partie** : gardes (§ 7) ; PDF et `CLAUDE.md` : Q1, Q2 |
+| **#2044** | P3 | `MULTI_SOCIETE` (`textes_coherents.rs:1851-1869`) n'a pas « deux sociétés » (la ligne `(?:autre|seconde|deuxième) société` ne le couvre pas). **Deux occurrences légitimes** à assumer : `lettrage-et-postes-ouverts.tex:115` et `carnet-d-adresses.tex:42` (« deux sociétés d'un même groupe », des contacts, non une promesse de plusieurs sociétés). Total actuel `MULTI_SOCIETE_TOTAL = 15` (`:1973`). | **retenue** (§ 8) |
+| **#1995** | P4 | Prémisse vraie : `i18n-libelle-en-dur.test.ts` (1 519 lignes) ne cite pas `sr-only` ; son en-tête dit déjà qu'elle ne voit ni nœud de texte de balisage ni tableau. **Aucun** texte `sr-only` en dur aujourd'hui (relevé à rejouer). | **retenue, variante simple** : écrire la limite (§ 9) |
+| **#1134** | P4 | Vraie : `sonde_i` (`audit_acteur_garde.rs:933`) éprouve l'**ajout** (`compte faux`, `NON DÉCLARÉE`) ; la branche « référence ÉVANOUIE » (`ecarts_references`, `:632-637`) n'a **aucune** sonde (`grep -n ÉVANOUIE` : `:634`, `:678`, `:806` ; seule la dernière est éprouvée, par `sonde_b`, et pour `SITES`). `chaque_site_de_raison_finale_a_sa_liste_de_references` (`:740-754`) n'a ni sonde ni mutation. | **retenue** (§ 10) |
+| **#1135** | P4 | Vraie : en-tête `:72-74` (« les colonnes `Raison` et `appelant` … ne sont pas lues par une assertion »). La raison choisit les sites qui exigent une liste (`:743-745`), et `chaque_entree_cite_son_appelant` (`:757-770`) vérifie l'appelant non vide. Ce qui n'est pas contrôlé : leur **vérité**. | **retenue** (§ 10) |
+| **#1136** | P4 | Vraie au code : `references_de` rappelle `source_assainie(brut)` et `fonctions_par_ligne` **pour chaque entrée** (`:589-590`), 57 entrées de `REFERENCES` (`:317-411`) sur toutes les sources de production (188 fichiers `*.rs` sous `crates/*/src`). **12,8 s non remesurées ici.** | **retenue** (§ 10) |
+| **#1137** | P4 | **Sans objet par preuve** : `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples` (`admin_pat_denied_e2e.rs:310-350`) compte les constructeurs de méthode **dans le bloc `admin_routes`** (borné par `MARKER_BEGIN`/`MARKER_END`, `admin_block()` `:201-211`) et exige `total == ADMIN_COUPLES.len()` : déplacer un handler hors du bloc fait passer le total de 1 en dessous de la liste. `REFERENCES` garde un compte de 1 (une seule fonction de routeur, `LIB`/`ROUTEUR` `:416-417`) et ne voit pas ce déplacement : c'est la seconde garde qui le voit. | **fermée par preuve** : une mutation et une phrase (§ 10, tâche 10d) |
+
+## § 1 — #1274 : numéros de story du guide de l'API
+
+Le défaut est le même que celui de l'issue (la règle du `CLAUDE.md` : les documents de l'intégrateur ne nomment que des numéros de release), mais les sites ont changé. À l'étape 0 : `grep -nE '\bStor(y|ies)\s*$|\bStor(y|ies) [0-9]+[-.][0-9]+' docs/api-external.md` (le `\s*$` attrape `Story` en fin de ligne, `:2638`, dont le numéro suit à la ligne). Pour chaque site : **retirer** la mention quand la release est déjà écrite à côté (« *depuis la v0.27.0, Story 83-4a* » devient « *depuis la v0.27.0* »), sinon la remplacer par la release qui a livré le comportement, **établie** par `git log -S"<fragment>" --oneline -- docs/api-external.md` puis `git tag --contains <commit>` (jamais devinée ; une release non encore taguée s'écrit avec son numéro provisoire, à ajuster à la release). Attention : `git tag --contains` et `merge-base --is-ancestor` ne prouvent rien ici, la release entre dans `main` par squash ; comparer le **contenu** (`git grep <fragment> v0.27.0 -- docs/api-external.md`). Vérifié le 2026-12-20 : `git diff v0.27.0 origin/main` est vide, les Epics 81 à 84 et 104 sont dans la 0.27.0.
+
+Garde (« si c'est raisonnable », issue) : dans `textes_coherents.rs`, un test refuse `\bStor(?:y|ies)\s+\d+[-.]\d+` dans `docs/api-external.md` et dans les chapitres `.tex` **hors commentaires** (`manuel::sans_commentaires`) ; sonde sur texte fabriqué (avec, sans, sur deux lignes, dans un commentaire `%`). Les commentaires `.tex` ne sont pas touchés (non publiés dans le PDF : angle mort écrit). Compte avant : 16 ; après : 0.
+
+## § 2 — #1427 : « zéro dépendance interne » ne vaut que pour `kesh-import` et `kesh-payment`
+
+Faits : `kesh-qrbill` dépend de `kesh-core` (`crates/kesh-qrbill/Cargo.toml:12`, Story 22-1) ; `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill`, `kesh-vat` (`kesh-report/Cargo.toml:8-15`) ; `kesh-import` et `kesh-payment` n'ont aucune dépendance `kesh-*`. `kesh-qrbill/README.md` et `lib.rs:3` le disent déjà.
+
+Sites à corriger, **un par un, lus avant d'écrire** : `_bmad-output/planning-artifacts/architecture.md:274` (« Crates publiables (`kesh-import`, `kesh-payment`, `kesh-qrbill`) : zéro dépendance interne » : séparer `kesh-import` et `kesh-payment` (aucune dépendance interne) de `kesh-qrbill` (`kesh-core` seul) ; le texte voisin `:270` « Dépendances croisées » donne déjà la source), les deux schémas `:91-100` et `:675-682` (sortir `kesh-qrbill` du cadre « indépendants » ou l'annoter), `:719` et `:778` (« indépendantes (zéro dépendance vérifiée) »), `_bmad-output/planning-artifacts/epics.md:275` (ARCH-11) et `:973` (« zéro dépendance sur kesh-core »). **Les décisions d'origine** `architecture.md:78-79` (décisions 6 et 7, « crates autonomes ») ne se réécrivent pas : ce sont des décisions datées ; une note d'une ligne les renvoie à `:270-274`. Contrôle : `grep -rniE "zéro dépendance|zero internal|publiable ind" _bmad-output/planning-artifacts README.md CLAUDE.md docs` ne laisse que des phrases **vraies** (import, payment), la liste des lignes gardées et leur raison va au Dev Agent Record.
+
+## § 3 — #1794 : le nom du symbole remplace le numéro de ligne
+
+Quatre commentaires : `i18n-literal-reader.test.ts:80` (« `routes/(app)/+layout.svelte:154` » → « la table `navGroups` de `routes/(app)/+layout.svelte` »), `:127` (« `…:241` écrit `href.replace(/^\\//, '')` » → « `navTestid` de `routes/(app)/+layout.svelte` écrit … »), `i18n-literal-reader.js:275` (même remplacement), `i18n-keys.test.ts:2219` (« table `i18nKey` du menu principal » : `navGroups`). Sondes de contrôle : `grep -rnE "\+layout\.svelte:[0-9]+" frontend/src frontend/tests frontend/scripts` rend **4 lignes avant, 0 après** ; `grep -n "navGroups\|function navTestid" "frontend/src/routes/(app)/+layout.svelte"` rend les deux symboles (ils n'ont pas bougé) : sinon, nommer le symbole qui existe.
+
+## § 4 — #1139 : ce que posait la Story 5.4
+
+`crates/kesh-db/src/entities/invoice.rs:41-42` : « Une facture marquée payée avant les lignes de règlement (Story 5.4, avant la v0.12) peut porter l'heure de l'époque. » Preuve lue : le gestionnaire de la Story 5.4 (`git show 8b1e479a1:crates/kesh-api/src/routes/invoices.rs`, `:818-823`) posait `paid_at` à `req.paid_at.unwrap_or_else(|| chrono::Utc::now().naive_utc())` : **l'instant UTC courant** quand le client n'envoyait pas de date ; le `UPDATE invoices SET paid_at = ?` est à `repositories/invoices.rs:1060` de ce commit. Réécrire la phrase en conséquence, **sans** mot « époque » ni numéro de story : « Une facture marquée payée avant l'arrivée des lignes de règlement, sans date donnée, porte l'instant UTC de ce marquage, heure comprise. » La borne « avant la v0.12 » se **vérifie** (`git tag --contains <commit des lignes de règlement>` : première release ; sinon la phrase ne porte pas de version). Un commentaire de doc : aucun test ; critère de fin : `grep -n "heure de l'époque" crates` vide.
+
+## § 5 — #1384 : ce que le serveur accepte, et refuse
+
+`frontend/src/lib/features/journal-entries/amount-entry-centimes.ts:12-14` : retirer « 10.01000 » de la liste des formes que le serveur accepterait. **Établir au code** (le développeur lit `Decimal::from_str` de `rust_decimal` et la grammaire du journal) quelles formes hors de `readJournalAmount` le serveur accepte réellement avant de les écrire : l'issue annonce « 1e3, .5, 5. et -0 » ; ce relevé de revue **se vérifie**, non se recopie. Le paragraphe garde sa phrase : ce que le client refuse d'avance vaut « même quand le serveur l'accepterait » **pour les seules formes établies**, et ajoute que « 10.01000 » est refusé des deux côtés (`scale_within`, `dunning_levels.rs:82-88`). Commentaire seul : `npm run test:unit` reste vert sans nouveau test.
+
+## § 6 — #1942 : G19 contrôle les trois autres formes du site
+
+Étendre `les_url_raw_du_depot_pointent_sur_la_version_publiee` (ou un test frère, plus lisible) à : `releases/download/(v[0-9.]+)/`, `guycorbaz/kesh/blob/(v[0-9.]+)/` et `gcorbaz/kesh:([0-9]+\.[0-9]+\.[0-9]+)` ; **périmètre** : `website/` (`.html`, `.md`) et `README.md` seulement (les manuels citent légitimement d'anciennes images, `mise-a-jour-de-kesh.tex`) ; la version attendue est `version_des_manuels()` (`:2208-2220`). **Les gabarits `kesh:X.Y.Z` de `README.md:112` et `website/README.md:28` ne sont pas des versions** : le motif exige trois nombres. Positifs : au moins 40 `releases/download`, 2 `blob`, 2 images lues (les comptes du § précédent), sinon la garde est muette. Sondes sur texte fabriqué (version juste, version périmée, gabarit `X.Y.Z`, `latest`).
+
+## § 7 — #1943 : les gardes lisent l'anglais (ce qui se lit sans décision de Guy)
+
+1. **Étape 0, par garde** : pour chaque garde qui lit la brochure ou la fiche technique françaises (`manuels_fr()` `:88`, `G4-ter` `:699`, `G25_DOCUMENTS` `:3230`), dire si son motif a un **équivalent anglais déjà écrit** (G18 : « all companies » et `companies` ; G25 : `G25_CATALOGUES` a un motif anglais, `:3195`) ; seules celles-là prennent `docs/manual/en/marketing-brochure.tex`, `docs/manual/en/datasheet.tex` et `website/en/*.html`. Une garde au motif **français seulement** (G4-ter, « NNNN Nom » du plan français) ne lit pas l'anglais : l'écrire en commentaire de la garde, ne pas inventer de motif.
+2. Compter à neuf les occurrences (`MULTI_SOCIETE_TOTAL`, exceptions de G25) : `docs/manual/en/datasheet.tex:66-67` dit « One key per company » : à classer (assumé ou à corriger) avant d'élargir G18, sans quoi la garde rougit.
+3. **Hors fiche** : G19 et G26 lisent déjà l'anglais (preuve : `:2237`, `chemins_versionnes()` `:4180-4210`) : l'écrire dans le Dev Agent Record, ne pas les doubler. Q1 (PDF commités) et Q2 (`CLAUDE.md`) : voir en tête.
+
+## § 8 — #2044 : « deux sociétés »
+
+Ajouter à `MULTI_SOCIETE` : `(?i)deux (?:sociétés|entreprises)` et `(?i)\btwo companies\b`. Les deux sites légitimes entrent à `MULTI_SOCIETE_ASSUME` avec des fragments **distincts** (un fragment doit se trouver **une seule fois** par document, `:2000-2006`) : lire les deux phrases (`lettrage-et-postes-ouverts.tex:115`, `carnet-d-adresses.tex:42-43`) et choisir un extrait propre à chacune. `MULTI_SOCIETE_TOTAL` : **15 + 2 = 17** si aucun autre site n'apparaît (à recompter depuis le test, avec l'historique de l'en-tête `:1954-1972` prolongé d'une ligne datée). Sonde : « deux sociétés de l'installation » rougit, « deux sociétés d'un même groupe » (assumée) non.
+
+## § 9 — #1995 : la garde des libellés en dur écrit sa limite
+
+Variante simple (l'issue admet « ou écrire cette limite en tête de la garde »). Dans l'en-tête de `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`, tableau « Ce qu'elle voit, et ce qu'elle NE PEUT PAS voir », ajouter une ligne : « texte réservé aux lecteurs d'écran (`class="sr-only"`) écrit en dur dans le balisage | ❌ non | nœud de texte de balisage, comme `<Dialog.Title>…` : « Close » est resté en anglais dans tous les dialogues jusqu'à la v0.26.0 (#1727) » (un commentaire de code peut citer une issue ; le guide de rédaction des manuels ne vaut pas ici). Sonde que le texte neuf est vrai : `grep -rnE 'sr-only' frontend/src --include=*.svelte -A2` rejoué, chaque élément `sr-only` lu : tous portent `{i18nMsg(...)}` ; le résultat (« aucun cas ») va au Dev Agent Record. **Étendre la garde** (sonde rouge) change ce qu'elle voit : hors lot.
+
+## § 10 — #1134 à #1137 : la garde des acteurs
+
+Le fichier est celui de la 110-2 ; chaque prémisse a été relue contre lui (tableau ci-dessus).
+
+- **#1134 (a)** : extraire de `chaque_site_de_raison_finale_a_sa_liste_de_references` une fonction pure `sites_sans_liste(sites, references) -> Vec<String>` ; le test la rappelle sur `SITES` et `REFERENCES`. Sonde : une table fabriquée dont un site `Systeme` n'a pas d'entrée rend un écart ; un site `Definition` sans entrée n'en rend pas (`Definition` est exempté, `:743`).
+- **#1134 (b)** : sonde de la branche « référence ÉVANOUIE » : une `liste` qui déclare `("autre.rs", "f", 1)` que le `code` ne relève pas fait dire à `ecarts_references` « référence ÉVANOUIE … liste 1, code 0 ». Sonde jumelle `sonde_b` pour `SITES` existe (`:797-808`).
+- **#1135** : reformuler `:72-74` en : « les colonnes `Raison` et `appelant` de [`SITES`] sont **lues** (la raison choisit les sites qui exigent une liste de références ; l'appelant doit être non vide, `chaque_entree_cite_son_appelant`) ; ce qui n'est pas contrôlé, c'est leur **vérité** : elle tient à la liste close, à la relecture et à la date de la table. »
+- **#1136** : assainir chaque fichier **une fois** : une structure `SourceLue { fichier, assainie, fonctions }` bâtie une fois par `chaque_fonction_de_raison_finale_a_ses_references_closes` (et par `sonde_i`, qui passe ses sources fabriquées par le même constructeur) ; `references_de` lit cette structure. **Critère de fin** : les écarts rendus par les deux tests sont **identiques** avant et après (aucun écart sur le dépôt ; `sonde_i` inchangée, mêmes assertions) ; le temps du test, mesuré avant et après par `cargo nextest run -E 'test(chaque_fonction_de_raison_finale_a_ses_references_closes)'` (journal `kesh-gate-logs/e112-2/`), baisse **d'au moins un facteur 5** ; sinon dire pourquoi (cause lue, non devinée) et ne pas fermer l'issue.
+- **#1137 (sans objet, par preuve)** : (d) mutation M4 : déplacer une ligne `.route(...)` de `admin_routes` vers `comptable_routes` dans `lib.rs` (hors des marqueurs de l'`admin_block`) ; **attendu** : `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples` rougit (total un de moins que `ADMIN_COUPLES`), `audit_acteur_garde::chaque_fonction_de_raison_finale_a_ses_references_closes` reste verte (compte 1) ; les deux résultats vont au Dev Agent Record. Puis **une phrase** à l'angle mort 8 (`:116-124`) : « Le déplacement d'un handler d'`admin_routes` vers `comptable_routes` garde son compte à 1 : c'est `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples` qui le voit (le bloc admin compte un constructeur de moins). » Si la mutation ne rougit **pas** le second test, la prémisse de l'issue est vraie : la fiche repasse en validation (Change Log), et le remède de l'issue (rattacher chaque référence de `lib.rs` à son routeur) est une story à part.
+
+## Critères d'acceptation
+
+1. **AC1 (#1274)** : `grep` du § 1 vide dans `docs/api-external.md` ; garde du § 1 verte et rouge sur sonde ; chaque release écrite est établie (preuve par `git tag --contains`, au Dev Agent Record) ; le défaut distinct, s'il existe, est ouvert en issue (non corrigé ici).
+2. **AC2 (#1427)** : les sites du § 2 corrigés, les sites vrais gardés avec leur raison ; la décision 6 et 7 renvoie à `:270-274`.
+3. **AC3 (#1794)** : `grep -rnE "\+layout\.svelte:[0-9]+" frontend/src frontend/tests frontend/scripts` vide ; chaque symbole nommé existe.
+4. **AC4 (#1139)** : le commentaire de `invoice.rs` dit l'instant UTC du marquage, sans « époque » ; la borne de version est établie ou absente.
+5. **AC5 (#1384)** : « 10.01000 » ne figure plus parmi les formes acceptées par le serveur ; chaque forme restante est établie au code.
+6. **AC6 (#1942)** : G19 contrôle les trois formes sur `website/` et `README.md` ; sondes vertes ; M1 rouge.
+7. **AC7 (#1943)** : les gardes à équivalent anglais lisent les trois fichiers anglais, comptes recomptés ; G19 et G26 déclarées déjà couvertes (preuve) ; Q1 et Q2 renvoyées.
+8. **AC8 (#2044)** : « deux sociétés » rougit hors des deux sites assumés ; total recompté et daté ; M2 rouge.
+9. **AC9 (#1995)** : l'en-tête de la garde dit sa limite pour `sr-only`.
+10. **AC10 (#1134-#1137)** : une sonde par sens (M5, M6 rouges) ; l'en-tête dit la vérité des colonnes ; test des références mesuré avant et après ; #1137 fermée par la preuve de M4 et sa phrase.
+11. **AC11** : aucun code de production fonctionnel touché : `git diff --stat` ne nomme, hors `docs/` et `_bmad-output/`, que `crates/kesh-api/tests/{textes_coherents,audit_acteur_garde}.rs`, le commentaire de `crates/kesh-db/src/entities/invoice.rs`, les trois commentaires frontend du § 3 et `amount-entry-centimes.ts` (doc-comment) ; aucun PDF commité.
+
+## Tâches (tests d'abord)
+
+- [ ] **0. Étape 0** : rejouer les greps des §§ 1 à 10 ; ils doivent redonner les tableaux ci-dessus ; sinon corriger la fiche (Change Log) avant d'écrire. Lire `git tag --contains` pour #1274 (§ 1) et #1139 (§ 4).
+- [ ] **1. Tests rouges d'abord** : sondes de #1134 (a) et (b) (rouges contre un `ecarts_references` dont on retire la boucle des évanouies, M5, puis contre une assertion retirée, M6) ; garde de #1274 (rouge sur les 16 sites) ; G19 étendue (rouge sur une version périmée fabriquée) ; sonde « deux sociétés ».
+- [ ] **2. #1274** : sites du § 1 ; garde verte.
+- [ ] **3. #1427** : sites du § 2 ; `grep` de contrôle.
+- [ ] **4. #1794** : quatre commentaires (§ 3).
+- [ ] **5. #1139** : commentaire de `invoice.rs` (§ 4). **#1384** : doc-comment (§ 5).
+- [ ] **6. #1942** : G19 étendue (§ 6).
+- [ ] **7. #1943** : § 7, avec les comptes recomptés.
+- [ ] **8. #2044** : § 8.
+- [ ] **9. #1995** : ligne d'en-tête (§ 9).
+- [ ] **10. #1134 à #1137** : (a) et (b) de #1134 ; (c) `#1135` ; (d) #1136 ; (e) #1137 par M4.
+- [ ] **11. Manuel (règle « toute règle visible s'écrit au manuel »)** : aucune règle visible de l'utilisateur ne naît ni ne change ; **ce que la story écrit** : (i) la règle « le guide de l'API et les manuels ne nomment aucune story » (déjà au `CLAUDE.md` ; la garde du § 1 la tient) ; (ii) le guide de l'API ne perd aucun refus, aucune borne ni aucun code en retirant un numéro de story : relire chaque phrase retouchée contre le code. `.tex` : aucun fichier de chapitre ne change.
+- [ ] **12. Propagation (grep du symptôme)** : `\bStor(y|ies) [0-9]`, `zéro dépendance`, `+layout.svelte:[0-9]`, `époque`, `10.01000`, `deux sociétés` sur tout le dépôt (code, fiches, doc-comments, tests, quatre catalogues, manuels, site) ; traiter tout site de la classe.
+- [ ] **13. Contrôles et gate** (ci-dessous), Dev Agent Record, File List, Notes de version.
+
+## Mutations (code de production : aucun ; gardes et sondes)
+
+- **M1** : mettre `v0.26.1` dans un `releases/download` de `website/index.html` : G19 étendue rougit, en nommant fichier et ligne.
+- **M2** : retirer `(?i)deux (?:sociétés|entreprises)` de `MULTI_SOCIETE` : la sonde (et le compte 17) rougit.
+- **M3** : réintroduire `Story 81-1c` dans `docs/api-external.md` : la garde du § 1 rougit.
+- **M4** : § 10, (e).
+- **M5** : retirer la boucle des « références évanouies » de `ecarts_references` : la sonde #1134 (b) rougit.
+- **M6** : retirer l'`assert!` de `chaque_site_de_raison_finale_a_sa_liste_de_references` (ou la fonction pure qui le porte) : la sonde #1134 (a) rougit.
+- Après chaque `cp`/`mv` d'une mutation, toucher le fichier : cargo garde le binaire muté.
+
+## Contrôles
+
+- **Rust** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(textes_coherents) | binary(audit_acteur_garde) | binary(admin_pat_denied_e2e) | binary(configuration_transmise) | binary(mcp_matrice_manuel)'` (sous `scripts/mem-guard.sh`, verrou `flock` du gate).
+- **Frontend** (trois commentaires, un doc-comment) : `cd frontend && npm run check && npm run lint-i18n-ownership && npm run test:unit && npm run build`.
+- **Manuel** : aucun chapitre ne change ; le guide de l'API relu contre le code (une phrase retouchée = une lecture du code).
+
+## Gate adapté aux fichiers touchés
+
+- Entre deux passes : le gate ciblé de la rubrique précédente.
+- Clôture : gate complet (`kesh-api` : tests de garde) ; l'E2E complet reste exigé à la clôture par le fichier d'epic (aucun écran ne change : la suite doit rester aux sept échecs attendus de la KF-029, jugés fichier par fichier). La base se remet à zéro avant le gate complet.
+- **Recette visuelle** : aucun contrôle visible ; rien à capturer.
+
+## Notes de version (numéros de release, pour le CHANGELOG)
+
+- Pas d'effet pour l'utilisateur, aucune migration, aucun changement de contrat. **Guide de l'API** : les mentions de numéros de story sont retirées au profit des versions. Outillage interne (non à écrire au CHANGELOG) : garde du site étendue (liens de version), gardes de textes lisant l'anglais, garde des acteurs du journal d'audit éprouvée dans ses deux sens et plus rapide.
+
+## Angles morts assumés (les cas rares s'écrivent)
+
+- Les commentaires `.tex` qui citent une story (`mise-a-jour-de-kesh.tex:304, :328`, `comptes-bancaires.tex:73`) ne sont pas dans le PDF : non touchés.
+- G19 étendue ne lit ni les manuels (historique d'images légitime) ni les gabarits `X.Y.Z`.
+- La garde « Story N-N » ne voit pas un numéro sans le mot « Story » (`83-4a` seul) : relu à la revue.
+- Les gardes anglaises ne lisent que les motifs déjà écrits en anglais : G4-ter reste française.
+
+## Hors périmètre
+
+- #1943 : le PDF anglais commité (Q1) et `make fr brochure-en` (Q2). Étendre la garde des libellés à `sr-only` (§ 9). Rattacher chaque référence de `lib.rs` à son routeur (§ 10).
+- Epics 70 et 80 (kickoff) touchent `textes_coherents.rs` : arbitrage à la fusion (le second arrivé reprend l'autre) ; **112-1** touche aussi ce fichier (G29 (d), garde « frais de rappel ») : 112-1 d'abord.
+
+## Change Log
+
+- 2026-12-20 — Fiche rédigée (Sonnet 5.5). Écarts avec les issues, lus au code : #1274 : les 16 sites de l'issue n'existent plus, 16 sites neufs de la même classe ; #1427 : trois sites de l'issue ne sont pas des défauts (`epic-8.md:24`, README, `CLAUDE.md:39`), cinq autres s'ajoutent ; #1794 : le numéro de `i18n-keys.test.ts` a dérivé (`:1456` → `:2219`) ; #1139 : la phrase se vérifie (`Utc::now()`) ; #2044 : deux sites légitimes à assumer ; #1943 : G19 et G26 lisent déjà l'anglais ; #1137 : sans objet (`admin_pat_denied_e2e` voit le déplacement), à prouver par M4 ; #1134, #1135, #1136 : prémisses vraies sur le fichier de la 110-2.
