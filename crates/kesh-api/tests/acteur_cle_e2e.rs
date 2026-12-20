@@ -1525,25 +1525,26 @@ async fn session_complete_les_soldes_d_ouverture(pool: MySqlPool) {
 }
 
 impl Ctx {
-    /// Un document fournisseur sans QR, déposé par le dépôt ; rend son identifiant.
-    async fn document_fournisseur(&self, pool: &MySqlPool) -> i64 {
-        let dossier = std::env::temp_dir().join(format!("kesh-110-2-docs-{}", std::process::id()));
-        std::fs::create_dir_all(&dossier).unwrap();
+    /// Un document fournisseur sans QR, déposé par le dépôt ; rend son identifiant
+    /// et son dossier temporaire, effacé quand le test le lâche.
+    async fn document_fournisseur(&self, pool: &MySqlPool) -> (i64, tempfile::TempDir) {
+        let dossier = tempfile::tempdir().expect("dossier temporaire");
         let doc = kesh_api::document_storage::store_document(
-            &dossier,
+            dossier.path(),
             b"document fictif de la 110-2",
             "pdf",
             "document-fictif.pdf",
             kesh_api::document_storage::mime_for_ext("pdf"),
         )
         .expect("store_document");
-        kesh_db::repositories::imported_supplier_invoices::create(
+        let id = kesh_db::repositories::imported_supplier_invoices::create(
             pool,
             &kesh_db::entities::NewImportedSupplierInvoice::without_qr(self.seeded.company_id, doc),
         )
         .await
         .expect("document fournisseur")
-        .id
+        .id;
+        (id, dossier)
     }
 
     /// Le corps de `POST /imported-supplier-invoices/{id}/complete`.
@@ -1564,11 +1565,25 @@ impl Ctx {
     }
 }
 
+/// Les entrées que la complétion d'un document écrit, dans cet ordre de tri.
+const ACTIONS_COMPLETION: &[&str] = &[
+    "imported_supplier_invoice.completed",
+    "supplier_invoice.created",
+];
+
+/// Les entrées que la finalisation écrit sur le montage du test (société déjà
+/// dotée de ses réglages, de ses taux et de son plan ; exercice supprimé).
+const ACTIONS_FINALISATION: &[&str] = &[
+    "fiscal_year.created",
+    "vat_code.swiss_set_installed",
+    "installation.step_completed",
+];
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn cle_complete_un_document_fournisseur(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let fournisseur = ctx.fournisseur(&pool).await;
-    let doc = ctx.document_fournisseur(&pool).await;
+    let (doc, _dossier) = ctx.document_fournisseur(&pool).await;
     let avant = max_audit_id(&pool).await;
     ctx.ok(
         &ctx.cle,
@@ -1578,16 +1593,14 @@ async fn cle_complete_un_document_fournisseur(pool: MySqlPool) {
     )
     .await;
     let traces = audit_depuis(&pool, avant).await;
-    assert!(!traces.is_empty(), "la complétion n'a rien écrit");
-    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
-    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, &actions);
+    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, ACTIONS_COMPLETION);
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn session_complete_un_document_fournisseur(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let fournisseur = ctx.fournisseur(&pool).await;
-    let doc = ctx.document_fournisseur(&pool).await;
+    let (doc, _dossier) = ctx.document_fournisseur(&pool).await;
     let avant = max_audit_id(&pool).await;
     ctx.ok(
         &ctx.admin,
@@ -1597,8 +1610,7 @@ async fn session_complete_un_document_fournisseur(pool: MySqlPool) {
     )
     .await;
     let traces = audit_depuis(&pool, avant).await;
-    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
-    assert_toutes_a_l_utilisateur(&traces, ctx.seeded.admin_user_id, &actions);
+    assert_toutes_a_l_utilisateur(&traces, ctx.seeded.admin_user_id, ACTIONS_COMPLETION);
 }
 
 /// La finalisation de l'installation par une clé : l'exercice créé porte la clé.
@@ -1626,12 +1638,7 @@ async fn cle_finalise_l_installation(pool: MySqlPool) {
     )
     .await;
     let traces = audit_depuis(&pool, avant).await;
-    assert!(
-        traces.iter().any(|(a, ..)| a == "fiscal_year.created"),
-        "le montage doit faire créer l'exercice : {traces:?}"
-    );
-    let actions: Vec<&str> = traces.iter().map(|(a, ..)| a.as_str()).collect();
-    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, &actions);
+    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, ACTIONS_FINALISATION);
 }
 
 /// L'export CSV du journal (session d'administrateur, la route est fermée aux
@@ -1640,6 +1647,16 @@ async fn cle_finalise_l_installation(pool: MySqlPool) {
 async fn l_export_csv_porte_le_numero_de_la_cle(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     ctx.contact(&ctx.cle, "Contact de la clé").await;
+    // Le numéro de la trace que le geste de la clé vient d'écrire, puis celui de
+    // la trace d'un geste de session : la ligne de l'une porte la clé, celle de
+    // l'autre une cellule vide.
+    let n_cle = max_audit_id(&pool).await;
+    ctx.contact(&ctx.admin, "Contact de la session").await;
+    let n_session = max_audit_id(&pool).await;
+    assert!(
+        n_session > n_cle,
+        "le geste de session doit écrire une trace"
+    );
     let resp = ctx
         .client
         .get(ctx.url("/api/v1/audit-log/export.csv"))
@@ -1656,12 +1673,21 @@ async fn l_export_csv_porte_le_numero_de_la_cle(pool: MySqlPool) {
         .iter()
         .position(|c| *c == "Clé API")
         .unwrap_or_else(|| panic!("colonne « Clé API » absente : {entete:?}"));
-    let cle = ctx.cle_id.to_string();
-    let porteuses = lignes
-        .filter(|l| l.split(';').nth(col) == Some(cle.as_str()))
-        .count();
-    assert!(
-        porteuses >= 1,
-        "aucune ligne de l'export ne porte la clé {cle} en colonne {col}"
+    let cellules: Vec<Vec<&str>> = lignes.map(|l| l.split(';').collect()).collect();
+    let cellule_de = |n: i64| -> &str {
+        let n = n.to_string();
+        cellules
+            .iter()
+            .find(|c| c.first() == Some(&n.as_str()))
+            .unwrap_or_else(|| panic!("la trace {n} est absente de l'export"))
+            .get(col)
+            .copied()
+            .unwrap_or_else(|| panic!("la trace {n} n'a pas de colonne {col}"))
+    };
+    assert_eq!(
+        cellule_de(n_cle),
+        ctx.cle_id.to_string(),
+        "ligne du geste de la clé"
     );
+    assert_eq!(cellule_de(n_session), "", "ligne du geste de session");
 }

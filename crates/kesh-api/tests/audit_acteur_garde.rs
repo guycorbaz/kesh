@@ -71,13 +71,13 @@
 //! fonction ; la personne qui l'ajoute doit alors dire si une clé l'atteint.
 //! **Les colonnes `Raison` et `appelant` de [`SITES`], elles, ne sont pas lues par
 //! une assertion** : leur vérité tient à cette liste close, à la relecture, et à
-//! la date de la table (les numéros de ligne de `lib.rs` y dérivent en silence).
+//! la date de la table (un renommage d'appelant y dérive en silence).
 //!
 //! # Angles morts, écrits
 //!
 //! 1. Le `None` positionnel passé à une fonction **autre que** `delete_in_tx` qui
 //!    prend `actor_api_key_id: Option<i64>` : relevé à neuf à la Story 110-2 sur les
-//!    24 fonctions de production à `*api_key_id: Option<i64>` (hors `for_actor`),
+//!    fonctions de production à paramètre `*api_key_id: Option<i64>` (hors `for_actor`),
 //!    appels cherchés avec un `None` à une position d'argument : **aucun** en
 //!    production (angle mort 10). Reste `kesh-seed/src/pieges.rs`
 //!    (`invoices::mark_emailed`, fixture). Un `None` à une position d'argument
@@ -189,10 +189,8 @@ use Motif::{ApiKeyNone, User, Utilisateur};
 use Raison::{AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Systeme};
 
 /// **La table close des sites.** `(fichier, fonction englobante, motif, nombre,
-/// raison, appelant qui établit la raison)` — les lignes de `lib.rs` sont celles
-/// de la Story 35-8a1 (35-8a2 pour ses entrées), décalées de +6 au-delà de la
-/// ligne 478 à la Story v0190-nom-societe (revue P1, B1/E1/A1 : la route
-/// `/companies/current/name` insère six lignes) ; une route comptable
+/// raison, appelant qui établit la raison)` — l'appelant se nomme par sa fonction, sans numéro de ligne ;
+/// une route comptable
 /// (`comptable_routes`) est atteinte par une clé `read-write`.
 ///
 /// Recomptée depuis la source à la Story 35-8a1, puis à la Story 35-8a2 : les
@@ -221,61 +219,61 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "le `CurrentUser` d'une session JWT"),
     // Story 88-1a (AC-2 bis) : 2 → 3, l'entrée `account.freeze_restored`.
     ("crates/kesh-api/src/routes/admin.rs", "run_backup_and_restore", User, 3, Restauration,
-        "`full_import` (`POST /api/v1/admin/full-import`, lib.rs:342, `require_not_pat` ; `ensure_not_pat` admin.rs:207) — `user_id = audit_uid`"),
+        "`full_import` (`POST /api/v1/admin/full-import`, `require_not_pat` ; `ensure_not_pat` admin.rs:207) — `user_id = audit_uid`"),
     ("crates/kesh-api/src/routes/api_keys.rs", "create", User, 1, AdminSansCle,
-        "`POST /api/v1/settings/api-keys` (lib.rs:995), `ensure_not_pat` (api_keys.rs:122)"),
+        "`POST /api/v1/settings/api-keys`, `ensure_not_pat` (api_keys.rs:122)"),
     ("crates/kesh-api/src/routes/api_keys.rs", "revoke", User, 1, AdminSansCle,
-        "`DELETE /api/v1/settings/api-keys/{id}` (lib.rs:999), `ensure_not_pat` (api_keys.rs:222)"),
+        "`DELETE /api/v1/settings/api-keys/{id}`, `ensure_not_pat` (api_keys.rs:222)"),
     ("crates/kesh-api/src/routes/auth.rs", "change_password_with", User, 1, AdminSansCle,
-        "`PUT /api/v1/auth/password` (lib.rs:1157), `change_password` refuse une clé (auth.rs:635)"),
+        "`PUT /api/v1/auth/password`, `change_password` refuse une clé (auth.rs:635)"),
     ("crates/kesh-api/src/routes/auth.rs", "process_forgot_password_match", User, 1, PreAuth,
-        "`forgot_password` (lib.rs:1391), sans session"),
+        "`forgot_password`, sans session"),
     ("crates/kesh-api/src/routes/auth.rs", "reset_password", User, 1, PreAuth,
-        "`POST` de fin de réinitialisation (lib.rs:1395), sans session"),
+        "`POST` de fin de réinitialisation, sans session"),
     ("crates/kesh-api/src/routes/auth.rs", "tracer_vol_de_jeton", User, 1, PreAuth,
-        "`refresh` (lib.rs:1373) : vol de session détecté, sans jeton d'accès"),
+        "`refresh` : vol de session détecté, sans jeton d'accès"),
     ("crates/kesh-api/src/routes/auth.rs", "tracer_connexion_marquee", User, 1, PreAuth,
         "`login` : la connexion « rester connecté » s'inscrit, avant toute session (2067a)"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_address", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:472), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_contact_details", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:467), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_email", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:460), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_name", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:478), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_ide", User, 1, AdminSansCle,
         "`admin_routes` (lib.rs, à côté de `/name`), `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_envois.rs", "decider_envoi", User, 2, AdminSansCle,
-        "`admin_routes` (lib.rs:413), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "create_mcp_key", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:383), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "revoke_mcp_key", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:387), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "set_mcp_key_send_validation", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:391), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "ajouter_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:430), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "approuver_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:434), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "creer_prompt", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:422), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "refuser_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:438), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "revenir_au_standard", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:442), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_server_settings.rs", "update_mcp_server_settings", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:396), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/setup.rs", "create_admin", User, 1, PreAuth,
-        "`POST /api/v1/setup/admin` (lib.rs:1379), avant tout compte"),
+        "`POST /api/v1/setup/admin`, avant tout compte"),
     ("crates/kesh-api/src/routes/users.rs", "create_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:273), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "disable_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:281), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "reset_password", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:285), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "update_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:277), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/services/serveur_mcp.rs", "entree_appel", User, 1, Mcp,
         "le serveur MCP (`serveur_mcp.rs:230`, `envois_mcp.rs:231`, `prompts_mcp.rs:590`), clé MCP — #1057"),
     ("crates/kesh-api/src/services/serveur_mcp.rs", "entree_prompt", User, 1, Mcp,
@@ -286,23 +284,23 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     ("crates/kesh-db/src/entities/audit_log.rs", "utilisateur", ApiKeyNone, 1, Definition,
         "corps d'`Acteur::utilisateur`"),
     ("crates/kesh-db/src/repositories/backup_schedule.rs", "update_settings", User, 1, AdminSansCle,
-        "`PUT /api/v1/admin/backup-schedule` (lib.rs:353), `require_not_pat`"),
+        "`PUT /api/v1/admin/backup-schedule`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/companies.rs", "repair_installation_in_tx", User, 1, Systeme,
         "démarrage (`bootstrap.rs:411`) et restauration (`admin.rs:553`, `require_not_pat`) ; acteur choisi par l'appelant"),
     ("crates/kesh-db/src/repositories/companies.rs", "unlock_books", User, 1, AdminSansCle,
-        "`unlock_company_books` (lib.rs:531), `require_not_pat`"),
+        "`unlock_company_books`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/companies.rs", "update_currency_settings", User, 1, AdminSansCle,
-        "`update_currency_settings` (lib.rs:509), `require_not_pat` — Story 37-1"),
+        "`update_currency_settings`, `require_not_pat` — Story 37-1"),
     ("crates/kesh-db/src/repositories/company_dunning_settings.rs", "update", User, 1, AdminSansCle,
-        "`update_dunning_settings` (lib.rs:302), `require_not_pat`"),
+        "`update_dunning_settings`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/company_invoice_settings.rs", "update", User, 1, AdminSansCle,
-        "`update_invoice_settings` (lib.rs:289), `require_not_pat`"),
+        "`update_invoice_settings`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/installation_settings.rs", "update_settings", User, 2, AdminSansCle,
-        "`update_session_settings` (lib.rs:375), `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
+        "`update_session_settings`, `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
-        "`delete_invoice` (lib.rs:322), `require_not_pat`"),
+        "`delete_invoice`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
-        "`delete_supplier_invoice` (lib.rs:330), `require_not_pat`"),
+        "`delete_supplier_invoice`, `require_not_pat`"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
     ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 10, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
