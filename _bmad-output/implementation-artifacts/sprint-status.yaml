@@ -1,3 +1,4 @@
+# last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
 # last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
@@ -1930,3 +1931,11 @@ development_status:
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
   110-10-solde-dette-epic: done  # 2026-12-20 close, gate complet vert (KF-076 #2195 hors story) ; 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
+
+  epic-112: backlog  # 2026-12-20 kickoff ; nettoyage, 67 issues sans risque ; cinq stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  112-1-manuels-et-site: backlog
+  112-2-documentation-et-gardes: backlog
+  112-3-tests-rust: backlog
+  112-4-tests-e2e-et-recette: backlog
+  112-5-frontend-textes-accessibilite: backlog
+  epic-112-retrospective: optional
