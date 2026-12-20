@@ -124,6 +124,36 @@ function props(over: Record<string, unknown> = {}) {
 	};
 }
 
+describe('page commune — la devise de la pastille « Montant identique » (Story 110-10, A1)', () => {
+	it('la phrase colle la devise de la proposition (EUR) au montant', async () => {
+		const eur: P = { type: 'link_entry', bankTransactionId: 8, transaction: tx(8, 'EUR') };
+		const base = props();
+		const getReview = vi.fn(async () => ({
+			account: 'Compte Fictif',
+			fiscalYearId: 5,
+			proposals: [eur],
+			gaps: [],
+			toReview: [],
+			sameAmountReceived: [
+				{
+					proposedTransactionId: 8,
+					bankTransactionId: 7,
+					journalEntryId: 99,
+					entryNumber: 12,
+					bookingDate: '2026-03-01',
+					bankAccountId: 3,
+					bankAccountLabel: 'Compte courant',
+					amount: '1000.00',
+				},
+			],
+		}));
+		const r = render(ProviderReviewPage, { props: { ...base, api: { ...base.api, getReview } } });
+		const ligne = await r.findByTestId('pp-same-amount-8');
+		expect(ligne.textContent).toContain('1’000.00 EUR');
+		expect(ligne.textContent).not.toContain('CHF');
+	});
+});
+
 describe('page commune — le code TVA des propositions (Story 82-5b)', () => {
 	beforeEach(() => {
 		listVatCodesMock.mockClear();

@@ -52,7 +52,7 @@ Les deux issues restent **ouvertes** jusqu'à la release (`gh issue view 1989 --
 
 | # | Titre proposé | Priorité proposée | Origine |
 |---|---|---|---|
-| I1 | `export_global_zip_large_dataset_perf` : le test de volume échoue au montage (libellés identiques, règle anti-doublon) | **P3** (test défaillant) | sujet B ; **traitée par cette story** ; **à ouvrir avant T0**, pour que les commits du dev citent `refs #<I1>` (puis joindre à la PR) |
+| I1 | `export_global_zip_large_dataset_perf` : le test de volume échoue au montage (libellés identiques, règle anti-doublon) | **P3** (test défaillant) | sujet B ; **traitée par cette story** ; **ouverte sous le numéro #2192** ; les commits du sujet B citent `refs #2192` (à joindre à la PR) |
 | I2 | Fenêtre « Réévaluer les devises » : mesurer l'affichage d'un solde à sept chiffres | **P3** | écarté n° 1 (110-8) |
 | I3 | Champs de la société : nom accessible relié à l'intitulé | **P4** (« on trace toujours ») | écarté n° 3 (110-7) |
 | I4 | L'export de souveraineté dépasse le seuil du test de volume (10 s ou 5 Mio) | **P3**, **conditionnelle** : seulement si la mesure de B rougit (D4) ; priorité décidée ici, sans attendre Guy | D4 |
