@@ -118,13 +118,17 @@ async fn seed_base(pool: &MySqlPool) -> (i64, i64) {
 }
 
 async fn seed_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
+    seed_contact_nomme(pool, company_id, admin_id, "Client X").await
+}
+
+async fn seed_contact_nomme(pool: &MySqlPool, company_id: i64, admin_id: i64, nom: &str) -> i64 {
     contacts::create(
         pool,
         admin_id,
         NewContact {
             company_id,
             contact_type: ContactType::Personne,
-            name: "Client X".into(),
+            name: nom.into(),
             first_name: None,
             last_name: None,
             is_client: true,
@@ -2433,4 +2437,99 @@ async fn list_invoices_payment_filter_is_readable_by_consultation(pool: MySqlPoo
     // Le rôle a bien changé : le même jeton se voit refuser la liste des utilisateurs.
     let (s_users, _) = get_json_status(&app, &consultation, "/api/v1/users").await;
     assert_eq!(s_users, 403, "le jeton doit porter le rôle Consultation");
+}
+
+// --- Story 108-7 (#1929) — l'export suit le tri affiché ----------------------
+
+/// Trois factures validées non payées, créées dans cet ordre (rang = identifiant
+/// croissant) : F1 Mike (échéance 10.07), F2 Zulu (10.08), F3 Alpha (10.06).
+/// Par échéance croissante : Alpha, Mike, Zulu ; par client décroissant : Zulu,
+/// Mike, Alpha ; par identifiant croissant : Mike, Zulu, Alpha ; par identifiant
+/// décroissant : Alpha, Zulu, Mike — quatre suites écrites en littéral.
+async fn trois_factures_nommees(pool: &MySqlPool) {
+    let (admin_id, company_id) = seed_base(pool).await;
+    for (nom, jour_echeance) in [("Mike", (5, 10)), ("Zulu", (6, 10)), ("Alpha", (4, 10))] {
+        let contact_id = seed_contact_nomme(pool, company_id, admin_id, nom).await;
+        let _ = create_validated_invoice(
+            pool,
+            company_id,
+            contact_id,
+            admin_id,
+            NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 2 + jour_echeance.0, jour_echeance.1).unwrap(),
+            dec!(100.00),
+        )
+        .await;
+    }
+}
+
+/// La colonne *Client* (4e) du fichier, ligne d'en-tête exclue.
+async fn clients_du_fichier(app: &TestApp, token: &str, query: &str) -> Vec<String> {
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/invoices/due-dates/export.csv{query}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let bytes = resp.bytes().await.unwrap();
+    String::from_utf8_lossy(&bytes[3..])
+        .split("\r\n")
+        .skip(1)
+        .filter(|l| !l.is_empty())
+        .map(|l| l.split(';').nth(3).unwrap().trim_matches('"').to_string())
+        .collect()
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_csv_suit_sort_by_et_sort_direction(pool: MySqlPool) {
+    trois_factures_nommees(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+
+    let attendu = ["Zulu", "Mike", "Alpha"];
+    for fautif in [
+        ["Alpha", "Mike", "Zulu"], // échéance croissante (ancien ordre)
+        ["Mike", "Zulu", "Alpha"], // identifiant croissant
+        ["Alpha", "Zulu", "Mike"], // identifiant décroissant
+    ] {
+        assert_ne!(attendu, fautif);
+    }
+    let obtenu = clients_du_fichier(&app, &token, "?sortBy=ContactName&sortDirection=Desc").await;
+    assert_eq!(obtenu, attendu);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_csv_sans_tri_est_par_echeance(pool: MySqlPool) {
+    trois_factures_nommees(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+
+    let attendu = ["Alpha", "Mike", "Zulu"];
+    assert_ne!(attendu, ["Mike", "Zulu", "Alpha"]); // identifiant croissant
+    assert_ne!(attendu, ["Alpha", "Zulu", "Mike"]); // identifiant décroissant
+    assert_eq!(clients_du_fichier(&app, &token, "").await, attendu);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_csv_tri_inconnu_400(pool: MySqlPool) {
+    trois_factures_nommees(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let mut statuts = Vec::new();
+    for chemin in [
+        "/api/v1/invoices/due-dates?sortBy=Bogus",
+        "/api/v1/invoices/due-dates/export.csv?sortBy=Bogus",
+    ] {
+        let resp = app
+            .client
+            .get(app.url(chemin))
+            .header("Authorization", format!("Bearer {token}"))
+            .send()
+            .await
+            .unwrap();
+        statuts.push(resp.status().as_u16());
+    }
+    assert_eq!(statuts, [400, 400], "liste puis export");
 }

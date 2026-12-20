@@ -348,7 +348,8 @@ const PREFIXES = [
 // Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
 // Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
 // Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
-const CLES_RELEVEES = 545;
+// Story 108-4 (#2115) : la clé `supplier-invoices-new-forbidden` (avis retiré) sort du domaine : 545 − 1 = **544**, confirmé par la garde.
+const CLES_RELEVEES = 544;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

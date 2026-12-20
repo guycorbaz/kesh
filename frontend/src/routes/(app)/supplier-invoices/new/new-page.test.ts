@@ -331,11 +331,22 @@ describe("page /supplier-invoices/new", () => {
     expect(goto).toHaveBeenCalledWith("/supplier-invoices/33");
   });
 
-  it("pour un rôle Consultation, la page ne propose rien", async () => {
+  it("pour un rôle Consultation, la page ne propose rien et n'affiche aucun avis", async () => {
     role.value = "Consultation";
-    const { findByTestId, queryByTestId } = render(Page);
-    await findByTestId("supplier-invoice-new-forbidden");
-    expect(queryByTestId("supplier-invoice-form")).toBeNull();
+    const { container, queryByTestId } = render(Page);
+    // 108-4 : plus d'avis ; attendre la fin du montage, puis aucun état du gabarit (M12, M13a, M13b).
+    await new Promise((r) => setTimeout(r, 30));
+    expect(container.querySelector("h1")).not.toBeNull();
+    expect(container.textContent).not.toContain("Votre rôle ne permet pas");
+    for (const id of [
+      "supplier-invoice-new-loading",
+      "supplier-invoice-new-error",
+      "supplier-invoice-new-doc-gone",
+      "supplier-invoice-new-preview",
+      "supplier-invoice-form",
+    ]) {
+      expect(queryByTestId(id)).toBeNull();
+    }
     expect(getImportedMock).not.toHaveBeenCalled();
     expect(listContactsMock).not.toHaveBeenCalled();
   });

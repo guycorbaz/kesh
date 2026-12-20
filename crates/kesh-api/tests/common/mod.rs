@@ -298,6 +298,10 @@ pub mod decompte_tva;
 /// 32-6a, AC-a14).
 pub mod capture_trace;
 
+/// La panne de base provoquée en cours de lot de rapprochement : déclencheur
+/// sélectif, chaîne témoin, assertion de non-fuite (Story 108-1, AC2).
+pub mod panne_de_base;
+
 /// Le marqueur commun des secrets de prestataire (Story 38-12a, socle S9).
 pub mod secrets_prestataire;
 

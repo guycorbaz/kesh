@@ -93,6 +93,7 @@ describe('RulesList — refus du serveur lisibles (Story 15-5b, AC14)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
+			canWrite: true,
 		});
 		await fireEvent.click(getByTestId('toggle-active-button-1'));
 		const error = await findByTestId('rules-list-error');
@@ -112,6 +113,7 @@ describe('RulesList — refus du serveur lisibles (Story 15-5b, AC14)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
+			canWrite: true,
 		});
 		await fireEvent.click(getByTestId('delete-button-1'));
 		const error = await findByTestId('rules-list-error');
@@ -132,7 +134,7 @@ describe('RulesList — la contrepartie ouvre le grand livre (Story 56-3, AC-4)'
 	afterEach(() => authState.clearSession({ broadcast: false }));
 
 	function monter(r: ReconciliationRule) {
-		return render(RulesList, { rules: [r], accounts, onEdit: () => {}, onRefresh: () => {} });
+		return render(RulesList, { rules: [r], accounts, onEdit: () => {}, onRefresh: () => {}, canWrite: true });
 	}
 
 	it('href sur l’exercice en cours, le libellé d’aujourd’hui (mutation : lien absent)', async () => {
@@ -149,5 +151,38 @@ describe('RulesList — la contrepartie ouvre le grand livre (Story 56-3, AC-4)'
 		const a = getByTestId('rule-counterparty-link-2');
 		expect(a.textContent).toBe('#99');
 		expect(a.getAttribute('href')).toContain('accountId=99&');
+	});
+});
+
+// Story 108-3 (#2111) — la liste reçoit le droit par propriété : sans lui, ni boutons ni colonne d'actions.
+describe('RulesList — canWrite (Story 108-3, #2111)', () => {
+	const rendre = (canWrite: boolean) =>
+		render(RulesList, {
+			rules: [rule({ id: 1, active: true }), rule({ id: 2, label: 'Archivée', active: false })],
+			accounts,
+			onEdit: () => {},
+			onRefresh: () => {},
+			canWrite,
+		});
+	const n = (c: HTMLElement, t: string) => c.querySelectorAll(`[data-testid="${t}"]`).length;
+
+	it('canWrite true : Modifier, Désactiver/Réactiver, Archiver (règle active seule) ; 8 colonnes (M2, M3)', () => {
+		const { container } = rendre(true);
+		expect(n(container, 'edit-button-1') + n(container, 'edit-button-2')).toBe(2);
+		expect(n(container, 'toggle-active-button-1') + n(container, 'toggle-active-button-2')).toBe(2);
+		expect(n(container, 'delete-button-1')).toBe(1);
+		expect(n(container, 'delete-button-2')).toBe(0);
+		expect(container.querySelectorAll('thead th').length).toBe(8);
+		for (const tr of container.querySelectorAll('tbody tr')) expect(tr.querySelectorAll('td').length).toBe(8);
+	});
+
+	it('canWrite false : lignes lisibles, aucun bouton, 7 colonnes en-têtes = cellules (M2, M3)', () => {
+		const { container } = rendre(false);
+		expect(n(container, 'rule-row-1')).toBe(1);
+		expect(container.textContent).toContain('Archivée');
+		for (const t of ['edit-button-1', 'toggle-active-button-1', 'delete-button-1', 'edit-button-2', 'toggle-active-button-2'])
+			expect(n(container, t), t).toBe(0);
+		expect(container.querySelectorAll('thead th').length).toBe(7);
+		for (const tr of container.querySelectorAll('tbody tr')) expect(tr.querySelectorAll('td').length).toBe(7);
 	});
 });

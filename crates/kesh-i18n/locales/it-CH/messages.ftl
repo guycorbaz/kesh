@@ -3125,7 +3125,6 @@ email-templates-level-label = Livello
 
 # Story 21-6b — Solleciti (invio dei solleciti ai debitori)
 reminders-page-title = Solleciti
-reminders-forbidden = Accesso riservato a contabili e amministratori.
 reminders-empty = Nessuna fattura da sollecitare.
 reminders-load-error = Non è stato possibile caricare i solleciti.
 reminders-retry = Riprova
@@ -3644,7 +3643,6 @@ supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’eserci
 supplier-invoices-err-invoice-date-plain = Inserisci la data della fattura.
 # Story 30-2b (#685) — la fattura si crea accanto al documento (cf. fr-CH).
 supplier-invoices-new-title = Nuova fattura fornitore
-supplier-invoices-new-forbidden = Il tuo ruolo non consente di registrare una fattura fornitore.
 supplier-invoices-new-load-error = Non è stato possibile caricare la pagina.
 supplier-invoices-back-to-list = Torna alle fatture fornitori
 supplier-invoices-back-to-documents = Torna ai documenti da trattare
