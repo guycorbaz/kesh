@@ -134,7 +134,7 @@
 //!     renommé (`E::for_actor`). Une entrée construite par l'appelant et passée
 //!     toute faite est vue là où elle se construit, par les motifs 1 à 5.
 //!     Le `None` positionnel (angle mort 1), relevé à neuf à la Story 110-2 sur
-//!     les 24 fonctions à `*api_key_id: Option<i64>` : aucun en production ;
+//!     les fonctions à `*api_key_id: Option<i64>` : aucun en production ;
 //!     `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`, fixture) reste seul.
 
 #[path = "common/source_assainie.rs"]

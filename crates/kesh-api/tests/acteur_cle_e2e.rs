@@ -1565,7 +1565,7 @@ impl Ctx {
     }
 }
 
-/// Les entrées que la complétion d'un document écrit, dans cet ordre de tri.
+/// Les entrées que la complétion d'un document écrit (la comparaison trie les deux listes).
 const ACTIONS_COMPLETION: &[&str] = &[
     "imported_supplier_invoice.completed",
     "supplier_invoice.created",
