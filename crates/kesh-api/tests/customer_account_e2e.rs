@@ -304,6 +304,10 @@ async fn societe_b(pool: &MySqlPool) -> SeededCompany {
     .execute(pool)
     .await
     .unwrap();
+    // Les taux suisses : une facture refuse un taux absent à sa date (#395).
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, company_id)
+        .await
+        .unwrap();
     SeededCompany {
         company_id,
         fiscal_year_id,
