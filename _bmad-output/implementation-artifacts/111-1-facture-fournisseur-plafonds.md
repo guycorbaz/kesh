@@ -23,7 +23,7 @@ En tant qu'utilisateur qui saisit ou complète une facture fournisseur, je veux 
 
 ## Questions pour Guy
 
-- **Q1 — nombre de lignes : tranché par Guy le 2026-12-20, pas de limite.** Motif : une commande peut, dans des cas rares, compter plus de 200 lignes (reconstitution de stock). Ce qui reste à protéger est le **total de la facture**, qui doit tenir dans `DECIMAL(19,4)` : proposition, à confirmer par Guy, de refuser par un 400 clair (« total de la facture trop élevé ») une facture dont la somme des lignes dépasse un plafond de total, calculée par `checked_add`, au lieu de l'erreur de base (500). La taille du corps de la requête borne de toute façon le nombre de lignes.
+- **Q1 — nombre de lignes : tranché par Guy le 2026-12-20, pas de limite.** Motif : une commande peut, dans des cas rares, compter plus de 200 lignes (reconstitution de stock). Ce qui reste à protéger est le **total de la facture**, qui doit tenir dans `DECIMAL(19,4)` : **accepté par Guy le 2026-12-20** (garde technique contre l'erreur de base, non limite métier : aucune facture réelle n'en approche) : refuser par un 400 clair (« total de la facture trop élevé ») une facture dont la somme des lignes dépasse un plafond de total, calculée par `checked_add`, au lieu de l'erreur de base (500). La taille du corps de la requête borne de toute façon le nombre de lignes.
 - **Q2 — pièce déjà enregistrée au-delà d'un plafond.** Un brouillon ou une pièce importée dont une ligne dépasse déjà un plafond (possible entre 10^12 et 10^15) serait refusé à sa prochaine sauvegarde. Recommandation : **ne pas coder** (cas rare, ne fausse pas les comptes) ; une phrase au manuel.
 
 ## Coordination avec l'Epic 85 (contributeur)
