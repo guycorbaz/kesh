@@ -10,7 +10,8 @@
 //! 1. **L'import d'une sauvegarde** — `audit_log` figurait dans
 //!    [`crate::backup::TABLES_TO_TRUNCATE`] et la table était **remplacée** par
 //!    celle de l'archive. ✅ **Fermé** : la piste locale est désormais conservée
-//!    et celle du backup **fusionnée**. La table reste dans la constante — qui
+//!    et celle du backup **fusionnée**, sans réinsérer une entrée identique
+//!    à une entrée locale (Story 110-1). La table reste dans la constante — qui
 //!    sert aussi à produire l'export et à valider le manifeste — mais elle est
 //!    exclue du `DELETE`, comme `onboarding_state`.
 //! 2. **`reset_demo`** — `DELETE FROM audit_log` non scopé, sur une route montée
@@ -407,15 +408,18 @@ pub async fn list_for_export(
 /// sortent pas — arbitrage du 2026-09-15, *« si on importe une sauvegarde,
 /// c'est que la base a disparu »*. `company_id` est nullable depuis la
 /// 25-1c-zero, et une entrée orpheline n'appartient à personne.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<AuditLogEntry>, DbError> {
+) -> Result<Vec<AuditLogEntry>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, AuditLogEntry>(&format!(
         "SELECT {COLUMNS} FROM audit_log WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

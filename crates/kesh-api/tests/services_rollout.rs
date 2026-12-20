@@ -299,7 +299,7 @@ async fn poser_facture_au_taux(
 ) -> i64 {
     let (facture, _) = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id,
@@ -320,9 +320,14 @@ async fn poser_facture_au_taux(
     .await
     .expect("facture synthétique");
     if valider {
-        invoices::validate_invoice(pool, s.company_id, facture.id, s.admin_user_id)
-            .await
-            .expect("validation synthétique");
+        invoices::validate_invoice(
+            pool,
+            s.company_id,
+            facture.id,
+            Acteur::utilisateur(s.admin_user_id),
+        )
+        .await
+        .expect("validation synthétique");
     }
     facture.id
 }
@@ -337,7 +342,7 @@ async fn regler(
 ) {
     invoice_settlements_write::settle_invoice(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         s.company_id,
         facture_id,
         SettlementChoice::InternalAccount {
@@ -418,7 +423,7 @@ async fn poser_facture_fournisseur(
                 expense_account_id: s.accounts["4000"],
             }],
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("facture fournisseur synthétique")

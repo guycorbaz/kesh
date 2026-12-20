@@ -10,6 +10,7 @@
 //!
 //! Décor synthétique : `seed_accounting_company`, `fournisseur_rapproche::preparer`.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -479,7 +480,7 @@ async fn a_cree<'p>(
     supplier_invoices::create_draft_in_tx_with_policy(
         &mut a,
         facture(c, numero),
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         DuplicatePolicy::Refuse,
     )
     .await

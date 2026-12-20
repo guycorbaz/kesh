@@ -19,6 +19,7 @@ mod common {
     pub mod audit_traces;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -163,7 +164,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -216,7 +217,7 @@ async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

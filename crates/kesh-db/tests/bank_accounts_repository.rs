@@ -1,5 +1,6 @@
 //! Tests d'intégration pour `repositories::bank_accounts`.
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{Language, NewAccount, NewBankAccount, NewCompany, OrgType};
@@ -274,7 +275,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

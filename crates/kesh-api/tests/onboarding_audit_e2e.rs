@@ -1144,7 +1144,7 @@ fn onboarding_sources_never_use_the_user_constructor() {
     ] {
         assert!(
             !src.contains(concat!("NewAuditLogEntry::", "user(")),
-            "{name} ne doit pas construire d'entrée par `::user` (dette #431)"
+            "{name} ne doit pas construire d'entrée par `::user` (#431)"
         );
     }
 }
@@ -1599,7 +1599,7 @@ fn seed_demo_sources_keep_the_actor_and_the_stub_in_the_transaction() {
     let seed = normalized(include_str!("../../kesh-seed/src/lib.rs"));
     assert!(
         !seed.contains(concat!("newauditlogentry::", "user(")),
-        "kesh-seed ne doit pas construire d'entrée par `::user` (dette #431)"
+        "kesh-seed ne doit pas construire d'entrée par `::user` (#431)"
     );
     let handler = normalized(include_str!("../src/routes/onboarding.rs"));
     assert!(

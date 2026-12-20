@@ -979,7 +979,7 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
     let (contact, _) = seed_contact_and_product(pool, c.cid()).await.unwrap();
     let (inv, _) = invoices::create(
         pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
             company_id: c.cid(),
             contact_id: contact,
@@ -999,12 +999,17 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, c.cid(), inv.id, c.seeded.admin_user_id)
-        .await
-        .expect("validation")
-        .journal_entry
-        .entry
-        .id
+    invoices::validate_invoice(
+        pool,
+        c.cid(),
+        inv.id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
+    )
+    .await
+    .expect("validation")
+    .journal_entry
+    .entry
+    .id
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

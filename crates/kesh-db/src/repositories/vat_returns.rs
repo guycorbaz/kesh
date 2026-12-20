@@ -1209,13 +1209,23 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_settlement_cancellations_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_settlement_cancellations_by_company`] sur une connexion (celle
+/// d'un instantané : Story 110-5, #465) ; forme concrète, cf.
+/// `vat_settings::list_all_registrations_by_company_on`.
+pub async fn list_all_settlement_cancellations_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatReturnSettlementCancellationRecord>, DbError> {
     sqlx::query_as::<_, VatReturnSettlementCancellationRecord>(
         "SELECT id, company_id, vat_return_id, journal_entry_id, reversal_entry_id, \
          cancelled_at, cancelled_by FROM vat_return_settlement_cancellations \
          WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }
@@ -1343,11 +1353,20 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_by_company`] sur une connexion (celle d'un instantané : Story
+/// 110-5, #465) ; forme concrète, cf. `vat_settings::list_all_registrations_by_company_on`.
+pub async fn list_all_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatReturnRecord>, DbError> {
     sqlx::query_as::<_, VatReturnRecord>(&format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }
@@ -1361,11 +1380,19 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_lines_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_lines_by_company`] sur une connexion (Story 110-5, #465).
+pub async fn list_all_lines_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatReturnLineRecord>, DbError> {
     sqlx::query_as::<_, VatReturnLineRecord>(&format!(
         "SELECT {COLONNES_LIGNES} FROM vat_return_lines WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }
@@ -1379,11 +1406,19 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_documents_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_documents_by_company`] sur une connexion (Story 110-5, #465).
+pub async fn list_all_documents_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatReturnDocumentRecord>, DbError> {
     sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }

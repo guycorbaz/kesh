@@ -11,6 +11,7 @@
 //!
 //! Pré-requis : MariaDB démarré localement (`KESH_TEST_MODE=true`).
 
+use kesh_db::entities::Acteur;
 use kesh_db::repositories::company_invoice_settings::ClaimAccounts;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -195,7 +196,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

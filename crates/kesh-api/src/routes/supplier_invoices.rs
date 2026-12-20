@@ -804,7 +804,7 @@ pub async fn create_supplier_invoice(
         supplier_invoices::create_draft_with_policy(
             &state.pool,
             new.clone(),
-            current_user.user_id,
+            current_user.acteur(),
             policy,
         )
     })
@@ -846,7 +846,7 @@ pub async fn update_supplier_invoice(
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let view = crate::retry::retry_app_on_deadlock("supplier_invoices::update", || {
-        update_supplier_invoice_once(&state.pool, current_user.user_id, company.id, id, &req)
+        update_supplier_invoice_once(&state.pool, current_user.acteur(), company.id, id, &req)
     })
     .await?;
     Ok(Json(SupplierInvoiceResponse::from_view(view)))
@@ -860,7 +860,7 @@ pub async fn update_supplier_invoice(
 /// #938).
 async fn update_supplier_invoice_once(
     pool: &sqlx::MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     id: i64,
     req: &UpdateSupplierInvoiceRequest,
@@ -907,7 +907,7 @@ async fn update_supplier_invoice_once(
             id,
             req.version,
             new,
-            user_id,
+            acteur,
             req.invoice.duplicate_policy(),
         )
         .await?;
@@ -961,7 +961,7 @@ pub async fn validate_supplier_invoice(
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;
@@ -1028,7 +1028,7 @@ pub async fn pay_supplier_invoice(
             id,
             choice,
             payment_date,
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;
@@ -1053,7 +1053,7 @@ pub async fn cancel_supplier_invoice(
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let view = kesh_db::retry::retry_on_deadlock("supplier_invoices::cancel", || {
-        supplier_invoices::cancel(&state.pool, company.id, id, current_user.user_id)
+        supplier_invoices::cancel(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
     Ok(Json(SupplierInvoiceResponse::from_view(view)))

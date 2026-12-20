@@ -91,7 +91,7 @@ async fn a_cree_sans_commiter<'c>(
     supplier_invoices::create_draft_in_tx_with_policy(
         &mut a,
         facture(seeded, f, Some(numero), jour(2026, 6, 1), dec!(10)),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         DuplicatePolicy::Refuse,
     )
     .await
@@ -131,7 +131,13 @@ async fn concurrent_creation_waits_for_the_supplier_then_refuses(pool: MySqlPool
         seeded.admin_user_id,
     );
     let b = tokio::spawn(async move {
-        supplier_invoices::create_draft_with_policy(&p, new, u, DuplicatePolicy::Refuse).await
+        supplier_invoices::create_draft_with_policy(
+            &p,
+            new,
+            Acteur::utilisateur(u),
+            DuplicatePolicy::Refuse,
+        )
+        .await
     });
     let err = attendre_puis_commiter(&pool, a, b)
         .await
@@ -151,7 +157,7 @@ async fn concurrent_update_waits_for_the_supplier_then_refuses(pool: MySqlPool) 
     let autre = supplier_invoices::create_draft(
         &pool,
         facture(&seeded, f, Some("L-0"), jour(2026, 7, 1), dec!(20)),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -172,7 +178,7 @@ async fn concurrent_update_waits_for_the_supplier_then_refuses(pool: MySqlPool) 
             id,
             v,
             new,
-            u,
+            Acteur::utilisateur(u),
             DuplicatePolicy::Refuse,
         )
         .await;
@@ -200,13 +206,18 @@ async fn annulee(
     let v = supplier_invoices::create_validated(
         pool,
         facture(seeded, f, Some(numero), jour(2026, 3, 1), dec!(30)),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
-    let x = supplier_invoices::cancel(pool, seeded.company_id, v.invoice.id, seeded.admin_user_id)
-        .await
-        .unwrap();
+    let x = supplier_invoices::cancel(
+        pool,
+        seeded.company_id,
+        v.invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     (x.invoice.id, x.invoice.version)
 }
 
@@ -277,7 +288,7 @@ async fn put_and_unvalidation_of_the_same_invoice_do_not_deadlock(pool: MySqlPoo
             id,
             v,
             new,
-            u,
+            Acteur::utilisateur(u),
             DuplicatePolicy::Refuse,
         )
         .await;

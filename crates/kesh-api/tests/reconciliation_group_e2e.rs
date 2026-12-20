@@ -341,7 +341,7 @@ impl Ctx {
         let contact_id = self.contact(client).await;
         let inv = invoices::create(
             &self.pool,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             NewInvoice {
                 company_id: s.company_id,
                 contact_id,

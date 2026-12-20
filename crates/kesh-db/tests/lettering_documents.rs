@@ -509,7 +509,7 @@ async fn closed_year_n_settled_and_cancelled_in_n1(pool: MySqlPool) {
         .unwrap();
     fiscal_years::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         kesh_db::entities::NewFiscalYear {
             company_id: seeded.company_id,
             name: "N+1".into(),
@@ -522,7 +522,7 @@ async fn closed_year_n_settled_and_cancelled_in_n1(pool: MySqlPool) {
     let inv = facture(&pool, &seeded, dec!(100.00), jours_avant(100)).await;
     fiscal_years::close(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         seeded.fiscal_year_id,
     )
@@ -765,7 +765,7 @@ async fn receivable_not_letterable_is_skipped(pool: MySqlPool) {
     // compte non lettrable parle d'abord…
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         jours_avant(90),
         crate::jour::aujourd_hui_test(),
@@ -817,7 +817,7 @@ async fn locked_period_cancel_is_refused_until_unlocked(pool: MySqlPool) {
 
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),
@@ -912,7 +912,7 @@ async fn historical_closed_history_abstains(pool: MySqlPool) {
     effacer_marques(&pool, cle_de(&pool, inv).await.expect("lettrée")).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),
@@ -1064,7 +1064,7 @@ async fn sync_step_5_recreates_or_abstains(pool: MySqlPool) {
     fabriquer(pool.clone()).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         jours_avant(90),
         crate::jour::aujourd_hui_test(),
@@ -1326,9 +1326,14 @@ async fn cancel_paid_supplier_invoice_detaches_an_open_payment(pool: MySqlPool) 
     let reglement = payer(&pool, &seeded, &a, s, jours_avant(90)).await;
     let purchase = achat(&pool, s).await;
 
-    supplier_invoices::cancel(&pool, seeded.company_id, s, seeded.admin_user_id)
-        .await
-        .expect("annulation de la facture payée");
+    supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        s,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation de la facture payée");
     assert_eq!(statut_fournisseur(&pool, s).await, "cancelled");
     assert_paire_reversal(&pool, purchase, a.payable).await;
     assert_eq!(
@@ -1389,9 +1394,14 @@ async fn detached_payment_reversed_is_lettered_reversal(pool: MySqlPool) {
     )
     .await;
     let reglement = payer(&pool, &seeded, &a, s, jours_avant(90)).await;
-    supplier_invoices::cancel(&pool, seeded.company_id, s, seeded.admin_user_id)
-        .await
-        .expect("annulation de la facture payée");
+    supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        s,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation de la facture payée");
 
     journal_entries::reverse(
         &pool,
@@ -1533,7 +1543,7 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
     assert!(fournisseur_lettree_document(&pool, s2).await);
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le,
         crate::jour::aujourd_hui_test(),
@@ -1567,9 +1577,14 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
         ),
         "{err:?}"
     );
-    let err = supplier_invoices::cancel(&pool, seeded.company_id, s2, seeded.admin_user_id)
-        .await
-        .expect_err("annulation de la facture refusée");
+    let err = supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        s2,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("annulation de la facture refusée");
     assert!(
         matches!(
             err,
@@ -1643,9 +1658,14 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
     // le rang 2 bis cède, et c'est le socle qui refuse : `PeriodLocked`, rien
     // n'est écrit. Le déverrouillage **avant l'achat** le lève.
     let avant = traces(pool.clone()).await;
-    let err = supplier_invoices::cancel(&pool, seeded.company_id, s2, seeded.admin_user_id)
-        .await
-        .expect_err("l'achat est sous la borne");
+    let err = supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        s2,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("l'achat est sous la borne");
     assert!(matches!(err, DbError::PeriodLocked { .. }), "{err:?}");
     assert_eq!(traces(pool.clone()).await, avant, "rien d'écrit");
     assert_eq!(statut_fournisseur(&pool, s2).await, "paid");
@@ -1659,9 +1679,14 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
     )
     .await
     .expect("déverrouillage avant l'achat");
-    supplier_invoices::cancel(&pool, seeded.company_id, s2, seeded.admin_user_id)
-        .await
-        .expect("facture annulée après déverrouillage");
+    supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        s2,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture annulée après déverrouillage");
     assert_paire_reversal(&pool, achat(&pool, s2).await, a.payable).await;
     assert_eq!(
         marque(&pool, r2, a.payable).await,
@@ -1687,9 +1712,14 @@ async fn cancelled_supplier_invoice_sync_is_unchanged(pool: MySqlPool) {
     )
     .await;
     payer(&pool, &seeded, &a, annulee, jours_avant(90)).await;
-    supplier_invoices::cancel(&pool, seeded.company_id, annulee, seeded.admin_user_id)
-        .await
-        .expect("annulation");
+    supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        annulee,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation");
     assert_paire_reversal(&pool, achat(&pool, annulee).await, a.payable).await;
     let ouverte = facture_fournisseur(
         &pool,

@@ -229,7 +229,7 @@ pub async fn pause_dunning(
     validate_note_len(&body.note, PAUSE_NOTE_MAX)?;
     let invoice = invoices::set_dunning_pause(
         &state.pool,
-        current_user.user_id,
+        current_user.acteur(),
         id,
         current_user.company_id,
         body.version,
@@ -256,7 +256,7 @@ pub async fn resume_dunning(
     validate_version(body.version)?;
     let invoice = invoices::set_dunning_pause(
         &state.pool,
-        current_user.user_id,
+        current_user.acteur(),
         id,
         current_user.company_id,
         body.version,
