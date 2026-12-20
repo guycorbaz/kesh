@@ -52,7 +52,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ### Sécurité
 
-- **Une erreur de base de données pendant un rapprochement par lot ne recopie plus son texte technique dans la réponse** ([#936](https://github.com/guycorbaz/kesh/issues/936)) — la proposition est écartée avec le code `DATABASE_ERROR` et une phrase fixe ; le détail reste au journal du serveur.
+- **Une erreur de base de données pendant un rapprochement par lot ne recopie plus son texte technique dans la réponse** ([#936](https://github.com/guycorbaz/kesh/issues/936)) — la proposition est écartée avec le code `DATABASE_ERROR` et une phrase fixe ; le détail reste au journal du serveur. Les refus de conversion de devise rendent eux aussi un texte fixe, au lieu d'un détail interne ([#2175](https://github.com/guycorbaz/kesh/issues/2175)).
 
 ## [0.27.0] — 2026-12-18
 

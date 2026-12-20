@@ -923,6 +923,10 @@
 		formBase = stored;
 		editing = fresh;
 		for (const field of conflict.merged) adoptStoredField(field, storedSource);
+		// 72-6a : une facture a pu être validée entre-temps. Même geste que sur
+		// `409 CONTACT_CLIENT_HAS_INVOICES` : la case se recoche et se grise.
+		lockedInvoiceCount = fresh.clientInvoiceCount ?? 0;
+		if (isClientLocked) formIsClient = true;
 		if (conflict.merged.includes('country')) {
 			unknownCountryCode = fresh.addressCountryKnown === false ? formCountry : null;
 		}
