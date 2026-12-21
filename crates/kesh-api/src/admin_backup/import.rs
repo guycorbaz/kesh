@@ -26,9 +26,12 @@
 //!
 //! Angle mort assumé : `ZipArchive::new` décode tout le répertoire central
 //! avant que Kesh puisse compter les entrées ; sa mémoire n'est bornée que par
-//! la taille reçue (plafond d'import). Les noms en double, que `zip` fusionne
-//! à l'ouverture, ne sont pas visibles (seule l'entrée retenue est lue, et
-//! elle est vérifiée par son empreinte).
+//! la taille reçue (plafond d'import). La table des entrées est indexée par les
+//! octets bruts du nom : un doublon exact est fusionné à l'ouverture (visible
+//! par `has_duplicate_names()`, non contrôlé), et deux noms aux octets
+//! différents mais de même nom décodé sont gardés tous deux. Sans danger : les
+//! noms attendus sont ASCII, aucun nom brut non ASCII ne se décode en ASCII, et
+//! chaque pièce est vérifiée par son empreinte.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Read, Seek};
@@ -995,7 +998,9 @@ mod tests {
     /// Story 113-4 (AC5) — un nom d'entrée dont les octets ne sont pas de
     /// l'UTF-8 (CP437) ou sont de l'UTF-8 **sans drapeau** (2.6.1 : CP437 ;
     /// 9.x : UTF-8) est refusé comme toute entrée hors liste, sans panique :
-    /// « entrée inattendue dans le backup ». Le nom cité dépend de la version.
+    /// « entrée inattendue dans le backup », avec un nom cité non vide. Le nom
+    /// cité dépend de la version ; le test fixe le refus, non le décodage
+    /// (`xxxx.txt` est déjà hors liste).
     #[test]
     fn format_2_nom_non_utf8_ou_sans_drapeau_refuse() {
         for nouveau in [&b"xx\xE9\xE9.txt"[..], "xx\u{e9}.txt".as_bytes()] {
@@ -1014,7 +1019,12 @@ mod tests {
                 bytes[i..i + 8].copy_from_slice(nouveau);
             }
             let m = message(parse(bytes).unwrap_err());
-            assert!(m.contains("entrée inattendue dans le backup"), "{m}");
+            assert!(m.contains("entrée inattendue dans le backup : "), "{m}");
+            let nom = m
+                .split("entrée inattendue dans le backup : ")
+                .nth(1)
+                .unwrap();
+            assert!(!nom.trim().is_empty(), "{m}");
         }
     }
 

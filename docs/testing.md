@@ -766,6 +766,8 @@ flock /tmp/station-heavy.lock flock "$GATE_LOGS/.gate.lock" scripts/mem-guard.sh
 4. `GET /api/v1/admin/full-export` et `GET /api/v1/exports/global.zip` : archives écrites par la version neuve ; `unzip -t` et `python3 -m zipfile -t` sur chacune ;
 5. `docker run gcorbaz/kesh:<version précédente>` sur la base B (dossier des documents neuf), `POST /api/v1/setup/admin`, puis le même `full-import` de l'archive de l'étape 4 : attendu `200`, décomptes de lignes égaux à ceux du manifeste (hors `audit_log` et `onboarding_state`), pièces aux empreintes du manifeste, PDF figé servi à l'octet.
 
+**Release à migration** : l'archive de l'étape 4 porte le schéma neuf, que la version de départ refuse par conception (`IMPORT_SCHEMA_MISMATCH` ou `INVALID_BACKUP_STRUCTURE`) ; l'import dans l'ancienne version d'une sauvegarde au nouveau schéma n'est pas garanti. À l'étape 5, on importe alors le fichier `backup/pre-upgrade/` que le binaire neuf écrit **avant** sa migration, seul fichier que le manuel promet de restaurer dans la version de départ. Sans migration, la recette telle quelle.
+
 Le script de la Story 113-4 (`kesh-gate-logs/s113-4/sens-inverse.sh`, hors dépôt) l'enchaîne ; un refus à l'étape 5 est un P1 : la phrase du manuel serait une promesse fausse.
 
 ## Cleanup entre tests (dette technique acceptée)

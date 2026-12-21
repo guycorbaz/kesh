@@ -17,8 +17,11 @@
 //! Angles morts assumés, les mêmes que ceux de la sauvegarde :
 //! `ZipArchive::new` décode tout le répertoire central avant qu'on puisse
 //! compter les entrées (sa mémoire n'est bornée que par la taille reçue, donc
-//! par la limite du corps de la requête) ; deux entrées de même nom, le crate
-//! n'en garde qu'une, sans le dire.
+//! par la limite du corps de la requête) ; la table des entrées est indexée par
+//! les octets bruts du nom : un doublon exact est fusionné (visible par
+//! `has_duplicate_names()`, non testé ici), et deux noms aux octets différents
+//! mais de même nom décodé sont gardés tous deux ; deux relevés Wise de même
+//! devise sont de toute façon refusés en aval (`WISE_DUPLICATE_CURRENCY_FILE`).
 
 use std::io::{self, Cursor, Read};
 
@@ -133,9 +136,11 @@ fn has_csv_extension(name: &str) -> bool {
 ///    seules** (`by_index_raw`, sans décompresser — `by_index` refuserait
 ///    d'ouvrir une entrée chiffrée ou de méthode non gérée et ferait dire
 ///    « illisible ») : le chemin sur **toutes** les entrées
-///    ([`ZipRefusalReason::UnsafePath`] : nom absolu ou sortant de la racine,
-///    `enclosed_name()` à `None` ; barre oblique inverse ; deux-points d'une
-///    lettre de lecteur, que `enclosed_name()` ne refuse que sous Windows),
+///    ([`ZipRefusalReason::UnsafePath`] : nom sortant de la racine ou
+///    contenant un NUL, `enclosed_name()` à `None` ; barre oblique en tête,
+///    barre oblique inverse et deux-points d'une lettre de lecteur, que
+///    `enclosed_name()` accepte en tête depuis zip 9 (il lit le nom selon les
+///    règles Windows sur tout hôte) et que les gardes de Kesh refusent),
 ///    puis, sur les seules entrées retenues, le chiffrement
 ///    ([`ZipRefusalReason::Encrypted`]) et la méthode
 ///    ([`ZipRefusalReason::UnsupportedCompression`]) ;
