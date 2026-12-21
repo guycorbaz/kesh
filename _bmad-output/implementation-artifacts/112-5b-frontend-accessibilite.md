@@ -70,6 +70,8 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 
 - **2026-12-21 — Passe P3 ciblée (Haiku) sur 5fcee5b47 : aucun finding sur cette fiche. **Validation terminée** (P1 Opus 5.5 sur la 112-5, P2 Sonnet, P3 ciblée Haiku).** Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P2 (Sonnet) sur 0fb68ad36..7e0d4c4d4 : 0/0/0/0.** Remédiation de la P1 conforme (R1800, marque « (archivé) » des quatre locales, renvoi R1801 vers `sec:plan-comptable-archivage`, `sitesTotal` 5565). Remarque sans sévérité : l'onboarding appelle aussi `loadI18nMessages`, cas rare non écrit. **Boucle de revue close** (P1 Opus 0/0/2/2, P2 Sonnet 0/0/0/0).
+
 ## Dev Agent Record
 
 *(développement 2026-12-21, Sonnet 5.5)*
