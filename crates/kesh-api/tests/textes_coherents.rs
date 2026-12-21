@@ -30,7 +30,7 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
@@ -4647,7 +4647,7 @@ fn g29_controler_maitre(
 }
 
 /// **Fonction pure de G29** — (c), (d ter) et (h) sur un fichier de chapitre brut : non vide, un
-/// seul `\section` (`^\s*\\section\{`, hors commentaires) qui porte un `\label` sur sa ligne
+/// seul `\section` (`^\s*\\section\{`, hors commentaires) qui porte un `\label{sec:…}` sur sa ligne
 /// ou la suivante, aucun marqueur de conflit.
 fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
     let mut erreurs = Vec::new();
@@ -4663,7 +4663,7 @@ fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
             "(c) {nom} : {sections} \\section — un fichier de chapitre en porte un et un seul"
         ));
     }
-    // (d ter) le premier `\section` porte un `\label` sur sa ligne ou sur la suivante.
+    // (d ter) le premier `\section` porte un `\label{sec:…}` sur sa ligne ou sur la suivante.
     let lignes: Vec<&str> = texte.lines().collect();
     if let Some(i) = lignes
         .iter()
