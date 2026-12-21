@@ -1765,7 +1765,7 @@ bank-import-profile-errors-separators-equal = Field and decimal separators must 
 
 # Story 8-4 (FR44) — Automatic bank reconciliation.
 reconciliation-page-title = Reconciliation
-reconciliation-page-subtitle = Automatic match proposals transaction ↔ invoice.
+reconciliation-page-subtitle = Reconciliation proposals between transactions and invoices: nothing is recorded until you accept.
 reconciliation-labels-loading = Loading proposals…
 reconciliation-labels-empty = No transactions awaiting reconciliation.
 reconciliation-labels-no-account = No bank account configured.
@@ -1967,7 +1967,7 @@ reconciliation-group-block-gap-too-large = The difference exceeds the allowed li
 reconciliation-group-not-reread = Invoice { $number }: its amount due could not be read again, so the difference shown may be wrong. Remove it and add it again to read it again.
 reconciliation-group-reread-retry = The amounts due have been read again: check the difference, then save again.
 reconciliation-group-reread-blocked = Nothing was saved: see what still prevents saving.
-reconciliation-group-account-check-retry = Kesh requires an account for the difference: check the chosen account, then save again.
+reconciliation-group-account-check-retry = Kesh requires an account for the difference: check the account shown, then save again.
 reconciliation-group-rounding-info = Rounding of { $amount } posted to the rounding account
 reconciliation-group-rounding-not-configured = No rounding-difference account is designated: ask the administrator to set one.
 reconciliation-group-account-label = Account for the difference
@@ -2172,7 +2172,7 @@ bank-accounts-labels-is-primary = Primary account
 bank-accounts-labels-primary-badge = Primary
 bank-accounts-labels-archived-badge = Archived
 bank-accounts-confirm-archive = Confirm archiving this bank account? This action is irreversible in v0.1.
-bank-accounts-tooltip-journal-account = Links this bank account to a ledger account (typically 1010 Postal account, 1020 Bank). Allows automatic reconciliation to create entries on the right account, and balance display on the homepage. Multiple accounts: if you have several distinct current accounts (BCV + UBS), link to a specific sub-account (1020.001 BCV CHF), not the parent 1020.
+bank-accounts-tooltip-journal-account = Links this bank account to a ledger account (typically 1010 Postal account, 1020 Bank). Allows reconciliation to propose entries on the right account, and balance display on the homepage. Multiple accounts: if you have several distinct current accounts (BCV + UBS), link to a specific sub-account (1020.001 BCV CHF), not the parent 1020.
 bank-accounts-toast-create-success = Bank account created.
 bank-accounts-toast-update-success = Bank account updated.
 bank-accounts-toast-archive-success = Bank account archived.

@@ -30,7 +30,7 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
@@ -38,6 +38,7 @@
 //! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
+//! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -4645,8 +4646,9 @@ fn g29_controler_maitre(
     erreurs
 }
 
-/// **Fonction pure de G29** — (c) et (h) sur un fichier de chapitre brut : non vide, un
-/// seul `\section` (`^\s*\\section\{`, hors commentaires), aucun marqueur de conflit.
+/// **Fonction pure de G29** — (c), (d ter) et (h) sur un fichier de chapitre brut : non vide, un
+/// seul `\section` (`^\s*\\section\{`, hors commentaires) qui porte un `\label` sur sa ligne
+/// ou la suivante, aucun marqueur de conflit.
 fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
     let mut erreurs = Vec::new();
     if texte.trim().is_empty() {
@@ -4660,6 +4662,20 @@ fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
         erreurs.push(format!(
             "(c) {nom} : {sections} \\section — un fichier de chapitre en porte un et un seul"
         ));
+    }
+    // (d ter) le premier `\section` porte un `\label` sur sa ligne ou sur la suivante.
+    let lignes: Vec<&str> = texte.lines().collect();
+    if let Some(i) = lignes
+        .iter()
+        .position(|l| !g29_commentaire_tex(l) && G29_SECTION.is_match(l))
+    {
+        let etiquette = |l: &str| !g29_commentaire_tex(l) && l.contains("\\label{");
+        let suivante = lignes.get(i + 1).copied().unwrap_or("");
+        if !etiquette(lignes[i]) && !etiquette(suivante) {
+            erreurs.push(format!(
+                "(d ter) {nom} : le \\section n'a pas de \\label sur sa ligne ni sur la suivante"
+            ));
+        }
     }
     for (i, ligne) in texte.lines().enumerate() {
         if G29_CONFLIT.is_match(ligne) {
@@ -4931,7 +4947,7 @@ fn g29_temoins_sur_textes_fabriques() {
     rouge(inverse, &fich, "(i)");
 
     // (c) un seul `\section` par chapitre, indenté compris ; (h) dans un chapitre.
-    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
     let c = |t: &str, clause: &str| {
         let e = g29_controler_chapitre("c", t);
         assert!(e.iter().any(|x| x.starts_with(clause)), "{clause} : {e:?}");
@@ -4941,7 +4957,13 @@ fn g29_temoins_sur_textes_fabriques() {
     c("texte sans section\n", "(c)");
     c("", "(c)");
     c("\\section{Un}\n=======\n", "(h)");
-    assert!(g29_controler_chapitre("c", "\\section{Un}\n% \\section{Deux}\n").is_empty());
+    assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\n% \\section{Deux}\n").is_empty());
+    // (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou sur la suivante.
+    assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "\\section{Un}\n\\label{sec:un}\ntexte\n").is_empty());
+    c("\\section{Un}\ntexte\n", "(d ter)");
+    c("\\section{Un}\ntexte\n\\label{sec:loin}\n", "(d ter)");
+    c("\\section{Un}\n% \\label{sec:un}\n", "(d ter)");
 
     // (g) liste et fichiers.
     let fichiers: BTreeMap<String, BTreeSet<String>> = [
@@ -6357,4 +6379,62 @@ fn le_refus_d_arrondi_du_decompte_renvoie_a_l_administrateur() {
         source.contains(&fr),
         "repli Rust de decompte_ecriture.rs différent du catalogue fr-CH : {fr}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// G36 — le manuel ne dit plus que Kesh « ne comptabilise pas » les frais de rappel (#1921)
+// ---------------------------------------------------------------------------
+//
+// Kesh comptabilise les frais de rappel quand le client les paie (`facturation.tex`,
+// `sec:frais-de-rappel`). Cette garde est **négative** : elle cherche, dans tous les chapitres
+// des deux manuels, une ligne qui parle des frais de rappel (ou l'entrée de glossaire « Frais
+// de rappel ») et qui dit « ne (les) comptabilise pas ». Elle ne voit pas d'autre tournure
+// (angle mort assumé de la fiche 112-1).
+
+/// Les lignes (numéro, texte) d'un chapitre qui disent que Kesh ne comptabilise pas les frais
+/// de rappel.
+fn g36_lignes_fausses(texte: &str) -> Vec<usize> {
+    static NEGATION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bne (les )?comptabilise pas\b").unwrap());
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            let l = l.to_lowercase();
+            (l.contains("frais de rappel") || l.contains("frais de relance"))
+                && NEGATION.is_match(&l)
+        })
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+#[test]
+fn g36_la_sonde_voit_la_phrase_fausse_et_epargne_la_vraie() {
+    let faux = "\\keshterme{Frais de rappel}{Frais qu'un rappel réclame. Kesh ne les comptabilise pas.}{frais de relance}\n";
+    assert_eq!(g36_lignes_fausses(faux), vec![1]);
+    let faux2 = "Les frais de rappel : Kesh ne comptabilise pas ces frais.\n";
+    assert_eq!(g36_lignes_fausses(faux2), vec![1]);
+    let vrai = "\\keshterme{Frais de rappel}{Kesh les comptabilise quand le client les paie.}{frais de relance}\n";
+    assert!(g36_lignes_fausses(vrai).is_empty());
+    // Une autre notion qui n'est pas comptabilisée n'est pas visée.
+    let autre = "Kesh ne comptabilise pas les acomptes reçus avant l'envoi.\n";
+    assert!(g36_lignes_fausses(autre).is_empty());
+}
+
+#[test]
+fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises() {
+    let mut lus = 0;
+    let mut erreurs = Vec::new();
+    for (m, _) in manuel::MANUELS_COUPES {
+        for nom in manuel::chapitres_de(m) {
+            let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+            let texte = lire(&f);
+            lus += 1;
+            for n in g36_lignes_fausses(&texte) {
+                erreurs.push(format!("{f}:{n} : « ne comptabilise pas » sur les frais de rappel"));
+            }
+        }
+    }
+    assert!(lus > 20, "G36 : seulement {lus} chapitres lus");
+    assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
 }

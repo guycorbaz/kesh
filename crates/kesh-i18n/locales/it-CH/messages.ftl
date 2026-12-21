@@ -1765,7 +1765,7 @@ bank-import-profile-errors-separators-equal = I separatori campi e decimale devo
 
 # Story 8-4 (FR44) — Riconciliazione bancaria automatica.
 reconciliation-page-title = Riconciliazione
-reconciliation-page-subtitle = Proposte automatiche di matching transazione ↔ fattura.
+reconciliation-page-subtitle = Proposte di riconciliazione tra transazioni e fatture: nulla viene registrato finché non accettate.
 reconciliation-labels-loading = Caricamento delle proposte…
 reconciliation-labels-empty = Nessuna transazione in attesa di riconciliazione.
 reconciliation-labels-no-account = Nessun conto bancario configurato.
@@ -1967,7 +1967,7 @@ reconciliation-group-block-gap-too-large = La differenza supera il limite ammess
 reconciliation-group-not-reread = Fattura { $number }: il suo residuo non ha potuto essere riletto, la differenza indicata può essere errata. Toglietela e aggiungetela di nuovo per rileggerlo.
 reconciliation-group-reread-retry = I residui sono stati riletti: verificate la differenza, poi registrate di nuovo.
 reconciliation-group-reread-blocked = Non è stato registrato nulla: vedete che cosa impedisce ancora la registrazione.
-reconciliation-group-account-check-retry = Kesh chiede un conto per la differenza: verificate il conto scelto, poi registrate di nuovo.
+reconciliation-group-account-check-retry = Kesh chiede un conto per la differenza: verificate il conto indicato, poi registrate di nuovo.
 reconciliation-group-rounding-info = Arrotondamento di { $amount } registrato sul conto di arrotondamento
 reconciliation-group-rounding-not-configured = Non è designato alcun conto per le differenze di arrotondamento: chiedete all'amministratore di impostarlo.
 reconciliation-group-account-label = Conto della differenza
@@ -2172,7 +2172,7 @@ bank-accounts-labels-is-primary = Conto principale
 bank-accounts-labels-primary-badge = Principale
 bank-accounts-labels-archived-badge = Archiviato
 bank-accounts-confirm-archive = Confermare l'archiviazione di questo conto bancario? Questa azione è irreversibile in v0.1.
-bank-accounts-tooltip-journal-account = Collega questo conto bancario a un conto del piano dei conti (tipicamente 1010 Posta, 1020 Banca). Permette alla riconciliazione automatica di creare le scritture sul conto corretto, e la visualizzazione del saldo sulla home page. Più conti: se ne hai diversi distinti (BCV + UBS), collega a un sotto-conto specifico (1020.001 BCV CHF), non al conto padre 1020.
+bank-accounts-tooltip-journal-account = Collegate questo conto bancario a un conto del piano dei conti (tipicamente 1010 Posta, 1020 Banca). Permette alla riconciliazione di proporre le scritture sul conto corretto, e la visualizzazione del saldo sulla home page. Più conti: se ne avete diversi distinti (BCV + UBS), collegate a un sotto-conto specifico (1020.001 BCV CHF), non al conto padre 1020.
 bank-accounts-toast-create-success = Conto bancario creato.
 bank-accounts-toast-update-success = Conto bancario modificato.
 bank-accounts-toast-archive-success = Conto bancario archiviato.

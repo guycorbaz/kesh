@@ -1852,7 +1852,7 @@ bank-import-profile-errors-separators-equal = Les séparateurs champs et décima
 
 # Story 8-4 (FR44) — Réconciliation bancaire automatique.
 reconciliation-page-title = Réconciliation
-reconciliation-page-subtitle = Propositions automatiques de matching transaction ↔ facture.
+reconciliation-page-subtitle = Propositions de rapprochement entre transactions et factures : rien n’est écrit tant que vous n’acceptez pas.
 reconciliation-labels-loading = Chargement des propositions…
 reconciliation-labels-empty = Aucune transaction en attente de réconciliation.
 reconciliation-labels-no-account = Aucun compte bancaire configuré.
@@ -2056,7 +2056,7 @@ reconciliation-group-block-gap-too-large = L’écart dépasse le plafond admis 
 reconciliation-group-not-reread = Facture { $number } : son reste dû n’a pas pu être relu, l’écart affiché peut être faux. Retirez-la puis ajoutez-la de nouveau pour le relire.
 reconciliation-group-reread-retry = Les restes dus ont été relus : vérifiez l’écart, puis enregistrez de nouveau.
 reconciliation-group-reread-blocked = Rien n’a été enregistré : voyez ce qui retient encore l’enregistrement.
-reconciliation-group-account-check-retry = Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.
+reconciliation-group-account-check-retry = Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.
 reconciliation-group-rounding-info = Arrondi de { $amount } passé au compte d’arrondi
 reconciliation-group-rounding-not-configured = Aucun compte de différences d’arrondi n’est désigné : demandez à l’administrateur de le régler.
 reconciliation-group-account-label = Compte de l’écart
@@ -2261,7 +2261,7 @@ bank-accounts-labels-is-primary = Compte principal
 bank-accounts-labels-primary-badge = Principal
 bank-accounts-labels-archived-badge = Archivé
 bank-accounts-confirm-archive = Confirmer l'archivage de ce compte bancaire ? Cette action est irréversible v0.1.
-bank-accounts-tooltip-journal-account = Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation automatique de créer les écritures vers le bon compte, et l'affichage du solde sur la page d'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 BCV CHF), pas au parent 1020.
+bank-accounts-tooltip-journal-account = Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation de proposer les écritures vers le bon compte, et l'affichage du solde sur la page d'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 BCV CHF), pas au parent 1020.
 bank-accounts-toast-create-success = Compte bancaire créé.
 bank-accounts-toast-update-success = Compte bancaire modifié.
 bank-accounts-toast-archive-success = Compte bancaire archivé.
