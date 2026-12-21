@@ -30,6 +30,7 @@ async function capture(page: Page, nom: string): Promise<void> {
 
 test.describe('Import bancaire : zone de dépôt selon le rôle (111-5)', () => {
 	test('Comptable : zone de dépôt ; Consultation : liste seule', async ({ page }) => {
+		await login(page);
 		const consultation = await createUser(page, 'Consultation');
 		const comptable = await createUser(page, 'Comptable');
 

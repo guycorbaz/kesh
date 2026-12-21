@@ -153,6 +153,7 @@ describe('Page d’import bancaire — zone de dépôt selon le rôle (Story 111
 			expect(container.querySelector('[data-testid="bank-import-page-title"]')).not.toBeNull();
 			expect(container.querySelector('[data-testid="bank-import-list-loading"]')).toBeNull();
 			expect(listBankImports).toHaveBeenCalled();
+			expect(container.textContent).toContain('bank-import-labels-list-title');
 		});
 	}
 });
