@@ -338,4 +338,21 @@ describe('BankAccountsCard — solde non disponible selon le rôle (#2180)', () 
 		expect(screen.getByTestId('homepage-bank-statement-1')).toBeTruthy();
 		expect(screen.getByTestId('homepage-bank-name-1')).toBeTruthy();
 	});
+
+	// M4 : `{#if total.any && canManage}` ou une garde `canManage` sur le bloc de l'écart (cas rouge).
+	it('Consultation : garde l\u2019écart du relevé et le total', () => {
+		render(BankAccountsCard, {
+			canManage: false,
+			accounts: [
+				account({
+					statementClosingBalance: '1000.00',
+					statementDate: '2026-03-31',
+					ledgerBalanceAtStatement: '800.0000',
+					statementGap: '-200.00',
+				}),
+			],
+		});
+		expect(screen.getByTestId('homepage-bank-gap-1').textContent).toMatch(/Écart/);
+		expect(screen.getByTestId('homepage-bank-total').textContent).toMatch(/800\.00/);
+	});
 });
