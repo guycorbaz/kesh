@@ -1,6 +1,6 @@
 # Story 111-2 : un compte rendu non imputable parce qu'il devient parent laisse une ligne d'audit
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1432** (P2 : piste de contrôle incomplète). Code lu sur `kesh-rel0280`. Commits `refs #1432`. Dépôt `accounts.rs` : gate complet même en cours de boucle (exception `kesh-db`).*
 
@@ -78,6 +78,8 @@ Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit mon
 - **2026-12-21 — Revue P1 (Sonnet) : 0/0/0/3, LOW corrigés par l'orchestrateur en un lot.** R1-1 : doc-comment de `mark_parent_non_postable_in_tx` rendu exact (verrou par identifiant, filtre société ensuite ; aucun changement de code). R1-2 : renvoi au journal d'audit ajouté à la création d'un compte (`plan-comptable.tex`, champ *Compte parent*). R1-3 : citation précisée (`:2096` sur l'epic, `:2189` sur la branche) ; **angle mort assumé** : une donnée d'avant la 0.20.0 peut laisser imputable un compte qui a déjà des sous-comptes ; `Attach` le tracerait alors correctement, et le test « Attach n'écrit rien » ne vaut que pour des données saines. Le PDF 0.28.0 porte encore la puce retirée : il se régénère à la release. Passe ciblée suivante.
 
 - **2026-12-21 — Revue P2 ciblée (Haiku) sur 8de235d71..7daa05d6d : 0/0/0/2.** R2-1 (coupure des lignes du doc-comment) corrigé par l'orchestrateur, texte seul, vérifié par `cargo fmt --check` ; R2-2 (le renvoi de `plan-comptable.tex:61` reprend un peu la règle) laissé tel quel, même forme que `:123` et `:310`. **Boucle de revue close** (P1 Sonnet, P2 ciblée Haiku).
+
+- **2026-12-21 — Clôture.** Gate complet (run `111-2`, tête 6c9ec761a) : gate-ci 9 568 passés, 0 échec, 37 ignorés ; frontend 583 fichiers, 10 332 tests verts ; E2E 858 verts et les sept échecs attendus KF-029 (#97) seulement. Statut `done`.
 
 ## Dev Agent Record
 
