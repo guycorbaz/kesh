@@ -96,4 +96,59 @@ mod tests {
         assert_eq!(*MAX_UNIT_PRICE, dec!(1000000000));
         assert_eq!(*MAX_QUANTITY, dec!(1000000));
     }
+
+    fn msg(e: crate::errors::AppError) -> String {
+        match e {
+            crate::errors::AppError::Validation(m) => m,
+            autre => panic!("Validation attendue : {autre:?}"),
+        }
+    }
+
+    /// Story 111-1 (#825) — une fonction par plancher, messages exacts de la
+    /// facture client, rang 1-based (mutations M15, M17).
+    #[test]
+    fn floors_refuse_and_name_the_line() {
+        assert!(check_quantity_positive(0, dec!(0.0001)).is_ok());
+        assert_eq!(
+            msg(check_quantity_positive(1, dec!(0)).unwrap_err()),
+            "Ligne 2 : la quantité doit être strictement positive"
+        );
+        assert!(check_quantity_positive(0, dec!(-1)).is_err());
+        assert!(check_unit_price_non_negative(0, dec!(0)).is_ok());
+        assert_eq!(
+            msg(check_unit_price_non_negative(2, dec!(-0.01)).unwrap_err()),
+            "Ligne 3 : le prix unitaire doit être positif ou nul"
+        );
+    }
+
+    /// Story 111-1 (#825) — une fonction par plafond : la valeur limite passe,
+    /// un centime au-delà est refusé (mutations M1, M4).
+    #[test]
+    fn caps_refuse_one_step_above_and_accept_the_limit() {
+        assert!(check_quantity_max(0, *MAX_QUANTITY).is_ok());
+        assert_eq!(
+            msg(check_quantity_max(0, dec!(1000000.0001)).unwrap_err()),
+            "Ligne 1 : quantité trop élevée"
+        );
+        assert!(check_unit_price_max(0, *MAX_UNIT_PRICE).is_ok());
+        assert_eq!(
+            msg(check_unit_price_max(4, dec!(1000000000.0001)).unwrap_err()),
+            "Ligne 5 : prix unitaire trop élevé"
+        );
+        assert_eq!(
+            check_line_total_max(0, dec!(1000), dec!(1000000000)).unwrap(),
+            dec!(1000000000000)
+        );
+        assert_eq!(
+            msg(check_line_total_max(0, dec!(1000.01), dec!(1000000000)).unwrap_err()),
+            "Ligne 1 : total de ligne trop élevé"
+        );
+    }
+
+    /// Story 111-1 (#825) — même hors des plafonds de quantité et de prix, le
+    /// produit ne panique pas : refus, jamais un arrêt.
+    #[test]
+    fn the_line_total_never_panics() {
+        assert!(check_line_total_max(0, Decimal::MAX, Decimal::MAX).is_err());
+    }
 }

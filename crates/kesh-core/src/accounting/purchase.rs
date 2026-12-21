@@ -107,6 +107,7 @@ pub fn purchase_invoice_totals(lines: &[(Decimal, Decimal)]) -> (Decimal, Decima
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::CoreError;
     use rust_decimal_macros::dec;
 
     /// AC-6 (c) — TVA nulle : TTC = HT, TVA zéro.
@@ -114,7 +115,7 @@ mod tests {
     fn totals_without_vat() {
         assert_eq!(
             purchase_invoice_totals(&[(dec!(100), dec!(0)), (dec!(0.05), dec!(0))]),
-            (dec!(100.05), dec!(0), dec!(100.05))
+            Ok((dec!(100.05), dec!(0), dec!(100.05)))
         );
     }
 
@@ -126,7 +127,8 @@ mod tests {
             (dec!(100.05), dec!(8.1)),
             (dec!(10.00), dec!(2.6)),
             (dec!(33.33), dec!(8.1)),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(ht, dec!(143.38));
         assert_eq!(tva, dec!(11.06));
         assert_eq!(ttc, dec!(154.44));
@@ -143,7 +145,8 @@ mod tests {
             (dec!(0.10), dec!(7.7)),
             (dec!(0.10), dec!(7.7)),
             (dec!(0.10), dec!(7.7)),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(tva, dec!(0.03));
     }
 
@@ -152,14 +155,15 @@ mod tests {
     fn totals_of_nothing() {
         assert_eq!(
             purchase_invoice_totals(&[]),
-            (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO)
+            Ok((Decimal::ZERO, Decimal::ZERO, Decimal::ZERO))
         );
     }
 
     fn refus(q: Decimal, p: Decimal) -> Decimal {
-        purchase_line_total(q, p)
-            .expect_err("la ligne doit être refusée")
-            .line_total
+        match purchase_line_total(q, p).expect_err("la ligne doit être refusée") {
+            LineNotInCentimes::NotInCentimes { line_total } => line_total,
+            autre => panic!("NotInCentimes attendu : {autre:?}"),
+        }
     }
 
     #[test]
@@ -200,5 +204,52 @@ mod tests {
     fn le_produit_refuse_est_normalise() {
         let total = refus(dec!(1.50), dec!(3.3330));
         assert_eq!(total.to_string(), "4.9995");
+    }
+
+    /// Story 111-1 (#825, AC3) — un produit non représentable est une erreur, non
+    /// une panique (mutation M3).
+    #[test]
+    fn un_produit_non_representable_est_refuse() {
+        assert_eq!(
+            purchase_line_total(Decimal::MAX, Decimal::MAX),
+            Err(LineNotInCentimes::OutOfRange)
+        );
+        assert_eq!(
+            purchase_line_total(Decimal::MAX, dec!(2)),
+            Err(LineNotInCentimes::OutOfRange)
+        );
+    }
+
+    /// Story 111-1 (AC7, M8) — `Σ HT` déborde alors que chaque ligne tient.
+    #[test]
+    fn le_total_ht_qui_deborde_est_une_erreur() {
+        let cinq = dec!(50000000000000000000000000000);
+        assert_eq!(
+            purchase_invoice_totals(&[(cinq, dec!(0)), (cinq, dec!(0))]),
+            Err(CoreError::SupplierInvoiceTotalOutOfRange)
+        );
+    }
+
+    /// Story 111-1 (AC7, M8bis) — `Σ TVA` déborde alors que `Σ HT` tient : mille
+    /// lignes de HT 10^22 au taux 10^6 (TVA 10^26 chacune, `Σ TVA` 10^29).
+    /// Test d'unité seulement : la route borne le taux à 100.
+    #[test]
+    fn le_total_tva_qui_deborde_est_une_erreur() {
+        let ligne = (dec!(10000000000000000000000), dec!(1000000));
+        let lignes = vec![ligne; 1000];
+        assert_eq!(
+            purchase_invoice_totals(&lignes),
+            Err(CoreError::SupplierInvoiceTotalOutOfRange)
+        );
+    }
+
+    /// Story 111-1 (AC7, M16) — HT et TVA tiennent chacun, leur somme déborde :
+    /// 7,9·10^28 + 7,9·10^26 > 7,9228·10^28. Test d'unité seulement.
+    #[test]
+    fn le_ttc_qui_deborde_alors_que_ht_et_tva_tiennent_est_une_erreur() {
+        assert_eq!(
+            purchase_invoice_totals(&[(dec!(79000000000000000000000000000), dec!(1))]),
+            Err(CoreError::SupplierInvoiceTotalOutOfRange)
+        );
     }
 }
