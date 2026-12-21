@@ -2004,6 +2004,48 @@ mod tests {
         }
     }
 
+    /// Story 111-1 (AC5) — l'ordre des refus de la facture client est figé :
+    /// pour chaque champ, plancher, échelle, plafond ; la quantité avant le prix ;
+    /// le total de ligne en dernier. Une ligne qui cumule des défauts reçoit le
+    /// premier de cet ordre (les bornes sont partagées avec la facture
+    /// fournisseur, qui les groupe autrement : `to_new_supplier_invoice`).
+    #[test]
+    fn the_customer_invoice_refusals_keep_their_order() {
+        let refus = |q: Decimal, p: Decimal| {
+            message(validate_line(line("X", q, p, dec!(0)), 0).unwrap_err())
+        };
+        // Quantité au-delà du plafond ET prix négatif : la quantité d'abord.
+        assert_eq!(refus(dec!(2000000), dec!(-1)), "Ligne 1 : quantité trop élevée");
+        // Plancher de la quantité avant son échelle.
+        assert_eq!(
+            refus(dec!(-1.00001), dec!(1)),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        // Échelle de la quantité avant son plafond.
+        assert_eq!(
+            refus(dec!(2000000.00001), dec!(1)),
+            "Ligne 1 : la quantité doit avoir au plus 4 décimales"
+        );
+        // Plancher du prix avant son échelle, échelle avant plafond.
+        assert_eq!(
+            refus(dec!(1), dec!(-1.00001)),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000.00001)),
+            "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales"
+        );
+        assert_eq!(refus(dec!(1), dec!(2000000000)), "Ligne 1 : prix unitaire trop élevé");
+        // Total de ligne en dernier.
+        assert_eq!(
+            refus(dec!(1000.01), dec!(1000000000)),
+            "Ligne 1 : total de ligne trop élevé"
+        );
+        // Un prix nul reste accepté, comme les trois valeurs limites.
+        assert!(validate_line(line("X", dec!(1), dec!(0), dec!(0)), 0).is_ok());
+        assert!(validate_line(line("X", dec!(1000), dec!(1000000000), dec!(0)), 0).is_ok());
+    }
+
     /// Story 49-1a (AC11) : chaque montant manquant d'une ligne chiffrée est
     /// nommé, avec le rang de la ligne.
     #[test]
