@@ -1208,12 +1208,9 @@ async fn the_locked_supplier_members_read_the_settlement_entry_index(pool: MySql
         fournisseur_rapproche::facture_payee(&pool, &seeded, f, numero, jour(2026, 6, 16), montant)
             .await;
     }
-    let lie = format!(
-        "SELECT id, version, paid_at FROM supplier_invoices {} FOR UPDATE",
-        grouped_settlements::SUPPLIER_MEMBERS_WHERE
-    )
-    .replacen('?', &seeded.company_id.to_string(), 1)
-    .replacen('?', &r.settlement_entry_id.to_string(), 1);
+    let lie = grouped_settlements::LOCKED_SUPPLIER_MEMBERS_SQL
+        .replacen('?', &seeded.company_id.to_string(), 1)
+        .replacen('?', &r.settlement_entry_id.to_string(), 1);
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
     let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
         .fetch_all(&pool)

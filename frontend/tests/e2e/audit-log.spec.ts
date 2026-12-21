@@ -82,7 +82,8 @@ test('un Comptable ouvre le journal par le menu, filtre, déplie et exporte', as
 		expect(lu.ok(), `lecture du journal : ${lu.status()}`).toBeTruthy();
 		const entree = ((await lu.json()).items as { action: string; createdAt: string }[]).find(
 			(e) => e.action === 'contact.created',
-		)!;
+		)!; // l'`expect` qui suit dit ce qui manque
+		expect(entree, 'entrée contact.created du contact créé').toBeDefined();
 		jourDeLEntree = new Date(entree.createdAt).toLocaleDateString('sv-SE', {
 			timeZone: 'Europe/Zurich',
 		});

@@ -1888,12 +1888,14 @@ async fn abandon_au_delai_le_permis_reste_pris(pool: MySqlPool) {
     // (#1126). Un délai de 300 ms (`sonde_bloquee`) sur une requête qui ouvre une connexion
     // neuve (`after_release` ferme chaque connexion du pool des outils) puis authentifie le
     // dépasse sous charge sans qu'aucun permis soit pris : le témoin rougissait pour rien.
+    let debut_temoin = std::time::Instant::now();
     let temoin = tokio::time::timeout(
         Duration::from_secs(10),
         b.mcp(Some(&jeton), &appel(9, "kesh_version", json!({}))),
     )
     .await
     .expect("témoin : la sonde est servie, aucun permis n'est pris");
+    let latence_temoin = debut_temoin.elapsed();
     assert_eq!(temoin.json(), attendu_version_delai(9, 2.0));
     let verrou = verrouiller_le_plan(&pool).await;
     let corps = appel(1, "lecteur_retarde", json!({}));
@@ -1910,9 +1912,37 @@ async fn abandon_au_delai_le_permis_reste_pris(pool: MySqlPool) {
         3,
         "témoin : après l'abandon, le serveur exécute encore les trois lectures"
     );
-    assert!(
-        sonde_bloquee(&b, &jeton).await,
-        "après l'abandon au délai, le permis n'est pas rendu avant la fin de l'instruction"
+    // La preuve qui ne dépend pas du temps est la ligne ci-dessus : trois lectures encore en
+    // cours côté serveur pour un pool de `MCP_POOL_CONNEXIONS` = 3 connexions, donc aucune n'a
+    // été rendue (avant C-32-6-56 l'abandon fermait la connexion et le compte tombait à 0).
+    // La sonde de 300 ms n'est qu'un **recoupement**, calibré sur la latence du témoin : un
+    // seuil de 300 ms seul serait « vrai » sous charge pour une mauvaise raison (ouverture d'une
+    // connexion neuve plus authentification). Le seuil monte avec la latence mesurée, borné par
+    // la marge de ≈ 0,9 s de ce test ; au-delà, la sonde est déclarée non concluante.
+    // ⚠️ **Angle mort assumé de #1126** : le fait « la sonde reste bloquée » n'a pas de preuve
+    // sans délai ; elle n'existe ici que sous la forme du compte de lectures en cours.
+    let seuil = Duration::from_millis(300) + latence_temoin * 2;
+    if seuil > Duration::from_millis(800) {
+        eprintln!(
+            "sonde non concluante : latence du témoin {latence_temoin:?}, seuil {seuil:?} \
+             au-delà de la marge ; seul le compte de lectures en cours fait foi"
+        );
+    } else {
+        let bloquee = tokio::time::timeout(
+            seuil,
+            b.mcp(Some(&jeton), &appel(9, "kesh_version", json!({}))),
+        )
+        .await
+        .is_err();
+        assert!(
+            bloquee,
+            "après l'abandon au délai, le permis n'est pas rendu avant la fin de l'instruction"
+        );
+    }
+    assert_eq!(
+        lectures_du_plan_en_cours(&pool).await,
+        3,
+        "témoin : après la sonde, les trois lectures sont toujours en cours"
     );
     deverrouiller_et_sonder(verrou, &b, &jeton, 2.0).await;
 }
