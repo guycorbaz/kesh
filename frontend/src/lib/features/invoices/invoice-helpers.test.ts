@@ -30,7 +30,7 @@ const TABLE_TOTAL_DE_LIGNE: [string, string, string][] = [
 	// Égalités exactes au dix-millième : arrondi au pair.
 	['0.5', '0.0001', '0.0000'],
 	['1.5', '0.0003', '0.0004'],
-	['0.5', '0.0003', '0.0002'],
+	['0.5', '0.0003', '0.0002'], // non discriminant : demi au pair et demi vers le haut donnent 0.0002
 	['2.5', '0.0001', '0.0002'],
 	// Produits non équidistants : inchangés.
 	['4.5', '200.00', '900.0000'],

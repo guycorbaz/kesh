@@ -66,6 +66,8 @@ Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais 
 
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P1 (Sonnet) : 0/0/0/3 (+1 hors périmètre).** LOW corrigés par l'orchestrateur en un lot : R1-1, exemple du manuel remplacé par un cas discriminant (`0.5 × 0.0001` donne `0.0000`, déjà dans la table) et le cas `0.5 × 0.0003` marqué « non discriminant » dans les deux tables ; R1-3, « les montants s'affichent au centime » restreint au total de ligne et au total hors taxe. R1-2 (table recopiée dans deux langages) : angle mort déjà déclaré, sans changement. R1-4 (prix unitaire de la fiche à deux décimales) : hors périmètre, issue ouverte. Vitest `invoice-helpers.test.ts` 32/32, `cargo fmt --check` vert. Passe ciblée suivante.
+
 ## Dev Agent Record / File List / Change Log
 
 *(à remplir ; déclarer les mutations non jouées.)*
