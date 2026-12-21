@@ -3404,8 +3404,9 @@ mod tests {
                 Decimal::from_str(prix).unwrap(),
             );
             // Comparaison en `Decimal` (valeur), non par `format!` à précision
-            // fixe : la garde `arrondi_centime_garde` (famille 1) interdit
-            // `{x:.N}` sur un montant, qui tronque au lieu d'arrondir.
+            // fixe : la garde `arrondi_centime_garde` (famille 1) interdit toute
+            // précision fixe `{x:.N}` hors de sa liste close (sur un `Decimal`,
+            // elle tronque au lieu d'arrondir).
             assert_eq!(
                 obtenu,
                 Decimal::from_str(attendu).unwrap(),
