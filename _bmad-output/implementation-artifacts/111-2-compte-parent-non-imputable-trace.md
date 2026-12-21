@@ -75,6 +75,8 @@ Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit mon
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (V1-111-2-1, V1-111-2-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `post_restore/20260722000001_accounts_role_postable.sql:36-48` (copie rejouée, présente), `accounts.rs:2162-2189` (`Attach` et `Reuse` rangent les membres par `update_in_tx`). Corrigé : l'inventaire écarte la copie `post_restore/` avec sa raison ; T1 porte un test du regroupement (`Attach`).
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P1 (Sonnet) : 0/0/0/3, LOW corrigés par l'orchestrateur en un lot.** R1-1 : doc-comment de `mark_parent_non_postable_in_tx` rendu exact (verrou par identifiant, filtre société ensuite ; aucun changement de code). R1-2 : renvoi au journal d'audit ajouté à la création d'un compte (`plan-comptable.tex`, champ *Compte parent*). R1-3 : citation `:2189` → `:2096` (0 site(s)) ; **angle mort assumé** : une donnée d'avant la 0.20.0 peut laisser imputable un compte qui a déjà des sous-comptes ; `Attach` le tracerait alors correctement, et le test « Attach n'écrit rien » ne vaut que pour des données saines. Le PDF 0.28.0 porte encore la puce retirée : il se régénère à la release. Passe ciblée suivante.
+
 ## Dev Agent Record
 
 ### Étape 0 (2026-12-21)

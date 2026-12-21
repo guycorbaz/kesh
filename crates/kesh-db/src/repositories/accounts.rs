@@ -201,8 +201,9 @@ impl ChildVia {
 /// transaction de l'appelant (Story 111-2, #1432). Seul chemin des trois gestes
 /// qui créent une parenté : [`create_in_tx`], [`update_in_tx`] et [`reactivate`].
 ///
-/// - Le parent se relit `FOR UPDATE`, borné à `company_id` (défensif : un
-///   parent d'une autre société n'est ni lu ni écrit). Introuvable, ou **déjà
+/// - Le parent se relit `FOR UPDATE` par son identifiant, puis se filtre sur
+///   `company_id` (défensif : un parent d'une autre société, que l'API refuse en
+///   amont, n'est ni écrit ni tracé, bien que sa ligne soit verrouillée). Introuvable, ou **déjà
 ///   non imputable** (second sous-compte), rien n'est écrit : ni `UPDATE`, ni
 ///   trace.
 /// - L'entrée est un `account.updated` (action déjà au registre des libellés)
