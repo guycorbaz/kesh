@@ -55,6 +55,8 @@ Sauvegarde automatique : un nombre de sauvegardes conservées laissé vide ou no
 
 - **2026-12-21 — Passe P4 ciblée (Sonnet) sur 8ba5d35d0 : 0/0/0/3 (+1 de forme).** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-111-6-1 (test (c') et mutation de la remise à zéro à la saisie). **Validation terminée** pour cette fiche (P1 Opus, P2 Sonnet, P3 ciblée Haiku, P4 ciblée Sonnet). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P2 ciblée (Sonnet) sur 496020b15..668cf4ce7 : 0/0/0/1.** R2-1 écrit comme angle mort assumé, sans code (cas rare sans effet sur les données, règle « les cas rares s'écrivent ») : un refus d'écran efface aussi le bandeau de conflit 409 alors que la version de base reste périmée ; le prochain enregistrement valide rend de nouveau 409 et le bandeau revient. **Boucle de revue close** (P1 Opus, P2 ciblée Sonnet).
+
 ## Dev Agent Record / File List / Change Log
 
 ### Dev Agent Record (2026-12-21, Sonnet 5.5)
