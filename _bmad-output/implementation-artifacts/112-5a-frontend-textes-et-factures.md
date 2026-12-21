@@ -1,6 +1,6 @@
 # Story 112-5a : frontend — textes, i18n et écrans de facture (lot sans risque ; #1086, #1783 et #1530 sorties ; 112-5b : accessibilité)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5a-frontend-textes-et-factures`, partie de `main` après l'entrée de la 0.28.0. **Scission de la 112-5 d'origine** (passe P1 de validation, 2026-12-21) : voir *Dérogation et scission* ; la 112-5b porte la moitié accessibilité et contours. Les issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code, **les décomptes de #1086, #1783 et #1530 refaits** (§ *Les trois issues larges*). **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : textes (quatre locales), attributs ; **aucune règle métier, aucune migration, aucun contrat d'API**.*
 
@@ -131,5 +131,26 @@ Le motif du refus de finalisation n'offre qu'un lien si Q5 est retenue.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+*(Sonnet 5.5, 2026-12-21, branche `story/112-5a-frontend-textes-et-factures`.)*
+
+**Étape 0.** `git merge origin/epic/112-nettoyage` : « Déjà à jour » (tête 72662c307). Lignes relues contre l'arbre : catalogues `onboarding-mode-guided-desc` (`:99`), `reconciliation-group-search-placeholder` (`fr-CH:2027`, autres `:1938`), `+page.svelte:627`, `GroupSettlementModal.svelte:975`, `OnboardingDone.svelte` (TVA puis banque), `InvoiceForm.svelte:1103` (`h3`), toutes conformes à la fiche. Écarts de numéro : aucun qui change le comportement.
+
+**Questions de Guy.** Q12 (#1222 ligne toujours affichée ; #1206 phrase au manuel sans code) : recommandation suivie. Q1, Q2 (#1086, #1783, #1530) : issues sorties du lot, non touchées, **restent ouvertes** (AC7 : leur commentaire de renvoi relève de l'orchestrateur, `gh` en écriture m'étant interdit).
+
+**Preuves par issue.**
+- #1960 : catalogues des quatre locales + repli `+page.svelte:627` (texte de la fiche) ; test `onboarding/textes-112-5a-i18n.test.ts` rouge puis vert ; manuel `onboarding.tex` (phrase réécrite). `grep -rn "confirmations avant\|conferme prima\|Bestätigungen vor\|confirmations before" crates frontend/src docs/manual` : vide. **Reste un site, sans rapport avec la description du mode** : `docs/kesh-specifications.txt:2445, 2851` (spécification d'origine UX-DR20, archive de planification), non modifié.
+- #2078 : placeholder « Nom du tiers ou numéro de facture » (4 locales + repli) ; même test. Le manuel disait déjà la règle (`reconciliation-bancaire.tex:223`), rien ajouté.
+- #2048 : `h3` → `h2` (`InvoiceForm.svelte`) ; test de source `invoices/ecrans-facture-i18n.test.ts`. **Non joué** : l'analyse axe complète (la spec Epic 70 qui porte `withTags` n'est pas sur cette branche : `grep withTags` ne rend aucune spec de formulaire de facture) ; sur la recette, `h1` + `h2` « Lignes », aucun `h3` (sortie `titres`).
+- #1775 : 21 sites des trois fichiers de l'issue câblés sur les clés existantes ; **3 clés neuves** (`invoice-form-lines-title`, `invoice-conflict-reload`, `invoice-conflict-form-body`) ; en plus des sites de la fiche, le test a trouvé **`Conditions de paiement`** en dur dans `InvoiceForm.svelte:1059` (étiquette sur trois lignes, hors du `grep` de la fiche) et le paragraphe du dialogue de conflit : traités. `invoice-conflict-title` (jusque-là inutilisée) réemployée. `sitesTotal` 5564 → 5594 et `CLES_RELEVEES` 544 → 545 (garde `onboarding-`), relevés par les gardes.
+- #1222 : ligne `onboarding-done-todo-payable` (4 locales, `data-testid`) ; test ajouté à `onboarding-fin-i18n.test.ts` ; **mutation M-5a jouée** : ligne retirée de `OnboardingDone.svelte`, 2 tests rouges (repli non demandé, `data-testid` absent) ; fichier restauré (`touch` fait). Manuel `onboarding.tex` (une phrase).
+- #1206 : phrase au manuel (`onboarding.tex`, près de la liste des comptes inutilisables) ; aucun code. L'issue se ferme avec la phrase (orchestrateur).
+
+**Ce qui a tourné.** `npm run check` (0 erreur), `npm run lint-i18n-ownership` PASS, `npm run test:unit` 585 fichiers / 10350 tests verts, `npm run build` OK ; `cargo nextest run -p kesh-i18n` 45/45 ; **gate Rust complet, E2E complet et gate-ci : non lancés** (consigne). Aucune spec E2E écrite.
+
+**Recette visuelle** (`/home/gcorbaz/devel/kesh-gate-logs/s112-5a/avant-apres.html`, captures dans `captures/`) : serveur `kesh-api` debug port 3451, base jetable `kesh_112_5a`, `KESH_LANG` par locale ; cartes de mode et fin d'assistant aux quatre locales, champ de recherche groupé vide (fr), formulaire et fiche de facture en fr et en. **Capture « avant » absente** (catalogues compilés dans le serveur ; ancien texte dans le diff). La spec Playwright jetable de recette est gardée hors dépôt (`s112-5a/zz-recette-112-5a.spec.ts.txt`). Processus arrêtés par PID.
+
+**Constat hors fiche (non traité).** En locale en, le formulaire de facture montre encore « Ligne libre », « Depuis catalogue », « Enregistrer » en français (replis d'autres sites, hors liste de #1775) : à tracer par l'orchestrateur.
+
+**Fichiers.** `crates/kesh-i18n/locales/*/messages.ftl` (×4) ; `frontend/src/routes/onboarding/+page.svelte` ; `lib/features/onboarding/OnboardingDone.svelte` ; `lib/features/reconciliation/GroupSettlementModal.svelte` ; `lib/components/invoices/InvoiceForm.svelte` ; `routes/(app)/invoices/[id]/+page.svelte` et `[id]/edit/+page.svelte` ; tests `onboarding/textes-112-5a-i18n.test.ts`, `onboarding/onboarding-fin-i18n.test.ts`, `invoices/ecrans-facture-i18n.test.ts`, `shared/i18n-keys.test.ts`, `shared/i18n-un-repli-par-cle.test.ts` ; `docs/manual/fr/chapitres/utilisateur/onboarding.tex` (sans marqueur R neuf : phrases ajoutées à des puces existantes). Recoupements : `invoices/[id]/+page.svelte` touché uniquement pour les textes de #1775 (112-5b : `settleAccounts`, `:873`, intact).
+
 - 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **9 issues** (13 au total avec la 112-5b). Corrigés : V2-112-5a-1 (`invoice-line-col-revenue-account` réemployée ; dernière ligne du tableau nommée `InvoiceForm.svelte`) ; V2-112-5a-2 (tests d'abord, test et mutation de #1222, recompte de `sitesTotal`) ; recoupement avec la 112-5b déclaré (V2-112-5b-1). Réfutés : aucun. Prémisses relues au code : `fr-CH/messages.ftl:3370`, existence de `onboarding-fin-i18n.test.ts`, `i18n-keys.test.ts` (`sitesTotal`).

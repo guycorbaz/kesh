@@ -1937,6 +1937,6 @@ development_status:
   112-2-documentation-et-gardes: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-3-tests-rust: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-4-tests-e2e-et-recette: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
-  112-5a-frontend-textes-et-factures: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
+  112-5a-frontend-textes-et-factures: review  # 2026-12-21 développée (review) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
   112-5b-frontend-accessibilite: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-21 scindée de la 112-5 (règle de splitting), à valider
   epic-112-retrospective: optional
