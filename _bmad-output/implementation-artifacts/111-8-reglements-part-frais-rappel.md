@@ -1,6 +1,6 @@
 # Story 111-8-reglements-part-frais-rappel : la liste des règlements rend la part de frais de rappel, et l'écran nomme le règlement qui empêche d'annuler un rappel
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, sans développement. Code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0). Fichier d'epic : `_bmad-output/planning-artifacts/epic-111-corrections-bugs.md`. Branche de développement prévue : `story/111-8-reglements-part-frais-rappel`, partie de `main` après l'entrée de la 0.28.0. Issue : **#1826** (P3, `bug`). **Sans migration** ; release visée : celle qui suit la 0.28.0 (numéro provisoire), `c` (ajout d'un champ, aucune rupture).*
 
@@ -79,3 +79,42 @@ Aucune bloquante. Recommandation : variante simple ci-dessus (texte dans la conf
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V1-111-8-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `20261130000001_dunning_fee_collection.sql:36` (`fee_amount DECIMAL(19,2)`) contre `20260827000001_invoice_settlements.sql:54` (`amount DECIMAL(19,4)`). Corrigé : « comme `amount` » retiré, filtre de l'écran par comparaison décimale.
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
+
+## Dev Agent Record
+
+*Développement du 2026-12-21 (Opus 5.5), `bmad-dev-story`, branche `story/111-8-reglements-part-frais-rappel`.*
+
+### Étape 0
+
+Branche partie de `epic/111-corrections-bugs` à `ecf86f92b` : fusion sans objet (`git merge-base --is-ancestor` vrai). Lignes citées relues contre l'arbre : `InvoiceSettlementResponse` (`invoices.rs:1584`, sans `fee_amount`) et le `.map` (`:1633`) conformes ; `confirmCancelReminder` (`+page.svelte:298`), `settlements` (`:323`), `settlementsLoaded` (`:329`) conformes ; `reminder-cancel-error` conforme. Rien n'a bougé. Marqueur de règle **R1779** : libre sur `docs/` et sur les branches `story/111-*` poussées (grep vide).
+
+### Fait
+
+- **Commit rouge séparé** (`8d2f5e628`) : test d'API `dunning_reminders_e2e::settlements_list_exposes_fee_amount_and_matches_reminder_refusal` (AC1, AC2, AC3) rouge (`feeAmount` absent, `left: Null`) ; trois tests Vitest (AC4, AC5, M2, M3) rouges.
+- **API** : `fee_amount: Decimal` dans `InvoiceSettlementResponse`, posé au mapping. **Ajout (`c`)** : aucun champ renommé ni retiré ; à citer aux notes de version (déjà rédigées dans la fiche). Version écrite au guide de l'API : « depuis la v0.28.1 » (numéro provisoire, à confirmer au tag).
+- **Écran** : `settlementsWithFees` (filtre `Big(feeAmount).gt(0)`) et bloc `reminder-cancel-collected-by` / `reminder-cancel-collected-row` sous `reminder-cancel-error`, gardé par `settlementsLoaded`. Clés i18n `reminders-cancel-collected-by` et `reminders-cancel-collected-row` dans les quatre catalogues, avec repli français. `sitesTotal` 5564 -> 5566 (garde `i18n-keys.test.ts`).
+- Types TS : `feeAmount: string` ; trois fixtures de test complétées.
+- **Manuel** : une puce R1779 à `facturation.tex` (historique des rappels), seulement le `.tex`. **Guide de l'API** : `feeAmount` à la liste des règlements (`docs/api-external.md:1106`). Les lignes `:1439` et `:3779` du refus n'ont pas été touchées (elles ne répètent rien ; le renvoi se fait par le champ décrit à `:1106`).
+- E2E : `reminder-fees.spec.ts` complété (bloc visible, une ligne, 10.00), par `data-testid`.
+
+### Mutations jouées
+
+- **M1** (`fee_amount: Decimal::ZERO` au mapping) : le test d'API rougit (`left: "0"`, `right: "0.00"`). Restauré, vert. Note : `Decimal::ZERO` sort `"0"` alors que la colonne `DECIMAL(19,2)` sort `"0.00"` : le test attrape aussi une perte d'échelle.
+- **M2a** (`.gt(0)` -> `.gte(0)`) : rouges, « deux règlements à frais… » et « aucun règlement à frais… ». **M2b** (`.lte(0)`, filtre inversé) : mêmes deux rouges.
+- **M3** (`settlementsLoaded` retiré de la garde) : rouge, « liste en cours de relecture… » (annulation d'un règlement réussie, relecture suspendue, ancienne liste avec frais en mémoire). Le cas ne se produit que pendant une relecture : un échec de lecture vide déjà `settlements`.
+- Tous restaurés (fichiers identiques au commit), vérifié par `git status` propre.
+
+### Ce qui a tourné
+
+- gate ciblé `binary(dunning_reminders_e2e)` vert (15 tests) ; `cargo fmt --all -- --check` vert ; `cargo clippy -p kesh-api --all-targets -- -D warnings` vert (ciblé sur kesh-api, pas sur tout le workspace) ; **gate complet non lancé** (à l'orchestrateur).
+- Vitest : `src/routes/(app)/invoices`, `src/lib/features/invoices`, `i18n-keys.test.ts`, `e2e-selecteurs-traduits.test.ts` verts (699 tests) ; `npm run check` sans erreur ; `npm run lint-i18n-ownership` vert.
+- E2E : `reminder-fees.spec.ts` seul, 7 verts contre un backend sur le port 3488 et la base `kesh_111_8` (`KESH_TEST_MODE`, `LANG=fr_CH.UTF-8`). Suite E2E complète non lancée (à l'orchestrateur). Serveur arrêté par son PID.
+
+### Écarts à la fiche
+
+- AC2 : le test d'API retire le règlement à frais par un `DELETE` direct, non par la route d'annulation : le montage minimal (facture insérée en SQL) rend `500` à `POST …/settlements/{id}/cancel` (cause non étudiée, hors périmètre). L'annulation retire bien la ligne, c'est ce que le test reproduit.
+- Recette visuelle : capture « après » seule, `kesh-gate-logs/s111-8/67-1b-annuler-rappel-refus.png` (un règlement à frais, bloc visible). **Capture « avant » non prise** : le build de l'ancien `+page.svelte` demandait d'écraser le fichier suivi par sa version de `ecf86f92b`, ce que le contrôle d'exécution a refusé ; je ne l'ai pas contourné. Pas de capture « deux règlements » ni « liste non chargée » (couverts par Vitest). Pas de page `avant-apres.html`.
+
+### Fichiers touchés
+
+`crates/kesh-api/src/routes/invoices.rs`, `crates/kesh-api/tests/dunning_reminders_e2e.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `frontend/src/lib/features/invoices/invoices.types.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, `…/invoice-reminder-fees-page.test.ts`, `…/invoice-settlements-page.test.ts`, `…/invoice-write-off-page.test.ts`, `frontend/src/lib/features/invoices/InvoiceSettlements.test.ts`, `frontend/tests/e2e/reminder-fees.spec.ts`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `docs/api-external.md`, cette fiche, `sprint-status.yaml`.
