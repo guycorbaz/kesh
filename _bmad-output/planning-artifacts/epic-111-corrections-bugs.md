@@ -32,7 +32,7 @@ Ordre : priorité, puis usage réel du Project Lead, puis ancienneté. Une issue
 ## Points à trancher à la fiche
 
 - **111-1 (#825)** : **tranché par Guy le 2026-12-20** — les plafonds de ligne de la facture client, refus 400 et non panique ; aucune limite du nombre de lignes ; refus clair d'un total de facture que la base ne peut enregistrer (valeur du plafond de total : question Q7, recommandation 10^14). Règle visible : au manuel.
-- **111-2 (#1432)** : l'incrément de `version` du parent change son verrou optimiste (409 pour un client à l'ancienne version).
+- **111-2 (#1432)** : la fiche a écarté l'incrément de `version` du parent (pas de 409 neuf pour un client à l'ancienne version) ; seule la trace au journal d'audit est ajoutée. Livrée le 2026-12-21.
 - **111-3 (#1666)** : enquête d'abord (reproduire, mesurer les connexions du pool), correction ensuite ; peut se clore par un rapport si la cause ne s'établit pas.
 - **111-4 et 111-5** : déployer le motif de la 101-2 (un rôle ne voit pas ce qu'il ne peut faire), sans le réinventer.
 - **111-7 (#1443)** : l'écran s'aligne sur le serveur, jamais l'inverse : aucune facture émise ne change.
