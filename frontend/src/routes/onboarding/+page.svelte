@@ -624,7 +624,7 @@
 	<div class="flex flex-col gap-4">
 		<button class={cardClass} onclick={() => chooseMode('guided')} disabled={onboardingState.loading} data-testid="onboarding-mode-guided">
 			<div class="text-lg font-medium">{msg('onboarding-mode-guided', 'Guidé')}</div>
-			<div class="mt-1 text-sm text-text-muted">{msg('onboarding-mode-guided-desc', 'Espacements généreux, aide contextuelle, confirmations avant actions')}</div>
+			<div class="mt-1 text-sm text-text-muted">{msg('onboarding-mode-guided-desc', "Espacements généreux, indications sur la page d'accueil")}</div>
 		</button>
 		<button class={cardClass} onclick={() => chooseMode('expert')} disabled={onboardingState.loading} data-testid="onboarding-mode-expert">
 			<div class="text-lg font-medium">{msg('onboarding-mode-expert', 'Expert')}</div>

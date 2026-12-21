@@ -973,7 +973,7 @@
 					autocomplete="off"
 					placeholder={i18nMsg(
 						'reconciliation-group-search-placeholder',
-						'Nom du tiers, numéro ou référence',
+						'Nom du tiers ou numéro de facture',
 					)}
 					value={query}
 					oninput={(e) => {
