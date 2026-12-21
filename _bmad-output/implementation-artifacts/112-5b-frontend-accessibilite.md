@@ -91,3 +91,14 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 **Recette visuelle** : `/home/gcorbaz/devel/kesh-gate-logs/s112-5b/avant-apres.html` (base `kesh_112_5b`, port 3452, thème clair, serveur arrêté par PID). Boutons à contour : factures, écritures, réglages, rapprochement, contacts, plan comptable, dialogue « Nouveau compte » avec *Annuler* ; listes vides : factures, factures fournisseurs, projets, numéros de client ; frais de rappel avec compte actif puis archivé. « Avant » des contours obtenu en remettant `border-border` dans le DOM de la même page (aucun fichier écrasé). **Absente** : capture « avant » du compte archivé (`#id`), l'ancienne build n'étant pas conservée. Le contour pointillé à 3,33:1 ne paraît pas lourd ; aucun troisième jeton.
 
 - 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **4 issues**. Corrigé : V2-112-5b-1 (recoupement avec la 112-5a sur `invoices/[id]/+page.svelte` déclaré, voisin sorti en issue s'il se vérifie ; chapitre du manuel nommé). Réfutés : aucun. Prémisses relues au code : `conseils-d-utilisation-au-quotidien.tex:119`, § 1 de la fiche.
+
+### Remédiation de la revue P1 (2026-12-21)
+
+- **R1-1 (#1992)** : variante simple. `lang` suit la locale au chargement d'une page connectée ; après une connexion dans l'onglet il ne la suit qu'au prochain rechargement (défaut de fond : #647, non touché). R1800 réécrit en ce sens. **#1992 se ferme en renvoyant à #647 pour ce cas.**
+- **R1-2 (#1925)** : marque alignée sur « (archivé) » (`plan-comptable.tex:324`, `settings/invoicing/+page.svelte:221`). La clé `settings-invoicing-account-archived` reste interdite par le lint de propriété : la clé `dunning-fee-account-archived` porte la même forme dans les quatre locales (`(archivé)`, `(archiviert)`, `(archived)`, `(archiviato)`). R1801 renvoie à la règle déjà écrite (`\S\ref{sec:plan-comptable-archivage}` ; refus des paiements et niveaux à frais, R446) au lieu de la réécrire.
+- **R1-3** : ligne d'annotation de `sitesTotal` ajoutée (5564 + 1 = 5565, relevé par la garde).
+- **R1-4** : contrastes mesurés du contour `border-input` (`#7f8ea3`) : 3,33 sur blanc, 3,19 sur `surface-alt`, 3,04 sur `muted` (survol), 2,85 sur `error-soft` (bouton *Réessayer* d'un avis d'erreur), 2,99 sur `warning-soft`, 2,73 sur `accent`. Admis : un bouton qui porte un texte n'exige pas de contour à 3:1 (WCAG 1.4.11), et le contour passe de 1,05 à 2,85 au pire ; le 3:1 ne vaut pas « partout ».
+
+## Change Log (développement)
+
+- 2026-12-21 — Revue P1 (Opus) : 0/0/2/2, remédiée. Rejeu après remédiation : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; `npm run build` vert ; `vitest run` complet 583 fichiers, 10 336 tests, tous verts ; capture du compte archivé reprise (« 3490 Frais de rappel (archivé) »). Gate complet et E2E complet : non lancés (orchestrateur).

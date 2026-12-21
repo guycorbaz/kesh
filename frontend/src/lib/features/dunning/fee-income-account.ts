@@ -29,13 +29,13 @@ export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountR
 /**
  * Le libellé « numéro nom » d'un compte, repli `#id` quand il n'est pas dans la
  * liste (même patron que `accountLabel` du règlement groupé). Un compte archivé
- * (présent dans la liste complète) porte le marqueur « — archivé ».
+ * (présent dans la liste complète) porte le marqueur « (archivé) », comme aux réglages de facturation.
  */
 export function feeAccountLabel(accounts: AccountResponse[], id: number): string {
 	const a = accounts.find((x) => x.id === id);
 	if (!a) return `#${id}`;
 	const base = `${a.number} ${a.name}`;
-	return a.active ? base : `${base} — ${i18nMsg('dunning-fee-account-archived', 'archivé')}`;
+	return a.active ? base : `${base} ${i18nMsg('dunning-fee-account-archived', '(archivé)')}`;
 }
 
 /**
