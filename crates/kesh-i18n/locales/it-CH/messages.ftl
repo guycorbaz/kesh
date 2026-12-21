@@ -2195,6 +2195,7 @@ bank-accounts-toast-reopen-success = Conto bancario riaperto.
 # Story v014-1 — Homepage widget bank accounts (F14)
 homepage-bank-total-partial = (solo conti collegati)
 homepage-bank-balance-unavailable = Saldo non disponibile — collegare al piano dei conti
+homepage-bank-balance-unavailable-readonly = Saldo non disponibile
 homepage-bank-last-transaction = Ultima transazione:
 homepage-entries-unavailable = Registrazioni al momento non disponibili.
 homepage-invoices-unavailable = Fatture al momento non disponibili.

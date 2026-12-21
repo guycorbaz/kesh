@@ -2195,6 +2195,7 @@ bank-accounts-toast-reopen-success = Bank account reopened.
 # Story v014-1 — Homepage widget bank accounts (F14)
 homepage-bank-total-partial = (linked accounts only)
 homepage-bank-balance-unavailable = Balance unavailable — link to chart of accounts
+homepage-bank-balance-unavailable-readonly = Balance unavailable
 homepage-bank-last-transaction = Last transaction:
 homepage-entries-unavailable = Entries are unavailable right now.
 homepage-invoices-unavailable = Invoices are unavailable right now.
