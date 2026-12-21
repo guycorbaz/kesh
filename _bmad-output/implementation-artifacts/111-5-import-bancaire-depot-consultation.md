@@ -1,6 +1,6 @@
 # Story 111.5 : un rôle ne voit pas ce qu'il ne peut pas faire — la zone de dépôt de l'import bancaire (#2182)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 111 (corrections de la v0.28.0), story 111-5 ; issue [#2182](https://github.com/guycorbaz/kesh/issues/2182) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`** (branche de release de la 0.28.0). Motif : **101-2**, **108-2**, **108-3**, et **108-4** pour la page `bank-import/manual` voisine (règle de Guy du 2026-12-15).*
 
@@ -51,5 +51,14 @@ Import bancaire : le rôle Consultation ne voit plus la zone de dépôt d'un rel
 
 ## Dev Agent Record / File List / Change Log
 
-*(à remplir au développement ; mutations non jouées à déclarer.)*
+*Développé le 2026-12-21 (Sonnet 5.5).*
+
+- **Étape 0** : sans objet, la branche contient déjà `origin/epic/111-corrections-bugs` (`ecf86f92b`). Lignes relues : `+page.svelte` portait bien `canEnterManually` (dérivé), `loadCompany()` inconditionnel au montage et `<BankImportUpload>` rendu pour tout rôle. Rien n'a bougé. Marqueur **R1777** libre (grep sur les trois branches 111-2, 111-4, 111-6).
+- **Test rouge** (commit séparé) : `bank-import-page.test.ts`, 2 cas Consultation/aucun utilisateur rouges. Un test existant (« Consultation ⇒ aucun lien (M28) ») affirmait la présence de `bank-import-upload` ; il l'affirme désormais sur le titre (seul écart à AC3, imposé par AC1).
+- **Mutations jouées** : M1 (`{#if true}` sur la zone) : 2 rouges ; M2 (`loadCompany` sans garde) : 2 rouges ; M3 (garde inversée, `!` en tête du `||`) : 2 rouges, mais sur Admin, non sur Comptable (la garde partiellement inversée laisse passer Comptable) ; M4 (garde aussi sur la liste) : d'abord vert (aucune assertion sur la section), assertion `bank-import-labels-list-title` ajoutée, puis 2 rouges. Fichier restauré, identique à la sauvegarde.
+- **Code** : un seul fichier de production, `routes/(app)/bank-import/+page.svelte` (`canWrite`, garde du chargement, de la zone et du lien). T3 : `BankImportUpload` n'est monté que par cette page ; `canEnterManually` n'existe plus nulle part. AC5/AC6 : aucune clé, aucune route Rust.
+- **Manuel** : puce R023 réécrite (`import-bancaire.tex:40`), marqueur `% R023 R1777`. PDF non régénéré ni commité ; contrôle du PDF aplati non rejoué (sera fait à la régénération de la release).
+- **Ce qui a tourné** : `npx vitest run "src/routes/(app)/bank-import" src/lib/features/bank-import` (66 verts), `e2e-selecteurs-traduits.test.ts` vert, `npm run check` 0 erreur, `cargo build -p kesh-api` (pour la recette seulement), spec `consultation-import-bancaire.spec.ts` verte contre `kesh_111_5` (port 3455). Pas de gate complet ni E2E complet (à l'orchestrateur).
+- **Recette visuelle** : `kesh-gate-logs/s111-5/avant-apres.html` (captures Consultation et Comptable, avant sur l'arbre `ecf86f92b`, après sur la tête ; liste vide seulement, base fraîche). Processus arrêtés par PID.
+
 - **2026-12-21 — Passe P2 (Sonnet), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V2-111-5-1) ; sur l'epic : 0/0/1/8. **Aucun finding réfuté.** Prémisses relues au code : `auth.svelte.ts:144-146`, `routes/(app)/+layout.ts` (garde `isAuthenticated`). Corrigé : T2 tranche la question au lieu de la laisser en suspens, phrase fausse retirée.
