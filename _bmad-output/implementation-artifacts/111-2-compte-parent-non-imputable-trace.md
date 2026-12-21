@@ -1,6 +1,6 @@
 # Story 111-2 : un compte rendu non imputable parce qu'il devient parent laisse une ligne d'audit
 
-Status: ready-for-dev
+Status: done
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1432** (P2 : piste de contrôle incomplète). Code lu sur `kesh-rel0280`. Commits `refs #1432`. Dépôt `accounts.rs` : gate complet même en cours de boucle (exception `kesh-db`).*
 
@@ -44,11 +44,11 @@ Une ligne d'audit **au nom du parent**, action **existante** `account.updated` (
 
 ## Tâches
 
-- [ ] **T0** — Recompter l'inventaire (grep ci-dessus, à la main sur chaque `UPDATE accounts SET`) ; écrire l'écart au Change Log.
-- [ ] **T1 — Tests rouges** : `kesh-db/tests/accounts_repository.rs` et `account_parent_change.rs` (AC1-AC3, AC5 par échec injecté de l'insertion d'audit), `kesh-api/tests/acteur_cle_e2e.rs` (AC4, un test `cle_cree_un_sous_compte`), AC7 dans `accounts_e2e.rs` ; **regroupement** (`apply_groups`, `GroupKind::Attach` : un compte imputable existant reçoit des membres) : une entrée `account.updated` du parent, `via = "moved"`, une seule même avec plusieurs membres (le premier rend le parent non imputable, M4 le tue), dans `kesh-db/tests/` au binaire du regroupement (à relever à l'étape 0).
-- [ ] **T2** — Fonction commune, trois appels ; mettre à jour les commentaires périmés `:386-396`, `:1736-1742`, `:2606-2615` (ils disent « pas de trace »).
+- [x] **T0** — Recompter l'inventaire (grep ci-dessus, à la main sur chaque `UPDATE accounts SET`) ; écrire l'écart au Change Log.
+- [x] **T1 — Tests rouges** : `kesh-db/tests/accounts_repository.rs` et `account_parent_change.rs` (AC1-AC3, AC5 par échec injecté de l'insertion d'audit), `kesh-api/tests/acteur_cle_e2e.rs` (AC4, un test `cle_cree_un_sous_compte`), AC7 dans `accounts_e2e.rs` ; **regroupement** (`apply_groups`, `GroupKind::Attach` : un compte imputable existant reçoit des membres) : une entrée `account.updated` du parent, `via = "moved"`, une seule même avec plusieurs membres (le premier rend le parent non imputable, M4 le tue), dans `kesh-db/tests/` au binaire du regroupement (à relever à l'étape 0).
+- [x] **T2** — Fonction commune, trois appels ; mettre à jour les commentaires périmés `:386-396`, `:1736-1742`, `:2606-2615` (ils disent « pas de trace »).
 - [ ] **T3** — Gate complet (exception `kesh-db`), E2E complet à la clôture.
-- [ ] **T4 — Manuel** (§ Manuel), grep du symptôme (« conséquence structurelle », « sans bump »).
+- [x] **T4 — Manuel** (§ Manuel), grep du symptôme (« conséquence structurelle », « sans bump »).
 
 ## Mutations (production)
 
@@ -74,3 +74,55 @@ Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit mon
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (V1-111-2-1, V1-111-2-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `post_restore/20260722000001_accounts_role_postable.sql:36-48` (copie rejouée, présente), `accounts.rs:2162-2189` (`Attach` et `Reuse` rangent les membres par `update_in_tx`). Corrigé : l'inventaire écarte la copie `post_restore/` avec sa raison ; T1 porte un test du regroupement (`Attach`).
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
+
+- **2026-12-21 — Revue P1 (Sonnet) : 0/0/0/3, LOW corrigés par l'orchestrateur en un lot.** R1-1 : doc-comment de `mark_parent_non_postable_in_tx` rendu exact (verrou par identifiant, filtre société ensuite ; aucun changement de code). R1-2 : renvoi au journal d'audit ajouté à la création d'un compte (`plan-comptable.tex`, champ *Compte parent*). R1-3 : citation précisée (`:2096` sur l'epic, `:2189` sur la branche) ; **angle mort assumé** : une donnée d'avant la 0.20.0 peut laisser imputable un compte qui a déjà des sous-comptes ; `Attach` le tracerait alors correctement, et le test « Attach n'écrit rien » ne vaut que pour des données saines. Le PDF 0.28.0 porte encore la puce retirée : il se régénère à la release. Passe ciblée suivante.
+
+- **2026-12-21 — Revue P2 ciblée (Haiku) sur 8de235d71..7daa05d6d : 0/0/0/2.** R2-1 (coupure des lignes du doc-comment) corrigé par l'orchestrateur, texte seul, vérifié par `cargo fmt --check` ; R2-2 (le renvoi de `plan-comptable.tex:61` reprend un peu la règle) laissé tel quel, même forme que `:123` et `:310`. **Boucle de revue close** (P1 Sonnet, P2 ciblée Haiku).
+
+- **2026-12-21 — Clôture.** Gate complet (run `111-2`, tête 6c9ec761a) : gate-ci 9 568 passés, 0 échec, 37 ignorés ; frontend 583 fichiers, 10 332 tests verts ; E2E 858 verts et les sept échecs attendus KF-029 (#97) seulement. Statut `done`.
+
+## Dev Agent Record
+
+### Étape 0 (2026-12-21)
+
+- Fusion de `origin/epic/111-corrections-bugs` sans objet : la branche part de `ecf86f92b`, tête de l'epic (`git merge-base --is-ancestor` vrai).
+- Lignes citées relues, aucune n'a bougé : `accounts.rs:401` (`UPDATE accounts SET postable = FALSE` de `create_in_tx`), `:386-396` (commentaire « Pas de bump de `version` »), `:1749` (changement de parent, `update_in_tx_selon`), `:1736-1742`, `:2619` (`reactivate`), `:2606-2615`, `:1710`, `:79-103` (`account_snapshot_json`), `:169-174` (`effective_postable`), `:2162-2189` (`Attach`/`Reuse`). Inventaire du grep recompté : trois `UPDATE … postable = FALSE` de production (`:401`, `:1749`, `:2619`), plus `:1710` (le compte lui-même), `journal_entries.rs:7762` (test) et la copie `post_restore/20260722000001_accounts_role_postable.sql:40,48` ; aucun écart avec la fiche.
+- Prémisse de T1 à corriger (sans effet sur le comportement voulu) : `GroupKind::Attach` exige une cible qui **a déjà** des sous-comptes actifs (`accounts.rs:2096` sur l'epic, `:2189` après le correctif ; `!has_children` → `NotAGroup`), donc déjà non imputable : il n'écrit rien du parent. Le cas « un compte imputable existant reçoit des membres » est `GroupKind::Reuse` (cible sans sous-compte, `:2099`). Le test du regroupement porte donc sur `Reuse` (une seule entrée du parent, `via = "moved"`, même avec plusieurs membres) et vérifie qu'`Attach` n'en écrit aucune.
+
+### Développement (2026-12-21, Opus 5.5)
+
+- **T0** : inventaire recompté (étape 0 ci-dessus), aucun écart.
+- **T1** (commit `test rouge`) : `kesh-db/tests/account_parent_change.rs` — `creer_un_sous_compte_trace_le_parent` (AC1, AC3), `ranger_un_compte_trace_le_nouveau_parent` (AC2 `moved`, AC3), `reactiver_un_sous_compte_trace_le_parent` (AC2 `reactivated`), `la_trace_du_parent_est_dans_la_transaction` (AC5, déclencheur `BEFORE INSERT ON audit_log` borné à l'`account.updated` du parent, par `support/installations_atteintes.rs`) ; `kesh-db/tests/account_groups.rs` — `regroupement_trace_le_parent_une_fois` (`Reuse` à deux membres : une entrée, `via = "moved"`, premier membre ; puis `Attach` : rien) ; `kesh-api/tests/acteur_cle_e2e.rs` — `cle_cree_un_sous_compte` et son témoin `session_cree_un_sous_compte` (AC4) ; `kesh-api/tests/accounts_e2e.rs` — `put_perime_d_un_parent_reste_accepte` (AC7, vert dès l'origine : il garde la décision, M6 le rougit). Écart à la fiche : les tests d'AC1/AC3/AC5 vont dans `account_parent_change.rs` (ses aides `compte`, `ranger`, `lire`), non dans `accounts_repository.rs`, qui n'en a pas. Six rouges relevés avant le correctif (cinq `kesh-db`, deux `kesh-api` ; AC7 vert).
+- **T2** : `mark_parent_non_postable_in_tx` (privée, `accounts.rs`) et l'enum `ChildVia` ; les trois `UPDATE` isolés remplacés ; commentaires des trois sites réécrits (ils disaient « pas de trace »). Le parent se relit `FOR UPDATE` par `FIND_BY_ID_FOR_UPDATE_SQL`, filtré sur la société (le scope défensif de l'ancien `UPDATE`) ; aucun ordre de verrous neuf : les trois chemins tenaient déjà le parent `FOR UPDATE` (`create_in_tx` avant ses refus, `update` par `guard_parent_change_in_tx`, `reactivate` à sa garde 1, le regroupement par `locked`).
+- **Test existant ajusté** : `account_groups::reutiliser_un_compte_le_rend_non_imputable` exigeait « sans entrée d'audit propre » (`audits(…, "account.updated", r) == 0`) : c'est précisément le défaut de #1432 ; il exige désormais 1.
+- **T4** : `tracabilite-journal-d-audit.tex` — la puce « Quelques changements des livres n'ont pas leur entrée. Exemple : un compte qui n'accepte plus d'écritures, parce qu'il a reçu un sous-compte » (promesse devenue fausse) est remplacée par la règle (entrée au nom du parent, « Compte modifié », sous-compte et geste au détail, version inchangée : une page ouverte avant s'enregistre encore). `plan-comptable.tex` : deux renvois (`:123` changement de parent, `:310` réactivation), sans redire ; la création (`:61`) renvoie déjà au changement de parent par « Comme à la création ». Le manuel ne décrit pas autrement la version d'un compte. Grep du symptôme (« n'ont pas leur entrée », « parent qu'il a reçu un sous-compte », « conséquence structurelle », « sans bump », « pas de trace ») sur `docs`, `website`, `crates`, `frontend/src` : plus aucun site concerné (les « sans bump » restants parlent de no-op d'autres entités). PDF non régénérés (consigne).
+- **T3** : non lancé par l'agent (l'orchestrateur lance le gate complet et l'E2E complet sur le serveur d'exécution).
+
+### Ce qui a tourné (exactement)
+
+- `cargo fmt --all -- --check` vert.
+- `cargo clippy -p kesh-db -p kesh-api --all-targets -- -D warnings` vert (pas le workspace entier : seuls ces deux crates changent, la fonction ajoutée est privée).
+- nextest, base `kesh_111_2` : `package(kesh-db)` entier (tests d'intégration et `kind(lib)`, ce dernier rejoué après migration et seed de `kesh_111_2` : 586/586) et, dans `kesh-api`, les binaires `accounts_e2e`, `acteur_cle_e2e`, `account_groups_e2e`, `audit_acteur_garde`, `audit_label_registry`, `audit_route_registry`, `onboarding_audit_e2e`, `onboarding_bank_account_e2e`, `bank_accounts_e2e`, `paypal_import_e2e`, `stripe_import_e2e`, `credit_card_e2e`, `api_keys_e2e`, `exchange_rates_api_e2e`, `rejeu_interblocage_e2e`, `account_vat_defaults_e2e` (tous ceux qui nomment `account.updated`) : **verts** (2851 tests, dont 194 tests `lib` de `kesh-db` d'abord rouges faute de base migrée, verts au rejeu). Journaux : `kesh-gate-logs/s111-2-nextest-cible.log`, `s111-2-nextest-lib.log`. **Gate complet et E2E complet : à lancer par l'orchestrateur** (exception `kesh-db`).
+- `post_restore` non touché : ses tests n'ont pas été lancés à part (ils sont dans `package(kesh-db)`, verts).
+
+### Mutations (production, `kesh-gate-logs/s111-2/mutations.py`, journaux `M*.log`)
+
+Toutes rouges, source restaurée et retouchée (`touch`) après :
+- **M1** (site 1 rendu à l'`UPDATE` nu) → `creer_un_sous_compte_trace_le_parent`, `la_trace_du_parent_est_dans_la_transaction`.
+- **M2** (site 2) → `ranger_un_compte_trace_le_nouveau_parent`, `regroupement_trace_le_parent_une_fois`, `reutiliser_un_compte_le_rend_non_imputable`.
+- **M3** (site 3) → `reactiver_un_sous_compte_trace_le_parent`.
+- **M4** (lecture préalable de `postable` retirée) → `creer_un_sous_compte_trace_le_parent`, `ranger_un_compte_trace_le_nouveau_parent`, `regroupement_trace_le_parent_une_fois`, `deux_groupes_crees_et_leurs_membres_ranges`.
+- **M5** (`Acteur::utilisateur(acteur.user_id)` à la place d'`acteur`) → `cle_cree_un_sous_compte` (le témoin de session reste vert, comme il se doit).
+- **M6** (`version = version + 1` sur le parent) → `put_perime_d_un_parent_reste_accepte` (AC7), les trois tests de trace et `ranger_puis_detacher_un_compte_mouvemente`.
+
+### Recette visuelle
+
+Base de démonstration `kesh_111_2_demo` (binaire de la branche, port 3182), geste : création de 6590 puis du sous-compte 6591 par la route. Captures `kesh-gate-logs/s111-2/journal-audit-parent.png` et `journal-audit-parent-pleine-page.png`, page `kesh-gate-logs/s111-2/avant-apres.html` : l'entrée « Compte modifié » au nom de 6590, détail `before.postable = true`, `after.postable = false`, `version` 1 aux deux, `cause = { kind: child_added, childAccountId: 88, via: created }`. Aucun contrôle visible nouveau.
+
+### Fichiers touchés
+
+- `crates/kesh-db/src/repositories/accounts.rs` (production)
+- `crates/kesh-db/tests/account_parent_change.rs`, `crates/kesh-db/tests/account_groups.rs`
+- `crates/kesh-api/tests/acteur_cle_e2e.rs`, `crates/kesh-api/tests/accounts_e2e.rs`
+- `docs/manual/fr/chapitres/utilisateur/tracabilite-journal-d-audit.tex`, `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`
+- la fiche et `sprint-status.yaml`
