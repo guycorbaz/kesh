@@ -1,6 +1,6 @@
 # Story 111.7 : le total de ligne estimé à l'écran s'arrondit au pair, comme le serveur (#1443)
 
-Status: review
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-7 ; issue [#1443](https://github.com/guycorbaz/kesh/issues/1443) (**P3**). **Sans migration, sans changement du contrat de l'API, aucune facture existante ne change** (voir « Pourquoi rien déjà émis ne bouge »). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Décision du kickoff : l'écran s'aligne sur le serveur, jamais l'inverse.*
 
@@ -126,3 +126,4 @@ Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais 
 AC5 : `git diff --stat ecf86f92b..HEAD -- crates frontend docs` ne nomme que ces quatre fichiers (+90 −17). Aucune route, aucune migration, aucun code de production Rust.
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW (V1-111-7-1, V1-111-7-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `InvoiceForm.svelte:1345` et `:1388` (`formatInvoiceTotal`), `invoice-helpers.ts:105-106` (`formatAmountOr(d, d ?? '')`, sans décimales), `amount-format.ts:25` (`decimals = 2`, et `:53-65` : `formatAmountOr` sans `decimals`) : les totaux s'affichent à deux décimales. Corrigé : recette et cas E2E sur le total de l'exemple à deux lignes, phrase du manuel (affichage au centime), AC4 réécrit (chaque côté figé, dérive non détectée : angle mort).
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `111-7-tout`, tête 0f2d1714c (dernier commit de code) : gate-ci 9561 passés, 0 échec, 37 ignorés ; frontend vert ; E2E 858 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.
