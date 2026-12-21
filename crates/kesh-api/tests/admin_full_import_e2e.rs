@@ -243,7 +243,7 @@ fn unzip(bytes: &[u8]) -> (Value, BTreeMap<String, Vec<u8>>) {
     let mut data = BTreeMap::new();
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().to_string();
         if name == "manifest.json" {
             let mut s = String::new();
             entry.read_to_string(&mut s).unwrap();
@@ -3856,6 +3856,7 @@ fn ouvrir_tout(bytes: &[u8]) -> (Value, Contenus, Contenus) {
         let mut entry = zip.by_index(i).unwrap();
         if let Some(nom) = entry
             .name()
+            .unwrap()
             .strip_prefix("files/")
             .filter(|n| !n.is_empty())
             .map(str::to_string)

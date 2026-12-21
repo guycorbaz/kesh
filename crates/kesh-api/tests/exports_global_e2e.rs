@@ -446,7 +446,7 @@ fn assert_zip_response(body: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut files = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).expect("read entry");
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().to_string();
         let mut bytes = Vec::with_capacity(entry.size() as usize);
         entry.read_to_end(&mut bytes).expect("read entry bytes");
         files.push((name, bytes));

@@ -989,7 +989,10 @@ mod tests {
         let cursor = std::io::Cursor::new(bytes);
         let mut archive = zip::ZipArchive::new(cursor).unwrap();
         assert_eq!(archive.len(), 2);
-        let names: Vec<String> = archive.file_names().map(|s| s.to_string()).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .map(|s| s.unwrap().to_string())
+            .collect();
         assert!(names.contains(&"hello.csv".to_string()));
         assert!(names.contains(&"world.csv".to_string()));
         // Contenu round-trip
