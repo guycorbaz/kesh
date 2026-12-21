@@ -735,6 +735,19 @@ describe("fiche facture — annuler un rappel (D30)", () => {
       expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
     });
 
+    it("un autre refus (403) avec des règlements à frais chargés : pas de bloc (mutation : code `REMINDER_FEE_COLLECTED` retiré de la condition)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([reglementFrais(7, "2026-03-05", "20.00")]);
+      const r = render(Page);
+      await chargee();
+      api.cancelReminder.mockRejectedValue({ code: "FORBIDDEN", message: "Interdit.", status: 403 });
+      const boutons = await r.findAllByTestId("reminder-history-cancel");
+      await fireEvent.click(boutons[0]);
+      await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
+      expect((await r.findByTestId("reminder-cancel-error")).textContent).toContain("Interdit.");
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
     it("liste non chargée (échec de lecture) : pas de bloc, le message seul (AC5)", async () => {
       auth.currentUser = { role: "Admin", username: "a", userId: "1" };
       api.listInvoiceSettlements.mockRejectedValue(new Error("réseau"));

@@ -58,7 +58,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/facturation.tex`, section de l'h
 ## Notes de version (pour le CHANGELOG)
 
 - **Rappels** : quand l'annulation d'un rappel est refusée parce que ses frais sont encaissés, la fenêtre nomme maintenant le règlement qui les a encaissés.
-- **API** : `GET /invoices/{id}/settlements` rend un champ `feeAmount` par règlement (ajout, sans rupture).
+- **API** : `GET /invoices/{id}/settlements` rend un champ `feeAmount` par règlement (ajout, sans rupture). `docs/api-external.md:1106` écrit « v0.29.0 » (milestone de #1826) : numéro à confirmer au tag.
 
 ## Angles morts assumés (écrits, non codés)
 
@@ -91,7 +91,7 @@ Branche partie de `epic/111-corrections-bugs` à `ecf86f92b` : fusion sans objet
 ### Fait
 
 - **Commit rouge séparé** (`8d2f5e628`) : test d'API `dunning_reminders_e2e::settlements_list_exposes_fee_amount_and_matches_reminder_refusal` (AC1, AC2, AC3) rouge (`feeAmount` absent, `left: Null`) ; trois tests Vitest (AC4, AC5, M2, M3) rouges.
-- **API** : `fee_amount: Decimal` dans `InvoiceSettlementResponse`, posé au mapping. **Ajout (`c`)** : aucun champ renommé ni retiré ; à citer aux notes de version (déjà rédigées dans la fiche). Version écrite au guide de l'API : « depuis la v0.28.1 » (numéro provisoire, à confirmer au tag).
+- **API** : `fee_amount: Decimal` dans `InvoiceSettlementResponse`, posé au mapping. **Ajout (`c`)** : aucun champ renommé ni retiré ; à citer aux notes de version (déjà rédigées dans la fiche). Version écrite au guide de l'API : « depuis la v0.29.0 » (milestone de #1826, à confirmer au tag).
 - **Écran** : `settlementsWithFees` (filtre `Big(feeAmount).gt(0)`) et bloc `reminder-cancel-collected-by` / `reminder-cancel-collected-row` sous `reminder-cancel-error`, gardé par `settlementsLoaded`. Clés i18n `reminders-cancel-collected-by` et `reminders-cancel-collected-row` dans les quatre catalogues, avec repli français. `sitesTotal` 5564 -> 5566 (garde `i18n-keys.test.ts`).
 - Types TS : `feeAmount: string` ; trois fixtures de test complétées.
 - **Manuel** : une puce R1779 à `facturation.tex` (historique des rappels), seulement le `.tex`. **Guide de l'API** : `feeAmount` à la liste des règlements (`docs/api-external.md:1106`). Les lignes `:1439` et `:3779` du refus n'ont pas été touchées (elles ne répètent rien ; le renvoi se fait par le champ décrit à `:1106`).
@@ -112,9 +112,11 @@ Branche partie de `epic/111-corrections-bugs` à `ecf86f92b` : fusion sans objet
 
 ### Écarts à la fiche
 
-- AC2 : le test d'API retire le règlement à frais par un `DELETE` direct, non par la route d'annulation : le montage minimal (facture insérée en SQL) rend `500` à `POST …/settlements/{id}/cancel` (cause non étudiée, hors périmètre). L'annulation retire bien la ligne, c'est ce que le test reproduit.
-- Recette visuelle : capture « après » seule, `kesh-gate-logs/s111-8/67-1b-annuler-rappel-refus.png` (un règlement à frais, bloc visible). **Capture « avant » non prise** : le build de l'ancien `+page.svelte` demandait d'écraser le fichier suivi par sa version de `ecf86f92b`, ce que le contrôle d'exécution a refusé ; je ne l'ai pas contourné. Pas de capture « deux règlements » ni « liste non chargée » (couverts par Vitest). Pas de page `avant-apres.html`.
+- AC2 : le test d'API retire le règlement à frais par un `DELETE` direct, non par la route d'annulation. Cause (établie par la revue P1) : l'écriture de vente du helper `validated_invoice` n'a aucune ligne ; `letterings::discover_invoice_document` lève `Invariant` (`letterings.rs:1690-1693`), d'où un 500. Artefact du montage, non un défaut de production (une facture validée a toujours sa ligne de créance au débit). L'annulation retire bien la ligne, ce que le test reproduit.
+- Recette visuelle : capture « après » seule, `kesh-gate-logs/s111-8/67-1b-annuler-rappel-refus.png` (un règlement à frais, bloc visible). **Capture « avant » absente** : le contrôle d'exécution a refusé d'écraser temporairement la page, et la recette s'en passe, comme pour trois autres stories ; aucun autre moyen cherché. Pas de capture « deux règlements » ni « liste non chargée » (couverts par Vitest). Page `kesh-gate-logs/s111-8/avant-apres.html` : « après » et cette mention.
 
 ### Fichiers touchés
 
 `crates/kesh-api/src/routes/invoices.rs`, `crates/kesh-api/tests/dunning_reminders_e2e.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `frontend/src/lib/features/invoices/invoices.types.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, `…/invoice-reminder-fees-page.test.ts`, `…/invoice-settlements-page.test.ts`, `…/invoice-write-off-page.test.ts`, `frontend/src/lib/features/invoices/InvoiceSettlements.test.ts`, `frontend/tests/e2e/reminder-fees.spec.ts`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `docs/api-external.md`, cette fiche, `sprint-status.yaml`.
+
+- **2026-12-21 — Revue P1 (Opus) : 0/0/2/4, remédiée.** Rapport `kesh-gate-logs/s111-8/revue-p1.md`. R1-1 (MEDIUM) : prémisse relue au code (`+page.svelte`, aucune garde du code d'erreur) ; test rouge d'abord (refus 403, règlements à frais chargés, bloc absent), puis `reminderCancelErrorCode === 'REMINDER_FEE_COLLECTED'` ajouté à la condition ; mutation « condition retirée » : le test rougit (1 échec sur 30), restauré. R1-2 : « v0.29.0 » au guide de l'API, numéro à confirmer au tag (Notes de version). R1-3 : note R434 réduite au repli. R1-4 : espaces retirées avant `;` et `:` (de-CH, it-CH). R1-5 : commentaire de `sitesTotal` déplacé près de la valeur. R1-6 : `DELETE` gardé, cause en commentaire du test et en écart de la fiche. Rejoué : `cargo fmt --check`, `cargo clippy -p kesh-api --all-targets -- -D warnings`, `binary(dunning_reminders_e2e)` (voir le commit) ; Vitest factures + `i18n-keys` + `e2e-selecteurs-traduits` (700 verts), `npm run check` (0 erreur), `lint-i18n-ownership` verts.

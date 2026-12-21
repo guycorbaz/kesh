@@ -1131,8 +1131,11 @@ async fn settlements_list_exposes_fee_amount_and_matches_reminder_refusal(pool: 
     let body: Value = res.json().await.unwrap();
     assert_eq!(body["error"]["code"], "REMINDER_FEE_COLLECTED", "{body:?}");
 
-    // Le règlement à frais s'annule : l'annulation retire sa ligne (le montage minimal de
-    // ce test n'a pas de facture réglable par la route, d'où la suppression directe).
+    // Le règlement à frais s'annule : l'annulation retire sa ligne. La route d'annulation
+    // n'est pas employée : l'écriture de vente de `validated_invoice` n'a aucune ligne, et
+    // `letterings::discover_invoice_document` lève `Invariant` (« écriture de vente sans
+    // ligne de débit », `letterings.rs:1690-1693`), d'où un 500. Artefact du montage : en
+    // production, une facture validée a toujours sa ligne de créance au débit.
     sqlx::query("DELETE FROM invoice_settlements WHERE id = ?")
         .bind(avec_frais)
         .execute(&pool)

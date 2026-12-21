@@ -293,6 +293,8 @@
 	let reminderCancelTarget = $state<ReminderResponse | null>(null);
 	let reminderCancelSubmitting = $state(false);
 	let reminderCancelError = $state('');
+	/** Code du refus de l'annulation (`null` hors refus de l'API) : le bloc des règlements ne se rattache qu'à `REMINDER_FEE_COLLECTED`. */
+	let reminderCancelErrorCode = $state<string | null>(null);
 
 	/**
 	 * Annule le rappel confirmé. Le refus du serveur (`REMINDER_FEE_COLLECTED`, 403,
@@ -304,12 +306,14 @@
 		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
 		reminderCancelSubmitting = true;
 		reminderCancelError = '';
+		reminderCancelErrorCode = null;
 		try {
 			await cancelReminder(invoice.id, reminderCancelTarget.id);
 			reminderCancelTarget = null;
 			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
 			await rereadAfterGesture();
 		} catch (err) {
+			reminderCancelErrorCode = isApiError(err) ? err.code : null;
 			reminderCancelError = isApiError(err)
 				? err.message
 				: i18nMsg('common-error', 'Erreur inattendue');
@@ -1945,7 +1949,7 @@
 				>
 					{reminderCancelError}
 				</div>
-				{#if settlementsLoaded && settlementsWithFees.length > 0}
+				{#if reminderCancelErrorCode === 'REMINDER_FEE_COLLECTED' && settlementsLoaded && settlementsWithFees.length > 0}
 					<div
 						class="rounded-md border px-3 py-2 text-sm"
 						data-testid="reminder-cancel-collected-by"
