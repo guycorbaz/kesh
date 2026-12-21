@@ -70,6 +70,8 @@ Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais 
 
 - **2026-12-21 — Revue P2 ciblée (Haiku) sur e2898a755 : 0/0/0/1.** R2-1 (numéro de l'issue absent) corrigé par l'orchestrateur, texte seul : #2201. **Boucle de revue close** (P1 Sonnet, P2 ciblée Haiku).
 
+- **2026-12-21 — Gate complet (run `111-7`, tête 0067536a0) rouge, corrigé par l'orchestrateur.** gate-ci : 1438 passés, **1 échec**, `arrondi_centime_garde::famille_1_precision_de_format` (`kesh-db/src/repositories/invoices.rs : 1 au lieu de 0`) — le test de la table partagée comparait par `format!("{obtenu:.4}")`, précision fixe interdite par la garde. Remplacé par une comparaison en `Decimal` (valeur) ; test lib vert, `cargo fmt --check` vert ; changement de test seul, passe ciblée et gate-ci rejoué (run `111-7-ci`). E2E du même run : 857 verts, les sept KF-029 et `reports-balance-groupes.spec.ts:62`, déjà suivi comme pollution par KF-068 (#1867, rouge dans quatre runs antérieurs sans rapport) — hors du code de la story ; l'E2E n'est pas rejoué (le correctif ne touche qu'un test Rust).
+
 ## Dev Agent Record / File List / Change Log
 
 *(à remplir ; déclarer les mutations non jouées.)*

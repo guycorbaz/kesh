@@ -3403,9 +3403,12 @@ mod tests {
                 Decimal::from_str(qty).unwrap(),
                 Decimal::from_str(prix).unwrap(),
             );
+            // Comparaison en `Decimal` (valeur), non par `format!` à précision
+            // fixe : la garde `arrondi_centime_garde` (famille 1) interdit
+            // `{x:.N}` sur un montant, qui tronque au lieu d'arrondir.
             assert_eq!(
-                format!("{obtenu:.4}"),
-                *attendu,
+                obtenu,
+                Decimal::from_str(attendu).unwrap(),
                 "compute_line_total({qty}, {prix})"
             );
         }
