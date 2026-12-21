@@ -1,6 +1,6 @@
 # Story 111.6 : sauvegarde automatique — un champ vidé ne devient plus 0 (#1813)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 111 (corrections de la v0.28.0), story 111-6 ; issue [#1813](https://github.com/guycorbaz/kesh/issues/1813) (**P3** au kickoff). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Modèle : `integerOf` des rappels (story 71-1b, #1761).*
 
@@ -57,7 +57,23 @@ Sauvegarde automatique : un nombre de sauvegardes conservées laissé vide ou no
 
 ## Dev Agent Record / File List / Change Log
 
-*(à remplir ; déclarer les mutations non jouées.)*
+### Dev Agent Record (2026-12-21, Sonnet 5.5)
+
+- **Étape 0** : sans objet (branche partie de `epic/111-corrections-bugs` à ecf86f92b). Lignes relues à la tête : `AutoBackupSection.svelte` `Number(retentionCount)` en `formUnchanged` et `save`, `<input type="number" bind:value>` ; `number-input.ts` `integerOf` : conformes à la fiche.
+- **Test rouge** commité d'abord : (a), (b), (c), (c') rouges ; (d), (e) verts d'emblée (non-régression, comme prévu).
+- **Correctif** : `integerOf` à `save()` (retour avant `saving = true`) et à `formUnchanged` ; `retentionError` remis à zéro à `oninput` et en tête de `save()` ; avis `auto-backup-retention-error` (`role="alert"`, `aria-invalid`, `aria-describedby`) ; clé `admin-backup-auto-retention-error` dans les quatre `messages.ftl` ; `sitesTotal` 5564 vers 5565 (recompté par la garde). Fréquence inchangée (AC5). Aucun Rust.
+- **Mutations jouées** : M1 (`Number(retentionCount)` à save, avis désactivé) : (a), (b), (c), (c') rouges. Remise à zéro de `oninput` retirée : seul (c') rouge. Code restauré, `touch`, 38/38 verts. M2 est couverte par (b) (même mutation que M1, la saisie 1.5 échoue aussi).
+- **Manuel** : phrase au paragraphe *Fréquence et rétention*, marqueur `% R1775` (plus haut relevé : R1774). `.tex` seulement. Contrôle du PDF aplati non fait (PDF non régénérés, règle des fichiers communs).
+- **T3 (propagation)** : autres champs lus par `Number(...)` relevés : `journal-entries/+page.svelte` `onPageSizeChange` (valeur de sélecteur), `audit-log/+page.svelte:73` (`entityIdValue` chaîne, garde `!== ''` et `n > 0` : un `null` donnerait 0, refusé, pas de défaut). Les autres `Number(` sont sur des `<select>`. Aucun défaut réel, aucune issue.
+- **Ce qui a tourné** : `npx vitest run src/lib/features/admin-backup src/lib/shared` vert (65 fichiers, 896 tests) ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS. Pas de gate complet ni d'E2E (réservés à l'orchestrateur). Aucun E2E ajouté (fiche).
+- **Recette visuelle (T4) : NON FAITE** (ni « avant » ni « après ») : pas de pile backend + frontend montée dans ce worktree ; à faire par l'orchestrateur ou une session dédiée.
+
+### File List
+- `frontend/src/lib/features/admin-backup/AutoBackupSection.svelte`, `AutoBackupSection.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW (V1-111-6-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `AutoBackupSection.svelte:359-366` (`type="number"` `bind:value`) et `number-input.ts:9-11` (valeur liée = nombre ou `null`) : `1e1` est lié à `10`, « espaces seuls » est vide. Corrigé : AC1 réduit aux cas atteignables (vidé, `1.5`), les deux cas inatteignables écrits comme tels, T1(a) précisé.
 - **2026-12-21 — Passe P2 (Sonnet), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V2-111-6-1) ; sur l'epic : 0/0/1/8. **Aucun finding réfuté.** Prémisses relues au code : `AutoBackupSection.svelte:101-102` (`Number(retentionCount)` dans `formUnchanged`). Corrigé : AC4 requalifié en non-régression, M3 retirée.
