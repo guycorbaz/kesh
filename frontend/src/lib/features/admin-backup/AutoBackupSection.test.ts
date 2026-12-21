@@ -477,3 +477,103 @@ describe('AutoBackupSection — sauvegardes du serveur (AC33, AC34)', () => {
 		expect(mentions[2]).toBeNull();
 	});
 });
+
+// Story 111-6 (#1813) — un nombre de sauvegardes conservées vidé (`null`) ou non entier
+// n'est plus lu comme 0 (`Number(null)`) : l'écran le refuse sans appeler le serveur.
+describe('AutoBackupSection — rétention vidée ou non entière (Story 111-6, #1813)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	const erreur = () => screen.queryByTestId('auto-backup-retention-error');
+
+	it('(a) champ vidé : aucun appel, avis sous le champ [M1 : Number(retentionCount) à save → rouge]', async () => {
+		await monter(schedule());
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(mock.saveBackupSchedule).not.toHaveBeenCalled();
+		const avis = erreur();
+		expect(avis).not.toBeNull();
+		expect(avis!.getAttribute('role')).toBe('alert');
+		expect(avis!.id).toBe('auto-backup-retention-error');
+		expect(conserve().getAttribute('aria-describedby')).toBe('auto-backup-retention-error');
+		expect(conserve().getAttribute('aria-invalid')).toBe('true');
+		// L'avis est hors du label : il ne s'ajoute pas au nom accessible du champ (R1-3, R1-4).
+		expect(conserve().closest('label')!.contains(avis)).toBe(false);
+	});
+
+	it('(b) 1.5 : même refus [M2 : Number() encore → rouge]', async () => {
+		await monter(schedule());
+		await fireEvent.input(conserve(), { target: { value: '1.5' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(mock.saveBackupSchedule).not.toHaveBeenCalled();
+		expect(erreur()).not.toBeNull();
+	});
+
+	it('(c) puis 12 : l’appel part et l’avis a disparu', async () => {
+		await monter(schedule());
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(erreur()).not.toBeNull();
+		mock.saveBackupSchedule.mockResolvedValue(schedule({ version: 4, retentionCount: 12 }));
+		await fireEvent.input(conserve(), { target: { value: '12' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(mock.saveBackupSchedule).toHaveBeenCalledWith({
+			enabled: true,
+			intervalHours: 24,
+			retentionCount: 12,
+			version: 3,
+		});
+		expect(erreur()).toBeNull();
+	});
+
+	it('(c’) l’avis disparaît à la saisie, sans enregistrer [M : retirer la remise à zéro de oninput → rouge]', async () => {
+		await monter(schedule());
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(erreur()).not.toBeNull();
+		await fireEvent.input(conserve(), { target: { value: '12' } });
+		expect(erreur()).toBeNull();
+		expect(conserve().getAttribute('aria-invalid')).not.toBe('true');
+		expect(mock.saveBackupSchedule).not.toHaveBeenCalled();
+	});
+
+	it('(d) vidé puis relecture d’état : le champ reste vide, non écrasé (non-régression E-6)', async () => {
+		await monter(schedule());
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		mock.runBackupNow.mockResolvedValue(schedule({ version: 3, retentionCount: 7 }));
+		await lancer();
+		expect(conserve().value).toBe('');
+	});
+
+	it('(e) 0 explicite : l’appel part, le serveur reste l’autorité de la borne (AC2)', async () => {
+		await monter(schedule());
+		mock.saveBackupSchedule.mockRejectedValue({
+			code: 'VALIDATION_ERROR',
+			status: 400,
+			message: 'Réglage hors domaine',
+		});
+		await fireEvent.input(conserve(), { target: { value: '0' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(mock.saveBackupSchedule).toHaveBeenCalledWith(
+			expect.objectContaining({ retentionCount: 0 }),
+		);
+		expect(erreur()).toBeNull();
+		expect((await screen.findByTestId('auto-backup-save-error')).textContent).toContain(
+			'Réglage hors domaine',
+		);
+	});
+	it('(f) bandeau serveur laissé par 0, puis champ vidé : bandeau disparu, avis présent', async () => {
+		await monter(schedule());
+		mock.saveBackupSchedule.mockRejectedValue({
+			code: 'VALIDATION_ERROR',
+			status: 400,
+			message: 'Réglage hors domaine',
+		});
+		await fireEvent.input(conserve(), { target: { value: '0' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(await screen.findByTestId('auto-backup-save-error')).not.toBeNull();
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(screen.queryByTestId('auto-backup-save-error')).toBeNull();
+		expect(erreur()).not.toBeNull();
+	});
+});

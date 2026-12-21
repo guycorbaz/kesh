@@ -1,6 +1,6 @@
 # Story 111.6 : sauvegarde automatique — un champ vidé ne devient plus 0 (#1813)
 
-Status: ready-for-dev
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-6 ; issue [#1813](https://github.com/guycorbaz/kesh/issues/1813) (**P3** au kickoff). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Modèle : `integerOf` des rappels (story 71-1b, #1761).*
 
@@ -55,9 +55,30 @@ Sauvegarde automatique : un nombre de sauvegardes conservées laissé vide ou no
 
 - **2026-12-21 — Passe P4 ciblée (Sonnet) sur 8ba5d35d0 : 0/0/0/3 (+1 de forme).** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-111-6-1 (test (c') et mutation de la remise à zéro à la saisie). **Validation terminée** pour cette fiche (P1 Opus, P2 Sonnet, P3 ciblée Haiku, P4 ciblée Sonnet). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P2 ciblée (Sonnet) sur 496020b15..668cf4ce7 : 0/0/0/1.** R2-1 écrit comme angle mort assumé, sans code (cas rare sans effet sur les données, règle « les cas rares s'écrivent ») : un refus d'écran efface aussi le bandeau de conflit 409 alors que la version de base reste périmée ; le prochain enregistrement valide rend de nouveau 409 et le bandeau revient. **Boucle de revue close** (P1 Opus, P2 ciblée Sonnet).
+
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution (run `111-6`, tête finale 7b8a93202) : gate-ci 9 560 verts, 0 échec, 37 ignorés ; frontend 10 339 tests verts ; E2E : 7 échecs, exactement ceux de KF-029 (#97). Story `done`.
+
 ## Dev Agent Record / File List / Change Log
 
-*(à remplir ; déclarer les mutations non jouées.)*
+### Dev Agent Record (2026-12-21, Sonnet 5.5)
+
+- **Étape 0** : sans objet (branche partie de `epic/111-corrections-bugs` à ecf86f92b). Lignes relues à la tête : `AutoBackupSection.svelte` `Number(retentionCount)` en `formUnchanged` et `save`, `<input type="number" bind:value>` ; `number-input.ts` `integerOf` : conformes à la fiche.
+- **Test rouge** commité d'abord : (a), (b), (c), (c') rouges ; (d), (e) verts d'emblée (non-régression, comme prévu).
+- **Correctif** : `integerOf` à `save()` (retour avant `saving = true`) et à `formUnchanged` ; `retentionError` remis à zéro à `oninput` et en tête de `save()` ; avis `auto-backup-retention-error` (`role="alert"`, `aria-invalid`, `aria-describedby`) ; clé `admin-backup-auto-retention-error` dans les quatre `messages.ftl` ; `sitesTotal` 5564 vers 5565 (recompté par la garde). Fréquence inchangée (AC5). Aucun Rust.
+- **Mutations jouées** : M1 (`Number(retentionCount)` à save, avis désactivé) : (a), (b), (c), (c') rouges. Remise à zéro de `oninput` retirée : seul (c') rouge. Code restauré, `touch`, 38/38 verts. M2 est couverte par (b) (même mutation que M1, la saisie 1.5 échoue aussi).
+- **Manuel** : phrase au paragraphe *Fréquence et rétention*, marqueur `% R1776` (plus haut relevé : R1774). `.tex` seulement. Contrôle du PDF aplati non fait (PDF non régénérés, règle des fichiers communs).
+- **T3 (propagation)** : le grep `Number(` ne voit pas les champs `type="number"` liés tels quels (revue P1, R1-1). Inventaire des sites non résolus, chacun tracé en issue : règle d'affectation, priorité vidée à la modification ignorée en silence (#2198, P2) ; profil d'import bancaire, en-tête et index de colonnes vidés (#2199, P3) ; réglages de TVA, année vidée (`putYear(null)`) (#2200). Résolus au code : `audit-log/+page.svelte:73` (garde `Number.isInteger(n) && n > 0`), `settings/dunning` (`integerOf`), `settings/vat-rates`, sélecteurs (`journal-entries` `onPageSizeChange`).
+- **Ce qui a tourné** : `npx vitest run src/lib/features/admin-backup src/lib/shared` vert (65 fichiers, 896 tests) ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS. Pas de gate complet ni d'E2E (réservés à l'orchestrateur). Aucun E2E ajouté (fiche).
+- **Recette visuelle (T4) faite** (thème clair, base jetable `kesh_111_6`, preset `with-company`, backend compilé sur le second disque) : `/home/gcorbaz/devel/kesh-gate-logs/s111-6/avant-apres.html` ; captures « avant » prises en servant l'arbre d'origine (ecf86f92b) : champ vidé, 1.5, saisie suivante. Avant : message générique du serveur en bandeau (« hors domaine… ») ; après : avis sous le champ nommant le champ, disparu à la saisie de 12. Remarque : l'avis élargit la ligne du formulaire et la décale un peu (rien de bloquant). Processus arrêtés par PID, base supprimée.
+
+### File List
+- `frontend/src/lib/features/admin-backup/AutoBackupSection.svelte`, `AutoBackupSection.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW (V1-111-6-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `AutoBackupSection.svelte:359-366` (`type="number"` `bind:value`) et `number-input.ts:9-11` (valeur liée = nombre ou `null`) : `1e1` est lié à `10`, « espaces seuls » est vide. Corrigé : AC1 réduit aux cas atteignables (vidé, `1.5`), les deux cas inatteignables écrits comme tels, T1(a) précisé.
 - **2026-12-21 — Passe P2 (Sonnet), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V2-111-6-1) ; sur l'epic : 0/0/1/8. **Aucun finding réfuté.** Prémisses relues au code : `AutoBackupSection.svelte:101-102` (`Number(retentionCount)` dans `formUnchanged`). Corrigé : AC4 requalifié en non-régression, M3 retirée.
+- **2026-12-21 — Revue P1 (Opus) : 0/0/1/4, remédiée.** R1-1 (MEDIUM) traité hors code : puce T3 réécrite, trois sites tracés (#2198, #2199, #2200). R1-2 : `saveError` et `conflict` remis à zéro avant le retour du refus d'écran, test (f). R1-3 et R1-4 : l'avis sort du `<label>`, `<p>` sous la rangée, `aria-describedby` conservé. R1-5 : assertions `aria-describedby`/`id`/hors-label dans (a), bandeau serveur dans (e). M2 n'est pas une mutation distincte de M1 : (b) s'ajoute à M1. Mutations jouées : retrait de la remise à zéro avant la garde, (f) seul rouge ; retrait de `aria-describedby`, (a) seul rouge ; `{#if saveError}` désactivé, (e), (f) et le test 400 existant rouges ; code restauré, `touch`. Ce qui a tourné : `npx vitest run src/lib/features/admin-backup src/lib/shared` vert (65 fichiers, 897 tests) ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; captures « après » 0 à 5 reprises sur `kesh_111_6` (supprimée), port 3466, thème clair, processus arrêté par PID. Pas de gate complet ni d'E2E.

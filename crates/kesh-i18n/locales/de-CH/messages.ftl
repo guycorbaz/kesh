@@ -2595,6 +2595,7 @@ admin-backup-auto-none = Keine
 admin-backup-auto-reload = Neu laden
 admin-backup-auto-reminder = Diese Sicherungen werden in den Sicherungsordner der Installation geschrieben (./backup/auto mit den mitgelieferten docker-compose-Dateien), auf dieselbe Festplatte wie Kesh: Kopieren Sie sie an einen anderen Ort, zum Beispiel mit Hyper Backup. Sie enthalten sensible Daten. Jede ist etwa so gross wie die Datenbank plus der Ordner der Dokumente: Der Ordner auto behält die eingestellte Anzahl plus eine, und der Sicherungsordner enthält zusätzlich eine Sicherung pro Import, die nie gelöscht wird. Die Einstellung der automatischen Sicherung ist nicht in der .keshbackup-Datei enthalten: Sie gehört zur Installation, wie die Datei .env.
 admin-backup-auto-retention = Anzahl aufbewahrter Sicherungen
+admin-backup-auto-retention-error = Die Anzahl aufbewahrter Sicherungen muss eine ganze Zahl sein.
 admin-backup-auto-run = Jetzt sichern
 admin-backup-auto-run-error = Die Sicherung konnte nicht gestartet werden.
 admin-backup-auto-run-unknown = Die Antwort des Servers ist nicht eingetroffen: Die Sicherung wurde vielleicht geschrieben oder wird noch geschrieben. Die Anzeige liest den Zustand und die Liste unten erneut; eine noch laufende Sicherung erscheint dort nicht als abgeschlossen: Laden Sie die Seite in einigen Minuten neu.
