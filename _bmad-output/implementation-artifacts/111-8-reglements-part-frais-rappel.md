@@ -17,7 +17,7 @@ En tant qu'administrateur qui veut annuler un rappel de facture dont les frais s
 
 ## Décision de conception (variante la plus simple)
 
-1. **Champ `feeAmount`** (décimal en chaîne, au centime, `"0.00"` sans frais, comme `amount`) ajouté à chaque élément de `GET /api/v1/invoices/{id}/settlements`. Ajout sans rupture : `c`.
+1. **Champ `feeAmount`** (décimal en chaîne, **au centime** : la colonne est `DECIMAL(19,2)`, `migrations/20261130000001_dunning_fee_collection.sql:36`, alors qu'`amount` est `DECIMAL(19,4)` et sort sur quatre décimales ; `"0.00"` sans frais) ajouté à chaque élément de `GET /api/v1/invoices/{id}/settlements`. Ajout sans rupture : `c`.
 2. **L'écran nomme le règlement dans la confirmation d'annulation du rappel**, sous le message du serveur : une ligne par règlement dont `feeAmount > 0` (date, mode, frais encaissés), tirée de `settlements` déjà chargée. Pas de colonne nouvelle dans la table des règlements, pas de bouton de renvoi : c'est le texte qui nomme.
 3. **Les soldes (`write_off`) portent `feeAmount = "0.00"`** si la colonne le dit ; la fiche ne code aucune règle de plus (la règle D12 existe).
 
@@ -44,7 +44,7 @@ En tant qu'administrateur qui veut annuler un rappel de facture dont les frais s
 ## Mutations (production)
 
 - **M1** — retirer `fee_amount: s.fee_amount` du mapping (ou le fixer à zéro) : AC1 rougit.
-- **M2** — le bloc de l'écran filtre `feeAmount !== "0.00"` mal (inversé, ou `>= 0`) : AC4 et AC5 rougissent (le règlement sans frais se nommerait).
+- **M2** — le bloc de l'écran filtre mal (inversé, ou `>= 0`) ; le filtre se fait par **comparaison décimale** (`Big(feeAmount).gt(0)`), jamais par comparaison de chaînes (`!== "0.00"` deviendrait faux en silence si la colonne changeait d'échelle) : AC4 et AC5 rougissent (le règlement sans frais se nommerait).
 - **M3** — le bloc ignore `settlementsLoaded` et affiche une liste périmée : le test AC5 rougit.
 
 ## Modules touchés
@@ -76,3 +76,5 @@ Aucune bloquante. Recommandation : variante simple ci-dessus (texte dans la conf
 ## Change Log
 
 *(à tenir par le développement et les passes de revue)*
+
+- **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V1-111-8-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `20261130000001_dunning_fee_collection.sql:36` (`fee_amount DECIMAL(19,2)`) contre `20260827000001_invoice_settlements.sql:54` (`amount DECIMAL(19,4)`). Corrigé : « comme `amount` » retiré, filtre de l'écran par comparaison décimale.

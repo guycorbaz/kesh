@@ -18,7 +18,7 @@ Les lignes de l'issue (308-325, 1262-1282) sont périmées. Inventaire clos (`gr
 | 2 | `update_in_tx_selon` `:1749` | changement de parent d'un compte | aucune ; la trace `account.updated`/`retyped` du compte déplacé (`:1805-1823`) ne dit rien du parent |
 | 3 | `reactivate` `:2619` | réactivation d'un sous-compte archivé | aucune (le doc dit « pas de hausse de `version` ») |
 
-Écartés avec preuve : `:1710` (`UPDATE … postable = ?` du compte **modifié lui-même** : son `before/after` porte déjà `postable`, `account_snapshot_json` `:79-103`) ; `journal_entries.rs:7762` (test) ; `bulk_create` `:~2684` et `bulk_create_from_chart_in_tx` `:~2827` (chargement initial d'un plan : `postable` est inséré, aucun `UPDATE` du parent ; le plan entier s'inscrit en une entrée « Plan comptable chargé », `tracabilite-journal-d-audit.tex:266`) ; migration `20260722000001:177` (historique, hors journal) ; `archive_guarded` ne touche pas au parent. `kesh-api`, `kesh-seed` : aucun `UPDATE … postable`. `apply_groups` passe par `create`/`update` (couvert). Le doc `company_invoice_settings.rs:1140` ne fait que le citer.
+Écartés avec preuve : `:1710` (`UPDATE … postable = ?` du compte **modifié lui-même** : son `before/after` porte déjà `postable`, `account_snapshot_json` `:79-103`) ; `journal_entries.rs:7762` (test) ; `bulk_create` `:~2684` et `bulk_create_from_chart_in_tx` `:~2827` (chargement initial d'un plan : `postable` est inséré, aucun `UPDATE` du parent ; le plan entier s'inscrit en une entrée « Plan comptable chargé », `tracabilite-journal-d-audit.tex:266`) ; migration `20260722000001:177` (historique, hors journal) **et sa copie rejouée à la restauration** `crates/kesh-db/src/post_restore/20260722000001_accounts_role_postable.sql:40` et `:48` (`UPDATE accounts a SET a.postable = FALSE …`, `UPDATE accounts SET postable = FALSE WHERE role = 'CurrentYearResult'`) : même raison, backfill historique rejoué à l'import d'une sauvegarde, hors journal (un import n'est pas un geste de plan comptable) ; `archive_guarded` ne touche pas au parent. `kesh-api`, `kesh-seed` : aucun `UPDATE … postable`. `apply_groups` passe par `create_in_tx` (groupe créé : site 1) et par `update_in_tx` (membres rangés sous le groupe, `GroupKind::Attach`/`Reuse` : site 2, `accounts.rs:2162-2189`) : couvert, et **testé** (T1). Le doc `company_invoice_settings.rs:1140` ne fait que le citer.
 
 ## Décision sur `version` (tranchée)
 
@@ -45,7 +45,7 @@ Une ligne d'audit **au nom du parent**, action **existante** `account.updated` (
 ## Tâches
 
 - [ ] **T0** — Recompter l'inventaire (grep ci-dessus, à la main sur chaque `UPDATE accounts SET`) ; écrire l'écart au Change Log.
-- [ ] **T1 — Tests rouges** : `kesh-db/tests/accounts_repository.rs` et `account_parent_change.rs` (AC1-AC3, AC5 par échec injecté de l'insertion d'audit), `kesh-api/tests/acteur_cle_e2e.rs` (AC4, un test `cle_cree_un_sous_compte`), AC7 dans `accounts_e2e.rs`.
+- [ ] **T1 — Tests rouges** : `kesh-db/tests/accounts_repository.rs` et `account_parent_change.rs` (AC1-AC3, AC5 par échec injecté de l'insertion d'audit), `kesh-api/tests/acteur_cle_e2e.rs` (AC4, un test `cle_cree_un_sous_compte`), AC7 dans `accounts_e2e.rs` ; **regroupement** (`apply_groups`, `GroupKind::Attach` : un compte imputable existant reçoit des membres) : une entrée `account.updated` du parent, `via = "moved"`, une seule même avec plusieurs membres (le premier rend le parent non imputable, M4 le tue), dans `kesh-db/tests/` au binaire du regroupement (à relever à l'étape 0).
 - [ ] **T2** — Fonction commune, trois appels ; mettre à jour les commentaires périmés `:386-396`, `:1736-1742`, `:2606-2615` (ils disent « pas de trace »).
 - [ ] **T3** — Gate complet (exception `kesh-db`), E2E complet à la clôture.
 - [ ] **T4 — Manuel** (§ Manuel), grep du symptôme (« conséquence structurelle », « sans bump »).
@@ -69,3 +69,7 @@ Plan comptable : le journal d'audit inscrit désormais, au nom du compte parent,
 ## Recette visuelle
 
 Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit montrant l'entrée du parent (base de démonstration), hors dépôt.
+
+## Change Log
+
+- **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (V1-111-2-1, V1-111-2-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `post_restore/20260722000001_accounts_role_postable.sql:36-48` (copie rejouée, présente), `accounts.rs:2162-2189` (`Attach` et `Reuse` rangent les membres par `update_in_tx`). Corrigé : l'inventaire écarte la copie `post_restore/` avec sa raison ; T1 porte un test du regroupement (`Attach`).

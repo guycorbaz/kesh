@@ -38,7 +38,7 @@ En tant que mainteneur, je veux **nommer** ce qui garde ou affame les connexions
 
 ## 2. Hypothèses (aucune établie)
 
-**H1 — une connexion empruntée jamais rendue, par une tâche détachée.** *(l'hypothèse du contributeur)* Sites candidats, tous les `tokio::spawn` qui touchent la base : `routes/auth.rs:1200` (`forgot_password`, `process_forgot_password_request`), `provider_download.rs:770-771` (`spawn_job`, tâche imbriquée), `exchange_rates/mod.rs:327` et `:381`, `auto_backup.rs:833-844`, `routes/exchange_rates.rs:260` (cours de change), `routes/backup_schedule.rs:160`, `routes/admin.rs:281`, `routes/email_test.rs:286`, `mcp/repartiteur.rs:307` et `:551`. La spec déclenchante `paypal-import:190` pose une question à part : l'import par l'écran passe par `routes/provider_imports.rs` (`begin()` `:523` et `:637`, `with_account_locks` `:528`, « connexion dédiée » en tête de fichier `:13`) — **sans `tokio::spawn` dans ce fichier** (`grep -n spawn` vide) : si H1 est la cause, l'emprunteur n'est pas là mais dans une tâche lancée plus tôt.
+**H1 — une connexion empruntée jamais rendue, par une tâche détachée.** *(l'hypothèse du contributeur)* Sites candidats, tous les `tokio::spawn` qui touchent la base : `routes/auth.rs:1200` (`forgot_password`, `process_forgot_password_request`), `provider_download.rs:770-771` (`spawn_job`, tâche imbriquée), `exchange_rates/mod.rs:327` et `:381`, `auto_backup.rs:833-844`, `routes/exchange_rates.rs:260` (cours de change), `routes/backup_schedule.rs:160`, `routes/admin.rs:281`, `routes/email_test.rs:286`, `mcp/repartiteur.rs:307` et `:551`. **Autre forme de lancement**, hors `tokio::spawn` : `provider_download.rs:447-454` (`JoinSet::spawn`, `set.join_next()` attendu dans la même fonction : tâches **attendues**, non détachées, et abandonnées avec le `JoinSet` si la future est lâchée ; candidat de rang faible, à lire quand même au développement). L'inventaire part du **symptôme** (une tâche lancée qui tient une connexion), non d'une forme de code : relever aussi `spawn_blocking`, `JoinSet` et `spawn_local` (`git grep -nE "JoinSet|spawn_blocking|spawn_local|\.spawn\("`). La spec déclenchante `paypal-import:190` pose une question à part : l'import par l'écran passe par `routes/provider_imports.rs` (`begin()` `:523` et `:637`, `with_account_locks` `:528`, « connexion dédiée » en tête de fichier `:13`) — **sans `tokio::spawn` dans ce fichier** (`grep -n spawn` vide) : si H1 est la cause, l'emprunteur n'est pas là mais dans une tâche lancée plus tôt.
   - *Confirme* : journal `RUST_LOG=sqlx::pool=debug` (ou compteur posé à l'acquisition et au retour, voir tâche 3) montrant une connexion acquise dont le retour ne vient jamais ; `processlist` à 5 s avec des `Sleep` plus longs que 30 min ; `SELECT … FROM information_schema.innodb_trx` vide pour ces sessions.
   - *Écarte* : sur un run en cascade, `pool.size()` revient à `num_idle()` = 5 entre deux specs (toutes les connexions rendues), ou aucune session `Sleep` plus vieille que `max_lifetime`.
 
@@ -81,14 +81,14 @@ En tant que mainteneur, je veux **nommer** ce qui garde ou affame les connexions
 - **AC1** — Le rapport (sortie A ou B) existe, chiffré : au moins **trois passages** complets de l'E2E, base neuve, avec pour chacun cascade oui/non et, le cas échéant, spec déclenchante et état du pool.
 - **AC2** — Chacune des hypothèses H1 à H6 porte au rapport son résultat (confirmée, écartée, non tranchée) **avec la mesure qui l'a produit** ; aucune n'est déclarée établie sans mesure de confirmation **et** sans la mesure d'écartement de la plus proche rivale.
 - **AC3** — Sortie A : l'emprunteur est nommé au fichier et à la ligne ; un test rouge puis vert prouve le remède ; l'E2E complet rejoué sans cascade, trois passages consécutifs.
-- **AC4** — Sortie B : la veille (journal du pool, relevé `processlist`) est commitée dans l'outillage du gate (pas dans le code de production, ou derrière une variable désactivée par défaut) et décrite dans `docs/testing.md` § *Les échecs attendus* ; #1666 reste ouverte avec le rapport en commentaire.
+- **AC4** — Sortie B : la veille (journal du pool, relevé `processlist`) est **commitée dans le dépôt**, sous `scripts/` (outillage du gate), pas dans le code de production, ou derrière une variable désactivée par défaut et décrite dans `docs/testing.md` § *Les échecs attendus* ; #1666 reste ouverte avec le rapport en commentaire.
 - **AC5** — `docs/testing.md` dit, pour un cas de cascade : comment la reconnaître (premier échec, deux formes du message), quoi relever (`processlist`), et que **la fusion attend un rejeu isolé** (règle « un échec ne devient attendu que prouvé ») ; la liste des échecs attendus ne grossit pas de `paypal-import:190` ni d'`onboarding-fin:99` sans preuve.
 - **AC6** — Aucune donnée réelle ni IBAN dans les rapports (relevés de base de test seulement).
 
 ## Tâches
 
 1. Demander au contributeur son relevé (§ 3, 0) — orchestrateur ; consigner la réponse.
-2. Script de relevé (`processlist`, `innodb_trx`, `Threads_connected`) lancé avec l'E2E, dans l'outillage du gate (`scripts/` ou `kesh-gate-logs/`), **sans toucher au code de production** ; testé sur un passage court.
+2. Script de relevé (`processlist`, `innodb_trx`, `Threads_connected`) lancé avec l'E2E, sous `scripts/` (sortie B : la veille doit être commitée, AC4) ; les **relevés** produits vont à `kesh-gate-logs/e111/` (hors dépôt) ; **sans toucher au code de production** ; testé sur un passage court.
 3. Trois passages complets, base neuve (rappel : `docker compose` depuis le dépôt principal ; place de gate dédiée ; une seule exécution lourde à la fois, verrou `.gate.lock`). Consigner.
 4. Relire dans la source de la dépendance (sqlx-core de `Cargo.lock`) les valeurs par défaut d'`idle_timeout` et de `max_lifetime` et le comportement d'`after_release` à l'abandon d'une future (pas pris pour acquis ici).
 5. Bisections H2 (pool à 10) et H5 (specs seules/voisines).
@@ -112,7 +112,7 @@ Enquête : outillage du gate et `docs/testing.md`, aucun module de production. S
 
 ## Notes de version (pour le CHANGELOG)
 
-- Sortie A : « Un épuisement progressif du pool de connexions à la base, observé en usage prolongé, est corrigé » (à préciser à la cause). Sortie B : aucune note.
+- Sortie A : à écrire **selon la cause établie**, sans affirmer de symptôme en production : la fiche ne relève de cascade qu'en E2E (aucun constat en production n'y figure) ; un symptôme de production ne s'écrit que s'il est établi par la mesure. Sortie B : aucune note.
 
 ## Angles morts assumés
 
@@ -133,3 +133,5 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 ## Change Log
 
 *(à tenir par le développement et les passes de revue)*
+
+- **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW (V1-111-3-1 à V1-111-3-3) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `provider_download.rs:447-454` (`JoinSet::spawn`, `join_next` attendu, relu). Corrigé : site `JoinSet` ajouté à l'inventaire H1 (statut attendue) avec l'inventaire reparti du symptôme ; T2 et AC4 d'accord (veille sous `scripts/`, relevés hors dépôt) ; note de version de la sortie A sans symptôme de production affirmé.
