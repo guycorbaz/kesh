@@ -10,8 +10,11 @@
  * aucune forme que le serveur accepte : il lit déjà la valeur à deux décimales au plus.
  *
  * ⚠️ Exception, héritée de la grammaire du journal et antérieure à cette borne : une forme hors de
- * `readJournalAmount` reste illisible même quand le serveur l'accepterait — plus de quatre décimales
- * écrites, même nulles (« 10.01000 »), « .5 », « 5. », exposant, signe (revue P2, C1).
+ * `readJournalAmount` reste illisible même quand le serveur l'accepterait — « .5 », « 5. »,
+ * exposant (« 1e3 ») et signe (« -0 », « +5 ») : `Decimal::from_str` de `rust_decimal` 1.43 les lit
+ * (revue P2, C1 ; relevé au source `str.rs` le 2026-12-21). « 10.01000 » n'en est pas : écrit avec
+ * plus de quatre décimales, même nulles, il est illisible ici, et le serveur le refuse aussi — il en
+ * garde l'échelle (5), que `scale_within(…, 2)` borne (`routes/dunning_levels.rs:91`, `routes/limits.rs`).
  */
 
 import { readJournalAmount } from './balance';

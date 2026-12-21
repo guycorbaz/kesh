@@ -85,10 +85,12 @@ Phasage : v0.1 couvre le cœur comptable + facturation QR Bill + import CAMT + r
 | 13 | `kesh-i18n` | Crate séparée — chargement Fluent + formatage suisse (montants, dates) | Dépendance transversale utilisée par report, api, qrbill |
 | 14 | Stratégie de test | 3 niveaux : unitaires (core seul), intégration (seed+db), E2E Playwright (api complet seedé) | Périmètres clairs, zéro ambiguïté |
 
+*Les décisions 6 et 7 sont des décisions d'origine, datées : « zéro dépendance » ne vaut aujourd'hui que pour `kesh-import` et `kesh-payment` ; `kesh-qrbill` dépend de `kesh-core` seul (voir « Dépendances croisées », plus bas).*
+
 ### Structure Workspace Cargo
 
 ```
-Crates publiables (indépendants)       Crates Kesh (internes)
+Crates publiables (voir note)           Crates Kesh (internes)
 ┌──────────────────┐                   ┌────────────────────┐
 │ kesh-import      │───────────────┐   │ kesh-core          │
 │ kesh-payment     │───────────┐   ├──►│ kesh-db            │
@@ -99,6 +101,8 @@ Crates publiables (indépendants)       Crates Kesh (internes)
                       From/Into dans    │ kesh-seed          │
                       kesh-core/api     └────────────────────┘
 ```
+
+*`kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul.*
 
 ### Stratégie de Test
 
@@ -268,10 +272,10 @@ Dev :   Navigateur → Vite :5173 (hot reload) → proxy /api/* → Axum :3000
 - `kesh-db` dépend de `kesh-core` (types métier)
 - `kesh-api` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`, `kesh-reconciliation`
 - `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill` (lecture de la QRR, story 72-0 : l'algorithme de la référence QR n'est écrit qu'une fois ; l'arête était déjà au graphe par `kesh-db`)
-- `kesh-report` dépend de `kesh-core`, `kesh-db` (et non de `kesh-i18n` : ses libellés lui sont fournis ; relevé à la revue P2 du correctif `fix-pdf-rapports-mise-en-page`, 2026-11-18)
+- `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-vat` (et non de `kesh-i18n` : ses libellés lui sont fournis ; relevé à la revue P2 du correctif `fix-pdf-rapports-mise-en-page`, 2026-11-18)
 - `kesh-report` dépend aussi de `kesh-qrbill`, pour la seule table des chasses d'Helvetica (`largeur_mm`, engendrée et vérifiée par `scripts/engendrer-largeurs-helvetica.py`) qui aligne à droite les montants de ses PDF (correctif `fix-pdf-rapports-mise-en-page`, 2026-11-18) : une métrique de police partagée plutôt que dupliquée, non une couche de rendu partagée — chaque crate garde son propre PDF (décision 12) ; l'arête était déjà au graphe par `kesh-db`. À déplacer dans un crate de métriques commun le jour où un PDF embarque une autre police (#943)
 - `kesh-seed` dépend de `kesh-core`, `kesh-db`
-- Crates publiables (`kesh-import`, `kesh-payment`, `kesh-qrbill`) : zéro dépendance interne
+- Crates publiables : `kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul (`crates/kesh-qrbill/Cargo.toml`)
 
 ## Patterns d'Implémentation & Règles de Cohérence
 
@@ -672,7 +676,7 @@ kesh/
 │ MariaDB                                         │
 └─────────────────────────────────────────────────┘
 
-Crates publiables (indépendants, zéro dépendance) :
+Crates publiables (`kesh-import`, `kesh-payment` : zéro dépendance interne ; `kesh-qrbill` : `kesh-core` seul) :
 ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
 │ kesh-import  │ │ kesh-payment │ │ kesh-qrbill  │
 │ CAMT.053/CSV │ │ pain.001     │ │ QR Bill SIX  │
@@ -716,7 +720,7 @@ Rapports :
 **Alignement structure :**
 - Chaque domaine FR a un répertoire backend ET frontend correspondant
 - Les frontières crate/module respectent la séparation des responsabilités
-- Les crates publiables sont effectivement indépendantes (zéro dépendance vérifiée)
+- Les crates publiables restent autonomes (`kesh-import`, `kesh-payment` : zéro dépendance interne vérifiée ; `kesh-qrbill` : `kesh-core` seul)
 
 ### Validation de Couverture des Exigences ✅
 
@@ -775,7 +779,7 @@ Rapports :
 
 **Forces clés :**
 - Séparation nette des responsabilités (10 crates, chacune un domaine)
-- Crates publiables indépendantes (potentiel communautaire)
+- Crates publiables à dépendances internes minimales (potentiel communautaire)
 - Patterns explicites pour éviter les divergences entre agents AI
 - Architecture complète v0.2 prévue sans code mort en v0.1
 - Décisions issues de revues collaboratives multi-perspectives (Party Mode)

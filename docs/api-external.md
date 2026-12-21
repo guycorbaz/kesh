@@ -537,7 +537,7 @@ Dans chaque route, le décompte se place juste **avant** le gel complet d'un com
 | 4 | `VAT_CODE_NOT_VALID_FOR_METHOD` | date assujettie et code non valide pour la méthode de l'année |
 | 5 | `VAT_TAX_LINE_NOT_ALLOWED` | ligne `tax` d'un code **suisse** (`jurisdiction` `CH`) alors que la méthode de l'année est la TDFN (`net_tax_rate`) ou le taux forfaitaire (`flat_rate`) |
 | 6 | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code : pour un code `CH`, ni `VatPayable` ni `VatRecoverable` ; pour un code d'une autre juridiction, ni `ForeignVatPayable` ni `ForeignVatRecoverable` — et, dans les deux cas, pas non plus un compte de TVA de l'autre juridiction (rang 6 bis) |
-| 6 bis | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | ligne `tax` sur un compte de TVA **de l'autre juridiction** : code `CH` sur un compte `ForeignVatPayable` ou `ForeignVatRecoverable`, code d'une autre juridiction sur un compte de TVA suisse ou différé (*depuis la v0.27.0, Story 81-1c*) |
+| 6 bis | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | ligne `tax` sur un compte de TVA **de l'autre juridiction** : code `CH` sur un compte `ForeignVatPayable` ou `ForeignVatRecoverable`, code d'une autre juridiction sur un compte de TVA suisse ou différé (*depuis la v0.27.0*) |
 | 7 | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | ligne `base` sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable` ou `ForeignVatRecoverable` |
 | 8 | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | code de genre `sale` sur une ligne au débit d'un compte de charges (`Expense`) |
 | 9 | `VAT_GROUP_MIXED_CODES` | deux codes différents dans un même groupe ; `details.group` |
@@ -1982,7 +1982,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 **Optimisme.** La version du compte modifié est contrôlée comme pour tout `PUT` (`409 OPTIMISTIC_LOCK_CONFLICT`). La pose et l'archivage concurrents d'un même compte miroir sont sérialisés ; un interblocage entre eux est rejoué par le serveur (le second geste reçoit alors le refus métier, non une erreur `500`).
 
-**L'export global** (`GET /exports/global.zip`) : `accounts.csv` gagne la colonne `mirror_account_id` **en fin de ligne, après `updated_at`** (vide = aucun miroir) ; les colonnes d'avant ne bougent pas. Depuis la v0.27.0, le code TVA par défaut suit, puis, depuis le gel de compte, deux colonnes de plus, **toujours en fin de ligne** (« Geler un compte » ci-dessous). Le fichier compte ainsi **dix-neuf colonnes** (seize depuis la Story 47-1), une ligne par compte du plan, archivés compris (séparateur `;`, fin de ligne CRLF, BOM UTF-8 en tête), dans cet ordre : `id` ; `company_id` ; `number` et `name` (texte : une cellule qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe, et une tabulation ou un saut de ligne devient une espace) ; `account_type` (`Asset`, `Liability`, `Revenue`, `Expense`) ; `parent_id` (vide pour un compte racine) ; `active` (`true` ou `false` ; `false` = archivé) ; `role` (`Receivable`, `DefaultRevenue`, `Payable`, `VatRecoverable`, `VatPayable`, `VatSettlement`, `EquityCapital`, `EquityOther`, `RetainedEarnings`, `CurrentYearResult`, et, *depuis la v0.27.0*, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable` ; vide sans rôle) ; `postable` (`true` ou `false`) ; `currency` (vide = CHF) ; `fx_gain_account_id` et `fx_loss_account_id` (les comptes de différence de change propres au compte, vides = ceux de la société) ; `version` (le verrou optimiste) ; `created_at` et `updated_at` (UTC, `AAAA-MM-JJTHH:MM:SSZ`) ; `mirror_account_id` (l'`id` du compte miroir, vide = aucun) ; *depuis la v0.27.0*, `default_vat_code_id` (le code TVA par défaut, vide = aucun) ; `frozen_full_through` et `frozen_amounts_through` (les bornes du gel complet et du gel des montants, `AAAA-MM-JJ`, vides = aucun gel).
+**L'export global** (`GET /exports/global.zip`) : `accounts.csv` gagne la colonne `mirror_account_id` **en fin de ligne, après `updated_at`** (vide = aucun miroir) ; les colonnes d'avant ne bougent pas. Depuis la v0.27.0, le code TVA par défaut suit, puis, depuis le gel de compte, deux colonnes de plus, **toujours en fin de ligne** (« Geler un compte » ci-dessous). Le fichier compte ainsi **dix-neuf colonnes** (seize depuis la v0.23.0), une ligne par compte du plan, archivés compris (séparateur `;`, fin de ligne CRLF, BOM UTF-8 en tête), dans cet ordre : `id` ; `company_id` ; `number` et `name` (texte : une cellule qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe, et une tabulation ou un saut de ligne devient une espace) ; `account_type` (`Asset`, `Liability`, `Revenue`, `Expense`) ; `parent_id` (vide pour un compte racine) ; `active` (`true` ou `false` ; `false` = archivé) ; `role` (`Receivable`, `DefaultRevenue`, `Payable`, `VatRecoverable`, `VatPayable`, `VatSettlement`, `EquityCapital`, `EquityOther`, `RetainedEarnings`, `CurrentYearResult`, et, *depuis la v0.27.0*, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable` ; vide sans rôle) ; `postable` (`true` ou `false`) ; `currency` (vide = CHF) ; `fx_gain_account_id` et `fx_loss_account_id` (les comptes de différence de change propres au compte, vides = ceux de la société) ; `version` (le verrou optimiste) ; `created_at` et `updated_at` (UTC, `AAAA-MM-JJTHH:MM:SSZ`) ; `mirror_account_id` (l'`id` du compte miroir, vide = aucun) ; *depuis la v0.27.0*, `default_vat_code_id` (le code TVA par défaut, vide = aucun) ; `frozen_full_through` et `frozen_amounts_through` (les bornes du gel complet et du gel des montants, `AAAA-MM-JJ`, vides = aucun gel).
 
 ### Code TVA par défaut d'un compte — `defaultVatCodeId`
 
@@ -1995,7 +1995,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 - Archiver ou réactiver un compte ne touche pas son défaut ; changer le défaut ne touche **aucune** ligne d'écriture.
 - **Trace** : `account.created`, `account.updated` (et `account.retyped`), l'archivage et la réactivation portent `defaultVatCodeId` dans l'instantané, `null` compris.
 - **Deux rôles de compte neufs**, `VatPayableDeferred` (TVA due sur créances ouvertes) et `VatRecoverableDeferred` (impôt préalable sur dettes ouvertes), préparent le mode « contre-prestations reçues » ; ils ne sont pas uniques par société, et se posent sur un compte d'actif ou de passif.
-- **Deux rôles de TVA étrangère** (*Story 81-1c*), `ForeignVatPayable` (TVA étrangère due) et `ForeignVatRecoverable` (TVA étrangère récupérable), préparent la TVA due à l'étranger : non uniques par société, sur un compte d'actif ou de passif ; ce sont des comptes de TVA (jamais de code par défaut, `VAT_DEFAULT_ON_VAT_ACCOUNT`), et la ligne de TVA d'un code étranger s'y passe (rangs 6 et 6 bis du § « Lignes codées TVA »).
+- **Deux rôles de TVA étrangère** (*depuis la v0.27.0*), `ForeignVatPayable` (TVA étrangère due) et `ForeignVatRecoverable` (TVA étrangère récupérable), préparent la TVA due à l'étranger : non uniques par société, sur un compte d'actif ou de passif ; ce sont des comptes de TVA (jamais de code par défaut, `VAT_DEFAULT_ON_VAT_ACCOUNT`), et la ligne de TVA d'un code étranger s'y passe (rangs 6 et 6 bis du § « Lignes codées TVA »).
 
 ### Les codes TVA par défaut proposés — `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/accounts/vat-defaults`
 
@@ -2368,7 +2368,7 @@ hors des années 1000 à 9999, ou un paramètre répété ou mal formé (`histor
 « paramètre « history » invalide »). Le prédicat de `?date=` est celui qui juge les
 taux des factures et des avoirs, celui de la liste sans paramètre celui qui juge
 le taux d'un article (§ *Le taux de TVA à la date du document*, depuis la même
-release). *Story 81-1c* : chaque taux porte `jurisdiction` (`CH` = décompte suisse).
+release). *depuis la v0.27.0* : chaque taux porte `jurisdiction` (`CH` = décompte suisse).
 La liste sans paramètre et `?date=` ne rendent que les taux **suisses**, et seuls
 eux jugent les factures, les avoirs et les articles ; `?history=true` les rend tous.
 `PUT` et `DELETE /vat-rates/{id}` d'un taux d'une autre juridiction rendent `404` ;
@@ -2395,12 +2395,12 @@ ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par ge
 `formBox` (chiffre **posé** du formulaire ou `null`), `rateCategory` (ou `null`),
 `methods` (`effective`, `net_tax_rate`, `flat_rate`, jamais vide),
 `deductiblePct` (chaîne décimale), `active`, `version`, `inUse`,
-`equivalences` (`[{ method, equivalentCodeId }]`) et, *Story 81-1c*,
+`equivalences` (`[{ method, equivalentCodeId }]`) et, *depuis la v0.27.0*,
 `jurisdiction` (`CH` = décompte suisse ; toujours rendue, jamais acceptée en
 écriture : un code créé par l'API est suisse, et un `PUT` garde la juridiction
 du code). `formBox` est, pour **tout** code quelle que soit sa juridiction, le
 **chiffre du décompte suisse** ; la liste fermée des chiffres (205 à 910) ne
-s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-JJ`
+s'élargit jamais. **Le chiffre à une date** (*depuis la v0.27.0*) : `?date=AAAA-MM-JJ`
 (même analyse et mêmes refus que le `?date=` de `GET /vat-rates`) ajoute à chaque
 code `atDate: { date, rate, formBox }` — `rate`, le taux de sa catégorie **dans
 sa juridiction** à cette date (chaîne décimale, `null` sans catégorie ou sans
@@ -2411,14 +2411,14 @@ chiffre **déduit du taux** dans la version du formulaire qui couvre la date (30
 312, 342 et 382 jusqu'au 31 décembre 2023 ; 303, 313, 343 et 383 depuis le
 1er janvier 2024 ; l'acquisition a un chiffre par version, quelle que soit la
 catégorie) ; `null` sans chiffre. Sans `date`, aucun `atDate`. Les règles d'un
-code (*Story 81-1c*) : `sale` admet aussi **235** (diminution de la
+code (*depuis la v0.27.0*) : `sale` admet aussi **235** (diminution de la
 contre-prestation), catégorie exigée ; `correction` 415 exige une catégorie (410
-et 420 n'en admettent pas). **Une acquisition** (*depuis la v0.27.0, Story 83-4a*) porte un `formBox` **obligatoire**, 400 ou 405 : le chiffre de sa
+et 420 n'en admettent pas). **Une acquisition** (*depuis la v0.27.0*) porte un `formBox` **obligatoire**, 400 ou 405 : le chiffre de sa
 **déduction** (impôt préalable sur charges ou sur investissements), catégorie
 exigée ; le chiffre de sa **dette** (382, puis 383) se déduit toujours de la date
 et se lit à `atDate.formBox`. Une acquisition sans chiffre, ou à un autre chiffre
 (383 compris), rend `400 VALIDATION_ERROR` qui nomme `formBox`. **Les chiffres
-admis par genre** (*Story 81-6*) : `sale` 205, 220, 221, 225, 230, 235, 280 (ou
+admis par genre** (*depuis la v0.27.0*) : `sale` 205, 220, 221, 225, 230, 235, 280 (ou
 aucun) ; `purchase` 400, 405 ; `acquisition` 400, 405 ; `outside` 900, 910 ;
 `correction` 410, 415, 420. Le
 chiffre **200** n'est le chiffre d'aucun code : c'est le total des
@@ -2443,14 +2443,14 @@ suisse **définitif de vingt-neuf codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 manque — un code déjà présent, sans égard à la casse, est ignoré et listé dans
 `codesSkipped` —, ne renomme ni ne supprime rien et ne modifie aucun code, **sauf**
 les anciens codes d'acquisition `APSETR` et `APSETRRED` des versions de
-développement (*Story 83-4a*) : présents tels que l'installation les posait (genre
+développement (*depuis la v0.27.0*) : présents tels que l'installation les posait (genre
 `acquisition`, aucun chiffre), ils reçoivent le chiffre de déduction 400 (l'effet
 qu'ils avaient déjà) et sont **désactivés**, leurs lignes intactes ; un code de
 même nom d'une autre forme n'est pas touché. La route rend `{ codesInstalled,
 codesSkipped, codesRetired, ratesInstalled, ratesSkipped }` (`codesRetired` : les
 anciens codes ainsi retirés, vide d'ordinaire ; un taux ignoré porte `reason` :
 `exists` ou `overlap`).
-**Ordre du `PUT /vat-codes/{id}`** (*Story 81-1c*) : la **forme** du corps se
+**Ordre du `PUT /vat-codes/{id}`** (*depuis la v0.27.0*) : la **forme** du corps se
 contrôle d'abord (`400`), puis l'existence (`404`) et la `version` (`409`) du
 code, puis ses règles — un `PUT` dont le corps viole une règle de fond sur un code
 absent rend donc `404`, sur une version périmée `409`. **Une seule exception aux
@@ -2501,7 +2501,7 @@ autre (c'est l'écriture qui le refusera). `accountId` d'une autre société ou
 inconnu : `404` ; paramètre absent ou mal formé, date hors des années 1000 à 9999 :
 `400 VALIDATION_ERROR` qui le nomme. **Le serveur ne recopie jamais** le défaut
 d'un compte sur une ligne reçue sans `vat` : le contrat des intégrations ne change
-pas. `acquisitionCodeId` (*Story 83-4a*, champ additif) : quand le code proposé est
+pas. `acquisitionCodeId` (*depuis la v0.27.0*, champ additif) : quand le code proposé est
 un code d'impôt préalable (`purchase`) suisse, le code d'acquisition **actif**,
 suisse, valide pour la méthode, de **même chiffre de déduction** (400 ou 405) et de
 **même catégorie** — la famille de l'impôt sur les acquisitions qui correspond au
@@ -2577,7 +2577,7 @@ des pièces ne sont que dans la sauvegarde complète) et
 annulées : `id`, `company_id`, `vat_return_id`, `journal_entry_id`,
 `reversal_entry_id`, `cancelled_at`, `cancelled_by`).
 
-**Inscriptions au registre suisse** (*Story 81-1c*). `GET /vat-settings`, le statut
+**Inscriptions au registre suisse** (*depuis la v0.27.0*). `GET /vat-settings`, le statut
 à une date et les mutations des inscriptions ne voient que les **inscriptions au
 registre suisse des assujettis** (`jurisdiction` `CH`, régime `domestic`) ; leur
 réponse ne change pas. Une inscription d'une autre juridiction ou d'un autre régime
@@ -2637,8 +2637,7 @@ montants sont des chaînes décimales en CHF. Un avertissement `blocking` signal
 une ligne (ou le solde) que le formulaire ne compte pas. Le côté impôt préalable
 d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 405 ;
 400 pour un code de développement antérieur sans chiffre, ou à un chiffre hors
-règle), sa dette au chiffre de l'impôt sur les acquisitions de la date (*Story
-83-4a*). Une vente dont la TVA correspond à un **ancien taux**, au crédit comme au
+règle), sa dette au chiffre de l'impôt sur les acquisitions de la date (*depuis la v0.27.0*). Une vente dont la TVA correspond à un **ancien taux**, au crédit comme au
 débit (diminution), va au chiffre de l'ancien taux (302, 312, 342), non au chiffre
 du taux de la date, **tant que la version du formulaire en vigueur porte ce chiffre**
 (au-delà, la ligne garde le chiffre de sa date). Le formulaire le **signale sans bloquer** par
@@ -2650,7 +2649,7 @@ nouveau taux (elle garde alors le chiffre et le taux de sa date). Une
 **contre-passation** n'est jamais signalée : elle reprend à dessein le taux de
 l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
 
-**Corrections et part non déductible** (*Story 83-4a*, information **sans effet
+**Corrections et part non déductible** (*depuis la v0.27.0*, information **sans effet
 sur les chiffres**, toujours présentes, listes vides comprises) :
 `corrections: [{ box, entryId, entryNumber, entryDate, vatCodeId, vatCode,
 reason, amount }]` liste les corrections de l'impôt préalable (chiffres 410, 415,
@@ -2706,7 +2705,7 @@ diffèrent), puis, après les chiffres et s'ils ne sont pas vides, les
 numéro d'écriture, code, motif et montant) et la **part non déductible**
 (`nonDeductible`, information : base, TVA attendue, parts déductible et non
 déductible attendues, impôt préalable déduit ; « taux inconnu » au lieu des trois
-attendus quand `rate` est `null`) (*Story 83-3b*), **dans la langue de la
+attendus quand `rate` est `null`) (*depuis la v0.27.0*), **dans la langue de la
 comptabilité** de la société ; en **CSV**, les lignes du grand livre comptées,
 chiffre par chiffre. `format` vaut `pdf` ou `csv` en minuscules, sinon `400
 VALIDATION_ERROR` qui nomme `format` ; il se contrôle **avant** `year`, puis

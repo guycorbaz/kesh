@@ -69,9 +69,12 @@
 //! fonction de `lib.rs`, appels nus dans le fichier de définition ou par import.
 //! Un appel ou une route de plus fait rougir la garde en nommant fichier et
 //! fonction ; la personne qui l'ajoute doit alors dire si une clé l'atteint.
-//! **Les colonnes `Raison` et `appelant` de [`SITES`], elles, ne sont pas lues par
-//! une assertion** : leur vérité tient à cette liste close, à la relecture, et à
-//! la date de la table (un renommage d'appelant y dérive en silence).
+//! **Les colonnes `Raison` et `appelant` de [`SITES`] sont lues** : la raison
+//! choisit les sites qui exigent une liste de références
+//! (`chaque_site_de_raison_finale_a_sa_liste_de_references`), et l'appelant doit être
+//! non vide (`chaque_entree_cite_son_appelant`). **Ce qui n'est pas contrôlé, c'est
+//! leur vérité** : elle tient à la liste close, à la relecture et à la date de la
+//! table (un renommage d'appelant y dérive en silence).
 //!
 //! # Angles morts, écrits
 //!
@@ -122,6 +125,10 @@
 //!    routes s'enregistrent dans `build_router_avec_registre` : une route de plus
 //!    vers un même handler, quel que soit son routeur, ne se voit qu'à son compte
 //!    (1 → 2) — ce qui suffit à rougir, sans dire lequel des routeurs.
+//!    Le **déplacement** d'un handler d'`admin_routes` vers `comptable_routes` garde son
+//!    compte à 1 : c'est `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples`
+//!    qui le voit (le bloc admin compte un constructeur de méthode de moins que
+//!    `ADMIN_COUPLES` ; mutation jouée le 2026-12-21, #1137).
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
 //!    une clé MCP n'est pas une clé REST (#1057).
@@ -558,6 +565,28 @@ fn releve_du_depot() -> Releve {
 /// Les références d'une fonction, par `(fichier, fonction englobante)`.
 type References = BTreeMap<(String, String), usize>;
 
+/// Une source de production lue **une fois** : le texte brut assaini
+/// ([`source_assainie`]) et la fonction englobante de chaque ligne
+/// ([`fonctions_par_ligne`]). [`references_de`] la relit pour chaque entrée de
+/// [`REFERENCES`] : l'assainir à chaque fois coûtait 57 passes sur les 188 fichiers (#1136).
+struct SourceLue {
+    fichier: String,
+    assainie: String,
+    fonctions: Vec<String>,
+}
+
+impl SourceLue {
+    fn lire(fichier: &str, brut: &str) -> Self {
+        let assainie = source_assainie(brut);
+        let fonctions = fonctions_par_ligne(&assainie);
+        Self {
+            fichier: fichier.to_string(),
+            assainie,
+            fonctions,
+        }
+    }
+}
+
 /// Les références de la fonction `qualifie` (chemin qualifié, `module::nom` au
 /// moins) définie dans `fichier_def`, sur des sources **brutes** assainies :
 ///
@@ -568,11 +597,7 @@ type References = BTreeMap<(String, String), usize>;
 ///   module de la fonction puis `<nom>` (`use …::module::{…, nom, …};`).
 ///
 /// La définition (`fn <nom>`) n'est pas une référence.
-fn references_de<'a>(
-    qualifie: &str,
-    fichier_def: &str,
-    sources: impl IntoIterator<Item = (String, &'a str)>,
-) -> References {
+fn references_de(qualifie: &str, fichier_def: &str, sources: &[SourceLue]) -> References {
     let mut segments = qualifie.rsplit("::");
     let nom = segments.next().expect("un chemin a un dernier segment");
     let module = segments.next().expect("un chemin qualifié a un module");
@@ -585,9 +610,10 @@ fn references_de<'a>(
     ))
     .unwrap();
     let mut r = References::new();
-    for (fichier, brut) in sources {
-        let source = source_assainie(brut);
-        let fonctions = fonctions_par_ligne(&source);
+    for lue in sources {
+        let fichier = &lue.fichier;
+        let source = &lue.assainie;
+        let fonctions = &lue.fonctions;
         let mut noter = |pos: usize| {
             let ligne = source[..pos].matches('\n').count();
             let f = fonctions
@@ -596,11 +622,11 @@ fn references_de<'a>(
                 .unwrap_or_else(|| HORS_FONCTION.to_string());
             *r.entry((fichier.clone(), f)).or_default() += 1;
         };
-        for m in re_qualifie.find_iter(&source) {
+        for m in re_qualifie.find_iter(source) {
             noter(m.start());
         }
-        if fichier == fichier_def || re_use.is_match(&source) {
-            for m in re_nu.find_iter(&source) {
+        if fichier == fichier_def || re_use.is_match(source) {
+            for m in re_nu.find_iter(source) {
                 let avant = source[..m.start()].trim_end();
                 if avant.ends_with(':') || avant.ends_with('.') || avant.ends_with("fn") {
                     continue;
@@ -710,14 +736,13 @@ fn chaque_acteur_sans_cle_de_la_production_est_inventorie_site_par_site() {
 /// retiré ou déplacé rougit en le nommant.
 #[test]
 fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
-    let sources = sources_du_depot();
+    let sources: Vec<SourceLue> = sources_du_depot()
+        .iter()
+        .map(|(f, b)| SourceLue::lire(f, b))
+        .collect();
     let mut e = Vec::new();
     for (qualifie, fichier_def, liste) in REFERENCES {
-        let code = references_de(
-            qualifie,
-            fichier_def,
-            sources.iter().map(|(f, b)| (f.clone(), b.as_str())),
-        );
+        let code = references_de(qualifie, fichier_def, &sources);
         let declare: References = liste
             .iter()
             .map(|(f, g, n)| (((*f).to_string(), (*g).to_string()), *n))
@@ -739,18 +764,32 @@ fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
 /// [`REFERENCES`] : la raison ne se déclare pas sans ses appelants.
 #[test]
 fn chaque_site_de_raison_finale_a_sa_liste_de_references() {
-    for (fichier, fonction, motif, _, raison, _) in SITES {
-        if matches!(raison, Definition) {
-            continue;
-        }
-        assert!(
-            REFERENCES
+    let sans = sites_sans_liste(SITES, REFERENCES);
+    assert!(sans.is_empty(), "{}", sans.join("\n"));
+}
+
+/// Les sites de raison finale (hors `Definition`) dont la fonction n'a aucune entrée de
+/// `references` : un écart par site, en clair. Fonction pure, pour que la sonde
+/// ([`sonde_p_un_site_de_raison_finale_sans_liste_rougit`]) l'éprouve sur une table fabriquée.
+fn sites_sans_liste(
+    sites: &[(&str, &str, Motif, usize, Raison, &str)],
+    references: &[(&str, &str, &[Reference])],
+) -> Vec<String> {
+    sites
+        .iter()
+        .filter(|(_, _, _, _, raison, _)| !matches!(raison, Definition))
+        .filter(|(fichier, fonction, ..)| {
+            !references
                 .iter()
-                .any(|(q, f, _)| f == fichier && q.rsplit("::").next() == Some(*fonction)),
-            "⛔ {fichier} / fn {fonction} / {motif:?} ({raison:?}) : aucune entrée de \
-             REFERENCES ne déclare les appelants de cette fonction"
-        );
-    }
+                .any(|(q, f, _)| f == fichier && q.rsplit("::").next() == Some(*fonction))
+        })
+        .map(|(fichier, fonction, motif, _, raison, _)| {
+            format!(
+                "⛔ {fichier} / fn {fonction} / {motif:?} ({raison:?}) : aucune entrée de \
+                 REFERENCES ne déclare les appelants de cette fonction"
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -925,6 +964,11 @@ fn sonde_fonction_imbriquee_fermeture_et_motif_4_espace() {
     );
 }
 
+/// Les sources fabriquées d'une sonde, passées par le même constructeur que celles du dépôt.
+fn lues(sources: &[(&String, &str)]) -> Vec<SourceLue> {
+    sources.iter().map(|(f, b)| SourceLue::lire(f, b)).collect()
+}
+
 /// Revue P1, B1 = E1 — **sonde positive du contrôle des références** : la liste
 /// d'une fonction de raison finale rougit dès qu'un appel, un pointeur de
 /// fonction (une route de plus) ou un appel nu par import s'ajoute, en nommant
@@ -954,10 +998,7 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_admin.0.clone(), routeur_admin.1),
-        ],
+        &lues(&[(&def.0, def.1), (&routeur_admin.0, routeur_admin.1)]),
     );
     assert!(
         ecarts_references("cibles::verrou", &code, &liste).is_empty(),
@@ -972,10 +1013,7 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_double.0.clone(), routeur_double.1),
-        ],
+        &lues(&[(&def.0, def.1), (&routeur_double.0, routeur_double.1)]),
     );
     let e = ecarts_references("cibles::verrou", &code, &liste);
     assert_eq!(e.len(), 1, "{e:?}");
@@ -992,11 +1030,11 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_admin.0.clone(), routeur_admin.1),
-            (importe.0.clone(), importe.1),
-        ],
+        &lues(&[
+            (&def.0, def.1),
+            (&routeur_admin.0, routeur_admin.1),
+            (&importe.0, importe.1),
+        ]),
     );
     let e = ecarts_references("cibles::verrou", &code, &liste);
     assert!(
@@ -1004,6 +1042,38 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
             .any(|x| x.contains("NON DÉCLARÉE") && x.contains("fn handler")),
         "{e:?}"
     );
+}
+
+/// #1134 (b) — une référence **évanouie** (déclarée, que le code ne relève plus) rougit en la
+/// nommant : sans cette branche de [`ecarts_references`], une route retirée resterait déclarée.
+#[test]
+fn sonde_q_une_reference_evanouie_rougit() {
+    let liste: References = [(("autre.rs".to_string(), "f".to_string()), 1)].into();
+    let code = References::new();
+    let e = ecarts_references("cibles::verrou", &code, &liste);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(
+        e[0].contains("référence ÉVANOUIE")
+            && e[0].contains("autre.rs / fn f")
+            && e[0].contains("liste 1, code 0"),
+        "{e:?}"
+    );
+}
+
+/// #1134 (a) — un site de raison finale (`Systeme`) sans entrée de `REFERENCES` rougit ; un site
+/// `Definition` sans entrée, non (la définition n'a pas d'appelants à lister).
+#[test]
+fn sonde_p_un_site_de_raison_finale_sans_liste_rougit() {
+    let sites: &[(&str, &str, Motif, usize, Raison, &str)] = &[
+        ("x.rs", "orpheline", Motif::User, 1, Systeme, "main"),
+        ("x.rs", "definie", Motif::User, 1, Definition, "main"),
+        ("x.rs", "listee", Motif::User, 1, Systeme, "main"),
+    ];
+    let references: &[(&str, &str, &[Reference])] =
+        &[("x::listee", "x.rs", &[("lib.rs", "routeur", 1)])];
+    let e = sites_sans_liste(sites, references);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(e[0].contains("fn orpheline"), "{e:?}");
 }
 
 // ---------------------------------------------------------------------------

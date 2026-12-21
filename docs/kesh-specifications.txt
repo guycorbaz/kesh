@@ -670,7 +670,7 @@ Phasage : v0.1 couvre le cœur comptable + facturation QR Bill + import CAMT + r
 ### Structure Workspace Cargo
 
 ```
-Crates publiables (indépendants)       Crates Kesh (internes)
+Crates publiables (voir note)           Crates Kesh (internes)
 ┌──────────────────┐                   ┌────────────────────┐
 │ kesh-import      │───────────────┐   │ kesh-core          │
 │ kesh-payment     │───────────┐   ├──►│ kesh-db            │
@@ -852,7 +852,7 @@ Dev :   Navigateur → Vite :5173 (hot reload) → proxy /api/* → Axum :3000
 - `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`
 - `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`
 - `kesh-seed` dépend de `kesh-core`, `kesh-db`
-- Crates publiables (`kesh-import`, `kesh-payment`, `kesh-qrbill`) : zéro dépendance interne
+- Crates publiables : `kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul (`crates/kesh-qrbill/Cargo.toml`)
 
 ## Patterns d'Implémentation & Règles de Cohérence
 
@@ -1252,7 +1252,7 @@ kesh/
 │ MariaDB                                         │
 └─────────────────────────────────────────────────┘
 
-Crates publiables (indépendants, zéro dépendance) :
+Crates publiables (`kesh-import`, `kesh-payment` : zéro dépendance interne ; `kesh-qrbill` : `kesh-core` seul) :
 ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
 │ kesh-import  │ │ kesh-payment │ │ kesh-qrbill  │
 │ CAMT.053/CSV │ │ pain.001     │ │ QR Bill SIX  │
@@ -1296,7 +1296,7 @@ Rapports :
 **Alignement structure :**
 - Chaque domaine FR a un répertoire backend ET frontend correspondant
 - Les frontières crate/module respectent la séparation des responsabilités
-- Les crates publiables sont effectivement indépendantes (zéro dépendance vérifiée)
+- Les crates publiables restent autonomes (`kesh-import`, `kesh-payment` : zéro dépendance interne vérifiée ; `kesh-qrbill` : `kesh-core` seul)
 
 ### Validation de Couverture des Exigences ✅
 
@@ -1355,7 +1355,7 @@ Rapports :
 
 **Forces clés :**
 - Séparation nette des responsabilités (10 crates, chacune un domaine)
-- Crates publiables indépendantes (potentiel communautaire)
+- Crates publiables à dépendances internes minimales (potentiel communautaire)
 - Patterns explicites pour éviter les divergences entre agents AI
 - Architecture complète v0.2 prévue sans code mort en v0.1
 - Décisions issues de revues collaboratives multi-perspectives (Party Mode)
@@ -2354,7 +2354,7 @@ Ce document fournit le découpage complet en epics et stories pour Kesh, en déc
 
 - ARCH-9 : `kesh-core` contient la logique métier pure, sans I/O — types forts, newtypes (Money, Iban, CheNumber), validation métier
 - ARCH-10 : `kesh-db` implémente le repository pattern avec SQLx direct — contrôle total sur le SQL
-- ARCH-11 : Crates publiables (`kesh-import`, `kesh-payment`, `kesh-qrbill`) avec zéro dépendance interne — types autonomes, conversion via `From/Into` côté kesh-core/api
+- ARCH-11 : Crates publiables : `kesh-import` et `kesh-payment` sans dépendance interne, `kesh-qrbill` avec `kesh-core` seul — types autonomes, conversion via `From/Into` côté kesh-core/api
 - ARCH-12 : Migrations SQLx dans `crates/kesh-db/migrations/` — fichiers versionnés, zéro perte de données
 - ARCH-13 : `kesh-reconciliation` dédié — matching, règles d'affectation, mutex par compte bancaire
 
@@ -2557,7 +2557,7 @@ L'utilisateur peut gérer ses clients et fournisseurs avec validation IDE, et ma
 ### Epic 5 : Facturation QR Bill
 L'utilisateur peut créer des factures avec lignes libres ou depuis le catalogue, valider et générer des PDF QR Bill conformes SIX 2.2.
 **FRs couvertes :** FR31-FR35, FR38
-**ARCH :** kesh-qrbill (crate publiable indépendante)
+**ARCH :** kesh-qrbill (crate publiable, `kesh-core` seul)
 **UX-DR :** UX-DR11 (prévisualisation PDF), UX-DR34 (pattern Sélectionner→Vérifier→Valider→Résultat)
 
 ### Epic 6 : Import Bancaire & Réconciliation
@@ -3021,7 +3021,7 @@ L'utilisateur peut attacher des justificatifs aux écritures, lettrer des écrit
 - **Given** QR Bill, **When** contenu QR Code, **Then** les données de paiement sont conformes (IBAN/QR-IBAN, montant, référence, débiteur)
 - **Given** PDF généré, **When** affichage, **Then** le PDF s'ouvre dans un nouvel onglet du navigateur (FR38)
 - **Given** PDF, **When** génération, **Then** temps < 3 secondes
-- **And** kesh-qrbill est une crate publiable indépendante (zéro dépendance sur kesh-core)
+- **And** kesh-qrbill est une crate publiable qui ne dépend que de `kesh-core`
 - **And** les montants dans le PDF utilisent le format suisse (apostrophe séparateur: 1'234.56)
 - **And** tests unitaires avec les fichiers de test SIX officiels (docs/six-references/)
 

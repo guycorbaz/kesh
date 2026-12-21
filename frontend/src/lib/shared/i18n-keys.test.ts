@@ -2216,7 +2216,7 @@ const CARDINALITES: Record<string, number> = {
  * les lire depuis la production rendrait le test vert à vide si la table se vidait.
  */
 const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
-	// routes/(app)/+layout.svelte:154 — table `i18nKey` du menu principal
+	// table `navGroups` de routes/(app)/+layout.svelte (champ `i18nKey`) — menu principal
 	'nav-': [
 		'home', 'contacts', 'products', 'invoices', 'invoicing-due-dates', 'invoicing-reminders',
 		'credit-notes', 'supplier-invoices', 'supplier-invoices-import', 'payment-batches',

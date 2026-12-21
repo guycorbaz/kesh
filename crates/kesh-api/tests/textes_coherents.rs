@@ -1853,6 +1853,9 @@ const MULTI_SOCIETE: &[&str] = &[
     r"(?i)ensemble des sociétés",
     r"(?i)entre (?:plusieurs )?(?:sociétés|dossiers)",
     r"(?i)(?:autre|seconde|deuxième) société",
+    // #2044 : « deux sociétés » promet autant qu'« une autre société ». Pas de forme
+    // anglaise : `\bcompanies\b` (plus bas) couvre déjà « two companies ».
+    r"(?i)deux (?:sociétés|entreprises)",
     r"(?i)multi-soci\w*",
     // Revue de code P2 (E2-6) : formes équivalentes, aucun site au 2026-10-09.
     r"(?i)plusieurs (?:entreprises|mandants)",
@@ -1887,6 +1890,23 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
+    ),
+    // #2044 : deux contacts ou deux lignes à lettrer, de deux
+    // sociétés d'un même groupe, non une promesse de plusieurs sociétés dans Kesh
+    // (deux phrases, deux fragments distincts).
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux factures du même montant",
+    ),
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux homonymes",
+    ),
+    // La proposition de fournisseur d'un paiement : deux contacts du même groupe, tous deux
+    // proposés.
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe aux noms presque identiques",
     ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
@@ -1967,10 +1987,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
 /// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
 /// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
-/// soit 16 − 1 = 15).
+/// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
+/// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 15;
+const MULTI_SOCIETE_TOTAL: usize = 18;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2043,6 +2065,25 @@ fn une_installation_une_societe() {
         "G18 — {} écart(s) :\n  - {}",
         erreurs.len(),
         erreurs.join("\n  - ")
+    );
+}
+
+/// **#2044** — sonde : « deux sociétés » est un motif de [`MULTI_SOCIETE`] (« deux sociétés de
+/// l'installation » rougit), et le site assumé ne l'est que par son fragment.
+#[test]
+fn sonde_deux_societes() {
+    let vu = |t: &str| {
+        MULTI_SOCIETE
+            .iter()
+            .any(|m| Regex::new(m).unwrap().is_match(t))
+    };
+    assert!(vu("Kesh tient deux sociétés de l'installation"));
+    assert!(vu("deux entreprises"));
+    assert!(!vu("deux sociétaires"));
+    assert!(
+        MULTI_SOCIETE_ASSUME
+            .iter()
+            .any(|(_, f)| f.starts_with("deux sociétés d'un même groupe"))
     );
 }
 
@@ -2265,6 +2306,157 @@ fn les_url_raw_du_depot_pointent_sur_la_version_publiee() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// Les trois autres formes de version que porte le site (#1942) : le lien d'un fichier de
+/// release (`releases/download/vX.Y.Z/`), celui d'une page du dépôt (`guycorbaz/kesh/blob/vX.Y.Z/`)
+/// et l'image Docker (`gcorbaz/kesh:X.Y.Z`). Rend, pour chaque ligne et chaque occurrence, la
+/// version lue **sans** « v » ; le motif exige trois nombres, donc un gabarit `kesh:X.Y.Z`
+/// ou `kesh:latest` n'est pas une version et n'est pas lu.
+fn versions_du_site(texte: &str) -> Vec<(usize, &'static str, String)> {
+    let formes: [(&'static str, Regex); 3] = [
+        (
+            "releases/download",
+            Regex::new(r"releases/download/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "blob",
+            Regex::new(r"guycorbaz/kesh/blob/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "image",
+            Regex::new(r"gcorbaz/kesh:(\d+\.\d+\.\d+)").unwrap(),
+        ),
+    ];
+    let mut out = Vec::new();
+    for (n, ligne) in texte.lines().enumerate() {
+        for (nom, re) in &formes {
+            for c in re.captures_iter(ligne) {
+                out.push((n + 1, *nom, c[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// **G19 (suite, #1942)** — les liens de fichiers de release, de pages du dépôt et l'image
+/// Docker du site (`website/`, `.html` et `.md`) et du `README.md` portent la version
+/// publiée. Les manuels n'entrent pas : ils citent légitimement d'anciennes images
+/// (`mise-a-jour-de-kesh.tex`). Positifs : au moins 40 `releases/download`, 2 `blob` et
+/// 2 images lues, sinon la garde est muette.
+#[test]
+fn les_liens_de_version_du_site_pointent_sur_la_version_publiee() {
+    let attendue = version_des_manuels();
+    let mut sources = fichiers_sous("website", &|n| n.ends_with(".html") || n.ends_with(".md"));
+    sources.push(racine().join("README.md"));
+    let mut comptes = std::collections::BTreeMap::<&str, usize>::new();
+    let mut erreurs = Vec::new();
+    for chemin in &sources {
+        let texte = std::fs::read_to_string(chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        for (n, forme, version) in versions_du_site(&texte) {
+            *comptes.entry(forme).or_default() += 1;
+            if version != attendue {
+                erreurs.push(format!(
+                    "{}:{n} — {forme} en {version}, attendu {attendue}",
+                    chemin.display()
+                ));
+            }
+        }
+    }
+    for (forme, minimum) in [("releases/download", 40), ("blob", 2), ("image", 2)] {
+        let vues = comptes.get(forme).copied().unwrap_or(0);
+        assert!(
+            vues >= minimum,
+            "G19 — {forme} : {vues} lus, {minimum} attendus"
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G19 — {} lien(s) de version hors de {attendue} :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sondes de [`versions_du_site`] sur texte fabriqué : une version juste ne rougit pas,
+/// une périmée est lue avec sa ligne, un gabarit `X.Y.Z` ou `latest` n'est pas une version.
+#[test]
+fn sonde_des_liens_de_version_du_site() {
+    let texte = "ok https://github.com/guycorbaz/kesh/releases/download/v0.28.0/a.pdf\n\
+                 vieux https://github.com/guycorbaz/kesh/releases/download/v0.26.1/a.pdf\n\
+                 page https://github.com/guycorbaz/kesh/blob/v0.25.0/x\n\
+                 image gcorbaz/kesh:0.24.0 et gcorbaz/kesh:X.Y.Z et gcorbaz/kesh:latest";
+    let lues = versions_du_site(texte);
+    let perimees: Vec<_> = lues.iter().filter(|(_, _, v)| v != "0.28.0").collect();
+    assert_eq!(lues.len(), 4, "{lues:?}");
+    assert_eq!(
+        perimees
+            .iter()
+            .map(|(n, f, v)| (*n, *f, v.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            (2, "releases/download", "0.26.1"),
+            (3, "blob", "0.25.0"),
+            (4, "image", "0.24.0")
+        ]
+    );
+}
+
+/// Numéros de ligne (à partir de 1) des mentions « Story N-N » de `texte`, sur une ligne ou
+/// coupées entre « Story » et le numéro.
+fn mentions_de_story(texte: &str) -> Vec<usize> {
+    let re = Regex::new(r"\bStor(?:y|ies)\s+\d+[-.]\d+").unwrap();
+    re.find_iter(texte)
+        .map(|m| texte[..m.start()].matches('\n').count() + 1)
+        .collect()
+}
+
+/// **#1274** — le guide de l'API et les chapitres des manuels (hors commentaires `%`, qui ne
+/// vont pas au PDF) ne nomment aucune story : l'intégrateur et l'utilisateur lisent des
+/// numéros de release (règle du `CLAUDE.md`). Angle mort assumé : un numéro sans le mot
+/// « Story » (`83-4a` seul) ne se voit pas.
+#[test]
+fn les_documents_de_lecteur_ne_nomment_aucune_story() {
+    let guide = lire("docs/api-external.md");
+    assert!(guide.lines().count() > 1000, "guide de l'API lu à vide");
+    let mut erreurs: Vec<String> = mentions_de_story(&guide)
+        .into_iter()
+        .map(|n| format!("docs/api-external.md:{n}"))
+        .collect();
+    let chapitres = fichiers_sous("docs/manual/fr", &|n| n.ends_with(".tex"));
+    assert!(chapitres.len() > 20, "chapitres lus : {}", chapitres.len());
+    for chemin in chapitres {
+        let brut = std::fs::read_to_string(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        let sans = manuel::sans_commentaires(&brut);
+        erreurs.extend(
+            mentions_de_story(&sans)
+                .into_iter()
+                .map(|n| format!("{}:{n} (hors commentaires)", chemin.display())),
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "#1274 — {} mention(s) de story :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sonde de [`mentions_de_story`] : une mention, une mention coupée sur deux lignes et une
+/// mention au pluriel rougissent ; une phrase sans numéro, non.
+#[test]
+fn sonde_des_mentions_de_story() {
+    assert_eq!(
+        mentions_de_story("(*Story 81-1c*) puis\nStory\n83-4a"),
+        vec![1, 2]
+    );
+    assert_eq!(mentions_de_story("Stories 5.4 et 5.5"), vec![1]);
+    assert!(mentions_de_story("depuis la v0.27.0, voir l'histoire du projet").is_empty());
+    // Un commentaire LaTeX ne va pas au PDF : il ne compte pas.
+    let sans = manuel::sans_commentaires("texte % Story 81-1c\nsuite\n");
+    assert!(mentions_de_story(&sans).is_empty());
 }
 
 /// **G20** (#616, #617, #619 — Story 26-3) — le manuel ne fait plus chercher une case
