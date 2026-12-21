@@ -270,9 +270,11 @@ async fn complete_import_once(
 /// `NewSupplierInvoice` depuis le corps et la ligne du document, dans cet ordre
 /// de refus — devise (`CURRENCY_NOT_SUPPORTED`, document avec QR seulement),
 /// routage IBAN et cohérence QRR (`IBAN_REFERENCE_MISMATCH`), la conversion
-/// commune (échelle des lignes, échéance, coordonnées : `QR_FIELDS_FROM_DOCUMENT`
-/// si le corps en porte), la forme des lignes, puis `AMOUNT_MISMATCH` si le TTC
-/// diffère du montant du QR.
+/// commune (`to_new_supplier_invoice` : planchers, échelles, plafonds, taux de
+/// TVA de 0 à 100 et total de la facture — tous en `400 VALIDATION_ERROR` —, puis
+/// l'échéance et les coordonnées : `QR_FIELDS_FROM_DOCUMENT` si le corps en
+/// porte), la forme des lignes au dépôt (le prix nul en 409, le centime en 400),
+/// puis `AMOUNT_MISMATCH` si le TTC diffère du montant du QR.
 ///
 /// **Deux appelants** : la complétion (le document lu sous verrou) et le `PUT`
 /// d'un brouillon **né de la complétion** de ce document (`link_origin =
@@ -349,10 +351,12 @@ pub(crate) fn new_from_document(
         let new = req.to_new_supplier_invoice(company_id, source)?;
 
         // (5 bis) Story v017-3b (#687, AC-6, D9) — la passe de FORME des lignes,
-        //     la même fonction et le même ordre que la saisie (positivité →
-        //     centime → TVA), AVANT `AMOUNT_MISMATCH` : une ligne sous le centime
-        //     se nomme, au lieu d'un écart au QR qu'elle rendait inatteignable.
-        //     Son refus passe par la seule conversion `DbError` → `AppError`.
+        //     la même fonction que la saisie, AVANT `AMOUNT_MISMATCH` : une ligne
+        //     sous le centime se nomme, au lieu d'un écart au QR qu'elle rendait
+        //     inatteignable. Story 111-1 (#825) : la positivité et le taux se sont
+        //     jugés plus haut (`to_new_supplier_invoice`, 400) ; reste ici, au
+        //     dépôt, le prix nul (409) et le centime, ligne par ligne. Son refus
+        //     passe par la seule conversion `DbError` → `AppError`.
         let line_totals = supplier_invoices::purchase_lines_form(&new.lines)?;
 
         // (6) Réconciliation montant (F2) : si le QR porte un montant (jamais un
@@ -371,7 +375,10 @@ pub(crate) fn new_from_document(
                 .zip(&line_totals)
                 .map(|(l, &line_total)| (line_total, l.vat_rate))
                 .collect();
-            let (_, _, sum_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs);
+            // Story 111-1 (#825) : somme contrôlée. `to_new_supplier_invoice` a
+            // déjà refusé tout total hors plafond ; le débordement reste un 400.
+            let (_, _, sum_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs)
+                .map_err(|_| AppError::Validation("Total de la facture trop élevé".to_string()))?;
             if sum_ttc != qr_amount {
                 return Err(AppError::ImportCompletionRejected {
                     error_code: "AMOUNT_MISMATCH",

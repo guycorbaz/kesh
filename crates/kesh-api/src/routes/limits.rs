@@ -18,10 +18,25 @@ pub static MAX_QUANTITY: LazyLock<Decimal> =
     LazyLock::new(|| Decimal::from_str("1000000").expect("MAX_QUANTITY literal must parse"));
 
 /// Plafond `line_total` (= quantity × unit_price) : 10¹². Anti-overflow DECIMAL(19,4)
-/// sur l'agrégation `total_amount = Σ line_total` sur N lignes (N ≤ MAX_LINES).
-/// 10¹² × 200 lignes ≈ 2·10¹⁴, reste sous le max DECIMAL(19,4) (~10¹⁵).
+/// sur l'agrégation `total_amount = Σ line_total`.
+///
+/// ⚠️ **Facture client seulement** : son nombre de lignes est plafonné
+/// (`MAX_LINES` = 200, `routes/invoices.rs`), donc 10¹² × 200 lignes ≈ 2·10¹⁴ reste
+/// sous le max DECIMAL(19,4) (~10¹⁵). La facture fournisseur **ne limite pas** son
+/// nombre de lignes : sa somme se borne par [`MAX_SUPPLIER_INVOICE_TOTAL`], sur le
+/// TTC.
 pub static MAX_LINE_TOTAL: LazyLock<Decimal> = LazyLock::new(|| {
     Decimal::from_str("1000000000000").expect("MAX_LINE_TOTAL literal must parse")
+});
+
+/// Plafond du **TTC** d'une facture fournisseur : 10¹⁴ (Story 111-1, #825, décision
+/// de Guy du 2026-12-21). Garde technique, non limite métier : la colonne
+/// `total_amount DECIMAL(19,4)` s'arrête à 10¹⁵ (exclu) et la TVA peut doubler le
+/// HT (taux jusqu'à 100 %), donc 10¹⁴ sur le TTC garde un facteur dix sous la
+/// colonne pour les agrégats (soldes, `SUM` des rapports), et vaut cent fois le
+/// plafond d'une ligne. Aucun plafond du nombre de lignes fournisseur.
+pub static MAX_SUPPLIER_INVOICE_TOTAL: LazyLock<Decimal> = LazyLock::new(|| {
+    Decimal::from_str("100000000000000").expect("MAX_SUPPLIER_INVOICE_TOTAL literal must parse")
 });
 
 /// Scale maximal pour `DECIMAL(19,4)` — évite une troncature silencieuse.
@@ -35,6 +50,86 @@ pub const MAX_VAT_RATE_SCALE: u32 = 2;
 /// Retourne `true` si le scale (nombre de décimales) est ≤ `max_scale`.
 pub fn scale_within(value: &Decimal, max_scale: u32) -> bool {
     value.scale() <= max_scale
+}
+
+/// Plancher de la quantité d'une ligne chiffrée : strictement positive.
+/// `index` est le rang **0-based** de la ligne. Un seul texte pour la facture
+/// client et la facture fournisseur (Story 111-1, #825).
+pub fn check_quantity_positive(
+    index: usize,
+    quantity: Decimal,
+) -> Result<(), crate::errors::AppError> {
+    if quantity <= Decimal::ZERO {
+        return Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : la quantité doit être strictement positive",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
+/// Plancher du prix unitaire d'une ligne chiffrée : positif **ou nul** (un prix
+/// nul est accepté ici ; la facture fournisseur le refuse plus loin, au dépôt).
+pub fn check_unit_price_non_negative(
+    index: usize,
+    unit_price: Decimal,
+) -> Result<(), crate::errors::AppError> {
+    if unit_price < Decimal::ZERO {
+        return Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : le prix unitaire doit être positif ou nul",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
+/// Plafond de la quantité d'une ligne : [`MAX_QUANTITY`] (inclus).
+pub fn check_quantity_max(
+    index: usize,
+    quantity: Decimal,
+) -> Result<(), crate::errors::AppError> {
+    if quantity > *MAX_QUANTITY {
+        return Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : quantité trop élevée",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
+/// Plafond du prix unitaire d'une ligne : [`MAX_UNIT_PRICE`] (inclus).
+pub fn check_unit_price_max(
+    index: usize,
+    unit_price: Decimal,
+) -> Result<(), crate::errors::AppError> {
+    if unit_price > *MAX_UNIT_PRICE {
+        return Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : prix unitaire trop élevé",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
+/// Plafond du total d'une ligne (`quantité × prix`) : [`MAX_LINE_TOTAL`] (inclus).
+/// Rend le **produit**, que l'appelant peut additionner sans second calcul.
+///
+/// Le produit se fait par `checked_mul`, **en défense** : appelée après les
+/// planchers et les plafonds de quantité et de prix, les opérandes sont positifs
+/// et plafonnés, le produit tient dans `Decimal` et le cas `None` est
+/// inatteignable ; il rend le même refus plutôt que de paniquer.
+pub fn check_line_total_max(
+    index: usize,
+    quantity: Decimal,
+    unit_price: Decimal,
+) -> Result<Decimal, crate::errors::AppError> {
+    match quantity.checked_mul(unit_price) {
+        Some(total) if total <= *MAX_LINE_TOTAL => Ok(total),
+        _ => Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : total de ligne trop élevé",
+            index + 1
+        ))),
+    }
 }
 
 /// Le refus d'une valeur de ligne à plus de `max` décimales — `field` est le nom

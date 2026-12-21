@@ -130,6 +130,29 @@ where
         })
 }
 
+/// [`invoice_total_ttc`] par **addition contrôlée** (`checked_add`) : `None` si
+/// une somme déborde `Decimal`, jamais une panique (Story 111-1, #825).
+///
+/// Même formule, même arrondi par ligne ([`line_vat_amount`]) : seule l'addition
+/// change. Employée par la **facture fournisseur** seule
+/// ([`super::purchase::purchase_invoice_totals`]) ; [`invoice_total_ttc`] reste
+/// inchangée pour la facture client, les avoirs, le PDF et les courriels, dont les
+/// lignes sont plafonnées (et leur nombre, à 200).
+///
+/// ⚠️ Le produit de [`line_vat_amount`] n'est pas contrôlé : l'appelant borne le
+/// taux (0 à 100) et le total de ligne avant.
+pub fn invoice_total_ttc_checked<I>(lines: I) -> Option<Decimal>
+where
+    I: IntoIterator<Item = (Decimal, Decimal)>,
+{
+    lines
+        .into_iter()
+        .try_fold(Decimal::ZERO, |acc, (line_total, vat_rate)| {
+            acc.checked_add(line_total)?
+                .checked_add(line_vat_amount(line_total, vat_rate))
+        })
+}
+
 /// L'écart d'arrondi à 5 centimes du total d'une facture émise
 /// (Story 25-4-c4-a, #494) : `arrondi(ttc_brut) − ttc_brut`, ou `0` si le réglage
 /// de la société est inactif. Positif quand le total monte (123.44 → +0.01),

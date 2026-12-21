@@ -3660,6 +3660,8 @@ supplier-invoices-qr-field-amount = QR-Betrag
 supplier-invoices-subcentime = Der QR-Betrag ({$amount}) enthält Bruchteile von Rappen — mit rappengenauen Zeilen nicht erreichbar. Empfehlung: dieses Dokument aus der Liste entfernen.
 # Story v017-3b (#687) — der Titel des Handbuchabschnitts bleibt französisch (Handbücher nicht übersetzt).
 supplier-invoices-errors-line-not-in-centimes = Zeile { $line } ergibt einen Betrag von { $lineTotal }, der nicht auf den Rappen genau ist. Erfassen Sie die Zeile mit dem vom Lieferanten verrechneten Betrag, auf den Rappen genau.
+supplier-invoices-errors-line-out-of-range = Zeile { $line }: Zeilentotal zu hoch
+supplier-invoices-errors-total-out-of-range = Rechnungstotal zu hoch
 supplier-invoices-line-not-in-centimes = Der Betrag der Zeile ({ $lineTotal }) ist nicht auf den Rappen genau. Erfassen Sie die Zeile mit dem vom Lieferanten verrechneten Betrag, auf den Rappen genau.
 supplier-invoices-err-line-not-in-centimes = Eine Zeile ist nicht auf den Rappen genau: Erfassen Sie sie mit dem vom Lieferanten verrechneten Betrag, auf den Rappen genau.
 supplier-invoices-err-line-unit-price-ambiguous = Zeile { $line }: mehrdeutiger Einzelpreis — schreiben Sie 1'250 für eintausendzweihundertfünfzig Franken oder 1.25 für einen Franken und 25 Rappen.

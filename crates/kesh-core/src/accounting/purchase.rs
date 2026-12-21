@@ -17,55 +17,83 @@
 //! la même passe de forme (`purchase_lines_form`, `kesh-db`), et le formulaire
 //! de l'écran en porte le miroir (`supplier-invoice-form.ts`).
 //!
-//! Toute l'arithmétique est en [`rust_decimal::Decimal`] — jamais de `f64`.
+//! Toute l'arithmétique est en [`rust_decimal::Decimal`] — jamais de `f64` — et
+//! **contrôlée** : un produit ou une somme que `Decimal` ne représente pas est
+//! une erreur, jamais une panique (Story 111-1, #825).
 
 use rust_decimal::Decimal;
 
-/// Refus d'une ligne dont `quantité × prix` n'est pas au centime.
-///
-/// `line_total` est le produit **normalisé** (`4.9995`, jamais `4.999500`) :
-/// c'est la valeur que le message montre à l'utilisateur.
+use crate::errors::CoreError;
+
+/// Refus d'une ligne de facture fournisseur par [`purchase_line_total`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("le montant de la ligne ({line_total}) n'est pas au centime")]
-pub struct LineNotInCentimes {
-    /// Le produit `quantité × prix`, normalisé.
-    pub line_total: Decimal,
+pub enum LineNotInCentimes {
+    /// `quantité × prix` n'est pas au centime.
+    ///
+    /// `line_total` est le produit **normalisé** (`4.9995`, jamais `4.999500`) :
+    /// c'est la valeur que le message montre à l'utilisateur.
+    #[error("le montant de la ligne ({line_total}) n'est pas au centime")]
+    NotInCentimes {
+        /// Le produit `quantité × prix`, normalisé.
+        line_total: Decimal,
+    },
+    /// `quantité × prix` dépasse ce que `Decimal` représente (Story 111-1, #825) :
+    /// refusé par `checked_mul`, jamais paniqué. La route le borne bien avant
+    /// (plafonds de ligne) ; ce refus protège l'appel direct.
+    #[error("le montant de la ligne dépasse la valeur admise")]
+    OutOfRange,
 }
 
 /// Le montant d'une ligne de facture fournisseur, s'il est au centime.
 ///
 /// Rend `quantity × unit_price` si ce produit, **après `normalize()`**, a au
-/// plus deux décimales ; sinon [`LineNotInCentimes`], qui porte le produit
-/// normalisé. La normalisation compte : `4 × 2.5000` vaut `10.0000` (échelle 4)
-/// et **est** au centime.
+/// plus deux décimales ; sinon [`LineNotInCentimes::NotInCentimes`], qui porte le
+/// produit normalisé. La normalisation compte : `4 × 2.5000` vaut `10.0000`
+/// (échelle 4) et **est** au centime. Un produit que `Decimal` ne représente pas
+/// rend [`LineNotInCentimes::OutOfRange`] (`checked_mul`), jamais une panique.
 ///
 /// ⚠️ Ne contrôle **ni le signe ni l'échelle des facteurs** : la positivité se
-/// juge avant (passe de forme de `kesh-db`), l'échelle des facteurs à la
-/// conversion de la requête (quatre décimales, `MAX_DECIMAL_SCALE`). Ne fait pas
-/// de multiplication contrôlée (`checked_mul`) : c'est #825.
+/// juge avant (la route la juge d'abord, puis la passe de forme de `kesh-db`),
+/// l'échelle des facteurs à la conversion de la requête (quatre décimales,
+/// `MAX_DECIMAL_SCALE`).
 ///
 /// # Exemples
 ///
 /// ```
+/// use rust_decimal::Decimal;
 /// use rust_decimal_macros::dec;
-/// use kesh_core::accounting::purchase_line_total;
+/// use kesh_core::accounting::{LineNotInCentimes, purchase_line_total};
 ///
 /// assert_eq!(purchase_line_total(dec!(2), dec!(0.125)), Ok(dec!(0.25)));
 /// assert!(purchase_line_total(dec!(3), dec!(33.3333)).is_err());
+/// assert_eq!(
+///     purchase_line_total(Decimal::MAX, Decimal::MAX),
+///     Err(LineNotInCentimes::OutOfRange)
+/// );
 /// ```
 pub fn purchase_line_total(
     quantity: Decimal,
     unit_price: Decimal,
 ) -> Result<Decimal, LineNotInCentimes> {
-    let line_total = quantity * unit_price;
+    let line_total = quantity
+        .checked_mul(unit_price)
+        .ok_or(LineNotInCentimes::OutOfRange)?;
     let normalized = line_total.normalize();
     if normalized.scale() <= 2 {
         Ok(line_total)
     } else {
-        Err(LineNotInCentimes {
+        Err(LineNotInCentimes::NotInCentimes {
             line_total: normalized,
         })
     }
+}
+
+/// Somme par `checked_add` : débordement = [`CoreError::SupplierInvoiceTotalOutOfRange`]
+/// (Story 111-1, #825). Helper isolé, appelé en une ligne par chaque total.
+fn somme_controlee(mut montants: impl Iterator<Item = Decimal>) -> Result<Decimal, CoreError> {
+    montants
+        .try_fold(Decimal::ZERO, |acc, m| acc.checked_add(m))
+        .ok_or(CoreError::SupplierInvoiceTotalOutOfRange)
 }
 
 /// Les totaux d'une facture fournisseur — Story v017-4a (#849, AC-6,
@@ -75,14 +103,19 @@ pub fn purchase_line_total(
 /// **La seule définition** du total d'une facture fournisseur : le brouillon
 /// (`create_draft_in_tx`, `update_draft_in_tx`) en tire `total_amount`, la
 /// génération de l'écriture d'achat (`generate_purchase_journal_lines`, `kesh-db`)
-/// son crédit aux créanciers, et la complétion d'un document son contrôle
-/// `AMOUNT_MISMATCH`. Un brouillon enregistré porte donc déjà le montant que sa
-/// validation écrira.
+/// son crédit aux créanciers, la complétion d'un document son contrôle
+/// `AMOUNT_MISMATCH`, et la route son plafond de total (Story 111-1). Un
+/// brouillon enregistré porte donc déjà le montant que sa validation écrira.
 ///
 /// La TVA est arrondie **par ligne** ([`super::vat::line_vat_amount`], règle de
-/// l'AFC), puis sommée ; le TTC est celui de la facture client,
-/// [`super::vat::invoice_total_ttc`], appelé sur les mêmes lignes — même
-/// formule, aucun second calcul.
+/// l'AFC), puis sommée ; le TTC est celui de la facture client, même formule,
+/// [`super::vat::invoice_total_ttc`], en variante **contrôlée**
+/// ([`super::vat::invoice_total_ttc_checked`]) — aucun second calcul.
+///
+/// Les trois sommes se font par `checked_add` : un débordement de `Decimal` est
+/// [`CoreError::SupplierInvoiceTotalOutOfRange`], jamais une panique. Le produit
+/// `HT × taux` de la TVA d'une ligne n'est **pas** contrôlé : l'appelant borne le
+/// taux (0 à 100) et le total de ligne avant.
 ///
 /// # Exemples
 ///
@@ -90,18 +123,19 @@ pub fn purchase_line_total(
 /// use rust_decimal_macros::dec;
 /// use kesh_core::accounting::purchase_invoice_totals;
 ///
-/// let (ht, tva, ttc) = purchase_invoice_totals(&[(dec!(100.05), dec!(8.1)), (dec!(10), dec!(2.6))]);
+/// let (ht, tva, ttc) =
+///     purchase_invoice_totals(&[(dec!(100.05), dec!(8.1)), (dec!(10), dec!(2.6))]).unwrap();
 /// assert_eq!((ht, tva, ttc), (dec!(110.05), dec!(8.36), dec!(118.41)));
 /// ```
-pub fn purchase_invoice_totals(lines: &[(Decimal, Decimal)]) -> (Decimal, Decimal, Decimal) {
-    use super::vat::{invoice_total_ttc, line_vat_amount};
-    let total_ht: Decimal = lines.iter().map(|(ht, _)| *ht).sum();
-    let total_vat: Decimal = lines
-        .iter()
-        .map(|(ht, rate)| line_vat_amount(*ht, *rate))
-        .sum();
-    let total_ttc = invoice_total_ttc(lines.iter().copied());
-    (total_ht, total_vat, total_ttc)
+pub fn purchase_invoice_totals(
+    lines: &[(Decimal, Decimal)],
+) -> Result<(Decimal, Decimal, Decimal), CoreError> {
+    use super::vat::{invoice_total_ttc_checked, line_vat_amount};
+    let total_ht = somme_controlee(lines.iter().map(|(ht, _)| *ht))?;
+    let total_vat = somme_controlee(lines.iter().map(|(ht, rate)| line_vat_amount(*ht, *rate)))?;
+    let total_ttc = invoice_total_ttc_checked(lines.iter().copied())
+        .ok_or(CoreError::SupplierInvoiceTotalOutOfRange)?;
+    Ok((total_ht, total_vat, total_ttc))
 }
 
 #[cfg(test)]

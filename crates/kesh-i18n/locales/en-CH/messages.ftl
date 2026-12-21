@@ -3666,6 +3666,8 @@ supplier-invoices-qr-field-amount = QR amount
 supplier-invoices-subcentime = The QR amount ({$amount}) contains fractions of a centime — unreachable with centime-exact lines. Recommendation: remove this document from the list.
 # Story v017-3b (#687) — the manual section title stays in French (manuals not translated).
 supplier-invoices-errors-line-not-in-centimes = Line { $line } gives an amount of { $lineTotal }, which is not to the centime. Enter the line at the amount invoiced by the supplier, to the centime.
+supplier-invoices-errors-line-out-of-range = Line { $line }: line total too high
+supplier-invoices-errors-total-out-of-range = Invoice total too high
 supplier-invoices-line-not-in-centimes = The line amount ({ $lineTotal }) is not to the centime. Enter the line at the amount invoiced by the supplier, to the centime.
 supplier-invoices-err-line-not-in-centimes = A line is not to the centime: enter it at the amount invoiced by the supplier, to the centime.
 supplier-invoices-err-line-unit-price-ambiguous = Line { $line }: ambiguous unit price — write 1'250 for one thousand two hundred fifty francs, or 1.25 for one franc and 25 centimes.
