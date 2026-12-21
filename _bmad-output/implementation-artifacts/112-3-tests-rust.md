@@ -1,6 +1,6 @@
 # Story 112-3 : tests Rust — fixtures, horloge décalée, tests intermittents (lot sans risque)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-3-tests-rust`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (quatorze après la sortie de #1257, dont #989, déjà sortie : voir *Sorties du lot*) (`gh api`, lecture seule) ; chaque prémisse a été cherchée au code. **Rien n'a été compilé ni exécuté** : aucune mutation ci-dessous n'a encore été vue rouge, et aucun test intermittent n'a été rejoué. Lot **sans risque** : tests, doc-comments, `docs/testing.md` ; **un seul fichier de production touché, pour la visibilité d'une constante** (`grouped_settlements.rs`, #1256 : `SUPPLIER_MEMBERS_WHERE` et la requête entière de `locked_supplier_members` passent `pub` (un test d'intégration, autre crate, ne voit pas `pub(crate)` ; aucun autre lecteur), comportement inchangé), aucune migration, aucun changement de contrat de l'API.*
 
@@ -198,3 +198,4 @@ Hors lot, non touchées : **#1257** (Q13), **#989**.
 
 `crates/kesh-db/src/{test_fixtures.rs,repositories/{grouped_settlements,accounts,journal_entries}.rs}` ; `crates/kesh-db/tests/{refresh_tokens_repository,password_reset_tokens_repository,journal_entry_duplicate,mcp_sends_repository,reconciliation_cancel}.rs` ; `crates/kesh-api/src/routes/opening_balances.rs` (compteurs, `mod tests`) ; `crates/kesh-api/tests/{password_recovery_e2e,cles_mcp_e2e,admin_auto_backup_e2e,mcp_transport_e2e}.rs` ; `frontend/src/lib/features/bank-accounts/opening-amount-cases.json` ; `frontend/tests/e2e/audit-log.spec.ts` ; `docs/testing.md` ; cette fiche et `sprint-status.yaml`.
 
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `112-3`, tête 68c310442 : gate-ci 9565 passés, 0 échec ; frontend 10 338 tests verts ; E2E 858 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.
