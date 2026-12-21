@@ -3376,6 +3376,41 @@ mod tests {
     use sqlx::QueryBuilder;
     use uuid::Uuid;
 
+    /// Story 111-7 (#1443), AC4 : table des cas du total de ligne, **copiée à
+    /// l'identique** dans `frontend/src/lib/features/invoices/invoice-helpers.test.ts`
+    /// (`TABLE_TOTAL_DE_LIGNE`). Elle fige l'arrondi du serveur : quatre décimales,
+    /// **au pair** en cas d'égalité exacte (`round_dp`, `MidpointNearestEven`).
+    /// Changer cet arrondi fait rougir ce test ; changer celui de l'écran fait
+    /// rougir le test Vitest. Angle mort assumé : une dérive entre les deux
+    /// copies ne rougit rien — toute modification se reporte dans les deux.
+    const TABLE_TOTAL_DE_LIGNE: &[(&str, &str, &str)] = &[
+        // Égalités exactes au dix-millième : arrondi au pair.
+        ("0.5", "0.0001", "0.0000"),
+        ("1.5", "0.0003", "0.0004"),
+        ("0.5", "0.0003", "0.0002"),
+        ("2.5", "0.0001", "0.0002"),
+        // Produits non équidistants : inchangés.
+        ("4.5", "200.00", "900.0000"),
+        ("0.1", "0.2", "0.0200"),
+        ("1", "10.0049", "10.0049"),
+    ];
+
+    #[test]
+    fn compute_line_total_arrondit_au_pair_table_partagee() {
+        use std::str::FromStr;
+        for (qty, prix, attendu) in TABLE_TOTAL_DE_LIGNE {
+            let obtenu = compute_line_total(
+                Decimal::from_str(qty).unwrap(),
+                Decimal::from_str(prix).unwrap(),
+            );
+            assert_eq!(
+                format!("{obtenu:.4}"),
+                *attendu,
+                "compute_line_total({qty}, {prix})"
+            );
+        }
+    }
+
     // P9 (review pass 3 A) : unit tests pure `escape_like`. Sans Pool DB —
     // valide simplement que les métacaractères LIKE sont neutralisés avant
     // d'être passés à la requête paramétrée (complément aux tests d'intégration).

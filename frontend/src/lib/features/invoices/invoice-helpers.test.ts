@@ -20,6 +20,46 @@ describe('computeLineTotal', () => {
 	});
 });
 
+// Story 111-7 (#1443), AC4 : table des cas du total de ligne, copiée à
+// l'identique dans `crates/kesh-db/src/repositories/invoices.rs` (module de tests,
+// `TABLE_TOTAL_DE_LIGNE`), qui fige l'arrondi du serveur (`round_dp(4)`, au pair).
+// Changer l'arrondi de l'écran fait rougir ce test ; changer celui du serveur fait
+// rougir le test Rust. Angle mort assumé : une dérive entre les deux copies ne
+// rougit rien — toute modification se reporte dans les deux.
+const TABLE_TOTAL_DE_LIGNE: [string, string, string][] = [
+	// Égalités exactes au dix-millième : arrondi au pair.
+	['0.5', '0.0001', '0.0000'],
+	['1.5', '0.0003', '0.0004'],
+	['0.5', '0.0003', '0.0002'],
+	['2.5', '0.0001', '0.0002'],
+	// Produits non équidistants : inchangés.
+	['4.5', '200.00', '900.0000'],
+	['0.1', '0.2', '0.0200'],
+	['1', '10.0049', '10.0049'],
+];
+
+describe('111-7 — total de ligne arrondi au pair, comme le serveur', () => {
+	it.each(TABLE_TOTAL_DE_LIGNE)('computeLineTotal(%s, %s) = %s', (qty, prix, attendu) => {
+		expect(computeLineTotal(qty, prix)).toBe(attendu);
+	});
+	it.each(TABLE_TOTAL_DE_LIGNE)(
+		'computeInvoiceTotal d\'une seule ligne (%s, %s) = %s',
+		(qty, prix, attendu) => {
+			expect(computeInvoiceTotal([{ quantity: qty, unitPrice: prix }])).toBe(attendu);
+		},
+	);
+	it('le total somme les lignes arrondies une à une (1 × 10.0049 + 0.5 × 0.0001)', () => {
+		const lines = [
+			{ quantity: '1', unitPrice: '10.0049' },
+			{ quantity: '0.5', unitPrice: '0.0001' },
+		];
+		// Serveur : 10.0049 + 0.0000 = 10.0049 (affiché 10.00) ; demi loin de zéro
+		// donnerait 10.0050 (affiché 10.01).
+		expect(computeInvoiceTotal(lines)).toBe('10.0049');
+		expect(formatInvoiceTotal(computeInvoiceTotal(lines))).toContain('10.00');
+	});
+});
+
 describe('computeInvoiceTotal', () => {
 	it('sums line totals', () => {
 		const lines = [
