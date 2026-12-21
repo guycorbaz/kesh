@@ -2317,6 +2317,23 @@ async fn quatre_chemins(
     )
     .await;
     rendu.push(("PUT", s, b));
+    // Le refus laisse le brouillon inchangé (AC7).
+    let (_, relu) = envoyer(
+        c,
+        reqwest::Method::GET,
+        &format!("/api/v1/supplier-invoices/{}", ordinaire["id"]),
+        &c.admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        relu["version"], ordinaire["version"],
+        "{tag} : PUT inchangé"
+    );
+    assert_eq!(
+        relu["totalAmount"], ordinaire["totalAmount"],
+        "{tag} : PUT inchangé"
+    );
 
     // PUT d'un brouillon né de la complétion d'un document.
     let doc1 = document(pool, c.seeded.company_id, &format!("{tag}-d1"), None).await;
@@ -2338,6 +2355,22 @@ async fn quatre_chemins(
     )
     .await;
     rendu.push(("PUT-completion", s, b));
+    let (_, relu) = envoyer(
+        c,
+        reqwest::Method::GET,
+        &format!("/api/v1/supplier-invoices/{}", ne["id"]),
+        &c.admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        relu["version"], ne["version"],
+        "{tag} : PUT-completion inchangé"
+    );
+    assert_eq!(
+        relu["totalAmount"], ne["totalAmount"],
+        "{tag} : PUT-completion inchangé"
+    );
 
     // Complétion d'un document sans QR.
     let doc2 = document(pool, c.seeded.company_id, &format!("{tag}-d2"), None).await;

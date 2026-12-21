@@ -126,7 +126,7 @@ refusé pour un taux~: le taux ne se saisit qu'à la complétion.
 \begin{itemize}
     \item Une facture fournisseur n'a \textbf{pas de limite du nombre de lignes}, à la différence de la facture client (200 lignes). % R1873
     \item Son \textbf{total TTC} ne dépasse pas 100~000~000~000~000 (cent mille milliards)~; au-delà, Kesh la refuse sans rien enregistrer~: «~Total de la facture trop élevé~». La limite protège le grand livre d'une erreur de saisie~; aucune facture réelle n'en approche. % R1874
-    \item Un brouillon ou une pièce déjà enregistré dont une ligne dépasse un plafond (possible entre 10$^{12}$ et 10$^{15}$) est refusé à sa prochaine sauvegarde~: corrigez la ligne. % R1876
+    \item Un ancien brouillon (enregistré avant ces limites) dont une ligne dépasse un plafond (quantité, prix ou total de ligne) ou dont le total TTC dépasse 100~000~000~000~000 est refusé à sa prochaine modification~: corrigez-le. Sa validation reste possible. % R1876
 \end{itemize}
 
 Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau

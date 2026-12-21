@@ -376,9 +376,12 @@ pub(crate) fn new_from_document(
                 .map(|(l, &line_total)| (line_total, l.vat_rate))
                 .collect();
             // Story 111-1 (#825) : somme contrôlée. `to_new_supplier_invoice` a
-            // déjà refusé tout total hors plafond ; le débordement reste un 400.
-            let (_, _, sum_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs)
-                .map_err(|_| AppError::Validation("Total de la facture trop élevé".to_string()))?;
+            // déjà refusé tout total hors plafond ; le débordement reste un 400,
+            // avec le même message traduit que le dépôt.
+            let (_, _, sum_ttc) =
+                kesh_core::accounting::purchase_invoice_totals(&pairs).map_err(|_| {
+                    AppError::Database(kesh_db::errors::DbError::SupplierInvoiceTotalOutOfRange)
+                })?;
             if sum_ttc != qr_amount {
                 return Err(AppError::ImportCompletionRejected {
                     error_code: "AMOUNT_MISMATCH",

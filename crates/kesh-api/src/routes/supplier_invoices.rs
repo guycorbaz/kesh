@@ -560,8 +560,11 @@ impl CreateSupplierInvoiceRequest {
     /// et le refus `QR_FIELDS_FROM_DOCUMENT` (source [`PaymentSource::Document`]).
     ///
     /// **L'ordre des refus** (Story 111-1, #825, AC4) — le premier l'emporte ;
-    /// toujours un `400 VALIDATION_ERROR` qui nomme la ligne, **avant** toute
-    /// écriture et avant les coordonnées de paiement :
+    /// **avant** toute écriture. Les bornes de date (`borner`) se jugent avant
+    /// tout. Les points 1 à 3 rendent un `400 VALIDATION_ERROR` (les points 1 et
+    /// 2 nomment la ligne) ; le point 4 rend ses propres codes
+    /// (`SUPPLIER_INVOICE_DUE_BEFORE_INVOICE_DATE`, `INVALID_PAYMENT_DETAILS`,
+    /// `QR_FIELDS_FROM_DOCUMENT`) :
     ///
     /// 1. **première passe**, ligne par ligne : les **planchers** (la quantité
     ///    strictement positive, puis le prix unitaire positif ou nul — mêmes
@@ -1373,5 +1376,81 @@ mod scan_qr_tests {
             b.creditor_address.as_deref(),
             Some("Rue du Test 1, 1000 Lausanne, CH")
         );
+    }
+}
+
+#[cfg(test)]
+mod to_new_supplier_invoice_tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn requete(
+        quantity: Decimal,
+        unit_price: Decimal,
+        vat_rate: Decimal,
+    ) -> CreateSupplierInvoiceRequest {
+        CreateSupplierInvoiceRequest {
+            contact_id: 1,
+            supplier_invoice_number: None,
+            invoice_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            due_date: None,
+            creditor_iban: None,
+            creditor_qr_iban: None,
+            payment_reference: None,
+            expected_payment_amount: None,
+            project_id: None,
+            lines: vec![CreateSupplierInvoiceLineRequest {
+                description: "Ligne".to_string(),
+                quantity,
+                unit_price,
+                vat_rate,
+                expense_account_id: 1,
+            }],
+            confirm_not_duplicate: false,
+        }
+    }
+
+    fn message(r: Result<kesh_db::entities::NewSupplierInvoice, AppError>) -> String {
+        match r {
+            Err(AppError::Validation(m)) => m,
+            Err(_) => "autre erreur".to_string(),
+            Ok(_) => "accepté".to_string(),
+        }
+    }
+
+    /// AC2 : l'ordre des refus de la fonction commune, sans HTTP.
+    #[test]
+    fn to_new_supplier_invoice_refuses_in_the_documented_order() {
+        let conv = |r: CreateSupplierInvoiceRequest| {
+            message(r.to_new_supplier_invoice(1, PaymentSource::Body))
+        };
+        // Plancher avant plafond et avant tout calcul.
+        assert_eq!(
+            conv(requete(dec!(-1), dec!(1), dec!(7.7))),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        assert_eq!(
+            conv(requete(dec!(1), dec!(-0.01), dec!(7.7))),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        // Taux démesuré : refusé sans panique.
+        assert_eq!(
+            conv(requete(dec!(1), dec!(1), dec!(100.01))),
+            "Ligne 1 : taux de TVA hors bornes (0-100)"
+        );
+        // Total TTC au-delà de 10^14 : 101 lignes de 10^12 (le plafond de ligne),
+        // taux 0.
+        let mut r = requete(dec!(1000000), dec!(1000000), dec!(0));
+        let ligne = r.lines[0].quantity;
+        r.lines = (0..101)
+            .map(|_| CreateSupplierInvoiceLineRequest {
+                description: "Ligne".to_string(),
+                quantity: ligne,
+                unit_price: dec!(1000000),
+                vat_rate: dec!(0),
+                expense_account_id: 1,
+            })
+            .collect();
+        assert_eq!(conv(r), "Total de la facture trop élevé");
     }
 }
