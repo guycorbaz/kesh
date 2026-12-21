@@ -561,6 +561,12 @@ test('9 — cours manual apparu après l’écriture : FX_RATE_NOT_AFC sans cour
 	await expect(page.getByTestId('journal-entry-line-refusal-0')).toContainText('propre cours');
 	await expect(page.getByTestId('journal-entry-line-take-expected-0')).toHaveCount(0);
 	await capture(page, '10-rate-not-afc-garder');
+	// Le refus FX_RATE_NOT_AFC pose un toast d'erreur (svelte-sonner, en bas à droite) : survolé par
+	// le pointeur resté sur *Enregistrer*, il suspend sa disparition et intercepte le second clic
+	// jusqu'au délai (KF-070, #2058 ; même geste que KF-067, #1284, `opening-balances.spec.ts`).
+	// Le pointeur s'éloigne, puis le toast doit partir ; aucun délai fixe.
+	await page.mouse.move(0, 0);
+	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15000 });
 	await page.getByTestId('journal-entry-line-keep-rate-0').click();
 	const saved = page.waitForResponse((r) => r.url().includes(`/api/v1/journal-entries/${id}`) && r.request().method() === 'PUT');
 	await page.getByTestId('journal-entry-submit').click();

@@ -231,7 +231,7 @@ if [ -n "$APRES" ]; then
 fi
 
 # Valeurs factices : celles de `docs/testing.md`, littérales et sans portée.
-ADMIN_NOM=admin
+ADMIN_NOM='admin'
 ADMIN_MDP=e2e-admin-password-12chars
 JWT=dev-secret-at-least-32-bytes-long-for-testing
 SMTP_HOTE=smtp.invalid
@@ -915,7 +915,7 @@ jouer_crochet() { # $1 = phase
   local code
   # Sans `||` à droite : il neutraliserait le `set -e` du sous-shell, et seul le dernier
   # statut du crochet compterait.
-  # shellcheck disable=SC1091
+  # shellcheck disable=SC1091,SC2034 # SC2034 : `PHASE_APRES` est lue par le crochet sourcé
   (
     cd "$D/cwd" || exit 1
     HOME=$D/home

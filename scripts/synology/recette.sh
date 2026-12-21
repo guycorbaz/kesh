@@ -217,7 +217,7 @@ sys.stdout.write(t.replace("\"<mot de passe en clair, décodé>\"","\"%s\""%p))'
 echo "== Mise en place (réseau, base, comptes du manuel, schéma Kesh, seed)"
 docker network create "$NET" >/dev/null
 docker run -d --name "$DB" --network "$NET" -p 127.0.0.1::3306 -e MARIADB_ROOT_PASSWORD="$ROOTPW" "$IMG" >/dev/null
-for i in $(seq 120); do
+for _ in $(seq 120); do
     [ "$(docker logs "$DB" 2>&1 | grep -c 'ready for connections')" -ge 2 ] && sql -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 1
 done
 PORT=$(docker port "$DB" 3306/tcp | head -1 | sed 's/.*://')
@@ -245,6 +245,7 @@ lancer "$SCRIPTS/kesh-dump.sh" && ok "kesh-dump.sh sort en 0" || ko "kesh-dump.s
 verifier "droits de dump/" "$(stat -c %a "$W/kesh/dump")" 700
 verifier "droits du dump" "$(stat -c %a "$W/kesh/dump/kesh_pre_backup.sql.gz")" 600
 verifier "droits de l'empreinte" "$(stat -c %a "$W/kesh/dump/kesh_pre_backup.sql.gz.sha256")" 600
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier ".tmp et verrou restants" "$(ls -A "$W/kesh/dump" | grep -cE '\.tmp$|^\.verrou$')" 0
 verifier "tables dans le dump" "$(gzip -dc "$W/kesh/dump/kesh_pre_backup.sql.gz" | grep -c '^CREATE TABLE')" "$NT"
 cp -a "$W/kesh/dump" "$W/restaure/dump"      # « Restaurer dans un nouveau dossier » : l'état A
@@ -265,6 +266,7 @@ mkdir "$W/kesh/dump/.verrou"
 SORTIE=$(lancer "$SCRIPTS/kesh-dump.sh" 2>&1) && ko "dump sous verrou sorti en 0" || ok "verrou pris : refusé ($(echo "$SORTIE" | tail -1))"
 rmdir "$W/kesh/dump/.verrou"
 verifier "dump de la veille intact" "$(sha256sum "$W/kesh/dump/kesh_pre_backup.sql.gz" | cut -d' ' -f1)" "$H"
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier ".tmp restants" "$(ls -A "$W/kesh/dump" | grep -c '\.tmp$')" 0
 verifier "fichiers vides" "$(vides)" 0
 
@@ -280,7 +282,7 @@ SORTIE=$(lancer "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" 2>&1) && ko "Kesh 
 compose_factice '["sh", "-c", "exit 1"]' "always"
 # L'état alterne running / restarting à chaque redémarrage ; le délai entre deux redémarrages double à
 # chaque fois : attendre trois lectures « restarting » consécutives (0,5 s d'écart) avant de lancer.
-STABLE=0; for i in $(seq 80); do if [ "$(etat_kesh_api)" = restarting ]; then STABLE=$((STABLE+1)); [ $STABLE -ge 3 ] && break; else STABLE=0; fi; sleep 0.5; done
+STABLE=0; for _ in $(seq 80); do if [ "$(etat_kesh_api)" = restarting ]; then STABLE=$((STABLE+1)); [ $STABLE -ge 3 ] && break; else STABLE=0; fi; sleep 0.5; done
 verifier "kesh-api factice en boucle de redémarrage (3 lectures stables)" "$STABLE" 3
 SORTIE=$(lancer "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" 2>&1) && ko "Kesh « restarting » : sorti en 0" || { echo "$SORTIE" | grep -qF "(service « kesh-api ») est « restarting »" && ok "Kesh « restarting » → refus ($(echo "$SORTIE" | tail -1 | cut -c1-70)…)" || ko "refus, mais pas sur l'état restarting : $(echo "$SORTIE" | tail -1)"; }
 compose_factice '["sleep", "infinity"]' "no"; ( cd "$W/kesh" && docker compose pause kesh-api >/dev/null 2>&1 )
@@ -301,6 +303,7 @@ lancer "$SCRIPTS/kesh-restore.sh" "$W/inexistant" >/dev/null 2>&1 && ko "dossier
 SAUVEGARDE_DOSSIER="$W/kesh" SAUVEGARDE_RESEAU=$NOM-absent bash "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" >/dev/null 2>&1 && ko "serveur injoignable sorti en 0" || ok "serveur injoignable (sonde) : refus"
 verifier "base inchangée (aucun DROP)" "$(empreinte)" "$C"
 verifier "aucun dump de sécurité pris" "$(ls "$W/kesh/avant-restauration" 2>/dev/null | wc -l)" 0
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 
 echo "== 5. Contrôle négatif : rechargement par le compte de sauvegarde (kesh-dump.cnf à la place de kesh-restore.cnf)"
@@ -310,6 +313,7 @@ docker run --rm -v "$W/kesh:/k" "$IMG" sh -c 'mv /k/kesh-restore.cnf.vrai /k/kes
 [ $RC -ne 0 ] && ok "sortie non nulle ($RC)" || ko "contrôle négatif sorti en 0"
 echo "$SORTIE" | grep -q "ERROR 1044 .* to database 'kesh'" && ok "refus de privilège : $(echo "$SORTIE" | grep -m1 'ERROR 1044')" || ko "ERROR 1044 attendu"
 verifier "base intacte" "$(empreinte)" "$C"
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 docker run --rm -v "$W/kesh:/k" "$IMG" rm -rf /k/avant-restauration
 
@@ -320,12 +324,13 @@ SORTIE=$(lancer "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" 2>&1); RC=$?
 echo "$SORTIE" | grep -q "ÉCHEC — dump de sécurité impossible alors que la base kesh porte" && ok "échec dit : $(echo "$SORTIE" | grep -m1 'ÉCHEC' | cut -c1-120)…" || ko "message d'échec absent"
 verifier "base intacte (tables de base, aucun DROP)" "$(empreinte)" "$C"
 verifier "aucun fichier dans avant-restauration/" "$(find "$W/kesh/avant-restauration" -type f 2>/dev/null | wc -l)" 0
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 sql -e "DROP VIEW kesh.v_casse"
 
 echo "== 6. Dump nocturne lancé pendant une restauration : bloqué par le verrou"
 ( cd "$W/restaure" && lancer "$SCRIPTS/kesh-restore.sh" dump > "$W/restore-6.log" 2>&1; echo $? > "$W/restore-6.rc" ) &
-for i in $(seq 200); do [ -d "$W/kesh/dump/.verrou" ] && break; sleep 0.05; done
+for _ in $(seq 200); do [ -d "$W/kesh/dump/.verrou" ] && break; sleep 0.05; done
 SORTIE=$(lancer "$SCRIPTS/kesh-dump.sh" 2>&1) && ko "dump pendant la restauration : sorti en 0" || ok "dump pendant la restauration → refusé ($(echo "$SORTIE" | tail -1 | cut -c1-90)…)"
 wait
 verifier "restauration par CHEMIN RELATIF : code de sortie" "$(cat "$W/restore-6.rc")" 0
@@ -339,6 +344,7 @@ SECU1=$(sed -n 's/.*dump de sécurité de la base courante : //p' "$W/restore-6.
 verifier "droits du dossier de sécurité" "$(stat -c %a "$SECU1")" 700
 verifier "droits du dump de sécurité" "$(stat -c %a "$SECU1/kesh_pre_backup.sql.gz")" 600
 ( cd "$SECU1" && sha256sum -c --quiet kesh_pre_backup.sql.gz.sha256 ) && ok "empreinte du dump de sécurité" || ko "empreinte du dump de sécurité"
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 verifier "kesh-api non redémarré par le script" "$(kesh_api)" 0
 
@@ -353,9 +359,10 @@ verifier "« revenir » : base = état C d'avant la restauration" "$(empreinte)"
 echo "== 7-bis. Interruption réelle (SIGTERM pendant la restauration) : verrou libéré, puis « terminer »"
 SAUVEGARDE_DOSSIER="$W/kesh" SAUVEGARDE_RESEAU="$NET" bash "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" > "$W/restore-sig.log" 2>&1 &
 PID=$!   # le processus du script lui-même (non un sous-shell)
-for i in $(seq 200); do [ -d "$W/kesh/dump/.verrou" ] && break; sleep 0.05; done
+for _ in $(seq 200); do [ -d "$W/kesh/dump/.verrou" ] && break; sleep 0.05; done
 kill -TERM $PID; wait $PID; RC=$?
 [ $RC -ne 0 ] && ok "interrompu : sortie non nulle ($RC)" || ko "interrompu : sorti en 0"
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré après le signal" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 lancer "$SCRIPTS/kesh-restore.sh" "$W/restaure/dump" >/dev/null 2>&1; verifier "« terminer » après le signal : code" "$?" 0
 verifier "« terminer » après le signal : base = A" "$(empreinte)" "$A"
@@ -381,6 +388,7 @@ L1=$(grep -nxF "      $X1" "$W/casse-2.log" | cut -d: -f1); L2=$(grep -nxF "    
 grep -q "revenir  : relancez-le sur le PLUS ANCIEN dossier de avant-restauration/ pris depuis le début de cette restauration" "$W/casse-2.log" && ok "« revenir » : le plus ancien depuis le début de la restauration" || ko "« revenir » : consigne attendue"
 grep "revenir" "$W/casse-2.log" | grep -qF "$X2" && ko "« revenir » désigne le dossier du 2e passage" || ok "« revenir » ne désigne pas le dossier du 2e passage"
 grep -qF "ce passage : $X2" "$W/casse-2.log" && ok "dossier du 2e passage rappelé pour information" || ko "dossier du passage en cours non rappelé"
+# shellcheck disable=SC2010 # compte des résidus `.tmp` / `.verrou` par motif sur `ls -A` (fichiers cachés compris) ; noms fixes, sans caractère exotique
 verifier "verrou libéré" "$(ls -A "$W/kesh/dump" | grep -c '^\.verrou$')" 0
 lancer "$SCRIPTS/kesh-restore.sh" "$X1" >/dev/null 2>&1; verifier "« revenir » sur le dossier du 1er passage : code" "$?" 0
 verifier "« revenir » : base = A, l'état d'avant les deux passages" "$(empreinte)" "$A"

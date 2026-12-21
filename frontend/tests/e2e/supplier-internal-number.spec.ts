@@ -180,20 +180,48 @@ test.describe('Le numéro interne', () => {
 			// Tri croissant et décroissant, vérifié sur l'ordre des lignes.
 			const autre = await valider(d, await brouillon(d, null));
 			await page.goto('/supplier-invoices');
+			// L'adresse change avant que la liste triée soit rendue (KF-076, #2195) : on arme l'attente
+			// de la réponse du tri avant chaque clic, puis on lit.
+			const triee = (ordre: 'asc' | 'desc') =>
+				page.waitForResponse((r) => {
+					const u = new URL(r.url());
+					return (
+						u.pathname === '/api/v1/supplier-invoices' &&
+						u.searchParams.get('sort') === 'internalNumber' &&
+						u.searchParams.get('order') === ordre
+					);
+				});
+			const lireNumeros = async () =>
+				(await numerosAffiches(page).allTextContents()).filter((n) => n !== '—');
+			const reponseAsc = triee('asc');
 			await page.getByTestId('supplier-invoices-sort-internal-number').click();
+			expect((await reponseAsc).ok()).toBeTruthy();
 			await expect(page).toHaveURL(/sort=internalNumber/);
 			await expect(page).toHaveURL(/order=asc/);
 			await expect(numerosAffiches(page).first()).not.toHaveText('—');
-			const croissant = (await numerosAffiches(page).allTextContents()).filter((n) => n !== '—');
-			expect(croissant.indexOf(v.internalNumber)).toBeLessThan(
-				croissant.indexOf(autre.internalNumber),
-			);
+			// Au tri croissant : `v` (validée d'abord) précède `autre`. La lecture se répète jusqu'à
+			// l'ordre voulu (le rendu suit la réponse) ; aucun délai fixe.
+			const position = async (n: string) => (await lireNumeros()).indexOf(n);
+			const avant = async () => {
+				const [i, j] = [await position(v.internalNumber), await position(autre.internalNumber)];
+				return i >= 0 && j >= 0 && i < j;
+			};
+			await expect.poll(avant).toBe(true);
+			const croissant = await lireNumeros();
 			await capture(page, testInfo, 'liste-triee');
+			const reponseDesc = triee('desc');
 			await page.getByTestId('supplier-invoices-sort-internal-number').click();
+			expect((await reponseDesc).ok()).toBeTruthy();
 			await expect(page).toHaveURL(/order=desc/);
 			await expect(numerosAffiches(page).first()).toHaveText(
 				croissant[croissant.length - 1],
 			);
+			// Au tri décroissant : `autre` précède `v`.
+			const apres = async () => {
+				const [i, j] = [await position(v.internalNumber), await position(autre.internalNumber)];
+				return i >= 0 && j >= 0 && j < i;
+			};
+			await expect.poll(apres).toBe(true);
 
 			// Repassé en brouillon : conservé ; revalidé : le même.
 			const fiche = await page.goto(`/supplier-invoices/${v.id}`);
