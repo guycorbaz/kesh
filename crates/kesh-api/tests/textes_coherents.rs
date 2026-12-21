@@ -2435,7 +2435,7 @@ fn sonde_des_liens_de_version_du_site() {
 /// obligatoire : `88-1b`, `84-3a`, `39-11a2`).
 ///
 /// Faux positifs de la forme nue, **inventoriés** : une plage de classe `[0-9a-f]` (précédée de
-/// `[`), un nom composé collé à un mot ou à un tiret (`x-9a`), une date ISO suivie de `T`
+/// `[`), un numéro collé à un mot ou à un tiret (`ab88-1b`, `x-88-1b`), une date ISO suivie de `T`
 /// (majuscule : le motif est sensible à la casse). Les plages « 1-30, 31-60 » n'ont pas de lettre.
 fn mentions_de_story(texte: &str) -> Vec<usize> {
     let mot = Regex::new(r"\bStor(?:y|ies)\s+\d+[-.]\d+").unwrap();
@@ -2500,7 +2500,7 @@ fn sonde_des_mentions_de_story() {
         vec![1, 2]
     );
     // Faux positifs inventoriés : classe de caractères, date, plage, tiret collé.
-    assert!(mentions_de_story("[0-9a-f] 2026-12-21T10:00 1-30, 31-60 et x-9a").is_empty());
+    assert!(mentions_de_story("[0-9a-f] 2026-12-21T10:00 1-30, 31-60 ab88-1b x-88-1b").is_empty());
     // Un commentaire LaTeX ne va pas au PDF : il ne compte pas.
     let sans = manuel::sans_commentaires("texte % Story 81-1c\nsuite\n");
     assert!(mentions_de_story(&sans).is_empty());

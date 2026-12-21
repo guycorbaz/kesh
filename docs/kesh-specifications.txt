@@ -852,10 +852,10 @@ Dev :   Navigateur → Vite :5173 (hot reload) → proxy /api/* → Axum :3000
 **Dépendances croisées :**
 - `kesh-core` n'a aucune dépendance sur les autres crates internes
 - `kesh-db` dépend de `kesh-core` (types métier)
-- `kesh-api` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`, `kesh-reconciliation`
+- `kesh-api` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`, `kesh-import`, `kesh-qrbill`, `kesh-reconciliation`, `kesh-report`, `kesh-seed`, `kesh-vat` (relevé aux `Cargo.toml` le 2026-12-21)
 - `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill`
 - `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill`, `kesh-vat` (et non de `kesh-i18n`)
-- `kesh-seed` dépend de `kesh-core`, `kesh-db`
+- `kesh-seed` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`
 - Crates publiables : `kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul (`crates/kesh-qrbill/Cargo.toml`)
 
 ## Patterns d'Implémentation & Règles de Cohérence
