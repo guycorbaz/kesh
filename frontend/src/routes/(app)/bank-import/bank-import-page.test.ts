@@ -42,6 +42,7 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 }));
 
 import Page from './+page.svelte';
+import { listBankImports } from '$lib/features/bank-import/bank-import.api';
 
 function deferred<T>() {
 	let resolve!: (v: T) => void;
@@ -60,6 +61,7 @@ async function flush(): Promise<void> {
 
 beforeEach(() => {
 	companyGet.mockReset();
+	vi.mocked(listBankImports).mockClear();
 });
 
 afterEach(() => {
@@ -107,9 +109,50 @@ describe('Page d’import bancaire — lien de saisie à la main (Story v016-2b,
 			companyGet.mockResolvedValue({ bankAccounts: [] });
 			const { container } = render(Page);
 			await flush();
-			// La page est chargée : l'absence du lien n'est pas celle d'une page vide.
-			expect(container.querySelector('[data-testid="bank-import-upload"]')).not.toBeNull();
+			// La page est chargée : l'absence du lien n'est pas celle d'une page vide (le titre est là).
+			expect(container.querySelector('[data-testid="bank-import-page-title"]')).not.toBeNull();
 			expect(container.querySelector('[data-testid="bank-import-manual-link"]')).toBeNull();
+		});
+	}
+});
+
+// Story 111-5 (#2182) — la zone de dépôt est un geste d'écriture : Admin et Comptable seulement ;
+// le Consultation garde le titre et la liste des imports précédents, sans lecture de la société.
+// M1 : garde retirée de la zone ; M2 : garde absente de `loadCompany` ; M3 : garde inversée ;
+// M4 : garde posée aussi sur la liste.
+describe('Page d’import bancaire — zone de dépôt selon le rôle (Story 111-5, #2182)', () => {
+	for (const r of ['Admin', 'Comptable']) {
+		it(`${r} ⇒ société lue et zone de dépôt rendue (M3)`, async () => {
+			role.value = r;
+			companyGet.mockResolvedValue({ bankAccounts: [] });
+			const { container } = render(Page);
+			await flush();
+			expect(companyGet).toHaveBeenCalledWith('/api/v1/companies/current');
+			expect(container.querySelector('[data-testid="bank-import-upload"]')).not.toBeNull();
+		});
+	}
+
+	for (const r of ['Consultation', null]) {
+		it(`${r ?? 'aucun utilisateur'} ⇒ ni zone de dépôt (M1), ni lecture de la société (M2), liste gardée (M4)`, async () => {
+			role.value = r;
+			companyGet.mockResolvedValue({ bankAccounts: [] });
+			const { container } = render(Page);
+			await flush();
+			for (const id of [
+				'bank-import-upload',
+				'bank-account-select',
+				'bank-import-drop-zone',
+				'bank-import-file-input',
+				'bank-import-profiles-link',
+				'bank-import-company-loading',
+				'bank-import-company-load-error',
+			]) {
+				expect(container.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+			}
+			expect(companyGet).not.toHaveBeenCalled();
+			expect(container.querySelector('[data-testid="bank-import-page-title"]')).not.toBeNull();
+			expect(container.querySelector('[data-testid="bank-import-list-loading"]')).toBeNull();
+			expect(listBankImports).toHaveBeenCalled();
 		});
 	}
 });
