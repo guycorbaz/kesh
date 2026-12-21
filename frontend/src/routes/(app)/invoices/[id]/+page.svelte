@@ -1214,7 +1214,7 @@
 </script>
 
 <svelte:head>
-	<title>Facture — Kesh</title>
+	<title>{i18nMsg('invoice-view-title', 'Facture')} — Kesh</title>
 </svelte:head>
 
 {#snippet pdfButtons()}
@@ -1576,13 +1576,13 @@
 {/if}
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
 	<p class="text-sm text-destructive">{errorMsg}</p>
 {:else if invoice}
 	<div class="space-y-6" data-testid="invoice-detail">
 		<div>
-			<h1 class="text-2xl font-semibold">Facture</h1>
+			<h1 class="text-2xl font-semibold">{i18nMsg('invoice-view-title', 'Facture')}</h1>
 			<p class="text-sm text-text-muted">
 				{invoice.invoiceNumber ?? 'Brouillon'} — {statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
@@ -1600,18 +1600,18 @@
 
 		<div class="grid grid-cols-2 gap-4 text-sm">
 			<div>
-				<div class="text-text-muted">Date</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-date', 'Date')}</div>
 				<!-- Story v0171 (#879) : les dates de la fiche en forme suisse. -->
 				<div data-testid="invoice-detail-date">{formatSwissDate(invoice.date)}</div>
 			</div>
 			<div>
-				<div class="text-text-muted">Échéance</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-due-date', 'Échéance')}</div>
 				<div data-testid="invoice-detail-due">
 					{invoice.dueDate ? formatSwissDate(invoice.dueDate) : '—'}
 				</div>
 			</div>
 			<div>
-				<div class="text-text-muted">Conditions de paiement</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-payment-terms', 'Conditions de paiement')}</div>
 				<div>{invoice.paymentTerms ?? '—'}</div>
 			</div>
 			{#if projectLabel}
@@ -1653,10 +1653,10 @@
 		<table class="w-full border-collapse text-sm">
 			<thead>
 				<tr class="border-b border-border text-left">
-					<th class="py-2 pr-2">Description</th>
-					<th class="py-2 pr-2">Quantité</th>
-					<th class="py-2 pr-2">Prix unitaire</th>
-					<th class="py-2 pr-2">TVA %</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-description', 'Description')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
 					<!--
 						AC6-bis : la colonne suit la convention du fichier qu'elle modifie.
 						Les 5 en-têtes existants sont en français codé en dur ; les mettre
@@ -1664,8 +1664,8 @@
 						L'écran d'AVOIR, lui, utilise `i18nMsg` — et la colonne y suit
 						cette convention-là.
 					-->
-					<th class="py-2 pr-2">Compte de produit</th>
-					<th class="py-2 pr-2 text-right">Total</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
+					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 				</tr>
 			</thead>
 			<tbody>

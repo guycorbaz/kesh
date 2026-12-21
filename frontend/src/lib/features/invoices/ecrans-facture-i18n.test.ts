@@ -59,7 +59,8 @@ describe('écrans de facture sans français en dur (#1775)', () => {
 
 	it('le paragraphe du dialogue de conflit passe par une clé', () => {
 		const src = sansCommentaires(readFileSync(FICHIERS[0], 'utf8'));
-		expect(src).not.toContain('Cette facture a été modifiée ailleurs depuis votre ouverture');
+		expect(src).not.toMatch(/<p class="text-sm">\s*Cette facture/);
+		expect(src).toContain("'invoice-conflict-form-body'");
 	});
 
 	it('les clés neuves existent dans les quatre catalogues, et leur repli est la valeur fr-CH', () => {
