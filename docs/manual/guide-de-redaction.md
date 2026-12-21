@@ -221,9 +221,7 @@ Chaque prompt de développement et de revue d'un chapitre cite ce guide
 **Une puce qui entre par une fusion** (un epic dont la branche reprend `main`) porte son marqueur
 `% R###` dès la fusion, tiré du plus grand marqueur du manuel plus un
 (`grep -rhoE "% R[0-9]+" docs/manual/fr | sed 's/% R//' | sort -n | tail -1`). La marque `% report`
-n'existe plus. L'inventaire de l'epic fusionné reçoit les nouveaux marqueurs dans la même PR. Le script
-`langage-clair.py` ne compte que les marqueurs `R` suivis de trois chiffres exactement : un marqueur à
-quatre chiffres compte pour son préfixe.
+n'existe plus. L'inventaire de l'epic fusionné reçoit les nouveaux marqueurs dans la même PR. Le script `langage-clair.py` compte les marqueurs `R` suivis d'au moins trois chiffres.
 
 ## 13. Versions et numéros d'issue
 

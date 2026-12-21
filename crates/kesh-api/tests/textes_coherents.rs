@@ -4669,7 +4669,12 @@ fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
         .iter()
         .position(|l| !g29_commentaire_tex(l) && G29_SECTION.is_match(l))
     {
-        let etiquette = |l: &str| !g29_commentaire_tex(l) && l.contains("\\label{");
+        let etiquette = |l: &str| {
+            !g29_commentaire_tex(l)
+                && regex::Regex::new(r"^[^%]*\\label\{sec:")
+                    .expect("regex valide")
+                    .is_match(l)
+        };
         let suivante = lignes.get(i + 1).copied().unwrap_or("");
         if !etiquette(lignes[i]) && !etiquette(suivante) {
             erreurs.push(format!(
@@ -4966,6 +4971,8 @@ fn g29_temoins_sur_textes_fabriques() {
     c("\\section{Un}\ntexte\n", "(d ter)");
     c("\\section{Un}\ntexte\n\\label{sec:loin}\n", "(d ter)");
     c("\\section{Un}\n% \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un} % \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un}\n\\label{fig:un}\n", "(d ter)");
 
     // (g) liste et fichiers.
     let fichiers: BTreeMap<String, BTreeSet<String>> = [

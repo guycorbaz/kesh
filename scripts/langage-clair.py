@@ -427,7 +427,7 @@ def cmd_structure(args: argparse.Namespace) -> int:
         if "\\keshscreenshot" in l and partie != "\\keshmiseenoeuvre":
             erreurs.append(f"ligne {n} : capture hors de la partie « mise en œuvre »")
     clore()
-    regles = sorted(set(re.findall(r"% (R\d{3})", "\n".join(lignes))))
+    regles = sorted(set(re.findall(r"% (R\d{3,})", "\n".join(lignes))))
     for e in erreurs:
         print(e)
     print(f"sous-sections : {sections} ; erreurs de structure : {len(erreurs)} ; "
