@@ -912,15 +912,30 @@ async fn une_regle_d_une_carte_n_est_pas_masquee_par_une_facture_trop_payee(pool
     let (acceptees, refusees) = ctx.accepter_une(ctx.bank, proposition(t_banque)).await;
     assert!(acceptees.is_empty(), "{acceptees:?}");
     assert_eq!(refusees[0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    let a_une_regle = |propositions: &[Value], tx: i64| {
+        propositions
+            .iter()
+            .filter(|p| p["bankTransactionId"] == tx)
+            .flat_map(|p| p["candidates"].as_array().unwrap().iter())
+            .any(|c| c["candidateType"] == "rule")
+    };
+    assert!(
+        !a_une_regle(&ctx.proposals(ctx.bank).await, t_banque),
+        "témoin : la proposition d'un compte ordinaire ne porte pas la règle"
+    );
     assert_eq!(
         refusees[0]["details"]["reason"],
         "invoice_slightly_overpaid"
     );
 
-    // Carte : la règle s'accepte.
+    // Carte : la proposition porte la règle, et l'acceptation l'admet.
     let t_carte = ctx
         .transaction_referencee(ctx.carte, "100.03", "CHF", "2026-06-20", Some("F-1"))
         .await;
+    assert!(
+        a_une_regle(&ctx.proposals(ctx.carte).await, t_carte),
+        "la proposition d'une carte porte la règle (la facture trop payée ne la masque pas)"
+    );
     let (acceptees, refusees) = ctx.accepter_une(ctx.carte, proposition(t_carte)).await;
     assert!(refusees.is_empty(), "{refusees:?}");
     assert_eq!(acceptees.len(), 1);
