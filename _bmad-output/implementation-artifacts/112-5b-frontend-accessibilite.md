@@ -1,6 +1,6 @@
 # Story 112-5b : frontend — accessibilité, contours et compte archivé (lot sans risque ; scindée de la 112-5)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche issue de la scission de la 112-5 d'origine (passe P1 de validation, 2026-12-21, décision de l'orchestrateur, à confirmer par Guy) ; rédigée le 2026-12-20 (Sonnet 5.5) avec la 112-5, code lu dans `kesh-rel0280` (tête `ad81a4500`), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5b-frontend-accessibilite`, partie de `main` après l'entrée de la 0.28.0. Les quatre issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : attributs, une classe CSS, un libellé ; **aucune règle métier, aucune migration, aucun contrat d'API**. **Trois modules** de production : `shared/utils`, `components/ui`, `features/dunning`.*
 
@@ -72,5 +72,22 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+*(développement 2026-12-21, Sonnet 5.5)*
+
+**Étape 0** : tête `72662c307` = tête de l'epic, fusion sans objet. Lignes citées relues, toutes exactes : `settings/dunning/+page.svelte:208` `fetchAccounts(false)` ; `fee-income-account.ts:32-35` repli `#id` ; `app.html:2` `lang="fr"` ; `i18n.svelte.ts` `_locale = data.locale` ; `button.svelte:12` `border-border` ; `empty-state.svelte:32` ; `invoices/[id]/+page.svelte:873` `fetchAccounts(false)` pour `settleAccounts`.
+
+**Preuves par issue** (rouge vu au commit « tests rouges », vert au suivant ; la mutation = l'état d'avant le correctif) :
+- **#1992** : `i18n.svelte.test.ts` « `<html lang>` suit la locale servie » (M1 : sans l'affectation, rouge) ; `i18n.svelte.ts`, une ligne après `_locale = data.locale`.
+- **#1993** : `theme-contrastes.test.ts` « la variante `outline` emploie `border-input` » (M2, rouge avec `border-border`) ; `button.svelte:12`. Q3 : recommandation écrite suivie (jeton `border-input` existant, aucun jeton changé, `dark:border-input` laissé).
+- **#1998** : même fichier, « `EmptyState` emploie `border-input` » (M2) ; `empty-state.svelte:32` ; `empty-state.test.ts:28` mis à jour (assertion des classes).
+- **#1925** : `dunning-fee-account-page.test.ts` « un compte désigné puis archivé se nomme … » (M3 : `fetchAccounts(false)` rétabli, rouge, `#3`) ; `+page.svelte:208` `fetchAccounts(true)` ; `feeAccountLabel` ajoute « — archivé » quand `!a.active`. **Clé** : `account-archived-label` ne peut pas être réemployée (`lint-i18n-ownership` refuse la clé d'une autre feature) ; clé neuve `dunning-fee-account-archived` dans les quatre locales, `sitesTotal` 5564 → 5565.
+
+**Voisin de #1925 (vérifié, sorti du lot, non touché)** : `SettleInvoiceDialog.svelte:421` appelle le même `feeAccountLabel` avec `settleAccounts` de `invoices/[id]/+page.svelte:873` (`fetchAccounts(false)`) : avec un compte de frais archivé, la fiche de facture affiche toujours `#id`. Conformément à la fiche (cinq modules, recoupement 112-5a), **aucune ligne de `invoices/[id]/+page.svelte` n'est touchée** ; à ouvrir en issue par l'orchestrateur (correctif : `fetchAccounts(true)` à la ligne 873 ; le marqueur est déjà prêt dans `feeAccountLabel`). Autres sites d'`#id` : non inventoriés (hors périmètre).
+
+**Fichiers touchés** : `button.svelte`, `empty-state.svelte`, `i18n.svelte.ts`, `fee-income-account.ts`, `settings/dunning/+page.svelte`, quatre `messages.ftl`, tests (`i18n.svelte.test.ts`, `theme-contrastes.test.ts`, `empty-state.test.ts`, `dunning-fee-account-page.test.ts`, `i18n-keys.test.ts`), manuel `conseils-d-utilisation-au-quotidien.tex` (R1800, page de connexion toujours en `fr`) et `facturation.tex:1106` (R1801, compte de frais archivé nommé). R1800 et R1801 libres sur les branches `story/111-*` et `story/112-*` poussées.
+
+**Ce qui a tourné** : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; `vitest run` complet : 10 336 tests, deux échecs (`empty-state.test.ts`, `i18n-keys.test.ts`) corrigés ensuite, ces deux fichiers rejoués verts (15 tests), sans relancer la suite entière ; `cargo test -p kesh-i18n` vert ; `npm run build` vert. **Gate complet, E2E complet et `vitest` complet après correction finale : non lancés** (à l'orchestrateur). `ftl` : clé ajoutée sans test E2E.
+
+**Recette visuelle** : `/home/gcorbaz/devel/kesh-gate-logs/s112-5b/avant-apres.html` (base `kesh_112_5b`, port 3452, thème clair, serveur arrêté par PID). Boutons à contour : factures, écritures, réglages, rapprochement, contacts, plan comptable, dialogue « Nouveau compte » avec *Annuler* ; listes vides : factures, factures fournisseurs, projets, numéros de client ; frais de rappel avec compte actif puis archivé. « Avant » des contours obtenu en remettant `border-border` dans le DOM de la même page (aucun fichier écrasé). **Absente** : capture « avant » du compte archivé (`#id`), l'ancienne build n'étant pas conservée. Le contour pointillé à 3,33:1 ne paraît pas lourd ; aucun troisième jeton.
+
 - 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **4 issues**. Corrigé : V2-112-5b-1 (recoupement avec la 112-5a sur `invoices/[id]/+page.svelte` déclaré, voisin sorti en issue s'il se vérifie ; chapitre du manuel nommé). Réfutés : aucun. Prémisses relues au code : `conseils-d-utilisation-au-quotidien.tex:119`, § 1 de la fiche.
