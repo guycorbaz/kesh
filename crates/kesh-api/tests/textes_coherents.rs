@@ -4957,7 +4957,9 @@ fn g29_temoins_sur_textes_fabriques() {
     c("texte sans section\n", "(c)");
     c("", "(c)");
     c("\\section{Un}\n=======\n", "(h)");
-    assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\n% \\section{Deux}\n").is_empty());
+    assert!(
+        g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\n% \\section{Deux}\n").is_empty()
+    );
     // (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou sur la suivante.
     assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
     assert!(g29_controler_chapitre("c", "\\section{Un}\n\\label{sec:un}\ntexte\n").is_empty());
@@ -6431,7 +6433,9 @@ fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises()
             let texte = lire(&f);
             lus += 1;
             for n in g36_lignes_fausses(&texte) {
-                erreurs.push(format!("{f}:{n} : « ne comptabilise pas » sur les frais de rappel"));
+                erreurs.push(format!(
+                    "{f}:{n} : « ne comptabilise pas » sur les frais de rappel"
+                ));
             }
         }
     }
