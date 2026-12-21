@@ -1,6 +1,6 @@
 # Story 111.7 : le total de ligne estimé à l'écran s'arrondit au pair, comme le serveur (#1443)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Epic 111 (corrections de la v0.28.0), story 111-7 ; issue [#1443](https://github.com/guycorbaz/kesh/issues/1443) (**P3**). **Sans migration, sans changement du contrat de l'API, aucune facture existante ne change** (voir « Pourquoi rien déjà émis ne bouge »). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Décision du kickoff : l'écran s'aligne sur le serveur, jamais l'inverse.*
 
@@ -69,5 +69,14 @@ Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais 
 ## Dev Agent Record / File List / Change Log
 
 *(à remplir ; déclarer les mutations non jouées.)*
+
+### Dev Agent Record (Opus 5.5, 2026-12-21)
+
+**Étape 0.** `git fetch origin` : `origin/epic/111-corrections-bugs` = `ecf86f92b`, ancêtre de la tête de la branche (fusion sans objet). Lignes citées relues sur l'arbre :
+- `crates/kesh-db/src/repositories/invoices.rs:520` `fn compute_line_total(qty: Decimal, unit_price: Decimal) -> Decimal {` / `:521` `(qty * unit_price).round_dp(4)` — la fiche cite `:519-522` (doc-comment en `:519`) : inchangé. `new_line_total` `:526`, `compute_total` `:536`, insertion `:578` `let line_total = new_line_total(l);` : conformes.
+- `frontend/src/lib/features/invoices/invoice-helpers.ts:23` `const ROUND_HALF_UP = 1;`, `:30-36` `computeLineTotal`, `:44-60` `computeInvoiceTotal`, commentaire `:13-22` : conformes.
+- `InvoiceForm.svelte:643-650` (`lineTotal`, `totalAmount`), `:1345` et `:1388` (`formatInvoiceTotal`) : conformes ; seuls consommateurs.
+- Choix de l'AC4 : **table partagée Rust + Vitest** (tranché à la validation, prompt de l'orchestrateur).
+- Marqueur `R1778` : absent de `docs/manual` sur `origin/main`, `origin/epic/111-corrections-bugs` et les cinq branches `origin/story/111-*` poussées (`git grep -c 'R1778\b'`).
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW (V1-111-7-1, V1-111-7-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `InvoiceForm.svelte:1345` et `:1388` (`formatInvoiceTotal`), `invoice-helpers.ts:105-106` (`formatAmountOr(d, d ?? '')`, sans décimales), `amount-format.ts:25` (`decimals = 2`, et `:53-65` : `formatAmountOr` sans `decimals`) : les totaux s'affichent à deux décimales. Corrigé : recette et cas E2E sur le total de l'exemple à deux lignes, phrase du manuel (affichage au centime), AC4 réécrit (chaque côté figé, dérive non détectée : angle mort).
