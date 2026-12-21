@@ -2046,7 +2046,11 @@ async fn put_perime_d_un_parent_reste_accepte(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(res.status(), 200, "pas de 409 sur la page antérieure au sous-compte");
+    assert_eq!(
+        res.status(),
+        200,
+        "pas de 409 sur la page antérieure au sous-compte"
+    );
     let body: Value = res.json().await.unwrap();
     assert_eq!(body["postable"], false);
     assert_eq!(body["name"], "Caisse renommée");

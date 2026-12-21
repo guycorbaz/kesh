@@ -437,7 +437,8 @@ async fn membre_deja_range_au_milieu_n_annule_rien(pool: MySqlPool) {
 }
 
 /// Réutilisation : le compte devient non imputable, garde son nom, son type et
-/// sa `version`, et figure dans `reused` ; sans entrée d'audit propre.
+/// sa `version`, et figure dans `reused` ; une seule entrée d'audit à son nom,
+/// la trace du parent qui reçoit un sous-compte (Story 111-2, #1432).
 #[sqlx::test(migrations = "./test-schema")]
 async fn reutiliser_un_compte_le_rend_non_imputable(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -454,7 +455,7 @@ async fn reutiliser_un_compte_le_rend_non_imputable(pool: MySqlPool) {
     assert!(!apres.postable && !out.reused[0].postable);
     assert_eq!((apres.name, apres.version), (avant.name, avant.version));
     assert_eq!(lire(&pool, c1).await.parent_id, Some(r));
-    assert_eq!(audits(&pool, "account.updated", r).await, 0);
+    assert_eq!(audits(&pool, "account.updated", r).await, 1);
 }
 
 /// Réutiliser un compte qui a reçu une écriture avant l'appel →

@@ -1038,11 +1038,15 @@ async fn la_trace_du_parent_est_dans_la_transaction(pool: MySqlPool) {
     )
     .await;
     assert!(r.is_err(), "la création doit échouer : {r:?}");
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE number = '100' AND company_id = ?")
-        .bind(s.company_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let n: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE number = '100' AND company_id = ?")
+            .bind(s.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(n, 0, "le sous-compte n'est pas créé");
-    assert!(lire(&pool, groupe).await.postable, "le parent reste imputable");
+    assert!(
+        lire(&pool, groupe).await.postable,
+        "le parent reste imputable"
+    );
 }
