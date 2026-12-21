@@ -16,7 +16,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
-import { todayInZurich, wiredBankAccountViaApi } from './helpers/api-fixtures';
+import { caisse, todayInZurich, wiredBankAccountViaApi } from './helpers/api-fixtures';
 
 const FORMAT_DEFAUT = 'FF-{YEAR}-{SEQ:03}';
 const BACKEND = process.env.KESH_BACKEND_URL ?? 'http://127.0.0.1:3000';
@@ -201,9 +201,13 @@ test.describe('Le numéro interne', () => {
 			await expect(numerosAffiches(page).first()).not.toHaveText('—');
 			// Au tri croissant : `v` (validée d'abord) précède `autre`. La lecture se répète jusqu'à
 			// l'ordre voulu (le rendu suit la réponse) ; aucun délai fixe.
-			const position = async (n: string) => (await lireNumeros()).indexOf(n);
+			// Une seule lecture par tour de `poll` : jamais deux listes mêlées.
+			const ordre = async () => {
+				const l = await lireNumeros();
+				return [l.indexOf(v.internalNumber), l.indexOf(autre.internalNumber)];
+			};
 			const avant = async () => {
-				const [i, j] = [await position(v.internalNumber), await position(autre.internalNumber)];
+				const [i, j] = await ordre();
 				return i >= 0 && j >= 0 && i < j;
 			};
 			await expect.poll(avant).toBe(true);
@@ -218,7 +222,7 @@ test.describe('Le numéro interne', () => {
 			);
 			// Au tri décroissant : `autre` précède `v`.
 			const apres = async () => {
-				const [i, j] = [await position(v.internalNumber), await position(autre.internalNumber)];
+				const [i, j] = await ordre();
 				return i >= 0 && j >= 0 && j < i;
 			};
 			await expect.poll(apres).toBe(true);
@@ -305,14 +309,11 @@ test.describe('Le numéro interne', () => {
 
 			// Un groupe de lettrage nomme sa facture par le numéro interne.
 			const payee = await valider(d, await brouillon(d, null));
-			const comptes = (await (await d.ctx.get('/api/v1/accounts')).json()) as Array<{
-				id: number;
-				number: string;
-			}>;
+			const caisseId = await caisse(d.ctx);
 			const reglement = await d.ctx.post(`/api/v1/supplier-invoices/${payee.id}/pay`, {
 				data: {
 					settlementType: 'internal_account',
-					accountId: comptes.find((c) => c.number === '1000')!.id,
+					accountId: caisseId,
 					paymentDate: todayInZurich(),
 				},
 			});

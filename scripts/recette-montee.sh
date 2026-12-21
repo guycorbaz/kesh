@@ -915,11 +915,11 @@ jouer_crochet() { # $1 = phase
   local code
   # Sans `||` à droite : il neutraliserait le `set -e` du sous-shell, et seul le dernier
   # statut du crochet compterait.
-  # shellcheck disable=SC1091,SC2034 # SC2034 : `PHASE_APRES` est lue par le crochet sourcé
+  # shellcheck disable=SC1091
   (
     cd "$D/cwd" || exit 1
     HOME=$D/home
-    PHASE_APRES=$1
+    export PHASE_APRES=$1 # exportée : lue par le crochet sourcé
     set -e
     . "$D/apres.sh"
   ) > "$L/apres-phase$1.log" 2>&1

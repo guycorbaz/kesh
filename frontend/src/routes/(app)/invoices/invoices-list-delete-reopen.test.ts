@@ -163,8 +163,8 @@ describe('liste des factures — Supprimer rouvert sans ancien refus (105-1, #21
 		echouer(new Error('Relecture simulée en échec'));
 		// (1) l'avis de chargement est affiché…
 		await waitFor(() => expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull());
-		// (2) …et la suppression, elle, n'est ni refusée ni annoncée en échec.
-		expect(erreur()).toBeNull();
+		// (2) …et la suppression, elle, n'est pas annoncée en échec. Le dialogue est démonté : son avis
+		// `invoice-list-delete-dialog-error` ne pourrait pas paraître, seul `notifyError` prouve (M1b).
 		expect(notifyError).not.toHaveBeenCalled();
 	});
 });
