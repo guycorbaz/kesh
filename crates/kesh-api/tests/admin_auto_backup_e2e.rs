@@ -60,7 +60,8 @@ enum Ecrivain {
     /// réécritures comprises, dépasserait `n`. Faux pour un disque qui accepte
     /// la réécriture d'un octet déjà alloué : il refuse une réécriture
     /// d'en-tête de zip après recul, d'où la panique du `Drop` (`debug_assert!`
-    /// de `zip-2.6.1/src/write.rs:1078`).
+    /// de `zip-2.6.1/src/write.rs:1078` ; avec zip 9.10, c'est l'assertion de
+    /// `write.rs:963` qui panique, rejouée à la Story 113-4).
     AncienCumul(u64),
     /// Écrit normalement et relève chaque écriture (diagnostic de KF-063).
     Sonde(Arc<Mutex<Vec<Trace>>>),
@@ -904,7 +905,8 @@ async fn tour_sonde(i: &Install, ms: i64) -> (Vec<Trace>, u64) {
 /// la seconde, varie) ; une réécriture de 4 octets d'avant le manifeste est
 /// choisie, de cumul `c` ; l'ancien écrivain, à chaque limite de `[c, c + 3]`,
 /// rend `failed` (la panique de `zip-2.6.1/src/write.rs:1078` s'écrit sur
-/// stderr) ; l'écrivain de D6, limite à la position de cette réécriture ou à la
+/// stderr ; rejoué avec zip 9.10 à la Story 113-4 : même issue `failed`, par
+/// l'assertion de `zip-9.10.0/src/write.rs:963`) ; l'écrivain de D6, limite à la position de cette réécriture ou à la
 /// fin du fichier à cet instant, rend `disk_full`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 #[ignore = "diagnostic de KF-063 (#1261, AC13), joué à la main : --ignored --nocapture ; la panique attendue de zip s'écrit sur stderr"]

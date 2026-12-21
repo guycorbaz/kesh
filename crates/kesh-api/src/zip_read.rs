@@ -17,8 +17,11 @@
 //! Angles morts assumés, les mêmes que ceux de la sauvegarde :
 //! `ZipArchive::new` décode tout le répertoire central avant qu'on puisse
 //! compter les entrées (sa mémoire n'est bornée que par la taille reçue, donc
-//! par la limite du corps de la requête) ; deux entrées de même nom, le crate
-//! n'en garde qu'une, sans le dire.
+//! par la limite du corps de la requête) ; la table des entrées est indexée par
+//! les octets bruts du nom : un doublon exact est fusionné (visible par
+//! `has_duplicate_names()`, non testé ici), et deux noms aux octets différents
+//! mais de même nom décodé sont gardés tous deux ; deux relevés Wise de même
+//! devise sont de toute façon refusés en aval (`WISE_DUPLICATE_CURRENCY_FILE`).
 
 use std::io::{self, Cursor, Read};
 
@@ -133,9 +136,11 @@ fn has_csv_extension(name: &str) -> bool {
 ///    seules** (`by_index_raw`, sans décompresser — `by_index` refuserait
 ///    d'ouvrir une entrée chiffrée ou de méthode non gérée et ferait dire
 ///    « illisible ») : le chemin sur **toutes** les entrées
-///    ([`ZipRefusalReason::UnsafePath`] : nom absolu ou sortant de la racine,
-///    `enclosed_name()` à `None` ; barre oblique inverse ; deux-points d'une
-///    lettre de lecteur, que `enclosed_name()` ne refuse que sous Windows),
+///    ([`ZipRefusalReason::UnsafePath`] : nom sortant de la racine ou
+///    contenant un NUL, `enclosed_name()` à `None` ; barre oblique en tête,
+///    barre oblique inverse et deux-points d'une lettre de lecteur, que
+///    `enclosed_name()` accepte en tête depuis zip 9 (il lit le nom selon les
+///    règles Windows sur tout hôte) et que les gardes de Kesh refusent),
 ///    puis, sur les seules entrées retenues, le chiffrement
 ///    ([`ZipRefusalReason::Encrypted`]) et la méthode
 ///    ([`ZipRefusalReason::UnsupportedCompression`]) ;
@@ -163,8 +168,20 @@ pub fn extract_csv_entries(
         let entry = archive
             .by_index_raw(i)
             .map_err(|_| ZipRefusal::new(Unreadable, None))?;
-        let name = entry.name().to_string();
-        if entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') {
+        // `name()` rend un `Result` en zip 9 ; l'erreur y est inatteignable
+        // (UTF-8 valide pris tel quel, sinon CP437), mais un nom qu'on ne sait
+        // pas lire ne se prouve pas sûr : refus `UnsafePath`, sans nom à citer.
+        let name = entry
+            .name()
+            .map_err(|_| ZipRefusal::new(UnsafePath, None))?
+            .to_string();
+        // zip 9 tolère une racine en tête (`/x.csv` : `enclosed_name` la retire,
+        // zip 2 refusait) : le refus d'un chemin absolu se garde ici, comme avant.
+        if entry.enclosed_name().is_none()
+            || name.starts_with('/')
+            || name.contains('\\')
+            || name.contains(':')
+        {
             return Err(ZipRefusal::new(UnsafePath, Some(&name)));
         }
         let retained = !entry.is_dir() && !name.contains('/') && has_csv_extension(&name);
@@ -277,6 +294,57 @@ mod tests {
         assert!(!looks_like_zip(b"TransferWise ID,Date"));
         assert!(!looks_like_zip(b"\xEF\xBB\xBFTransferWise ID"));
         assert!(!looks_like_zip(b"PK"));
+    }
+
+    /// Remplace, dans les en-têtes local et central, les octets du nom d'une
+    /// entrée (même longueur) : fabrique à la main un nom que la crate `zip`
+    /// n'écrit pas (octets non UTF-8, ou UTF-8 sans drapeau UTF-8).
+    fn renommer(mut bytes: Vec<u8>, ancien: &[u8], nouveau: &[u8]) -> Vec<u8> {
+        assert_eq!(ancien.len(), nouveau.len());
+        let at: Vec<usize> = bytes
+            .windows(ancien.len())
+            .enumerate()
+            .filter(|(_, w)| *w == ancien)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at.len(), 2, "un nom dans l'en-tête local et le central");
+        for i in at {
+            bytes[i..i + nouveau.len()].copy_from_slice(nouveau);
+        }
+        bytes
+    }
+
+    /// Story 113-4 (AC5) — un nom d'entrée en octets **non UTF-8** (0xE9 seul)
+    /// est décodé en CP437 sans panique ; l'entrée `.csv` est retenue et son
+    /// contenu lu. Les deux versions de la bibliothèque décodent ce cas de même :
+    /// le test fixe le comportement, il ne distingue pas 2.6.1 de 9.x.
+    #[test]
+    fn un_nom_non_utf8_est_decode_en_cp437_sans_panique() {
+        let zip = renommer(
+            deflated(&[("rele_.csv", b"contenu-un")]),
+            b"rele_.csv",
+            b"rele\xE9.csv",
+        );
+        let x = extract(&zip).unwrap();
+        assert_eq!(x.csvs.len(), 1);
+        assert_eq!(x.csvs[0].bytes, b"contenu-un");
+        assert!(x.csvs[0].name.ends_with(".csv"), "{}", x.csvs[0].name);
+    }
+
+    /// Story 113-4 (AC5) — le cas qui **distingue** les versions : un nom UTF-8
+    /// valide **sans drapeau UTF-8** (2.6.1 le lit en CP437, 9.x en UTF-8). Une
+    /// entrée `.csv` est retenue et son contenu lu, une entrée `.pdf` est
+    /// ignorée ; le nom décodé n'est pas asserté (cas rare qui ne fausse ni les
+    /// comptes ni les données, décision de Guy du 2026-12-04).
+    #[test]
+    fn un_nom_utf8_sans_drapeau_est_retenu_par_son_extension() {
+        let zip = deflated(&[("rele_.csv", b"contenu-deux"), ("rele_.pdf", b"x")]);
+        let zip = renommer(zip, b"rele_.csv", "rel\u{e9}.csv".as_bytes());
+        let zip = renommer(zip, b"rele_.pdf", "rel\u{e9}.pdf".as_bytes());
+        let x = extract(&zip).unwrap();
+        assert_eq!(x.csvs.len(), 1);
+        assert_eq!(x.csvs[0].bytes, b"contenu-deux");
+        assert_eq!(x.ignored.len(), 1);
     }
 
     #[test]
