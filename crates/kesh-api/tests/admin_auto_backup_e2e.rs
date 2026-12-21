@@ -1057,6 +1057,18 @@ fn vieillir(chemin: &Path) {
         .unwrap();
 }
 
+/// Pose la date de modification d'un fichier à l'**horloge du processus** : un
+/// `.partial` récent (écriture peut-être en cours), indépendamment de la date
+/// réelle du système de fichiers (#1209).
+fn dater_maintenant(chemin: &Path) {
+    std::fs::File::options()
+        .write(true)
+        .open(chemin)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now())
+        .unwrap();
+}
+
 /// Un `.partial` abandonné de `auto/` est supprimé au tour suivant, un
 /// `.partial` récent (écriture peut-être en cours, autre processus) reste ;
 /// un `.partial` pré-import abandonné est supprimé par un import (AC28, F9,
@@ -1070,6 +1082,12 @@ async fn partiels_residuels_supprimes(pool: MySqlPool) {
     vieillir(&i.auto().join(residuel));
     let recent = "kesh-auto-20260102T000000000Z.keshbackup.partial";
     std::fs::write(i.auto().join(recent), b"en cours ailleurs").unwrap();
+    // Sa date de modification est posée **à l'horloge du processus**, celle que
+    // `supprimer_les_partiels_ages` compare à `meta.modified()` : sous `NO_FAKE_STAT=1`
+    // la date réelle du système de fichiers serait celle de 2026 pendant que le
+    // processus est en 2027, et le fichier récent paraîtrait vieux de plusieurs
+    // semaines (#1209).
+    dater_maintenant(&i.auto().join(recent));
     let now = instant(0);
     assert_eq!(
         run_once(&i.state, TestEnv::large(), now, Trigger::Manual)

@@ -1884,7 +1884,17 @@ async fn abandon_au_delai_le_permis_reste_pris(pool: MySqlPool) {
             }))
             .avec_delai(Duration::from_millis(2000)),
     );
-    assert!(!sonde_bloquee(&b, &jeton).await, "témoin : sonde servie");
+    // Témoin : la sonde est servie — **attendue par sa réponse**, sans seuil de latence
+    // (#1126). Un délai de 300 ms (`sonde_bloquee`) sur une requête qui ouvre une connexion
+    // neuve (`after_release` ferme chaque connexion du pool des outils) puis authentifie le
+    // dépasse sous charge sans qu'aucun permis soit pris : le témoin rougissait pour rien.
+    let temoin = tokio::time::timeout(
+        Duration::from_secs(10),
+        b.mcp(Some(&jeton), &appel(9, "kesh_version", json!({}))),
+    )
+    .await
+    .expect("témoin : la sonde est servie, aucun permis n'est pris");
+    assert_eq!(temoin.json(), attendu_version_delai(9, 2.0));
     let verrou = verrouiller_le_plan(&pool).await;
     let corps = appel(1, "lecteur_retarde", json!({}));
     let (r1, r2, r3) = tokio::join!(

@@ -42,7 +42,9 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{NewJournalEntry, NewJournalEntryLine};
 use kesh_db::errors::{DbError, SettlementCancelBlocker};
-use kesh_db::repositories::{journal_entries, reconciliation_cancel, supplier_invoices};
+use kesh_db::repositories::{
+    grouped_settlements, journal_entries, reconciliation_cancel, supplier_invoices,
+};
 use kesh_db::test_fixtures::{
     SeededCompany, attendre_des_requetes_en_cours, seed_accounting_company,
 };
@@ -1190,6 +1192,60 @@ async fn a_supplier_unreconciliation_waits_for_a_concurrent_close(pool: MySqlPoo
         "le geste devait attendre la clôture puis refuser l'exercice clos — reçu {result:?}"
     );
     assert_supplier_link_intact(&pool, &seeded, r, ecritures).await;
+}
+
+/// #1256 — **le plan de la lecture verrouillante des membres fournisseur**
+/// (`grouped_settlements::locked_supplier_members`, `SELECT … FOR UPDATE`) passe par
+/// l'index de `settlement_journal_entry_id`, comme celui du classement : un parcours par
+/// `idx_supplier_invoices_company_status` verrouillerait **toutes** les factures payées de la
+/// société. Même décor que le test du classement (trois factures payées).
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_locked_supplier_members_read_the_settlement_entry_index(pool: MySqlPool) {
+    use sqlx::Row;
+    let (seeded, r) = monter_fournisseur(&pool).await;
+    let f = preparer_sans_reglages(&pool, &seeded, r).await;
+    for (numero, montant) in [("FF-PLAN-2", dec!(10.00)), ("FF-PLAN-3", dec!(20.00))] {
+        fournisseur_rapproche::facture_payee(&pool, &seeded, f, numero, jour(2026, 6, 16), montant)
+            .await;
+    }
+    let lie = format!(
+        "SELECT id, version, paid_at FROM supplier_invoices {} FOR UPDATE",
+        grouped_settlements::SUPPLIER_MEMBERS_WHERE
+    )
+    .replacen('?', &seeded.company_id.to_string(), 1)
+    .replacen('?', &r.settlement_entry_id.to_string(), 1);
+    assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
+    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lignes.len(), 1, "{lie}");
+    let cle: Option<String> = lignes[0].try_get("key").unwrap();
+    assert_eq!(
+        cle.as_deref(),
+        Some("fk_supplier_invoices_settlement_je"),
+        "⛔ la lecture verrouillante des membres verrouillerait d'autres factures que les siennes"
+    );
+}
+
+/// #1256 — le prédicat des membres est **recopié** du classement : un changement de l'un
+/// sans l'autre rougit. Les deux filtrent sur la société, l'écriture de règlement et le statut
+/// `paid` ; le classement ne porte ni `ORDER BY`, que les membres ajoutent.
+#[test]
+fn the_supplier_members_predicate_is_the_classification_predicate() {
+    let normalise = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let membres = normalise(grouped_settlements::SUPPLIER_MEMBERS_WHERE);
+    let classement = normalise(reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL);
+    let predicat = "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid'";
+    assert!(
+        classement.ends_with(predicat),
+        "le classement a changé de prédicat : {classement}"
+    );
+    assert_eq!(
+        membres.trim_end_matches(" ORDER BY id"),
+        predicat,
+        "les membres ont un prédicat différent de celui du classement : {membres}"
+    );
 }
 
 /// T-a12 (AC-a4) — **le plan de la lecture verrouillante du classement** passe

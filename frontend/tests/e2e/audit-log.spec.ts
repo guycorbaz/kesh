@@ -5,7 +5,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
-import { createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
+import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
 
 /**
  * Tests E2E — l'écran du journal d'audit (Story 25-1c-b1, #378).
@@ -62,6 +62,7 @@ test('un Comptable ouvre le journal par le menu, filtre, déplie et exporte', as
 	const ctx = await authedApiContext(page);
 	let contactId: number;
 	let label: string;
+	let jourDeLEntree: string;
 	try {
 		const res = await ctx.post('/api/v1/contacts', {
 			data: {
@@ -74,6 +75,17 @@ test('un Comptable ouvre le journal par le menu, filtre, déplie et exporte', as
 		});
 		expect(res.ok(), `création du contact : ${res.status()}`).toBeTruthy();
 		contactId = (await res.json()).id as number;
+		// Le jour de l'ENTRÉE elle-même (#1210) : `created_at` est posé par MariaDB, non par le
+		// runner ; filtrer sur le jour du runner (`todayInZurich()`) ferait dépendre la spec d'une
+		// horloge qui n'est pas celle qui a daté l'entrée (minuit à Zurich, runner décalé).
+		const lu = await ctx.get(`/api/v1/audit-log?entityType=contact&entityId=${contactId}`);
+		expect(lu.ok(), `lecture du journal : ${lu.status()}`).toBeTruthy();
+		const entree = ((await lu.json()).items as { action: string; createdAt: string }[]).find(
+			(e) => e.action === 'contact.created',
+		)!;
+		jourDeLEntree = new Date(entree.createdAt).toLocaleDateString('sv-SE', {
+			timeZone: 'Europe/Zurich',
+		});
 		const vocab = await (await ctx.get('/api/v1/audit-log/vocabulary')).json();
 		label = (vocab.actions as { code: string; label: string }[]).find(
 			(a) => a.code === 'contact.created',
@@ -122,13 +134,13 @@ test('un Comptable ouvre le journal par le menu, filtre, déplie et exporte', as
 	await expect(page.getByTestId('audit-log-empty')).toBeVisible();
 	await expect(row).toHaveCount(0);
 
-	// 6. ⛔ La période qui la GARDE se calcule en jour de Zurich, comme le filtre de la route
+	// 6. ⛔ La période qui la GARDE est le jour de Zurich de l'entrée (`jourDeLEntree`), comme le filtre de la route
 	// depuis la Story 36-10 (#1147) : entre 22 h ou 23 h et minuit UTC, le jour de Zurich est le
 	// LENDEMAIN du jour UTC, et un jour UTC ne garderait pas l'entrée. La spec ne joue cette
 	// nuit-là que lancée à cette heure : le filtre de nuit se teste, déterministe, par HTTP
 	// (`crates/kesh-api/tests/audit_log_e2e.rs`).
-	await page.getByTestId('audit-log-filter-date-from').fill(todayInZurich());
-	await page.getByTestId('audit-log-filter-date-to').fill(todayInZurich());
+	await page.getByTestId('audit-log-filter-date-from').fill(jourDeLEntree);
+	await page.getByTestId('audit-log-filter-date-to').fill(jourDeLEntree);
 	await page.getByTestId('audit-log-filter-date-to').blur();
 	await expect(row).toHaveCount(1);
 });

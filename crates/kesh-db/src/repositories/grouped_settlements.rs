@@ -1496,7 +1496,10 @@ pub(crate) struct SupplierGroupMember {
 /// (`reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), par l'index de
 /// `settlement_journal_entry_id`. Une facture **détachée** (annulée, colonnes
 /// vidées, AC7) n'en est plus.
-const SUPPLIER_MEMBERS_WHERE: &str =
+///
+/// `pub` pour les tests de son plan et de sa parité avec le classement
+/// (`tests/reconciliation_cancel.rs`, #1256) : le comportement est inchangé.
+pub const SUPPLIER_MEMBERS_WHERE: &str =
     "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id";
 
 /// Les factures fournisseur d'une écriture groupée, par identifiant croissant
