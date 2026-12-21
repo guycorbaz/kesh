@@ -1933,7 +1933,7 @@ development_status:
 
   # Epic 113 — Sécurité (kickoff le 2026-12-21, décision de Guy) ; parti de origin/main (c9a3706ab) ; v0.29.0 (coupure 2026-12-23 midi), ce qui n'est pas prêt part par une release dédiée juste après ; sans migration ; ⚠️ contrat (113-2) ; fichier : planning-artifacts/epic-113-securite.md
   epic-113: in-progress  # 2026-12-21 kickoff rédigé (Opus 5.5) ; branche epic/113-securite ; cinq P1 (#2072, #2070, #958, #790, #1383), une issue par story ; Q1 (étiquette de #1383, milestones), Q2 (libellé « vol de jeton »), Q3 (pas de story de solde) au Project Lead
-  113-1-assistant-garde-administrateur: backlog  # #2072 P1 ; la première
+  113-1-assistant-garde-administrateur: drafted  # #2072 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : dix routes vers admin_routes (dont finalize), /state reste ouverte ; Q1 clés d API, Q2 ⚠️ ; validation à lancer
   113-2-jeton-renouvellement-cookie-seul: backlog  # #2070 P1 ; rupture du contrat : ⚠️ et b
   113-3-mot-de-passe-et-vol-de-jeton: backlog  # #958 P1 ; relevé au code d'abord, peut se scinder ; après la 113-2
   113-4-zip-version-9: backlog  # #790 P1 ; sauvegardes : aller-retour d'une archive de la 0.28.0
