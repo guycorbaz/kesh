@@ -5496,6 +5496,7 @@ dunning-fee-account-warning = Some levels carry fees, but no usable income accou
 dunning-fee-account-label = Account
 dunning-fee-account-none = — No account designated
 dunning-fee-account-saved = Reminder fee account saved.
+dunning-fee-account-archived = archived
 invoices-settle-unpaid-fees = Amount due: { $amountDue }; uncollected reminder fees: { $fees }. An amount beyond the amount due, up to these fees, goes to reminder fee income.
 invoices-settle-fee-part-account = Including { $fee } of reminder fees, posted to account { $account }.
 invoices-settle-fee-part = Including { $fee } of reminder fees.

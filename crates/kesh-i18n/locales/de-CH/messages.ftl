@@ -5490,6 +5490,7 @@ dunning-fee-account-warning = Mahnstufen enthalten Gebühren, aber es ist kein v
 dunning-fee-account-label = Konto
 dunning-fee-account-none = — Kein Konto festgelegt
 dunning-fee-account-saved = Konto für Mahngebühren gespeichert.
+dunning-fee-account-archived = archiviert
 invoices-settle-unpaid-fees = Offener Betrag: { $amountDue }; nicht vereinnahmte Mahngebühren: { $fees }. Ein Betrag über dem offenen Betrag geht bis zu diesen Gebühren auf den Ertrag aus Mahngebühren.
 invoices-settle-fee-part-account = Davon { $fee } Mahngebühren, gebucht auf das Konto { $account }.
 invoices-settle-fee-part = Davon { $fee } Mahngebühren.

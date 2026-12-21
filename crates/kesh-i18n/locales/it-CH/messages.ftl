@@ -5491,6 +5491,7 @@ dunning-fee-account-warning = Alcuni livelli comportano spese, ma nessun conto d
 dunning-fee-account-label = Conto
 dunning-fee-account-none = — Nessun conto designato
 dunning-fee-account-saved = Conto delle spese di sollecito registrato.
+dunning-fee-account-archived = archiviato
 invoices-settle-unpaid-fees = Saldo dovuto: { $amountDue }; spese di sollecito non incassate: { $fees }. Un importo oltre il saldo dovuto, fino a queste spese, va al ricavo delle spese di sollecito.
 invoices-settle-fee-part-account = Di cui { $fee } di spese di sollecito, registrate sul conto { $account }.
 invoices-settle-fee-part = Di cui { $fee } di spese di sollecito.
