@@ -33,6 +33,7 @@ use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
+use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
@@ -1499,14 +1500,22 @@ pub async fn get_proposals(
         // des deux côtés, en deux écritures (prédicat SQL ici, Rust à
         // l'acceptation) tenues d'accord par le test
         // `proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder`.
-        let candidates = reconciliation_repo::find_unpaid_invoices_for_window(
-            &state.pool,
-            current_user.company_id,
-            InvoiceDateWindow::for_transaction(&tx),
-            tx.amount,
-            underpayment_tolerance,
-        )
-        .await?;
+        // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
+        // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
+        // liste vide, sans erreur.
+        let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+        let candidates = if carte {
+            Vec::new()
+        } else {
+            reconciliation_repo::find_unpaid_invoices_for_window(
+                &state.pool,
+                current_user.company_id,
+                InvoiceDateWindow::for_transaction(&tx),
+                tx.amount,
+                underpayment_tolerance,
+            )
+            .await?
+        };
         // Story 29-6 (#665, revue de code P1, E1) — les factures que la borne
         // basse vient d'écarter (le paiement les dépasse de 1 à 5 centimes).
         // Avant la story, elles étaient candidates et, portant un indice,
@@ -1514,7 +1523,7 @@ pub async fn get_proposals(
         // deviendrait la proposition, et *Accepter* porterait en produit le
         // paiement d'un client identifié, la facture restant due. Lues
         // seulement si une règle existe : sans règle, il n'y a rien à garder.
-        let slightly_overpaid = if active_rules.is_empty() {
+        let slightly_overpaid = if carte || active_rules.is_empty() {
             Vec::new()
         } else {
             reconciliation_repo::find_invoices_slightly_overpaid_for_window(
@@ -3330,8 +3339,9 @@ async fn accept_one_invoice(
     // (a) Compte de banque au grand livre — inline, comme le chemin `split`
     //     (les helpers `bank_accounts::*` prennent un `&MySqlPool`, pas un
     //     Executor générique).
-    let bank_ledger_row: Option<(Option<i64>,)> = sqlx::query_as(
-        "SELECT journal_account_id FROM bank_accounts WHERE company_id = ? AND id = ? LIMIT 1",
+    let bank_ledger_row: Option<(Option<i64>, BankAccountKind)> = sqlx::query_as(
+        "SELECT journal_account_id, account_kind FROM bank_accounts \
+         WHERE company_id = ? AND id = ? LIMIT 1",
     )
     .bind(company_id)
     .bind(bank_account_id)
@@ -3339,8 +3349,18 @@ async fn accept_one_invoice(
     .await
     .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let bank_ledger_account_id = match bank_ledger_row {
-        Some((Some(id),)) => id,
-        Some((None,)) => {
+        Some((Some(id), BankAccountKind::Bank)) => id,
+        // Story 111-9 (#1033) — un client ne paie pas sur la carte du titulaire :
+        // même règle et même code que le dialogue de règlement
+        // (`invoice_settlements_write`). Après « non configuré », qui garde son rang.
+        Some((Some(_), BankAccountKind::CreditCard)) => {
+            return Err(FailedProposal {
+                bank_transaction_id,
+                error_code: "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD".to_string(),
+                details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+            });
+        }
+        Some((None, _)) => {
             return Err(FailedProposal {
                 bank_transaction_id,
                 error_code: "BANK_ACCOUNT_NOT_CONFIGURED".to_string(),
@@ -7338,6 +7358,9 @@ pub(super) struct LinkPreflight {
     pub(super) currency: String,
     /// `provider` posé sur le compte bancaire (PayPal, Stripe, Wise).
     pub(super) is_provider: bool,
+    /// Story 111-9 (#1033) — le compte bancaire est une carte de crédit : aucune
+    /// facture client ne lui est proposée.
+    pub(super) is_credit_card: bool,
 }
 
 impl LinkPreflight {
@@ -7402,6 +7425,7 @@ pub(super) async fn link_preflight(
         ledger_account_id: ledger,
         currency,
         is_provider: account.provider_settings.is_provider(),
+        is_credit_card: account.account_kind == BankAccountKind::CreditCard,
     })
 }
 

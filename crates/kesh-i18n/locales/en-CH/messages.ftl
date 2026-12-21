@@ -1813,6 +1813,7 @@ reconciliation-failed-account-not-postable-generic = A counterpart account is no
 reconciliation-failed-bank-account-not-configured = The bank account is not linked to any active ledger account: link one under Administration → Bank accounts.
 reconciliation-failed-bank-account-not-found = Bank account not found.
 reconciliation-failed-bank-account-closed = The bank account is closed: it is read-only. To record a transaction on it, reopen it first (Administration → Bank accounts).
+reconciliation-failed-settlement-account-is-credit-card = A customer invoice cannot be settled by a credit card transaction: match this refund to a manual entry.
 reconciliation-failed-bank-transaction-not-found = Transaction not found: it was deleted with its import, or does not belong to this bank account.
 reconciliation-failed-already-rejected = This transaction has already been rejected: it is no longer proposed. Its rejection can be undone from the detail of its import (Import statements).
 reconciliation-failed-changed-during-batch = The transaction changed during processing — reconciled, rejected or deleted by another operation.

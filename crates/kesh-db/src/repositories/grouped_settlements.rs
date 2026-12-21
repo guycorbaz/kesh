@@ -33,6 +33,7 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
+use crate::entities::bank_account::BankAccountKind;
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{
     Invoice, NewInvoiceSettlement, NewJournalEntry, NewJournalEntryLine, SupplierInvoice,
@@ -202,6 +203,9 @@ pub enum GroupRefusal {
     BankAccountNotFound,
     /// Le compte bancaire est clos.
     BankAccountClosed,
+    /// Le compte bancaire est une carte de crédit : une facture client ne s'y
+    /// règle pas (Story 111-9, #1033 ; même règle que le dialogue de règlement).
+    SettlementAccountIsCreditCard,
     /// Un compte que l'écriture écrirait coïncide avec un compte de tiers
     /// (`D X / C X`) — `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, avec les
     /// rôles réels de [`SettlementAccountRole`] : `Counterparty` (le compte de
@@ -762,18 +766,19 @@ async fn settle_client_inner(
 
     // (5) Le compte bancaire : lié, ouvert, non archivé ; le compte de banque
     //     n'est le compte de créance d'aucune facture.
-    let bank_row: Option<(Option<i64>, bool)> = sqlx::query_as(
-        "SELECT journal_account_id, archived FROM bank_accounts WHERE company_id = ? AND id = ?",
+    let bank_row: Option<(Option<i64>, bool, BankAccountKind)> = sqlx::query_as(
+        "SELECT journal_account_id, archived, account_kind FROM bank_accounts \
+         WHERE company_id = ? AND id = ?",
     )
     .bind(company_id)
     .bind(bank_account_id)
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let bank_ledger_account_id = match bank_row {
-        None | Some((_, true)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
-        Some((None, false)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
-        Some((Some(id), false)) => id,
+    let (bank_ledger_account_id, bank_kind) = match bank_row {
+        None | Some((_, true, _)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
+        Some((None, false, _)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
+        Some((Some(id), false, kind)) => (id, kind),
     };
     match super::bank_accounts::ensure_open_in_tx(tx, company_id, bank_account_id).await {
         Ok(()) => {}
@@ -782,6 +787,12 @@ async fn settle_client_inner(
         }
         Err(DbError::NotFound) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
         Err(e) => return Err(e),
+    }
+    // Story 111-9 (#1033) — un client ne paie pas sur la carte du titulaire
+    // (règle du dialogue de règlement, `SettlementAccountIsCreditCard`). Après
+    // « non configuré » et « clos », avant le refus du compte de créance.
+    if bank_kind == BankAccountKind::CreditCard {
+        return Ok(Err(GroupRefusal::SettlementAccountIsCreditCard));
     }
     let receivables: BTreeSet<i64> = members.iter().map(|m| m.receivable_account_id).collect();
     if let Some(m) = members
