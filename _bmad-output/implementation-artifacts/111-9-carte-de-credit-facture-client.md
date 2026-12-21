@@ -1,6 +1,6 @@
 # Story 111-9 : la réconciliation ne règle jamais une facture client par une transaction de carte de crédit
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1033** (P3 ; règlement porté sur un mauvais compte). Code lu sur `kesh-rel0280`. Commits `refs #1033`. Story de queue de l'epic : sort la première si la semaine ne tient pas.*
 
@@ -116,3 +116,4 @@ Base de démonstration, thème clair : (1) compte carte, crédit, aucune facture
 - **2026-12-21 — Développement (Sonnet 5.5).** Décision de Guy E4 inscrite : ⚠️ aux notes de version, au guide de l'API et à la fiche, `b` pour la release. Aucun écart de périmètre.
 - **2026-12-21 — Revue P2 complète (Sonnet) : 0/0/1/3, remédiée.** R2-111-9-1 (MEDIUM) : le test R1 appelle aussi `get_proposals` (carte : la règle est candidate ; compte ordinaire : témoin, elle ne l'est pas), mutation « retrait de `carte ||` » jouée (journal `kesh-gate-logs/e111/r2-111-9-mutation.log`). R2-111-9-2 : une phrase au manuel (`reconciliation-bancaire.tex`) et au guide de l'API (sur une carte, une facture à montant exact ne passe plus devant la règle, qui devient la proposition). R2-111-9-3 : Dev Agent Record corrigé. R2-111-9-4 : écart de recette visuelle accepté par l'orchestrateur le 2026-12-21 (libellé atteignable par l'API seulement ; tenu par le test du libellé). Réserve italienne : les voisines `reconciliation-failed-*` disent « riconciliare » (« abbinare » est le lettrage) ; la clé le reprend.
 - **2026-12-21 — Revue P3 ciblée (Haiku) sur c0005b4c0 : 0/0/0/2.** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : R3-111-9-1 (« sur une carte de crédit » écrit dans la phrase du manuel `reconciliation-bancaire.tex:12` et du guide `api-external.md:1422`) ; R3-111-9-2 (la phrase reste dans la puce du masquage, où elle explique l'effet sur la règle : placement jugé juste, sans déplacement). L'écart de recette visuelle est accepté par l'orchestrateur, non par Guy. **Revue terminée** : P1 Opus 0/0/2/6, P2 Sonnet 0/0/1/3, P3 Haiku ciblée 0/0/0/2. Reste le gate complet sur le serveur d'exécution.
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `111-9`, tête 0d751118d : gate-ci 9577 passés, 0 échec, 37 ignorés ; frontend vert ; E2E 859 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.
