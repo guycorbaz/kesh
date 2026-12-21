@@ -230,7 +230,7 @@ Preuve : `website/README.md:28` (« the English site links to `kesh-brochure-en-
 
 ### Ce qui a tourné
 
-- `cargo test -p kesh-api --test textes_coherents --test configuration_transmise --test mcp_matrice_manuel` : 66 + 35 + 2 verts (G9, G26, G29, G36 compris) ; `cargo fmt --all -- --check` vert ; clippy `-p kesh-api --tests -D warnings` : voir Change Log si rouge.
+- `cargo test -p kesh-api --test textes_coherents --test configuration_transmise --test mcp_matrice_manuel` : 66 + 35 + 2 verts (G9, G26, G29, G36 compris) ; `cargo fmt --all -- --check` vert ; `cargo clippy -p kesh-api --tests -- -D warnings` vert.
 - Vitest : `src/lib/shared` et `src/lib/features/reconciliation` : 87 fichiers, 1708 tests verts (dont `i18n-repli-divergent-actif.test.ts`, `GroupSettlementModal.test.ts`, `e2e-selecteurs-traduits.test.ts`). `npm run check` : 0 erreur ; `npm run lint-i18n-ownership` : PASS ; `npm run build` : réussi.
 - **Mutations** (journal : `kesh-gate-logs/e112-1/mutations.log`) : **M1** (repli « choisi ») : 2 tests de `GroupSettlementModal.test.ts` rouges (`:897` et `:1029` « compte choisi gardé à écart nul ») ; **M2** (`\label{sec:ecritures}` retiré) : G29 rouge, message `(d ter)` ; **M3** (« ne les comptabilise pas » remis) : G36 rouge ; **M4** (repli du sous-titre changé) : `les_replis_frontend_a_site_unique_suivent_le_catalogue` rouge. Tous les fichiers restaurés (`git status` propre).
 - Manuels compilés **hors dépôt** (`kesh-gate-logs/e112-1/manuel/`, `make admin user` : 3 passes, stable, aucun `undefined reference` ni `multiply defined`), titres relus au PDF aplati (`pdftotext | tr`) : « Ma QR-facture… », message de sqlx, chapitre de migration, note « Déjà réécrits ». Aucun PDF commité.
