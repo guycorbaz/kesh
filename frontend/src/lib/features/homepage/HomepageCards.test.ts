@@ -1,7 +1,7 @@
 // Story 25-6-a (#388, #389) — les trois tuiles de l'accueil, isolément.
 // i18nMsg est mocké pour renvoyer le fallback interpolé.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -152,19 +152,19 @@ function account(over: Partial<BankAccountSummary> = {}): BankAccountSummary {
 
 describe('BankAccountsCard — nom du compte (Story 26-2b, D8)', () => {
 	it('avec description : « UBS — Personnel »', () => {
-		render(BankAccountsCard, { accounts: [account({ description: 'Personnel' })] });
+		render(BankAccountsCard, { canManage: true, accounts: [account({ description: 'Personnel' })] });
 		expect(screen.getByTestId('homepage-bank-name-1').textContent).toBe('UBS — Personnel');
 	});
 
 	it('sans description : la banque seule', () => {
-		render(BankAccountsCard, { accounts: [account()] });
+		render(BankAccountsCard, { canManage: true, accounts: [account()] });
 		expect(screen.getByTestId('homepage-bank-name-1').textContent).toBe('UBS');
 	});
 });
 
 describe('BankAccountsCard', () => {
 	it('nomme le solde « solde comptable » et le total « Total (solde comptable) »', () => {
-		render(BankAccountsCard, { accounts: [account()] });
+		render(BankAccountsCard, { canManage: true, accounts: [account()] });
 		expect(screen.getByText('Solde comptable')).toBeTruthy();
 		expect(screen.getByText(/Total \(solde comptable\)/)).toBeTruthy();
 		expect(screen.queryByText(/liquidités/)).toBeNull();
@@ -174,6 +174,7 @@ describe('BankAccountsCard', () => {
 		// Story 29-1a (C-29-1-25) : l'écart est servi par le serveur (`statementGap`),
 		// la carte ne le calcule plus — le premier rendu le reçoit.
 		const { unmount } = render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					statementClosingBalance: '1000.00',
@@ -187,6 +188,7 @@ describe('BankAccountsCard', () => {
 		expect(screen.getByTestId('homepage-bank-gap-1').textContent).toMatch(/Écart/);
 		unmount();
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					statementClosingBalance: '800.00',
@@ -200,6 +202,7 @@ describe('BankAccountsCard', () => {
 
 	it('compte une fois un compte de grand livre partagé, avec sa note', () => {
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [account({ id: 1 }), account({ id: 2, iban: 'CH9300762011623852957' })],
 		});
 		expect(screen.getByTestId('homepage-bank-total').textContent).toMatch(/800\.00/);
@@ -209,12 +212,13 @@ describe('BankAccountsCard', () => {
 
 describe('BankAccountsCard — revue P1', () => {
 	it('un échec se dit (la tuile ne disparaît plus en silence)', () => {
-		render(BankAccountsCard, { state: 'error', accounts: [] });
+		render(BankAccountsCard, { canManage: true, state: 'error', accounts: [] });
 		expect(screen.getByTestId('homepage-bank-unavailable')).toBeTruthy();
 	});
 
 	it('compte du grand livre partagé : l’écart est dit non calculable, pas absent', () => {
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					statementClosingBalance: '900.00',
@@ -229,6 +233,7 @@ describe('BankAccountsCard — revue P1', () => {
 
 	it('compte NON lié avec relevé : ni écart ni « non calculable » (ce n’est pas un partage)', () => {
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					journalAccountId: null,
@@ -252,6 +257,7 @@ describe('BankAccountsCard — revue P1', () => {
 describe('BankAccountsCard — compte non lié au nom long (#1008)', () => {
 	it('la colonne de droite est bornée, le nom se coupe, un écart les sépare', () => {
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					description: 'Compte courant des loyers encaissés pour la régie',
@@ -278,6 +284,7 @@ describe('BankAccountsCard — compte non lié au nom long (#1008)', () => {
 describe('BankAccountsCard — apostrophe des milliers (#1953)', () => {
 	it('solde, relevé, écart et total : forme littérale, aucune U+202F', () => {
 		render(BankAccountsCard, {
+			canManage: true,
 			accounts: [
 				account({
 					currentBalance: '18450.30',
@@ -296,5 +303,39 @@ describe('BankAccountsCard — apostrophe des milliers (#1953)', () => {
 		for (const id of ['homepage-bank-balance-1', 'homepage-bank-statement-1', 'homepage-bank-gap-1', 'homepage-bank-total']) {
 			expect(lit(id), id).not.toContain(String.fromCharCode(0x202f));
 		}
+	});
+});
+
+// Story 111-4 (#2180) — un rôle ne voit pas ce qu'il ne peut pas faire : le lien « lier au plan
+// comptable » de la tuile n'est montré qu'à qui peut lier (Admin, Comptable). Mutations : M1 garde
+// retirée (cas Consultation rouge) ; M2 condition inversée (cas Comptable rouge) ; M3 garde posée aussi
+// autour du bloc `currentBalance !== null` (le cas « Consultation garde son solde » rouge).
+describe('BankAccountsCard — solde non disponible selon le rôle (#2180)', () => {
+	const nonLie = () => account({ journalAccountId: null, currentBalance: null });
+
+	it('Consultation : texte neutre, aucun lien', () => {
+		render(BankAccountsCard, { canManage: false, accounts: [nonLie()] });
+		const p = screen.getByTestId('homepage-bank-balance-unavailable-1');
+		expect(within(p).queryByRole('link')).toBeNull();
+		expect(p.textContent?.trim()).toBe('Solde non disponible');
+	});
+
+	it('Comptable : le lien vers /bank-accounts reste', () => {
+		render(BankAccountsCard, { canManage: true, accounts: [nonLie()] });
+		const p = screen.getByTestId('homepage-bank-balance-unavailable-1');
+		const lien = within(p).getByRole('link');
+		expect(lien.getAttribute('href')).toBe('/bank-accounts');
+		expect(lien.textContent).toContain('lier au plan comptable');
+	});
+
+	it('Consultation : garde son solde, sa dernière transaction et son relevé', () => {
+		render(BankAccountsCard, {
+			canManage: false,
+			accounts: [account({ statementClosingBalance: '700.00', statementDate: '2026-03-01' })],
+		});
+		expect(screen.getByTestId('homepage-bank-balance-1')).toBeTruthy();
+		expect(screen.getByTestId('homepage-bank-last-tx-1')).toBeTruthy();
+		expect(screen.getByTestId('homepage-bank-statement-1')).toBeTruthy();
+		expect(screen.getByTestId('homepage-bank-name-1')).toBeTruthy();
 	});
 });

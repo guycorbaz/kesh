@@ -2285,6 +2285,7 @@ bank-accounts-toast-reopen-success = Compte bancaire rouvert.
 # Story v014-1 — Homepage widget bank accounts (F14 Pass 1 code review)
 homepage-bank-total-partial = (comptes liés uniquement)
 homepage-bank-balance-unavailable = Solde non disponible — lier au plan comptable
+homepage-bank-balance-unavailable-readonly = Solde non disponible
 homepage-bank-last-transaction = Dernière transaction :
 homepage-entries-unavailable = Écritures indisponibles pour le moment.
 homepage-invoices-unavailable = Factures indisponibles pour le moment.
