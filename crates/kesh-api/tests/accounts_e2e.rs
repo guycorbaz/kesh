@@ -2012,3 +2012,42 @@ async fn un_groupe_n_est_pas_miroir_ni_un_miroir_parent_par_l_api(pool: MySqlPoo
     let a = accounts::find_by_id(&pool, enfant).await.unwrap().unwrap();
     assert_eq!(a.parent_id, Some(groupe));
 }
+
+/// Story 111-2 (#1432, AC7) — le `PUT` périmé d'un parent, envoyé depuis une
+/// page antérieure à la création de son sous-compte (`postable: true`, même
+/// `version`), est accepté sans 409 et le parent reste non imputable : la
+/// trace du parent ne hausse pas sa `version`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_perime_d_un_parent_reste_accepte(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (company_id, admin_id, token) = setup(&pool).await;
+    let parent = mk_account(&pool, company_id, admin_id, "1000", None).await;
+    let page = accounts::find_by_id(&pool, parent).await.unwrap().unwrap();
+    assert!(page.postable);
+
+    let res = app
+        .client
+        .post(app.url("/api/v1/accounts"))
+        .bearer_auth(&token)
+        .json(&json!({ "number": "1001", "name": "Sous-compte", "accountType": "Asset", "parentId": parent }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 201);
+
+    let res = app
+        .client
+        .put(app.url(&format!("/api/v1/accounts/{parent}")))
+        .bearer_auth(&token)
+        .json(&json!({
+            "name": "Caisse renommée", "accountType": "Asset",
+            "role": null, "postable": true, "version": page.version,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "pas de 409 sur la page antérieure au sous-compte");
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["postable"], false);
+    assert_eq!(body["name"], "Caisse renommée");
+}
