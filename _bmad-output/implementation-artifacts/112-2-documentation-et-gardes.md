@@ -1,6 +1,6 @@
 # Story 112-2 : documentation du dépôt, commentaires, gardes de textes (lot sans risque ; #1137 sans objet, #1943 sortie du lot)
 
-Status: ready-for-dev
+Status: done
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, pour l'Epic 112 (`epic/112-nettoyage`). Le code se lit sur la branche de la 0.28.0 (`kesh-rel0280`, tête `ad81a4500`), le développement part de `main` après l'entrée de la 0.28.0. Étape 0 faite : les treize issues (douze après la sortie de #1943, voir *Sorties du lot*) et leurs commentaires relus (`gh api`, lecture seule), chaque prémisse cherchée au code **actuel** (`audit_acteur_garde.rs` est celui de la 110-2, tête `05182f80c`). Rien n'a été compilé ni exécuté pour cette fiche (`cargo` interdit) : aucune des mutations ci-dessous n'a encore été vue rouge, et la durée de 12,8 s de #1136 n'est pas remesurée. Lot **sans risque** : aucun code de production fonctionnel, aucune migration, aucun changement de contrat ; commentaires, planning, guide de l'API, tests et gardes.*
 
@@ -101,20 +101,20 @@ Le fichier est celui de la 110-2 ; chaque prémisse a été relue contre lui (ta
 
 ## Tâches (tests d'abord)
 
-- [ ] **0. Étape 0** : rejouer les greps des §§ 1 à 10 ; ils doivent redonner les tableaux ci-dessus ; sinon corriger la fiche (Change Log) avant d'écrire. Lire `git tag --contains` pour #1274 (§ 1) et #1139 (§ 4).
-- [ ] **1. Tests rouges d'abord** : sondes de #1134 (a) et (b) (rouges contre un `ecarts_references` dont on retire la boucle des évanouies, M5, puis contre une assertion retirée, M6) ; garde de #1274 (rouge sur les 16 sites) ; G19 étendue (rouge sur une version périmée fabriquée) ; sonde « deux sociétés ».
-- [ ] **2. #1274** : sites du § 1 ; garde verte.
-- [ ] **3. #1427** : sites du § 2 ; `grep` de contrôle.
-- [ ] **4. #1794** : quatre commentaires (§ 3).
-- [ ] **5. #1139** : commentaire de `invoice.rs` (§ 4). **#1384** : doc-comment (§ 5).
-- [ ] **6. #1942** : G19 étendue (§ 6).
-- [ ] **7.** *(supprimée : #1943 sortie du lot.)*
-- [ ] **8. #2044** : § 8.
-- [ ] **9. #1995** : ligne d'en-tête (§ 9).
-- [ ] **10. #1134 à #1137** : (a) et (b) de #1134 ; (c) `#1135` ; (d) #1136 ; (e) #1137 par M4.
-- [ ] **11. Manuel (règle « toute règle visible s'écrit au manuel »)** : aucune règle visible de l'utilisateur ne naît ni ne change ; **ce que la story écrit** : (i) la règle « le guide de l'API et les manuels ne nomment aucune story » (déjà au `CLAUDE.md` ; la garde du § 1 la tient) ; (ii) le guide de l'API ne perd aucun refus, aucune borne ni aucun code en retirant un numéro de story : relire chaque phrase retouchée contre le code. `.tex` : aucun fichier de chapitre ne change.
-- [ ] **12. Propagation (grep du symptôme)** : `\bStor(y|ies) [0-9]`, `zéro dépendance`, `+layout.svelte:[0-9]`, `époque`, `10.01000`, `deux sociétés` sur tout le dépôt (code, fiches, doc-comments, tests, quatre catalogues, manuels, site) ; traiter tout site de la classe.
-- [ ] **13. Contrôles et gate** (ci-dessous), Dev Agent Record, File List, Notes de version.
+- [x] **0. Étape 0** : rejouer les greps des §§ 1 à 10 ; ils doivent redonner les tableaux ci-dessus ; sinon corriger la fiche (Change Log) avant d'écrire. Lire `git tag --contains` pour #1274 (§ 1) et #1139 (§ 4).
+- [x] **1. Tests rouges d'abord** : sondes de #1134 (a) et (b) (rouges contre un `ecarts_references` dont on retire la boucle des évanouies, M5, puis contre une assertion retirée, M6) ; garde de #1274 (rouge sur les 16 sites) ; G19 étendue (rouge sur une version périmée fabriquée) ; sonde « deux sociétés ».
+- [x] **2. #1274** : sites du § 1 ; garde verte.
+- [x] **3. #1427** : sites du § 2 ; `grep` de contrôle.
+- [x] **4. #1794** : quatre commentaires (§ 3).
+- [x] **5. #1139** : commentaire de `invoice.rs` (§ 4). **#1384** : doc-comment (§ 5).
+- [x] **6. #1942** : G19 étendue (§ 6).
+- [x] **7.** *(supprimée : #1943 sortie du lot.)*
+- [x] **8. #2044** : § 8.
+- [x] **9. #1995** : ligne d'en-tête (§ 9).
+- [x] **10. #1134 à #1137** : (a) et (b) de #1134 ; (c) `#1135` ; (d) #1136 ; (e) #1137 par M4.
+- [x] **11. Manuel (règle « toute règle visible s'écrit au manuel »)** : aucune règle visible de l'utilisateur ne naît ni ne change ; **ce que la story écrit** : (i) la règle « le guide de l'API et les manuels ne nomment aucune story » (déjà au `CLAUDE.md` ; la garde du § 1 la tient) ; (ii) le guide de l'API ne perd aucun refus, aucune borne ni aucun code en retirant un numéro de story : relire chaque phrase retouchée contre le code. `.tex` : aucun fichier de chapitre ne change.
+- [x] **12. Propagation (grep du symptôme)** : `\bStor(y|ies) [0-9]`, `zéro dépendance`, `+layout.svelte:[0-9]`, `époque`, `10.01000`, `deux sociétés` sur tout le dépôt (code, fiches, doc-comments, tests, quatre catalogues, manuels, site) ; traiter tout site de la classe.
+- [x] **13. Contrôles et gate** (ci-dessous), Dev Agent Record, File List, Notes de version.
 
 ## Mutations (code de production : aucun ; gardes et sondes)
 
@@ -160,3 +160,47 @@ Le fichier est celui de la 110-2 ; chaque prémisse a été relue contre lui (ta
 - 2026-12-21 — **Passe P1 (Opus 5.5), remédiée** (Sonnet 5.5). Décompte de la fiche : 13 → **12 issues** (#1943 sort, décision de l'orchestrateur du 2026-12-21, à confirmer par Guy : règle « une issue, une release », en attente de Q4 et Q5). Corrigés : V1-112-2-1 (sortie de #1943 : § 7, AC7, tâche 7 et Notes de version retirés) ; V1-112-2-2 (motif `\btwo companies\b` retiré : `\bcompanies\b` existe à `:1862`, `documentation_utilisateur()` ne lit pas l'anglais) ; V1-112-2-3 (`epics.md:479` ajouté ; `architecture.md:271` incomplet : `kesh-qrbill` et `kesh-vat` manquent, `Cargo.toml:15` lu) ; V1-112-2-4 (lignes : `chemins_versionnes()` `:3769`, `G25_DOCUMENTS` `:3227`, `G25_CATALOGUES` `:3201`, sites de `api-external.md` décalés de deux). Réfutés : aucun. Prémisses relues au code : `textes_coherents.rs:1851-1869`, `epics.md:479`, `architecture.md:271`, `crates/kesh-report/Cargo.toml:15`.
 - 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **12 issues**. Corrigés : V2-112-2-1 (version 0.28.0 au § 6 : 41, 2, 2 recomptés, `kesh-style.sty` à 0.28.0) ; V2-112-2-2 (`architecture.md:271` : seul `kesh-vat` manque, `:272` porte `kesh-qrbill`). Réfutés : aucun. Prémisses relues au code : `architecture.md:270-272`, `kesh-report/Cargo.toml:15`, `grep -rhoE "releases/download/v[0-9.]+/" website README.md`.
 - **2026-12-21 — Passe P3 ciblée (Haiku) sur 5fcee5b47 : aucun finding sur cette fiche. **Validation terminée** (P1 Opus 5.5, P2 Sonnet, P3 ciblée Haiku).** Statut : ready-for-dev.
+
+## Dev Agent Record
+
+*Développement du 2026-12-21 (Sonnet 5.5, `bmad-dev-story`), branche `story/112-2-documentation-et-gardes` partie de `epic/112-nettoyage` à `72662c307`.*
+
+### Étape 0
+
+Fusion de `origin/epic/112-nettoyage` : « Déjà à jour » (sans objet). Prémisses relues : `grep` des 16 sites « Story » de `docs/api-external.md` (lignes `:540`, `:1985`, `:1998`, `:2371`, `:2398`, `:2403`, `:2414`, `:2416`, `:2421`, `:2446`, `:2453`, `:2504`, `:2580`, `:2640-2641`, `:2653`, `:2709` : mêmes sites que la fiche, mêmes décalages) ; `+layout.svelte:[0-9]` : 4 lignes (`i18n-literal-reader.js:275`, `.test.ts:80, :127`, `i18n-keys.test.ts:2219`) ; `invoice.rs:41` ; `amount-entry-centimes.ts:12-14`. Rien n'a bougé. Un écart : `MULTI_SOCIETE` voit **trois** sites « deux sociétés », non deux (le troisième, `factures-fournisseurs-et-paiements.tex:1091-1092`, est la proposition de fournisseur : deux contacts d'un même groupe) ; total **18** (15 + 3), non 17.
+
+### Issues traitées, preuve de chacune (pour fermeture à la fusion)
+
+- **#1274** : 16 sites « Story N-N » retirés, puis, à la revue P1 (R1-1), les 24 numéros nus restants (22 « depuis la 88-1b » → v0.27.0 ; « écarts de 84-3a » → renvoi au § « Les décomptes déposés » ; « 39-11a2 » retiré) ; la garde lit aussi la forme nue `NN-Nx` (faux positifs inventoriés à son doc-comment : classe `[0-9a-f]`, tiret collé, date ISO, plages sans lettre) ; sonde positive. Premier relevé : de `docs/api-external.md` ; garde `les_documents_de_lecteur_ne_nomment_aucune_story` (guide + chapitres `.tex` hors commentaires, `textes_coherents.rs`) et sonde `sonde_des_mentions_de_story`. Releases établies par le contenu, non par `git tag --contains` (squash) : `git grep -c "Story 81-1c\|Story 83-3b\|Story 83-4a\|Story 81-6" v0.26.1 -- docs/api-external.md` vide, `v0.27.0` : présent (toutes les mentions 81-x/83-x ont donc paru en **v0.27.0**) ; « seize colonnes » (Story 47-1) : `git grep -c mirror_account_id` absent de `v0.22.0`, présent à `v0.23.0` (**v0.23.0**). M3 (réintroduire `Story 81-1c`) : rouge, vu.
+- **#1427** : `architecture.md` (`:274`, schémas `:91-100` et `:675-682`, `:719`, `:778`, graphe `kesh-report` : `kesh-vat` ajouté ; une note sous la table des décisions 6 et 7 les renvoie à « Dépendances croisées »), `epics.md` (ARCH-11, `kesh-qrbill`, critère « zéro dépendance sur kesh-core »), et la copie `docs/kesh-specifications.txt` (mêmes sites sauf le graphe `kesh-report`, dont la ligne diffère). Gardés (vrais) : `epic-8.md:24, :56, :103, :180` (`kesh-import`), `epics.md:1056, :1281` (import, payment), `CLAUDE.md:39` (import seul), `architecture.md:248-249` (« zéro dépendance externe » du frontend, autre sujet). Contrôle `grep -rniE "zéro dépendance|zero internal|publiable ind" …` : ne reste que le vrai.
+- **#1794** : les 4 commentaires nomment `navGroups` / `navTestid` (`+layout.svelte:100`, `:314`, existent) ; `grep -rnE "\+layout\.svelte:[0-9]+" frontend/src frontend/tests frontend/scripts` : 4 avant, **0** après.
+- **#1139** : `invoice.rs:41-43` réécrit (« avant l'arrivée des lignes de règlement (v0.12.0), sans date donnée, porte l'instant UTC de ce marquage »). Preuve : `git show 8b1e479a1:crates/kesh-api/src/routes/invoices.rs` `:818-822` (`Utc::now()`) ; les lignes de règlement (migration `20260827000001_invoice_settlements.sql`, commits `784111154`, `419ffc20e`) : `git tag --contains` donne `v0.12.0` en premier ; `git ls-tree` de `v0.11.0` : 0 fichier, de `v0.12.0` : 2. `grep -rn "heure de l'époque" crates` vide.
+- **#1384** : `amount-entry-centimes.ts` : « 10.01000 » retiré des formes que le serveur lirait ; formes restantes établies au source `rust_decimal-1.43.0/src/str.rs` (version de `Cargo.lock`) : « .5 » (point sans chiffre devant, `byte_dispatch_u64`), « 5. » (`dispatch_next` sans octet restant : `handle_data` avec `HAS`), « 1e3 » (`Decimal::from_str` retombe sur `from_scientific_lossy`, `decimal.rs:2115`), signes `-` et `+` ; « 10.01000 » garde l'échelle 5 et `scale_within(fee, 2)` (`routes/dunning_levels.rs:91`, `routes/limits.rs:36`) le refuse. `npm run test:unit` vert.
+- **#1942** : G19 étendue (`versions_du_site`, `les_liens_de_version_du_site_pointent_sur_la_version_publiee`, `sonde_des_liens_de_version_du_site`) sur `website/` et `README.md` ; positifs 40/2/2 ; gabarits `X.Y.Z` et `latest` non lus. M1 (`v0.26.1` dans `website/index.html:198`) : rouge, nommant fichier et ligne.
+- **#2044** : motif `(?i)deux (?:sociétés|entreprises)` ajouté à `MULTI_SOCIETE`, trois fragments assumés (lettrage, carnet d'adresses, proposition de fournisseur), `MULTI_SOCIETE_TOTAL` 15 → **18** (historique de l'en-tête prolongé), sonde `sonde_deux_societes`. M2 (motif retiré) : rouge (`sonde_deux_societes`, et « 15 occurrence(s) du motif, 17 attendues » au journal : M2 a tourné avant le passage de la constante à 18 ; rejouée sur l'état final : `une_installation_une_societe` rougit de même, 15 contre 18).
+- **#1995** : ligne ajoutée au tableau d'en-tête de `i18n-libelle-en-dur.test.ts`. Relevé rejoué (script sur tous les `*.svelte` : élément portant `sr-only`, texte avant la balise suivante hors `{…}`) : **37 éléments, aucun texte littéral**.
+- **#1135** : en-tête de `audit_acteur_garde.rs` réécrit (colonnes lues ; ce qui n'est pas contrôlé : leur vérité).
+- **#1134** : `sites_sans_liste` (fonction pure) + `sonde_p_un_site_de_raison_finale_sans_liste_rougit` ; `sonde_q_une_reference_evanouie_rougit`. M5 (boucle des évanouies neutralisée) : `sonde_q` rouge, `sonde_b` reste verte (autre garde, pour `SITES`). M6 (`sites_sans_liste` rendue vide) : `sonde_p` rouge.
+- **#1136** : `SourceLue { fichier, assainie, fonctions }` bâtie une fois ; `references_de` la lit. Écarts rendus identiques (aucun sur le dépôt ; `sonde_i` inchangée dans ses assertions, ses sources passent par `SourceLue::lire`). Durée de `chaque_fonction_de_raison_finale_a_ses_references_closes` : **25,374 s avant** (`kesh-gate-logs/e112-2/avant-1136.log`) → **2,3 s après** (`apres-1.log` : 2,43 s ; reprises : 2,32-2,34 s), soit un facteur ~10 (mesures sous charge de la station, load average ~13 ; la fiche citait 12,8 s non remesurée).
+- **#1137** (sans objet par preuve, M4) : `/api/v1/users/{id}/disable` déplacé de `admin_routes` vers `comptable_routes` dans `lib.rs` (restauré ensuite, `git diff` vide) : `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples` **rouge** (« le bloc admin_routes déclare 71 constructeurs de méthode pour 72 couples listés »), `audit_acteur_garde::chaque_fonction_de_raison_finale_a_ses_references_closes` **verte** (2,32 s). Phrase ajoutée à l'angle mort 8. Journal : `kesh-gate-logs/e112-2/mutations.log`.
+
+### Laissé en attente (questions de Guy)
+
+- **#1943** : sortie du lot (Q4, Q13 ; fiche § 7), intacte. **`CLAUDE.md`** non modifié (Q5). Aucune issue du lot n'a révélé de vrai défaut de comportement. Marqueurs de manuel `R1790+` : non utilisés (aucune règle visible ne naît).
+
+### Ce qui a tourné
+
+- `cargo fmt --all -- --check` vert ; `cargo clippy -p kesh-api -p kesh-db --all-targets -- -D warnings` vert (deux `needless_borrow` corrigés en route) ; **gate ciblé** `cargo nextest run -p kesh-api --test textes_coherents --test audit_acteur_garde --test admin_pat_denied_e2e --test configuration_transmise --test mcp_matrice_manuel` vert (146/146) ; relancé sans les deux derniers après les derniers correctifs de clippy (109/109). Frontend : `npm run check` (0 erreur), `npm run lint-i18n-ownership`, `npm run test:unit` (583 fichiers, 10 332 tests) verts ; `npm run build` **non lancé** (commentaires seuls). **Gate complet et E2E non lancés** (l'orchestrateur).
+- Propagation : `\bStor(y|ies) [0-9]` hors guide et manuels : `docs/FRONTEND-TENANT-AUDIT.md`, `docs/i18n-glossaire.md` (documents de développeur, hors de la règle de lecteur du `CLAUDE.md`, non touchés). Aucun PDF commité, aucun chapitre `.tex` modifié.
+
+### File List
+
+`docs/api-external.md`, `docs/kesh-specifications.txt`, `_bmad-output/planning-artifacts/{architecture,epics}.md`, `crates/kesh-api/tests/{textes_coherents,audit_acteur_garde}.rs`, `crates/kesh-db/src/entities/invoice.rs` (commentaire), `frontend/src/lib/features/journal-entries/amount-entry-centimes.ts` (doc-comment), `frontend/src/lib/shared/{i18n-literal-reader.js,i18n-literal-reader.test.ts,i18n-keys.test.ts,i18n-libelle-en-dur.test.ts}` (commentaires), cette fiche, `sprint-status.yaml`.
+
+### Change Log (développement)
+
+- 2026-12-21 — Développement (Sonnet 5.5). Écart à la fiche : trois sites « deux sociétés » (total 18, non 17) ; copie `docs/kesh-specifications.txt` corrigée avec `_bmad-output` (même classe).
+- 2026-12-21 — **Revue P1 (Opus) : 0/0/2/8, remédiée** (Sonnet 5.5). R1-1 : 24 numéros nus du guide de l'API remplacés, garde étendue à la forme nue, sonde positive et faux positifs inventoriés (le guide et les chapitres passent sans faux positif). R1-2 : commentaire de `amount-entry-centimes.ts` distinguant frais de rappel (refusé) et montant minimal (normalisé, accepté ; `company_invoice_settings.rs:559` lu). R1-3 : midi de l'interface ajouté à `invoice.rs`. R1-4 : `docs/kesh-specifications.txt` : deux notes, `kesh-reconciliation` et `kesh-report` corrigés. R1-5 : G19 lit aussi la version du nom du PDF (sonde, plancher 40), angle mort écrit. R1-6 : vraie sonde (chaque fragment assumé vu par un motif), angle mort anglais écrit. R1-7 : angle mort de l'échange de routes de même méthode écrit. R1-8 : M2 recomptée au journal. R1-9 : majuscule. R1-10 : laissé à l'orchestrateur. Tourné : `cargo fmt --check`, `clippy -p kesh-api -p kesh-db --all-targets -D warnings` verts ; `nextest -p kesh-api --test textes_coherents --test audit_acteur_garde --test admin_pat_denied_e2e` 109/109 (`cible-r1.log`) ; `npm run check` 0 erreur ; vitest `amount-entry-centimes.test.ts` 5/5. Gate complet et E2E non lancés.
+- **Issues fermables après P1** : #1274, #1384 (désormais), #1427 (R1-4 faite), #1139 (R1-3 faite), #1794, #1942, #2044, #1995, #1134, #1135, #1136, #1137 ; #1943 reste ouverte. Voir « Tableau » du rapport de passe.
+- 2026-12-21 — **Revue P2 (Sonnet) : 0/0/0/2, LOW corrigés, boucle de revue close.** R2-1 : dépendances de `kesh-api` et `kesh-seed` de `docs/kesh-specifications.txt` relevées aux `Cargo.toml`. R2-2 : sonde `ab88-1b x-88-1b` ; mutations du motif (sans l'exclusion du mot, puis du tiret) : rouge deux fois, motif restauré. Tourné : `cargo fmt --check`, nextest `textes_coherents` vert.
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `112-2`, tête 26a561541 : gate-ci 9567 passés, 0 échec, 37 ignorés ; frontend vert ; E2E 858 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.

@@ -272,7 +272,7 @@ export function masquerCommentaires(source) {
 		// ⚠️ Une regex AVANT le test des commentaires : `href.replace(/^\//, '')` contient
 		// deux `/` consécutifs — un `\/` échappé suivi du délimiteur fermant. Pris pour
 		// un `//`, il faisait blanchir la fin de la ligne, et tout appel qui l'y suivait
-		// disparaissait. Le cas est RÉEL : `routes/(app)/+layout.svelte:241`, le fichier
+		// disparaissait. Le cas est RÉEL : `navTestid` de `routes/(app)/+layout.svelte`, le fichier
 		// même qui porte les 22 clés du menu. (Revue de code 23-1a, passe 2.)
 		if (c === '/' && estDebutDeRegex(source, i)) {
 			const fin = finDeRegex(source, i);

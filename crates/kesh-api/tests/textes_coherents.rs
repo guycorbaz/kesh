@@ -1853,6 +1853,10 @@ const MULTI_SOCIETE: &[&str] = &[
     r"(?i)ensemble des sociétés",
     r"(?i)entre (?:plusieurs )?(?:sociétés|dossiers)",
     r"(?i)(?:autre|seconde|deuxième) société",
+    // #2044 : « deux sociétés » promet autant qu'« une autre société ». Pas de forme
+    // anglaise : `\bcompanies\b` (plus bas) couvrirait « two companies », mais G18 ne lit
+    // aucun document anglais (`docs/manual/en/*.tex`, `website/en/` : angle mort assumé).
+    r"(?i)deux (?:sociétés|entreprises)",
     r"(?i)multi-soci\w*",
     // Revue de code P2 (E2-6) : formes équivalentes, aucun site au 2026-10-09.
     r"(?i)plusieurs (?:entreprises|mandants)",
@@ -1887,6 +1891,23 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
+    ),
+    // #2044 : deux contacts ou deux lignes à lettrer, de deux
+    // sociétés d'un même groupe, non une promesse de plusieurs sociétés dans Kesh
+    // (deux phrases, deux fragments distincts).
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux factures du même montant",
+    ),
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux homonymes",
+    ),
+    // La proposition de fournisseur d'un paiement : deux contacts du même groupe, tous deux
+    // proposés.
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe aux noms presque identiques",
     ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
@@ -1967,10 +1988,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
 /// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
 /// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
-/// soit 16 − 1 = 15).
+/// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
+/// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 15;
+const MULTI_SOCIETE_TOTAL: usize = 18;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2044,6 +2067,37 @@ fn une_installation_une_societe() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// **#2044** — sonde : « deux sociétés » est un motif de [`MULTI_SOCIETE`] (« deux sociétés de
+/// l'installation » rougit), et le site assumé ne l'est que par son fragment.
+#[test]
+fn sonde_deux_societes() {
+    let vu = |t: &str| {
+        MULTI_SOCIETE
+            .iter()
+            .any(|m| Regex::new(m).unwrap().is_match(t))
+    };
+    assert!(vu("Kesh tient deux sociétés de l'installation"));
+    assert!(vu("deux entreprises"));
+    assert!(!vu("deux sociétaires"));
+    // Chaque fragment assumé « deux sociétés » est un vrai site du motif : sans lui,
+    // l'exemption serait morte (ou le motif muet sur elle).
+    let motifs: Vec<Regex> = MULTI_SOCIETE
+        .iter()
+        .map(|m| Regex::new(m).unwrap())
+        .collect();
+    let assumes: Vec<_> = MULTI_SOCIETE_ASSUME
+        .iter()
+        .filter(|(_, f)| f.starts_with("deux sociétés"))
+        .collect();
+    assert_eq!(assumes.len(), 3, "{assumes:?}");
+    for (doc, fragment) in assumes {
+        assert!(
+            motifs.iter().any(|m| m.is_match(fragment)),
+            "{doc} : le fragment assumé n'est vu par aucun motif : « {fragment} »"
+        );
+    }
 }
 
 /// **G18-bis** (#127, revue de code P1 A-6) — le manuel utilisateur dit comment
@@ -2265,6 +2319,191 @@ fn les_url_raw_du_depot_pointent_sur_la_version_publiee() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// Les trois autres formes de version que porte le site (#1942) : le lien d'un fichier de
+/// release (`releases/download/vX.Y.Z/`), celui d'une page du dépôt (`guycorbaz/kesh/blob/vX.Y.Z/`)
+/// et l'image Docker (`gcorbaz/kesh:X.Y.Z`). Rend, pour chaque ligne et chaque occurrence, la
+/// version lue **sans** « v » ; le motif exige trois nombres, donc un gabarit `kesh:X.Y.Z`
+/// ou `kesh:latest` n'est pas une version et n'est pas lu.
+fn versions_du_site(texte: &str) -> Vec<(usize, &'static str, String)> {
+    let formes: [(&'static str, Regex); 4] = [
+        (
+            "fichier",
+            Regex::new(r"releases/download/v\d+\.\d+\.\d+/[^\s\x22'<>)]*?-(\d+\.\d+\.\d+)\.pdf")
+                .unwrap(),
+        ),
+        (
+            "releases/download",
+            Regex::new(r"releases/download/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "blob",
+            Regex::new(r"guycorbaz/kesh/blob/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "image",
+            Regex::new(r"gcorbaz/kesh:(\d+\.\d+\.\d+)").unwrap(),
+        ),
+    ];
+    let mut out = Vec::new();
+    for (n, ligne) in texte.lines().enumerate() {
+        for (nom, re) in &formes {
+            for c in re.captures_iter(ligne) {
+                out.push((n + 1, *nom, c[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// **G19 (suite, #1942)** — les liens de fichiers de release, de pages du dépôt et l'image
+/// Docker du site (`website/`, `.html` et `.md`) et du `README.md` portent la version
+/// publiée, **nom de fichier PDF compris** (`…/v0.28.0/kesh-brochure-0.28.0.pdf`).
+/// Angle mort assumé : un lien vers un fichier qui ne finit pas par `-X.Y.Z.pdf` n'a que sa
+/// version de dossier contrôlée. Les manuels n'entrent pas : ils citent légitimement d'anciennes images
+/// (`mise-a-jour-de-kesh.tex`). Positifs : au moins 40 `releases/download`, 2 `blob` et
+/// 2 images lues, sinon la garde est muette.
+#[test]
+fn les_liens_de_version_du_site_pointent_sur_la_version_publiee() {
+    let attendue = version_des_manuels();
+    let mut sources = fichiers_sous("website", &|n| n.ends_with(".html") || n.ends_with(".md"));
+    sources.push(racine().join("README.md"));
+    let mut comptes = std::collections::BTreeMap::<&str, usize>::new();
+    let mut erreurs = Vec::new();
+    for chemin in &sources {
+        let texte = std::fs::read_to_string(chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        for (n, forme, version) in versions_du_site(&texte) {
+            *comptes.entry(forme).or_default() += 1;
+            if version != attendue {
+                erreurs.push(format!(
+                    "{}:{n} — {forme} en {version}, attendu {attendue}",
+                    chemin.display()
+                ));
+            }
+        }
+    }
+    for (forme, minimum) in [
+        ("releases/download", 40),
+        ("fichier", 40),
+        ("blob", 2),
+        ("image", 2),
+    ] {
+        let vues = comptes.get(forme).copied().unwrap_or(0);
+        assert!(
+            vues >= minimum,
+            "G19 — {forme} : {vues} lus, {minimum} attendus"
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G19 — {} lien(s) de version hors de {attendue} :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sondes de [`versions_du_site`] sur texte fabriqué : une version juste ne rougit pas,
+/// une périmée est lue avec sa ligne, un gabarit `X.Y.Z` ou `latest` n'est pas une version.
+#[test]
+fn sonde_des_liens_de_version_du_site() {
+    let texte = "ok https://github.com/guycorbaz/kesh/releases/download/v0.28.0/a.pdf\n\
+                 vieux https://github.com/guycorbaz/kesh/releases/download/v0.26.1/a.pdf\n\
+                 nom https://github.com/guycorbaz/kesh/releases/download/v0.28.0/kesh-brochure-0.27.0.pdf\n\
+                 page https://github.com/guycorbaz/kesh/blob/v0.25.0/x\n\
+                 image gcorbaz/kesh:0.24.0 et gcorbaz/kesh:X.Y.Z et gcorbaz/kesh:latest";
+    let lues = versions_du_site(texte);
+    let perimees: Vec<_> = lues.iter().filter(|(_, _, v)| v != "0.28.0").collect();
+    assert_eq!(lues.len(), 6, "{lues:?}");
+    assert_eq!(
+        perimees
+            .iter()
+            .map(|(n, f, v)| (*n, *f, v.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            (2, "releases/download", "0.26.1"),
+            (3, "fichier", "0.27.0"),
+            (4, "blob", "0.25.0"),
+            (5, "image", "0.24.0")
+        ]
+    );
+}
+
+/// Numéros de ligne (à partir de 1) des mentions de story de `texte` : « Story N-N » (sur une
+/// ligne ou coupée entre « Story » et le numéro) et le **numéro nu** `NN-Nx` (lettre minuscule
+/// obligatoire : `88-1b`, `84-3a`, `39-11a2`).
+///
+/// Faux positifs de la forme nue, **inventoriés** : une plage de classe `[0-9a-f]` (précédée de
+/// `[`), un numéro collé à un mot ou à un tiret (`ab88-1b`, `x-88-1b`), une date ISO suivie de `T`
+/// (majuscule : le motif est sensible à la casse). Les plages « 1-30, 31-60 » n'ont pas de lettre.
+fn mentions_de_story(texte: &str) -> Vec<usize> {
+    let mot = Regex::new(r"\bStor(?:y|ies)\s+\d+[-.]\d+").unwrap();
+    let nu = Regex::new(r"(?:^|[^\w\[-])(\d{1,3}-\d{1,2}[a-z]\d?)\b").unwrap();
+    let ligne = |pos: usize| texte[..pos].matches('\n').count() + 1;
+    let mut out: Vec<usize> = mot.find_iter(texte).map(|m| ligne(m.start())).collect();
+    out.extend(
+        nu.captures_iter(texte)
+            .map(|c| ligne(c.get(1).unwrap().start())),
+    );
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// **#1274** — le guide de l'API et les chapitres des manuels (hors commentaires `%`, qui ne
+/// vont pas au PDF) ne nomment aucune story : l'intégrateur et l'utilisateur lisent des
+/// numéros de release (règle du `CLAUDE.md`), qu'ils portent le mot « Story » ou soient nus
+/// (`88-1b`). Angle mort assumé : un numéro nu sans lettre (`83-4`) ou écrit « Epic 83 » ne se
+/// voit pas ; `README.md`, `website/` et `CHANGELOG.md` ne sont pas lus (R1-10, à l'orchestrateur).
+#[test]
+fn les_documents_de_lecteur_ne_nomment_aucune_story() {
+    let guide = lire("docs/api-external.md");
+    assert!(guide.lines().count() > 1000, "guide de l'API lu à vide");
+    let mut erreurs: Vec<String> = mentions_de_story(&guide)
+        .into_iter()
+        .map(|n| format!("docs/api-external.md:{n}"))
+        .collect();
+    let chapitres = fichiers_sous("docs/manual/fr", &|n| n.ends_with(".tex"));
+    assert!(chapitres.len() > 20, "chapitres lus : {}", chapitres.len());
+    for chemin in chapitres {
+        let brut = std::fs::read_to_string(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        let sans = manuel::sans_commentaires(&brut);
+        erreurs.extend(
+            mentions_de_story(&sans)
+                .into_iter()
+                .map(|n| format!("{}:{n} (hors commentaires)", chemin.display())),
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "#1274 — {} mention(s) de story :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sonde de [`mentions_de_story`] : une mention, une mention coupée sur deux lignes et une
+/// mention au pluriel rougissent ; une phrase sans numéro, non.
+#[test]
+fn sonde_des_mentions_de_story() {
+    assert_eq!(
+        mentions_de_story("(*Story 81-1c*) puis\nStory\n83-4a"),
+        vec![1, 2, 3]
+    );
+    assert_eq!(mentions_de_story("Stories 5.4 et 5.5"), vec![1]);
+    assert!(mentions_de_story("depuis la v0.27.0, voir l'histoire du projet").is_empty());
+    // Le numéro nu (sans le mot « Story ») rougit, avec ou sans suffixe numérique.
+    assert_eq!(
+        mentions_de_story("depuis la 88-1b\net 39-11a2, écarts de 84-3a."),
+        vec![1, 2]
+    );
+    // Faux positifs inventoriés : classe de caractères, date, plage, tiret collé.
+    assert!(mentions_de_story("[0-9a-f] 2026-12-21T10:00 1-30, 31-60 ab88-1b x-88-1b").is_empty());
+    // Un commentaire LaTeX ne va pas au PDF : il ne compte pas.
+    let sans = manuel::sans_commentaires("texte % Story 81-1c\nsuite\n");
+    assert!(mentions_de_story(&sans).is_empty());
 }
 
 /// **G20** (#616, #617, #619 — Story 26-3) — le manuel ne fait plus chercher une case
