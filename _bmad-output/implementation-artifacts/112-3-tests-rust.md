@@ -1,6 +1,6 @@
 # Story 112-3 : tests Rust — fixtures, horloge décalée, tests intermittents (lot sans risque)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-3-tests-rust`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (quatorze après la sortie de #1257, dont #989, déjà sortie : voir *Sorties du lot*) (`gh api`, lecture seule) ; chaque prémisse a été cherchée au code. **Rien n'a été compilé ni exécuté** : aucune mutation ci-dessous n'a encore été vue rouge, et aucun test intermittent n'a été rejoué. Lot **sans risque** : tests, doc-comments, `docs/testing.md` ; **un seul fichier de production touché, pour la visibilité d'une constante** (`grouped_settlements.rs`, #1256 : `SUPPLIER_MEMBERS_WHERE` ou la requête de `locked_supplier_members` passe `pub(crate)`, comportement inchangé), aucune migration, aucun changement de contrat de l'API.*
 
@@ -148,4 +148,49 @@ Un test qui franchit minuit à Zurich (le 31 décembre pour l'année) peut méla
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+*Développée le 2026-12-21 (Sonnet 5.5), worktree `kesh-112-3`, branche `story/112-3-tests-rust`, cible `…/kesh-cargo/112-3`, base `kesh_112_3` (E2E : `kesh_112_3_e2e`, port 3112).*
+
+### Étape 0
+
+`git merge --no-ff origin/epic/112-nettoyage` : « Déjà à jour » (tête `72662c307`). Lignes citées relues sur l'arbre : `refresh_tokens_repository.rs` (`expired_at`, `passe`), `password_reset_tokens_repository.rs` (`expires_at … minutes(1)`), `password_recovery_e2e.rs` (`expired_at`), `cles_mcp_e2e.rs` (`Utc::now().naive_utc() - TimeDelta::minutes(1)`), `admin_auto_backup_e2e.rs:1065-1075` (`recent` sans date), `audit-log.spec.ts:130-131` (`todayInZurich()`, maintenant `:56` pour le test), `accounts.rs:5314`, `journal_entries.rs:5546/6726/7218/7298` (lignes de la fiche exactes), `grouped_settlements.rs:1499/1539`, `mcp_transport_e2e.rs:1887`, `mcp_sends_repository.rs:957-976`, `test_fixtures.rs:143`. Rien n'a bougé ; seule remarque : `create_in_tx_inner` prend d'abord le verrou **sentinelle `companies FOR UPDATE`** (`acquire_company_sentinel_lock`, `bank_accounts.rs:2179`) puis les projets : le motif d'attente de la variante #1651 est donc `["companies", "FOR UPDATE"]` et non `["projects", …]` (la fiche demandait de le lire au code).
+
+### Issue par issue (preuves)
+
+| Issue | Ce qui est fait | Preuve |
+|---|---|---|
+| **#1126** | Étape 0 : cinq rejeux isolés du test **avant** correctif (fichier = HEAD) : 5/5 verts (2,5 s) ; aucun rouge isolé, donc l'issue reste dans le lot. Le témoin « sonde servie » attend la **réponse** du `kesh_version` (garde-fou de 10 s) et la compare à `attendu_version_delai(9, 2.0)`, sans seuil de latence. Cinq rejeux après : 5/5 verts. | `mcp_transport_e2e.rs` (`abandon_au_delai_le_permis_reste_pris`) ; `nextest run -p kesh-api -E 'binary(mcp_transport_e2e) & test(abandon_au_delai_le_permis_reste_pris)'`. Le rouge sous charge de l'issue n'est pas rejoué ici (pas de charge) : le témoin ne dépend plus d'aucune latence. |
+| **#1073** | Six lignes ajoutées à `opening-amount-cases.json` : `._5` unreadable, `1._5` clear (`1.5`), `\u200b1` unreadable, `\uff10` unreadable, `0001.234` ambiguous, `-0.000` clear (`0.000`). Compteurs recomptés par la sortie du test : `(58,1,24,13,4)` → **`(60,1,26,14,4)`** (+2 a, +2 c, +1 d ; U+200B, U+FF10 et `0001.234` n'entrent dans aucun compteur : hors alphabet ou ambigu). | Vitest : `format.test.ts` 172 verts, classements déroulés à la main confirmés ; Rust : `solde_ouverture_parite_ecran_serveur` d'abord rouge `left: (60, 1, 26, 14, 4)`, puis vert après `opening_balances.rs:918`. |
+| **#1208** | Helper `kesh_db::test_fixtures::echeance_par_la_base(pool, secondes)` (`SELECT NOW(3) + INTERVAL ? SECOND`) ; cinq sites convertis (§ 2). Aucune échéance future touchée. | Archive nextest, `78 passed, 1 skipped` dans **les trois modes** : heure réelle, `KESH_TEST_INSTANT=2027-01-04T10:00:00Z`, faketime `@2027-01-04 11:00:00` (recette de `docs/testing.md`). |
+| **#1209** | `dater_maintenant()` pose la date du `.partial` récent à `SystemTime::now()` du processus. | Même run : `partiels_residuels_supprimes` vert dans les trois modes. |
+| **#1210** | `audit-log.spec.ts` filtre sur le jour de Zurich de `createdAt`, lu à `GET /api/v1/audit-log` ; import de `todayInZurich` retiré. | Playwright seul (backend 3112, `kesh_112_3_e2e`) : 3 passés à l'heure réelle ; runner sous faketime `@2027-01-04 11:00:00` : l'ancienne spec (`72662c307`) **rougit**, la nouvelle passe (3 passés) ; `local-date-guard.test.ts` vert. |
+| **#1994** | Cinq décors : `Confirmed` gardé avec **son motif** (boucle de N écritures identiques ; `mk_entry` appelé deux fois avec les mêmes arguments pour `accounts.rs`). Les sites `:5752`, `:5759` non touchés. | Mutation : les cinq `Confirmed` mis à `Refuse` → cinq rouges (`retype_impact_compte_les_ecritures_d_un_exercice_ouvert`, `test_create_sequential_numbering`, `test_list_paginated_default`, `test_list_pagination_offset_limit`, `test_list_sort_by_entry_number_asc`) ; restauré. |
+| **#1651** | `une_saisie_concurrente_avec_projets_attend_puis_voit_l_ecriture` (`journal_entry_duplicate.rs`) : projets P1/P2 sur les deux lignes, A `create_in_tx`, B `Refuse` en tâche, motif d'attente `["companies","FOR UPDATE"]`, B refusée citant E, une seule écriture. | **M1** (lecture ordinaire `SELECT id FROM projects WHERE company_id = ? LIMIT 1` en tête de `validate_taggable_in_tx`, avant le verrou sentinelle) : la variante **rougit** ; l'AC-7 d'origine reste verte ; la prémisse est donc vraie sur MariaDB. Mutation retirée. Vert sans mutation. |
+| **#1256** | `SUPPLIER_MEMBERS_WHERE` passe `pub` (seul fichier de production : visibilité, comportement inchangé). Deux tests dans `reconciliation_cancel.rs` : l'`EXPLAIN` de la requête verrouillante (clé `fk_supplier_invoices_settlement_je`, une ligne) et la parité du prédicat avec `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`. | **M3** (`AND status = 'paid'` retiré) : le test de parité **rougit** ; l'`EXPLAIN` reste vert (le plan ne dépend pas du statut : c'est le test de parité qui porte M3). Restauré. |
+| **#1189** | `NOW(3) + INTERVAL seq HOUR` ; le test prouve que la 201e échéance est exclue et que la dernière ligne lue est la 200e. | **M4** (`NOW(3) + INTERVAL (seq - 1) HOUR - INTERVAL 1 SECOND`, première échéance échue) : `lister_rend_au_plus_deux_cents_lignes` rougit. **Vingt rejeux d'affilée : 20/20 verts** (`nextest run -p kesh-db --test mcp_sends_repository -E 'test(lister_rend_au_plus_deux_cents_lignes)'`). |
+| **#1197** | Garde `l_exercice_du_decor_tient_encore_un_an` (`test_fixtures.rs`, `mod tests`) sur le jour réel (`Utc::now()`, non `KESH_TEST_INSTANT`) et sonde positive `la_garde_du_decor_rougit_au_2029_01_01` (vert la veille, rouge au 2029-01-01, message nommant #1197). | Verts ; `date_du_jour_garde` vert (la garde n'emploie aucune forme relevée : `Utc::now()` comparé, sans `.date_naive()`). |
+| **#1140, #1141, #1205** | Phrase d'angle mort écrite à `docs/testing.md` (§ *La date du jour des tests*), recommandation de la fiche (Q1/Q6, question 6 du fichier `questions-guy.md`, **non tranchée par Guy**). Les trois issues ne se ferment pas ici : l'orchestrateur les ferme avec renvoi à la phrase si Guy confirme. | `docs/testing.md`, paragraphe « Angle mort assumé : le passage de minuit à Zurich ». |
+
+Hors lot, non touchées : **#1257** (Q13), **#989**.
+
+### Documentation (AC11)
+
+`docs/testing.md` : phrase de l'angle mort ; la liste des « rouges attendus » sous faketime ne porte plus les six tests (ni `audit-log.spec.ts:56`) ; seul `gate_ci_script_…` reste attendu ; le relevé de seize specs est annoté « avant la correction de `audit-log.spec.ts:56` ». Propagation : `grep -rn "partiels_residuels_supprimes\|cinq tests d'expiration\|audit-log.spec.ts:5" docs/` ne rend plus que les lignes réécrites. Aucune règle visible : pas de manuel, pas de notes de version, aucune migration.
+
+### Ce qui a tourné (exactement)
+
+- `cargo fmt --all` ; `cargo clippy --workspace --all-targets -- -D warnings` : propre.
+- Gate ciblé : `nextest run -p kesh-db` sur `binary(refresh_tokens_repository)`, `password_reset_tokens_repository`, `journal_entry_duplicate`, `mcp_sends_repository`, `reconciliation_cancel`, `test_schema_guard` + les tests de la lib touchés : 115 verts ; `-p kesh-api` sur `binary(admin_auto_backup_e2e)`, `cles_mcp_e2e`, `password_recovery_e2e`, `date_du_jour_garde`, `mcp_transport_e2e` + `solde_ouverture_parite_ecran_serveur` (après recomptage). **Ni gate complet ni E2E complet** (l'orchestrateur les lance).
+- Frontend : `vitest run` sur `format.test.ts`, `gardes-assertions.test.ts`, `local-date-guard.test.ts`, `e2e-selecteurs-traduits.test.ts` : 205 verts.
+- E2E : `audit-log.spec.ts` seule.
+- `#[sqlx::test]` : le nouveau test de `journal_entry_duplicate.rs` et ceux de `reconciliation_cancel.rs` montent `./test-schema` ; `test_schema_guard` vert.
+
+### Écarts à la fiche
+
+- Le motif d'attente de #1651 est `["companies","FOR UPDATE"]` (verrou sentinelle pris avant les projets), non `["projects","FOR UPDATE"]`.
+- #1256 : M3 est portée par le test de parité, non par l'`EXPLAIN` (le plan ne dépend pas de `status`).
+- Le seul fichier de production touché est `grouped_settlements.rs` (constante `pub`) ; `test_fixtures.rs` (compilé en permanence) gagne le helper `echeance_par_la_base`.
+
+### Fichiers touchés
+
+`crates/kesh-db/src/{test_fixtures.rs,repositories/{grouped_settlements,accounts,journal_entries}.rs}` ; `crates/kesh-db/tests/{refresh_tokens_repository,password_reset_tokens_repository,journal_entry_duplicate,mcp_sends_repository,reconciliation_cancel}.rs` ; `crates/kesh-api/src/routes/opening_balances.rs` (compteurs, `mod tests`) ; `crates/kesh-api/tests/{password_recovery_e2e,cles_mcp_e2e,admin_auto_backup_e2e,mcp_transport_e2e}.rs` ; `frontend/src/lib/features/bank-accounts/opening-amount-cases.json` ; `frontend/tests/e2e/audit-log.spec.ts` ; `docs/testing.md` ; cette fiche et `sprint-status.yaml`.
+

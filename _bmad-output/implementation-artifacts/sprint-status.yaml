@@ -1935,7 +1935,7 @@ development_status:
   epic-112: backlog  # 2026-12-20 kickoff ; nettoyage, 66 issues listées (objectif 56 fermées, recompté le 2026-12-21) sans risque ; six stories (112-5 scindée en 5a et 5b), sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
   112-1-manuels-et-site: drafted  # 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée, à valider
   112-2-documentation-et-gardes: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
-  112-3-tests-rust: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
+  112-3-tests-rust: review  # 2026-12-21 développée (13 issues traitées, #1257 et #989 hors lot) ; validation terminée le 2026-12-21
   112-4-tests-e2e-et-recette: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-5a-frontend-textes-et-factures: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
   112-5b-frontend-accessibilite: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-21 scindée de la 112-5 (règle de splitting), à valider
