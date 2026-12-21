@@ -1,6 +1,6 @@
 # Story 111.6 : sauvegarde automatique — un champ vidé ne devient plus 0 (#1813)
 
-Status: review
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-6 ; issue [#1813](https://github.com/guycorbaz/kesh/issues/1813) (**P3** au kickoff). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Modèle : `integerOf` des rappels (story 71-1b, #1761).*
 
@@ -56,6 +56,8 @@ Sauvegarde automatique : un nombre de sauvegardes conservées laissé vide ou no
 - **2026-12-21 — Passe P4 ciblée (Sonnet) sur 8ba5d35d0 : 0/0/0/3 (+1 de forme).** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-111-6-1 (test (c') et mutation de la remise à zéro à la saisie). **Validation terminée** pour cette fiche (P1 Opus, P2 Sonnet, P3 ciblée Haiku, P4 ciblée Sonnet). Statut : ready-for-dev.
 
 - **2026-12-21 — Revue P2 ciblée (Sonnet) sur 496020b15..668cf4ce7 : 0/0/0/1.** R2-1 écrit comme angle mort assumé, sans code (cas rare sans effet sur les données, règle « les cas rares s'écrivent ») : un refus d'écran efface aussi le bandeau de conflit 409 alors que la version de base reste périmée ; le prochain enregistrement valide rend de nouveau 409 et le bandeau revient. **Boucle de revue close** (P1 Opus, P2 ciblée Sonnet).
+
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution (run `111-6`, tête finale 7b8a93202) : gate-ci 9 560 verts, 0 échec, 37 ignorés ; frontend 10 339 tests verts ; E2E : 7 échecs, exactement ceux de KF-029 (#97). Story `done`.
 
 ## Dev Agent Record / File List / Change Log
 
