@@ -1937,7 +1937,7 @@ development_status:
   111-2-compte-parent-non-imputable-trace: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-3-e2e-pool-timed-out: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-4-accueil-tuile-comptes-consultation: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
-  111-5-import-bancaire-depot-consultation: review
+  111-5-import-bancaire-depot-consultation: done  # 2026-12-21 close (gate complet vert, run 111-5)
   111-6-sauvegarde-auto-champ-vide: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-7-total-de-ligne-arrondi-ecran: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-8-reglements-part-frais-rappel: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée

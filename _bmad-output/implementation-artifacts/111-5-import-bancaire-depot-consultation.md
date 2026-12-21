@@ -1,6 +1,6 @@
 # Story 111.5 : un rôle ne voit pas ce qu'il ne peut pas faire — la zone de dépôt de l'import bancaire (#2182)
 
-Status: review
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-5 ; issue [#2182](https://github.com/guycorbaz/kesh/issues/2182) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`** (branche de release de la 0.28.0). Motif : **101-2**, **108-2**, **108-3**, et **108-4** pour la page `bank-import/manual` voisine (règle de Guy du 2026-12-15).*
 
@@ -65,3 +65,4 @@ Import bancaire : le rôle Consultation ne voit plus la zone de dépôt d'un rel
 
 - **2026-12-21 — Passe P2 (Sonnet), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V2-111-5-1) ; sur l'epic : 0/0/1/8. **Aucun finding réfuté.** Prémisses relues au code : `auth.svelte.ts:144-146`, `routes/(app)/+layout.ts` (garde `isAuthenticated`). Corrigé : T2 tranche la question au lieu de la laisser en suspens, phrase fausse retirée.
 - **2026-12-21 — Revue P1 (Opus) : 0/0/0/3, LOW corrigés en un lot.** R1-1 : M3 rejouée en entier (9/9 rouges) et M3b (3 rouges), fiche corrigée ; R1-2 : la spec E2E affirme `bank-import-list` visible, une ligne `bank-import-list-row` et son lien au Consultation ; R1-3 : la spec fait saisir un relevé à la main par le Comptable, recette reprise avant et après avec liste non vide. Ce qui a tourné : spec `consultation-import-bancaire.spec.ts` verte contre `kesh_111_5` (port 3455), vitest ciblé 19 fichiers / 267 verts (dont `e2e-selecteurs-traduits`), `npm run check` 0 erreur. Aucun code de production touché.
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `111-5`, tête 1201513c3 : gate-ci 9560 passés, 0 échec, 37 ignorés ; frontend vert ; E2E 859 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.
