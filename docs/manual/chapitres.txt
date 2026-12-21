@@ -47,6 +47,7 @@ administration/configuration
 administration/premier-demarrage
 administration/sauvegarde-et-restauration
 administration/mise-a-jour-de-kesh
+administration/migrer-depuis-un-autre-logiciel
 administration/securite
 administration/le-serveur-mcp
 administration/monitoring-et-logs
