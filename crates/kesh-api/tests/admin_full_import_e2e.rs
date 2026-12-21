@@ -4151,6 +4151,98 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
     assert_eq!(counts(&pool).await, avant, "aucune table changée");
 }
 
+// ============================================================
+// Story 113-4 (#790) — la fixture de format 2 de la 0.28.0
+// ============================================================
+
+/// La sauvegarde de **format 2 écrite par l'exporteur de la v0.28.0** (zip
+/// 2.6.1), figée avant la montée de la bibliothèque `zip` : trois pièces dont
+/// une de plus de 64 Kio. Jamais régénérée — cf. `generate_fixture_0_28_0`
+/// (`admin_full_export_e2e.rs`).
+///
+/// ⚠️ **Avenir** : le jour où une release ajoute ou retire une table ou une
+/// colonne, ce test devra basculer en refus (`IMPORT_SCHEMA_MISMATCH` pour une
+/// colonne, `INVALID_BACKUP_STRUCTURE` pour une table), comme
+/// `ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Seule une décision de Guy
+/// change l'attendu, jamais un ajustement silencieux.
+const FIXTURE_0_28_0: &[u8] = include_bytes!("fixtures/keshbackup-0.28.0-format2.keshbackup");
+
+/// AC3 — la sauvegarde de la 0.28.0 s'importe : 200, nombre de lignes par table
+/// égal au manifeste, chaque pièce écrite dans le dossier des documents avec
+/// l'empreinte du manifeste. Tue **M1a** (`ecrire_les_pieces` n'écrit rien :
+/// pièces absentes) et **M1b-1** (`verifier_piece` ne lit que le premier tampon
+/// de 64 Kio : la grande pièce est lue tronquée, donc 400 sur une archive saine).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac3_la_sauvegarde_de_la_0_28_0_s_importe(pool: MySqlPool) {
+    let (manifest, _, fichiers) = ouvrir_tout(FIXTURE_0_28_0);
+    assert_eq!(manifest["formatVersion"], 2);
+    assert_eq!(fichiers.len(), 3);
+    assert!(fichiers.values().any(|f| f.len() > 65_536));
+
+    let jwt_neuf = installation_vierge(&pool).await;
+    let docs = pieces::dossier();
+    let backup = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup.path())).await;
+    let resp = post_import(&app, &jwt_neuf, FIXTURE_0_28_0.to_vec()).await;
+    let status = resp.status();
+    let texte = resp.text().await.unwrap();
+    assert_eq!(status, 200, "{texte}");
+    let body: Value = serde_json::from_str(&texte).unwrap();
+    assert_eq!(body["filesRestored"], 3, "{body}");
+    assert_eq!(body["filesMissing"], 0, "{body}");
+
+    for (table, meta) in manifest["tables"].as_object().unwrap() {
+        // L'import écrit sa propre entrée `admin.full_import` au journal d'audit,
+        // et ne restaure jamais `onboarding_state` (DC11, `backup.rs`).
+        if table == "audit_log" || table == "onboarding_state" {
+            continue;
+        }
+        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{table}`"))
+            .fetch_one(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("count {table}: {e}"));
+        assert_eq!(n, meta["rowCount"].as_i64().unwrap(), "table {table}");
+    }
+    for piece in manifest["files"].as_array().unwrap() {
+        let chemin = piece["path"].as_str().unwrap();
+        let ecrit = std::fs::read(docs.path().join(chemin))
+            .unwrap_or_else(|e| panic!("pièce {chemin} absente du dossier des documents : {e}"));
+        assert_eq!(
+            sha256_hex(&ecrit),
+            piece["sha256"].as_str().unwrap(),
+            "{chemin}"
+        );
+        assert_eq!(ecrit.len() as u64, piece["byteSize"].as_u64().unwrap());
+    }
+}
+
+/// AC3 (négatif sur données) — un octet de la grande pièce altéré dans une
+/// **copie** de la fixture (manifeste inchangé) : l'import refuse en 400
+/// `INVALID_BACKUP_STRUCTURE` (le message d'empreinte n'est qu'au journal).
+/// Tue **M1b-2** (`verifier_piece` saute la comparaison d'empreinte : le refus
+/// vient alors de `restore_document`, en 500 `ADMIN_FULL_IMPORT_FAILED`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac3_la_sauvegarde_de_la_0_28_0_alteree_est_refusee(pool: MySqlPool) {
+    let (manifest, data, mut fichiers) = ouvrir_tout(FIXTURE_0_28_0);
+    let gros = fichiers
+        .iter()
+        .find(|(_, f)| f.len() > 65_536)
+        .map(|(n, _)| n.clone())
+        .expect("une pièce de plus de 64 Kio");
+    let dernier = fichiers.get_mut(&gros).unwrap().last_mut().unwrap();
+    *dernier ^= 0x01;
+    let copie = rezip_tout(&manifest, &data, &fichiers);
+
+    let jwt_neuf = installation_vierge(&pool).await;
+    let docs = pieces::dossier();
+    let backup = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup.path())).await;
+    let resp = post_import(&app, &jwt_neuf, copie).await;
+    assert_eq!(resp.status(), 400, "{}", resp.text().await.unwrap());
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "INVALID_BACKUP_STRUCTURE", "{body}");
+}
+
 /// AC7 (format 2) — une pièce de `files` qu'aucune ligne restaurée ne
 /// référence → 400.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

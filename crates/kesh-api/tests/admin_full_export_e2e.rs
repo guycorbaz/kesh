@@ -747,6 +747,69 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     );
 }
 
+/// Chemin de la fixture de format 2 produite par le **vrai** exporteur de la
+/// 0.28.0 (Story 113-4, AC3, T0).
+const FIXTURE_0_28_0: &str = "tests/fixtures/keshbackup-0.28.0-format2.keshbackup";
+
+/// Génère `tests/fixtures/keshbackup-0.28.0-format2.keshbackup` — **une seule
+/// fois, avec le code de la v0.28.0** (zip 2.6.1), jamais ensuite.
+///
+/// ⚠️ **Pourquoi ce test est `#[ignore]` et doit le rester.** La fixture prouve
+/// qu'une sauvegarde de format 2 écrite par la 0.28.0 s'importe avec la
+/// bibliothèque `zip` 9 : régénérée par une version ultérieure, elle ne
+/// prouverait plus rien de l'ancien écrivain. Les aller-retours des autres
+/// tests écrivent et relisent avec la même version de la bibliothèque.
+///
+/// Contenu, **entièrement synthétique** : la société de
+/// `seed_accounting_company`, un client fictif, une facture validée dont le
+/// PDF est figé, un document fournisseur, et **une pièce de plus de 64 Kio**
+/// (sa lecture passe par plusieurs tampons). Les pièces sont dans `files/`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "générateur de fixture : à n'exécuter que sur le code de la v0.28.0 (Story 113-4)"]
+async fn generate_fixture_0_28_0(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup = pieces::dossier();
+    let (seeded, invoice_id) = pieces::seed_company_with_invoice(&pool).await;
+    let petit = b"%PDF-1.4\n% Document fournisseur fictif - fixture Kesh 0.28.0\n%%EOF\n".to_vec();
+    pieces::seed_document(&pool, seeded.company_id, docs.path(), &petit, "pdf").await;
+    // Pièce de plus de 64 Kio, contenu déterministe non compressible à la main.
+    let mut gros =
+        b"%PDF-1.4\n% Grand document fournisseur fictif - fixture Kesh 0.28.0\n".to_vec();
+    let mut x: u32 = 0x9E37_79B9;
+    while gros.len() < 150_000 {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        gros.push((x >> 24) as u8);
+    }
+    gros.extend_from_slice(b"\n%%EOF\n");
+    pieces::seed_document(&pool, seeded.company_id, docs.path(), &gros, "pdf").await;
+
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup.path())).await;
+    let jwt = forge_jwt(seeded.admin_user_id, "Admin", seeded.company_id);
+    pieces::freeze_pdf(&pool, &app.client, &app.base_url, &jwt, invoice_id).await;
+
+    let resp = get_export(&app, &jwt).await;
+    assert_eq!(resp.status(), 200);
+    let bytes = resp.bytes().await.unwrap().to_vec();
+    let (manifest, _, fichiers) = ouvrir(&bytes);
+    assert_eq!(manifest["formatVersion"], 2);
+    assert_eq!(
+        fichiers.len(),
+        3,
+        "trois pièces : deux documents et un PDF figé"
+    );
+    assert!(fichiers.values().any(|f| f.len() > 65_536));
+
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_0_28_0);
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    std::fs::write(&out, &bytes).unwrap();
+    eprintln!(
+        "fixture écrite : {} ({} octets, sha256 {})",
+        out.display(),
+        bytes.len(),
+        sha256_hex(&bytes)
+    );
+}
+
 // ============================================================
 // Story 31-1a (#503) — les pièces dans la sauvegarde (T-a4b)
 // ============================================================
