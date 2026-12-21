@@ -2594,6 +2594,7 @@ admin-backup-auto-none = Nessuno
 admin-backup-auto-reload = Ricarica
 admin-backup-auto-reminder = Questi backup sono scritti nella cartella di backup dell'installazione (./backup/auto con i file docker-compose forniti), sullo stesso disco di Kesh: copiateli altrove, ad esempio con Hyper Backup. Contengono dati sensibili. Ognuno pesa all'incirca il database più la cartella dei documenti: la cartella auto ne conserva il numero impostato più uno, e la cartella di backup ne aggiunge uno per ogni importazione, mai eliminato. L'impostazione del backup automatico non viaggia nel file .keshbackup: appartiene all'installazione, come il file .env.
 admin-backup-auto-retention = Numero di backup conservati
+admin-backup-auto-retention-error = Il numero di backup conservati deve essere un numero intero.
 admin-backup-auto-run = Esegui ora il backup
 admin-backup-auto-run-error = Non è stato possibile avviare il backup.
 admin-backup-auto-run-unknown = La risposta del server non è arrivata: il backup potrebbe essere stato scritto, o essere ancora in scrittura. La schermata rilegge lo stato e l'elenco qui sotto; un backup ancora in corso non vi appare concluso: ricaricate la pagina tra qualche minuto.

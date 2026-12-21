@@ -32,6 +32,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import {
 		BACKUP_FAILURE_STATUSES,
@@ -57,7 +58,10 @@
 
 	let enabled = $state(true);
 	let intervalHours = $state(24);
-	let retentionCount = $state(7);
+	/** Valeur liée au champ : nombre, ou `null` s'il est vidé (#1813). */
+	let retentionCount = $state<NumberInputValue>(7);
+	/** Avis sous le champ : vidé ou non entier (#1813) ; remis à zéro à chaque saisie. */
+	let retentionError = $state('');
 	/**
 	 * Story 32-1b (#711 E-6) — le réglage sur lequel la saisie a été faite. Sa
 	 * `version` part avec « Enregistrer » ; il ne suit un état relu que si la
@@ -99,7 +103,7 @@
 			formBase !== null &&
 			enabled === formBase.enabled &&
 			Number(intervalHours) === formBase.intervalHours &&
-			Number(retentionCount) === formBase.retentionCount
+			integerOf(retentionCount) === formBase.retentionCount
 		);
 	}
 
@@ -170,6 +174,15 @@
 
 	async function save(): Promise<void> {
 		if (!formBase || saving) return;
+		retentionError = '';
+		const retention = integerOf(retentionCount);
+		if (retention === null) {
+			retentionError = i18nMsg(
+				'admin-backup-auto-retention-error',
+				'Le nombre de sauvegardes conservées doit être un nombre entier.',
+			);
+			return;
+		}
 		saving = true;
 		saveError = null;
 		conflict = false;
@@ -178,7 +191,7 @@
 				await saveBackupSchedule({
 					enabled,
 					intervalHours: Number(intervalHours),
-					retentionCount: Number(retentionCount),
+					retentionCount: retention,
 					// La version sur laquelle la saisie a été faite (E-6), non celle
 					// du dernier état relu : un réglage enregistré ailleurs entre-temps
 					// rend 409 au lieu d'être écrasé.
@@ -362,9 +375,22 @@
 					min={RETENTION_MIN}
 					max={RETENTION_MAX}
 					bind:value={retentionCount}
+					oninput={() => (retentionError = '')}
+					aria-invalid={retentionError ? 'true' : undefined}
+					aria-describedby={retentionError ? 'auto-backup-retention-error' : undefined}
 					class="h-9 w-24 rounded-md border border-border bg-background px-2 text-sm"
 					data-testid="auto-backup-retention"
 				/>
+				{#if retentionError}
+					<span
+						id="auto-backup-retention-error"
+						role="alert"
+						class="text-sm text-destructive"
+						data-testid="auto-backup-retention-error"
+					>
+						{retentionError}
+					</span>
+				{/if}
 			</label>
 			<Button
 				onclick={save}

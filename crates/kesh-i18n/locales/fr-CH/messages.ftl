@@ -2690,6 +2690,7 @@ admin-backup-auto-none = Aucune
 admin-backup-auto-reload = Recharger
 admin-backup-auto-reminder = Ces sauvegardes sont écrites dans le dossier de sauvegarde de l'installation (./backup/auto avec les fichiers docker-compose fournis), sur le même disque que Kesh : copiez-les ailleurs, par exemple avec Hyper Backup. Elles contiennent des données sensibles. Chacune pèse à peu près la base plus le dossier des documents : le dossier auto en garde le nombre conservé plus une, et le dossier de sauvegarde y ajoute une sauvegarde par import, jamais purgée. Le réglage de la sauvegarde automatique ne voyage pas dans le fichier .keshbackup : il appartient à l'installation, comme le fichier .env.
 admin-backup-auto-retention = Nombre de sauvegardes conservées
+admin-backup-auto-retention-error = Le nombre de sauvegardes conservées doit être un nombre entier.
 admin-backup-auto-run = Sauvegarder maintenant
 admin-backup-auto-run-error = La sauvegarde n'a pas pu être lancée.
 admin-backup-auto-run-unknown = La réponse du serveur n'est pas parvenue : la sauvegarde a peut-être été écrite, ou s'écrit encore. L'écran relit l'état et la liste ci-dessous ; une sauvegarde encore en cours n'y paraît pas terminée : rechargez la page dans quelques minutes.
