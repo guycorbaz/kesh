@@ -17,13 +17,6 @@
 unmaintained = "none"
 yanked = "warn"
 ignore = [
-    # zip 2.6.1 — #790 (montée vers zip ≥ 9)
-    { id = "RUSTSEC-2026-0367", reason = "non atteint : Kesh n'appelle jamais extract() (zip_read.rs lit les entrées par by_index/by_index_raw) — #790" },
-    { id = "RUSTSEC-2026-0368", reason = "non atteint : Kesh n'appelle jamais ZipArchive::extract — #790" },
-    { id = "RUSTSEC-2026-0369", reason = "non atteint : ni ZipArchive::extract ni ZipStreamReader dans Kesh — #790" },
-    { id = "RUSTSEC-2026-0429", reason = "non atteint : Kesh n'appelle jamais ZipArchive::extract — #790" },
-    { id = "RUSTSEC-2026-0545", reason = "non atteint : zip compilé sans la fonction aes-crypto (features = [\"deflate\"]), et zip_read.rs refuse toute entrée chiffrée — #790" },
-    { id = "RUSTSEC-2026-0548", reason = "non atteint : Kesh n'emploie pas ZipStreamReader (lecture par ZipArchive et répertoire central) — #790" },
     # lopdf 0.31.0, par printpdf 0.7 — #791
     { id = "RUSTSEC-2026-0187", reason = "non atteint : lopdf ne sert qu'à écrire les PDF de Kesh (printpdf) ; Kesh n'analyse jamais un PDF reçu avec lopdf — #791" },
     # rsa 0.9.10, par sqlx-mysql — #1385 (montée de sqlx)

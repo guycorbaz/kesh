@@ -170,7 +170,13 @@ pub fn extract_csv_entries(
             .name()
             .map_err(|_| ZipRefusal::new(UnsafePath, None))?
             .to_string();
-        if entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') {
+        // zip 9 tolère une racine en tête (`/x.csv` : `enclosed_name` la retire,
+        // zip 2 refusait) : le refus d'un chemin absolu se garde ici, comme avant.
+        if entry.enclosed_name().is_none()
+            || name.starts_with('/')
+            || name.contains('\\')
+            || name.contains(':')
+        {
             return Err(ZipRefusal::new(UnsafePath, Some(&name)));
         }
         let retained = !entry.is_dir() && !name.contains('/') && has_csv_extension(&name);
@@ -283,6 +289,57 @@ mod tests {
         assert!(!looks_like_zip(b"TransferWise ID,Date"));
         assert!(!looks_like_zip(b"\xEF\xBB\xBFTransferWise ID"));
         assert!(!looks_like_zip(b"PK"));
+    }
+
+    /// Remplace, dans les en-têtes local et central, les octets du nom d'une
+    /// entrée (même longueur) : fabrique à la main un nom que la crate `zip`
+    /// n'écrit pas (octets non UTF-8, ou UTF-8 sans drapeau UTF-8).
+    fn renommer(mut bytes: Vec<u8>, ancien: &[u8], nouveau: &[u8]) -> Vec<u8> {
+        assert_eq!(ancien.len(), nouveau.len());
+        let at: Vec<usize> = bytes
+            .windows(ancien.len())
+            .enumerate()
+            .filter(|(_, w)| *w == ancien)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at.len(), 2, "un nom dans l'en-tête local et le central");
+        for i in at {
+            bytes[i..i + nouveau.len()].copy_from_slice(nouveau);
+        }
+        bytes
+    }
+
+    /// Story 113-4 (AC5) — un nom d'entrée en octets **non UTF-8** (0xE9 seul)
+    /// est décodé en CP437 sans panique ; l'entrée `.csv` est retenue et son
+    /// contenu lu. Les deux versions de la bibliothèque décodent ce cas de même :
+    /// le test fixe le comportement, il ne distingue pas 2.6.1 de 9.x.
+    #[test]
+    fn un_nom_non_utf8_est_decode_en_cp437_sans_panique() {
+        let zip = renommer(
+            deflated(&[("rele_.csv", b"contenu-un")]),
+            b"rele_.csv",
+            b"rele\xE9.csv",
+        );
+        let x = extract(&zip).unwrap();
+        assert_eq!(x.csvs.len(), 1);
+        assert_eq!(x.csvs[0].bytes, b"contenu-un");
+        assert!(x.csvs[0].name.ends_with(".csv"), "{}", x.csvs[0].name);
+    }
+
+    /// Story 113-4 (AC5) — le cas qui **distingue** les versions : un nom UTF-8
+    /// valide **sans drapeau UTF-8** (2.6.1 le lit en CP437, 9.x en UTF-8). Une
+    /// entrée `.csv` est retenue et son contenu lu, une entrée `.pdf` est
+    /// ignorée ; le nom décodé n'est pas asserté (cas rare qui ne fausse ni les
+    /// comptes ni les données, décision de Guy du 2026-12-04).
+    #[test]
+    fn un_nom_utf8_sans_drapeau_est_retenu_par_son_extension() {
+        let zip = deflated(&[("rele_.csv", b"contenu-deux"), ("rele_.pdf", b"x")]);
+        let zip = renommer(zip, b"rele_.csv", "rel\u{e9}.csv".as_bytes());
+        let zip = renommer(zip, b"rele_.pdf", "rel\u{e9}.pdf".as_bytes());
+        let x = extract(&zip).unwrap();
+        assert_eq!(x.csvs.len(), 1);
+        assert_eq!(x.csvs[0].bytes, b"contenu-deux");
+        assert_eq!(x.ignored.len(), 1);
     }
 
     #[test]

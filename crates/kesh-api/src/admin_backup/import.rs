@@ -992,6 +992,32 @@ mod tests {
         );
     }
 
+    /// Story 113-4 (AC5) — un nom d'entrée dont les octets ne sont pas de
+    /// l'UTF-8 (CP437) ou sont de l'UTF-8 **sans drapeau** (2.6.1 : CP437 ;
+    /// 9.x : UTF-8) est refusé comme toute entrée hors liste, sans panique :
+    /// « entrée inattendue dans le backup ». Le nom cité dépend de la version.
+    #[test]
+    fn format_2_nom_non_utf8_ou_sans_drapeau_refuse() {
+        for nouveau in [&b"xx\xE9\xE9.txt"[..], "xx\u{e9}.txt".as_bytes()] {
+            let (mut f, _) = avec_une_piece(b"nom exotique");
+            f.entrees.push(("xxxx.txt".into(), b"x".to_vec()));
+            let bytes = f.fabriquer();
+            let at: Vec<usize> = bytes
+                .windows(8)
+                .enumerate()
+                .filter(|(_, w)| *w == b"xxxx.txt")
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(at.len(), 2);
+            let mut bytes = bytes;
+            for i in at {
+                bytes[i..i + 8].copy_from_slice(nouveau);
+            }
+            let m = message(parse(bytes).unwrap_err());
+            assert!(m.contains("entrée inattendue dans le backup"), "{m}");
+        }
+    }
+
     /// AC6 — un sous-dossier sous `files/` est refusé.
     #[test]
     fn format_2_sous_dossier_refuse() {

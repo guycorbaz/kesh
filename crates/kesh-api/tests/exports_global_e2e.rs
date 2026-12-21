@@ -2003,7 +2003,7 @@ async fn export_global_zip_filename_pattern(pool: MySqlPool) {
 }
 
 // ============================================================
-// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip 2.x)
+// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip)
 // ============================================================
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
