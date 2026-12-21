@@ -30,7 +30,7 @@ vi.mock('$lib/features/dunning', () => ({
 	updateDunningSettings: (...a: unknown[]) => m.updateSettings(...a),
 }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({
-	fetchAccounts: () => m.accounts(),
+	fetchAccounts: (...a: unknown[]) => m.accounts(...a),
 }));
 
 import Page from './+page.svelte';
@@ -92,6 +92,18 @@ describe('réglages des rappels — compte de produit des frais (67-1b)', () => 
 		const r = render(Page);
 		await r.findByTestId('dunning-fee-account-select');
 		await waitFor(() => expect(options()).toEqual(['', '1']));
+	});
+
+	it('un compte désigné puis archivé se nomme « numéro nom — archivé », jamais `#id` (112-5b, #1925 ; mutation : fetchAccounts(false))', async () => {
+		// Le serveur ne rend les archivés que sur demande (`includeArchived`).
+		m.accounts.mockImplementation(async (includeArchived?: boolean) =>
+			includeArchived ? [compte(1), compte(3, { active: false })] : [compte(1)],
+		);
+		m.getSettings.mockResolvedValue(settings(3));
+		const r = render(Page);
+		const select = (await r.findByTestId('dunning-fee-account-select')) as HTMLSelectElement;
+		await waitFor(() => expect(select.textContent).toContain('3803 Produit 3 — archivé'));
+		expect(select.textContent).not.toContain('#3');
 	});
 
 	it('enregistrer la grâce n’envoie pas la clé du compte (mutation : clé toujours envoyée)', async () => {
