@@ -80,6 +80,8 @@ Aucune bloquante. Recommandation : variante simple ci-dessus (texte dans la conf
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V1-111-8-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `20261130000001_dunning_fee_collection.sql:36` (`fee_amount DECIMAL(19,2)`) contre `20260827000001_invoice_settlements.sql:54` (`amount DECIMAL(19,4)`). Corrigé : « comme `amount` » retiré, filtre de l'écran par comparaison décimale.
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P2 ciblée (Sonnet) sur bb81e4975..66b3c0af5 : 0/0/0/1.** R2-1 (code d'erreur non remis à zéro à la fermeture du dialogue) : sans effet, le bloc dépend aussi du message, remis à vide ; laissé tel quel, écrit ici. **Boucle de revue close** (P1 Opus, P2 ciblée Sonnet).
+
 ## Dev Agent Record
 
 *Développement du 2026-12-21 (Opus 5.5), `bmad-dev-story`, branche `story/111-8-reglements-part-frais-rappel`.*
