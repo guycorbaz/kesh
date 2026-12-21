@@ -1936,6 +1936,6 @@ development_status:
   113-1-assistant-garde-administrateur: ready-for-dev  # #2072 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : dix routes vers admin_routes (dont finalize), /state reste ouverte ; Q1 clés d API, Q2 ⚠️ ; validation à lancer
   113-2-jeton-renouvellement-cookie-seul: backlog  # #2070 P1 ; rupture du contrat : ⚠️ et b
   113-3-mot-de-passe-et-vol-de-jeton: backlog  # #958 P1 ; relevé au code d'abord, peut se scinder ; après la 113-2
-  113-4-zip-version-9: done  # 2026-12-21 close (gate complet vert, run 113-4) ; #790 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : zip 9.9, six exceptions deny.toml retirées, fixture de format 2 de la 0.28.0 figée avant la montée ; revue P1 (Opus) 0/0/1/5 remédiée le 2026-12-21, passe ciblée à lancer
+  113-4-zip-version-9: done  # 2026-12-21 close (gate complet vert, run 113-4) ; #790 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : zip 9.9, six exceptions deny.toml retirées, fixture de format 2 de la 0.28.0 figée avant la montée ; revue P1 (Opus) 0/0/1/5 remédiée le 2026-12-21, revue terminée
   113-5-jsonwebtoken-version-12: backlog  # #1383 (étiquette P2, P1 par décision de Guy) ; après la 113-2
   epic-113-retrospective: optional
