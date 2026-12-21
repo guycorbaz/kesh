@@ -25,7 +25,7 @@ afin que l'interface soit lisible et dans la langue de l'installation.
 
 ## § 1 — #1925 : le compte archivé se nomme
 
-Au développement, **lire d'abord** : `settings/dunning/+page.svelte:208` passe `fetchAccounts(false)` ; le sélecteur ne propose que `eligibleFeeIncomeAccounts` (actifs : `fee-income-account.ts:19-26`), et le compte archivé est ajouté à part (`:439-441`) avec `feeAccountLabel(accounts, id)`. Correctif : `fetchAccounts(true)` (les archivés **entrent** dans `accounts` ; `eligibleFeeIncomeAccounts` les écarte toujours, `a.active`), et `feeAccountLabel` (`fee-income-account.ts:32`) ajoute le marqueur **quand `!a.active`** : `3490 Frais de rappel — archivé`. La clé `account-archived-label = Archivé` existe déjà (`messages.ftl:229`) : **la réemployer**, sinon une clé neuve dans les quatre locales. **Voisins, même cause, hors lot** : `SettleInvoiceDialog.svelte:421` appelle le même `feeAccountLabel` avec la liste de la fiche de facture, chargée par `fetchAccounts(false)` (`settleAccounts`, `invoices/[id]/+page.svelte:873`) : `#id` s'y verrait aussi. **Vérifier** avant de décider (l'issue ne parle que des réglages) ; si oui, le même patch, l'inventaire s'écrit au Dev Agent Record.
+Au développement, **lire d'abord** : `settings/dunning/+page.svelte:208` passe `fetchAccounts(false)` ; le sélecteur ne propose que `eligibleFeeIncomeAccounts` (actifs : `fee-income-account.ts:19-26`), et le compte archivé est ajouté à part (`:439-441`) avec `feeAccountLabel(accounts, id)`. Correctif : `fetchAccounts(true)` (les archivés **entrent** dans `accounts` ; `eligibleFeeIncomeAccounts` les écarte toujours, `a.active`), et `feeAccountLabel` (`fee-income-account.ts:32`) ajoute le marqueur **quand `!a.active`** : `3490 Frais de rappel — archivé`. La clé `account-archived-label = Archivé` existe déjà (`messages.ftl:229`) : **la réemployer**, sinon une clé neuve dans les quatre locales. **Voisins, même cause, hors lot** : `SettleInvoiceDialog.svelte:421` appelle le même `feeAccountLabel` avec la liste de la fiche de facture, chargée par `fetchAccounts(false)` (`settleAccounts`, `invoices/[id]/+page.svelte:873`) : `#id` s'y verrait aussi. **Vérifier** avant de décider (l'issue ne parle que des réglages) ; si oui, le même patch, l'inventaire s'écrit au Dev Agent Record. **Recoupement avec la 112-5a** : `invoices/[id]/+page.svelte` est le fichier que la 112-5a réécrit pour #1775 ; ordre de fusion 112-5a puis 112-5b (la 5b reprend `main`), ou le voisin sort du lot en issue ; avec ce voisin, la fiche touche cinq modules (`shared/utils`, `components/ui`, `features/dunning`, `features/invoices`, route des factures) : si le voisin se vérifie, il **sort du lot en issue** plutôt que de dépasser la règle de splitting.
 
 ## § 2 — #1992 : `lang` suit la langue chargée
 
@@ -49,7 +49,7 @@ Un état par contrôle touché : le sélecteur des frais de rappel avec un compt
 ## Tâches (tests d'abord)
 
 1. [ ] Brancher. 2. [ ] #1992 : test + `lang` (M1). 3. [ ] #1993/#1998 : test de variante (M2), deux classes. 4. [ ] #1925 : test (M3), `fetchAccounts(true)`, marqueur ; inventaire des voisins.
-5. [ ] **Manuel** (`.tex` seulement) : `lang` de la page de connexion : angle mort (§ 2) ; une règle **une fois**. Passe de validation : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper.
+5. [ ] **Manuel** (`.tex` seulement) : `lang` de la page de connexion : angle mort (§ 2) ; une règle **une fois**, au chapitre `conseils-d-utilisation-au-quotidien.tex` (`:119`, qui traite déjà des lecteurs d'écran). Passe de validation : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper.
 6. [ ] Recette visuelle. 7. [ ] Gates : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **E2E complet** au dernier commit de code (montage de `docs/testing.md`).
 
 ## Notes de version
@@ -71,3 +71,4 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 ## Dev Agent Record
 
 *(à remplir au développement)*
+- 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **4 issues**. Corrigé : V2-112-5b-1 (recoupement avec la 112-5a sur `invoices/[id]/+page.svelte` déclaré, voisin sorti en issue s'il se vérifie ; chapitre du manuel nommé). Réfutés : aucun. Prémisses relues au code : `conseils-d-utilisation-au-quotidien.tex:119`, § 1 de la fiche.

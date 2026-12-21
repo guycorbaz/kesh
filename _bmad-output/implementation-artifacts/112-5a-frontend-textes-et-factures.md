@@ -17,6 +17,8 @@ afin que le texte à l'écran soit vrai et dans la langue de l'installation.
 - **112-5a** (cette fiche) : textes et factures — #1960, #2078, #1222, #1206, #1775, #2048 ; **quatre modules** : `kesh-i18n` (catalogues), l'onboarding, `features/reconciliation`, les factures (`InvoiceForm.svelte`, `invoices/[id]`, `edit`). #2048 (`h3` → `h2`) rejoint #1775 parce que les deux touchent `InvoiceForm.svelte`. Y restent aussi les trois sorties du lot : #1086, #1783, #1530.
 - **112-5b** : accessibilité et contours — #1992, #1993, #1998, #1925 ; **trois modules** : `shared/utils` (`i18n.svelte.ts`, `app.html`), `components/ui` (`button.svelte`, `empty-state.svelte`), `features/dunning` (`fee-income-account.ts`, `settings/dunning`).
 
+**Recoupement avec la 112-5b** : la 112-5b envisage, si son voisin se vérifie, de corriger `fetchAccounts(false)` à `invoices/[id]/+page.svelte:873` (`settleAccounts`), fichier que la présente fiche réécrit pour #1775 : ordre de fusion 112-5a puis 112-5b (la 5b reprend `main`), ou voisin sorti du lot en issue ; la 112-5b le déclare aussi.
+
 **Recoupement** : #2078 (cette fiche) et #1264 (112-1) modifient tous deux `GroupSettlementModal.svelte`, son test et les quatre catalogues : ordre de fusion 112-1 puis 112-5a, ou le second arrivé reprend l'autre.
 
 ## Questions pour Guy (ouvertes, la fiche ne tranche pas)
@@ -67,11 +69,11 @@ Sites **recomptés** (`grep -nP '>\s*[A-ZÉÈ][^<>{}]{2,40}\s*<'`) :
 
 | Fichier | Sites | Clé **déjà au catalogue** |
 |---|---|---|
-| `invoices/[id]/+page.svelte` | `:1217` (`<title>`), `:1585` h1 Facture, `:1603` Date, `:1608` Échéance, `:1614` Conditions de paiement, `:1656-1659` Description, Quantité, Prix unitaire, TVA %, `:1667` Compte de produit, `:1668` Total | `invoice-view-title`, `invoice-form-date`, `invoice-form-due-date`, `invoice-form-payment-terms`, `invoice-line-description`, `-quantity`, `-unit-price`, `-vat-rate`, `-total` ; **à créer** : « Compte de produit » (colonne) |
+| `invoices/[id]/+page.svelte` | `:1217` (`<title>`), `:1585` h1 Facture, `:1603` Date, `:1608` Échéance, `:1614` Conditions de paiement, `:1656-1659` Description, Quantité, Prix unitaire, TVA %, `:1667` Compte de produit, `:1668` Total | `invoice-view-title`, `invoice-form-date`, `invoice-form-due-date`, `invoice-form-payment-terms`, `invoice-line-description`, `-quantity`, `-unit-price`, `-vat-rate`, `-total` ; **réemployer** `invoice-line-col-revenue-account` (« Compte de produit », `crates/kesh-i18n/locales/fr-CH/messages.ftl:3370` : ne pas la recréer, cf. #1530) |
 | `invoices/[id]/edit/+page.svelte` | `:33` `<title>`, `:36` h1 | `invoice-edit-title` ; titre de page : à voir |
 | `lib/components/invoices/InvoiceForm.svelte` | `:1050` Date, `:1054` Échéance, `:1103` Lignes, `:1204-1207`, `:1217` | `invoice-form-date`, `-due-date`, `invoice-line-*` ; **à créer** : « Lignes » |
 | non listés par l'issue (`grep -nP` rend aussi) | `invoices/[id]/+page.svelte:1579` et `invoices/[id]/edit/+page.svelte:38`, tous deux `<p class="text-sm text-text-muted">Chargement…</p>` | `common-loading` (à relire : le repli `Chargement...` du relevé Vitest, typographie seule, tolérée) |
-| non listés par l'issue, même fichier | `:1447` Annuler, `:1476` Conflit de version, `:1498` Recharger | `common-cancel`, `invoice-conflict-title` ; « Recharger » à voir |
+| non listés par l'issue, **`lib/components/invoices/InvoiceForm.svelte`** (et non `invoices/[id]/+page.svelte` : ces lignes n'y sont pas) | `:1447` Annuler, `:1476` Conflit de version, `:1498` Recharger | `common-cancel`, `invoice-conflict-title` ; « Recharger » à voir |
 
 `invoices/due-dates/+page.svelte` (« Actions », `:584`) est **déjà corrigé** (`:666`, `common-actions`). `invoices/+page.svelte` et `invoices/new` : traités par #339 (fermée). Chaque clé neuve va **dans les quatre locales** (fr-CH, de-CH, it-CH en « voi », en-CH) et le repli identique (`lint-i18n-ownership` : clé du domaine `invoice-*`), puis **recompter `sitesTotal`** de `frontend/src/lib/shared/i18n-keys.test.ts:1851` (une fois, depuis la source) ; les E2E qui citent le texte suivent (par `data-testid` : `grep -rn "Prix unitaire\|Quantité" frontend/tests/e2e`).
 
@@ -104,7 +106,7 @@ Un état par contrôle touché : les deux cartes de mode de l'assistant (#1960) 
 
 ## Tâches (tests d'abord)
 
-1. [ ] Brancher ; reprendre `main` si l'Epic 70 y est entré (§ 3). 2. [ ] #1960 et #2078 : quatre catalogues + replis + tests existants. 3. [ ] #2048 : `h2`. 4. [ ] #1775 : câbler les clés existantes, créer les neuves (4 locales), recompter `sitesTotal`. 5. [ ] #1222 : ligne et clé (4 locales).
+1. [ ] Brancher ; reprendre `main` si l'Epic 70 y est entré (§ 3). 2. [ ] #1960 et #2078 : **tests d'abord** (les deux `GroupSettlementModal.test.ts`/cartes de mode existants, rouges contre l'ancien texte), puis quatre catalogues + replis. 3. [ ] #2048 : `h2`. 4. [ ] #1775 : câbler les clés existantes, créer les neuves (4 locales), recompter `sitesTotal` (`i18n-keys.test.ts:1851`, `:5564`). 5. [ ] #1222 : **test Vitest d'abord** de la ligne `onboarding-done-todo-payable` (patron : `features/onboarding/onboarding-fin-i18n.test.ts` ; rouge sans la ligne), puis ligne et clé (4 locales), `sitesTotal` recompté (la clé neuve ajoute un site). Mutation **M-5a** : retirer la ligne de `OnboardingDone.svelte` : le test rougit.
 6. [ ] **Manuel** (`.tex` seulement) : (a) `onboarding.tex:33` réécrit ; (b) `onboarding.tex:162`, la ligne créanciers dite à l'écran ; (c) phrase de #1206 (Q5) ; chaque règle **une fois**. Passe de validation : vérifier que chacune figure, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper.
 7. [ ] Recette visuelle. 8. [ ] Gates : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; gate Rust ciblé (`kesh-i18n` : catalogues touchés) puis complet ; **E2E complet** au dernier commit de code (montage de `docs/testing.md`).
 
@@ -128,3 +130,4 @@ Le motif du refus de finalisation n'offre qu'un lien si Q5 est retenue.
 ## Dev Agent Record
 
 *(à remplir au développement)*
+- 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **9 issues** (13 au total avec la 112-5b). Corrigés : V2-112-5a-1 (`invoice-line-col-revenue-account` réemployée ; dernière ligne du tableau nommée `InvoiceForm.svelte`) ; V2-112-5a-2 (tests d'abord, test et mutation de #1222, recompte de `sitesTotal`) ; recoupement avec la 112-5b déclaré (V2-112-5b-1). Réfutés : aucun. Prémisses relues au code : `fr-CH/messages.ftl:3370`, existence de `onboarding-fin-i18n.test.ts`, `i18n-keys.test.ts` (`sitesTotal`).
