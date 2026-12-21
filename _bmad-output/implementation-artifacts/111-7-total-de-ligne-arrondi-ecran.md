@@ -54,7 +54,7 @@ Relevé par `grep -rnE "ROUND_HALF|\.round\(|roundHalf|times\(" frontend/src` ho
 
 ## Manuel (T5)
 
-`docs/manual/fr/chapitres/utilisateur/facturation.tex` : **vérifier d'abord** (`grep -n "au pair\|quatre décimales" facturation.tex`) si le chapitre dit comment le total de ligne s'arrondit ; relevé de cette fiche : il dit « quatre décimales au plus » pour le **prix** (`:199`) mais **aucune règle d'arrondi du total de ligne**. Règle visible à écrire, **une fois**, en puce de « Règles et limites » : « Le total d'une ligne est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte ; les montants s'affichent au centime ; le total affiché pendant la saisie est celui que Kesh enregistrera. » + marqueur `% R<n>`. Cas rare qui ne fausse ni comptes ni données (un dix-millième) : écrit au manuel, **non codé davantage**. Contrôle : PDF aplati.
+`docs/manual/fr/chapitres/utilisateur/facturation.tex` : **vérifier d'abord** (`grep -n "au pair\|quatre décimales" facturation.tex`) si le chapitre dit comment le total de ligne s'arrondit ; relevé de cette fiche : il dit « quatre décimales au plus » pour le **prix** (`:199`) mais **aucune règle d'arrondi du total de ligne**. Règle visible à écrire, **une fois**, en puce de « Règles et limites » : « Le total d'une ligne est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte ; les montants s'affichent au centime ; le total affiché pendant la saisie est calculé comme celui que Kesh enregistre, puis arrondi au centime pour l'affichage (formulation corrigée le 2026-12-21 après la revue de la fusion). » + marqueur `% R<n>`. Cas rare qui ne fausse ni comptes ni données (un dix-millième) : écrit au manuel, **non codé davantage**. Contrôle : PDF aplati.
 
 ## Version, modules
 
