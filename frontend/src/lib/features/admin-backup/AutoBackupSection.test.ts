@@ -493,7 +493,11 @@ describe('AutoBackupSection — rétention vidée ou non entière (Story 111-6, 
 		const avis = erreur();
 		expect(avis).not.toBeNull();
 		expect(avis!.getAttribute('role')).toBe('alert');
+		expect(avis!.id).toBe('auto-backup-retention-error');
+		expect(conserve().getAttribute('aria-describedby')).toBe('auto-backup-retention-error');
 		expect(conserve().getAttribute('aria-invalid')).toBe('true');
+		// L'avis est hors du label : il ne s'ajoute pas au nom accessible du champ (R1-3, R1-4).
+		expect(conserve().closest('label')!.contains(avis)).toBe(false);
 	});
 
 	it('(b) 1.5 : même refus [M2 : Number() encore → rouge]', async () => {
@@ -553,5 +557,23 @@ describe('AutoBackupSection — rétention vidée ou non entière (Story 111-6, 
 			expect.objectContaining({ retentionCount: 0 }),
 		);
 		expect(erreur()).toBeNull();
+		expect((await screen.findByTestId('auto-backup-save-error')).textContent).toContain(
+			'Réglage hors domaine',
+		);
+	});
+	it('(f) bandeau serveur laissé par 0, puis champ vidé : bandeau disparu, avis présent', async () => {
+		await monter(schedule());
+		mock.saveBackupSchedule.mockRejectedValue({
+			code: 'VALIDATION_ERROR',
+			status: 400,
+			message: 'Réglage hors domaine',
+		});
+		await fireEvent.input(conserve(), { target: { value: '0' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(await screen.findByTestId('auto-backup-save-error')).not.toBeNull();
+		await fireEvent.input(conserve(), { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(screen.queryByTestId('auto-backup-save-error')).toBeNull();
+		expect(erreur()).not.toBeNull();
 	});
 });

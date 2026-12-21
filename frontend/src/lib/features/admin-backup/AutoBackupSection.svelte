@@ -175,6 +175,8 @@
 	async function save(): Promise<void> {
 		if (!formBase || saving) return;
 		retentionError = '';
+		saveError = null;
+		conflict = false;
 		const retention = integerOf(retentionCount);
 		if (retention === null) {
 			retentionError = i18nMsg(
@@ -184,8 +186,6 @@
 			return;
 		}
 		saving = true;
-		saveError = null;
-		conflict = false;
 		try {
 			apply(
 				await saveBackupSchedule({
@@ -381,16 +381,6 @@
 					class="h-9 w-24 rounded-md border border-border bg-background px-2 text-sm"
 					data-testid="auto-backup-retention"
 				/>
-				{#if retentionError}
-					<span
-						id="auto-backup-retention-error"
-						role="alert"
-						class="text-sm text-destructive"
-						data-testid="auto-backup-retention-error"
-					>
-						{retentionError}
-					</span>
-				{/if}
 			</label>
 			<Button
 				onclick={save}
@@ -401,6 +391,17 @@
 				{i18nMsg('admin-backup-auto-save', 'Enregistrer')}
 			</Button>
 		</div>
+
+		{#if retentionError}
+			<p
+				id="auto-backup-retention-error"
+				role="alert"
+				class="text-sm text-destructive"
+				data-testid="auto-backup-retention-error"
+			>
+				{retentionError}
+			</p>
+		{/if}
 
 		{#if conflict}
 			<div
