@@ -1917,8 +1917,10 @@ async fn abandon_au_delai_le_permis_reste_pris(pool: MySqlPool) {
     // été rendue (avant C-32-6-56 l'abandon fermait la connexion et le compte tombait à 0).
     // La sonde de 300 ms n'est qu'un **recoupement**, calibré sur la latence du témoin : un
     // seuil de 300 ms seul serait « vrai » sous charge pour une mauvaise raison (ouverture d'une
-    // connexion neuve plus authentification). Le seuil monte avec la latence mesurée, borné par
-    // la marge de ≈ 0,9 s de ce test ; au-delà, la sonde est déclarée non concluante.
+    // connexion neuve plus authentification). Le seuil monte avec la latence mesurée, plafonné à
+    // 800 ms (il reste alors ≈ 0,4 s de la marge de ≈ 0,9 s ; un dépassement donnerait un faux
+    // rouge, non un faux vert) ; au-delà, la sonde est déclarée non concluante sur stderr, que
+    // nextest n'affiche pas d'un test vert : ce message ne se lit qu'en relançant le test seul.
     // ⚠️ **Angle mort assumé de #1126** : le fait « la sonde reste bloquée » n'a pas de preuve
     // sans délai ; elle n'existe ici que sous la forme du compte de lectures en cours.
     let seuil = Duration::from_millis(300) + latence_temoin * 2;
