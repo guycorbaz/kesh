@@ -84,10 +84,7 @@ pub fn check_unit_price_non_negative(
 }
 
 /// Plafond de la quantité d'une ligne : [`MAX_QUANTITY`] (inclus).
-pub fn check_quantity_max(
-    index: usize,
-    quantity: Decimal,
-) -> Result<(), crate::errors::AppError> {
+pub fn check_quantity_max(index: usize, quantity: Decimal) -> Result<(), crate::errors::AppError> {
     if quantity > *MAX_QUANTITY {
         return Err(crate::errors::AppError::Validation(format!(
             "Ligne {} : quantité trop élevée",

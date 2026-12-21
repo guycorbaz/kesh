@@ -591,7 +591,7 @@ impl CreateSupplierInvoiceRequest {
     /// était arrondi en silence par la colonne `DECIMAL(19,4)` alors que
     /// `line_total` était calculé sur la valeur reçue.
     ///
-        pub(crate) fn to_new_supplier_invoice(
+    pub(crate) fn to_new_supplier_invoice(
         &self,
         company_id: i64,
         source: PaymentSource,

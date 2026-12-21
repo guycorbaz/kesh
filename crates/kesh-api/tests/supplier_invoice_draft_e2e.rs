@@ -2357,7 +2357,11 @@ async fn quatre_chemins(
         .iter()
         .filter(|(n, s, _)| (*n == "POST" || *n == "complete") && (*s == 200 || *s == 201))
         .count() as i64;
-    assert_eq!(apres, avant + 2 + creations, "{tag} : rien d'écrit par un refus");
+    assert_eq!(
+        apres,
+        avant + 2 + creations,
+        "{tag} : rien d'écrit par un refus"
+    );
     rendu
 }
 
@@ -2500,7 +2504,10 @@ async fn the_scale_of_line_two_is_judged_before_the_cap_of_line_one(pool: MySqlP
         ],
     )
     .await;
-    assert_refus_partout(&r, "Ligne 2 : le prix unitaire doit avoir au plus 4 décimales");
+    assert_refus_partout(
+        &r,
+        "Ligne 2 : le prix unitaire doit avoir au plus 4 décimales",
+    );
 }
 
 /// AC4 — un prix nul : la route l'accepte, le dépôt le refuse (409, existant,
@@ -2575,7 +2582,11 @@ async fn the_vat_rate_bounds_are_zero_to_one_hundred(pool: MySqlPool) {
             corps_lignes(&c, &format!("FW-{i}"), vec![ligne(&c, "1", "10", taux)]),
         )
         .await;
-        assert_eq!((s, code(&e)), (400, "VALIDATION_ERROR"), "taux {taux} : {e}");
+        assert_eq!(
+            (s, code(&e)),
+            (400, "VALIDATION_ERROR"),
+            "taux {taux} : {e}"
+        );
         assert_eq!(
             e["error"]["message"], "Ligne 1 : taux de TVA hors bornes (0-100)",
             "{e}"
@@ -2624,13 +2635,7 @@ async fn an_invoice_total_above_the_cap_is_refused_everywhere(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn the_total_cap_is_on_the_ttc(pool: MySqlPool) {
     let c = setup(&pool).await;
-    let r = quatre_chemins(
-        &pool,
-        &c,
-        "FU",
-        cent_lignes_au_plafond(&c, "100", 60),
-    )
-    .await;
+    let r = quatre_chemins(&pool, &c, "FU", cent_lignes_au_plafond(&c, "100", 60)).await;
     assert_refus_partout(&r, "Total de la facture trop élevé");
 }
 
@@ -2680,7 +2685,9 @@ async fn five_hundred_and_one_lines_are_posted_and_validated(pool: MySqlPool) {
     .await;
     assert_eq!(s, 201, "{b}");
     let v = valider(&c, &b).await;
-    let entree = v["purchaseJournalEntryId"].as_i64().expect("écriture d'achat");
+    let entree = v["purchaseJournalEntryId"]
+        .as_i64()
+        .expect("écriture d'achat");
     let nb: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ?")
         .bind(entree)
         .fetch_one(&pool)

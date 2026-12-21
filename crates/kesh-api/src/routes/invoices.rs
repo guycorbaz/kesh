@@ -1994,7 +1994,10 @@ mod tests {
             message(validate_line(line("X", q, p, dec!(0)), 0).unwrap_err())
         };
         // Quantité au-delà du plafond ET prix négatif : la quantité d'abord.
-        assert_eq!(refus(dec!(2000000), dec!(-1)), "Ligne 1 : quantité trop élevée");
+        assert_eq!(
+            refus(dec!(2000000), dec!(-1)),
+            "Ligne 1 : quantité trop élevée"
+        );
         // Plancher de la quantité avant son échelle.
         assert_eq!(
             refus(dec!(-1.00001), dec!(1)),
@@ -2014,7 +2017,10 @@ mod tests {
             refus(dec!(1), dec!(2000000000.00001)),
             "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales"
         );
-        assert_eq!(refus(dec!(1), dec!(2000000000)), "Ligne 1 : prix unitaire trop élevé");
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000)),
+            "Ligne 1 : prix unitaire trop élevé"
+        );
         // Total de ligne en dernier.
         assert_eq!(
             refus(dec!(1000.01), dec!(1000000000)),
