@@ -1934,7 +1934,7 @@ development_status:
 
   epic-111: backlog  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
   111-1-facture-fournisseur-plafonds: drafted  # 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
-  111-2-compte-parent-non-imputable-trace: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-2-compte-parent-non-imputable-trace: review  # 2026-12-21 développement (gate ciblé vert, gate complet à lancer) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-3-e2e-pool-timed-out: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-4-accueil-tuile-comptes-consultation: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-5-import-bancaire-depot-consultation: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
