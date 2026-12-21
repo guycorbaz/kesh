@@ -1590,6 +1590,11 @@ pub struct InvoiceSettlementResponse {
     /// Story 25-4-d2a — la nature d'un solde (`discount`, `bank_fees`,
     /// `bad_debt`, `rounding`) ; `null` pour un règlement.
     pub write_off_nature: Option<String>,
+    /// Story 111-8 (#1826) — la part de **frais de rappel** encaissée par ce
+    /// règlement (échelle 2, `"0.00"` sans frais ni pour un solde). Elle
+    /// n'entre pas dans `amount` ; un règlement qui en porte une empêche
+    /// d'annuler le rappel (`REMINDER_FEE_COLLECTED`).
+    pub fee_amount: Decimal,
     pub cancellable: bool,
     /// Code du motif qui empêche l'annulation (`SettlementCancelBlocker::code`).
     pub cancel_blocked_by: Option<&'static str>,
@@ -1637,6 +1642,7 @@ pub async fn list_invoice_settlements_handler(
                 settled_on: s.settled_on,
                 settlement_type: s.settlement_type,
                 write_off_nature: s.write_off_nature,
+                fee_amount: s.fee_amount,
                 cancellable: hit.is_none(),
                 cancel_blocked_by: hit.as_ref().map(|h| h.0.code()),
                 cancel_blocked_label: hit.as_ref().and_then(|h| h.2.clone()),

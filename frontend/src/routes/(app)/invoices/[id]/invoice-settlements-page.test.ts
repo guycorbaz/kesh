@@ -130,6 +130,7 @@ const reglement: InvoiceSettlementResponse = {
   settledOn: "2026-03-05",
   settlementType: "internal_account",
   writeOffNature: null,
+  feeAmount: "0.00",
   cancellable: true,
   cancelBlockedBy: null,
   cancelBlockedLabel: null,

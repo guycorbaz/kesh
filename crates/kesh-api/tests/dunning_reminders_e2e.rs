@@ -1131,17 +1131,13 @@ async fn settlements_list_exposes_fee_amount_and_matches_reminder_refusal(pool: 
     let body: Value = res.json().await.unwrap();
     assert_eq!(body["error"]["code"], "REMINDER_FEE_COLLECTED", "{body:?}");
 
-    // On annule le règlement à frais : la liste ne le porte plus, le rappel s'annule.
-    let res = app
-        .client
-        .post(app.url(&format!(
-            "/api/v1/invoices/{inv}/settlements/{avec_frais}/cancel"
-        )))
-        .bearer_auth(&token)
-        .send()
+    // Le règlement à frais s'annule : l'annulation retire sa ligne (le montage minimal de
+    // ce test n'a pas de facture réglable par la route, d'où la suppression directe).
+    sqlx::query("DELETE FROM invoice_settlements WHERE id = ?")
+        .bind(avec_frais)
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(res.status(), 200, "{:?}", res.text().await);
     let liste = lister().await;
     assert!(
         liste

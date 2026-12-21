@@ -327,6 +327,12 @@
 	 * fiable, le récapitulatif ne peut pas séparer « Déjà réglé » de « Soldé ».
 	 */
 	let settlementsLoaded = $state(false);
+	/**
+	 * Story 111-8 (#1826) — les règlements qui ont encaissé des frais de rappel : ce sont
+	 * exactement ceux qui font refuser l'annulation d'un rappel. Comparaison décimale,
+	 * jamais de chaînes (l'échelle de la colonne pourrait changer).
+	 */
+	let settlementsWithFees = $derived(settlements.filter((s) => new Big(s.feeAmount).gt(0)));
 	let cancelTarget = $state<InvoiceSettlementResponse | null>(null);
 	/**
 	 * Story 25-4-d2b — la cible est-elle un solde ? FIGÉ à l'ouverture : quand
@@ -1939,6 +1945,30 @@
 				>
 					{reminderCancelError}
 				</div>
+				{#if settlementsLoaded && settlementsWithFees.length > 0}
+					<div
+						class="rounded-md border px-3 py-2 text-sm"
+						data-testid="reminder-cancel-collected-by"
+					>
+						<p>
+							{i18nMsg(
+								'reminders-cancel-collected-by',
+								'Ces frais ont été encaissés par ces règlements ; annulez-les d’abord :',
+							)}
+						</p>
+						<ul class="list-disc pl-5">
+							{#each settlementsWithFees as s (s.id)}
+								<li data-testid="reminder-cancel-collected-row">
+									{i18nMsg(
+										'reminders-cancel-collected-row',
+										'Règlement du { $date } : frais encaissés { $fee }',
+										{ date: formatSwissDate(s.settledOn), fee: formatExactAmount(s.feeAmount) },
+									)}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			{/if}
 			<Dialog.Footer>
 				<Button

@@ -674,9 +674,9 @@ describe("fiche facture — annuler un rappel (D30)", () => {
     });
     const chargee = async () =>
       waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalled());
-    const refuser = async (r: ReturnType<typeof render>, code = "REMINDER_FEE_COLLECTED") => {
+    const refuser = async (r: R) => {
       api.cancelReminder.mockRejectedValue({
-        code,
+        code: "REMINDER_FEE_COLLECTED",
         message: "Des frais sont encaissés.",
         status: 409,
       });
@@ -716,17 +716,33 @@ describe("fiche facture — annuler un rappel (D30)", () => {
       expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
     });
 
-    it("liste non chargée : pas de bloc, même si une liste périmée porte des frais (mutation : `settlementsLoaded` ignoré)", async () => {
+    it("liste en cours de relecture : pas de bloc, même si l'ancienne liste porte des frais (mutation : `settlementsLoaded` ignoré)", async () => {
       auth.currentUser = { role: "Admin", username: "a", userId: "1" };
       api.listInvoiceSettlements.mockResolvedValueOnce([reglementFrais(7, "2026-03-05", "20.00")]);
+      api.cancelInvoiceSettlement.mockResolvedValue({
+        invoice: invoice(),
+        reversalJournalEntryId: 12,
+      });
       const r = render(Page);
       await chargee();
-      // Le refus relit la fiche (NOT_FOUND) et la relecture des règlements reste en
-      // suspens : `settlementsLoaded` est faux, la liste précédente est encore là.
+      // L'annulation d'un règlement réussit ; la relecture de la liste reste en suspens :
+      // `settlementsLoaded` est faux, l'ancienne liste (avec frais) est encore en mémoire.
       api.listInvoiceSettlements.mockReturnValue(new Promise(() => {}));
-      await refuser(r, "NOT_FOUND");
+      await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+      await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
       await waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalledTimes(2));
+      await refuser(r);
       expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
+    it("liste non chargée (échec de lecture) : pas de bloc, le message seul (AC5)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockRejectedValue(new Error("réseau"));
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+      expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
     });
   });
 });
