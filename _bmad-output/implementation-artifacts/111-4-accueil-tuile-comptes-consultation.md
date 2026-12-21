@@ -1,6 +1,6 @@
 # Story 111.4 : un rôle ne voit pas ce qu'il ne peut pas faire — la tuile « Comptes bancaires » de l'accueil (#2180)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 111 (corrections de la v0.28.0), story 111-4 ; issue [#2180](https://github.com/guycorbaz/kesh/issues/2180) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API** (le serveur refuse déjà ; seule l'interface change). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **tout le code cité est lu sur la branche de release de la 0.28.0** (`kesh-rel0280`). Motif repris sans l'inventer : stories **101-2**, **108-2**, **108-3** (règle de Guy du 2026-12-15 : un rôle ne voit pas ce qu'il ne peut pas faire).*
 
@@ -60,4 +60,11 @@ Accueil : le rôle Consultation ne voit plus l'invitation « lier au plan compta
 
 ## Dev Agent Record / File List / Change Log
 
-*(à remplir au développement ; mutations non jouées à déclarer.)*
+**Développement 2026-12-21.**
+
+- **Étape 0** : branche déjà à la tête de l'epic (ecf86f92b), fusion sans objet. Lignes relues à l'arbre : `BankAccountsCard.svelte` (`<a class="underline" href="/bank-accounts">` dans la branche `currentBalance !== null` else, sans lecture du rôle), `+page.svelte` (`canManage` défini, non passé à `BankAccountsCard`), `fr-CH/messages.ftl:2287` : conformes à la fiche.
+- **Fichiers** : `frontend/src/lib/features/homepage/BankAccountsCard.svelte` (prop obligatoire `canManage`, `{#if canManage}` lien `{:else}` texte neutre), `frontend/src/routes/(app)/+page.svelte` (`{canManage}` aux deux montages), quatre `messages.ftl` (clé `homepage-bank-balance-unavailable-readonly`), `HomepageCards.test.ts` (onze sites + `canManage: true`, trois tests neufs), `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 5564 → 5565, recompté depuis la garde), `frontend/tests/e2e/consultation-accueil-tuile-comptes.spec.ts` (neuf), `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` (marqueur `% R1775`, plus haut relevé 1774).
+- **Mutations jouées** : M1 (`{#if true}`) : cas Consultation rouge ; M2 (`{#if !canManage}`) : cas Consultation et Comptable rouges. **M3 non jouée** (le cas « Consultation garde son solde » vérifie les testids du solde, de la dernière transaction et du relevé, mais la mutation n'a pas été exécutée). Le test rouge n'a pas été commité séparément : tests et code l'ont été ensemble.
+- **Ce qui a tourné** : `npx vitest run src/lib/features/homepage src/lib/shared` vert (970 tests) ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `e2e-selecteurs-traduits` vert ; spec E2E neuve verte contre la base `kesh_111_4`. Pas de gate Rust ni d'E2E complet (à l'orchestrateur).
+- **Propagation (T3)** : `lier au plan comptable` / `balance-unavailable` : reste `bank-accounts/+page.svelte` (`bank-accounts-labels-balance-unavailable`, texte sans lien, hors périmètre, **angle mort assumé**, Question 1 : issue P3 séparée à ouvrir par l'orchestrateur, sur l'avis de Guy). Aucune occurrence dans `docs/manual` avant ce changement ; PDF non vérifié (non régénéré).
+- **Recette visuelle** : `/home/gcorbaz/devel/kesh-gate-logs/s111-4/avant-apres.html` (captures Comptable et Consultation de la tuile, thème clair, base jetable ; l'« avant » est décrit en texte, non capturé).

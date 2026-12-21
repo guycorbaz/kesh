@@ -1936,7 +1936,7 @@ development_status:
   111-1-facture-fournisseur-plafonds: drafted  # 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
   111-2-compte-parent-non-imputable-trace: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-3-e2e-pool-timed-out: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
-  111-4-accueil-tuile-comptes-consultation: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-4-accueil-tuile-comptes-consultation: review  # 2026-12-21 développée ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-5-import-bancaire-depot-consultation: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-6-sauvegarde-auto-champ-vide: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-7-total-de-ligne-arrondi-ecran: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée

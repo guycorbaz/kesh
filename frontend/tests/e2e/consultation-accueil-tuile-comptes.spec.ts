@@ -25,7 +25,9 @@ async function login(page: Page, user = 'admin', pwd = 'admin123') {
 
 async function capture(page: Page, nom: string): Promise<void> {
 	if (!process.env.KESH_CAPTURES_DIR) return;
-	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png`, fullPage: false });
+	await page
+		.getByTestId('homepage-card-bank-accounts')
+		.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png` });
 }
 
 test.describe('Tuile des comptes de l’accueil selon le rôle (111-4)', () => {
