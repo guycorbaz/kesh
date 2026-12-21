@@ -2,13 +2,20 @@
 
 Status: drafted
 
-*Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-3-tests-rust`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (`gh api`, lecture seule) ; chaque prémisse a été cherchée au code. **Rien n'a été compilé ni exécuté** : aucune mutation ci-dessous n'a encore été vue rouge, et aucun test intermittent n'a été rejoué. Lot **sans risque** : tests, doc-comments, `docs/testing.md` ; **un seul fichier de production touché si #1257 est retenue** (`grouped_settlements.rs`, branche inatteignable), aucune migration, aucun changement de contrat de l'API.*
+*Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-3-tests-rust`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (quatorze après la sortie de #1257, dont #989, déjà sortie : voir *Sorties du lot*) (`gh api`, lecture seule) ; chaque prémisse a été cherchée au code. **Rien n'a été compilé ni exécuté** : aucune mutation ci-dessous n'a encore été vue rouge, et aucun test intermittent n'a été rejoué. Lot **sans risque** : tests, doc-comments, `docs/testing.md` ; **un seul fichier de production touché, pour la visibilité d'une constante** (`grouped_settlements.rs`, #1256 : `SUPPLIER_MEMBERS_WHERE` ou la requête de `locked_supplier_members` passe `pub(crate)`, comportement inchangé), aucune migration, aucun changement de contrat de l'API.*
 
 ## Story
 
 En tant que mainteneur de Kesh,
 je veux que les tests sous horloge décalée, les fixtures de bornes et les tests intermittents de la suite Rust disent vrai (rouge quand le produit est faux, vert sinon, sans dépendre de la charge de la station),
 afin que le gate complet et la recette sous `faketime` ne portent plus de rouges attendus sans rapport avec le produit.
+
+## Sorties du lot
+
+- **#1257 sort du lot** (décision de l'orchestrateur du 2026-12-21, à confirmer par Guy). *Motif* : la correction proposée par l'issue remplace un **refus par proposition** (`Ok(Err(GroupRefusal::InvoiceNotEligible { … RaceDuringUpdate }))`) par `DbError::Invariant`, que `crates/kesh-api/src/errors.rs` rend en **erreur 500 globale** (`INTERNAL_ERROR`). Le `CLAUDE.md` (§ *Pattern batch — FailedProposal per-proposal*) l'interdit : « une donnée inattendue sur un code qui compile est une erreur métier (`FailedProposal`) », et l'erreur globale est réservée à ce qui invalide toute la requête. Ce n'est donc pas une issue sans risque : le code de réponse change. Elle suivra le chemin d'un **défaut de comportement**, une story de correction à elle (prémisse « inatteignable » à rétablir sur les bons sites : les factures du paiement groupé sont tenues par `lock_invoices_sql` (`grouped_settlements.rs:2610-2618`) puis `lock_for_bank_settlement_in_tx` (`:2625`), les doublons refusés à l'étape (2) (`:2529`) ; le `FOR UPDATE` de `locked_supplier_members` (`:1545`) sert l'annulation, non ce chemin ; remède à arbitrer par le Project Lead : garder le refus et poser un commentaire qui prouve l'inatteignabilité, ou autre). Aucune tâche ici.
+- **#989** reste hors lot (§ 6).
+
+*Nombre d'issues de la fiche après la sortie : 14 (dont #989, hors lot : 13 traitées).*
 
 ## Questions pour Guy (ouvertes, la fiche ne tranche pas)
 
@@ -21,12 +28,12 @@ afin que le gate complet et la recette sous `faketime` ne portent plus de rouges
 |---|---|---|---|
 | **#1073** | P3 | `opening-amount-cases.json` (139 lignes) ne porte ni `._5`, `1._5`, U+200B, U+FF10, `0001.234`, `-0.000`. Les comptes en dur de `solde_ouverture_parite_ecran_serveur` sont `(58, 1, 24, 13, 4)` (`opening_balances.rs:~960`). | **retenue** (§ 1) |
 | **#1208** | P3 | Cinq tests posent l'échéance par l'horloge du processus (`Utc::now()`), jugée par `NOW(3)` de MariaDB (`refresh_tokens.rs:61`, `mcp_keys.rs:260`, `password_reset_tokens.rs:76`). Sites : § 2. | **retenue** |
-| **#1209** | P3 | `supprimer_les_partiels_ages` compare `SystemTime::now()` (processus) à `meta.modified()` (`auto_backup.rs:503-512`) ; le test pose `recent` sans date explicite (`admin_auto_backup_e2e.rs:1072`). | **retenue** |
+| **#1209** | P3 | `supprimer_les_partiels_ages` (`crates/kesh-api/src/auto_backup.rs:490`) compare `SystemTime::now()` (processus) à `meta.modified()` (`:503-512`) ; le test pose `recent` sans date explicite (`admin_auto_backup_e2e.rs:1072`). | **retenue** |
 | **#1210** | P3 | `audit_log.created_at` est posé par MariaDB (`DEFAULT CURRENT_TIMESTAMP(3)`) ; la spec filtre sur `todayInZurich()` du runner (`audit-log.spec.ts:130-131`). La ligne citée (`:61`) a dérivé : le test est à `:56`. | **retenue** |
 | **#1994** | P4 | Cinq décors portent `DuplicatePolicy::Confirmed` avec le seul commentaire générique « écritures identiques à dessein (décor) » (53-1a) : `accounts.rs:5314`, `journal_entries.rs:5546`, `:6726`, `:7218`, `:7298` (lignes de l'issue périmées). Deux autres sites (`:5752`, `:5759`) ont un vrai motif (numérotation concurrente) : **hors lot**. | **retenue** |
 | **#1651** | P3 | Prémisse **établie** : `create_in_tx_inner` pose l'étape 0 (`validate_taggable_in_tx`, `FOR UPDATE` sur les projets, `projects.rs:108-109`) **avant** le verrou de l'exercice (`journal_entries.rs:683`, puis `:690`) ; AC-7 (`journal_entry_duplicate.rs:530-575`) n'emploie aucun projet. | **retenue** |
 | **#1256** | P4 | `locked_supplier_members` (`grouped_settlements.rs:1539`) n'a aucun `EXPLAIN` ; son prédicat est `SUPPLIER_MEMBERS_WHERE` (`:1499`), recopié de `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` (`reconciliation_cancel.rs:306`). Le classement, lui, a son test (`reconciliation_cancel.rs:1202`). | **retenue** |
-| **#1257** | P4 | `RaceDuringUpdate` côté fournisseur (`grouped_settlements.rs:2836`) : les factures sont tenues `FOR UPDATE` (`:1545`) et le statut lu `open` sous ce verrou ; aucun test ne l'atteint côté fournisseur (`grouped_settlements_supplier.rs` : aucune occurrence). Côté client, le variant reste atteint (tests `:3612`, `:2412`). | **retenue** (retrait du seul site fournisseur) |
+| **#1257** | P4 | `RaceDuringUpdate` côté fournisseur (`grouped_settlements.rs:2836`) : aucun test ne l'atteint côté fournisseur. Le remède de l'issue (`Invariant`) change un refus par proposition en erreur 500, contraire au *Pattern batch*. | **sortie du lot** (voir *Sorties du lot*) |
 | **#989** | P3 | KF-057 : cause **probable, non établie** (voir § 6). | **sort du lot** |
 | **#1126** | P3 | KF-061 : le témoin « sonde servie » (`mcp_transport_e2e.rs:1887`) est un délai de 300 ms sur une requête qui ouvre une connexion neuve. Rouge sous charge seulement dans les quatre relevés des commentaires. | **retenue**, avec étape 0 (§ 7) |
 | **#1189** | P3 | Cause **établie** au code (§ 8). | **retenue** |
@@ -65,11 +72,11 @@ Sites (lignes de `ad81a4500`) : `kesh-db/tests/refresh_tokens_repository.rs:105`
 ## § 5 — #1994, #1651, #1256, #1257, #1189, #1197
 
 - **#1994.** Pour chacun des cinq sites, retirer `Confirmed` (politique par défaut `Refuse`), jouer le test : vert → laisser la valeur par défaut ; rouge → garder `Confirmed` avec **le motif en une ligne** (ce qui collisionne) à la place du commentaire générique. Même procédé que les onze sites de #1652.
-- **#1651.** Variante d'AC-7 (`journal_entry_duplicate.rs`, à la suite de `:575`) : A crée E par `create_in_tx` dans F, **avec un projet sur chaque ligne** ; B (`Refuse`, identique, mêmes projets) part en tâche. **Le motif d'attente change** : B bute d'abord sur le `FOR UPDATE` des projets tenus par A (`["projects", "FOR UPDATE"]`), non sur l'exercice (`["multi_currency", "FOR UPDATE"]`) ; choisir le motif **en lisant** la requête qui attend, pas en le déduisant. A valide, B est refusée citant E, une seule écriture. C'est aussi **la mesure** que l'issue réclame (le journal `kesh-gate-logs/e531/d3-mesure.md` n'a ni sentinelle ni projets) : le test la porte, on n'écrit pas un second document. **Mutation M1** : une lecture ordinaire (`SELECT … FROM projects` sans `FOR UPDATE`) ajoutée à l'étape 0 (`journal_entries.rs:~683`, dans `validate_taggable_in_tx`) → la variante rougit (B n'écrit pas de doublon : elle écrirait). Si la mutation ne rougit **pas**, la prémisse « une lecture verrouillante ne fait pas naître l'instantané » est fausse sur MariaDB : **stop, l'écrire à l'issue**, ne pas fermer.
+- **#1651.** Variante d'AC-7 (`journal_entry_duplicate.rs`, à la suite de `:575`) : A crée E par `create_in_tx` dans F, **avec un projet sur chaque ligne** ; B (`Refuse`, identique, mêmes projets) part en tâche. **Le motif d'attente change** : B bute d'abord sur le `FOR UPDATE` des projets tenus par A (`["projects", "FOR UPDATE"]`), non sur l'exercice (`["multi_currency", "FOR UPDATE"]`) ; choisir le motif **en lisant** la requête qui attend, pas en le déduisant. A valide, B est refusée citant E, une seule écriture. C'est aussi **la mesure** que l'issue réclame (le journal `kesh-gate-logs/e531/d3-mesure.md` n'a ni sentinelle ni projets) : le test la porte, on n'écrit pas un second document. **Mutation M1** : une lecture ordinaire (`SELECT … FROM projects` sans `FOR UPDATE`) ajoutée **en tête de `validate_taggable_in_tx`, avant le `SELECT … FOR UPDATE` des projets** (`projects.rs:109`) : placée après, l'instantané naît après l'attente et la mutation survit ; le commentaire de `journal_entries.rs:966-977` le dit (« une lecture ordinaire ajoutée AVANT l'étape 1 fait naître l'instantané avant l'attente ») → la variante rougit (B n'écrit pas de doublon : elle écrirait). Si la mutation ne rougit **pas**, la prémisse « une lecture verrouillante ne fait pas naître l'instantané » est fausse sur MariaDB : **stop, l'écrire à l'issue**, ne pas fermer.
 - **#1256.** Rendre le `SELECT … FOR UPDATE` de `locked_supplier_members` jouable par un test (constante `pub(crate)` ou `pub` comme `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`) et ajouter son `EXPLAIN` sur le modèle de `reconciliation_cancel.rs:1202-1230` : `key = fk_supplier_invoices_settlement_je`, un seul membre au plan. Pour « prédicat recopié » : un test qui affirme que `SUPPLIER_MEMBERS_WHERE` contient le même `WHERE` que `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` (même `company_id`, `settlement_journal_entry_id`, `status = 'paid'`), de sorte qu'un changement de l'un rougisse l'autre.
-- **#1257.** Remplacer, au seul site fournisseur (`grouped_settlements.rs:2836`), le refus `RaceDuringUpdate` par `DbError::Invariant(…)` (message nommant la facture et la version lue). **Aucun test existant ne l'atteint** : l'ajouter n'est pas possible sans casser le verrou (c'est le sens de l'issue). **Mutation M2** : retirer le `FOR UPDATE` de `locked_supplier_members` ne fait pas rougir ce nouveau chemin (non couvert) : le dire au Dev Agent Record plutôt que d'inventer un test qui forcerait l'invariant. Le variant `IneligibleReason::RaceDuringUpdate` reste (côté client).
+- **#1257.** *Sortie du lot* (voir *Sorties du lot*) : aucune tâche.
 - **#1189.** Voir § 8.
-- **#1197.** Une garde dans `test_fixtures.rs` (module de tests `:906`) : le jour **réel** (non `KESH_TEST_INSTANT`, la recette 2029 doit passer) doit être antérieur au 2029-01-01, avec un message qui nomme #1197 et la marche à suivre (élargir l'exercice, `docs/testing.md:113` et `:121`). Elle rougit un an avant l'échéance. Vérifier que `date_du_jour_garde.rs` (« horloge réelle d'un test », liste close) l'accepte, sinon ajouter le site à la liste **nommément**.
+- **#1197.** Une garde dans `test_fixtures.rs` (module de tests `mod tests`, `:880`) : le jour **réel** (non `KESH_TEST_INSTANT`, la recette 2029 doit passer) doit être antérieur au 2029-01-01, avec un message qui nomme #1197 et la marche à suivre (élargir l'exercice, `docs/testing.md:113` et `:121`). Elle rougit un an avant l'échéance. Vérifier que `date_du_jour_garde.rs` (« horloge réelle d'un test », liste close) l'accepte, sinon ajouter le site à la liste **nommément**.
 
 ## § 6 — #989 : sort du lot
 
@@ -94,13 +101,13 @@ Le motif d'attente `["fiscal_years", "FOR UPDATE"]` (`rejeu_interblocage_e2e.rs:
 3. **AC3 (#1209)** : `partiels_residuels_supprimes` vert dans les trois modes ; **AC4 (#1210)** : `audit-log.spec.ts` vert à l'heure réelle et sous la recette E2E sous `faketime`.
 4. **AC5 (#1994)** : zéro `Confirmed` sans motif propre aux cinq sites ; chaque `Confirmed` gardé nomme sa collision.
 5. **AC6 (#1651)** : la variante avec projets rejoue vert, **rouge sous M1**.
-6. **AC7 (#1256, #1257)** : `EXPLAIN` de `locked_supplier_members` vert, rouge si on retire l'index ou le `status = 'paid'` (M3) ; le site fournisseur rend `Invariant`.
+6. **AC7 (#1256)** : `EXPLAIN` de `locked_supplier_members` vert (clé `fk_supplier_invoices_settlement_je`, présente à `migrations/20260628000001_supplier_invoices.sql:63`), le test du prédicat rouge si on retire `status = 'paid'` (M3). *(#1257 : sortie du lot.)*
 7. **AC8 (#1126)** : étape 0 consignée ; témoin sans seuil ; le test passe cinq fois seul et dans le gate complet.
 8. **AC9 (#1189)** : le test passe 20 fois d'affilée ; il rougit si une échéance est posée à `NOW(3) - INTERVAL 1 SECOND` (M4).
 9. **AC10 (#1197)** : la garde est verte aujourd'hui et rougit sous un jour réel simulé du 2029-01-01 (sonde positive, dans le test de la garde).
-10. **AC11 (Q1)** : la phrase de l'angle mort est écrite à `docs/testing.md`, et les cinq tests rendus verts (AC2, AC3) y sont retirés de la liste des « rouges attendus » (`:134`).
+10. **AC11 (Q1)** : la phrase de l'angle mort est écrite à `docs/testing.md`, et les **six** tests rendus verts (les cinq tests d'expiration de AC2 et `partiels_residuels_supprimes` de AC3) y sont retirés de la liste des « rouges attendus » (`docs/testing.md:134` : « les six sont verts sous `KESH_TEST_INSTANT` seul »).
 
-**Mutations** (code de production : une seule) : M1 ci-dessus (#1651) ; M2 non applicable (voir § 5) ; M3 : `status = 'paid'` retiré de `SUPPLIER_MEMBERS_WHERE` → l'`EXPLAIN` ou le test de prédicat rougit ; M4 : (§ 8). Aucune n'a encore été vue rouge.
+**Mutations** (aucune ne touche du code de production fonctionnel : M1 ajoute une lecture à retirer) : M1 ci-dessus (#1651) ; M2 supprimée (#1257 sortie) ; M3 : `status = 'paid'` retiré de `SUPPLIER_MEMBERS_WHERE` → l'`EXPLAIN` ou le test de prédicat rougit ; M4 : (§ 8). Aucune n'a encore été vue rouge.
 
 ## Tâches (tests d'abord)
 
@@ -110,7 +117,7 @@ Le motif d'attente `["fiscal_years", "FOR UPDATE"]` (`rejeu_interblocage_e2e.rs:
 4. [ ] #1209 : date explicite de `recent` ; #1210 : jour tiré de `createdAt`.
 5. [ ] #1994 : cinq décors, un par un.
 6. [ ] #1651 : variante AC-7 avec projets ; M1.
-7. [ ] #1256 : constante, `EXPLAIN`, test du prédicat ; #1257 : `Invariant` au site fournisseur.
+7. [ ] #1256 : constante, `EXPLAIN`, test du prédicat.
 8. [ ] #1126 : témoin par la réponse ; #1189 : `INTERVAL seq HOUR`, assertions de borne.
 9. [ ] #1197 : garde.
 10. [ ] **Manuel** : aucune règle visible (tests seulement). `docs/testing.md` : angle mort de minuit (Q1), liste des rouges sous `faketime` (`:134`) réduite, `Les échecs attendus` si #1126 y figure. **Propagation** : `grep -rn "partiels_residuels_supprimes\|cinq tests d'expiration\|audit-log.spec.ts:5" docs/` (**le symptôme**, pas la formulation).
@@ -118,7 +125,7 @@ Le motif d'attente `["fiscal_years", "FOR UPDATE"]` (`rejeu_interblocage_e2e.rs:
 
 ## Contrôles et gate
 
-Entre deux passes : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(<touché>)'`. Gate complet obligatoire (`kesh-db` : repository touché au #1257). La recette `faketime` se joue par `cargo-nextest` appelé directement, jamais sous `cargo` (`docs/testing.md:124`).
+Entre deux passes : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(<touché>)'`. Gate complet obligatoire (`kesh-db` : repository touché au #1256, visibilité d'une constante). La recette `faketime` se joue par `cargo-nextest` appelé directement, jamais sous `cargo` (`docs/testing.md:124`).
 
 ## Notes de version
 
@@ -130,11 +137,12 @@ Un test qui franchit minuit à Zurich (le 31 décembre pour l'année) peut méla
 
 ## Hors périmètre
 
-#989 (§ 6) ; les sites `Confirmed` motivés (`journal_entries.rs:5752`, `:5759`) ; le variant client `RaceDuringUpdate`.
+#989 (§ 6) ; #1257 (*Sorties du lot*) ; les sites `Confirmed` motivés (`journal_entries.rs:5752`, `:5759`) ; le variant `RaceDuringUpdate`.
 
 ## Change Log
 
 - 2026-12-20 : fiche rédigée (aucune passe de validation encore).
+- 2026-12-21 — **Passe P1 (Opus 5.5), remédiée** (Sonnet 5.5). Décompte de la fiche : 15 → **14 issues** (#1257 sort, décision de l'orchestrateur du 2026-12-21, à confirmer par Guy : le remède change un refus par proposition en 500, contraire au *Pattern batch* ; #989 était déjà hors lot). Corrigés : V1-112-3-1 (prémisse du verrou recitée : `lock_invoices_sql` `:2610-2618`, `lock_for_bank_settlement_in_tx` `:2625`, doublons `:2529` ; `:1545` sert l'annulation ; en-tête « un seul fichier de production » réécrit : visibilité d'une constante, #1256) ; V1-112-3-2 (M1 en tête de `validate_taggable_in_tx`, avant le `FOR UPDATE` des projets) ; V1-112-3-3 (six tests, `mod tests` `:880`, `auto_backup.rs:490`) ; V1-112-3-4 (AC7 : mention de l'index retirée, nom de clé cité). Réfutés : aucun. Prémisses relues au code : `grouped_settlements.rs:2606-2630, :2830-2840`, `journal_entries.rs:960-977`, `test_fixtures.rs:879-880`, `auto_backup.rs:490`, `docs/testing.md:134`, migration `20260628000001:63`.
 
 ## Dev Agent Record
 

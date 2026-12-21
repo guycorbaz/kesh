@@ -8,7 +8,7 @@
 
 **Origine** : tri du 2026-12-20 (baisse du stock d'issues), ouverture et rédaction des fiches décidées par Guy le 2026-12-20. **Décompte au kickoff** (2026-12-20, `gh issue list`) : **898** issues ouvertes, dont **316** bugs (`bug` ou `known-failure`) et 2 P1 (#936, traitée par la 108-1 ; #2167, corrigée par Beat, PR #2185).
 
-**Objectif** : 67 issues fermées (34 P3, 33 P4), dont 24 bugs. Aucune règle métier, aucun contrat d'API ne change. **Une issue qui révèle un vrai défaut de comportement sort du lot** et suit son propre chemin.
+**Objectif** (recompté le 2026-12-21, après la passe 1 de validation) : **66 issues listées** (34 P3, 32 P4) ; dix d'entre elles sont déjà sorties du lot et restent ouvertes (#2164, #478, #498, #994, #1021, #731, #989, #1086, #1783, #1530 : 7 P3, 3 P4) ; **objectif : 56 issues fermées** (27 P3, 29 P4), dont #1077 et #1941, fermées avec preuve ; #1126 est conditionnelle (étape 0 de la 112-3). Le nombre de bugs fermés (24 à l'origine) est à **recompter par `gh` au kickoff du développement**, avec les labels. (À l'origine : 67 issues, 34 P3 et 33 P4 ; écart : −#1257, −#1943, +#2195.) Aucune règle métier, aucun contrat d'API ne change. **Une issue qui révèle un vrai défaut de comportement sort du lot** et suit son propre chemin.
 
 ## Stories
 
@@ -26,7 +26,7 @@
 - #1941 (P3) website/README.md : la liste de release ne dit pas de basculer le lien de la brochure anglaise
 - #1801 (P3) [CR] Manuel d'administration : migrer ses livres depuis un autre logiciel par un agent IA (API REST et MCP)
 
-### 112-2-documentation-et-gardes — Documentation du dépôt, commentaires, gardes de textes (13 issues, dont 5 bugs)
+### 112-2-documentation-et-gardes — Documentation du dépôt, commentaires, gardes de textes (12 issues, dont 5 bugs avant la sortie de #1943 : à recompter par `gh`)
 
 - #1274 (P4) [Docs] Guide de l'API et manuels : numéros de story à remplacer par des numéros de release (sections antérieures à la 0.19.0)
 - #1427 (P3) Documentation : copies de planning disant encore kesh-qrbill « zéro dépendance interne » et kesh-report sans dépendance sur kesh-qrbill
@@ -34,7 +34,6 @@
 - #1139 (P3) Doc de Invoice::paid_at : « peut porter l'heure de l'époque » (avant la v0.12) non établi au code
 - #1384 (P4) amount-entry-centimes.ts : le doc-comment cite « 10.01000 » comme forme acceptée par le serveur, qui la refuse
 - #1942 (P3) Garde G19 : les liens releases/download, blob/vX.Y.Z et l'image gcorbaz/kesh:X.Y.Z du site ne sont pas contrôlés
-- #1943 (P3) Gardes de textes : la brochure anglaise et website/en/ échappent à textes_coherents.rs ; make fr ne construit pas la brochure anglaise
 - #2044 (P3) Garde G18 : le motif « deux sociétés » n'est pas cherché
 - #1995 (P4) Frontend : la garde des libellés en dur ignore les textes réservés aux lecteurs d'écran
 - #1134 (P4) Garde audit_acteur : le sens « liste → code » (référence évanouie) n'est exercé par aucune sonde
@@ -42,7 +41,7 @@
 - #1136 (P4) Garde audit_acteur : le test des références coûte 12,8 s (source réassainie pour chaque entrée)
 - #1137 (P4) Garde audit_acteur : déplacer un handler d'un routeur administrateur vers un routeur comptable garde le compte à 1
 
-### 112-3-tests-rust — Tests Rust : dates, fixtures, tests intermittents (15 issues, dont 5 bugs)
+### 112-3-tests-rust — Tests Rust : dates, fixtures, tests intermittents (14 issues, #1257 sortie ; bugs à recompter par `gh`)
 
 - #1073 (P3) Fixture du solde d'ouverture : saisies citées par la fiche ou bornes utiles absentes (._5, 1._5, U+200B, U+FF10, 0001.234, -0.000)
 - #1208 (P3) Tests sous faketime : cinq tests d'expiration rougissent, l'échéance vient du processus et NOW(3) de MariaDB
@@ -51,7 +50,6 @@
 - #1994 (P4) Tests de kesh-db : cinq décors posent DuplicatePolicy::Confirmed sans motif
 - #1651 (P3) Saisie d'écriture : AC-7 et la mesure D3 ne couvrent pas le chemin avec projets par ligne
 - #1256 (P4) Règlement groupé fournisseur : contrôle de plan (EXPLAIN) de locked_supplier_members
-- #1257 (P4) Règlement groupé fournisseur : RaceDuringUpdate inatteignable, à remplacer par Invariant
 - #989 (P3) [KF-057] fiscal_year_creation_is_replayed_when_it_is_the_deadlock_victim rougit par intermittence (aucun témoin de rejeu)
 - #1126 (P3) [KF-061] mcp_transport_e2e::abandon_au_delai_le_permis_reste_pris rougit lancé seul, passe dans la suite complète
 - #1189 (P3) [KF-062] mcp_sends_repository::lister_rend_au_plus_deux_cents_lignes échoue parfois sur l'ordre (expires_at)
@@ -60,7 +58,7 @@
 - #1197 (P4) Tests : l'exercice de test « Exercice CI 2020-2030 » expirera le 2030-12-31
 - #1205 (P4) Tests : les helpers de date relisent l'horloge à chaque appel ; un test qui chevauche minuit suisse le 31 décembre mélange deux années
 
-### 112-4-tests-e2e-et-recette — Tests E2E et outillage de recette (15 issues, dont 6 bugs)
+### 112-4-tests-e2e-et-recette — Tests E2E et outillage de recette (16 issues avec KF-076, dont 7 bugs)
 
 - #1077 (P3) E2E : aucune spec ne parcourt « Éclater » (réconciliation) jusqu'à l'écriture
 - #1780 (P4) E2E relevé de carte de crédit : l'option du champ de compte est choisie par dispatchEvent('mousedown'), non par un vrai clic
@@ -77,29 +75,44 @@
 - #1503 (P3) perte-assumee.sh : une ligne de diff qui commence par « --- » ou « +++ » est prise pour un en-tête et ignorée
 - #1502 (P4) Recette de montée : le juge des mutations ne borne pas les échecs collatéraux
 - #731 (P3) Manuels : aucun contrôle ne détecte un listing coupé par un saut de page (les \needspace ne tiennent que la mise en page du jour)
+- #2195 (P3) [KF-076] supplier-internal-number.spec.ts:142 : la liste est lue avant la réponse du tri *(ajoutée à la passe P1 du 2026-12-21)*
 
-### 112-5-frontend-textes-accessibilite — Frontend : textes, i18n, accessibilité, cosmétique (13 issues, dont 7 bugs)
+### 112-5a-frontend-textes-et-factures — Frontend : textes, i18n et écrans de facture (9 issues, dont 3 sorties du lot)
 
-- #1783 (P4) it-CH : messages hors refus encore adressés au « tu » ou au « Lei » (le « voi » est la forme retenue)
-- #1086 (P4) Catalogue fr-CH : aucune espace insécable autour des guillemets « », qui se retrouvent seuls en fin de ligne
 - #1960 (P4) Assistant : le mode Guidé promet des « confirmations avant actions » qui n'existent pas
 - #2078 (P4) Rapprochement groupé : le champ de recherche promet une recherche par référence qu'une facture client n'offre pas
-- #1925 (P4) Rappels : un compte des frais archivé s'affiche « #6 » dans le sélecteur au lieu de son nom
-- #1992 (P3) Interface en allemand, italien ou anglais : la page se déclare toujours en français aux lecteurs d'écran
-- #2048 (P4) Facture client : le titre « Lignes » saute un niveau (h3 sans h2)
-- #1993 (P4) Boutons à contour : la bordure se distingue mal du fond (1,23:1)
-- #1998 (P4) Liste vide : le bord pointillé est presque invisible (contraste 1,23:1)
 - #1775 (P4) Libellés français en dur dans les écrans de facture (fiche, modification, formulaire, échéancier)
-- #1530 (P4) Duplication : Mots d'interface répétés sous des clés différentes dans les replis
 - #1222 (P3) Assistant : la page « Configuration terminée » ne dit pas que le compte créanciers est resté vide
 - #1206 (P4) Assistant : l'écran d'échec de la finalisation n'offre un lien que vers Facturation, pas vers Comptes bancaires
+- #2048 (P4) Facture client : le titre « Lignes » saute un niveau (h3 sans h2)
+- #1086 (P4) Catalogue fr-CH : aucune espace insécable autour des guillemets « », qui se retrouvent seuls en fin de ligne
+- #1783 (P4) it-CH : messages hors refus encore adressés au « tu » ou au « Lei » (le « voi » est la forme retenue)
+- #1530 (P4) Duplication : Mots d'interface répétés sous des clés différentes dans les replis
+
+### 112-5b-frontend-accessibilite — Frontend : accessibilité, contours et compte archivé (4 issues)
+
+- #1925 (P4) Rappels : un compte des frais archivé s'affiche « #6 » dans le sélecteur au lieu de son nom
+- #1992 (P3) Interface en allemand, italien ou anglais : la page se déclare toujours en français aux lecteurs d'écran
+- #1993 (P4) Boutons à contour : la bordure se distingue mal du fond (1,23:1)
+- #1998 (P4) Liste vide : le bord pointillé est presque invisible (contraste 1,23:1)
+
+*La 112-5 d'origine (13 issues, sept modules de production) est scindée en 112-5a et 112-5b par la règle de splitting préventif (signal déclaré au Project Lead ; décision de l'orchestrateur du 2026-12-21, à confirmer par Guy) : quatre modules pour la 5a, trois pour la 5b, aucune issue en double. Les numéros 112-6 (#1086, espaces insécables) et 112-7 et 112-8 (#1783, italien) sont réservés aux stories qui reprendront les issues sorties.*
+
+## Sorties du lot après la validation (passe 1, 2026-12-21)
+
+*Décisions de l'orchestrateur du 2026-12-21, à confirmer par Guy.* Ces deux issues quittent les listes ci-dessus et **restent ouvertes** :
+
+- **#1257** (P4), ex-112-3 : son remède (`DbError::Invariant`) change un refus par proposition en erreur 500, contraire au *Pattern batch* du `CLAUDE.md` ; ce n'est pas une issue sans risque. Elle suit le chemin d'un défaut de comportement : une story de correction à elle.
+- **#1943** (P3), ex-112-2 : en attente des questions 4 et 5 de Guy (PDF anglais commités, point 4-bis de `CLAUDE.md`) ; règle « une issue, une release » : pas de résolution par morceaux.
+
+**Entre** : #2195 (KF-076), 112-4.
 
 ## Consignes par story
 
 - **112-1** : #2164 (une soixantaine de mentions « depuis la version X ») peut se découper à la fiche ; #1801 est une rédaction (chapitre du manuel d'administration) ; #1915 et #1264 touchent aussi les catalogues i18n. Aucun nom de logiciel ni d'entreprise tiers.
-- **112-2** : #1134 à #1137 touchent `audit_acteur_garde.rs`, refondue par la 110-2 : relire chaque prémisse ; #1942, #1943 et #2044 touchent `textes_coherents.rs`.
+- **112-2** : #1134 à #1137 touchent `audit_acteur_garde.rs`, refondue par la 110-2 : relire chaque prémisse ; #1942 et #2044 touchent `textes_coherents.rs` (#1943, sortie du lot, aussi).
 - **112-3 et 112-4** : un test intermittent (KF) dont la cause ne s'établit pas **sort du lot** ; on ne ferme jamais au jugé, on n'allonge pas un délai en guise de correctif.
-- **112-5** : #1783 (it-CH, « voi ») est large ; #1993 et #1998 se contrôlent par la recette visuelle.
+- **112-5a et 112-5b** : #1783 (it-CH, « voi ») est large ; #1993 et #1998 (112-5b) se contrôlent par la recette visuelle. #2078 (112-5a) recoupe #1264 (112-1) : ordre de fusion 112-1 puis 112-5a.
 
 ## Dépendances et recoupements
 
@@ -109,4 +122,4 @@
 
 ## Gates
 
-Gate complet et E2E complet à la clôture de chaque story ; recette visuelle pour la 112-5 (`kesh-gate-logs/e112/`).
+Gate complet et E2E complet à la clôture de chaque story ; recette visuelle pour la 112-5a et la 112-5b (`kesh-gate-logs/e112/`).

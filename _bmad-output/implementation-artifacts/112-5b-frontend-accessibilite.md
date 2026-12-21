@@ -1,0 +1,73 @@
+# Story 112-5b : frontend — accessibilité, contours et compte archivé (lot sans risque ; scindée de la 112-5)
+
+Status: drafted
+
+*Fiche issue de la scission de la 112-5 d'origine (passe P1 de validation, 2026-12-21, décision de l'orchestrateur, à confirmer par Guy) ; rédigée le 2026-12-20 (Sonnet 5.5) avec la 112-5, code lu dans `kesh-rel0280` (tête `ad81a4500`), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5b-frontend-accessibilite`, partie de `main` après l'entrée de la 0.28.0. Les quatre issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : attributs, une classe CSS, un libellé ; **aucune règle métier, aucune migration, aucun contrat d'API**. **Trois modules** de production : `shared/utils`, `components/ui`, `features/dunning`.*
+
+## Story
+
+En tant qu'utilisateur de Kesh (et de son lecteur d'écran),
+je veux que la page déclare sa langue, que les contours de bouton et de liste vide se voient, et qu'un compte de frais archivé s'affiche par son nom au lieu de `#6`,
+afin que l'interface soit lisible et dans la langue de l'installation.
+
+## Questions pour Guy (ouvertes, la fiche ne tranche pas)
+
+- **Q3 — #1993 (contour des boutons)** : l'issue demande « décider ». **Recommandation : assombrir** par le jeton **existant** `border-input` (§ 3) ; ne pas écrire que « le libellé suffit », l'écran de 280 boutons à contour serait le seul contrôle sans bord visible.
+
+## Ce qui se lit au code (`ad81a4500`)
+
+| Issue | Prio | État au code | Décision |
+|---|---|---|---|
+| **#1925** | P4 | Cause **établie** : `fetchAccounts(false)` (`settings/dunning/+page.svelte:208`) n'apporte pas les comptes archivés ; `feeAccountLabel` replie sur `#id` (`fee-income-account.ts:32-35`). | **retenue** (§ 1) |
+| **#1992** | P3 | Vrai : `app.html:2` `<html lang="fr">` ; seul `document.documentElement.setAttribute('data-mode', …)` existe (`routes/+layout.svelte:29`) ; la locale est connue dans `loadI18nMessages` (`i18n.svelte.ts:41-47`). | **retenue** (§ 2) |
+| **#1993** | P4 | Vrai : `button.svelte:12` `outline: "border-border …"` ; `--color-border: #e2e8f0` (`app.css:37`). **Le jeton est partagé** : `border-border` à 345 endroits, 101 fichiers `.svelte`, et la couche de base l'applique à tout élément sans couleur (`app.css:111-119`). **Ne pas le changer.** Le remède existe : `border-input` → `--border-color-input: #7f8ea3` (3,33:1 sur blanc, tenu par `theme-contrastes.test.ts:74-77` et `:87`). | **retenue** (Q3) |
+| **#1998** | P4 | Vrai : `empty-state.svelte:32` `border border-dashed border-border bg-surface-alt` ; le composant est employé par quatre écrans (`supplier-invoices/+page.svelte`, `admin/client-number-issues/+page.svelte`, `settings/projects/+page.svelte`, `invoices/+page.svelte`), `notice.svelte` et la page `design-system/+page.svelte` ; le reste du grep (`empty-state.svelte`, `index.ts`, un hôte de test, tests, `gabarit*`) n'est pas un écran. Décision du Project Lead du 2026-12-09 : « jeton existant plus foncé ». | **retenue** (§ 3) |
+
+## § 1 — #1925 : le compte archivé se nomme
+
+Au développement, **lire d'abord** : `settings/dunning/+page.svelte:208` passe `fetchAccounts(false)` ; le sélecteur ne propose que `eligibleFeeIncomeAccounts` (actifs : `fee-income-account.ts:19-26`), et le compte archivé est ajouté à part (`:439-441`) avec `feeAccountLabel(accounts, id)`. Correctif : `fetchAccounts(true)` (les archivés **entrent** dans `accounts` ; `eligibleFeeIncomeAccounts` les écarte toujours, `a.active`), et `feeAccountLabel` (`fee-income-account.ts:32`) ajoute le marqueur **quand `!a.active`** : `3490 Frais de rappel — archivé`. La clé `account-archived-label = Archivé` existe déjà (`messages.ftl:229`) : **la réemployer**, sinon une clé neuve dans les quatre locales. **Voisins, même cause, hors lot** : `SettleInvoiceDialog.svelte:421` appelle le même `feeAccountLabel` avec la liste de la fiche de facture, chargée par `fetchAccounts(false)` (`settleAccounts`, `invoices/[id]/+page.svelte:873`) : `#id` s'y verrait aussi. **Vérifier** avant de décider (l'issue ne parle que des réglages) ; si oui, le même patch, l'inventaire s'écrit au Dev Agent Record.
+
+## § 2 — #1992 : `lang` suit la langue chargée
+
+Dans `loadI18nMessages` (`i18n.svelte.ts`, après `_locale = data.locale`) : `document.documentElement.lang = _locale` (garde `typeof document !== 'undefined'`). La langue est celle de l'**installation** (`KESH_LANG`, pas de langue par utilisateur : commentaire `:32-34`), donc un seul site, et « à chaque changement » = à chaque chargement. **Angle mort écrit** : le point d'entrée est authentifié (`+layout.svelte:78-88`, le point de terminaison l'exige) ; la **page de connexion** reste `lang="fr"` tant que personne n'est connecté. Le dire en une phrase au manuel d'accessibilité s'il existe (`grep -rn "lecteur d'écran" docs/manual/fr`), sinon l'écrire en Notes de version/angle mort. Test Vitest : `loadI18nMessages` avec `{ locale: 'de-CH', … }` → `document.documentElement.lang === 'de-CH'` ; **M1** : retirer la ligne.
+
+## § 3 — #1993, #1998
+
+- **#1993.** `button.svelte:12` : `border-border` → `border-input` dans la variante `outline`. Le `dark:border-input` voisin reste (inerte). **Aucun jeton ne change.** Test : `theme-contrastes.test.ts` porte déjà le contraste de `--border-color-input` ≥ 3:1 ; ajouter l'assertion « la variante `outline` emploie `border-input` » (**M2** : la remettre à `border-border` → rouge).
+- **#1998.** `empty-state.svelte:32` : `border-border` → `border-input` (3,33:1 sur blanc, 3,19:1 sur `surface-alt`, test existant `theme-contrastes.test.ts:74-77`). Contrôle par la recette visuelle.
+
+## Critères d'acceptation
+
+1. **AC1 (#1925)** : avec un compte archivé désigné, le sélecteur affiche `numéro nom — archivé`, jamais `#id` ; test Vitest du sélecteur (le compte archivé dans `fetchAccounts(true)`) ; **M3** : `fetchAccounts(false)` rétabli → rouge.
+2. **AC2 (#1992)** : `lang` suit la locale servie ; rouge sous M1.
+3. **AC3 (#1993, #1998)** : `border-input` aux deux sites, rouge sous M2 ; contraste ≥ 3:1 par le test existant.
+
+## Recette visuelle (captures hors dépôt, `kesh-gate-logs/e112/`, thème clair, base de démonstration)
+
+Un état par contrôle touché : le sélecteur des frais de rappel avec un compte archivé (#1925) ; **#1993** : au moins six écrans à boutons à contour (liste des factures, dialogue de confirmation avec *Annuler*, assistant, réglages, journal, rapprochement), avant et après ; **#1998** : **chacun des écrans réels qui emploient `EmptyState`** (les quatre pages et `notice.svelte` nommés dans le tableau, hors le composant, ses tests et `design-system`), avant et après. **Contrôler** que le contour pointillé à 3,33:1 ne paraît pas lourd ; sinon le dire à Guy plutôt que d'inventer un troisième jeton.
+
+## Tâches (tests d'abord)
+
+1. [ ] Brancher. 2. [ ] #1992 : test + `lang` (M1). 3. [ ] #1993/#1998 : test de variante (M2), deux classes. 4. [ ] #1925 : test (M3), `fetchAccounts(true)`, marqueur ; inventaire des voisins.
+5. [ ] **Manuel** (`.tex` seulement) : `lang` de la page de connexion : angle mort (§ 2) ; une règle **une fois**. Passe de validation : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper.
+6. [ ] Recette visuelle. 7. [ ] Gates : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **E2E complet** au dernier commit de code (montage de `docs/testing.md`).
+
+## Notes de version
+
+- La page déclare sa langue aux lecteurs d'écran ; un compte de frais de rappel archivé se nomme dans les réglages ; les contours des boutons et des listes vides se distinguent mieux. Sans migration.
+
+## Angles morts assumés
+
+La page de connexion reste `lang="fr"` (§ 2).
+
+## Hors périmètre
+
+La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#id` de compte (§ 1) tant qu'ils ne sont pas relevés.
+
+## Change Log
+
+- 2026-12-21 — Fiche issue de la scission de la 112-5 (voir la 112-5a, *Dérogation et scission* : **signal de splitting, déclaré au Project Lead**). **Passe P1 (Opus 5.5), remédiée** : décompte de la fiche **4 issues** (#1925, #1992, #1993, #1998), trois modules, aucune issue partagée avec la 112-5a (9 + 4 = 13). Corrigé : V1-112-5-4 (`EmptyState` : le grep rend huit fichiers dont le composant, un hôte de test, `design-system` et `notice` ; la recette vise les écrans réels). Réfutés : aucun. Prémisses relues au code : `grep -rln EmptyState frontend/src`, `button.svelte:12`, `empty-state.svelte:32`.
+
+## Dev Agent Record
+
+*(à remplir au développement)*
