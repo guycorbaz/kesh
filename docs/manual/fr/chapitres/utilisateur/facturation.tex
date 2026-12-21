@@ -198,6 +198,7 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
 \begin{itemize}
     \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250}). % R036
     \item La quantité n'est pas soumise à cette lecture. % R042
+    \item Le total d'une ligne, quantité fois prix, est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte (\texttt{0.5} × \texttt{0.0001} donne \texttt{0.0000}, \texttt{1.5} × \texttt{0.0003} donne \texttt{0.0004}). Le total de ligne et le total hors taxe s'affichent au centime~; le total affiché pendant la saisie est celui que Kesh enregistrera. % R1778
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
     \item La liste des taux est celle de la date de la facture. Elle se recharge quand la date change, une fois la date complète~; pendant le rechargement, l'ancienne liste reste affichée. % R043
     \item Kesh ne change jamais le taux d'une ligne en silence. Une ligne dont le taux n'est pas en vigueur à la date de la liste le garde, suivi de \emph{(non valide au 15.06.2026)}, mention répétée en rouge sous le champ~; un taux désactivé n'est en vigueur à aucune date. % R043

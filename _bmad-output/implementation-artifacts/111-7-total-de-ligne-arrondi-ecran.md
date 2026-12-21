@@ -1,6 +1,6 @@
 # Story 111.7 : le total de ligne estimé à l'écran s'arrondit au pair, comme le serveur (#1443)
 
-Status: ready-for-dev
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-7 ; issue [#1443](https://github.com/guycorbaz/kesh/issues/1443) (**P3**). **Sans migration, sans changement du contrat de l'API, aucune facture existante ne change** (voir « Pourquoi rien déjà émis ne bouge »). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Décision du kickoff : l'écran s'aligne sur le serveur, jamais l'inverse.*
 
@@ -40,13 +40,13 @@ Relevé par `grep -rnE "ROUND_HALF|\.round\(|roundHalf|times\(" frontend/src` ho
 
 ## Tâches
 
-- [ ] **T0** — Relire `invoice-helpers.ts:14-60` et `invoices.rs:519-531` à la tête de la branche d'epic ; confirmer par une exécution (T1) que `round_dp(4)` rend `0.0000` pour `0.00005` et `0.0004` pour `0.00045` (**non exécuté dans cette fiche**).
-- [ ] **T1 — Tests rouges d'abord** (commit « test rouge », `refs #1443`) : `invoice-helpers.test.ts` : table des égalités (AC1) ; somme (AC2) ; **M1** : remettre `ROUND_HALF_UP` → cas à égalité rouges ; **M2** : un seul des deux sites changé → le test de la somme (ou de la ligne) rouge ; **M3** : `roundDown` à la place → rouge. Test Rust (AC4) : une mutation `round_dp_with_strategy(4, MidpointAwayFromZero)` dans `compute_line_total` doit faire rougir la table. *Un test E2E n'est pas utile* : l'estimation s'affiche, rien ne s'enregistre ; **un seul cas Playwright** peut montrer que le **total** estimé égale celui rendu après enregistrement, sur l'exemple à deux lignes `1 × 10.0049` et `0.5 × 0.0001` : le serveur enregistre `10.0049` (affiché `10.00`), l'écran estimait `10.0050` (affiché `10.01`) avant le correctif ; on lit le total (`InvoiceForm.svelte:1388`, `data-testid` à relever au développement) avant et après l'enregistrement. *Relu au code : l'écran formate les totaux **à deux décimales** (`formatInvoiceTotal` → `formatAmountOr` sans décimales → `formatSwissAmount(big, 2)`) ; la ligne seule `0.5 × 0.0001` s'affiche « 0.00 » des deux côtés, avant comme après le correctif, donc ne distingue rien ; l'écart ne se voit qu'au **total**, par accumulation (d'où le cas à deux lignes, que le test Playwright d'une ligne unique manquerait).*
-- [ ] **T2 — Le code** (un fichier : `invoice-helpers.ts`).
-- [ ] **T3 — Propagation** : `grep -rn "ROUND_HALF_UP\|roundHalfUp\|\.round(4" frontend/src` ; `grep -rn "round_dp(4)" crates` ; tout site non listé à l'inventaire se note au Dev Agent Record.
-- [ ] **T4 — Recette visuelle** (hors dépôt, `kesh-gate-logs/e111/111-7/`) : les deux lignes `1 × 10.0049` et `0.5 × 0.0001` : le **total** affiché avant enregistrement (`10.00`) est celui d'après enregistrement ; avant le correctif l'écran montrait `10.01`. Les totaux s'affichent au centime.
-- [ ] **T5 — Manuel** : voir ci-dessous.
-- [ ] **T6 — Gates** : ciblé (`npm run check`, `npx vitest run src/lib/features/invoices`) ; si AC4 côté Rust : `cargo nextest run -E 'binary(...)'` du module touché ; complet au push (Rust compris dans ce cas), E2E complet au dernier commit de code.
+- [x] **T0** — Relire `invoice-helpers.ts:14-60` et `invoices.rs:519-531` à la tête de la branche d'epic ; confirmer par une exécution (T1) que `round_dp(4)` rend `0.0000` pour `0.00005` et `0.0004` pour `0.00045` (**non exécuté dans cette fiche**).
+- [x] **T1 — Tests rouges d'abord** (commit « test rouge », `refs #1443`) : `invoice-helpers.test.ts` : table des égalités (AC1) ; somme (AC2) ; **M1** : remettre `ROUND_HALF_UP` → cas à égalité rouges ; **M2** : un seul des deux sites changé → le test de la somme (ou de la ligne) rouge ; **M3** : `roundDown` à la place → rouge. Test Rust (AC4) : une mutation `round_dp_with_strategy(4, MidpointAwayFromZero)` dans `compute_line_total` doit faire rougir la table. *Un test E2E n'est pas utile* : l'estimation s'affiche, rien ne s'enregistre ; **un seul cas Playwright** peut montrer que le **total** estimé égale celui rendu après enregistrement, sur l'exemple à deux lignes `1 × 10.0049` et `0.5 × 0.0001` : le serveur enregistre `10.0049` (affiché `10.00`), l'écran estimait `10.0050` (affiché `10.01`) avant le correctif ; on lit le total (`InvoiceForm.svelte:1388`, `data-testid` à relever au développement) avant et après l'enregistrement. *Relu au code : l'écran formate les totaux **à deux décimales** (`formatInvoiceTotal` → `formatAmountOr` sans décimales → `formatSwissAmount(big, 2)`) ; la ligne seule `0.5 × 0.0001` s'affiche « 0.00 » des deux côtés, avant comme après le correctif, donc ne distingue rien ; l'écart ne se voit qu'au **total**, par accumulation (d'où le cas à deux lignes, que le test Playwright d'une ligne unique manquerait).*
+- [x] **T2 — Le code** (un fichier : `invoice-helpers.ts`).
+- [x] **T3 — Propagation** : `grep -rn "ROUND_HALF_UP\|roundHalfUp\|\.round(4" frontend/src` ; `grep -rn "round_dp(4)" crates` ; tout site non listé à l'inventaire se note au Dev Agent Record.
+- [x] **T4 — Recette visuelle** (hors dépôt, `kesh-gate-logs/e111/111-7/`) : les deux lignes `1 × 10.0049` et `0.5 × 0.0001` : le **total** affiché avant enregistrement (`10.00`) est celui d'après enregistrement ; avant le correctif l'écran montrait `10.01`. Les totaux s'affichent au centime.
+- [x] **T5 — Manuel** : voir ci-dessous.
+- [x] **T6 — Gates** : ciblé (`npm run check`, `npx vitest run src/lib/features/invoices`) ; si AC4 côté Rust : `cargo nextest run -E 'binary(...)'` du module touché ; complet au push (Rust compris dans ce cas), E2E complet au dernier commit de code.
 
 ## Question pour Guy
 
@@ -66,8 +66,64 @@ Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais 
 
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P1 (Sonnet) : 0/0/0/3 (+1 hors périmètre).** LOW corrigés par l'orchestrateur en un lot : R1-1, exemple du manuel remplacé par un cas discriminant (`0.5 × 0.0001` donne `0.0000`, déjà dans la table) et le cas `0.5 × 0.0003` marqué « non discriminant » dans les deux tables ; R1-3, « les montants s'affichent au centime » restreint au total de ligne et au total hors taxe. R1-2 (table recopiée dans deux langages) : angle mort déjà déclaré, sans changement. R1-4 (prix unitaire de la fiche à deux décimales) : hors périmètre, issue #2201 ouverte (P3). Vitest `invoice-helpers.test.ts` 32/32, `cargo fmt --check` vert. Passe ciblée suivante.
+
+- **2026-12-21 — Revue P2 ciblée (Haiku) sur e2898a755 : 0/0/0/1.** R2-1 (numéro de l'issue absent) corrigé par l'orchestrateur, texte seul : #2201. **Boucle de revue close** (P1 Sonnet, P2 ciblée Haiku).
+
+- **2026-12-21 — Gate complet (run `111-7`, tête 0067536a0) rouge, corrigé par l'orchestrateur.** gate-ci : 1438 passés, **1 échec**, `arrondi_centime_garde::famille_1_precision_de_format` (`kesh-db/src/repositories/invoices.rs : 1 au lieu de 0`) — le test de la table partagée comparait par `format!("{obtenu:.4}")`, précision fixe interdite par la garde. Remplacé par une comparaison en `Decimal` (valeur) ; test lib vert, `cargo fmt --check` vert ; changement de test seul, passe ciblée et gate-ci rejoué (run `111-7-ci`). E2E du même run : 857 verts, les sept KF-029 et `reports-balance-groupes.spec.ts:62`, déjà suivi comme pollution par KF-068 (#1867, rouge dans quatre runs antérieurs sans rapport) — hors du code de la story ; l'E2E est rejoué malgré tout au dernier commit de code (règle du CLAUDE.md), par un gate complet `111-7-tout` qui remplace le run `111-7-ci`. Passe ciblée (Haiku) sur 5b94b616f : 0/0/0/3 — le test distingue encore l'arrondi au pair (trois cas discriminants, mutations `MidpointAwayFromZero` et sans `round_dp` rouges, calcul à la main) ; LOW corrigés : commentaire élargi à « toute précision fixe hors liste close », journaux du gate copiés dans `kesh-gate-logs/s111-7/`, E2E rejoué ; C4 (échelle non fixée par la comparaison en valeur) : sans objet, l'échelle n'est pas le contrat de `compute_line_total`.
+
 ## Dev Agent Record / File List / Change Log
 
 *(à remplir ; déclarer les mutations non jouées.)*
 
+### Dev Agent Record (Opus 5.5, 2026-12-21)
+
+**Étape 0.** `git fetch origin` : `origin/epic/111-corrections-bugs` = `ecf86f92b`, ancêtre de la tête de la branche (fusion sans objet). Lignes citées relues sur l'arbre :
+- `crates/kesh-db/src/repositories/invoices.rs:520` `fn compute_line_total(qty: Decimal, unit_price: Decimal) -> Decimal {` / `:521` `(qty * unit_price).round_dp(4)` — la fiche cite `:519-522` (doc-comment en `:519`) : inchangé. `new_line_total` `:526`, `compute_total` `:536`, insertion `:578` `let line_total = new_line_total(l);` : conformes.
+- `frontend/src/lib/features/invoices/invoice-helpers.ts:23` `const ROUND_HALF_UP = 1;`, `:30-36` `computeLineTotal`, `:44-60` `computeInvoiceTotal`, commentaire `:13-22` : conformes.
+- `InvoiceForm.svelte:643-650` (`lineTotal`, `totalAmount`), `:1345` et `:1388` (`formatInvoiceTotal`) : conformes ; seuls consommateurs.
+- Choix de l'AC4 : **table partagée Rust + Vitest** (tranché à la validation, prompt de l'orchestrateur).
+- Marqueur `R1778` : absent de `docs/manual` sur `origin/main`, `origin/epic/111-corrections-bugs` et les cinq branches `origin/story/111-*` poussées (`git grep -c 'R1778\b'`).
+
+**Travail (commits poussés sur `story/111-7-total-de-ligne-arrondi-ecran`).**
+- `ab81f1ac5` étape 0 ; `ce3460b02` **test rouge** (table partagée : Rust vert, Vitest 7 rouges sur 32) ; `4c8a7c68c` correctif ; `318f4f605` manuel.
+- **T0 confirmé par exécution** : le test Rust `compute_line_total_arrondit_au_pair_table_partagee` est vert sur le code du serveur inchangé : `round_dp(4)` rend `0.0000` pour `0.5 × 0.0001` et `0.0004` pour `1.5 × 0.0003`.
+- **Table partagée (AC4)** : `TABLE_TOTAL_DE_LIGNE`, sept cas, dans `crates/kesh-db/src/repositories/invoices.rs` (module de tests) et dans `frontend/src/lib/features/invoices/invoice-helpers.test.ts`. Le cas `0.5 × 0.0003 → 0.0002` de l'AC1 ne discrimine pas (le demi loin de zéro rend aussi `0.0002`) : gardé dans la table, mais il ne prouve rien. Les trois cas discriminants sont `0.5 × 0.0001`, `1.5 × 0.0003` et `2.5 × 0.0001` (ajouté). S'y ajoute un test de somme sur l'exemple à deux lignes (`10.0049`, et `formatInvoiceTotal` → `10.00`).
+- **Code** : `invoice-helpers.ts`, une constante unique `ROUND_HALF_EVEN = 2`, employée par `computeLineTotal` et `computeInvoiceTotal`. Le commentaire de tête est réécrit (au pair, comme `round_dp` de `compute_line_total`) et ne mentionne plus MidpointAwayFromZero.
+
+**Mutations jouées (toutes restaurées, fichier touché, retour au vert vérifié).**
+- M1, constante à `1` (demi loin de zéro) : Vitest, 7 rouges sur 32.
+- M2a, seul `computeLineTotal` à `1` : 3 rouges (table de la ligne). M2b, seul `computeInvoiceTotal` à `1` : 4 rouges (table d'une ligne et somme).
+- M3, constante à `0` (`roundDown`) : 2 rouges.
+- Mutation Rust : `round_dp_with_strategy(4, MidpointAwayFromZero)` dans `compute_line_total` : le test de table rougit (`compute_line_total(0.5, 0.0001)` rend `0.0001`) ; vert après restauration.
+- Aucune mutation nommée n'est restée non jouée.
+
+**Propagation (T3).** `grep -rn "ROUND_HALF_UP\|roundHalfUp\|\.round(4" frontend/src` relève deux sites hors inventaire. Ce **ne sont pas des totaux de ligne** ; ils restent tels quels : `routes/(app)/invoices/[id]/+page.svelte:854` (`roundingCents`, l'écart d'arrondi à 5 centimes, au centime, demi loin de zéro comme le serveur) et `features/journal-entries/vat-assistant.ts:164` (seuil « montant utilisable » de l'assistant TVA). `grep -rn "round_dp(4)" crates` ne relève que `invoices.rs:521`.
+
+**Manuel (T5).** `docs/manual/fr/chapitres/utilisateur/facturation.tex`, section « Le prix et le taux de TVA d'une ligne », règles : une puce `% R1778` (arrondi à quatre décimales au pair, deux exemples, affichage au centime, total de saisie égal au total enregistré). Aucune règle d'arrondi du total de ligne n'existait avant (`grep -n "au pair"` vide). Compilé hors dépôt (`xelatex -output-directory` dans le scratchpad, rc 0) ; dans le PDF aplati, la phrase figure. Les PDF du dépôt ne sont pas touchés.
+
+**Recette visuelle (T4).** `/home/gcorbaz/devel/kesh-gate-logs/s111-7/avant-apres.html` (captures `avant-1-saisie.png`, `avant-2-fiche-enregistree.png`, `apres-1-saisie.png`, `apres-2-fiche-enregistree.png` ; scripts `recette.sh`, `recette.cjs`). Base jetable `kesh_111_7` (créée pour la recette), jeu `with-company`, port 3477. Le serveur est arrêté par son PID (trap) ; le port est libre ensuite. Brouillon `1 × 10.0049` + `0.5 × 0.0001` créé par l'API : serveur `totalAmount = 10.0049` (lignes `10.0049`, `0.0000`). Formulaire de modification : **avant, `Total HT 10.01` ; après, `Total HT 10.00`**. Fiche : `10.00` dans les deux cas. Frontends construits depuis `ce3460b02` (constante `o=1` dans le paquet) et `4c8a7c68c` (`o=2`).
+- Observation hors périmètre, non traitée : la fiche de la facture affiche le prix unitaire `10.0049` comme `10.00` (colonne *Prix unitaire*, visible sur `apres-2-fiche-enregistree.png`). À juger par l'orchestrateur (issue éventuelle).
+
+**E2E.** Aucune spec écrite : la fiche juge le test E2E inutile et le cas Playwright facultatif. La recette ci-dessus montre l'égalité sur l'exemple à deux lignes.
+
+**Ce qui a tourné.**
+- `cargo fmt --all -- --check` : vert.
+- `cargo clippy -p kesh-db --all-targets -- -D warnings` : vert.
+- `cargo nextest run -p kesh-db --lib -E 'test(compute_line_total_arrondit_au_pair)'` : vert. Le reste du binaire lib de `kesh-db` n'a pas été relancé.
+- `npm run check` : 0 erreur (32 avertissements préexistants).
+- `npx vitest run src/lib/features/invoices src/lib/shared/e2e-selecteurs-traduits.test.ts` : 327 sur 327.
+- `npm run lint-i18n-ownership` : PASS.
+- **Gate complet et E2E complet non lancés** : ils reviennent à l'orchestrateur, sur le serveur d'exécution.
+
+### File List
+- `frontend/src/lib/features/invoices/invoice-helpers.ts` (code)
+- `frontend/src/lib/features/invoices/invoice-helpers.test.ts` (tests)
+- `crates/kesh-db/src/repositories/invoices.rs` (test d'unité seulement, module `tests`)
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex` (R1778)
+- `_bmad-output/implementation-artifacts/111-7-total-de-ligne-arrondi-ecran.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`
+
+AC5 : `git diff --stat ecf86f92b..HEAD -- crates frontend docs` ne nomme que ces quatre fichiers (+90 −17). Aucune route, aucune migration, aucun code de production Rust.
+
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW (V1-111-7-1, V1-111-7-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `InvoiceForm.svelte:1345` et `:1388` (`formatInvoiceTotal`), `invoice-helpers.ts:105-106` (`formatAmountOr(d, d ?? '')`, sans décimales), `amount-format.ts:25` (`decimals = 2`, et `:53-65` : `formatAmountOr` sans `decimals`) : les totaux s'affichent à deux décimales. Corrigé : recette et cas E2E sur le total de l'exemple à deux lignes, phrase du manuel (affichage au centime), AC4 réécrit (chaque côté figé, dérive non détectée : angle mort).
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution, run `111-7-tout`, tête 0f2d1714c (dernier commit de code) : gate-ci 9561 passés, 0 échec, 37 ignorés ; frontend vert ; E2E 858 passés, 7 échecs, exactement les sept de la KF-029 (#97). Statut `done`.
