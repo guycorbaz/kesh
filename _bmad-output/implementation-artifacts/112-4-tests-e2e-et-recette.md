@@ -108,6 +108,8 @@ Les cinq issues qui restent ouvertes (AC9) ; les quatre autres recherches du com
 
 - 2026-12-21 — Revue P1 (Opus) : 0/0/1/7, remédiée (Sonnet 5.5) : R1-2 (KF-076, mutation `page.route`), R1-1 (assertion à vide retirée, M1b), R1-3, R1-4 (preuve d'archive pour #2058), R1-5, R1-6, R1-7 (trois sites jumeaux), R1-8.
 
+- **2026-12-21 — Revue P2 (Sonnet) sur fbe6f238c..2dfb8f05b : 0/0/0/1.** Remédiation de la P1 conforme (KF-076 prouvée par retard `page.route` : 10 rouges ancien, 30/30 correctif, aucune trace dans les specs ; sonde shellcheck lancée par `ci.yml:187`). R2-1 (LOW) : la préexistence du rouge isolé de `reconciliation-cancel:114` repose sur la position hors du diff, non sur un rouge d'origine — déjà dit ci-dessus, sans correctif ; surveillé au gate complet. **Boucle de revue close** (P1 Opus 0/0/1/7, P2 Sonnet 0/0/0/1).
+
 ## Dev Agent Record
 
 *Développement du 2026-12-21 (Sonnet 5.5). Preuves et journaux sous `kesh-gate-logs/s112-4/` (dont `e2e/rep-*.log`, `recette-montee-*.log`, `preuve-1502.log`, `preuve-1503.log`).*
