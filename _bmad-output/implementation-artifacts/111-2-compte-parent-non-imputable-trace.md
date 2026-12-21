@@ -1,6 +1,6 @@
 # Story 111-2 : un compte rendu non imputable parce qu'il devient parent laisse une ligne d'audit
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1432** (P2 : piste de contrôle incomplète). Code lu sur `kesh-rel0280`. Commits `refs #1432`. Dépôt `accounts.rs` : gate complet même en cours de boucle (exception `kesh-db`).*
 
@@ -74,3 +74,11 @@ Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit mon
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (V1-111-2-1, V1-111-2-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `post_restore/20260722000001_accounts_role_postable.sql:36-48` (copie rejouée, présente), `accounts.rs:2162-2189` (`Attach` et `Reuse` rangent les membres par `update_in_tx`). Corrigé : l'inventaire écarte la copie `post_restore/` avec sa raison ; T1 porte un test du regroupement (`Attach`).
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
+
+## Dev Agent Record
+
+### Étape 0 (2026-12-21)
+
+- Fusion de `origin/epic/111-corrections-bugs` sans objet : la branche part de `ecf86f92b`, tête de l'epic (`git merge-base --is-ancestor` vrai).
+- Lignes citées relues, aucune n'a bougé : `accounts.rs:401` (`UPDATE accounts SET postable = FALSE` de `create_in_tx`), `:386-396` (commentaire « Pas de bump de `version` »), `:1749` (changement de parent, `update_in_tx_selon`), `:1736-1742`, `:2619` (`reactivate`), `:2606-2615`, `:1710`, `:79-103` (`account_snapshot_json`), `:169-174` (`effective_postable`), `:2162-2189` (`Attach`/`Reuse`). Inventaire du grep recompté : trois `UPDATE … postable = FALSE` de production (`:401`, `:1749`, `:2619`), plus `:1710` (le compte lui-même), `journal_entries.rs:7762` (test) et la copie `post_restore/20260722000001_accounts_role_postable.sql:40,48` ; aucun écart avec la fiche.
+- Prémisse de T1 à corriger (sans effet sur le comportement voulu) : `GroupKind::Attach` exige une cible qui **a déjà** des sous-comptes actifs (`accounts.rs:2096`, `!has_children` → `NotAGroup`), donc déjà non imputable : il n'écrit rien du parent. Le cas « un compte imputable existant reçoit des membres » est `GroupKind::Reuse` (cible sans sous-compte, `:2099`). Le test du regroupement porte donc sur `Reuse` (une seule entrée du parent, `via = "moved"`, même avec plusieurs membres) et vérifie qu'`Attach` n'en écrit aucune.
