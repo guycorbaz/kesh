@@ -1,6 +1,6 @@
 # Story 111-9 : la réconciliation ne règle jamais une facture client par une transaction de carte de crédit
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1033** (P3 ; règlement porté sur un mauvais compte). Code lu sur `kesh-rel0280`. Commits `refs #1033`. Story de queue de l'epic : sort la première si la semaine ne tient pas.*
 

@@ -1,6 +1,6 @@
 # Story 111-2 : un compte rendu non imputable parce qu'il devient parent laisse une ligne d'audit
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1432** (P2 : piste de contrôle incomplète). Code lu sur `kesh-rel0280`. Commits `refs #1432`. Dépôt `accounts.rs` : gate complet même en cours de boucle (exception `kesh-db`).*
 
@@ -73,3 +73,4 @@ Aucun contrôle visible nouveau ; une capture de l'écran du journal d'audit mon
 ## Change Log
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (V1-111-2-1, V1-111-2-2) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `post_restore/20260722000001_accounts_role_postable.sql:36-48` (copie rejouée, présente), `accounts.rs:2162-2189` (`Attach` et `Reuse` rangent les membres par `update_in_tx`). Corrigé : l'inventaire écarte la copie `post_restore/` avec sa raison ; T1 porte un test du regroupement (`Attach`).
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.

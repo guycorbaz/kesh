@@ -1,6 +1,6 @@
 # Story 111.7 : le total de ligne estimé à l'écran s'arrondit au pair, comme le serveur (#1443)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 111 (corrections de la v0.28.0), story 111-7 ; issue [#1443](https://github.com/guycorbaz/kesh/issues/1443) (**P3**). **Sans migration, sans changement du contrat de l'API, aucune facture existante ne change** (voir « Pourquoi rien déjà émis ne bouge »). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Décision du kickoff : l'écran s'aligne sur le serveur, jamais l'inverse.*
 
@@ -63,6 +63,8 @@ Aucune migration ; contrat inchangé ; release `c`. **Modules** : un domaine fro
 ## Notes de version
 
 Factures : le total d'une ligne estimé pendant la saisie s'arrondit désormais comme celui que Kesh enregistre (au pair en cas d'égalité exacte au dix-millième). Aucune facture enregistrée ne change.
+
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
 ## Dev Agent Record / File List / Change Log
 

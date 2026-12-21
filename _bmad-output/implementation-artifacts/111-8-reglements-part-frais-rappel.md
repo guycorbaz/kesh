@@ -1,6 +1,6 @@
 # Story 111-8-reglements-part-frais-rappel : la liste des règlements rend la part de frais de rappel, et l'écran nomme le règlement qui empêche d'annuler un rappel
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, sans développement. Code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0). Fichier d'epic : `_bmad-output/planning-artifacts/epic-111-corrections-bugs.md`. Branche de développement prévue : `story/111-8-reglements-part-frais-rappel`, partie de `main` après l'entrée de la 0.28.0. Issue : **#1826** (P3, `bug`). **Sans migration** ; release visée : celle qui suit la 0.28.0 (numéro provisoire), `c` (ajout d'un champ, aucune rupture).*
 
@@ -78,3 +78,4 @@ Aucune bloquante. Recommandation : variante simple ci-dessus (texte dans la conf
 *(à tenir par le développement et les passes de revue)*
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (V1-111-8-1) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `20261130000001_dunning_fee_collection.sql:36` (`fee_amount DECIMAL(19,2)`) contre `20260827000001_invoice_settlements.sql:54` (`amount DECIMAL(19,4)`). Corrigé : « comme `amount` » retiré, filtre de l'écran par comparaison décimale.
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.

@@ -1,6 +1,6 @@
 # Story 111-3-e2e-pool-timed-out : enquête sur les « pool timed out » en cascade de l'E2E complet
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, sans développement. Code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0) ; journaux lus sous `kesh-gate-logs/idefix/`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-111-corrections-bugs.md`. Branche de développement prévue : `story/111-3-e2e-pool-timed-out`, partie de `main` après l'entrée de la 0.28.0. Issue : **#1666** (P2, `bug`, `technical-debt`), avec l'enquête de l'agent du contributeur en commentaire (2026-12-14). Voisines : **#2006** (P3 → reclassement P2 proposé au Project Lead : `span.enter()` tenu à travers des `.await`, panique de `tracing-subscriber` en E2E) et **#1021** (KF-059, P3 : verrou tenu deux minutes après `export-global.spec.ts`). **Story d'enquête** : sans migration, aucun comportement de production changé avant que la cause soit établie.*
 
@@ -135,3 +135,4 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 *(à tenir par le développement et les passes de revue)*
 
 - **2026-12-21 — Passe P1 (Opus 5.5), remédiée.** Décompte de la passe sur la fiche : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW (V1-111-3-1 à V1-111-3-3) ; sur l'epic : 0/1/5/12. **Aucun finding réfuté.** Prémisses relues au code : `provider_download.rs:447-454` (`JoinSet::spawn`, `join_next` attendu, relu). Corrigé : site `JoinSet` ajouté à l'inventaire H1 (statut attendue) avec l'inventaire reparti du symptôme ; T2 et AC4 d'accord (veille sous `scripts/`, relevés hors dépôt) ; note de version de la sortie A sans symptôme de production affirmé.
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.

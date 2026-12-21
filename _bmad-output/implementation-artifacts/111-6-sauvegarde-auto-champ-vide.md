@@ -1,6 +1,6 @@
 # Story 111.6 : sauvegarde automatique — un champ vidé ne devient plus 0 (#1813)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 111 (corrections de la v0.28.0), story 111-6 ; issue [#1813](https://github.com/guycorbaz/kesh/issues/1813) (**P3** au kickoff). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`**. Modèle : `integerOf` des rappels (story 71-1b, #1761).*
 

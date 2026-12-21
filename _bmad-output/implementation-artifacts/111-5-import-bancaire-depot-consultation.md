@@ -1,6 +1,6 @@
 # Story 111.5 : un rôle ne voit pas ce qu'il ne peut pas faire — la zone de dépôt de l'import bancaire (#2182)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 111 (corrections de la v0.28.0), story 111-5 ; issue [#2182](https://github.com/guycorbaz/kesh/issues/2182) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API.** Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **code lu sur `kesh-rel0280`** (branche de release de la 0.28.0). Motif : **101-2**, **108-2**, **108-3**, et **108-4** pour la page `bank-import/manual` voisine (règle de Guy du 2026-12-15).*
 

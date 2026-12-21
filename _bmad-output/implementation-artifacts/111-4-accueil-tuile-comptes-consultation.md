@@ -1,6 +1,6 @@
 # Story 111.4 : un rôle ne voit pas ce qu'il ne peut pas faire — la tuile « Comptes bancaires » de l'accueil (#2180)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 111 (corrections de la v0.28.0), story 111-4 ; issue [#2180](https://github.com/guycorbaz/kesh/issues/2180) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API** (le serveur refuse déjà ; seule l'interface change). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **tout le code cité est lu sur la branche de release de la 0.28.0** (`kesh-rel0280`). Motif repris sans l'inventer : stories **101-2**, **108-2**, **108-3** (règle de Guy du 2026-12-15 : un rôle ne voit pas ce qu'il ne peut pas faire).*
 
@@ -55,6 +55,8 @@ BO7 et NA4 (un lien qu'un rôle ne peut pas utiliser ne lui est pas montré). Au
 ## Notes de version
 
 Accueil : le rôle Consultation ne voit plus l'invitation « lier au plan comptable » sur la tuile des comptes bancaires ; la tuile dit seulement que le solde n'est pas disponible. Sans effet pour l'Administrateur et le Comptable.
+
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
 ## Dev Agent Record / File List / Change Log
 
