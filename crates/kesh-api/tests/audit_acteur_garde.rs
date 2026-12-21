@@ -128,7 +128,11 @@
 //!    Le **déplacement** d'un handler d'`admin_routes` vers `comptable_routes` garde son
 //!    compte à 1 : c'est `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples`
 //!    qui le voit (le bloc admin compte un constructeur de méthode de moins que
-//!    `ADMIN_COUPLES` ; mutation jouée le 2026-12-21, #1137).
+//!    `ADMIN_COUPLES` ; mutation jouée le 2026-12-21, #1137). Cela vaut pour un
+//!    **déplacement simple** : l'**échange** de deux handlers de même méthode entre les deux
+//!    routeurs laisse tous ces comptes intacts ; seule la partie HTTP du même fichier (chaque
+//!    couple de `ADMIN_COUPLES` attendu en 403 sous PAT) le verrait, **non éprouvée par
+//!    mutation** (angle mort assumé).
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
 //!    une clé MCP n'est pas une clé REST (#1057).

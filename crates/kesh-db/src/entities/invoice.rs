@@ -38,8 +38,9 @@ pub struct Invoice {
     /// (`invoice_settlements_write.rs`, `routes/reconciliation.rs`) : une date de
     /// pièce, non un instant ; sa `.date()` est la date du règlement, sans
     /// conversion de fuseau. Une facture marquée payée avant l'arrivée des lignes
-    /// de règlement (v0.12.0), sans date donnée, porte l'instant UTC de ce
-    /// marquage, heure comprise.
+    /// de règlement (v0.12.0), porte l'heure qu'on lui avait donnée : l'instant UTC
+    /// du marquage par l'API sans date, l'heure envoyée par l'API avec une date,
+    /// midi (`T12:00:00`) du jour choisi par l'interface.
     /// NULL = non soldée. Ne peut être posée que sur `status = 'validated'`
     /// (CHECK DB).
     pub paid_at: Option<NaiveDateTime>,

@@ -667,6 +667,8 @@ Phasage : v0.1 couvre le cœur comptable + facturation QR Bill + import CAMT + r
 | 13 | `kesh-i18n` | Crate séparée — chargement Fluent + formatage suisse (montants, dates) | Dépendance transversale utilisée par report, api, qrbill |
 | 14 | Stratégie de test | 3 niveaux : unitaires (core seul), intégration (seed+db), E2E Playwright (api complet seedé) | Périmètres clairs, zéro ambiguïté |
 
+*Les décisions 6 et 7 sont des décisions d'origine, datées : « zéro dépendance » ne vaut aujourd'hui que pour `kesh-import` et `kesh-payment` ; `kesh-qrbill` dépend de `kesh-core` seul (voir « Dépendances croisées », plus bas).*
+
 ### Structure Workspace Cargo
 
 ```
@@ -681,6 +683,8 @@ Crates publiables (voir note)           Crates Kesh (internes)
                       From/Into dans    │ kesh-seed          │
                       kesh-core/api     └────────────────────┘
 ```
+
+*`kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul.*
 
 ### Stratégie de Test
 
@@ -849,8 +853,8 @@ Dev :   Navigateur → Vite :5173 (hot reload) → proxy /api/* → Axum :3000
 - `kesh-core` n'a aucune dépendance sur les autres crates internes
 - `kesh-db` dépend de `kesh-core` (types métier)
 - `kesh-api` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`, `kesh-reconciliation`
-- `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`
-- `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`
+- `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill`
+- `kesh-report` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill`, `kesh-vat` (et non de `kesh-i18n`)
 - `kesh-seed` dépend de `kesh-core`, `kesh-db`
 - Crates publiables : `kesh-import` et `kesh-payment` n'ont aucune dépendance interne ; `kesh-qrbill` dépend de `kesh-core` seul (`crates/kesh-qrbill/Cargo.toml`)
 
