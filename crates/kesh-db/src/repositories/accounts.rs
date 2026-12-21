@@ -203,9 +203,9 @@ impl ChildVia {
 ///
 /// - Le parent se relit `FOR UPDATE` par son identifiant, puis se filtre sur
 ///   `company_id` (défensif : un parent d'une autre société, que l'API refuse en
-///   amont, n'est ni écrit ni tracé, bien que sa ligne soit verrouillée). Introuvable, ou **déjà
-///   non imputable** (second sous-compte), rien n'est écrit : ni `UPDATE`, ni
-///   trace.
+///   amont, n'est ni écrit ni tracé, bien que sa ligne soit verrouillée).
+///   Introuvable, ou **déjà non imputable** (second sous-compte), rien n'est
+///   écrit : ni `UPDATE`, ni trace.
 /// - L'entrée est un `account.updated` (action déjà au registre des libellés)
 ///   par `acteur` — une clé d'API y figure comme telle — avec
 ///   `{ before, after, cause: { kind: "child_added", childAccountId, via } }`.
