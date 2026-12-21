@@ -867,3 +867,62 @@ async fn une_carte_non_liee_est_refusee_comme_non_configuree(pool: MySqlPool) {
     assert_eq!(refusees.len(), 1);
     assert_eq!(refusees[0]["errorCode"], "BANK_ACCOUNT_NOT_CONFIGURED");
 }
+
+// ============================================================
+// R1 (revue P1) — le masquage d'une règle sur un crédit de carte
+// ============================================================
+
+/// Une règle d'affectation sur le contrepartiste « payeuse », contrepartie 4000.
+async fn creer_regle(ctx: &Ctx) -> i64 {
+    let (s, b) = ctx
+        .post(
+            "/api/v1/reconciliation/rules",
+            json!({
+                "label": "Payeuse",
+                "matchType": "counterparty_contains",
+                "matchValue": "payeuse",
+                "counterpartyAccountId": ctx.seeded.accounts["4000"],
+            }),
+        )
+        .await;
+    assert_eq!(s, 201, "règle : {b}");
+    b["id"].as_i64().unwrap()
+}
+
+/// R1 — une facture client légèrement trop payée (100.03 pour 100.00, référence
+/// = son numéro) masque une règle sur un compte bancaire ordinaire
+/// (`RECONCILIATION_RULE_MASKED`, témoin : le décor masque bien), mais **pas**
+/// sur une carte de crédit : la facture n'y peut pas être réglée (E4), le geste
+/// que le refus conseille est impossible, la règle s'accepte. La proposition
+/// (`get_proposals`) et l'acceptation sont d'accord.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_regle_d_une_carte_n_est_pas_masquee_par_une_facture_trop_payee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let regle = creer_regle(&ctx).await;
+    ctx.facture("F-1", "100.00", "2026-06-01").await;
+    let proposition = |tx: i64| {
+        json!({ "type": "rule", "bankTransactionId": tx, "ruleId": regle,
+                "counterpartyAccountId": ctx.seeded.accounts["4000"] })
+    };
+
+    // Témoin : compte bancaire ordinaire, la règle est masquée.
+    let t_banque = ctx
+        .transaction_referencee(ctx.bank, "100.03", "CHF", "2026-06-20", Some("F-1"))
+        .await;
+    let (acceptees, refusees) = ctx.accepter_une(ctx.bank, proposition(t_banque)).await;
+    assert!(acceptees.is_empty(), "{acceptees:?}");
+    assert_eq!(refusees[0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(
+        refusees[0]["details"]["reason"],
+        "invoice_slightly_overpaid"
+    );
+
+    // Carte : la règle s'accepte.
+    let t_carte = ctx
+        .transaction_referencee(ctx.carte, "100.03", "CHF", "2026-06-20", Some("F-1"))
+        .await;
+    let (acceptees, refusees) = ctx.accepter_une(ctx.carte, proposition(t_carte)).await;
+    assert!(refusees.is_empty(), "{refusees:?}");
+    assert_eq!(acceptees.len(), 1);
+    assert_eq!(ctx.statut(t_carte).await, "reconciled");
+}

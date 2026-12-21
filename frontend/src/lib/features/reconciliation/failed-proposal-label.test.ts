@@ -166,7 +166,7 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 76 codes à libellé sans `details` (42 littéraux de `reconciliation.rs` : 36, + un de la 111-9, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6) ; `CONFIGURATION_REQUIRED`, 77ᵉ code, ne se libelle qu’avec ses `details`', () => {
+	it('couvre les 76 codes à libellé sans `details` (41 littéraux `error_code: "…"` de `reconciliation.rs`, recomptés le 2026-12-21 depuis la source, tous présents ici ; les 35 autres viennent d’ailleurs : les huit de `fx_failed_proposal`, Story 37-3b, le gel de compte, Story 88-1b, les treize de la TVA, Story 82-5b, les sept de `reconciliation_vat.rs`, Story tva4b-6, et le reste du règlement groupé et des codes sans littéral) ; `CONFIGURATION_REQUIRED`, 77ᵉ code, ne se libelle qu’avec ses `details`', () => {
 		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(76);
 	});
 

@@ -570,7 +570,8 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
 /// la facture du lot du compte et les candidates fournisseur de la fenêtre
 /// (notées avec la même carte de contacts, `find_contacts_by_ids_chunked`) ;
 /// pour un crédit, les factures client que le paiement dépasse de 1 à 5
-/// centimes. Un lot ou une facture commis après la naissance de la vue de la
+/// centimes, **sauf sur une carte de crédit** (aucune facture client ne s'y
+/// règle, Story 111-9). Un lot ou une facture commis après la naissance de la vue de la
 /// transaction du lot ne sont pas vus : même tolérance que la proposition.
 async fn load_rule_mask(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -605,6 +606,14 @@ async fn load_rule_mask(
             reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
         let matches = propose_matches(bt, &supplier_triples(&candidates, &contacts));
         return Ok(rule_mask_for(None, &matches, &[]));
+    }
+    // Story 111-9 (#1033, revue P1 R1) — une carte de crédit ne règle aucune
+    // facture client : une facture légèrement trop payée n'y défend pas la
+    // règle (le geste que le refus conseille, régler la facture, y est
+    // impossible). Même décision que `get_proposals`, qui ne les lit pas.
+    let compte = bank_accounts::find_by_id_in_tx(tx, company_id, bank_account_id).await?;
+    if compte.account_kind == BankAccountKind::CreditCard {
+        return Ok(None);
     }
     let overpaid = reconciliation_repo::find_invoices_slightly_overpaid_for_window(
         &mut **tx,
