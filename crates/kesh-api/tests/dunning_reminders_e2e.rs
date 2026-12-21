@@ -963,3 +963,201 @@ async fn manual_reminder_extreme_sent_at_is_refused_without_panic(pool: MySqlPoo
         );
     }
 }
+
+// ============================================================
+// Story 111-8 (#1826) — la liste des règlements rend la part de frais
+// ============================================================
+
+/// Pose un règlement `internal_account` de `amount` dont `fee` est la part de frais de
+/// rappel (échelle 2), avec son écriture à deux lignes (`d` au débit, `c` au crédit).
+async fn poser_reglement(
+    pool: &MySqlPool,
+    cid: i64,
+    fy: i64,
+    inv: i64,
+    (d, c): (i64, i64),
+    amount: &str,
+    fee: &str,
+) -> i64 {
+    let n = SEQ.fetch_add(1, Ordering::SeqCst) + 1000;
+    let je: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, journal, description) \
+         VALUES (?, ?, ?, '2026-06-02', 'OD', 'Règlement') RETURNING id",
+    )
+    .bind(cid)
+    .bind(fy)
+    .bind(n)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for (ordre, compte, debit, credit) in [(1, d, amount, "0"), (2, c, "0", amount)] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(je)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query_scalar(
+        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, fee_amount, \
+         settled_on, settlement_type, settlement_account_id) \
+         VALUES (?, ?, ?, ?, ?, '2026-06-02', 'internal_account', ?) RETURNING id",
+    )
+    .bind(cid)
+    .bind(inv)
+    .bind(je)
+    .bind(amount)
+    .bind(fee)
+    .bind(d)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC1, AC2, AC3 — `feeAmount` dit la part de frais de chaque règlement, au centime ;
+/// l'annulation du rappel est refusée si et seulement si un `feeAmount` est > 0.
+///
+/// Mutation M1 : retirer `fee_amount` du mapping (ou le fixer à zéro) fait rougir les
+/// assertions de `feeAmount`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn settlements_list_exposes_fee_amount_and_matches_reminder_refusal(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let cid = create_company(&pool, "Frais Co").await;
+    let admin = create_user(&pool, "admin1", Role::Admin, cid).await;
+    let token = forge_jwt(admin, "Admin", cid);
+    let fy = create_fiscal_year(&pool, cid).await;
+    let contact = create_contact(&pool, cid, "Débiteur", Some("d@example.com")).await;
+    let _ = app
+        .client
+        .get(app.url("/api/v1/dunning/reminders"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
+    let d: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type) VALUES (?, '1000', 'Caisse', 'Asset') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let c: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type) VALUES (?, '3000', 'Produit', 'Revenue') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let sent_at = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - Duration::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
+    let created: Value = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
+        .bearer_auth(&token)
+        .json(&json!({ "levelNumber": 1, "sentAt": sent_at }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let reminder_id = created["id"].as_i64().unwrap();
+
+    let sans_frais = poser_reglement(&pool, cid, fy, inv, (d, c), "100.00", "0").await;
+    let avec_frais = poser_reglement(&pool, cid, fy, inv, (d, c), "30.00", "20.50").await;
+
+    let lister = || async {
+        app.client
+            .get(app.url(&format!("/api/v1/invoices/{inv}/settlements")))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()
+    };
+    let liste = lister().await;
+    let ligne = |l: &Value, id: i64| -> Value {
+        l.as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap_or_else(|| panic!("règlement {id} absent : {l:?}"))
+            .clone()
+    };
+    // AC1 : la part de frais, au centime ; zéro pour un règlement sans frais.
+    assert_eq!(ligne(&liste, sans_frais)["feeAmount"], "0.00", "{liste:?}");
+    assert_eq!(ligne(&liste, avec_frais)["feeAmount"], "20.50", "{liste:?}");
+    // AC3 : les clés existantes restent, avec leurs valeurs.
+    let l = ligne(&liste, avec_frais);
+    assert_eq!(l["amount"], "30.0000");
+    assert_eq!(l["settledOn"], "2026-06-02");
+    assert_eq!(l["settlementType"], "internal_account");
+    assert_eq!(l["cancellable"], true);
+    for cle in [
+        "journalEntryId",
+        "writeOffNature",
+        "cancelBlockedBy",
+        "cancelBlockedLabel",
+        "cancelBlockedDocumentId",
+    ] {
+        assert!(l.get(cle).is_some(), "clé {cle} disparue : {l:?}");
+    }
+
+    // AC2, état 1 : un feeAmount > 0 ⇒ l'annulation du rappel est refusée.
+    let res = app
+        .client
+        .post(app.url(&format!(
+            "/api/v1/invoices/{inv}/reminders/{reminder_id}/cancel"
+        )))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 409);
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "REMINDER_FEE_COLLECTED", "{body:?}");
+
+    // Le règlement à frais s'annule : l'annulation retire sa ligne. La route d'annulation
+    // n'est pas employée : l'écriture de vente de `validated_invoice` n'a aucune ligne, et
+    // `letterings::discover_invoice_document` lève `Invariant` (« écriture de vente sans
+    // ligne de débit », `letterings.rs:1690-1693`), d'où un 500. Artefact du montage : en
+    // production, une facture validée a toujours sa ligne de créance au débit.
+    sqlx::query("DELETE FROM invoice_settlements WHERE id = ?")
+        .bind(avec_frais)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let liste = lister().await;
+    assert!(
+        liste
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["feeAmount"] == "0.00"),
+        "plus aucun frais : {liste:?}"
+    );
+    let res = app
+        .client
+        .post(app.url(&format!(
+            "/api/v1/invoices/{inv}/reminders/{reminder_id}/cancel"
+        )))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+}

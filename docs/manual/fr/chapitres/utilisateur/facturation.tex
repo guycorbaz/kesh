@@ -1085,6 +1085,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
     \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date. % R430
     \item L'annulation ne passe aucune écriture comptable~; le journal d'audit la trace. % R431
     \item Le rappel précédent du même niveau, s'il en est, refait foi avec ses frais~: les frais non encaissés peuvent baisser, ou remonter. Un rappel annulé ne compte plus pour les 30 jours du rapprochement. % R432
+    \item Quand l'annulation est refusée parce que des frais sont encaissés, la confirmation reste ouverte et nomme chaque règlement qui les a encaissés (sa date et ses frais)~: annulez ces règlements d'abord (\S\ref{sec:annuler-reglement}). Si la liste des règlements ne s'est pas chargée, le message du refus s'affiche seul. % R1779
 \end{itemize}
 
 \begin{keshrefus}
@@ -1092,7 +1093,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
 \end{keshrefus}
 
 \begin{keshnote}
-La liste des règlements n'affiche pas la part de frais~: son montant est celui réglé sans les frais. Le règlement qui porte des frais est celui qui a soldé la facture. Cherchez le dernier, sa date pouvant précéder celle du rappel, ou la transaction rapprochée~: \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
+La table des règlements n'affiche pas la part de frais~; la confirmation d'annulation d'un rappel nomme ceux qui en portent. Si elle ne les nomme pas, \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
 \end{keshnote}
 
 %%── 33a ──

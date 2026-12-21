@@ -376,6 +376,10 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			await page.getByTestId('reminder-cancel-confirm').click();
 			await expect(page.getByTestId('reminder-cancel-error')).toBeVisible();
 			await expect(page.getByTestId('reminder-cancel-dialog')).toBeVisible();
+			// Story 111-8 (#1826) : la confirmation nomme le règlement qui a encaissé les frais.
+			await expect(page.getByTestId('reminder-cancel-collected-by')).toBeVisible();
+			await expect(page.getByTestId('reminder-cancel-collected-row')).toHaveCount(1);
+			await expect(page.getByTestId('reminder-cancel-collected-row')).toContainText('10.00');
 			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-annuler-rappel-refus') });
 			await page.getByTestId('reminder-cancel-back').click();
 			await expect(page.getByTestId('reminder-cancel-dialog')).toBeHidden();
