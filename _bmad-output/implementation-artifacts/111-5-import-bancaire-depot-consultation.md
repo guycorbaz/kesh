@@ -49,6 +49,8 @@ Import bancaire : le rôle Consultation ne voit plus la zone de dépôt d'un rel
 
 - **2026-12-21 — Passe P4 ciblée (Sonnet) sur 8ba5d35d0 : 0/0/0/3 (+1 de forme).** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-111-5-1 (citation `:117`). **Validation terminée** pour cette fiche (P1 Opus, P2 Sonnet, P3 ciblée Haiku, P4 ciblée Sonnet). Statut : ready-for-dev.
 
+- **2026-12-21 — Revue P2 ciblée (Haiku) sur 53184ef6a..d8b1118d8 : 0/0/0/1.** R2-1 (connexion de la spec par le motif commun de la suite, hors `data-testid`) : angle mort assumé, motif partagé par toutes les specs, sans correction. **Boucle de revue close** (P1 Opus, P2 ciblée Haiku).
+
 ## Dev Agent Record / File List / Change Log
 
 *Développé le 2026-12-21 (Sonnet 5.5).*
