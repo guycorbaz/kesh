@@ -1491,13 +1491,32 @@ pub(crate) struct SupplierGroupMember {
     pub line_id: Option<i64>,
 }
 
+/// Le texte du filtre, écrit **une seule fois** : `SUPPLIER_MEMBERS_WHERE` et
+/// [`LOCKED_SUPPLIER_MEMBERS_SQL`] le portent sans recopie (`concat!` exige un littéral).
+macro_rules! supplier_members_where {
+    () => {
+        "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id"
+    };
+}
+
 /// Le filtre des membres fournisseur d'une écriture groupée : les factures
 /// `paid` qui la pointent — le prédicat du classement
 /// (`reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), par l'index de
 /// `settlement_journal_entry_id`. Une facture **détachée** (annulée, colonnes
 /// vidées, AC7) n'en est plus.
-const SUPPLIER_MEMBERS_WHERE: &str =
-    "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id";
+///
+/// `pub` pour les tests de son plan et de sa parité avec le classement
+/// (`tests/reconciliation_cancel.rs`, #1256) : le comportement est inchangé.
+pub const SUPPLIER_MEMBERS_WHERE: &str = supplier_members_where!();
+
+/// La requête **entière** de [`locked_supplier_members`] (lecture verrouillante), employée
+/// par la production et par l'`EXPLAIN` de `tests/reconciliation_cancel.rs` (#1256) : un
+/// `USE INDEX`, une colonne ou une jointure ajoutés ici sont vus par le test.
+pub const LOCKED_SUPPLIER_MEMBERS_SQL: &str = concat!(
+    "SELECT id, version, paid_at FROM supplier_invoices ",
+    supplier_members_where!(),
+    " FOR UPDATE"
+);
 
 /// Les factures fournisseur d'une écriture groupée, par identifiant croissant
 /// (Story 43-1b, AC6 bis) — lecture **ordinaire**, sous la même règle que
@@ -1541,14 +1560,12 @@ async fn locked_supplier_members(
     company_id: i64,
     entry_id: i64,
 ) -> Result<Vec<(i64, i64, Option<chrono::NaiveDateTime>)>, DbError> {
-    sqlx::query_as(&format!(
-        "SELECT id, version, paid_at FROM supplier_invoices {SUPPLIER_MEMBERS_WHERE} FOR UPDATE"
-    ))
-    .bind(company_id)
-    .bind(entry_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as(LOCKED_SUPPLIER_MEMBERS_SQL)
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Les factures d'une écriture groupée, pour la vue (`get_view`, 43-2) : les

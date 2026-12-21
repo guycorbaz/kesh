@@ -296,7 +296,12 @@ async fn cle_expiree_refusee(pool: MySqlPool) {
         u,
         &[McpScope::BooksRead],
         SendValidation::Required,
-        Some(Utc::now().naive_utc() - TimeDelta::minutes(1)),
+        // Échue pour la base, qui juge par `NOW(3)` (#1208).
+        Some(
+            kesh_db::test_fixtures::echeance_par_la_base(&pool, -60)
+                .await
+                .unwrap(),
+        ),
     )
     .await;
     let (lecture, trace) = poignees(&pool);
