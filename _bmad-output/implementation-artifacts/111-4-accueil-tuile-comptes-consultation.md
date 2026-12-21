@@ -1,6 +1,6 @@
 # Story 111.4 : un rôle ne voit pas ce qu'il ne peut pas faire — la tuile « Comptes bancaires » de l'accueil (#2180)
 
-Status: review
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-4 ; issue [#2180](https://github.com/guycorbaz/kesh/issues/2180) (`bug`, **P2**). **Sans migration, sans changement du contrat de l'API** (le serveur refuse déjà ; seule l'interface change). Fiche rédigée le 2026-12-20 (Sonnet 5.5) ; **tout le code cité est lu sur la branche de release de la 0.28.0** (`kesh-rel0280`). Motif repris sans l'inventer : stories **101-2**, **108-2**, **108-3** (règle de Guy du 2026-12-15 : un rôle ne voit pas ce qu'il ne peut pas faire).*
 
@@ -59,6 +59,8 @@ Accueil : le rôle Consultation ne voit plus l'invitation « lier au plan compta
 - **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche.** **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding au-dessus de LOW). Statut : ready-for-dev.
 
 - **2026-12-21 — Revue P2 ciblée (Haiku) sur f379c010b : 0/0/0/2.** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : R2-1 (contrôle de doublon remplacé par le compte du seul R1775 ; `uniq -d` rend 231 doublons anciens par construction), R2-2 (sous-cases cochées). **Boucle de revue close** (P1 Opus, P2 ciblée Haiku).
+
+- **2026-12-21 — Clôture.** Gate complet sur le serveur d'exécution (run `111-4`, tête f3898f369) : gate-ci 9 560 verts, 0 échec, 37 ignorés ; E2E 859 verts, 7 échecs, exactement les sept de KF-029 (#97). Gate frontend sur la tête finale 37d1a0f75 (run `111-4-front`, après les remédiations de revue sans code de production) : 583 fichiers, 10 336 tests verts, `svelte-check` 0 erreur. Story `done`.
 
 ## Dev Agent Record / File List / Change Log
 
