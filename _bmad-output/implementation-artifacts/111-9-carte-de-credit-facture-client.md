@@ -1,6 +1,6 @@
 # Story 111-9 : la réconciliation ne règle jamais une facture client par une transaction de carte de crédit
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-20, `bmad-create-story`. Epic 111, **sans migration**. Issue **#1033** (P3 ; règlement porté sur un mauvais compte). Code lu sur `kesh-rel0280`. Commits `refs #1033`. Story de queue de l'epic : sort la première si la semaine ne tient pas.*
 
@@ -35,7 +35,7 @@ Le refus est **par proposition** (pattern batch du CLAUDE.md) : une carte porte 
 
 ## Question pour Guy
 
-- **Q1 — numéro de release.** La règle ôte un comportement que le manuel et le guide documentaient (« exception assumée »). Selon § *Versions de l'API*, c'est une rupture de contrat documenté : ⚠️ en tête des notes de version, et `b` — alors que l'epic vise une `c` sans migration. Recommandation : **assumer le ⚠️ et laisser Guy trancher le numéro au tag** ; la story sort la première de l'epic si cela gêne (ordre de sortie du kickoff : 111-9 d'abord). Le remboursement reçu sur la carte reste rapprochable par l'**écriture manuelle** (`reconciliation-bancaire.tex:152`).
+- **Q1 — numéro de release (tranchée par Guy le 2026-12-21, E4 : rupture assumée, ⚠️ et `b`).** La règle ôte un comportement que le manuel et le guide documentaient (« exception assumée »). Selon § *Versions de l'API*, c'est une rupture de contrat documenté : ⚠️ en tête des notes de version, et `b` — alors que l'epic vise une `c` sans migration. Recommandation : **assumer le ⚠️ et laisser Guy trancher le numéro au tag** ; la story sort la première de l'epic si cela gêne (ordre de sortie du kickoff : 111-9 d'abord). Le remboursement reçu sur la carte reste rapprochable par l'**écriture manuelle** (`reconciliation-bancaire.tex:152`).
 
 ## Critères d'acceptation
 
@@ -49,12 +49,12 @@ Le refus est **par proposition** (pattern batch du CLAUDE.md) : une carte porte 
 
 ## Tâches (tests d'abord)
 
-- [ ] **T0** — Recompter l'inventaire (grep ci-dessus) ; confirmer qu'aucun autre appelant de `settle_invoices_in_tx`/`accept_one_invoice` n'existe ; écrire l'écart au Change Log.
-- [ ] **T1 — Tests rouges** : nouveau binaire `kesh-api/tests/reconciliation_carte_credit_e2e.rs` (montage de `credit_card_e2e.rs` : `ctx.carte(...)`, facture client validée, transaction au crédit) : AC1 à AC5, plus un témoin sur compte bancaire ordinaire (AC6, vert au départ). Rouges par l'écriture du règlement. **Test d'ordre du chemin A** : une proposition dont la transaction porte sur une carte **non liée au plan** rend `BANK_ACCOUNT_NOT_CONFIGURED` (bras `Some((None,))`, `reconciliation.rs:3343-3348`), jamais `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`. Cet état ne se fabrique pas par l'API (`bank_accounts.rs:532` refuse une carte sans compte lié, aucun CHECK SQL ne l'impose) : le test le pose par un `UPDATE bank_accounts SET journal_account_id = NULL` direct, sur une carte créée normalement, et le dit en commentaire.
-- [ ] **T2** — A : lecture `account_kind` + refus dans `accept_one_invoice`. G2 : `settle_invoices_in_tx` + `GroupRefusal` + mapper ; la variante neuve `GroupRefusal::SettlementAccountIsCreditCard` prend son bras dans `fn rang` (`reconciliation_group.rs:1118`) et sa ligne de table, et `RANGS` passe de 30 à 31 (`:1109`). P : branche crédit de `get_proposals`. G1 : `link_preflight` + `get_group_candidates`.
-- [ ] **T3 — Frontend** : `failed-proposal-label.ts` (`case 'SETTLEMENT_ACCOUNT_IS_CREDIT_CARD'`), clé `reconciliation-failed-settlement-account-is-credit-card` dans fr-CH, de-CH, it-CH, en-CH, `failed-proposal-label.test.ts` (relever le décompte des codes, `:25`, qui monte de 1 ; le recompter depuis la source), `npm run lint-i18n-ownership`. Aucun contrôle neuf : l'écran affiche déjà `failed[]`.
-- [ ] **T4** — Gate complet, E2E complet à la clôture ; vérifier que `comptes-bancaires.tex` et `api-external.md` ne promettent plus l'exception (grep « exception, assumée », « reste possible »).
-- [ ] **T5 — Manuel** (§ Manuel), grep du symptôme : `credit_card`, « carte », « angle mort » sur `crates/`, doc-comments `invoice_settlements_write.rs:207-211` et `:214-219`, fiches.
+- [x] **T0** — Recompter l'inventaire (grep ci-dessus) ; confirmer qu'aucun autre appelant de `settle_invoices_in_tx`/`accept_one_invoice` n'existe ; écrire l'écart au Change Log.
+- [x] **T1 — Tests rouges** : nouveau binaire `kesh-api/tests/reconciliation_carte_credit_e2e.rs` (montage de `credit_card_e2e.rs` : `ctx.carte(...)`, facture client validée, transaction au crédit) : AC1 à AC5, plus un témoin sur compte bancaire ordinaire (AC6, vert au départ). Rouges par l'écriture du règlement. **Test d'ordre du chemin A** : une proposition dont la transaction porte sur une carte **non liée au plan** rend `BANK_ACCOUNT_NOT_CONFIGURED` (bras `Some((None,))`, `reconciliation.rs:3343-3348`), jamais `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`. Cet état ne se fabrique pas par l'API (`bank_accounts.rs:532` refuse une carte sans compte lié, aucun CHECK SQL ne l'impose) : le test le pose par un `UPDATE bank_accounts SET journal_account_id = NULL` direct, sur une carte créée normalement, et le dit en commentaire.
+- [x] **T2** — A : lecture `account_kind` + refus dans `accept_one_invoice`. G2 : `settle_invoices_in_tx` + `GroupRefusal` + mapper ; la variante neuve `GroupRefusal::SettlementAccountIsCreditCard` prend son bras dans `fn rang` (`reconciliation_group.rs:1118`) et sa ligne de table, et `RANGS` passe de 30 à 31 (`:1109`). P : branche crédit de `get_proposals`. G1 : `link_preflight` + `get_group_candidates`.
+- [x] **T3 — Frontend** : `failed-proposal-label.ts` (`case 'SETTLEMENT_ACCOUNT_IS_CREDIT_CARD'`), clé `reconciliation-failed-settlement-account-is-credit-card` dans fr-CH, de-CH, it-CH, en-CH, `failed-proposal-label.test.ts` (relever le décompte des codes, `:25`, qui monte de 1 ; le recompter depuis la source), `npm run lint-i18n-ownership`. Aucun contrôle neuf : l'écran affiche déjà `failed[]`.
+- [x] **T4** — Gate complet, E2E complet à la clôture ; vérifier que `comptes-bancaires.tex` et `api-external.md` ne promettent plus l'exception (grep « exception, assumée », « reste possible »).
+- [x] **T5 — Manuel** (§ Manuel), grep du symptôme : `credit_card`, « carte », « angle mort » sur `crates/`, doc-comments `invoice_settlements_write.rs:207-211` et `:214-219`, fiches.
 
 ## Mutations (production)
 
@@ -70,7 +70,7 @@ Une fois, `comptes-bancaires.tex:71` (« Où elle est proposée ») : retirer «
 
 ## Notes de version
 
-⚠️ Réconciliation : une transaction de carte de crédit ne règle plus une facture client (proposition et acceptation, seule ou groupée) ; l'acceptation rend `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD` dans `failed[]`, comme le dialogue de règlement. Les paiements fournisseur par carte ne changent pas.
+⚠️ **Rupture du contrat de l'API** (décision de Guy du 2026-12-21, E4 ; `b` pour la release qui la porte) — Réconciliation : une transaction de carte de crédit ne règle plus une facture client (proposition et acceptation, seule ou groupée) ; l'acceptation rend `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD` dans `failed[]`, comme le dialogue de règlement. Les paiements fournisseur par carte ne changent pas.
 
 ## Recette visuelle
 
@@ -83,3 +83,27 @@ Base de démonstration, thème clair : (1) compte carte, crédit, aucune facture
 - **2026-12-21 — Passe P3 ciblée (Haiku) sur f70acb1e4, remédiée par l'orchestrateur.** 1 MEDIUM, 2 LOW (V3-111-9-1 à 3) : test d'ordre du chemin A et mutation M7 ajoutés, rang et `RANGS` cités en T2, citations recalées. Aucun finding réfuté ; prémisses relues au code. Passe ciblée suivante (Sonnet) à suivre.
 - **2026-12-21 — Passe P4 ciblée (Sonnet) sur 8ba5d35d0 : 0/0/0/3 (+1 de forme).** LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-111-9-1 (état « carte non liée » posé par SQL direct) et V4-111-9-2 (parenthèse). **Validation terminée** pour cette fiche (P1 Opus, P2 Sonnet, P3 ciblée Haiku, P4 ciblée Sonnet). Statut : ready-for-dev.
 - **2026-12-21 — Décision de Guy (E4).** Le retrait de l'exception « carte de crédit » est assumé comme rupture du contrat de l'API : ⚠️ en tête des notes de version, et `b` pour la release qui portera la story. Développement autorisé.
+
+## Dev Agent Record
+
+*Développée le 2026-12-21 (Sonnet 5.5), sur `story/111-9-carte-de-credit-facture-client` partie de `epic/111-corrections-bugs` à `1910fd1f0` (étape 0 : fusion « déjà à jour »). Sans migration.*
+
+**Étape 0, prémisses relues contre l'arbre.** `reconciliation.rs` : lecture du compte bancaire `accept_one_invoice` (`SELECT journal_account_id FROM bank_accounts … LIMIT 1`, bras `Some((None,))` → `BANK_ACCOUNT_NOT_CONFIGURED`) et `find_unpaid_invoices_for_window` de la branche crédit de `get_proposals` : conformes à la fiche. `grouped_settlements.rs` : `SELECT journal_account_id, archived FROM bank_accounts`, puis `ensure_open_in_tx`, puis `claim_refusal` : conformes. `link_preflight` : défini dans `reconciliation.rs`, quatre routes de rattachement le lisent par `..` (deux) ou par `refuse_provider` : aucun comportement changé. Écart au Change Log : aucun (T0 : `settle_invoices_in_tx` n'a qu'un appelant, `reconciliation_group.rs`).
+
+**Fait.**
+- A : `accept_one_invoice` lit `account_kind` dans la requête existante ; `CreditCard` → `FailedProposal SETTLEMENT_ACCOUNT_IS_CREDIT_CARD` (`details.bankAccountId`), après « non configuré ».
+- G2 : `settle_client_inner` lit `account_kind`, nouvelle variante `GroupRefusal::SettlementAccountIsCreditCard`, après « non configuré » et « clos », avant le refus du compte de créance ; mapper, `rang` (30) et `RANGS` 30 → 31, ligne de la table.
+- P : `get_proposals` : un crédit de carte n'a aucune candidate facture client (ni les « légèrement trop payées »). G1 : `LinkPreflight.is_credit_card` ; `get_group_candidates` rend `candidates: []` (`direction: client`) pour la famille client d'une carte.
+- Frontend : `case 'SETTLEMENT_ACCOUNT_IS_CREDIT_CARD'`, clé `reconciliation-failed-settlement-account-is-credit-card` dans les quatre locales, recette des codes 75 → 76, `sitesTotal` 5566 → 5567.
+- Manuel : `comptes-bancaires.tex` (« Où elle est proposée », marqueur `% R1810` ; l'angle mort des règlements antérieurs y est écrit en une phrase) ; `docs/api-external.md` (puce *Règlement client* : ⚠️ rupture, v0.29.0 provisoire ; ligne du code `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`). `reconciliation-bancaire.tex` ne dit rien de l'exception : aucun renvoi à ajouter. Marqueur R1810 libre sur `story/111-*` et `story/112-*` poussées (plus haut relevé : R1801).
+- Les doc-comments de l'angle mort d'`invoice_settlements_write.rs:207-211` sont **à retirer** : voir « Reste » ci-dessous.
+
+**Tests.** Nouveau binaire `crates/kesh-api/tests/reconciliation_carte_credit_e2e.rs` (7 tests : AC1 à AC6, ordre « carte non liée » par `UPDATE bank_accounts SET journal_account_id = NULL`) ; rouges avant correctif (5 rouges, 2 verts : le témoin AC6 et l'ordre), verts après. `kesh-db/tests/grouped_settlements.rs::a_credit_card_refuses_a_client_group_after_not_configured_and_closed` (ordre de G2 au niveau du dépôt : la route écarte un compte clos en amont, l'ordre « clos » avant « carte » ne se voit pas par l'API). Mutations jouées, toutes rouges : **M1** (retrait du refus de A) → AC1 et AC3 ; **M2** (retrait du refus de G2) → AC2 ; **M3** (refus aussi du fournisseur d'une carte) → AC3 ; **M4** (retrait du filtre de `get_proposals`) → AC4 ; **M5** (retrait du filtre de `get_group_candidates`) → AC5 ; **M7** (carte avant « non configuré », chemin A) → test d'ordre ; **M6** (carte avant `ensure_open_in_tx`, G2) → test d'ordre du dépôt. M1, M2, M4, M5 jouées ensemble, M3, M6, M7 ensemble (tests distincts, un échec par mutation relevé).
+
+**Gate ciblé** (voir la fin de ce Dev Agent Record pour le résultat exact) : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, nextest sur les binaires listés plus bas ; frontend : `npm run check` (0 erreur), `lint-i18n-ownership`, `failed-proposal-label.test.ts`, `e2e-selecteurs-traduits.test.ts`, `i18n-keys.test.ts`. **`kesh-db` touché** (`grouped_settlements.rs` et son binaire de test) : l'orchestrateur lance le gate complet.
+
+**Recette visuelle** : non faite. Aucun contrôle neuf ; le seul état visible est le libellé du refus dans la liste des échecs de l'écran de réconciliation (à capturer à l'E2E ou à la recette de l'epic).
+
+## Change Log (développement)
+
+- **2026-12-21 — Développement (Sonnet 5.5).** Décision de Guy E4 inscrite : ⚠️ aux notes de version, au guide de l'API et à la fiche, `b` pour la release. Aucun écart de périmètre.

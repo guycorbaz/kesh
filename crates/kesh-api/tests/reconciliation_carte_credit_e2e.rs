@@ -17,9 +17,6 @@
 
 mod common;
 
-
-
-
 use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
@@ -40,9 +37,7 @@ use kesh_db::entities::{
 use kesh_db::repositories::{
     bank_accounts, bank_imports, invoices, journal_entries, supplier_invoices,
 };
-use kesh_db::test_fixtures::{
-    SeededCompany, mark_onboarding_complete, seed_accounting_company,
-};
+use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -142,7 +137,6 @@ fn d(s: &str) -> NaiveDate {
 fn dec(s: &str) -> Decimal {
     Decimal::from_str(s).unwrap()
 }
-
 
 // ============================================================
 // Contexte et montages
@@ -597,7 +591,6 @@ fn hash64(seed: &str) -> String {
 // AC5 — la recherche
 // ============================================================
 
-
 impl Ctx {
     /// Une facture fournisseur validée (écriture d'achat comprise) de `montant` CHF.
     async fn facture_fournisseur_validee(&self, montant: rust_decimal::Decimal) -> i64 {
@@ -673,7 +666,9 @@ const CARTE: &str = "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD";
 async fn une_facture_client_n_est_pas_reglee_par_une_carte(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let f = ctx.facture("F-1", "100.00", "2026-06-01").await;
-    let tx = ctx.transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20").await;
+    let tx = ctx
+        .transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20")
+        .await;
     let avant = ctx.empreinte().await;
     let (acceptees, refusees) = ctx
         .accepter_une(
@@ -696,7 +691,9 @@ async fn un_groupe_de_factures_client_n_est_pas_regle_par_une_carte(pool: MySqlP
     let ctx = monter(&pool).await;
     let a = ctx.facture("F-1", "500.00", "2026-06-01").await;
     let b = ctx.facture("F-2", "300.00", "2026-06-02").await;
-    let tx = ctx.transaction_sur(ctx.carte, "800.00", "CHF", "2026-06-20").await;
+    let tx = ctx
+        .transaction_sur(ctx.carte, "800.00", "CHF", "2026-06-20")
+        .await;
     let avant = ctx.empreinte().await;
     let (acceptees, refusees) = ctx
         .accepter_une(
@@ -750,8 +747,12 @@ async fn un_lot_mixte_sur_une_carte_accepte_le_fournisseur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let f = ctx.facture("F-1", "100.00", "2026-06-01").await;
     let ff = ctx.facture_fournisseur_validee(Decimal::from(100)).await;
-    let t_client = ctx.transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20").await;
-    let t_fournisseur = ctx.transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20").await;
+    let t_client = ctx
+        .transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20")
+        .await;
+    let t_fournisseur = ctx
+        .transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20")
+        .await;
     let (s, b) = ctx
         .accepter_sur(
             ctx.carte,
@@ -785,8 +786,12 @@ async fn les_propositions_d_une_carte_ne_portent_aucune_facture_client(pool: MyS
     let ctx = monter(&pool).await;
     ctx.facture("F-1", "100.00", "2026-06-01").await;
     ctx.facture_fournisseur_validee(Decimal::from(100)).await;
-    let t_credit = ctx.transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20").await;
-    let t_debit = ctx.transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20").await;
+    let t_credit = ctx
+        .transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20")
+        .await;
+    let t_debit = ctx
+        .transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20")
+        .await;
     let t_banque = ctx.transaction("100.00", "2026-06-20").await;
 
     let carte = ctx.proposals(ctx.carte).await;
@@ -798,7 +803,10 @@ async fn les_propositions_d_une_carte_ne_portent_aucune_facture_client(pool: MyS
             .unwrap()
             .clone()
     };
-    assert!(du(&carte, t_credit).is_empty(), "crédit de carte : aucune facture client");
+    assert!(
+        du(&carte, t_credit).is_empty(),
+        "crédit de carte : aucune facture client"
+    );
     let debit = du(&carte, t_debit);
     assert_eq!(debit.len(), 1, "{debit:?}");
     assert_eq!(debit[0]["candidateType"], "supplier_invoice");
@@ -815,8 +823,12 @@ async fn la_recherche_de_groupe_d_une_carte_ne_rend_aucune_facture_client(pool: 
     let f = ctx.facture("F-1", "100.00", "2026-06-01").await;
     ctx.facture("F-2", "200.00", "2026-06-01").await;
     let ff = ctx.facture_fournisseur_validee(Decimal::from(100)).await;
-    let t_credit = ctx.transaction_sur(ctx.carte, "300.00", "CHF", "2026-06-20").await;
-    let t_debit = ctx.transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20").await;
+    let t_credit = ctx
+        .transaction_sur(ctx.carte, "300.00", "CHF", "2026-06-20")
+        .await;
+    let t_debit = ctx
+        .transaction_sur(ctx.carte, "-100.00", "CHF", "2026-06-20")
+        .await;
     let t_banque = ctx.transaction("300.00", "2026-06-20").await;
 
     let (s, b) = ctx.candidats(t_credit, "").await;
@@ -838,7 +850,9 @@ async fn la_recherche_de_groupe_d_une_carte_ne_rend_aucune_facture_client(pool: 
 async fn une_carte_non_liee_est_refusee_comme_non_configuree(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let f = ctx.facture("F-1", "100.00", "2026-06-01").await;
-    let tx = ctx.transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20").await;
+    let tx = ctx
+        .transaction_sur(ctx.carte, "100.00", "CHF", "2026-06-20")
+        .await;
     sqlx::query("UPDATE bank_accounts SET journal_account_id = NULL WHERE id = ?")
         .bind(ctx.carte)
         .execute(&pool)

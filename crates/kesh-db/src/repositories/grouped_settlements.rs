@@ -33,8 +33,8 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
-use crate::entities::bank_account::BankAccountKind;
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
+use crate::entities::bank_account::BankAccountKind;
 use crate::entities::{
     Invoice, NewInvoiceSettlement, NewJournalEntry, NewJournalEntryLine, SupplierInvoice,
 };

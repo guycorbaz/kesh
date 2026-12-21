@@ -1850,7 +1850,8 @@ const ATTENDU = {
 	// Fusion de l'Epic 72 dans la release du 2026-12-22 (72-6a, 72-6b : trois sites) : les deux côtés gardés, 5561 + 3 = **5564**, à confirmer par la garde.
 	// Story 111-4 (#2180) : `homepage-bank-balance-unavailable-readonly` : 5564 + 1 = **5565**, relevé par la garde.
 	// Story 111-6 (#1813) : `admin-backup-auto-retention-error`, fusionnée dans l'Epic 111 après la 111-4 : 5565 + 1 = **5566**, relevé par la garde.
-	sitesTotal: 5566,
+	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card` : 5566 + 1 = **5567**, relevé par la garde.
+	sitesTotal: 5567,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
