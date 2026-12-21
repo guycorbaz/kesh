@@ -1,6 +1,6 @@
 # Story 112-5a : frontend — textes, i18n et écrans de facture (lot sans risque ; #1086, #1783 et #1530 sorties ; 112-5b : accessibilité)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5a-frontend-textes-et-factures`, partie de `main` après l'entrée de la 0.28.0. **Scission de la 112-5 d'origine** (passe P1 de validation, 2026-12-21) : voir *Dérogation et scission* ; la 112-5b porte la moitié accessibilité et contours. Les issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code, **les décomptes de #1086, #1783 et #1530 refaits** (§ *Les trois issues larges*). **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : textes (quatre locales), attributs ; **aucune règle métier, aucune migration, aucun contrat d'API**.*
 
@@ -106,7 +106,7 @@ Un état par contrôle touché : les deux cartes de mode de l'assistant (#1960) 
 
 ## Tâches (tests d'abord)
 
-1. [ ] Brancher ; reprendre `main` si l'Epic 70 y est entré (§ 3). 2. [ ] #1960 et #2078 : **tests d'abord** (les deux `GroupSettlementModal.test.ts`/cartes de mode existants, rouges contre l'ancien texte), puis quatre catalogues + replis. 3. [ ] #2048 : `h2`. 4. [ ] #1775 : câbler les clés existantes, créer les neuves (4 locales), recompter `sitesTotal` (`i18n-keys.test.ts:1851`, `:5564`). 5. [ ] #1222 : **test Vitest d'abord** de la ligne `onboarding-done-todo-payable` (patron : `features/onboarding/onboarding-fin-i18n.test.ts` ; rouge sans la ligne), puis ligne et clé (4 locales), `sitesTotal` recompté (la clé neuve ajoute un site). Mutation **M-5a** : retirer la ligne de `OnboardingDone.svelte` : le test rougit.
+1. [ ] Brancher ; reprendre `main` si l'Epic 70 y est entré (§ 3). 2. [ ] #1960 et #2078 : **tests d'abord** (les deux `GroupSettlementModal.test.ts`/cartes de mode existants, rouges contre l'ancien texte), puis quatre catalogues + replis. 3. [ ] #2048 : `h2`. 4. [ ] #1775 : câbler les clés existantes, créer les neuves (4 locales), recompter `sitesTotal` (`i18n-keys.test.ts:1851`, valeur 5564). 5. [ ] #1222 : **test Vitest d'abord** de la ligne `onboarding-done-todo-payable` (patron : `features/onboarding/onboarding-fin-i18n.test.ts` ; rouge sans la ligne), puis ligne et clé (4 locales), `sitesTotal` recompté (la clé neuve ajoute un site). Mutation **M-5a** : retirer la ligne de `OnboardingDone.svelte` : le test rougit.
 6. [ ] **Manuel** (`.tex` seulement) : (a) `onboarding.tex:33` réécrit ; (b) `onboarding.tex:162`, la ligne créanciers dite à l'écran ; (c) phrase de #1206 (Q5) ; chaque règle **une fois**. Passe de validation : vérifier que chacune figure, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper.
 7. [ ] Recette visuelle. 8. [ ] Gates : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; gate Rust ciblé (`kesh-i18n` : catalogues touchés) puis complet ; **E2E complet** au dernier commit de code (montage de `docs/testing.md`).
 
@@ -126,6 +126,8 @@ Le motif du refus de finalisation n'offre qu'un lien si Q5 est retenue.
 
 - 2026-12-20 : fiche rédigée (aucune passe de validation encore).
 - 2026-12-21 — **Passe P1 (Opus 5.5), remédiée** (Sonnet 5.5). **Signal de splitting, déclaré au Project Lead** : la 112-5 d'origine (13 issues listées, 10 traitées, sept modules de production) se scinde en **112-5a** (cette fiche : 9 issues listées dont 6 traitées et 3 sorties) et **112-5b** (4 issues) ; 9 + 4 = 13, aucune issue en double. Corrigés : V1-112-5-1 (scission, section *Dérogation et scission*) ; V1-112-5-2 (texte du mode Guidé : « indications sur la page d'accueil », le code ne montre que deux phrases d'accueil ; `grep confirmations` : un second site sans rapport, `import-bancaire.tex:375`) ; V1-112-5-3 (§ 4 : deux sites `Chargement…` ajoutés) ; V1-112-5-4 (règle de la recherche à `reconciliation-bancaire.tex:223` ; numéro **112-6** donné deux fois : #1086 garde 112-6, #1783 passe à 112-7 et 112-8 ; `EmptyState` : traité à la 112-5b). Réfutés : aucun. Prémisses relues au code : `onboarding.tex:29, :33`, `import-bancaire.tex:375`, `reconciliation-bancaire.tex:223`, `invoices/[id]/+page.svelte:1579`, `edit/+page.svelte:38`, `RecentEntriesCard.svelte:45`.
+
+- **2026-12-21 — Passe P3 ciblée (Haiku) sur 5fcee5b47 : 0/0/0/1.** LOW de texte (V3-112-5a-1, citation `:5564` → valeur à `:1851`) corrigé par l'orchestrateur, vérifié par grep, sans passe de plus. **Validation terminée** (P1 Opus 5.5, P2 Sonnet, P3 ciblée Haiku). Statut : ready-for-dev.
 
 ## Dev Agent Record
 

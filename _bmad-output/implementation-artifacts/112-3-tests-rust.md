@@ -1,6 +1,6 @@
 # Story 112-3 : tests Rust — fixtures, horloge décalée, tests intermittents (lot sans risque)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-3-tests-rust`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (quatorze après la sortie de #1257, dont #989, déjà sortie : voir *Sorties du lot*) (`gh api`, lecture seule) ; chaque prémisse a été cherchée au code. **Rien n'a été compilé ni exécuté** : aucune mutation ci-dessous n'a encore été vue rouge, et aucun test intermittent n'a été rejoué. Lot **sans risque** : tests, doc-comments, `docs/testing.md` ; **un seul fichier de production touché, pour la visibilité d'une constante** (`grouped_settlements.rs`, #1256 : `SUPPLIER_MEMBERS_WHERE` ou la requête de `locked_supplier_members` passe `pub(crate)`, comportement inchangé), aucune migration, aucun changement de contrat de l'API.*
 
@@ -143,6 +143,8 @@ Un test qui franchit minuit à Zurich (le 31 décembre pour l'année) peut méla
 
 - 2026-12-20 : fiche rédigée (aucune passe de validation encore).
 - 2026-12-21 — **Passe P1 (Opus 5.5), remédiée** (Sonnet 5.5). Décompte de la fiche : 15 → **14 issues** (#1257 sort, décision de l'orchestrateur du 2026-12-21, à confirmer par Guy : le remède change un refus par proposition en 500, contraire au *Pattern batch* ; #989 était déjà hors lot). Corrigés : V1-112-3-1 (prémisse du verrou recitée : `lock_invoices_sql` `:2610-2618`, `lock_for_bank_settlement_in_tx` `:2625`, doublons `:2529` ; `:1545` sert l'annulation ; en-tête « un seul fichier de production » réécrit : visibilité d'une constante, #1256) ; V1-112-3-2 (M1 en tête de `validate_taggable_in_tx`, avant le `FOR UPDATE` des projets) ; V1-112-3-3 (six tests, `mod tests` `:880`, `auto_backup.rs:490`) ; V1-112-3-4 (AC7 : mention de l'index retirée, nom de clé cité). Réfutés : aucun. Prémisses relues au code : `grouped_settlements.rs:2606-2630, :2830-2840`, `journal_entries.rs:960-977`, `test_fixtures.rs:879-880`, `auto_backup.rs:490`, `docs/testing.md:134`, migration `20260628000001:63`.
+
+- **2026-12-21 — Passe P2 (Sonnet) : aucun finding sur cette fiche. **Validation terminée** (P1 Opus 5.5 remédiée, P2 Sonnet sans finding).** Statut : ready-for-dev.
 
 ## Dev Agent Record
 

@@ -1,6 +1,6 @@
 # Story 112-5b : frontend — accessibilité, contours et compte archivé (lot sans risque ; scindée de la 112-5)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche issue de la scission de la 112-5 d'origine (passe P1 de validation, 2026-12-21, décision de l'orchestrateur, à confirmer par Guy) ; rédigée le 2026-12-20 (Sonnet 5.5) avec la 112-5, code lu dans `kesh-rel0280` (tête `ad81a4500`), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5b-frontend-accessibilite`, partie de `main` après l'entrée de la 0.28.0. Les quatre issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : attributs, une classe CSS, un libellé ; **aucune règle métier, aucune migration, aucun contrat d'API**. **Trois modules** de production : `shared/utils`, `components/ui`, `features/dunning`.*
 
@@ -67,6 +67,8 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 ## Change Log
 
 - 2026-12-21 — Fiche issue de la scission de la 112-5 (voir la 112-5a, *Dérogation et scission* : **signal de splitting, déclaré au Project Lead**). **Passe P1 (Opus 5.5), remédiée** : décompte de la fiche **4 issues** (#1925, #1992, #1993, #1998), trois modules, aucune issue partagée avec la 112-5a (9 + 4 = 13). Corrigé : V1-112-5-4 (`EmptyState` : le grep rend huit fichiers dont le composant, un hôte de test, `design-system` et `notice` ; la recette vise les écrans réels). Réfutés : aucun. Prémisses relues au code : `grep -rln EmptyState frontend/src`, `button.svelte:12`, `empty-state.svelte:32`.
+
+- **2026-12-21 — Passe P3 ciblée (Haiku) sur 5fcee5b47 : aucun finding sur cette fiche. **Validation terminée** (P1 Opus 5.5 sur la 112-5, P2 Sonnet, P3 ciblée Haiku).** Statut : ready-for-dev.
 
 ## Dev Agent Record
 

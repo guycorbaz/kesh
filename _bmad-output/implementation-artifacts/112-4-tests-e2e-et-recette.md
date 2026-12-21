@@ -1,6 +1,6 @@
 # Story 112-4 : tests E2E et outillage de recette (lot sans risque)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-4-tests-e2e-et-recette`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (seize avec **KF-076 (#2195)**, ajoutée à la passe P1 : § 5 bis) (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été exécuté** (ni Playwright, ni `shellcheck` hors lecture de décompte, ni mutation) : tout « rouge sous M… » ci-dessous est à voir. Lot **sans risque** : specs E2E, helpers, scripts de `scripts/`, outillage de recette ; **aucun code de production**, aucune migration, aucun contrat d'API.*
 
@@ -103,6 +103,8 @@ Les cinq issues qui restent ouvertes (AC9) ; les quatre autres recherches du com
 
 - 2026-12-20 : fiche rédigée (aucune passe de validation encore).
 - 2026-12-21 — **Passe P1 (Opus 5.5), remédiée** (Sonnet 5.5). Décompte de la fiche : 15 → **16 issues** (KF-076 (#2195) entre, décision de l'orchestrateur du 2026-12-21, à confirmer par Guy ; dont 6 hors du traitement : #478, #498, #994, #1021 et #731 sorties, #1077 écartée, déjà couverte). Corrigés : V1-112-4-1 (KF-076 : § 5 bis, AC10, M4, tâche 3 bis) ; V1-112-4-2 (lignes : `recette-montee.sh:1074`, S17a `:904-906`, `shellcheck-scripts.sh:13` ; `ci.yml` ne pose pas la variable, seul son commentaire `:181-182` change). Réfutés : aucun. Prémisses relues au code : `supplier-internal-number.spec.ts:142-198`, `recette-montee.sh:1074`, `recette-montee.test.sh:904-906`, `shellcheck-scripts.sh:13`, `ci.yml:181-188`.
+
+- **2026-12-21 — Passe P3 ciblée (Haiku) sur 5fcee5b47 : aucun finding sur cette fiche. **Validation terminée** (P1 Opus 5.5, P2 Sonnet, P3 ciblée Haiku).** Statut : ready-for-dev.
 
 ## Dev Agent Record
 
