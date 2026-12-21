@@ -1266,7 +1266,7 @@
 <div class="mb-6 flex items-start justify-between gap-4">
 	<Button variant="ghost" onclick={() => goto('/invoices')}>
 		<ArrowLeft class="h-4 w-4" aria-hidden="true" />
-		Retour
+		{i18nMsg('common-back', 'Retour')}
 	</Button>
 	{#if invoice?.status === 'draft'}
 		<div class="flex gap-2">
@@ -1280,7 +1280,7 @@
 					data-testid="invoice-validate-button"
 				>
 					<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
-					Valider
+					{i18nMsg('invoice-validate-button', 'Valider')}
 				</Button>
 				<Button
 					variant="outline"
@@ -1288,7 +1288,7 @@
 					data-testid="invoice-edit-button"
 				>
 					<Pencil class="h-4 w-4" aria-hidden="true" />
-					Modifier
+					{i18nMsg('invoice-edit-button', 'Modifier')}
 				</Button>
 			{/if}
 			<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` qui enveloppe
@@ -1389,7 +1389,7 @@
 					onclick={() => goto(`/journal-entries/${invoice!.journalEntryId}`)}
 				>
 					<BookOpen class="h-4 w-4" aria-hidden="true" />
-					Voir l'écriture comptable
+					{i18nMsg('invoice-view-journal-entry-link', "Voir l'écriture comptable")}
 				</Button>
 			{/if}
 			<!-- Story 25-4-a (#456) — même règle que « Dévalider » ci-dessous : la
@@ -1584,7 +1584,7 @@
 		<div>
 			<h1 class="text-2xl font-semibold">{i18nMsg('invoice-view-title', 'Facture')}</h1>
 			<p class="text-sm text-text-muted">
-				{invoice.invoiceNumber ?? 'Brouillon'} — {statusLabel(invoice.status)}
+				{invoice.invoiceNumber ?? i18nMsg('invoice-status-draft', 'Brouillon')} — {statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
 					<span class="ml-2">
 						<PaymentStatusBadge status={paymentStatus(invoice)} />
@@ -1657,13 +1657,6 @@
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
-					<!--
-						AC6-bis : la colonne suit la convention du fichier qu'elle modifie.
-						Les 5 en-têtes existants sont en français codé en dur ; les mettre
-						en i18n imposerait de les ajouter aux 4 catalogues, hors périmètre.
-						L'écran d'AVOIR, lui, utilise `i18nMsg` — et la colonne y suit
-						cette convention-là.
-					-->
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
 					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 				</tr>

@@ -6,7 +6,7 @@
  * Garde sur la source : le relevé est une LISTE FERMÉE des chaînes que l'issue et la fiche
  * citent (recomptées par `grep -nP '>\s*[A-ZÉÈ][^<>{}]{2,40}\s*<'` sur les trois fichiers), cherchées
  * comme TEXTE DE BALISE (`>texte<`) ; les commentaires sont retirés avant la recherche.
- * Angle mort écrit : une chaîne hors de cette liste (« Brouillon », « Identifiant de facture
+ * Angle mort écrit : une chaîne hors de cette liste (« Identifiant de facture
  * invalide », messages d'erreur construits en script) n'est pas couverte (hors fiche).
  */
 import { describe, it, expect } from 'vitest';
@@ -38,16 +38,44 @@ const EN_DUR = [
 	'Conflit de version',
 	'Recharger',
 	'Chargement…',
-	'Modifier la facture'
+	'Modifier la facture',
+	'Ligne libre',
+	'Depuis catalogue',
+	'Retour',
+	'Valider',
+	'Modifier',
+	"Voir l'écriture comptable",
+	'Sélectionner un produit',
+	'Aucun produit',
+	'Aucun contact',
+	'Fermer'
 ];
-const NEUVES = ['invoice-form-lines-title', 'invoice-conflict-reload', 'invoice-conflict-form-body'];
+const EN_DUR_ATTRIBUTS = [
+	'placeholder="ex: 30 jours net"',
+	'aria-label="Taux TVA"',
+	'placeholder="Rechercher un produit…"',
+	"'Enregistrer' : 'Créer la facture'"
+];
+const PICKERS = [
+	'src/lib/components/invoices/ContactPicker.svelte',
+	'src/lib/components/invoices/ProductPicker.svelte'
+];
+const NEUVES = [
+	'invoice-form-lines-title',
+	'invoice-conflict-reload',
+	'invoice-conflict-form-body',
+	'invoice-form-create-button',
+	'invoice-form-payment-terms-placeholder',
+	'invoice-line-vat-rate-label',
+	'invoice-vat-short'
+];
 
 function sansCommentaires(src: string): string {
 	return src.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
 describe('écrans de facture sans français en dur (#1775)', () => {
-	for (const f of FICHIERS) {
+	for (const f of [...FICHIERS, ...PICKERS]) {
 		it(`${f} : aucun texte de balise en dur`, () => {
 			const src = sansCommentaires(readFileSync(f, 'utf8'));
 			const trouves = EN_DUR.filter((t) =>
@@ -56,6 +84,19 @@ describe('écrans de facture sans français en dur (#1775)', () => {
 			expect(trouves).toEqual([]);
 		});
 	}
+
+	it('attributs et expressions : aucun libellé en dur (liste fermée de la passe 1)', () => {
+		const src = [...FICHIERS, ...PICKERS].map((f) => sansCommentaires(readFileSync(f, 'utf8'))).join('\n');
+		expect(EN_DUR_ATTRIBUTS.filter((t) => src.includes(t))).toEqual([]);
+		expect(src).not.toContain("?? 'Brouillon'");
+		expect(src).not.toMatch(/TVA \{p\.vatRate\}/);
+	});
+
+	it('la clé morte invoice-conflict-body a disparu des catalogues', () => {
+		for (const locale of LOCALES) {
+			expect(catalogueDe(RACINE_FTL, locale).has('invoice-conflict-body'), locale).toBe(false);
+		}
+	});
 
 	it('le paragraphe du dialogue de conflit passe par une clé', () => {
 		const src = sansCommentaires(readFileSync(FICHIERS[0], 'utf8'));

@@ -1062,7 +1062,7 @@
 				id="invoice-payment-terms"
 				type="text"
 				bind:value={paymentTerms}
-				placeholder="ex: 30 jours net"
+				placeholder={i18nMsg('invoice-form-payment-terms-placeholder', 'ex: 30 jours net')}
 			/>
 		</div>
 		{#if showProjectField}
@@ -1205,12 +1205,6 @@
 					<th class="py-2 pr-2 w-24">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
 					<th class="py-2 pr-2 w-32">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
 					<th class="py-2 pr-2 w-28">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
-					<!--
-						AC11 : les chaînes NOUVELLES passent par `i18nMsg`. Les 5 en-têtes
-						existants restent en français codé en dur — les mettre en i18n
-						imposerait de les ajouter aux 4 catalogues, hors périmètre (même
-						arbitrage qu'AC6-bis côté écran de détail).
-					-->
 					<th class="py-2 pr-2 w-56">
 						{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}
 					</th>
@@ -1262,7 +1256,7 @@
 							<select
 								bind:value={line.vatRate}
 								disabled={!listeChargee}
-								aria-label="Taux TVA"
+								aria-label={i18nMsg('invoice-line-vat-rate-label', 'Taux TVA')}
 								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
 									? `invoice-line-${i}-vat-hint`
 									: undefined}
@@ -1395,14 +1389,13 @@
 		<div class="mt-3 flex gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
-				Ligne libre
+				{i18nMsg('invoice-add-free-line', 'Ligne libre')}
 			</Button>
 			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
-				Depuis catalogue
+				{i18nMsg('invoice-add-from-catalog', 'Depuis catalogue')}
 			</Button>
-			<!-- Story 49-1c (D1) : le troisième geste d'ajout ; les deux libellés voisins
-			     restent en dur (AC9, même arbitrage qu'AC6-bis de la 16-1b). -->
+			<!-- Story 49-1c (D1) : le troisième geste d'ajout. -->
 			<Button
 				type="button"
 				variant="outline"
@@ -1451,7 +1444,7 @@
 			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
-			{invoice ? 'Enregistrer' : 'Créer la facture'}
+			{invoice ? i18nMsg('common-save', 'Enregistrer') : i18nMsg('invoice-form-create-button', 'Créer la facture')}
 		</Button>
 		{/if}
 	</div>
@@ -1478,7 +1471,7 @@
 		<p class="text-sm">
 			{i18nMsg(
 				'invoice-conflict-form-body',
-				'Cette facture a été modifiée ailleurs depuis votre ouverture. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues.'
+				"Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues."
 			)}
 		</p>
 		{#if conflictError}
