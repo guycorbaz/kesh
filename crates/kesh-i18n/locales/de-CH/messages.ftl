@@ -1813,6 +1813,7 @@ reconciliation-failed-account-not-postable-generic = Ein Gegenkonto ist nicht be
 reconciliation-failed-bank-account-not-configured = Das Bankkonto ist mit keinem aktiven Buchhaltungskonto verknüpft: Verknüpfen Sie eines unter Administration → Bankkonten.
 reconciliation-failed-bank-account-not-found = Bankkonto nicht gefunden.
 reconciliation-failed-bank-account-closed = Das Bankkonto ist aufgelöst: Es ist schreibgeschützt. Um darauf einen Vorgang zu erfassen, eröffnen Sie es zuerst wieder (Administration → Bankkonten).
+reconciliation-failed-settlement-account-is-credit-card = Eine Kundenrechnung wird nicht durch eine Kreditkartentransaktion beglichen: Ordnen Sie diese Rückerstattung einer manuellen Buchung zu.
 reconciliation-failed-bank-transaction-not-found = Transaktion nicht gefunden: Sie wurde mit ihrem Import gelöscht oder gehört nicht zu diesem Bankkonto.
 reconciliation-failed-already-rejected = Diese Transaktion wurde bereits abgelehnt: Sie wird nicht mehr vorgeschlagen. Die Ablehnung lässt sich im Detail ihres Imports aufheben (Kontoauszüge importieren).
 reconciliation-failed-changed-during-batch = Die Transaktion wurde während der Verarbeitung geändert – durch einen anderen Vorgang abgeglichen, abgelehnt oder gelöscht.

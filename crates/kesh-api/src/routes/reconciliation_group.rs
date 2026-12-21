@@ -435,6 +435,10 @@ pub(super) fn group_refusal_to_failed_proposal(
             "BANK_ACCOUNT_CLOSED",
             Some(serde_json::json!({ "bankAccountId": bank_account_id })),
         ),
+        GroupRefusal::SettlementAccountIsCreditCard => fail(
+            "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
+            Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+        ),
         GroupRefusal::ClaimAccount {
             claim,
             role,
@@ -945,9 +949,8 @@ pub async fn get_group_candidates(
     // Story 74-1 (#1468, D5) — compte de prestataire : `409
     // BANK_ACCOUNT_IS_PROVIDER`, avant la lecture de la transaction (donc avant
     // « déjà rapprochée »).
-    link_preflight(&state.pool, company_id, bank_account_id)
-        .await?
-        .refuse_provider(bank_account_id)?;
+    let preflight = link_preflight(&state.pool, company_id, bank_account_id).await?;
+    preflight.refuse_provider(bank_account_id)?;
     let t = kesh_db::repositories::reconciliation::find_pending_by_id_for_account(
         &state.pool,
         company_id,
@@ -974,6 +977,13 @@ pub async fn get_group_candidates(
     let Some((family, latest_invoice_date)) = family_of(&t) else {
         return Ok(Json(response));
     };
+    // Story 111-9 (#1033) — une carte de crédit ne règle aucune facture client :
+    // la liste n'offre jamais ce que l'acceptation refuserait
+    // (`SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) ; réponse vide, sans erreur.
+    if family == CandidateFamily::Client && preflight.is_credit_card {
+        response.direction = Some(GroupDirection::Client);
+        return Ok(Json(response));
+    }
     if family == CandidateFamily::Supplier {
         // La garde (d) du règlement fournisseur, par la **même** fonction
         // (C-e432-20) : la liste n'offre jamais ce que le `POST` refuserait
@@ -1105,8 +1115,9 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé.
-    const RANGS: usize = 30;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé ;
+    // Story 111-9 : 30 → 31, le refus d'une carte de crédit.
+    const RANGS: usize = 31;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1149,6 +1160,8 @@ mod tests {
             // Story 84-2 (AC-8).
             GroupRefusal::VatReturnFrozen { .. } => 28,
             GroupRefusal::VatPeriodFiled { .. } => 29,
+            // Story 111-9 (#1033).
+            GroupRefusal::SettlementAccountIsCreditCard => 30,
         }
     }
 
@@ -1288,6 +1301,11 @@ mod tests {
             (
                 GroupRefusal::BankAccountClosed,
                 "BANK_ACCOUNT_CLOSED",
+                Some(json!({ "bankAccountId": 2 })),
+            ),
+            (
+                GroupRefusal::SettlementAccountIsCreditCard,
+                "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
                 Some(json!({ "bankAccountId": 2 })),
             ),
             (

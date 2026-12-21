@@ -1901,6 +1901,7 @@ reconciliation-failed-account-not-postable-generic = Un compte de contrepartie n
 reconciliation-failed-bank-account-not-configured = Le compte bancaire n’est lié à aucun compte comptable actif : liez-en un dans Administration → Comptes bancaires.
 reconciliation-failed-bank-account-not-found = Compte bancaire introuvable.
 reconciliation-failed-bank-account-closed = Le compte bancaire est clos : il est en lecture seule. Pour y enregistrer une opération, rouvrez d’abord le compte (Administration → Comptes bancaires).
+reconciliation-failed-settlement-account-is-credit-card = Une facture client ne se règle pas par une transaction de carte de crédit : rapprochez ce remboursement d’une écriture manuelle.
 reconciliation-failed-bank-transaction-not-found = Transaction introuvable : elle a été supprimée avec son import, ou n’appartient pas à ce compte bancaire.
 reconciliation-failed-already-rejected = Cette transaction a déjà été rejetée : elle n’est plus proposée. Son rejet s’annule depuis le détail de son import (Importer des relevés).
 reconciliation-failed-changed-during-batch = La transaction a été modifiée pendant le traitement — rapprochée, rejetée ou supprimée par une autre opération.

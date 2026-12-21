@@ -1941,6 +1941,6 @@ development_status:
   111-6-sauvegarde-auto-champ-vide: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10339) ; revue close
   111-7-total-de-ligne-arrondi-ecran: done  # 2026-12-21 close (gate complet vert, run 111-7-tout) ; développé ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-8-reglements-part-frais-rappel: done  # 2026-12-21 close (gate complet vert, run 111-8) ; développement terminé ; validation terminée ; 2026-12-20 fiche rédigée
-  111-9-carte-de-credit-facture-client: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-9-carte-de-credit-facture-client: done  # 2026-12-21 close (gate complet vert, run 111-9) ; 2026-12-21 développée, gate ciblé vert ; validation terminée ; 2026-12-20 fiche rédigée
   111-10-solde-dette-epic: backlog
   epic-111-retrospective: optional
