@@ -74,7 +74,7 @@ ok() { echo "  OK     $*"; }
 
 # Compile <dossier fr> <base> avec les passes du Makefile ; rend 0 si stable.
 compiler() {
-    local dir=$1 b=$2 n=0 prev= cur
+    local dir=$1 b=$2 n=0 prev='' cur
     while :; do
         n=$((n + 1))
         ( cd "$dir" && "$XELATEX" -interaction=nonstopmode -halt-on-error -file-line-error \
