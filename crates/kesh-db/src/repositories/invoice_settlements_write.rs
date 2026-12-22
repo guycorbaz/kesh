@@ -206,17 +206,16 @@ pub async fn settle_invoice(
             // Story 34-11a2 (#972, C-e341-41) — `account_kind` lu dans la même
             // instruction : une carte de crédit → `SettlementAccountIsCreditCard`,
             // après « clos » (un client ne paie pas sur la carte du titulaire).
-            // ⚠️ Angle mort assumé : l'acceptation d'une proposition « facture »
-            // par la réconciliation d'une transaction de carte ne passe pas ici
-            // (un remboursement reçu sur la carte peut solder une facture).
+            // La réconciliation applique la même règle (Story 111-9, #1033) :
+            // `accept_one_invoice` et `settle_invoices_in_tx` refusent une
+            // transaction de carte avec le même code.
             //
             // Story 38-11b (AC-3) — `provider` lu dans la même instruction : un
             // compte PayPal → `BankAccountIsProvider`, après « clos » et la carte.
             // L'acceptation d'une proposition « facture » ne passe pas ici, mais
             // elle est refusée en amont pour un compte de prestataire (Story
             // 74-1, #1468 : pré-vol de `post_accept` et rejugement sous verrou
-            // en fin de lot) ; l'angle mort ci-dessus ne vaut plus que pour la
-            // carte.
+            // en fin de lot).
             #[allow(clippy::type_complexity)]
             let row: Option<(
                 Option<i64>,

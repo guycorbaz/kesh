@@ -2201,6 +2201,27 @@ pub enum DbError {
         line_total: rust_decimal::Decimal,
     },
 
+    /// Le produit `quantité × prix` d'une ligne de facture fournisseur dépasse ce
+    /// que `Decimal` représente (Story 111-1, #825) : refusé par
+    /// [`crate::repositories::supplier_invoices::purchase_lines_form`], jamais
+    /// paniqué. **Défense en profondeur** : la route plafonne la ligne bien avant
+    /// (`routes/limits.rs`), seul un appel direct y mène.
+    ///
+    /// Défaut de saisie → HTTP **400** `VALIDATION_ERROR`, « Ligne N : total de
+    /// ligne trop élevé ». `line` est le rang **1-based**.
+    #[error("La ligne {line} dépasse le total de ligne admis")]
+    SupplierLineOutOfRange { line: usize },
+
+    /// Le total (HT, TVA ou TTC) d'une facture fournisseur dépasse ce que
+    /// `Decimal` représente (Story 111-1, #825) : refusé par addition contrôlée
+    /// ([`kesh_core::accounting::purchase_invoice_totals`]), jamais paniqué.
+    /// Propagé par le brouillon et par la génération de l'écriture d'achat.
+    ///
+    /// Défaut de saisie → HTTP **400** `VALIDATION_ERROR`, « Total de la facture
+    /// trop élevé ».
+    #[error("Le total de la facture dépasse la valeur admise")]
+    SupplierInvoiceTotalOutOfRange,
+
     /// La date fournie ne tombe pas dans l'exercice courant de l'entité
     /// modifiée. Story 3.3 : empêche le déplacement d'une écriture vers
     /// un autre exercice via un simple changement de date.
@@ -3508,6 +3529,8 @@ impl DbError {
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
+            Self::SupplierLineOutOfRange { .. } => "VALIDATION_ERROR",
+            Self::SupplierInvoiceTotalOutOfRange => "VALIDATION_ERROR",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
             Self::AccountHasEntries { .. } => "ACCOUNT_HAS_ENTRIES",
             Self::AccountDesignatedInSettings { .. } => "ACCOUNT_DESIGNATED_IN_SETTINGS",

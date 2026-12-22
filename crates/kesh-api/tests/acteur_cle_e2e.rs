@@ -385,6 +385,41 @@ async fn cle_reactive_un_compte(pool: MySqlPool) {
         .await;
 }
 
+/// Story 111-2 (#1432, AC4) — un sous-compte créé par la clé sous un parent
+/// imputable : la trace du parent (`account.updated`) est, elle aussi, à la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_sous_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (parent, _) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        "/api/v1/accounts",
+        json!({ "number": "6501", "name": "Sous-compte", "accountType": "Expense", "parentId": parent }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.created", "account.updated"])
+        .await;
+}
+
+/// Story 111-2 (#1432, AC4) — le témoin de session de [`cle_cree_un_sous_compte`].
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_sous_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (parent, _) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        "/api/v1/accounts",
+        json!({ "number": "6501", "name": "Sous-compte", "accountType": "Expense", "parentId": parent }),
+    )
+    .await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["account.created", "account.updated"])
+        .await;
+}
+
 // ---------------------------------------------------------------------------
 // `bank_profiles`
 // ---------------------------------------------------------------------------

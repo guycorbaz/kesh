@@ -118,8 +118,16 @@ un taux à plus de deux décimales (\texttt{8.125}) est \textbf{refusé}, au lie
 silence, et le message nomme la ligne («~Ligne~1 : le taux de TVA doit avoir au plus 2
 décimales~»). L'écran, y compris celui de la complétion d'un document importé, propose les taux du
 catalogue~: ce refus ne se rencontre que par l'\textbf{API} (clé d'API comprise), jamais à l'écran.
-Un taux négatif ou supérieur à 100 est aussi refusé («~taux de TVA hors bornes (0-100)~»). Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
+Un taux négatif ou supérieur à 100 est aussi refusé, en nommant la ligne («~Ligne~1 : taux de TVA hors bornes (0-100)~»)~; ce refus se juge après les contrôles de décimales et avant celui du centime~: une ligne hors centime au taux 100,01 reçoit le refus du taux. % R1875
+Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
 refusé pour un taux~: le taux ne se saisit qu'à la complétion.
+
+\paragraph{Les limites d'une facture fournisseur.} La quantité nulle ou négative, le prix négatif et les trois plafonds d'une ligne sont ceux de la facture client (\S\ref{sec:lignes-facture})~; le message du serveur s'affiche en tête du formulaire. La facture fournisseur refuse en plus un \textbf{prix nul}~: «~Transition d'état interdite~», au moment d'enregistrer. % R1872
+\begin{itemize}
+    \item Une facture fournisseur n'a \textbf{pas de limite du nombre de lignes}, à la différence de la facture client (200 lignes). % R1873
+    \item Son \textbf{total TTC} ne dépasse pas 100~000~000~000~000 (cent mille milliards)~; au-delà, Kesh la refuse sans rien enregistrer~: «~Total de la facture trop élevé~». La limite protège le grand livre d'une erreur de saisie~; aucune facture réelle n'en approche. % R1874
+    \item Un ancien brouillon (enregistré avant ces limites) dont une ligne dépasse un plafond (quantité, prix ou total de ligne) ou dont le total TTC dépasse 100~000~000~000~000 est refusé à sa prochaine modification~: corrigez-le. Sa validation reste possible. % R1876
+\end{itemize}
 
 Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau
 sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale les contacts
