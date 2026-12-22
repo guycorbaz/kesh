@@ -106,7 +106,7 @@ Dépendances : la bibliothèque d'archives passe à la version 9 ; les sauvegard
 
 ### Agent Model Used
 
-Sonnet 5.5 (`claude-sonnet-5-5`), agent de développement, 2026-12-21. Journaux : `/home/gcorbaz/devel/kesh-gate-logs/s113-4/`.
+Sonnet 5.5 (`claude-sonnet-5-5`), agent de développement, 2026-12-21. Journaux : `kesh-gate-logs/s113-4/`.
 
 ### Étape 0
 
