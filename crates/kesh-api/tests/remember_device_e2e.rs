@@ -173,9 +173,13 @@ fn claims(token: &str) -> Value {
     let mut v = Validation::new(Algorithm::HS256);
     v.validate_exp = false;
     v.required_spec_claims = Default::default();
-    jsonwebtoken::decode::<Value>(token, &DecodingKey::from_secret(TEST_JWT_SECRET), &v)
-        .expect("décodage du jeton")
-        .claims
+    jsonwebtoken::decode::<Value>(
+        token,
+        &DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
+        &v,
+    )
+    .expect("décodage du jeton")
+    .claims
 }
 
 /// (échéance, marquée, révoquée ?) de la ligne du jeton clair `token`.
@@ -487,7 +491,7 @@ fn forge(user_id: i64, role: &str, idle_offset: i64, remember: bool) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &c,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
