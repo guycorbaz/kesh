@@ -235,7 +235,8 @@ async fn login_success_returns_tokens(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let body: serde_json::Value = resp.json().await.expect("json body");
     assert!(body["accessToken"].is_string());
-    assert!(body["refreshToken"].is_string());
+    // Story 113-2 (#2070) : le jeton de renouvellement n'est plus dans le corps.
+    common::assert_no_refresh_in_body(&body, "login");
     assert_eq!(body["expiresIn"], 900); // 15 min * 60
 
     // Décoder le JWT pour vérifier le sub
@@ -610,17 +611,15 @@ async fn logout_revokes_refresh_token(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
 
     // 1. Login pour obtenir un refresh_token
-    let login_resp: serde_json::Value = app
+    let login_resp = app
         .client
         .post(app.url("/api/v1/auth/login"))
         .json(&json!({"username": "dave", "password": "password123"}))
         .send()
         .await
-        .unwrap()
-        .json()
-        .await
         .unwrap();
-    let refresh_token = login_resp["refreshToken"].as_str().unwrap().to_string();
+    // Story 113-2 (#2070) : le jeton ne se lit plus que dans le cookie.
+    let refresh_token = common::refresh_cookie(&login_resp);
 
     // 2. Logout
     let resp = app
@@ -650,17 +649,15 @@ async fn logout_idempotent(pool: MySqlPool) {
     create_user(&pool, "eve", "password123", true).await;
     let app = spawn_app(pool).await;
 
-    let login_resp: serde_json::Value = app
+    let login_resp = app
         .client
         .post(app.url("/api/v1/auth/login"))
         .json(&json!({"username": "eve", "password": "password123"}))
         .send()
         .await
-        .unwrap()
-        .json()
-        .await
         .unwrap();
-    let refresh_token = login_resp["refreshToken"].as_str().unwrap().to_string();
+    // Story 113-2 (#2070) : le jeton ne se lit plus que dans le cookie.
+    let refresh_token = common::refresh_cookie(&login_resp);
 
     // Deux logouts consécutifs → 204 dans les deux cas
     for _ in 0..2 {
@@ -878,7 +875,8 @@ async fn bootstrap_creates_admin_and_login_works_end_to_end(pool: MySqlPool) {
     );
     let body: serde_json::Value = resp.json().await.expect("json body");
     assert!(body["accessToken"].is_string());
-    assert!(body["refreshToken"].is_string());
+    // Story 113-2 (#2070) : le jeton de renouvellement n'est plus dans le corps.
+    common::assert_no_refresh_in_body(&body, "login (admin bootstrap)");
 
     // Vérifier que le JWT contient role=Admin
     let token = body["accessToken"].as_str().unwrap();
@@ -1005,11 +1003,10 @@ async fn login_and_get_tokens(app: &TestApp, username: &str, password: &str) -> 
         .await
         .unwrap();
     assert_eq!(resp.status(), 200, "login should succeed");
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let rt = common::refresh_cookie(&resp);
     let body: serde_json::Value = resp.json().await.unwrap();
-    (
-        body["accessToken"].as_str().unwrap().to_string(),
-        body["refreshToken"].as_str().unwrap().to_string(),
-    )
+    (body["accessToken"].as_str().unwrap().to_string(), rt)
 }
 
 // --- 9.1 refresh_success_returns_new_tokens ---
@@ -1027,12 +1024,14 @@ async fn refresh_success_returns_new_tokens(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let new_rt = common::refresh_cookie(&resp);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert!(body["accessToken"].is_string());
-    assert!(body["refreshToken"].is_string());
+    // Story 113-2 (#2070) : le jeton neuf n'est que dans le cookie.
+    common::assert_no_refresh_in_body(&body, "refresh");
     assert!(body["expiresIn"].as_i64().unwrap() > 0);
     // New refresh token must be different from old
-    assert_ne!(body["refreshToken"].as_str().unwrap(), rt);
+    assert_ne!(new_rt, rt);
 }
 
 // --- 9.2 refresh_rotates_token ---
@@ -1078,8 +1077,8 @@ async fn refresh_replay_after_rotation_revokes_all(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let body: serde_json::Value = resp.json().await.unwrap();
-    let rt_new = body["refreshToken"].as_str().unwrap();
+    let rt_new = common::refresh_cookie(&resp);
+    let rt_new = rt_new.as_str();
 
     // Story v0172-session (#876, C-v0172s-17) — un rejeu dans les 30 s d'une
     // rotation relève de la grâce (deux onglets) ; la détection de vol joue
@@ -1493,7 +1492,9 @@ async fn change_password_revokes_all_tokens(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert!(body["accessToken"].is_string());
-    assert!(body["refreshToken"].is_string());
+    // Story 113-2 (#2070, D1) : le changement de mot de passe ne rend pas non
+    // plus le jeton de renouvellement dans le corps.
+    common::assert_no_refresh_in_body(&body, "PUT /auth/password");
 
     // Old refresh token should be revoked
     let resp = app
@@ -1546,10 +1547,10 @@ async fn change_password_returns_new_tokens(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let body: serde_json::Value = resp.json().await.unwrap();
 
-    // New tokens should work
-    let new_rt = body["refreshToken"].as_str().unwrap();
+    // New tokens should work (Story 113-2 : le jeton neuf vient du cookie)
+    let new_rt = common::refresh_cookie(&resp);
+    let new_rt = new_rt.as_str();
     let resp = app
         .client
         .post(app.url("/api/v1/auth/refresh"))
@@ -1834,8 +1835,7 @@ async fn refresh_replay_within_grace_does_not_revoke_all(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let body: serde_json::Value = resp.json().await.unwrap();
-    let rt_new = body["refreshToken"].as_str().unwrap().to_string();
+    let rt_new = common::refresh_cookie(&resp);
 
     let resp = app
         .client
@@ -1866,18 +1866,6 @@ async fn refresh_replay_within_grace_does_not_revoke_all(pool: MySqlPool) {
 // Les empreintes attendues sont recalculées par
 // `common::independent_refresh_digest`, jamais par `token_digest` : sans quoi
 // la mutation « empreinte = identité » passerait (C-v0174s-19).
-
-/// Le cookie `kesh_refresh_token` posé par une réponse.
-fn refresh_cookie(resp: &reqwest::Response) -> String {
-    resp.headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .find_map(|c| c.strip_prefix("kesh_refresh_token="))
-        .map(|c| c.split(';').next().unwrap_or("").to_string())
-        .filter(|v| !v.is_empty())
-        .expect("cookie kesh_refresh_token")
-}
 
 /// Aucune ligne ne porte la valeur claire `clear`, et la ligne la plus récente
 /// de l'utilisateur porte son empreinte.
@@ -1929,7 +1917,7 @@ async fn login_stores_only_the_token_digest(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let c = refresh_cookie(&resp);
+    let c = common::refresh_cookie(&resp);
     let body: serde_json::Value = resp.json().await.unwrap();
     let at = body["accessToken"].as_str().unwrap().to_string();
     assert_only_digest_stored(&pool, user_id, &c, "connexion").await;
@@ -1943,7 +1931,7 @@ async fn login_stores_only_the_token_digest(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let c2 = refresh_cookie(&resp);
+    let c2 = common::refresh_cookie(&resp);
     assert_ne!(c2, c);
     assert_only_digest_stored(&pool, user_id, &c2, "renouvellement").await;
 
@@ -1957,7 +1945,7 @@ async fn login_stores_only_the_token_digest(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
-    let c3 = refresh_cookie(&resp);
+    let c3 = common::refresh_cookie(&resp);
     assert_only_digest_stored(&pool, user_id, &c3, "changement de mot de passe").await;
 }
 
@@ -2034,4 +2022,180 @@ async fn legacy_clear_token_row_opens_nothing(pool: MySqlPool) {
         revoked.is_none(),
         "la déconnexion ne touche pas la ligne forme 0.17.3"
     );
+}
+
+// =========================================================================
+// === Story 113-2 (#2070) : le jeton de renouvellement par le cookie seul ===
+// =========================================================================
+//
+// Les réponses de `login`, `refresh`, `PUT /auth/password` (D1) et
+// `setup/admin` (`setup_admin_e2e.rs`) ne portent plus le jeton de
+// renouvellement dans leur corps ; il voyage par le cookie `kesh_refresh_token`
+// (`HttpOnly`). Le corps de `refresh` et de `logout` l'accepte encore (D2).
+
+/// La ligne `Set-Cookie` entière du cookie de renouvellement.
+fn refresh_set_cookie_line(resp: &reqwest::Response) -> String {
+    resp.headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .find(|c| c.starts_with("kesh_refresh_token="))
+        .expect("Set-Cookie kesh_refresh_token")
+        .to_string()
+}
+
+/// AC1 — mutations M1 (champ rendu dans `LoginResponse`) et M6 (cookie non
+/// posé) : le corps de la connexion garde tous ses champs sauf le jeton de
+/// renouvellement, et le cookie `HttpOnly` est posé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s113_2_login_rend_le_jeton_par_le_cookie_seul(pool: MySqlPool) {
+    create_user(&pool, "s1132a", "password123!", true).await;
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/login"))
+        .json(&json!({"username": "s1132a", "password": "password123!"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let ligne = refresh_set_cookie_line(&resp);
+    assert!(ligne.contains("HttpOnly"), "cookie HttpOnly : {ligne}");
+    assert!(!common::refresh_cookie(&resp).is_empty());
+    let body: serde_json::Value = resp.json().await.unwrap();
+    common::assert_no_refresh_in_body(&body, "login");
+    for champ in [
+        "accessToken",
+        "expiresIn",
+        "userId",
+        "username",
+        "role",
+        "idleTimeoutMinutes",
+        "idleExpiresIn",
+        "rememberDevice",
+    ] {
+        assert!(body.get(champ).is_some(), "login : champ {champ} attendu");
+    }
+}
+
+/// AC2 — mutation M2 (champ rendu dans `RefreshResponse`) : le renouvellement
+/// ne rend pas le jeton dans le corps, et le cookie posé est un jeton neuf.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s113_2_refresh_rend_le_jeton_par_le_cookie_seul(pool: MySqlPool) {
+    create_user(&pool, "s1132b", "password123!", true).await;
+    let app = spawn_app(pool).await;
+    let (_at, rt) = login_and_get_tokens(&app, "s1132b", "password123!").await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={rt}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert!(refresh_set_cookie_line(&resp).contains("HttpOnly"));
+    let neuf = common::refresh_cookie(&resp);
+    assert_ne!(neuf, rt, "rotation : jeton neuf");
+    let body: serde_json::Value = resp.json().await.unwrap();
+    common::assert_no_refresh_in_body(&body, "refresh");
+    assert!(body["accessToken"].is_string());
+}
+
+/// AC4 (D1) — mutations M2 et M4 (champ rendu par `change_password` seul) :
+/// le changement de mot de passe ne rend pas le jeton dans le corps ; le
+/// cookie posé est neuf et renouvelle la session.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s113_2_change_password_rend_le_jeton_par_le_cookie_seul(pool: MySqlPool) {
+    create_user(&pool, "s1132c", "old-password-1132", true).await;
+    let app = spawn_app(pool).await;
+    let (at, rt) = login_and_get_tokens(&app, "s1132c", "old-password-1132").await;
+    let resp = app
+        .client
+        .put(app.url("/api/v1/auth/password"))
+        .header("Authorization", format!("Bearer {at}"))
+        .json(&json!({"currentPassword": "old-password-1132", "newPassword": "new-password-1132x"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert!(refresh_set_cookie_line(&resp).contains("HttpOnly"));
+    let neuf = common::refresh_cookie(&resp);
+    assert_ne!(neuf, rt);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    common::assert_no_refresh_in_body(&body, "PUT /auth/password");
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={neuf}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "le cookie neuf renouvelle la session");
+}
+
+/// AC5 — mutations M5 (lecture du cookie retirée de `refresh`) et M6 : le
+/// jeton lu dans le `Set-Cookie` de la connexion, renvoyé par `Cookie:` avec
+/// un corps vide, renouvelle la session ; l'ancien est révoqué (`rotation`),
+/// le neuf actif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s113_2_refresh_par_le_cookie_seul_corps_vide(pool: MySqlPool) {
+    create_user(&pool, "s1132d", "password123!", true).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt) = login_and_get_tokens(&app, "s1132d", "password123!").await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={rt}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "cookie seul, corps vide");
+    let neuf = common::refresh_cookie(&resp);
+    let ancien: (Option<String>,) =
+        sqlx::query_as("SELECT revoked_reason FROM refresh_tokens WHERE token = ?")
+            .bind(token_digest(&rt))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(ancien.0.as_deref(), Some("rotation"));
+    let actif: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE token = ?")
+            .bind(token_digest(&neuf))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(actif.is_none(), "le jeton neuf est actif");
+}
+
+/// AC6 (D2) — un client hors navigateur lit le jeton dans le `Set-Cookie`
+/// et le renvoie dans le corps : `refresh` renouvelle, `logout` révoque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s113_2_client_hors_navigateur_renvoie_le_jeton_par_le_corps(pool: MySqlPool) {
+    create_user(&pool, "s1132e", "password123!", true).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt) = login_and_get_tokens(&app, "s1132e", "password123!").await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .json(&json!({"refreshToken": rt}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "refresh par le corps");
+    let neuf = common::refresh_cookie(&resp);
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/logout"))
+        .json(&json!({"refreshToken": neuf}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204, "logout par le corps");
+    let revoque: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE token = ?")
+            .bind(token_digest(&neuf))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(revoque.is_some(), "logout par le corps révoque");
 }

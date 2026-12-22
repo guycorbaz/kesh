@@ -158,10 +158,12 @@ async fn login(
                 .find_map(|p| p.trim().strip_prefix("Max-Age="))
                 .and_then(|v| v.parse().ok())
         });
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
     (
         body["accessToken"].as_str().unwrap().to_string(),
-        body["refreshToken"].as_str().unwrap().to_string(),
+        rt,
         body,
         max_age,
     )
@@ -303,9 +305,9 @@ async fn renouvellement_recopie_echeance_et_marque(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let new_rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let new_rt = body["refreshToken"].as_str().unwrap();
-    let (exp2, marquee2, _) = row(&pool, new_rt).await;
+    let (exp2, marquee2, _) = row(&pool, &new_rt).await;
     assert!(marquee2, "marque recopiée");
     assert_eq!(exp2, exp, "échéance recopiée, jamais recalculée");
     let c = claims(body["accessToken"].as_str().unwrap());
@@ -572,8 +574,8 @@ async fn trois_renouvellements_gardent_echeance_marque_et_max_age(pool: MySqlPoo
             (ma - restant).abs() <= 2,
             "tour {tour} : Max-Age {ma} au lieu de {restant} ± 2 s"
         );
+        rt = common::refresh_cookie(&resp);
         let body: Value = resp.json().await.unwrap();
-        rt = body["refreshToken"].as_str().unwrap().to_string();
         let (exp, marquee, _) = row(&pool, &rt).await;
         assert!(marquee, "tour {tour} : marque");
         assert_eq!(exp, exp0, "tour {tour} : échéance recopiée");
@@ -803,14 +805,14 @@ async fn changement_de_mot_de_passe_rend_une_session_ordinaire(pool: MySqlPool) 
         Some(30 * 86_400),
         "plafond ordinaire"
     );
+    let neuve = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["rememberDevice"], false);
     assert!(
         row(&pool, &rt_a).await.2 && row(&pool, &rt_b).await.2,
         "anciennes révoquées"
     );
-    let neuve = body["refreshToken"].as_str().unwrap();
-    let (exp, marquee, revoquee) = row(&pool, neuve).await;
+    let (exp, marquee, revoquee) = row(&pool, &neuve).await;
     assert!(!marquee && !revoquee);
     assert!(exp < Utc::now().naive_utc() + TimeDelta::hours(2));
     assert!(
@@ -852,10 +854,7 @@ async fn rejeu_sur_session_marquee_ferme_tout(pool: MySqlPool) {
     let (_at2, autre, _, _) = login(&app, "tina", Some(true)).await;
     let resp = refresh_raw(&app, &rt).await;
     assert_eq!(resp.status(), 200);
-    let neuve = resp.json::<Value>().await.unwrap()["refreshToken"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let neuve = common::refresh_cookie(&resp);
     // Hors de la grâce de 30 s : l'ancien jeton a été tourné il y a une minute.
     sqlx::query(
         "UPDATE refresh_tokens SET revoked_at = NOW(3) - INTERVAL 60 SECOND WHERE token = ?",

@@ -158,10 +158,12 @@ async fn login(app: &TestApp, username: &str) -> (String, String, Value) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200, "login");
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
     (
         body["accessToken"].as_str().unwrap().to_string(),
-        body["refreshToken"].as_str().unwrap().to_string(),
+        rt,
         body,
     )
 }
@@ -342,10 +344,10 @@ async fn refresh_copies_the_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let new_rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let new_rt = body["refreshToken"].as_str().unwrap();
     assert_eq!(
-        row_expires_at(&pool, new_rt).await,
+        row_expires_at(&pool, &new_rt).await,
         posee,
         "le renouvellement recopie l'échéance (à la milliseconde)"
     );
@@ -602,9 +604,10 @@ async fn setup_admin_sets_exact_idle_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let rt = body["refreshToken"].as_str().unwrap();
-    let exp_at = row_expires_at(&pool, rt).await;
+    common::assert_no_refresh_in_body(&body, "setup/admin");
+    let exp_at = row_expires_at(&pool, &rt).await;
     assert_close(
         exp_at,
         before + TimeDelta::minutes(7),
@@ -635,9 +638,9 @@ async fn change_password_sets_exact_idle_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let rt = body["refreshToken"].as_str().unwrap();
-    let exp_at = row_expires_at(&pool, rt).await;
+    let exp_at = row_expires_at(&pool, &rt).await;
     assert_close(
         exp_at,
         before + TimeDelta::minutes(7),

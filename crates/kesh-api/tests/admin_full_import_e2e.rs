@@ -5774,15 +5774,7 @@ async fn v0174s_backup_carries_no_usable_token(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200, "connexion");
-    let cookie = resp
-        .headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .find_map(|c| c.strip_prefix("kesh_refresh_token="))
-        .map(|c| c.split(';').next().unwrap_or("").to_string())
-        .filter(|v| !v.is_empty())
-        .expect("cookie kesh_refresh_token");
+    let cookie = common::refresh_cookie(&resp);
 
     let backup = export_backup(&app, &admin.jwt).await;
     let (_, data) = unzip(&backup);
