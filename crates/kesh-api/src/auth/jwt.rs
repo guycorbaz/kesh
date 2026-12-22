@@ -179,6 +179,8 @@ pub fn encode_session_claims(claims: &SessionClaims, secret: &[u8]) -> Result<St
 ///   tolérance.
 /// - Claims `exp`, `sub`, `iat`, `company_id` obligatoires ; `idle_exp`
 ///   facultative.
+/// - Erreurs : jeton invalide, expiré ou mal signé → `AppError::Unauthenticated` ;
+///   clé HMAC refusée par la bibliothèque (secret vide) → `AppError::Internal`.
 pub fn decode_session(token: &str, secret: &[u8]) -> Result<SessionClaims, AppError> {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.leeway = 60; // Tolérance clock drift NTP
