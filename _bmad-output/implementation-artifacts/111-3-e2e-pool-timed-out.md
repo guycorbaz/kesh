@@ -1,6 +1,6 @@
 # Story 111-3-e2e-pool-timed-out : enquête sur les « pool timed out » en cascade de l'E2E complet
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, sans développement. Code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0) ; journaux lus sous `kesh-gate-logs/idefix/`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-111-corrections-bugs.md`. Branche de développement prévue : `story/111-3-e2e-pool-timed-out`, partie de `main` après l'entrée de la 0.28.0. Issue : **#1666** (P2, `bug`, `technical-debt`), avec l'enquête de l'agent du contributeur en commentaire (2026-12-14). Voisines : **#2006** (P3 → reclassement P2 proposé au Project Lead : `span.enter()` tenu à travers des `.await`, panique de `tracing-subscriber` en E2E) et **#1021** (KF-059, P3 : verrou tenu deux minutes après `export-global.spec.ts`). **Story d'enquête** : sans migration, aucun comportement de production changé avant que la cause soit établie.*
 
@@ -139,6 +139,8 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 - **2026-12-21 — Tâche 1 (orchestrateur)** : relevé demandé à l'agent du contributeur par courriel (2026-12-21 vers 3 h) ; réponse à consigner ici. Le développement de la story attend une voie libre du serveur d'exécution (trois E2E complets, base neuve) : il se joue là, non sur la station.
 - **2026-12-21 — Réponse du contributeur (tâche 1)** : un relevé, E2E complet fr_CH du 14.12 (branche de son Epic 84, base de main v0.26.x, tmpfs, deux gates lourds possibles en parallèle sur sa station). 81 lignes « pool timed out while waiting for an open connection », la première onze secondes après un login réussi, puis par paquets ; ni `sqlx::pool=debug`, ni processlist. **Premiers rouges : `mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57` — cinq des sept échecs « attendus » de KF-029 (#97)**, qui passaient rejoués isolés. Hypothèse neuve à mettre à l'épreuve dans le plan de mesure : une partie de KF-029 serait la même cascade de pool (consigner, pour chaque passage, si les échecs KF-029 coïncident avec le premier timeout). Le contributeur relèvera son prochain E2E complet avec `RUST_LOG=sqlx::pool=debug` et processlist.
 
+- **2026-12-22 — Trois passages joués (orchestrateur) ; sortie B retenue.** Voir Dev Agent Record § Trois passages. Statut : review.
+
 ## Dev Agent Record
 
 *Développement du 2026-12-22 (Sonnet 5.5). Statut laissé à `in-progress` : les trois passages (tâche 3) et les bisections (tâche 5) se jouent sur le serveur d'exécution, hors de cette session ; recette : `kesh-gate-logs/e111/111-3-passages.md`. Aucun code de production touché.*
@@ -174,6 +176,61 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 
 **Autre fait (112-5b, 22.12)** : l'E2E de la 112-5b a eu **5 échecs isolés** dans ses dix dernières minutes (connexion renvoyée à `/login`, éléments non trouvés ; `kesh-gate-logs/e112/112-5b-e2e-echecs-run1.txt` : `theme-couleurs:80`, `vat-assistant:290`, `vat-return-correction:113`, `vat-return-documents:135`, `wise-import:270`, en plus des sept de la KF-029), **pendant la compilation d'un autre gate sur l'autre voie**, **sans « pool timed out »**, et rien au rejeu ; l'E2E de la **112-4**, joué lui aussi pendant une compilation, était **vert**. Les trois faits (21.12 cascade avec gate lourd ; 22.12 112-5a vert ; 22.12 112-5b cinq échecs sans timeout ; 112-4 vert sous compilation) **ne s'ordonnent pas en une cause unique** : la charge n'est ni nécessaire ni suffisante d'après eux seuls.
 
-### Reste à jouer (hors cette session)
+### Reste à jouer (hors cette session) — *historique, voir « Trois passages » ci-dessous*
 
 Tâche 3 (trois passages complets, base neuve), tâche 5 (H2 à 10 connexions ; H5 specs seules), tâche 6 (rapport, sortie A ou B), tâche 1 déjà consignée. Tâche 7 : rien (sortie B) ; tâche 8 : `docs/testing.md` § *Une cascade de « pool timed out »* écrite (AC5), à compléter des résultats établis. Fichiers touchés : `scripts/e2e-veille-pool.sh`, `scripts/tests/e2e-veille-pool.test.sh`, `docs/testing.md`, cette fiche, `sprint-status.yaml` (ligne 111-3 : `in-progress`).
+
+### Trois passages (2026-12-22, serveur d'exécution, voie 2, port 3001, commit `c711a0897`) — tâche 3
+
+*Joués par l'orchestrateur, base E2E neuve à chaque passage, veille active (`scripts/e2e-veille-pool.sh`, `root`, sessions `kesh`), `RUST_LOG=info,sqlx::pool=debug` (et non `sqlx=debug` : journal plus court ; les requêtes lentes `sqlx::query` restent journalisées, les requêtes ordinaires non). Relevés : `kesh-gate-logs/e111/111-3-passages/passage-{1,2,3}/`. Chiffres recomptés depuis ces fichiers.*
+
+| Passage | Cascade | « pool timed out » | Échecs (hors KF-029) | Bilan | Autre voie |
+|---|---|---|---|---|---|
+| 1, 10:30-11:33 UTC | non | 0 | `vat-assistant.spec.ts:240` | 859 passés, 8 échecs, 28 skipped, 59,4 min | gate complet de la 112-1 (Rust, frontend, E2E port 3000) |
+| 2, 11:33-12:30 | non | 0 | `vat-return-documents.spec.ts:135` | 854 passés, 8 échecs, 5 « did not run », 28 skipped, 55,8 min | idem |
+| 3, 12:31-13:32 | non | 0 | `dunning-roundtrip.spec.ts:46` | 859 passés, 8 échecs, 28 skipped, 53,9 min | attente puis début du gate de la 113-2 (journaux de la voie 1 non en ma possession : non détaillé) |
+
+Les sept échecs de la KF-029 (`mode-expert:26` et `:41`, `onboarding-path-b:65` et `:92`, `onboarding:57`, `:77`, `:150`) sont présents dans les trois passages, **sans aucun `pool timed out` ni acquisition lente** : ils échouent donc sans cascade de pool, ce qui **contredit l'hypothèse du contributeur** (KF-029 = cascade) pour ces trois passages ; ce n'est pas une preuve générale (les runs en cascade du 21.12 et du 14.12 les avaient aussi en tête).
+
+**Veille** (`veille.tsv`, awk sur `processlist`, `threads_connected`, `innodb_trx`) :
+
+| | Sessions `kesh` simultanées (max) | Plus longue `Sleep` vue (TIME) | `Threads_connected` max | Transactions > 10 s |
+|---|---|---|---|---|
+| p1 | 10 (1420 s de relevé à 10) | 1842 s (session 1351042) | 12 | 1 : session 1348484, 18,1 s, `SELECT id FROM supplier_invoices … FOR UPDATE`, vue 10:45:55-10:46:13 |
+| p2 | 10 (1315 s) | 3011 s (1357827) ; 1610 s (1360908) ; 910 s (1355851) | 12 | 0 (maximum 1,4 s sur 88 transactions) |
+| p3 | 10 (1 s seulement) | 2927 s (1367713) | 11 | 0 (maximum 3,6 s sur 211 transactions) |
+
+Lecture, sans conclure plus loin que les pièces :
+- Le `processlist` est filtré par **utilisateur** (`kesh`), non par base : les 10 sessions maximales ne sont pas toutes celles du pool de l'E2E (le pool est de 5 ; le serveur de base est partagé avec l'autre voie, qui se connecte avec le même compte). **Je ne sais pas attribuer** une session à un processus sans la colonne `db`/l'hôte du client.
+- **Des sessions `Sleep` de 30 à 50 minutes existent dans les trois passages**, ce qui est la forme de l'observation du contributeur (deux sessions `Sleep` de 61 et 50 minutes). Elles n'ont **pas** produit de cascade : le pool n'a jamais manqué de connexion. D'après sqlx 0.8.6 (tâche 4), une connexion libre du pool est fermée après 10 minutes d'inactivité ; une session inerte de 50 minutes n'est donc **pas** une connexion libre de ce pool : soit une connexion empruntée et non rendue (H1), soit une session d'un autre processus de la voie voisine. **Non tranché.** (1357827 en p2 a un identifiant voisin de ceux du backend de p2, mais l'identifiant seul ne l'attribue pas.)
+- Une seule transaction dépasse 10 s (p1, 18 s, `FOR UPDATE` sur `supplier_invoices`, session qui repasse en `Sleep`) : transaction longue sans lien établi avec une acquisition lente (aucun `sqlx::pool::acquire` ni `pool timed out` dans le journal du passage). Les relevés `innodb_trx` ne portent pas de `TRUNCATE` en attente de verrou de métadonnées.
+
+**Les trois échecs isolés** (messages lus dans `e2e.log`) :
+- p1, `vat-assistant.spec.ts:240` : `page.goto: net::ERR_ABORTED at http://127.0.0.1:3001/login` (navigation avortée au `login()`, côté navigateur) ; aucun lien établi avec le pool (0 timeout, 0 erreur 5xx relevée dans le journal du backend à ce stade).
+- p2, `vat-return-documents.spec.ts:135` : `[data-sonner-toast]` « Pièce jointe. » non visible en 5 s après le clic de dépôt ; pas de timeout de pool dans le journal ; un délai d'interface ou un envoi lent, **non établi** (même spec que l'un des cinq échecs isolés de la 112-5b du 22.12).
+- p3, `dunning-roundtrip.spec.ts:46` : `getByTestId('reminder-send-to')` introuvable en 5 s après l'ouverture du dialogue d'envoi ; pas de timeout de pool. Les trois sont des échecs d'attente côté page, **sans lien visible avec le pool**, et les trois étaient **différents** d'un passage à l'autre (échecs isolés non reproduits : non rejoués isolément ici, **non classés « attendus »**).
+
+**Corrélation des 5 minutes (`auto_backup`, `CADENCE = 5 min`, `auto_backup.rs:62`)** : **non retrouvée**. Les trois journaux ne portent **aucun** avertissement `sqlx::pool::acquire` (acquisition lente) ; leurs seuls `slow statement` sont des `TRUNCATE` à 1,00 s de la remise à zéro (p1 : 10:42:09, 10:47:16, 11:22:40, `contacts` ; p2 : 11:51:01, 12:06:42, `products` ; p3 : 12:39:19 `journal_entries`, 12:44:01 un `SELECT pdf_storage_path…`, 12:47:24, 13:06:42, 13:09:21 `products`), à des intervalles quelconques (p1 : 5 min 7 s puis 35 min ; p3 : 4 min 41 s, 3 min 23 s, 19 min, 2 min 39 s). `auto_backup` n'écrit que 2 lignes par passage (10:39:11 puis 10:40:12 en p1 : `trigger=Schedule` puis `Manual`), aucune en cadence de 5 min. La coïncidence observée le 21.12 (quatre avertissements espacés d'environ 5 min) **n'a pas de contrepartie ici** ; elle reste une observation sans cause.
+
+### Conclusion — sortie B (cause non établie), H2 non jouée
+
+**La cascade ne s'est pas reproduite en trois passages complets sous charge** (0 « pool timed out » sur 859, 854, 859 specs passées), alors que l'autre voie jouait un gate lourd pendant les passages 1 et 2. La bisection H2 (recette § 5) **n'est donc pas informative** (il n'y a pas de cascade à 5 à faire disparaître à 10) : **non jouée**, par la règle même de la recette. La bisection H5 (specs seules, § 6) n'a pas été jouée non plus (rien à départager : ni `paypal-import:190` ni `onboarding-fin:99` n'ont échoué).
+
+Résultat par hypothèse (AC2, mesure à l'appui) :
+- **H1** (connexion non rendue) : **non tranchée**. Pour : des sessions `Sleep` de 30 à 50 min dans les trois passages (forme du relevé du contributeur). Contre : aucun timeout, et le relevé ne permet pas d'attribuer ces sessions au pool de l'E2E (filtre par utilisateur).
+- **H2** (pool de 5 trop juste) : **non tranchée, non jouée** (aucune cascade à bisecter).
+- **H3** (crochet `after_release`) : **non tranchée** ; aucune restitution lente observée dans les journaux (pas de `acquire` lent), mais le crochet n'est pas chronométré par le journal de `sqlx::pool`.
+- **H4** (verrou de métadonnées sur `TRUNCATE`) : **écartée pour ces trois passages** : aucun `TRUNCATE` ne dépasse 1,01 s et aucun n'apparaît bloqué dans `innodb_trx` ; non écartée en général (#1021).
+- **H5** (futures abandonnées) : **non tranchée, non jouée**.
+- **H6** (charge de l'autre voie) : **non confirmée** : deux passages sur trois ont eu un gate complet voisin et aucun n'a cascadé ; avec le 22.12 de la 112-5a (vert) et la 112-4 (vert sous compilation), la charge n'est ni nécessaire ni suffisante d'après ces seuls faits.
+Nombre de passages joués : **3** (AC1) ; non-déterminisme (angle mort de la fiche) : trois passages verts **ne prouvent pas** l'absence de la cascade. L'hypothèse « KF-029 = cascade » est affaiblie pour ces trois passages (sept échecs sans timeout), non réfutée.
+
+**Propositions pour l'orchestrateur** (il ouvre les issues ; je n'en ouvre aucune) :
+1. **#1666 reste ouverte** avec le rapport (cette section) en commentaire, milestone « Plus tard », étiquettes `technical-debt` ; condition de rouverture : prochaine cascade, relever `processlist` et `veille.tsv` au premier `pool timed out` (`docs/testing.md`).
+2. **Issue d'outillage, P3** : la veille filtre par utilisateur ; ajouter la colonne `db` (et l'hôte du client) à la ligne `processlist` pour séparer les sessions de l'E2E de celles de l'autre voie, faute de quoi les `Sleep` de 50 min restent inattribuables (ce passage n'a pas pu les départager).
+3. **Veille gardée en place** sur chaque E2E complet du serveur (`VEILLE=1` de `gate-branche.sh`), jusqu'à la prochaine cascade ; bisection H2 à rejouer alors, avec au moins deux passages à 5 en cascade avant ceux à 10.
+4. Renvoi aux voisines #2006 et #1021 ; les trois échecs isolés (`vat-assistant:240`, `vat-return-documents:135`, `dunning-roundtrip:46`) à rejouer isolément avant toute issue (règle « un échec ne devient attendu que prouvé »), `vat-return-documents:135` étant récurrent avec la 112-5b.
+
+### Fichiers touchés (récapitulatif)
+
+`scripts/e2e-veille-pool.sh`, `scripts/tests/e2e-veille-pool.test.sh`, `docs/testing.md` (§ *Une cascade de « pool timed out »* : comment lancer la veille sur le serveur par `VEILLE=1` / `RUST_LOG_E2E`, limite du filtre par utilisateur), cette fiche, `sprint-status.yaml` (ligne 111-3 : `review`). Aucun code de production. Contrôles de cette session : lecture des relevés, awk et python (`-I`) sur `veille.tsv` ; aucun gate (l'orchestrateur a joué les passages).
