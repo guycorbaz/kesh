@@ -5589,6 +5589,7 @@ dunning-fee-account-warning = Des niveaux portent des frais, mais aucun compte d
 dunning-fee-account-label = Compte
 dunning-fee-account-none = — Aucun compte désigné
 dunning-fee-account-saved = Compte des frais de rappel enregistré.
+dunning-fee-account-archived = (archivé)
 invoices-settle-unpaid-fees = Reste dû : { $amountDue } ; frais de rappel non encaissés : { $fees }. Un montant au-delà du reste dû, jusqu’à ces frais, va au produit des frais de rappel.
 invoices-settle-fee-part-account = Dont { $fee } de frais de rappel, portés au compte { $account }.
 invoices-settle-fee-part = Dont { $fee } de frais de rappel.
