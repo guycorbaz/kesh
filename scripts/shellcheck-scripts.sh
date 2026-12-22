@@ -3,7 +3,7 @@
 # `scripts/tests/*.sh`, `scripts/hooks/pre-commit` et `scripts/synology/*.sh`. Lancé par le job
 # `backend` de la CI ; lançable seul. `scripts/test-fast.sh` ne l'appelle pas.
 #
-# Seuil : KESH_SHELLCHECK_SEVERITE (`warning` par défaut ; `error` pour le seuil en dessous).
+# Seuil : KESH_SHELLCHECK_SEVERITE (`warning` par défaut ; `error`, plus tolérant, ne retient que les erreurs).
 # La version de `shellcheck` n'est pas figée : l'image du runner la choisit.
 
 set -euo pipefail
