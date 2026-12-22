@@ -1,6 +1,6 @@
 # Story 113.5 : la dépendance `jsonwebtoken` passe de la version 9 à la version 12 (#1383)
 
-Status: review
+Status: done
 
 *Epic 113 (sécurité, v0.29.0), story 113-5 ; issue [#1383](https://github.com/guycorbaz/kesh/issues/1383) (`enhancement`, étiquette **P2** à ce jour, **P1** par décision de Guy du 2026-12-21 : voir Q1 de l'epic). **Sans migration, sans changement du contrat de l'API, sans changement visible.** Fiche rédigée le 2026-12-22 (Sonnet 5.5), code lu sur `epic/113-securite` à `636d54175` ; **révisée le 2026-12-22** (Opus 5.5) après l'arrêt du développement sur la condition de T0, code relu sur `story/113-5-jsonwebtoken-version-12` à `50716bbbb`. Confidentialité (fichier d'epic) : cette fiche ne dit rien de plus que l'issue publique.*
 
@@ -260,6 +260,11 @@ Opus 5.5 (développement, 2026-12-22).
 - `crates/kesh-api/tests/common/mcp.rs`, `crates/kesh-api/tests/common/tva.rs`
 - 71 binaires de `crates/kesh-api/tests/` (liste : inventaire clos de la fiche, binaires)
 - `_bmad-output/implementation-artifacts/113-5-jsonwebtoken-version-12.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`
+
+## Clôture
+
+- 2026-12-22 : story close. Gate complet sur 95aa2b122 (run 113-5, voie 1) : gate-ci 9579 passés, 0 échec ; frontend vert. Son E2E a subi la cascade « pool timed out » de #1666 (126 échecs, premier `paypal-import:190`), qui ne se juge pas : l'E2E entier a été rejoué sur e805a0909 (run 113-5-rejeu, veille du pool active) : 859 passés, 7 échecs, exactement les sept de la KF-029, 0 « pool timed out ». e805a0909 ne change qu'un doc-comment par rapport à 95aa2b122.
+- Revue de code : P1 (Sonnet) 0/0/0/2, boucle close.
 
 ## Change Log
 
