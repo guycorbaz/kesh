@@ -26,11 +26,15 @@
 # Le mot de passe se prend dans `MYSQL_PWD` : jamais en argument, jamais affiché ni écrit au relevé.
 # Arrêt propre : SIGTERM, ou fin du PID donné ; la dernière ligne du relevé dit pourquoi. SIGINT n'est pas garanti :
 # lancée en arrière-plan (`&`) depuis un shell non interactif, la veille hérite de SIGINT ignoré ; arrêter par `kill -TERM`.
-# Un client SQL qui se bloque au-delà de son délai de connexion (5 s) retarde l'arrêt d'autant (cas rare).
-# Variable d'injection (tests) : KESH_VEILLE_CLIENT remplace la commande du client SQL.
+# Chaque appel du client SQL est enveloppé dans `timeout 10` : un client bloqué (serveur saturé, connexion ou requête
+# qui ne rend pas) est tué au bout de 10 s, consigné en ERREUR, et l'arrêt par `kill -TERM` suivi de `wait` attend
+# au plus ces 10 s (plus l'intervalle en cours de `sleep`, interrompu par le signal).
+# Variables d'injection (tests) : KESH_VEILLE_CLIENT remplace la commande du client SQL ; KESH_VEILLE_BORNE
+# remplace la borne de 10 s.
 
 set -euo pipefail
 
+BORNE=${KESH_VEILLE_BORNE:-10}
 SORTIE=""; PID=""; INTERVALLE=1; CONTENEUR=""; HOTE=""; PORT=""; UTIL=""; UTIL_SESSION=""
 
 usage() { sed -n '2,30p' "$0" >&2; exit 2; }
@@ -64,7 +68,7 @@ CLIENT=()
 if [ -n "${KESH_VEILLE_CLIENT:-}" ]; then
   read -r -a CLIENT <<< "$KESH_VEILLE_CLIENT"
 elif [ -n "$CONTENEUR" ]; then
-  CLIENT=(docker exec -i -e MYSQL_PWD "$CONTENEUR" mariadb --connect-timeout=5 -u "$UTIL")
+  CLIENT=(docker exec -e MYSQL_PWD "$CONTENEUR" mariadb --connect-timeout=5 -u "$UTIL")
 else
   CLIENT=(mariadb --connect-timeout=5 -h "$HOTE" -P "${PORT:-3306}" -u "$UTIL")
 fi
@@ -88,13 +92,15 @@ while [ "$ARRET" -eq 0 ]; do
   TS=$(horodatage)
   for REQ in "$REQ_PROCESSLIST" "$REQ_TRX" "$REQ_THREADS"; do
     NOM=${REQ#SELECT \'}; NOM=${NOM%%\'*}
-    if SORTIE_SQL=$("${CLIENT[@]}" --batch --skip-column-names -e "$REQ" 2>&1); then
+    if SORTIE_SQL=$(timeout "$BORNE" "${CLIENT[@]}" --batch --skip-column-names -e "$REQ" 2>&1); then
       if [ -n "$SORTIE_SQL" ]; then
         while IFS= read -r ligne; do printf '%s\t%s\n' "$TS" "$ligne"; done <<< "$SORTIE_SQL" >> "$SORTIE"
       else
         printf '%s\tvide\t%s\n' "$TS" "$NOM" >> "$SORTIE"
       fi
     else
+      RC=$?
+      [ "$RC" -ne 124 ] || SORTIE_SQL="délai de ${BORNE} s dépassé, client tué"
       # Le message du client peut citer l'hôte ; jamais le mot de passe (MYSQL_PWD n'est pas dans l'argv).
       printf '%s\tERREUR\t%s\t%s\n' "$TS" "$NOM" "$(printf '%s' "$SORTIE_SQL" | grep -v '^-' | head -n 2 | tr '\n\t' '  ')" >> "$SORTIE"
     fi
