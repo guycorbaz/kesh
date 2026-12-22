@@ -153,7 +153,7 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
     \item Un commentaire s'imprime sur autant de lignes que son texte en demande (\S\ref{sec:facture-plusieurs-pages}). % R026
     \item Une facture de commentaires seuls s'enregistre en brouillon, mais ne se valide pas~: son total est nul. % R027
-    \item La quantité d'une ligne chiffrée est strictement positive et son prix unitaire positif ou nul~; sinon, le message nomme la ligne~: «~Ligne~2 : la quantité doit être strictement positive~», «~Ligne~2 : le prix unitaire doit être positif ou nul~». Les deux factures, client et fournisseur, suivent cette règle. % R028
+    \item La quantité d'une ligne chiffrée est strictement positive et son prix unitaire positif ou nul~; sinon, le message nomme la ligne~: «~Ligne~2 : la quantité doit être strictement positive~», «~Ligne~2 : le prix unitaire doit être positif ou nul~». Les deux factures, client et fournisseur, suivent cette règle~; la facture fournisseur refuse en plus un prix nul (\S\ref{sec:saisie-facture-fournisseur}). % R028
     \item Trois plafonds bornent une ligne chiffrée, les mêmes pour la facture client et pour la facture fournisseur~: une quantité de 1~000~000 au plus, un prix unitaire de 1~000~000~000 au plus, un total de ligne (quantité fois prix) de 1~000~000~000~000 au plus. Chaque plafond est inclus~: 1~000~000 passe, un centime de plus est refusé. % R1870
     \item Au-delà d'un plafond, Kesh refuse la facture sans rien enregistrer, et le message nomme la ligne~: «~Ligne~2 : quantité trop élevée~», «~Ligne~2 : prix unitaire trop élevé~» ou «~Ligne~2 : total de ligne trop élevé~». % R1871
 \end{itemize}
