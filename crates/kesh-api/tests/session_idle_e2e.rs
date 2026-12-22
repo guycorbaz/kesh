@@ -170,9 +170,13 @@ fn claims(token: &str) -> Value {
     let mut v = Validation::new(Algorithm::HS256);
     v.validate_exp = false;
     v.required_spec_claims = Default::default();
-    jsonwebtoken::decode::<Value>(token, &DecodingKey::from_secret(TEST_JWT_SECRET), &v)
-        .expect("décodage du jeton")
-        .claims
+    jsonwebtoken::decode::<Value>(
+        token,
+        &DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
+        &v,
+    )
+    .expect("décodage du jeton")
+    .claims
 }
 
 /// Forge un jeton d'accès : `exp = now + exp_offset`, et `idle_exp` si fourni.
@@ -191,7 +195,7 @@ fn forge(user_id: i64, role: &str, exp_offset: i64, idle_exp: Option<i64>) -> St
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &c,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }

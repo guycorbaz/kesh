@@ -249,7 +249,7 @@ async fn login_success_returns_tokens(pool: MySqlPool) {
         .collect();
     let decoded = jsonwebtoken::decode::<Claims>(
         token,
-        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET),
+        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
         &validation,
     )
     .expect("JWT should decode");
@@ -744,7 +744,7 @@ fn forge_jwt(sub: &str, role: &str, exp_offset_secs: i64, secret: &[u8]) -> Stri
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(secret),
+        &EncodingKey::from_secret(secret).expect("secret de test"),
     )
     .expect("forge encode should succeed")
 }
@@ -927,7 +927,7 @@ async fn bootstrap_creates_admin_and_login_works_end_to_end(pool: MySqlPool) {
         .collect();
     let decoded = jsonwebtoken::decode::<Claims>(
         token,
-        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET),
+        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
         &validation,
     )
     .expect("JWT should decode");
@@ -1396,7 +1396,7 @@ async fn refresh_returns_updated_role(pool: MySqlPool) {
         .collect();
     let decoded = jsonwebtoken::decode::<Claims>(
         new_at,
-        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET),
+        &jsonwebtoken::DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
         &validation,
     )
     .expect("JWT should decode");
