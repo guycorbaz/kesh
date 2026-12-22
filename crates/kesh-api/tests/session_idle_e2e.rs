@@ -161,11 +161,7 @@ async fn login(app: &TestApp, username: &str) -> (String, String, Value) {
     // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
     let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    (
-        body["accessToken"].as_str().unwrap().to_string(),
-        rt,
-        body,
-    )
+    (body["accessToken"].as_str().unwrap().to_string(), rt, body)
 }
 
 /// Les revendications d'un jeton signé par le secret de test, sans contrôle
