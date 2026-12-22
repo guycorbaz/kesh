@@ -686,7 +686,7 @@
 					differenceAccountId !== null && differenceAccountId !== sentAccountId
 						? i18nMsg(
 								'reconciliation-group-account-check-retry',
-								'Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.',
+								'Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.',
 							)
 						: failedProposalLabel(f.errorCode, f.details, {
 								group: true,

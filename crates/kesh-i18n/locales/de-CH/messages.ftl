@@ -1771,7 +1771,7 @@ bank-import-profile-errors-separators-equal = Feld- und Dezimaltrennzeichen müs
 
 # Story 8-4 (FR44) — Bankabstimmung automatisch.
 reconciliation-page-title = Abstimmung
-reconciliation-page-subtitle = Automatische Vorschläge zum Abgleich Transaktion ↔ Rechnung.
+reconciliation-page-subtitle = Abstimmungsvorschläge zwischen Transaktionen und Rechnungen: Es wird nichts erfasst, solange Sie nicht annehmen.
 reconciliation-labels-loading = Vorschläge werden geladen…
 reconciliation-labels-empty = Keine Transaktionen zur Abstimmung vorhanden.
 reconciliation-labels-no-account = Kein Bankkonto konfiguriert.
@@ -1973,7 +1973,7 @@ reconciliation-group-block-gap-too-large = Die Differenz übersteigt die zuläss
 reconciliation-group-not-reread = Rechnung { $number }: Ihr offener Betrag konnte nicht neu gelesen werden, die angezeigte Differenz kann falsch sein. Entfernen Sie die Rechnung und fügen Sie sie erneut hinzu, um ihn neu zu lesen.
 reconciliation-group-reread-retry = Die offenen Beträge wurden neu gelesen: Prüfen Sie die Differenz und speichern Sie erneut.
 reconciliation-group-reread-blocked = Es wurde nichts gespeichert: Beachten Sie, was das Speichern noch verhindert.
-reconciliation-group-account-check-retry = Kesh verlangt ein Konto für die Differenz: Prüfen Sie das gewählte Konto und speichern Sie erneut.
+reconciliation-group-account-check-retry = Kesh verlangt ein Konto für die Differenz: Prüfen Sie das angezeigte Konto und speichern Sie erneut.
 reconciliation-group-rounding-info = Rundung von { $amount } auf das Rundungskonto gebucht
 reconciliation-group-rounding-not-configured = Es ist kein Konto für Rundungsdifferenzen festgelegt: Bitten Sie den Administrator, eines festzulegen.
 reconciliation-group-account-label = Konto der Differenz
@@ -2178,7 +2178,7 @@ bank-accounts-labels-is-primary = Hauptkonto
 bank-accounts-labels-primary-badge = Hauptkonto
 bank-accounts-labels-archived-badge = Archiviert
 bank-accounts-confirm-archive = Archivierung dieses Bankkontos bestätigen? Diese Aktion ist in v0.1 unwiderruflich.
-bank-accounts-tooltip-journal-account = Verbindet dieses Bankkonto mit einem Konto aus dem Kontenrahmen (typisch 1010 Post, 1020 Bank). Ermöglicht der automatischen Abstimmung, Buchungen auf das richtige Konto zu erstellen, und die Anzeige des Saldos auf der Startseite. Mehrere Konten: Wenn Sie mehrere separate Kontokorrente haben, verbinden Sie mit einem spezifischen Unterkonto (1020.001 BCV CHF), nicht mit dem übergeordneten Konto 1020.
+bank-accounts-tooltip-journal-account = Verbindet dieses Bankkonto mit einem Konto aus dem Kontenrahmen (typisch 1010 Post, 1020 Bank). Ermöglicht der Abstimmung, Buchungen auf dem richtigen Konto vorzuschlagen, und die Anzeige des Saldos auf der Startseite. Mehrere Konten: Wenn Sie mehrere separate Kontokorrente haben, verbinden Sie mit einem spezifischen Unterkonto (1020.001 Kontokorrent CHF), nicht mit dem übergeordneten Konto 1020.
 bank-accounts-toast-create-success = Bankkonto erstellt.
 bank-accounts-toast-update-success = Bankkonto geändert.
 bank-accounts-toast-archive-success = Bankkonto archiviert.

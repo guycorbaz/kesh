@@ -1,0 +1,61 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Migrer depuis un autre logiciel}\label{sec:migrer-livres}
+\keshdebuttroisparties
+
+\subsection{Reprendre ses livres avec un agent IA}\label{sec:migrer-methode}
+
+\keshconcept
+
+Migrer, c'est reprendre dans Kesh le plan comptable, les contacts, les soldes d'ouverture et les écritures de l'exercice courant. Kesh n'a pas d'import des livres d'un autre logiciel. Un agent IA lit l'ancien logiciel avec ses propres accès, puis écrit dans Kesh par l'API REST. Il contrôle ensuite le résultat par le serveur MCP ou par l'API en lecture (\S\ref{sec:mcp}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Installez une instance jetable de Kesh. Prenez la sauvegarde complète de l'instance réelle (\S\ref{sec:sauvegarde-avant-maj}, \S\ref{sec:sauvegarde-et-restauration}).
+    \item Créez l'exercice et choisissez le plan comptable dans l'assistant de premier démarrage (\S\ref{sec:premier-demarrage}).
+    \item Créez à l'écran les groupes du plan comptable, en tant qu'Administrateur ou Comptable.
+    \item Dans \emph{Paramètres} → \emph{Clés API}, créez une clé \texttt{read-write} sous un compte Comptable, avec une expiration proche (\S\ref{sec:api-keys}).
+    \item Un Administrateur ouvre \emph{Administration} → \emph{Serveur MCP}, active le serveur (\S\ref{sec:mcp-activer}), puis crée une clé de portée \texttt{books:read} (\S\ref{sec:mcp-cles}).
+    \item Donnez la consigne ci-dessous à l'agent. Il reprend, dans l'ordre : le plan comptable, les contacts, les soldes d'ouverture, les écritures.
+    \item Comparez la balance de Kesh à celle de l'ancien logiciel, compte par compte.
+    \item Corrigez les écarts, puis révoquez les deux clés.
+    \item Rejouez la reprise sur l'instance réelle.
+\end{keshetapes}
+
+La consigne type pour l'agent, sans donnée réelle~:
+
+\begin{lstlisting}
+Tu reprends les livres d'une société dans Kesh.
+- Lis l'ancien logiciel, sans jamais y écrire.
+- Écris dans Kesh seulement par l'API REST, avec la clé fournie.
+- Reprends dans cet ordre : plan comptable, contacts,
+  soldes d'ouverture, écritures.
+- Ne devine jamais un compte : demande-le.
+- Arrête-toi au premier refus de Kesh et rapporte-le.
+- Ne rejoue jamais une écriture sans la relire
+  (GET /journal-entries).
+- À la fin, lis la balance de Kesh pour la comparer.
+\end{lstlisting}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne garantit pas que la reprise soit complète. Seule la balance comparée compte par compte le montre. % R1847
+    \item Une clé d'API est \texttt{read} ou \texttt{read-write}, sur toute l'API de la société. Son droit est celui de son créateur, limité par sa portée. Une clé \texttt{read} refuse toute écriture (\texttt{403 API\_KEY\_READ\_ONLY}). % R1848
+    \item Une clé se crée à l'écran, jamais par l'API. % R1849
+    \item L'administration est fermée aux clés : utilisateurs, taux et codes de TVA, réglages de facturation, réouverture d'un exercice. Ces gestes se font à l'écran, par un Administrateur. % R1850
+    \item La création de groupes du plan comptable refuse toute clé (\texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}). Elle se fait à l'écran. % R1851
+    \item Kesh ne limite pas le débit des requêtes d'une clé. Donnez-lui une expiration courte et révoquez-la après la reprise. % R1852
+    \item Une clé \texttt{read-write} d'un Comptable ou d'un Administrateur crée les exercices, les comptes, les contacts et les écritures. % R1853
+    \item \texttt{POST /opening-balances} n'est admis que si le premier exercice est ouvert et la société sans écriture. Ensuite, complétez compte par compte avec \texttt{POST /opening-balances/complete}. % R1854
+    \item Kesh refuse une écriture identique à une écriture existante (\texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE}), sauf si le corps porte \texttt{confirmNotDuplicate: true}. Après une réponse perdue, relisez le journal avant de renvoyer. % R1855
+    \item Kesh refuse une écriture hors d'un exercice, dans un exercice clôturé, sur un compte non imputable, ou déséquilibrée. % R1856
+    \item Le serveur MCP n'écrit rien dans les livres. Une clé du serveur MCP n'est pas une clé d'API. Sous la politique de validation requise, chaque réponse qui porte des données attend la validation d'un Administrateur à l'écran. % R1857
+    \item L'API ne joint aucune pièce justificative à une écriture. % R1858
+    \item Ne donnez à l'agent que les droits nécessaires : une clé \texttt{read} pour tout ce qui lit, une clé \texttt{read-write} pour l'écriture seulement, retirée ensuite. % R1859
+    \item Ce chapitre ne décrit pas la reprise des factures émises, des rappels, des pièces ni de l'historique de l'ancien logiciel. % R1860
+\end{itemize}
+
+Le guide d'intégration (\texttt{docs/api-external.md}) détaille chaque appel et chaque code d'erreur.
+
+\keshfintroisparties

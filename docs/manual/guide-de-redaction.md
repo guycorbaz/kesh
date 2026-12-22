@@ -216,6 +216,12 @@ Chaque prompt de développement et de revue d'un chapitre cite ce guide
 | Versions et numéros d'issue | relue en revue (point 13) |
 | Aucun nom de tiers | relue en revue, et garde G26 pour sa liste |
 | Concision : une règle écrite une fois, pas d'annonce | relue en revue (point 15), mots et pages mesurés à chaque passe |
+| Un marqueur `% R###` à chaque règle entrée par une fusion | relue en revue : aucune marque `% report`, inventaire de l'epic fusionné dans la même PR |
+
+**Une puce qui entre par une fusion** (un epic dont la branche reprend `main`) porte son marqueur
+`% R###` dès la fusion, tiré du plus grand marqueur du manuel plus un
+(`grep -rhoE "% R[0-9]+" docs/manual/fr | sed 's/% R//' | sort -n | tail -1`). La marque `% report`
+n'existe plus. L'inventaire de l'epic fusionné reçoit les nouveaux marqueurs dans la même PR. Le script `langage-clair.py` compte les marqueurs `R` suivis d'au moins trois chiffres.
 
 ## 13. Versions et numéros d'issue
 
