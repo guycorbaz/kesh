@@ -1,6 +1,6 @@
 # Story 112-5a : frontend — textes, i18n et écrans de facture (lot sans risque ; #1086, #1783 et #1530 sorties ; 112-5b : accessibilité)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5a-frontend-textes-et-factures`, partie de `main` après l'entrée de la 0.28.0. **Scission de la 112-5 d'origine** (passe P1 de validation, 2026-12-21) : voir *Dérogation et scission* ; la 112-5b porte la moitié accessibilité et contours. Les issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code, **les décomptes de #1086, #1783 et #1530 refaits** (§ *Les trois issues larges*). **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : textes (quatre locales), attributs ; **aucune règle métier, aucune migration, aucun contrat d'API**.*
 
@@ -135,6 +135,7 @@ Le motif du refus de finalisation n'offre qu'un lien si Q5 est retenue.
 - **Issues fermables** : #1960 oui ; #2078 oui ; #2048 oui (axe non joué, retirer `withTags` à l'intégration de l'Epic 70) ; #1222 oui ; #1206 oui (phrase au manuel) ; **#1775 oui, sous réserve que les messages d'erreur construits en script soient tracés à part**. #1086, #1783, #1530 restent ouvertes.
 
 - **2026-12-21 — Revue P2 (Sonnet) sur 2725660d8..3158ae6d4 : 0/0/0/2.** R2-2 corrigé par l'orchestrateur, texte du manuel seul (`onboarding.tex`) : la finalisation est refusée aussi pour le compte de produit par défaut (`onboarding.rs:1347`, `DefaultInvoiceSetting::Revenue`), relu au code. R2-1 (le test d'inventaire reste une liste fermée) : angle mort déjà déclaré en tête du test, sans changement. **Boucle de revue close** (P1 Opus, P2 Sonnet).
+- **2026-12-22 — Clôture.** Gate complet vert sur la tête 1222139c9 : gate-ci (run `112-5a`) 9560 passés, 0 échec, 37 ignorés ; frontend et E2E rejoués (run `112-5a-e2e`) : frontend vert, E2E 858 passés, seulement les sept échecs de la KF-029, aucun « pool timed out » au journal du serveur. Le premier E2E (run `112-5a`) s'était effondré (745 passés, environ 110 échecs) sur l'épuisement du pool de connexions du serveur (75 « pool timed out », 22:23 à 22:53 UTC), environnemental et suivi par la 111-3 (journaux gardés dans `kesh-gate-logs/e111/111-3-pieces/`). Statut `done`.
 
 ## Dev Agent Record
 
