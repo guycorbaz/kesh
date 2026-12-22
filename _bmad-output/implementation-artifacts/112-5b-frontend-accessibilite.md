@@ -1,6 +1,6 @@
 # Story 112-5b : frontend — accessibilité, contours et compte archivé (lot sans risque ; scindée de la 112-5)
 
-Status: review
+Status: done
 
 *Fiche issue de la scission de la 112-5 d'origine (passe P1 de validation, 2026-12-21, décision de l'orchestrateur, à confirmer par Guy) ; rédigée le 2026-12-20 (Sonnet 5.5) avec la 112-5, code lu dans `kesh-rel0280` (tête `ad81a4500`), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-5b-frontend-accessibilite`, partie de `main` après l'entrée de la 0.28.0. Les quatre issues et leurs commentaires ont été relus (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : attributs, une classe CSS, un libellé ; **aucune règle métier, aucune migration, aucun contrat d'API**. **Trois modules** de production : `shared/utils`, `components/ui`, `features/dunning`.*
 
@@ -104,3 +104,4 @@ La 112-5a (#1960, #2078, #1775, #1222, #1206, #2048) ; les autres sites d'un `#i
 ## Change Log (développement)
 
 - 2026-12-21 — Revue P1 (Opus) : 0/0/2/2, remédiée. Rejeu après remédiation : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; `npm run build` vert ; `vitest run` complet 583 fichiers, 10 336 tests, tous verts ; capture du compte archivé reprise (« 3490 Frais de rappel (archivé) »). Gate complet et E2E complet : non lancés (orchestrateur).
+- **2026-12-22 — Clôture.** Gate complet vert sur la tête 855d86cf6 : gate-ci (run `112-5b`) 9560 passés, 0 échec, 37 ignorés ; frontend 10 336 tests verts ; E2E rejoué (run `112-5b-e2e`) 858 passés, seulement les sept échecs de la KF-029. Le premier E2E (run `112-5b`) avait cinq échecs de plus (`theme-couleurs:80`, `vat-assistant:290`, `vat-return-correction:113`, `vat-return-documents:135`, `wise-import:270` ; 846 passés, 12 échecs, 7 non joués), tous dans ses dix dernières minutes, pendant la compilation d'un autre gate sur la seconde voie ; aucun ne touche un fichier de la story, et aucun ne se reproduit au rejeu sur la même tête : classés comme pollution de l'environnement, non comme échecs attendus. Liste gardée dans `kesh-gate-logs/e112/112-5b-e2e-echecs-run1.txt`. Statut `done`.

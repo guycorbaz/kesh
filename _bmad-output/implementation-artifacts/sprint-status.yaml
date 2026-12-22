@@ -1938,5 +1938,5 @@ development_status:
   112-3-tests-rust: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-4-tests-e2e-et-recette: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-5a-frontend-textes-et-factures: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
-  112-5b-frontend-accessibilite: review
+  112-5b-frontend-accessibilite: done  # 2026-12-22 close (gate complet vert, runs 112-5b et 112-5b-e2e)
   epic-112-retrospective: optional
