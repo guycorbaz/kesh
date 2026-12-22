@@ -2,10 +2,11 @@
 # e2e-veille-pool.sh — la veille du pool de connexions pendant un E2E complet (story 111-3, #1666).
 #
 # Relève, chaque seconde, trois choses côté MariaDB et les écrit dans un fichier horodaté :
-#   - `information_schema.processlist`  : les sessions de l'utilisateur de la base de l'E2E ;
+#   - `information_schema.processlist`  : les sessions de l'utilisateur de la base de l'E2E, une ligne par session :
+#       horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO (200 premiers caractères) ;
 #   - `information_schema.innodb_trx`   : les transactions ouvertes ;
 #   - `Threads_connected`               : le nombre de connexions du serveur.
-# Elle n'écrit rien dans la base, ne touche à aucun code de Kesh, et ne fait QUE lire. Son seul but :
+# Elle n'écrit rien dans la base (ses requêtes sont des SELECT), ne touche à aucun code de Kesh, et ne fait QUE lire. Son seul but :
 # qu'au premier « pool timed out » d'une cascade, on sache qui tenait les connexions (hypothèses H1 à H4
 # de la fiche 111-3). Elle ne conclut sur aucune cause.
 #
@@ -14,23 +15,25 @@
 #       (--conteneur NOM | --hote HOTE --port PORT) --utilisateur UTILISATEUR
 #       [--utilisateur-session UTILISATEUR_DES_SESSIONS_A_RELEVER]
 #
-#   --sortie              fichier de relevé (créé, jamais écrasé : le jour et l'heure vont dans son nom).
+#   --sortie              fichier de relevé (créé, jamais écrasé ; son nom, avec le jour et l'heure, est au choix de l'appelant).
 #   --pid                 s'arrête quand ce processus n'existe plus (le runner Playwright, par exemple).
 #   --conteneur           passe par `docker exec -e MYSQL_PWD NOM mariadb` ; sinon `mariadb -h HOTE -P PORT`.
 #   --utilisateur         compte de connexion à la veille. `innodb_trx` exige le privilège PROCESS (que `kesh` n'a
 #                         pas : sa requête rend alors ERREUR, les deux autres relevés continuent) ; le serveur
-#                         d'exécution se connecte donc en `root` de la base de dev, en lecture seule.
+#                         d'exécution se connecte donc en `root` de la base de dev (le compte n'est pas en lecture seule ; ce sont les requêtes du script qui le sont).
 #   --utilisateur-session compte dont on relève les sessions (par défaut : le même ; c'est celui de la
 #                         `DATABASE_URL` du backend de l'E2E).
 # Le mot de passe se prend dans `MYSQL_PWD` : jamais en argument, jamais affiché ni écrit au relevé.
-# Arrêt propre : SIGTERM/SIGINT, ou fin du PID donné ; la dernière ligne du relevé dit pourquoi.
+# Arrêt propre : SIGTERM, ou fin du PID donné ; la dernière ligne du relevé dit pourquoi. SIGINT n'est pas garanti :
+# lancée en arrière-plan (`&`) depuis un shell non interactif, la veille hérite de SIGINT ignoré ; arrêter par `kill -TERM`.
+# Un client SQL qui se bloque au-delà de son délai de connexion (5 s) retarde l'arrêt d'autant (cas rare).
 # Variable d'injection (tests) : KESH_VEILLE_CLIENT remplace la commande du client SQL.
 
 set -euo pipefail
 
 SORTIE=""; PID=""; INTERVALLE=1; CONTENEUR=""; HOTE=""; PORT=""; UTIL=""; UTIL_SESSION=""
 
-usage() { sed -n '2,24p' "$0" >&2; exit 2; }
+usage() { sed -n '2,30p' "$0" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --sortie) SORTIE=${2:?}; shift 2 ;;
@@ -61,14 +64,14 @@ CLIENT=()
 if [ -n "${KESH_VEILLE_CLIENT:-}" ]; then
   read -r -a CLIENT <<< "$KESH_VEILLE_CLIENT"
 elif [ -n "$CONTENEUR" ]; then
-  CLIENT=(docker exec -i -e MYSQL_PWD "$CONTENEUR" mariadb -u "$UTIL")
+  CLIENT=(docker exec -i -e MYSQL_PWD "$CONTENEUR" mariadb --connect-timeout=5 -u "$UTIL")
 else
-  CLIENT=(mariadb -h "$HOTE" -P "${PORT:-3306}" -u "$UTIL")
+  CLIENT=(mariadb --connect-timeout=5 -h "$HOTE" -P "${PORT:-3306}" -u "$UTIL")
 fi
 
 # Une requête par appel : l'échec de l'une (innodb_trx exige le privilège PROCESS, que `kesh` n'a pas)
 # ne masque pas les deux autres. Pour `innodb_trx` et les sessions des AUTRES comptes, se connecter en `root`.
-REQ_PROCESSLIST="SELECT 'processlist', ID, USER, COMMAND, TIME, IFNULL(STATE,''), IFNULL(LEFT(REPLACE(INFO,'\n',' '),200),'') FROM information_schema.processlist WHERE USER = '${UTIL_SESSION}' ORDER BY ID"
+REQ_PROCESSLIST="SELECT 'processlist', ID, USER, IFNULL(DB,''), HOST, COMMAND, TIME, IFNULL(STATE,''), IFNULL(LEFT(REPLACE(INFO,'\n',' '),200),'') FROM information_schema.processlist WHERE USER = '${UTIL_SESSION}' ORDER BY ID"
 REQ_TRX="SELECT 'innodb_trx', trx_mysql_thread_id, trx_state, trx_started, IFNULL(trx_wait_started,''), IFNULL(LEFT(REPLACE(trx_query,'\n',' '),200),'') FROM information_schema.innodb_trx ORDER BY trx_started"
 REQ_THREADS="SELECT 'threads_connected', VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'THREADS_CONNECTED'"
 

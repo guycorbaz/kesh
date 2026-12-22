@@ -139,11 +139,12 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 - **2026-12-21 — Tâche 1 (orchestrateur)** : relevé demandé à l'agent du contributeur par courriel (2026-12-21 vers 3 h) ; réponse à consigner ici. Le développement de la story attend une voie libre du serveur d'exécution (trois E2E complets, base neuve) : il se joue là, non sur la station.
 - **2026-12-21 — Réponse du contributeur (tâche 1)** : un relevé, E2E complet fr_CH du 14.12 (branche de son Epic 84, base de main v0.26.x, tmpfs, deux gates lourds possibles en parallèle sur sa station). 81 lignes « pool timed out while waiting for an open connection », la première onze secondes après un login réussi, puis par paquets ; ni `sqlx::pool=debug`, ni processlist. **Premiers rouges : `mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57` — cinq des sept échecs « attendus » de KF-029 (#97)**, qui passaient rejoués isolés. Hypothèse neuve à mettre à l'épreuve dans le plan de mesure : une partie de KF-029 serait la même cascade de pool (consigner, pour chaque passage, si les échecs KF-029 coïncident avec le premier timeout). Le contributeur relèvera son prochain E2E complet avec `RUST_LOG=sqlx::pool=debug` et processlist.
 
+- **2026-12-22 — Revue P1 (Opus) : 0/0/4/5, remédiée** : R1 (`RUST_LOG=info,sqlx::pool=debug`), R2 (doc sans script ni recette hors dépôt), R3 (`DB` et `HOST` dans `processlist`), R4 (test des vraies commandes `docker`/`mariadb`, mutations prouvées), R5 à R9 en un lot (`timeout` et message, phrase de garantie, en-tête du script et `--connect-timeout=5`, `in-progress` annoté, H4 « non observée »). Statut : review.
 - **2026-12-22 — Trois passages joués (orchestrateur) ; sortie B retenue.** Voir Dev Agent Record § Trois passages. Statut : review.
 
 ## Dev Agent Record
 
-*Développement du 2026-12-22 (Sonnet 5.5). Statut laissé à `in-progress` : les trois passages (tâche 3) et les bisections (tâche 5) se jouent sur le serveur d'exécution, hors de cette session ; recette : `kesh-gate-logs/e111/111-3-passages.md`. Aucun code de production touché.*
+*Développement du 2026-12-22 (Sonnet 5.5). Statut alors `in-progress` (aujourd'hui `review`) : les trois passages (tâche 3) et les bisections (tâche 5) se jouent sur le serveur d'exécution, hors de cette session ; recette : `kesh-gate-logs/e111/111-3-passages.md`. Aucun code de production touché.*
 
 ### Étape 0.2 — prémisses relues contre l'arbre fusionné (`0a7c2e470`)
 
@@ -178,7 +179,7 @@ Dépend de la 0.28.0 dans `main`. **Epic 112** : 112-4 (specs E2E) recoupe cette
 
 ### Reste à jouer (hors cette session) — *historique, voir « Trois passages » ci-dessous*
 
-Tâche 3 (trois passages complets, base neuve), tâche 5 (H2 à 10 connexions ; H5 specs seules), tâche 6 (rapport, sortie A ou B), tâche 1 déjà consignée. Tâche 7 : rien (sortie B) ; tâche 8 : `docs/testing.md` § *Une cascade de « pool timed out »* écrite (AC5), à compléter des résultats établis. Fichiers touchés : `scripts/e2e-veille-pool.sh`, `scripts/tests/e2e-veille-pool.test.sh`, `docs/testing.md`, cette fiche, `sprint-status.yaml` (ligne 111-3 : `in-progress`).
+Tâche 3 (trois passages complets, base neuve), tâche 5 (H2 à 10 connexions ; H5 specs seules), tâche 6 (rapport, sortie A ou B), tâche 1 déjà consignée. Tâche 7 : rien (sortie B) ; tâche 8 : `docs/testing.md` § *Une cascade de « pool timed out »* écrite (AC5), à compléter des résultats établis. Fichiers touchés : `scripts/e2e-veille-pool.sh`, `scripts/tests/e2e-veille-pool.test.sh`, `docs/testing.md`, cette fiche, `sprint-status.yaml` (ligne 111-3 : `in-progress` à l'époque, `review` aujourd'hui).
 
 ### Trois passages (2026-12-22, serveur d'exécution, voie 2, port 3001, commit `c711a0897`) — tâche 3
 
@@ -220,16 +221,19 @@ Résultat par hypothèse (AC2, mesure à l'appui) :
 - **H1** (connexion non rendue) : **non tranchée**. Pour : des sessions `Sleep` de 30 à 50 min dans les trois passages (forme du relevé du contributeur). Contre : aucun timeout, et le relevé ne permet pas d'attribuer ces sessions au pool de l'E2E (filtre par utilisateur).
 - **H2** (pool de 5 trop juste) : **non tranchée, non jouée** (aucune cascade à bisecter).
 - **H3** (crochet `after_release`) : **non tranchée** ; aucune restitution lente observée dans les journaux (pas de `acquire` lent), mais le crochet n'est pas chronométré par le journal de `sqlx::pool`.
-- **H4** (verrou de métadonnées sur `TRUNCATE`) : **écartée pour ces trois passages** : aucun `TRUNCATE` ne dépasse 1,01 s et aucun n'apparaît bloqué dans `innodb_trx` ; non écartée en général (#1021).
+- **H4** (verrou de métadonnées sur `TRUNCATE`) : **non observée** (aucune cascade sur ces trois passages, donc rien à expliquer) : aucun `TRUNCATE` ne dépasse 1,01 s et le `processlist` ne porte aucun état `metadata lock` (0 ligne sur les trois relevés) ; ni confirmée ni écartée comme cause d'une cascade (#1021).
 - **H5** (futures abandonnées) : **non tranchée, non jouée**.
 - **H6** (charge de l'autre voie) : **non confirmée** : deux passages sur trois ont eu un gate complet voisin et aucun n'a cascadé ; avec le 22.12 de la 112-5a (vert) et la 112-4 (vert sous compilation), la charge n'est ni nécessaire ni suffisante d'après ces seuls faits.
 Nombre de passages joués : **3** (AC1) ; non-déterminisme (angle mort de la fiche) : trois passages verts **ne prouvent pas** l'absence de la cascade. L'hypothèse « KF-029 = cascade » est affaiblie pour ces trois passages (sept échecs sans timeout), non réfutée.
 
 **Propositions pour l'orchestrateur** (il ouvre les issues ; je n'en ouvre aucune) :
 1. **#1666 reste ouverte** avec le rapport (cette section) en commentaire, milestone « Plus tard », étiquettes `technical-debt` ; condition de rouverture : prochaine cascade, relever `processlist` et `veille.tsv` au premier `pool timed out` (`docs/testing.md`).
-2. **Issue d'outillage, P3** : la veille filtre par utilisateur ; ajouter la colonne `db` (et l'hôte du client) à la ligne `processlist` pour séparer les sessions de l'E2E de celles de l'autre voie, faute de quoi les `Sleep` de 50 min restent inattribuables (ce passage n'a pas pu les départager).
-3. **Veille gardée en place** sur chaque E2E complet du serveur (`VEILLE=1` de `gate-branche.sh`), jusqu'à la prochaine cascade ; bisection H2 à rejouer alors, avec au moins deux passages à 5 en cascade avant ceux à 10.
-4. Renvoi aux voisines #2006 et #1021 ; les trois échecs isolés (`vat-assistant:240`, `vat-return-documents:135`, `dunning-roundtrip:46`) à rejouer isolément avant toute issue (règle « un échec ne devient attendu que prouvé »), `vat-return-documents:135` étant récurrent avec la 112-5b.
+2. **Veille gardée en place** sur chaque E2E complet du serveur (`VEILLE=1` de `gate-branche.sh`), jusqu'à la prochaine cascade ; bisection H2 à rejouer alors, avec au moins deux passages à 5 en cascade avant ceux à 10.
+3. Renvoi aux voisines #2006 et #1021 ; les trois échecs isolés (`vat-assistant:240`, `vat-return-documents:135`, `dunning-roundtrip:46`) à rejouer isolément avant toute issue (règle « un échec ne devient attendu que prouvé »), `vat-return-documents:135` étant récurrent avec la 112-5b.
+
+### Remédiation de la revue P1
+
+Prémisses relues au code : `logging.rs:104-105` (`EnvFilter::new(raw)`, base `sqlx=warn` seulement), script ancien l.61-67 et l.71 (ni `DB` ni `HOST`, branches `docker`/`mariadb` jamais exécutées par le test). R1-111-3-1 : `docs/testing.md` prescrit `RUST_LOG=info,sqlx::pool=debug`. R1-111-3-2 : la doc ne décrit plus `gate-branche.sh` ni la recette (hors dépôt) ; elle dit comment lancer la veille autour d'un E2E (arrière-plan, `kill -TERM`, ou `--pid`). R1-111-3-3 : `processlist` relève `DB` et `HOST` (en-tête du script, doc, cas 8 du test) ; la proposition d'issue P3 est retirée (sans objet). R1-111-3-4 : cas 9 et 10 avec faux `docker` et `mariadb` en tête du `PATH` ; mutations `-e MYSQL_PWD="$MYSQL_PWD"` (docker) et `-p"$MYSQL_PWD"` (mariadb) : chacune rougit 2 vérifications, restaurées. LOW : -5 `timeout` autour des exécutions, message `--sortie est obligatoire` vérifié ; le test n'est **pas** lancé par `ci.yml` (je n'y touche pas) ; -6 phrase de la doc corrigée ; -7 en-tête (nom du relevé au choix de l'appelant, compte non en lecture seule, SIGTERM seul garanti, aide jusqu'à la ligne du mot de passe, `--connect-timeout=5` ajouté aux deux commandes : l'option existe pour `mariadb`) ; -8 `in-progress` annoté ; -9 H4 « non observée ».
 
 ### Fichiers touchés (récapitulatif)
 
