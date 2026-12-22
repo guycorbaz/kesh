@@ -342,6 +342,13 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod scan_qr_tests",
             FormeItem::ModAvecCorps,
         ),
+        // 111-1 (#825) : la conversion du corps de création en facture fournisseur, avec ses
+        // planchers contrôlés en tête de route.
+        (
+            "kesh-api/src/routes/supplier_invoices.rs",
+            "mod to_new_supplier_invoice_tests",
+            FormeItem::ModAvecCorps,
+        ),
         ("kesh-api/src/util.rs", "fn code", FormeItem::Fonction),
         (
             "kesh-core/src/bank_imports/manual.rs",
