@@ -2086,8 +2086,10 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
     assert_eq!(staging_status(&pool, s2).await, "to_complete");
 
     // (c) Story v017-3b (AC-6, validation P2, R2) — la complétion passe par la
-    // MÊME passe de forme que la saisie : un produit négatif et sous le centime
-    // y reçoit le refus de positivité, comme `POST /supplier-invoices`. Tue M13.
+    // MÊME passe de forme que la saisie : une quantité négative (produit négatif
+    // et sous le centime) y reçoit le refus de positivité, comme
+    // `POST /supplier-invoices`. Tue M13. Story 111-1 : le plancher est en tête
+    // de route, donc 400 `VALIDATION_ERROR` qui nomme la ligne (non plus 409).
     let s3 = seed_staging(
         &pool,
         ctx.seeded.company_id,
@@ -2114,9 +2116,13 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(r3.status(), 409);
+    assert_eq!(r3.status(), 400);
     let b3: Value = r3.json().await.unwrap();
-    assert_eq!(b3["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(b3["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        b3["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(staging_status(&pool, s3).await, "to_complete");
     assert_eq!(
         supplier_invoice_count(&pool, ctx.seeded.company_id).await,

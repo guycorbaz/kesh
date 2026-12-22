@@ -162,7 +162,8 @@ fn generate_purchase_journal_lines(
     // unique de `kesh-core`, celle qui donne aussi son total au brouillon : la
     // validation écrit le montant que le brouillon affichait (DRY).
     let pairs: Vec<(Decimal, Decimal)> = lines.iter().map(|(ht, rate, _)| (*ht, *rate)).collect();
-    let (_, total_vat, total_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs);
+    let (_, total_vat, total_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs)
+        .map_err(|_| DbError::SupplierInvoiceTotalOutOfRange)?;
     let mut entry_lines: Vec<NewJournalEntryLine> = Vec::with_capacity(lines.len() + 2);
 
     // (0..N) Débit charge par ligne (HT).
@@ -383,6 +384,18 @@ pub async fn list_filtered(
     Ok((items, total))
 }
 
+/// Le produit `quantité × prix` d'une ligne par `checked_mul` : un débordement est
+/// [`DbError::SupplierLineOutOfRange`] (Story 111-1, #825). Helper isolé, appelé en
+/// une ligne par [`purchase_lines_form`].
+fn checked_line_product(
+    index: usize,
+    line: &crate::entities::NewSupplierInvoiceLine,
+) -> Result<Decimal, DbError> {
+    line.quantity
+        .checked_mul(line.unit_price)
+        .ok_or(DbError::SupplierLineOutOfRange { line: index + 1 })
+}
+
 /// La passe de **forme** des lignes d'une facture fournisseur — Story v017-3b
 /// (#687, D9) : pure, sans I/O ni verrou.
 ///
@@ -393,6 +406,14 @@ pub async fn list_filtered(
 /// du taux de TVA. Le premier refus l'emporte, ligne par ligne. Rend les
 /// `line_total` dans l'ordre des lignes : l'appelant ne refait **aucun** second
 /// produit.
+///
+/// **Défense en profondeur** (Story 111-1, #825) : la route juge d'abord, par
+/// ses propres refus 400, les planchers (quantité, prix), les plafonds de ligne
+/// et le taux de TVA (0 à 100) — ce que cette passe en retrouve n'est atteint que
+/// par un appel direct, ou, pour le **prix nul**, que la route accepte : le
+/// dépôt le refuse ici en `IllegalStateTransition` (409, existant). Un produit
+/// que `Decimal` ne représente pas est [`DbError::SupplierLineOutOfRange`]
+/// (400), jamais une panique.
 ///
 /// **Un seul ordre, deux chemins** : la saisie l'appelle (le brouillon,
 /// [`create_draft_in_tx`] et [`update_draft_in_tx`], puis [`validate_in_tx`]),
@@ -408,19 +429,31 @@ pub fn purchase_lines_form(
     for (index, line) in lines.iter().enumerate() {
         // (a) Positivité, AVANT le centime : un produit nul ou négatif ne sort
         //     jamais en « pas au centime » (validation P2, R1 ; mutation M10).
-        if line.quantity <= Decimal::ZERO
-            || line.unit_price <= Decimal::ZERO
-            || line.quantity * line.unit_price <= Decimal::ZERO
-        {
+        //     Le produit se calcule par `checked_mul` (Story 111-1, #825) : un
+        //     débordement est un refus 400, jamais une panique.
+        if line.quantity <= Decimal::ZERO || line.unit_price <= Decimal::ZERO {
+            return Err(DbError::IllegalStateTransition(
+                "chaque ligne doit avoir une quantité et un prix strictement positifs".into(),
+            ));
+        }
+        let product = checked_line_product(index, line)?;
+        if product <= Decimal::ZERO {
             return Err(DbError::IllegalStateTransition(
                 "chaque ligne doit avoir une quantité et un prix strictement positifs".into(),
             ));
         }
         // (b) Le centime — la seule définition de la règle (kesh-core).
         let line_total = kesh_core::accounting::purchase_line_total(line.quantity, line.unit_price)
-            .map_err(|e| DbError::SupplierLineNotInCentimes {
-                line: index + 1,
-                line_total: e.line_total,
+            .map_err(|e| match e {
+                kesh_core::accounting::LineNotInCentimes::NotInCentimes { line_total } => {
+                    DbError::SupplierLineNotInCentimes {
+                        line: index + 1,
+                        line_total,
+                    }
+                }
+                kesh_core::accounting::LineNotInCentimes::OutOfRange => {
+                    DbError::SupplierLineOutOfRange { line: index + 1 }
+                }
             })?;
         // (c) Les bornes du taux de TVA.
         if line.vat_rate < Decimal::ZERO || line.vat_rate > Decimal::from(100) {
@@ -843,13 +876,21 @@ async fn check_draft_input_in_tx(
 
 /// Le TTC d'un brouillon, par la fonction pure unique de `kesh-core`
 /// ([`kesh_core::accounting::purchase_invoice_totals`], C-v017-4-27).
-fn draft_total(lines: &[crate::entities::NewSupplierInvoiceLine], totals: &[Decimal]) -> Decimal {
+///
+/// Story 111-1 (#825) : les sommes sont contrôlées ; un débordement est
+/// [`DbError::SupplierInvoiceTotalOutOfRange`] (400), propagé, jamais une panique.
+fn draft_total(
+    lines: &[crate::entities::NewSupplierInvoiceLine],
+    totals: &[Decimal],
+) -> Result<Decimal, DbError> {
     let pairs: Vec<(Decimal, Decimal)> = lines
         .iter()
         .zip(totals)
         .map(|(l, t)| (*t, l.vat_rate))
         .collect();
-    kesh_core::accounting::purchase_invoice_totals(&pairs).2
+    kesh_core::accounting::purchase_invoice_totals(&pairs)
+        .map(|(_, _, ttc)| ttc)
+        .map_err(|_| DbError::SupplierInvoiceTotalOutOfRange)
 }
 
 /// Insère les lignes d'une facture, positions renumérotées depuis 0.
@@ -950,7 +991,7 @@ pub async fn create_draft_in_tx_with_policy(
     // suite rend son refus habituel (précédence inchangée).
     lock_supplier_in_tx(tx, new.company_id, new.contact_id).await?;
     let line_totals = check_draft_input_in_tx(tx, &new).await?;
-    let total = draft_total(&new.lines, &line_totals);
+    let total = draft_total(&new.lines, &line_totals)?;
     let confirmed = guard_duplicates_in_tx(
         tx,
         new.company_id,
@@ -1152,7 +1193,7 @@ pub async fn update_draft_in_tx_with_policy(
         .await
         .map_err(map_db_error)?;
     let line_totals = check_draft_input_in_tx(tx, &new).await?;
-    let total = draft_total(&new.lines, &line_totals);
+    let total = draft_total(&new.lines, &line_totals)?;
     let key_changed = locked.contact_id != new.contact_id
         || normalize_supplier_invoice_number(locked.supplier_invoice_number.as_deref())
             != normalize_supplier_invoice_number(new.supplier_invoice_number.as_deref())

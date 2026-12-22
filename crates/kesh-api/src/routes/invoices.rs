@@ -45,7 +45,8 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{
-    MAX_DECIMAL_SCALE, MAX_LINE_TOTAL, MAX_QUANTITY, MAX_UNIT_PRICE, line_scale_error, scale_within,
+    MAX_DECIMAL_SCALE, check_line_total_max, check_quantity_max, check_quantity_positive,
+    check_unit_price_max, check_unit_price_non_negative, line_scale_error, scale_within,
 };
 use crate::services::acces::ContexteAcces;
 use crate::services::factures::{self, DemandeEcheances, DemandeListeFactures, ReglementFacture};
@@ -566,47 +567,25 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
     let unit_price = required(req.unit_price, "le prix unitaire")?;
     let vat_rate = required(req.vat_rate, "le taux de TVA")?;
 
-    if quantity <= Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : la quantité doit être strictement positive",
-            index + 1
-        )));
-    }
+    // Story 111-1 (#825) : planchers et plafonds sont les fonctions partagées de
+    // `limits.rs` (la facture fournisseur les appelle aussi) ; **l'ordre de leurs
+    // refus ne change pas** : plancher, échelle, plafond — la quantité, puis le
+    // prix, puis le total de ligne.
+    check_quantity_positive(index, quantity)?;
     if !scale_within(&quantity, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "la quantité"));
     }
-    if quantity > *MAX_QUANTITY {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : quantité trop élevée",
-            index + 1
-        )));
-    }
+    check_quantity_max(index, quantity)?;
 
-    if unit_price < Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : le prix unitaire doit être positif ou nul",
-            index + 1
-        )));
-    }
+    check_unit_price_non_negative(index, unit_price)?;
     if !scale_within(&unit_price, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "le prix unitaire"));
     }
-    if unit_price > *MAX_UNIT_PRICE {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : prix unitaire trop élevé",
-            index + 1
-        )));
-    }
+    check_unit_price_max(index, unit_price)?;
 
-    // Anti-overflow : `qty × unit_price` doit rester sous `MAX_LINE_TOTAL`
-    // pour garantir que `Σ line_total` sur MAX_LINES tient dans DECIMAL(19,4).
-    let line_total = quantity * unit_price;
-    if line_total > *MAX_LINE_TOTAL {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : total de ligne trop élevé",
-            index + 1
-        )));
-    }
+    // Anti-overflow : `qty × unit_price` reste sous `MAX_LINE_TOTAL`. Le plafond
+    // du nombre de lignes de la facture client (`MAX_LINES`) borne la somme.
+    check_line_total_max(index, quantity, unit_price)?;
 
     Ok(NewInvoiceLine {
         description,
@@ -2008,6 +1987,54 @@ mod tests {
                 }));
             assert!(r.is_err(), "{t} doit être refusé à la désérialisation");
         }
+    }
+
+    /// Story 111-1 (AC5) — l'ordre des refus de la facture client est figé :
+    /// pour chaque champ, plancher, échelle, plafond ; la quantité avant le prix ;
+    /// le total de ligne en dernier. Une ligne qui cumule des défauts reçoit le
+    /// premier de cet ordre (les bornes sont partagées avec la facture
+    /// fournisseur, qui les groupe autrement : `to_new_supplier_invoice`).
+    #[test]
+    fn the_customer_invoice_refusals_keep_their_order() {
+        let refus = |q: Decimal, p: Decimal| {
+            message(validate_line(line("X", q, p, dec!(0)), 0).unwrap_err())
+        };
+        // Quantité au-delà du plafond ET prix négatif : la quantité d'abord.
+        assert_eq!(
+            refus(dec!(2000000), dec!(-1)),
+            "Ligne 1 : quantité trop élevée"
+        );
+        // Plancher de la quantité avant son échelle.
+        assert_eq!(
+            refus(dec!(-1.00001), dec!(1)),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        // Échelle de la quantité avant son plafond.
+        assert_eq!(
+            refus(dec!(2000000.00001), dec!(1)),
+            "Ligne 1 : la quantité doit avoir au plus 4 décimales"
+        );
+        // Plancher du prix avant son échelle, échelle avant plafond.
+        assert_eq!(
+            refus(dec!(1), dec!(-1.00001)),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000.00001)),
+            "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000)),
+            "Ligne 1 : prix unitaire trop élevé"
+        );
+        // Total de ligne en dernier.
+        assert_eq!(
+            refus(dec!(1000.01), dec!(1000000000)),
+            "Ligne 1 : total de ligne trop élevé"
+        );
+        // Un prix nul reste accepté, comme les trois valeurs limites.
+        assert!(validate_line(line("X", dec!(1), dec!(0), dec!(0)), 0).is_ok());
+        assert!(validate_line(line("X", dec!(1000), dec!(1000000000), dec!(0)), 0).is_ok());
     }
 
     /// Story 49-1a (AC11) : chaque montant manquant d'une ligne chiffrée est

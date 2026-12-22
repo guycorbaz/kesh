@@ -130,6 +130,29 @@ where
         })
 }
 
+/// [`invoice_total_ttc`] par **addition contrôlée** (`checked_add`) : `None` si
+/// une somme déborde `Decimal`, jamais une panique (Story 111-1, #825).
+///
+/// Même formule, même arrondi par ligne ([`line_vat_amount`]) : seule l'addition
+/// change. Employée par la **facture fournisseur** seule
+/// ([`super::purchase::purchase_invoice_totals`]) ; [`invoice_total_ttc`] reste
+/// inchangée pour la facture client, les avoirs, le PDF et les courriels, dont les
+/// lignes sont plafonnées (et leur nombre, à 200).
+///
+/// ⚠️ Le produit de [`line_vat_amount`] n'est pas contrôlé : l'appelant borne le
+/// taux (0 à 100) et le total de ligne avant.
+pub fn invoice_total_ttc_checked<I>(lines: I) -> Option<Decimal>
+where
+    I: IntoIterator<Item = (Decimal, Decimal)>,
+{
+    lines
+        .into_iter()
+        .try_fold(Decimal::ZERO, |acc, (line_total, vat_rate)| {
+            acc.checked_add(line_total)?
+                .checked_add(line_vat_amount(line_total, vat_rate))
+        })
+}
+
 /// L'écart d'arrondi à 5 centimes du total d'une facture émise
 /// (Story 25-4-c4-a, #494) : `arrondi(ttc_brut) − ttc_brut`, ou `0` si le réglage
 /// de la société est inactif. Positif quand le total monte (123.44 → +0.01),
@@ -375,6 +398,26 @@ mod tests {
         // Avoir / contre-passation : base négative, arrondi symétrique.
         assert_eq!(line_vat_amount(dec!(-100), dec!(8.1)), dec!(-8.10));
         assert_eq!(line_vat_amount(dec!(-12345.5), dec!(1.0)), dec!(-123.46));
+    }
+
+    // --- invoice_total_ttc_checked (Story 111-1, #825) ---
+
+    /// La variante contrôlée rend le même TTC que `invoice_total_ttc` tant que rien
+    /// ne déborde, et `None` au débordement (mutation M16 : `+` à la place de
+    /// `checked_add`).
+    #[test]
+    fn invoice_total_ttc_checked_matches_and_never_panics() {
+        let lignes = [(dec!(100.05), dec!(8.1)), (dec!(10), dec!(2.6))];
+        assert_eq!(
+            invoice_total_ttc_checked(lignes),
+            Some(invoice_total_ttc(lignes))
+        );
+        assert_eq!(invoice_total_ttc_checked([]), Some(Decimal::ZERO));
+        // HT et TVA tiennent, leur somme déborde.
+        assert_eq!(
+            invoice_total_ttc_checked([(dec!(79000000000000000000000000000), dec!(1))]),
+            None
+        );
     }
 
     // --- invoice_total_ttc (Story 21-2a, #246) ---

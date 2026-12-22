@@ -1279,6 +1279,8 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::InvoiceBelowMinimum { .. }
         | DbError::VatRatesNotValidAtDate { .. }
         | DbError::SupplierLineNotInCentimes { .. }
+        | DbError::SupplierLineOutOfRange { .. }
+        | DbError::SupplierInvoiceTotalOutOfRange
         | DbError::DateOutsideFiscalYear
         | DbError::AccountHasEntries { .. }
         | DbError::AccountDesignatedInSettings { .. }

@@ -1097,6 +1097,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $line }", "{line}"), ("{ $lineTotal }", "{line_total}")],
                 ),
+                // Story 111-1 (#825) — les deux refus de débordement de la facture
+                // fournisseur (appel direct) : même texte que les plafonds de la route.
+                (
+                    "supplier-invoices-errors-line-out-of-range",
+                    1,
+                    &[("{ $line }", "{line}")],
+                ),
+                ("supplier-invoices-errors-total-out-of-range", 1, &[]),
                 // Story 35-3 (#537) — le compte désigné retypé : la phrase par
                 // compte, la phrase d'action, et les huit libellés qu'elle insère
                 // (réglage, type), chacun avec son littéral de repli.

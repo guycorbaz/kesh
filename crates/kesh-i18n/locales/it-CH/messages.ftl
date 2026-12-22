@@ -3662,6 +3662,8 @@ supplier-invoices-qr-field-amount = Importo del QR
 supplier-invoices-subcentime = L'importo del QR ({$amount}) contiene frazioni di centesimo — irraggiungibile con righe al centesimo esatto. Raccomandazione: togliere questo documento dall'elenco.
 # Story v017-3b (#687) — il titolo della sezione del manuale resta in francese (manuali non tradotti).
 supplier-invoices-errors-line-not-in-centimes = La riga { $line } dà un importo di { $lineTotal }, che non è al centesimo. Registrate la riga all'importo fatturato dal fornitore, al centesimo.
+supplier-invoices-errors-line-out-of-range = Riga { $line }: totale di riga troppo alto
+supplier-invoices-errors-total-out-of-range = Totale della fattura troppo alto
 supplier-invoices-line-not-in-centimes = L'importo della riga ({ $lineTotal }) non è al centesimo. Registrate la riga all'importo fatturato dal fornitore, al centesimo.
 supplier-invoices-err-line-not-in-centimes = Una riga non è al centesimo: registratela all'importo fatturato dal fornitore, al centesimo.
 supplier-invoices-err-line-unit-price-ambiguous = Riga { $line }: prezzo unitario ambiguo — scrivete 1'250 per milleduecentocinquanta franchi, o 1.25 per un franco e 25 centesimi.

@@ -3715,6 +3715,8 @@ supplier-invoices-subcentime = Le montant du QR ({$amount}) contient des sous-ce
 # Story v017-3b (#687) — une ligne de facture fournisseur naît au centime ; une facture
 # existante au total sous le centime est signalée sur sa fiche.
 supplier-invoices-errors-line-not-in-centimes = La ligne { $line } donne un montant de { $lineTotal }, qui n’est pas au centime. Saisissez la ligne au montant facturé par le fournisseur, au centime.
+supplier-invoices-errors-line-out-of-range = Ligne { $line } : total de ligne trop élevé
+supplier-invoices-errors-total-out-of-range = Total de la facture trop élevé
 supplier-invoices-line-not-in-centimes = Le montant de la ligne ({ $lineTotal }) n’est pas au centime. Saisissez la ligne au montant facturé par le fournisseur, au centime.
 supplier-invoices-err-line-not-in-centimes = Une ligne n’est pas au centime : saisissez-la au montant facturé par le fournisseur, au centime.
 supplier-invoices-err-line-unit-price-ambiguous = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.
