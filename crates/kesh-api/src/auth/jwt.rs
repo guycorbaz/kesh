@@ -22,7 +22,12 @@ use crate::errors::AppError;
 /// `required_spec_claims` par valeur, donc le clone est inévitable sans
 /// changer l'API du crate.
 ///
-/// Story 6.2: `company_id` ajouté aux claims requis (multi-tenant scoping).
+/// Story 6.2: `company_id` ajouté à la liste (multi-tenant scoping).
+///
+/// Story 113-5 : `jsonwebtoken` ne contrôle par cette liste que `exp`, `nbf`,
+/// `aud`, `iss` et `sub` (`validation.rs` de la 12, les autres noms sont
+/// ignorés) : ici, `exp` et `sub`. `iat` et `company_id` sont imposés par serde
+/// (champs non facultatifs de [`Claims`]), non par la bibliothèque.
 static REQUIRED_SPEC_CLAIMS: LazyLock<HashSet<String>> = LazyLock::new(|| {
     ["exp", "sub", "iat", "company_id"]
         .iter()
