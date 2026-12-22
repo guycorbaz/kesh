@@ -32,7 +32,7 @@ export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountR
  * (présent dans la liste complète) porte le marqueur « (archivé) », comme aux réglages de facturation.
  * Le dialogue de règlement ne reçoit que les comptes actifs : un compte de frais archivé
  * y apparaît en `#id`, angle mort assumé (les paiements qui portent des frais sont alors
- * refusés, revue de la fusion de la 112-5b).
+ * refusés, revue de la fusion de la 112-5b ; suivi par #2203).
  */
 export function feeAccountLabel(accounts: AccountResponse[], id: number): string {
 	const a = accounts.find((x) => x.id === id);
