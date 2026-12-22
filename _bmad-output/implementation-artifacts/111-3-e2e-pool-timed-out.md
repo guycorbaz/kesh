@@ -244,3 +244,7 @@ Prémisses relues au code : `logging.rs:104-105` (`EnvFilter::new(raw)`, base `s
 ### Clôture (2026-12-22)
 
 Gate complet sur le serveur d'exécution, run 111-3, tête 55e5c19b4, voie 2, veille du pool active : gate-ci 9611 passés, 0 échec ; frontend vert ; E2E 860 passés, 7 échecs = les sept de la KF-029 exactement ; 0 « pool timed out ». La cascade ne s'est pas reproduite (quatrième passage sous charge). Sortie B maintenue : cause non établie, la veille reste disponible (`VEILLE=1`) pour la prochaine occurrence. Statut `done`.
+
+### Revue de la fusion dans l'Epic 111 (2026-12-22, Haiku)
+
+Fusion caad5c1dd : 0/0/1/4 (rapport `kesh-gate-logs/e111/revue-fusion-111-3.md`). Corrigés au texte par l'orchestrateur (documentation seule, sans passe de plus) : F1 (MEDIUM) la phrase sur les specs de la KF-029 contredisait la table des échecs attendus — elle dit désormais que seul un run en cascade se rejoue en entier, la table s'appliquant hors cascade ; F4 la valeur de `RUST_LOG` est une consigne d'enquête, le harnais ne la pose pas ; F5 le conteneur est celui de la place de gate employée. Angles morts assumés : F2 le test du script n'est branché ni à la CI ni au gate rapide (script d'enquête lancé à la main) ; F3 la borne de durée du test (3 s) dépend de la granularité de `SECONDS`, non observée en échec.
