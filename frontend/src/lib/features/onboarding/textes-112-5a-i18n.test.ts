@@ -6,7 +6,8 @@
  *   avant actions » : le mode ne pilote que l'espacement et les indications de la page
  *   d'accueil (#1960) ;
  * - `reconciliation-group-search-placeholder` ne promet que ce que la recherche du
- *   règlement groupé lit des deux côtés : le nom du tiers et le numéro de facture (#2078).
+ *   règlement groupé lit des deux côtés : le nom du tiers et le numéro de facture ; elle lit
+ *   aussi, côté fournisseur, la référence du paiement et le numéro du fournisseur (#2078).
  *
  * Pour chaque clé : texte exact dans les quatre catalogues, et repli littéral unique
  * égal à la valeur fr-CH.
