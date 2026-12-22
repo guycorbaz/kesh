@@ -1,6 +1,6 @@
 # Story 113.2 : le jeton de renouvellement ne voyage plus que par le cookie (#2070)
 
-Status: review
+Status: done
 
 *Epic 113 (sécurité, v0.29.0), story 113-2 ; issue [#2070](https://github.com/guycorbaz/kesh/issues/2070) (`technical-debt`, **P1** depuis le 2026-12-21). **Sans migration.** **Rupture du contrat de l'API** (un champ retiré de réponses) : ⚠️ en tête des notes de version, release `b` (CLAUDE.md § *Versions de l'API*) ; la v0.29.0 est déjà `b`. Fiche rédigée le 2026-12-22 (Sonnet 5.5) ; code lu sur `epic/113-securite` à `636d54175`. Confidentialité (fichier d'epic) : cette fiche ne dit rien de plus que l'issue publique.*
 
@@ -153,3 +153,7 @@ Journaux hors dépôt, `kesh-gate-logs/s113-2/` : `red.log` (rouge), `green.log`
 - 2026-12-22 — Passe P3 ciblée (Haiku, commit d58b9eddd) : 0/0/0/4, LOW de référence corrigés au texte par l'orchestrateur, vérifiés par grep, sans passe de plus (règle des LOW de texte) : bandeau `:3-10` ; extracteurs `:634-642` et `:5777-5785` ; testids existants complétés (`:241`, `:267`) ; `:884-887` situé dans `change_password_with`. **Boucle de validation terminée** : P1 0/0/2/4, P2 0/0/0/7, P3 0/0/0/4 (Opus, Sonnet, Haiku). Statut `ready-for-dev`.
 - 2026-12-22 — Développement (Opus 5.5) : T0-T7 ; rouge 9/273, vert 274 (gate ciblé) ; six mutations rouges, AC8 rouge sous M1 ; manuel R1877 ; gate complet et E2E complet laissés à l'orchestrateur. Statut `review`.
 - 2026-12-22 — Revue P1 (Sonnet) : 0/0/0/3, LOW corrigés en un lot. Statut `review`.
+
+### Clôture (2026-12-22)
+
+Gate complet sur le serveur d'exécution, run 113-2, tête 3296f7179 : gate-ci 9574 passés, 0 échec ; frontend vert ; E2E 853 passés, 8 échecs = les sept de la KF-029 et `reminder-fees.spec.ts:208` (connexion restée sur `/login`, cinq tests suivants du même fichier non joués), sans aucun `pool timed out`. **Rejeu isolé** du fichier `reminder-fees.spec.ts` au même commit, base neuve (run 113-2-rejeu) : 7 passés. L'échec est une pollution de la suite complète, non un effet de la story. Statut `done`.
