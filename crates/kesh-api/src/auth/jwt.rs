@@ -381,4 +381,107 @@ mod tests {
             result
         );
     }
+
+    /// Story 113-5 (AC3, #1383) — jetons **émis par `jsonwebtoken` 9.3.1** (secret
+    /// `TEST_SECRET`, `exp` = 4102444800, an 2100), produits par
+    /// `encode_session_claims` avant la montée de version et collés tels quels :
+    /// une session ouverte avant la mise à jour reste valable après. Tue M1a.
+    #[test]
+    fn decode_session_lit_un_jeton_emis_par_la_9_3_1() {
+        const SANS_IDLE: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJDb21wdGFibGUiLCJjb21wYW55X2lkIjo3LCJpYXQiOjE3NjY0MDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.O_kIqD536k6-qumqs_ZsgLdOepd8g6eu1U1kmciYfZY";
+        const AVEC_IDLE: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJDb21wdGFibGUiLCJjb21wYW55X2lkIjo3LCJpYXQiOjE3NjY0MDAwMDAsImV4cCI6NDEwMjQ0NDgwMCwiaWRsZV9leHAiOjQxMDI0NDQwMDB9.BSqK7qcyxML_gqxnq_UeCjzakhfML3_5YR-szB7ozoA";
+        const REMEMBER: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJDb21wdGFibGUiLCJjb21wYW55X2lkIjo3LCJpYXQiOjE3NjY0MDAwMDAsImV4cCI6NDEwMjQ0NDgwMCwiaWRsZV9leHAiOjQxMDI0NDQwMDAsInJlbWVtYmVyIjp0cnVlfQ.ZIDt6FEI9ExbBuavsdxxZvmgH_-zfPlLAWctmEbMpFo";
+        for (jeton, idle, remember) in [
+            (SANS_IDLE, None, false),
+            (AVEC_IDLE, Some(4_102_444_000), false),
+            (REMEMBER, Some(4_102_444_000), true),
+        ] {
+            let s = decode_session(jeton, TEST_SECRET).expect("jeton de la 9.3.1 accepté");
+            assert_eq!(s.claims.sub, "42");
+            assert_eq!(s.claims.role, "Comptable");
+            assert_eq!(s.claims.company_id, 7);
+            assert_eq!(s.claims.iat, 1_766_400_000);
+            assert_eq!(s.claims.exp, 4_102_444_800);
+            assert_eq!(s.idle_exp, idle);
+            assert_eq!(s.remember, remember);
+        }
+    }
+
+    /// Story 113-5 (AC4) — un jeton signé en HS384 avec le bon secret est refusé :
+    /// HS256 seul est admis. Tue M1b (`validation.algorithms` élargi à HS384).
+    #[test]
+    fn decode_session_refuse_un_jeton_hs384() {
+        let now = Utc::now();
+        let claims = Claims {
+            sub: "1".into(),
+            role: "Admin".into(),
+            company_id: 5,
+            iat: now.timestamp(),
+            exp: (now + TimeDelta::minutes(15)).timestamp(),
+        };
+        let token = jsonwebtoken::encode(
+            &Header::new(Algorithm::HS384),
+            &claims,
+            &EncodingKey::from_secret(TEST_SECRET),
+        )
+        .expect("jeton HS384 encodé");
+        let result = decode_session(&token, TEST_SECRET);
+        assert!(
+            matches!(result, Err(AppError::Unauthenticated(_))),
+            "un jeton HS384 doit être refusé, reçu {result:?}"
+        );
+    }
+
+    /// Story 113-5 (AC4) — le jeton de session porte l'en-tête HS256. Tue M4
+    /// (`Header::new(Algorithm::HS512)` dans `encode_session_claims`).
+    #[test]
+    fn encode_session_emet_un_en_tete_hs256() {
+        let token = encode_session(
+            42,
+            Role::Comptable,
+            7,
+            TEST_SECRET,
+            TimeDelta::minutes(15),
+            1_900_000_000,
+            false,
+        )
+        .expect("encode_session");
+        let header = jsonwebtoken::decode_header(&token).expect("en-tête lisible");
+        assert_eq!(header.alg, Algorithm::HS256);
+    }
+
+    /// Story 113-5 (AC5) — un secret vide est une faute du serveur : l'encodage
+    /// rend `AppError::Internal`, sans panique. Tue M6b.
+    #[test]
+    fn encode_session_claims_refuse_un_secret_vide() {
+        let claims = SessionClaims {
+            claims: Claims {
+                sub: "42".into(),
+                role: "Comptable".into(),
+                company_id: 7,
+                iat: 1_766_400_000,
+                exp: 4_102_444_800,
+            },
+            idle_exp: None,
+            remember: false,
+        };
+        let result = encode_session_claims(&claims, b"");
+        assert!(
+            matches!(result, Err(AppError::Internal(_))),
+            "un secret vide doit rendre Internal, reçu {result:?}"
+        );
+    }
+
+    /// Story 113-5 (AC5) — au décodage, un secret vide rend `AppError::Internal`
+    /// (faute du serveur), et non `Unauthenticated` (faute du client). Tue M6a.
+    #[test]
+    fn decode_session_refuse_un_secret_vide() {
+        let token = encode(42, Role::Comptable, 7, TEST_SECRET, TimeDelta::minutes(15))
+            .expect("encode should succeed");
+        let result = decode_session(&token, b"");
+        assert!(
+            matches!(result, Err(AppError::Internal(_))),
+            "un secret vide doit rendre Internal, reçu {result:?}"
+        );
+    }
 }
