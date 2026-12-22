@@ -157,3 +157,7 @@ Journaux hors dépôt, `kesh-gate-logs/s113-2/` : `red.log` (rouge), `green.log`
 ### Clôture (2026-12-22)
 
 Gate complet sur le serveur d'exécution, run 113-2, tête 3296f7179 : gate-ci 9574 passés, 0 échec ; frontend vert ; E2E 853 passés, 8 échecs = les sept de la KF-029 et `reminder-fees.spec.ts:208` (connexion restée sur `/login`, cinq tests suivants du même fichier non joués), sans aucun `pool timed out`. **Rejeu isolé** du fichier `reminder-fees.spec.ts` au même commit, base neuve (run 113-2-rejeu) : 7 passés. L'échec est une pollution de la suite complète, non un effet de la story. Statut `done`.
+
+### Revue de la fusion dans l'Epic 113 (2026-12-22, Haiku)
+
+Fusion 994b3024d : 0/0/0/3 (rapport local). LOW-1 corrigé : le doc-comment de `routes/auth.rs:240` citait des numéros de ligne de `auth_e2e.rs` périmés ; il nomme désormais les tests `logout_*`. LOW-2 laissé : la phrase R1877 décrit l'usage documenté de l'API par un client hors navigateur (cookie renvoyé par l'en-tête `Cookie`), non une faiblesse ; elle ne dit rien de plus que le contrat publié. LOW-3 laissé : antérieur à la story, déjà dans `main`, hors fusion.

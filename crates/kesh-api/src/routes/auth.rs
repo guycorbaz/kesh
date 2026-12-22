@@ -237,7 +237,7 @@ pub struct LoginResponse {
 /// Story 10-5 (T2.3) : `refresh_token` rendu optionnel — le handler logout
 /// lit le token en priorité depuis le cookie `kesh_refresh_token` (Path=/api/v1/auth)
 /// et fallback sur le body si le cookie est absent (rétro-compat 3 tests
-/// `auth_e2e.rs:606,647,677` qui envoient `refreshToken` dans body JSON).
+/// les tests `logout_*` de `auth_e2e.rs` qui envoient `refreshToken` dans body JSON).
 ///
 /// `Debug` manuel : masque le `refresh_token`.
 #[derive(Deserialize)]
