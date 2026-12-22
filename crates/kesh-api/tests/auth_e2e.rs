@@ -644,6 +644,45 @@ async fn logout_revokes_refresh_token(pool: MySqlPool) {
     );
 }
 
+// --- 113-2 : le cookie prime sur le corps (logout) ---
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn logout_prefers_cookie_over_body(pool: MySqlPool) {
+    create_user(&pool, "user_cb2", "password123", true).await;
+    let other = create_user(&pool, "user_cb3", "password123", true).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt) = login_and_get_tokens(&app, "user_cb2", "password123").await;
+    let (_at2, other_rt) = login_and_get_tokens(&app, "user_cb3", "password123").await;
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/logout"))
+        .header("Cookie", format!("kesh_refresh_token={rt}"))
+        .json(&json!({"refreshToken": other_rt}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204);
+
+    let revoked: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE token = ?")
+            .bind(token_digest(&rt))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(revoked.is_some(), "le jeton du cookie doit être révoqué");
+    let other_revoked: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE token = ? AND user_id = ?")
+            .bind(token_digest(&other_rt))
+            .bind(other)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        other_revoked.is_none(),
+        "le jeton du corps ne doit pas bouger"
+    );
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn logout_idempotent(pool: MySqlPool) {
     create_user(&pool, "eve", "password123", true).await;
@@ -1032,6 +1071,32 @@ async fn refresh_success_returns_new_tokens(pool: MySqlPool) {
     assert!(body["expiresIn"].as_i64().unwrap() > 0);
     // New refresh token must be different from old
     assert_ne!(new_rt, rt);
+}
+
+// --- 113-2 : le cookie prime sur le corps (refresh) ---
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refresh_prefers_cookie_over_body(pool: MySqlPool) {
+    create_user(&pool, "user_cb1", "password123!", true).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt) = login_and_get_tokens(&app, "user_cb1", "password123!").await;
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={rt}"))
+        .json(&json!({"refreshToken": "jeton-du-corps-invalide"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "le jeton du cookie doit être celui lu");
+    // C'est bien le jeton du cookie qui a été consommé (rotation).
+    let rotated: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE token = ?")
+            .bind(token_digest(&rt))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(rotated.is_some(), "le jeton du cookie doit être consommé");
 }
 
 // --- 9.2 refresh_rotates_token ---
