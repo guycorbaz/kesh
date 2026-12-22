@@ -27,10 +27,11 @@
 # Arrêt propre : SIGTERM, ou fin du PID donné ; la dernière ligne du relevé dit pourquoi. SIGINT n'est pas garanti :
 # lancée en arrière-plan (`&`) depuis un shell non interactif, la veille hérite de SIGINT ignoré ; arrêter par `kill -TERM`.
 # Chaque appel du client SQL est enveloppé dans `timeout 10` : un client bloqué (serveur saturé, connexion ou requête
-# qui ne rend pas) est tué au bout de 10 s, consigné en ERREUR, et l'arrêt par `kill -TERM` suivi de `wait` attend
-# au plus ces 10 s (plus l'intervalle en cours de `sleep`, interrompu par le signal).
+# qui ne rend pas) est tué au bout de 10 s et consigné en ERREUR. Le signal d'arrêt ne coupe pas le tour en cours :
+# les trois sources du tour sont encore interrogées, si bien que l'arrêt par `kill -TERM` suivi de `wait` peut
+# attendre jusqu'à trois fois la borne (30 s) quand le serveur ne répond plus, une seconde dans le cas ordinaire.
 # Variables d'injection (tests) : KESH_VEILLE_CLIENT remplace la commande du client SQL ; KESH_VEILLE_BORNE
-# remplace la borne de 10 s.
+# remplace la borne de 10 s (non validée : variable de test ; 0 désactive la borne).
 
 set -euo pipefail
 
