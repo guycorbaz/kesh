@@ -41,11 +41,7 @@ Tu reprends les livres d'une société dans Kesh.
 
 \begin{itemize}
     \item Kesh ne garantit pas que la reprise soit complète. Seule la balance comparée compte par compte le montre. % R1847
-    \item Une clé d'API est \texttt{read} ou \texttt{read-write}, sur toute l'API de la société. Son droit est celui de son créateur, limité par sa portée. Une clé \texttt{read} refuse toute écriture (\texttt{403 API\_KEY\_READ\_ONLY}). % R1848
-    \item Une clé se crée à l'écran, jamais par l'API. % R1849
-    \item L'administration est fermée aux clés : utilisateurs, taux et codes de TVA, réglages de facturation, réouverture d'un exercice. Ces gestes se font à l'écran, par un Administrateur. % R1850
-    \item La création de groupes du plan comptable refuse toute clé (\texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}). Elle se fait à l'écran. % R1851
-    \item Kesh ne limite pas le débit des requêtes d'une clé. Donnez-lui une expiration courte et révoquez-la après la reprise. % R1852
+    \item Une clé d'API pour la reprise~: sa portée, sa création (à l'écran seulement), ce qui lui reste fermé (administration, création des groupes du plan) et l'absence de limite de débit sont décrits une seule fois, au \S\ref{sec:api-keys}. Donnez-lui une expiration courte et révoquez-la après la reprise. % R1848 R1849 R1850 R1851 R1852 (renvoi)
     \item Une clé \texttt{read-write} d'un Comptable ou d'un Administrateur crée les exercices, les comptes, les contacts et les écritures. % R1853
     \item \texttt{POST /opening-balances} n'est admis que si le premier exercice est ouvert et la société sans écriture. Ensuite, complétez compte par compte avec \texttt{POST /opening-balances/complete}. % R1854
     \item Kesh refuse une écriture identique à une écriture existante (\texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE}), sauf si le corps porte \texttt{confirmNotDuplicate: true}. Après une réponse perdue, relisez le journal avant de renvoyer. % R1855
