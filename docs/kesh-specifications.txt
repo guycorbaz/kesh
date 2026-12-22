@@ -2672,7 +2672,7 @@ L'utilisateur peut attacher des justificatifs aux écritures, lettrer des écrit
 
 **Acceptance Criteria:**
 
-- **Given** un utilisateur valide, **When** POST /api/v1/auth/login avec username et password, **Then** réponse 200 avec access_token JWT et refresh_token
+- **Given** un utilisateur valide, **When** POST /api/v1/auth/login avec username et password, **Then** réponse 200 avec access_token JWT dans le corps, refresh_token dans le cookie `HttpOnly` `kesh_refresh_token` seulement (jamais dans le corps, #2070)
 - **Given** un access_token valide, **When** requête avec header Authorization: Bearer {token}, **Then** la requête est autorisée
 - **Given** un access_token expiré, **When** requête API, **Then** réponse 401
 - **Given** un utilisateur connecté, **When** POST /api/v1/auth/logout, **Then** le refresh_token est invalidé en base
@@ -2687,7 +2687,7 @@ L'utilisateur peut attacher des justificatifs aux écritures, lettrer des écrit
 
 **Acceptance Criteria:**
 
-- **Given** un refresh_token valide, **When** POST /api/v1/auth/refresh, **Then** nouveau access_token + nouveau refresh_token
+- **Given** un refresh_token valide, **When** POST /api/v1/auth/refresh, **Then** nouveau access_token + nouveau refresh_token (ce dernier dans le cookie `HttpOnly` seulement, #2070)
 - **Given** aucune activité pendant la durée réglée par l'Administrateur (60 minutes par défaut, Administration → Paramètres), **When** une requête ou un renouvellement, **Then** refus 401 et retour à la connexion (CR #891)
 - **Given** une session sans activité depuis la durée réglée moins une minute (moins la moitié de la durée si elle est d'une minute), **When** le navigateur affiche Kesh, **Then** un avertissement propose « Continuer ma session », sans déplacer le focus, au-dessus de tout dialogue ouvert ; un clic garde la session (CR #895)
 - **Given** 5 tentatives de login échouées en 15 minutes pour une IP, **When** 6ème tentative, **Then** réponse 429 Too Many Requests

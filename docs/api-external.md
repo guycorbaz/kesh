@@ -2921,6 +2921,8 @@ Le corps de `POST /api/v1/auth/login` accepte un booléen facultatif `rememberDe
 
 `GET` et `PUT /api/v1/admin/session-settings` (Administrateur en session seulement) portent en plus `rememberDeviceEnabled`, `rememberDeviceDays` et leurs bornes `rememberDaysMin` / `rememberDaysMax` ; au `PUT`, les deux champs d'entrée sont facultatifs (absents = inchangés). Une durée hors bornes rend `400`. Passer `rememberDeviceEnabled` de `true` à `false` **ferme** les sessions marquées vivantes : aucune ne se renouvelle plus, mais un jeton d'accès déjà émis reste valable jusqu'à son expiration (`KESH_JWT_EXPIRY_MINUTES`, 15 minutes par défaut), donc la coupure ne vaut qu'au prochain renouvellement (trace `admin.remember_device_disabled`, avec leur nombre) ; changer D seule ne ferme rien. `GET /health` expose `rememberDeviceEnabled`. Une connexion marquée écrit `auth.remember_device_login`, au plus une fois par utilisateur et par heure.
 
+**Le jeton de renouvellement ne voyage que par le cookie** `kesh_refresh_token` (`HttpOnly`, `Path=/api/v1/auth`, en-tête `Set-Cookie`) : les réponses de `POST /auth/login`, `POST /auth/refresh`, `PUT /auth/password` et `POST /setup/admin` ne le portent pas dans leur corps (⚠️ champ `refreshToken` retiré dans la v0.29.0). Un client hors navigateur le lit dans cet en-tête et le renvoie par `Cookie:` ; `POST /auth/refresh` et `POST /auth/logout` acceptent encore le jeton dans le corps (`refreshToken`), lu après le cookie.
+
 ### Les décomptes déposés — `/api/v1/vat-returns`
 
 *(depuis la v0.27.0.)* Un décompte de TVA se **fige** dans un brouillon,

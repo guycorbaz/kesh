@@ -6,7 +6,8 @@
  *
  * Story 10-5 (D5 acté) : `_accessToken` et `_refreshToken` ne sont plus
  * stockés. Les tokens sont en cookies `HttpOnly` + `Secure` + `SameSite=Strict`
- * inaccessibles au JavaScript. `_currentUser` est peuplé depuis le body de
+ * inaccessibles au JavaScript ; depuis la story 113-2 (#2070), le jeton de
+ * renouvellement n'apparaît plus dans aucun corps de réponse. `_currentUser` est peuplé depuis le body de
  * la réponse `/login` (D6 — body étendu avec `userId/username/role`) ou via
  * un fetch `/api/v1/auth/me` au boot (`hydrate()` — restaure l'identité
  * sans pouvoir décoder le JWT).

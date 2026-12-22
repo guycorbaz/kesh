@@ -72,6 +72,38 @@ pub fn independent_refresh_digest(clear: &str) -> String {
     )
 }
 
+/// Le cookie `kesh_refresh_token` posé par une réponse (sa seule valeur, sans
+/// attributs). Story 113-2 (#2070) : c'est le seul endroit où le jeton de
+/// renouvellement se lit dans une réponse ; à appeler **avant** tout `.json()`
+/// qui consomme la réponse.
+pub fn refresh_cookie(resp: &reqwest::Response) -> String {
+    resp.headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .find_map(|c| c.strip_prefix("kesh_refresh_token="))
+        .map(|c| c.split(';').next().unwrap_or("").to_string())
+        .filter(|v| !v.is_empty())
+        .expect("cookie kesh_refresh_token")
+}
+
+/// Story 113-2 (#2070) : le corps d'une réponse ne porte aucune clé qui
+/// contienne `refresh` (ni `refreshToken`, ni `refresh_token`, ni un champ
+/// rajouté plus tard sous un autre nom) ; le jeton ne voyage que par le cookie.
+pub fn assert_no_refresh_in_body(body: &serde_json::Value, what: &str) {
+    let obj = body
+        .as_object()
+        .unwrap_or_else(|| panic!("{what} : corps JSON objet attendu, reçu {body}"));
+    let fautives: Vec<&String> = obj
+        .keys()
+        .filter(|k| k.to_ascii_lowercase().contains("refresh"))
+        .collect();
+    assert!(
+        fautives.is_empty(),
+        "{what} : le corps ne doit porter aucun jeton de renouvellement, clés trouvées {fautives:?}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Assertions d'audit — Story 25-1b
 // ---------------------------------------------------------------------------
