@@ -1,6 +1,6 @@
 # Story 112-4 : tests E2E et outillage de recette (lot sans risque)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-20 (Sonnet 5.5), workflow `bmad-create-story`, code lu dans `kesh-rel0280` (tête `ad81a4500`, branche de la 0.28.0), fichier d'epic `_bmad-output/planning-artifacts/epic-112-nettoyage.md`. Branche de développement : `story/112-4-tests-e2e-et-recette`, partie de `main` après l'entrée de la 0.28.0. Les quinze issues et leurs commentaires ont été relus (seize avec **KF-076 (#2195)**, ajoutée à la passe P1 : § 5 bis) (`gh api`, lecture seule), chaque prémisse cherchée au code. **Rien n'a été exécuté** (ni Playwright, ni `shellcheck` hors lecture de décompte, ni mutation) : tout « rouge sous M… » ci-dessous est à voir. Lot **sans risque** : specs E2E, helpers, scripts de `scripts/`, outillage de recette ; **aucun code de production**, aucune migration, aucun contrat d'API.*
 
@@ -138,3 +138,4 @@ Les cinq issues qui restent ouvertes (AC9) ; les quatre autres recherches du com
 **Questions pour Guy.** Aucune en suspens : #2058 (preuve d'archive) et KF-076 (mutation déterministe) sont fermables sur leurs preuves ; #1969 attend la CI de la PR au seuil `warning` (shellcheck de `ubuntu-26.04` non vérifié ici).
 
 - 2026-12-21 — **Passe P2 (Sonnet), remédiée** (Sonnet 5.5). Décompte de la fiche inchangé : **16 issues listées, 10 traitées**. Corrigé : V2-112-4-1 (`recette.sh` sans test : exception motivée de préférence, sinon preuve sur répertoire jetable). Réfutés : aucun. Prémisses relues au code : `ls scripts/tests` (aucun test de `recette.sh`), `ls scripts/synology`.
+- **2026-12-22 — Clôture.** Gate complet vert sur la tête 96b70a429 (run `112-4`) : gate-ci 9561 passés, 0 échec, 37 ignorés ; frontend 10 333 tests verts ; E2E 858 passés, seulement les sept échecs de la KF-029, aucun « pool timed out » au journal du serveur. Statut `done`.
