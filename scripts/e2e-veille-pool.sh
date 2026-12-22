@@ -17,7 +17,9 @@
 #   --sortie              fichier de relevé (créé, jamais écrasé : le jour et l'heure vont dans son nom).
 #   --pid                 s'arrête quand ce processus n'existe plus (le runner Playwright, par exemple).
 #   --conteneur           passe par `docker exec -e MYSQL_PWD NOM mariadb` ; sinon `mariadb -h HOTE -P PORT`.
-#   --utilisateur         compte de connexion à la veille (lecture de `information_schema`).
+#   --utilisateur         compte de connexion à la veille. `innodb_trx` exige le privilège PROCESS (que `kesh` n'a
+#                         pas : sa requête rend alors ERREUR, les deux autres relevés continuent) ; le serveur
+#                         d'exécution se connecte donc en `root` de la base de dev, en lecture seule.
 #   --utilisateur-session compte dont on relève les sessions (par défaut : le même ; c'est celui de la
 #                         `DATABASE_URL` du backend de l'E2E).
 # Le mot de passe se prend dans `MYSQL_PWD` : jamais en argument, jamais affiché ni écrit au relevé.
@@ -64,9 +66,11 @@ else
   CLIENT=(mariadb -h "$HOTE" -P "${PORT:-3306}" -u "$UTIL")
 fi
 
-REQUETE="SELECT 'processlist', ID, USER, COMMAND, TIME, IFNULL(STATE,''), IFNULL(LEFT(REPLACE(INFO,'\n',' '),200),'') FROM information_schema.processlist WHERE USER = '${UTIL_SESSION}' ORDER BY ID;
-SELECT 'innodb_trx', trx_mysql_thread_id, trx_state, trx_started, IFNULL(trx_wait_started,''), IFNULL(LEFT(REPLACE(trx_query,'\n',' '),200),'') FROM information_schema.innodb_trx ORDER BY trx_started;
-SELECT 'threads_connected', VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'THREADS_CONNECTED';"
+# Une requête par appel : l'échec de l'une (innodb_trx exige le privilège PROCESS, que `kesh` n'a pas)
+# ne masque pas les deux autres. Pour `innodb_trx` et les sessions des AUTRES comptes, se connecter en `root`.
+REQ_PROCESSLIST="SELECT 'processlist', ID, USER, COMMAND, TIME, IFNULL(STATE,''), IFNULL(LEFT(REPLACE(INFO,'\n',' '),200),'') FROM information_schema.processlist WHERE USER = '${UTIL_SESSION}' ORDER BY ID"
+REQ_TRX="SELECT 'innodb_trx', trx_mysql_thread_id, trx_state, trx_started, IFNULL(trx_wait_started,''), IFNULL(LEFT(REPLACE(trx_query,'\n',' '),200),'') FROM information_schema.innodb_trx ORDER BY trx_started"
+REQ_THREADS="SELECT 'threads_connected', VARIABLE_VALUE FROM information_schema.global_status WHERE VARIABLE_NAME = 'THREADS_CONNECTED'"
 
 MOTIF="signal"
 ARRET=0
@@ -79,16 +83,19 @@ echo "$(horodatage)	veille	debut	intervalle=${INTERVALLE}s	sessions_de=${UTIL_SE
 while [ "$ARRET" -eq 0 ]; do
   if [ -n "$PID" ] && ! kill -0 "$PID" 2>/dev/null; then MOTIF="fin du pid ${PID}"; break; fi
   TS=$(horodatage)
-  if SORTIE_SQL=$("${CLIENT[@]}" --batch --skip-column-names -e "$REQUETE" 2>&1); then
-    if [ -n "$SORTIE_SQL" ]; then
-      while IFS= read -r ligne; do printf '%s\t%s\n' "$TS" "$ligne"; done <<< "$SORTIE_SQL" >> "$SORTIE"
+  for REQ in "$REQ_PROCESSLIST" "$REQ_TRX" "$REQ_THREADS"; do
+    NOM=${REQ#SELECT \'}; NOM=${NOM%%\'*}
+    if SORTIE_SQL=$("${CLIENT[@]}" --batch --skip-column-names -e "$REQ" 2>&1); then
+      if [ -n "$SORTIE_SQL" ]; then
+        while IFS= read -r ligne; do printf '%s\t%s\n' "$TS" "$ligne"; done <<< "$SORTIE_SQL" >> "$SORTIE"
+      else
+        printf '%s\tvide\t%s\n' "$TS" "$NOM" >> "$SORTIE"
+      fi
     else
-      printf '%s\tvide\n' "$TS" >> "$SORTIE"
+      # Le message du client peut citer l'hôte ; jamais le mot de passe (MYSQL_PWD n'est pas dans l'argv).
+      printf '%s\tERREUR\t%s\t%s\n' "$TS" "$NOM" "$(printf '%s' "$SORTIE_SQL" | grep -v '^-' | head -n 2 | tr '\n\t' '  ')" >> "$SORTIE"
     fi
-  else
-    # Le message du client peut citer l'hôte ; jamais le mot de passe (MYSQL_PWD n'est pas dans l'argv).
-    printf '%s\tERREUR\t%s\n' "$TS" "$(printf '%s' "$SORTIE_SQL" | head -n 3 | tr '\n\t' '  ')" >> "$SORTIE"
-  fi
+  done
   sleep "$INTERVALLE" & wait $! 2>/dev/null || true
 done
 

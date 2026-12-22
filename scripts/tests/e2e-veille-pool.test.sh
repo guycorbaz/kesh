@@ -15,10 +15,13 @@ ok() { echo "    ✓ $*"; }
 cat > "$WORK/client" <<'FACTICE'
 #!/usr/bin/env bash
 echo "ARGV $*" >> "$STUB_LOG"
+if [ -n "${STUB_SANS_PROCESS:-}" ] && [[ "$*" == *innodb_trx* ]]; then echo "ERROR 1227 (42000): Access denied; you need the PROCESS privilege" >&2; exit 1; fi
 if [ -n "${STUB_ECHEC:-}" ]; then echo "ERROR 2002 : refus factice" >&2; exit 1; fi
-printf 'processlist\t11\tkesh\tSleep\t5\t\t\n'
-printf 'innodb_trx\t12\tRUNNING\t2026-12-22 10:00:00\t\tUPDATE x\n'
-printf 'threads_connected\t7\n'
+case "$*" in
+  *"'processlist'"*) printf 'processlist\t11\tkesh\tSleep\t5\t\t\n' ;;
+  *innodb_trx*) printf 'innodb_trx\t12\tRUNNING\t2026-12-22 10:00:00\t\tUPDATE x\n' ;;
+  *) printf 'threads_connected\t7\n' ;;
+esac
 FACTICE
 chmod +x "$WORK/client"
 export STUB_LOG="$WORK/stub.log"
@@ -55,5 +58,11 @@ grep -q $'\tERREUR\t' "$WORK/d.tsv" && ok "erreur consignée" || fail "erreur no
 
 echo "cas 6 : un relevé existant n'est jamais écrasé"
 if MYSQL_PWD=x bash "$VEILLE" --sortie "$WORK/b.tsv" --hote h --utilisateur u 2>/dev/null; then fail "écrasement accepté"; else ok "écrasement refusé"; fi
+
+echo "cas 7 : sans le privilège PROCESS, innodb_trx est en ERREUR mais les deux autres relevés continuent"
+sleep 2 & P3=$!
+STUB_SANS_PROCESS=1 MYSQL_PWD="$SECRET" bash "$VEILLE" --sortie "$WORK/e.tsv" --pid "$P3" --hote h --utilisateur u >/dev/null 2>&1 || fail "code non nul"
+grep -q $'\tERREUR\tinnodb_trx\t' "$WORK/e.tsv" && ok "innodb_trx en ERREUR" || fail "ERREUR innodb_trx absente"
+grep -q $'\tprocesslist\t11' "$WORK/e.tsv" && grep -q $'\tthreads_connected\t7' "$WORK/e.tsv" && ok "processlist et Threads_connected relevés" || fail "relevés masqués"
 
 [ "$ECHECS" -eq 0 ] && { echo "OK"; exit 0; } || { echo "$ECHECS échec(s)"; exit 1; }
