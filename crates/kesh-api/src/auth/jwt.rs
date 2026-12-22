@@ -76,6 +76,22 @@ pub struct SessionClaims {
     pub remember: bool,
 }
 
+/// Clé de signature HMAC tirée du secret. `jsonwebtoken` 12 refuse un secret
+/// vide (`InvalidKeyFormat`) : l'erreur devient `AppError::Internal`, faute du
+/// serveur, sans panique. En production le secret compte au moins 32 octets
+/// (refus au démarrage, `ConfigError::WeakJwtSecret`) : ce chemin ne sert que de
+/// garde.
+fn cle_hmac_encodage(secret: &[u8]) -> Result<EncodingKey, AppError> {
+    EncodingKey::from_secret(secret).map_err(|e| AppError::Internal(format!("jwt key: {e}")))
+}
+
+/// Clé de vérification HMAC tirée du secret, même règle que
+/// [`cle_hmac_encodage`] : un secret invalide est une faute du serveur
+/// (`AppError::Internal`), non du client.
+fn cle_hmac_decodage(secret: &[u8]) -> Result<DecodingKey, AppError> {
+    DecodingKey::from_secret(secret).map_err(|e| AppError::Internal(format!("jwt key: {e}")))
+}
+
 /// Encode un JWT HS256 **sans échéance d'inactivité**.
 ///
 /// Force `Algorithm::HS256` explicitement (pas `Header::default()`)
@@ -105,7 +121,7 @@ pub fn encode(
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(secret),
+        &cle_hmac_encodage(secret)?,
     )
     .map_err(|e| AppError::Internal(format!("jwt encode: {e}")))
 }
@@ -145,7 +161,7 @@ pub fn encode_session_claims(claims: &SessionClaims, secret: &[u8]) -> Result<St
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         claims,
-        &EncodingKey::from_secret(secret),
+        &cle_hmac_encodage(secret)?,
     )
     .map_err(|e| AppError::Internal(format!("jwt encode: {e}")))
 }
@@ -163,7 +179,8 @@ pub fn decode_session(token: &str, secret: &[u8]) -> Result<SessionClaims, AppEr
     validation.leeway = 60; // Tolérance clock drift NTP
     validation.required_spec_claims = REQUIRED_SPEC_CLAIMS.clone();
 
-    jsonwebtoken::decode::<SessionClaims>(token, &DecodingKey::from_secret(secret), &validation)
+    let cle = cle_hmac_decodage(secret)?;
+    jsonwebtoken::decode::<SessionClaims>(token, &cle, &validation)
         .map(|data| data.claims)
         .map_err(|e| AppError::Unauthenticated(format!("jwt decode: {e}")))
 }
@@ -370,7 +387,7 @@ mod tests {
         let token = jsonwebtoken::encode(
             &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
             &legacy_claims,
-            &jsonwebtoken::EncodingKey::from_secret(TEST_SECRET),
+            &jsonwebtoken::EncodingKey::from_secret(TEST_SECRET).expect("secret de test"),
         )
         .expect("crafted token should encode");
 
@@ -422,7 +439,7 @@ mod tests {
         let token = jsonwebtoken::encode(
             &Header::new(Algorithm::HS384),
             &claims,
-            &EncodingKey::from_secret(TEST_SECRET),
+            &EncodingKey::from_secret(TEST_SECRET).expect("secret de test"),
         )
         .expect("jeton HS384 encodé");
         let result = decode_session(&token, TEST_SECRET);
