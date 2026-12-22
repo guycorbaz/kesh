@@ -1933,7 +1933,7 @@ development_status:
   epic-110-retrospective: optional
 
   epic-111: in-progress  # 2026-12-21 stories 111-4, 111-6 et 111-2 done, fusionnées  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
-  111-1-facture-fournisseur-plafonds: review  # 2026-12-21 validation terminée (planchers en tête, décision de Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
+  111-1-facture-fournisseur-plafonds: done  # 2026-12-22 close (gate complet vert, runs 111-1b et 111-1d) ; 2026-12-21 validation terminée (planchers en tête, décision de Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
   111-2-compte-parent-non-imputable-trace: done  # 2026-12-21 clôture (gate complet vert), fusionnée ; 2026-12-21 développement ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-3-e2e-pool-timed-out: ready-for-dev  # 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
   111-4-accueil-tuile-comptes-consultation: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10336) ; revue close
