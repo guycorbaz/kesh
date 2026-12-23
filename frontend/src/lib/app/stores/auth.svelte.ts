@@ -295,6 +295,18 @@ export const authState = {
 	},
 
 	/**
+	 * Déconnecte puis quitte l'application pour la page de connexion, par un
+	 * chargement complet (`location.replace` : la page quittée ne reste pas dans
+	 * l'historique, et aucun état de la session ne survit dans la SPA). Geste du
+	 * bouton « Se déconnecter » du menu de l'application et de l'écran neutre de
+	 * l'assistant (Story 113-1, #2072).
+	 */
+	async logoutAndLeave() {
+		await authState.logout();
+		window.location.replace('/login');
+	},
+
+	/**
 	 * Restaure l'identité utilisateur depuis le cookie HttpOnly via
 	 * `GET /api/v1/auth/me` (Story 10-5 T6.3).
 	 *

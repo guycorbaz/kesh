@@ -327,7 +327,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 72 (106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 82 (113-1, les dix étapes de l'assistant de configuration : +10 ; 72 après la 106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -632,6 +632,51 @@ pub fn build_router_avec_registre(
         // Story 15-7b2 (#434), y INSCRIT son geste (`installation.reset`), en
         // une transaction qui porte les trois gardes sous son verrou.
         .route("/api/v1/onboarding/reset", post(routes::onboarding::reset))
+        // Story 113-1 (#2072) : les dix étapes de l'assistant de configuration
+        // rejoignent la remise à zéro. Garde de droit, et non plus seulement
+        // d'état : Administrateur en session seul, fermées à toute clé d'API
+        // (décision de Guy du 2026-12-23). `GET /onboarding/state` reste dans
+        // `authenticated_routes`.
+        .route(
+            "/api/v1/onboarding/language",
+            post(routes::onboarding::set_language),
+        )
+        .route(
+            "/api/v1/onboarding/mode",
+            post(routes::onboarding::set_mode),
+        )
+        .route(
+            "/api/v1/onboarding/seed-demo",
+            post(routes::onboarding::seed_demo),
+        )
+        .route(
+            "/api/v1/onboarding/start-production",
+            post(routes::onboarding::start_production),
+        )
+        .route(
+            "/api/v1/onboarding/org-type",
+            post(routes::onboarding::set_org_type),
+        )
+        .route(
+            "/api/v1/onboarding/accounting-language",
+            post(routes::onboarding::set_accounting_language),
+        )
+        .route(
+            "/api/v1/onboarding/coordinates",
+            post(routes::onboarding::set_coordinates),
+        )
+        .route(
+            "/api/v1/onboarding/bank-account",
+            post(routes::onboarding::set_bank_account),
+        )
+        .route(
+            "/api/v1/onboarding/skip-bank",
+            post(routes::onboarding::skip_bank),
+        )
+        .route(
+            "/api/v1/onboarding/finalize",
+            post(routes::onboarding::finalize),
+        )
         // Story 25-6-b (#387, arbitrage 7) : REFIGER le PDF d'une facture dont
         // le fichier a disparu. Admin uniquement, refusé aux clés d'API : le
         // geste remplace définitivement la référence au document d'origine.
@@ -1437,7 +1482,7 @@ pub fn build_router_avec_registre(
             crate::middleware::rbac::require_comptable_role,
         ));
 
-    // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, onboarding, companies, consultation plan comptable, lecture écritures
+    // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, lecture de l'état de l'onboarding, companies, consultation plan comptable, lecture écritures
     let authenticated_routes = Router::new()
         .route("/api/v1/accounts", get(routes::accounts::list_accounts))
         // Story 100-1 (#2056) — le plan comptable imprimé (PDF) ou exporté (CSV),
@@ -1705,49 +1750,13 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current",
             get(routes::companies::get_current),
         )
+        // Story 113-1 (#2072) : seule la LECTURE de l'état de l'assistant reste ici,
+        // ouverte à tout rôle — la mise en page de l'application la lit pour tout
+        // utilisateur connecté (renvoi vers l'assistant, bannière, mode Guidé/Expert).
+        // Les dix étapes sont dans le bloc d'administration.
         .route(
             "/api/v1/onboarding/state",
             get(routes::onboarding::get_state),
-        )
-        .route(
-            "/api/v1/onboarding/language",
-            post(routes::onboarding::set_language),
-        )
-        .route(
-            "/api/v1/onboarding/mode",
-            post(routes::onboarding::set_mode),
-        )
-        .route(
-            "/api/v1/onboarding/seed-demo",
-            post(routes::onboarding::seed_demo),
-        )
-        .route(
-            "/api/v1/onboarding/start-production",
-            post(routes::onboarding::start_production),
-        )
-        .route(
-            "/api/v1/onboarding/org-type",
-            post(routes::onboarding::set_org_type),
-        )
-        .route(
-            "/api/v1/onboarding/accounting-language",
-            post(routes::onboarding::set_accounting_language),
-        )
-        .route(
-            "/api/v1/onboarding/coordinates",
-            post(routes::onboarding::set_coordinates),
-        )
-        .route(
-            "/api/v1/onboarding/bank-account",
-            post(routes::onboarding::set_bank_account),
-        )
-        .route(
-            "/api/v1/onboarding/skip-bank",
-            post(routes::onboarding::skip_bank),
-        )
-        .route(
-            "/api/v1/onboarding/finalize",
-            post(routes::onboarding::finalize),
         )
         // Story 3.7 : lecture exercices comptables (tout rôle authentifié)
         .route(
