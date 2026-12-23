@@ -1,6 +1,6 @@
 # Story 111.10 : story de solde — trois champs numériques vidés, contrôlés à l'écran (#2198, #2199, #2200)
 
-Status: review
+Status: done
 
 *Epic 111 (corrections de la v0.28.0), story 111-10, **story de solde** ; issues [#2198](https://github.com/guycorbaz/kesh/issues/2198) (**P2**), [#2199](https://github.com/guycorbaz/kesh/issues/2199) (**P3**), [#2200](https://github.com/guycorbaz/kesh/issues/2200) (**P3**). **Sans migration, sans changement du contrat de l'API, sans règle métier changée.** Fiche rédigée le 2026-12-22 (Sonnet 5.5), remaniée le 2026-12-23 selon les décisions de Guy ; **code relu sur `kesh-e111`** (`epic/111-corrections-bugs`, tête `71d6b6fd8`). **Motif imposé : celui de la story 111-6** (#1813, `111-6-sauvegarde-auto-champ-vide.md` ; code : `admin-backup/AutoBackupSection.svelte:64` état `retentionError`, `:177` remise à zéro en tête de `save()`, `:180-187` garde `integerOf` avant tout appel, `:378-380` `oninput`, `aria-invalid`, `aria-describedby`, `:395-403` avis `<p id role="alert" data-testid>` hors du `<label>`).*
 
@@ -130,3 +130,7 @@ Règles d'affectation : une priorité laissée vide est désormais refusée par 
 - `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,import-bancaire,rapports-comptables}.tex`
 - 2026-12-23 — **Validation terminée, boucle 2** (ouverte par les décisions de Guy du 2026-12-23 : avis sous le champ, Q2, Q3) : P1 Opus 0/0/1/9 → P2 Sonnet 0/0/1/4 → P3 Opus 0/0/1/4 (premier recyclage, variante A retenue par Guy) → P4 ciblée Haiku 0/0/0/0 sur 02d3756be. Aucun finding réfuté. Statut `ready-for-dev`. *(Dépassé par la décision de Guy du 2026-12-23 : avis générique, sans `$field`.)*
 - 2026-12-23 — Gate complet (run 111-10, tête c710e588b) : gate-ci rouge sur `textes_coherents::les_comptes_cites_en_exemple_existent_dans_les_plans_livres` — la phrase R1887 écrivait « hors de 1000 à 9999 », borne que la garde lit comme un compte (angle mort déclaré de la garde). Reformulée « une année qui n'a pas quatre chiffres », texte seul ; `textes_coherents` rejoué en local : 64/64 verts. L'E2E du run reste valable (commit de documentation seul).
+
+## Clôture
+
+- 2026-12-23 — Story close. Revue de code : P1 (Opus) 0/0/1/6, remédiée (3a877ff2f, c710e588b) ; P2 ciblée (Haiku) 0/0/0/0. Gate complet sur le serveur d'exécution : run 111-10 (tête c710e588b) — E2E 860 passés, les sept KF-029 seuls, 0 « pool timed out » ; front vert ; gate-ci rouge sur la seule garde `textes_coherents` (phrase R1887), corrigée en 66486e35c (texte seul) ; run 111-10-ci (tête 66486e35c) — gate-ci 9611 passés, 0 échec. Issues #2198, #2199, #2200 au milestone v0.29.0.
