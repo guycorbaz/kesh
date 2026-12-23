@@ -167,6 +167,8 @@ onboarding-next = Continuer
 onboarding-stub-name-notice = Votre entreprise a un nom provisoire — complétez vos coordonnées
 incomplete-banner-text = Configuration incomplète : terminez-la avant d'utiliser Kesh.
 incomplete-banner-cta = Terminer la configuration
+# Story 113-1 (#2072) : la bannière vue par un non-administrateur (sans lien).
+incomplete-banner-text-non-admin = Configuration incomplète : l'administrateur doit la terminer.
 
 # Page d'accueil (Story 2.4)
 homepage-title = Tableau de bord
@@ -3938,6 +3940,10 @@ onboarding-demo-ready = Les données de démonstration sont prêtes.
 onboarding-demo-navigate-error = Kesh n'a pas pu s'ouvrir : cliquez sur Commencer.
 onboarding-fallback = État de l'assistant inattendu.
 onboarding-fallback-reload = Recharger la page
+# Story 113-1 (#2072) : l'écran neutre de l'assistant pour un non-administrateur.
+onboarding-admin-only-title = Configuration en attente
+onboarding-admin-only-text = La configuration n'est pas terminée. Seul un administrateur peut la terminer : adressez-vous à lui.
+onboarding-admin-only-logout = Se déconnecter
 payment-batches-cancel = Annuler le lot
 payment-batches-cancel-confirm = Annuler ce lot ? Son fichier n’a jamais été téléchargé : ses factures redeviennent réglables.
 payment-batches-col-date = Exécution
