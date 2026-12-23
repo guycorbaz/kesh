@@ -3682,6 +3682,96 @@ fn purchase_lines_form_orders_its_refusals() {
     ));
 }
 
+/// Story 111-1 (#825, T3) — défense en profondeur : un produit `quantité × prix`
+/// que `Decimal` ne représente pas est un refus 400 (`SupplierLineOutOfRange`,
+/// rang 1-based), jamais une panique. `Decimal::MAX` seul, au prix 1, ne
+/// déborderait pas : le prix vaut 2 (mutation M20).
+#[test]
+fn purchase_lines_form_refuses_an_unrepresentable_product() {
+    let l = |q: Decimal, p: Decimal| NewSupplierInvoiceLine {
+        description: "x".into(),
+        quantity: q,
+        unit_price: p,
+        vat_rate: dec!(0),
+        expense_account_id: 1,
+    };
+    assert!(matches!(
+        supplier_invoices::purchase_lines_form(&[l(Decimal::MAX, dec!(2))]),
+        Err(DbError::SupplierLineOutOfRange { line: 1 })
+    ));
+    assert!(matches!(
+        supplier_invoices::purchase_lines_form(&[
+            l(dec!(1), dec!(1)),
+            l(Decimal::MAX, Decimal::MAX),
+        ]),
+        Err(DbError::SupplierLineOutOfRange { line: 2 })
+    ));
+}
+
+/// Story 111-1 (#825, T3) — un appel direct à `create_draft_in_tx` dont `Σ HT`
+/// déborde `Decimal` rend `SupplierInvoiceTotalOutOfRange` : ni panique, ni
+/// brouillon écrit (mutation M21).
+#[sqlx::test(migrations = "./test-schema")]
+async fn create_draft_with_an_overflowing_total_is_refused(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let mut new = one_line(&ctx, dec!(1), dec!(0));
+    // Deux lignes de 5·10^28 : chacune tient, leur somme dépasse 7,9·10^28.
+    let ligne = |ctx: &Ctx| NewSupplierInvoiceLine {
+        description: "Énorme".into(),
+        quantity: dec!(1),
+        unit_price: dec!(50000000000000000000000000000),
+        vat_rate: dec!(0),
+        expense_account_id: ctx.seeded.accounts["4000"],
+    };
+    new.lines = vec![ligne(&ctx), ligne(&ctx)];
+    let mut tx = pool.begin().await.unwrap();
+    let err = supplier_invoices::create_draft_in_tx(
+        &mut tx,
+        new,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("le total déborde");
+    assert!(
+        matches!(err, DbError::SupplierInvoiceTotalOutOfRange),
+        "{err:?}"
+    );
+    drop(tx);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM supplier_invoices")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "rien d'écrit");
+}
+
+/// Story 111-1 (#825, R2-111-1-2) — la promesse du manuel (« sa validation reste
+/// possible ») : un brouillon d'avant les plafonds de route, dont une ligne
+/// totalise 2·10^12 (au-dessus du plafond de ligne), inséré directement par le
+/// dépôt, se **valide** : la validation ne rejuge pas les plafonds.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_draft_above_the_route_caps_can_still_be_validated(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let u = ctx.seeded.admin_user_id;
+    let mut new = one_line(&ctx, dec!(2000000000000), dec!(0));
+    new.due_date = None;
+    let mut tx = pool.begin().await.unwrap();
+    let draft = supplier_invoices::create_draft_in_tx(&mut tx, new, Acteur::utilisateur(u))
+        .await
+        .expect("le dépôt ne plafonne pas");
+    let validated = supplier_invoices::validate_in_tx(
+        &mut tx,
+        ctx.seeded.company_id,
+        draft.invoice.id,
+        draft.invoice.version,
+        Acteur::utilisateur(u),
+    )
+    .await
+    .expect("la validation ne rejuge pas les plafonds");
+    assert_eq!(validated.invoice.status, "open");
+    assert_eq!(validated.invoice.total_amount, dec!(2000000000000));
+    tx.commit().await.unwrap();
+}
+
 // ---------------------------------------------------------------------------
 // Story 34-8 (#938) — les enveloppes rendent ce qu'elles ont écrit
 // ---------------------------------------------------------------------------

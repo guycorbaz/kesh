@@ -1,3 +1,4 @@
+# last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
 # last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
@@ -1930,3 +1931,16 @@ development_status:
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
   110-10-solde-dette-epic: done  # 2026-12-20 close, gate complet vert (KF-076 #2195 hors story) ; 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
+
+  epic-111: ready-for-release  # 2026-12-23 toutes ses stories done (111-10 close et fusionnée, 81ff5db63) ; gate d'epic couvert par le gate de la release (clôtures dans les 48 h de la coupure)  # 2026-12-21 stories 111-2, 111-4, 111-5, 111-6, 111-7, 111-8, 111-9 et 111-1 done, fusionnées  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  111-1-facture-fournisseur-plafonds: done  # 2026-12-22 close (gate complet vert, runs 111-1b et 111-1d) ; 2026-12-21 validation terminée (planchers en tête, décision de Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
+  111-2-compte-parent-non-imputable-trace: done  # 2026-12-21 clôture (gate complet vert), fusionnée ; 2026-12-21 développement ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-3-e2e-pool-timed-out: done  # 2026-12-22 close (gate complet vert, run 111-3, tête 55e5c19b4) ; 2026-12-22 trois passages joués, sortie B ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-4-accueil-tuile-comptes-consultation: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10336) ; revue close
+  111-5-import-bancaire-depot-consultation: done  # 2026-12-21 close (gate complet vert, run 111-5)
+  111-6-sauvegarde-auto-champ-vide: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10339) ; revue close
+  111-7-total-de-ligne-arrondi-ecran: done  # 2026-12-21 close (gate complet vert, run 111-7-tout) ; développé ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-8-reglements-part-frais-rappel: done  # 2026-12-21 close (gate complet vert, run 111-8) ; développement terminé ; validation terminée ; 2026-12-20 fiche rédigée
+  111-9-carte-de-credit-facture-client: done  # 2026-12-21 close (gate complet vert, run 111-9) ; 2026-12-21 développée, gate ciblé vert ; validation terminée ; 2026-12-20 fiche rédigée
+  111-10-solde-dette-epic: done  # 2026-12-23 close (gate 111-10 + 111-10-ci verts) ; développée ; validée (boucle 2, P1-P4 ; décisions de Guy du 2026-12-23) ; #2198 #2199 #2200
+  epic-111-retrospective: optional

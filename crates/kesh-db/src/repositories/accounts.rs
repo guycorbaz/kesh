@@ -173,6 +173,95 @@ fn effective_postable(role: Option<AccountRole>, requested: bool, has_children: 
     requested
 }
 
+/// Le geste par lequel un compte reçoit un sous-compte (Story 111-2, #1432),
+/// inscrit à la cause de la trace du parent (`cause.via`).
+#[derive(Debug, Clone, Copy)]
+enum ChildVia {
+    /// Création d'un sous-compte ([`create_in_tx`]).
+    Created,
+    /// Changement de parent d'un compte ([`update_in_tx`], et le regroupement
+    /// qui y passe).
+    Moved,
+    /// Réactivation d'un sous-compte archivé ([`reactivate`]).
+    Reactivated,
+}
+
+impl ChildVia {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Moved => "moved",
+            Self::Reactivated => "reactivated",
+        }
+    }
+}
+
+/// Passe `parent_id` non imputable parce qu'il vient de recevoir le sous-compte
+/// `child_id`, et l'inscrit au journal d'audit **au nom du parent**, dans la
+/// transaction de l'appelant (Story 111-2, #1432). Seul chemin des trois gestes
+/// qui créent une parenté : [`create_in_tx`], [`update_in_tx`] et [`reactivate`].
+///
+/// - Le parent se relit `FOR UPDATE` par son identifiant, puis se filtre sur
+///   `company_id` (défensif : un parent d'une autre société, que l'API refuse en
+///   amont, n'est ni écrit ni tracé, bien que sa ligne soit verrouillée).
+///   Introuvable, ou **déjà non imputable** (second sous-compte), rien n'est
+///   écrit : ni `UPDATE`, ni trace.
+/// - L'entrée est un `account.updated` (action déjà au registre des libellés)
+///   par `acteur` — une clé d'API y figure comme telle — avec
+///   `{ before, after, cause: { kind: "child_added", childAccountId, via } }`.
+/// - **Pas de hausse de `version`** (code review 14-3a, D2, confirmée par la
+///   111-2) : `postable` est ici une conséquence structurelle, non une
+///   modification demandée sur le parent ; [`effective_postable`] renormalise
+///   déjà un `PUT` périmé, le verrou optimiste n'a rien à protéger.
+async fn mark_parent_non_postable_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    acteur: Acteur,
+    company_id: i64,
+    parent_id: i64,
+    child_id: i64,
+    via: ChildVia,
+) -> Result<(), DbError> {
+    let Some(before) = sqlx::query_as::<_, Account>(FIND_BY_ID_FOR_UPDATE_SQL)
+        .bind(parent_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .filter(|p| p.company_id == company_id && p.postable)
+    else {
+        return Ok(());
+    };
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ? AND company_id = ?")
+        .bind(parent_id)
+        .bind(company_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let after = Account {
+        postable: false,
+        ..before.clone()
+    };
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "account.updated".to_string(),
+            "account".to_string(),
+            parent_id,
+            Some(serde_json::json!({
+                "before": account_snapshot_json(&before),
+                "after": account_snapshot_json(&after),
+                "cause": {
+                    "kind": "child_added",
+                    "childAccountId": child_id,
+                    "via": via.as_str(),
+                },
+            })),
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
 /// Crée un compte et retourne l'entité persistée, avec audit log atomique (Story 3.5).
 ///
 /// # Gardes de rôle (code review 14-3a)
@@ -392,18 +481,19 @@ pub async fn create_in_tx(
     // `fix-api-parent-compte`, le changement de parent d'[`update`], qui
     // applique la même règle, et la réactivation d'un sous-compte archivé
     // ([`reactivate`], depuis la revue d'intégration de la PR de l'Epic 46) ;
-    // la normalisation d'[`update`] couvre le reste.
-    // Le scope `company_id` est défensif : sans lui, un `parentId` pointant sur
-    // une autre société ferait écrire hors du tenant courant.
-    // Pas de bump de `version` : `postable` est ici une conséquence structurelle,
-    // pas une modification demandée par un utilisateur sur le parent.
+    // la normalisation d'[`update`] couvre le reste. Le passage est tracé au
+    // nom du parent, sans hausse de sa `version` (Story 111-2) :
+    // [`mark_parent_non_postable_in_tx`].
     if let Some(parent_id) = new.parent_id {
-        sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ? AND company_id = ?")
-            .bind(parent_id)
-            .bind(new.company_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
+        mark_parent_non_postable_in_tx(
+            tx,
+            acteur,
+            new.company_id,
+            parent_id,
+            id,
+            ChildVia::Created,
+        )
+        .await?;
     }
 
     let account = sqlx::query_as::<_, Account>(FIND_BY_ID_SQL)
@@ -1739,19 +1829,23 @@ async fn update_in_tx_selon(
     // Correctif `fix-api-parent-compte` — comme à la création (code review
     // 14-3a, D2) : le nouveau parent acquiert un sous-compte, il devient un
     // compte de regroupement, non imputable, sans bump de version (conséquence
-    // structurelle, non modification demandée sur le parent). L'ancien parent
-    // garde son état, comme après l'archivage de son dernier sous-compte :
-    // l'utilisateur le rend imputable par un `PUT` s'il le veut
+    // structurelle, non modification demandée sur le parent), tracé à son nom
+    // (Story 111-2, [`mark_parent_non_postable_in_tx`]). L'ancien parent
+    // garde son état, sans trace, comme après l'archivage de son dernier
+    // sous-compte : l'utilisateur le rend imputable par un `PUT` s'il le veut
     // ([`effective_postable`] l'admet dès qu'il n'a plus de sous-compte actif).
     if parent_id != before.parent_id
         && let Some(new_parent_id) = parent_id
     {
-        sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ? AND company_id = ?")
-            .bind(new_parent_id)
-            .bind(before.company_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
+        mark_parent_non_postable_in_tx(
+            tx,
+            acteur,
+            before.company_id,
+            new_parent_id,
+            id,
+            ChildVia::Moved,
+        )
+        .await?;
     }
 
     let after = sqlx::query_as::<_, Account>(FIND_BY_ID_SQL)
@@ -2613,15 +2707,18 @@ pub async fn reactivate(
     // sous-compte restait imputable avec un enfant actif : il recevait des
     // écritures (« solde propre » aux rapports par groupes) et acceptait d'être
     // lié à un compte bancaire, le contrôle d'imputabilité de la liaison lisant
-    // la colonne. Pas de hausse de `version`, comme à la création.
+    // la colonne. Pas de hausse de `version`, comme à la création ; le passage
+    // est tracé au nom du parent (Story 111-2, [`mark_parent_non_postable_in_tx`]).
     if let Some(parent_id) = before.parent_id
-        && let Err(e) =
-            sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ? AND company_id = ?")
-                .bind(parent_id)
-                .bind(company_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(map_db_error)
+        && let Err(e) = mark_parent_non_postable_in_tx(
+            &mut tx,
+            acteur,
+            company_id,
+            parent_id,
+            id,
+            ChildVia::Reactivated,
+        )
+        .await
     {
         tx.rollback().await.map_err(map_db_error)?;
         return Err(e);

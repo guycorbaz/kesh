@@ -8803,6 +8803,35 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // Story 111-1 (#825) — défense en profondeur : un produit `quantité ×
+                // prix` que `Decimal` ne représente pas, atteint par un appel direct
+                // de `purchase_lines_form` (la route plafonne la ligne avant). Même
+                // texte que le plafond de la route (`limits::check_line_total_max`).
+                DbError::SupplierLineOutOfRange { line } => {
+                    let fallback = format!("Ligne {line} : total de ligne trop élevé");
+                    let mut args = FluentArgs::new();
+                    args.set("line", line.to_string());
+                    build_response(
+                        StatusCode::BAD_REQUEST,
+                        "VALIDATION_ERROR",
+                        &t_args(
+                            "supplier-invoices-errors-line-out-of-range",
+                            &fallback,
+                            &args,
+                        ),
+                    )
+                }
+                // Story 111-1 (#825) — le total d'une facture fournisseur dépasse ce
+                // que `Decimal` représente (addition contrôlée) : 400, jamais une
+                // panique. Même texte que le plafond de total de la route.
+                DbError::SupplierInvoiceTotalOutOfRange => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "VALIDATION_ERROR",
+                    &t(
+                        "supplier-invoices-errors-total-out-of-range",
+                        "Total de la facture trop élevé",
+                    ),
+                ),
                 // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
                 // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
                 // ressource visée (asymétrie figée par la 24-4a et suivie par la

@@ -153,7 +153,9 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
     \item Un commentaire s'imprime sur autant de lignes que son texte en demande (\S\ref{sec:facture-plusieurs-pages}). % R026
     \item Une facture de commentaires seuls s'enregistre en brouillon, mais ne se valide pas~: son total est nul. % R027
-    \item La quantité d'une ligne chiffrée est strictement positive. % R028
+    \item La quantité d'une ligne chiffrée est strictement positive et son prix unitaire positif ou nul~; sinon, le message nomme la ligne~: «~Ligne~2 : la quantité doit être strictement positive~», «~Ligne~2 : le prix unitaire doit être positif ou nul~». Les deux factures, client et fournisseur, suivent cette règle~; la facture fournisseur refuse en plus un prix nul (\S\ref{sec:saisie-facture-fournisseur}). % R028
+    \item Trois plafonds bornent une ligne chiffrée, les mêmes pour la facture client et pour la facture fournisseur~: une quantité de 1~000~000 au plus, un prix unitaire de 1~000~000~000 au plus, un total de ligne (quantité fois prix) de 1~000~000~000~000 au plus. Chaque plafond est inclus~: 1~000~000 passe, un centime de plus est refusé. % R1870
+    \item Au-delà d'un plafond, Kesh refuse la facture sans rien enregistrer, et le message nomme la ligne~: «~Ligne~2 : quantité trop élevée~», «~Ligne~2 : prix unitaire trop élevé~» ou «~Ligne~2 : total de ligne trop élevé~». % R1871
 \end{itemize}
 
 %%── 4 ──
@@ -198,6 +200,7 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
 \begin{itemize}
     \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250}). % R036
     \item La quantité n'est pas soumise à cette lecture. % R042
+    \item Le total d'une ligne, quantité fois prix, est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte (\texttt{0.5} × \texttt{0.0001} donne \texttt{0.0000}, \texttt{1.5} × \texttt{0.0003} donne \texttt{0.0004}). Le total de ligne et le total hors taxe s'affichent au centime~; le total affiché pendant la saisie est calculé comme celui que Kesh enregistre, puis arrondi au centime pour l'affichage, au demi-centime supérieur (\texttt{10.0049} enregistré s'affiche \texttt{10.00}, \texttt{10.0050} s'affiche \texttt{10.01}). % R1778
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
     \item La liste des taux est celle de la date de la facture. Elle se recharge quand la date change, une fois la date complète~; pendant le rechargement, l'ancienne liste reste affichée. % R043
     \item Kesh ne change jamais le taux d'une ligne en silence. Une ligne dont le taux n'est pas en vigueur à la date de la liste le garde, suivi de \emph{(non valide au 15.06.2026)}, mention répétée en rouge sous le champ~; un taux désactivé n'est en vigueur à aucune date. % R043
@@ -1085,6 +1088,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
     \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date. % R430
     \item L'annulation ne passe aucune écriture comptable~; le journal d'audit la trace. % R431
     \item Le rappel précédent du même niveau, s'il en est, refait foi avec ses frais~: les frais non encaissés peuvent baisser, ou remonter. Un rappel annulé ne compte plus pour les 30 jours du rapprochement. % R432
+    \item Quand l'annulation est refusée parce que des frais sont encaissés, la confirmation reste ouverte et nomme chaque règlement qui les a encaissés (sa date et ses frais)~: annulez ces règlements d'abord (\S\ref{sec:annuler-reglement}). Si la liste des règlements ne s'est pas chargée, le message du refus s'affiche seul. % R1779
 \end{itemize}
 
 \begin{keshrefus}
@@ -1092,7 +1096,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
 \end{keshrefus}
 
 \begin{keshnote}
-La liste des règlements n'affiche pas la part de frais~: son montant est celui réglé sans les frais. Le règlement qui porte des frais est celui qui a soldé la facture. Cherchez le dernier, sa date pouvant précéder celle du rappel, ou la transaction rapprochée~: \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
+La table des règlements n'affiche pas la part de frais~; la confirmation d'annulation d'un rappel nomme ceux qui en portent. Si elle ne les nomme pas, \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
 \end{keshnote}
 
 %%── 33a ──

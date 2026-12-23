@@ -371,6 +371,13 @@ export function failedProposalLabel(
 				'reconciliation-failed-bank-account-closed',
 				'Le compte bancaire est clos : il est en lecture seule. Pour y enregistrer une opération, rouvrez d’abord le compte (Administration → Comptes bancaires).'
 			);
+		// Story 111-9 (#1033) — une facture client ne se règle pas par une transaction de carte de
+		// crédit (même code que le dialogue de règlement) ; sans `details` lus.
+		case 'SETTLEMENT_ACCOUNT_IS_CREDIT_CARD':
+			return i18nMsg(
+				'reconciliation-failed-settlement-account-is-credit-card',
+				'Une facture client ne se règle pas par une transaction de carte de crédit : rapprochez ce remboursement d’une écriture manuelle.'
+			);
 		// Story 74-2 (#1596, D7) — un lot sur un compte de prestataire (74-1) : seule une course
 		// l'atteint depuis cette page (compte converti pendant l'examen). La clé serveur
 		// `error-bank-account-is-provider` parle d'imports et de règlements de facture : non

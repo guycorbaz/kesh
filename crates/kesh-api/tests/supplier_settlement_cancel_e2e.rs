@@ -1103,7 +1103,8 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         .unwrap();
     assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{v}");
 
-    // Validation P2, R1 : le produit négatif sort en refus de positivité.
+    // Validation P2, R1 : la quantité négative sort en refus de positivité
+    // (story 111-1 : plancher en tête de route, 400 qui nomme la ligne).
     let resp = post(
         &app,
         &token,
@@ -1111,9 +1112,13 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         body_one_line(&seeded, supplier, "-1", "33.3333"),
     )
     .await;
-    assert_eq!(resp.status(), 409);
+    assert_eq!(resp.status(), 400);
     let v: Value = resp.json().await.unwrap();
-    assert_eq!(v["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(v["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        v["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(written(&pool, seeded.company_id).await, avant);
 
     // La saisie au centime, inchangée.
