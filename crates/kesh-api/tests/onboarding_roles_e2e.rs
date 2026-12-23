@@ -220,7 +220,8 @@ async fn observable(pool: &MySqlPool) -> Observable {
 
 /// Le cœur de chaque test : l'Administrateur amène l'assistant à `step`, puis un
 /// Comptable et un Consultation appellent la route `step` — `403 FORBIDDEN`,
-/// rien d'écrit.
+/// et l'état de l'assistant, les sociétés et le journal d'audit ne bougent pas
+/// (voir `observable`).
 async fn assert_step_refused_to_non_admins(
     pool: MySqlPool,
     path: &str,
