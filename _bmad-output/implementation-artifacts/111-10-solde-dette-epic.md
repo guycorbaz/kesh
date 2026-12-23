@@ -1,6 +1,6 @@
 # Story 111.10 : story de solde — trois champs numériques vidés, contrôlés à l'écran (#2198, #2199, #2200)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 111 (corrections de la v0.28.0), story 111-10, **story de solde** ; issues [#2198](https://github.com/guycorbaz/kesh/issues/2198) (**P2**), [#2199](https://github.com/guycorbaz/kesh/issues/2199) (**P3**), [#2200](https://github.com/guycorbaz/kesh/issues/2200) (**P3**). **Sans migration, sans changement du contrat de l'API, sans règle métier changée.** Fiche rédigée le 2026-12-22 (Sonnet 5.5), remaniée le 2026-12-23 selon les décisions de Guy ; **code relu sur `kesh-e111`** (`epic/111-corrections-bugs`, tête `71d6b6fd8`). **Motif imposé : celui de la story 111-6** (#1813, `111-6-sauvegarde-auto-champ-vide.md` ; code : `admin-backup/AutoBackupSection.svelte:64` état `retentionError`, `:177` remise à zéro en tête de `save()`, `:180-187` garde `integerOf` avant tout appel, `:378-380` `oninput`, `aria-invalid`, `aria-describedby`, `:395-403` avis `<p id role="alert" data-testid>` hors du `<label>`).*
 
@@ -106,3 +106,4 @@ Règles d'affectation : une priorité laissée vide est désormais refusée par 
 - `frontend/src/lib/shared/i18n-keys.test.ts`
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
 - `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,import-bancaire,rapports-comptables}.tex`
+- 2026-12-23 — **Validation terminée, boucle 2** (ouverte par les décisions de Guy du 2026-12-23 : avis sous le champ, Q2, Q3) : P1 Opus 0/0/1/9 → P2 Sonnet 0/0/1/4 → P3 Opus 0/0/1/4 (premier recyclage, variante A retenue par Guy) → P4 ciblée Haiku 0/0/0/0 sur 02d3756be. Aucun finding réfuté. Statut `ready-for-dev`. La forme de l'avis du profil (`$field` ou message générique) reste à la décision de Guy ; la fiche garde `$field` par défaut.
