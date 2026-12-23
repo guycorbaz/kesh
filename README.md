@@ -40,10 +40,11 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 - Envoyez une facture par e-mail, directement depuis Kesh.
 - Suivez les échéances et envoyez des rappels.
 - Annulez une facture validée par un avoir, qui passe son écriture.
+- Posez un code TVA sur chaque ligne de facture, d'avoir et d'article, et sur le numéro TVA du client ; Kesh propose le code et sait marquer l'autoliquidation d'un client de l'Union européenne.
 
 ### Payer vos fournisseurs
 
-- Enregistrez les factures reçues, avec leur compte de charge et leur TVA.
+- Enregistrez les factures reçues, avec leur compte de charge et le code de leur TVA, la part déductible et l'impôt sur les acquisitions.
 - Déposez vos documents reçus, en PDF ou en image : Kesh lit leur QR-facture quand il y en a une.
 - Payez vos fournisseurs par un fichier pain.001, que vous importez dans votre e-banking.
 
@@ -56,7 +57,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Tenir les comptes
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
-- TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.
+- TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
 - Gelez un compte jusqu'à une date : plus aucune écriture ne le touche.
