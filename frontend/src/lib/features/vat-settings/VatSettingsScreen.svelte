@@ -20,6 +20,7 @@
 	import { toast } from 'svelte-sonner';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -93,7 +94,9 @@
 	function anneeDuJour(): number {
 		return Number(todayLocal().slice(0, 4));
 	}
-	let yYear = $state<number>(anneeDuJour());
+	let yYear = $state<NumberInputValue>(anneeDuJour());
+	/** Story 111-10 (#2200) : avis propre à l'année, distinct de `formError`. */
+	let yearError = $state('');
 	let yMethod = $state<VatMethod>('effective');
 	let yPeriodicity = $state<VatPeriodicity>('quarterly');
 	let yConsideration = $state<VatConsideration>('agreed');
@@ -153,6 +156,7 @@
 	function ouvrir(d: Dialogue) {
 		dialogue = d;
 		formError = null;
+		yearError = '';
 		warnings = null;
 		reason = '';
 		open = true;
@@ -203,9 +207,12 @@
 					? updateRegistration(d.edit.id, { ...body, version: d.edit.version }, dryRun)
 					: createRegistration(body, dryRun);
 			}
-			case 'year':
+			case 'year': {
+				// Garde défensive : `enregistrer()` a déjà refusé une année vidée ou non entière.
+				const annee = integerOf(yYear);
+				if (annee === null) return Promise.reject(new Error('Année civile invalide'));
 				return putYear(
-					yYear,
+					annee,
 					yearPayload({
 						method: yMethod,
 						periodicity: yPeriodicity,
@@ -219,6 +226,7 @@
 					}),
 					dryRun,
 				);
+			}
 			case 'delete-registration':
 				return deleteRegistration(d.target.id, { version: d.target.version, reason: motif }, dryRun);
 			case 'delete-year':
@@ -234,6 +242,12 @@
 	 */
 	async function enregistrer() {
 		formError = null;
+		yearError = '';
+		// Un champ vidé vaut `null` : sans ce contrôle l'URL serait `…/years/null`.
+		if (dialogue.kind === 'year' && warnings === null && integerOf(yYear) === null) {
+			yearError = i18nMsg('vat-settings-year-invalid', 'Année civile : saisissez un nombre entier.');
+			return;
+		}
 		const motif = reason.trim();
 		if (warnings && needsReason(warnings) && motif === '') {
 			formError = i18nMsg('vat-settings-reason-required', 'Saisissez le motif de cet écart.');
@@ -289,7 +303,8 @@
 			}
 			case 'year': {
 				// Une année créée entre-temps devient la ligne modifiée.
-				const a = annee(d.edit?.year ?? yYear);
+				const y = d.edit?.year ?? integerOf(yYear);
+				const a = y === null ? null : annee(y);
 				suivant = d.edit && !a ? null : { kind: 'year', edit: a };
 				break;
 			}
@@ -535,10 +550,23 @@
 							min="1000"
 							max="9999"
 							bind:value={yYear}
+							oninput={() => (yearError = '')}
+							aria-invalid={yearError ? 'true' : undefined}
+							aria-describedby={yearError ? 'vat-settings-year-error' : undefined}
 							disabled={dialogue.edit !== null}
 							data-testid="vat-settings-year-year"
 						/>
 					</label>
+					{#if yearError}
+						<p
+							id="vat-settings-year-error"
+							role="alert"
+							class="text-destructive text-sm"
+							data-testid="vat-settings-year-error"
+						>
+							{yearError}
+						</p>
+					{/if}
 					<label class="grid gap-1">
 						<span class="text-sm">{i18nMsg('vat-settings-field-method', 'Méthode')}</span>
 						<select
