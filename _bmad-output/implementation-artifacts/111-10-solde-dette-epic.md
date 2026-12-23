@@ -92,7 +92,7 @@ Règles d'affectation : une priorité laissée vide est désormais refusée par 
 
 **Décision de Guy du 2026-12-23 (avis générique)** appliquée : la clé du profil n'a plus de `$field` ; le mock i18n de `BankProfileForm.test.ts` n'est pas étendu (plus rien ne le demande) ; les tests (f) et (g) vérifient la présence de l'avis sous le bon champ.
 
-**Fait** : trois correctifs (un commit chacun, tests rouges d'abord), trois clés dans les quatre `messages.ftl` (12 lignes), `sitesTotal` 5569 -> 5572 (recompté par la garde), manuel (3 phrases, marqueurs R1877, R1878 ; phrase TVA sans marqueur), 23 mutations jouées.
+**Fait** : trois correctifs (un commit chacun, tests rouges d'abord), trois clés dans les quatre `messages.ftl` (12 lignes), `sitesTotal` 5569 -> 5572 (recompté par la garde), manuel (3 phrases, marqueurs R1885, R1886 (renumérotés par l'orchestrateur : R1877 à R1881 sont pris par les stories de l'Epic 113) ; phrase TVA sans marqueur), 23 mutations jouées.
 
 **Contrôles qui ont tourné** : `vitest` sur `features/reconciliation`, `features/bank-import`, `features/vat-settings`, `shared` : 102 fichiers, 1965 tests verts ; `npm run check` : 0 erreur ; `npm run lint-i18n-ownership` : PASS. Non lancés : gate Rust (aucun Rust touché), gate complet, E2E (serveur d'exécution), `e2e-selecteurs-traduits` couvert par `src/lib/shared`.
 
