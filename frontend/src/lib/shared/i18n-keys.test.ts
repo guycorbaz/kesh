@@ -1852,7 +1852,7 @@ const ATTENDU = {
 	// Story 111-6 (#1813) : `admin-backup-auto-retention-error`, fusionnée dans l'Epic 111 après la 111-4 : 5565 + 1 = **5566**, relevé par la garde.
 	// Story 111-8 (#1826) : deux sites neufs (`reminders-cancel-collected-by`, `…-row`), fusionnée dans l'Epic 111 après la 111-6 : 5566 + 2 = **5568**, recompté par la garde.
 	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card`, fusionnée dans l'Epic 111 après la 111-8 : 5568 + 1 = **5569**, relevé par la garde.
-	sitesTotal: 5569,
+	sitesTotal: 5572,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
