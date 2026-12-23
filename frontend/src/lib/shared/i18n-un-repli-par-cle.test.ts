@@ -350,7 +350,9 @@ const PREFIXES = [
 // Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
 // Story 108-4 (#2115) : la clé `supplier-invoices-new-forbidden` (avis retiré) sort du domaine : 545 − 1 = **544**, confirmé par la garde.
 // Story 112-5a (#1222) : la clé `onboarding-done-todo-payable` entre au domaine : 544 + 1 = **545**, relevé par la garde.
-const CLES_RELEVEES = 545;
+// Story 113-1 (#2072) : les trois clés de l'écran neutre de l'assistant (`onboarding-admin-only-title`, `-text`, `-logout`) : 544 + 3 = **547**, relevé par la garde (« expected 547 to be 544 »).
+// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés ; 545 + 3 (113-1) = **548**, à confirmer par la garde.
+const CLES_RELEVEES = 548;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

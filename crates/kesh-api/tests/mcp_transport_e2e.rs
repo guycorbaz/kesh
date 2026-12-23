@@ -226,7 +226,7 @@ fn jwt(user_id: i64, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()),
+        &EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()).expect("secret de test"),
     )
     .unwrap()
 }

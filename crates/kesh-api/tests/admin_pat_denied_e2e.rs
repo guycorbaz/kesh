@@ -43,14 +43,15 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **72 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **82 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
 /// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant
 /// la 84-4a et la 96-6, qui en ajoutent un chacune, unies par la fusion de la
 /// v0.26.0 dans l'Epic 84, 71 avant la 106-1, unie par la fusion de
-/// l'Epic 106 dans release/2026-12-18), un par couple
+/// l'Epic 106 dans release/2026-12-18, 72 avant la 113-1 — les dix étapes de
+/// l'assistant de configuration —), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -60,6 +61,19 @@ const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 const ADMIN_COUPLES: &[(&str, &str)] = &[
     // Story 25-1a (#377) — la réinitialisation de démo rejoint le bloc admin.
     ("POST", "/api/v1/onboarding/reset"),
+    // Story 113-1 (#2072) — les dix étapes de l'assistant rejoignent le bloc admin
+    // (garde de droit, et non plus seulement d'état) ; `GET /onboarding/state`
+    // reste lue par tout rôle.
+    ("POST", "/api/v1/onboarding/language"),
+    ("POST", "/api/v1/onboarding/mode"),
+    ("POST", "/api/v1/onboarding/seed-demo"),
+    ("POST", "/api/v1/onboarding/start-production"),
+    ("POST", "/api/v1/onboarding/org-type"),
+    ("POST", "/api/v1/onboarding/accounting-language"),
+    ("POST", "/api/v1/onboarding/coordinates"),
+    ("POST", "/api/v1/onboarding/bank-account"),
+    ("POST", "/api/v1/onboarding/skip-bank"),
+    ("POST", "/api/v1/onboarding/finalize"),
     // Story 25-6-b (#387) — refiger le PDF d'une facture.
     ("POST", "/api/v1/invoices/1/pdf/refreeze"),
     // Story 64-1 (#1712) — le mode d'interface de l'installation rejoint le bloc admin.
@@ -754,7 +768,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -831,7 +845,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 72 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 82 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -857,9 +871,9 @@ async fn every_admin_couple_denies_a_read_write_pat(pool: MySqlPool) {
 /// AC1, jambe `read-only` — et elle se lit par couple, parce que le gate de
 /// portée répond **avant** la couche.
 ///
-/// Les 14 `get` atteignent la couche ; les 35 méthodes mutantes sont arrêtées en
+/// Les 16 `get` atteignent la couche ; les 66 méthodes mutantes sont arrêtées en
 /// amont par `require_auth` avec `API_KEY_READ_ONLY`, **qui existait avant cette
-/// story**. Prescrire `403` partout ferait un test muet sur ces trente-cinq-là : la
+/// story**. Prescrire `403` partout ferait un test muet sur ces soixante-six-là : la
 /// mutation « retirer la couche doit faire rougir » y est insatisfaisable.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlPool) {
@@ -938,7 +952,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // le gate de portée.
         // (15, 56) → (16, 56) : Story 106-1 (refs #2049), unie par la fusion de l'Epic 106
         // dans release/2026-12-18 — le `GET` des numéros de client à corriger atteint la couche.
-        (16, 56),
+        // (16, 56) → (16, 66) : Story 113-1 (refs #2072) — les dix `POST` des étapes de
+        // l'assistant de configuration sont arrêtés par le gate de portée.
+        (16, 66),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

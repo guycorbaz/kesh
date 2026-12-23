@@ -1858,7 +1858,9 @@ const ATTENDU = {
 	// Story 112-5b (#1925) : `dunning-fee-account-archived` (marque « (archivé) » du compte de frais de rappel) : 5564 + 1 = **5565**, relevé par la garde.
 	// Fusion de la 112-5b dans l'Epic 112 : 5613 + 1 = **5614**, relevé par la garde.
 	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
-	sitesTotal: 5622,
+	// Story 113-1 (#2072) : quatre sites de plus (l'écran neutre de l'assistant : titre, phrase, bouton de déconnexion ; la bannière du non-administrateur : 1), 5564 + 4 = **5568**, relevé par la garde (`expected 5568 to be 5564`).
+	// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés, 5622 + 4 (113-1) = **5626**, à confirmer par la garde.
+	sitesTotal: 5626,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

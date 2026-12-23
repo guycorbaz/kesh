@@ -37,6 +37,7 @@
 	import OnboardingDone, { type OnboardingSummary } from '$lib/features/onboarding/OnboardingDone.svelte';
 	import OnboardingDemo from '$lib/features/onboarding/OnboardingDemo.svelte';
 	import OnboardingFallback from '$lib/features/onboarding/OnboardingFallback.svelte';
+	import OnboardingAdminOnly from '$lib/features/onboarding/OnboardingAdminOnly.svelte';
 
 	function msg(key: string, fallback: string): string {
 		return i18nMsg(key, fallback);
@@ -65,6 +66,8 @@
 			finalizing,
 			finalizeFailed: finalizeError !== null,
 			demoLoading,
+			// Story 113-1 (#2072) : seul l'Administrateur mène l'assistant.
+			isAdmin: authState.currentUser?.role === 'Admin',
 		})
 	);
 
@@ -893,6 +896,9 @@
 
 {:else if screen === 'demo-loading' || screen === 'demo-ready'}
 	<OnboardingDemo mode={screen} motif={demoMotif} />
+
+{:else if screen === 'admin-only'}
+	<OnboardingAdminOnly />
 
 {:else}
 	<OnboardingFallback />

@@ -806,7 +806,7 @@ async fn monde_pieces(pool: &MySqlPool) -> MondePieces {
             iat: now,
             exp: now + 3600,
         },
-        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET),
+        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap();
     MondePieces { app, jwt, s }

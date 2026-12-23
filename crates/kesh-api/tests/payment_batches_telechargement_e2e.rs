@@ -1737,7 +1737,7 @@ fn entrees_zip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         }
         let mut buf = Vec::new();
         e.read_to_end(&mut buf).unwrap();
-        out.insert(e.name().to_string(), buf);
+        out.insert(e.name().unwrap().to_string(), buf);
     }
     out
 }

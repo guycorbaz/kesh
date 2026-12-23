@@ -11,7 +11,6 @@ import { authState, type LoginPayload } from '$lib/app/stores/auth.svelte';
 
 interface SetupAdminResponse {
 	accessToken: string;
-	refreshToken: string;
 	expiresIn: number;
 	userId: number;
 	username: string;

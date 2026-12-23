@@ -767,6 +767,20 @@ flock /tmp/station-heavy.lock flock "$GATE_LOGS/.gate.lock" scripts/mem-guard.sh
 
 ⚠️ **`scripts/gate-ci.sh`, l'autre script** : la suite backend telle que la CI la lance (`docs/ci.md`).
 
+## Le sens inverse d'une sauvegarde — recette manuelle (Story 113-4, #790)
+
+`scripts/recette-montee.sh` ne joue que le sens montant (une archive écrite par l'image **précédente**, lue par le binaire neuf). Le manuel promet aussi l'inverse : une `.keshbackup` écrite par la version neuve — celle de `backup/pre-upgrade/` en premier — se restaure dans la version de départ. Quand une release change la bibliothèque d'archives (`zip`) ou le format de sauvegarde, on le joue à la main, sur une installation **jetable** (jamais la base du NAS ni `~/kesh/`), avec des conteneurs nommés `kesh-<story>-*` arrêtés et retirés par leur nom :
+
+1. deux conteneurs `mariadb:10.11` neufs (bases A et B, ports libres, `MARIADB_DATABASE=kesh`, utilisateur `kesh`) ;
+2. le **binaire de la branche** (variables de § *Prérequis Playwright local*, `KESH_TEST_MODE=true`, lancé depuis la racine du dépôt pour ses `locales/`) sur la base A ; `POST /api/v1/setup/admin` (`{"username","password"}`) rend un jeton d'Administrateur ;
+3. importer la fixture de format 2 du dépôt (`crates/kesh-api/tests/fixtures/keshbackup-0.28.0-format2.keshbackup`) : `curl -F file=@<fixture> -H "Authorization: Bearer <jeton>" …/api/v1/admin/full-import` (multipart, champ `file`) ; l'import remplace les utilisateurs : pour la suite, forger un jeton HS256 (`sub`, `role`, `company_id`, `iat`, `exp`) avec le `KESH_JWT_SECRET` du run, pour l'administrateur importé ;
+4. `GET /api/v1/admin/full-export` et `GET /api/v1/exports/global.zip` : archives écrites par la version neuve ; `unzip -t` et `python3 -m zipfile -t` sur chacune ;
+5. `docker run gcorbaz/kesh:<version précédente>` sur la base B (dossier des documents neuf), `POST /api/v1/setup/admin`, puis le même `full-import` de l'archive de l'étape 4 : attendu `200`, décomptes de lignes égaux à ceux du manifeste (hors `audit_log` et `onboarding_state`), pièces aux empreintes du manifeste, PDF figé servi à l'octet.
+
+**Release à migration** : l'archive de l'étape 4 porte le schéma neuf, que la version de départ refuse par conception (`IMPORT_SCHEMA_MISMATCH` ou `INVALID_BACKUP_STRUCTURE`) ; l'import dans l'ancienne version d'une sauvegarde au nouveau schéma n'est pas garanti. Les étapes 1 à 3 changent alors : la base A est peuplée par la **version de départ** (image précédente, `full-import` de la fixture), puis le binaire neuf y démarre et écrit `backup/pre-upgrade/` avant de migrer (une base neuve n'en écrit aucun). À l'étape 5, on importe ce fichier `backup/pre-upgrade/` que le binaire neuf écrit **avant** sa migration, seul fichier que le manuel promet de restaurer dans la version de départ. Sans migration, la recette telle quelle.
+
+Le script de la Story 113-4 (`kesh-gate-logs/s113-4/sens-inverse.sh`, hors dépôt) l'enchaîne ; un refus à l'étape 5 est un P1 : la phrase du manuel serait une promesse fausse.
+
 ## Cleanup entre tests (dette technique acceptée)
 
 - **Pas de reset entre tests individuels d'une même spec** (dette `D-6-4-A`). Si un test pollue (création + archivage incomplet), le test suivant peut être affecté. Mitigation : convention de cleanup explicite dans chaque test, ou adoption progressive de `test.beforeEach(seedTestState(...))` si symptômes apparaissent.

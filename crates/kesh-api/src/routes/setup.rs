@@ -16,7 +16,8 @@
 //! 5. Set `state.users_exist = true` (Release) → désactive le gate 423.
 //! 6. JWT + refresh token + reset rate-limit (post-commit).
 //! 7. Set cookies HttpOnly (réutilise `build_auth_cookies` pub(crate)) et
-//!    retourne `LoginResponse` (cohérent /login pour fluidité du frontend).
+//!    retourne `LoginResponse` (cohérent /login pour fluidité du frontend ;
+//!    le jeton de renouvellement n'y figure pas, il est dans le cookie — #2070).
 //!
 //! **Sécurité** :
 //! - Race TOCTOU 2 usernames distincts (issue #133, ex-limitation L1) : **fermée
@@ -321,7 +322,6 @@ pub async fn create_admin(
         jar,
         Json(LoginResponse {
             access_token,
-            refresh_token,
             expires_in: state.config.jwt_expiry.num_seconds(),
             user_id: user.id,
             username: user.username,
