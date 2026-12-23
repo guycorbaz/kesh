@@ -76,7 +76,7 @@ Gate complet et E2E complet à la clôture de chaque story ; gate complet même 
 
 **Q2. Libellé « vol de jeton » (#958, 113-3).** L'issue note qu'un renouvellement interrompu produit la même entrée qu'un rejeu, et laisse le choix au Project Lead. La fiche proposera un libellé ; la question ne retient pas le départ de la story.
 
-**Q3. Story de solde.** La règle prévoit une story de solde à la fin de chaque epic. Avec cinq P1, une coupure dans deux jours et une release dédiée derrière, je recommande **de s'en passer**, comme pour l'Epic 107 : la dette relevée par les revues va en issues.
+**Q3. Story de solde.** La règle prévoit une story de solde à la fin de chaque epic. Avec cinq P1, une coupure dans deux jours et une release dédiée derrière, je recommande **de s'en passer**, comme pour l'Epic 107 : la dette relevée par les revues va en issues. **Décision de Guy du 2026-12-23 : pas de story de solde.**
 
 ## Texte à soumettre à l'agent de Beat
 
