@@ -789,7 +789,8 @@ impl CreateSupplierInvoiceRequest {
         // acquisition proche du plafond peut donc être refusée un peu tôt ; et
         // quand le taux du code remplace le taux envoyé (`VAT_RATE_FROM_CODE`, ou
         // code proposé sur une ligne à taux 0), le brut résolu peut dépasser le
-        // plafond d'au plus ce taux, sans effet sur la base.
+        // plafond d'au plus le montant hors taxe de la ligne multiplié par ce
+        // taux, sans effet sur la base.
         match kesh_core::accounting::purchase_invoice_totals(false, &lignes_ht) {
             Ok(t) if t.brut <= *MAX_SUPPLIER_INVOICE_TOTAL => {}
             _ => {
