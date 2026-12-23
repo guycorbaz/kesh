@@ -111,28 +111,26 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 
 	test('AC2 — à 1280 px : l’e-mail est à gauche de la rue ; IDE à gauche ; paiement à droite (M2, M3)', async ({ page }) => {
 		await ouvrirCreation(page, 1280);
-		const email = await boite(page, '#form-email');
-		const rue = await boite(page, '#form-street');
+		// Lues ensemble (un seul `evaluate`) : le panneau défile en douceur à l'ouverture, et deux
+		// lectures successives comparaient deux instants (66 à 72 px mesurés sur le serveur d'exécution).
+		const [email, rue, gauche, droite, ide, numero, jours, conditions] = await boitesEnsemble(page, [
+			'#form-email',
+			'#form-street',
+			'[data-testid="contact-form-col-identity"]',
+			'[data-testid="contact-form-col-address"]',
+			'#form-ide',
+			'#form-client-number',
+			'#form-payment-terms-days',
+			'#form-payment-terms',
+		]);
 		expect(email.x + email.width).toBeLessThanOrEqual(rue.x);
-		const gauche = await boite(page, '[data-testid="contact-form-col-identity"]');
-		const droite = await boite(page, '[data-testid="contact-form-col-address"]');
-		const ide = await boite(page, '#form-ide');
 		expect(ide.x).toBeGreaterThanOrEqual(gauche.x);
 		expect(ide.x + ide.width).toBeLessThanOrEqual(droite.x);
-		for (const id of ['form-client-number', 'form-payment-terms-days', 'form-payment-terms']) {
-			const b = await boite(page, `#${id}`);
+		for (const [id, b] of [['form-client-number', numero], ['form-payment-terms-days', jours], ['form-payment-terms', conditions]] as const) {
 			expect(b.x, id).toBeGreaterThanOrEqual(droite.x);
 		}
-		// La rue est en haut de la colonne de droite (sous la légende du bloc Adresse) : aucun champ
-		// de la colonne n'est au-dessus d'elle. Pas de seuil en pixels depuis le haut de la colonne :
-		// la hauteur de la légende et du libellé dépend des polices de l'environnement (66 à 72 px
-		// mesurés sur le serveur d'exécution dans le panneau de page, sous 60 ailleurs).
-		const ysChamps = await page
-			.locator('[data-testid="contact-form-col-address"] input, [data-testid="contact-form-col-address"] select, [data-testid="contact-form-col-address"] textarea')
-			.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y));
-		expect(ysChamps.length).toBeGreaterThan(1);
-		expect(rue.y).toBeLessThanOrEqual(Math.min(...ysChamps) + 1);
-		expect(rue.y).toBeGreaterThanOrEqual(droite.y);
+		// La rue est en haut de la colonne de droite (sous la légende du bloc Adresse).
+		expect(rue.y - droite.y).toBeLessThan(60);
 	});
 
 	test('AC3 — à 600 px : une colonne, même abscisse et même largeur, pas de défilement horizontal (M2)', async ({ page }) => {
