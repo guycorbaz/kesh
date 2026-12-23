@@ -40,7 +40,7 @@
 	let matchValue = $state(rule?.matchValue ?? '');
 	let counterpartyAccountId = $state<number | null>(rule?.counterpartyAccountId ?? null);
 	let priority = $state<NumberInputValue>(rule?.priority ?? 100);
-	// Story 111-10 (#2198) — avis propre à la priorité, distinct de `errorMsg`.
+	/** Avis propre à la priorité (Story 111-10, #2198), distinct de `errorMsg`. */
 	let priorityError = $state('');
 	let defaultProjectId = $state<number | null>(rule?.defaultProjectId ?? null);
 	// Story 38-11d (AC-2) — filtres facultatifs.

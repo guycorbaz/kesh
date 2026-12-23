@@ -380,6 +380,23 @@ describe('BankProfileForm — champs entiers vidés (Story 111-10, #2199)', () =
 		expect(el(container, `${base}-input`)!.hasAttribute('aria-invalid')).toBe(false);
 	});
 
+	// M5 à M9 sous leur forme littérale (lecture brute, sans `integerOf`) : un `1.5` passerait.
+	// Code seul : en navigateur la bulle native précède, `fireEvent.submit` ne la joue pas.
+	it.each([
+		['header-row-count', false],
+		['col-date', false],
+		['col-amount', false],
+		['col-debit', true],
+		['col-credit', true],
+	])('(f-entier) %s : 1.5 refusé, avis sous le champ', async (base, split) => {
+		const { container } = await monter(split);
+		await fireEvent.input(el(container, `${base}-input`)!, { target: { value: '1.5' } });
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		expect(el(container, `${base}-error`)).not.toBeNull();
+		expect(el(container, `${base}-input`)!.getAttribute('aria-invalid')).toBe('true');
+	});
+
 	// M6 (dateIdx brut)
 	it('(g) date vidée : avis sous la date', async () => {
 		const { container } = await monter();

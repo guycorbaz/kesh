@@ -72,9 +72,11 @@
 	let isLoading = $state(false);
 	let errorMessage = $state<string | null>(null);
 
-	// Story 111-10 (#2199) — un avis par champ entier obligatoire, distinct de `errorMessage`.
+	/** Champs entiers obligatoires, chacun avec son propre avis (Story 111-10, #2199). */
 	type ChampEntier = 'headerRowCount' | 'date' | 'amount' | 'debit' | 'credit';
+	/** Un avis par champ entier obligatoire, distinct de `errorMessage` (refus du serveur). */
 	let fieldErrors = $state<Partial<Record<ChampEntier, string>>>({});
+	/** Retire l'avis du seul champ saisi ; les avis des autres champs restent. */
 	function clearFieldError(champ: ChampEntier): void {
 		fieldErrors = { ...fieldErrors, [champ]: undefined };
 	}
@@ -154,6 +156,14 @@
 		}
 	}
 </script>
+
+{#snippet avisChamp(champ: ChampEntier, testid: string)}
+	{#if fieldErrors[champ]}
+		<p id={testid} role="alert" class="mt-1 text-xs text-error" data-testid={testid}>
+			{fieldErrors[champ]}
+		</p>
+	{/if}
+{/snippet}
 
 <form data-testid="bank-import-profile-form" onsubmit={handleSubmit}>
 	<label class="block text-sm font-medium" for="bank-name-input">
@@ -266,16 +276,7 @@
 			'Ligne de titres comprise ; les lignes vides ne comptent pas. Relevé CSV d’UBS : 9.',
 		)}
 	</p>
-	{#if fieldErrors.headerRowCount}
-		<p
-			id="header-row-count-error"
-			role="alert"
-			class="mt-1 text-xs text-error"
-			data-testid="header-row-count-error"
-		>
-			{fieldErrors.headerRowCount}
-		</p>
-	{/if}
+	{@render avisChamp('headerRowCount', 'header-row-count-error')}
 
 	<fieldset class="mt-6 border border-border p-4">
 		<legend class="text-sm font-medium">
@@ -325,20 +326,16 @@
 			<div>
 				<label for="col-date-input">date</label>
 				<input
-						id="col-date-input"
-						data-testid="col-date-input"
-						type="number"
-						min="0"
-						bind:value={dateIdx}
-						oninput={() => clearFieldError('date')}
-						aria-invalid={fieldErrors.date ? 'true' : undefined}
-						aria-describedby={fieldErrors.date ? 'col-date-error' : undefined}
-					/>
-					{#if fieldErrors.date}
-						<p id="col-date-error" role="alert" class="mt-1 text-xs text-error" data-testid="col-date-error">
-							{fieldErrors.date}
-						</p>
-					{/if}
+					id="col-date-input"
+					data-testid="col-date-input"
+					type="number"
+					min="0"
+					bind:value={dateIdx}
+					oninput={() => clearFieldError('date')}
+					aria-invalid={fieldErrors.date ? 'true' : undefined}
+					aria-describedby={fieldErrors.date ? 'col-date-error' : undefined}
+				/>
+				{@render avisChamp('date', 'col-date-error')}
 			</div>
 			{#if useDebitCreditSplit}
 				<div>
@@ -353,11 +350,7 @@
 						aria-invalid={fieldErrors.debit ? 'true' : undefined}
 						aria-describedby={fieldErrors.debit ? 'col-debit-error' : undefined}
 					/>
-					{#if fieldErrors.debit}
-						<p id="col-debit-error" role="alert" class="mt-1 text-xs text-error" data-testid="col-debit-error">
-							{fieldErrors.debit}
-						</p>
-					{/if}
+					{@render avisChamp('debit', 'col-debit-error')}
 				</div>
 				<div>
 					<label for="col-credit-input">crédit</label>
@@ -371,11 +364,7 @@
 						aria-invalid={fieldErrors.credit ? 'true' : undefined}
 						aria-describedby={fieldErrors.credit ? 'col-credit-error' : undefined}
 					/>
-					{#if fieldErrors.credit}
-						<p id="col-credit-error" role="alert" class="mt-1 text-xs text-error" data-testid="col-credit-error">
-							{fieldErrors.credit}
-						</p>
-					{/if}
+					{@render avisChamp('credit', 'col-credit-error')}
 				</div>
 			{:else}
 				<div>
@@ -390,11 +379,7 @@
 						aria-invalid={fieldErrors.amount ? 'true' : undefined}
 						aria-describedby={fieldErrors.amount ? 'col-amount-error' : undefined}
 					/>
-					{#if fieldErrors.amount}
-						<p id="col-amount-error" role="alert" class="mt-1 text-xs text-error" data-testid="col-amount-error">
-							{fieldErrors.amount}
-						</p>
-					{/if}
+					{@render avisChamp('amount', 'col-amount-error')}
 				</div>
 			{/if}
 			<div>
