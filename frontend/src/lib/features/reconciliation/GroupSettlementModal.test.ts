@@ -894,7 +894,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		// Le champ porte le compte prérempli (6940) : la phrase dit de le vérifier (revue P3 ciblée, L-B).
 		expect(champCompte()?.value).toBe('6960 — Différences d’arrondi');
 		expect(texte(r, 'group-account-error')).toBe(
-			'Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.',
+			'Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.',
 		);
 		expect(mockApi.getGroupCandidates).toHaveBeenCalledWith(TX, { q: 'F-12', limit: 100 });
 	});
@@ -1051,7 +1051,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		await r.findByTestId('group-account-error');
 		expect(champCompte()?.value).toBe('6970 — Pertes sur débiteurs');
 		expect(texte(r, 'group-account-error')).toBe(
-			'Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.',
+			'Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.',
 		);
 		const modale = r.getByTestId('group-settlement-modal').textContent ?? '';
 		expect(modale).not.toContain('Choisissez le compte de l’écart.');

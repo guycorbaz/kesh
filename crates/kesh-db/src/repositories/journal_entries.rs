@@ -5542,7 +5542,9 @@ mod tests {
                 fy_id,
                 Acteur::utilisateur(admin_user_id),
                 new,
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_create_sequential_numbering`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -6722,7 +6724,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_paginated_default`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -7214,7 +7218,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_pagination_offset_limit`, cinq écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -7294,7 +7300,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_sort_by_entry_number_asc`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await

@@ -111,23 +111,23 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
     \item \emph{Compte analytique (optionnel)}, pour toute la facture, n'apparaît que si la société en a. Archivé, il n'est plus proposé~; une facture qui le porte affiche \emph{Compte analytique archivé}. % R419 % R420
-    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % report epic 75
-    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % report epic 75
-    \item Un avis dit que la création a peut-être abouti. % report epic 75
-    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % report epic 75
-    \item La saisie reste à l'écran pour la comparaison. % report epic 75
-    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % report epic 75
-    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % report epic 75
-    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % report epic 75
-    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % report epic 75
-    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % report epic 75
-    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % report epic 75
-    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % report epic 75
-    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % report epic 75
-    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % report epic 75
-    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % report epic 75
-    \item Un nouvel enregistrement ouvre alors l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré. % report epic 75
-    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % report epic 75
+    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % R1815
+    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % R1816
+    \item Un avis dit que la création a peut-être abouti. % R1817
+    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % R1818
+    \item La saisie reste à l'écran pour la comparaison. % R1819
+    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % R1820
+    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
+    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % R1822
+    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % R1823
+    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % R1824
+    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % R1825
+    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % R1826
+    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % R1827
+    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % R1827
+    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % R1828
+    \item Si la première modification a été écrite, un nouvel enregistrement ouvre l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré~; vos modifications non enregistrées sont alors perdues. % R1829
+    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % R1830
 \end{itemize}
 
 %%── 3 ──
@@ -530,7 +530,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Le compteur est obligatoire~: la page refuse \texttt{F-\{YEAR\}}. Un format sans compteur déjà enregistré reste, avec un avertissement, sans bloquer les autres paramètres. % R148 % R149
     \item Le format des avoirs, par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}, suit les mêmes règles. % R150
     \item Un nouveau format ne change pas les numéros attribués. % R151
-    \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % report main
+    \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % R1840
     \item Le compteur repart à 1 à chaque exercice. % R152
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
     \item Kesh refuse un numéro impossible~: plus de 64 octets, une accolade dans le nom de l'exercice, ou déjà attribué. Aucun numéro n'est consommé~; la facture reste brouillon. % R154 % R155
@@ -562,9 +562,9 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Un compte principal à QR-IBAN donne ce QR-IBAN et une référence QRR~; sinon, l'IBAN sans référence structurée. % R164 % R165
     \item Au rapprochement bancaire, un paiement qui porte cette référence QRR désigne la facture (\S\ref{sec:reference-qr-rapprochement}).
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
-    \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
-    \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main
-    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % report main
+    \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % R1841
+    \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % R1842
+    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % R1843
     \item Le message nomme le champ vide (« Adresse du client incomplète~: la localité est vide. »), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
 \end{itemize}
 
@@ -707,7 +707,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
     \item La fiche affiche ensuite \emph{Envoyée le}, la date et le destinataire. Le bouton devient \emph{Renvoyer par e-mail}~; chaque renvoi est daté et inscrit au journal d'audit. % R236 % R237
     \item «~Envoyée~» veut dire remise au serveur d'envoi, non reçue. Un rebond (adresse fausse, boîte pleine) n'apparaît pas dans Kesh. % R238
     \item Serveur injoignable~: un message le dit, la facture n'est pas marquée envoyée, et vous pouvez réessayer. % R239
-    \item Sans réponse du serveur en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % report main
+    \item Sans réponse du serveur en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % R1844
     \item Kesh limite le nombre d'envois dans un court délai. % R240
     \item Un bouton grisé signale un envoi non configuré (\texttt{KESH\_SMTP\_*}~; manuel d'administration, «~Envoi de factures par e-mail~»). % R241
     \item L'adresse de réponse est l'e-mail de la société (\S\ref{sec:coordonnees-emetteur}). % R242
@@ -1001,8 +1001,8 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336
     \item L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R337
     \item Un lot compte 20 factures au plus, chacune à son prochain niveau. % R338
-    \item Sans réponse du serveur en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % report main
-    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % report main
+    \item Sans réponse du serveur en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % R1845
+    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % R1846
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3. % R342
@@ -1107,7 +1107,7 @@ La table des règlements n'affiche pas la part de frais~; la confirmation d'annu
 Kesh comptabilise les frais de rappel quand le client les paie, jamais à l'envoi~: envoyer un rappel n'écrit rien au grand livre. Un paiement s'impute d'abord à la facture. Ce qui dépasse le reste dû, jusqu'aux frais non encaissés, va au compte de produit des frais de rappel, sur la même écriture.
 
 \keshmiseenoeuvre
-L'\emph{Administrateur} désigne le compte de produit des frais de rappel dans \emph{Paramètres} → \emph{Rappels débiteurs}. La fiche de la facture montre ensuite ce qui reste à encaisser.
+L'\emph{Administrateur} désigne le compte de produit des frais de rappel dans \emph{Paramètres} → \emph{Rappels débiteurs}. La fiche de la facture montre ensuite ce qui reste à encaisser. Si ce compte est archivé plus tard, il reste désigné et s'affiche marqué «~(archivé)~»~; tant qu'il l'est, les paiements et les niveaux qui portent des frais sont refusés (\S\ref{sec:plan-comptable-archivage}). % R1801
 
 \keshregles
 
@@ -1163,16 +1163,16 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
     \item L'avoir garde les taux de TVA de la facture, jugés à la date de la \emph{facture}~: il est refusé si l'un d'eux n'y était pas en vigueur, ou a été désactivé depuis. Le message nomme la date de la facture et les taux refusés.
     \item Un taux désactivé ne se réactive pas depuis l'écran. Seule une requête d'Administrateur en session le rétablit~: \texttt{PUT /api/v1/vat-rates/\{id\}} avec \texttt{active: true} et le jeton de session, en renvoyant le libellé (\texttt{label}), la fin de validité (\texttt{validTo}) et la \texttt{version} \textbf{actuels} du taux, lus d'abord sur l'écran \emph{Taux de TVA} ou par \texttt{GET /api/v1/vat-rates?history=true}. La route remplace tout le taux~: un \texttt{validTo} ou un \texttt{label} omis efface la fin de validité ou ramène le libellé à la catégorie. Une clé d'API ne le peut pas (\texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}).
-    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75
-    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % report epic 75
-    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % report epic 75
-    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % report epic 75
-    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % report epic 75
-    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % report epic 75
-    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % report epic 75
-    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % report epic 75
-    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % report epic 75
-    \item Un double clic n'envoie la demande qu'une fois. % report epic 75
+    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % R1831
+    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % R1832
+    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % R1833
+    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % R1833
+    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % R1834
+    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % R1835
+    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % R1836
+    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % R1837
+    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % R1838
+    \item Un double clic n'envoie la demande qu'une fois. % R1839
 \end{itemize}
 
 \begin{keshnote}

@@ -5407,7 +5407,9 @@ mod tests {
                     },
                 ],
             },
-            // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+            // Confirmed : `mk_entry` est appelée deux fois avec les mêmes arguments dans
+            // `retype_impact_compte_les_ecritures_d_un_exercice_ouvert` (mêmes comptes, même date, même libellé, mêmes montants) ; sous
+            // `Refuse` la seconde serait refusée comme doublon probable (#1994).
             crate::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
         )
         .await

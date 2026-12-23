@@ -1,4 +1,5 @@
 # last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
+# last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
 # last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
@@ -1944,3 +1945,11 @@ development_status:
   111-9-carte-de-credit-facture-client: done  # 2026-12-21 close (gate complet vert, run 111-9) ; 2026-12-21 développée, gate ciblé vert ; validation terminée ; 2026-12-20 fiche rédigée
   111-10-solde-dette-epic: done  # 2026-12-23 close (gate 111-10 + 111-10-ci verts) ; développée ; validée (boucle 2, P1-P4 ; décisions de Guy du 2026-12-23) ; #2198 #2199 #2200
   epic-111-retrospective: optional
+  epic-112: ready-for-release  # 2026-12-22 toutes les stories done et fusionnées (112-1 à 112-5b) ; epic terminé (clos dans les 48 h avant la coupure : le gate de la release le couvre)  # 2026-12-20 kickoff ; nettoyage, 66 issues listées (objectif 56 fermées, recompté le 2026-12-21) sans risque ; six stories (112-5 scindée en 5a et 5b), sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  112-1-manuels-et-site: done  # 2026-12-22 close (gate complet vert, run 112-1, tête b953473db) ; 2026-12-21 développement terminé  # 2026-12-21 validation terminée (variante simple confirmée par Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée, à valider
+  112-2-documentation-et-gardes: done  # 2026-12-21 close (gate complet vert, run 112-2) ; 2026-12-21 développée, gate ciblé vert ; validation terminée le même jour
+  112-3-tests-rust: done  # 2026-12-21 close (gate complet vert, run 112-3) ; 2026-12-21 développée (13 issues traitées, #1257 et #989 hors lot) ; validation terminée le 2026-12-21
+  112-4-tests-e2e-et-recette: done  # 2026-12-22 close (gate complet vert, run 112-4) ; 2026-12-21 développée (#2058 sans objet depuis la 98-7, à arbitrer) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
+  112-5a-frontend-textes-et-factures: done  # 2026-12-22 close (gate complet vert, runs 112-5a et 112-5a-e2e) ; 2026-12-21 développée (review) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
+  112-5b-frontend-accessibilite: done  # 2026-12-22 close (gate complet vert, runs 112-5b et 112-5b-e2e)
+  epic-112-retrospective: optional

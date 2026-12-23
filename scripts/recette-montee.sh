@@ -231,7 +231,7 @@ if [ -n "$APRES" ]; then
 fi
 
 # Valeurs factices : celles de `docs/testing.md`, littérales et sans portée.
-ADMIN_NOM=admin
+ADMIN_NOM='admin'
 ADMIN_MDP=e2e-admin-password-12chars
 JWT=dev-secret-at-least-32-bytes-long-for-testing
 SMTP_HOTE=smtp.invalid
@@ -919,7 +919,7 @@ jouer_crochet() { # $1 = phase
   (
     cd "$D/cwd" || exit 1
     HOME=$D/home
-    PHASE_APRES=$1
+    export PHASE_APRES=$1 # exportée : lue par le crochet sourcé
     set -e
     . "$D/apres.sh"
   ) > "$L/apres-phase$1.log" 2>&1

@@ -3,7 +3,7 @@
 
 La réconciliation consiste à passer en comptabilité les transactions bancaires, importées ou saisies à la main. Kesh \textbf{crée} l'écriture, soit en réglant une facture --- une facture \textbf{client} pour un crédit, une facture \textbf{fournisseur} pour un débit (\S\ref{sec:matching-fournisseur}) ---, soit en imputant la transaction à un compte de contrepartie --- par une écriture manuelle, par une règle d'affectation ou en l'éclatant sur plusieurs comptes ---, sauf dans un cas~: une transaction \textbf{déjà comptabilisée} --- règlement enregistré depuis la fiche d'une facture, client ou fournisseur, écriture saisie au journal --- se \textbf{rattache} à cette écriture déjà passée, sans aucune écriture nouvelle (\S\ref{sec:rattacher-reglement}).
 
-\subsection{Réconciliation automatique}
+\subsection{Les propositions de réconciliation}
 
 \keshscreenshot{reconciliation-auto.png}{Propositions de réconciliation~: une ligne par transaction en attente, avec la candidate proposée, son score et la case à cocher.}  % TODO capture: ecran reconciliation auto (propositions)
 

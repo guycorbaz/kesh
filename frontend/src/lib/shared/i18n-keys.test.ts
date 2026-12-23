@@ -1853,7 +1853,12 @@ const ATTENDU = {
 	// Story 111-8 (#1826) : deux sites neufs (`reminders-cancel-collected-by`, `…-row`), fusionnée dans l'Epic 111 après la 111-6 : 5566 + 2 = **5568**, recompté par la garde.
 	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card`, fusionnée dans l'Epic 111 après la 111-8 : 5568 + 1 = **5569**, relevé par la garde.
 	// Story 111-10 (#2198, #2199, #2200) : `reconciliation-rules-error-priority-invalid`, `bank-import-profile-errors-integer-required`, `vat-settings-year-invalid`, fusionnée dans l'Epic 111 après la 111-9 : 5569 + 3 = **5572**, relevé par la garde.
-	sitesTotal: 5572,
+	// Story 112-5a (#1775, #1222) : écrans de facture câblés (30 sites de plus, dont la ligne créanciers de l'assistant), 5564 + 30 = **5594**, relevé par la garde.
+	// Revue P1 de la 112-5a (R1-1) : 19 sites de plus (formulaire 6, fiche 5, ContactPicker 2, ProductPicker 6 et « TVA » ; relevé par la garde), 5594 + 19 = **5613**.
+	// Story 112-5b (#1925) : `dunning-fee-account-archived` (marque « (archivé) » du compte de frais de rappel) : 5564 + 1 = **5565**, relevé par la garde.
+	// Fusion de la 112-5b dans l'Epic 112 : 5613 + 1 = **5614**, relevé par la garde.
+	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
+	sitesTotal: 5622,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2221,7 +2226,7 @@ const CARDINALITES: Record<string, number> = {
  * les lire depuis la production rendrait le test vert à vide si la table se vidait.
  */
 const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
-	// routes/(app)/+layout.svelte:154 — table `i18nKey` du menu principal
+	// table `navGroups` de routes/(app)/+layout.svelte (champ `i18nKey`) — menu principal
 	'nav-': [
 		'home', 'contacts', 'products', 'invoices', 'invoicing-due-dates', 'invoicing-reminders',
 		'credit-notes', 'supplier-invoices', 'supplier-invoices-import', 'payment-batches',

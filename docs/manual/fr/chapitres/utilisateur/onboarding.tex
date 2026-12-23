@@ -30,7 +30,7 @@ Pour restaurer une sauvegarde au lieu de choisir un parcours, cliquez sur \emph{
     \item Les lignes des tableaux suivent le mode~: 48~pixels de haut en mode \emph{Guidé}, 36 en mode \emph{Expert}. C'est le cas des listes des factures et des factures fournisseurs, des utilisateurs et des exercices. Une ligne dont le texte passe à la ligne est plus haute.
     \item En mode \emph{Expert}, une fois l'assistant passé, \keshkey{Ctrl+N} ouvre la page des écritures. Sur cette page, \keshkey{Ctrl+N} ouvre la saisie d'une écriture, quel que soit le mode.
     \item Selon le navigateur, \keshkey{Ctrl+N} ouvre une nouvelle fenêtre au lieu d'agir dans Kesh. Cliquez alors sur \emph{Nouvelle écriture}, dans la page des écritures.
-    \item Le mode n'ouvre aucun droit. Malgré la description du mode \emph{Guidé} à l'écran, Kesh ne demande pas plus de confirmations en mode \emph{Guidé}.
+    \item Le mode n'ouvre aucun droit et ne change pas les confirmations~: Kesh demande les mêmes dans les deux modes.
     \item Le lien \emph{Restaurer une sauvegarde} n'apparaît qu'à l'administrateur. Il reste affiché jusqu'au choix du parcours. % R010
     \item La restauration remplace toute l'installation (manuel d'administration, \emph{Sauvegarde et restauration}).
 \end{itemize}
@@ -159,8 +159,9 @@ Tant qu'une date ne convient pas, les boutons \emph{Enregistrer} et \emph{Config
 \begin{itemize}
     \item Kesh désigne les comptes de facturation par défaut de votre plan. Il ne remplace pas un choix que vous avez déjà fait. % R016
     \item Le compte débiteurs et le compte de produit par défaut sont obligatoires. Si Kesh ne peut pas les désigner, il refuse de terminer.
-    \item Les comptes créanciers, d'arrondi, d'escompte, de frais bancaires et de pertes sont facultatifs. Kesh laisse vide un compte facultatif inutilisable. Désignez-le ensuite dans \emph{Administration} → \emph{Facturation}.
-    \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers.
+    \item Les comptes créanciers, d'arrondi, d'escompte, de frais bancaires et de pertes sont facultatifs. Kesh laisse vide un compte facultatif inutilisable. Désignez-le ensuite dans \emph{Administration} → \emph{Facturation}. L'écran de fin de l'assistant rappelle toujours de vérifier le compte créanciers avant la première facture fournisseur.
+    \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers. Quand un compte obligatoire --- le compte débiteurs ou le compte de produit par défaut --- est dans ce cas, la finalisation est refusée. Pour un compte débiteurs lié à un compte bancaire, deux remèdes existent~: délier ce compte dans \emph{Administration} → \emph{Comptes bancaires} (s'il est clos, le rouvrir d'abord), ou en désigner un autre dans \emph{Facturation}. L'écran n'offre que le lien vers \emph{Facturation}.
+    \item La finalisation est aussi refusée quand le réglage d'un compte obligatoire est vide et qu'aucun compte actif du plan ne porte son rôle, ou quand le compte déjà désigné est archivé ou n'appartient pas à la société. Le message nomme le réglage, la cause et le remède.
     \item Si vous avez déjà modifié et enregistré les réglages de facturation, Kesh ne complète que les deux comptes obligatoires, s'ils sont vides.
     \item Il ne règle ni les comptes de change ni ceux de TVA. L'exercice est créé en francs suisses seulement (\S\ref{sec:multi-devises}).
     \item Un assujetti à la TVA désigne les comptes de TVA dans \emph{Administration} → \emph{Facturation} avant sa première facture avec TVA. Sinon Kesh refuse la validation~: «~Configuration incomplète : configurez les paramètres de facturation avant de valider.~» La TVA suisse n'est pas encore complète dans Kesh~: seul le décompte selon la méthode effective est servi (\S\ref{sec:ce-que-fait-kesh}).

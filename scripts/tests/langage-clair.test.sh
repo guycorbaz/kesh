@@ -91,6 +91,12 @@ c=$(lc mesure "$FR/user-manual.tex")
 [ "$c" = 2 ] && grep -q "$FR/chapitres" "$WORK/sortie" && ok "le maître sans --label reste refusé (code 2)" \
     || { fail "maître sans --label : code $c"; sed 's/^/      /' "$WORK/sortie"; }
 
+echo "== structure : tous les marqueurs d'une ligne"
+printf '%s\n' '\section{Marques}' '\subsection{A}' 'Texte. % R910 R1009' 'Autre. % R1610b' '' > "$FR/chapitres/utilisateur/marques.tex"
+c=$(lc structure "$FR/chapitres/utilisateur/marques.tex")
+grep -q 'marqueurs de règle distincts : 3$' "$WORK/sortie" && ok "trois marqueurs lus sur deux lignes (dont quatre chiffres et suffixe)" \
+    || { fail "marqueurs : code $c"; sed 's/^/      /' "$WORK/sortie"; }
+
 echo
 if [ "$ECHECS" -eq 0 ]; then echo "langage-clair.test.sh : VERT"; exit 0; fi
 echo "langage-clair.test.sh : ROUGE ($ECHECS échec(s))"; exit 1
