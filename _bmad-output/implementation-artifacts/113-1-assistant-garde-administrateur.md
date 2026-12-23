@@ -177,7 +177,7 @@ Chaque mutation jouée sur l'arbre de la story, `lib.rs` restauré par `git chec
 ### Recette visuelle et E2E
 
 - Backend de la branche (`target/debug/kesh-api`, `KESH_TEST_MODE=true`, port 3113, base jetable `kesh_113_1`, frontend construit de la branche), runner sous `LANG=fr_CH.UTF-8` : `onboarding-admin-seul.spec.ts` **vert** ; `onboarding-motif`, `onboarding-fin`, `onboarding-finalize-reglages`, `onboarding-bank-account` (10 tests, administrateur `changeme`) **verts**.
-- Captures (thème clair, 1280 × 800, société fictive) : `/home/gcorbaz/devel/kesh-gate-logs/s113-1/avant-apres.html` — écran neutre du Comptable (`assistant-comptable-ecran-neutre.png`), bannière du Comptable sans lien (`banniere-comptable.png`), bannière de l'Administrateur inchangée (`banniere-administrateur.png`). Prises par une spec temporaire, retirée du worktree après usage. La fiche nommait `kesh-gate-logs/e113/113-1/` ; le prompt de la story, `kesh-gate-logs/s113-1/` : retenu.
+- Captures (thème clair, 1280 × 800, société fictive) : `kesh-gate-logs/s113-1/avant-apres.html` — écran neutre du Comptable (`assistant-comptable-ecran-neutre.png`), bannière du Comptable sans lien (`banniere-comptable.png`), bannière de l'Administrateur inchangée (`banniere-administrateur.png`). Prises par une spec temporaire, retirée du worktree après usage. La fiche nommait `kesh-gate-logs/e113/113-1/` ; le prompt de la story, `kesh-gate-logs/s113-1/` : retenu.
 
 ### File List
 

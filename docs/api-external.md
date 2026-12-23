@@ -2711,7 +2711,7 @@ l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 suisse **définitif de trente et un codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 `OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
 `PSETRUE` (services à un assujetti de l'UE, 221, seul code du jeu à l'attribut
-`reverseCharge` ; une société qui a installé le jeu avant le
+`reverseCharge` ; une société qui a installé le jeu avant la v0.29.0 le
 reçoit en relançant l'installation), `TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
 400), `APSETRI`, `APSETRIRED` (acquisitions, déduction au 405), `IPM`, `IPMRED`,
 `IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `SANSIP` (achat sans impôt préalable, genre
