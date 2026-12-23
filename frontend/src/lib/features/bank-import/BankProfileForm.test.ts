@@ -281,3 +281,216 @@ describe('BankProfileForm — champs sans maxlength (Story 71-2b, #1339)', () =>
 		},
 	);
 });
+
+// Story 111-10 (#2199) — champs numériques obligatoires vidés : refus à l'écran, avis générique sous
+// chaque champ fautif (motif de la 111-6). `fireEvent.submit` prouve le code de Kesh, non la bulle native.
+describe('BankProfileForm — champs entiers vidés (Story 111-10, #2199)', () => {
+	beforeEach(() => {
+		mockApi.createBankProfile.mockReset();
+		mockApi.updateBankProfile.mockReset();
+		mockApi.createBankProfile.mockResolvedValue(existingProfile());
+		mockApi.updateBankProfile.mockResolvedValue(existingProfile());
+	});
+	afterEach(() => cleanup());
+
+	function el(container: HTMLElement, testid: string): HTMLElement | null {
+		return container.querySelector(`[data-testid="${testid}"]`);
+	}
+	async function vider(container: HTMLElement, testid: string) {
+		await fireEvent.input(el(container, testid)!, { target: { value: '' } });
+	}
+	async function monter(split = false) {
+		const r = render(BankProfileForm, { props: {} });
+		await fireEvent.input(el(r.container, 'bank-name-input')!, { target: { value: 'UBS' } });
+		if (split) await fireEvent.click(el(r.container, 'use-debit-credit-split')!);
+		return r;
+	}
+	function invalides(container: HTMLElement): string[] {
+		return Array.from(container.querySelectorAll('[aria-invalid="true"]')).map(
+			(n) => n.getAttribute('data-testid') ?? '',
+		);
+	}
+
+	// M5 (headerRowCount brut), M5b (error posé en permanence dans aria-describedby)
+	it('(f) lignes à ignorer vidées : avis, aria-invalid, aide conservée', async () => {
+		const { container } = await monter();
+		await vider(container, 'header-row-count-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		const avis = el(container, 'header-row-count-error')!;
+		expect(avis.id).toBe('header-row-count-error');
+		expect(avis.closest('label')).toBeNull();
+		const champ = el(container, 'header-row-count-input')!;
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')).toBe(
+			'header-row-count-help header-row-count-error',
+		);
+	});
+
+	// M12 (aria-invalid sur tous les champs), M5b
+	it("(f') seul le champ fautif est signalé, l'aide seule hors erreur", async () => {
+		const { container } = await monter();
+		expect(el(container, 'header-row-count-input')!.getAttribute('aria-describedby')).toBe(
+			'header-row-count-help',
+		);
+		expect(el(container, 'col-date-input')!.hasAttribute('aria-describedby')).toBe(false);
+		expect(el(container, 'col-amount-input')!.hasAttribute('aria-describedby')).toBe(false);
+		await vider(container, 'col-date-input');
+		await submit(container);
+		expect(invalides(container)).toEqual(['col-date-input']);
+		expect(container.querySelectorAll('[role="alert"]').length).toBe(1);
+		expect(el(container, 'col-date-error')).not.toBeNull();
+		expect(el(container, 'col-date-input')!.getAttribute('aria-describedby')).toBe('col-date-error');
+		expect(el(container, 'header-row-count-input')!.getAttribute('aria-describedby')).toBe(
+			'header-row-count-help',
+		);
+	});
+
+	it('(f-mod) modification : date vidée, updateBankProfile non appelé', async () => {
+		const { container } = render(BankProfileForm, { props: { existing: existingProfile() } });
+		await vider(container, 'col-date-input');
+		await submit(container);
+		expect(mockApi.updateBankProfile).not.toHaveBeenCalled();
+		expect(el(container, 'col-date-error')).not.toBeNull();
+	});
+
+	// M13 (oninput de la date retiré)
+	it("(f'') la saisie dans la date retire son avis", async () => {
+		const { container } = await monter();
+		await vider(container, 'col-date-input');
+		await submit(container);
+		await fireEvent.input(el(container, 'col-date-input')!, { target: { value: '2' } });
+		expect(el(container, 'col-date-error')).toBeNull();
+	});
+
+	// M13b (oninput retiré de l'un des quatre autres champs)
+	it.each([
+		['header-row-count', false],
+		['col-date', false],
+		['col-amount', false],
+		['col-debit', true],
+		['col-credit', true],
+	])('(f-each) %s : la saisie retire avis et aria-invalid', async (base, split) => {
+		const { container } = await monter(split);
+		await vider(container, `${base}-input`);
+		await submit(container);
+		expect(el(container, `${base}-error`)).not.toBeNull();
+		await fireEvent.input(el(container, `${base}-input`)!, { target: { value: '3' } });
+		expect(el(container, `${base}-error`)).toBeNull();
+		expect(el(container, `${base}-input`)!.hasAttribute('aria-invalid')).toBe(false);
+	});
+
+	// M6 (dateIdx brut)
+	it('(g) date vidée : avis sous la date', async () => {
+		const { container } = await monter();
+		await vider(container, 'col-date-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		expect(el(container, 'col-date-input')!.parentElement!.contains(el(container, 'col-date-error'))).toBe(true);
+	});
+
+	// M7
+	it('(h) colonne unique, montant vidé : avis', async () => {
+		const { container } = await monter();
+		await vider(container, 'col-amount-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		expect(el(container, 'col-amount-error')).not.toBeNull();
+	});
+
+	// M8
+	it('(i-débit) mode séparé, débit vidé', async () => {
+		const { container } = await monter(true);
+		await vider(container, 'col-debit-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		expect(el(container, 'col-debit-error')).not.toBeNull();
+	});
+
+	// M9
+	it('(i-crédit) mode séparé, crédit vidé', async () => {
+		const { container } = await monter(true);
+		await vider(container, 'col-credit-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		expect(el(container, 'col-credit-error')).not.toBeNull();
+	});
+
+	// M13c (oninput de la date vide tout l'état)
+	it('(i-deux) date et crédit vidés : deux avis ; la saisie de la date ne retire que le sien', async () => {
+		const { container } = await monter(true);
+		await vider(container, 'col-date-input');
+		await vider(container, 'col-credit-input');
+		await submit(container);
+		expect(el(container, 'col-date-error')).not.toBeNull();
+		expect(el(container, 'col-credit-error')).not.toBeNull();
+		expect(el(container, 'col-debit-input')!.hasAttribute('aria-invalid')).toBe(false);
+		await fireEvent.input(el(container, 'col-date-input')!, { target: { value: '2' } });
+		expect(el(container, 'col-date-error')).toBeNull();
+		expect(el(container, 'col-credit-error')).not.toBeNull();
+		expect(el(container, 'col-credit-input')!.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	// M10 (montant contrôlé dans les deux modes)
+	it("(i-séquence) un champ d'un mode non affiché n'est pas contrôlé", async () => {
+		const { container } = await monter();
+		await vider(container, 'col-amount-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		await fireEvent.click(el(container, 'use-debit-credit-split')!);
+		await fireEvent.input(el(container, 'col-debit-input')!, { target: { value: '1' } });
+		await fireEvent.input(el(container, 'col-credit-input')!, { target: { value: '2' } });
+		await submit(container);
+		expect(mockApi.createBankProfile).toHaveBeenCalledTimes(1);
+		mockApi.createBankProfile.mockClear();
+		await vider(container, 'col-debit-input');
+		await submit(container);
+		expect(mockApi.createBankProfile).not.toHaveBeenCalled();
+		await fireEvent.click(el(container, 'use-debit-credit-split')!);
+		await fireEvent.input(el(container, 'col-amount-input')!, { target: { value: '1' } });
+		await submit(container);
+		expect(mockApi.createBankProfile).toHaveBeenCalledTimes(1);
+	});
+
+	it('(j) colonnes facultatives vidées : l\'appel part, clés omises', async () => {
+		const { container } = await monter();
+		for (const t of ['col-reference-input', 'col-details-input', 'col-currency-input'])
+			await vider(container, t);
+		await submit(container);
+		const m = mockApi.createBankProfile.mock.calls[0][0].columnMapping;
+		expect(m.reference).toBeUndefined();
+		expect(m.details).toBeUndefined();
+		expect(m.currency).toBeUndefined();
+	});
+
+	// M11 (referenceIdx par integerOf)
+	it("(j') colonne facultative non entière : le code ne la contrôle pas", async () => {
+		const { container } = await monter();
+		await fireEvent.input(el(container, 'col-reference-input')!, { target: { value: '1.5' } });
+		await submit(container);
+		expect(mockApi.createBankProfile.mock.calls[0][0].columnMapping.reference).toBe(1.5);
+	});
+
+	it('(k) 0 est un index valide', async () => {
+		const { container } = await monter();
+		await fireEvent.input(el(container, 'col-date-input')!, { target: { value: '0' } });
+		await submit(container);
+		expect(mockApi.createBankProfile.mock.calls[0][0].columnMapping.date).toBe(0);
+	});
+
+	// M18 (aria-invalid dérivé de errorMessage)
+	it('(p) refus du serveur : message général, aucun champ en aria-invalid', async () => {
+		mockApi.createBankProfile.mockRejectedValueOnce({
+			code: 'BANK_CSV_PROFILE_VALIDATION',
+			status: 400,
+			message: 'Profil refusé.',
+		});
+		const { container } = await monter();
+		await submit(container);
+		await new Promise((r) => setTimeout(r));
+		expect(el(container, 'bank-import-profile-error')!.textContent).toContain('Profil refusé.');
+		expect(invalides(container)).toEqual([]);
+		for (const t of ['header-row-count', 'col-date', 'col-amount'])
+			expect(el(container, `${t}-error`)).toBeNull();
+	});
+});
