@@ -275,9 +275,13 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
 /// **La décision** d'AC-1, dans la transaction du solde, après les verrous du
 /// flux (comptes, TVA due, exercice) et avant `journal_entries::create_in_tx` :
 /// rend les attributs TVA des parts (la version codée) ou `None` (le repli,
-/// tracé). `attendus` : [`taux_attendus`] de la facture ; `shares` : les parts
-/// du solde, non vides ; `version_codee` construit les lignes de l'écriture avec
-/// les attributs (`invoice_settlements::write_off_journal_lines_with_vat`).
+/// tracé). `attendus` : la TVA du pied de la facture par taux (taux croissants,
+/// sans taux ni TVA nuls), telle que l'appelant la tient de la ventilation du
+/// pied ; `shares` : les parts du solde, non vides ; `version_codee` construit
+/// les lignes de l'écriture avec les attributs
+/// (`invoice_settlements::write_off_journal_lines_with_vat`). Les appelants
+/// décident avant (année servie, document non codé dont la vente est recodée) ;
+/// cette fonction ne juge que l'appariement, les contrôles de fond et le gel.
 ///
 /// Ordre : (a) appariement, (b) contrôles de fond, (c) gel de la période de TVA.
 /// Le gel est **lu**, jamais opposé : `VAT_PERIOD_FILED` replie (AC-5).

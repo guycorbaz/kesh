@@ -791,6 +791,35 @@ async fn t7_ter_annee_du_solde_en_tdfn_repli(pool: MySqlPool) {
     assert_eq!(lignes_de(&e), repli_t1(&m));
 }
 
+/// T7 quater (revue de l'Epic 85, garde « Servi » ; AC-1 b, AC-6) — document
+/// **non codé** dont l'écriture de vente est recodée, l'année 2025 passée en
+/// méthode effective à **contre-prestations reçues** (non servie) avant le
+/// solde : le solde ne reprend pas les codes de la vente (repli) et porte
+/// l'avertissement `origin_not_coded`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn t7_quater_annee_non_servie_repli_avec_avertissement(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = ?, \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(d(2024, 12, 1))
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = solder(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(s, 200, "solde : {b}");
+    assert_eq!(
+        b["warnings"],
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "origin_not_coded" } }])
+    );
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    assert_eq!(lignes_de(&e), repli_t1(&m));
+}
+
 /// T8 (AC-5, AC-1 c) — le T2 est déposé **avant** le solde, daté du T2 : `200`,
 /// l'écriture est le repli, et le formulaire de la période déposée ne change
 /// pas.
