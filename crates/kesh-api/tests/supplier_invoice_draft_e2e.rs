@@ -2602,20 +2602,34 @@ async fn a_huge_vat_rate_is_refused_everywhere(pool: MySqlPool) {
     assert_refus_partout(&r, "Ligne 1 : taux de TVA hors bornes (0-100)");
 }
 
-/// AC7 — valeurs limites du taux : 0 et 100 exacts acceptés, 100,01 et -0,01
-/// refusés.
+/// AC7 — valeurs limites du taux : 0 et 100 exacts passent la borne, 100,01 et
+/// -0,01 sont refusés par elle.
+///
+/// Depuis la v0.29.0, un taux dans les bornes se contrôle ensuite contre la liste
+/// datée des taux suisses, à la date de la pièce : 100 % n'y figure pas et reçoit
+/// `VAT_RATE_NOT_VALID_AT_DATE`, qui prouve qu'il a passé la borne (contrôlée
+/// avant). 0 % est accepté.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn the_vat_rate_bounds_are_zero_to_one_hundred(pool: MySqlPool) {
     let c = setup(&pool).await;
-    for (i, taux) in ["0", "100"].into_iter().enumerate() {
-        let (s, b) = post(
-            &c,
-            "/api/v1/supplier-invoices",
-            corps_lignes(&c, &format!("FV-{i}"), vec![ligne(&c, "1", "10", taux)]),
-        )
-        .await;
-        assert_eq!(s, 201, "taux {taux} : {b}");
-    }
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FV-0", vec![ligne(&c, "1", "10", "0")]),
+    )
+    .await;
+    assert_eq!(s, 201, "taux 0 : {b}");
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FV-1", vec![ligne(&c, "1", "10", "100")]),
+    )
+    .await;
+    assert_eq!(
+        (s, code(&e)),
+        (400, "VAT_RATE_NOT_VALID_AT_DATE"),
+        "taux 100 : la borne passée, la liste datée refuse : {e}"
+    );
     for (i, taux) in ["100.01", "-0.01"].into_iter().enumerate() {
         let (s, e) = post(
             &c,
