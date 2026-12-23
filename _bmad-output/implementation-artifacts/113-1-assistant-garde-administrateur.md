@@ -1,6 +1,6 @@
 # Story 113.1 : les étapes de l'assistant de configuration réservées à l'Administrateur (#2072)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 113 (sécurité, v0.29.0), story 113-1 ; issue [#2072](https://github.com/guycorbaz/kesh/issues/2072) (`bug`, **P1**). **Sans migration.** Fiche rédigée le 2026-12-21 (Opus 5.5) ; **tout le code cité est lu sur `epic/113-securite` à `b030868e3`** (= `main` `c9a3706ab` + kickoff). Motif repris sans l'inventer : Story **25-1a** (#377, `/onboarding/reset` sortie du groupe « tout rôle » vers le bloc d'administration) et Story **64-1** (#1712, `PUT /profile/mode`, même déplacement). Confidentialité (fichier d'epic) : cette fiche ne dit rien de plus que l'issue.*
 
@@ -132,11 +132,77 @@ Aucune migration ; aucune route ajoutée ni retirée ; release `b` déjà acquis
 
 ### Agent Model Used
 
+Opus 5.5 (Claude Code), le 2026-12-23.
+
 ### Debug Log References
+
+- Base jetable `kesh_113_1` (bases éphémères de `#[sqlx::test]` sur le même serveur) ; cible cargo `/mnt/321aa18f-b3fd-467a-87ff-e792ae828c17/kesh-cargo/113-1`.
+- Étape 0 : `git merge --no-ff origin/epic/113-securite` → « Déjà à jour » (branche à `3086b533f`). Lignes citées relues sur cette tête : `lib.rs:330` (« exactement 72 »), `:634` (`/onboarding/reset`), `:665` (ligne « TOUTE ROUTE »), `:677-686` (deux `route_layer`), `:1440` (en-tête de `authenticated_routes`), `:1708-1751` (douze routes) ; `routes/onboarding.rs:1-13` (sans `finalize`) ; `admin_pat_denied_e2e.rs:46-55`, `:834`, `:860`, `:941` (`(16, 56)`) ; `acteur_cle_e2e.rs:1576` (`ACTIONS_FINALISATION`), `:1618` ; `onboarding_audit_e2e.rs:840`, `:1539`, `:3265`. Rien n'a bougé.
 
 ### Completion Notes List
 
+- **Décisions de Guy du 2026-12-23 appliquées** : Q1 oui (les dix étapes fermées aux clés ; les quatre tests par clé remontés en session d'Administrateur, acteur inversé ; refus par clé écrit une seule fois, dans la boucle de `admin_pat_denied_e2e` qui itère `ADMIN_COUPLES`) ; Q2 oui (⚠️ au guide de l'API et aux *Notes de version*, à publier après la mise à jour du NAS).
+- **Serveur (T2)** : les dix `.route(...)` déplacées dans `admin_routes`, juste après `/onboarding/reset`, au-dessus de la ligne « TOUTE ROUTE S'AJOUTE AU-DESSUS » ; `/onboarding/state` reste dans `authenticated_routes` avec son motif ; commentaire de compte 72 → 82 ; doc-comment de module de `routes/onboarding.rs` (ligne `finalize : step == 7` et paragraphe des droits). Aucun handler ne change. Nombre de routes inchangé (déplacement), aucune migration (`ls crates/kesh-db/migrations/*.sql | wc -l` inchangé).
+- **Tests (T1)** : fichier neuf `crates/kesh-api/tests/onboarding_roles_e2e.rs` (choix du développeur). Chaque test mène l'assistant **en session d'Administrateur, par l'API réelle,** jusqu'à l'étape attendue par la route (plutôt qu'un `UPDATE` de `step_completed` : la société, le plan et le compte bancaire sont alors ceux du vrai parcours), puis Comptable et Consultation : `403`, `error.code == "FORBIDDEN"`, et ni `onboarding_state` (`step_completed`, `version`, `is_demo`, `ui_mode`), ni `companies`, ni `MAX(audit_log.id)` ne bougent. Sonde positive AC4 `state_stays_readable_by_every_role`. Sur le code d'avant (commit `dab685e53`) : les dix tests rouges (statut 200 au lieu de 403), `block_declares_exactly_the_listed_couples` et `every_admin_couple_denies_a_read_write_pat` rouges.
+- **Les quatre tests par clé** : `acteur_cle_e2e::cle_finalise_l_installation` → `session_finalise_l_installation` (`assert_toutes_a_l_utilisateur(…, ACTIONS_FINALISATION)`, qui reste en usage) ; `onboarding_audit_e2e` : `api_key_steps_are_attributed_to_the_key` → `session_steps_are_attributed_to_the_admin`, `seed_demo_by_api_key_is_attributed_to_the_key` → `seed_demo_by_session_is_attributed_to_the_admin` (l'assertion de montage `before[..2] == ["user.created", "api_key.created"]` tombe avec la clé), `finalize_completion_by_an_api_key_is_attributed_to_the_key` → `finalize_completion_by_session_is_attributed_to_the_admin` ; chacun asserte `actor_type = 'user'`, `actor_api_key_id IS NULL`, `user_id` = l'administrateur. **L'attribution à une clé de ces gestes est devenue inatteignable** : non contournée.
+- **`admin_pat_denied_e2e`** : dix couples ; doc-comments `:46-55` (82, « 72 avant la 113-1 »), `:834` (82), `:860` (recompté depuis la source : 16 `get`, 66 mutantes — il disait 14 et 35) ; assertion `(16, 56)` → `(16, 66)` avec sa ligne d'historique. `audit_route_registry` vert sans changement (aucun commentaire ajouté).
+- **Frontend (T3)** : `onboardingScreenFor` reçoit `isAdmin` (obligatoire) ; un non-administrateur voit `'admin-only'` sauf aux écrans sans geste — `'unloaded'`, `'done'`, `'demo-ready'` et **`'fallback'`** (écran de repli d'un état inattendu, qui n'offre que *Recharger la page* : ajouté à la liste de la fiche, qui ne le nommait pas). Écran neutre : composant neuf `features/onboarding/OnboardingAdminOnly.svelte` (`onboarding-screen-admin-only`, titre et phrase de l'AC6, bouton `onboarding-admin-only-logout` → `authState.logout()` puis `/login`, comme le menu de l'application). `IncompleteBanner` reçoit `canFinish` (obligatoire), passé par `(app)/+layout.svelte` (`isAdmin`).
+- **Écart à la fiche — libellé du bouton de déconnexion** : la fiche prescrivait la clé existante `layout-logout` ; la garde `npm run lint-i18n-ownership` la refuse dans `features/onboarding` (« uses key "layout-logout" (layout namespace) from different feature »). Clé neuve `onboarding-admin-only-logout`, même texte dans les quatre langues que `layout-logout`.
+- **i18n** : quatre clés neuves dans les quatre catalogues (`onboarding-admin-only-title`, `-text`, `-logout`, `incomplete-banner-text-non-admin`), replis français dans les composants. Compteurs relevés par les gardes : `sitesTotal` 5564 → 5568 (`expected 5568 to be 5564`), `CLES_RELEVEES` de `i18n-un-repli-par-cle.test.ts` 544 → 547 (`expected 547 to be 544` ; compteur que la fiche ne nommait pas).
+- **Propagation (T4)** : `grep -rln "onboarding/(language|mode|…|finalize)"` sur `crates/`, `frontend/tests`, `scripts` : hors les fichiers traités, `credit_card_e2e`, `fiscal_years_e2e`, `onboarding_e2e`, `onboarding_path_b_e2e`, `onboarding_bank_account_e2e` (session d'Administrateur, verts) ; specs Playwright `onboarding-*.spec.ts` et `bank-*.spec.ts` : `changeme`, l'administrateur du préréglage `fresh` ; `scripts/recette-montee.sh` : aucune occurrence d'`onboarding` ; serveur MCP : aucune. Manuel : `comptes-bancaires.tex:26`, `mise-a-jour-de-kesh.tex:456` et `premier-demarrage.tex:23,27,377-408` relus, aucune contradiction.
+- **Manuel (T6)** : R1861 dans l'alinéa qui suit le tableau des rôles (`securite.tex`, la ligne *Admin* porte déjà R1511) ; R1862 et R1863 dans `onboarding.tex` (règles de *Choisir son point de départ* et voisinage de la bannière) ; R1864 au point *Administration* des clés d'API, qui **reprend la phrase datée** « livrée depuis la v0.10.0, sauf … » par une tournure non datée (la version de chaque fermeture est au guide de l'API et à l'annexe), et l'encadré « Dans quelle version ? » dit désormais « la fermeture des routes d'administration d'alors est livrée par la v0.10.0 ». `git grep -ohE '% R186[1-4]\b' docs/manual | sort | uniq -c` : une occurrence chacun. PDF non régénéré (règle des fichiers communs) : la vérification du PDF aplati reste à la passe de revue.
+- **Guide de l'API (AC8)** : liste des opérations « dans l'interface web » (`:82`, avec « *depuis la v0.29.0* ») et paragraphe ⚠️ neuf après celui de `PUT /profile/mode`. Le décompte de `:233` (« neuf exceptions ») compte les **groupes** de routes, non les routes d'administration : inchangé.
+- **E2E (T3)** : `frontend/tests/e2e/onboarding-admin-seul.spec.ts`, montage de la fiche (sans préréglage neuf, `test_endpoints.rs` intact). Voir *Contrôles* pour son exécution.
+
+### Contrôles qui ont tourné
+
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert.
+- `cargo nextest run -p kesh-api -E 'binary(onboarding_roles_e2e) | binary(admin_pat_denied_e2e) | binary(acteur_cle_e2e) | binary(onboarding_audit_e2e) | binary(onboarding_e2e) | binary(audit_route_registry) | binary(onboarding_path_b_e2e) | binary(onboarding_bank_account_e2e) | binary(services_motif) | binary(services_rollout) | binary(credit_card_e2e) | binary(fiscal_years_e2e)'` : **347 tests, 347 verts**.
+- Frontend : `npm run check` (0 erreur), `npm run lint-i18n-ownership` vert, `npx vitest run src/lib/features/onboarding src/routes/onboarding src/lib/shared src/routes/(app)/layout-i18n.test.ts` vert (garde `e2e-selecteurs-traduits` comprise).
+- **Non lancés ici** (consigne) : gate complet et E2E complet, sur le serveur d'exécution.
+
+### Mutations
+
+Chaque mutation jouée sur l'arbre de la story, `lib.rs` restauré par `git checkout` et touché après chacune (`git status` propre à la fin) ; script hors dépôt (`mutations.py`, bac à sable de la session).
+
+| # | Mutation | Rouges (`binary(onboarding_roles_e2e) | binary(admin_pat_denied_e2e)`) |
+|---|---|---|
+| M1 | `/onboarding/finalize` remise dans `authenticated_routes` | `finalize_is_refused_to_non_admins`, `block_declares_exactly_the_listed_couples`, `every_admin_couple_denies_a_read_write_pat` (3/27) |
+| M2 | `/onboarding/finalize` chaînée après les deux `route_layer` | `finalize_is_refused_to_non_admins`, `nothing_is_added_after_the_first_route_layer`, `every_admin_couple_denies_a_read_write_pat` (3/27) |
+| M3 | `GET /onboarding/state` déplacée dans le bloc admin | `state_stays_readable_by_every_role`, `block_declares_exactly_the_listed_couples` (2/27) |
+| FM1 | branche `!s.isAdmin` retirée de `onboardingScreenFor` | 23 rouges (`onboarding-screen-for.test.ts`, `onboarding-admin-only.test.ts`) |
+| FM2 | `isAdmin: true` en dur dans `+page.svelte` | 9 rouges (`onboarding-admin-only.test.ts`) |
+| FM3 | `{#if true}` au lieu de `{#if canFinish}` dans `IncompleteBanner.svelte` | 1 rouge (`incomplete-banner.test.ts`, cas non-administrateur) |
+
+### Recette visuelle et E2E
+
+- Backend de la branche (`target/debug/kesh-api`, `KESH_TEST_MODE=true`, port 3113, base jetable `kesh_113_1`, frontend construit de la branche), runner sous `LANG=fr_CH.UTF-8` : `onboarding-admin-seul.spec.ts` **vert** ; `onboarding-motif`, `onboarding-fin`, `onboarding-finalize-reglages`, `onboarding-bank-account` (10 tests, administrateur `changeme`) **verts**.
+- Captures (thème clair, 1280 × 800, société fictive) : `/home/gcorbaz/devel/kesh-gate-logs/s113-1/avant-apres.html` — écran neutre du Comptable (`assistant-comptable-ecran-neutre.png`), bannière du Comptable sans lien (`banniere-comptable.png`), bannière de l'Administrateur inchangée (`banniere-administrateur.png`). Prises par une spec temporaire, retirée du worktree après usage. La fiche nommait `kesh-gate-logs/e113/113-1/` ; le prompt de la story, `kesh-gate-logs/s113-1/` : retenu.
+
 ### File List
+
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/onboarding.rs`
+- `crates/kesh-api/tests/onboarding_roles_e2e.rs` (neuf)
+- `crates/kesh-api/tests/admin_pat_denied_e2e.rs`
+- `crates/kesh-api/tests/acteur_cle_e2e.rs`
+- `crates/kesh-api/tests/onboarding_audit_e2e.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/onboarding/onboarding-screens.ts`
+- `frontend/src/lib/features/onboarding/OnboardingAdminOnly.svelte` (neuf)
+- `frontend/src/lib/features/onboarding/onboarding-screen-for.test.ts`
+- `frontend/src/lib/features/onboarding/incomplete-banner.test.ts`
+- `frontend/src/lib/shared/components/IncompleteBanner.svelte`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/lib/shared/i18n-un-repli-par-cle.test.ts`
+- `frontend/src/routes/(app)/+layout.svelte`
+- `frontend/src/routes/onboarding/+page.svelte`
+- `frontend/src/routes/onboarding/onboarding-admin-only.test.ts` (neuf)
+- `frontend/tests/e2e/onboarding-admin-seul.spec.ts` (neuf)
+- `docs/manual/fr/chapitres/administration/securite.tex`
+- `docs/manual/fr/chapitres/utilisateur/onboarding.tex`
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/113-1-assistant-garde-administrateur.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`
 
 ## Change Log
 
@@ -145,3 +211,4 @@ Aucune migration ; aucune route ajoutée ni retirée ; release `b` déjà acquis
 - 2026-12-21 — Passe P2 (Sonnet) : 0/0/1/3, remédiée. Rapport : `kesh-gate-logs/e113/validation-113-1-p2.md`. **V2-1 (MEDIUM)** : les quatre tests par clé se remontent en session d'Administrateur, assertion d'acteur inversée (`ACTIONS_FINALISATION` reste utilisée) ; le refus par clé s'écrit une fois, dans la boucle de `admin_pat_denied_e2e` ; le renvoi à `acteur_cle_e2e.rs:1612` et la phrase sur l'attribution « portée » par les tests en session sont retirés ; Q1 réécrite, sa décision reste attendue de Guy. **V2-2** : `lib.rs:330` (72 → 82) en AC5 et T2. **V2-3** : R1864 corrige aussi « livrée depuis la v0.10.0 » (`securite.tex:101`, `:122`, guide `:82`). **V2-4** : titre, phrase et clés i18n de l'écran neutre écrits (AC6, R1862). Prémisses relues : `acteur_cle_e2e.rs:1612-1614` (`ACTIONS_COMPLETION`, document fournisseur) et `grep -c ACTIONS_FINALISATION` = 2 ; `lib.rs:330` (« exactement 72 ») ; `securite.tex:101` et `:122` ; `api-external.md:82` ; `fr-CH/messages.ftl:168-169` (clés de la bannière). Passe 3 requise (MEDIUM).
 - 2026-12-21 — Passe P3 complète (Opus) : 0/0/0/2, remédiée. Rapport : `kesh-gate-logs/e113/validation-113-1-p3.md`. **V3-113-1-1 (LOW)** : l'écran neutre exclut `'demo-ready'` comme `'done'` (AC6, T3, cas de test). **V3-113-1-2 (LOW)** : R1864 sans numéro de version au corps du manuel (la version reste au guide de l'API et à l'annexe). Boucle close sur une passe sans finding au-dessus de LOW ; LOW corrigés en un lot, passe ciblée de contrôle à suivre.
 - 2026-12-21 — Passe P4 ciblée (Sonnet) sur 2770a7e9b : 0/0/0/2. LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : V4-113-1-1 (`onboarding-screens.ts:63`), V4-113-1-2 (« sauf `isDemo` et étape ≥ 3 »). **Validation terminée** : P1 Opus 0/1/3/4, P2 Sonnet 0/0/1/3, P3 Opus 0/0/0/2, P4 Sonnet ciblée 0/0/0/2. Statut `ready-for-dev` ; **Q1 (clés d'API) et Q2 (⚠️) attendent la décision de Guy avant le développement.**
+- 2026-12-23 — Développement (Opus 5.5), statut `review` : décisions de Guy Q1 et Q2 appliquées ; dix étapes dans `admin_routes`, `/state` ouverte ; `onboarding_roles_e2e` (11 tests), quatre tests par clé remontés en session ; écran neutre et bannière sans lien ; manuel R1861-R1864, guide de l'API. Écarts : clé `onboarding-admin-only-logout` au lieu de `layout-logout` (garde `lint-i18n-ownership`) ; `'fallback'` ajouté aux écrans sans geste ; compteur `CLES_RELEVEES` (544 → 547) en plus de `sitesTotal` ; captures dans `kesh-gate-logs/s113-1/`. Gate ciblé vert (347 tests nextest, vitest, check, lint), six mutations rouges ; gate complet et E2E complet au serveur d'exécution.
