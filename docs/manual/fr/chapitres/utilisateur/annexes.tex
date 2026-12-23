@@ -81,6 +81,12 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.29.0.}
+Les factures, les avoirs, les articles et les factures fournisseur portent un code TVA par ligne, que le décompte de TVA compte directement (\S\ref{sec:codes-tva}, \S\ref{sec:code-tva-facture-fournisseur}). Kesh propose le code, sans l'imposer~; mais dans une année assujettie en méthode effective, une ligne chiffrée sans code est refusée à la validation. Avant cette version, la TVA des pièces ne se comptait que par taux.
+Un avoir ou un solde (escompte, perte) reprend le code de la vente qu'il diminue et compte dans sa période. Le contact porte un numéro TVA. Une case \emph{Autoliquidation par le preneur} figure sur la facture, qui imprime alors la mention (\S\ref{sec:facture-plusieurs-pages}). Le PDF d'une facture montre le net, la TVA par taux et le brut.
+La TVA des factures neuves s'arrondit au centime par taux~; un total peut donc différer d'un centime de l'ancienne règle. Les factures existantes ne changent pas.
+Une transaction de carte de crédit ne règle plus une facture client. Une facture fournisseur refuse une quantité, un prix ou un total de ligne démesuré. Les étapes de l'assistant de configuration sont réservées à l'Administrateur.
+
 \paragraph{Version 0.28.0.}
 Le rôle \emph{Consultation} ne voit plus les boutons des gestes que Kesh lui refusait déjà. Cela vaut pour l'échéancier, le carnet d'adresses, le \emph{Catalogue}, les règles d'affectation, les comptes et les profils bancaires (\S\ref{sec:facturation}, \S\ref{sec:recherche-contacts}, \S\ref{sec:regles-affectation}, \S\ref{sec:comptes-bancaires}, \S\ref{sec:import-csv}). Une colonne \emph{Actions} devenue vide n'est plus affichée. Une liste de contacts ou de produits vide n'invite plus à cliquer un bouton absent.
 
