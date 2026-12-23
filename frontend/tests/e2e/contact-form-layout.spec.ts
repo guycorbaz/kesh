@@ -123,8 +123,16 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 			const b = await boite(page, `#${id}`);
 			expect(b.x, id).toBeGreaterThanOrEqual(droite.x);
 		}
-		// La rue est en haut de la colonne de droite (sous la légende du bloc Adresse).
-		expect(rue.y - droite.y).toBeLessThan(60);
+		// La rue est en haut de la colonne de droite (sous la légende du bloc Adresse) : aucun champ
+		// de la colonne n'est au-dessus d'elle. Pas de seuil en pixels depuis le haut de la colonne :
+		// la hauteur de la légende et du libellé dépend des polices de l'environnement (66 à 72 px
+		// mesurés sur le serveur d'exécution dans le panneau de page, sous 60 ailleurs).
+		const ysChamps = await page
+			.locator('[data-testid="contact-form-col-address"] input, [data-testid="contact-form-col-address"] select, [data-testid="contact-form-col-address"] textarea')
+			.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y));
+		expect(ysChamps.length).toBeGreaterThan(1);
+		expect(rue.y).toBeLessThanOrEqual(Math.min(...ysChamps) + 1);
+		expect(rue.y).toBeGreaterThanOrEqual(droite.y);
 	});
 
 	test('AC3 — à 600 px : une colonne, même abscisse et même largeur, pas de défilement horizontal (M2)', async ({ page }) => {
