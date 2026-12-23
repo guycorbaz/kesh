@@ -100,6 +100,11 @@ pub struct CreateContactRequest {
     pub phone: Option<String>,
     #[serde(default)]
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA du contact (suisse `CHE…` contrôlé,
+    /// étranger de 2 à 20 lettres ou chiffres), facultatif ; au `PUT`,
+    /// remplacement complet comme les autres champs.
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client (Story 16-3b, #151). Absent/null/`""` = non renseigné
     /// — `normalize_optional` effondre le vide en `None`, sans quoi deux
     /// contacts soumis avec `""` percuteraient l'unicité.
@@ -143,6 +148,11 @@ pub struct UpdateContactRequest {
     pub phone: Option<String>,
     #[serde(default)]
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA du contact (suisse `CHE…` contrôlé,
+    /// étranger de 2 à 20 lettres ou chiffres), facultatif ; au `PUT`,
+    /// remplacement complet comme les autres champs.
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client (Story 16-3b, #151). Absent/null/`""` = non renseigné
     /// — `normalize_optional` effondre le vide en `None`, sans quoi deux
     /// contacts soumis avec `""` percuteraient l'unicité.
@@ -193,6 +203,8 @@ pub struct ContactResponse {
     pub phone: Option<String>,
     /// Forme normalisée `"CHE109322551"`. Le frontend la formate pour l'affichage.
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA, forme normalisée (`CHE…` sans suffixe).
+    pub vat_number: Option<String>,
     /// Numéro de client attribué par l'émetteur (Story 16-3b, #151).
     pub client_number: Option<String>,
     pub default_payment_terms: Option<String>,
@@ -245,6 +257,7 @@ impl From<Contact> for ContactResponse {
             // Copie directe — déjà normalisée en base via CheNumber::new().as_str()
             // au moment de l'INSERT. Pas de re-parse CheNumber ici.
             ide_number: c.ide_number,
+            vat_number: c.vat_number,
             client_number: c.client_number,
             default_payment_terms: c.default_payment_terms,
             default_payment_terms_days: c.default_payment_terms_days,
@@ -342,6 +355,26 @@ fn validate_optional_ide(raw: Option<String>) -> Result<Option<String>, AppError
         AppError::Validation("Numéro IDE suisse invalide (format ou checksum)".into())
     })?;
     Ok(Some(che.as_str().to_string()))
+}
+
+/// Story 85-4a (AC-11, C-4a-14) — le numéro TVA optionnel d'un contact, par la
+/// fonction pure unique de `kesh-core` (règle des inscriptions) ; vide → `None`.
+/// Refus `400 CONTACT_VAT_NUMBER_INVALID`, `details { field: "vatNumber" }`.
+fn validate_optional_vat_number(raw: Option<String>) -> Result<Option<String>, AppError> {
+    let Some(s) = raw else { return Ok(None) };
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    // Revue de code P1 (M1), P2 (L-1) : la cause fermée vient de `kesh-core`
+    // (numéro suisse ou étranger), traduite à la réponse.
+    kesh_core::accounting::vat_settings::normaliser_numero_tva_contact(&s)
+        .map(Some)
+        .map_err(|cause| {
+            DbError::VatDocumentRefused(
+                kesh_db::errors::RefusDocumentTva::ContactVatNumberInvalid { cause },
+            )
+            .into()
+        })
 }
 
 /// Validation commune des champs métier (create + update).
@@ -748,6 +781,7 @@ pub async fn create_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        vat_number: validate_optional_vat_number(req.vat_number)?,
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,
@@ -819,6 +853,8 @@ pub async fn update_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        // Story 85-4a (AC-11) : remplacement complet, comme les autres champs.
+        vat_number: validate_optional_vat_number(req.vat_number)?,
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,

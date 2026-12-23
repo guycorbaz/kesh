@@ -91,6 +91,7 @@ async fn facture_ouverte(
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -102,6 +103,9 @@ async fn facture_ouverte(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -422,6 +426,7 @@ async fn completer_dans(
     let created = supplier_invoices::create_draft_in_tx(
         tx,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(format!("FF-C{doc}")),
@@ -433,6 +438,9 @@ async fn completer_dans(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Complétion".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100),

@@ -72,6 +72,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -116,6 +117,7 @@ fn numero_unique(prefixe: &str) -> String {
 
 fn one_line(ctx: &Ctx, unit_price: Decimal, vat_rate: Decimal) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: ctx.seeded.company_id,
         contact_id: ctx.supplier_id,
         supplier_invoice_number: Some(numero_unique("FF-2026")),
@@ -127,6 +129,9 @@ fn one_line(ctx: &Ctx, unit_price: Decimal, vat_rate: Decimal) -> NewSupplierInv
         expected_payment_amount: None,
         project_id: None,
         lines: vec![NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: None,
+            declared_base_amount: None,
             description: "Prestation".into(),
             quantity: dec!(1),
             unit_price,
@@ -887,6 +892,7 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(ctx.seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client SA".into(),
@@ -2457,6 +2463,9 @@ async fn cancel_keeps_the_project_on_every_line(pool: MySqlPool) {
     let mut new = one_line(&ctx, dec!(100.00), dec!(8.10));
     new.project_id = Some(project_id);
     new.lines.push(NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "Seconde".into(),
         quantity: dec!(1),
         unit_price: dec!(50.00),
@@ -3494,6 +3503,9 @@ fn line(
     vat_rate: Decimal,
 ) -> NewSupplierInvoiceLine {
     NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "Prestation".into(),
         quantity,
         unit_price,
@@ -3505,6 +3517,7 @@ fn line(
 /// La facture de test, aux lignes données.
 fn with_lines(ctx: &Ctx, lines: Vec<NewSupplierInvoiceLine>) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         lines,
         ..one_line(ctx, dec!(1), dec!(0))
     }
@@ -3652,6 +3665,9 @@ async fn a_created_invoice_has_a_total_in_centimes(pool: MySqlPool) {
 #[test]
 fn purchase_lines_form_orders_its_refusals() {
     let l = |q: Decimal, p: Decimal, t: Decimal| NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "x".into(),
         quantity: q,
         unit_price: p,
@@ -3659,25 +3675,29 @@ fn purchase_lines_form_orders_its_refusals() {
         expense_account_id: 1,
     };
     assert_eq!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(2), dec!(0.125), dec!(8.1))]).unwrap(),
+        supplier_invoices::purchase_lines_form(&[l(dec!(2), dec!(0.125), dec!(8.1))], false)
+            .unwrap(),
         vec![dec!(0.250)]
     );
     // Centime avant la TVA, sur la même ligne.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(3), dec!(33.3333), dec!(101))]),
+        supplier_invoices::purchase_lines_form(&[l(dec!(3), dec!(33.3333), dec!(101))], false),
         Err(DbError::SupplierLineNotInCentimes { line: 1, .. })
     ));
     // La TVA d'une ligne antérieure avant le centime d'une ligne ultérieure.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[
-            l(dec!(1), dec!(1), dec!(101)),
-            l(dec!(3), dec!(33.3333), dec!(0)),
-        ]),
+        supplier_invoices::purchase_lines_form(
+            &[
+                l(dec!(1), dec!(1), dec!(101)),
+                l(dec!(3), dec!(33.3333), dec!(0)),
+            ],
+            false
+        ),
         Err(DbError::IllegalStateTransition(_))
     ));
     // Positivité avant le centime.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))]),
+        supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))], false),
         Err(DbError::IllegalStateTransition(_))
     ));
 }
@@ -3689,6 +3709,9 @@ fn purchase_lines_form_orders_its_refusals() {
 #[test]
 fn purchase_lines_form_refuses_an_unrepresentable_product() {
     let l = |q: Decimal, p: Decimal| NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "x".into(),
         quantity: q,
         unit_price: p,
@@ -3696,14 +3719,14 @@ fn purchase_lines_form_refuses_an_unrepresentable_product() {
         expense_account_id: 1,
     };
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[l(Decimal::MAX, dec!(2))]),
+        supplier_invoices::purchase_lines_form(&[l(Decimal::MAX, dec!(2))], false),
         Err(DbError::SupplierLineOutOfRange { line: 1 })
     ));
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[
-            l(dec!(1), dec!(1)),
-            l(Decimal::MAX, Decimal::MAX),
-        ]),
+        supplier_invoices::purchase_lines_form(
+            &[l(dec!(1), dec!(1)), l(Decimal::MAX, Decimal::MAX),],
+            false
+        ),
         Err(DbError::SupplierLineOutOfRange { line: 2 })
     ));
 }
@@ -3717,6 +3740,9 @@ async fn create_draft_with_an_overflowing_total_is_refused(pool: MySqlPool) {
     let mut new = one_line(&ctx, dec!(1), dec!(0));
     // Deux lignes de 5·10^28 : chacune tient, leur somme dépasse 7,9·10^28.
     let ligne = |ctx: &Ctx| NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "Énorme".into(),
         quantity: dec!(1),
         unit_price: dec!(50000000000000000000000000000),
@@ -3770,6 +3796,94 @@ async fn a_draft_above_the_route_caps_can_still_be_validated(pool: MySqlPool) {
     assert_eq!(validated.invoice.status, "open");
     assert_eq!(validated.invoice.total_amount, dec!(2000000000000));
     tx.commit().await.unwrap();
+}
+
+/// Story 85-7a (AC-1, AC-2, AC-5, AC-9) — la TVA facturée et la base déclarée
+/// dans la passe de forme : `vatAmount` ≥ 0 au centime, base déclarée > 0 au
+/// centime, la ligne de TVA seule (quantité 1, taux 0, pas de TVA saisie), et en
+/// TTC une TVA saisie inférieure au brut.
+#[test]
+fn purchase_lines_form_judges_the_invoiced_vat() {
+    use kesh_db::errors::RefusDocumentTva as R;
+    let l = |q: Decimal, p: Decimal, t: Decimal, va: Option<Decimal>, b: Option<Decimal>| {
+        NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: va,
+            declared_base_amount: b,
+            description: "x".into(),
+            quantity: q,
+            unit_price: p,
+            vat_rate: t,
+            expense_account_id: 1,
+        }
+    };
+    let refus = |lines: &[NewSupplierInvoiceLine], ttc| match supplier_invoices::purchase_lines_form(
+        lines, ttc,
+    ) {
+        Err(DbError::VatDocumentRefused(r)) => r,
+        autre => panic!("refus attendu : {autre:?}"),
+    };
+    let ligne = |va| l(dec!(1), dec!(108.10), dec!(8.1), va, None);
+    // TVA saisie négative ou sous le centime.
+    assert_eq!(
+        refus(&[ligne(Some(dec!(-1)))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatAmount"
+        }
+    );
+    assert_eq!(
+        refus(&[ligne(Some(dec!(8.105)))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatAmount"
+        }
+    );
+    // TTC : la TVA égale au brut est refusée, juste en dessous admise ; en HT, rien.
+    assert_eq!(
+        refus(&[ligne(Some(dec!(108.10)))], true),
+        R::SupplierLineVatNotBelowGross { line: 1 }
+    );
+    assert!(supplier_invoices::purchase_lines_form(&[ligne(Some(dec!(108.09)))], true).is_ok());
+    assert!(supplier_invoices::purchase_lines_form(&[ligne(Some(dec!(108.10)))], false).is_ok());
+    // TVA seule : base > 0 au centime, pas de TVA saisie > 0, taux 0, quantité 1.
+    let seule = |q, t, va, b| l(q, dec!(81), t, va, Some(b));
+    assert_eq!(
+        refus(&[seule(dec!(1), dec!(0), None, dec!(0))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "declaredBaseAmount"
+        }
+    );
+    assert_eq!(
+        refus(
+            &[seule(dec!(1), dec!(0), Some(dec!(81)), dec!(1000))],
+            false
+        ),
+        R::SupplierLineVatNotAllowed { line: 1 }
+    );
+    assert_eq!(
+        refus(&[seule(dec!(1), dec!(8.1), None, dec!(1000))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatRate"
+        }
+    );
+    assert_eq!(
+        refus(&[seule(dec!(2), dec!(0), None, dec!(1000))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "quantity"
+        }
+    );
+    // 0 saisi admis sur une TVA seule (sans effet).
+    assert!(
+        supplier_invoices::purchase_lines_form(
+            &[seule(dec!(1), dec!(0), Some(dec!(0)), dec!(1000))],
+            true
+        )
+        .is_ok()
+    );
 }
 
 // ---------------------------------------------------------------------------

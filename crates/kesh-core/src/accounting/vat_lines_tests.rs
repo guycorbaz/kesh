@@ -60,6 +60,7 @@ fn code(kind: VatCodeKind, cat: Option<&str>, methods: MethodSet, active: bool) 
         active,
         deductible_pct: dec!(100),
         form_box: None,
+        reverse_charge: false,
     }
 }
 
@@ -182,7 +183,7 @@ fn refus(r: Result<Vec<AvertissementTva>, RefusTva>) -> RefusTva {
 
 fn proposer(
     saisi: Option<i64>,
-    article: Option<i64>,
+    article: Option<(i64, &CodeLu)>,
     defaut: Option<(i64, &CodeLu)>,
     eqs: &[(VatMethod, i64, CodeLu)],
     statut: &StatutTva,
@@ -190,10 +191,12 @@ fn proposer(
     proposer_code(EntreeProposition {
         saisi,
         article,
+        equivalences_article: &[],
         defaut,
         equivalences: eqs,
         acquisitions: &[],
         statut,
+        genre_de_document: None,
     })
 }
 
@@ -210,11 +213,11 @@ fn le_saisi_puis_l_article_l_emportent() {
     let v = vente();
     let st = effective();
     assert_eq!(
-        proposer(Some(7), Some(8), Some((1, &v)), &[], &st),
+        proposer(Some(7), Some((8, &v)), Some((1, &v)), &[], &st),
         propose(7, SourceProposition::Saisi)
     );
     assert_eq!(
-        proposer(None, Some(8), Some((1, &v)), &[], &st),
+        proposer(None, Some((8, &v)), Some((1, &v)), &[], &st),
         propose(8, SourceProposition::Article)
     );
 }
@@ -365,10 +368,12 @@ fn proposer_avec(
     proposer_code(EntreeProposition {
         saisi: None,
         article: None,
+        equivalences_article: &[],
         defaut: Some((1, defaut)),
         equivalences: eqs,
         acquisitions,
         statut,
+        genre_de_document: None,
     })
 }
 
@@ -1664,4 +1669,137 @@ fn un_code_etranger_n_exige_pas_l_assujettissement_suisse() {
             "{kind}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-2 a, AC-4, AC-7 e) — le code d'achat sur un compte de produit
+// ---------------------------------------------------------------------------
+
+/// AC-2 a — le prédicat partagé : vrai pour `purchase` et `acquisition`
+/// seulement (M-C3 : rendu faux pour `acquisition`, ce test rougit).
+#[test]
+fn s8a1_le_predicat_du_code_d_achat_suit_le_genre() {
+    for kind in VatCodeKind::ALL {
+        let attendu = matches!(kind, VatCodeKind::Purchase | VatCodeKind::Acquisition);
+        assert_eq!(
+            est_code_d_achat(&code(kind, None, MethodSet::ALL, true)),
+            attendu,
+            "{kind:?}"
+        );
+    }
+}
+
+/// AC-7 e — table genre × type de compte × côté × rôle : l'avertissement
+/// `VAT_PURCHASE_CODE_ON_REVENUE` pour (`purchase` | `acquisition`, `Revenue`,
+/// `Base` | `BaseDeferred`, les deux côtés) seulement ; jamais un refus (le
+/// seul refus de la table est le rang 8, code de vente au débit d'une charge).
+#[test]
+fn s8a1_l_avertissement_du_code_d_achat_sur_un_produit() {
+    let roles = [
+        VatLineRole::Base,
+        VatLineRole::Tax,
+        VatLineRole::BaseDeferred,
+        VatLineRole::TaxDeferred,
+    ];
+    let types = [
+        AccountType::Revenue,
+        AccountType::Expense,
+        AccountType::Asset,
+    ];
+    for kind in VatCodeKind::ALL {
+        let c = codes(&[(7, code(kind, None, MethodSet::ALL, true))]);
+        for account_type in types {
+            for au_debit in [true, false] {
+                for role in roles {
+                    let (debit, credit) = if au_debit {
+                        (dec!(100), dec!(0))
+                    } else {
+                        (dec!(0), dec!(100))
+                    };
+                    // Une ligne de TVA sur un compte de TVA due (rang 6), base
+                    // déclarée (rang 10) ; une base sur un compte sans rôle (rang 7).
+                    let (role_du_compte, base) = if role.is_tax() {
+                        (Some(AccountRole::VatPayable), Some(dec!(100)))
+                    } else {
+                        (None, None)
+                    };
+                    let lignes = vec![
+                        ligne(1, credit, debit, None, None, AccountType::Asset),
+                        ligne(
+                            2,
+                            debit,
+                            credit,
+                            tva(7, role, 1, base),
+                            role_du_compte,
+                            account_type,
+                        ),
+                    ];
+                    let cas = format!("{kind:?} {account_type:?} débit={au_debit} {role:?}");
+                    let r = controler(&lignes, &effective(), &c);
+                    if kind == VatCodeKind::Sale && au_debit && account_type == AccountType::Expense
+                    {
+                        assert_eq!(refus(r).code, CodeRefusTva::SaleCodeOnExpenseDebit, "{cas}");
+                        continue;
+                    }
+                    let w = r.unwrap_or_else(|e| panic!("{cas} : refus inattendu {e:?}"));
+                    let attendu = matches!(kind, VatCodeKind::Purchase | VatCodeKind::Acquisition)
+                        && account_type == AccountType::Revenue
+                        && !role.is_tax();
+                    let porte = w
+                        .iter()
+                        .any(|a| a.code == CodeAvertissementTva::PurchaseCodeOnRevenue);
+                    assert_eq!(porte, attendu, "{cas} : {w:?}");
+                    if attendu {
+                        assert_eq!(
+                            w,
+                            vec![AvertissementTva {
+                                code: CodeAvertissementTva::PurchaseCodeOnRevenue,
+                                ligne: 2,
+                                groupe: 1,
+                                attendu: None,
+                                trouve: None,
+                                categorie: None,
+                            }],
+                            "{cas}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// AC-4 — l'avertissement se range avec ceux du groupe, dans l'ordre des
+/// lignes : un code d'achat imposable sans ligne de TVA (TVA oubliée, ligne 2)
+/// et sa base sur un produit (ligne 2) ; la représentation JSON du code.
+#[test]
+fn s8a1_l_avertissement_se_range_dans_le_groupe() {
+    let c = codes(&[(
+        7,
+        code(VatCodeKind::Purchase, Some("normal"), MethodSet::ALL, true),
+    )]);
+    let lignes = vec![
+        ligne(1, dec!(100), dec!(0), None, None, AccountType::Asset),
+        ligne(
+            2,
+            dec!(0),
+            dec!(100),
+            tva(7, VatLineRole::Base, 3, None),
+            None,
+            AccountType::Revenue,
+        ),
+    ];
+    let w = controler(&lignes, &effective(), &c).unwrap();
+    let genres: Vec<_> = w.iter().map(|a| (a.code, a.ligne, a.groupe)).collect();
+    assert_eq!(
+        genres,
+        vec![
+            (CodeAvertissementTva::AmountDeviation, 2, 3),
+            (CodeAvertissementTva::PurchaseCodeOnRevenue, 2, 3),
+        ]
+    );
+    assert_eq!(
+        CodeAvertissementTva::PurchaseCodeOnRevenue.as_str(),
+        "VAT_PURCHASE_CODE_ON_REVENUE"
+    );
 }

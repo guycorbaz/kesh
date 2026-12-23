@@ -26,6 +26,7 @@ async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
         pool,
         Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client TVA".into(),
@@ -62,6 +63,8 @@ async fn create_and_validate(
     lines: &[(Decimal, Decimal)],
 ) -> Result<kesh_db::repositories::invoices::ValidatedInvoice, DbError> {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -70,6 +73,8 @@ async fn create_and_validate(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -323,12 +328,16 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
 
     // Facture brouillon : la ligne fige `vat_rate = 8.10` au moment de la création.
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id: contact,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
         due_date: None,
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -418,6 +427,8 @@ fn draft_with_project(
     project_id: Option<i64>,
 ) -> NewInvoice {
     NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -425,6 +436,8 @@ fn draft_with_project(
         payment_terms: None,
         project_id,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -545,7 +558,10 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: Some("60".into()),
         project_id,
+        reverse_charge: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -1327,6 +1343,8 @@ mod garde_usage_comptes_reglage {
         lines: &[(Decimal, Decimal, Option<i64>)],
     ) -> i64 {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -1335,6 +1353,8 @@ mod garde_usage_comptes_reglage {
             lines: lines
                 .iter()
                 .map(|(rate, price, account)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     revenue_account_id: *account,
                     line_type: kesh_db::entities::LineType::Priced,
                     description: "Ligne".into(),
@@ -2337,6 +2357,8 @@ mod lignes_non_chiffrees {
     fn ligne(lt: LineType, rate: Decimal, price: Decimal, account: Option<i64>) -> NewInvoiceLine {
         let priced = lt == LineType::Priced;
         NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             description: if priced { "Ligne" } else { "Commentaire" }.into(),
             quantity: if priced { dec!(1) } else { Decimal::ZERO },
             unit_price: price,
@@ -2357,6 +2379,8 @@ mod lignes_non_chiffrees {
         lines: Vec<NewInvoiceLine>,
     ) -> Result<invoices::ValidatedInvoice, DbError> {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),

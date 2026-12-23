@@ -16,7 +16,8 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_k: string, fallback: string) => fallback
+	i18nMsg: (_k: string, fallback: string) => fallback,
+	i18nLocale: () => 'fr-CH'
 }));
 
 const notifyErrorMock = vi.hoisted(() => vi.fn());

@@ -46,8 +46,8 @@ const COLUMNS: &str = "company_id, invoice_number_format, default_receivable_acc
     credit_note_number_format, supplier_internal_number_format, default_payable_account_id, \
     default_rounding_account_id, round_to_5_centimes, minimum_invoice_amount, \
     default_discount_account_id, default_bank_fees_account_id, default_bad_debt_account_id, \
-    group_settlement_max_difference, difference_rounding_threshold, version, created_at, \
-    updated_at";
+    group_settlement_max_difference, difference_rounding_threshold, default_product_price_type, \
+    price_display, version, created_at, updated_at";
 
 /// Le plafond par défaut de l'écart d'un règlement groupé (Story 43-1a,
 /// C-43-24) : 5.00. **Seule** occurrence de la valeur dans le code Rust — elle ne
@@ -207,6 +207,8 @@ pub fn settings_snapshot_json(s: &CompanyInvoiceSettings) -> serde_json::Value {
         "defaultBankFeesAccountId": s.default_bank_fees_account_id,
         "defaultBadDebtAccountId": s.default_bad_debt_account_id,
         "groupSettlementMaxDifference": s.group_settlement_max_difference,
+        "defaultProductPriceType": s.default_product_price_type.as_str(),
+        "priceDisplay": s.price_display.as_str(),
         // Story 101-9a (#2050) : le seuil du compte d'arrondi, tracé avant et après.
         "differenceRoundingThreshold": s.difference_rounding_threshold,
         "version": s.version,
@@ -430,6 +432,11 @@ fn is_no_op_change(
         // Story 43-7 (#823) : sans cette ligne, un `PUT` qui ne change QUE le
         // plafond serait jugé « sans changement » (200, rien d'écrit).
         && before.group_settlement_max_difference == changes.group_settlement_max_difference
+        // Story 85-2 (AC-9, M5) : sans ces deux lignes, un `PUT` qui ne change
+        // que le type de prix par défaut ou l'affichage serait jugé « sans
+        // changement » (rien d'écrit, version inchangée, aucun audit).
+        && before.default_product_price_type == changes.default_product_price_type
+        && before.price_display == changes.price_display
         // Story 101-9a (#2050) : sans cette ligne, un `PUT` qui ne change QUE le
         // seuil du compte d'arrondi serait jugé « sans changement » (200, rien d'écrit).
         && before.difference_rounding_threshold == changes.difference_rounding_threshold
@@ -629,6 +636,7 @@ pub async fn update(
              round_to_5_centimes = ?, minimum_invoice_amount = ?, \
              default_discount_account_id = ?, default_bank_fees_account_id = ?, \
              default_bad_debt_account_id = ?, group_settlement_max_difference = ?, \
+             default_product_price_type = ?, price_display = ?, \
              difference_rounding_threshold = ?, \
              version = version + 1 \
          WHERE company_id = ? AND version = ?",
@@ -651,6 +659,8 @@ pub async fn update(
     .bind(changes.default_bank_fees_account_id)
     .bind(changes.default_bad_debt_account_id)
     .bind(changes.group_settlement_max_difference)
+    .bind(changes.default_product_price_type.as_str())
+    .bind(changes.price_display.as_str())
     .bind(changes.difference_rounding_threshold)
     .bind(company_id)
     .bind(expected_version)
@@ -887,66 +897,6 @@ pub async fn write_off_account_for_write(
         })
 }
 
-/// Le compte de **TVA due** d'un solde qui corrige la TVA (Story 25-4-d2a),
-/// relu au moment d'écrire, de la société, `FOR UPDATE`, et jugé dans cet ordre
-/// (Story 36-9, #1044, D2 — l'ordre de la validation, `check_written`) :
-///
-/// 1. réglage vide, compte absent, d'une autre société ou **archivé** →
-///    `ConfigurationRequired` (divergence assumée avec la validation, C28 : le
-///    même refus que l'avoir pour un réglage absent) ;
-/// 2. **type** autre que celui du réglage
-///    ([`DesignatedRole::VatPayable`]`.expected_type()`, un passif) →
-///    [`DbError::DesignatedAccountsWrongType`], le refus de la validation d'une
-///    facture (Story 35-3) : un compte retypé depuis sa désignation ;
-/// 3. **non imputable** → `ConfigurationRequired`.
-///
-/// Le type et l'imputabilité sont lus dans **la** requête verrouillante : une
-/// lecture séparée, non verrouillante, lirait l'instantané REPEATABLE READ de
-/// l'appelant, ouvert avant le verrou, et manquerait un retypage validé
-/// entre-temps (D5 de la 35-3).
-pub async fn vat_payable_account_for_write(
-    conn: &mut sqlx::MySqlConnection,
-    company_id: i64,
-) -> Result<i64, DbError> {
-    let missing = || DbError::ConfigurationRequired("default_vat_payable_account_id".into());
-    let designated: Option<Option<i64>> = sqlx::query_scalar(
-        "SELECT default_vat_payable_account_id FROM company_invoice_settings WHERE company_id = ?",
-    )
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    let account_id = designated.flatten().ok_or_else(missing)?;
-    let (id, number, postable, account_type) =
-        sqlx::query_as::<_, (i64, String, bool, AccountType)>(
-            "SELECT id, number, postable, account_type FROM accounts WHERE id = ? \
-             AND company_id = ? AND active = TRUE FOR UPDATE",
-        )
-        .bind(account_id)
-        .bind(company_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_db_error)?
-        .ok_or_else(missing)?;
-    let role = DesignatedRole::VatPayable;
-    let expected = role.expected_type();
-    if account_type != expected {
-        return Err(DbError::DesignatedAccountsWrongType(
-            WrongTypeDesignatedAccounts::new([WrongTypeDesignatedAccount {
-                account_id: id,
-                account_number: number,
-                setting: role.setting(),
-                expected_type: expected,
-                actual_type: account_type,
-            }]),
-        ));
-    }
-    if !postable {
-        return Err(missing());
-    }
-    Ok(id)
-}
-
 /// Le cœur commun des relectures de compte désigné : lit le réglage par
 /// `select` (un littéral de l'appelant), puis exige un compte actif, imputable,
 /// de charge ou de produit, de la société, verrouillé `FOR UPDATE`. `None` si le
@@ -1011,6 +961,13 @@ impl DesignatedRole {
     /// Les rôles qu'une **saisie de facture fournisseur** peut écrire.
     pub(in crate::repositories) const PURCHASE: [DesignatedRole; 2] =
         [DesignatedRole::Payable, DesignatedRole::VatRecoverable];
+    /// Story 85-7a (AC-17, C-7a-11) — les rôles d'une facture fournisseur qui
+    /// porte une **acquisition** : la TVA due s'y ajoute (art. 45 LTVA).
+    pub(in crate::repositories) const PURCHASE_ACQUISITION: [DesignatedRole; 3] = [
+        DesignatedRole::Payable,
+        DesignatedRole::VatRecoverable,
+        DesignatedRole::VatPayable,
+    ];
 
     /// L'identifiant que les réglages désignent pour ce rôle (`None` : champ
     /// vide).
@@ -1202,14 +1159,12 @@ pub struct DesignatedAccountsSnapshot(Vec<LockedDesignatedAccount>);
 /// - **l'avoir**, délibérément (C35) : il emploie ce helper pour son propre
 ///   verrou (Story 15-6a), mais ne contrôle que l'état **actif** de ce qu'il
 ///   écrit — la créance et l'arrondi lus **sur l'écriture de vente** (#473,
-///   #523), la TVA due relue dans les réglages (#525, angle mort tracé), les
-///   comptes de produit — et jamais `postable` : une contre-passation vise les
-///   mêmes comptes que l'origine ;
-/// - le **solde du reste** garde son refus `ConfigurationRequired` pour une TVA
-///   due absente, archivée ou non imputable ([`vat_payable_account_for_write`])
-///   — divergence assumée (C28) ; son **type**, en revanche, y est contrôlé
-///   comme ici, par la même constante et le même refus
-///   `DesignatedAccountsWrongType`, avant l'imputabilité (Story 36-9, #1044).
+///   #523), la TVA lue sur cette même écriture (Story 85-1, #525), les comptes
+///   de produit — et jamais `postable` : une contre-passation vise les mêmes
+///   comptes que l'origine ;
+/// - le **solde du reste** corrige la TVA sur les comptes de TVA de la vente,
+///   lus de même (Story 85-1, #1198), et verrouillés par ce helper : le type de
+///   ces comptes n'y est plus contrôlé (le refus de la Story 36-9 est levé).
 ///
 /// `journal_entries::create_in_tx` garde `enforce_postable = false` (D-A0) : la
 /// garde est en amont, sur les seuls comptes de réglage. Elle révise la limite
@@ -1346,6 +1301,7 @@ impl DesignatedAccountsSnapshot {
                         setting: role.setting(),
                         expected_type: expected,
                         actual_type: a.account_type,
+                        role: None,
                     })
                 }
                 Some(a) if !a.postable => non_postable.push(NonPostableAccount {

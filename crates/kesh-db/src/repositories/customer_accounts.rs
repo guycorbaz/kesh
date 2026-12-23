@@ -33,7 +33,6 @@ use crate::repositories::invoice_settlements::{
 };
 use crate::repositories::invoices::{
     INVOICE_TTC_DERIVED_JOIN_SQL, INVOICE_TTC_DERIVED_SQL, OPEN_RECEIVABLE_INVOICE_SQL,
-    line_ttc_sql,
 };
 use crate::repositories::reconciliation::{PayableDocument, imputation_order};
 

@@ -80,6 +80,8 @@ describe('reconciliationCancelMessage', () => {
 			['ACCOUNT_ARCHIVED', 'réactivez-le'],
 			// Story 53-6a (#1674) — le neuvième motif.
 			['PERIOD_LOCKED', 'période verrouillée'],
+			// Story 85-5 (revue de code P3, M1) — le dixième motif.
+			['VAT_PERIOD_FILED', 'période de TVA déposée'],
 			['FISCAL_YEAR_INVALID', 'Aucun exercice ouvert'],
 		];
 		for (const [code, extrait] of cas) {
@@ -87,6 +89,13 @@ describe('reconciliationCancelMessage', () => {
 			expect(texte).toContain(extrait);
 			expect(texte).not.toContain('Ce règlement');
 		}
+	});
+
+	it('Story 85-5 — la PÉRIODE de TVA déposée est nommée en dates suisses (mutation : `label` ignoré)', () => {
+		expect(isReconciliationCancelCode('VAT_PERIOD_FILED')).toBe(true);
+		expect(reconciliationCancelMessage('VAT_PERIOD_FILED', '2026-01-01/2026-03-31')).toContain(
+			'du 01.01.2026 au 31.03.2026',
+		);
 	});
 
 	it('le compte archivé est NOMMÉ (mutation : `label` ignoré)', () => {

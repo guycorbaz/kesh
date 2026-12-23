@@ -16,8 +16,23 @@ import type { AccountType } from '$lib/features/accounts/accounts.types';
 import { codeDescription, codeLabel } from './vat-codes-labels';
 import type { VatCodeKind, VatCodeResponse, VatMethod } from './vat-codes.types';
 
-/** La juridiction du décompte suisse, et celle d'un code qui ne la rend pas (fixtures antérieures). */
-const SUISSE = 'CH';
+/**
+ * La juridiction du décompte suisse, et celle d'un code qui ne la rend pas (fixtures antérieures).
+ * **La seule écriture** de cette juridiction à l'écran (Story 85-4b, AC-1) : l'assistant TVA
+ * (`ASSISTANT_JURISDICTION`) et les codes offerts à une vente (`codesDeVente`) la réemploient.
+ */
+export const JURIDICTION_SUISSE = 'CH';
+
+/**
+ * Story 85-4b (AC-1) — le chiffre des **diminutions de la contre-prestation** du formulaire
+ * suisse. Miroir de `CHIFFRE_DIMINUTIONS` de `kesh-core` (`accounting/vat_form.rs:74`) : un code
+ * qui porte ce chiffre ne se met jamais sur un article ni sur une ligne de vente (le serveur le
+ * refuse, `VAT_SALE_CODE_EXPECTED`) ; il ne vient que par un avoir (85-5).
+ */
+export const CHIFFRE_DIMINUTIONS = 235;
+
+/** Les genres d'un code qu'une vente (article, ligne de facture) peut porter. */
+const GENRES_DE_VENTE: readonly VatCodeKind[] = ['sale', 'outside'];
 
 /**
  * Les genres proposés en tête pour un type de compte (C-1d-1) ; les autres codes valides vont
@@ -70,8 +85,85 @@ export type ParametresDuSelecteur = {
 };
 
 /** Juridiction d'un code ; `CH` s'il ne la porte pas. */
-function juridictionDe(code: VatCodeResponse): string {
-	return code.jurisdiction ?? SUISSE;
+export function juridictionDe(code: VatCodeResponse): string {
+	return code.jurisdiction ?? JURIDICTION_SUISSE;
+}
+
+/**
+ * Story 85-4b (AC-1, C-4b-9) — **les codes qu'une vente peut porter** : la liste que reçoivent le
+ * champ *Code TVA* de l'article et la colonne *Code* d'une ligne de facture, et elle seule. Genre
+ * `sale` ou `outside`, juridiction suisse (`juridictionDe`), jamais une diminution (chiffre
+ * `CHIFFRE_DIMINUTIONS`) — le contrôle que le serveur applique aux deux (85-4a, AC-1).
+ *
+ * ⚠️ **Ni l'activité ni la méthode ne sont filtrées ici** : le sélecteur le fait déjà (`offerts`
+ * d'`optionsDuSelecteur`), et un code **porté** puis désactivé doit rester dans la liste pour
+ * s'afficher par son libellé marqué (`stored`), et non « #id ».
+ */
+export function codesDeVente(codes: readonly VatCodeResponse[]): VatCodeResponse[] {
+	return codes.filter(
+		(c) =>
+			GENRES_DE_VENTE.includes(c.kind) &&
+			juridictionDe(c) === JURIDICTION_SUISSE &&
+			c.formBox !== CHIFFRE_DIMINUTIONS,
+	);
+}
+
+/** Story 85-7b (AC-3) — les genres d'un code qu'une ligne de facture fournisseur peut porter. */
+const GENRES_D_ACHAT: readonly VatCodeKind[] = ['purchase', 'acquisition'];
+
+/**
+ * Story 85-7b (registre C-0-17, revue P1 M1, L2) — un code **sans impôt préalable** : genre
+ * `purchase`, ni catégorie de taux ni chiffre du formulaire, suisse — reconnu par ses attributs,
+ * jamais par son nom. **Le seul prédicat d'écran**, miroir d'`est_sans_impot_prealable`
+ * (`kesh-core`), lu par la facture fournisseur, le sélecteur et l'assistant TVA de l'écriture ; sa
+ * parité avec la ligne `purchase / none / none` de `HORS_ASSUJETTISSEMENT` est éprouvée par
+ * `vat-code-select.test.ts`. Une telle ligne ne porte jamais de TVA (`SUPPLIER_LINE_VAT_NOT_ALLOWED`).
+ */
+export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean {
+	return (
+		c !== undefined &&
+		c.kind === 'purchase' &&
+		c.rateCategory === null &&
+		c.formBox === null &&
+		juridictionDe(c) === JURIDICTION_SUISSE
+	);
+}
+
+/**
+ * Story 85-7b (revue P1 M1, revue P3 MEDIUM-1 ; C-82-1b-12) — **la** règle de méthode du code
+ * « sans impôt préalable » : en méthode connue autre qu'effective (TDFN, forfait), aucun impôt
+ * préalable ne se déduit, et ce code, valable en toutes méthodes, n'y distingue rien — ni offert
+ * au sélecteur (`optionsDuSelecteur`), ni placé par une proposition (toute proposition à une date
+ * assujettie, Story 85-8a2). Miroir
+ * de `offert_a_la_methode` (`kesh-core`, `vat_lines_documents.rs`). `method` nul : non assujetti
+ * ou inconnu, la règle ne s'applique pas.
+ */
+export function codeOffertALaMethode(c: VatCodeResponse, method: VatMethod | null): boolean {
+	return !(method !== null && method !== 'effective' && codeSansImpotPrealable(c));
+}
+
+/**
+ * Story 85-7b (AC-3, C-7b-5) — **les codes qu'une ligne de facture fournisseur peut porter** : la
+ * seule liste que reçoit la colonne *Code* de ses lignes. Genre `purchase` ou `acquisition`,
+ * juridiction suisse (`juridictionDe`, la même constante que `codesDeVente`) — le contrôle du
+ * serveur (`SUPPLIER_LINE_VAT_CODE_KIND`, 85-7a AC-6). Une ligne de **TVA seule** (`tvaSeule`) :
+ * le genre `purchase` seul, comme la forme ordinaire du serveur, **sans le code sans impôt
+ * préalable**, que le serveur y refuse toujours (`SUPPLIER_LINE_VAT_NOT_ALLOWED`, revue P1 M2).
+ *
+ * ⚠️ **Ni l'activité ni la méthode ne sont filtrées ici** (comme `codesDeVente`) : le sélecteur le
+ * fait, et un code porté puis désactivé doit rester dans la liste pour s'afficher par son libellé.
+ */
+export function codesDAchat(
+	codes: readonly VatCodeResponse[],
+	options: { tvaSeule?: boolean } = {},
+): VatCodeResponse[] {
+	const genres: readonly VatCodeKind[] = options.tvaSeule ? ['purchase'] : GENRES_D_ACHAT;
+	return codes.filter(
+		(c) =>
+			genres.includes(c.kind) &&
+			juridictionDe(c) === JURIDICTION_SUISSE &&
+			!(options.tvaSeule && codeSansImpotPrealable(c)),
+	);
 }
 
 /**
@@ -120,14 +212,19 @@ function acquisitionEnTete(g: GroupeDOptions, id: number): GroupeDOptions {
  *   inactif ne disparaît pas au premier autre choix (règle de `vatDefaultOptions`, 81-5b).
  */
 export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: ParametresDuSelecteur): OptionsDuSelecteur {
-	const juridictionPrincipale = p.jurisdiction ?? SUISSE;
+	const juridictionPrincipale = p.jurisdiction ?? JURIDICTION_SUISSE;
 	const genres: readonly VatCodeKind[] | null =
 		p.kind !== null ? [p.kind] : p.accountType !== null ? GENRES_PAR_TYPE_DE_COMPTE[p.accountType] : null;
 
+	// Story 85-7b (revue P1 M1, C-82-1b-12) : en méthode connue autre qu'effective (TDFN, forfait),
+	// pas d'impôt préalable — le code « sans impôt préalable », valable en toutes méthodes, n'y
+	// distingue rien : ni offert ni compté (l'assistant de l'écriture reste masqué pour un achat).
+	// Une seule règle, `codeOffertALaMethode`, que toute proposition à une date assujettie lit aussi.
 	const offerts = codes.filter(
 		(c) =>
 			c.active &&
 			(p.method === null || c.methods.includes(p.method)) &&
+			codeOffertALaMethode(c, p.method) &&
 			c.id !== p.exclude &&
 			(p.jurisdiction === null || juridictionDe(c) === p.jurisdiction),
 	);
@@ -181,7 +278,7 @@ export function libelleOption(code: VatCodeResponse, locale: string): string {
 	const rate = code.atDate?.rate ?? null;
 	const taux = rate === null ? null : tauxCourt(rate, locale);
 	const juridiction = juridictionDe(code);
-	if (juridiction !== SUISSE) {
+	if (juridiction !== JURIDICTION_SUISSE) {
 		if (taux === null) {
 			return i18nMsg('vat-codes-select-option-foreign-no-rate', '{ $name } ({ $code } · { $jurisdiction })', {
 				name,
@@ -266,8 +363,12 @@ export function libelleMarque(option: OptionDeCode, locale: string): string {
 	return texte;
 }
 
-/** D'où vient une valeur proposée (`GET /vat-codes/proposal`), `null` pour une valeur choisie. */
-export type ProvenanceDuCode = 'account' | 'equivalence' | null;
+/**
+ * D'où vient une valeur proposée (`GET /vat-codes/proposal`), `null` pour une valeur choisie.
+ * Story 85-4b (AC-2 (a)) : `article`, le code de l'article d'une ligne de facture (ou son
+ * équivalent pour la méthode de la date, rendu sous la même source, 85-4a C-4a-9).
+ */
+export type ProvenanceDuCode = 'article' | 'account' | 'equivalence' | null;
 
 /**
  * Le texte du champ fermé (AC-1.5). La valeur liée reste l'identifiant : ce texte n'est que
@@ -275,8 +376,9 @@ export type ProvenanceDuCode = 'account' | 'equivalence' | null;
  *
  * - sans code : « Aucune » ;
  * - valeur absente de `codes` (liste périmée) : « #<id> », sans marque ni provenance ;
- * - proposée par le compte : « Selon compte : <libellé> » ; par équivalence : « Selon compte,
- *   équivalent pour la méthode : <libellé> » ;
+ * - proposée par l'article : « Selon l'article : <libellé> » (Story 85-4b) ; par le compte :
+ *   « Selon compte : <libellé> » ; par équivalence : « Selon compte, équivalent pour la
+ *   méthode : <libellé> » ;
  * - choisie, égale au défaut du compte : « <libellé> (défaut du compte) » ;
  * - sinon le libellé. Le libellé porte ses marques d'état (`etatDuCode`).
  */
@@ -292,6 +394,9 @@ export function texteDeValeur(p: {
 	const code = p.codes.find((c) => c.id === p.value);
 	if (!code) return `#${p.value}`;
 	const label = libelleMarque({ code, ...etatDuCode(code, p.method) }, p.locale);
+	if (p.provenance === 'article') {
+		return i18nMsg('vat-codes-select-by-article', 'Selon l’article : { $label }', { label });
+	}
 	if (p.provenance === 'account') return i18nMsg('vat-codes-select-by-account', 'Selon compte : { $label }', { label });
 	if (p.provenance === 'equivalence') {
 		return i18nMsg('vat-codes-select-by-equivalence', 'Selon compte, équivalent pour la méthode : { $label }', {

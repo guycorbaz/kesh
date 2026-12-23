@@ -343,6 +343,7 @@ async fn contact(pool: &MySqlPool, s: &SeededCompany, nom: &str, client: bool) -
             default_payment_terms_days: None,
             language: None,
             salutation: Salutation::Neutre,
+            vat_number: None,
         },
     )
     .await
@@ -368,7 +369,11 @@ async fn brouillon(
             due_date: due,
             payment_terms: None,
             project_id: None,
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

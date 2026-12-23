@@ -14,8 +14,11 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
+// Story 85-9 (#2053) : la locale se change par test (taux dans les quatre langues) ; fr-CH sinon.
+const localeTest = vi.hoisted(() => ({ value: 'fr-CH' }));
+
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nLocale: () => 'fr-CH',
+	i18nLocale: () => localeTest.value,
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args
 			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args[k] ?? ''))
@@ -52,6 +55,17 @@ vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
 
 vi.mock('$lib/features/projects/projects.api', () => ({
 	listProjects: vi.fn(async () => []),
+}));
+
+// Story 85-4b (AC-3) — le statut TVA et les codes à la date de la facture : société non inscrite,
+// aucun code (ce fichier teste l'écran d'avant ; la colonne *Code* a son propre fichier,
+// `InvoiceForm.vat-codes.test.ts`).
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: vi.fn(async () => ({ subject: false, reason: 'not_registered', setting: null })),
+}));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: vi.fn(async () => []),
+	proposeVatCode: vi.fn(async () => ({ vatCodeId: null, source: null, method: null })),
 }));
 
 // Story 16-2b (#144) — le catalogue, consommé par `ProductPicker`.
@@ -153,6 +167,7 @@ async function settle() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	localeTest.value = 'fr-CH';
 	fetchAccountsMock.mockResolvedValue(ALL_ACCOUNTS);
 	getInvoiceSettingsMock.mockResolvedValue({
 		defaultReceivableAccountId: 1100,
@@ -161,16 +176,20 @@ beforeEach(() => {
 	listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
 });
 
-// Story 90-1 (#1874, AC 8) — le pied du formulaire montre le hors taxe : il le nomme
-// « Total HT », jamais « Total » seul (les listes disent « Total TTC »).
-describe('InvoiceForm — le pied se lit « Total HT » (90-1, #1874)', () => {
-	it('le pied porte « Total HT » en correspondance exacte (mutation : « Total » remis)', async () => {
-		const { getByText, container } = render(InvoiceForm, { invoice: invoiceWith([null]) });
+// Story 90-1 (#1874, AC 8) — le pied du formulaire nommait le hors taxe « Total HT ». Story 85-4b
+// (AC-6, AC-7) : il est remplacé par le pied commun, calculé par le miroir frontal — Net, TVA par
+// taux, Brut, Total à payer ; aucun « Total » ambigu ne nomme le hors taxe.
+describe('InvoiceForm — le pied commun (85-4b, AC-6 ; remplace « Total HT » de la 90-1)', () => {
+	it('Net, TVA 8,1 %, Brut, Total à payer, montants du miroir (mutation : ancien pied laissé)', async () => {
+		const { getByTestId, container } = render(InvoiceForm, { invoice: invoiceWith([null]) });
 		await settle();
-		const pied = getByText('Total HT', { exact: true });
-		expect(pied.closest('tfoot')).not.toBeNull();
 		const tfoot = container.querySelector('tfoot') as HTMLElement;
-		expect(tfoot.textContent).not.toMatch(/(^|\s)Total(?! HT)/);
+		expect(tfoot.textContent).not.toContain('Total HT');
+		expect(getByTestId('invoices-footer-net').textContent).toContain('100.00');
+		expect(getByTestId('invoices-footer-vat-8.10').textContent).toContain('TVA 8,1 %');
+		expect(getByTestId('invoices-footer-vat-8.10').textContent).toContain('8.10');
+		expect(getByTestId('invoices-footer-gross').textContent).toContain('108.10');
+		expect(getByTestId('invoices-footer-total').textContent).toContain('Total à payer');
 	});
 });
 
@@ -868,15 +887,15 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		vi.mocked(getVatRates).mockImplementation(async () => [{ rate: '8.10' }, { rate: '2.60' }] as never);
 	});
 
-	it('AC-B7 — un brouillon à 7.70 s’ouvre sur `7.70% (désactivé)` ; Enregistrer refuse en le disant (rouge avant correctif)', async () => {
+	it('AC-B7 — un brouillon à 7.70 s’ouvre sur `7,7 % (non valide au …)` ; Enregistrer refuse en le disant (rouge avant correctif)', async () => {
 		const { container, getByTestId } = render(InvoiceForm, { invoice: brouillonAuTaux('7.70') });
 		await settle();
 		const [s] = selects(container);
 		expect(s.value).toBe('7.70');
-		expect(optionLabels(s)).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(optionLabels(s)).toContain('7,7 % (non valide au 15.06.2026)');
 		// Revue P1 (M-1) : la marque, tronquée dans le `<select>` fermé, se lit sous le champ.
 		const hint = getByTestId('invoice-line-vat-hint');
-		expect(hint.textContent?.trim()).toBe('7.70 % (non valide au 15.06.2026)');
+		expect(hint.textContent?.trim()).toBe('7,7 % (non valide au 15.06.2026)');
 		expect(s.getAttribute('aria-describedby')).toBe(hint.id);
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
@@ -915,10 +934,10 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		await settle();
 		const [s] = selects(container);
 		expect(s.value).toBe('7.70');
-		expect(optionLabels(s)).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(optionLabels(s)).toContain('7,7 % (non valide au 15.06.2026)');
 	});
 
-	it('AC-B7 — une ligne ajoutée depuis un article à 7.70 propose `7.70% (désactivé)` (MB4)', async () => {
+	it('AC-B7 — une ligne ajoutée depuis un article à 7.70 propose `7,7 % (non valide au …)` (MB4)', async () => {
 		listProductsMock.mockResolvedValue({
 			items: [
 				{
@@ -949,7 +968,23 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		await settle();
 		const s = selects(container).at(-1)!;
 		expect(s.value).toBe('7.70');
-		expect(optionLabels(s)).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(optionLabels(s)).toContain('7,7 % (non valide au 15.06.2026)');
+	});
+
+	// Story 85-9 (#2053) : les options du taux de la ligne s'écrivent avec une espace avant
+	// « % » dans les quatre langues (le `{v}%` d'origine collait le signe). Rouge si le signe est
+	// recollé dans le formateur unique (`libelleTaux`).
+	it.each([
+		['fr-CH', ['8,1 %', '2,6 %', '0 %']],
+		['de-CH', ['8.1 %', '2.6 %', '0 %']],
+		['it-CH', ['8.1 %', '2.6 %', '0 %']],
+		['en-CH', ['8.1 %', '2.6 %', '0 %']],
+	])('85-9 — options du taux en %s : une espace avant « % »', async (locale, attendu) => {
+		localeTest.value = locale;
+		const { container } = render(InvoiceForm, { invoice: brouillonAuTaux('2.60') });
+		await settle();
+		const [s] = selects(container);
+		expect(optionLabels(s)).toEqual(attendu);
 	});
 
 	it('AC-B8 — une ligne à taux actif : aucune option « (désactivé) »', async () => {
@@ -957,7 +992,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		await settle();
 		const [s] = selects(container);
 		expect(s.value).toBe('2.60');
-		expect(optionLabels(s)).toEqual(['8.10%', '2.60%', '0.00%']);
+		expect(optionLabels(s)).toEqual(['8,1 %', '2,6 %', '0 %']);
 	});
 
 	it('AC-B8 — cas 8.10 : un brouillon à 8.10, taux désactivé, n’est PAS réécrit en 2.60 (MB9 ; rouge avant correctif)', async () => {
@@ -967,7 +1002,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		await settle();
 		const [s] = selects(container);
 		expect(s.value).toBe('8.10');
-		expect(optionLabels(s)).toContain('8.10 % (non valide au 15.06.2026)');
+		expect(optionLabels(s)).toContain('8,1 % (non valide au 15.06.2026)');
 	});
 
 	it('AC-B8 — cas 8.10 : une ligne NEUVE créée avant la résolution des taux est repointée sur 2.60', async () => {
@@ -1024,7 +1059,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		const { container } = render(InvoiceForm, { invoice: brouillonDate('2023-06-15', '7.70') });
 		await settle();
 		expect(await store()).toHaveBeenCalledWith('2023-06-15');
-		expect(labels(select(container))).toEqual(['7.70%', '2.50%', '0.00%']);
+		expect(labels(select(container))).toEqual(['7,7 %', '2,5 %', '0 %']);
 		expect(select(container).value).toBe('7.70');
 	});
 
@@ -1036,7 +1071,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		expect(await store()).toHaveBeenCalledWith('2026-06-15');
 		const s = select(container);
 		expect(s.value).toBe('7.70');
-		expect(labels(s)).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(labels(s)).toContain('7,7 % (non valide au 15.06.2026)');
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
@@ -1052,14 +1087,14 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		await fireEvent.input(champDate(container), { target: { value: '0202-06-15' } });
 		await settle();
 		expect(await store()).not.toHaveBeenCalled();
-		expect(labels(select(container))).toEqual(['7.70%', '2.50%', '0.00%']);
+		expect(labels(select(container))).toEqual(['7,7 %', '2,5 %', '0 %']);
 	});
 
 	it('champ de date non valide : aucun refus client pour le taux (le serveur tranche)', async () => {
 		updateInvoiceMock.mockResolvedValue({ id: 7 });
 		const { container, getByTestId } = render(InvoiceForm, { invoice: brouillonDate('2026-06-15', '7.70') });
 		await settle();
-		expect(labels(select(container))).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(labels(select(container))).toContain('7,7 % (non valide au 15.06.2026)');
 		await fireEvent.input(champDate(container), { target: { value: '0202-06-15' } });
 		await settle();
 		await fireEvent.click(getByTestId('create-invoice-button'));
@@ -1076,7 +1111,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		await settle();
 		const s = select(container);
 		expect(s.disabled).toBe(false);
-		expect(labels(s)).toContain('7.70 % (non valide au 15.06.2026)');
+		expect(labels(s)).toContain('7,7 % (non valide au 15.06.2026)');
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
@@ -1094,7 +1129,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		await settle();
 		resoudreAncienne(LISTE_2023);
 		await settle();
-		expect(labels(select(container))).toEqual(['8.10%', '2.60%', '0.00%']);
+		expect(labels(select(container))).toEqual(['8,1 %', '2,6 %', '0 %']);
 	});
 
 	it('liste vide à la date : le taux de la ligne est gardé, marqué, et l’enregistrement refusé', async () => {
@@ -1104,7 +1139,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		const s = select(container);
 		expect(s.disabled).toBe(false);
 		expect(s.value).toBe('7.70');
-		expect(labels(s)).toEqual(['7.70 % (non valide au 15.06.2023)']);
+		expect(labels(s)).toEqual(['7,7 % (non valide au 15.06.2023)']);
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
@@ -1126,7 +1161,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 	});
 
 	it('refus serveur `VAT_RATE_NOT_VALID_AT_DATE` à la modification : son message affiché', async () => {
-		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.';
+		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.';
 		updateInvoiceMock.mockRejectedValue({ code: 'VAT_RATE_NOT_VALID_AT_DATE', status: 400, message: msg });
 		const { getByTestId } = render(InvoiceForm, { invoice: brouillonDate('2026-06-15', '8.10') });
 		await settle();
@@ -1895,6 +1930,8 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 				paymentTerms: '30 jours net',
 				projectId: null,
 				version: 1,
+				// Story 85-6b2 (AC-1) : la case d'autoliquidation, non touchée, part `null`.
+				reverseCharge: null,
 				lines: [
 					{
 						lineType: 'priced',
@@ -1903,6 +1940,9 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 						unitPrice: '100.00',
 						vatRate: '8.10',
 						revenueAccountId: SERVICES.id,
+						// Story 85-4b (AC-5) : le code (aucun) et le type partent.
+						vatCodeId: null,
+						priceType: 'net',
 					},
 					{
 						lineType: 'priced',
@@ -1911,6 +1951,8 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 						unitPrice: '100.00',
 						vatRate: '8.10',
 						revenueAccountId: null,
+						vatCodeId: null,
+						priceType: 'net',
 					},
 				],
 			},
@@ -1955,6 +1997,9 @@ describe('InvoiceForm — ligne de commentaire (Story 49-1c)', () => {
 			unitPrice: '100.00',
 			vatRate: '8.10',
 			revenueAccountId: SERVICES.id,
+			// Story 85-4b (AC-5) : le code (aucun, ligne relue sans code) et le type partent.
+			vatCodeId: null,
+			priceType: 'net',
 		},
 		{ lineType: 'comment', description: 'Merci de votre confiance' },
 	];
@@ -2178,6 +2223,9 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 				unitPrice: '50.00',
 				vatRate: '8.10',
 				revenueAccountId: null,
+				// Story 85-4b (AC-5) : le code (aucun) et le type partent avec chaque ligne chiffrée.
+				vatCodeId: null,
+				priceType: 'net',
 			},
 			{
 				lineType: 'priced',
@@ -2186,6 +2234,8 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 				unitPrice: '100.00',
 				vatRate: '8.10',
 				revenueAccountId: SERVICES.id,
+				vatCodeId: null,
+				priceType: 'net',
 			},
 		]);
 	});
@@ -2565,7 +2615,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 	// Story tva1-2b (#395, AC-7, validation P6, M-3) — le refus du taux à la date par le serveur,
 	// à la création d'une facture : son `message`, tel quel, au bandeau.
 	it('refus serveur `VAT_RATE_NOT_VALID_AT_DATE` à la création : son message affiché', async () => {
-		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.';
+		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.';
 		vi.mocked(createInvoiceMock).mockRejectedValueOnce({
 			code: 'VAT_RATE_NOT_VALID_AT_DATE',
 			status: 400,

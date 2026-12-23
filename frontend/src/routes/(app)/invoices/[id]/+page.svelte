@@ -94,7 +94,7 @@
 		notifySuccess,
 		notifyWarning
 	} from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { createCreditNote } from '$lib/features/credit-notes/credit-notes.api';
 	import { listProjects, reassignInvoiceProject } from '$lib/features/projects/projects.api';
@@ -105,6 +105,21 @@
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { readableAmount } from '$lib/features/supplier-invoices/supplier-invoice-form';
+	// Story 85-4b (AC-6, AC-8 à AC-10) — le pied commun, la colonne *Code*, le pays et le numéro TVA
+	// figés, les avertissements retenus, les refus de la validation.
+	import { untrack } from 'svelte';
+	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
+	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
+	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
+	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
+	import { codesDeVente, libelleOption } from '$lib/features/vat-codes/vat-code-select';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { formatVatNumber } from '$lib/features/contacts/contact-helpers';
 
 	let creditNoteOpen = $state(false);
 	let creditNoteSubmitting = $state(false);
@@ -157,6 +172,9 @@
 			const cn = await createCreditNote({ invoiceId: invoice.id, date: todayLocal() });
 			creditNoteOpen = false;
 			notifySuccess(i18nMsg('credit-notes-created', 'Avoir créé'));
+			// Story 85-5 (AC-11 c, C-5-14) : les avertissements de l'avoir, retenus sous sa clé
+			// AVANT la navigation ; la fiche de l'avoir les prend.
+			retenir(clePiece('credit-note', cn.id), cn.warnings);
 			await goto(`/credit-notes/${cn.id}`);
 		} catch (err) {
 			// Issue inconnue, ou refus d'état (facture plus validée, avoir déjà présent) : la
@@ -176,10 +194,81 @@
 		}
 	}
 
-	/** Colonnes du tableau des lignes (six `<th>` du `<thead>`) : un commentaire les couvre toutes. */
-	const COLONNES_LIGNES = 6;
-
 	let invoice = $state<InvoiceResponse | null>(null);
+
+	// =========================================================================
+	// Story 85-4b (AC-3, AC-10) — la colonne *Code* de la fiche : statut TVA et codes **à la date de
+	// la facture**, tenus par `VatEntry` (C-4b-16 : `vat.status` passable en prop), lus une fois.
+	// =========================================================================
+	const vat = new VatEntry(() => {});
+	const ligneCodee = $derived(
+		!!invoice && invoice.lines.some((l) => !estLigneDeTexte(l.lineType) && (l.vatCodeId ?? null) !== null),
+	);
+	$effect(() => {
+		const d = invoice?.date;
+		untrack(() => {
+			if (estDateStockable(d)) vat.loadStatus(d as string);
+		});
+	});
+	$effect(() => {
+		const d = invoice?.date;
+		const besoin = vat.registration === 'registered' || vat.registration === 'unknown' || ligneCodee;
+		untrack(() => {
+			if (besoin && estDateStockable(d)) vat.loadCodes(d as string);
+		});
+	});
+	const codesDeLaFacture = $derived(vat.codes.etat === 'loaded' ? codesDeVente(vat.codes.liste) : []);
+	/** Story 85-6b2 (AC-2) — la ligne « Autoliquidation par le preneur » de la fiche, ou aucune. */
+	const ligneAutoliquidation = $derived(invoice ? ligneDeFiche(invoice) : null);
+	/** La colonne *Code* (AC-3, AC-10) : jamais pour une facture non assujettie sans code porté. */
+	const showVatColumn = $derived(
+		ligneCodee ||
+			(vat.codes.etat === 'loaded' &&
+				showVatCodeField({
+					carriesCode: false,
+					hasActiveCode: vat.codes.liste.some((c) => c.active),
+					registration: vat.registration,
+				})),
+	);
+	/**
+	 * Colonnes du tableau des lignes : six `<th>`, plus *Code* quand elle est rendue (85-4b, AC-10) ;
+	 * un commentaire les couvre toutes, et les lignes de pied (`- 1`) leur libellé.
+	 */
+	const COLONNES_LIGNES = $derived(6 + (showVatColumn ? 1 : 0));
+
+	/** Les avertissements d'une écriture (enregistrement, validation), retenus par le geste (AC-8). */
+	let warnings = $state<DocumentWarning[]>([]);
+	/** `VAT_CODE_REQUIRED` à la validation : les lignes à coder (AC-9). */
+	let validateMissingCodes = $state<{ position: number; description: string; proposed: string | null }[]>([]);
+	/** Un refus de validation qui nomme une ligne (`details.line`), son numéro (AC-9). */
+	let validateRefusedLine = $state<{ line: number; description: string } | null>(null);
+	const REFUS_DE_LIGNE_A_LA_VALIDATION = [
+		'VAT_CODE_INACTIVE',
+		'VAT_CODE_NOT_REGISTERED',
+		'VAT_CODE_NOT_VALID_FOR_METHOD',
+		'VAT_BASE_LINE_ON_VAT_ACCOUNT',
+		'VAT_SALE_CODE_EXPECTED',
+		'VAT_CODE_NOT_FOUND',
+	];
+
+	/** La description de la ligne de position `position` (1-based), « — » inconnue. */
+	function descriptionDeLaLigne(position: number): string {
+		return invoice?.lines[position - 1]?.description ?? '—';
+	}
+
+	/** Le libellé d'un code proposé, « #id » s'il n'est pas dans la liste ; `null` sans code. */
+	function libelleDuCodePropose(id: unknown): string | null {
+		if (typeof id !== 'number') return null;
+		const c = codesDeLaFacture.find((x) => x.id === id);
+		return c ? libelleOption(c, i18nLocale()) : `#${id}`;
+	}
+
+	/** Vide les refus du dialogue de validation (ouverture, fermeture). */
+	function viderRefusDeValidation() {
+		validateError = '';
+		validateMissingCodes = [];
+		validateRefusedLine = null;
+	}
 	let loading = $state(true);
 	let errorMsg = $state('');
 	let deleteOpen = $state(false);
@@ -437,6 +526,9 @@
 			loading = false;
 			return;
 		}
+		// Story 85-4b (AC-8, C-4b-5) : les avertissements que le formulaire a retenus pour cette
+		// facture (une fois ; un rechargement de la page les efface).
+		warnings = prendre(clePiece('invoice', id));
 		try {
 			invoice = await getInvoice(id);
 		} catch (err) {
@@ -584,10 +676,19 @@
 		unvalidateError = '';
 		try {
 			// ⚠️ La réponse porte la facture à jour, lignes comprises : pas de
-			// relecture, et donc pas de `goto` — la facture RESTE, c'est tout
-			// l'objet du geste.
+			// `goto` — la facture RESTE, c'est tout l'objet du geste. Une relecture
+			// suit pourtant (Story 85-6b2, ci-dessous), pour la seule proposition
+			// de la case d'autoliquidation.
 			invoice = await unvalidateInvoice(invoice.id, invoice.version);
 			unvalidateOpen = false;
+			// Story 85-6b2 (AC-2, C-6b2-8) : la réponse de la dévalidation ne calcule pas la
+			// proposition de la case d'autoliquidation (`reverseChargeProposed` absent) — relire,
+			// au patron de la validation. Échec toléré : la réponse reçue reste affichée.
+			try {
+				invoice = await getInvoice(invoice.id);
+			} catch {
+				// La facture dévalidée renvoyée reste affichée.
+			}
 			notifySuccess(
 				i18nMsg('invoice-unvalidated-success', 'Facture repassée en brouillon'),
 			);
@@ -613,9 +714,12 @@
 	async function confirmValidate() {
 		if (!invoice) return;
 		validateSubmitting = true;
-		validateError = '';
+		viderRefusDeValidation();
 		try {
 			const updated = await validateInvoice(invoice.id);
+			// Story 85-4b (AC-8, C-4b-5) : les avertissements de la validation sont retenus AVANT la
+			// relecture (un `GET` ne les rend pas), puis pris pour le bandeau.
+			retenir(clePiece('invoice', updated.id), updated.warnings);
 			invoice = updated;
 			// Story 25-4-d2b (revue P2) : la réponse de la validation ne calcule pas
 			// le reste dû (`amountDue: null`) — relire, sans quoi le bouton « Solder
@@ -625,6 +729,7 @@
 			} catch {
 				// Échec toléré : la facture validée renvoyée reste affichée.
 			}
+			warnings = prendre(clePiece('invoice', updated.id));
 			// Review edge #13 : repli si `invoiceNumber` est nul (ne devrait pas
 			// arriver, mais défensif). ⚠️ Les deux branches passent par une clé :
 			// `invoice-validate-success` **impose** `{ $invoiceNumber }`, d'où une
@@ -651,6 +756,24 @@
 		} catch (err) {
 			if (isApiError(err)) {
 				validateError = err.message;
+				// Story 85-4b (AC-9, C-4b-8) : `VAT_CODE_REQUIRED` liste les lignes à coder (numéro,
+				// description, code proposé) ; l'édition les re-propose — aucun « appliquer » ici.
+				if (err.code === 'VAT_CODE_REQUIRED') {
+					const brut = err.details?.lines;
+					const lignes = Array.isArray(brut) ? (brut as Record<string, unknown>[]) : [];
+					validateMissingCodes = lignes
+						.filter((l) => typeof l.position === 'number')
+						.map((l) => ({
+							position: l.position as number,
+							description: descriptionDeLaLigne(l.position as number),
+							proposed: libelleDuCodePropose(l.proposedVatCodeId),
+						}));
+				} else if (REFUS_DE_LIGNE_A_LA_VALIDATION.includes(err.code)) {
+					const ligne = err.details?.line;
+					if (typeof ligne === 'number') {
+						validateRefusedLine = { line: ligne, description: descriptionDeLaLigne(ligne) };
+					}
+				}
 				// Story 3.7 AC #22 — fallback toast actionnable pour FISCAL_YEAR_INVALID.
 				if (notifyMissingFiscalYearOrFallback(err)) {
 					validateOpen = false;
@@ -664,7 +787,9 @@
 							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.';
 					}
 				}
-				notifyError(validateError);
+				// `VAT_CODE_REQUIRED` se lit dans le dialogue, qui reste ouvert : pas de doublon en
+				// notification (revue P1, L6).
+				if (err.code !== 'VAT_CODE_REQUIRED') notifyError(validateError);
 				// Si conflit d'état (409) : la facture a peut-être changé — reload.
 				if (err.code === 'ILLEGAL_STATE_TRANSITION' || err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 					try {
@@ -818,6 +943,10 @@
 				version: invoice.version,
 			});
 			invoice = res.invoice;
+			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
+			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
+			retenir(clePiece('invoice', invoice.id), res.warnings);
+			warnings = prendre(clePiece('invoice', invoice.id));
 			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
 			await rereadAfterGesture();
 			await loadSettlements();
@@ -861,19 +990,9 @@
 	// réglage courant — le serveur le calcule, la fiche l'additionne en « estimé ».
 	// Décidé AU CENTIME, comme il s'affiche : l'écart peut porter quatre
 	// décimales, et 0.0004 afficherait « +0.00 » (revue de code P1, lentille A).
-	let roundingCents = $derived(new Big(invoice?.roundingAmount || '0').round(2, Big.roundHalfUp));
-	let hasRounding = $derived(!!invoice && !roundingCents.eq(0));
-	let roundingPreview = $derived(!!invoice?.roundingIsPreview && hasRounding);
-	let displayedTotal = $derived(
-		!invoice
-			? '0'
-			: roundingPreview
-				? new Big(invoice.totalTtc).plus(invoice.roundingAmount).toFixed(2)
-				: invoice.totalTtc,
-	);
-	function signedAmount(cents: Big): string {
-		return (cents.gt(0) ? '+' : '') + formatInvoiceTotal(cents.toFixed(2));
-	}
+	// Story 85-4b (AC-6) : le pied de la fiche est désormais le composant commun `DocumentFooter`,
+	// qui lit `footer` du serveur ; `vatBreakdown`, `totalTtc` et `roundingAmount` ne sont plus lus
+	// par l'écran (ils restent au contrat de l'API, 85-3 AC-10).
 	// ⛔ Story 24-3 (#372) : plus de « dé-marquer ». Annuler un règlement demande
 	// une CONTRE-PASSATION, pas un retrait de drapeau — c'est la liste des
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
@@ -1284,7 +1403,8 @@
 			{#if canManage}
 				<Button
 					onclick={() => {
-						validateError = '';
+						// Story 85-4b (AC-14) : le dialogue s'ouvre sans les refus d'une tentative précédente.
+						viderRefusDeValidation();
 						validateOpen = true;
 					}}
 					data-testid="invoice-validate-button"
@@ -1658,7 +1778,48 @@
 					<div class="text-text-muted" data-testid="invoice-emailed-to">{invoice.emailedTo}</div>
 				</div>
 			{/if}
+			<!-- Story 85-4b (AC-10) — le pays et le numéro TVA du client, FIGÉS à la validation : absents
+			     s'ils n'existent pas (jamais « CH » par défaut, un pays inconnu est inconnu). -->
+			{#if invoice.status !== 'draft' && invoice.supplyCountry}
+				<div>
+					<div class="text-text-muted">{i18nMsg('invoice-detail-supply-country', 'Pays du client')}</div>
+					<div data-testid="invoice-detail-supply-country">{invoice.supplyCountry}</div>
+				</div>
+			{/if}
+			{#if invoice.status !== 'draft' && invoice.customerVatNumber}
+				<div>
+					<div class="text-text-muted">
+						{i18nMsg('invoice-detail-customer-vat-number', 'Numéro TVA du client')}
+					</div>
+					<div data-testid="invoice-detail-customer-vat-number">
+						{formatVatNumber(invoice.customerVatNumber, i18nLocale())}
+					</div>
+				</div>
+			{/if}
+			<!-- Story 85-6b2 (AC-2) — la case « autoliquidation par le preneur » : facture validée,
+			     « oui » si figée cochée ; brouillon, « oui », « oui (proposée) », ou « non » quand une
+			     proposition a été écartée ; rien sinon (l'écran n'affirme pas ce qu'il n'a pas reçu). -->
+			{#if ligneAutoliquidation}
+				<div data-testid="invoice-detail-reverse-charge">
+					<div class="text-text-muted">
+						{i18nMsg('invoice-detail-reverse-charge', 'Autoliquidation par le preneur')}
+					</div>
+					<div data-testid="invoice-detail-reverse-charge-value">
+						{#if ligneAutoliquidation === 'yes'}
+							{i18nMsg('invoice-detail-reverse-charge-yes', 'oui')}
+						{:else if ligneAutoliquidation === 'yes-proposed'}
+							{i18nMsg('invoice-detail-reverse-charge-yes-proposed', 'oui (proposée)')}
+						{:else}
+							{i18nMsg('invoice-detail-reverse-charge-no', 'non')}
+						{/if}
+					</div>
+				</div>
+			{/if}
 		</div>
+
+		<!-- Story 85-4b (AC-8) — les avertissements de l'enregistrement ou de la validation (retenus par
+		     le geste, perdus au rechargement de la page). -->
+		<InvoiceWarnings {warnings} codes={codesDeLaFacture} country={invoice.supplyCountry ?? null} />
 
 		<table class="w-full border-collapse text-sm">
 			<thead>
@@ -1666,6 +1827,9 @@
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-description', 'Description')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
+					{#if showVatColumn}
+						<th class="py-2 pr-2">{i18nMsg('invoice-detail-col-vat-code', 'Code TVA')}</th>
+					{/if}
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
 					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
@@ -1689,7 +1853,18 @@
 						<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
 						<td class="py-2 pr-2" data-testid="invoice-line-quantity">{readableAmount(l.quantity, 0)}</td>
 						<td class="py-2 pr-2 font-mono">{formatInvoiceTotal(l.unitPrice)}</td>
-						<td class="py-2 pr-2">{l.vatRate}%</td>
+						{#if showVatColumn}
+							<!-- Story 85-4b (AC-10) : le code de la ligne, en lecture seule (`VatCodeLabel`). -->
+							<td class="py-2 pr-2">
+								<VatCodeLabel
+									codeId={l.vatCodeId ?? null}
+									codes={codesDeLaFacture}
+									testid="invoice-line-vat-code-{index}"
+								/>
+							</td>
+						{/if}
+						<!-- Story 85-4b (AC-18) : le taux à la forme de la locale. -->
+						<td class="py-2 pr-2" data-testid="invoice-line-vat-rate-{index}">{libelleTaux(l.vatRate, i18nLocale())}</td>
 						<td class="py-2 pr-2" data-testid="invoice-line-revenue-account">
 							<!-- Story 56-2 (F1, AC-2) — hors brouillon, l'écriture de la facture est surlignée ;
 							     « — » reste du texte (aucun compte). -->
@@ -1708,59 +1883,16 @@
 					{/if}
 				{/each}
 			</tbody>
-			<tfoot>
-				<!-- #151 : récap TVA. Si des lignes sont taxées — ou s'il y a un arrondi
-				     à 5 centimes (Story 25-4-c4-b) —, on affiche Sous-total HT → TVA
-				     {taux}% (par taux) → Arrondi → Total TTC. Sinon un simple « Total ».
-				     Story 25-4-c4-b : ces libellés-ci sont TRADUITS (contrairement aux
-				     en-têtes de colonnes ci-dessus, AC6-bis) — y glisser la ligne
-				     « Arrondi » traduite aurait mélangé deux conventions dans une table. -->
-				{#if invoice.vatBreakdown.length > 0 || hasRounding}
-					<tr>
-						<td colspan="5" class="py-1 text-right">
-							{i18nMsg('invoice-detail-subtotal-ht', 'Sous-total HT')}
-						</td>
-						<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
-					</tr>
-					{#each invoice.vatBreakdown as vb (vb.ratePercent)}
-						<tr>
-							<td colspan="5" class="py-1 text-right">
-								{i18nMsg('invoice-detail-vat-rate', 'TVA { $rate }%', {
-									rate: Number(vb.ratePercent),
-								})}
-							</td>
-							<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
-						</tr>
-					{/each}
-					{#if hasRounding}
-						<tr data-testid="invoice-detail-rounding">
-							<td colspan="5" class="py-1 text-right">
-								{roundingPreview
-									? i18nMsg('invoice-detail-rounding-estimated', 'Arrondi (estimé)')
-									: i18nMsg('invoice-detail-rounding', 'Arrondi')}
-							</td>
-							<td class="py-1 pr-2 text-right font-mono">{signedAmount(roundingCents)}</td>
-						</tr>
-					{/if}
-					<tr>
-						<td colspan="5" class="py-3 text-right font-semibold">
-							{roundingPreview
-								? i18nMsg('invoice-detail-total-ttc-estimated', 'Total TTC (estimé)')
-								: i18nMsg('invoice-detail-total-ttc', 'Total TTC')}
-						</td>
-						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
-							{formatInvoiceTotal(displayedTotal)}
-						</td>
-					</tr>
-				{:else}
-					<tr>
-						<td colspan="5" class="py-3 text-right font-semibold">
-							{i18nMsg('invoice-detail-total', 'Total')}
-						</td>
-						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
-							{formatInvoiceTotal(invoice.totalTtc)}
-						</td>
-					</tr>
+			<tfoot data-testid="invoice-detail-footer">
+				<!-- Story 85-4b (AC-6, C-4b-6, C-4b-14) — le pied commun, lu sur `footer` (le serveur),
+				     jamais recalculé : Net, TVA par taux positif, Brut, Arrondi (« estimé » sur un
+				     brouillon), Total à payer ; « Total » seul sans taux positif ni arrondi. -->
+				{#if invoice.footer}
+					<DocumentFooter
+						footer={invoice.footer}
+						colspanLibelle={COLONNES_LIGNES - 1}
+						arrondiEstime={invoice.status === 'draft'}
+					/>
 				{/if}
 				<!--
 				  Story 24-2 (#371) — ce qui a été réglé, et ce qui reste dû.
@@ -1781,7 +1913,7 @@
 						{@const paid = new Big(invoice.amountSettled).minus(writtenOff)}
 						{#if paid.gt(0)}
 							<tr class="border-t">
-								<td colspan="5" class="py-1 text-right">
+								<td colspan={COLONNES_LIGNES - 1} class="py-1 text-right">
 									{i18nMsg('invoice-amount-settled', 'Déjà réglé')}
 								</td>
 								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-settled">
@@ -1791,7 +1923,7 @@
 						{/if}
 						{#if writtenOff.gt(0)}
 							<tr class={paid.gt(0) ? '' : 'border-t'}>
-								<td colspan="5" class="py-1 text-right">
+								<td colspan={COLONNES_LIGNES - 1} class="py-1 text-right">
 									{i18nMsg('invoices-amount-written-off', 'Soldé')}
 								</td>
 								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-written-off">
@@ -1801,7 +1933,7 @@
 						{/if}
 					{/if}
 					<tr class={settlementsLoaded ? '' : 'border-t'}>
-						<td colspan="5" class="py-1 text-right font-semibold">
+						<td colspan={COLONNES_LIGNES - 1} class="py-1 text-right font-semibold">
 							{i18nMsg('invoice-amount-due', 'Reste dû')}
 						</td>
 						<td
@@ -1820,7 +1952,7 @@
 				-->
 				{#if reminderFees}
 					<tr class="border-t" data-testid="invoice-reminder-fees-row">
-						<td colspan="5" class="py-1 text-right">
+						<td colspan={COLONNES_LIGNES - 1} class="py-1 text-right">
 							<span data-testid="invoice-reminder-fees-label">
 								{reminderFees.invoiceSettled
 									? i18nMsg('invoice-reminder-fees-claimed-unpaid', 'Frais de rappel réclamés, non payés')
@@ -1849,7 +1981,7 @@
 					</tr>
 					{#if reminderFees.totalClaimed}
 						<tr>
-							<td colspan="5" class="py-1 text-right font-semibold">
+							<td colspan={COLONNES_LIGNES - 1} class="py-1 text-right font-semibold">
 								{i18nMsg('invoice-total-claimed', 'Total réclamé au client')}
 							</td>
 							<td class="py-1 pr-2 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
@@ -1866,6 +1998,7 @@
 		<InvoiceSettlements
 			{settlements}
 			{canManage}
+			codes={codesDeLaFacture}
 			onCancel={(s) => {
 				cancelError = '';
 				cancelIsWriteOff = s.settlementType === 'write_off';
@@ -2179,7 +2312,7 @@
 		open={validateOpen}
 		onOpenChange={(o) => {
 			validateOpen = o;
-			if (!o) validateError = '';
+			if (!o) viderRefusDeValidation();
 		}}
 	>
 		<Dialog.Content data-testid="invoice-validate-dialog">
@@ -2208,6 +2341,34 @@
 					{validateError}
 				</div>
 			{/if}
+			<!-- Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : les lignes sans code, avec le code
+			     proposé ; la fiche est en lecture seule, l'édition les re-propose. -->
+			{#if validateMissingCodes.length > 0}
+				<ul class="list-disc pl-5 text-sm" data-testid="invoice-validate-missing-codes">
+					{#each validateMissingCodes as m (m.position)}
+						<li data-testid="invoice-validate-missing-code-{m.position}">
+							{m.proposed
+								? i18nMsg(
+										'invoice-validate-missing-code-proposed',
+										'Ligne { $line } — { $description } : code proposé { $code }',
+										{ line: m.position, description: m.description, code: m.proposed },
+									)
+								: i18nMsg('invoice-validate-missing-code', 'Ligne { $line } — { $description } : aucun code proposé', {
+										line: m.position,
+										description: m.description,
+									})}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if validateRefusedLine}
+				<p class="text-sm" data-testid="invoice-validate-refused-line">
+					{i18nMsg('invoice-validate-refused-line', 'Ligne { $line } — { $description }', {
+						line: validateRefusedLine.line,
+						description: validateRefusedLine.description,
+					})}
+				</p>
+			{/if}
 			<Dialog.Footer>
 				<Button
 					variant="outline"
@@ -2216,6 +2377,15 @@
 				>
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
+				{#if validateMissingCodes.length > 0 || validateRefusedLine}
+					<Button
+						variant="outline"
+						onclick={() => goto(`/invoices/${id}/edit`)}
+						data-testid="invoice-validate-edit"
+					>
+						{i18nMsg('invoice-validate-edit', 'Modifier la facture')}
+					</Button>
+				{/if}
 				<Button
 					onclick={confirmValidate}
 					disabled={validateSubmitting}
@@ -2398,6 +2568,14 @@
 					{i18nMsg(
 						'credit-notes-confirm-body',
 						'Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
+					)}
+				</p>
+				<!-- Story 85-5 (AC-11 a, C-5-15) : une phrase vraie dans tous les cas (le dialogue ne
+				     connaît ni la forme de la vente ni le repli) ; aucun champ de plus (C-5-11). -->
+				<p class="text-xs text-text-muted" data-testid="invoice-credit-note-vat-note">
+					{i18nMsg(
+						'credit-notes-confirm-vat-note',
+						'L’avoir reprend la vente à l’identique, codes et taux compris, quand la facture est codée et que la date le permet ; sinon il s’écrit sans code, et Kesh le signale après l’émission quand c’est à vérifier.',
 					)}
 				</p>
 			{/if}

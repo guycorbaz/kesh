@@ -533,6 +533,18 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story 85-3 : les tests du pied, dans `pied_tests.rs`.
+        (
+            "kesh-core/src/accounting/pied.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 85-4a : les tests des documents de vente codés, à part.
+        (
+            "kesh-core/src/accounting/vat_lines_documents.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
         (
             "kesh-core/src/accounting/vat_returns.rs",
             "mod tests",

@@ -1975,30 +1975,37 @@ pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
     }
 }
 
-/// Le **jugement du gel de TVA** d'une écriture codée à créer, tel que l'étape
-/// 1-tva de [`create_in_tx`] le fait (correctif #2167) : les décomptes déposés
+/// Le **jugement du gel de TVA** d'une écriture à créer, tel que l'étape 1-tva
+/// de [`create_in_tx`] le fait (Story 85-5, AC-1 ; correctif #2167) : sans ligne
+/// codée (`codee` faux), rien n'est lu (permis) ; sinon les décomptes déposés
 /// dont la période couvre `date` sont lus ([`faits_gel_tva_a_la_creation`], en
 /// `lecture`) et [`refuse_frozen`] rend `VAT_PERIOD_FILED` si l'un la gèle. Seuls
 /// les faits de TVA sont jugés : l'exercice, le verrou de période et les bornes
 /// de gel des comptes restent ceux de `create_in_tx`.
 ///
-/// Appelée par la décision de codage du solde d'une facture
-/// ([`super::solde_tva::decider_codage_du_solde`], bras (c)), qui **lit** ainsi
-/// le gel avant de choisir entre la version codée et le repli non codé, sans
-/// jamais s'appuyer sur le refus de `create_in_tx`.
+/// Appelée par la décision de codage d'une diminution
+/// ([`super::diminutions_tva::juger_gel_version_codee`]) et par celle du solde
+/// d'une facture ([`super::solde_tva::decider_codage_du_solde`], bras (c)), qui
+/// **lisent** ainsi le gel avant de choisir entre la version codée et le repli
+/// non codé : le repli ne contourne jamais le gel de la version codée.
 ///
-/// `account_ids` (signature de l'Epic 85, gardée) n'a d'effet que si les faits
-/// de gel portent des bornes de compte : [`faits_gel_tva_a_la_creation`] n'en
-/// lit aucune, si bien que la liste est aujourd'hui inerte ; seule la période
-/// de TVA déposée est jugée.
+/// Story 85-5, revue de code P3 (M1) — **la même fonction** annonce, en lecture
+/// `Conseil`, le gel de la contre-passation d'une écriture codée qu'on annule
+/// (queue commune, [`super::settlement_cancellation::settlement_entry_cancel_blocker`],
+/// rang `VatPeriodFiled`) : `cancellable` lit le gel que le socle opposera au clic.
+///
+/// `account_ids` n'a d'effet que si les faits de gel portent des bornes de
+/// compte : [`faits_gel_tva_a_la_creation`] n'en lit aucune, si bien que la
+/// liste est aujourd'hui inerte ; seule la période de TVA déposée est jugée.
 pub(crate) async fn refuser_si_periode_tva_deposee(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     date: NaiveDate,
     account_ids: &[i64],
+    codee: bool,
     lecture: Lecture,
 ) -> Result<(), DbError> {
-    let faits = faits_gel_tva_a_la_creation(conn, company_id, date, true, lecture).await?;
+    let faits = faits_gel_tva_a_la_creation(conn, company_id, date, codee, lecture).await?;
     refuse_frozen(
         &faits,
         &[EtatEcriture {

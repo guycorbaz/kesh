@@ -4,6 +4,14 @@ import { seedTestState, clearAuthStorage, authedApiContext } from './helpers/tes
 /**
  * Tests E2E — la fiche de contact élargie, sur deux colonnes (Story 99-2, #1985).
  *
+ * Story 85-11 (reprise de `main`, ajout du coordinateur) — la 85-4b a sorti le formulaire de la
+ * fenêtre (`Dialog`) dans le **panneau de la page** (`PagePanel`, `contact-form-panel`, borné à
+ * 48 rem comme l'était la fenêtre). La fiche se mesure donc sur le panneau ; ce qui est vérifié
+ * ne change pas : largeur et marges, deux colonnes puis une, aucun défilement horizontal, ordre
+ * de tabulation (le numéro TVA de la 85-4b, `form-vat-number`, suit l'IDE), « Enregistrer »
+ * atteignable sur un écran peu haut — par le défilement de la page, le panneau ne défilant plus
+ * lui-même (il ne cache rien : son contenu tient dans sa hauteur).
+ *
  * Seule l'E2E prouve ce que jsdom ne voit pas : la largeur mesurée de la fenêtre, le passage
  * de deux colonnes à une, l'absence de défilement horizontal, l'ordre réel de tabulation. Les
  * écrans sont fixés par `page.setViewportSize` ; les sélecteurs sont des `id` ou des
@@ -42,7 +50,17 @@ const boite = async (page: Page, sel: string) => {
 	if (!b) throw new Error(`pas de boîte pour ${sel}`);
 	return b;
 };
-const fiche = (page: Page) => page.locator('[data-slot="dialog-content"]');
+/**
+ * Les boîtes de plusieurs éléments, lues **ensemble** (un seul `evaluate`). Story 85-11 : le
+ * panneau se fait défiler en douceur à l'ouverture (`scrollIntoView({ behavior: 'smooth' })`) ;
+ * deux lectures successives pendant ce défilement comparaient deux instants différents.
+ */
+const boitesEnsemble = (page: Page, sels: string[]) =>
+	page.evaluate((s) => s.map((sel) => {
+		const r = document.querySelector(sel)!.getBoundingClientRect();
+		return { x: r.x, y: r.y, width: r.width, height: r.height };
+	}), sels);
+const fiche = (page: Page) => page.getByTestId('contact-form-panel');
 
 /** Repère d'un élément focalisé : son `id` ou son `data-testid`. */
 const reperer = (page: Page) =>
@@ -72,17 +90,23 @@ async function parcours(page: Page, saisies: Record<string, string>, max = 30): 
 const SUITE_DROITE = ['form-street', 'form-building', 'form-npa', 'form-city', 'form-country', 'form-client-number', 'form-payment-terms-days', 'form-payment-terms'];
 
 test.describe('Fiche de contact — deux colonnes (99-2)', () => {
-	test('AC1 — à 1280 px la fenêtre mesure environ 770 px ; à 700 px elle garde 16 px de marge (M1)', async ({ page }) => {
+	test('AC1 — à 1280 px le panneau mesure environ 770 px ; à 700 px il garde 16 px de marge (M1)', async ({ page }) => {
 		await ouvrirCreation(page, 1280);
+		// Le formulaire est dans le panneau de la page, plus dans une fenêtre (85-4b).
+		await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
+		await expect(fiche(page).locator('#form-type')).toBeVisible();
 		const b = await fiche(page).boundingBox();
 		expect(b!.width).toBeGreaterThanOrEqual(740);
 		expect(b!.width).toBeLessThanOrEqual(790);
 		await page.getByRole('button', { name: /Annuler|Abbrechen|Annulla|Cancel/ }).click();
 		await page.setViewportSize({ width: 700, height: 900 });
 		await page.getByTestId('contact-new').click();
-		const e = await fiche(page).boundingBox();
-		expect(e!.x).toBeGreaterThanOrEqual(16);
-		expect(700 - (e!.x + e!.width)).toBeGreaterThanOrEqual(16);
+		// Le panneau vit dans la mise en page de l'application, large d'au moins 1280 px
+		// (`min-w-[1280px]`) : sur un écran de 700 px la page défile ; ses 16 px de marge se mesurent
+		// donc dans la zone de contenu (`main`), non dans la fenêtre du navigateur.
+		const [e, zone] = await boitesEnsemble(page, ['[data-testid="contact-form-panel"]', 'main']);
+		expect(e.x - zone.x).toBeGreaterThanOrEqual(16);
+		expect(zone.x + zone.width - (e.x + e.width)).toBeGreaterThanOrEqual(16);
 	});
 
 	test('AC2 — à 1280 px : l’e-mail est à gauche de la rue ; IDE à gauche ; paiement à droite (M2, M3)', async ({ page }) => {
@@ -105,13 +129,24 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 
 	test('AC3 — à 600 px : une colonne, même abscisse et même largeur, pas de défilement horizontal (M2)', async ({ page }) => {
 		await ouvrirCreation(page, 600);
-		const g = await boite(page, '[data-testid="contact-form-col-identity"]');
-		const d = await boite(page, '[data-testid="contact-form-col-address"]');
+		const [g, d] = await boitesEnsemble(page, [
+			'[data-testid="contact-form-col-identity"]',
+			'[data-testid="contact-form-col-address"]',
+		]);
 		expect(Math.abs(g.x - d.x)).toBeLessThan(1);
 		expect(Math.abs(g.width - d.width)).toBeLessThan(1);
 		expect(d.y).toBeGreaterThanOrEqual(g.y + g.height - 1);
 		const defile = await fiche(page).evaluate((e) => e.scrollWidth > e.clientWidth);
 		expect(defile).toBe(false);
+		// Ni la page : le panneau ne l'élargit pas. (La mise en page de l'application a une largeur
+		// minimale de 1280 px : à 600 px elle défile déjà sans le panneau ; c'est cette largeur que
+		// le formulaire ne doit pas dépasser.)
+		const largeurOuverte = await page.evaluate(() => document.documentElement.scrollWidth);
+		await page.getByRole('button', { name: /Annuler|Abbrechen|Annulla|Cancel/ }).click();
+		const largeurFermee = await page.evaluate(() => document.documentElement.scrollWidth);
+		expect(largeurOuverte).toBeLessThanOrEqual(largeurFermee);
+		await page.getByTestId('contact-new').click();
+		await expect(page.locator('#form-type')).toBeVisible();
 		// Le bouton d'enregistrement s'atteint par défilement interne.
 		const submit = page.getByTestId('contact-form-submit');
 		await submit.scrollIntoViewIfNeeded();
@@ -121,7 +156,7 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 	test('AC4 — ordre de tabulation d’une entreprise, à 1280 et à 600 px (M3, M4)', async ({ page }) => {
 		const attendu = [
 			'form-type', 'form-name', 'contact-form-is-client', 'contact-form-is-supplier', 'form-ide',
-			'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'contact-form-cancel', 'contact-form-submit',
+			'form-vat-number', 'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'contact-form-cancel', 'contact-form-submit',
 		];
 		await ouvrirCreation(page, 1280);
 		expect(await parcours(page, { 'form-name': 'Atelier Essai Deux Colonnes' })).toEqual(attendu);
@@ -137,20 +172,22 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 		await page.selectOption('#form-type', 'Personne');
 		await page.focus('#form-type');
 		const vus: string[] = [];
-		for (let i = 0; i < 7; i++) {
+		for (let i = 0; i < 8; i++) {
 			await page.keyboard.press('Tab');
 			vus.push(await reperer(page));
 		}
-		expect(vus).toEqual(['form-firstname', 'form-lastname', 'form-salutation', 'contact-form-is-client', 'contact-form-is-supplier', 'form-ide', 'form-email']);
+		expect(vus).toEqual(['form-firstname', 'form-lastname', 'form-salutation', 'contact-form-is-client', 'contact-form-is-supplier', 'form-ide', 'form-vat-number', 'form-email']);
 	});
 
-	test('M7 — sur un écran peu haut (600 × 500), Enregistrer reste atteignable par défilement interne', async ({ page }) => {
+	test('M7 — sur un écran peu haut (600 × 500), Enregistrer reste atteignable par défilement', async ({ page }) => {
 		await ouvrirCreation(page, 600, 500);
 		const submit = page.getByTestId('contact-form-submit');
 		await submit.scrollIntoViewIfNeeded();
 		await expect(submit).toBeInViewport();
-		const b = await fiche(page).boundingBox();
-		expect(b!.height).toBeLessThanOrEqual(500);
+		// Le panneau ne cache rien sous un défilement interne : son contenu tient dans sa hauteur,
+		// la page défile (85-4b : plus de fenêtre bornée à la hauteur de l'écran).
+		const cache = await fiche(page).evaluate((e) => e.scrollHeight > e.clientHeight + 1);
+		expect(cache).toBe(false);
 	});
 
 	test('Géométrie de la grille — une colonne ne déborde pas sur l’autre quand un avertissement porte un nom très long', async ({ page }) => {

@@ -107,8 +107,10 @@ pub enum RaisonSansProposition {
     /// La société n'est pas assujettie à la date (seul un défaut hors champ ou
     /// une vente sans catégorie se propose, jamais un équivalent).
     NotAssessed,
-    /// Le défaut est inactif ou non valide pour la méthode, sans équivalent
-    /// actif et valide.
+    /// Le défaut est inactif, non valide pour la méthode ou non offert à la
+    /// méthode (le code sans impôt préalable hors méthode effective,
+    /// `super::vat_lines_documents::offert_a_la_methode`), sans équivalent
+    /// actif, valide et offert.
     DefaultNotValid,
     /// L'année est décomptée selon les contre-prestations **reçues** : la TVA
     /// naît du règlement (C-82-3b-11).
@@ -202,8 +204,9 @@ pub fn raison_d_ecriture(
 /// `proposition` porte un code ; sinon, dans cet ordre :
 /// [`RaisonSansProposition::NoDefault`] (aucun défaut de compte),
 /// [`RaisonSansProposition::NotAssessed`] (non assujettie à la date),
-/// [`RaisonSansProposition::DefaultNotValid`] (défaut inactif ou non valide
-/// pour la méthode, sans équivalent actif et valide).
+/// [`RaisonSansProposition::DefaultNotValid`] (défaut inactif, non valide
+/// pour la méthode ou non offert à la méthode — le code sans impôt préalable
+/// hors méthode effective —, sans équivalent actif, valide et offert).
 pub fn classer_candidate(
     entree: &EntreeProposition<'_>,
     proposition: &Proposition,

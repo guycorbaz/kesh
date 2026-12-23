@@ -153,15 +153,29 @@ async function creerEcriture(ctx: Ctx, date: string, description: string, lines:
 	return ((await res.json()) as { id: number }).id;
 }
 
-/** Une facture de 100.— sans TVA, validée : son écriture est une écriture de pièce. */
-async function ecritureDeFacture(page: Page, ctx: Ctx, date: string): Promise<number> {
+/**
+ * Un code actif de vente non soumise (sans catégorie de taux, chiffre 220 : exportation ou prestation
+ * exonérée), choisi par ses attributs, jamais par son nom.
+ */
+function venteNonSoumise(codes: Code[]): Code {
+	const c = codes.find((x) => x.active && x.kind === 'sale' && x.rateCategory === null && x.formBox === 220);
+	expect(c, 'code de vente non soumise du jeu suisse').toBeTruthy();
+	return c!;
+}
+
+/**
+ * Une facture de 100.— sans TVA, validée : son écriture est une écriture de pièce. Story 85-4b (revue
+ * P2, M-1) : la société étant inscrite à une année servie, sa ligne chiffrée porte un code (85-4a :
+ * `VAT_CODE_REQUIRED` sinon) — un code de vente non soumise, à 0 %.
+ */
+async function ecritureDeFacture(page: Page, ctx: Ctx, date: string, vatCodeId: number): Promise<number> {
 	const contactId = await createContactWithAddressViaApi(page, `Client attributs ${Date.now() % 100000}`);
 	const created = await ctx.post('/api/v1/invoices', {
 		data: {
 			contactId,
 			date,
 			dueDate: date,
-			lines: [{ description: 'Prestation', quantity: '1', unitPrice: '100.00', vatRate: '0' }],
+			lines: [{ description: 'Prestation', quantity: '1', unitPrice: '100.00', vatRate: '0', vatCodeId }],
 		},
 	});
 	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
@@ -233,7 +247,7 @@ test('attributs de ligne : sans gel, gel des montants, verrou et accusé, Compta
 					: { accountId: produit!.id, debit: '0.00', credit: '10.00', vat: { codeId: normal.id, role: 'base', group: 1 } },
 			),
 		);
-		const piece = await ecritureDeFacture(page, ctx, date);
+		const piece = await ecritureDeFacture(page, ctx, date, venteNonSoumise(codes).id);
 		const avant = await lireEcriture(ctx, vente);
 		const [, baseLine, taxLine] = avant.lines;
 

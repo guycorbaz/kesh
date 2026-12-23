@@ -558,6 +558,7 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
         &pool,
         Acteur::utilisateur(co.user_id),
         NewContact {
+            vat_number: None,
             company_id: co.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -587,12 +588,16 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
         &pool,
         Acteur::utilisateur(co.user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: co.company_id,
             contact_id: contact.id,
             date: d(2026, 4, 14),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Conseil".into(),

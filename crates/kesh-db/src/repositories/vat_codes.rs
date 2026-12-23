@@ -37,7 +37,7 @@ use crate::errors::{DbError, map_db_error};
 
 const VAT_CODE_COLS: &str = "id, company_id, code, label, kind, form_box, rate_category, \
      valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, active, version, \
-     created_at, updated_at, jurisdiction";
+     created_at, updated_at, jurisdiction, reverse_charge";
 
 /// **Liste close des emplois d'un code** : les clés étrangères vers
 /// `vat_codes(id)` qui font d'un code un code **employé** (`table`, `colonne`).
@@ -54,6 +54,13 @@ pub const EMPLOIS: &[(&str, &str)] = &[
     // défaut d'un compte.
     ("journal_entry_lines", "vat_code_id"),
     ("accounts", "default_vat_code_id"),
+    // Story 85-2 (C-2-14) : les documents codés — le code proposé d'un article
+    // et le code copié sur une ligne de facture, d'avoir ou de facture
+    // fournisseur.
+    ("products", "vat_code_id"),
+    ("invoice_lines", "vat_code_id"),
+    ("credit_note_lines", "vat_code_id"),
+    ("supplier_invoice_lines", "vat_code_id"),
 ];
 
 /// Les clés étrangères vers `vat_codes(id)` qui ne sont **pas** des emplois :
@@ -279,8 +286,8 @@ pub async fn create_in_tx(
     let result = sqlx::query(
         "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
             rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, \
-            active, version) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+            active, reverse_charge, version) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(company_id)
     .bind(Juridiction::CH.as_str())
@@ -296,6 +303,7 @@ pub async fn create_in_tx(
     .bind(f.methods.flat_rate)
     .bind(f.deductible_pct)
     .bind(f.active)
+    .bind(f.reverse_charge)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -325,7 +333,7 @@ pub async fn update_in_tx(
     let rows = sqlx::query(
         "UPDATE vat_codes SET code = ?, label = ?, kind = ?, form_box = ?, rate_category = ?, \
             valid_effective = ?, valid_net_tax_rate = ?, valid_flat_rate = ?, deductible_pct = ?, \
-            active = ?, version = version + 1 \
+            active = ?, reverse_charge = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ?",
     )
     .bind(&f.code)
@@ -340,6 +348,7 @@ pub async fn update_in_tx(
     .bind(f.methods.flat_rate)
     .bind(f.deductible_pct)
     .bind(f.active)
+    .bind(f.reverse_charge)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -544,7 +553,7 @@ impl SwissSetReport {
 /// [`JEU_SUISSE`] absents, puis les taux de [`TAUX_SUISSES_2018_2023`] absents.
 ///
 /// Story 81-1c (AC-11) : le jeu est le **jeu définitif** de codes lisibles
-/// (vingt-neuf depuis la Story 83-4a) ; un code déjà présent est ignoré, **rien
+/// (trente et un depuis la Story 85-6b1) ; un code déjà présent est ignoré, **rien
 /// n'est renommé, fusionné ni supprimé** (une base qui porte l'ancien jeu de
 /// 81-1a reçoit les codes du jeu à côté des anciens ; aucune version publiée ne
 /// l'a livré, choix C-0-11). Codes et taux sont installés en `CH`.
@@ -590,6 +599,7 @@ pub async fn install_swiss_set_in_tx(
             methods: c.methods,
             deductible_pct: Decimal::new(10000, 2),
             active: true,
+            reverse_charge: c.reverse_charge,
         };
         create_in_tx(tx, company_id, &f).await?;
         report.codes_installed.push(c.code.to_string());

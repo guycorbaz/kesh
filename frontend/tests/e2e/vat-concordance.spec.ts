@@ -162,6 +162,11 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 			});
 			expect(fy.ok(), `exercice ${prec} : ${fy.status()} ${await fy.text()}`).toBeTruthy();
 		}
+		avantDesignation = await designer(ctx, { defaultVatPayableAccountId: tvaDue.id, defaultVatRecoverableAccountId: prealable.id });
+		// T2 : une facture validée (TVA sans code). Story 85-4b (revue P2, M-1) : validée AVANT
+		// l'inscription — une facture d'une année servie exige un code (85-4a, `VAT_CODE_REQUIRED`) ;
+		// celle-ci reste la pièce non codée d'avant l'inscription, que la concordance relève.
+		await createAndValidateInvoiceViaApi(page, contact, `${prec}-05-12`);
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
 			data: { registeredFrom: `${prec}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
 		});
@@ -172,7 +177,6 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 			});
 			expect(a.ok(), `année ${y} : ${a.status()} ${await a.text()}`).toBeTruthy();
 		}
-		avantDesignation = await designer(ctx, { defaultVatPayableAccountId: tvaDue.id, defaultVatRecoverableAccountId: prealable.id });
 
 		const vat = (codeId: number, role: string, extra: Record<string, unknown> = {}) => ({ codeId, role, group: 1, ...extra });
 		// T1 : une correction 415 (contrepartie sans code) et un achat à 50 % non scindé.
@@ -195,8 +199,7 @@ test('concordance, corrections et part non déductible ; Consultation', async ({
 				{ accountId: tresorerie.id, debit: '0.00', credit: '1081.00' },
 			],
 		});
-		// T2 : une facture validée (TVA sans code) et une vente codée.
-		await createAndValidateInvoiceViaApi(page, contact, `${prec}-05-12`);
+		// T2 : la vente codée (la facture sans code est validée avant l'inscription, plus haut).
 		await saisir(ctx, {
 			entryDate: `${prec}-05-20`,
 			journal: 'Ventes',

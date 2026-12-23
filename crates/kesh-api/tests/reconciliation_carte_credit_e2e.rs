@@ -125,7 +125,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -363,9 +363,13 @@ impl Ctx {
                 due_date: Some(d(date)),
                 payment_terms: None,
                 project_id,
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 lines: lignes
                     .iter()
                     .map(|(ht, taux)| NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
                         description: "Prestation".into(),
                         quantity: Decimal::ONE,
                         unit_price: *ht,
@@ -379,7 +383,21 @@ impl Ctx {
         .await
         .expect("facture")
         .0;
-        let ttc = kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied());
+        // Fusion de la release 0.29.0 : le pied de l'Epic 85 (règle `per_line`, sans
+        // arrondi) remplace `vat::invoice_total_ttc` et `vat::vat_breakdown_by_rate`.
+        let pied = {
+            use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
+            pied(
+                &lignes
+                    .iter()
+                    .map(|(m, t)| LignePied::net(*m, *t))
+                    .collect::<Vec<_>>(),
+                kesh_core::accounting::VatRounding::PerLine,
+                ArrondiPied::Fige(Decimal::ZERO),
+            )
+            .expect("pied")
+        };
+        let ttc = pied.total;
         let ht: Decimal = lignes.iter().map(|(h, _)| *h).sum();
         let mut lines = vec![
             NewJournalEntryLine {
@@ -399,11 +417,11 @@ impl Ctx {
                 vat: None,
             },
         ];
-        for taux in kesh_core::accounting::vat::vat_breakdown_by_rate(lignes.iter().copied()) {
+        for taux in pied.par_taux.iter().filter(|t| t.taux > Decimal::ZERO) {
             lines.push(NewJournalEntryLine {
                 account_id: s.accounts["2000"],
                 debit: Decimal::ZERO,
-                credit: taux.vat_amount,
+                credit: taux.tva,
                 project_id: None,
                 foreign: None,
                 vat: None,
@@ -608,7 +626,11 @@ impl Ctx {
                 payment_reference: None,
                 expected_payment_amount: None,
                 project_id: None,
+                prices_include_vat: false,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: Decimal::ONE,
                     unit_price: montant,

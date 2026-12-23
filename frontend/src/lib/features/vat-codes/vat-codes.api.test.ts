@@ -95,7 +95,11 @@ describe('client API des codes TVA', () => {
 			deductiblePct: '100.00',
 			active: true,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
+			// Story 85-6b2 (AC-3) : absent de la réponse simulée, recopié `false`.
+			reverseCharge: false,
 		});
+		// Story 85-6b2 (AC-3, M12) : l'attribut reçu est recopié tel quel.
+		expect(payloadOf({ ...TVA, formBox: 221, rateCategory: null, reverseCharge: true }).reverseCharge).toBe(true);
 	});
 
 	it('désactiver : PUT plein, label brut (jamais traduit), équivalences et version reçues', async () => {
@@ -111,6 +115,7 @@ describe('client API des codes TVA', () => {
 			deductiblePct: '100.00',
 			active: false,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
+			reverseCharge: false,
 			version: 3,
 		});
 	});
@@ -124,5 +129,47 @@ describe('proposeVatCode', () => {
 		const r = await proposeVatCode(12, '2026-03-10');
 		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?accountId=12&date=2026-03-10');
 		expect(r).toEqual({ vatCodeId: 7, source: 'account', method: 'effective' });
+	});
+
+	// Story 85-4b (AC-2 (c)) — le contexte de document, discriminé par `context`.
+	it('contexte de vente, compte et article : `context`, `accountId`, `date`, `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: 7, source: 'article', method: 'effective' });
+		const r = await proposeVatCode(12, '2026-03-10', { context: 'sale_document', productId: 4 });
+		expect(get).toHaveBeenCalledWith(
+			'/api/v1/vat-codes/proposal?context=sale_document&accountId=12&date=2026-03-10&productId=4',
+		);
+		expect(r.source).toBe('article');
+	});
+
+	it('contexte de vente sans compte : `accountId` omis (le serveur prend celui des réglages)', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		await proposeVatCode(null, '2026-03-10', { context: 'sale_document', productId: 4 });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=sale_document&date=2026-03-10&productId=4');
+	});
+
+	it('contexte de vente sans article : jamais `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		await proposeVatCode(12, '2026-03-10', { context: 'sale_document' });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=sale_document&accountId=12&date=2026-03-10');
+	});
+
+	it('la valeur de `context` est lue du contexte, non d’une constante', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		// Une variante future (achat, 85-7b) passe par le même paramètre : la valeur reçue part telle quelle.
+		const autre = { context: 'purchase_document' } as unknown as Parameters<typeof proposeVatCode>[2];
+		await proposeVatCode(12, '2026-03-10', autre);
+		expect(get).toHaveBeenCalledWith(
+			'/api/v1/vat-codes/proposal?context=purchase_document&accountId=12&date=2026-03-10',
+		);
+	});
+
+	// Story 85-7b (AC-4, C-7b-11) — la variante d'achat du contexte : `accountId` requis, jamais
+	// `productId` ; sans contexte, la requête d'avant.
+	it('contexte d’achat : `context=purchase_document`, le compte et la date, jamais `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: 5, source: 'account', method: 'effective', acquisitionCodeId: 9 });
+		const r = await proposeVatCode(40, '2026-06-15', { context: 'purchase_document' });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=purchase_document&accountId=40&date=2026-06-15');
+		expect(String(get.mock.calls[0][0])).not.toContain('productId');
+		expect(r.acquisitionCodeId).toBe(9);
 	});
 });

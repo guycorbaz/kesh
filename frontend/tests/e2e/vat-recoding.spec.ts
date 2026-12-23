@@ -193,6 +193,13 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; période ver
 			.sort((a, b) => a.id - b.id)[0];
 		expect(vente, 'la vente au taux normal').toBeTruthy();
 
+		// La facture validée sans code. Story 85-4b (revue P2, M-1) : validée AVANT l'inscription —
+		// une facture d'une année servie exige un code (85-4a, `VAT_CODE_REQUIRED`) ; l'exercice de
+		// l'année est donc ouvert d'abord.
+		await exerciceCivil(ctx, annee);
+		const contact = await createContactWithAddressViaApi(page, 'Client recodage E2E');
+		await createInvoiceWithLinesViaApi(page, contact, 1);
+
 		// Assujettie depuis l'an passé : inscription et deux années réglées.
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
 			data: { registeredFrom: `${annee - 1}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
@@ -226,14 +233,13 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; période ver
 		expect(poses.failed, `défauts refusés : ${JSON.stringify(poses.failed)}`).toEqual([]);
 		expect(poses.accepted).toHaveLength(2);
 
-		// L'exercice de l'année, ouvert ; un exercice antérieur, une écriture, puis clôturé.
-		await exerciceCivil(ctx, annee);
+		// Un exercice antérieur (celui de l'année est ouvert plus haut), une écriture, puis clôturé.
 		const fyId = await exerciceCivil(ctx, annee - 1);
 		ancienne = await ecriture(ctx, `${annee - 1}-06-15`, c4000.id, banque!.id, 'Achat de l’an passé');
 		const close = await ctx.post(`/api/v1/fiscal-years/${fyId}/close`);
 		expect(close.ok(), `clôture : ${close.status()} ${await close.text()}`).toBeTruthy();
 
-		// Trois achats du jour, deux achats en début d'année (pour le verrou), une facture validée.
+		// Trois achats du jour, deux achats en début d'année (pour le verrou) ; la facture plus haut.
 		achatA = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat A');
 		achatB = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat B');
 		achatC = await ecriture(ctx, aujourdhui, c4000.id, banque!.id, 'Achat C');
@@ -242,8 +248,6 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; période ver
 	} finally {
 		await disposeContextSafe(ctx);
 	}
-	const contact = await createContactWithAddressViaApi(page, 'Client recodage E2E');
-	await createInvoiceWithLinesViaApi(page, contact, 1);
 
 	// 1. Le bouton de la liste des écritures.
 	await page.goto('/journal-entries');
@@ -266,8 +270,8 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; période ver
 	const ligneA = (await (async () => {
 		const c = await authedApiContext(page);
 		try {
-			// `await` avant `finally` : sans lui, le contexte est fermé pendant la requête
-			// (« Request context disposed », revue de code P1 de tva4b-7).
+			// `await` : sans lui, le `finally` ferme le contexte avant la réponse (« Request context
+			// disposed », observé au rejeu de la revue P2 de 85-4b).
 			return await lignes(c, achatA);
 		} finally {
 			await disposeContextSafe(c);

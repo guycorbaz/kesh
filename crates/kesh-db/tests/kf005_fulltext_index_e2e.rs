@@ -89,6 +89,7 @@ async fn seed_contacts(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
             pool,
             Acteur::utilisateur(user_id),
             NewContact {
+                vat_number: None,
                 company_id,
                 contact_type: ContactType::Entreprise,
                 name: format!("Contact-{company_id}-Marie-{i:04}"),
@@ -123,6 +124,8 @@ async fn seed_products(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
             pool,
             Acteur::utilisateur(user_id),
             NewProduct {
+                vat_code_id: None,
+                price_type: Default::default(),
                 company_id,
                 name: format!("Produit-{company_id}-Marie-{i:04}"),
                 description: Some(format!("Description article {i} qualité supérieure")),
@@ -491,6 +494,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(user_a),
         NewContact {
+            vat_number: None,
             company_id: company_a,
             contact_type: ContactType::Entreprise,
             name: "KFFiveCross ContactA SARL".into(),
@@ -521,6 +525,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(user_b),
         NewContact {
+            vat_number: None,
             company_id: company_b,
             contact_type: ContactType::Entreprise,
             name: "KFFiveCross ContactB SARL".into(),
@@ -550,6 +555,8 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
 
     let day = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
     let line = NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Conseil".into(),
@@ -562,6 +569,8 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(user_a),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company_a,
             contact_id: contact_a,
             date: day,
@@ -577,6 +586,8 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(user_b),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company_b,
             contact_id: contact_b,
             date: day,

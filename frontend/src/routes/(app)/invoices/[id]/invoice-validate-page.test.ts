@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -225,7 +226,7 @@ describe("fiche facture — validation refusée pour un compte désigné de mauv
 // serveur s'affiche tel quel et le dialogue se ferme (la page de modification corrige).
 describe("fiche facture — validation refusée pour un taux hors de la date", () => {
   const MSG =
-    "Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.";
+    "Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.";
   it("le message du serveur est affiché tel quel et le dialogue se ferme", async () => {
     auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
     validateInvoiceMock.mockRejectedValue({
@@ -286,4 +287,60 @@ describe("fiche facture — validation qui pose le rôle client", () => {
   function r_closed() {
     return document.querySelector('[data-testid="invoice-validate-dialog"]') === null;
   }
+});
+
+// Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : le dialogue reste ouvert et liste les lignes
+// sans code (numéro, description) ; « Modifier la facture » ouvre l'édition, aucun « appliquer »
+// ne s'écrit sur la fiche. Un refus qui nomme une ligne la nomme dans le dialogue.
+describe("fiche facture — validation refusée faute de code TVA (85-4b, AC-9)", () => {
+  const avecLignes = () =>
+    ({
+      ...brouillon(),
+      lines: [
+        { id: 1, position: 0, description: "Conseil", quantity: "1", unitPrice: "100", vatRate: "8.10", lineTotal: "100", revenueAccountId: null },
+        { id: 2, position: 1, description: "Frais", quantity: "1", unitPrice: "10", vatRate: "8.10", lineTotal: "10", revenueAccountId: null },
+      ],
+    }) as unknown as InvoiceResponse;
+
+  it("les lignes nommées, « Modifier la facture » vers l’édition ; le dialogue reste ouvert", async () => {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(avecLignes());
+    validateInvoiceMock.mockRejectedValue({
+      code: "VAT_CODE_REQUIRED",
+      status: 400,
+      message: "Une ligne chiffrée n’a pas de code TVA.",
+      details: { lines: [{ position: 2, proposedVatCodeId: null, proposedSource: null }] },
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    const item = await r.findByTestId("invoice-validate-missing-code-2");
+    expect(item.textContent).toContain("Ligne 2");
+    expect(item.textContent).toContain("Frais");
+    expect(r.queryByTestId("invoice-validate-missing-code-1")).toBeNull();
+    expect(r.getByTestId("invoice-validate-dialog")).toBeTruthy();
+    // Revue P1, L6 : le refus se lit dans le dialogue, sans doublon en notification.
+    expect(notifyError).not.toHaveBeenCalled();
+    const { goto } = await import("$app/navigation");
+    await fireEvent.click(r.getByTestId("invoice-validate-edit"));
+    expect(goto).toHaveBeenCalledWith("/invoices/5/edit");
+  });
+
+  it("un refus qui nomme une ligne (`VAT_CODE_INACTIVE`) : message du serveur et ligne nommée", async () => {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(avecLignes());
+    validateInvoiceMock.mockRejectedValue({
+      code: "VAT_CODE_INACTIVE",
+      status: 400,
+      message: "Ligne 1 : le code TVA est désactivé.",
+      details: { line: 1, vatCodeId: 4 },
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    expect((await r.findByTestId("invoice-validate-refused-line")).textContent).toContain("Conseil");
+    expect(r.getByTestId("invoice-validate-error").textContent).toContain("le code TVA est désactivé");
+  });
 });

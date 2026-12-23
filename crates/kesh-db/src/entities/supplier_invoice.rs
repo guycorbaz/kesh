@@ -59,6 +59,10 @@ pub struct SupplierInvoice {
     /// tout geste qui vide l'une vide l'autre ([`crate::repositories::supplier_invoices::CLEAR_SETTLEMENT_SQL`]).
     pub settlement_journal_entry_line_id: Option<i64>,
     pub paid_at: Option<NaiveDateTime>,
+    /// Convention de saisie des prix de la pièce (Story 85-2) : `true` = taxe
+    /// comprise. Modifiable sur le brouillon (85-7a) ; `false` par défaut.
+    #[serde(default)]
+    pub prices_include_vat: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -79,6 +83,13 @@ pub struct SupplierInvoiceLine {
     pub line_total: Decimal,
     /// Compte de charge (6xxx) de la ligne.
     pub expense_account_id: i64,
+    /// Code TVA de la ligne (Story 85-2) ; `None` sur les lignes d'avant.
+    pub vat_code_id: Option<i64>,
+    /// TVA facturée saisie, positive (Story 85-2) ; `None` = non saisie.
+    pub vat_amount: Option<Decimal>,
+    /// Base déclarée d'une ligne de TVA seule (TVA d'importation, Story 85-2,
+    /// C-2-4) ; `None` sur toute autre ligne.
+    pub declared_base_amount: Option<Decimal>,
     pub created_at: NaiveDateTime,
 }
 
@@ -99,6 +110,11 @@ pub struct NewSupplierInvoice {
     /// Projet analytique (Epic 19, Story 19-3) — document-level, propagé sur les lignes
     /// de l'écriture d'achat. `None` = pas de projet.
     pub project_id: Option<i64>,
+    /// Convention de saisie des prix (Story 85-2) : écrite par l'`INSERT` et
+    /// par l'`UPDATE` du brouillon (C-2-6) ; `false` tant que 85-7a ne
+    /// l'expose pas.
+    #[serde(default)]
+    pub prices_include_vat: bool,
     pub lines: Vec<NewSupplierInvoiceLine>,
 }
 
@@ -112,6 +128,15 @@ pub struct NewSupplierInvoiceLine {
     pub unit_price: Decimal,
     pub vat_rate: Decimal,
     pub expense_account_id: i64,
+    /// Code TVA (Story 85-2), `None` par défaut. Aucune règle au dépôt (85-7a).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// TVA facturée saisie (Story 85-2), `None` par défaut.
+    #[serde(default)]
+    pub vat_amount: Option<Decimal>,
+    /// Base déclarée d'une ligne de TVA seule (Story 85-2), `None` par défaut.
+    #[serde(default)]
+    pub declared_base_amount: Option<Decimal>,
 }
 
 /// Choix binaire de règlement (action « Payer »). PAS de table de modes.

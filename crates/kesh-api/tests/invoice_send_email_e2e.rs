@@ -194,6 +194,7 @@ async fn seed_contact(
         pool,
         Acteur::utilisateur(user_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -257,6 +258,8 @@ async fn seed_validated_invoice_lines(
     trop_haute: bool,
 ) -> i64 {
     let mut lines = vec![NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),
@@ -266,6 +269,8 @@ async fn seed_validated_invoice_lines(
     }];
     if trop_haute {
         lines.push(NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Comment,
             description: format!("Début{}Fin", "\n".repeat(50)),
@@ -275,6 +280,8 @@ async fn seed_validated_invoice_lines(
         });
     }
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -609,12 +616,16 @@ async fn draft_invoice_returns_400_not_validated(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Draft".into(),

@@ -1435,6 +1435,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
         &ctx.pool,
         Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,
             name: "Client".into(),
@@ -1490,6 +1491,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
         &ctx.pool,
         Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -1527,6 +1529,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
     let ff = kesh_db::repositories::supplier_invoices::create_validated(
         &ctx.pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.seeded.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some("FF-1".into()),
@@ -1538,6 +1541,9 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),

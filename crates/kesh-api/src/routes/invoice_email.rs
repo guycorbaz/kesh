@@ -168,13 +168,11 @@ fn build_invoice_vars(
     contact: &Contact,
     company: &Company,
     language: Language,
-) -> HashMap<String, String> {
+) -> Result<HashMap<String, String>, AppError> {
     // Story 25-4-c4-a : arrondi figé compris — le montant de la QR jointe.
-    let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        invoice.rounding_amount,
-    );
-    variables_invoice_send(&ValeursInvoiceSend {
+    // Story 85-3 (AC-8) : le total du pied, selon la règle de la pièce.
+    let total_ttc = kesh_db::repositories::invoices::pied_de_facture(invoice, lines)?.total;
+    Ok(variables_invoice_send(&ValeursInvoiceSend {
         salutation: salutation_line(
             contact.salutation,
             contact.contact_type,
@@ -189,7 +187,7 @@ fn build_invoice_vars(
             .unwrap_or_else(|| format!("#{}", invoice.id)),
         total_ttc,
         due_date: invoice.due_date,
-    })
+    }))
 }
 
 /// Les valeurs, déjà décidées par l'appelant, des six variables du modèle `invoice_send`.
@@ -271,14 +269,14 @@ pub(crate) fn build_reminder_vars(
     fees_total: &rust_decimal::Decimal,
     total_due: &rust_decimal::Decimal,
     days_overdue: i64,
-) -> HashMap<String, String> {
-    let mut vars = build_invoice_vars(invoice, lines, contact, company, language);
+) -> Result<HashMap<String, String>, AppError> {
+    let mut vars = build_invoice_vars(invoice, lines, contact, company, language)?;
     vars.insert("reminderLevel".to_string(), level_number.to_string());
     vars.insert("reminderFee".to_string(), format_money(reminder_fee));
     vars.insert("feeNotice".to_string(), fee_notice(fees_total, language));
     vars.insert("totalDue".to_string(), format_money(total_due));
     vars.insert("daysOverdue".to_string(), days_overdue.to_string());
-    vars
+    Ok(vars)
 }
 
 /// `GET /api/v1/invoices/{id}/email-preview` — Comptable+.
@@ -306,7 +304,7 @@ pub async fn preview_invoice_email(
     )
     .await?;
 
-    let vars = build_invoice_vars(&invoice, &lines, &contact, &company, language);
+    let vars = build_invoice_vars(&invoice, &lines, &contact, &company, language)?;
     let subject = kesh_core::email_template_engine::render(&template.subject, &vars);
     let body = kesh_core::email_template_engine::render(&template.body, &vars);
 
@@ -443,7 +441,7 @@ async fn render_reminder(
         &amounts.fees,
         &total_due,
         days,
-    );
+    )?;
     let subject = kesh_core::email_template_engine::render(&template.subject, &vars);
     let body = kesh_core::email_template_engine::render(&template.body, &vars);
     Ok((subject, body, amounts))
@@ -983,7 +981,7 @@ pub async fn send_invoice_email(
             updated,
             lines,
             state.horloge.aujourd_hui(),
-        )),
+        )?),
     ))
 }
 
@@ -1680,6 +1678,10 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            vat_rounding: Default::default(),
+            supply_country: None,
+            customer_vat_number: None,
+            reverse_charge: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
@@ -1705,6 +1707,7 @@ mod tests {
             email: Some("jean@example.ch".to_string()),
             phone: None,
             ide_number: None,
+            vat_number: None,
             client_number: None,
             default_payment_terms: None,
             default_payment_terms_days: None,
@@ -1755,6 +1758,8 @@ mod tests {
         vec![kesh_db::entities::InvoiceLine {
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             id: 1,
             invoice_id: 7,
             position: 1,
@@ -1772,7 +1777,8 @@ mod tests {
         let invoice = sample_invoice(Some("F-2026-0042"), NaiveDate::from_ymd_opt(2026, 7, 31));
         let contact = sample_contact();
         let company = sample_company();
-        let vars = build_invoice_vars(&invoice, &sample_lines(), &contact, &company, Language::De);
+        let vars = build_invoice_vars(&invoice, &sample_lines(), &contact, &company, Language::De)
+            .expect("variables");
 
         // Les 6 variables déclarées par InvoiceSend, exactement.
         let mut keys: Vec<&str> = vars.keys().map(String::as_str).collect();
@@ -1800,7 +1806,8 @@ mod tests {
             &sample_contact(),
             &sample_company(),
             Language::Fr,
-        );
+        )
+        .expect("variables");
         assert_eq!(vars["invoiceNumber"], "#7", "fallback #id comme le PDF");
         assert_eq!(vars["dueDate"], "—", "échéance absente → tiret");
     }
@@ -1828,7 +1835,8 @@ mod tests {
             &Decimal::new(2500, 2),   // 25.00 (frais cumulés)
             &Decimal::new(135456, 2), // 1354.56 (total dû)
             45,
-        );
+        )
+        .expect("variables");
         // 11 variables = les 6 base + 5 rappel (allowed_variables InvoiceReminder) —
         // dont `feeNotice` (Story 25-4-b2) : la liste blanche et le builder vont
         // ensemble, ce test les tient d'accord.

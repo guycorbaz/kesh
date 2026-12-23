@@ -207,6 +207,20 @@ async fn chargeur_trie_et_statut_a_la_date(pool: MySqlPool) {
     // Générique en exécuteur comme `status_at` (revue de code P1, L8) : un pool
     // aussi.
     assert!(!vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
+    drop(tx);
+
+    // Story 85-6 (AC-11) — le numéro de l'inscription qui couvre la date, rendu
+    // avec le statut par la même lecture, et seulement à une date assujettie.
+    let (statut, numero) = vs::status_and_number_at(&pool, a, d(2025, 3, 1))
+        .await
+        .unwrap();
+    assert!(matches!(statut, StatutTva::Assujetti { .. }));
+    assert_eq!(numero.as_deref(), Some("CHE109322551"));
+    for jour in [d(2025, 2, 28), d(2026, 7, 1), d(2027, 5, 1)] {
+        let (statut, numero) = vs::status_and_number_at(&pool, a, jour).await.unwrap();
+        assert_eq!(statut, vs::status_at(&pool, a, jour).await.unwrap());
+        assert_eq!(numero, None, "{jour} : non assujetti, aucun numéro");
+    }
 }
 
 /// Inscription d'une autre juridiction (fixture : aucune inscription étrangère ne

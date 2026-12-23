@@ -7,6 +7,12 @@
 //! `KESH_REFERENCES=ecrire cargo test -p kesh-qrbill --test rendu_numero_long -- --ignored capturer`,
 //! puis relues par `KESH_REFERENCES=comparer`. Elles ne se régénèrent pas.
 //!
+//! Exception unique, à la fusion de la release 0.29.0 (Epic 85, décision de Guy du
+//! 2026-12-23) : le rendu de l'Epic 85 (le pied, la pagination de la 85-11) change toute la
+//! page ; les références ont été **recapturées sur le `pdf.rs` de l'Epic 85 d'avant la
+//! 108-6**, par la même commande, `pdf.rs` remis ensuite dans son état fusionné. Leur
+//! `sources.sha256` nomme ce `pdf.rs`-là.
+//!
 //! ⛔ Les scénarios ne changent pas après la capture. Les constantes privées de `pdf.rs`
 //! (`META_LARGEUR`, `META_LINE_STEP`, `TABLEAU_Y_SUITE`) s'écrivent ici **en littéraux** : un
 //! test qui les lirait suivrait leur mutation. Seule `largeur_mm`, publique, s'importe.
@@ -17,14 +23,15 @@
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
+use kesh_core::accounting::pied::{Pied, TauxPied};
 use kesh_qrbill::empreinte::{
     Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     nombre_de_pages, sources_sha256, textes_par_page,
 };
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, generate_credit_note_pdf_with_date,
-    generate_qr_bill_pdf_with_date, largeur_mm, validation::build_qrr,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillI18n, Reference, generate_credit_note_pdf_with_date, generate_qr_bill_pdf_with_date,
+    largeur_mm, validation::build_qrr,
 };
 use printpdf::OffsetDateTime;
 use rust_decimal::Decimal;
@@ -183,10 +190,25 @@ fn piece(numero: &str, n: usize) -> (QrBillData, InvoicePdfData) {
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
         debtor_client_number: None,
         lines: lignes,
-        subtotal_ht: total,
-        vat_lines: Vec::<InvoiceVatLinePdf>::new(),
-        rounding: Decimal::ZERO,
-        total,
+        // Fusion de la release 0.29.0 (Epic 85) : le pied remplace `subtotal_ht`,
+        // `vat_lines`, `rounding` et `total` ; une seule entrée, au taux 0, sans arrondi.
+        pied: Pied {
+            net: total,
+            par_taux: vec![TauxPied {
+                taux: Decimal::ZERO,
+                net: total,
+                tva: Decimal::ZERO,
+                brut: total,
+                par_code: Vec::new(),
+            }],
+            brut: total,
+            arrondi: Decimal::ZERO,
+            total,
+        },
+        mentions: Vec::new(),
+        creditor_vat_number: None,
+        debtor_vat_number: None,
+        supply_country: None,
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,

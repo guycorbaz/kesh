@@ -64,6 +64,7 @@ export const VAT_FORM_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT: ['non-deductible-not-split', 'Impôt préalable déduit au-delà de la part déductible'],
 	VAT_FORM_CORRECTION_NEGATIVE: ['correction-negative', 'Chiffre de correction de l’impôt préalable négatif'],
 	VAT_FORM_RATE_OF_OTHER_PERIOD: ['rate-of-other-period', 'TVA au taux d’une autre période que la date de l’écriture'],
+	VAT_FORM_PURCHASE_CODE_ON_REVENUE: ['purchase-code-on-revenue', 'Une ligne de produit porte un code d’achat ou d’acquisition : ce montant ne sera pas pris en compte au chiffre 200 ; un code d’acquisition modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code avant de déposer.'],
 };
 
 /** Motif d'indisponibilité (`MotifFormulaireIndisponible::ALL`) → `[suffixe, repli français]`. */

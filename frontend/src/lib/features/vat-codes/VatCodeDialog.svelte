@@ -25,7 +25,7 @@
 	import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 	import type { NumberInputValue } from '$lib/shared/utils/number-input';
 	import { createVatCode, updateVatCode } from './vat-codes.api';
-	import { categoryRule, hasDeductible, proposedFormBoxes } from './vat-codes.rules';
+	import { autoliquidationAdmise, categoryRule, hasDeductible, proposedFormBoxes } from './vat-codes.rules';
 	import {
 		CODE_MAX_LEN,
 		LABEL_MAX_LEN,
@@ -33,7 +33,7 @@
 		validateVatCodeForm,
 		type VatCodeFormError,
 	} from './vat-codes.validate';
-	import { codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
+	import { absentFormBoxLabel, codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
 	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import VatCodeSelect from './VatCodeSelect.svelte';
 	import {
@@ -72,6 +72,8 @@
 	let fMethods = $state<VatMethod[]>([]);
 	let fDeductible = $state<NumberInputValue>('100');
 	let fActive = $state(true);
+	/** Story 85-6b2 (AC-3) — l'attribut d'autoliquidation (`reverseCharge`), toujours envoyé. */
+	let fReverseCharge = $state(false);
 	let fEq = $state<Record<VatMethod, number | null>>({
 		effective: null,
 		net_tax_rate: null,
@@ -91,6 +93,12 @@
 			? []
 			: proposedFormBoxes(fKind, code && code.kind === fKind ? code.formBox : undefined),
 	);
+	/**
+	 * Story 85-6b2 (AC-3) — la case d'autoliquidation n'est active que pour une vente sans
+	 * catégorie aux chiffres 220 et 221 (miroir de `valider_code`, gardé par G31). Un code employé
+	 * garde la case modifiable : ses genre, chiffre et catégorie, figés, l'admettent déjà.
+	 */
+	const reverseChargeAdmise = $derived(autoliquidationAdmise(fKind, fFormBox));
 	const categoryOptions = $derived(
 		fCategory !== '' && !categories.includes(fCategory) ? [...categories, fCategory] : categories,
 	);
@@ -108,6 +116,7 @@
 			fMethods = [...code.methods];
 			fDeductible = code.deductiblePct;
 			fActive = code.active;
+			fReverseCharge = code.reverseCharge ?? false;
 			fEq = { effective: null, net_tax_rate: null, flat_rate: null };
 			for (const e of code.equivalences) fEq[e.method] = e.equivalentCodeId;
 		} else {
@@ -120,8 +129,14 @@
 			fMethods = ['effective'];
 			fDeductible = '100';
 			fActive = true;
+			fReverseCharge = false;
 			fEq = { effective: null, net_tax_rate: null, flat_rate: null };
 		}
+	}
+
+	/** Story 85-6b2 (AC-3) — décoche d'office l'attribut que le genre ou le chiffre rendent inadmissible. */
+	function decocherSiInadmissible() {
+		if (!autoliquidationAdmise(fKind, fFormBox)) fReverseCharge = false;
 	}
 
 	init();
@@ -142,12 +157,14 @@
 		fKind = (e.currentTarget as HTMLSelectElement).value as VatCodeKind;
 		fFormBox = proposedFormBoxes(fKind)[0] ?? null;
 		categorieParDefaut();
+		decocherSiInadmissible();
 	}
 
 	function onFormBoxChange(e: Event) {
 		const v = (e.currentTarget as HTMLSelectElement).value;
 		fFormBox = v === '' ? null : Number(v);
 		categorieParDefaut();
+		decocherSiInadmissible();
 	}
 
 	function toggleMethod(m: VatMethod) {
@@ -252,9 +269,10 @@
 			formBox: fFormBox,
 			rateCategory: categorie === '' ? null : categorie,
 			methods: VAT_METHODS.filter((m) => fMethods.includes(m)),
-			deductiblePct: deductiblePayload(fKind, fDeductible),
+			deductiblePct: deductiblePayload(fKind, fDeductible, fFormBox),
 			active: fActive,
 			equivalences,
+			reverseCharge: fReverseCharge,
 		};
 		submitting = true;
 		formError = null;
@@ -340,9 +358,7 @@
 					>
 						{#each formBoxes as b (b ?? 'aucun')}
 							<option value={b === null ? '' : String(b)}>
-								{b === null
-									? i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date')
-									: `${b} — ${formBoxLabel(b)}`}
+								{b === null ? absentFormBoxLabel(fKind) : `${b} — ${formBoxLabel(b)}`}
 							</option>
 						{/each}
 					</select>
@@ -378,7 +394,7 @@
 					</label>
 				{/each}
 			</fieldset>
-			{#if hasDeductible(fKind)}
+			{#if hasDeductible(fKind, fFormBox)}
 				<label class="grid gap-1">
 					<span class="text-sm">{i18nMsg('vat-codes-field-deductible', 'Part déductible (%)')}</span>
 					<Input
@@ -394,6 +410,32 @@
 				<input type="checkbox" bind:checked={fActive} data-testid="vat-codes-field-active" />
 				{i18nMsg('vat-codes-field-active', 'Actif')}
 			</label>
+			<!-- Story 85-6b2 (AC-3) — l'attribut d'autoliquidation : toujours montré, actif seulement
+			     pour une vente sans catégorie aux chiffres 220 et 221 ; inactif, l'aide dit pourquoi. -->
+			<div class="grid gap-1">
+				<label class="flex items-center gap-2 text-sm">
+					<input
+						type="checkbox"
+						bind:checked={fReverseCharge}
+						disabled={!reverseChargeAdmise}
+						aria-describedby={reverseChargeAdmise ? undefined : 'vat-codes-reverse-charge-hint'}
+						data-testid="vat-codes-field-reverse-charge"
+					/>
+					{i18nMsg('vat-codes-reverse-charge-field', 'Autoliquidation par le preneur')}
+				</label>
+				{#if !reverseChargeAdmise}
+					<p
+						id="vat-codes-reverse-charge-hint"
+						class="text-xs text-text-muted"
+						data-testid="vat-codes-reverse-charge-hint"
+					>
+						{i18nMsg(
+							'vat-codes-reverse-charge-hint',
+							'Réservée aux ventes sans taux aux chiffres 220 et 221.',
+						)}
+					</p>
+				{/if}
+			</div>
 			{#if VAT_METHODS.some((m) => !fMethods.includes(m))}
 				<fieldset class="grid gap-2">
 					<legend class="text-sm">{i18nMsg('vat-codes-field-equivalences', 'Équivalences')}</legend>

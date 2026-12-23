@@ -227,6 +227,22 @@ describe('Administration → Facturation — compte de différences d’arrondi'
 	});
 });
 
+// Story 85-4b (AC-12) — le type de prix des articles neufs : texte seul tant qu'un seul type est
+// servi ; ni `defaultProductPriceType` ni `priceDisplay` ne partent (absents : préservés).
+describe('Administration → Facturation — type de prix des articles neufs (85-4b, AC-12)', () => {
+	it('une ligne de texte, aucun sélecteur ; l’enregistrement n’envoie ni le type ni l’affichage', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ ...settings(), defaultProductPriceType: 'net' });
+		updateInvoiceSettingsMock.mockResolvedValue(settings({ version: 4 }));
+		const { findByTestId, container } = render(Page);
+		expect((await findByTestId('settings-price-type')).textContent?.trim()).toBe('Prix saisis hors taxe (HT)');
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		const corps = updateInvoiceSettingsMock.mock.calls[0][0] as Record<string, unknown>;
+		expect('defaultProductPriceType' in corps).toBe(false);
+		expect('priceDisplay' in corps).toBe(false);
+	});
+});
+
 // Story 35-1 (#932, AC5) — le format des avoirs à l'écran (D3), le compteur obligatoire
 // (D1), jugé seulement quand le format change (D2).
 describe('Administration → Facturation — numérotation des factures et des avoirs', () => {

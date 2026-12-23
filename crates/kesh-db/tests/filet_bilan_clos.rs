@@ -267,6 +267,7 @@ async fn client(pool: &MySqlPool, s: &SeededCompany) -> i64 {
         pool,
         Acteur::utilisateur(s.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: s.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client 15-12b".into(),
@@ -301,6 +302,8 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact: i64) -> i64 {
         pool,
         Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -308,6 +311,8 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact: i64) -> i64 {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -493,6 +498,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     .await
     .unwrap();
     let fournisseur = NewContact {
+        vat_number: None,
         company_id: s.company_id,
         contact_type: ContactType::Entreprise,
         name: "Fournisseur 15-12b".into(),
@@ -534,6 +540,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: s.company_id,
             contact_id,
             // Story 48-12a (#975) : un numéro par facture — la règle anti-doublon
@@ -551,6 +558,9 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price: dec!(300.00),

@@ -381,7 +381,7 @@ export interface SplitResponse {
 
 // Story 25-3-b (#418) — annuler un rapprochement.
 
-/** Les neuf motifs qui refusent l'annulation, dans l'ordre de précédence du serveur. */
+/** Les dix motifs qui refusent l'annulation, dans l'ordre de précédence du serveur. */
 export type ReconciliationCancelCode =
 	| 'BANK_TRANSACTION_NOT_RECONCILED'
 	| 'INVOICE_CREDITED'
@@ -395,6 +395,9 @@ export type ReconciliationCancelCode =
 	// Story 53-6a (#1674) : l'écriture est sous la borne du verrou de période — la
 	// contre-passation, datée d'elle, serait refusée.
 	| 'PERIOD_LOCKED'
+	// Story 85-5 (revue de code P3, M1) : l'écriture porte de la TVA codée dans une période de
+	// TVA déposée — la contre-passation, qui la recopie, serait refusée.
+	| 'VAT_PERIOD_FILED'
 	// Inatteignable pour le dé-rapprochement depuis la Story 53-6a (datée de l'écriture),
 	// gardé : le type reste celui des codes que le serveur peut rendre.
 	| 'FISCAL_YEAR_INVALID';

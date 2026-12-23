@@ -636,6 +636,7 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client Fictif".into(),
@@ -665,12 +666,16 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
             payment_terms: Some("30 jours net".into()),
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),

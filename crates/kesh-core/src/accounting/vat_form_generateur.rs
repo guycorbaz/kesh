@@ -32,7 +32,7 @@ use crate::accounting::vat_lines::{CodeLu, VatLineRole};
 use crate::accounting::vat_settings::{
     Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
 };
-use crate::chart_of_accounts::AccountRole;
+use crate::chart_of_accounts::{AccountRole, AccountType};
 
 /// Générateur congruentiel 64 bits (constantes de Knuth, MMIX), sortie par les
 /// 32 bits de poids fort. Déterministe : une graine donne toujours le même tirage.
@@ -100,6 +100,7 @@ pub fn code_de_fixture(
             active: true,
             deductible_pct: Decimal::ONE_HUNDRED,
             form_box,
+            reverse_charge: false,
         },
     }
 }
@@ -221,6 +222,9 @@ pub fn taux_des_lignes(
 }
 
 /// Une ligne codée de fixture (journal OD, compte sans rôle, sans base déclarée).
+/// Le compte est de type `Liability`, **jamais** `Revenue` (Story 85-8a1,
+/// C-8a1-12) : un code d'achat ou d'acquisition d'une fixture n'est pas signalé
+/// comme posé sur un compte de produit.
 #[allow(clippy::too_many_arguments)]
 pub fn ligne_de_fixture(
     line_id: i64,
@@ -244,6 +248,7 @@ pub fn ligne_de_fixture(
         account_number: "9999".to_string(),
         account_name: "Compte de fixture".to_string(),
         account_role: None,
+        account_type: AccountType::Liability,
         vat_code_id,
         vat_role,
         vat_group,

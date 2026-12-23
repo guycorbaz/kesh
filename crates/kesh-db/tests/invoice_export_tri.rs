@@ -71,6 +71,7 @@ async fn contact(pool: &MySqlPool, seeded: &SeededCompany, name: &str) -> i64 {
             default_payment_terms_days: None,
             language: None,
             salutation: Salutation::Neutre,
+            vat_number: None,
         },
     )
     .await
@@ -94,7 +95,11 @@ async fn facture(
         date: d(2026, 6, 15),
         due_date: None,
         payment_terms: None,
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: LineType::Priced,
             description: "Ligne".into(),

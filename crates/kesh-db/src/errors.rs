@@ -1095,6 +1095,22 @@ pub enum SettlementCancelBlocker {
     /// réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
     /// même état du monde.
     PeriodLocked,
+    /// Story 85-5, revue de code P3 (M1) — l'écriture examinée porte une ligne
+    /// **codée** et la date de sa contre-passation (celle de l'écriture sous
+    /// `OriginDate`) tombe dans une **période de TVA déposée** et non rouverte :
+    /// la contre-passation, qui recopie les attributs de TVA, serait refusée par
+    /// le socle (`create_in_tx`, étape 1-tva). Jugé par la fonction même de la
+    /// décision des diminutions (`journal_entries::refuser_si_periode_tva_deposee`),
+    /// en lecture `Conseil`. La période (`AAAA-MM-JJ/AAAA-MM-JJ`) voyage en
+    /// étiquette.
+    ///
+    /// **Place** : avant le verrou de période, comme dans le socle
+    /// (`VAT_PERIOD_FILED` précède `PERIOD_LOCKED` dans la précédence de
+    /// `create_in_tx`) ; après les comptes archivés par héritage de la queue
+    /// (dans le socle, l'étape 1-tva précède la validation des comptes). **Code réemployé** : `VAT_PERIOD_FILED`,
+    /// celui de [`DbError::VatPeriodFiled`] — même état du monde. Refusé au clic
+    /// par le socle (409), annoncé par la lecture.
+    VatPeriodFiled,
     /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
     /// serait datée — sous la datation `Today` seulement ; inatteignable sous
     /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
@@ -1133,6 +1149,7 @@ impl SettlementCancelBlocker {
             Self::MatchedBankTransaction => "MATCHED_BANK_TRANSACTION",
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
             Self::PeriodLocked => "PERIOD_LOCKED",
+            Self::VatPeriodFiled => "VAT_PERIOD_FILED",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
         }
@@ -1296,6 +1313,19 @@ pub struct WrongTypeDesignatedAccount {
     /// Le type que le compte porte au moment d'écrire (validation d'une
     /// facture ou d'une facture fournisseur, solde du reste).
     pub actual_type: AccountType,
+    /// Story 85-4a (Q-4a-3) — pour un compte du bon type mais **sans le rôle**
+    /// que l'écriture codée exige (TVA due de la validation d'une facture
+    /// codée) : le rôle exigé (`VatPayable`) et le rôle porté (`None` = aucun).
+    /// `None` pour un refus de type seul (Story 35-3).
+    pub role: Option<RoleRefuse>,
+}
+
+/// Story 85-4a (Q-4a-3) — le rôle exigé d'un compte désigné et celui qu'il porte,
+/// valeurs de l'API (`AccountRole::as_str`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleRefuse {
+    pub expected: &'static str,
+    pub actual: Option<String>,
 }
 
 /// Liste **triée et non vide** des comptes désignés de mauvais type d'un refus
@@ -1358,13 +1388,22 @@ impl WrongTypeDesignatedAccounts {
             .0
             .iter()
             .map(|a| {
-                serde_json::json!({
+                let mut v = serde_json::json!({
                     "accountId": a.account_id,
                     "accountNumber": a.account_number,
                     "setting": a.setting.api_value(),
                     "expectedType": a.expected_type.as_str(),
                     "actualType": a.actual_type.as_str(),
-                })
+                });
+                // Story 85-4a (Q-4a-3) : le rôle, seulement pour un refus de rôle.
+                if let (Some(r), Some(o)) = (&a.role, v.as_object_mut()) {
+                    o.insert("expectedRole".into(), r.expected.into());
+                    o.insert(
+                        "actualRole".into(),
+                        r.actual.clone().map_or(serde_json::Value::Null, Into::into),
+                    );
+                }
+                v
             })
             .collect();
         serde_json::json!({ "rejected": rejected })
@@ -1505,6 +1544,149 @@ impl GroupStepError {
             group_index: Some(group_index),
             account_id,
             source,
+        }
+    }
+}
+
+/// Story 85-4a — une ligne chiffrée sans code d'une facture à valider
+/// (`VAT_CODE_REQUIRED`, `details.lines[]`) : sa position (1-based) et la
+/// proposition du moment, que l'écran montre sans l'appliquer (C-4a-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneSansCode {
+    pub position: usize,
+    pub proposed_vat_code_id: Option<i64>,
+    pub proposed_source: Option<&'static str>,
+}
+
+/// Story 85-4a — les refus d'un **document de vente codé**, portés par
+/// [`DbError::VatDocumentRefused`]. `line` est la **position 1-based de la ligne
+/// de facture** (jamais un rang d'écriture), absente pour un article.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDocumentTva {
+    /// Code inconnu ou d'une autre société (`400 VAT_CODE_NOT_FOUND`, sans fuite).
+    CodeNotFound {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// Code désactivé (`400 VAT_CODE_INACTIVE`) — l'article qui change de code.
+    CodeInactive {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// Code d'achat, de correction, d'acquisition, de diminution ou étranger
+    /// sur un article ou une ligne de vente (`400 VAT_SALE_CODE_EXPECTED`, C-4a-10).
+    SaleCodeExpected {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// `productId` inconnu ou d'une autre société (`400
+    /// INVOICE_LINE_PRODUCT_NOT_FOUND`, C-4a-22), première ligne refusée.
+    ProductNotFound { line: usize, product_id: i64 },
+    /// Type de prix `gross` (`400 PRICE_TYPE_NOT_SERVED`, C-0-7) ; `line`
+    /// absente pour un article ou un réglage.
+    PriceTypeNotServed { line: Option<usize> },
+    /// Ligne chiffrée sans code à la validation d'une année servie
+    /// (`400 VAT_CODE_REQUIRED`, AC-7, C-0-8).
+    CodeRequired { lines: Vec<LigneSansCode> },
+    /// Un champ de codage (`vatCodeId`, `productId`) sur une ligne non chiffrée
+    /// (`400 VALIDATION_ERROR`, `details { line, field }`).
+    UnpricedLineField { line: usize, field: &'static str },
+    /// Numéro TVA d'un contact mal formé (`400 CONTACT_VAT_NUMBER_INVALID`).
+    /// La cause fermée rendue par `kesh-core` (numéro suisse ou étranger) ; sa
+    /// valeur d'API (`details.reason`) est `cause.as_str()`. Revues de code P1
+    /// (M1), P3 (L-1) : une cause traduite, jamais le texte de `kesh-core`, et
+    /// une seule écriture des valeurs de `reason`.
+    ContactVatNumberInvalid {
+        cause: kesh_core::accounting::vat_settings::NumeroTvaContactInvalide,
+    },
+    /// Story 85-7a (AC-2) — en TTC, la TVA d'une ligne de facture fournisseur
+    /// n'est pas inférieure à son brut (`400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`).
+    SupplierLineVatNotBelowGross { line: usize },
+    /// Story 85-7a (AC-5) — `vatAmount` sur une ligne d'acquisition ou de TVA
+    /// seule (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`).
+    SupplierLineVatNotAllowed { line: usize },
+    /// Story 85-7a (revue de code P3, HIGH-1, registre C-0-17) — une ligne codée
+    /// « sans impôt préalable » porte une TVA : TVA saisie > 0 (`field`
+    /// `vatAmount`) ou ligne de TVA seule (`field` `vatCodeId`). Même code d'API
+    /// que [`Self::SupplierLineVatNotAllowed`], message propre.
+    SupplierLineNoInputTaxCarriesVat { line: usize, field: &'static str },
+    /// Story 85-7a (AC-1, AC-5, AC-9) — un champ de la ligne de facture
+    /// fournisseur hors de sa forme (`400 VALIDATION_ERROR`, `details { line,
+    /// field }`) : `vatAmount` négatif ou hors du centime, `declaredBaseAmount`
+    /// nul ou hors du centime, `vatRate`, `quantity` d'une ligne de TVA seule.
+    SupplierLineField { line: usize, field: &'static str },
+    /// Story 85-7a (AC-6, C-7a-10) — un code d'un autre genre que `purchase` ou
+    /// `acquisition`, ou d'une autre juridiction, sur une ligne fournisseur ; ou
+    /// un code d'acquisition sur une ligne de TVA seule (`400
+    /// SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, kind, jurisdiction }`).
+    SupplierLineVatCodeKind {
+        line: usize,
+        vat_code_id: i64,
+        kind: &'static str,
+        jurisdiction: String,
+    },
+    /// Story 85-7a (AC-8, C-7a-17) — acquisition dont le code n'a pas de taux à
+    /// la date de la pièce (`400 VAT_ACQUISITION_RATE_MISSING`).
+    AcquisitionRateMissing {
+        line: usize,
+        vat_code_id: i64,
+        date: chrono::NaiveDate,
+    },
+    /// Story 85-7a (AC-17, C-7a-20) — le compte de TVA des réglages n'a pas le
+    /// rôle attendu (`400 SUPPLIER_VAT_ACCOUNT_INVALID`). Revue de code P2
+    /// (LOW-3) : le compte en cause est une **énumération** ; `details.role`
+    /// (valeur d'`AccountRole`), `details.setting` (code de
+    /// `DESIGNATED_ACCOUNT_COLUMNS`) et la clé du message s'en déduisent par
+    /// [`RefusDocumentTva::role_et_reglage_du_compte_d_achat`].
+    SupplierVatAccountInvalid {
+        compte: kesh_core::accounting::purchase::CompteTvaAchat,
+        /// Le numéro du compte désigné, que nomme le message (revue de code P1,
+        /// M2) ; pas dans `details`, dont le contrat est fixé (C-7a-20).
+        account_number: String,
+    },
+    /// Story 85-7a (AC-16, C-7a-13) — le Σ brut des lignes résolues diffère du
+    /// montant du QR (`400 AMOUNT_MISMATCH`), jugé après le code et le taux.
+    AmountMismatch {
+        expected: rust_decimal::Decimal,
+        actual: rust_decimal::Decimal,
+    },
+}
+
+impl RefusDocumentTva {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::CodeNotFound { .. } => "VAT_CODE_NOT_FOUND",
+            Self::CodeInactive { .. } => "VAT_CODE_INACTIVE",
+            Self::SaleCodeExpected { .. } => "VAT_SALE_CODE_EXPECTED",
+            Self::ProductNotFound { .. } => "INVOICE_LINE_PRODUCT_NOT_FOUND",
+            Self::PriceTypeNotServed { .. } => "PRICE_TYPE_NOT_SERVED",
+            Self::CodeRequired { .. } => "VAT_CODE_REQUIRED",
+            Self::UnpricedLineField { .. } => "VALIDATION_ERROR",
+            Self::ContactVatNumberInvalid { .. } => "CONTACT_VAT_NUMBER_INVALID",
+            Self::SupplierLineVatNotBelowGross { .. } => "SUPPLIER_LINE_VAT_NOT_BELOW_GROSS",
+            Self::SupplierLineVatNotAllowed { .. }
+            | Self::SupplierLineNoInputTaxCarriesVat { .. } => "SUPPLIER_LINE_VAT_NOT_ALLOWED",
+            Self::SupplierLineField { .. } => "VALIDATION_ERROR",
+            Self::SupplierLineVatCodeKind { .. } => "SUPPLIER_LINE_VAT_CODE_KIND",
+            Self::AcquisitionRateMissing { .. } => "VAT_ACQUISITION_RATE_MISSING",
+            Self::SupplierVatAccountInvalid { .. } => "SUPPLIER_VAT_ACCOUNT_INVALID",
+            Self::AmountMismatch { .. } => "AMOUNT_MISMATCH",
+        }
+    }
+
+    /// Le rôle attendu (valeur d'`AccountRole`) et le réglage
+    /// ([`DesignatedSetting`]) d'un compte de TVA d'achat, lus par l'API (détails,
+    /// clé du message) ; `match` exhaustif (revue de code P2, LOW-3). La colonne
+    /// du réglage et le numéro du compte, eux, se choisissent dans
+    /// `refus_d_achat` (`supplier_invoices.rs`), sur le même `CompteTvaAchat`.
+    pub fn role_et_reglage_du_compte_d_achat(
+        compte: kesh_core::accounting::purchase::CompteTvaAchat,
+    ) -> (&'static str, DesignatedSetting) {
+        use kesh_core::accounting::purchase::CompteTvaAchat;
+        match compte {
+            CompteTvaAchat::ImpotPrealable => ("VatRecoverable", DesignatedSetting::VatRecoverable),
+            CompteTvaAchat::TvaDue => ("VatPayable", DesignatedSetting::VatPayable),
         }
     }
 }
@@ -1715,6 +1897,12 @@ pub enum DbError {
     /// `group` pour les refus de groupe, `reason` pour le rang 3).
     #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
     VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
+
+    /// Story 85-4a — un refus d'un **document de vente codé** (article, ligne
+    /// de facture, validation, contact) : [`RefusDocumentTva`], une table pour la
+    /// réponse HTTP (`kesh-api`, `vat_document_refusal`).
+    #[error("Document codé refusé ({})", .0.code())]
+    VatDocumentRefused(RefusDocumentTva),
 
     /// Un refus du recodage des lignes sans code TVA (Story 82-3b, AC-4) :
     /// borne basse de la première année assujettie, ligne déjà codée, année en
@@ -2065,11 +2253,9 @@ pub enum DbError {
     /// d'une facture ou d'une facture fournisseur veut y écrire (Story 35-3,
     /// #537) : un compte retypé après sa désignation (la page des réglages ne
     /// contrôle le type qu'à l'enregistrement). Depuis la Story 36-9 (#1044),
-    /// le **solde du reste** en escompte ou en perte le rend aussi, pour le seul
-    /// compte de TVA due (`vat_payable_account_for_write`) : une liste d'une
-    /// entrée, après l'absent ou l'archivé (`ConfigurationRequired`, et non
-    /// `InactiveOrInvalidAccounts`) et avant le non imputable
-    /// (`ConfigurationRequired`).
+    /// le **solde du reste** le rendait aussi pour le compte de TVA due des
+    /// réglages ; la Story 85-1 (#1198) lève ce refus : le solde corrige la TVA
+    /// sur le compte que la vente a crédité, dont le type n'est plus contrôlé.
     ///
     /// Mappé vers HTTP **400 `DESIGNATED_ACCOUNT_WRONG_TYPE`**, détail
     /// [`WrongTypeDesignatedAccounts::details`]. Le message nomme chaque compte,
@@ -2527,6 +2713,25 @@ pub enum DbError {
         document_label: Option<String>,
     },
 
+    /// La **TVA de la facture ne se retrouve pas** sur son écriture de vente
+    /// (Story 85-1, #525, #1198) : ni la forme codée (lignes de rôle lu dont la
+    /// somme égale la TVA attendue) ni la forme positionnelle recoupée (nombre
+    /// de lignes, montants, sens) ne correspondent — écriture retouchée à la
+    /// main (import, données anciennes), ligne de TVA sur le compte débiteurs, ou
+    /// vente codée sur plusieurs comptes au solde. L'avoir et le solde en
+    /// contre-passent la TVA : sans ses lignes, ils ne peuvent pas l'écrire.
+    ///
+    /// Conflit avec l'état des livres → HTTP **409 `SALE_VAT_NOT_FOUND`**, détail
+    /// `{ saleEntryId, expected: [{rate, amount}] }`. Rien n'est écrit ; le remède
+    /// est une écriture manuelle.
+    #[error("TVA de la vente introuvable sur l'écriture {sale_entry_id}")]
+    SaleVatNotFound {
+        /// L'écriture de vente lue.
+        sale_entry_id: i64,
+        /// La TVA attendue : `(taux en pourcent, montant)`, par taux croissant.
+        expected: Vec<(rust_decimal::Decimal, rust_decimal::Decimal)>,
+    },
+
     /// Un avoir ne peut pas viser cette facture : elle porte un **règlement**,
     /// même partiel (Story 25-4-a, #456).
     ///
@@ -2714,7 +2919,8 @@ pub enum DbError {
 
     /// Un compte que l'**avoir** écrit hors des comptes de produit — la
     /// **créance** et le compte d'**arrondi** que la vente a mouvementés, ou le
-    /// compte de **TVA due** des réglages — a été **archivé** (Story 15-6a, #473,
+    /// compte de **TVA de la vente**, lu sur son écriture et non dans les
+    /// réglages (Story 85-1) — a été **archivé** (Story 15-6a, #473,
     /// #523 ; choix C-15-6-25, C-15-6-29).
     ///
     /// Lu **sous verrou partagé**, avant l'exercice (`create_credit_note`) : un
@@ -3123,7 +3329,8 @@ pub enum DbError {
     /// Depuis la Story 15-6a, l'avoir ne lit plus la créance dans les
     /// réglages (il la lit sur l'écriture de vente) : un débiteurs vide ne
     /// l'atteint plus ; la validation de facture, si. L'avoir peut encore le
-    /// rendre pour le produit de repli ou la TVA due.
+    /// rendre pour le produit de repli ; plus pour la TVA due, que l'avoir
+    /// lit sur l'écriture de vente (Story 85-1).
     /// Mappé vers HTTP 400 `CONFIGURATION_REQUIRED` côté API.
     #[error("Configuration manquante : {0}")]
     ConfigurationRequired(String),
@@ -3374,8 +3581,6 @@ pub enum SettlementAccountRole {
     /// Le compte d'une nature de solde des réglages — `discount`, `bank_fees`,
     /// `bad_debt` seulement (la nature `rounding` est [`Self::Rounding`]).
     WriteOffNature,
-    /// Le compte de TVA due des réglages (solde du reste).
-    VatPayable,
     /// Le compte de produit des frais de rappel des réglages de rappel (Story
     /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
     DunningFeeIncome,
@@ -3388,7 +3593,6 @@ impl SettlementAccountRole {
             Self::Counterparty => "counterparty",
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
-            Self::VatPayable => "vat_payable",
             Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
@@ -3489,6 +3693,7 @@ impl DbError {
             Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
             Self::VatLineRefused(refus) => refus.code.as_str(),
+            Self::VatDocumentRefused(refus) => refus.code(),
             Self::VatRecodingRefused(refus) => refus.code(),
             Self::VatReturnRefused(refus) => refus.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
@@ -3552,6 +3757,7 @@ impl DbError {
             Self::InvalidRevenueAccounts(_) => "INVOICE_LINE_REVENUE_ACCOUNT_INVALID",
             Self::CreditNoteRevenueAccountsArchived(_) => "CREDIT_NOTE_REVENUE_ACCOUNT_ARCHIVED",
             Self::CreditNoteBlockedBySettlement { .. } => "CREDIT_NOTE_INVOICE_SETTLED",
+            Self::SaleVatNotFound { .. } => "SALE_VAT_NOT_FOUND",
             // ⚠️ Le code EXPOSÉ est celui du `ReversalBlocker` (huit valeurs) ;
             // celui-ci n'est que le repli générique du mapping structuré.
             Self::EntryNotReversable { .. } => "ENTRY_NOT_REVERSABLE",
@@ -3762,7 +3968,6 @@ mod tests {
             SettlementAccountRole::Counterparty,
             SettlementAccountRole::Rounding,
             SettlementAccountRole::WriteOffNature,
-            SettlementAccountRole::VatPayable,
         ] {
             let err = DbError::SettlementCounterpartyIsClaimAccount {
                 account_id: 1,
@@ -3805,7 +4010,6 @@ mod tests {
             SettlementAccountRole::WriteOffNature.as_str(),
             "write_off_nature"
         );
-        assert_eq!(SettlementAccountRole::VatPayable.as_str(), "vat_payable");
     }
 
     /// Story 35-1, revue P1 (B2) — `into_number_duplicate` ne convertit que la

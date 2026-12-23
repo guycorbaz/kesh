@@ -18,7 +18,7 @@
 import Big from 'big.js';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
-import { optionsDuSelecteur } from '$lib/features/vat-codes/vat-code-select';
+import { JURIDICTION_SUISSE, optionsDuSelecteur } from '$lib/features/vat-codes/vat-code-select';
 import type { VatCodeKind, VatCodeResponse, VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 import { readJournalAmount, type JournalAmountKind } from './balance';
@@ -38,8 +38,9 @@ import type { LineVatDraft } from './vat-lines';
 /**
  * La juridiction des codes que l'assistant offre : celle du seul compte de TVA désigné que la
  * route sait employer. Un code étranger rendrait le refus de 81-4b avec son rang de ligne.
+ * Story 85-4b (AC-1) : la juridiction suisse du sélecteur, réemployée (aucun littéral de plus).
  */
-export const ASSISTANT_JURISDICTION = 'CH';
+export const ASSISTANT_JURISDICTION = JURIDICTION_SUISSE;
 
 // ---------------------------------------------------------------------------
 // Convention de prix de l'année (AC-2)

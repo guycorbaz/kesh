@@ -65,6 +65,7 @@ fn nouvelle(
     lignes: &[(Decimal, Decimal)],
 ) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: seeded.company_id,
         contact_id: f.supplier_id,
         supplier_invoice_number: Some(numero.into()),
@@ -79,6 +80,9 @@ fn nouvelle(
             .iter()
             .enumerate()
             .map(|(i, (prix, taux))| NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: format!("Ligne {}", i + 1),
                 quantity: dec!(1),
                 unit_price: *prix,

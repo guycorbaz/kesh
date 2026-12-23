@@ -33,7 +33,7 @@ use chrono::Days;
 use kesh_db::entities::contact::{ContactType, Salutation};
 use kesh_db::entities::email_template::EmailTemplateType;
 use kesh_db::entities::{AUDIT_ENTITY_ID_NONE, Language, NewAuditLogEntry};
-use kesh_db::repositories::email_templates;
+use kesh_db::repositories::{email_templates, vat_settings};
 use kesh_i18n::Locale;
 use serde::{Deserialize, Serialize};
 
@@ -189,25 +189,27 @@ async fn rendre_le_courriel(
     // Le créancier : la société, refusée comme elle le serait par une facture (D8).
     let pays = fetch_country(&state.pool, "companies", company.id).await?;
     let creancier = adresse_qr_du_creancier(company, &pays)?;
-    let entete = entete_de_la_societe(company);
 
     let aujourd_hui = state.horloge.aujourd_hui();
+    // Story 85-6 (AC-11) — le N° TVA de la société à la date (fictive) du spécimen, par le
+    // seul lecteur du statut ; ses lignes fictives n'ont pas de code, donc aucune mention.
+    let (_, numero_tva) =
+        vat_settings::status_and_number_at(&state.pool, company.id, aujourd_hui).await?;
+    let entete = entete_de_la_societe(company, numero_tva.as_deref());
     let echeance = aujourd_hui
         .checked_add_days(Days::new(JOURS_D_ECHEANCE))
         .ok_or_else(|| AppError::Internal("échéance du spécimen hors calendrier".to_string()))?;
+    let i18n_du_pdf = build_i18n(&state.i18n, locale);
     let textes = TextesDuSpecimen {
         numero: texte("email-test-specimen-number"),
         ne_pas_payer: texte("email-test-specimen-do-not-pay"),
         ligne_1: texte("email-test-specimen-line-1"),
         ligne_2: texte("email-test-specimen-line-2"),
+        suffixe_tva: i18n_du_pdf.get("invoice-pdf-vat").to_string(),
     };
     let spec = specimen::construire(entete, creancier, &textes, aujourd_hui, echeance);
-    let octets = kesh_qrbill::generate_specimen_qr_bill_pdf(
-        &spec.qr,
-        &spec.pdf,
-        &build_i18n(&state.i18n, locale),
-    )
-    .map_err(map_qrbill_error)?;
+    let octets = kesh_qrbill::generate_specimen_qr_bill_pdf(&spec.qr, &spec.pdf, &i18n_du_pdf)
+        .map_err(map_qrbill_error)?;
 
     // Le modèle effectif `invoice_send` de la langue (lecture seule).
     let modele = email_templates::get_effective(

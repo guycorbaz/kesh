@@ -304,6 +304,36 @@ pub async fn disable_rounding_to_5_centimes(
     Ok(())
 }
 
+/// Story 85-7a (AC-4, #396 a) — [`declare_custom_vat_rate`] **idempotent** :
+/// ne déclare le taux que s'il n'est pas déjà en vigueur au 1er janvier 2018 (la
+/// borne de [`declare_custom_vat_rate`]) pour `company_id`. Pour les montages de
+/// factures fournisseur datées d'avant 2024 (taux 0 compris), dont le taux se
+/// contrôle à la date depuis la Story 85-7a.
+pub async fn ensure_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    // Jugé par le dépôt des taux, par le contrôle même des documents (gardes
+    // `vat_rates_acces_garde` : aucun SQL sur `vat_rates` hors du dépôt, et
+    // `list_all_by_company` réservée à ses appelants).
+    use crate::repositories::vat_rates::{PorteeTaux, ensure_rates_valid};
+    let deja = ensure_rates_valid(
+        pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        PorteeTaux::ALaDate(chrono::NaiveDate::from_ymd_opt(2018, 1, 1).expect("date")),
+        crate::errors::VatRateBasis::DocumentDate,
+        &[rate],
+    )
+    .await
+    .is_ok();
+    if !deja {
+        declare_custom_vat_rate(pool, company_id, rate).await?;
+    }
+    Ok(())
+}
+
 /// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
 /// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
 /// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une

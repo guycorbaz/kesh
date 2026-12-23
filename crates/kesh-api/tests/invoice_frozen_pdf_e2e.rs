@@ -184,6 +184,7 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -219,6 +220,8 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
 async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
     let lines = (0..n_lines)
         .map(|i| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: format!("Ligne {}", i + 1),
@@ -236,6 +239,8 @@ async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceL
         pool,
         Acteur::utilisateur(s.admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: s.contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -477,6 +482,8 @@ async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
         // 51 lignes imprimées, plus haut qu'une page (44).
         vec![
             NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -485,6 +492,8 @@ async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
                 vat_rate: dec!(8.10),
             },
             NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Comment,
                 description: format!("Début{}Fin", "\n".repeat(50)),
@@ -514,6 +523,8 @@ async fn une_designation_longue_se_fige_et_se_sert_a_l_octet(pool: MySqlPool) {
         &pool,
         &s,
         vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: designation.into(),

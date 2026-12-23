@@ -233,8 +233,12 @@ describe('VatProposalLine — société non assujettie à qui un code est propos
 		const r = monter({ vat: horsChamp, registration: 'not_registered' });
 		expect(texte(r)).toContain('Sans ligne de TVA');
 		await fireEvent.click(champ(r) as HTMLInputElement);
-		// Compte de produit : vente et hors champ en tête ; rien d'autre n'est offert (aucun « Autres codes… »).
-		expect(r.queryByTestId('p-1-vat-code-others')).toBeNull();
+		// Compte de produit : vente et hors champ en tête. Story 85-7b (revue P1 M1, registre C-0-17) :
+		// l'achat « sans impôt préalable » n'exige pas l'assujettissement (`HORS_ASSUJETTISSEMENT`,
+		// voulu par 85-7a) ; d'un autre genre que le compte, il est offert sous « Autres codes… », seul.
+		await fireEvent.mouseDown(r.getByTestId('p-1-vat-code-others'));
+		const sansImpot = JEU.find((c) => c.kind === 'purchase' && c.rateCategory === null && c.formBox === null)!;
+		expect(r.getByTestId(`p-1-vat-code-option-${sansImpot.code}`)).toBeTruthy();
 		expect(r.getByTestId(`p-1-vat-code-option-${VENTE_SANS_TAUX.code}`)).toBeTruthy();
 		expect(r.getByTestId(`p-1-vat-code-option-${HORS_CHAMP.code}`)).toBeTruthy();
 		expect(r.queryByTestId(`p-1-vat-code-option-${VENTE_NORMALE.code}`)).toBeNull();

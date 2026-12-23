@@ -54,6 +54,12 @@ export type VatCodeResponse = {
 	 * serveur, jamais envoyée ; facultative ici pour les fixtures antérieures.
 	 */
 	jurisdiction?: string;
+	/**
+	 * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation du code (85-6b1, AC-1) : seul à
+	 * proposer la case « autoliquidation par le preneur » d'une facture. Toujours rendu par le
+	 * serveur ; facultatif ici pour les fixtures et réponses simulées antérieures, lu `?? false`.
+	 */
+	reverseCharge?: boolean;
 	/** Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans `date`. */
 	atDate?: VatCodeAtDate;
 };
@@ -79,6 +85,12 @@ export type VatCodePayload = {
 	deductiblePct: string;
 	active: boolean;
 	equivalences: VatCodeEquivalence[];
+	/**
+	 * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation, **toujours envoyé** : au `PUT`,
+	 * un champ absent garde la valeur enregistrée (C-6b1-3), si bien que l'envoyer est le seul
+	 * moyen de le changer ; obligatoire ici pour que tout corps « plein » le porte.
+	 */
+	reverseCharge: boolean;
 };
 
 /** Corps de `PUT /api/v1/vat-codes/{id}` : le code entier et sa `version`. */
@@ -107,7 +119,11 @@ export type SwissSetReport = {
  */
 export type VatCodeProposal = {
 	vatCodeId: number | null;
-	source: 'account' | 'equivalence' | null;
+	/**
+	 * Story 85-4b (AC-2 (b)) : `article` dans le contexte d'un document de vente — le code de
+	 * l'article (`productId`), ou son équivalent pour la méthode de la date (85-4a C-4a-9).
+	 */
+	source: 'article' | 'account' | 'equivalence' | null;
 	method: VatMethod | null;
 	/**
 	 * Story 83-4a (AC-15) : le code d'acquisition de la famille du code proposé, mis en tête du
@@ -116,3 +132,15 @@ export type VatCodeProposal = {
 	 */
 	acquisitionCodeId?: number | null;
 };
+
+/**
+ * Story 85-4b (AC-2 (c), C-4b-15) — le **contexte de document** d'une proposition, discriminé par
+ * sa clé `context` : pendant écran de `GenreDeDocument` / `ContexteDeProposition` de 85-4a
+ * (C-4a-19) et valeur de la route (`GET /vat-codes/proposal?context=`). Cette story ne déclare que
+ * la variante de **vente** (`productId` : l'article de la ligne, s'il est connu) ; la variante
+ * d'achat s'ajoute **ici même**, sans second paramètre (85-7b, AC-4).
+ *
+ * Story 85-7b (AC-4, C-7b-11) — la variante d'**achat** (`purchase_document`) : la ligne d'une
+ * facture fournisseur ; `accountId` requis (le compte de charge), jamais `productId`.
+ */
+export type ContexteDeDocument = { context: 'sale_document'; productId?: number } | { context: 'purchase_document' };

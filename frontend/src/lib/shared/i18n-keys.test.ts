@@ -37,6 +37,11 @@ import {
 } from '$lib/features/vat-settings/vat-settings-labels';
 import { VAT_ENTRY_WARNING_LABELS } from '$lib/features/journal-entries/vat-entry-warnings';
 import {
+	INVOICE_WARNING_LABELS,
+	NOT_CODED_REASON_LABELS,
+	UNCOUNTED_LINE_LABELS,
+} from '$lib/features/invoices/invoice-warnings';
+import {
 	VAT_RECODING_REASON_LABELS,
 	VAT_RECODING_REFUSAL_LABELS,
 	VAT_RECODING_REMEDY_LABELS,
@@ -1860,7 +1865,32 @@ const ATTENDU = {
 	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
 	// Story 113-1 (#2072) : quatre sites de plus (l'écran neutre de l'assistant : titre, phrase, bouton de déconnexion ; la bannière du non-administrateur : 1), 5564 + 4 = **5568**, relevé par la garde (`expected 5568 to be 5564`).
 	// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés, 5622 + 4 (113-1) = **5626**, à confirmer par la garde.
-	sitesTotal: 5626,
+	// Reprise de `main` (v0.26.1 et suivantes, tête 81a90d2a5) dans epic/tva-5-documents
+	// (2026-12-12) : bloc de la branche gardé, `main` 4314 → 4315 (`demo-reset-not-enabled`) ;
+	// **5230**, confirmé par la garde après la fusion (Vitest complet, 508 fichiers, 8928 tests).
+	// Story 85-4b : **5256**, relevé par la garde (« expected 5256 to be 5230 ») — colonne et
+	// proposition du formulaire de facture, pied commun, avertissements, fiche, panneaux de
+	// l'article et du contact, numéro TVA, type de prix ; « Total HT » retiré.
+	// Revue de code P1 de 85-4b : **5257**, relevé par la garde (« expected 5257 to be 5256 ») —
+	// `invoices-footer-total-estimated` (L8).
+	// Story 85-7b : **5320**, relevé par la garde (« expected 5320 to be 5256 ») — ligne codée de la
+	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation ; **5321**
+	// au gate final (libellé de la colonne *Code TVA* de la ligne), relevé par la garde. Fusion de la
+	// tête de l'epic (85-4b remédiée, `ad7b04a40`) : les deux côtés gardés, recompté par la garde.
+	// Story 85-5 : **5261**, relevé par la garde (« expected 5261 to be 5257 ») — phrase du code
+	// TVA des dialogues de l'avoir et du solde, colonne *Code TVA* de la fiche de l'avoir, TVA
+	// corrigée d'une part de solde.
+	// Revue de code P3 de 85-5 : **5265**, relevé par la garde (« expected 5265 to be 5261 ») —
+	// motif `VAT_PERIOD_FILED` de l'annulation : règlement, période nommée, rapprochement,
+	// facture fournisseur.
+	// Fusion de 85-5 dans l'epic (85-7b et 85-4b déjà présentes) : les deux côtés gardés, recompté
+	// par la garde : **5330** (« expected 5330 to be 0 »).
+	// Story 85-6b2 : **5340**, relevé par la garde (« expected 5340 to be 5330 ») — la case
+	// d'autoliquidation du formulaire (libellé, note, lien), la ligne de la fiche (libellé, oui,
+	// oui (proposée), non), la case et l'aide du dialogue des codes, la ligne de la liste.
+	// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; **5655**, relevé par la garde (« expected 5655 to be 0 »).
+	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
+	sitesTotal: 5736,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1906,7 +1936,12 @@ const ATTENDU = {
 	// Story 84-6b (AC-13) : **28 → 30** — `lib/features/vat-returns/vat-return-documents.ts`, deux
 	// tables à clé composée, un site chacune : `vat-returns-documents-kind-` (les genres d'une pièce)
 	// et `vat-returns-documents-` (les deux avertissements connus de l'ajout d'une pièce).
-	sitesGabarit: 30,
+	// Story 85-4b (AC-8) : **30 → 32** — `lib/features/invoices/invoice-warnings.ts`, deux tables
+	// closes, un site chacune : `invoices-warning-` (les avertissements d'une écriture de document)
+	// et `invoices-not-coded-` (les raisons de `VAT_DOCUMENT_NOT_CODED`).
+	// Story 85-7b (AC-12) : **32 → 33** — même fichier, `invoices-uncounted-` (les lignes
+	// d'acquisition et de TVA seule qu'une année non servie ne compte pas).
+	sitesGabarit: 33,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -2019,7 +2054,39 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// méthodes de décompte (réglages et codes), gardé par G32 ; remplace `vat-codes-method-`.
 	'vat-method-': ['effective', 'net-tax-rate', 'flat-rate'],
 	// Story 81-5a (AC-6) — `lib/features/journal-entries/vat-entry-warnings.ts`.
-	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date'],
+	// Story 85-8a1 (AC-5) : le code d'achat sur un compte de produit.
+	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date', 'purchase-code-on-revenue'],
+	// Story 85-4b (AC-8) — `lib/features/invoices/invoice-warnings.ts`, deux tables closes : les
+	// avertissements d'une écriture de document (variantes de pays et de taux comprises), et les
+	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b en retire `received`).
+	'invoices-warning-': [
+		'rate-from-code', 'rate-missing-at-date', 'amount-deviation', 'proposal-not-applied',
+		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number',
+		// Revue de code P1 de 85-4b (L2) : les variantes sans ligne (avertissements d'un article).
+		'rate-from-code-no-line', 'rate-missing-at-date-no-line',
+		// Story 85-7b (AC-12) : le fournisseur étranger d'un achat sans impôt préalable.
+		'foreign-supplier-no-input-tax',
+		// Story 85-7b (revue P1 M6) : les avertissements de groupe sur la fiche d'une facture fournisseur.
+		'amount-deviation-group', 'rate-missing-at-date-group',
+		// Story 85-6b2 (AC-4) : les avertissements de la case d'autoliquidation (trois cas du client).
+		'reverse-charge-country-unknown', 'reverse-charge-country-not-eu', 'reverse-charge-no-vat-number',
+		'reverse-charge-code-unchecked', 'reverse-charge-with-swiss-vat'
+	],
+	// Story 85-5 : les raisons d'une diminution (avoir, solde).
+	'invoices-not-coded-': [
+		'net-tax-rate',
+		'flat-rate',
+		'received',
+		'origin-not-coded',
+		// Story 85-8a1 (AC-1) : le repli d'une vente codée d'un code d'achat.
+		'purchase-code-on-sale',
+		'code-unusable-code',
+		'code-unusable-expense',
+		'code-unusable-account',
+		'untaxed-part',
+	],
+	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
+	'invoices-uncounted-': ['acquisition', 'vat-only'],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se
 	// déduit du taux ; celui de sa déduction, 400 ou 405, a déjà son libellé — Story 83-4a).
 	// Story 81-6 (AC-2) : 200 retiré (total que le décompte calcule, chiffre d'aucun code).
@@ -2081,7 +2148,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-form-warning-': [
 		'foreign-line-ignored', 'declared-base-ignored', 'box-unresolved', 'rate-missing-at-date',
 		'tax-on-untaxed-code', 'line-outside-registration', 'non-deductible-not-split',
-		'correction-negative', 'rate-of-other-period'
+		'correction-negative', 'rate-of-other-period',
+		// Story 85-8a1 (AC-6) : le dixième code.
+		'purchase-code-on-revenue'
 	],
 	'vat-form-unavailable-': ['year-not-set', 'not-registered', 'method-not-served', 'consideration-not-served'],
 	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly'],
@@ -2120,9 +2189,11 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * deux lignes d'import ajoutées, relevé par la garde après le retrait ; `:60` → `:64` le
  * 2026-12-05, tva1-2b : import de `resetVatRatesCache` et son commentaire, quatre lignes ;
  * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
- * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus.)
+ * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus ; `:65` →
+ * `:70` le 2026-12-13, Story 85-4b (AC-18) : import de `formatSwissRate` et commentaire du taux
+ * passé au gabarit `product-vat-*`, relevé par la garde.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:65';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:70';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :
@@ -2191,6 +2262,11 @@ const CARDINALITES: Record<string, number> = {
 	'vat-settings-refusal-': Object.keys(VAT_SETTINGS_REFUSAL_LABELS).length,
 	// Story 81-5a (AC-6) : LUE depuis la production, comme les précédentes.
 	'journal-entries-vat-warning-': Object.keys(VAT_ENTRY_WARNING_LABELS).length,
+	// Story 85-4b (AC-8) : LUES depuis la production, comme les précédentes.
+	'invoices-warning-': Object.keys(INVOICE_WARNING_LABELS).length,
+	'invoices-not-coded-': Object.keys(NOT_CODED_REASON_LABELS).length,
+	// Story 85-7b (AC-12) : LUE depuis la production, comme les précédentes.
+	'invoices-uncounted-': Object.keys(UNCOUNTED_LINE_LABELS).length,
 	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
 	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
 	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
@@ -2328,6 +2404,10 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-warning-',
 	'lib/features/vat-settings/vat-settings-labels.ts  vat-settings-refusal-',
 	'lib/features/journal-entries/vat-entry-warnings.ts  journal-entries-vat-warning-',
+	// Story 85-4b (AC-8) — les deux tables des avertissements d'une écriture de document.
+	'lib/features/invoices/invoice-warnings.ts  invoices-warning-',
+	'lib/features/invoices/invoice-warnings.ts  invoices-not-coded-',
+	'lib/features/invoices/invoice-warnings.ts  invoices-uncounted-',
 	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',

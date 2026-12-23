@@ -4,7 +4,8 @@
 //! n'est pas en vigueur à la date du document (de la facture créditée pour un
 //! avoir ; non échu au jour pour un article) est refusé en
 //! `400 VAT_RATE_NOT_VALID_AT_DATE`, `details { date, rates, basis }`. Les
-//! factures fournisseur ne sont pas contrôlées (TVA-5.5, #396 a).
+//! factures fournisseur le sont depuis la Story 85-7a (TVA-5.5, #396 a), à
+//! l'enregistrement et à la validation.
 //!
 //! Montage `seed_accounting_company` (taux 2024 : 8,10, 3,80, 2,60, 0,00 ;
 //! exercice 2020-2030), horloge arrêtée au 2026-06-15 (jour de Zurich). Les taux
@@ -251,6 +252,8 @@ async fn brouillon_par_le_depot(
         pool,
         Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -268,6 +271,8 @@ async fn brouillon_par_le_depot(
 
 fn ligne(taux: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),
@@ -493,6 +498,8 @@ async fn la_validation_refuse_un_brouillon_hors_date_sans_rien_ecrire(pool: MySq
 /// valeurs neutres (`chk_invoice_lines_unpriced_neutral`).
 fn commentaire_haut(rangees: usize) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Comment,
         description: format!("Début{}Fin", "\n".repeat(rangees - 1)),
@@ -549,6 +556,7 @@ async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
                     due_date: None,
                     payment_terms: None,
                     project_id: None,
+                    reverse_charge: None,
                     lines,
                 },
             )
@@ -701,13 +709,15 @@ async fn avoirs_juges_a_la_date_de_la_facture(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
-// AC-8 — factures fournisseur : inchangées
+// AC-8 — factures fournisseur : contrôlées depuis la Story 85-7a (#396 a)
 // ---------------------------------------------------------------------------
 
-/// Non-régression : une facture fournisseur à 7,70 datée de 2026 s'enregistre et
-/// se valide — aucun contrôle de taux côté serveur avant TVA-5.5 (#396 a).
+/// Story 85-7a (AC-4, réécrit pour rougir sur l'ancien comportement) : une
+/// facture fournisseur à 7,70 datée de 2026 est refusée à l'enregistrement, et
+/// un brouillon enregistré avant (taux posé en base) est refusé à sa
+/// validation — `400 VAT_RATE_NOT_VALID_AT_DATE`, jugé à la date de la pièce.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn la_facture_fournisseur_n_est_pas_controlee(pool: MySqlPool) {
+async fn la_facture_fournisseur_est_controlee(pool: MySqlPool) {
     let (app, s, contact) = setup(&pool).await;
     let recuperable: i64 = sqlx::query_scalar(
         "INSERT INTO accounts (company_id, number, name, account_type) \
@@ -727,32 +737,38 @@ async fn la_facture_fournisseur_n_est_pas_controlee(pool: MySqlPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let (status, inv) = app
-        .post(
-            "/api/v1/supplier-invoices",
-            json!({
-                "contactId": contact,
-                "supplierInvoiceNumber": "FF-TVA-1",
-                "invoiceDate": "2026-04-14",
-                "dueDate": null,
-                "lines": [{
-                    "description": "Fourniture",
-                    "quantity": "1",
-                    "unitPrice": "100.00",
-                    "vatRate": "7.70",
-                    "expenseAccountId": s.accounts["4000"],
-                }],
-            }),
-        )
-        .await;
+    let corps = |taux: &str| {
+        json!({
+            "contactId": contact,
+            "supplierInvoiceNumber": "FF-TVA-1",
+            "invoiceDate": "2026-04-14",
+            "dueDate": null,
+            "lines": [{
+                "description": "Fourniture",
+                "quantity": "1",
+                "unitPrice": "100.00",
+                "vatRate": taux,
+                "expenseAccountId": s.accounts["4000"],
+            }],
+        })
+    };
+    let (status, body) = app.post("/api/v1/supplier-invoices", corps("7.70")).await;
+    refus(status, &body, "2026-04-14", &["7.70"], "documentDate");
+    // Un brouillon d'avant la 85-7a : enregistré à 8,10, puis 7,70 posé en base.
+    let (status, inv) = app.post("/api/v1/supplier-invoices", corps("8.10")).await;
     assert_eq!(status, 201, "brouillon fournisseur : {inv}");
+    sqlx::query("UPDATE supplier_invoice_lines SET vat_rate = 7.70 WHERE supplier_invoice_id = ?")
+        .bind(inv["id"].as_i64().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
     let (status, body) = app
         .post(
             &format!("/api/v1/supplier-invoices/{}/validate", inv["id"]),
             json!({ "version": inv["version"] }),
         )
         .await;
-    assert_eq!(status, 200, "validation fournisseur : {body}");
+    refus(status, &body, "2026-04-14", &["7.70"], "documentDate");
 }
 
 // ---------------------------------------------------------------------------

@@ -87,7 +87,8 @@ test('la case d’arrondi se règle, et la facture validée porte la ligne « Ar
 		}
 
 		await page.goto(`/invoices/${invoiceId}`);
-		const row = page.getByTestId('invoice-detail-rounding');
+		// Story 85-4b (AC-6) : la ligne « Arrondi » du pied commun.
+		const row = page.getByTestId('invoices-footer-rounding');
 		await expect(row).toBeVisible();
 		await expect(row).toContainText('+0.01');
 		await expect(page.locator('tfoot')).toContainText('123.45');

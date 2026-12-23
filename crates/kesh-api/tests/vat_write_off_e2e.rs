@@ -161,14 +161,15 @@ async fn facture(m: &M, date: &str, lignes: &[LigneFacture<'_>]) -> (i64, i64) {
     .await;
     assert_eq!(s, 201, "facture : {f}");
     let id = f["id"].as_i64().unwrap();
-    let (s, v) = envoyer(
-        &m.c,
-        Method::POST,
-        &format!("/api/v1/invoices/{id}/validate"),
-        json!({}),
+    // Fusion de l'Epic 85 : la route exige un code TVA par ligne (85-4b) ; ces factures
+    // sont NON codées par construction (#2167), d'où la validation sans codes du montage.
+    valider_sans_codes(
+        &m.c.pool,
+        m.c.seeded.company_id,
+        id,
+        m.c.seeded.admin_user_id,
     )
     .await;
-    assert_eq!(s, 200, "validation : {v}");
     let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
     (id, f["journalEntryId"].as_i64().unwrap())
 }

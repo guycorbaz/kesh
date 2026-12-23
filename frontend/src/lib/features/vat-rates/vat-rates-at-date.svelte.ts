@@ -36,6 +36,7 @@ import type { VatRateResponse } from './vat-rates.types';
 import { estDateStockable } from '$lib/shared/utils/date-filtre';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissRate } from '$lib/shared/utils/amount-format';
 
 /** État du chargeur daté (voir l'en-tête du module). */
 export type EtatTauxALaDate = 'loading' | 'error' | 'loaded';
@@ -108,15 +109,28 @@ export class TauxALaDate {
 }
 
 /**
- * Le libellé d'une option de taux qui n'est pas dans la liste de la date : « 8.10 % (non
- * valide au 01.05.2023) ». Un seul site (AC-5, C-2-10), appelé par les trois formulaires
- * datés. `taux` est le taux tel que le formulaire l'affiche ; `dateIso` la date de la liste
- * affichée (`AAAA-MM-JJ`), formatée ici en forme suisse ; sans date, le taux seul.
+ * Story 85-4b (AC-18) — **le taux seul**, tel que l'écran l'écrit : le nombre par
+ * `formatSwissRate` (sans zéro final, virgule en français, point ailleurs), le « % » posé par le
+ * gabarit de la locale (`common-vat-rate` : « 8,1 % » en français, « 8.1 % » dans les trois
+ * autres langues, Story 85-9). Ce n'est pas un second formateur : le nombre reste celui de
+ * `formatSwissRate`, ce libellé n'y ajoute que le gabarit. `taux` est une chaîne décimale lue du
+ * serveur ; illisible, `formatSwissRate` lève, comme `new Big`.
  */
-export function libelleTauxHorsDate(taux: string, dateIso: string | null): string {
-	if (dateIso === null) return `${taux} %`;
+export function libelleTaux(taux: string, locale: string): string {
+	return i18nMsg('common-vat-rate', '{ $rate } %', { rate: formatSwissRate(taux, locale) });
+}
+
+/**
+ * Le libellé d'une option de taux qui n'est pas dans la liste de la date : « 8,1 % (non
+ * valide au 01.05.2023) ». Un seul site (AC-5, C-2-10), appelé par les formulaires datés.
+ * `taux` est le taux **brut** (chaîne décimale, `8.10` comme `7.7000`), écrit ici par
+ * `formatSwissRate` dans `locale` (Story 85-4b, AC-18) ; `dateIso` la date de la liste affichée
+ * (`AAAA-MM-JJ`), formatée en forme suisse ; sans date, le taux seul (`libelleTaux`).
+ */
+export function libelleTauxHorsDate(taux: string, dateIso: string | null, locale: string): string {
+	if (dateIso === null) return libelleTaux(taux, locale);
 	return i18nMsg('common-vat-rate-option-not-valid-at-date', '{ $rate } % (non valide au { $date })', {
-		rate: taux,
+		rate: formatSwissRate(taux, locale),
 		date: formatSwissDate(dateIso),
 	});
 }

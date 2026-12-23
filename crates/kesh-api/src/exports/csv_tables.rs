@@ -517,6 +517,8 @@ pub fn serialize_contacts_csv<W: Write>(rows: &[Contact], writer: W) -> Result<(
         "version",
         "created_at",
         "updated_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "vat_number",
     ])
     .map_err(|e| map_csv_err("contacts", e))?;
     for c in rows {
@@ -551,6 +553,7 @@ pub fn serialize_contacts_csv<W: Write>(rows: &[Contact], writer: W) -> Result<(
             c.version.to_string(),
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
+            fmt_opt_str(&c.vat_number),
         ])
         .map_err(|e| map_csv_err("contacts", e))?;
     }
@@ -574,6 +577,9 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
         "version",
         "created_at",
         "updated_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "vat_code_id",
+        "price_type",
     ])
     .map_err(|e| map_csv_err("products", e))?;
     for p in rows {
@@ -589,6 +595,8 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
             p.version.to_string(),
             fmt_dt(p.created_at),
             fmt_dt(p.updated_at),
+            fmt_opt_i64(p.vat_code_id),
+            p.price_type.as_str().to_string(),
         ])
         .map_err(|e| map_csv_err("products", e))?;
     }
@@ -630,6 +638,12 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "version",
         "created_at",
         "updated_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "vat_rounding",
+        "supply_country",
+        "customer_vat_number",
+        // Story 85-6b1 : la case d'autoliquidation, en fin de ligne.
+        "reverse_charge",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -661,6 +675,12 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             i.version.to_string(),
             fmt_dt(i.created_at),
             fmt_dt(i.updated_at),
+            // Documents codés (Story 85-2).
+            i.vat_rounding.as_str().to_string(),
+            fmt_opt_str(&i.supply_country),
+            fmt_opt_str(&i.customer_vat_number),
+            // Story 85-6b1 : vide pour `NULL`, `true`/`false` sinon.
+            fmt_opt_bool(i.reverse_charge),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -696,6 +716,9 @@ pub fn serialize_invoice_lines_csv<W: Write>(
         // Story 49-1a (D14) : en DERNIÈRE colonne, pour ne décaler aucune
         // colonne existante. `priced`, `comment` ou `heading`.
         "line_type",
+        // Story 85-2 : après `line_type`, même règle (fin de ligne).
+        "vat_code_id",
+        "price_type",
     ])
     .map_err(|e| map_csv_err("invoice_lines", e))?;
     for il in rows {
@@ -711,6 +734,8 @@ pub fn serialize_invoice_lines_csv<W: Write>(
             fmt_opt_i64(il.revenue_account_id),
             fmt_dt(il.created_at),
             il.line_type.as_str().to_string(),
+            fmt_opt_i64(il.vat_code_id),
+            il.price_type.as_str().to_string(),
         ])
         .map_err(|e| map_csv_err("invoice_lines", e))?;
     }
@@ -1033,6 +1058,8 @@ pub fn serialize_vat_codes_csv<W: Write>(
         // Story 81-1c (AC-15) : en fin de ligne. `form_box` reste le chiffre
         // posé (le chiffre déduit du taux n'est pas une donnée).
         "jurisdiction",
+        // Story 85-6b1 : l'attribut d'autoliquidation, en fin de ligne.
+        "reverse_charge",
     ])
     .map_err(|e| map_csv_err("vat_codes", e))?;
     for c in rows {
@@ -1053,6 +1080,7 @@ pub fn serialize_vat_codes_csv<W: Write>(
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
             txt(c.jurisdiction.clone()),
+            fmt_bool(c.reverse_charge),
         ])
         .map_err(|e| map_csv_err("vat_codes", e))?;
     }
@@ -1540,9 +1568,13 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
-        // Story 101-9a (#2050) — le seuil du compte d'arrondi, en DERNIÈRE colonne,
-        // après `updated_at` : un lecteur par position ne se décale pas.
+        // Story 101-9a (#2050) — le seuil du compte d'arrondi, après `updated_at` : un
+        // lecteur par position ne se décale pas (place publiée par la v0.27.0).
         "difference_rounding_threshold",
+        // Story 85-2 : en fin de ligne, après le seuil publié par la v0.27.0 (reprise de
+        // `main` dans l'Epic 85), aucune colonne d'avant ne bouge.
+        "default_product_price_type",
+        "price_display",
     ])
     .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     for cis in rows {
@@ -1570,6 +1602,8 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
             fmt_dt(cis.created_at),
             fmt_dt(cis.updated_at),
             fmt_decimal_scale(cis.difference_rounding_threshold, DEC_19_4),
+            cis.default_product_price_type.as_str().to_string(),
+            cis.price_display.as_str().to_string(),
         ])
         .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     }
@@ -1714,6 +1748,8 @@ pub fn serialize_credit_notes_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "vat_rounding",
     ])
     .map_err(|e| map_csv_err("credit_notes", e))?;
     for cn in rows {
@@ -1731,6 +1767,7 @@ pub fn serialize_credit_notes_csv<W: Write>(
             cn.version.to_string(),
             fmt_dt(cn.created_at),
             fmt_dt(cn.updated_at),
+            cn.vat_rounding.as_str().to_string(),
         ])
         .map_err(|e| map_csv_err("credit_notes", e))?;
     }
@@ -1758,6 +1795,9 @@ pub fn serialize_credit_note_lines_csv<W: Write>(
         // Story 49-1a (D14) : en DERNIÈRE colonne, pour ne décaler aucune
         // colonne existante.
         "line_type",
+        // Story 85-2 : après `line_type`, même règle (fin de ligne).
+        "vat_code_id",
+        "price_type",
     ])
     .map_err(|e| map_csv_err("credit_note_lines", e))?;
     for l in rows {
@@ -1773,6 +1813,8 @@ pub fn serialize_credit_note_lines_csv<W: Write>(
             fmt_opt_i64(l.revenue_account_id),
             fmt_dt(l.created_at),
             l.line_type.as_str().to_string(),
+            fmt_opt_i64(l.vat_code_id),
+            l.price_type.as_str().to_string(),
         ])
         .map_err(|e| map_csv_err("credit_note_lines", e))?;
     }
@@ -1813,6 +1855,8 @@ pub fn serialize_supplier_invoices_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "prices_include_vat",
     ])
     .map_err(|e| map_csv_err("supplier_invoices", e))?;
     for si in rows {
@@ -1842,6 +1886,7 @@ pub fn serialize_supplier_invoices_csv<W: Write>(
             si.version.to_string(),
             fmt_dt(si.created_at),
             fmt_dt(si.updated_at),
+            fmt_bool(si.prices_include_vat),
         ])
         .map_err(|e| map_csv_err("supplier_invoices", e))?;
     }
@@ -1867,6 +1912,10 @@ pub fn serialize_supplier_invoice_lines_csv<W: Write>(
         "line_total",
         "expense_account_id",
         "created_at",
+        // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
+        "vat_code_id",
+        "vat_amount",
+        "declared_base_amount",
     ])
     .map_err(|e| map_csv_err("supplier_invoice_lines", e))?;
     for l in rows {
@@ -1881,6 +1930,9 @@ pub fn serialize_supplier_invoice_lines_csv<W: Write>(
             fmt_decimal_scale(l.line_total, DEC_19_4),
             l.expense_account_id.to_string(),
             fmt_dt(l.created_at),
+            fmt_opt_i64(l.vat_code_id),
+            fmt_opt_decimal_scale(l.vat_amount, DEC_19_4),
+            fmt_opt_decimal_scale(l.declared_base_amount, DEC_19_4),
         ])
         .map_err(|e| map_csv_err("supplier_invoice_lines", e))?;
     }
@@ -2505,6 +2557,10 @@ mod tests {
             pdf_sha256: Some("ab".repeat(32)),
             pdf_frozen_at: Some(naive_dt(2026, 6, 2, 9, 29, 0)),
             pdf_language: Some("DE".into()),
+            vat_rounding: Default::default(),
+            supply_country: None,
+            customer_vat_number: None,
+            reverse_charge: None,
             version: 3,
             created_at: naive_dt(2026, 6, 1, 8, 0, 0),
             updated_at: naive_dt(2026, 6, 15, 14, 0, 0),
@@ -2648,7 +2704,8 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 23 colonnes sur 24. Tout `ADD COLUMN` répercuté dans la
+    /// désigne qu'un fichier du serveur. 27 colonnes sur 28 (Story 85-6b1 :
+    /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
     /// `dunning_paused_*`, jadis oubliés) manque silencieusement de l'export.
@@ -2663,8 +2720,101 @@ mod tests {
             "id;company_id;contact_id;invoice_number;status;date;due_date;\
              payment_terms;total_amount;rounding_amount;journal_entry_id;paid_at;emailed_at;emailed_to;\
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
-             pdf_language;version;created_at;updated_at"
+             pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
+             customer_vat_number;reverse_charge"
         );
+    }
+
+    /// Story 85-2 (AC-7) : les colonnes des documents codés, **en fin de ligne**,
+    /// sur les neuf fichiers ; les colonnes d'avant ne bougent pas.
+    #[test]
+    fn documents_codes_colonnes_en_fin_de_ligne() {
+        fn entete(f: impl FnOnce(&mut Vec<u8>)) -> Vec<String> {
+            let mut buf = Vec::new();
+            f(&mut buf);
+            let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+            text.lines()
+                .next()
+                .expect("header")
+                .split(';')
+                .map(String::from)
+                .collect()
+        }
+        let cas: Vec<(&str, Vec<String>, &[&str])> = vec![
+            (
+                "products",
+                entete(|b| serialize_products_csv(&[], b).unwrap()),
+                &["updated_at", "vat_code_id", "price_type"],
+            ),
+            (
+                "contacts",
+                entete(|b| serialize_contacts_csv(&[], b).unwrap()),
+                &["updated_at", "vat_number"],
+            ),
+            (
+                "invoice_lines",
+                entete(|b| serialize_invoice_lines_csv(&[], b).unwrap()),
+                &["created_at", "line_type", "vat_code_id", "price_type"],
+            ),
+            (
+                "credit_notes",
+                entete(|b| serialize_credit_notes_csv(&[], b).unwrap()),
+                &["updated_at", "vat_rounding"],
+            ),
+            (
+                "credit_note_lines",
+                entete(|b| serialize_credit_note_lines_csv(&[], b).unwrap()),
+                &["created_at", "line_type", "vat_code_id", "price_type"],
+            ),
+            (
+                "supplier_invoices",
+                entete(|b| serialize_supplier_invoices_csv(&[], b).unwrap()),
+                &["updated_at", "prices_include_vat"],
+            ),
+            (
+                "supplier_invoice_lines",
+                entete(|b| serialize_supplier_invoice_lines_csv(&[], b).unwrap()),
+                &[
+                    "created_at",
+                    "vat_code_id",
+                    "vat_amount",
+                    "declared_base_amount",
+                ],
+            ),
+            (
+                "company_invoice_settings",
+                entete(|b| serialize_company_invoice_settings_csv(&[], b).unwrap()),
+                &[
+                    "updated_at",
+                    "difference_rounding_threshold",
+                    "default_product_price_type",
+                    "price_display",
+                ],
+            ),
+            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne.
+            (
+                "invoices",
+                entete(|b| serialize_invoices_csv(&[], b).unwrap()),
+                &[
+                    "vat_rounding",
+                    "supply_country",
+                    "customer_vat_number",
+                    "reverse_charge",
+                ],
+            ),
+            (
+                "vat_codes",
+                entete(|b| serialize_vat_codes_csv(&[], b).unwrap()),
+                &["updated_at", "jurisdiction", "reverse_charge"],
+            ),
+        ];
+        for (table, colonnes, fin) in cas {
+            assert_eq!(
+                &colonnes[colonnes.len() - fin.len()..],
+                fin,
+                "{table} : colonnes neuves en fin de ligne"
+            );
+        }
     }
 
     /// #262 : les champs envoi e-mail (Epic 20) et suspension de relance (21-5a),

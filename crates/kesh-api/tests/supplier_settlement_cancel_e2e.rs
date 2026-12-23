@@ -144,6 +144,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -200,6 +201,7 @@ async fn open_invoice_of_au(
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: supplier,
             supplier_invoice_number: Some(number.into()),
@@ -211,6 +213,9 @@ async fn open_invoice_of_au(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),

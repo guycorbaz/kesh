@@ -76,6 +76,7 @@ impl Decor {
 
     fn nouvelle(&self, date: NaiveDate, numero: Option<&str>) -> NewSupplierInvoice {
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: self.company(),
             contact_id: self.f.supplier_id,
             supplier_invoice_number: numero.map(str::to_string),
@@ -87,6 +88,9 @@ impl Decor {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Ligne".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100),

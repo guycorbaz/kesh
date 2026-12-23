@@ -233,6 +233,13 @@ fn rejected(body: &Value) -> Vec<(String, String, String, String)> {
         .iter()
         .map(|r| {
             assert!(r["accountId"].is_i64(), "accountId : {r}");
+            // Story 85-4a (revue de code P3, L-2) : un refus de TYPE ne porte pas
+            // les champs du refus de rôle (`expectedRole`, `actualRole`).
+            let o = r.as_object().unwrap();
+            assert!(
+                !o.contains_key("expectedRole") && !o.contains_key("actualRole"),
+                "refus de type sans champs de rôle : {r}"
+            );
             (
                 r["accountNumber"].as_str().unwrap().to_string(),
                 r["setting"].as_str().unwrap().to_string(),
@@ -278,6 +285,32 @@ async fn ac7_sale_validation_names_the_retyped_receivable(pool: MySqlPool) {
     );
     let inv = app.get(&format!("/api/v1/invoices/{id}")).await;
     assert_eq!(inv["status"], "draft", "la facture reste brouillon");
+}
+
+/// Story 85-8b (AC-2, T-5) — un refus de **type** garde sa phrase d'action de
+/// type : la phrase de rôle (refus de rôle de la TVA due, 85-4a) ne la remplace
+/// que quand tous les comptes refusés le sont pour leur rôle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_refus_de_type_garde_sa_phrase(pool: MySqlPool) {
+    let (app, seeded, contact) = setup(&pool).await;
+    let id = draft_invoice(&app, contact).await;
+    app.retype(seeded.accounts["1100"], AccountType::Liability)
+        .await;
+    let (status, body) = app
+        .send(
+            reqwest::Method::POST,
+            &format!("/api/v1/invoices/{id}/validate"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["error"]["code"], "DESIGNATED_ACCOUNT_WRONG_TYPE");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with(ACTION),
+        "phrase d'action de type : {body}"
+    );
+    assert!(!message.contains("rôle"), "aucune phrase de rôle : {body}");
 }
 
 /// AC7 — deux comptes aux types attendus différents (créance en passif, TVA due
@@ -518,13 +551,13 @@ async fn ac10_credit_note_stays_possible_on_a_retyped_receivable_and_vat_payable
     assert_eq!(status, 201, "avoir sur la TVA due retypée : {note}");
 }
 
-/// Story 36-9 (#1044, AC7) — le **solde du reste** en escompte d'une facture à
-/// TVA dont le compte de TVA due a été retypé en actif depuis sa désignation :
-/// 400 `DESIGNATED_ACCOUNT_WRONG_TYPE`, les `details`, le message fr-CH entier ;
-/// la facture reste soldable. Le compte rendu à son type, **la même requête,
-/// même `version`**, réussit : « telle quelle » est vrai.
+/// Story 85-1 (AC-7, C-1-2), qui lève le refus de la Story 36-9 (#1044, AC7) — le
+/// **solde du reste** en escompte d'une facture à TVA dont le compte de TVA due a
+/// été retypé en actif depuis sa désignation passe en 200 : la TVA se corrige sur
+/// le compte que la vente a crédité, tel qu'il est (« mêmes comptes que l'origine,
+/// seule l'inactivité bloque »). L'écriture débite ce compte.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn ac7_write_off_names_the_retyped_vat_payable(pool: MySqlPool) {
+async fn ac7_write_off_passes_on_the_retyped_vat_payable_of_the_sale(pool: MySqlPool) {
     let (app, seeded, contact) = setup(&pool).await;
     sqlx::query(
         "UPDATE company_invoice_settings SET default_discount_account_id = ? WHERE company_id = ?",
@@ -546,50 +579,35 @@ async fn ac7_write_off_names_the_retyped_vat_payable(pool: MySqlPool) {
     app.retype(seeded.accounts["2000"], AccountType::Asset)
         .await;
     let before = app.get(&format!("/api/v1/invoices/{id}")).await;
-    let request = json!({
-        "nature": "discount",
-        "settledOn": "2026-06-15",
-        "version": before["version"],
-    });
 
     let (status, body) = app
         .send(
             reqwest::Method::POST,
             &format!("/api/v1/invoices/{id}/write-off"),
-            request.clone(),
+            json!({
+                "nature": "discount",
+                "settledOn": "2026-06-15",
+                "version": before["version"],
+            }),
         )
         .await;
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body["error"]["code"], "DESIGNATED_ACCOUNT_WRONG_TYPE");
-    assert_eq!(
-        rejected(&body),
-        vec![r("2000", "vatPayable", "Liability", "Asset")]
-    );
-    assert_eq!(
-        body["error"]["details"]["rejected"][0]["accountId"],
-        seeded.accounts["2000"]
-    );
-    assert_eq!(
-        body["error"]["message"],
-        format!(
-            "Le compte 2000, désigné comme compte TVA due dans Administration → Facturation, est un compte d’actif ; ce réglage demande un compte de passif. {ACTION}"
-        )
-    );
+    assert_eq!(status, 200, "le solde passe sur le compte retypé : {body}");
     let after = app.get(&format!("/api/v1/invoices/{id}")).await;
-    assert_eq!(after["status"], "validated", "la facture reste validée");
-    assert_eq!(after["version"], before["version"], "version inchangée");
-    assert_eq!(after["amountDue"], before["amountDue"], "reste dû inchangé");
-
-    app.retype(seeded.accounts["2000"], AccountType::Liability)
-        .await;
-    let (status, body) = app
-        .send(
-            reqwest::Method::POST,
-            &format!("/api/v1/invoices/{id}/write-off"),
-            request,
-        )
-        .await;
-    assert_eq!(status, 200, "la même requête passe, telle quelle : {body}");
+    assert!(!after["paidAt"].is_null(), "la facture est payée");
+    let vat_debits: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entry_lines jel \
+         JOIN invoice_settlements s ON s.journal_entry_id = jel.entry_id \
+         WHERE s.invoice_id = ? AND jel.account_id = ? AND jel.debit > 0",
+    )
+    .bind(id)
+    .bind(seeded.accounts["2000"])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        vat_debits >= 1,
+        "la TVA est corrigée sur le compte de la vente"
+    );
 }
 
 /// AC9 (D4) — la page des réglages juge les quatre champs par la constante que

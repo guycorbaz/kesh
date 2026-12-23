@@ -8,7 +8,10 @@
  * de précision au-delà de `Number.MAX_SAFE_INTEGER`).
  */
 
-export type ProductSortBy = 'Name' | 'UnitPrice' | 'VatRate' | 'CreatedAt';
+import type { TypeDePrix } from './price-type';
+import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+
+export type ProductSortBy ='Name' | 'UnitPrice' | 'VatRate' | 'CreatedAt';
 
 export type SortDirection = 'Asc' | 'Desc';
 
@@ -29,10 +32,22 @@ export interface ProductResponse {
 	 * Toujours **présent** dans la réponse, jamais omis.
 	 */
 	defaultRevenueAccountId: number | null;
+	/**
+	 * Story 85-4b (AC-12) — le code TVA de l'article (85-4a), `null` sans code. Il **propose** le
+	 * code d'une ligne de facture (rang « article »), jamais recopié par l'écran.
+	 */
+	vatCodeId: number | null;
+	/** Story 85-4b (AC-12) — le type de prix de l'article (`net` seul servi, C-0-7). */
+	priceType: TypeDePrix;
 	active: boolean;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
+	/**
+	 * Story 85-4b (AC-12) — les avertissements de l'écriture (`POST`, `PUT`) : `VAT_RATE_FROM_CODE`,
+	 * `VAT_RATE_MISSING_AT_DATE`. Absent d'un `GET`.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 export interface CreateProductRequest {
@@ -51,6 +66,13 @@ export interface CreateProductRequest {
 	 * sert création et modification et masquerait un oubli.
 	 */
 	defaultRevenueAccountId: number | null;
+	/**
+	 * Story 85-4b (AC-12) — ⚠️ **non optionnel**, sur le modèle de `defaultRevenueAccountId` : le
+	 * `PUT` remplace tout, et omettre la clé **efface** le code (85-4a, AC-1).
+	 */
+	vatCodeId: number | null;
+	/** Story 85-4b (AC-12) — le type de prix (`TYPES_DE_PRIX_SERVIS`). */
+	priceType: TypeDePrix;
 }
 
 export interface UpdateProductRequest {
@@ -60,6 +82,9 @@ export interface UpdateProductRequest {
 	vatRate: string;
 	/** Cf. `CreateProductRequest` — non optionnel, et pour la même raison. */
 	defaultRevenueAccountId: number | null;
+	/** Cf. `CreateProductRequest` — non optionnel (remplacement complet). */
+	vatCodeId: number | null;
+	priceType: TypeDePrix;
 	version: number;
 }
 

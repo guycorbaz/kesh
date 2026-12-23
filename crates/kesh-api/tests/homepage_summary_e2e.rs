@@ -1064,6 +1064,7 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
     let validated = supplier_invoices::create_validated(
         &pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some("F-33".into()),
@@ -1075,6 +1076,9 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: dec!(120),
@@ -1125,6 +1129,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(admin),
         NewContact {
+            vat_number: None,
             company_id: company,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -1161,12 +1166,16 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(admin),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company,
             contact_id: contact,
             date: invoice_date,
             due_date: Some(invoice_date),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

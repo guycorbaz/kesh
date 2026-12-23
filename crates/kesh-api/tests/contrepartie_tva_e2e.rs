@@ -27,8 +27,8 @@ use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta, Utc};
 use common::tva_contrepartie::{
-    ComptesTva, assujettir, code_du_jeu, code_propre, defaut_du_compte, derniere_trace, designer,
-    installer, lignes_codees,
+    ComptesTva, assujettir, code_du_jeu, code_propre, code_sans_impot_prealable, defaut_du_compte,
+    derniere_trace, designer, installer, lignes_codees,
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
@@ -995,6 +995,11 @@ struct Paypal {
 }
 
 async fn monter_paypal(pool: &MySqlPool) -> Paypal {
+    monter_paypal_a(pool, VatMethod::Effective).await
+}
+
+/// [`monter_paypal`], l'année 2020 réglée à la méthode `methode` (Story 85-8a2).
+async fn monter_paypal_a(pool: &MySqlPool, methode: VatMethod) -> Paypal {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     mark_onboarding_complete(pool).await.expect("onboarding");
     disable_rounding_to_5_centimes(pool, seeded.company_id)
@@ -1107,7 +1112,7 @@ async fn monter_paypal(pool: &MySqlPool) -> Paypal {
         .await
         .unwrap();
     assert_eq!(resp.status().as_u16(), 201, "import");
-    assujettir(pool, c, 2020, &[(2020, VatMethod::Effective)]).await;
+    assujettir(pool, c, 2020, &[(2020, methode)]).await;
     p
 }
 
@@ -1330,5 +1335,101 @@ async fn paypal_changement_de_contrat_client_d_api_d_avant(pool: MySqlPool) {
     assert_eq!(
         trace["vat"],
         json!({ "vat_code_id": hors, "source": "account", "tax_line": false })
+    );
+}
+
+// ------------------------------------------------------------
+// Story 85-8a2 (AC-6, AC-7 (d), (d′), (e), AC-12) — le code d'achat « sans impôt
+// préalable » n'est proposé par aucun chemin hors méthode effective
+// ------------------------------------------------------------
+
+/// TDFN, défaut « sans impôt préalable » (retrouvé par ses attributs) sur le compte de
+/// charge : le candidat de règle des propositions de rapprochement
+/// (`GET /reconciliation/proposals`) n'affiche plus ce code (`vat` omis) ; l'acceptation
+/// sans `vatCodeId` écrit une ligne de contrepartie sans code ; avec `null`, la trace ne
+/// porte plus de proposition écartée (`override_none`) — AC-12.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_tdfn_sans_impot_prealable_non_propose(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::NetTaxRate)]).await;
+    let sansip = code_sans_impot_prealable(&pool, b.cid()).await;
+    defaut_du_compte(&pool, b.charge, Some(sansip)).await;
+    let t = b.achat().await;
+    let c = b.candidat(t).await;
+    assert!(c.get("vat").is_none(), "aucun code proposé en TDFN : {c}");
+    let (e, _) = b
+        .accepter_un(b.proposition(t, b.regle_achat, b.charge, None))
+        .await;
+    assert!(
+        lignes_codees(&pool, e).await.iter().all(|l| l.3.is_none()),
+        "ligne de contrepartie sans code"
+    );
+    let t = b.achat().await;
+    b.accepter_un(b.proposition(t, b.regle_achat, b.charge, Some(Value::Null)))
+        .await;
+    let trace = derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert!(
+        trace.get("vat").is_none(),
+        "aucune proposition écartée : {trace}"
+    );
+}
+
+/// L'exception (85-7a, C-0-17 ; C-8a2-3) : société **non inscrite** à la date, même
+/// défaut — le code reste proposé (il n'exige pas l'assujettissement) et la ligne de
+/// contrepartie s'écrit en base seule, comme avant la story.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_non_inscrite_sans_impot_prealable_propose(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    let sansip = code_sans_impot_prealable(&pool, b.cid()).await;
+    defaut_du_compte(&pool, b.charge, Some(sansip)).await;
+    let t = b.achat().await;
+    let c = b.candidat(t).await;
+    assert_eq!(c["vat"]["vatCodeId"], sansip, "{c}");
+    assert_eq!(c["vat"]["source"], "account", "{c}");
+    let (e, _) = b
+        .accepter_un(b.proposition(t, b.regle_achat, b.charge, None))
+        .await;
+    assert_eq!(
+        lignes_codees(&pool, e).await,
+        vec![
+            (b.banque, dec!(0), dec!(54.05), None, None, None),
+            (
+                b.charge,
+                dec!(54.05),
+                dec!(0),
+                Some(sansip),
+                Some("base".into()),
+                Some(1)
+            ),
+        ]
+    );
+}
+
+/// Frais de prestataire en CHF, année en TDFN, défaut « sans impôt préalable » : la revue
+/// PayPal (`GET /paypal/review`, `remplir_vat_revue`, la même fonction pour Stripe et Wise)
+/// n'affiche plus ce code (`vat` omis), et l'acceptation des frais écrit une ligne sans
+/// code.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paypal_frais_tdfn_sans_impot_prealable_non_propose(pool: MySqlPool) {
+    let p = monter_paypal_a(&pool, VatMethod::NetTaxRate).await;
+    let sansip = code_sans_impot_prealable(&pool, p.cid()).await;
+    defaut_du_compte(&pool, p.frais_chf, Some(sansip)).await;
+    let f = p.tx("0TEST00000000006F:FEE").await;
+    let revue = p.revue().await;
+    let prop = Paypal::de_la_revue(&revue, f);
+    assert!(
+        prop.get("vat").is_none(),
+        "aucun code proposé en TDFN : {prop}"
+    );
+    let (s, b) = p
+        .accepter(vec![json!({
+            "type": "fee", "bankTransactionId": f, "feeAccountId": p.frais_chf,
+        })])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let e = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    assert!(
+        lignes_codees(&pool, e).await.iter().all(|l| l.3.is_none()),
+        "frais sans code"
     );
 }

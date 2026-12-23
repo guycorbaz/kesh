@@ -278,6 +278,7 @@ async fn seed_bank_and_contact(pool: &MySqlPool, company_id: i64, admin_id: i64)
         pool,
         Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -316,12 +317,16 @@ async fn seed_validated_invoice(
         pool,
         Acteur::utilisateur(admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: Some(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
             payment_terms: Some("30 jours net".into()),
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),

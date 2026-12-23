@@ -921,20 +921,67 @@ pub fn valider_champs_inscription(
             .map(|n| n.as_str().to_string())
             .map_err(|e| ErreurChamp::new("vatNumber", e.to_string()));
     }
-    let n = numero.trim().to_ascii_uppercase();
-    if (2..=NUMERO_ETRANGER_MAX_LEN).contains(&n.len())
-        && n.bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-    {
-        Ok(n)
-    } else {
-        Err(ErreurChamp::new(
+    numero_tva_etranger(numero).ok_or_else(|| {
+        ErreurChamp::new(
             "vatNumber",
             format!(
                 "numéro TVA « {numero} » invalide pour {juridiction} : 2 à \
                  {NUMERO_ETRANGER_MAX_LEN} lettres ou chiffres"
             ),
-        ))
+        )
+    })
+}
+
+/// La règle d'un numéro TVA **étranger** (Story 85-4a, AC-11 : extraite de
+/// [`valider_champs_inscription`] sans changer ce qu'elle accepte) : rogné, en
+/// majuscules, de 2 à [`NUMERO_ETRANGER_MAX_LEN`] lettres ASCII ou chiffres.
+/// **Seule** écriture de la règle, partagée par l'inscription et le contact.
+pub fn numero_tva_etranger(numero: &str) -> Option<String> {
+    let n = numero.trim().to_ascii_uppercase();
+    ((2..=NUMERO_ETRANGER_MAX_LEN).contains(&n.len())
+        && n.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
+    .then_some(n)
+}
+
+/// Le numéro TVA d'un **contact** (Story 85-4a, AC-11, C-4a-14), normalisé :
+/// espaces, points et tirets retirés, majuscules (pré-traitement propre au
+/// contact) ; un numéro qui commence par `CHE` se contrôle par [`CheNumber`]
+/// (forme, modulo 11, suffixe `TVA`/`MWST`/`IVA`/`VAT` accepté puis retiré) et se
+/// rend en forme normalisée `CHE` + 9 chiffres ; tout autre numéro suit
+/// [`numero_tva_etranger`]. Refus : la **cause fermée**
+/// [`NumeroTvaContactInvalide`] (revue de code P2, L-1 : l'appelant la traduit, il
+/// ne recalcule ni le nettoyage ni le préfixe).
+pub fn normaliser_numero_tva_contact(numero: &str) -> Result<String, NumeroTvaContactInvalide> {
+    let nettoye: String = numero
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '-')
+        .collect::<String>()
+        .to_uppercase();
+    if nettoye.starts_with("CHE") {
+        return CheNumber::new(&nettoye)
+            .map(|n| n.as_str().to_string())
+            .map_err(|_| NumeroTvaContactInvalide::FormeSuisse);
+    }
+    numero_tva_etranger(&nettoye).ok_or(NumeroTvaContactInvalide::FormeEtrangere)
+}
+
+/// La cause du refus d'un numéro TVA de contact ([`normaliser_numero_tva_contact`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumeroTvaContactInvalide {
+    /// Le numéro commence par `CHE` : forme ou chiffre de contrôle faux.
+    FormeSuisse,
+    /// Tout autre numéro : pas 2 à [`NUMERO_ETRANGER_MAX_LEN`] lettres ou chiffres.
+    FormeEtrangere,
+}
+
+impl NumeroTvaContactInvalide {
+    /// La valeur de `details.reason` (`swiss_format`, `foreign_format`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::FormeSuisse => "swiss_format",
+            Self::FormeEtrangere => "foreign_format",
+        }
     }
 }
 
