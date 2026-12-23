@@ -14,10 +14,6 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
-	async function logout() {
-		await authState.logout();
-		window.location.replace('/login');
-	}
 </script>
 
 <div class="flex flex-col items-center gap-4 p-8 text-center" data-testid="onboarding-screen-admin-only">
@@ -30,7 +26,7 @@
 			"La configuration n'est pas terminée. Seul un administrateur peut la terminer : adressez-vous à lui."
 		)}
 	</p>
-	<Button variant="outline" onclick={logout} data-testid="onboarding-admin-only-logout">
+	<Button variant="outline" onclick={() => authState.logoutAndLeave()} data-testid="onboarding-admin-only-logout">
 		{i18nMsg('onboarding-admin-only-logout', 'Se déconnecter')}
 	</Button>
 </div>

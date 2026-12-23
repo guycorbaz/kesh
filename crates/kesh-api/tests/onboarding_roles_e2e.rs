@@ -181,8 +181,10 @@ async fn user_token(app: &TestApp, pool: &MySqlPool, username: &str, role: &str)
     login_as(app, username).await
 }
 
-/// Ce que le refus ne doit pas toucher : l'état de l'assistant, les sociétés,
-/// le journal d'audit.
+/// Ce qui est lu pour prouver que le refus n'écrit rien : l'état de
+/// l'assistant (`step_completed`, `version`, `is_demo`, `ui_mode`), les
+/// sociétés (nom, type, langue comptable, localité, et leur nombre) et le
+/// journal d'audit (`MAX(id)`) ne bougent pas.
 type Observable = (
     (i64, i64, bool, Option<String>),
     Vec<String>,

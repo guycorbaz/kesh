@@ -9,7 +9,7 @@ const { auth } = vi.hoisted(() => ({
 	auth: {
 		currentUser: { role: 'Admin' } as { role: string } | null,
 		isAuthenticated: true,
-		logout: vi.fn(() => Promise.resolve()),
+		logoutAndLeave: vi.fn(() => Promise.resolve()),
 	},
 }));
 
@@ -48,7 +48,7 @@ async function atStep(stepCompleted: number, isDemo = false) {
 describe('assistant — écran neutre du non-administrateur (Story 113-1)', () => {
 	beforeEach(() => {
 		auth.currentUser = { role: 'Admin' };
-		auth.logout.mockClear();
+		auth.logoutAndLeave.mockClear();
 	});
 
 	for (const role of ['Comptable', 'Consultation']) {
@@ -73,18 +73,16 @@ describe('assistant — écran neutre du non-administrateur (Story 113-1)', () =
 		}
 	}
 
-	it('Comptable : le bouton « Se déconnecter » déconnecte', async () => {
+	// La déconnexion et le départ vers /login sont prouvés au store (`auth.svelte.test.ts`,
+	// `logoutAndLeave`) ; ici, que le bouton les appelle.
+	it('Comptable : le bouton « Se déconnecter » appelle `logoutAndLeave`', async () => {
 		auth.currentUser = { role: 'Comptable' };
 		await atStep(0);
-		const replace = vi.fn();
-		vi.stubGlobal('location', { ...window.location, replace });
 		const { unmount } = render(Page);
 		const bouton = screen.getByTestId('onboarding-admin-only-logout');
 		expect(bouton.textContent).toContain('Se déconnecter');
 		await fireEvent.click(bouton);
-		await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
-		expect(auth.logout).toHaveBeenCalledTimes(1);
-		vi.unstubAllGlobals();
+		expect(auth.logoutAndLeave).toHaveBeenCalledTimes(1);
 		unmount();
 	});
 

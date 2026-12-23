@@ -380,10 +380,7 @@
 					<!-- Déconnexion -->
 					<DropdownMenu.Item
 						data-testid="user-menu-logout"
-						onclick={async () => {
-							await authState.logout();
-							window.location.replace('/login');
-						}}
+						onclick={() => authState.logoutAndLeave()}
 					>
 						<LogOut class="mr-2 h-4 w-4" aria-hidden="true" />
 						{i18nMsg('layout-logout', 'Se déconnecter')}
