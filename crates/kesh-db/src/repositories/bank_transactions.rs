@@ -183,26 +183,3 @@ pub async fn existing_transactions_by_ids(
     }
     Ok(found)
 }
-
-/// Les identifiants de transaction, parmi `transaction_ids`, que le compte
-/// bancaire porte déjà, chacun une fois (Story 38-11b, AC-6) : lecture par
-/// identifiant seul, sans sens ni montant.
-///
-/// Même contrat qu'[`existing_transactions_by_ids`], sur laquelle elle est
-/// écrite (Story 39-13). Elle n'a plus d'appelant dans `kesh-api` depuis la
-/// Story 39-14 (le cœur commun lit `existing_transactions_by_ids`) ; elle
-/// reste publique parce qu'une branche d'epic non encore fusionnée l'appelle.
-pub async fn existing_transaction_ids(
-    conn: &mut sqlx::MySqlConnection,
-    company_id: i64,
-    bank_account_id: i64,
-    transaction_ids: &[String],
-) -> Result<std::collections::HashSet<String>, DbError> {
-    Ok(
-        existing_transactions_by_ids(conn, company_id, bank_account_id, transaction_ids)
-            .await?
-            .into_iter()
-            .map(|t| t.transaction_id)
-            .collect(),
-    )
-}
