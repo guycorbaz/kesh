@@ -703,7 +703,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 260 + 1 (85-7a) = **261**, `conforme` **235**, `ecartee` **26**, relevés par la garde.
 // **194** (Story 80-1b, fiche de bail) : + 2 — `leaseStateLabel` (`lease-helpers.ts`) et `clientMessage` (`LeaseForm.svelte`), chacune un `switch` d'appels `i18nMsg` littéraux ; `conforme` **172**, `ecartee` **22**, relevés par la garde.
-// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 261 + 2 (80-1b) = **263**, `conforme` **237**, `ecartee` **26**, à confirmer par la garde.
+// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 261 + 2 (80-1b) = **263**, `conforme` **237**, `ecartee` **26**, relevés par la garde (Vitest vert le 2026-12-24).
 const CANDIDATES_ATTENDUES = 263;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

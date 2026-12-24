@@ -1892,7 +1892,7 @@ const ATTENDU = {
 	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
 	// Story 80-1b (fiche de bail, écran) : **4314 → 4417** (+103 sites d'appel, `features/leases/` et `routes/(app)/leases/`, la ligne de menu comprise), relevés par la garde (« expected 4417 to be 4314 »). `sitesNonResolus` **31 → 32** : le libellé du taux de TVA de `LeaseForm.svelte` passe par la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, opt.fallback)`, clés `product-vat-*`) — **angle mort assumé**, comme celui de `products/+page.svelte`.
 	// Story 80-1b, remédiation de la revue P1 (2026-12-10) : **4417 → 4423** (+6 sites : les refus « préavis non entier », « garantie négative » et « taux illisibles », l'avis des taux de TVA de la fiche et de la liste, l'avis de la liste), relevés par la garde (« expected 4423 to be 4417 »).
-	// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 5736 + (4423 − 4314) = **5845**, à confirmer par la garde.
+	// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 5736 + (4423 − 4314) = **5845**, relevé par la garde (Vitest vert le 2026-12-24).
 	sitesTotal: 5845,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
