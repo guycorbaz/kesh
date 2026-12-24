@@ -33,10 +33,10 @@ passait d'abord, elle mettrait ce `<select>` dans `NativeSelect` pour qu'il disp
 
 | Ce que fait la 80-1c | Ce que la 80-1d lui laisse / en reprend |
 |---|---|
-| remplace le `<select>` du taux (`LeaseForm.svelte:584-599`) par `VatCodeSelect`, avec un libellé « Code TVA (facultatif) » écrit à la main | la 80-1d met ce champ dans `FormField` (libellé, aide, erreur), sans toucher à `VatCodeSelect` ni à ses règles |
+| remplace le `<select>` du taux (`LeaseForm.svelte:584-599`) par `VatCodeSelect`, avec un libellé « Code TVA (facultatif) » écrit à la main | la 80-1d **laisse ce champ hors de `FormField`** (écart assumé E-11) : `VatCodeSelect` (composant du contributeur de la TVA, `features/vat-codes`) ne reçoit ni `id`, ni `aria-describedby`, ni `aria-invalid` (`VatCodeSelect.svelte:63, 89, 260, 317`), et son libellé garde la mention « (facultatif) » écrite par la 80-1c ; la 80-1d ne touche ni au composant ni à ses règles |
 | retire `getVatRates`, l'avis « taux désactivé », la marque « Taux désactivé » de la liste, et les clés du taux | la 80-1d ne touche à rien de la TVA ; elle garde l'avis `lease-vat-code-issue` de la 80-1c tel quel (écart E-7) |
-| **doit** retirer la ligne `LeaseForm.svelte` de `SELECTS_BRUTS` (`formulaires-inventory.test.ts:67`) et passer le total de 48 à 47 (l. 258-261) : la garde « toute ligne de la table écrit encore un `<select>` brut » (l. 247-250) **rougit** dès que le `<select>` disparaît. La fiche de la 80-1c dit le contraire (« inchangé, l'autre story l'en sortira », l. 139-140) : **à corriger dans la 80-1c** (point pour l'orchestrateur, § *Questions*) | la 80-1d vérifie l'absence de la ligne et retire la constante `BAUX` si elle reste (l. 48-49) ; elle retire seule la ligne de `DATES_NATIVES` |
-| change les tests E2E du taux (`leases.spec.ts:101, 403, 452-497, 610-636`) | la 80-1d ne les reprend pas ; elle change les autres (§ *Inventaire des tests*) |
+| retire la ligne `LeaseForm.svelte` de `SELECTS_BRUTS` (`formulaires-inventory.test.ts:67`), la constante `BAUX` (l. 48-49) et passe le total de 48 à 47 (l. 258-262) : fiche de la 80-1c à `f9437cba7`, l. 160-168 | la 80-1d vérifie au T0 que la ligne et la constante sont parties (sinon AC 5 ici) ; elle retire seule la ligne de `DATES_NATIVES` |
+| change les tests E2E du taux (`leases.spec.ts:101, 403, 452-497, 610-636`) | la 80-1d ne les reprend pas (le champ du code TVA restant hors `FormField`, leurs sélecteurs ne changent pas) ; elle change les autres (§ *Inventaire des tests*) |
 
 L'ordre inverse est écarté (Q3) : la 80-1d n'emploie pas `NativeSelect` et ne touche pas au `<select>` du taux. Si,
 au préalable (T0), la 80-1c n'est pas fusionnée, la 80-1d attend.
@@ -107,6 +107,9 @@ et des symptômes ; et `charte-interface-ecarts.md`) : **aucune issue ne tient l
 depuis le 2026-12-16 sur la seule saisie d'écriture ; #1525 et #1238 portent sur autre chose). Les dix sont **à ouvrir
 par l'orchestrateur**, une issue par écart, dans les limites du `CLAUDE.md` (§ *Issue Tracking Rule* : 5 s au moins
 entre deux créations), avant le développement ; leur numéro remplace alors « à ouvrir » dans la colonne *Issue*.
+**Ajouts de la validation (passe 1, 2026-12-24 ; non décidés par le Project Lead, qui n'avait vu que les dix)** : E-11
+(le champ du code TVA de la 80-1c, que `FormField` ne peut pas recevoir sans toucher au composant du contributeur) ;
+et la *Remarque* jointe à E-9 (même cause : `FormField` n'a pas de libellé masqué). Cela fait **onze** issues à ouvrir.
 
 | N° | Règle | Ce qui reste | Tenu par | Issue |
 |---|---|---|---|---|
@@ -118,8 +121,9 @@ entre deux créations), avant le développement ; leur numéro remplace alors «
 | E-6 | CO5 | fiche en lecture seule rendue par un `<fieldset disabled>` (aspect « désactivé », non « lecture seule ») | `Input`, `FormField` (état lecture seule à définir) | à ouvrir par l'orchestrateur : « Fiche d'un bail archivé : la lecture seule s'affiche comme des champs désactivés (charte CO5 ; état lecture seule d'`Input` et `FormField` à définir) » |
 | E-7 | ME4 | avis d'attention (doublon, l. 788-795 ; avis du code TVA de la 80-1c) en `bg-badge-warning` écrit à la main | `Notice` : seul le ton `erreur` existe | à ouvrir par l'orchestrateur : « Fiche d'un bail : avis d'attention (doublon, code TVA) en couleur écrite à la main (charte ME4 ; `Notice` sans ton attention) » |
 | E-8 | ME1 | toasts « Fiche de bail enregistrée. » / « créée. » sans nommer le bail | — (cas rare, sans effet sur les comptes) | à ouvrir par l'orchestrateur : « Fiche d'un bail : les toasts « enregistrée » et « créée » ne nomment pas le bail (charte ME1) » |
-| E-9 | AC3 | les champs des lignes du loyer (date, montant) n'ont pas de libellé visible (`aria-label`, l. 455, 462, 475) : `FormField` ne s'y emploie pas, leur erreur reste reliée à la main | `FormField` (pas de variante sans libellé visible) | à ouvrir par l'orchestrateur : « Fiche d'un bail : date et montant des lignes du loyer sans libellé visible, erreur reliée à la main (charte AC3 ; `FormField` sans variante sans libellé) » |
+| E-9 | AC3, FO2 | les champs des lignes du loyer (date, montant) n'ont pas de libellé visible (`aria-label`, l. 455, 462, 475) ; la *Remarque* a un libellé masqué (`sr-only`, l. 773) sous le titre de section « Remarque » (l. 768-770) : `FormField` ne s'emploie pas pour ces trois champs (il afficherait « Remarque » deux fois, `form-field.svelte:82`), leur erreur reste reliée à la main, et la *Remarque* ne porte pas « (facultatif) » | `FormField` (pas de variante sans libellé visible) | à ouvrir par l'orchestrateur : « Fiche d'un bail : lignes du loyer et remarque sans libellé visible, erreur reliée à la main, remarque non marquée facultative (charte AC3, FO2 ; `FormField` sans variante sans libellé) » |
 | E-10 | AC3 | `ContactPicker` (locataire) ne reçoit que `id` : ni `aria-describedby` ni `aria-invalid` (`lib/components/invoices/ContactPicker.svelte:45-56`) ; son erreur s'affiche sous le champ sans lui être reliée | composant partagé, hors du domaine des baux | à ouvrir par l'orchestrateur : « `ContactPicker` : ni `aria-describedby` ni `aria-invalid`, l'erreur du champ ne lui est pas reliée (charte AC3) » |
+| E-11 | AC3, FO1, FO2 | le champ du code TVA (80-1c) reste hors de `FormField` : `VatCodeSelect` pose seul son `id` (`${idPrefix}-vat-code`, l. 89) et son `aria-describedby` (l. 260, 317 : aide et « aucun résultat » seulement) ; son erreur (snippet `fieldError`) n'est pas reliée au champ ; « (facultatif) » est écrit dans la valeur du libellé (`leases-field-vat-code`), non par `FormField optional` | `VatCodeSelect` (composant du contributeur de la TVA, `features/vat-codes`) : props `describedBy` et `invalid` à ajouter, avec son accord | à ouvrir par l'orchestrateur : « `VatCodeSelect` : ni `aria-invalid` ni liaison de l'erreur, champ inutilisable dans `FormField` (charte AC3, FO1) » |
 
 ## Critères d'acceptation
 
@@ -128,13 +132,19 @@ entre deux créations), avant le développement ; leur numéro remplace alors «
 1. `LeaseForm.svelte` n'écrit plus aucun `type="date"` : les six champs passent à `DateInput`
    (`$lib/components/ui/date-input`), `value` liée restant au format `AAAA-MM-JJ`. Les identifiants `lease-f-<clé>` sont
    conservés (passés à `FormField id=…` ou au `DateInput` des lignes), pour `focusFirst`, `onFormInput` et `refusalPlace`.
+   Seul le champ du code TVA (80-1c, E-11) garde l'`id` que pose `VatCodeSelect` : la 80-1d n'y touche pas.
 2. Le miroir de la première ligne (`rent-0-validFrom`) reste un `DateInput` désactivé qui montre la date d'entrée à la
    forme suisse.
 3. Un texte de date illisible bloque l'envoi : `validateLeaseForm` reçoit l'ensemble des clés de date illisibles et rend
    pour chacune un refus `'date-format'` (qui l'emporte sur `'required'`), affiché « Saisissez une date au format
    04.12.2026. » (clé existante `common-err-date-format`) sous le champ, focus sur le premier fautif ; le message
    s'efface quand la valeur change. Un clic direct sur *Enregistrer*/*Créer le bail* lit la date tapée (sortie du champ
-   avant l'envoi ; au besoin `commit()` des `DateInput`, voir leur doc-comment).
+   avant l'envoi ; au besoin `commit()` des `DateInput`, voir leur doc-comment). **L'ensemble ne porte que des champs
+   affichés** : un `DateInput` démonté ne remet pas son `bind:invalide` à faux (`date-input.svelte:62-71` ; cas déjà
+   rencontré, `settings/projects/+page.svelte:171`) ; `toggleDeposit` remet à faux le drapeau de `depositDate` quand la
+   garantie se décoche, et `removeRent` ceux de toutes les clés `rent-*` (comme il purge déjà leurs erreurs, l. 257-261 :
+   les lignes suivantes changent de clé). Le remontage par `{#key loadCount}` recrée `LeaseForm`, donc un ensemble vide.
+   Une date illisible dans un champ ensuite masqué ou retiré ne bloque donc pas l'envoi.
 4. La garde `dates-inventory.test.ts` ne porte plus `LeaseForm.svelte` (l. 47-48 retirées) ; `TOTAL_FICHIERS` passe de
    **32 à 31** (l. 247), commentaire l. 246 mis à jour (« 31 à la story 80-1d, `LeaseForm.svelte` sorti »). Recompte :
    la garde « le total » (l. 194-197) le confirme.
@@ -148,13 +158,20 @@ entre deux créations), avant le développement ; leur numéro remplace alors «
 **Champs (F-3, F-4, F-5)**
 
 6. Chaque champ à libellé visible passe par `FormField` (`$lib/components/ui/form-field`) : libellé au-dessus, aide
-   dessous (les aides actuelles `lease-end-help`, `lease-due-help`, `lease-account-help`, et les aides TVA de la 80-1c),
-   erreur sous le champ en jeton `error`. Le snippet `fieldError`, `inv` et `desc` ne servent plus qu'aux lignes du loyer
-   (E-9). `AccountAutocomplete` reçoit `describedBy` de `FormField` ; `ContactPicker` reçoit `id` (E-10).
+   dessous (les aides actuelles `lease-end-help`, `lease-due-help`, `lease-account-help`), erreur sous le champ en jeton
+   `error`. Quinze champs sur les dix-sept à `<label for>` (F-3) : tous sauf le code TVA (E-11) et la remarque (E-9).
+   Restent hors `FormField`, avec le snippet `fieldError`, `inv` et `desc` : les lignes du loyer et la clé `rents`
+   (l. 500, `refusalPlace` l. 254, 271 ; E-9), la case `depositHeld` (l. 710-723, `LEASE_DEPOSIT_INCONSISTENT` : une
+   case à cocher, que `FormField` exclut), la remarque (E-9) et le code TVA (E-11). Le snippet gardé passe du jeton
+   `text-destructive` au jeton `text-error` (CO4) et garde son `data-testid="lease-error-<clé>"`.
+   `AccountAutocomplete` reçoit `describedBy` de `FormField` ; `ContactPicker` reçoit `id` (E-10).
 7. Plus aucun astérisque ; les champs facultatifs portent « (facultatif) » par `FormField optional` (clé existante
-   `common-optional`), les obligatoires `required`. Facultatifs : adresse de l'objet, fin du bail, échéance, code TVA
-   (80-1c), préavis, termes de résiliation, taux de référence, IPC, dernière adaptation, montant, banque et date de la
-   garantie, remarque. Obligatoires : locataire, objet loué, date d'entrée, compte du loyer.
+   `common-optional`), les obligatoires `required`. **Onze facultatifs** : adresse de l'objet, fin du bail (sauf en
+   durée fixe), échéance, préavis, termes de résiliation, taux de référence, IPC, dernière adaptation, montant, banque et
+   date de la garantie. **Quatre obligatoires** : locataire, objet loué, date d'entrée, compte du loyer. La **fin du
+   bail** suit la durée : `optional={!form.fixedTerm}`, `required={form.fixedTerm}` (le serveur refuse une durée fixe
+   sans fin, manuel R525 ; l'aide le dit déjà). 11 + 4 = 15 champs de l'AC 6. Le code TVA garde la mention « (facultatif) »
+   de son libellé (80-1c, E-11) ; la remarque n'en porte pas (E-9).
 8. Un montant illisible dit « Saisissez un montant en francs, par exemple 1'250.00. » (`leases-err-amount-format`) ; un
    taux de référence illisible « Saisissez un taux en pour cent, par exemple 1.75. » (`leases-err-rate-format`) :
    `ClientError` remplace `'invalid'` par `'amount-format'` et `'rate-format'` (`lease-helpers.ts:384-392, 404-405,
@@ -191,18 +208,27 @@ entre deux créations), avant le développement ; leur numéro remplace alors «
 17. Archivage sans fenêtre de confirmation (**Q1**, Project Lead, 2026-12-24) : *Archiver* archive aussitôt ; réussite
     par le toast existant « Fiche de bail archivée. » ; un refus va à la `Notice` de la fiche (AC 15) ;
     `LeaseArchiveDialog.svelte` et les clés `leases-archive-title`, `leases-archive-body` se retirent (×4) ; le bouton
-    est désactivé pendant l'envoi (BO6).
+    est désactivé pendant l'envoi (BO6). **Tant que la fiche est modifiée (AC 18), *Archiver* est désactivé**, avec une
+    bulle (`Button` + `Tooltip`, BO7) : « Enregistrez ou annulez vos modifications avant d'archiver. »
+    (`leases-archive-dirty-hint`). *Motif* : l'archivage n'est pas une navigation (`guardUnsavedChanges` ne garde que
+    `beforeNavigate`, `unsaved-changes.svelte.ts:93-104`) ; il relit la fiche et remonte `LeaseForm`
+    (`[id]/+page.svelte:90-94`, `{#key loadCount}`) : la saisie serait perdue sans un mot. `LeaseForm` rend son état
+    « modifié » à la page (prop liable ou rappel, au choix du développeur).
 18. Garde « modifications non enregistrées » (**Q2**, Project Lead, 2026-12-24) : `LeaseForm` appelle
-    `guardUnsavedChanges({ isDirty })`, `isDirty` comparant les valeurs courantes à celles du chargement (ou de la fiche
-    vide) ; l'instantané se recale **avant** `onSaved` (sinon la redirection vers la fiche créée serait retenue) ; en
-    lecture seule, jamais sale.
+    `guardUnsavedChanges({ isDirty })`, `isDirty` comparant les valeurs courantes à un **instantané de l'état initial
+    réel** du formulaire : la fiche relue en modification ; à la création, la fiche vide **plus les valeurs que le
+    formulaire propose seul** — compte du loyer (`proposedRentAccountId`, `LeaseForm.svelte:183-189`) et code TVA de la
+    80-1c (`proposedLeaseVatCode`, sa « Proposition à la création ») : chaque proposition automatique écrit la même
+    valeur dans le champ **et** dans l'instantané (ce champ seul). Une fiche neuve ouverte puis quittée sans geste ne
+    retient donc rien ; une fiche remise à ses valeurs non plus. L'instantané se recale **avant** `onSaved` (sinon la
+    redirection vers la fiche créée serait retenue) ; en lecture seule, jamais sale.
 
 **Transverse**
 
 19. Aucun appel à l'API ne change (mêmes routes, mêmes corps) ; aucune règle de contrôle ne change hormis la lecture des
     dates illisibles (AC 3), qui empêche un envoi que le champ natif rendait impossible.
 20. L'en-tête de `LeaseForm.svelte` (l. 1-15) est réécrit pour dire l'état réel (composants employés, écarts E-6, E-9,
-    E-10).
+    E-10, E-11).
 
 ## Pagination — rien côté serveur
 
@@ -214,17 +240,24 @@ serveur ni `docs/api-external.md:2480` (« 20 par défaut » reste vrai du serve
 ## Tâches
 
 - [ ] **T0 — Préalable** : partir de la branche d'epic **après** la fusion de la 80-1c ; vérifier que `SELECTS_BRUTS`
-      ne porte plus `LeaseForm.svelte` (sinon AC 5 ici) ; vérifier que les dix issues des écarts assumés sont ouvertes
-      et leurs numéros écrits au tableau (§ *Écarts assumés*).
-- [ ] **T1 — Tests rouges d'abord** (AC 3, 4, 5, 8, 10-14) — voir § *Tests qui rougissent sans le correctif* ; commit.
+      ne porte plus `LeaseForm.svelte` ni la constante `BAUX` (sinon AC 5 ici) ; vérifier que les onze issues des écarts
+      assumés sont ouvertes et leurs numéros écrits au tableau (§ *Écarts assumés*). **Relever à nouveau, sur la branche
+      fusionnée**, ce que la 80-1c a déplacé : les `fichier:ligne` de cette fiche (pris à `da46e30cb` : `LeaseForm.svelte`,
+      section (e) de `lease-helpers.ts` et `validateLeaseForm`, la liste), les sélecteurs de `leases.spec.ts`, les `% R###`
+      du chapitre, l'`id` réel du champ du code TVA et la clé où `refusalPlace` place ses trois refus.
+- [ ] **T1 — Tests rouges d'abord** (AC 2, 3, 4, 5, 7, 8, 10-14, 16, 17, 18) — voir § *Tests qui rougissent sans le
+      correctif* ; commit.
 - [ ] **T2 — `lease-helpers.ts`** : `LEASE_PAGE_SIZE = 50` ; `ClientError` (`'date-format'`, `'amount-format'`,
       `'rate-format'`) ; `validateLeaseForm(values, …, invalidDates: ReadonlySet<string>)` ; lecture et écriture des
       paramètres d'adresse de la liste en fonctions pures (`leaseListStateFromUrl`, `leaseListSearch`), testées.
-- [ ] **T3 — `LeaseForm.svelte`** : `FormField`, `DateInput` (six, `bind:invalide` par clé), astérisques retirés,
-      `optional`/`required`, `clientMessage` (trois cas), pied (AC 9), garde de sortie (AC 18), en-tête (AC 20).
+- [ ] **T3 — `LeaseForm.svelte`** : `FormField` (quinze champs), `DateInput` (six, `bind:invalide` par clé, drapeaux
+      remis à faux par `toggleDeposit` et `removeRent`), astérisques retirés, `optional`/`required` (fin du bail selon la
+      durée), `clientMessage` (trois cas), snippet `fieldError` en `text-error`, pied (AC 9), garde de sortie avec
+      instantané recalé par les propositions (AC 18), état « modifié » rendu à la page, en-tête (AC 20).
 - [ ] **T4 — Liste** (`+page.svelte`) : AC 10 à 14.
 - [ ] **T5 — Fiche** : `Notice` à la place de `LeaseBanner` (supprimer le fichier) ; *Archiver* en contour ;
-      archivage sans fenêtre (AC 17) : supprimer `LeaseArchiveDialog.svelte`.
+      archivage sans fenêtre (AC 17) : supprimer `LeaseArchiveDialog.svelte` ; *Archiver* désactivé avec sa bulle tant
+      que la fiche est modifiée.
 - [ ] **T6 — Gardes** : `dates-inventory.test.ts` (32 → 31), `formulaires-inventory.test.ts` (47, `BAUX` retiré),
       `notice-inventory.test.ts` (`EMPLOIS` : `routes/(app)/leases/+page.svelte: 1`, `routes/(app)/leases/[id]/+page.svelte: 1`,
       `routes/(app)/leases/new/+page.svelte: 1`) —
@@ -244,19 +277,26 @@ serveur ni `docs/api-external.md:2480` (« 20 par défaut » reste vrai du serve
 | `leases-create-submit` | Créer le bail | Mietvertrag erstellen | Crea il contratto | Create lease | ajoutée |
 | `leases-err-amount-format` | Saisissez un montant en francs, par exemple 1'250.00. | Geben Sie einen Betrag in Franken ein, zum Beispiel 1'250.00. | Inserite un importo in franchi, per esempio 1'250.00. | Enter an amount in francs, for example 1'250.00. | ajoutée |
 | `leases-err-rate-format` | Saisissez un taux en pour cent, par exemple 1.75. | Geben Sie einen Satz in Prozent ein, zum Beispiel 1.75. | Inserite un tasso in percento, per esempio 1.75. | Enter a rate in percent, for example 1.75. | ajoutée |
+| `leases-archive-dirty-hint` | Enregistrez ou annulez vos modifications avant d'archiver. | Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie archivieren. | Salvate o annullate le modifiche prima di archiviare. | Save or discard your changes before archiving. | ajoutée (bulle d'*Archiver* désactivé, AC 17) |
 | `leases-list-load-error` | Les baux n'ont pas pu être chargés. | Die Mietverträge konnten nicht geladen werden. | Non è stato possibile caricare i contratti di locazione. | The leases could not be loaded. | valeur changée (le bouton remplace « rechargez la page ») |
 | `leases-err-invalid` | — | — | — | — | retirée si plus employée |
 | `leases-archive-title`, `leases-archive-body` | — | — | — | — | retirées (archivage sans fenêtre, Q1) |
 
-Décompte des clés (recompté sur ce tableau) : **4 ajoutées**, **1 valeur changée**, **3 retirées** (`leases-err-invalid`
-sous réserve du grep, et les deux clés de la fenêtre d'archivage) ; chacune dans les quatre catalogues.
+Décompte des clés (recompté sur ce tableau) : **5 ajoutées**, **1 valeur changée**, **3 retirées** (`leases-err-invalid`
+sous réserve du grep, et les deux clés de la fenêtre d'archivage) ; chacune dans les quatre catalogues. La valeur de
+`leases-field-vat-code` (80-1c, « Code TVA (facultatif) ») ne change pas : le champ reste hors `FormField` (E-11).
+
+Registre it-CH : les textes neufs disent « Inserite »/« Salvate » (forme majoritaire du catalogue : 20 « Inserite »
+contre 8 « Inserisca », relevé du 2026-12-24) ; `common-err-date-format` dit « Inserisca » (`it-CH/messages.ftl:6605`).
+Les deux adresses se côtoient dans le formulaire : écart cosmétique (P4) hors de cette story, `common-*` n'étant pas aux
+baux ; ne pas changer la clé commune ici.
 
 Réemployées sans changement : `common-err-date-format`, `common-optional`, `common-save`, `common-saving`,
 `common-cancel`, `leases-banner-reload`. Mesurer chaque texte neuf au glossaire (`docs/i18n-glossaire.md`) ; « bail »
 reste « Mietvertrag » / « contratto » / « lease » comme dans les clés existantes. Contrôle Rust :
 `crates/kesh-api/tests/textes_coherents.rs` ne cite aucune de ces clés (grep fait le 2026-12-24) ; le refaire après coup.
 
-## Manuel (`docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`)
+## Manuel (`docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`, et trois sites voisins nommés ci-dessous)
 
 Ce qui change de visible, à écrire (une règle, une fois ; ailleurs on renvoie) :
 
@@ -266,19 +306,32 @@ Ce qui change de visible, à écrire (une règle, une fois ; ailleurs on renvoie
   § des règles de saisie déjà écrites (`comptabilite-analytique.tex:37-40`, R058-R064, `\S\ref{sec:analytique-creer}`),
   sans les redire ; ajouter au tableau des refus la ligne « un texte illisible dans une date, par « Saisissez une date
   au format 04.12.2026. » ».
-- **Champs facultatifs** : une phrase (les champs facultatifs portent « (facultatif) ») si le chapitre décrit les champs.
+- **Deux phrases deviennent fausses hors du chapitre** : `comptabilite-analytique.tex:44` (R068) et `facturation.tex:75`
+  (R1702) disent que « les autres écrans gardent pour l'instant le champ de date de leur navigateur » ; le PDF en vigueur
+  les imprime. Les réécrire pour nommer aussi la fiche de bail parmi les écrans à la forme suisse (ou retirer
+  l'énumération), sans redire la règle. `facturation.tex` est aussi modifié par `epic/70-factures-recurrentes` : la
+  ligne 75 se résout à l'intégration. L'annexe « Ce qui a changé » (`annexes.tex:122`) décrit une version passée : on
+  n'y touche pas.
+- **Champs facultatifs** : une phrase (les champs facultatifs portent « (facultatif) » ; la *Fin du bail* devient
+  obligatoire en durée fixe) si le chapitre décrit les champs.
 - **Refus** : « Valeur illisible » n'apparaît nulle part au chapitre (grep fait) ; ajouter les deux messages de format
   (montant, taux de référence) au tableau des refus de leur section, avec cause et remède.
 - **R569** (l. 192) : « La liste montre **50** baux par page… » ; ajouter que la page et la case des archivés restent
   dans l'adresse (retour, signet).
 - **Liste non chargée** : une phrase de renvoi, « Si la liste n'a pas pu être chargée, voir le
-  \S\ref{sec:liste-non-chargee}. » (patron de `carnet-d-adresses.tex:141`).
+  \S\ref{sec:liste-non-chargee}. » (patron de `carnet-d-adresses.tex:141`). Et ajouter « des baux » à l'énumération de
+  ce § (`conseils-d-utilisation-au-quotidien.tex`, R1720 : « Sur les listes des factures client et fournisseur, des
+  contacts… »), qui ne vaut que « sur les écrans nommés ».
 - **R573** (l. 196) et l. 181 « puis confirmez » : l'archivage ne demande plus de confirmation (Q1) ; retirer
   « puis confirmez » et dire qu'un clic sur *Archiver* archive aussitôt et que *Réactiver* le défait ; la phrase « Le
-  lot du mois ignorera ce bail » reste dite ailleurs (l. 173).
-- **Modifications non enregistrées** (Q2) : une phrase qui dit que quitter une fiche de bail modifiée sans
-  l'enregistrer demande confirmation, avec renvoi au § où le manuel décrit déjà cette fenêtre s'il en a un (grep
-  « non enregistr » sur `docs/manual/fr/`), sinon la phrase complète, une fois.
+  lot du mois ignorera ce bail » reste dite ailleurs (l. 173). Ajouter la règle de l'AC 17 : *Archiver* est désactivé
+  tant que la fiche porte des modifications non enregistrées (« Enregistrez ou annulez vos modifications avant
+  d'archiver. »).
+- **Modifications non enregistrées** (Q2) : le manuel n'a pas de § commun pour cette fenêtre ; chaque écran gardé la
+  dit en une phrase (`onboarding.tex:170`, `comptes-bancaires.tex:17`, `comptabilite-multi-devises.tex:39, 204` ; grep
+  « Quitter sans enregistrer », non « non enregistr », qui ne les trouve pas). Écrire une phrase au patron
+  d'`onboarding.tex:170` : quitter une fiche de bail modifiée sans l'enregistrer demande *Rester sur la page* ou
+  *Quitter sans enregistrer* ; une fiche ouverte sans rien changer, ou remise à ses valeurs, ne retient rien.
 - Les PDF ne se commitent pas (régénérés à la release). Les baux étant neufs en v0.30.0, l'annexe « Ce qui a changé »
   ne porte qu'une entrée pour eux : rien à y ajouter de propre à cette story.
 - DE, IT, EN : le chapitre n'existe qu'en français (traductions à venir) : rien.
@@ -294,27 +347,41 @@ et au prompt de la revue de code :
 refusée côté client (champs obligatoires, date illisible, montant illisible) ; 8. fiche en modification (*Archiver* en
 contour) ; 9. refus général avec *Recharger* (`Notice`) ; 10. fiche archivée en lecture seule ; 11. rôle Consultation ;
 12. fiche après archivage direct (toast, fiche en lecture seule) et archivage refusé (`Notice`) ; 13. fenêtre
-« modifications non enregistrées ».
+« modifications non enregistrées » ; 14. fiche modifiée, *Archiver* désactivé avec sa bulle.
+
+Données : `kesh-seed` ne sème aucun bail. Les captures 1 à 3 demandent **51 fiches** (une archivée au moins), créées
+par l'API (`POST /api/v1/leases`) sur une **base jetable** de démonstration, jamais sur le NAS.
 
 ## Tests qui rougissent sans le correctif
 
 Vitest (écrits en T1, rouges avant T2-T6) :
 
 - `lib/features/leases/lease-helpers.test.ts` : `LEASE_PAGE_SIZE` vaut 50 (l. 376 dit 20 aujourd'hui) ;
-  `lastPageOffset(51, 50) === 50` ; `validateLeaseForm` rend `'date-format'` pour une clé de date illisible (y compris
+  `validateLeaseForm` rend `'date-format'` pour une clé de date illisible (y compris
   `rent-1-validFrom`, et prioritaire sur `'required'`), `'amount-format'` pour `abc` au loyer et à la garantie,
   `'rate-format'` pour `1,7x` au taux de référence ; lecture et écriture des paramètres d'adresse (défauts omis, valeur
-  illisible → défaut, `offset` négatif → 0).
+  illisible → défaut, `offset` négatif → 0). (`lastPageOffset(51, 50) === 50` est déjà vert, fonction pure
+  `lease-helpers.ts:44-46` : il peut s'écrire comme contrôle, il ne compte pas parmi les tests rouges.)
 - **Nouveau** `lib/features/leases/LeaseForm.test.ts` (testing-library, API simulée ; patron des tests de page de
-  `routes/(app)/settings/projects/`) : aucun `input[type=date]` ni `select` rendu ; « (facultatif) » sur les treize
-  facultatifs et aucun `*` dans un libellé ; une date tapée `31.02.2026` puis envoi → message `common-err-date-format`
+  `routes/(app)/settings/projects/`) : aucun `input[type=date]` ni `select` rendu ; « (facultatif) » sur les onze
+  facultatifs de l'AC 7 — état simulé **garantie cochée, durée indéterminée** (trois champs sont sous `{#if
+  form.depositHeld}`), le champ du code TVA n'étant pas compté (E-11) — et aucun `*` dans un libellé ; durée fixe cochée
+  → la *Fin du bail* perd « (facultatif) » et porte `aria-required` ; miroir de la première ligne (AC 2) : un
+  `DateInput` désactivé qui montre la date d'entrée tapée `01.03.2026` ; une date tapée `31.02.2026` puis envoi → message `common-err-date-format`
   sous `#lease-f-startDate`, `aria-invalid="true"`, focus sur le champ, aucun appel `createLease` ; `4.1.2026` envoie
   `2026-01-04` ; pied : *Annuler* précède l'action, l'action dit « Créer le bail » sans fiche et « Enregistrer » avec ;
-  garde de sortie (AC 18) : une modification puis navigation → navigation retenue ; après enregistrement → non
-  retenue ; fiche en lecture seule modifiée par rien → non retenue.
+  date illisible dans la garantie puis case décochée → l'envoi part (AC 3) ; date illisible dans une ligne de loyer
+  puis ligne retirée → l'envoi part ;
+  garde de sortie (AC 18) : **fiche neuve, compte du loyer (et code TVA) proposés, aucune saisie → navigation non
+  retenue** ; une modification puis navigation → navigation retenue ; modification puis valeur remise → non retenue ;
+  après enregistrement → non retenue ; fiche en lecture seule → non retenue.
 - **Nouveau** `routes/(app)/leases/leases-list-page.test.ts` : `listLeases` appelé avec `limit: 50` ; adresse
   `?includeArchived=true&offset=50` → appel avec ces valeurs ; changement de page → `goto` avec `?offset=50`
-  `replaceState` ; échec → `Notice` et *Réessayer* qui rappelle `listLeases` ; pendant une relecture, `aria-busy="true"`.
+  `replaceState` ; échec → `Notice` et *Réessayer* qui rappelle `listLeases` ; pendant une relecture, `aria-busy="true"` ;
+  ligne archivée : texte en `text-text-muted` et pastille (AC 14).
+- **Nouveau** test de la fiche (`routes/(app)/leases/[id]/`, même patron) : *Archiver* porte `variant="outline"`
+  (AC 16) ; un clic archive sans fenêtre et appelle l'API une fois (AC 17) ; fiche modifiée → *Archiver* désactivé,
+  bulle `leases-archive-dirty-hint`, aucun appel.
 - Gardes : retirer les lignes de `DATES_NATIVES` et `SELECTS_BRUTS` **avant** le correctif fait rougir « tout fichier
   qui écrit … est à la table » ; ajouter les `EMPLOIS` de `Notice` avant fait rougir « les fichiers qui emploient Notice
   égalent la liste close ».
@@ -326,7 +393,7 @@ Vitest (écrits en T1, rouges avant T2-T6) :
 | Lignes | Ce qui vise l'ancien écran | À faire |
 |---|---|---|
 | 105, 108, 130, 196, 197, 214 | `fill('AAAA-MM-JJ')` sur les dates natives | `DateInput` accepte la forme ISO (`swiss-date-parse.ts:7-8`) : ces lignes passent encore ; en écrire **au moins deux** à la forme suisse (`01.01.2026`) et vérifier l'affichage relu (`toHaveValue('01.01.2026')`) ; ajouter un cas de date illisible (message, aucun envoi). |
-| 208, 211 | `getByTestId('lease-error-endDate')`, `aria-invalid` sur `#lease-f-endDate` | `FormField` n'a pas de `data-testid` d'erreur : viser `#lease-f-endDate-error` (`form-field.svelte`, `${champId}-error`). |
+| 208, 210, 211 | `getByTestId('lease-error-endDate')`, son `role="alert"` (l. 210), `aria-invalid` sur `#lease-f-endDate` | `FormField` n'a ni `data-testid` d'erreur ni `role` (`form-field.svelte:91`) : viser `#lease-f-endDate-error` (`${champId}-error`) et retirer l'assertion du `role="alert"`. |
 | 630, 635 | `lease-error-noticeMonths` | idem, `#lease-f-noticeMonths-error` (le test vit avec la 80-1c pour sa partie TVA, l. 631-632). |
 | 138-140, 249-275 | fenêtre d'archivage (`lease-archive-dialog`, `-confirm`, `-cancel`, `-error`) | archivage direct (AC 17) : plus de fenêtre ; réussite par le toast, refus dans `lease-banner`. |
 | 328, 335, 375-383 | `lease-banner`, `lease-banner-reload` | inchangés (testids conservés sur `Notice` et son action). |
@@ -334,6 +401,7 @@ Vitest (écrits en T1, rouges avant T2-T6) :
 | 640-664 | `leases-load-error` | garder le testid (`Notice`) ; ajouter *Réessayer* qui relit (route levée, puis liste visible). |
 | 99-116 | parcours de création | bouton `lease-save` conservé (testid inchangé), libellé « Créer le bail » non visé. |
 | 518-523 | contrôle axe de la fiche | à rejouer : `FormField` change les liaisons ARIA. |
+| (nouveau) | garde de sortie (AC 18) | un cas : fiche modifiée, *Annuler* → `unsaved-changes-dialog` visible, *Rester sur la page* garde la saisie ; fiche neuve sans geste, *Annuler* → retour à la liste sans dialogue (patron `account-links-k9.spec.ts:124-157`). |
 
 Hors de ce fichier : `sidebar-navigation.spec.ts` ne compte que l'entrée du menu (inchangée). Vitest : aucun test
 existant ne vise les champs natifs des baux (grep `lease-f-`, `type="date"` sur `src/**/*.test.ts` : seuls les deux
@@ -353,8 +421,10 @@ inventaires) ; `vat-rates-appels.test.ts` relève de la 80-1c.
 
 `type="date"` et `<select` dans `frontend/src/lib/features/leases` et `routes/(app)/leases` (vides) ; `\b20\b` dans
 `leases.spec.ts`, `lease-helpers*.ts`, le chapitre (R569) ; `LeaseBanner`, `LeaseArchiveDialog`, `lease-archive-`,
-`leases-archive-`, « confirmez » dans le chapitre,
-`leases-err-invalid`, `lease-error-` sur tout le dépôt ; `\*` dans les libellés de `LeaseForm.svelte` ; `text-destructive`
+`leases-archive-title`, `leases-archive-body`, « confirmez » dans le chapitre,
+`leases-err-invalid` sur tout le dépôt ; `lease-error-` sur tout le dépôt (ne restent que les clés hors `FormField` de
+l'AC 6 : lignes du loyer, `rents`, `depositHeld`, `remark`, `vatCodeId`) ; « champ de date de leur navigateur » et
+« Quitter sans enregistrer » dans `docs/manual/fr/` ; `\*` dans les libellés de `LeaseForm.svelte` ; `text-destructive`
 dans le domaine des baux (seul un bouton irréversible y aurait droit : aucun).
 
 ## Modules comptés
@@ -365,15 +435,16 @@ dans le domaine des baux (seul un bouton irréversible y aurait droit : aucun).
 Ne comptent pas : les gardes de `components/ui/*.test.ts` (tests seuls), la fiche, le manuel. **Deux modules** : sous
 la borne de cinq.
 
-**Issues** : une traitée, #2219 ; dix à ouvrir pour les écarts assumés E-1 à E-10 (§ *Écarts assumés*), qui ne se
-traitent pas ici.
+**Issues** : une traitée, #2219 ; onze à ouvrir pour les écarts assumés E-1 à E-11 (§ *Écarts assumés*), qui ne se
+traitent pas ici. `features/vat-codes` n'est pas touché (E-11 assumé plutôt que changer `VatCodeSelect`).
 
 ## Notes de version
 
 *À fondre dans l'entrée des baux de la v0.30.0 (les baux y paraissent pour la première fois) :* « La fiche de bail suit
 la présentation commune de Kesh : les dates se saisissent à la forme suisse (04.12.2026), les champs facultatifs sont
 marqués, la liste montre 50 baux par page et garde la page et l'affichage des baux archivés dans l'adresse ; une liste
-qui n'a pas pu se charger propose *Réessayer* ; quitter une fiche modifiée sans l'enregistrer demande confirmation. »
+qui n'a pas pu se charger propose *Réessayer* ; quitter une fiche modifiée sans l'enregistrer demande confirmation, et
+*Archiver* attend que la saisie soit enregistrée ou annulée. »
 L'archivage sans fenêtre (Q1) ne s'annonce pas comme un changement : les baux paraissent pour la première fois en
 v0.30.0 et n'ont jamais été publiés avec la fenêtre ; l'entrée des baux dit seulement qu'*Archiver* archive aussitôt
 et que *Réactiver* le défait.
@@ -386,7 +457,9 @@ et que *Réactiver* le défait.
   fenêtre, écrite en écart assumé.
   **Réponse du Project Lead, 2026-12-24 : oui, archiver un bail sans fenêtre de confirmation** (variante A ; AC 17).
 - **Q2 — Garde « modifications non enregistrées » sur la fiche de bail ?** FO11 l'exige ; le composant existe
-  (`guardUnsavedChanges`) mais n'est employé que par un réglage. **Recommandation : oui**, ici : la fiche compte une
+  (`guardUnsavedChanges`) mais n'est employé que par un réglage *(prémisse fausse, sans effet sur la décision —
+  validation, passe 1, 2026-12-24 : sept hôtes l'appellent, dont `settings/+page`, `bank-accounts/+page` et
+  `RevaluationPanel`)*. **Recommandation : oui**, ici : la fiche compte une
   vingtaine de champs et un clic sur *Annuler* les perd. À défaut, F-9 devient un écart assumé.
   **Réponse du Project Lead, 2026-12-24 : oui, garde « modifications non enregistrées » sur la fiche d'un bail** (AC 18).
 - **Q3 — Ordre avec la 80-1c.** **Recommandation : 80-1c d'abord**, puis 80-1d (motif au § *Ordre*).
@@ -396,10 +469,20 @@ et que *Réactiver* le défait.
 
 Aucune question ne reste ouverte au Project Lead.
 
-**Point pour l'orchestrateur (pas une décision du Project Lead)** : la fiche de la 80-1c (l. 139-140) laisse
-`LeaseForm.svelte` dans `SELECTS_BRUTS` alors qu'elle retire le `<select>` : sa propre garde Vitest rougirait
-(`formulaires-inventory.test.ts:247-250`). À corriger dans sa validation : la 80-1c retire la ligne et passe le total à
-47 ; la 80-1d retire alors la constante `BAUX` si elle est restée.
+**Points pour l'orchestrateur (pas des décisions du Project Lead ; validation, passe 1, 2026-12-24)** :
+
+- **Défaut né dans la 80-1c, hérité par la 80-1d** : avec `idPrefix="lease-f-vat-code"`, l'`id` réel du champ est
+  `lease-f-vat-code-vat-code` (`VatCodeSelect.svelte:89`), alors que `refusalPlace` placera les trois refus du code sur
+  la clé `vatCodeId` (fiche 80-1c, AC-12) : `focusFirst` et `onFormInput` (`LeaseForm.svelte:232-235, 244-250`) ne
+  trouveront pas le champ. À traiter dans la 80-1c (sa validation ou son développement) ; la 80-1d le relève au T0.
+- **Écarts ajoutés par la validation** (E-11, et la *Remarque* jointe à E-9) : onze issues à ouvrir au lieu de dix ;
+  les annoncer au Project Lead avec les dix qu'il a décidés.
+- ***Archiver* désactivé tant que la fiche est modifiée** (AC 17) : variante la plus simple retenue en validation pour
+  ne pas perdre une saisie (au lieu d'une phrase au manuel) ; à porter à la connaissance du Project Lead, sans bloquer.
+- **Registre it-CH** (« Inserite » / « Inserisca » dans le même formulaire, § *Textes*) : vérifier qu'une issue P4 le
+  tient, sinon l'ouvrir.
+- **Suivi** : `sprint-status.yaml` de la branche n'a pas de clé `80-1d-…` (fiche `ready-for-dev`) ; le fichier d'epic
+  de la branche ne nomme la 80-1d qu'après la fusion de la 80-1c. La fiche ne touche ni à l'un ni à l'autre.
 
 ## Dev Notes
 
@@ -410,7 +493,10 @@ Aucune question ne reste ouverte au Project Lead.
   DateInput), `routes/(app)/invoices/+page.svelte` (adresse, `Notice` + *Réessayer*, l. 523-531).
 - **`onFormInput`** (l. 232-235) efface l'erreur d'un champ dont l'`id` commence par `lease-f-` : il continue de marcher
   avec `FormField id="lease-f-…"` et les `DateInput` (évènement `input` qui remonte).
-- **`refusalPlace`** (`lease-helpers.ts`) place les refus du serveur sur des clés `lease-f-<clé>` : clés inchangées.
+- **Drapeaux de date** : `invalidDates` (ou un objet de drapeaux par clé) ne garde que les champs affichés (AC 3) ;
+  `toggleDeposit` et `removeRent` les purgent comme ils purgent déjà valeurs et erreurs.
+- **`refusalPlace`** (`lease-helpers.ts`) place les refus du serveur sur des clés `lease-f-<clé>` : clés inchangées (la clé
+  `vatCodeId` de la 80-1c et l'`id` réel de son champ se relèvent au T0, § *Points pour l'orchestrateur*).
 - **Ne pas** toucher au serveur, à `leases.api.ts`, aux types, ni à la TVA (80-1c).
 - **Données réelles** : rien du NAS ; recette sur base de démonstration.
 - Règles du `CLAUDE.md` : commit à chaque étape (`refs #2219`, aucun mot de fermeture), push de la seule branche
@@ -447,3 +533,25 @@ Aucune question ne reste ouverte au Project Lead.
   écarts assumés restent assumés : recherche `--state all` faite, aucune issue existante ; dix titres proposés, à
   ouvrir par l'orchestrateur (colonne *Issue*, T0). Décomptes recomptés : 2 modules (inchangé) ; issues : 1 traitée,
   10 à ouvrir ; clés : 4 ajoutées, 1 changée, 3 retirées. Aucune question ne reste ouverte.
+- 2026-12-24 — Validation, passe 1 (Fable 5.2), rapport `kesh-gate-logs/e80/validation-80-1d-p1.md` : CRITICAL 0,
+  HIGH 0, MEDIUM 5, LOW 10 (15 findings). Prémisses relues au code du worktree (`LeaseForm.svelte:128-135, 183-189,
+  232-268, 315, 768-773`, `VatCodeSelect.svelte:63, 89, 260, 317`, `form-field.svelte:60-95`,
+  `date-input.svelte:62-71`, `[id]/+page.svelte:90-94`, manuel `comptabilite-analytique.tex:44`, `facturation.tex:75`,
+  `conseils-d-utilisation-au-quotidien.tex` R1720, `onboarding.tex:170`, fiche 80-1c à `f9437cba7` l. 160-168 et
+  AC-12/13) : **toutes confirmées, aucune écartée**. Remédiés en un lot, fiche seule :
+  M1 → AC 18 : instantané de l'état initial réel, recalé par chaque proposition automatique (compte du loyer, code TVA),
+  test « fiche neuve sans geste → non retenue » ; M2 → variante la plus simple (consigne de l'orchestrateur) : le code
+  TVA reste hors `FormField`, **E-11** ajouté (composant du contributeur non touché, toujours deux modules), AC 1, 6, 7,
+  tableau de l'ordre ; le défaut d'`id` de la 80-1c (M2-2) va aux *Points pour l'orchestrateur* ; M3 → § Manuel : R068,
+  R1702, R1720 et la phrase de la garde au patron d'`onboarding.tex:170` ; M4 → AC 17 : *Archiver* désactivé avec bulle
+  tant que la fiche est modifiée (variante simple, clé `leases-archive-dirty-hint`) ; M5 → AC 3 : drapeaux de date des
+  seuls champs affichés, purgés par `toggleDeposit` et `removeRent`, deux tests. LOW : L1 ligne de l'ordre réécrite,
+  ancien point pour l'orchestrateur retiré ; L2 T0 relève lignes, sélecteurs, `% R###` et `id` après la fusion de la
+  80-1c ; L3 AC 6 (ce qui reste hors `FormField`, snippet en `text-error`) ; L4 fin du bail `optional`/`required` selon
+  la durée ; L5 remarque jointe à E-9 ; L6 `lastPageOffset` sorti des tests rouges, tests ajoutés pour AC 2, 14, 16,
+  état simulé dit ; L7 l. 210 à l'inventaire, E2E de la garde ; L8 51 fiches par l'API sur base jetable ; L9 prémisse
+  de Q2 annotée (datée) ; L10 registre it-CH écrit au § Textes, `sprint-status.yaml` et issue P4 laissés à
+  l'orchestrateur (hors de la fiche). Propagation : grep sur « dix », « treize », `lease-error-`, `leases-archive-`,
+  « non enregistr », « champ de date de leur navigateur » dans toute la fiche ; § Propagation complété. Décomptes
+  recomptés : clés 5 ajoutées, 1 changée, 3 retirées ; champs à `FormField` 15 (11 facultatifs + 4 obligatoires) sur
+  17 ; écarts assumés 11 (E-1 à E-11 au tableau) ; issues 1 traitée, 11 à ouvrir ; modules 2 (inchangé).
