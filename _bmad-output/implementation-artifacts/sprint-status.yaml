@@ -1976,3 +1976,12 @@ development_status:
   113-4-zip-version-9: done  # 2026-12-21 close (gate complet vert, run 113-4) ; #790 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : zip 9.9, six exceptions deny.toml retirées, fixture de format 2 de la 0.28.0 figée avant la montée ; revue P1 (Opus) 0/0/1/5 remédiée le 2026-12-21, revue terminée
   113-5-jsonwebtoken-version-12: done  # 2026-12-22 close (gate complet vert, run 113-5 tête 95aa2b122 ; E2E rejoué 113-5-rejeu tête e805a0909 : 7 KF-029) ; #1383 (étiquette P2, P1 par décision de Guy)
   epic-113-retrospective: optional
+  # Epic 114 — Nettoyage : issues sans risque (kickoff le 2026-12-24, décision de Guy du 2026-12-24) ; parti de origin/main (ba0cf653e) ; v0.29.1 (échéance 2026-12-29), sans migration ni rupture de l'API ; fichier epic-114-nettoyage.md
+  epic-114: in-progress  # 2026-12-24 kickoff ; 56 issues listées (44 fermes, 12 conditionnelles) ; objectif 44 fermées ; six stories parallélisables, sans story de solde (modèle de l'Epic 112)
+  114-1-documentation-et-ci: backlog  # 13 issues (10 fermes, 3 conditionnelles)
+  114-2-rust-dette-et-tests: backlog  # 10 issues (9 fermes, 1 conditionnelle)
+  114-3-messages-et-fiche-de-facture: backlog  # 10 issues (5 fermes, 5 conditionnelles)
+  114-4-libelles-en-dur: backlog  # 9 issues (8 fermes, 1 conditionnelle)
+  114-5-listes-de-choix: backlog  # 7 issues (5 fermes, 2 conditionnelles)
+  114-6-pages-et-accessibilite: backlog  # 7 issues (toutes fermes)
+  epic-114-retrospective: optional
