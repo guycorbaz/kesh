@@ -3532,10 +3532,20 @@ mod tests {
     /// #1429 — le message d'un rapport vide est centré sur la page, dans les
     /// **huit** rendus publics qui l'écrivent (bilan, compte de résultat et
     /// balance, à plat et groupés ; journal ; grand livre) : le milieu du texte,
-    /// mesuré par `largeur_mm` en police normale, tombe au milieu de la page
-    /// (les marges gauche et droite sont égales).
+    /// mesuré par `largeur_mm` en police normale, tombe au milieu de la page.
+    ///
+    /// Le code centre dans la largeur utile ; ce milieu n'est celui de la page
+    /// que si les deux marges sont égales : l'assertion de montage le garde.
+    /// **Limite** : le test et le code mesurent le texte par la même
+    /// `largeur_mm` ; il prouve la formule de l'abscisse, non l'exactitude de
+    /// la mesure. Le rendu réel a été vu sur un PDF de bilan vide (recette
+    /// visuelle de la story 114-2, hors dépôt).
     #[test]
     fn empty_message_is_centred_in_every_report() {
+        assert_eq!(
+            MARGIN_LEFT_MM, MARGIN_RIGHT_MM,
+            "montage : marges égales, milieu utile = milieu de la page"
+        );
         let ctx = PdfContext::fr_ch_default("Test SA");
         let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
         let vide = ArbreComptes::depuis_noeuds(vec![]);
