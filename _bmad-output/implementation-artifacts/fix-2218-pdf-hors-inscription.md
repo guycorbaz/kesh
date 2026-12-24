@@ -758,3 +758,8 @@ ouverte : **le développement n'attend plus le contributeur**. Le test 6 et la p
   l'inscription d'une facture d'avant, ligne au code exclu ou exonéré : pas de colonne, mention du code imprimée ;
   rien de faux dans les comptes) aux cas rares et à la tâche 6. Plus aucune question ouverte. Statut
   `ready-for-dev`.
+- 2026-12-24 — **LOW de la dernière passe corrigés ; boucle de validation close.** Revérifiés par `grep` avant le
+  développement : L1 (`R1914`, guide de rédaction cité, tâche 6), L2 (cas rares, Notes de version), L3 (cas vitest
+  du taux choisi, critère 13), L4 (§ *Questions pour le contributeur*), L6 (références `:237`, `:200`, `:453-504`,
+  `:500`, `:236` dans le corps vivant ; `:206` ne subsiste que dans l'entrée de la passe 1, annotée). L5
+  (`sprint-status.yaml`) reste à l'orchestrateur : l'agent de développement n'écrit pas ce fichier.
