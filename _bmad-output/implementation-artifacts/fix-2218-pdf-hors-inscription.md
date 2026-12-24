@@ -444,7 +444,7 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
         qu'un rappel se « télécharge » (il se produit à chaque envoi, `:806`, `:1152`) ;
       - à l'écran : une ligne libre neuve prend 0 % hors inscription ; sinon, ou si le taux 0 n'est pas proposé à la
         date de la facture (Q3), le **taux normal de la date** (8,1 % aujourd'hui) — jamais « 8,1 % » en dur, faux
-        pour une facture d'avant 2024 ; un taux que vous choisissez n'est jamais remplacé ; changer la date après
+        pour une facture d'avant 2024 ; un taux que vous choisissez n'est jamais remplacé (sur une ligne sans code : revue de code, passe 1, M2) ; changer la date après
         coup ne modifie pas le taux des lignes déjà saisies (Q4) ; une ligne reprise d'un article garde le taux de
         l'article, et un taux positif fait revenir la colonne (renvoi au défaut de l'article neuf, ci-dessous) ; la
         fiche n'a pas de colonne *TVA %* dans le même cas que le PDF (Q1) ;
@@ -465,7 +465,9 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
         colonne, mais la mention du code s'imprime) s'écrit en une phrase, à côté de la règle de l'avoir ;
       - aucun PDF commité (régénérés à la release) ; DE, IT, EN : manuels non traduits, rien à faire (contrôler par
         `grep` qu'aucune phrase équivalente n'y vit).
-- [ ] **7. Recette visuelle** *(à l'orchestrateur)* (base de démonstration, thème clair ; captures dans `kesh-gate-logs/fix-2218/`, jointes
+- [ ] **7. Recette visuelle** *(en partie faite à la remédiation de la passe 1 — PDF et fiche hors inscription sans
+      et avec taux positif, PDF et fiche d'une société inscrite, formulaire et article neuf dans les deux cas ; restent
+      l'avoir d'une facture antérieure à l'inscription, le rappel et le PDF de deux pages, à l'orchestrateur)* (base de démonstration, thème clair ; captures dans `kesh-gate-logs/fix-2218/`, jointes
       au Dev Agent Record et au prompt de la revue de code) : PDF d'une facture hors inscription tout à 0 % ; la même
       avec une ligne à 8,1 % ; PDF d'une société inscrite à 0 % ; PDF d'un avoir d'une facture antérieure à
       l'inscription ; PDF d'un rappel hors inscription (rendu à l'envoi) ; un PDF de deux pages hors inscription (page de suite) ;
@@ -616,7 +618,7 @@ ouverte : **le développement n'attend plus le contributeur**. Le test 6 et la p
   téléchargée ni envoyée. Il peut donc arriver qu'une facture déjà émise garde sa colonne « TVA » alors que son
   nouveau rappel ou son avoir n'en ont pas : c'est voulu. À l'écran, une ligne neuve d'une société non inscrite prend
   0 % par défaut (le taux normal de la date si le taux 0 n'est pas proposé à cette date) ; changer la date ensuite
-  ne modifie pas les lignes déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux, selon la même règle
+  ne modifie pas le taux des lignes sans code déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux, selon la même règle
   que le PDF. Un article neuf d'une société qui n'a aucune inscription à la TVA enregistrée, de quelque période que ce soit, est proposé à 0 % ; les articles
   existants gardent leur taux. (#2218)
 
@@ -690,6 +692,9 @@ les autres passent par `..base` (55 dans `pdf.rs`, `examples/capture_qr_facture.
 `specimen.rs`, `rendu_avant_apres.rs`, `qr_decode.rs`) ; trois sites de production à valeur calculée
 (`invoice_pdf_service.rs`, `credit_notes.rs`) ou fixée (`specimen.rs`, `true` commenté). Marqueurs R1914 et
 suivants libres sur toutes les branches distantes locales (plus grand : R1913).
+*Annotation du 2026-12-24 (revue de code, passe 1, L2)* : vrai à sa date, devenu faux le soir même — R1914 est
+pris par `origin/story/114-6-pages-et-accessibilite`, R1915 par `origin/story/114-5-listes-de-choix`. Les
+marqueurs posés par la story sont retirés ; l'orchestrateur les tire à la fusion.
 
 **Ce qui est fait**
 - `kesh-core` : `hors_inscription(&StatutTva)` (seul le motif `HorsInscription`) et
@@ -774,6 +779,41 @@ la facture validée jamais téléchargée et le refigeage passent par `render_do
 peuplée), mais il demande de construire et lancer le serveur et le frontend sur la station chargée ; laissé à
 l'orchestrateur. Le rendu du rappel se capture sur celui du test 5.
 
+**Revue de code, passe 1 — remédiation (Opus 5.5, 2026-12-24)**
+- Prémisses relues au code : M2 (`InvoiceForm.svelte`, `if (t.etat === 'du-code' && l.vatRate !== t.taux)
+  l.vatRate = t.taux;`, et `facturation.tex` § *Le code TVA d'une ligne*) confirmée ; L1 (`vat.loadStatus(invoice.date)`
+  à la fiche) confirmée ; L2 confirmée par le rapport (non refetché : aucune autre branche lue) ; L3 confirmée (trois
+  jeux à taux nuls, `continue` jamais pris) ; L4, L6, L7 confirmées ; L5 confirmée (`statutEnAttente` exige
+  `estDateStockable(date)` ; date vide → `registrationDeLaDate` = `pending` → 8,10 sans marque).
+- Manuel : R1916 bornée à la ligne sans code, renvoi au § *Le code TVA d'une ligne* (`sec:code-tva-ligne`) sans
+  répéter sa règle ; phrase de la ligne ajoutée pendant une date incomplète (L5) ; « les réglages TVA actuels, à la
+  date de la facture » (L1) ; repli de l'article neuf (taux 0 absent, réglages non lus) à l'item *Taux TVA* (L7) ;
+  onze marqueurs `% R1914` à `% R1925` retirés (dix dans `facturation.tex` par motif, R1916 avec sa phrase, un dans
+  `carnet-d-adresses.tex`) ; `git grep -nE 'R19(1[4-9]|2[0-5])\b'` sur `docs`, `crates`, `frontend` : vide. M1 non
+  touché (consigne de l'orchestrateur) : critère 11 non coché.
+- Code : `credit_notes.rs`, tuple lié à `facture_creditee` puis déstructuré (L6) ; doc-comments de
+  `InvoiceForm.svelte` (repli) et `invoice-lines.ts` (`_vatPlaceholder`) (L4) ; `mentions_tva.rs`,
+  `sans_colonne_le_pied_n_a_aucun_taux_positif` remplacé par `un_taux_positif_au_pied_imprime_la_colonne` : huit jeux
+  (dont 8,10, 2,6, 0,5, montant nul à 8,10, 0,004), contraposée affirmée, couverture des deux côtés comptée (L3).
+  Mutation « taux ≥ 1 » dans `colonne_tva_imprimee` : le test rougit (jeu à 0,5) ; source restaurée puis touchée.
+- Contrôles (station, `scripts/mem-guard.sh`, une commande lourde à la fois, base `kesh_fix_2218`) :
+  `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+  `cargo test -p kesh-core --lib mentions_tva` 17/17 ; nextest `binary(kesh_core) or binary(kesh_api) or
+  binary(pdf_pied_mentions_e2e) or binary(textes_coherents)` : 2212 passés, 6 ignorés, 0 échec ; `npm run check` :
+  0 erreur, 32 avertissements (6 fichiers, comme avant) ; `lint-i18n-ownership` : PASS ; Vitest ciblé
+  (`InvoiceForm.test.ts` et `src/lib/features/invoices/`) : 29 fichiers, 597 tests ; Vitest complet : 610 fichiers,
+  10943 tests ; `npm run build` : réussi. Non joués : gate complet, `gate-ci.sh`, E2E complet.
+- **Recette visuelle** (base jetable `kesh_fix_2218`, préréglage `with-company`, données inventées, thème clair ;
+  binaire de la branche sur le port 3118, arrêté par son PID à la fin ; spec Playwright temporaire, retirée, jamais
+  commitée ; PDF rendus en PNG par `pdftoppm`, première page), dans `kesh-gate-logs/fix-2218/captures/` :
+  `01-pdf-hors-inscription-tout-a-0` (sans colonne, « Total »), `02-pdf-hors-inscription-une-ligne-a-8-1` (colonne,
+  « 0% » et « 8,1 % », « Total TTC »), `03-pdf-societe-inscrite-tout-a-0` (colonne, « 0% ») — `.pdf` et `.png` ;
+  `04-fiche-hors-inscription-tout-a-0.png` (sans *TVA %*), `05-fiche-hors-inscription-une-ligne-a-8-1.png`,
+  `06-fiche-societe-inscrite-tout-a-0.png` ; `07-formulaire-hors-inscription-ligne-neuve.png` (deux lignes à 0 %),
+  `08-formulaire-societe-inscrite-ligne-neuve.png` (8,10) ; `09-article-neuf-sans-inscription.png` (0,00),
+  `10-article-neuf-societe-inscrite.png` (8,10). Constat : sur le PDF sans colonne, un blanc reste entre *Prix
+  unitaire* et *Total* (aucune colonne ne bouge, choix de la fiche). Non capturés : avoir, rappel, PDF de deux pages.
+
 ### File List
 
 - `crates/kesh-core/src/accounting/mentions_tva.rs`
@@ -789,6 +829,7 @@ l'orchestrateur. Le rendu du rappel se capture sur celui du test 5.
 - `crates/kesh-api/tests/pdf_pied_mentions_e2e.rs`
 - `frontend/src/lib/features/invoices/vat-rate-column.ts` (nouveau)
 - `frontend/src/lib/features/invoices/vat-rate-column.test.ts` (nouveau)
+- `frontend/src/lib/features/invoices/invoice-lines.ts` (doc-comment, revue de code P1)
 - `frontend/src/lib/components/invoices/InvoiceForm.svelte`
 - `frontend/src/lib/components/invoices/InvoiceForm.test.ts`
 - `frontend/src/routes/(app)/products/+page.svelte`
@@ -903,3 +944,13 @@ l'orchestrateur. Le rendu du rappel se capture sur celui du test 5.
   et 7 sur une ligne codée (exportation, 0 %), la validation refusant une ligne sans code en année assujettie
   effective. Cinq modules de production, aucune migration, aucune clé i18n, aucun changement d'API.
   Statut `review`.
+- 2026-12-24 — **Revue de code, passe 1 (Fable 5.2)**, contexte frais, rapport `kesh-gate-logs/fix-2218/revue-p1.md` :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW** (9 findings). Prémisses relues au code ; **0 écarté**. Remédiation
+  (Opus 5.5) : **M2** corrigé (R1916 bornée à la ligne sans code, renvoi au § *Le code TVA d'une ligne*) ; **M1**
+  laissé, sur consigne de l'orchestrateur : les trois phrases du contributeur (`facturation.tex` vers `:273`, `:757`,
+  `:759`) attendent sa réponse, critère 11 non coché ; **LOW** en un lot : L1 (réglages actuels à la date de la
+  facture), L2 (marqueurs R1914 à R1925 retirés, annotation datée de l'étape 0), L3 (test remplacé par sa
+  contraposée, tué par mutation), L4 (doc-comments), L5 (phrase au manuel et cas rare, sans code), L6 (tuple lié puis
+  déstructuré), L7 (repli de l'article neuf au manuel). Recette visuelle en partie faite (dix captures). Contrôles au
+  Dev Agent Record. Une passe de plus est due (un MEDIUM corrigé ; la remédiation touche du code de production :
+  `credit_notes.rs` en kesh-api, des commentaires au frontend ; un test seul en kesh-core ; manuel).
