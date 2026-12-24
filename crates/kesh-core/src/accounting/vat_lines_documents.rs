@@ -6,6 +6,10 @@
 //!   **une seule définition**, lue par la proposition et par les contrôles ;
 //! - [`service_documents_codes`] — le prédicat partagé « année servie en
 //!   documents codés » (AC-8, C-4a-20), seul endroit où la condition s'écrit ;
+//! - [`premier_refus_de_fond`] et [`RefusDeCodeDeVente`] — le premier refus de
+//!   fond d'un code de vente à une date (rangs 2 à 4, puis le « 3 bis »), **seule
+//!   écriture de l'ordre** de ces rangs, que [`super::controler_lignes`] lit
+//!   aussi ;
 //! - [`format_vat_rate`] et [`LangueTaux`] — l'écriture d'un taux dans un message
 //!   (AC-6, C-4a-23), mêmes chaînes que `formatSwissRate` de l'écran ;
 //! - [`TERRITOIRE_SUISSE`] et [`avertissement_pays`] — l'avertissement pays et
@@ -19,11 +23,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rust_decimal::Decimal;
 
-use super::{CodeLu, LineVat, VatLineRole};
+use super::{CodeLu, CodeRefusTva, LineVat, VatLineRole};
 use crate::accounting::pied::Pied;
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
-use crate::accounting::vat_form::{CHIFFRE_A_L_ETRANGER, CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES};
-use crate::accounting::vat_settings::{StatutTva, VatConsideration};
+use crate::accounting::vat_form::{
+    CHIFFRE_A_L_ETRANGER, CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES, CHIFFRE_OPTION,
+};
+use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva, VatConsideration};
 
 // ---------------------------------------------------------------------------
 // Genre du document et contrôle de genre (AC-1, AC-4)
@@ -214,6 +220,201 @@ pub fn service_documents_codes(statut: &StatutTva) -> ServiceDocumentsCodes {
             },
         },
     }
+}
+
+// ---------------------------------------------------------------------------
+// Le premier refus de fond d'un code de vente (rangs 2 à 4, puis « 3 bis »)
+// ---------------------------------------------------------------------------
+
+/// Pourquoi un code est hors méthode à une date assujettie (refus
+/// `VAT_CODE_NOT_VALID_FOR_METHOD`, rang 4 et son « 3 bis »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaisonHorsMethode {
+    /// Rang 4 : la méthode de l'année n'est pas parmi les méthodes du code.
+    MethodesDuCode,
+    /// « 3 bis » : une vente imposée par option (genre `sale`, chiffre
+    /// [`CHIFFRE_OPTION`]) en TDFN (art. 77 al. 3 OTVA) ou au taux forfaitaire
+    /// (art. 97 al. 3 OTVA), où l'option n'est pas possible.
+    OptionNonAdmise,
+    /// « 3 bis » : une vente imposable (genre `sale`, sans chiffre) sans code
+    /// d'activité en TDFN. Sans effet sur une installation avant l'Epic 86 :
+    /// voir [`premier_refus_de_fond`].
+    ActiviteManquante,
+}
+
+impl RaisonHorsMethode {
+    /// La valeur de `details.reason` du refus, `None` pour le rang 4
+    /// ordinaire (le refus ne porte alors pas de `reason`).
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::MethodesDuCode => None,
+            Self::OptionNonAdmise => Some("option_not_allowed"),
+            Self::ActiviteManquante => Some("activity_missing"),
+        }
+    }
+}
+
+/// Le premier refus de fond d'un code de vente à une date, dans l'ordre des
+/// rangs : [`premier_refus_de_fond`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusDeCodeDeVente {
+    /// Rang 2 — code désactivé (`VAT_CODE_INACTIVE`).
+    Inactif,
+    /// Rang 3 — date non assujettie et code imposable
+    /// ([`CodeLu::exige_l_assujettissement`]) : `VAT_CODE_NOT_REGISTERED`, avec
+    /// le motif du statut.
+    NonAssujetti(MotifNonAssujetti),
+    /// Rang 4 et « 3 bis » — `VAT_CODE_NOT_VALID_FOR_METHOD`, avec sa raison.
+    HorsMethode(RaisonHorsMethode),
+}
+
+impl RefusDeCodeDeVente {
+    /// Le refus de fond correspondant de [`super::controler_lignes`] : le même
+    /// code d'erreur de l'API.
+    pub fn code(&self) -> CodeRefusTva {
+        match self {
+            Self::Inactif => CodeRefusTva::CodeInactive,
+            Self::NonAssujetti(_) => CodeRefusTva::NotRegistered,
+            Self::HorsMethode(_) => CodeRefusTva::NotValidForMethod,
+        }
+    }
+
+    /// Le motif du non-assujettissement (rang 3), `None` pour les autres.
+    pub fn motif_non_assujetti(&self) -> Option<MotifNonAssujetti> {
+        match self {
+            Self::NonAssujetti(m) => Some(*m),
+            Self::Inactif | Self::HorsMethode(_) => None,
+        }
+    }
+}
+
+/// Ce que l'appelant de [`refus_de_fond_du_code`] juge : une ligne d'écriture
+/// ([`super::controler_lignes`], rangs 2 à 4 seuls, avec l'exception du code
+/// déjà porté) ou un code de vente ([`premier_refus_de_fond`], rangs 2 à 4 puis
+/// « 3 bis », sans exception).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PorteeDuControle {
+    /// Une ligne d'écriture : un code inactif déjà porté par l'écriture avant
+    /// la modification est admis (rang 2, C-4-15) ; pas de « 3 bis ».
+    Ligne { code_deja_porte: bool },
+    /// Un code de vente : le « 3 bis » est jugé avec `a_une_activite`.
+    Vente { a_une_activite: bool },
+}
+
+/// **La seule écriture de l'ordre des rangs 2 à 4** (et du « 3 bis ») d'un
+/// code à une date : [`premier_refus_de_fond`] et le `refus_de_ligne` de
+/// [`super::controler_lignes`] l'appellent, chacun avec sa portée.
+pub(super) fn refus_de_fond_du_code(
+    c: &CodeLu,
+    statut: &StatutTva,
+    portee: PorteeDuControle,
+) -> Option<RefusDeCodeDeVente> {
+    let inactif_admis = match portee {
+        PorteeDuControle::Ligne { code_deja_porte } => code_deja_porte,
+        PorteeDuControle::Vente { .. } => false,
+    };
+    // Rang 2.
+    if !c.active && !inactif_admis {
+        return Some(RefusDeCodeDeVente::Inactif);
+    }
+    let methode = match statut {
+        // Rang 3 ; un code qui n'exige pas l'assujettissement passe, sans
+        // méthode à juger.
+        StatutTva::NonAssujetti { motif } => {
+            return c
+                .exige_l_assujettissement()
+                .then_some(RefusDeCodeDeVente::NonAssujetti(*motif));
+        }
+        StatutTva::Assujetti { reglage, .. } => reglage.method,
+    };
+    // Rang 4.
+    if !c.methods.contains(methode) {
+        return Some(RefusDeCodeDeVente::HorsMethode(
+            RaisonHorsMethode::MethodesDuCode,
+        ));
+    }
+    // « 3 bis », pour un code de vente seulement. `match` exhaustif sur la
+    // méthode : (activité exigée, option interdite).
+    let a_une_activite = match portee {
+        PorteeDuControle::Ligne { .. } => return None,
+        PorteeDuControle::Vente { a_une_activite } => a_une_activite,
+    };
+    let (activite_exigee, option_interdite) = match methode {
+        // Art. 77 al. 3 OTVA.
+        VatMethod::NetTaxRate => (true, true),
+        // Art. 97 al. 3 OTVA ; l'activité du taux forfaitaire n'est pas jugée.
+        VatMethod::FlatRate => (false, true),
+        VatMethod::Effective => (false, false),
+    };
+    // Même ordre que la validation d'une facture de l'Epic 86 (activité, puis
+    // option) ; les deux conditions sont disjointes (sans chiffre / chiffre 205).
+    // La condition « vente imposable » est celle de `vat_codes::vente_imposable`
+    // de l'Epic 86 : à y rattacher à l'intégration.
+    if activite_exigee && c.kind == VatCodeKind::Sale && c.form_box.is_none() && !a_une_activite {
+        return Some(RefusDeCodeDeVente::HorsMethode(
+            RaisonHorsMethode::ActiviteManquante,
+        ));
+    }
+    if option_interdite && c.kind == VatCodeKind::Sale && c.form_box == Some(CHIFFRE_OPTION) {
+        return Some(RefusDeCodeDeVente::HorsMethode(
+            RaisonHorsMethode::OptionNonAdmise,
+        ));
+    }
+    None
+}
+
+/// Le **premier refus de fond** d'un code de vente à une date, ou `None` si le
+/// code passe : ce qu'une facture de vente datée de ce jour refuserait, sans
+/// lire la base.
+///
+/// **Ordre des rangs**, le premier rencontré est rendu :
+/// 1. rang 2 — code désactivé ([`RefusDeCodeDeVente::Inactif`]) ;
+/// 2. rang 3 — date non assujettie et code imposable
+///    ([`RefusDeCodeDeVente::NonAssujetti`], avec le motif de `statut`) ; un code
+///    qui n'exige pas l'assujettissement passe alors, sans autre contrôle ;
+/// 3. rang 4 — méthode de l'année absente des méthodes du code
+///    ([`RaisonHorsMethode::MethodesDuCode`]) ;
+/// 4. « 3 bis » : en **TDFN**, vente imposable sans activité
+///    ([`RaisonHorsMethode::ActiviteManquante`]) ; puis, en **TDFN** et au
+///    **taux forfaitaire**, vente à option, chiffre 205
+///    ([`RaisonHorsMethode::OptionNonAdmise`]).
+///
+/// Les rangs 2 à 4 sont ceux de [`super::controler_lignes`], écrits une seule
+/// fois (`refus_de_fond_du_code`, privée au module) ; le « 3 bis » est propre à cette fonction.
+///
+/// **Laissé à l'appelant** : le rang 1 (code inconnu ou d'une autre société),
+/// le genre ([`code_de_vente_admis`]), le taux à la date, et la question « un
+/// code est-il exigé ? » ([`ServiceDocumentsCodes::est_servi`]) : ils lisent la
+/// base ou ne relèvent pas du code. Aucune exception « code déjà porté » : un
+/// code désactivé est refusé.
+///
+/// **L'option** au chiffre 205 est refusée en TDFN (art. 77 al. 3 OTVA) et au
+/// taux forfaitaire (art. 97 al. 3 OTVA), quel que soit le mode (convenu ou
+/// reçu : les deux alinéas ne distinguent pas), même quand les méthodes du code
+/// comprennent la méthode (le jeu suisse d'avant l'Epic 86 déclare l'option
+/// valable pour les trois méthodes). **Limite** : ces alinéas visent les
+/// prestations de l'art. 21 al. 2 LTVA, ch. 1 à 24 et 27 à 31 en TDFN, ch. 1 à
+/// 24, 27 et 29 à 31 au forfait ; les ch. 25 et 26, et le ch. 28 au forfait,
+/// n'y sont pas. Kesh ne connaissant pas le chiffre de l'art. 21 d'une vente, le
+/// refus au chiffre 205 est un peu plus large que la loi. Aujourd'hui, **aucun
+/// chemin de validation de document ne l'appelle** : le comportement des
+/// factures est inchangé.
+///
+/// **L'activité** n'est jugée qu'en TDFN : aucun refus d'activité au taux
+/// forfaitaire.
+///
+/// **`a_une_activite`** : `vat_codes.activity_id` posé. Avant l'Epic 86 aucune
+/// activité n'existe et l'appelant passe `false` ; le bras
+/// [`RaisonHorsMethode::ActiviteManquante`] ne se produit alors que pour un code
+/// de vente imposable dont l'utilisateur a étendu les méthodes à la TDFN (les
+/// codes imposables du jeu suisse ne valent que pour la méthode effective et
+/// tombent au rang 4) — le cas que l'Epic 86 refuse à la validation.
+pub fn premier_refus_de_fond(
+    c: &CodeLu,
+    a_une_activite: bool,
+    statut: &StatutTva,
+) -> Option<RefusDeCodeDeVente> {
+    refus_de_fond_du_code(c, statut, PorteeDuControle::Vente { a_une_activite })
 }
 
 // ---------------------------------------------------------------------------
@@ -472,3 +673,7 @@ pub fn assembler_vente_codee(
 #[cfg(test)]
 #[path = "vat_lines_documents_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "vat_lines_refus_vente_tests.rs"]
+mod refus_vente_tests;
