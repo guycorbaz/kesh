@@ -686,7 +686,7 @@
 		if (err.code === 'LATER_FISCAL_YEAR_CLOSED') {
 			return i18nMsg(
 				'invoice-unvalidate-error-later-fiscal-year-closed',
-				"« { $name } », postérieur, est clôturé et son bilan reprend cette facture : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir, ou demandez à un administrateur de rouvrir les exercices postérieurs clôturés, du plus récent au plus ancien.",
+				"« { $name } », postérieur, est clôturé et son bilan reprend cette facture : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir, ou demandez à un administrateur de rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.",
 				{ name: String(err.details?.fiscalYearName ?? '') },
 			);
 		}
