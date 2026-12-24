@@ -10,7 +10,8 @@ chaque `PUT`). Validation : passes 1 à 3 faites le 2026-12-24 (la 3, ciblée su
 AC-17, sans finding au-dessus de LOW). Réponses du Project Lead du 2026-12-24 aux Q-N1 à Q-N7 reportées. Le **contenu
 neuf du 2026-12-24 au soir** (Q-N7 tranchée, Q-N6 précisée, avertissement `code_required`, relecture du contributeur de
 la TVA) **ouvre une boucle de validation neuve** (Change Log). **Dépendance déclarée** : la fonction commune
-`premier_refus_de_fond` de `kesh-core`, écrite par le contributeur (§ *Ce qui attend le contributeur*).*
+`premier_refus_de_fond` de `kesh-core`, écrite par le contributeur (§ *Ce qui attend le contributeur*) ; tout ce qui
+en dépend est regroupé dans la tâche finale T7.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
 après l'epic). Commits : `refs #223`. Release visée : **v0.30.0** (numéro provisoire jusqu'au tag), celle qui porte la
@@ -311,13 +312,17 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 8. **`vatCodeIssue`**, champ calculé à la lecture, sur chaque élément de `GET /leases`, sur `GET /leases/{id}` et dans la
    réponse des quatre écritures. Valeurs : `"inactive"`, `"not_registered"`, `"year_not_set"`,
    `"not_valid_for_method"`, `"code_required"`, ou `null`. Règle (une seule écriture, la fonction pure de `kesh-core`
-   `lease_vat_code_issue(code: Option<&CodeLu>, statut: Option<&StatutTva>, defaut_utilisable: bool) ->
-   Option<LeaseVatCodeIssue>`, où `statut` est le statut TVA à `J`, `None` pour un bail non facturable), jugée **à la date
-   du prochain loyer** `J` (relecture du contributeur, point 5) :
+   `lease_vat_code_issue(code: Option<&CodeLu>, statut: Option<&StatutTva>, defaut: Option<&CodeLu>) ->
+   Option<LeaseVatCodeIssue>`, où `code` = `None` signifie **bail sans code** et rien d'autre (un code porté mais
+   introuvable dans la liste de la société rend `null` **chez l'appelant, sans appeler la fonction**), `statut` est le
+   statut TVA à `J`, `None` pour un bail non facturable, et `defaut` le code par défaut du compte du loyer lu dans la
+   liste de la société (`None` si le compte n'en porte pas ou s'il est introuvable) — le prédicat `defaut_utilisable`
+   se calcule **dans** la fonction pure, sous la matrice de l'AC-9 (validation, boucle 2, passe 1, L1)), jugée **à la
+   date du prochain loyer** `J` (relecture du contributeur, point 5) :
    - **`J`** = `prochain_loyer_facturable(debut, fin, aujourd_hui)` (`kesh-core/src/leases/`, fonction pure,
      `aujourd_hui` = `state.horloge.aujourd_hui()`, jour de Zurich) : le jour même s'il est un 1er, sinon le 1er du mois
      suivant ; s'il précède le 1er du mois de l'entrée, ce dernier ; **aucun `J`** si la fin du bail précède `J`. Les
-     factures sont datées du 1er (B4) ; la règle se recontrôle contre les mois que facture la fiche 80-2a (L9) ;
+     factures sont datées du 1er (B4) ; la règle se recontrôle contre les mois que facture la ligne de la 80-2a du fichier d'epic (L9) ;
    - bail **non facturable** → `null` : archivé, ou sans `J` (bail terminé, ou qui le sera avant le prochain 1er) —
      Q-N5 (réponse du 2026-12-24), élargie par le point 5 ; un bail à venir (`upcoming`) reste facturable. Un archivé
      réactivé retrouve son avertissement ;
@@ -328,21 +333,24 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
      (dont l'option, chiffre 205, en TDFN et au taux forfaitaire : art. 77 al. 3 et 97 al. 3 OTVA, relecture du
      contributeur, C1) ; `None` → `null`. L'ordre des refus est celui de la fonction commune : le bail ne le réécrit pas.
      Code inconnu et genre restent à l'appelant (contrat de la fonction) : un code introuvable dans la société rend
-     `null` (ci-dessous) ;
+     `null` (ci-dessous). **Ce bras attend la dépendance** : jusqu'à la tâche finale (T7), il rend `None`
+     provisoirement, marqué d'un commentaire qui renvoie au T7, et la story ne se clôt pas avec lui ;
    - **bail sans code** → `code_required` si et seulement si `service_documents_codes(statut à J)` rend `Servi`
      (assujettie, méthode effective, contre-prestations convenues) **et** `!defaut_utilisable` ; sinon `null`.
      **`defaut_utilisable`** (prédicat lu au code, § *État des lieux*, *Quand `VAT_CODE_REQUIRED` est levé*, dans sa
-     forme la plus simple) : le compte du loyer porte un `default_vat_code_id`, ce code est dans la liste de la société,
-     **actif**, **de vente admis** (`code_de_vente_admis`) et **sans catégorie de taux** — la ligne d'un bail sans code
-     est à 0 % (fichier d'epic, 80-2a), et la proposition n'est posée au brouillon que si son taux concorde avec celui de
+     forme la plus simple, calculé dans la fonction sur `defaut`) : `defaut` est présent (le compte du loyer porte un
+     `default_vat_code_id` qui est dans la liste de la société), **actif**, **de vente admis** (`code_de_vente_admis`)
+     et **sans catégorie de taux** — la ligne d'un bail sans code est à 0 % (règle du lot, ligne de la 80-2a du fichier
+     d'epic, non du code de la facture : à recontrôler, Dev Notes L9), et la proposition n'est posée au brouillon que si son taux concorde avec celui de
      la ligne. **Limite écrite** (cas rare, ne fausse pas les comptes : la validation refuse, le compte rendu du lot le
      dit) : les équivalences et le filtre de méthode de `proposer_code_du_defaut`, et une catégorie sans taux à `J`
      (`SansTaux`, posée quand même), ne sont pas reproduits ;
    - sinon `null`.
    Un code `EXCLU` (sans catégorie) ne porte donc aucun avertissement chez une société non inscrite au prochain loyer ;
    `OPTION` porte `not_registered` dès que la société ne l'est pas. **Bornes du jour** (aujourd'hui le 2026-12-24,
-   `J` = 2027-01-01) : une inscription finie le 2026-12-31 rend `not_registered` ; une inscription qui finit le
-   2027-01-01 rend `null` (prédicat de `status_at_on`, `registeredTo` ≥ jour). **Angles morts écrits, non codés** (L4,
+   `J` = 2027-01-01, **années 2026 et 2027 réglées** sauf mention contraire) : une inscription finie le 2026-12-31
+   rend `not_registered` ; une inscription qui finit le 2027-01-01 rend `null` (prédicat de `status_at_on`,
+   `registeredTo` ≥ jour) — l'année 2027 non réglée, ce même cas rendrait `year_not_set` (motif `AnneeNonReglee`). **Angles morts écrits, non codés** (L4,
    M6) : (i) une catégorie sans taux à la date du loyer : `vatCodeIssue` ne le dit pas, la pré-passe non plus (elle jette
    l'avertissement, § *État des lieux*) : la 80-2a juge ce cas elle-même ; (ii) seul le **prochain** loyer est jugé : une
    fin d'inscription, un changement de méthode ou une année non réglée **après** `J` ne se voit qu'au lot du mois
@@ -358,11 +366,17 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
    écrit, le lot de la 80-2a le refusera (`VAT_CODE_NOT_FOUND`).
 9. **Correspondance.** Un test de `kesh-core` éprouve `lease_vat_code_issue` sur une matrice : chaque refus de
    `premier_refus_de_fond` (`Inactif`, `NonAssujetti` des deux motifs, `HorsMethode`) et son absence donnent la valeur
-   attendue ; pour un bail sans code, `code_required` ⇔ (`service_documents_codes` = `Servi`) ∧ `!defaut_utilisable`,
-   sur les statuts non assujetti des deux motifs et assujetti des trois méthodes et des deux contre-prestations. La
-   règle de fond n'est écrite qu'une fois, dans la fonction commune, que la facture appellera aussi (contributeur) : le bail ne la
-   réécrit pas. (L'ancien test de concordance contre `controler_lignes` tombe : ses deux côtés sortiraient de la même
-   fonction, vrai par construction.)
+   attendue ; pour un bail sans code, sur les statuts non assujetti des deux motifs et assujetti des trois méthodes et
+   des deux contre-prestations, croisés avec `defaut` absent, actif sans catégorie, désactivé, d'une catégorie de taux
+   et d'achat. **Attendus littéraux** (validation, boucle 2, passe 1, L2) : le test écrit la valeur attendue de chaque
+   case, jamais en appelant `service_documents_codes` — seul « assujettie, effective, convenues » avec un `defaut` non
+   utilisable rend `code_required`. La partie « bail sans code » de la matrice entre au T2 ; la partie « bail codé »
+   attend la dépendance et entre au T7. La règle de fond n'est écrite qu'une fois, dans la fonction commune, que la
+   facture appellera aussi selon le contributeur — **annonce, non fait** : aujourd'hui `refus_de_ligne`
+   (`kesh-core/src/accounting/vat_lines.rs` l. 595-628) écrit ses rangs lui-même. Le T7 relève, à la fusion de la
+   branche du contributeur, que `refus_de_ligne` appelle bien `premier_refus_de_fond` : alors l'ancien test de
+   concordance contre `controler_lignes` tombe (ses deux côtés sortiraient de la même fonction, vrai par
+   construction) ; sinon la règle existe deux fois, le test de concordance se garde, et le T7 le dit au Change Log.
 10. **Export de souveraineté.** `leases.csv` : la colonne `vat_rate` devient `vat_code_id` (à la même place ; entier, vide
     pour `null`) ; tests d'`exports_global_e2e.rs` (l. 3535-3539, 3595, 4296-4328) et de `csv_tables.rs` (l. 3546)
     adaptés. Le nombre de fichiers et de tables de l'export ne change pas. Le compteur des colonnes `DECIMAL` exportées
@@ -370,7 +384,7 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     `(53, 33, 17, 3)` à **`(52, 33, 16, 3)`**, commentaire l. 3595-3597 complété (« Story 80-1c : − `leases.vat_rate` »).
 11. **Guide de l'API** (`docs/api-external.md`) : § *Fiches de bail* réécrit sur le code (présentation, élément de liste
     `vatCodeId` et `vatCodeIssue` avec ses cinq valeurs et sa date de jugement — le prochain loyer, AC-8 —, corps, loyer
-    `rentAmount` **hors taxe** (Q-N7), table des refus — la ligne
+    `rentAmount` **hors taxe** (Q-N7), et `currentRent` de même (validation, boucle 2, passe 1, L6), table des refus — la ligne
     `LEASE_VAT_RATE_INVALID` remplacée par les trois codes de vente avec `details`, paragraphe du `PUT`, ordre des refus,
     réactivation) ; `leases.csv` (`vat_code_id`) ; § codes employés (l. 2787-2791) : « *depuis la v0.30.0*, aussi s'il
     est porté par une fiche de bail (`leases.vat_code_id`), archivée comprise ». Le § garde « *Depuis la v0.30.0* (ajout
@@ -387,9 +401,14 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     `CHIFFRE_LOYER_OPTION` ; L9) ; **`vatCodeIdToSend({ shown, chosen, stored })`** (M4) : le champ affiché → le choix
     en cours ; le champ masqué, ou les codes en vol ou illisibles → **le code relu** (`stored`), jamais `null` à sa
     place (le `PUT` effacerait le code d'un bail opté, AC-5) ; `vatCodeIssueText(issue)` (la clé et le
-    repli de chacune des cinq valeurs, exhaustif sur le type) ; **`rentWithVat(rent, rate)`** (Q-N7) : le loyer TVA
-    comprise, `rent × (1 + rate / 100)` arrondi au centime, par les aides de montant existantes de l'écran (relevées au
-    T0, jamais recopiées), ou `null` si `rent` ou `rate` est nul ou si `rate` vaut zéro ; **`leaseVatCodeShown(codes, settings, stored)`**
+    repli de chacune des cinq valeurs, exhaustif sur le type) ; **`rentWithVat(rent, rate, issue)`** (Q-N7) : le loyer
+    TVA comprise, `rent × (1 + rate / 100)` arrondi au centime, demi-centime vers le haut (arrondi commercial,
+    `MidpointAwayFromZero` de `kesh-core/src/types/money.rs` l. 61-69), calculé par `big.js` (déjà importé par
+    `lease-helpers.ts` l. 16 ; aides de montant de l'écran relevées au T0, jamais recopiées), ou `null` si `rent` ou
+    `rate` est nul, si `rate` vaut zéro, ou si `issue` (le `vatCodeIssue` relu) n'est pas nul (validation, boucle 2,
+    passe 1, L4) ; **mise en forme** de la ligne (L5) : `{ $rate }` par `libelleTaux(rate, locale)`
+    (`features/vat-rates/vat-rates-at-date.svelte.ts` l. 119, « 8,1 % », décision #2053), `{ $date }` par
+    `formatSwissDate` (`lib/shared/utils/swiss-date.ts`), importés tels quels ; **`leaseVatCodeShown(codes, settings, stored)`**
     (validation, passe 2, L1 et L2) : `vatDefaultShown` appelé sur la lecture des codes **filtrée par `codesDeVente`**
     (pending et failed passent tels quels), pour que « au moins un code actif » s'entende d'un code **de vente** — une
     société qui n'aurait que des codes d'achat actifs ne voit pas un sélecteur vide ; `refusalPlace` place
@@ -420,22 +439,31 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
       relu).
     - **Proposition à la création** seulement, une fois les codes chargés et le champ affiché, si l'utilisateur n'a rien
       choisi : `proposedLeaseVatCode(codes, method)`. Sans jeu installé, avec deux codes au chiffre 230, ou sans code
-      au chiffre 230 valable pour la méthode : champ vide, la fiche s'enregistre.
+      au chiffre 230 valable pour la méthode : champ vide, la fiche s'enregistre. **Cas rare écrit, non codé**
+      (validation, boucle 2, passe 1, L9) : `method` est la méthode du jour de Zurich, l'avertissement se juge au
+      prochain loyer ; en décembre, si la méthode de l'année suivante diffère, le code proposé peut porter aussitôt
+      `not_valid_for_method` — l'avertissement le dit, rien ne fausse les comptes.
     - **Loyer hors taxe** (Q-N7, réponse du 2026-12-24 au soir) : le libellé de la colonne du montant du tableau des
       loyers dit « Loyer hors taxe (CHF) » (valeur de `leases-rent-amount` changée, et de `leases-rent-amount-aria`,
       « Loyer hors taxe, ligne { $n } ») ; l'aide `leases-rent-help` gagne la phrase « Saisissez le loyer hors taxe :
-      quand le code TVA du bail impose la TVA, la facture l'ajoute. »
+      quand le code TVA du bail impose la TVA, la facture l'ajoute. » La colonne de la liste garde « Loyer en vigueur »
+      (`leases-col-rent`) : choix assumé (validation, boucle 2, passe 1, L6), le montant affiché étant celui de la fiche,
+      hors taxe, et le manuel le disant une fois (AC-16).
     - **Loyer TVA comprise, affiché** (Q-N7) : sous le tableau des loyers, une ligne `data-testid="lease-rent-with-vat"`
       (clé `leases-rent-with-vat`) : « Loyer en vigueur TVA comprise : CHF { $amount } (TVA { $rate } au { $date }),
       à titre indicatif. » Elle s'affiche quand le **code relu** du bail (`stored`, non le choix en cours) porte un taux :
       **le taux vient de `atDate.rate` de ce code dans la liste de `CodesALaDate`**, chargée par `chargerParDefaut()`,
       donc **lu au jour de Zurich** (`atDate.date`, affichée en `{ $date }`) ; le loyer est `currentRent`, relu du
       serveur ; le calcul est `rentWithVat`. Rien ne s'affiche pour un code sans catégorie (`EXCLU` : `rate` nul), sans
-      code, sans loyer en vigueur (`currentRent` nul), ni tant que les codes sont en vol ou en échec. Calcul d'affichage
+      code, sans loyer en vigueur (`currentRent` nul), quand le bail porte un avertissement (`vatCodeIssue` non nul :
+      aucune facture ne porterait ce montant ; L4), ni tant que les codes sont en vol ou en échec. Calcul d'affichage
       seul : aucune donnée de plus au bail, aucune colonne à la migration, rien au corps envoyé. Vue aussi en
-      Consultation et sur une fiche archivée. **Cas rares écrits, non codés** : un changement de taux entre aujourd'hui
-      et le prochain loyer ne se voit pas ; l'arrondi de la facture (80-2a) peut différer d'un centime : d'où « à titre
-      indicatif ».
+      Consultation et sur une fiche archivée. **Le montant est indicatif** (validation, boucle 2, passe 1, M1, relu au
+      code) : il est arrondi au centime, alors que la facture arrondit son total à 5 centimes quand ce réglage est actif
+      (`company_invoice_settings.round_to_5_centimes`, `DEFAULT TRUE`,
+      `crates/kesh-db/migrations/20261001000001_invoice_rounding_5_centimes.sql` l. 26) ; le manuel le dit en une
+      phrase avec renvoi (AC-16, puce *loyer hors taxe*). **Cas rares écrits, non codés** : un changement de taux entre
+      aujourd'hui et le prochain loyer ne se voit pas.
     - **Aides sous le champ**, passées par la prop **`hint`** de `VatCodeSelect` (le seul texte que le composant relie
       au champ par `aria-describedby`, l. 260-262 et 317), selon le code choisi : chiffre 230 → « Loyer exclu de la TVA (art. 21 LTVA) : la facture
       ne porte pas de TVA. » ; chiffre 205 → « Option (art. 22 LTVA) : exclue pour ce que le locataire affecte
@@ -478,7 +506,9 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     `leases-vat-issue-code-required`, `leases-rent-with-vat`, `leases-vat-codes-load-error`,
     `error-lease-vat-code-not-found`, `error-lease-vat-code-inactive`, `error-lease-vat-code-sale-expected` (**quatorze**
     par locale). **Valeurs changées** (×4, clés gardées) : `leases-rent-amount`, `leases-rent-amount-aria`,
-    `leases-rent-help` (loyer hors taxe, AC-13). Textes fr-CH proposés (à mesurer au langage clair) :
+    `leases-rent-help` (loyer hors taxe, AC-13) ; leurs **replis Svelte** suivent la valeur fr-CH neuve
+    (`LeaseForm.svelte` l. 424-425, 438 et 475 ; validation, boucle 2, passe 1, M3), et le grep de la **valeur**
+    ancienne (AC-16, tâche « manuel ») les contrôle. Textes fr-CH proposés (à mesurer au langage clair) :
     - avis `inactive` : « Le code TVA de ce bail est désactivé. Choisissez-en un autre : sinon, Kesh ne préparera pas la
       facture de ce loyer. »
     - avis `not_registered` (relecture du contributeur, point 6 : le texte vaut pour ce code seul, un bail `EXCLU` ou
@@ -504,21 +534,31 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     **24** (22 − 1 + 3) ; `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`, qui relève les fonctions de libellé
     par leur nom (`*Label`, `*Text`, `*Display`), gagne `vatCodeIssueText` (+ 1, `conforme` + 1) — aucun helper du
     taux retiré ne porte un tel nom ; total recompté par la garde (263 au relevé de la l. 707). Les
-    phrases « Kesh ne préparera pas la facture » décrivent le lot de la 80-2a : voir Dev Notes (L9).
+    phrases « Kesh ne préparera pas la facture » décrivent le lot de la 80-2a : voir Dev Notes (L9). Les textes des
+    avis du bail codé (`inactive`, `not_registered`, `year_not_set`, `not_valid_for_method`) s'écrivent au T3 avec les
+    autres : `vatCodeIssueText` est un helper pur, testable sans la dépendance ; seul leur affichage sur une fiche
+    attend le T7.
 
 ### Manuel
 
 16. **Tâche « manuel »** — `factures-recurrentes.tex`, **tous les sites** relevés en passe 1 (§ *État des lieux*) :
-    l. 20 (procédure de création : « Choisissez le *Compte du loyer* et, s'il s'affiche, le *Code TVA* ») ; § 
+    l. 20 (procédure de création : « Choisissez le *Compte du loyer* et, s'il s'affiche, le *Code TVA* ») ; l. 56
+    (« Saisissez le nouveau montant dans *Loyer hors taxe (CHF)* » : le champ renommé, validation, boucle 2, passe 1,
+    M3) ; § 
     `sec:bail-compte-tva`, retitré « Choisir le compte du loyer et le code TVA » (le `\label` reste), concept l. 89
     (« Le code TVA dit comment ces factures traitent la TVA »), étape l. 95 « Choisissez un code dans *Code TVA*
     (facultatif) » ; R542, R544, R545 et R553 **remplacées**, R543 gardée et reformulée sur le code ; **R575** (l. 198)
     complétée : « Kesh contrôle le locataire, le compte et le code TVA seulement s'ils changent » (la règle s'écrit une
     fois : la règle neuve « le code se contrôle… » ci-dessous renvoie à R575 au lieu de la redire) ; règles neuves
-    numérotées à la suite du dernier `% R###` de la branche (relevé au T0 sur tout `docs/manual/fr/` ; R1913 en passe 1). Au T5, grep de
+    numérotées à la suite du dernier `% R###` de la branche (relevé au T0 sur tout `docs/manual/fr/` ; R1913 en passe 1). Au T4, grep de
     propagation sur tout `docs/manual/fr/` et `docs/api-external.md` : `grep -rn -iE "taux de TVA|vat_rate|vatRate"`,
     puis `grep -n -iE "taux" factures-recurrentes.tex` ; chaque site qui parle du bail est traité, les autres (taux de
-    référence, taux des articles) se déclarent au Change Log. **Chaque règle visible** :
+    référence, taux des articles) se déclarent au Change Log. **Grep de la valeur du libellé renommé** (M3), au T3
+    pour l'écran et au T4 pour le manuel, sur `docs/`, `frontend/src/` et `crates/kesh-i18n/` :
+    `grep -rnF "Loyer (CHF)"` et `grep -rnF "Loyer, ligne"`, puis, pour chacune des trois autres locales, les
+    anciennes valeurs de `leases-rent-amount` et `leases-rent-amount-aria`, lues dans son catalogue au T0, greppées de
+    même (`-F`) ; il ne doit rester que les sites déclarés au Change Log (aucun attendu : catalogues, replis Svelte
+    l. 438 et 475 et manuel l. 56 changent). **Chaque règle visible** :
     - **quel code pour quel loyer** : logement (et toute location exclue) → le code de vente au chiffre 230 (« EXCLU » du
       jeu suisse, qui va aux chiffres 200 et 230 du décompte) ; loyer imposé par option (art. 22 LTVA), bailleur inscrit
       → le code au chiffre 205 (« OPTION », qui va aux chiffres 200, 205 et au chiffre de son taux ; relecture du
@@ -534,16 +574,19 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     - **loyer hors taxe** (Q-N7, réponse du 2026-12-24 au soir ; **la phrase s'écrit une fois, ici**) : « Saisissez le
       loyer hors taxe. Quand le code du bail impose la TVA, la facture l'ajoute au loyer : une ligne de facture est
       toujours hors taxe. La fiche affiche, à titre indicatif, le loyer en vigueur TVA comprise, au taux du code au
-      jour même. » La deuxième phrase vaut pour toute facture (`PriceTypeNotServed`, § *État des lieux*), non pour le
+      jour même. Ce montant est arrondi au centime ; la facture arrondit son total à 5 centimes quand ce réglage est
+      actif (voir le chapitre de la facturation, \ref{sec:facturation}, § *Le total arrondi à 5 centimes*). »
+      (Validation, boucle 2, passe 1, M1 : un renvoi, la règle de l'arrondi n'est pas redite ; le § n'a pas de
+      `\label`, d'où le renvoi au chapitre.) La deuxième phrase vaut pour toute facture (`PriceTypeNotServed`, § *État des lieux*), non pour le
       seul lot : elle n'est pas une phrase du lot ;
     - **méthode de décompte** : l'option est exclue en méthode des taux de la dette fiscale nette et au taux forfaitaire
       (art. 77 al. 3 et 97 al. 3 OTVA) ; un bail au code de l'option d'une société dans l'une de ces méthodes porte
       l'avertissement « méthode » (renvoi à la puce *avertissements*, qui porte la règle). **Phrase conditionnelle** :
       elle ne s'écrit qu'avec la dépendance (`premier_refus_de_fond` dans la branche) ; sans elle, la story ne se clôt
-      pas (§ *Ce qui attend le contributeur*) ;
+      pas (§ *Ce qui attend le contributeur*) ; elle s'écrit au **T7** ;
     - **année TVA de la date du loyer** (M6 ; Q-N6, réponse du Project Lead du 2026-12-24, précisée le soir) : « Réglez
       l'année TVA avant de préparer le lot de son premier mois (en décembre, l'année suivante). » ; et, **phrase du lot**
-      (L9, à recontrôler contre la fiche 80-2a) : « Pour une date couverte par l'inscription de la société, si l'année
+      (L9, à recontrôler contre la ligne de la 80-2a du fichier d'epic) : « Pour une date couverte par l'inscription de la société, si l'année
       TVA de cette date n'est pas réglée, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : le
       compte rendu du lot demande de régler l'année dans *Paramètres TVA*, puis de relancer le lot. » Le refus est codé
       par la 80-2a, non ici ;
@@ -593,11 +636,19 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 
 ### Tests rouges d'abord, et mutations
 
-17. **Tests rouges** commités avant le code (un commit « test rouge ») ; chacun rougit sans le correctif. Pour un champ
-    renommé (`vatRate` → `vatCodeId`), le « rouge » est une **erreur de compilation** : le Change Log le dit, et
-    « rougit » se réserve aux comportements (L12).
-    - `kesh-core` : matrice de `lease_vat_code_issue` (AC-9 ; écrite contre la signature de `premier_refus_de_fond`
-      annoncée par le contributeur, elle ne compile qu'avec la dépendance : rouge de compilation, L12) ;
+17. **Tests rouges d'abord, et chaque commit compile** (validation, boucle 2, passe 1, M2). Les tests de chaque tâche
+    s'écrivent avant son code, **dans la tâche qui porte ce code** (§ *Tâches*), jamais dans une tâche antérieure :
+    - un test qui **compile** sur l'arbre courant et rougit par son comportement se commite seul (« test rouge »),
+      puis le correctif ;
+    - un test dont le rouge est une **erreur de compilation** (champ renommé `vatRate` → `vatCodeId`, fonction ou
+      helper neufs) s'écrit d'abord, l'erreur est consignée au Change Log (commande et message), puis il se commite
+      **avec** le code de la tâche ; « rougit » se réserve aux comportements (L12). Les tests unitaires de `kesh-core`
+      vivent dans le crate (`crates/kesh-core/src/leases/tests.rs`) : un test qui appelle une fonction absente casse
+      `cargo build --workspace --all-targets`, clippy et nextest pour tout le workspace.
+    Les tests marqués **[T7]** ci-dessous **attendent la branche du contributeur** (`premier_refus_de_fond`) et
+    n'entrent qu'à la tâche finale ; tous les autres se jouent sans elle.
+    - `kesh-core` : matrice de `lease_vat_code_issue` (AC-9) — partie « bail sans code » au T2, partie « bail codé »
+      **[T7]**, écrite contre la signature réelle relevée à la fusion ;
       `prochain_loyer_facturable` : jour même un 1er → lui-même ; 24 décembre → 1er janvier ; entrée le 15 mars,
       aujourd'hui en janvier → 1er mars ; fin le 31 décembre, aujourd'hui le 24 → aucun `J` ; fin le 15 janvier,
       aujourd'hui le 24 décembre → 1er janvier ;
@@ -608,32 +659,36 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
       posées par les aides de `tests/common/`) : `POST` sans code → `201`, `vatCodeId` et `vatCodeIssue` `null` ; avec
       `EXCLU` → `201`, `null` ; code d'achat → `400 VAT_SALE_CODE_EXPECTED`, `details.field = "vatCodeId"`, message du
       bail ; code désactivé → `400 VAT_CODE_INACTIVE` ; code d'une autre société → `400 VAT_CODE_NOT_FOUND` ; code
-      désactivé **après** l'enregistrement : `PUT` qui le garde → `200` et `vatCodeIssue = "inactive"`, `PUT` qui passe à
-      un autre code désactivé → `400` ; `OPTION` chez une société non inscrite au prochain loyer → `201` et
-      `"not_registered"` ; inscrite, année non réglée → `"year_not_set"` ; inscrite, méthode hors des méthodes du code →
-      `"not_valid_for_method"` — **ordre de création imposé** (M5) : le code est créé restreint (`POST /vat-codes`, méthodes
-      sans celle de l'année) **avant** d'être posé sur le bail, un code employé ayant ses méthodes figées (AC-3) ; bail
-      archivé → `null`, réactivé → l'avertissement revient ; bail terminé (`ended`), ou qui finit avant le prochain 1er
-      → `null` (Q-N5, point 5) ; `OPTION` chez une société en TDFN → `"not_valid_for_method"` (C1, avec la
-      dépendance) ; **`code_required`** (société inscrite, méthode effective, contre-prestations convenues, année réglée) :
+      désactivé **après** l'enregistrement : `PUT` qui le garde → `200` (T1), et `vatCodeIssue = "inactive"`
+      **[T7]**, `PUT` qui passe à un autre code désactivé → `400` (T1) ; **[T7]** `OPTION` chez une société non
+      inscrite au prochain loyer → `201` et `"not_registered"` ; **[T7]** inscrite, année non réglée → `"year_not_set"` ;
+      **[T7]** inscrite, méthode hors des méthodes du code → `"not_valid_for_method"` — **ordre de création imposé**
+      (M5) : le code est créé restreint (`POST /vat-codes`, méthodes sans celle de l'année) **avant** d'être posé sur le
+      bail, un code employé ayant ses méthodes figées (AC-3) ; bail **sans code** au `code_required` (ci-dessous)
+      archivé → `null`, réactivé → `"code_required"` revient (T2, sans la dépendance) ; bail terminé (`ended`), ou qui
+      finit avant le prochain 1er → `null` (Q-N5, point 5 ; T2, sur le même bail sans code) ; **[T7]** `OPTION` chez
+      une société en TDFN → `"not_valid_for_method"` (C1) ; **`code_required`** (T2) (société inscrite, méthode effective, contre-prestations convenues, année réglée) :
       bail sans code, compte du loyer sans code par défaut → `"code_required"` ; défaut au code `EXCLU` actif → `null` ;
       défaut à un code d'une catégorie de taux → `"code_required"` ; défaut désactivé → `"code_required"` ; même bail
       chez une société en TDFN, en contre-prestations reçues, ou dont l'année de `J` n'est pas réglée → `null` ; la liste
       porte le
       même `vatCodeIssue` que la fiche ; `inUse` du code ; audit `lease.created` avec `vatCodeId` et `vatCode` ; un
       corps qui porte encore `vatRate` n'a pas d'effet ; **`PUT` sans `vatCodeId`, puis `PUT` avec `vatCodeId: null`**,
-      sur un bail codé → `200`, code effacé, version + 1, audit `before`/`after` (AC-5, M4) ; **bornes du prochain
-      loyer** par l'horloge injectable (`state.horloge`, patron de `jour_suisse_nuit_e2e.rs`), aujourd'hui le 2026-12-24 :
-      inscription finie le 2026-12-31 → `"not_registered"`, inscription qui finit le 2027-01-01 → `null`, année 2027 non
-      réglée (2026 réglée) → `"year_not_set"` (AC-8, M4, point 5). Les tests de `LEASE_VAT_RATE_INVALID`
+      sur un bail codé → `200`, code effacé, version + 1, audit `before`/`after` (AC-5, M4) ; **[T7]** **bornes du
+      prochain loyer**, bail au code `OPTION`, par l'horloge injectable (`state.horloge`, patron de
+      `jour_suisse_nuit_e2e.rs`), aujourd'hui le 2026-12-24, **années 2026 et 2027 réglées** sauf dans le troisième
+      cas (L3) : inscription finie le 2026-12-31 → `"not_registered"`, inscription qui finit le 2027-01-01 → `null`,
+      année 2027 non réglée (2026 réglée) → `"year_not_set"` (AC-8, M4, point 5). Les tests de `LEASE_VAT_RATE_INVALID`
       (l. 679-687, 855-881) sont retirés. **Tests existants à adapter** (L2, relevé de la passe 1, à confirmer au T0) :
       `leases_e2e.rs` l. 245, 334, 442, 450 ; `leases_repository.rs` l. 77.
     - export (compteur `DECIMAL` à `(52, 33, 16, 3)`), import (AC-4, AC-10) ; `textes_coherents.rs` (trois clés
       `error-lease-vat-code-*` ajoutées, AC-15) ;
     - frontend : `lease-helpers.test.ts` (proposition : un code 230 actif → son id ; deux → `null` ; aucun → `null` ; un
       code 230 désactivé, d'achat ou `outside` → ignoré ; un code 230 dont les méthodes n'incluent pas la méthode de
-      l'année → ignoré, `method` nul → retenu (C3) ; texte des cinq avertissements ; **`rentWithVat`** : `("1000.00",
-      "8.1")` → `"1081.00"`, arrondi au centime, `rate` nul ou zéro → `null`, `rent` nul → `null` ; place des trois refus
+      l'année → ignoré, `method` nul → retenu (C3) ; texte des cinq avertissements (`vatCodeIssueText`, helper pur :
+      T3) ; **`rentWithVat`** : `("1000.00", "8.1", null)` → `"1081.00"` ; demi-centime `("1005.00", "8.10", null)` →
+      `"1086.41"` (1086.405, arrondi vers le haut ; L5) ; `rate` nul ou zéro → `null`, `rent` nul → `null`, `issue` non
+      nul → `null` (L4) ; place des trois refus
       (`field`, clé **`vat-code`**, AC-12) ;
       **`vatCodeIdToSend`** (M4) : champ affiché → le choix ; champ masqué, codes en vol, codes illisibles → le code
       relu, **jamais `null` quand un code était relu** ; création champ masqué → `null`) ; **affichage du champ** (M4) :
@@ -642,9 +697,10 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
       sur **`leaseVatCodeShown`** (AC-12), le helper que `LeaseForm` appelle, jamais sur `vatDefaultShown` seul, déjà
       testé chez les comptes (validation, passe 2, L2 ; mutation **M-affichage**, AC-18) ;
       `formulaires-inventory.test.ts` passe au vert avec la table à 47 lignes ; E2E `frontend/tests/e2e/leases.spec.ts`
-      réécrit sur le code (création qui reçoit la proposition et son aide ; bail dont le code est désactivé par l'API →
-      marque dans la liste, avis sur la fiche, enregistrement possible, changement de code qui fait disparaître l'avis ;
-      bail au code `OPTION` → ligne `lease-rent-with-vat` visible, absente au code `EXCLU`) ;
+      réécrit sur le code (création qui reçoit la proposition et son aide ; bail au code `OPTION` d'une société inscrite
+      → ligne `lease-rent-with-vat` visible, absente au code `EXCLU` — T3 ; **[T7]** bail dont le code est désactivé
+      par l'API → marque dans la liste, avis sur la fiche, enregistrement possible, changement de code qui fait
+      disparaître l'avis) ;
       **le test crée et désactive son propre code** (`POST /vat-codes`), il ne touche à aucun code semé que d'autres
       specs partagent, et ce code **ne porte pas le chiffre 230** (sinon la proposition, qui exige l'unique code 230,
       tombe selon l'ordre des tests ; L2) ; le test de la proposition exige une société inscrite et le jeu suisse
@@ -654,7 +710,7 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 18. **Mutations** (protocole de la 80-1b : copie, mutation, `touch`, test, restauration, `touch` ; `npm run build` avant et
     après une mutation que seul l'E2E prouve) ; le Change Log nomme le test qui rougit et la commande :
     - **M-emploi** : `("leases", "vat_code_id")` retiré d'`EMPLOIS` ;
-    - **M-jour** (point 5) : l'avertissement jugé au jour de Zurich au lieu du prochain loyer (le test « inscription
+    - **M-jour** (point 5) **[T7]** : l'avertissement jugé au jour de Zurich au lieu du prochain loyer (le test « inscription
       finie le 2026-12-31, aujourd'hui le 24 → `not_registered` » doit rougir). *(M-ordre des passes 1 à 3 tombe : l'ordre
       des refus est celui de la fonction commune du contributeur, non du bail.)*
     - **M-défaut** (`code_required`) : `defaut_utilisable` réduit à « le compte porte un code par défaut » (le test
@@ -662,7 +718,7 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     - **M-relu** : `vatCodeIdToSend` qui envoie `null` quand le champ est masqué (le test Vitest de `vatCodeIdToSend`
       doit rougir ; M4) ;
     - **M-change** : le code contrôlé à chaque `PUT` (le `PUT` qui garde un code désactivé doit rougir) ;
-    - **M-archivé** : `vatCodeIssue` calculé pour un bail archivé ;
+    - **M-archivé** : `vatCodeIssue` calculé pour un bail archivé (le test du bail sans code archivé doit rougir) ;
     - **M-proposition** : `proposedLeaseVatCode` qui prend le premier code au chiffre 230 au lieu de l'unique ;
     - **M-affichage** (validation, passe 2, L2) : `leaseVatCodeShown` qui rend toujours `true` (le test Vitest
       « société sans inscription, bail sans code → masqué » doit rougir), puis qui omet le filtre `codesDeVente` (le
@@ -673,9 +729,10 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 19. Captures (thème clair ; base de démonstration jetable ; rien sur le NAS), rangées dans `kesh-gate-logs/e80/80-1c/`,
     jointes au Dev Agent Record et au prompt de la revue : fiche neuve d'une société inscrite avec la proposition « EXCLU »
     et son aide ; code `OPTION` choisi et son aide, avec la ligne « Loyer en vigueur TVA comprise » ; colonne « Loyer
-    hors taxe (CHF) » ; liste ouverte du sélecteur ; chacun des cinq avis sur la fiche
-    (pour `not_valid_for_method`, le code restreint est créé avant d'être posé sur le bail, AC-17) ;
-    liste avec la marque « Code TVA à revoir » et son infobulle ; fiche d'une société sans inscription sans code (champ
+    hors taxe (CHF) » ; liste ouverte du sélecteur ; l'avis `code_required` sur la fiche ; liste avec la marque
+    « Code TVA à revoir » et son infobulle (sur ce bail) ; **[T7]** chacun des quatre avis d'un bail codé
+    (`inactive`, `not_registered`, `year_not_set`, `not_valid_for_method` ; pour ce dernier, le code restreint est créé
+    avant d'être posé sur le bail, AC-17) ; fiche d'une société sans inscription sans code (champ
     masqué) et avec un code porté (champ visible) ; fiche d'une société radiée (champ visible) ; fiche vue par
     Consultation ; refus « code désactivé » (second onglet
     qui désactive le code entre le chargement et l'enregistrement) ; liste et fiche en allemand à 1280 px.
@@ -689,26 +746,56 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
   clé étrangère sur `vat_code_id` (AC-6, L8) ; colonne du code court de `vat_codes` (AC-2) ;
   `grep -rn "sameRate" frontend/src` ; aides de montant de l'écran pour `rentWithVat` ; chemin du menu vers
   *Paramètres TVA* ; présence de `premier_refus_de_fond` dans la branche (`grep -rn premier_refus_de_fond crates`) et
-  sa signature réelle. Vérifier que la migration n'est toujours pas
+  sa signature réelle ; anciennes valeurs de `leases-rent-amount` et `leases-rent-amount-aria` dans les catalogues
+  de-CH, it-CH et en-CH, pour le grep de la valeur (AC-16, M3) ; comment obtenir sur la base de démonstration une
+  société en méthode effective et contre-prestations convenues dont le compte du loyer n'a pas de code par défaut
+  (capture `code_required`, AC-19). Vérifier que la migration n'est toujours pas
   publiée (`git ls-tree origin/main crates/kesh-db/migrations/ | grep leases` vide, aucun tag nouveau).
-- [ ] **T1** : tests rouges (AC-17), commit.
-- [ ] **T2** *(n'attend plus rien : Q-N7 est tranchée sans colonne ; T3 à T7 dépendent du T2)* : migration, `migrations.sha384`, squash, audit d'idempotence, P6 consigné ; entité, dépôt, `EMPLOIS`,
-  `backup.rs` (AC-1 à AC-4) ; gate complet (exception `kesh-db`), commit.
-- [ ] **T3** : `kesh-core` (`prochain_loyer_facturable`, `lease_vat_code_issue`, matrice de l'AC-9), lecture du code
-  par défaut du compte du loyer, routes, erreurs, export, guide de l'API (AC-5 à AC-11), commit. **Le calcul de
-  `vatCodeIssue` attend la dépendance** (§ *Ce qui attend le contributeur*) : sans elle, le reste du T3 avance, et le
-  calcul entre par un dernier commit du T3 dès la fusion de la branche du contributeur dans `epic/80-baux-loyers`.
-- [ ] **T4** : écran, textes des quatre locales (AC-12 à AC-15), ligne `LeaseForm.svelte` retirée de
-  `formulaires-inventory.test.ts` et total recompté (47), commit.
-- [ ] **T5** : manuel (AC-16, tous ses sites dont l. 20, 89, 95 et R575), grep de propagation de l'AC-16 consigné,
-  liste de contrôle des règles au Change Log, commit. Les phrases de l'année TVA non réglée (Q-N6) et du loyer hors
-  taxe (Q-N7) s'écrivent. **Attendent encore** : la phrase de l'option en TDFN et au taux forfaitaire (dépendance) et
-  celle du code des acomptes de charges (C9) ; sans réponse au T5, elles ne s'écrivent pas et le Change Log le dit.
-- [ ] **T6** : mutations (AC-18), recette visuelle (AC-19).
-- [ ] **T7** : gates complets, base remise à zéro avant (CLAUDE.md § *Base de gate*) : Rust (`fmt`, `build`, `clippy`,
-  tests ; `scripts/gate-ci.sh`), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), **E2E complet** sous
-  `LANG=fr_CH.UTF-8` sur une SPA reconstruite après la dernière restauration ; Dev Agent Record ; push de la seule branche
-  `story/80-1c-code-tva-du-bail`.
+*Ordre (validation, boucle 2, passe 1, M2)* : chaque commit compile, et chaque contrôle demandé se joue au moment où
+il est demandé. Les T0 à T6 se font **sans** la fonction commune du contributeur ; tout ce qui en dépend est regroupé
+dans le **T7**, tâche finale. Les tests suivent la règle de l'AC-17 (écrits avant le code, dans la tâche du code).
+
+- [ ] **T1** — **Serveur : données et contrat** (AC-1 à AC-7, AC-10 ; AC-11 hors `vatCodeIssue`) : migration,
+  `migrations.sha384`, squash, audit d'idempotence, P6 consigné ; entité, dépôt, `EMPLOIS`, `backup.rs` ; **et, dans
+  la même tâche**, ce que le retrait de `Lease.vat_rate` casse dans `kesh-api` : corps `vatCodeId`, contrôle du code
+  (`LeaseError::VatCode`), retrait de `check_vat_rate` et de `LEASE_VAT_RATE_INVALID`, export `vat_code_id`, guide
+  (sauf `vatCodeIssue`), `textes_coherents.rs` et les trois clés `error-lease-vat-code-*` (×4) dont la garde a
+  besoin — sans quoi le workspace ne compile pas. Tests de `kesh-db`, de l'import, de l'export et de `leases_e2e.rs`
+  qui ne lisent pas `vatCodeIssue`. **Gate complet** (exception `kesh-db`), commit(s).
+- [ ] **T2** — **Avertissement, sans la dépendance** (AC-8, AC-9 partie « bail sans code », AC-11 `vatCodeIssue`) :
+  `prochain_loyer_facturable` et `lease_vat_code_issue` dans `kesh-core` — bail non facturable, bras « bail sans
+  code » (`code_required`, `defaut_utilisable` dans la fonction) ; **le bras « bail codé » rend `None`
+  provisoirement**, commentaire qui renvoie au T7 ; lecture du `default_vat_code_id` du compte du loyer par la
+  jointure du dépôt ; champ `vatCodeIssue` aux réponses ; tests `code_required`, archivé/réactivé et terminé sur un
+  bail sans code (AC-17). Gate complet, commit(s).
+- [ ] **T3** — **Écran et textes** (AC-12 à AC-15) : types, helpers (dont `vatCodeIssueText` pour les cinq valeurs
+  et `rentWithVat`), `LeaseForm`, liste, quatre locales, replis Svelte ; ligne `LeaseForm.svelte` retirée de
+  `formulaires-inventory.test.ts` et total recompté (47) ; `leases.spec.ts` réécrit hors scénario **[T7]** ; grep de
+  la valeur du libellé renommé (AC-16) côté écran et catalogues. Frontend (`check`, `lint-i18n-ownership`,
+  `test:unit`, `build`), commit(s).
+- [ ] **T4** — **Manuel** (AC-16, tous ses sites dont l. 20, 56, 89, 95 et R575), grep de propagation de l'AC-16 et
+  grep de la valeur du libellé renommé consignés, liste de contrôle des règles au Change Log, commit. Les phrases de
+  l'année TVA non réglée (Q-N6), du loyer hors taxe et de l'arrondi (Q-N7, M1) s'écrivent ; celles du lot sont
+  recontrôlées contre la ligne de la 80-2a du fichier d'epic (Dev Notes, L9). **N'est pas écrite ici** : la phrase
+  de l'option en TDFN et au taux forfaitaire (T7). Celle du code des acomptes de charges (C9) attend la réponse du
+  contributeur ; sans réponse, elle ne s'écrit pas et le Change Log le dit.
+- [ ] **T5** — **Mutations et recette sans la dépendance** : mutations de l'AC-18 sauf M-jour ; captures de l'AC-19
+  sauf celles marquées **[T7]**.
+- [ ] **T6** — **Point d'attente** : gates complets sur l'arbre sans la dépendance, base remise à zéro avant
+  (CLAUDE.md § *Base de gate*) : Rust (`fmt`, `build`, `clippy`, tests ; `scripts/gate-ci.sh`), frontend, **E2E
+  complet** sous `LANG=fr_CH.UTF-8` sur une SPA reconstruite ; push de la seule branche
+  `story/80-1c-code-tva-du-bail`. Le Dev Agent Record dit ce qui a tourné et ce qui attend le T7. **Q-N8** (si la
+  fonction commune tarde) est une question **ouverte** du Project Lead : la story ne la tranche pas.
+- [ ] **T7** — **Tâche finale : ATTEND LA BRANCHE DU CONTRIBUTEUR** (`premier_refus_de_fond` fusionnée dans
+  `epic/80-baux-loyers`, revue indépendante de la fusion faite ; § *Ce qui attend le contributeur*) :
+  signature réelle relevée, AC-8 aligné si elle diffère ; relevé que `refus_de_ligne` appelle `premier_refus_de_fond`
+  (AC-9 : sinon le test de concordance se garde) ; bras « bail codé » de `lease_vat_code_issue` (le `None`
+  provisoire disparaît) ; tests **[T7]** de l'AC-17 (matrice « bail codé », `inactive`, `not_registered`,
+  `year_not_set`, `not_valid_for_method`, `OPTION` en TDFN, bornes du prochain loyer, scénario E2E de la marque et de
+  l'avis) ; mutation **M-jour** ; captures **[T7]** de l'AC-19 ; phrase du manuel de l'option en TDFN et au taux
+  forfaitaire (AC-16) ; gates complets et **E2E complet** comme au T6, base remise à zéro avant ; Dev Agent Record ;
+  push de la seule branche `story/80-1c-code-tva-du-bail`. La story ne se clôt pas sans le T7 (sauf réponse
+  contraire du Project Lead à Q-N8).
 
 ## Dev Notes
 
@@ -736,8 +823,11 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
   du manuel sur le lot décrivent la 80-2a : la puce *ce que fait le lot du mois*, la phrase de l'année TVA non réglée
   (Q-N6), le code non daté d'un lot relancé, le taux de 0 % actif qu'exige un code exclu. (La phrase du bail sans code
   et celle du loyer hors taxe sont relues au code de la facture, non du lot : elles ne sont plus des phrases du lot.)
-  Elles se **recontrôlent contre la fiche 80-2a** avant d'être écrites au T5. Si la 80-2a
-  sort de l'epic avant le tag, elles se retirent dans la même fiche de sortie (promesse fausse sinon).
+  S'y ajoute une prémisse du lot que porte l'AC-8 : `defaut_utilisable` exige un défaut **sans catégorie** parce que
+  « la ligne d'un bail sans code est à 0 % », règle du lot (fichier d'epic), non du code de la facture. Toutes se
+  **recontrôlent contre la ligne de la 80-2a du fichier d'epic** (la fiche 80-2a n'existe pas encore, et la 80-1c
+  passe avant elle, Q6) avant d'être écrites au T4 ; la fiche 80-2a reprendra cette liste (validation, boucle 2,
+  passe 1, L8). Si la 80-2a sort de l'epic avant le tag, elles se retirent dans la même fiche de sortie (promesse fausse sinon).
 - **Course assumée (cas rare sans effet sur les comptes)** : le code se contrôle dans une transaction courte avant
   l'écriture, comme pour l'article ; un code désactivé entre les deux s'enregistre et porte aussitôt l'avertissement
   `inactive` ; le lot le refuse. Ne pas le coder. De même : un code « employé » par un bail enregistré pendant qu'on
@@ -834,7 +924,8 @@ Q-N7 tranchée le soir), réponses reportées ci-dessous et dans les critères. 
   **Réponse du Project Lead, 2026-12-24 : oui à la recommandation** — dans la 80-1c, une phrase au manuel (société
   inscrite dont l'année TVA n'est pas réglée) ; le refus du loyer à la création des factures, tant que l'année n'est pas
   réglée, est à la **80-2a** (renvoi, aucun code ici). Reporté à l'en-tête, au § *Décisions*, à l'AC-8 (angle mort
-  (iii)), à l'AC-16 (puces *année TVA* et *ce que fait le lot du mois*), au T5 et aux Dev Notes. **Précision du
+  (iii)), à l'AC-16 (puces *année TVA* et *ce que fait le lot du mois*), au T5 (devenu T4 en boucle 2, passe 1) et
+  aux Dev Notes. **Précision du
   2026-12-24 au soir** (avis du contributeur retenu) : le refus ne vaut que si une inscription couvre la date (motif
   `AnneeNonReglee`), et le message dit quoi faire — régler l'année dans *Paramètres TVA*, puis relancer le lot.
 - **Q-N7 — Loyer d'un bail opté : hors taxe ou TVA comprise ?** (M7) Avec `OPTION`, le lot ajoutera 8,1 % au loyer de la
@@ -849,10 +940,11 @@ Q-N7 tranchée le soir), réponses reportées ci-dessous et dans les critères. 
   la fiche affiche le montant TVA comprise quand le code porte un taux (calcul d'affichage seul, aucune donnée de plus,
   aucune colonne à la migration). Reporté au § *Décisions*, à l'état des lieux (`PriceTypeNotServed`), à l'AC-11, à
   l'AC-12 (`rentWithVat`), à l'AC-13, à l'AC-15, à l'AC-16 (puce *loyer hors taxe*), à l'AC-17, à l'AC-19, au T2, au T5
-  et aux Notes de version.
+  et aux Notes de version. *(Tâches renumérotées en boucle 2, passe 1 : ex-T2 → T1, ex-T5 → T4.)*
 - **Q-N8 — Si la fonction commune du contributeur tarde.** La 80-1c attend `premier_refus_de_fond` pour calculer
   `vatCodeIssue` (§ *Ce qui attend le contributeur*) ; l'epic vise `main` vers le 30 décembre. *Recommandation* : si la
-  branche du contributeur n'est pas dans `epic/80-baux-loyers` quand le reste du T3 est fini, le bail écrit les rangs
+  branche du contributeur n'est pas dans `epic/80-baux-loyers` quand le T6 est fini (tâches renumérotées en boucle 2,
+  passe 1 ; ex-« reste du T3 »), le bail écrit les rangs
   2 à 4 par les prédicats publics existants (`CodeLu.active`, `exige_l_assujettissement`, `methods.contains`, design des
   passes 1 à 3, avec le test de concordance contre `controler_lignes`), **sans** le refus de l'option en TDFN (phrase
   conditionnelle de l'AC-16 non écrite, issue P2 ouverte), puis passe à la fonction commune dans la story suivante qui la
@@ -860,17 +952,19 @@ Q-N7 tranchée le soir), réponses reportées ci-dessous et dans les critères. 
 
 ### Ce qui attend le contributeur
 
-Relevé au 2026-12-24 au soir (Q-N7 est tranchée : plus rien ne l'attend ; le T2 avance) :
+Relevé au 2026-12-24 au soir (Q-N7 est tranchée : plus rien ne l'attend), ordre des tâches de la boucle 2, passe 1 :
 
 - **Dépendance déclarée : `premier_refus_de_fond`** (C8, relecture du contributeur) —
   `premier_refus_de_fond(c: &CodeLu, a_une_activite: bool, statut: &StatutTva) -> Option<RefusDeCodeDeVente>`, dans
   `kesh-core` `vat_lines_documents`, trois refus (`Inactif`, `NonAssujetti(motif)`, `HorsMethode(raison)`, dont l'option
   en TDFN et au taux forfaitaire), écrite par le contributeur sur une petite branche partie de la v0.29.0, à fusionner
   dans `epic/80-baux-loyers` (revue indépendante de la fusion, CLAUDE.md). La signature se relève au T0 et à la fusion ;
-  si elle diffère, l'AC-8 s'aligne sur la réelle. **En l'attendant**, la story avance : T0, T1 (la matrice de l'AC-9
-  est un rouge de compilation tant que la fonction manque), T2, le T3 hors calcul de `vatCodeIssue`, le T4 (l'écran lit
-  le champ du serveur), le T5 hors phrase conditionnelle. Le calcul entre par le dernier commit du T3. La story ne se
-  clôt pas sans lui (aucune copie de la règle de fond, DRY) — sauf réponse contraire à **Q-N8**.
+  si elle diffère, l'AC-8 s'aligne sur la réelle. **En l'attendant**, la story avance de T0 à T6, chaque commit
+  compilant et chaque gate jouable (`vatCodeIssue` calculé pour le bail sans code et le bail non facturable ; bras
+  « bail codé » provisoirement `None`). Tout ce qui dépend de la fonction est regroupé au **T7**, tâche finale :
+  bras « bail codé », tests et captures marqués **[T7]**, mutation M-jour, phrase du manuel de l'option en TDFN. La
+  story ne se clôt pas sans le T7 (aucune copie de la règle de fond, DRY) — sauf réponse contraire à **Q-N8**,
+  question ouverte.
 - **C9** (question neuve) : la règle du code TVA des acomptes de charges ; rien n'en est écrit au manuel avant la réponse.
 
 ## Questions à faire relire par l'agent du contributeur
@@ -1067,6 +1161,53 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
     (`grep -c '^    - \*\*M-'`) ; questions au Project Lead **8**, **1 ouverte** (Q-N8) ; questions au contributeur
     **9** (C1 à C4, C8, Q-N6, Q-N7, art. 77 al. 3 OTVA, C9), **1 ouverte** (C9) ; issue **#223**.
   - Une **passe 1 de la boucle neuve** est due, complète (non ciblée), contexte frais.
+- 2026-12-24 (soir) — **Boucle 2, validation, passe 1 (Fable 5.2)**, complète, contexte frais, sur `63fb8e588` :
+  **0 CRITICAL, 0 HIGH, 3 MEDIUM, 9 LOW** (rapport `kesh-gate-logs/e80/validation-80-1c-b2-p1.md`). Remédiation en un
+  lot (Opus 5.5), fiche seule, aucun code ; chaque prémisse relue au code du worktree. Lignes lues citées :
+  `20261001000001_invoice_rounding_5_centimes.sql` l. 26 (`round_to_5_centimes BOOLEAN NOT NULL DEFAULT TRUE`) ;
+  `money.rs` l. 61-69 (`MidpointAwayFromZero`) ; `facturation.tex` l. 2 (`sec:facturation`) et l. 401 (§ *Le total
+  arrondi à 5 centimes*, sans `\label`) ; `factures-recurrentes.tex` l. 56 ; `grep -rnF "Loyer (CHF)"` (fr-CH
+  l. 6961, `LeaseForm.svelte` l. 438, manuel l. 56) et `"Loyer, ligne"` (fr-CH l. 6964, `LeaseForm.svelte` l. 475) ;
+  repli de `leases-rent-help` `LeaseForm.svelte` l. 424-425 ; `crates/kesh-core/src/leases/` (`mod.rs` l. 377 `mod
+  tests;`, `tests.rs`) ; `routes/leases.rs` l. 114, 165, 194, 241, 276, 353 (`vat_rate`) ; `vat_lines.rs` (kesh-core)
+  l. 595 (`refus_de_ligne`) ; `libelleTaux` `vat-rates-at-date.svelte.ts` l. 119 (« { $rate } % ») ;
+  `formatSwissDate` `swiss-date.ts` l. 69 ; `big.js` `lease-helpers.ts` l. 16 ; `leases-col-rent` fr-CH l. 6922 ;
+  fichier d'epic l. 57. **Toutes les prémisses confirmées, aucun finding écarté.** Corrections :
+  - **M1** (consigne de l'orchestrateur, par le texte) : AC-13, la prémisse fausse (« un centime », « 80-2a ») est
+    remplacée — le montant TVA comprise est indicatif, arrondi au centime, la facture arrondissant son total à
+    5 centimes quand le réglage est actif ; AC-16, puce *loyer hors taxe*, une phrase avec renvoi au chapitre de la
+    facturation (`sec:facturation`, § *Le total arrondi à 5 centimes*), la règle non redite ;
+  - **M2** (consigne : chaque commit compile, chaque contrôle jouable) : AC-17 réécrit (tests écrits avant le code,
+    dans la tâche du code ; rouge de compilation commité avec le code) ; tâches réordonnées — **T1** serveur données
+    **et** contrat (le retrait de `Lease.vat_rate` casse `kesh-api` : même tâche, gate complet jouable), **T2**
+    avertissement sans la dépendance (bras « bail codé » provisoirement `None`), **T3** écran, **T4** manuel, **T5**
+    mutations et captures, **T6** gates et push au point d'attente, **T7** tâche finale « attend la branche du
+    contributeur » qui regroupe tout ce qui dépend de `premier_refus_de_fond` ; tests, captures et mutation marqués
+    **[T7]** (16 marques) ; archivé/réactivé et terminé éprouvés sur un bail sans code (`code_required`), donc sans
+    la dépendance ; renvois aux anciens numéros alignés (en-tête, Q-N6, Q-N7, Q-N8, § *Ce qui attend le
+    contributeur*) ; **Q-N8 reste ouverte**, non tranchée ;
+  - **M3** : l. 56 ajoutée aux sites de l'AC-16 et du T4 ; grep de la **valeur** (`Loyer (CHF)`, `Loyer, ligne`, et
+    les anciennes valeurs des trois autres locales relevées au T0) au T3 et au T4 ; AC-15 : les replis Svelte des
+    trois valeurs changées suivent (l. 424-425, 438, 475) ;
+  - **LOW** : L1 (signature `defaut: Option<&CodeLu>`, `defaut_utilisable` calculé dans la fonction pure ; code
+    introuvable rendu `null` par l'appelant) ; L2 (attendus littéraux ; relevé au T7 que `refus_de_ligne` appelle la
+    fonction commune, sinon test de concordance gardé) ; L3 (années réglées écrites à l'AC-8 et à l'AC-17) ; L4
+    (ligne TVA comprise masquée sous un avertissement, `rentWithVat(rent, rate, issue)`, cas de test) ; L5
+    (`libelleTaux`, `formatSwissDate`, `big.js`, arrondi commercial, cas `("1005.00", "8.10")` → `"1086.41"`) ; L6
+    (`currentRent` hors taxe au guide ; « Loyer en vigueur » de la liste gardé, choix assumé) ; L8 (recontrôle contre
+    la ligne de la 80-2a du fichier d'epic ; prémisse du défaut « sans catégorie » ajoutée à la liste) ; L9 (cas rare
+    écrit à l'AC-13). **L7 non remédié ici** : il porte sur le fichier d'epic (ligne de la 80-1c l. 57, « dépend de »),
+    hors de la consigne « fiche seule » ; il revient à l'orchestrateur.
+  - **Grep de propagation** (fiche entière, hors Change Log) : `un centime`, `defaut_utilisable: bool`,
+    `rouge de compilation`, `fiche 80-2a`, `Loyer (CHF)`, `rentWithVat(rent, rate)`, `dernier commit du T3`,
+    `reste du T3`, `\bT[1-7]\b` : ne restent que les sites corrigés, la valeur ancienne citée dans le grep à jouer, la
+    fiche 80-2a nommée comme future reprise, et les renvois de Q-N6, Q-N7 et Q-N8 annotés de la renumérotation.
+  - **Décomptes recomptés** (fiche, ce commit) : modules de production **5** (inchangé, aucun ajouté) ; tâches **8**
+    (T0 à T7, `grep -c '^- \[ \] \*\*T'`) ; mutations **8** (`grep -c '^    - \*\*M-'`), dont **1** au T7 (M-jour) ;
+    valeurs de `vatCodeIssue` **5** ; clés i18n **10 retirées, 14 ajoutées, 3 valeurs changées** par locale ;
+    questions au Project Lead **8**, **1 ouverte** (Q-N8) ; issue **#223**.
+  - Une **passe 2 de la boucle neuve** est due (MEDIUM corrigés) ; la remédiation de M2 change l'ordre des tâches et
+    touche plusieurs critères : passe complète, non ciblée, modèle différent.
 
 ## Dev Agent Record
 
