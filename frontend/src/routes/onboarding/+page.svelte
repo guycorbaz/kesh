@@ -37,6 +37,7 @@
 	import OnboardingDone, { type OnboardingSummary } from '$lib/features/onboarding/OnboardingDone.svelte';
 	import OnboardingDemo from '$lib/features/onboarding/OnboardingDemo.svelte';
 	import OnboardingFallback from '$lib/features/onboarding/OnboardingFallback.svelte';
+	import OnboardingAdminOnly from '$lib/features/onboarding/OnboardingAdminOnly.svelte';
 
 	function msg(key: string, fallback: string): string {
 		return i18nMsg(key, fallback);
@@ -65,6 +66,8 @@
 			finalizing,
 			finalizeFailed: finalizeError !== null,
 			demoLoading,
+			// Story 113-1 (#2072) : seul l'Administrateur mène l'assistant.
+			isAdmin: authState.currentUser?.role === 'Admin',
 		})
 	);
 
@@ -624,7 +627,7 @@
 	<div class="flex flex-col gap-4">
 		<button class={cardClass} onclick={() => chooseMode('guided')} disabled={onboardingState.loading} data-testid="onboarding-mode-guided">
 			<div class="text-lg font-medium">{msg('onboarding-mode-guided', 'Guidé')}</div>
-			<div class="mt-1 text-sm text-text-muted">{msg('onboarding-mode-guided-desc', 'Espacements généreux, aide contextuelle, confirmations avant actions')}</div>
+			<div class="mt-1 text-sm text-text-muted">{msg('onboarding-mode-guided-desc', "Espacements généreux, indications sur la page d'accueil")}</div>
 		</button>
 		<button class={cardClass} onclick={() => chooseMode('expert')} disabled={onboardingState.loading} data-testid="onboarding-mode-expert">
 			<div class="text-lg font-medium">{msg('onboarding-mode-expert', 'Expert')}</div>
@@ -893,6 +896,9 @@
 
 {:else if screen === 'demo-loading' || screen === 'demo-ready'}
 	<OnboardingDemo mode={screen} motif={demoMotif} />
+
+{:else if screen === 'admin-only'}
+	<OnboardingAdminOnly />
 
 {:else}
 	<OnboardingFallback />

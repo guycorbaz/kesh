@@ -30,6 +30,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
@@ -142,7 +143,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -213,7 +214,7 @@ async fn seed_company_with_name(pool: &MySqlPool, label: &str, role: Role, name:
     // FY 2026 (dans la fenêtre 2020-2030 réf. test_fixtures).
     let fy_id = fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "FY2026".into(),
@@ -244,7 +245,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -256,6 +257,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -293,6 +295,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -300,6 +303,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -442,7 +446,7 @@ fn assert_zip_response(body: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut files = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).expect("read entry");
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().to_string();
         let mut bytes = Vec::with_capacity(entry.size() as usize);
         entry.read_to_end(&mut bytes).expect("read entry bytes");
         files.push((name, bytes));
@@ -586,6 +590,10 @@ async fn export_global_zip_invoice_lines_expose_revenue_account(pool: MySqlPool)
 /// colonne existante ne se décale —, chaque ligne a l'arité de l'en-tête, une
 /// ligne de forme 0.19.0 sort `priced`, un commentaire et un titre sortent
 /// sous leur type.
+///
+/// Story 85-2 (AC-7) : `line_type` garde sa place relative ; les colonnes des
+/// documents codés (`vat_code_id`, `price_type`) le suivent, en fin de ligne,
+/// vide et `net` pour ces lignes d'avant l'Epic 85.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_line_type", Role::Comptable).await;
@@ -674,12 +682,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|c| c.trim_matches('"').to_string())
             .collect();
         assert_eq!(
-            header.last().unwrap(),
-            "line_type",
-            "{fichier} : dernière colonne"
+            &header[header.len() - 3..],
+            ["line_type", "vat_code_id", "price_type"],
+            "{fichier} : `line_type`, puis les colonnes des documents codés (85-2)"
         );
         assert_eq!(
-            header[header.len() - 2],
+            header[header.len() - 4],
             "created_at",
             "{fichier} : aucune colonne existante décalée"
         );
@@ -687,7 +695,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|row| {
                 let cells: Vec<&str> = row.split(';').collect();
                 assert_eq!(cells.len(), header.len(), "{fichier} : arité de {row}");
-                cells.last().unwrap().trim_matches('"').to_string()
+                assert_eq!(
+                    &cells[cells.len() - 2..],
+                    ["", "net"],
+                    "{fichier} : défauts des documents codés"
+                );
+                cells[cells.len() - 3].trim_matches('"').to_string()
             })
             .collect();
         assert_eq!(lus, types, "{fichier} : types exportés");
@@ -1108,6 +1121,19 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         ("bank_transactions.csv", 0),
         ("reconciliation_rules.csv", 0),
         ("bank_profiles.csv", 0),
+        // Story tva1-1a (AC-14, C-1-18) : `seed_accounting_company` n'installe pas
+        // le jeu suisse — aucun code, aucune équivalence.
+        ("vat_codes.csv", 0),
+        ("vat_code_equivalences.csv", 0),
+        // Story tva1-3 (AC-14, AC-18) : aucun réglage TVA par défaut.
+        ("vat_registrations.csv", 0),
+        ("vat_years.csv", 0),
+        // Story 84-1 (AC-10) : aucun décompte de TVA.
+        ("vat_returns.csv", 0),
+        ("vat_return_lines.csv", 0),
+        ("vat_return_documents.csv", 0),
+        // Story tva4b-1 : aucune comptabilisation annulée.
+        ("vat_return_settlement_cancellations.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -1118,18 +1144,369 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
     }
 }
 
+/// Story 84-1 (AC-10) — les trois fichiers des décomptes de TVA : en-têtes
+/// exacts, valeurs, et rien d'une autre société.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_decomptes_tva_scopes(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_vr", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_vr", Role::Admin).await;
+    let mut ids = BTreeMap::new();
+    for ctx in [&ctx_a, &ctx_b] {
+        let vr = sqlx::query(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             xml_sha256, filed_at, filed_by, created_at, created_by) VALUES (?, 2026, 1, \
+             '2026-01-01', '2026-03-31', 'initial', 1, 'filed', 'effective', 'quarterly', \
+             'agreed', '{}', FALSE, ?, '2026-04-10 10:00:00', ?, '2026-04-01 08:00:00', ?)",
+        )
+        .bind(ctx.company_id)
+        .bind("cd".repeat(32))
+        .bind(ctx.user_id)
+        .bind(ctx.user_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        for (form_box, rate, amount, base) in [
+            (Some(302_i16), Some("8.10"), "0.0000", "-1000.0000"),
+            (None, None, "0", "0"),
+        ] {
+            sqlx::query(
+                "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+                 journal_entry_line_id, entry_number, entry_date, account_id, account_number, \
+                 vat_code_id, vat_code, rate_category, vat_role, line_amount, form_box, rate, \
+                 amount, base_amount) VALUES (?, ?, 11, 111, 7, '2026-02-10', 5, '3200', 3, \
+                 'V81', 'normal', 'base', -1000, ?, ?, ?, ?)",
+            )
+            .bind(vr)
+            .bind(ctx.company_id)
+            .bind(form_box)
+            .bind(rate)
+            .bind(amount)
+            .bind(base)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+             original_filename, mime_type, size_bytes, sha256, uploaded_at, uploaded_by) \
+             VALUES (?, ?, 'portal_pdf', CONCAT(?, '.pdf'), 'confirmation.pdf', \
+             'application/pdf', 42, ?, '2026-04-10 10:05:00', ?)",
+        )
+        .bind(vr)
+        .bind(ctx.company_id)
+        .bind("ef".repeat(32))
+        .bind("ef".repeat(32))
+        .bind(ctx.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        ids.insert(ctx.company_id, vr);
+    }
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+    let texte = |name: &str| -> Vec<Vec<String>> {
+        let raw = entry_bytes(&entries, name);
+        std::str::from_utf8(&raw[3..])
+            .unwrap()
+            .split("\r\n")
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                l.split(';')
+                    .map(|c| c.trim_matches('"').to_string())
+                    .collect()
+            })
+            .collect()
+    };
+    let decomptes = texte("vat_returns.csv");
+    assert_eq!(
+        decomptes[0],
+        [
+            "id",
+            "company_id",
+            "year",
+            "period",
+            "period_start",
+            "period_end",
+            "kind",
+            "revision",
+            "status",
+            "method",
+            "periodicity",
+            "consideration",
+            "figures",
+            "rounding_5ct",
+            "xml_sha256",
+            "rf_reference",
+            "amount_due",
+            "filed_at",
+            "filed_by",
+            "supersedes_id",
+            "settlement_entry_id",
+            // Story tva4b-1 : placée après `settlement_entry_id` (`AFTER`).
+            "payment_entry_id",
+            "reopened_at",
+            "reopened_by",
+            "reopen_reason",
+            "version",
+            "created_at",
+            "created_by",
+            "updated_at",
+        ]
+    );
+    assert_eq!(
+        decomptes.len(),
+        2,
+        "une seule version, celle de A : {decomptes:?}"
+    );
+    let d = &decomptes[1];
+    assert_eq!(d[0], ids[&ctx_a.company_id].to_string());
+    assert_eq!(d[1], ctx_a.company_id.to_string());
+    assert_eq!(
+        &d[2..9],
+        [
+            "2026",
+            "1",
+            "2026-01-01",
+            "2026-03-31",
+            "initial",
+            "1",
+            "filed"
+        ]
+    );
+    assert_eq!(d[12], "{}");
+    assert_eq!(d[14], "cd".repeat(32));
+    assert_eq!(d[16], "", "amount_due vide");
+    assert_eq!(d[17], "2026-04-10T10:00:00Z");
+    let lignes = texte("vat_return_lines.csv");
+    assert_eq!(
+        lignes[0],
+        [
+            "id",
+            "vat_return_id",
+            "company_id",
+            "journal_entry_id",
+            "journal_entry_line_id",
+            "entry_number",
+            "entry_date",
+            "account_id",
+            "account_number",
+            "vat_code_id",
+            "vat_code",
+            "rate_category",
+            "vat_role",
+            "line_amount",
+            "form_box",
+            "rate",
+            "amount",
+            "base_amount",
+        ]
+    );
+    assert_eq!(lignes.len(), 3, "{lignes:?}");
+    assert!(
+        lignes[1..]
+            .iter()
+            .all(|l| l[2] == ctx_a.company_id.to_string())
+    );
+    assert_eq!(
+        &lignes[1][13..],
+        ["-1000.0000", "302", "8.10", "0.0000", "-1000.0000"]
+    );
+    assert_eq!(
+        &lignes[2][14..],
+        ["", "", "0.0000", "0.0000"],
+        "ligne sans chiffre"
+    );
+    let pieces = texte("vat_return_documents.csv");
+    assert_eq!(
+        pieces[0],
+        [
+            "id",
+            "vat_return_id",
+            "company_id",
+            "kind",
+            "storage_path",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "sha256",
+            "uploaded_at",
+            "uploaded_by",
+        ]
+    );
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[1][2], ctx_a.company_id.to_string());
+    assert_eq!(pieces[1][4], format!("{}.pdf", "ef".repeat(32)));
+    let meta = extract_meta(&entries);
+    assert_eq!(
+        meta["tables"]["vat_returns.csv"]["rowCount"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        meta["tables"]["vat_return_lines.csv"]["rowCount"].as_u64(),
+        Some(2)
+    );
+}
+
+/// Story tva1-1a, revue de code P1 (L-4) : `vat_codes.csv` et
+/// `vat_code_equivalences.csv` ne portent que les lignes de la société de
+/// l'appelant. Deux sociétés ayant chacune deux codes et une équivalence :
+/// l'export de A rend deux codes et une équivalence, tous de A.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_tva", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_tva", Role::Admin).await;
+    let mut codes_par_societe: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for company_id in [ctx_a.company_id, ctx_b.company_id] {
+        let mut ids = Vec::new();
+        for code in ["X1", "X2"] {
+            let r = sqlx::query(
+                "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+                 valid_effective, valid_flat_rate) VALUES (?, ?, 'L', 'sale', 220, NULL, ?, ?)",
+            )
+            .bind(company_id)
+            .bind(code)
+            .bind(code == "X1")
+            .bind(code == "X2")
+            .execute(&pool)
+            .await
+            .unwrap();
+            ids.push(r.last_insert_id() as i64);
+        }
+        sqlx::query(
+            "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+             VALUES (?, 'flat_rate', ?)",
+        )
+        .bind(ids[0])
+        .bind(ids[1])
+        .execute(&pool)
+        .await
+        .unwrap();
+        codes_par_societe.insert(company_id, ids);
+    }
+    let a: std::collections::HashSet<String> = codes_par_societe[&ctx_a.company_id]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    // Story 81-1c (AC-5, AC-15) : une inscription suisse et une inscription DE
+    // au guichet unique ; l'export, qui n'est pas une lecture du réglage suisse,
+    // les rend toutes deux, avec juridiction et régime en fin de ligne.
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'CH', 'domestic', '2024-01-01', 'CHE109322551'), \
+         (?, 'DE', 'oss_union', '2025-01-01', 'DE123456789')",
+    )
+    .bind(ctx_a.company_id)
+    .bind(ctx_a.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+
+    // Lignes de données d'un CSV, par nom de colonne.
+    let lignes = |name: &str| -> Vec<BTreeMap<String, String>> {
+        let raw = entry_bytes(&entries, name);
+        let texte = std::str::from_utf8(&raw[3..]).unwrap();
+        let mut it = texte.split("\r\n").filter(|l| !l.is_empty());
+        let cols: Vec<String> = it
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect();
+        it.map(|l| {
+            cols.iter()
+                .cloned()
+                .zip(l.split(';').map(|c| c.trim_matches('"').to_string()))
+                .collect()
+        })
+        .collect()
+    };
+
+    let codes = lignes("vat_codes.csv");
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    for c in &codes {
+        assert_eq!(c["company_id"], ctx_a.company_id.to_string(), "{c:?}");
+        assert!(a.contains(&c["id"]), "{c:?}");
+        assert_eq!(c["jurisdiction"], "CH", "{c:?}");
+    }
+    // Les en-têtes : les colonnes neuves en fin de ligne (Story 81-1c, AC-15).
+    let entete = |name: &str| -> Vec<String> {
+        let raw = entry_bytes(&entries, name);
+        std::str::from_utf8(&raw[3..])
+            .unwrap()
+            .split("\r\n")
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect()
+    };
+    // Story 85-6b1 : `reverse_charge` suit `jurisdiction`, en fin de ligne.
+    let codes = entete("vat_codes.csv");
+    assert_eq!(
+        codes[codes.len() - 2..],
+        ["jurisdiction".to_string(), "reverse_charge".to_string()]
+    );
+    assert_eq!(entete("vat_rates.csv").last().unwrap(), "jurisdiction");
+    let e = entete("vat_registrations.csv");
+    assert_eq!(&e[e.len() - 2..], ["jurisdiction", "scheme"]);
+    assert_eq!(&e[..2], ["id", "company_id"]);
+    let inscriptions = lignes("vat_registrations.csv");
+    assert_eq!(inscriptions.len(), 2, "{inscriptions:?}");
+    assert!(
+        inscriptions
+            .iter()
+            .any(|r| r["jurisdiction"] == "DE" && r["scheme"] == "oss_union"),
+        "{inscriptions:?}"
+    );
+    let eqs = lignes("vat_code_equivalences.csv");
+    assert_eq!(eqs.len(), 1, "une équivalence de B est sortie : {eqs:?}");
+    assert!(a.contains(&eqs[0]["code_id"]), "{eqs:?}");
+    assert!(a.contains(&eqs[0]["equivalent_code_id"]), "{eqs:?}");
+    let meta = extract_meta(&entries);
+    assert_eq!(
+        meta["tables"]["vat_code_equivalences.csv"]["rowCount"].as_u64(),
+        Some(1)
+    );
+}
+
 // ============================================================
 // AC #29(g) — Large dataset perf (1000 entries, < 10s, < 5 MB)
 // ============================================================
 //
-// `#[ignore]` par défaut — coût ~30s en CI sandbox. Exécuter manuel via
-// `cargo test --ignored` pré-PR.
+// `#[ignore]` par défaut — test de volume, à lancer à la main (mesuré : export en ~0,13 s, test
+// entier en ~5 s, profil dev) : `cargo nextest run --run-ignored only --no-capture`.
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 #[ignore]
 async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_perf", Role::Comptable).await;
-    // Insertion bulk de ~1000 entries via SQL VALUES (...), (...).
+    // Mille écritures postées une à une par `post_entry` (donc `journal_entries::create`). Le libellé
+    // porte l'indice : à date égale, un libellé identique ferait refuser l'écriture par la règle
+    // anti-doublon (`JournalEntryProbableDuplicate`).
     let acc_asset = create_acc(
         &pool,
         ctx.user_id,
@@ -1149,7 +1526,6 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     )
     .await;
 
-    let mut entry_ids = Vec::with_capacity(1000);
     for i in 0..1000 {
         let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(i % 365);
         post_entry(
@@ -1159,15 +1535,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
             ctx.company_id,
             date,
             Journal::Ventes,
-            "Perf test entry",
+            &format!("Perf test entry {i}"),
             acc_asset,
             acc_rev,
             dec!(10.00),
         )
         .await;
-        if i % 100 == 0 {
-            entry_ids.push(i);
-        }
     }
 
     let app = spawn_app(pool).await;
@@ -1182,6 +1555,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let body = resp.bytes().await.unwrap();
     let elapsed = start.elapsed();
+    // La mesure sort du test lui-même (visible avec `--no-capture`), avant tout `assert!`.
+    eprintln!(
+        "PERF export_global_zip_large_dataset_perf : durée = {:?}, taille = {} octets",
+        elapsed,
+        body.len()
+    );
     assert!(
         elapsed < std::time::Duration::from_secs(10),
         "AC #29(g) perf : export > 10s pour ~1000 entries (got {:?})",
@@ -1192,6 +1571,12 @@ async fn export_global_zip_large_dataset_perf(pool: MySqlPool) {
         "AC #29(g) perf : ZIP > 5 MB pour ~1000 entries (got {} bytes)",
         body.len()
     );
+    // La mesure ne vaut que si l'export contient bien les mille écritures du jeu.
+    let entries = assert_zip_response(&body);
+    let csv = String::from_utf8_lossy(entry_bytes(&entries, "journal_entries.csv")).into_owned();
+    let n = csv.matches("Perf test entry ").count();
+    eprintln!("PERF écritures du jeu retrouvées dans journal_entries.csv : {n}");
+    assert_eq!(n, 1000, "l'export doit contenir les 1000 écritures du jeu");
 }
 
 // ============================================================
@@ -1466,8 +1851,11 @@ fn lit_le_journal(texte: &str) -> bool {
 }
 
 /// AC 5 (#1982) — inventaire des sites NON résolus : en production, dans
-/// `crates/kesh-api/src`, seuls `routes/audit_log.rs` et `exports/global.rs`
-/// lisent le journal d'audit ; la route de l'export vit dans le bloc
+/// `crates/kesh-api/src`, seuls `routes/audit_log.rs`, `exports/global.rs` et
+/// `routes/auth.rs` lisent le journal d'audit (le nom du test garde « deux » :
+/// des fiches le citent). `routes/auth.rs` est admis parce que sa lecture
+/// (`exists_recent_for_user`) ne rend qu'un booléen d'existence, pour
+/// l'utilisateur lui-même, et n'expose rien du journal ; la route de l'export vit dans le bloc
 /// `comptable_routes`. Le détecteur part du symptôme (toute lecture de la
 /// table ou du dépôt), non d'une liste de fonctions. Mutation M8.
 #[test]
@@ -1490,7 +1878,7 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
         }
     }
     lecteurs.sort();
-    // Sonde positive : les deux lecteurs connus sont bien trouvés.
+    // Sonde positive : les lecteurs connus sont bien trouvés.
     assert!(
         lecteurs.contains(&"routes/audit_log.rs".to_string()),
         "{lecteurs:?}"
@@ -1499,13 +1887,20 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
         lecteurs.contains(&"exports/global.rs".to_string()),
         "{lecteurs:?}"
     );
+    assert!(
+        lecteurs.contains(&"routes/auth.rs".to_string()),
+        "{lecteurs:?}"
+    );
+    // `routes/auth.rs` : lecture d'existence seule (booléen, pour l'utilisateur
+    // lui-même, limite de la trace de connexion marquée), rien n'est exposé.
     assert_eq!(
         lecteurs,
         vec![
             "exports/global.rs".to_string(),
-            "routes/audit_log.rs".to_string()
+            "routes/audit_log.rs".to_string(),
+            "routes/auth.rs".to_string()
         ],
-        "un lecteur du journal d'audit hors des deux fichiers connus"
+        "un lecteur du journal d'audit hors des trois fichiers connus"
     );
 
     // L'archive n'a qu'un appelant : le handler gardé (`routes/exports.rs`).
@@ -1622,7 +2017,7 @@ async fn export_global_zip_filename_pattern(pool: MySqlPool) {
 }
 
 // ============================================================
-// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip 2.x)
+// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip)
 // ============================================================
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1883,7 +2278,7 @@ async fn export_global_zip_includes_archived_products(pool: MySqlPool) {
         .trim_start_matches('\u{feff}');
     assert_eq!(
         header,
-        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at",
+        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at;vat_code_id;price_type",
         "en-tête CSV des produits — la nouvelle colonne est à sa position dans COLUMNS"
     );
 
@@ -2533,6 +2928,7 @@ async fn export_global_zip_carries_a_modified_entry_and_its_trace(pool: MySqlPoo
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     };
     let created = journal_entries::create(
         &pool,
@@ -2763,13 +3159,56 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
     assert_eq!(rows[0][v], "8.10");
 }
 
+/// Story 101-9a (#2050, AC6 c) — `company_invoice_settings.csv` porte le seuil du
+/// compte d'arrondi, à l'échelle de la colonne, **juste après `updated_at`** (place
+/// publiée par la v0.27.0, en dernière colonne jusqu'aux deux colonnes de la Story 85-2 qui
+/// la suivent : un lecteur par position ne se décale pas). Lu par son nom.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_porte_le_seuil_du_compte_d_arrondi_en_derniere_colonne(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_1019a_seuil", Role::Comptable).await;
+    sqlx::query(
+        "INSERT INTO company_invoice_settings (company_id) VALUES (?) \
+         ON DUPLICATE KEY UPDATE company_id = company_id",
+    )
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.2500 \
+         WHERE company_id = ?",
+    )
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let entries = telecharger_export(pool, &ctx).await;
+    let (h, rows) = lire_csv(&entries, "company_invoice_settings.csv");
+    let i = h
+        .iter()
+        .position(|c| c == "difference_rounding_threshold")
+        .unwrap_or_else(|| panic!("colonne absente : {h:?}"));
+    // Reprise de main v0.27.0 dans l'Epic 85 : la place publiée (juste après `updated_at`)
+    // ne bouge pas ; seules les deux colonnes de la Story 85-2 la suivent, en fin de ligne.
+    assert_eq!(h[i - 1], "updated_at", "après updated_at : {h:?}");
+    assert_eq!(
+        &h[i + 1..],
+        ["default_product_price_type", "price_display"],
+        "après le seuil, les seules colonnes de la 85-2 : {h:?}"
+    );
+    assert_eq!(rows[0][i], "0.2500");
+}
+
 /// AC13 — **pour chaque colonne `DECIMAL` exportée, la cellule du CSV vaut la
 /// valeur posée en base, écrite à l'échelle de la colonne** (même échelle,
 /// mêmes chiffres, zéros de queue compris).
 ///
 /// ⛔ Ce test n'est pas vrai par construction : l'ensemble des colonnes et leur
 /// échelle viennent d'`information_schema`, non du code testé ; les décomptes
-/// (38 colonnes : 25 à quatre décimales, 10 à deux, 3 à dix) sont écrits à la
+/// (47 colonnes : 31 à quatre décimales, 13 à deux, 3 à dix, depuis la fusion
+/// de la Story 101-9a dans la release du 2026-12-18 ; les décomptes antérieurs
+/// datent d'avant les Stories 67-1a, 81-1a, 81-4a, 84-1 et 101-9a) sont écrits à la
 /// main ; les valeurs attendues viennent de la base (`CAST(… AS CHAR)`), non du
 /// sérialiseur. Une colonne `DECIMAL` ajoutée par une migration fait rougir le
 /// décompte et se nomme.
@@ -2783,7 +3222,9 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 ///   crédit, L3 en devise avec `debit = 1.2600 = round(1.1234 × 1.1234567891, 2)`) ;
 /// - `exchange_rates` : `chk_exchange_rates_ack_pair`, `_ack_afc` → `source =
 ///   'afc'` et `acknowledged_at` posé ; `acknowledged_rate = 0.9876543210`
-///   (distinct de `rate`, pour qu'une colonne lue à la place de l'autre rougisse).
+///   (distinct de `rate`, pour qu'une colonne lue à la place de l'autre rougisse) ;
+/// - `company_invoice_settings` : `chk_company_invoice_settings_rounding_threshold`
+///   (0 à 1) → `difference_rounding_threshold = 0.1234` (Story 101-9a).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlPool) {
     use kesh_api::exports::global::TABLES_EXPORTEES;
@@ -2845,9 +3286,13 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     .execute(&pool)
     .await
     .unwrap();
+    // Story 101-9a (#2050) : le seuil du compte d'arrondi est borné à 0..1 par
+    // `chk_company_invoice_settings_rounding_threshold` : il reçoit `0.1234`, non
+    // la valeur par défaut `1.1234` (dérogation, comme `acknowledged_rate`).
     sqlx::query(
         "UPDATE company_invoice_settings SET minimum_invoice_amount = ?, \
-         group_settlement_max_difference = ? WHERE company_id = ?",
+         group_settlement_max_difference = ?, difference_rounding_threshold = 0.1234 \
+         WHERE company_id = ?",
     )
     .bind(v4)
     .bind(v4)
@@ -2931,6 +3376,28 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         cid,
         v2
     );
+    // vat_codes (Story tva1-1a) : impôt préalable, seule forme où une part
+    // déductible autre que 100 a un sens.
+    let code_400n = ins!(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, deductible_pct) \
+         VALUES (?, 'IPM', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
+        cid,
+        v2
+    );
+    // Story tva1-4a : L1 devient une ligne de TVA à base déclarée (code de la
+    // société, rôle `tax`, groupe — `chk_jel_vat_all_or_none` refuse une base
+    // seule ; `chk_jel_vat_base_amount` la veut positive sur un rôle de TVA).
+    sqlx::query(
+        "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = 'tax', vat_group = 1, \
+         vat_base_amount = ? WHERE id = ?",
+    )
+    .bind(code_400n)
+    .bind(v4)
+    .bind(lignes[0])
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     // bank_imports / bank_transactions
     let bank_id: i64 =
         sqlx::query_scalar("SELECT id FROM bank_accounts WHERE company_id = ? LIMIT 1")
@@ -3000,13 +3467,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     );
     ins!(
         "INSERT INTO supplier_invoice_lines (supplier_invoice_id, position, description, quantity, \
-         unit_price, vat_rate, line_total, expense_account_id) VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?) RETURNING id",
+         unit_price, vat_rate, line_total, expense_account_id, vat_amount, declared_base_amount) \
+         VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         si_id,
         v4,
         v4,
         v2,
         v4,
-        fictif + 3
+        fictif + 3,
+        v4,
+        v4
     );
     // payment_batches / payment_batch_items
     let pb_id = ins!(
@@ -3035,6 +3505,33 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         v2,
         fictif + 7
     );
+    // Story 84-1 : vat_returns (`amount_due`, à quatre) et vat_return_lines
+    // (`line_amount`, `amount`, `base_amount` à quatre ; `rate` à deux).
+    let vat_return_id = ins!(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, amount_due, \
+         created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', 'initial', 1, 'draft', \
+         'effective', 'quarterly', 'agreed', '{}', FALSE, ?, ?) RETURNING id",
+        cid,
+        v4,
+        fictif + 8
+    );
+    ins!(
+        "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+         journal_entry_line_id, entry_number, entry_date, account_id, account_number, vat_code_id, \
+         vat_code, vat_role, line_amount, form_box, rate, amount, base_amount) \
+         VALUES (?, ?, ?, ?, 1, '2026-02-01', ?, '3200', ?, 'V', 'base', ?, 302, ?, ?, ?) RETURNING id",
+        vat_return_id,
+        cid,
+        fictif + 9,
+        fictif + 10,
+        fictif + 11,
+        fictif + 12,
+        v4,
+        v2,
+        v4,
+        v4
+    );
     // Story 80-1a — leases / lease_rents : garantie, taux de référence et taux
     // de TVA à deux décimales, loyer à deux (`chk_leases_deposit` : garantie
     // cochée pour porter un montant).
@@ -3046,7 +3543,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         contact_id,
         v2,
         v2,
-        fictif + 8,
+        fictif + 13,
         v2
     );
     ins!(
@@ -3086,9 +3583,19 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         ),
         // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
+        // Story 81-1a : + `vat_codes.deductible_pct` (à deux décimales) : 40, à 2 : 12.
+        // Story 81-4a : + `journal_entry_lines.vat_base_amount` (à quatre) : 41, à 4 : 26.
+        // Story 84-1 : + `vat_returns.amount_due`, `vat_return_lines.line_amount`,
+        // `amount`, `base_amount` (à quatre) et `vat_return_lines.rate` (à deux) :
+        // 46, à 4 : 30, à 2 : 13 (recompté depuis `information_schema`).
+        // Story 85-2 : + `supplier_invoice_lines.vat_amount` et
+        // `declared_base_amount` (à quatre) : 48, à 4 : 32.
+        // Story 101-9a : + `company_invoice_settings.difference_rounding_threshold`
+        // (DECIMAL(19,4)) : 49, à 4 : 33 (reprise de main v0.27.0 dans l'Epic 85).
         // Story 80-1a : + `leases.deposit_amount`, `.reference_rate`, `.vat_rate`,
-        // `lease_rents.rent_amount`, toutes à deux décimales (43 = 39 + 4, à 2 : 11 + 4).
-        (43, 25, 15, 3),
+        // `lease_rents.rent_amount`, toutes à deux décimales (reprise de main
+        // v0.29.0 dans l'Epic 80 : 53 = 49 + 4, à 2 : 13 + 4).
+        (53, 33, 17, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3140,6 +3647,10 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
                     );
                     let cible = if table == "exchange_rates" && colonne == "acknowledged_rate" {
                         "0.9876543210"
+                    } else if table == "company_invoice_settings"
+                        && colonne == "difference_rounding_threshold"
+                    {
+                        "0.1234"
                     } else {
                         defaut.as_str()
                     };
@@ -3157,9 +3668,605 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         verifiees += 1;
     }
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
+    // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
+    // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
+    // Story 84-1 : cinq colonnes de plus (`vat_returns`, `vat_return_lines`).
+    // Story 85-2 : deux de plus (`supplier_invoice_lines.vat_amount`,
+    // `declared_base_amount`).
+    // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
     // Story 80-1a : quatre de plus (les baux).
-    assert_eq!(verifiees, 43);
+    assert_eq!(verifiees, 53);
 }
+
+// ============================================================
+// Story 110-5 (#465) — l'export lit dans un instantané : aucune écriture
+// concurrente ne laisse une ligne fille sans son parent dans le ZIP.
+// ============================================================
+
+/// Clés étrangères du schéma que le détecteur ne contrôle pas, **avec le motif**
+/// (liste close, complète avant la capture du rouge : une clé ni contrôlée ni
+/// listée fait échouer le test). `(table, colonne, motif)`.
+const CLES_NON_CONTROLEES: &[(&str, &str, &str)] = &[
+    // Parent `users` : les comptes de connexion (mots de passe, jetons) sortent
+    // de l'export, il n'a pas de `users.csv` où chercher la clé.
+    ("bank_imports", "imported_by_user_id", MOTIF_USERS),
+    ("exchange_rates", "updated_by", MOTIF_USERS),
+    ("vat_returns", "created_by", MOTIF_USERS),
+    ("vat_returns", "filed_by", MOTIF_USERS),
+    ("vat_returns", "reopened_by", MOTIF_USERS),
+    ("vat_return_documents", "uploaded_by", MOTIF_USERS),
+    (
+        "vat_return_settlement_cancellations",
+        "cancelled_by",
+        MOTIF_USERS,
+    ),
+    // Table fille hors du ZIP : secrets, jetons, compteurs, réglages du serveur.
+    ("api_keys", "company_id", MOTIF_FILLE),
+    ("api_keys", "created_by_user_id", MOTIF_FILLE),
+    ("credit_note_number_sequences", "company_id", MOTIF_FILLE),
+    (
+        "credit_note_number_sequences",
+        "fiscal_year_id",
+        MOTIF_FILLE,
+    ),
+    ("email_templates", "company_id", MOTIF_FILLE),
+    ("invoice_number_sequences", "company_id", MOTIF_FILLE),
+    ("invoice_number_sequences", "fiscal_year_id", MOTIF_FILLE),
+    ("journal_entry_number_sequences", "company_id", MOTIF_FILLE),
+    (
+        "journal_entry_number_sequences",
+        "fiscal_year_id",
+        MOTIF_FILLE,
+    ),
+    ("mcp_keys", "company_id", MOTIF_FILLE),
+    ("mcp_keys", "created_by_user_id", MOTIF_FILLE),
+    ("mcp_prompts", "company_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "author_user_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "decided_by_user_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "author_mcp_key_id", MOTIF_FILLE),
+    ("mcp_prompt_versions", "prompt_id", MOTIF_FILLE),
+    ("mcp_sends", "company_id", MOTIF_FILLE),
+    ("mcp_sends", "decided_by_user_id", MOTIF_FILLE),
+    ("mcp_sends", "mcp_key_id", MOTIF_FILLE),
+    ("mcp_server_settings", "company_id", MOTIF_FILLE),
+    ("password_reset_tokens", "user_id", MOTIF_FILLE),
+    ("refresh_tokens", "user_id", MOTIF_FILLE),
+    ("users", "company_id", MOTIF_FILLE),
+];
+const MOTIF_USERS: &str = "parent `users`, hors de l'export";
+const MOTIF_FILLE: &str = "table fille hors de l'export";
+
+/// Résultat de [`orphelins_du_zip`] : les violations et les clés contrôlées.
+struct ControleZip {
+    violations: Vec<String>,
+    controlees: std::collections::BTreeSet<(String, String)>,
+}
+
+/// Nom du CSV d'une table : `<table>.csv`, sauf `companies` → `company.csv`.
+fn nom_csv_de(table: &str) -> String {
+    if table == "companies" {
+        "company.csv".to_string()
+    } else {
+        format!("{table}.csv")
+    }
+}
+
+/// Entrées périmées de la liste close : clé absente du schéma
+/// (`(table, colonne, table parente)`), ou dont la table fille **et** le parent
+/// sont désormais dans le ZIP (le détecteur la contrôlerait : l'exemption cache
+/// un orphelin possible). Une entrée périmée fait échouer le test.
+fn entrees_perimees(
+    liste: &[(&str, &str, &str)],
+    cles: &[(String, String, String)],
+    noms_zip: &[&str],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (table, col, _) in liste {
+        let Some((_, _, parent)) = cles.iter().find(|(t, c, _)| t == table && c == col) else {
+            out.push(format!(
+                "{table}.{col} : entrée périmée, clé absente du schéma"
+            ));
+            continue;
+        };
+        if noms_zip.contains(&nom_csv_de(table).as_str())
+            && noms_zip.contains(&nom_csv_de(parent).as_str())
+        {
+            out.push(format!(
+                "{table}.{col} : entrée périmée, table et parent sont dans le ZIP"
+            ));
+        }
+    }
+    out
+}
+
+/// Sondes positives de [`entrees_perimees`] (le garde rougit bien).
+#[test]
+fn sonde_entrees_perimees() {
+    let cles = vec![("a".to_string(), "x".to_string(), "p".to_string())];
+    let liste: &[(&str, &str, &str)] = &[("a", "x", "m")];
+    assert!(entrees_perimees(liste, &cles, &[]).is_empty());
+    let zip = [nom_csv_de("a"), nom_csv_de("p")];
+    let zip: Vec<&str> = zip.iter().map(String::as_str).collect();
+    assert_eq!(entrees_perimees(liste, &cles, &zip).len(), 1);
+    let liste2: &[(&str, &str, &str)] = &[("disparue", "x", "m")];
+    assert_eq!(entrees_perimees(liste2, &cles, &[]).len(), 1);
+}
+
+/// Lignes orphelines **du ZIP** : pour chaque clé étrangère du schéma
+/// (`information_schema.KEY_COLUMN_USAGE`, patron de `backup::tests::orphelins`),
+/// toute valeur non vide de la colonne fille doit figurer parmi celles de la
+/// colonne référencée, **dans le ZIP**. Une table est dite exportée si le ZIP
+/// porte son `<table>.csv` — jamais d'après un registre de l'export. Les CSV se
+/// lisent par en-tête (`lire_csv`, BOM ôté, séparateur `;`), jamais par position.
+async fn orphelins_du_zip(pool: &MySqlPool, entries: &[(String, Vec<u8>)]) -> ControleZip {
+    let fks: Vec<(String, String, String, String, String)> = sqlx::query_as(
+        "SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME, \
+                CONSTRAINT_NAME \
+         FROM information_schema.KEY_COLUMN_USAGE \
+         WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL \
+         ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("clés étrangères");
+    let mut par_contrainte: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for (t, _, _, _, c) in &fks {
+        *par_contrainte.entry((t.clone(), c.clone())).or_default() += 1;
+    }
+    let mut res = ControleZip {
+        violations: Vec::new(),
+        controlees: Default::default(),
+    };
+    let mut inconnues: Vec<String> = Vec::new();
+    for (table, col, ref_table, ref_col, contrainte) in &fks {
+        if par_contrainte[&(table.clone(), contrainte.clone())] > 1 {
+            inconnues.push(format!("{table}.{col} : clé composite {contrainte}"));
+            continue;
+        }
+        if CLES_NON_CONTROLEES
+            .iter()
+            .any(|(t, c, _)| t == table && c == col)
+        {
+            continue;
+        }
+        let (csv_fille, csv_parent) = (nom_csv_de(table), nom_csv_de(ref_table));
+        let porte = |nom: &str| entries.iter().any(|(n, _)| n == nom);
+        if !porte(&csv_fille) || !porte(&csv_parent) {
+            inconnues.push(format!(
+                "{table}.{col} → {ref_table}.{ref_col} : table ou parent hors du ZIP"
+            ));
+            continue;
+        }
+        let (h_fille, lignes_fille) = lire_csv(entries, &csv_fille);
+        let (h_parent, lignes_parent) = lire_csv(entries, &csv_parent);
+        let (Some(i_fille), Some(i_parent)) = (
+            h_fille.iter().position(|h| h == col),
+            h_parent.iter().position(|h| h == ref_col),
+        ) else {
+            inconnues.push(format!(
+                "{table}.{col} → {ref_table}.{ref_col} : colonne absente des en-têtes"
+            ));
+            continue;
+        };
+        let parents: std::collections::HashSet<&str> =
+            lignes_parent.iter().map(|l| l[i_parent].as_str()).collect();
+        res.controlees.insert((table.clone(), col.clone()));
+        for ligne in &lignes_fille {
+            let v = ligne[i_fille].as_str();
+            if !v.is_empty() && !parents.contains(v) {
+                res.violations
+                    .push(format!("{table}.{col}={v} → {ref_table}.{ref_col} absent"));
+            }
+        }
+    }
+    let cles: Vec<(String, String, String)> = fks
+        .iter()
+        .map(|(t, c, r, _, _)| (t.clone(), c.clone(), r.clone()))
+        .collect();
+    let noms_zip: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
+    inconnues.extend(entrees_perimees(CLES_NON_CONTROLEES, &cles, &noms_zip));
+    assert!(
+        inconnues.is_empty(),
+        "clés étrangères ni contrôlées ni listées, ou entrée périmée (CLES_NON_CONTROLEES) :\n{}",
+        inconnues.join("\n")
+    );
+    res
+}
+
+/// Cible de l'écriture concurrente : le parent dont la lecture déclenche l'écriture.
+#[derive(Clone, Copy)]
+enum CibleConcurrente {
+    Ecritures,
+    Factures,
+}
+
+/// Exporte pendant une saisie : à l'appel de l'observateur portant le nom du CSV
+/// du parent, une écriture neuve (parent + lignes) est **validée sur une autre
+/// connexion**. Le ZIP produit ne doit porter aucun orphelin.
+async fn ecrire_pendant_l_export(pool: MySqlPool, cible: CibleConcurrente) {
+    use kesh_api::exports::global::{BoxFuture, build_global_export_obs};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let ctx = seed_with_full_data(&pool, "co_110_5", Role::Comptable).await;
+    let compte = |numero: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM accounts WHERE company_id = ? AND number = ?",
+            )
+            .bind(ctx.company_id)
+            .bind(numero)
+            .fetch_one(&pool)
+            .await
+            .expect("compte du montage")
+        }
+    };
+    let (banque, ventes) = (compte("1000").await, compte("3000").await);
+    let company = companies::find_by_id(&pool, ctx.company_id)
+        .await
+        .unwrap()
+        .expect("société du montage");
+    let nom_cible = match cible {
+        CibleConcurrente::Ecritures => "journal_entries.csv",
+        CibleConcurrente::Factures => "invoices.csv",
+    };
+    let compteur = Arc::new(AtomicUsize::new(0));
+    let (pool_obs, compteur_obs) = (pool.clone(), Arc::clone(&compteur));
+    let (user_id, fy_id, company_id) = (ctx.user_id, ctx.fy_id, ctx.company_id);
+    let mut obs = move |nom: &'static str| -> BoxFuture<'static, ()> {
+        if nom != nom_cible {
+            return Box::pin(async {});
+        }
+        let pool = pool_obs.clone();
+        let compteur = Arc::clone(&compteur_obs);
+        Box::pin(async move {
+            match cible {
+                CibleConcurrente::Ecritures => {
+                    post_entry(
+                        &pool,
+                        user_id,
+                        fy_id,
+                        company_id,
+                        NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+                        Journal::Banque,
+                        "Saisie pendant l'export",
+                        banque,
+                        ventes,
+                        dec!(42.00),
+                    )
+                    .await;
+                }
+                CibleConcurrente::Factures => {
+                    let contact_id: i64 = sqlx::query_scalar(
+                        "SELECT id FROM contacts WHERE company_id = ? ORDER BY id LIMIT 1",
+                    )
+                    .bind(company_id)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("contact du montage");
+                    let facture_id: i64 = sqlx::query_scalar(
+                        "INSERT INTO invoices (company_id, contact_id, status, date, \
+                         total_amount, version) \
+                         VALUES (?, ?, 'draft', '2026-10-01', 100.00, 1) RETURNING id",
+                    )
+                    .bind(company_id)
+                    .bind(contact_id)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("facture concurrente");
+                    sqlx::query(
+                        "INSERT INTO invoice_lines (invoice_id, position, description, \
+                         quantity, unit_price, vat_rate, line_total) \
+                         VALUES (?, 1, 'Ligne concurrente', 1.00, 100.00, 8.10, 100.00)",
+                    )
+                    .bind(facture_id)
+                    .execute(&pool)
+                    .await
+                    .expect("ligne concurrente");
+                }
+            }
+            compteur.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+
+    let (zip, _) = build_global_export_obs(&pool, &company, "fr-CH", &mut obs)
+        .await
+        .expect("export");
+
+    // Assertion de montage : le geste concurrent a bien eu lieu, une seule fois.
+    assert_eq!(
+        compteur.load(Ordering::SeqCst),
+        1,
+        "assertion de montage : l'observateur n'a pas écrit à l'appel `{nom_cible}`"
+    );
+    let entries = assert_zip_response(&zip);
+    let controle = orphelins_du_zip(&pool, &entries).await;
+    // Assertion de montage : sans ces deux clés, le détecteur serait muet.
+    for (t, c) in [
+        ("journal_entry_lines", "entry_id"),
+        ("invoice_lines", "invoice_id"),
+    ] {
+        assert!(
+            controle
+                .controlees
+                .contains(&(t.to_string(), c.to_string())),
+            "assertion de montage : `{t}.{c}` n'a pas été contrôlée"
+        );
+    }
+    assert!(
+        controle.violations.is_empty(),
+        "lignes orphelines dans le ZIP : {:?}",
+        controle.violations
+    );
+}
+
+/// AC2 — une écriture comptable validée entre la lecture des écritures et celle
+/// de leurs lignes n'apparaît pas dans le ZIP, ni en ligne sans parent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_est_coherent_sous_ecriture_concurrente_ecritures(pool: MySqlPool) {
+    ecrire_pendant_l_export(pool, CibleConcurrente::Ecritures).await;
+}
+
+/// AC2 — idem pour une facture et ses lignes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_est_coherent_sous_ecriture_concurrente_factures(pool: MySqlPool) {
+    ecrire_pendant_l_export(pool, CibleConcurrente::Factures).await;
+}
+
+/// Sonde positive : `orphelins_du_zip` voit un orphelin fabriqué à la main
+/// (le CSV des écritures vidé de ses lignes de données, celui de leurs lignes
+/// intact).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn orphelins_du_zip_voit_un_orphelin_fabrique(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_110_5_sonde", Role::Comptable).await;
+    let mut entries = telecharger_export(pool.clone(), &ctx).await;
+    let sain = orphelins_du_zip(&pool, &entries).await;
+    assert!(
+        sain.violations.is_empty(),
+        "un export sans concurrence ne porte aucun orphelin : {:?}",
+        sain.violations
+    );
+    let (_, lignes) = lire_csv(&entries, "journal_entries.csv");
+    assert!(!lignes.is_empty(), "assertion de montage : des écritures");
+    let csv = entries
+        .iter_mut()
+        .find(|(n, _)| n == "journal_entries.csv")
+        .expect("journal_entries.csv");
+    // BOM + ligne d'en-têtes seulement.
+    let fin_entete = csv.1.iter().position(|b| *b == b'\n').expect("en-têtes");
+    csv.1.truncate(fin_entete + 1);
+    let fabrique = orphelins_du_zip(&pool, &entries).await;
+    assert!(
+        fabrique
+            .violations
+            .iter()
+            .any(|v| v.starts_with("journal_entry_lines.entry_id=")),
+        "la sonde doit voir `journal_entry_lines.entry_id` : {:?}",
+        fabrique.violations
+    );
+}
+
+/// AC4 — après un export, la connexion rendue au pool est hors transaction et
+/// son niveau d'isolation de session est inchangé (pool d'une seule connexion :
+/// celle de l'instantané est la seule, et elle revient).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_rend_la_connexion_hors_transaction_et_au_meme_niveau(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_110_5_session", Role::Comptable).await;
+    let company = companies::find_by_id(&pool, ctx.company_id)
+        .await
+        .unwrap()
+        .expect("société du montage");
+    let un = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .expect("pool d'une connexion");
+    async fn etat(p: &MySqlPool) -> (i64, String) {
+        let mut conn = p.acquire().await.expect("connexion");
+        let en_tx: i64 = sqlx::query_scalar("SELECT CAST(@@in_transaction AS SIGNED)")
+            .fetch_one(&mut *conn)
+            .await
+            .expect("@@in_transaction");
+        let niveau: String = sqlx::query_scalar("SELECT @@tx_isolation")
+            .fetch_one(&mut *conn)
+            .await
+            .expect("@@tx_isolation");
+        (en_tx, niveau)
+    }
+    let (_, niveau_avant) = etat(&un).await;
+    kesh_api::exports::global::build_global_export(&un, &company, "fr-CH")
+        .await
+        .expect("export");
+    let (en_tx, niveau_apres) = etat(&un).await;
+    assert_eq!(
+        en_tx, 0,
+        "la connexion rendue ne doit pas être en transaction"
+    );
+    assert_eq!(niveau_apres, niveau_avant, "niveau de session inchangé");
+}
+
+/// AC6 — le premier export d'une société sans ligne de réglages de **facturation**
+/// la crée (écriture idempotente, avant l'instantané) puis la lit : le CSV porte
+/// une ligne. (Les réglages de relance sont couverts par
+/// `export_global_zip_empty_company_explicit_row_count_map`.)
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_cree_puis_lit_les_reglages_de_facturation_absents(pool: MySqlPool) {
+    let ctx = seed_company(&pool, "co_110_5_cis", Role::Comptable).await;
+    sqlx::query("DELETE FROM company_invoice_settings WHERE company_id = ?")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM company_invoice_settings WHERE company_id = ?")
+            .bind(ctx.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(avant, 0, "assertion de montage : aucune ligne de réglages");
+    let entries = telecharger_export(pool, &ctx).await;
+    let (_, lignes) = lire_csv(&entries, "company_invoice_settings.csv");
+    assert_eq!(lignes.len(), 1, "la ligne créée paresseusement est lue");
+}
+
+/// Corps de production d'une fonction de `source` (déjà nu de ses commentaires
+/// et de ses tests) : de la ligne qui commence par `entete` à la première ligne
+/// réduite à `}` — jamais par comptage d'accolades (les `format!("{…}")` le
+/// fausseraient). Réécriture de `kesh_db::backup::tests::corps_de_production`,
+/// privée au module `tests` de `kesh-db` donc inatteignable d'ici.
+fn corps_de_fonction(source: &str, entete: &str) -> Result<String, String> {
+    let lignes: Vec<&str> = source.lines().collect();
+    let debut = lignes
+        .iter()
+        .position(|l| l.starts_with(entete))
+        .ok_or_else(|| format!("assertion de montage : `{entete}` introuvable"))?;
+    let fin = debut
+        + lignes[debut..]
+            .iter()
+            .position(|l| *l == "}")
+            .ok_or_else(|| format!("assertion de montage : fin de `{entete}` introuvable"))?;
+    if fin <= debut + 1 {
+        return Err(format!("assertion de montage : corps de `{entete}` vide"));
+    }
+    Ok(lignes[debut..=fin].join("\n"))
+}
+
+/// Toute espace retirée : rustfmt replie les appels longs sur plusieurs lignes.
+fn sans_espaces(s: &str) -> String {
+    s.split_whitespace().collect()
+}
+
+/// Contrôle lexical de `exports/global.rs` (AC1) : toute lecture de l'export
+/// passe par l'instantané. Rend le premier manquement.
+///
+/// - **le cœur** ne nomme ni `pool`, ni `Pool`, ni `.acquire(`, ni `::begin(` :
+///   sans autre exécuteur que `snap`, toute lecture passe par l'instantané, quel
+///   que soit le nom de sa fonction de dépôt (inventaire des sites non résolus) ;
+/// - **l'enveloppe** ne nomme `pool` que quatre fois — sa signature et la liste
+///   close des trois usages —, chaque chaîne de la liste close figurant une fois,
+///   et propage l'erreur de `snap.finish()` ;
+/// - **le délégant** ne fait que déléguer.
+///
+/// Le comptage de `\bpool\b` se fait sur le corps **non normalisé** (retirer les
+/// espaces collerait `pool` au mot qui le précède et ferait disparaître la
+/// frontière : faux vert) ; les chaînes se cherchent sur le corps normalisé.
+fn controle_lectures_de_l_export(source: &str) -> Result<(), String> {
+    let nu = sans_tests_ni_commentaires(source);
+    let mot_pool = regex::Regex::new(r"\bpool\b").expect("regex");
+
+    let coeur = sans_espaces(&corps_de_fonction(&nu, "async fn build_global_export_in(")?);
+    for interdit in ["pool", "Pool", ".acquire(", "::begin("] {
+        if coeur.contains(interdit) {
+            return Err(format!("le cœur nomme `{interdit}`"));
+        }
+    }
+
+    let enveloppe = corps_de_fonction(&nu, "pub async fn build_global_export_obs(")?;
+    let n = mot_pool.find_iter(&enveloppe).count();
+    if n != 4 {
+        return Err(format!("l'enveloppe nomme `pool` {n} fois (4 attendues)"));
+    }
+    let norme = sans_espaces(&enveloppe);
+    for permis in [
+        "company_invoice_settings::get_or_create_default(pool",
+        "company_dunning_settings::get_or_create_default(pool",
+        "ReadSnapshot::begin(pool",
+    ] {
+        let n = norme.matches(permis).count();
+        if n != 1 {
+            return Err(format!(
+                "`{permis}` figure {n} fois dans l'enveloppe (1 attendue)"
+            ));
+        }
+    }
+    let apres = norme
+        .split_once("snap.finish().await")
+        .ok_or("l'enveloppe n'appelle pas `snap.finish().await`")?
+        .1;
+    let propage = apres.starts_with('?')
+        || (apres.starts_with(".map_err(")
+            && apres
+                .split_once(';')
+                .is_some_and(|(avant, _)| avant.ends_with('?')));
+    if !propage {
+        return Err("l'erreur de `snap.finish()` n'est pas propagée".to_string());
+    }
+
+    let delegant = corps_de_fonction(&nu, "pub async fn build_global_export(")?;
+    let n = mot_pool.find_iter(&delegant).count();
+    let norme = sans_espaces(&delegant);
+    if n != 2 || !norme.contains("build_global_export_obs(pool") {
+        return Err(format!(
+            "le délégant nomme `pool` {n} fois, ou ne délègue pas à `build_global_export_obs(pool`"
+        ));
+    }
+    for interdit in ["ReadSnapshot", ".acquire(", ".begin("] {
+        if norme.contains(interdit) {
+            return Err(format!("le délégant nomme `{interdit}`"));
+        }
+    }
+    Ok(())
+}
+
+const SOURCE_GLOBAL: &str = include_str!("../src/exports/global.rs");
+
+/// AC1 — garde lexicale : toutes les lectures de l'export passent par
+/// l'instantané, et l'erreur de sa clôture est propagée.
+#[test]
+fn build_global_export_in_ne_lit_que_dans_l_instantane() {
+    controle_lectures_de_l_export(SOURCE_GLOBAL).expect("lectures de l'export");
+}
+
+/// Sondes positives de la garde : chaque manquement injecté est vu.
+#[test]
+fn la_garde_des_lectures_voit_chaque_manquement_injecte() {
+    let remplacer = |de: &str, par: &str| {
+        let texte = SOURCE_GLOBAL.replacen(de, par, 1);
+        assert_ne!(
+            texte, SOURCE_GLOBAL,
+            "assertion de montage : `{de}` introuvable"
+        );
+        texte
+    };
+    // Un `list_x(pool, …)` dans le cœur.
+    let texte = remplacer(
+        "fiscal_years::list_by_company(snap.conn(), company_id)",
+        "fiscal_years::list_by_company(pool, company_id)",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "cœur");
+    // Un `foo(pool, …)` ajouté à l'enveloppe.
+    let texte = remplacer(
+        "let mut snap = ReadSnapshot::begin(pool)",
+        "let _x = foo(pool, company_id);\n    let mut snap = ReadSnapshot::begin(pool)",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "enveloppe");
+    // Un `foo(pool, …)` substitué à un appel de la liste close : le compte
+    // reste à quatre, la liste close est incomplète.
+    let texte = remplacer(
+        "company_dunning_settings::get_or_create_default(pool, company_id)",
+        "foo(pool, company_id)",
+    );
+    assert!(
+        controle_lectures_de_l_export(&texte).is_err(),
+        "substitution"
+    );
+    // Une erreur de clôture avalée.
+    let texte = remplacer(
+        "snap.finish().await.map_err(map_db)?;",
+        "let _ = snap.finish().await;",
+    );
+    assert!(
+        controle_lectures_de_l_export(&texte).is_err(),
+        "finish avalé"
+    );
+    // Un délégant qui lit.
+    let texte = remplacer(
+        "build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await",
+        "build_global_export_obs(pool, company, locale_bcp47, &mut |_| Box::pin(async {})).await; let _a = pool.acquire()",
+    );
+    assert!(controle_lectures_de_l_export(&texte).is_err(), "délégant");
+}
+
 
 /// Story 80-1a (AC-6) — `leases.csv` et `lease_rents.csv` sont dans l'export,
 /// avec leur en-tête, et ne portent que les baux de la société exportée,

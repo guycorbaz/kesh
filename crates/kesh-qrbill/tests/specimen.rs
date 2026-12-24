@@ -13,6 +13,7 @@ use kesh_qrbill::analyse_filigrane::{
     bloc_du_filigrane, couleur_de_remplissage_avant, en_texte, premier_tj_hors, sans,
 };
 use kesh_qrbill::empreinte::operations;
+use kesh_qrbill::fixtures::piece_de_test;
 use kesh_qrbill::types::I18N_KEYS;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
@@ -55,31 +56,18 @@ fn donnees() -> (QrBillData, InvoicePdfData) {
         invoice_number: "SP-1".into(),
         invoice_date: NaiveDate::from_ymd_opt(2026, 11, 28).unwrap(),
         due_date: NaiveDate::from_ymd_opt(2026, 12, 28),
-        payment_terms: None,
         creditor_name: "Robert Schneider SA".into(),
         creditor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
-        creditor_ide: None,
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
         debtor_name: "Client Exemple Sàrl".into(),
         debtor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
-        debtor_client_number: None,
-        lines: vec![InvoiceLinePdf {
+        ..piece_de_test(vec![InvoiceLinePdf {
             kind: LinePdfKind::Priced,
             description: "Prestation".into(),
             quantity: dec!(1),
             unit_price: dec!(100.00),
             vat_rate: dec!(8.10),
             line_total: dec!(100.00),
-        }],
-        subtotal_ht: dec!(100.00),
-        vat_lines: vec![],
-        rounding: dec!(0),
-        total: dec!(108.10),
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        }])
     };
     (data, invoice)
 }
@@ -188,13 +176,41 @@ fn le_filigrane_est_dans_la_partie_haute_gris_et_encadre() {
     assert!(!dans_le_paiement, "le libellé ne figure qu'une fois");
 }
 
-/// La clé `invoice-pdf-specimen` est la dernière de `I18N_KEYS` et son repli est
-/// « SPECIMEN » (appariement positionnel avec `DEFAULT_EN`).
+/// La clé `invoice-pdf-specimen` suit les onze clés de la Story 85-6, elles-mêmes posées
+/// après `invoice-pdf-rounding`, dans `I18N_KEYS`, et son repli est « SPECIMEN »
+/// (appariement positionnel avec `DEFAULT_EN`). fix-1374 (#1374) a ajouté après elle, en
+/// fin, les trois clés de la pagination : leurs replis sont vérifiés aussi, et la dernière
+/// clé est la dernière d'entre elles. *(Reprise de main v0.27.0 dans l'Epic 85 : `main`
+/// posait la clé juste après `invoice-pdf-rounding` ; les clés de la 85-6 s'intercalent.)*
 #[test]
 fn la_cle_du_specimen_est_appariee_a_son_repli() {
-    assert_eq!(I18N_KEYS.last(), Some(&"invoice-pdf-specimen"));
+    let rang = |cle: &str| I18N_KEYS.iter().position(|k| *k == cle);
+    assert_eq!(
+        rang("invoice-pdf-net"),
+        rang("invoice-pdf-rounding").map(|r| r + 1)
+    );
+    assert_eq!(
+        rang("invoice-pdf-specimen"),
+        rang("invoice-pdf-mention-excluded").map(|r| r + 1)
+    );
+    assert_eq!(I18N_KEYS.last(), Some(&"invoice-pdf-brought-forward"));
     let sans_catalogue = QrBillI18n::new(HashMap::new());
     assert_eq!(sans_catalogue.get("invoice-pdf-specimen"), "SPECIMEN");
     // Le voisin d'avant garde le sien : aucun décalage.
     assert_eq!(sans_catalogue.get("invoice-pdf-rounding"), "Rounding");
+    assert_eq!(sans_catalogue.get("invoice-pdf-net"), "Net");
+    assert_eq!(
+        sans_catalogue.get("invoice-pdf-mention-excluded"),
+        "Supply excluded from the scope of VAT (art. 21 VAT Act)"
+    );
+    // Ni ceux d'après.
+    assert_eq!(sans_catalogue.get("invoice-pdf-page"), "Page");
+    assert_eq!(
+        sans_catalogue.get("invoice-pdf-carried-forward"),
+        "Carried forward"
+    );
+    assert_eq!(
+        sans_catalogue.get("invoice-pdf-brought-forward"),
+        "Brought forward"
+    );
 }

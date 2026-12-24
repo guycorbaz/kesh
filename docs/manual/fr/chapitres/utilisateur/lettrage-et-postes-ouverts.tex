@@ -177,8 +177,11 @@ de ces gestes.
           lit qu'à l'écran. L'export global (\S\ref{sec:exports}), lui, porte pour chaque ligne d'écriture
           la clé et l'origine de son groupe (colonnes \texttt{lettering\_key} et
           \texttt{lettering\_origin} de \texttt{journal\_entry\_lines.csv}).
-    \item \textbf{Une écriture lettrée est figée}~: elle ne se modifie ni ne se supprime tant
-          qu'une de ses lignes est lettrée. Quand le lettrage est ce qui la retient --- une
+    \item \textbf{Les montants d'une écriture lettrée sont figés}~: ses montants, sa date et ses
+          comptes ne se modifient pas, et elle ne se supprime pas, tant qu'une de ses lignes est
+          lettrée~; son code TVA, ses comptes analytiques et son libellé, que le lettrage ne retient
+          pas, se corrigent par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}).
+          Quand le lettrage est ce qui la retient --- une
           écriture saisie à la main, d'un exercice ouvert ---, le motif de sa fiche porte le code
           du groupe, en lien~: délettrez-la là, puis modifiez (\S\ref{sec:modifier-ecriture}).
           Si ses lignes sont dans plusieurs groupes, le motif nomme le premier~: une fois celui-ci

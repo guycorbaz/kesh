@@ -1229,7 +1229,7 @@ async fn post_opening_entry_in_tx(
     Ok(opening_complement::create_opening_complement_in_tx(
         tx,
         current_user.company_id,
-        current_user.user_id,
+        current_user.acteur(),
         &[opening_line(journal_account_id, request.opening)],
         &[journal_account_id],
         request.description.clone(),

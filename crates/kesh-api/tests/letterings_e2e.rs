@@ -15,6 +15,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta, Utc};
@@ -130,7 +131,7 @@ fn annee() -> i32 {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -142,6 +143,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -161,7 +163,7 @@ async fn setup(pool: &MySqlPool) -> Monde {
     let y = annee();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {y}"),
@@ -216,6 +218,7 @@ async fn ligne(
                     credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: contre,
@@ -223,6 +226,7 @@ async fn ligne(
                     credit: debit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -477,7 +481,7 @@ async fn foreign_lines_and_groups_are_not_found(pool: MySqlPool) {
     let y = annee();
     let ofy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: other,
             name: format!("Exercice {y}"),
@@ -802,7 +806,7 @@ async fn monde_pieces(pool: &MySqlPool) -> MondePieces {
             iat: now,
             exp: now + 3600,
         },
-        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET),
+        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap();
     MondePieces { app, jwt, s }
@@ -852,9 +856,14 @@ async fn forecast_equals_delete_over_http(pool: MySqlPool) {
         Some("FF-12"),
     )
     .await;
-    supplier_invoices::cancel(&pool, s.company_id, si, s.admin_user_id)
-        .await
-        .expect("annulation");
+    supplier_invoices::cancel(
+        &pool,
+        s.company_id,
+        si,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("annulation");
     let possedee = cle_de_ligne(&pool, achat(&pool, si).await, achats.payable).await;
     // La même, sans numéro de facture (revue P1, E LOW-3) : message sans suffixe.
     let si_sans = facture_fournisseur(&pool, s, &achats, dec!(30.00), jours_avant(80), None).await;
@@ -864,9 +873,14 @@ async fn forecast_equals_delete_over_http(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    supplier_invoices::cancel(&pool, s.company_id, si_sans, s.admin_user_id)
-        .await
-        .expect("annulation");
+    supplier_invoices::cancel(
+        &pool,
+        s.company_id,
+        si_sans,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("annulation");
     let possedee_sans = cle_de_ligne(&pool, achat(&pool, si_sans).await, achats.payable).await;
     // Paire `reversal` libre : règlement client annulé.
     let inv2 = facture(&pool, s, dec!(40.00), jours_avant(70)).await;

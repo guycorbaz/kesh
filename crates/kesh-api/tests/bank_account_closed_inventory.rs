@@ -121,7 +121,7 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "mark_reconciled_in_tx",
         Statut::Invariant(
             "I1",
-            "transaction pending relue sous le verrou nommé de son compte (UPDATE gardé par status = 'pending' et la version) ; appelants : accept_one_rule (pré-vol R1) et le moteur des prestataires (provider_accept::rejudge refuse un compte clos relu sous les verrous)",
+            "transaction pending relue sous le verrou nommé de son compte (UPDATE gardé par status = 'pending' et la version) ; appelants : accept_one_rule (pré-vol R1), accept_one_vat_liability (routes/reconciliation_vat.rs, Story tva4b-4 ; pré-vol R1) et le moteur des prestataires (provider_accept::rejudge refuse un compte clos relu sous les verrous)",
         ),
     ),
     // --- kesh-api : réconciliation ---------------------------------------
@@ -374,23 +374,27 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
         // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
-        // `create_draft_in_tx_with_policy` ; celle-là en est l'enveloppe d'une ligne.
-        "create_draft_in_tx_with_policy",
+        // `create_draft_in_tx_with_policy` ; Story 85-7a : puis dans
+        // `create_draft_in_tx_with_options`, dont les deux autres sont l'enveloppe.
+        "create_draft_in_tx_with_options",
         Statut::SansCompteBancaire(
             "la facture naît brouillon ; l'INSERT ne nomme aucun settlement_*",
         ),
     ),
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
-        "validate_in_tx",
+        // Story 85-7a : le corps de `validate_in_tx` est passé dans
+        // `validate_in_tx_avec_avertissements`.
+        "validate_in_tx_avec_avertissements",
         Statut::SansCompteBancaire(
             "brouillon seulement (statut gardé) : l'UPDATE ne nomme aucun settlement_*",
         ),
     ),
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
-        // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy`.
-        "update_draft_in_tx_with_policy",
+        // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
+        // Story 85-7a : puis dans `update_draft_in_tx_with_options`.
+        "update_draft_in_tx_with_options",
         Statut::SansCompteBancaire(
             "brouillon seulement (statut gardé) ; l'UPDATE ne nomme aucun settlement_*",
         ),
@@ -1233,10 +1237,13 @@ const GESTES_VERROUILLANTS_SQL: [&str; 5] = [
 /// verrouillantes du dé-rapprochement groupé, `lock_entry_fiscal_year_in_tx(`
 /// (le `FOR UPDATE` de l'écriture et de son exercice) et
 /// `unlink_group_transaction_in_tx(` (l'`UPDATE bank_transactions`), sorties
-/// des corps de `cancel_in_tx` et `supplier_cancel_in_tx`. ⚠️ **Angle mort** :
-/// un geste verrouillant appelé sous un nom absent de cette liste, ou un SQL
-/// assemblé hors littéral, n'est pas suivi.
-const GESTES_VERROUILLANTS_CODE: [&str; 7] = [
+/// des corps de `cancel_in_tx` et `supplier_cancel_in_tx`. Story tva4b-4
+/// (AC-14) : les deux appels verrouillants du dé-rapprochement d'un paiement de
+/// TVA, `refine_vat_liability(` (la lecture `FOR UPDATE` de la ligne
+/// `vat_returns`) et `clear_payment_in_tx(` (l'`UPDATE vat_returns`).
+/// ⚠️ **Angle mort** : un geste verrouillant appelé sous un nom absent de cette
+/// liste, ou un SQL assemblé hors littéral, n'est pas suivi.
+const GESTES_VERROUILLANTS_CODE: [&str; 9] = [
     "reverse_in_tx(",
     "reverse_owned_in_tx(",
     "cancel_settlement_in_tx(",
@@ -1244,6 +1251,8 @@ const GESTES_VERROUILLANTS_CODE: [&str; 7] = [
     "dissolve_supplier_invoice_document_group_in_tx(",
     "lock_entry_fiscal_year_in_tx(",
     "unlink_group_transaction_in_tx(",
+    "refine_vat_liability(",
+    "clear_payment_in_tx(",
 ];
 
 /// Les appels d'audit qui bornent « avant l'audit » la revérification de
@@ -2128,7 +2137,7 @@ fn the_last_acquisition_rule_reports_each_fault_on_built_cases() {
 }
 
 /// T29b-4, volet inverse jeton par jeton (Story 29-4b, #651, revue de code P1,
-/// B-1) — chacune des douze entrées de [`GESTES_VERROUILLANTS_SQL`] et de
+/// B-1) — chacune des quatorze entrées de [`GESTES_VERROUILLANTS_SQL`] et de
 /// [`GESTES_VERROUILLANTS_CODE`] est la cible d'un cas construit : un geste
 /// portant ce seul jeton, placé **après** la revérification, doit rendre
 /// exactement la faute « précède « <jeton> » ». La table des cas est écrite
@@ -2157,8 +2166,10 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
         ),
     ];
     // Story 48-14 (#1255, D4) : les deux aides verrouillantes du dé-rapprochement
-    // groupé (verrou de l'écriture et de son exercice, lien défait).
-    let appels: [&str; 7] = [
+    // groupé (verrou de l'écriture et de son exercice, lien défait). Story
+    // tva4b-4 (AC-14) : la précision verrouillante d'un paiement de TVA et le
+    // paiement retiré de sa cible.
+    let appels: [&str; 9] = [
         "reverse_in_tx(",
         "reverse_owned_in_tx(",
         "cancel_settlement_in_tx(",
@@ -2166,6 +2177,8 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
         "dissolve_supplier_invoice_document_group_in_tx(",
         "lock_entry_fiscal_year_in_tx(",
         "unlink_group_transaction_in_tx(",
+        "refine_vat_liability(",
+        "clear_payment_in_tx(",
     ];
     let cas = litteraux
         .iter()
@@ -2197,7 +2210,7 @@ fn the_last_acquisition_rule_sees_each_locking_token() {
         );
         joues += 1;
     }
-    assert_eq!(joues, 12, "décompte anti-muet des cas joués");
+    assert_eq!(joues, 14, "décompte anti-muet des cas joués");
     // Couverture, après les cas (un jeton retiré rougit d'abord par son cas) :
     // chaque entrée des deux listes a son cas, et réciproquement.
     assert_eq!(

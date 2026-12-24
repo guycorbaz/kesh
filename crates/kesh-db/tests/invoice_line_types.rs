@@ -11,6 +11,7 @@
 //! Pré-requis : MariaDB démarré (`sqlx::test` crée une base éphémère par test).
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{InvoiceUpdate, LineType, NewCreditNote, NewInvoice, NewInvoiceLine};
 use kesh_db::errors::DbError;
@@ -27,8 +28,9 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Types".into(),
@@ -59,6 +61,8 @@ async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
 
 fn priced(desc: &str, qty: Decimal, price: Decimal, rate: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: qty,
         unit_price: price,
@@ -70,6 +74,8 @@ fn priced(desc: &str, qty: Decimal, price: Decimal, rate: Decimal) -> NewInvoice
 
 fn unpriced(desc: &str, line_type: LineType) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: Decimal::ZERO,
         unit_price: Decimal::ZERO,
@@ -81,6 +87,8 @@ fn unpriced(desc: &str, line_type: LineType) -> NewInvoiceLine {
 
 fn new_invoice(seeded: &SeededCompany, contact_id: i64, lines: Vec<NewInvoiceLine>) -> NewInvoice {
     NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -209,7 +217,7 @@ async fn constraints_by_type(pool: MySqlPool) {
     // des lignes d'avoir).
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         new_invoice(
             &seeded,
             contact,
@@ -218,9 +226,14 @@ async fn constraints_by_type(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     let issued = credit_notes::create_credit_note(
         &pool,
         NewCreditNote {
@@ -228,7 +241,7 @@ async fn constraints_by_type(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -362,7 +375,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
     ];
     let (inv, lines) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         new_invoice(&seeded, contact, lignes.clone()),
     )
     .await
@@ -394,6 +407,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: inv.payment_terms.clone(),
         project_id: None,
+        reverse_charge: None,
         lines,
     };
 
@@ -403,7 +417,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         seeded.company_id,
         inv.id,
         inv.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         update(lignes.clone()),
     )
     .await
@@ -418,7 +432,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         seeded.company_id,
         inv.id,
         inv.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         update(retypees),
     )
     .await
@@ -456,7 +470,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         muter(&mut mauvaises[1]);
         let err = invoices::create(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             new_invoice(&seeded, contact, mauvaises.clone()),
         )
         .await
@@ -470,7 +484,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
             seeded.company_id,
             inv.id,
             after.version,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             update(mauvaises),
         )
         .await
@@ -486,7 +500,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
     // Une pièce de commentaires seuls se crée (brouillon) et ne se valide pas.
     let (seule, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         new_invoice(
             &seeded,
             contact,
@@ -499,9 +513,14 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
     .await
     .expect("brouillon de commentaires seuls");
     assert_eq!(seule.total_amount, Decimal::ZERO);
-    let err = invoices::validate_invoice(&pool, seeded.company_id, seule.id, seeded.admin_user_id)
-        .await
-        .expect_err("commentaires seuls : pas de validation");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        seule.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("commentaires seuls : pas de validation");
     assert!(
         matches!(&err, DbError::InvalidInput(m) if m == "invoiceTotalZero"),
         "{err:?}"

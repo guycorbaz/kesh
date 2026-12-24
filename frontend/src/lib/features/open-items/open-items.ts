@@ -11,6 +11,7 @@ import Big from 'big.js';
 import { isApiError } from '$lib/shared/utils/api-client';
 import { supplierInvoicePreferredNumber } from '$lib/features/supplier-invoices/supplier-invoice-label';
 import { estDateStockable as isIsoDate } from '$lib/shared/utils/date-filtre';
+import { vatReturnHref } from '$lib/features/vat-returns/vat-returns-labels';
 import type { DocumentRef, LetteringDetail, SelectedLine } from './open-items.types';
 
 /**
@@ -126,6 +127,9 @@ export function documentHref(doc: DocumentRef): string | null {
 			return doc.invoiceId === null ? null : `/invoices/${doc.invoiceId}`;
 		case 'bankTransaction':
 			return null;
+		// Story tva4b-6 (AC-21) — une ligne du compte de décompte mène à son décompte.
+		case 'vatReturn':
+			return vatReturnHref(doc.id);
 		default: {
 			const _exhaustif: never = doc.type;
 			void _exhaustif;

@@ -24,12 +24,45 @@ mod common;
 #[path = "support/jour.rs"]
 mod jour;
 
+use kesh_db::entities::Acteur;
 use kesh_db::version::{
     DowngradeCheckOutcome, VersionError, check_downgrade_protection, record_boot_version,
 };
 use sqlx::MySqlPool;
 use sqlx::migrate::Migrator;
 use std::borrow::Cow;
+
+/// Story 85-3 — le TTC scalaire d'une facture **d'avant la règle par pièce** (forme
+/// de la livraison de 85-2, figée ici) : sur un schéma d'avant la migration
+/// `20261216000001_vat_documents`, la colonne `invoices.vat_rounding` qu'emploient
+/// les formes courantes n'existe pas. Le « avant » d'une montée se mesure par
+/// cette forme, le « après » par les formes courantes, sur des pièces que la
+/// migration pose en `per_line` : leur égalité est la garantie que la règle ne
+/// change aucun montant d'une pièce existante.
+const TTC_AVANT_85_3: &str = "((SELECT COALESCE(SUM(l.line_total + ROUND(l.line_total * l.vat_rate / 100, 2)), 0) \
+     FROM invoice_lines l WHERE l.invoice_id = i.id) + i.rounding_amount)";
+/// L'avoir émis d'une facture, même forme figée (85-2).
+const AVOIR_AVANT_85_3: &str = "((SELECT COALESCE(SUM(cl.line_total + ROUND(cl.line_total * cl.vat_rate / 100, 2)), 0) \
+     FROM credit_note_lines cl INNER JOIN credit_notes cn ON cn.id = cl.credit_note_id \
+     WHERE cn.invoice_id = i.id AND cn.status = 'issued') \
+     + (SELECT COALESCE(SUM(cn.rounding_amount), 0) FROM credit_notes cn \
+     WHERE cn.invoice_id = i.id AND cn.status = 'issued'))";
+
+/// `(TTC, reste dû)` d'une facture par les formes d'avant la règle par pièce.
+async fn ttc_et_reste_avant_85_3(
+    pool: &MySqlPool,
+    invoice_id: i64,
+) -> (rust_decimal::Decimal, rust_decimal::Decimal) {
+    use kesh_db::repositories::invoice_settlements::INVOICE_SETTLED_SUBQUERY_SQL;
+    sqlx::query_as(&format!(
+        "SELECT {TTC_AVANT_85_3}, ({TTC_AVANT_85_3} - {AVOIR_AVANT_85_3} - \
+         {INVOICE_SETTLED_SUBQUERY_SQL}) FROM invoices i WHERE i.id = ?"
+    ))
+    .bind(invoice_id)
+    .fetch_one(pool)
+    .await
+    .expect("TTC et reste dû d'avant 85-3")
+}
 
 /// Helper : applique les `n` premières migrations historiques via
 /// sub-Migrator. Le champ `Migrator::migrations` est `pub Cow<'static,
@@ -46,9 +79,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 68` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 79` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 102` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 113` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -65,8 +98,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 68` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **68**
+/// AC #15a — cas générique upgrade path : `total - 79` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **79**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -139,15 +172,41 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + account_mirror (Story 47-1, Epic 47) = 99 (sur `main` à 0c44f7d1a, 2026-11-28).
     // + dunning_fee_collection (Story 67-1a, refs #401) = 100 (fusion de l'Epic 67 dans
     //   release/2026-12-05, 2026-12-04 : les deux côtés gardés).
-    // + payment_batch_pain001_download (Story 89-1, refs #1873) = 101
-    // + leases (Story 80-1a, refs #223) = 102.
+    // + vat_codes (Story 81-1a, Epic 81) = 101 (reprise de `main` à a3edf190c, 2026-12-05).
+    // + vat_settings (Story 81-3, Epic 81) = 102.
+    // + journal_lines_vat (Story 81-4a, Epic 81) = 103 (reprise de l'epic après
+    //   la fusion de la 81-3, 2026-12-05 : les deux côtés gardés).
+    // + vat_jurisdiction (Story 81-1c, Epic 81) = 104 (sur la branche de l'Epic 81).
+    // + account_freezes (Story 88-1a, Epic 88) = 105 (fusion de l'Epic 88 puis de la
+    //   81-1c dans epic/82-saisie-recodage, 2026-12-05 : les deux côtés gardés ; 101
+    //   sur la branche de l'Epic 88).
+    // + payment_batch_pain001_download (Story 89-1, refs #1873) = 106 (101 sur `main`,
+    //   v0.25.0 ; fusion de `main` dans epic/82-saisie-recodage, 2026-12-07 : les deux
+    //   côtés gardés, et vat_jurisdiction renumérotée 20261205000002, la version
+    //   20261205000001 étant déjà publiée par la 89-1).
+    // + remember_device (Story 2067a, refs #2067) = 107 (102 sur `main` ; fusion de la
+    //   PR #1997 dans release/2026-12-18, 2026-12-17 : les deux côtés gardés).
+    // + vat_returns (Story 84-1, Epic 84) = 108 (107 sur la branche de l'Epic 84 ;
+    //   fusion de la PR #2157 dans release/2026-12-18, 2026-12-17 : les deux côtés gardés).
+    // + vat_return_payment (Story tva4b-1, Epic TVA-4b) = 109 (108 sur la branche de
+    //   l'Epic 104 ; fusion de la PR #2158 dans release/2026-12-18, 2026-12-17 : les deux
+    //   côtés gardés).
+    // + difference_rounding_threshold (Story 101-9a, refs #2050) = 110 (103 sur la branche
+    //   de l'Epic 101 ; fusion de l'Epic 101 dans release/2026-12-18, 2026-12-17 : les deux
+    //   côtés gardés).
+    // + vat_documents (Story 85-2, Epic 85) = 108 et + invoice_reverse_charge (Story 85-6b1,
+    //   Epic 85) = 109 sur la branche de l'Epic 85 ; reprise de main (v0.27.0) dans
+    //   epic/tva-5-documents, 2026-12-18 : les deux côtés gardés = 112.
+    // + leases (Story 80-1a, refs #223) = 102 sur la branche de l'Epic 80 ; reprise de main
+    //   (v0.29.0) dans epic/80-baux-loyers, 2026-12-24 : les deux côtés gardés = 113
+    //   (migration redatée 20261224000002, décision du Project Lead du 2026-12-24).
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 102,
-        "102 migrations attendues (100 précédentes + Story 89-1 : payment_batch_pain001_download + Story 80-1a : leases)"
+        total, 113,
+        "113 migrations attendues (112 de la v0.29.0 + Story 80-1a : leases)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 68 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 79 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -155,17 +214,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 102` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 113` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 68 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 79 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 67
-    // avec `total = 102` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 78
+    // avec `total = 113` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -241,19 +300,44 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Story 40-7b : 63 → 64, frontière inchangée (98 - 64 = 34).
     // Story 47-1 : 64 → 65, frontière inchangée (99 - 65 = 34).
     // Story 67-1a : 65 → 66, frontière inchangée (100 - 66 = 34).
-    // Story 89-1 : 66 → 67, frontière inchangée (101 - 67 = 34).
-    // Story 80-1a, unie à l'intégration de la v0.26.0 : 67 → 68, frontière inchangée
-    // (102 - 68 = 34).
+    // Story 81-1a : 66 → 67, frontière inchangée (101 - 67 = 34).
+    // Story 81-3 : 67 → 68, frontière inchangée (102 - 68 = 34).
+    // Story 81-4a : 68 → 69, frontière inchangée (103 - 69 = 34).
+    // Story 88-1a, fusion de l'Epic 88 : 69 → 70, frontière inchangée (104 - 70 = 34).
+    // Story 81-1c (sur la branche de l'Epic 81) : 69 → 70, frontière inchangée (104 - 70 = 34).
+    // Fusion de la 81-1c dans epic/82-saisie-recodage, deux migrations ajoutées des deux
+    // côtés : 70 → 71, frontière inchangée (105 - 71 = 34).
+    // Story 89-1 (sur `main`) : 66 → 67, frontière inchangée (101 - 67 = 34).
+    // Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage : 71 → 72, frontière
+    // inchangée (106 - 72 = 34).
+    // Story 2067a (sur `main`) : 67 → 68, frontière inchangée (102 - 68 = 34).
+    // Fusion de la PR #1997 dans release/2026-12-18 : 72 → 73, frontière inchangée
+    // (107 - 73 = 34).
+    // Story 84-1 (sur la branche de l'Epic 84) : 72 → 73, frontière inchangée (107 - 73 = 34).
+    // Fusion de la PR #2157 dans release/2026-12-18 : 73 → 74, frontière inchangée
+    // (108 - 74 = 34).
+    // Story tva4b-1 (sur la branche de l'Epic 104) : 73 → 74, frontière inchangée (108 - 74 = 34).
+    // Fusion de la PR #2158 dans release/2026-12-18 : 74 → 75, frontière inchangée
+    // (109 - 75 = 34).
+    // Story 101-9a (sur la branche de l'Epic 101) : 68 → 69, frontière inchangée (103 - 69 = 34).
+    // Fusion de l'Epic 101 dans release/2026-12-18 : 75 → 76, frontière inchangée
+    // (110 - 76 = 34).
+    // Story 85-2 (sur la branche de l'Epic 85) : 73 → 74, frontière inchangée (108 - 74 = 34).
+    // Story 85-6b1 (sur la branche de l'Epic 85) : 74 → 75, frontière inchangée (109 - 75 = 34).
+    // Reprise de main (v0.27.0) dans epic/tva-5-documents : 76 → 78, frontière inchangée
+    // (112 - 78 = 34).
+    // Reprise de main (v0.29.0) dans epic/80-baux-loyers (Story 80-1a : leases) : 78 → 79,
+    // frontière inchangée (113 - 79 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 68;
+    let n_before_upgrade_window = total - 79;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 68) failed");
+        .expect("apply_migrations_up_to(total - 79) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(
@@ -1318,6 +1402,7 @@ async fn facture_ouverte_rc1(
         credit: Decimal::ZERO,
         project_id: None,
         foreign: None,
+        vat: None,
     }];
     if tva > Decimal::ZERO {
         lines.push(NewJournalEntryLine {
@@ -1326,6 +1411,7 @@ async fn facture_ouverte_rc1(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     lines.push(NewJournalEntryLine {
@@ -1334,6 +1420,7 @@ async fn facture_ouverte_rc1(
         credit: ttc,
         project_id: None,
         foreign: None,
+        vat: None,
     });
     let mut tx = pool.begin().await.unwrap();
     let je = kesh_db::repositories::journal_entries::create_in_tx(
@@ -1418,6 +1505,10 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         "ALTER TABLE invoice_settlements ADD COLUMN journal_entry_line_id BIGINT NULL",
         "ALTER TABLE company_invoice_settings ADD COLUMN group_settlement_max_difference \
          DECIMAL(19,4) NOT NULL DEFAULT 5.0000",
+        // Story 101-9a (#2050) : la colonne du seuil (`20261212000002`), que lisent
+        // les réglages de facturation du dépôt courant ; retirée avant la montée.
+        "ALTER TABLE company_invoice_settings ADD COLUMN difference_rounding_threshold \
+         DECIMAL(19,4) NOT NULL DEFAULT 0.0500",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
@@ -1562,25 +1653,42 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    supplier_invoices::pay_in_tx(&mut tx, company_id, d.paid_id, virement, day, user_id)
-        .await
-        .expect("payée (lettrage de pièce)");
-    supplier_invoices::cancel_in_tx(&mut tx, company_id, d.cancelled_id, user_id)
-        .await
-        .expect("annulée (contre-passation)");
+    supplier_invoices::pay_in_tx(
+        &mut tx,
+        company_id,
+        d.paid_id,
+        virement,
+        day,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("payée (lettrage de pièce)");
+    supplier_invoices::cancel_in_tx(
+        &mut tx,
+        company_id,
+        d.cancelled_id,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("annulée (contre-passation)");
     supplier_invoices::pay_in_tx(
         &mut tx,
         company_id,
         d.paid_cancelled_id,
         virement,
         day,
-        user_id,
+        Acteur::utilisateur(user_id),
     )
     .await
     .expect("payée");
-    supplier_invoices::cancel_in_tx(&mut tx, company_id, d.paid_cancelled_id, user_id)
-        .await
-        .expect("payée puis annulée (règlement détaché)");
+    supplier_invoices::cancel_in_tx(
+        &mut tx,
+        company_id,
+        d.paid_cancelled_id,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("payée puis annulée (règlement détaché)");
     tx.commit().await.unwrap();
     for (hash, invoice) in [("h-c", d.completed_id), ("h-j", d.attached_id)] {
         let id: i64 = sqlx::query_scalar(
@@ -1610,14 +1718,20 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
             requested_execution_date: day,
             supplier_invoice_ids: vec![batched],
         },
-        user_id,
+        Acteur::utilisateur(user_id),
     )
     .await
     .expect("lot");
     d.batch_id = outcome.batch.expect("lot créé").batch.id;
-    payment_batches::confirm_batch(&pool, company_id, d.batch_id, day, user_id)
-        .await
-        .expect("lot confirmé");
+    payment_batches::confirm_batch(
+        &pool,
+        company_id,
+        d.batch_id,
+        day,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("lot confirmé");
 
     sqlx::query("ALTER TABLE supplier_invoices DROP COLUMN internal_number")
         .execute(&pool)
@@ -1632,6 +1746,8 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         "ALTER TABLE supplier_invoices DROP COLUMN settlement_journal_entry_line_id",
         "ALTER TABLE invoice_settlements DROP COLUMN journal_entry_line_id",
         "ALTER TABLE company_invoice_settings DROP COLUMN group_settlement_max_difference",
+        // Story 101-9a — la colonne du seuil, prêtée au semis.
+        "ALTER TABLE company_invoice_settings DROP COLUMN difference_rounding_threshold",
         // Story 38-11b — la colonne prêtée au semis (paiements, lot confirmé).
         "ALTER TABLE bank_accounts DROP COLUMN provider",
     ] {
@@ -1733,6 +1849,12 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         "lien antérieur à la 0.17.0 : nul"
     );
 
+    // Story 85-7a (#396 a) : depuis la TVA-5.5, le taux d'une facture
+    // fournisseur se contrôle à sa date, à l'enregistrement et à la validation —
+    // la base montée n'en déclare aucun ; le taux 0 de la saisie l'est ici.
+    kesh_db::test_fixtures::ensure_custom_vat_rate(&pool, company_id, dec!(0))
+        .await
+        .expect("taux 0");
     // 3. et 5. — le cas de Guy : la facture ouverte, puis celle à document joint,
     // se dévalident, se modifient, se revalident.
     for (id, numero) in [(d.open_id, "FF-O"), (d.attached_id, "FF-J")] {
@@ -1757,6 +1879,7 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
             id,
             u.invoice.version,
             kesh_db::entities::NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id,
                 contact_id: contact,
                 supplier_invoice_number: Some(numero.into()),
@@ -1768,6 +1891,9 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Total corrigé".into(),
                     quantity: dec!(1),
                     unit_price: dec!(99.95),
@@ -1775,14 +1901,20 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
                     expense_account_id: d.expense,
                 }],
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
         .expect("modifiée");
         assert_eq!(m.invoice.total_amount, dec!(99.95));
-        let r = supplier_invoices::validate(&pool, company_id, id, m.invoice.version, user_id)
-            .await
-            .expect("revalidée");
+        let r = supplier_invoices::validate(
+            &pool,
+            company_id,
+            id,
+            m.invoice.version,
+            Acteur::utilisateur(user_id),
+        )
+        .await
+        .expect("revalidée");
         assert_eq!(r.invoice.status, "open");
         assert!(r.invoice.purchase_journal_entry_id.is_some());
     }
@@ -1913,11 +2045,11 @@ async fn installation_settings_adds_only_its_system_table(pool: MySqlPool) {
             .await
             .unwrap();
     assert_eq!(row_after, row_before, "ligne refresh_tokens intacte");
-    let settings = kesh_db::repositories::installation_settings::get(&pool)
-        .await
-        .unwrap();
-    assert_eq!(settings.session_idle_minutes, 60);
-    assert_eq!(settings.version, 0);
+    // Pas de ligne : les défauts du code (`get` lirait les colonnes des migrations
+    // suivantes, absentes de cette base montée à mi-chemin — story 2067a).
+    let defauts = kesh_db::repositories::installation_settings::InstallationSettings::DEFAULTS;
+    assert_eq!(defauts.session_idle_minutes, 60);
+    assert_eq!(defauts.version, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -2068,6 +2200,7 @@ async fn facture_avant_numero(
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.payable,
@@ -2075,6 +2208,7 @@ async fn facture_avant_numero(
                         credit: dec!(100),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -2102,6 +2236,7 @@ async fn facture_avant_numero(
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.bank,
@@ -2109,6 +2244,7 @@ async fn facture_avant_numero(
                         credit: dec!(100),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -3676,10 +3812,8 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
     }
     let mut montants_avant = Vec::new();
     for f in factures {
-        montants_avant.push((
-            invoices::total_ttc(&pool, f).await.unwrap(),
-            invoice_settlements::amount_due(&pool, f).await.unwrap(),
-        ));
+        // Story 85-3 : schéma d'avant la règle par pièce, formes d'avant.
+        montants_avant.push(ttc_et_reste_avant_85_3(&pool, f).await);
     }
     let figees: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM invoices WHERE pdf_sha256 IS NOT NULL")
@@ -3737,8 +3871,12 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
             "line_total_non_negative",
             "line_type",
             "priced_quantity",
+            // Story 85-2 : les deux contraintes des documents codés, posées
+            // par la montée jusqu'à la dernière migration.
+            "price_type",
             "unit_price_non_negative",
             "unpriced_neutral",
+            "unpriced_no_vat_code",
             "vat_rate_range",
         ]
         .iter()
@@ -3776,7 +3914,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
             invoice_id: f6,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("avoir sur une facture d'avant la montée");
@@ -3952,8 +4090,12 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
             "line_total_non_negative",
             "line_type",
             "priced_quantity",
+            // Story 85-2 : les deux contraintes des documents codés, posées
+            // par la montée jusqu'à la dernière migration.
+            "price_type",
             "unit_price_non_negative",
             "unpriced_neutral",
+            "unpriced_no_vat_code",
             "vat_rate_range",
         ]
         .iter()
@@ -4173,4 +4315,390 @@ async fn compte_miroir_s_applique_sur_une_base_0_20_0(pool: MySqlPool) {
         .run(&pool)
         .await
         .expect("second démarrage");
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-2 (AC-2, AC-11) — `20261216000001_vat_documents`, sur une base
+// peuplée par les migrations précédentes.
+// ---------------------------------------------------------------------------
+
+/// Version de la migration des documents codés (Story 85-2).
+const VAT_DOCUMENTS_VERSION: i64 = 20261216000001;
+/// Son nom, pour le message d'un `MIGRATOR` qui ne la porterait plus.
+const VAT_DOCUMENTS_LABEL: &str = "vat_documents";
+
+/// Les neuf tables que la migration touche, avec leurs colonnes neuves et la
+/// valeur que chaque ligne existante doit y prendre (défaut de la colonne).
+const VAT_DOCUMENTS_NOUVELLES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "products",
+        &[("vat_code_id", "<NULL>"), ("price_type", "net")],
+    ),
+    (
+        "invoice_lines",
+        &[("vat_code_id", "<NULL>"), ("price_type", "net")],
+    ),
+    (
+        "credit_note_lines",
+        &[("vat_code_id", "<NULL>"), ("price_type", "net")],
+    ),
+    (
+        "invoices",
+        &[
+            ("vat_rounding", "per_line"),
+            ("supply_country", "<NULL>"),
+            ("customer_vat_number", "<NULL>"),
+        ],
+    ),
+    ("credit_notes", &[("vat_rounding", "per_line")]),
+    ("supplier_invoices", &[("prices_include_vat", "0")]),
+    (
+        "supplier_invoice_lines",
+        &[
+            ("vat_code_id", "<NULL>"),
+            ("vat_amount", "<NULL>"),
+            ("declared_base_amount", "<NULL>"),
+        ],
+    ),
+    ("contacts", &[("vat_number", "<NULL>")]),
+    (
+        "company_invoice_settings",
+        &[
+            ("default_product_price_type", "net"),
+            ("price_display", "net"),
+        ],
+    ),
+];
+
+/// L'empreinte d'une table ordonnée par une clé donnée (la table des réglages
+/// n'a pas de colonne `id`).
+async fn empreinte_par(
+    pool: &MySqlPool,
+    table: &str,
+    colonnes: &[String],
+    cle: &str,
+) -> Vec<String> {
+    let exprs: Vec<String> = colonnes
+        .iter()
+        .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '<NULL>')"))
+        .collect();
+    sqlx::query_scalar(&format!(
+        "SELECT CONCAT_WS('|', {}) FROM {table} ORDER BY {cle}",
+        exprs.join(", ")
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// T (AC-2, AC-11 `migration_vat_documents_base_peuplee`) — une base peuplée
+/// par les migrations précédentes (articles, factures validées et brouillon,
+/// avoir, facture fournisseur, contacts, réglages), en SQL brut : la
+/// migration passe, chaque ligne prend le défaut de chaque colonne neuve,
+/// aucune colonne d'avant ne change, aucun total TTC ne change, et aucune
+/// contrainte neuve ne rejette une ligne existante.
+#[sqlx::test(migrations = false)]
+async fn migration_vat_documents_base_peuplee(pool: MySqlPool) {
+    use kesh_db::repositories::invoices::INVOICE_TTC_SUBQUERY_SQL;
+
+    apply_migrations_up_to(
+        &pool,
+        common::migrations_before(VAT_DOCUMENTS_VERSION, VAT_DOCUMENTS_LABEL),
+    )
+    .await
+    .expect("apply_migrations_up_to(avant vat_documents) failed");
+    let colonne: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
+         AND TABLE_NAME = 'invoices' AND COLUMN_NAME = 'vat_rounding'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        colonne, 0,
+        "assertion de montage : la migration n'a pas tourné"
+    );
+
+    let s = kesh_db::test_fixtures::seed_accounting_company(&pool)
+        .await
+        .unwrap();
+    let (c1100, c2000, c3000, c4000) = (
+        s.accounts["1100"],
+        s.accounts["2000"],
+        s.accounts["3000"],
+        s.accounts["4000"],
+    );
+    let contact: i64 = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier, address, \
+         ide_number) VALUES (?, 'Entreprise', 'Client SA', TRUE, TRUE, 'Rue 1\n1000 Lausanne', \
+         'CHE109322551')",
+    )
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
+         VALUES (?, 'Personne', 'Jeanne Martin', TRUE)",
+    )
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (nom, prix, taux) in [("Conseil", "150.00", "8.10"), ("Livre", "30.00", "2.60")] {
+        sqlx::query(
+            "INSERT INTO products (company_id, name, unit_price, vat_rate, \
+             default_revenue_account_id) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(s.company_id)
+        .bind(nom)
+        .bind(prix)
+        .bind(taux)
+        .bind(c3000)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Facture validée à deux taux, arrondie ; facture annulée par un avoir ;
+    // un brouillon avec un commentaire.
+    let (e1, _) = ecriture_brute(
+        &pool,
+        &s,
+        1,
+        "Ventes",
+        &[
+            (c1100, "1112.95", "0"),
+            (c3000, "0", "1030.00"),
+            (c2000, "0", "82.95"),
+        ],
+    )
+    .await;
+    let f1 = facture_brute(
+        &pool,
+        &s,
+        contact,
+        "F-2026-001",
+        "validated",
+        e1,
+        "0.05",
+        &[
+            ("Conseil", "2", "500.00", "8.10", "1000.00"),
+            ("Livre", "1", "30.00", "2.60", "30.00"),
+        ],
+    )
+    .await;
+    let (e2, _) = ecriture_brute(
+        &pool,
+        &s,
+        2,
+        "Ventes",
+        &[
+            (c1100, "108.10", "0"),
+            (c3000, "0", "100.00"),
+            (c2000, "0", "8.10"),
+        ],
+    )
+    .await;
+    let f2 = facture_brute(
+        &pool,
+        &s,
+        contact,
+        "F-2026-002",
+        "cancelled",
+        e2,
+        "0",
+        &[("Conseil", "1", "100.00", "8.10", "100.00")],
+    )
+    .await;
+    let (a2, _) = ecriture_brute(
+        &pool,
+        &s,
+        3,
+        "Ventes",
+        &[
+            (c1100, "0", "108.10"),
+            (c3000, "100.00", "0"),
+            (c2000, "8.10", "0"),
+        ],
+    )
+    .await;
+    let avoir = sqlx::query(
+        "INSERT INTO credit_notes (company_id, contact_id, invoice_id, credit_note_number, \
+         status, date, total_amount, journal_entry_id) \
+         VALUES (?, ?, ?, 'AV-2026-001', 'issued', '2026-03-15', 100.00, ?)",
+    )
+    .bind(s.company_id)
+    .bind(contact)
+    .bind(f2)
+    .bind(a2)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO credit_note_lines (credit_note_id, position, description, quantity, \
+         unit_price, vat_rate, line_total, revenue_account_id) \
+         VALUES (?, 0, 'Conseil', 1, 100.00, 8.10, 100.00, ?)",
+    )
+    .bind(avoir)
+    .bind(c3000)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let brouillon = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, total_amount) \
+         VALUES (?, ?, 'draft', '2026-03-20', 150.00)",
+    )
+    .bind(s.company_id)
+    .bind(contact)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO invoice_lines (invoice_id, position, description, quantity, unit_price, \
+         vat_rate, line_total, revenue_account_id, line_type) VALUES \
+         (?, 0, 'Conseil', 1, 150.00, 8.10, 150.00, NULL, 'priced'), \
+         (?, 1, 'Merci de votre confiance', 0, 0, 0, 0, NULL, 'comment')",
+    )
+    .bind(brouillon)
+    .bind(brouillon)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Facture fournisseur en brouillon, deux lignes.
+    let fournisseur = sqlx::query(
+        "INSERT INTO supplier_invoices (company_id, contact_id, supplier_invoice_number, status, \
+         invoice_date, total_amount) VALUES (?, ?, 'R-77', 'draft', '2026-03-05', 1110.40)",
+    )
+    .bind(s.company_id)
+    .bind(contact)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO supplier_invoice_lines (supplier_invoice_id, position, description, \
+         quantity, unit_price, vat_rate, line_total, expense_account_id) VALUES \
+         (?, 0, 'Fournitures', 1, 1000.00, 8.10, 1000.00, ?), \
+         (?, 1, 'Livres', 1, 30.00, 2.60, 30.00, ?)",
+    )
+    .bind(fournisseur)
+    .bind(c4000)
+    .bind(fournisseur)
+    .bind(c4000)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Avant : colonnes, empreintes, totaux TTC.
+    let mut avant = Vec::new();
+    for (table, _) in VAT_DOCUMENTS_NOUVELLES {
+        let cols = colonnes_de(&pool, table).await;
+        let cle = if *table == "company_invoice_settings" {
+            "company_id"
+        } else {
+            "id"
+        };
+        let lignes = empreinte_par(&pool, table, &cols, cle).await;
+        assert!(
+            !lignes.is_empty(),
+            "assertion de montage : {table} est peuplée avant la migration"
+        );
+        avant.push((cols, lignes));
+    }
+    let ttc = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, rust_decimal::Decimal>(&format!(
+                "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
+            ))
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    // Story 85-3 : avant la migration, `vat_rounding` n'existe pas — le TTC se
+    // mesure par la forme d'avant la règle par pièce ; après, par la forme courante.
+    let ttc_avant = [
+        ttc_et_reste_avant_85_3(&pool, f1).await.0,
+        ttc_et_reste_avant_85_3(&pool, f2).await.0,
+        ttc_et_reste_avant_85_3(&pool, brouillon).await.0,
+    ];
+    let min_required = || {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT kesh_version_min_required FROM _kesh_version WHERE id = 1",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let min_required_avant = min_required().await;
+
+    // Story 85-6b1 : la migration des documents codés **seule** (résolue par sa
+    // version, P6) — une migration postérieure (`invoice_reverse_charge`)
+    // ajouterait ses colonnes à `invoices` et fausserait la liste attendue.
+    apply_migrations_up_to(
+        &pool,
+        common::migrations_before(VAT_DOCUMENTS_VERSION, VAT_DOCUMENTS_LABEL) + 1,
+    )
+    .await
+    .expect("la migration des documents codés passe sur une base peuplée");
+
+    // Après : les colonnes d'avant sont identiques ligne à ligne ; chaque
+    // colonne neuve porte son défaut sur chaque ligne.
+    for ((table, nouvelles), (cols_avant, lignes_avant)) in
+        VAT_DOCUMENTS_NOUVELLES.iter().zip(&avant)
+    {
+        let cle = if *table == "company_invoice_settings" {
+            "company_id"
+        } else {
+            "id"
+        };
+        let cols_apres = colonnes_de(&pool, table).await;
+        let mut attendues = cols_avant.clone();
+        attendues.extend(nouvelles.iter().map(|(c, _)| c.to_string()));
+        assert_eq!(
+            cols_apres, attendues,
+            "{table} : seules les colonnes neuves s'ajoutent, en fin de table"
+        );
+        assert_eq!(
+            &empreinte_par(&pool, table, cols_avant, cle).await,
+            lignes_avant,
+            "{table} : les colonnes d'avant ne changent pas"
+        );
+        for (colonne, defaut) in *nouvelles {
+            let valeurs = empreinte_par(&pool, table, &[colonne.to_string()], cle).await;
+            assert!(
+                valeurs.iter().all(|v| v == defaut),
+                "{table}.{colonne} : chaque ligne existante prend {defaut}, reçu {valeurs:?}"
+            );
+            assert_eq!(valeurs.len(), lignes_avant.len());
+        }
+    }
+    assert_eq!(
+        [ttc(f1).await, ttc(f2).await, ttc(brouillon).await],
+        ttc_avant,
+        "aucun total TTC ne change"
+    );
+    let inscrite: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM _sqlx_migrations WHERE version = ? AND success = 1",
+    )
+    .bind(VAT_DOCUMENTS_VERSION)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(inscrite, 1, "la migration est inscrite");
+    assert_eq!(
+        min_required().await,
+        min_required_avant,
+        "kesh_version_min_required inchangé (non breaking, aucun UPDATE)"
+    );
 }

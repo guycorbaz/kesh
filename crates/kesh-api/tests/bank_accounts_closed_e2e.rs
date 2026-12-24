@@ -23,6 +23,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -135,7 +136,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -410,8 +411,9 @@ impl Ctx {
     async fn contact(&self, nom: &str, fournisseur: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -447,6 +449,7 @@ impl Ctx {
         let id = supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some("FF-1".into()),
@@ -458,6 +461,9 @@ impl Ctx {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: dec!(100.00),
@@ -465,7 +471,7 @@ impl Ctx {
                     expense_account_id: self.seeded.accounts["4000"],
                 }],
             },
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -1545,7 +1551,7 @@ async fn paiement_fournisseur_et_ses_annulations_refuses(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn lots_de_paiement_refuses(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let a = ctx.compte(IBAN_RELEVE, false).await;
+    let a = ctx.compte("CH9300762011623852957", false).await;
     let f = ctx.facture_fournisseur().await;
     let creer = json!({
         "bankAccountId": a,
@@ -1584,7 +1590,7 @@ async fn lots_de_paiement_refuses(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn annuler_un_lot_reste_permis_sur_un_compte_clos(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let a = ctx.compte(IBAN_RELEVE, false).await;
+    let a = ctx.compte("CH9300762011623852957", false).await;
     let f = ctx.facture_fournisseur().await;
     let (s, b) = ctx
         .post(
@@ -1706,11 +1712,16 @@ impl Annulation {
         // prennent l'acteur entier.
         let acteur = kesh_db::entities::audit_log::Acteur::utilisateur(user_id);
         match self {
-            Annulation::Rapprochement(t) => {
-                reconciliation_cancel::cancel_in_tx(tx, company_id, t, acteur, None)
-                    .await
-                    .map(|_| ())
-            }
+            Annulation::Rapprochement(t) => reconciliation_cancel::cancel_in_tx(
+                tx,
+                company_id,
+                t,
+                acteur,
+                None,
+                reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+            )
+            .await
+            .map(|_| ()),
             Annulation::Import(i) => {
                 match bank_imports::delete_unreconciled_in_tx(tx, company_id, i).await? {
                     bank_imports::DeleteBankImportOutcome::Deleted(_) => Ok(()),
@@ -1732,7 +1743,7 @@ impl Annulation {
                 .map(|_| ())
             }
             Annulation::FactureFournisseur(f) => {
-                supplier_invoices::cancel_in_tx(tx, company_id, f, user_id)
+                supplier_invoices::cancel_in_tx(tx, company_id, f, Acteur::utilisateur(user_id))
                     .await
                     .map(|_| ())
             }

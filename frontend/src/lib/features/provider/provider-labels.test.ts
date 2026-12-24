@@ -22,10 +22,12 @@ import {
  * Les codes de refus que le moteur commun peut poser dans `failed[]`, ÉCRITS EN DUR (jamais lus
  * depuis le module : un test qui itérerait sur la table de production serait vert par
  * construction). Relevé : les littéraux de `crates/kesh-api/src/routes/provider_accept.rs`
- * hors tests (la constante `PROVIDER_PROPOSAL_STALE` comprise), ceux des sept fonctions qu'il
+ * hors tests (la constante `PROVIDER_PROPOSAL_STALE` comprise), ceux des huit fonctions qu'il
  * importe de `reconciliation.rs` et de `fx_db_refusal`, et trois codes de `DbError::error_code()`.
+ * Story 88-1b : `ACCOUNT_FROZEN`, par la huitième fonction, `account_frozen_failed_proposal`.
  */
 const CODES_MOTEUR = [
+	'ACCOUNT_FROZEN',
 	'ACCOUNT_NOT_FOUND',
 	'ACCOUNT_NOT_POSTABLE',
 	'ACCOUNT_REQUIRES_CURRENCY',
@@ -81,9 +83,10 @@ describe('provider-labels — les refus du moteur commun', () => {
 	it('les codes écrits en dur sont ceux de la source Rust (hors tests)', () => {
 		const source = readFileSync('../crates/kesh-api/src/routes/provider_accept.rs', 'utf-8');
 		const horsTests = source.slice(0, source.indexOf('#[cfg(test)]'));
-		// Codes que le moteur reçoit des sept fonctions qu'il importe de `reconciliation.rs` (revue P2,
-		// P2-5 ; revue P3, P3-4 : les sept, non deux). La liste des fonctions est relue à l'import : une
-		// huitième ferait rougir ce test.
+		// Codes que le moteur reçoit des huit fonctions qu'il importe de `reconciliation.rs` (revue P2,
+		// P2-5 ; revue P3, P3-4 : les sept, non deux ; Story 88-1b : la huitième,
+		// `account_frozen_failed_proposal`). La liste des fonctions est relue à l'import : une
+		// neuvième ferait rougir ce test.
 		const reco = readFileSync('../crates/kesh-api/src/routes/reconciliation.rs', 'utf-8');
 		const erreurs = readFileSync('../crates/kesh-api/src/errors.rs', 'utf-8');
 		const corps = (src: string, nom: string) => {
@@ -97,6 +100,7 @@ describe('provider-labels — les refus du moteur commun', () => {
 			.match(/\b[a-z_]+\b/g)!
 			.filter((n) => n !== 'use' && n !== 'super' && n !== 'reconciliation');
 		expect(importees.sort()).toEqual([
+			'account_frozen_failed_proposal',
 			'closed_account_failed',
 			'counterparty_is_bank_ledger_failed_proposal',
 			'fx_failed_proposal',
@@ -107,8 +111,13 @@ describe('provider-labels — les refus du moteur commun', () => {
 		]);
 		// Les littéraux des corps, plus ceux de `fx_db_refusal` (`errors.rs`), vers qui
 		// `fx_failed_proposal` renvoie les refus du contrôle des devises.
+		// Story 108-1 : `DATABASE_ERROR` ne s'écrit plus dans `provider_accept.rs` mais dans le
+		// constructeur commun `database_error_failed_proposal`, que `db_refusal` appelle (appel
+		// vérifié ici, puis corps relu : le code reste un code du moteur, donc libellé).
+		expect(horsTests).toContain('super::reconciliation::database_error_failed_proposal(');
 		const autres =
-			importees.map((n) => corps(reco, n)).join('\n') + corps(erreurs, 'fx_db_refusal');
+			[...importees, 'database_error_failed_proposal'].map((n) => corps(reco, n)).join('\n') +
+			corps(erreurs, 'fx_db_refusal');
 		expect(corps(reco, 'fx_failed_proposal')).toContain('fx_db_refusal(');
 		// Trois codes ne sont pas des littéraux de ces corps : ils sortent de `DbError::error_code()`
 		// (`non_postable_failed_proposal`, et `fx_failed_proposal` pour les deux variantes qu'elle

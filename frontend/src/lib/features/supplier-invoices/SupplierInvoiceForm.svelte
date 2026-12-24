@@ -43,13 +43,12 @@
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import type { ContactResponse, StructuredAddress } from '$lib/features/contacts/contacts.types';
-	// Story 37-3b (AC-4) : ni compte en devise, filtré ici, à l'entrée du composant.
+	// Story 37-3b (AC-4) : ni compte en devise, filtré ici, à l'entrée de la ligne (`SupplierInvoiceLine`).
 	import {
 		withoutForeignCurrency,
 		type AccountResponse,
@@ -59,10 +58,7 @@
 	import type { ImportedSupplierInvoice } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.types';
 	import { scanQrSupplierInvoice } from './supplier-invoices.api';
 	import { decodeQrFromImageFile, scanToPrefill } from './supplier-invoice-scan';
-	import type {
-		CreateSupplierInvoiceLineRequest,
-		CreateSupplierInvoiceRequest,
-	} from './supplier-invoices.types';
+	import type { CreateSupplierInvoiceRequest } from './supplier-invoices.types';
 	import type { SupplierProposal } from './supplier-proposals';
 	import {
 		amountMismatch,
@@ -74,13 +70,19 @@
 		firstLineUnitPriceProblem,
 		formatLiveTotal,
 		formLineFromResponse,
-		readableAmount,
+		alignVatRate,
 		readableUnambiguousAmount,
-		lineNotInCentimes,
 		linesForServer,
 		linesInvalid,
 		paymentFields,
-		sumTtc,
+		codeSansImpotPrealable,
+		emptyFormLine,
+		formeDeLigne,
+		firstVatOnlyWithoutDeclaredBase,
+		linesWithRatesNotValidAtDate,
+		ligneDuMiroir,
+		vatAmountProblem,
+		type SupplierFormLine,
 		canConfirmFrom,
 		canSubmitFrom,
 		canWriteEntry,
@@ -96,12 +98,26 @@
 	} from './supplier-invoice-form';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import SupplierInvoiceNotice from './SupplierInvoiceNotice.svelte';
-	import { amountEntryProblem } from '$lib/features/journal-entries/balance';
+	import { amountEntryPayload, amountEntryProblem } from '$lib/features/journal-entries/balance';
+	import Big from 'big.js';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { addDaysIso, hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	// Story tva1-2b (#395, AC-3) : le chargeur daté, par son fichier (les options de taux sont
+	// rendues par `SupplierInvoiceLine`, Story 85-7b).
+	import { TauxALaDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import SupplierCreatePanel from './SupplierCreatePanel.svelte';
+	// Story 85-7b (AC-1 à AC-10, AC-14, AC-15) — la convention, le code des lignes, le miroir.
+	import { tick, untrack } from 'svelte';
+	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { codeOffertALaMethode, codesDAchat } from '$lib/features/vat-codes/vat-code-select';
+	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
+	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
+	import SupplierInvoiceLine from './SupplierInvoiceLine.svelte';
+	import { totauxAchat } from './purchase-totals';
 
 	/**
 	 * Story v017-4b (validation P3, F8 ; P4, F3) — les **douze** champs du document que
@@ -128,6 +144,10 @@
 		/** Fournisseurs de la liste déroulante ; un fournisseur retenu ou créé y est ajouté. */
 		suppliers: ContactResponse[];
 		expenseAccounts: AccountResponse[];
+		/**
+		 * Story tva1-2b (#395, AC-3) — la liste des taux de la date initiale du formulaire,
+		 * chargée par la page ; le formulaire la recharge ensuite à sa date.
+		 */
 		vatRates: VatRateResponse[];
 		projects: ProjectResponse[];
 		/** Le document à côté duquel la facture se crée (ou son QR, à l'édition), ou `null`. */
@@ -276,16 +296,13 @@
 		};
 	}
 	const start = startState();
-
 	/**
-	 * Revue P1 (E-7) — les taux des lignes du brouillon qui ne sont plus dans la liste des
-	 * taux actifs (taux expiré) : proposés quand même, sans quoi le `<select>` les
-	 * afficherait vides alors que le total vivant et l'envoi les emploient.
+	 * Story 85-7b (AC-1, C-7b-4) — la convention choisie : `null` à la création et à la complétion
+	 * (elle suit l'année de la date tant que l'utilisateur n'a pas touché la bascule) ; à l'édition,
+	 * celle du brouillon relu, **jamais** recopiée de l'année.
 	 */
-	const extraRates = start.lines
-		.map((l) => l.vatRate)
-		.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
-		.filter((r) => !vatRates.some((v) => v.rate === r));
+	// svelte-ignore state_referenced_locally
+	let pricesChoice = $state<boolean | null>(initial !== null ? (initial.pricesIncludeVat ?? false) : null);
 
 	let fContactId = $state<number | null>(start.contactId);
 	let fNumber = $state(start.number);
@@ -295,7 +312,263 @@
 	let fReference = $state(start.reference);
 	let fExpectedAmount = $state(start.expectedAmount);
 	let fProjectId = $state<number | null>(start.projectId);
-	let fLines = $state<CreateSupplierInvoiceLineRequest[]>(start.lines);
+	let fLines = $state<SupplierFormLine[]>(start.lines);
+
+	/**
+	 * Story tva1-2b (#395, AC-3, C-2-9) — la liste des taux suit la date de la facture. La
+	 * page charge la liste de la date initiale (prop `vatRates`) ; le formulaire la tient
+	 * dans le chargeur daté, posée à sa date initiale, et la recharge — par le store — au
+	 * montage (servie par le cache) et quand la date change et devient valide (jamais
+	 * pendant la frappe ; réponses périmées ignorées ; un rechargement qui échoue garde la
+	 * liste). Aucun refus de taux à l'écran : le serveur n'en a pas (tva1-2a, AC-8).
+	 */
+	// svelte-ignore state_referenced_locally
+	const taux = new TauxALaDate({
+		liste: vatRates,
+		date: estDateStockable(start.invoiceDate) ? start.invoiceDate : null,
+	});
+	$effect(() => {
+		taux.charger(fInvoiceDate);
+	});
+
+	/**
+	 * Revue P1 (E-7) — les taux des lignes qui ne sont pas dans la liste affichée : proposés
+	 * quand même, sans quoi le `<select>` les afficherait vides alors que le total vivant et
+	 * l'envoi les emploient. tva1-2b (validation P2, M-2) : **dérivés** des lignes COURANTES
+	 * et de la liste COURANTE — après un rechargement à une autre date, une ligne dont le
+	 * taux n'est plus dans la liste (8,10 quand la date passe en 2023) reste proposée,
+	 * marquée « (non valide au …) ». Le taux `'0'` est porté par l'option fixe `0 %`, jamais
+	 * par une option marquée (validation P8, L-3).
+	 */
+	const extraRates = $derived(
+		fLines
+			.map((l) => l.vatRate)
+			.filter((r, i, all) => r !== '0' && all.indexOf(r) === i)
+			.filter((r) => !taux.liste.some((v) => v.rate === r)),
+	);
+	/**
+	 * Après un rechargement, une ligne dont le taux est la MÊME valeur décimale qu'une option
+	 * de la nouvelle liste (`7.7000` et `7.70`) prend l'écriture de l'option, comme à
+	 * l'ouverture (`formLineFromResponse`) : sans quoi le `<select>` ne la trouverait pas.
+	 * Ce n'est jamais un autre taux.
+	 */
+	$effect(() => {
+		const liste = taux.liste;
+		for (const l of fLines) {
+			const aligne = alignVatRate(l.vatRate, liste);
+			if (aligne !== l.vatRate && l.vatRate !== '' && aligne !== '0') l.vatRate = aligne;
+		}
+	});
+
+	// =========================================================================
+	// Story 85-7b (AC-1 à AC-5, C-7b-4, C-7b-6) — la TVA du formulaire : statut et codes à la date
+	// de la pièce par **une** instance de `VatEntry` (celle de l'écriture et de la facture client,
+	// réemployée), la convention HT / TTC, la colonne *Code*, la proposition par ligne (`_uid`).
+	// =========================================================================
+
+	/** Les lectures TVA en vol (statut, codes, propositions) : l'envoi les attend (AC-1, AC-4). */
+	const inflight = new Set<Promise<void>>();
+	function trackInflight(p: Promise<unknown>) {
+		const done = p.then(
+			() => undefined,
+			() => undefined,
+		);
+		inflight.add(done);
+		void done.finally(() => inflight.delete(done));
+	}
+	const vat = new VatEntry(trackInflight);
+	/** Les codes de la date, liste complète (le genre d'un code fait la forme d'une ligne). */
+	const codesDeLaDate = $derived(vat.codes.etat === 'loaded' ? vat.codes.liste : []);
+	/** Les codes de la date reçus pour la date du champ. */
+	const codesAJour = $derived(vat.codes.etat === 'loaded' && vat.codes.date === fInvoiceDate);
+	const carriesCode = $derived(fLines.some((l) => l.vatCodeId !== null));
+	/** AC-2 : la colonne *Code*, par le prédicat partagé ; toujours si une ligne porte un code. */
+	const showVatColumn = $derived(
+		carriesCode ||
+			(vat.codes.etat === 'loaded' &&
+				showVatCodeField({
+					carriesCode,
+					hasActiveCode: vat.codes.liste.some((c) => c.active),
+					registration: vat.registration,
+				})),
+	);
+	/** Le statut de la date du champ, s'il est reçu (sinon celui d'une date d'avant : ignoré). */
+	const statusNow = $derived(
+		vat.statusState === 'ok' && vat.status !== null && vat.status.date === fInvoiceDate ? vat.status : null,
+	);
+	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
+	/** AC-1 : la convention de l'année de la date (`false` sans réglage ou hors assujettissement). */
+	const conventionDeLAnnee = $derived(statusNow?.setting?.pricesIncludeVat ?? false);
+	/** AC-1, C-7b-4 : ce qui s'affiche est ce qui part. */
+	const pricesIncludeVat = $derived(pricesChoice ?? conventionDeLAnnee);
+	/** L'état de la convention suivie (création) : lue, en vol, en échec, ou date absente. */
+	const conventionState = $derived.by<'chosen' | 'no-date' | 'error' | 'pending' | 'read'>(() => {
+		if (pricesChoice !== null) return 'chosen';
+		if (!estDateStockable(fInvoiceDate)) return 'no-date';
+		if (statusNow !== null) return 'read';
+		return vat.statusState === 'error' ? 'error' : 'pending';
+	});
+
+	// La garde de date est ici (comme le formulaire de facture) : `estDateStockable` refuse le vide
+	// et l'année à moitié tapée.
+	$effect(() => {
+		const d = fInvoiceDate;
+		untrack(() => {
+			if (estDateStockable(d)) vat.loadStatus(d);
+		});
+	});
+	$effect(() => {
+		const d = fInvoiceDate;
+		const besoin = vat.registration === 'registered' || vat.registration === 'unknown' || carriesCode;
+		untrack(() => {
+			if (besoin && estDateStockable(d)) vat.loadCodes(d);
+		});
+	});
+
+	/** AC-5 : une ligne ordinaire codée prend le taux de son code à la date (lecture seule). */
+	$effect(() => {
+		if (!codesAJour) return;
+		for (const l of fLines) {
+			if (l.vatCodeId === null || formeDeLigne(l, codesDeLaDate) !== 'ordinary') continue;
+			const t = tauxDuCodeALaDate(l.vatCodeId, codesDeLaDate);
+			if (t.etat !== 'du-code') continue;
+			let meme = false;
+			try {
+				meme = new Big(l.vatRate || '0').eq(new Big(t.taux));
+			} catch {
+				meme = false;
+			}
+			if (!meme) l.vatRate = t.taux;
+		}
+	});
+
+	/** Une ligne au code choisi ou relu, ou de TVA seule, n'est jamais touchée par une proposition. */
+	function estProposable(l: SupplierFormLine): boolean {
+		return l._kind === 'ordinary' && l._codeSource !== 'chosen' && l._codeSource !== 'read';
+	}
+
+	/**
+	 * AC-4 — demande la proposition de la ligne `l` : contexte d'achat (la requête de
+	 * l'enregistrement), compte de charge requis ; sans compte, sans date ou sans codes reçus pour
+	 * la date, rien ; jamais pour une ligne de TVA seule.
+	 */
+	function requestProposal(l: SupplierFormLine | undefined) {
+		if (!l || !estProposable(l)) return;
+		const uid = l._uid;
+		if (!showVatColumn || !codesAJour || !estDateStockable(fInvoiceDate) || !l.expenseAccountId) {
+			vat.cancel(uid);
+			return;
+		}
+		const d = fInvoiceDate;
+		vat.propose(uid, l.expenseAccountId, d, (r) => onProposal(uid, d, r), { context: 'purchase_document' });
+	}
+
+	/**
+	 * Une réponse de proposition (AC-4, C-7a-15) : placée avec sa provenance si son taux égale celui
+	 * de la ligne, sinon « non appliquée » ; une ligne supprimée (`_uid` absent) ou une date changée
+	 * ignore la réponse ; `acquisitionCodeId` passe au sélecteur, jamais posé ; un code sans impôt
+	 * préalable n'est jamais placé sur une ligne qui porte une TVA saisie (85-7a P5).
+	 */
+	function onProposal(uid: number, d: string, r: VatCodeProposal | null) {
+		if (!(canWriteEntry(effectiveState) || attenteDesLectures) || d !== untrack(() => fInvoiceDate)) return;
+		const l = fLines.find((x) => x._uid === uid);
+		if (!l || !estProposable(l)) return;
+		l._acquisitionCodeId = r?.acquisitionCodeId ?? null;
+		// Revue P3 MEDIUM-1 : la règle de méthode du sélecteur vaut pour la proposition (un code
+		// non offert à la méthode de la date n'est jamais placé).
+		const offerts = codesDAchat(codesDeLaDate).filter((c) => codeOffertALaMethode(c, r?.method ?? null));
+		let decision = decisionDeProposition(r, offerts, l.vatRate);
+		const propose = decision.genre === 'aucune' ? null : decision.vatCodeId;
+		if (propose !== null && codeSansImpotPrealable(offerts.find((c) => c.id === propose))) {
+			// Une saisie illisible compte comme une TVA portée : le doute ne place rien.
+			const tva = l.vatAmountInput.trim();
+			const lue = tva === '' ? null : amountEntryPayload(tva);
+			const porteUneTva = tva !== '' && (lue === null || new Big(lue).gt(0));
+			if (porteUneTva) decision = { genre: 'aucune' };
+		}
+		// Revue P1 M3 (Q-7b-3) : le taux par défaut d'une ligne neuve (0) n'est pas une décision ; tant
+		// que l'utilisateur ne l'a pas touché, la proposition se place et la ligne prend le taux de son
+		// code à la date (effet de l'AC-5). Un taux choisi garde la règle de compatibilité (C-7a-15).
+		if (decision.genre === 'non-posee' && !l._rateTouched && r?.source) {
+			decision = { genre: 'placer', vatCodeId: decision.vatCodeId, provenance: r.source };
+		}
+		if (decision.genre === 'placer') {
+			l.vatCodeId = decision.vatCodeId;
+			l._codeSource = 'proposed';
+			l._provenance = decision.provenance;
+			l._proposalNotApplied = null;
+		} else {
+			if (l._codeSource === 'proposed') {
+				l.vatCodeId = null;
+				l._codeSource = undefined;
+				l._provenance = null;
+			}
+			l._proposalNotApplied =
+				decision.genre === 'non-posee' ? { vatCodeId: decision.vatCodeId, rate: decision.rate } : null;
+		}
+	}
+
+	/** Le choix de l'utilisateur (sélecteur, « Appliquer ») : jamais remplacé par une proposition. */
+	function chooseCode(l: SupplierFormLine, codeId: number | null) {
+		if (!canWriteEntry(effectiveState)) return;
+		vat.cancel(l._uid);
+		l.vatCodeId = codeId;
+		l._codeSource = codeId === null ? undefined : 'chosen';
+		l._provenance = null;
+		l._proposalNotApplied = null;
+		ratesMarked = ratesMarked.filter((u) => u !== l._uid);
+	}
+
+	/** Le compte de charge a changé : la proposition se redemande (AC-4). */
+	function onAccountChange(l: SupplierFormLine, id: number) {
+		l.expenseAccountId = id;
+		requestProposal(l);
+	}
+
+	// À l'arrivée des codes d'une date (ouverture d'un brouillon, changement de date, colonne qui
+	// apparaît) : les lignes ordinaires sans code ou au code proposé sont (re)proposées.
+	$effect(() => {
+		const pret = showVatColumn && codesAJour;
+		void fInvoiceDate;
+		untrack(() => {
+			if (!pret) return;
+			for (const l of fLines) requestProposal(l);
+		});
+	});
+
+	/** AC-10 : le total vivant, par le miroir (lignes, Σ). */
+	const totaux = $derived(
+		totauxAchat(
+			pricesIncludeVat,
+			fLines.map((l) => ligneDuMiroir(l, codesDeLaDate)),
+		),
+	);
+	/** AC-10 : le brut des lignes diffère-t-il du montant du QR ? */
+	const ecartAuQr = $derived(amountMismatch(fLines, target, codesDeLaDate, pricesIncludeVat));
+	/** Les taux de la liste de la date, valeurs distinctes (options du `<select>`). */
+	const tauxDeLaListe = $derived(distinctVatRates(taux.liste).map((r) => r.rate));
+
+	/** AC-1, AC-4 : l'envoi attend les lectures en vol ; une proposition qui arrive alors se place. */
+	let attenteDesLectures = false;
+	/** AC-14 : les lignes (par `_uid`) marquées par `VAT_RATE_NOT_VALID_AT_DATE`. */
+	let ratesMarked = $state<number[]>([]);
+	/** AC-9 : le garde de la valeur déclarée a refusé l'envoi (message sous le champ). */
+	let declaredBaseRefused = $state(false);
+	let formEl = $state<HTMLFormElement | null>(null);
+
+	/** Place le focus sur un champ d'une ligne (AC-9, AC-14), après le rendu. */
+	async function focusLineField(index: number, field: 'code' | 'vat' | 'amount' | 'declared' | 'rate') {
+		await tick();
+		const ligne = formEl?.querySelectorAll<HTMLElement>('[data-testid="supplier-invoice-line"]')[index];
+		const selecteur: Record<typeof field, string> = {
+			code: 'input[role="combobox"]',
+			vat: '[data-testid="supplier-invoice-line-vat-amount"]',
+			amount: '[data-testid="supplier-invoice-line-unit-price"]',
+			declared: '[data-testid="supplier-invoice-line-declared-base"]',
+			rate: '[data-testid="supplier-invoice-line-vat"]',
+		};
+		ligne?.querySelector<HTMLElement>(selecteur[field])?.focus();
+	}
 
 	/**
 	 * v0172-correctifs (#885, C-v0172b-15) — à la création à côté d'un document, la date
@@ -357,8 +630,15 @@
 	let amountError = $state('');
 	let ibanError = $state('');
 	let referenceError = $state('');
-	/** Story v017-3b (#687) — un refus serveur qui désigne une ligne (rang 0-based). */
-	let lineServerError = $state<{ index: number; message: string } | null>(null);
+	/**
+	 * Story v017-3b (#687) — un refus serveur qui désigne une ligne. Story 85-7b (AC-14) : rangé par
+	 * `_uid` (une ligne supprimée ne décale rien), avec le champ en cause (`field`, où va le focus).
+	 */
+	let lineServerError = $state<{
+		uid: number;
+		message: string;
+		field: 'code' | 'vat' | 'amount' | 'declared' | null;
+	} | null>(null);
 
 	/** Adresse pré-remplie du panneau : QR de type `S` seulement (C-30-2-8). */
 	const prefillAddress = $derived<StructuredAddress | null>(
@@ -374,11 +654,24 @@
 	);
 
 	function addLine() {
-		fLines = [...fLines, emptyLine()];
+		const l = emptyLine();
+		fLines = [...fLines, l];
 	}
 
-	function removeLine(idx: number) {
-		fLines = fLines.filter((_, i) => i !== idx);
+	/**
+	 * Story 85-7b (AC-9, C-7b-7) — *Ajouter une ligne de TVA d'importation* : une ligne de TVA seule,
+	 * dans la page (aucune fenêtre), valeur déclarée encore vide — le garde la refusera à l'envoi.
+	 */
+	function addVatOnlyLine() {
+		fLines = [...fLines, emptyFormLine('vat_only')];
+	}
+
+	/** Story 85-7b (AC-4) : la proposition en vol de la ligne retirée est périmée par son `_uid`. */
+	function removeLine(uid: number) {
+		vat.cancel(uid);
+		fLines = fLines.filter((l) => l._uid !== uid);
+		ratesMarked = ratesMarked.filter((u) => u !== uid);
+		if (lineServerError?.uid === uid) lineServerError = null;
 	}
 
 	/** Ajoute le contact à la liste s'il n'y est pas, puis le sélectionne. */
@@ -491,6 +784,7 @@
 		dateError = '';
 		dueServerError = '';
 		lineServerError = null;
+		ratesMarked = [];
 		if (!fContactId) {
 			formError = i18nMsg('supplier-invoices-err-supplier', 'Sélectionnez un fournisseur.');
 			return;
@@ -553,14 +847,50 @@
 			);
 			return;
 		}
+		// Story 85-7b (AC-6) — une TVA facturée illisible, ambiguë ou (en TTC) non inférieure au brut :
+		// signalée sous la ligne, elle bloque l'envoi (le serveur la refuserait).
+		const tvaFautive = fLines.findIndex((l) => vatAmountProblem(l, codesDeLaDate, pricesIncludeVat) !== null);
+		if (tvaFautive !== -1) {
+			amountError = i18nMsg(
+				'supplier-invoices-err-line-vat-amount',
+				'Ligne { $line } : corrigez la TVA facturée, ou videz le champ pour retenir la TVA attendue.',
+				{ line: tvaFautive + 1 },
+			);
+			void focusLineField(tvaFautive, 'vat');
+			return;
+		}
+		// Story 85-7b (AC-9) — le garde de l'écran : une ligne de TVA seule sans valeur déclarée lisible
+		// et > 0 partirait comme une ligne ordinaire (la TVA passée en charge, rien de déduit).
+		const sansBase = firstVatOnlyWithoutDeclaredBase(fLines);
+		if (sansBase !== null) {
+			declaredBaseRefused = true;
+			void focusLineField(sansBase, 'declared');
+			return;
+		}
+		declaredBaseRefused = false;
+		// Story 85-7b (AC-1, AC-4) — l'envoi attend le statut de la date (la convention) et les
+		// propositions en vol ; le formulaire est figé pendant l'attente (aucun second envoi), les
+		// propositions qui arrivent se placent encore (`attenteDesLectures`).
+		if (inflight.size > 0) {
+			formState = 'E2';
+			attenteDesLectures = true;
+			try {
+				await Promise.all([...inflight]);
+			} finally {
+				attenteDesLectures = false;
+			}
+		}
 		const base: CreateSupplierInvoiceRequest = {
 			contactId: fContactId,
 			supplierInvoiceNumber: fNumber.trim() || null,
 			invoiceDate: fInvoiceDate,
 			dueDate: fDueDate || null,
 			projectId: fProjectId,
-			// Story v017-4b (#830) : montants lus une fois, envoyés avec un point.
-			lines: linesForServer(fLines),
+			// Story 85-7b (AC-1, C-7b-4) : la convention part toujours.
+			pricesIncludeVat,
+			// Story v017-4b (#830) : montants lus une fois, envoyés avec un point. Story 85-7b (AC-15) :
+			// `linesForServer` est le seul pont de la saisie vers la requête.
+			lines: linesForServer(fLines, codesDeLaDate),
 		};
 		// Avec QR, le corps ne porte AUCUNE coordonnée de paiement (AC11).
 		const req = qrLocked
@@ -630,9 +960,19 @@
 		if (e.field === 'iban') ibanError = e.message;
 		else if (e.field === 'reference') referenceError = e.message;
 		else if (e.field === 'due') dueServerError = e.message;
-		else if (e.field === 'line' && e.line !== undefined && e.line >= 1 && e.line <= fLines.length)
-			lineServerError = { index: e.line - 1, message: e.message };
-		else formError = e.message;
+		else if (e.field === 'line' && e.line !== undefined && e.line >= 1 && e.line <= fLines.length) {
+			// Story 85-7b (AC-14) : sous la ligne, focus sur le champ en cause.
+			lineServerError = { uid: fLines[e.line - 1]._uid, message: e.message, field: e.lineField ?? null };
+			void focusLineField(e.line - 1, e.lineField ?? 'amount');
+		} else if (e.field === 'rates') {
+			// Story 85-7b (AC-14) : `VAT_RATE_NOT_VALID_AT_DATE` n'a pas de numéro de ligne — les
+			// lignes sans code dont le taux figure (par valeur décimale) sont marquées, focus sur la
+			// première, message du serveur en tête.
+			const rangs = linesWithRatesNotValidAtDate(fLines, e.rates ?? [], { codedToo: false });
+			ratesMarked = rangs.map((i) => fLines[i]._uid);
+			formError = e.message;
+			if (rangs.length > 0) void focusLineField(rangs[0], 'rate');
+		} else formError = e.message;
 		formState = 'E7';
 	}
 
@@ -748,6 +1088,8 @@
 					'supplier-invoices-edit-changed-field-expected-amount',
 					'Montant attendu TTC',
 				);
+			case 'pricesIncludeVat':
+				return i18nMsg('supplier-invoices-prices-label', 'Prix de la pièce');
 			case 'lines':
 				return i18nMsg('supplier-invoices-lines', 'Lignes');
 		}
@@ -777,6 +1119,7 @@
 
 <form
 	class="space-y-4"
+	bind:this={formEl}
 	data-testid="supplier-invoice-form"
 	onsubmit={(e) => {
 		e.preventDefault();
@@ -791,6 +1134,49 @@
 		disabled={frozen}
 		data-testid="supplier-invoice-entry"
 	>
+	<!-- Story 85-7b (AC-1, C-7b-4, Q-7b-1) — la convention de la pièce, en tête : HT ou TTC, ce qui
+	     s'affiche est ce qui part. Création et complétion : celle de l'année de la date tant que la
+	     bascule n'est pas touchée ; édition : celle du brouillon. Montrée à toute société (la
+	     convention sert aux totaux en toute année). -->
+	<fieldset class="m-0 border-0 p-0" data-testid="supplier-invoice-prices">
+		<legend class="text-sm font-medium">{i18nMsg('supplier-invoices-prices-label', 'Prix de la pièce')}</legend>
+		<div class="mt-1 inline-flex overflow-hidden rounded border border-border text-sm" role="radiogroup">
+			<label class="flex cursor-pointer items-center gap-1 px-3 py-1" class:bg-muted={!pricesIncludeVat}>
+				<input
+					type="radio"
+					name="supplier-invoice-prices"
+					data-testid="supplier-invoice-prices-net"
+					checked={!pricesIncludeVat}
+					onchange={() => (pricesChoice = false)}
+				/>
+				{i18nMsg('supplier-invoices-prices-net', 'HT')}
+			</label>
+			<label class="flex cursor-pointer items-center gap-1 border-l border-border px-3 py-1" class:bg-muted={pricesIncludeVat}>
+				<input
+					type="radio"
+					name="supplier-invoice-prices"
+					data-testid="supplier-invoice-prices-gross"
+					checked={pricesIncludeVat}
+					onchange={() => (pricesChoice = true)}
+				/>
+				{i18nMsg('supplier-invoices-prices-gross', 'TTC')}
+			</label>
+		</div>
+		<p class="mt-1 text-xs text-text-muted" data-testid="supplier-invoice-prices-help">
+			{pricesIncludeVat
+				? i18nMsg('supplier-invoices-prices-gross-help', 'Montants TVA comprise : la TVA est extraite.')
+				: i18nMsg('supplier-invoices-prices-net-help', 'Montants hors taxe : la TVA s’ajoute.')}
+			{#if conventionState === 'no-date'}
+				<span data-testid="supplier-invoice-prices-by-date">
+					{i18nMsg('supplier-invoices-prices-by-date', 'Selon la date : la convention de l’année se lira dès la date saisie.')}
+				</span>
+			{:else if conventionState === 'error'}
+				<span class="text-warning" data-testid="supplier-invoice-prices-unread">
+					{i18nMsg('supplier-invoices-prices-unread', 'Convention de l’année non lue : vérifiez.')}
+				</span>
+			{/if}
+		</p>
+	</fieldset>
 	{#if scanOffered}
 		<!-- Story 12.4 : scan QR-facture → pré-remplissage des coordonnées. Story v017-4b
 		     (AC-23) : seulement si `document === null && !hasDocument`. -->
@@ -1140,122 +1526,95 @@
 
 	<div>
 		<div class="mb-2 text-sm font-medium">{i18nMsg('supplier-invoices-lines', 'Lignes')}</div>
-		{#each fLines as line, idx (idx)}
-			{@const subCentime = lineNotInCentimes(line)}
-			{@const priceProblem = amountEntryProblem(line.unitPrice.trim())}
-			<div class="mb-2 grid grid-cols-12 gap-2" data-testid="supplier-invoice-line">
-				<input
-					class="col-span-4 rounded border px-2 py-1 text-sm"
-					data-testid="supplier-invoice-line-desc"
-					placeholder={i18nMsg('supplier-invoices-line-desc', 'Description')}
-					bind:value={line.description}
-				/>
-				<input
-					class="col-span-1 rounded border px-2 py-1 text-sm"
-					data-testid="supplier-invoice-line-qty"
-					inputmode="decimal"
-					placeholder={i18nMsg('supplier-invoices-col-qty', 'Qté')}
-					bind:value={line.quantity}
-				/>
-				<input
-					class="col-span-2 rounded border px-2 py-1 text-sm"
-					class:border-destructive={priceProblem !== null}
-					data-testid="supplier-invoice-line-unit-price"
-					inputmode="decimal"
-					placeholder={i18nMsg('supplier-invoices-line-ht', 'HT')}
-					aria-invalid={priceProblem !== null}
-					aria-describedby={priceProblem !== null
-						? `supplier-invoice-line-${idx}-unit-price-${priceProblem}`
-						: undefined}
-					bind:value={line.unitPrice}
-					oninput={() => (amountError = '')}
-				/>
-				<select
-					class="col-span-2 rounded border px-2 py-1 text-sm"
-					data-testid="supplier-invoice-line-vat"
-					bind:value={line.vatRate}
-				>
-					<option value="0">0%</option>
-					{#each extraRates as r (r)}
-						<!-- Revue P2 (E2-5) : l'étiquette à l'échelle des taux actifs (7.7000 → 7.70),
-						     la valeur inchangée. -->
-						<option value={r}>{readableAmount(r, 2)}%</option>
-					{/each}
-					{#each distinctVatRates(vatRates) as r (r.rate)}
-						<option value={r.rate}>{r.rate}%</option>
-					{/each}
-				</select>
-				<!-- Story 74-4b (D4 bis) — la bulle « i » du compte de charge choisi, liens en nouvel onglet. -->
-				<div class="col-span-2 flex items-center gap-1">
-					<select
-						class="min-w-0 flex-1 rounded border px-2 py-1 text-sm"
-						data-testid="supplier-invoice-line-account"
-						bind:value={line.expenseAccountId}
-					>
-						<option value={0}>{i18nMsg('supplier-invoices-line-account', 'Compte')}</option>
-						{#each withoutForeignCurrency(expenseAccounts) as a (a.id)}
-							<option value={a.id}>{a.number} {a.name}</option>
-						{/each}
-					</select>
-					{#if line.expenseAccountId}
-						{@const acc = expenseAccounts.find((a) => a.id === line.expenseAccountId)}
-						<AccountInfo
-							accountId={line.expenseAccountId}
-							number={acc?.number}
-							name={acc?.name}
-							date={fInvoiceDate}
-							newTab
-							testId="supplier-invoice-line-account-info-{idx}"
-						/>
-					{/if}
-				</div>
-				<button
-					type="button"
-					class="col-span-1 text-destructive"
-					onclick={() => removeLine(idx)}
-					disabled={fLines.length === 1}>✕</button
-				>
-			</div>
-			<!-- Story 36-18a (#1159, D3, D6) — le prix ambigu ou illisible, sous la ligne,
-			     nommé par le champ (`aria-describedby`). -->
-			{#if priceProblem !== null}
-				<p
-					class="mb-2 text-sm text-destructive"
-					id="supplier-invoice-line-{idx}-unit-price-{priceProblem}"
-					data-testid="supplier-invoice-line-unit-price-{priceProblem}"
-				>
-					{amountEntryMessage(priceProblem, 4)}
-				</p>
-			{/if}
-			{#if subCentime !== null}
-				<p class="mb-2 text-sm text-destructive" data-testid="supplier-invoice-line-subcentime">
-					{i18nMsg(
-						'supplier-invoices-line-not-in-centimes',
-						'Le montant de la ligne ({ $lineTotal }) n’est pas au centime. Saisissez la ligne au montant facturé par le fournisseur, au centime.',
-						{ lineTotal: subCentime },
-					)}
-				</p>
-			{/if}
-			{#if lineServerError?.index === idx}
-				<p class="mb-2 text-sm text-destructive" role="alert" data-testid="supplier-invoice-line-server-error">
-					{lineServerError.message}
-				</p>
-			{/if}
+		<!-- Story 85-7b (AC-15) : la ligne enrichie est un composant (`SupplierInvoiceLine`) ; la liste
+		     se clé par `_uid` — une ligne supprimée ne décale pas l'état d'une autre. -->
+		{#each fLines as line, idx (line._uid)}
+			<SupplierInvoiceLine
+				bind:line={fLines[idx]}
+				{idx}
+				codes={codesDeLaDate}
+				showCode={showVatColumn}
+				{vatMethod}
+				{pricesIncludeVat}
+				expenseAccounts={withoutForeignCurrency(expenseAccounts)}
+				invoiceDate={fInvoiceDate}
+				rates={tauxDeLaListe}
+				{extraRates}
+				ratesDate={taux.date}
+				serverError={lineServerError?.uid === line._uid
+					? { message: lineServerError.message, field: lineServerError.field }
+					: null}
+				rateNotValidMarked={ratesMarked.includes(line._uid)}
+				{declaredBaseRefused}
+				canRemove={fLines.length > 1}
+				onRemove={() => removeLine(line._uid)}
+				onAccountChange={(id) => onAccountChange(line, id)}
+				onChooseCode={(id) => chooseCode(line, id)}
+				onAmountInput={() => (amountError = '')}
+			/>
 		{/each}
-		<button type="button" class="text-sm text-primary" data-testid="supplier-invoice-add-line" onclick={addLine}>
-			+ {i18nMsg('supplier-invoices-add-line', 'Ajouter une ligne')}
-		</button>
+		<div class="flex flex-wrap gap-4">
+			<button type="button" class="text-sm text-primary" data-testid="supplier-invoice-add-line" onclick={addLine}>
+				+ {i18nMsg('supplier-invoices-add-line', 'Ajouter une ligne')}
+			</button>
+			<!-- Story 85-7b (AC-9, C-7b-7) : la ligne de TVA d'importation s'ajoute dans la page. -->
+			<button
+				type="button"
+				class="text-sm text-primary"
+				data-testid="supplier-invoice-add-vat-only-line"
+				onclick={addVatOnlyLine}
+			>
+				+ {i18nMsg('supplier-invoices-add-vat-only-line', 'Ajouter une ligne de TVA d’importation')}
+			</button>
+		</div>
 	</div>
 
-	<div class="text-sm" data-testid="supplier-invoice-sum-ttc">
+	<!-- Story 85-7b (AC-10, C-7b-13) — le total vivant par le miroir : net, TVA (déductible et non
+	     déductible), impôt sur les acquisitions s'il y en a, brut ; le brut se compare au montant du
+	     QR. Les trois parts valables en année effective seulement portent leur `data-testid`, que
+	     86-4b masque en année au taux net (net, TVA facturée et brut restent). -->
+	<div class="space-y-0.5 text-sm" data-testid="supplier-invoice-sum-ttc">
+		<p>
+			<span data-testid="supplier-total-net">
+				{i18nMsg('supplier-invoices-total-net', 'Net : { $amount }', { amount: formatLiveTotal(new Big(totaux.net)) })}
+			</span>
+			·
+			<span data-testid="supplier-total-vat">
+				{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
+			</span>
+			<!-- Revue P1 M5 (AC-2) : les parts déductible et non déductible ne se montrent qu'avec la
+			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction. -->
+			{#if showVatColumn}
+				<span class="text-xs text-text-muted">
+					(<span data-testid="supplier-total-deductible"
+						>{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
+							amount: formatLiveTotal(new Big(totaux.deductibleVat)),
+						})}</span
+					>,
+					<span data-testid="supplier-total-non-deductible"
+						>{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
+							amount: formatLiveTotal(new Big(totaux.nonDeductibleVat)),
+						})}</span
+					>)
+				</span>
+			{/if}
+			{#if showVatColumn && new Big(totaux.acquisitionTax).gt(0)}
+				·
+				<span data-testid="supplier-total-acquisition-tax">
+					{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
+						amount: formatLiveTotal(new Big(totaux.acquisitionTax)),
+					})}
+				</span>
+			{/if}
+		</p>
 		{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
 		<!-- Story v017-4b (#835, AC-24 (d)) : aux décimales exactes. -->
-		<span class:text-destructive={amountMismatch(fLines, target)}>
-			{formatLiveTotal(sumTtc(fLines))}
+		<span class:text-destructive={ecartAuQr} data-testid="supplier-total-gross">
+			{formatLiveTotal(new Big(totaux.gross))}
 		</span>
 		{#if target}
 			/ {i18nMsg('supplier-invoices-target', 'montant du QR :')} {fmt(target)}
-			{#if amountMismatch(fLines, target)}
+			{#if ecartAuQr}
 				<span class="text-destructive" data-testid="supplier-invoice-mismatch"
 					>— {i18nMsg('supplier-invoices-mismatch', 'écart à corriger')}</span
 				>

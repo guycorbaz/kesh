@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -131,7 +132,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -239,7 +240,7 @@ async fn new_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -262,7 +263,7 @@ async fn new_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -274,6 +275,7 @@ async fn new_account(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -310,6 +312,7 @@ async fn post(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit,
@@ -317,6 +320,7 @@ async fn post(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -611,6 +615,7 @@ async fn post_lines(
                     credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         },
@@ -839,6 +844,7 @@ async fn ac4_compte_en_devise(pool: MySqlPool) {
                         debit: chf,
                         credit: Decimal::ZERO,
                         project_id: None,
+                        vat: None,
                         foreign: Some(ForeignAmount {
                             declared_currency: None,
                             amount: usd_amount,
@@ -853,6 +859,7 @@ async fn ac4_compte_en_devise(pool: MySqlPool) {
                         credit: chf,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

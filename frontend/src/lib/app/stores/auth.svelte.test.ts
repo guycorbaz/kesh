@@ -198,6 +198,38 @@ describe('authState (Story 10-5)', () => {
 		expect(authState.idleExpiresIn).toBe(3_000);
 	});
 
+	// --- Story 2067b (#2073, AC 4, AC 7) : la marque « rester connecté » ---
+
+	it('login() range rememberDevice (coercé en booléen) ; clearSession() et logout() le remettent à faux', async () => {
+		expect(authState.rememberDevice).toBe(false);
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900, rememberDevice: true }, { broadcast: false });
+		expect(authState.rememberDevice).toBe(true);
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		expect(authState.rememberDevice).toBe(false);
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900, rememberDevice: true }, { broadcast: false });
+		authState.clearSession({ broadcast: false });
+		expect(authState.rememberDevice).toBe(false);
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900, rememberDevice: true }, { broadcast: false });
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		expect(authState.rememberDevice).toBe(false);
+	});
+
+	it('T-FE-3 hydrate_lit_rememberDevice', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponse(true, 200, { ...ME, rememberDevice: true })));
+		await authState.hydrate();
+		expect(authState.currentUser).toEqual({ userId: '7', username: 'bob', role: 'Comptable' });
+		expect(authState.rememberDevice).toBe(true);
+	});
+
+	it('hydrate() : /me sans marque ⇒ rememberDevice faux (session ordinaire)', async () => {
+		authState.login({ userId: '7', username: 'bob', role: 'Comptable', expiresIn: 900, rememberDevice: true }, { broadcast: false });
+		await authState.logout();
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponse(true, 200, ME)));
+		await authState.hydrate();
+		expect(authState.rememberDevice).toBe(false);
+	});
+
 	it('hydrate() : renouvellement refusé ⇒ état nul, sans redirection (AC-7 2)', async () => {
 		const replaceMock = vi.fn();
 		const original = window.location;
@@ -499,5 +531,109 @@ describe('authState — maintien de restauration (Story 36-5)', () => {
 		authState.holdForRestore(60_000);
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 		expect(authState.restoreHold).toBe(true);
+	});
+});
+
+// Story 2067b (#2073, AC 6, T-FE-5) — le récepteur du canal `kesh:auth`. Le module
+// crée son `BroadcastChannel` À L'IMPORT : on pose un faux canal, on réinitialise
+// les modules et on importe une instance neuve.
+describe('authState — message du canal (Story 2067b)', () => {
+	type Listener = (event: { data: unknown }) => void;
+	class FakeChannel {
+		static fakes: FakeChannel[] = [];
+		listeners: Listener[] = [];
+		constructor(public name: string) {
+			FakeChannel.fakes.push(this);
+		}
+		addEventListener(type: string, l: Listener) {
+			if (type === 'message') this.listeners.push(l);
+		}
+		postMessage() {}
+		close() {}
+	}
+	const meBody = (rememberDevice: boolean) => ({
+		ok: true,
+		status: 200,
+		json: () =>
+			Promise.resolve({
+				userId: 7,
+				username: 'bob',
+				role: 'Comptable',
+				expiresIn: 900,
+				idleTimeoutMinutes: 60,
+				idleExpiresIn: 3_000,
+				rememberDevice,
+			}),
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.resetModules();
+		FakeChannel.fakes = [];
+	});
+
+	it('T-FE-5 message_du_canal_fait_relire_me', async () => {
+		vi.stubGlobal('BroadcastChannel', FakeChannel);
+		const fetchMock = vi.fn().mockResolvedValueOnce(meBody(false)).mockResolvedValueOnce(meBody(true));
+		vi.stubGlobal('fetch', fetchMock);
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		// État initial prescrit : module hydraté (`_hydrated = true`).
+		await neuf.hydrate();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(neuf.rememberDevice).toBe(false);
+
+		const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+		expect(canal?.listeners.length).toBeGreaterThan(0);
+		for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
+
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/auth/me');
+		await vi.waitFor(() => expect(neuf.rememberDevice).toBe(true));
+	});
+
+	it('hydrate() relancé par le canal : /me en 423 ou 401 sans renouvellement ⇒ marque remise à faux', async () => {
+		for (const status of [423, 401]) {
+			vi.stubGlobal('BroadcastChannel', FakeChannel);
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce(meBody(true))
+				.mockResolvedValue({ ok: false, status, json: () => Promise.resolve({}) });
+			vi.stubGlobal('fetch', fetchMock);
+			vi.resetModules();
+			FakeChannel.fakes = [];
+			const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+			await neuf.hydrate();
+			expect(neuf.rememberDevice).toBe(true);
+			const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+			for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
+			await vi.waitFor(() => expect(neuf.rememberDevice).toBe(false));
+			expect(neuf.currentUser).toBeNull();
+			expect(neuf.rememberDevice).toBe(false);
+		}
+	});
+});
+
+/**
+ * Story 113-1 (#2072) — `logoutAndLeave` déconnecte puis quitte pour /login. Mutation :
+ * retirer le `location.replace` fait rougir ce test.
+ */
+describe('authState.logoutAndLeave (113-1)', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('appelle la déconnexion du serveur, vide la session, puis remplace la page par /login', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+		vi.stubGlobal('fetch', fetchMock);
+		const replace = vi.fn();
+		vi.stubGlobal('location', { ...window.location, replace });
+		authState.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
+
+		await authState.logoutAndLeave();
+
+		expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
+		expect(authState.currentUser).toBeNull();
+		expect(replace).toHaveBeenCalledWith('/login');
 	});
 });

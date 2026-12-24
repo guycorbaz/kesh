@@ -17,6 +17,8 @@
 pub mod analyse_filigrane;
 #[cfg(feature = "test-support")]
 pub mod empreinte;
+#[cfg(feature = "test-support")]
+pub mod fixtures;
 pub mod generator;
 pub(crate) mod largeurs;
 pub mod parser;
@@ -29,13 +31,13 @@ pub use generator::build_payload;
 pub use largeurs::largeur_mm;
 pub use parser::{ScannedAddress, ScannedQrBill, ScannedReference, parse_spc_payload};
 pub use pdf::{
-    LignesHorsPage, REMINDER_LABEL_MAX_CHARS, REMINDER_NOTE_MAX_CHARS, controler_les_lignes,
+    LigneHorsPage, REMINDER_LABEL_MAX_CHARS, REMINDER_NOTE_MAX_CHARS, controler_les_lignes,
     generate_credit_note_pdf, generate_credit_note_pdf_with_date, generate_qr_bill_pdf,
     generate_qr_bill_pdf_with_date, generate_specimen_qr_bill_pdf,
-    generate_specimen_qr_bill_pdf_with_date,
+    generate_specimen_qr_bill_pdf_with_date, premiere_ligne_imprimee,
 };
 pub use types::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LangueTaux, LinePdfKind,
+    MentionTva, Pied, QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
 };
 pub use validation::{champ_vide_pour_qr, first_qr_refused_char, is_iso_3166_alpha2, validate};

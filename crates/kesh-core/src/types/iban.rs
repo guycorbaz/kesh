@@ -236,27 +236,10 @@ impl Iban {
 
     /// Validation MOD-97 (ISO 13616).
     fn validate_mod97(iban: &str) -> bool {
-        // Déplacer les 4 premiers caractères à la fin
+        // Déplacer les 4 premiers caractères à la fin, puis le reste MOD-97
+        // partagé avec la référence RF (Story tva4b-3, AC-2).
         let rearranged = format!("{}{}", &iban[4..], &iban[..4]);
-
-        // Convertir les lettres en nombres et calculer modulo 97
-        let mut remainder: u64 = 0;
-        for ch in rearranged.chars() {
-            let val = if ch.is_ascii_digit() {
-                (ch as u64) - ('0' as u64)
-            } else {
-                (ch as u64) - ('A' as u64) + 10
-            };
-
-            if val >= 10 {
-                // Lettre convertie en 2 chiffres
-                remainder = (remainder * 100 + val) % 97;
-            } else {
-                remainder = (remainder * 10 + val) % 97;
-            }
-        }
-
-        remainder == 1
+        super::mod97::reste_mod97(&rearranged) == Some(1)
     }
 }
 

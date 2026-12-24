@@ -10,8 +10,11 @@ import type {
 	JournalEntryDetailResponse,
 	JournalEntryListQuery,
 	JournalEntryResponse,
+	LineAttributesRequest,
 	ListResponse,
-	UpdateJournalEntryRequest
+	UpdateJournalEntryRequest,
+	VatAssistantRequest,
+	VatAssistantResponse
 } from './journal-entries.types';
 import { serializeQuery } from './query-helpers';
 
@@ -70,6 +73,15 @@ export async function reverseJournalEntryAtNextFiscalYearStart(
 	);
 }
 
+/**
+ * Story 82-1b (AC-3) — l'Assistant TVA : les lignes codées d'un achat ou d'une vente, calculées
+ * par le serveur selon le réglage TVA de la date (route de 82-1a). **N'écrit rien.** Refus
+ * `400` (`VAT_ASSISTANT_*`, `VAT_CODE_*`, refus de 81-4b) : message sans rang de ligne.
+ */
+export async function postVatAssistant(req: VatAssistantRequest): Promise<VatAssistantResponse> {
+	return apiClient.post<VatAssistantResponse>('/api/v1/journal-entries/vat-assistant', req);
+}
+
 export async function createJournalEntry(
 	req: CreateJournalEntryBody
 ): Promise<JournalEntryResponse> {
@@ -94,6 +106,21 @@ export async function updateJournalEntry(
 	req: UpdateJournalEntryRequest
 ): Promise<JournalEntryResponse> {
 	return apiClient.put<JournalEntryResponse>(`/api/v1/journal-entries/${id}`, req);
+}
+
+/**
+ * Story 82-2b (AC-1) — le geste « attributs de ligne » (82-2a) : corrige les codes TVA, la
+ * base déclarée, les projets et le libellé d'une écriture **sans réécrire ses lignes**. Le
+ * corps ne porte que ce qui change (`lines` : les lignes changées seules) et la `version`
+ * lue ; les refus sont nommés par le serveur (`409 LINE_ATTRIBUTES_CLOSED_PERIOD`, `403
+ * LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`, refus de TVA d'une ligne, `409
+ * OPTIMISTIC_LOCK_CONFLICT`…).
+ */
+export async function patchLineAttributes(
+	id: number,
+	body: LineAttributesRequest
+): Promise<JournalEntryResponse> {
+	return apiClient.patch<JournalEntryResponse>(`/api/v1/journal-entries/${id}/line-attributes`, body);
 }
 
 /**

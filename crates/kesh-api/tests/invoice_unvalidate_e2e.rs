@@ -17,6 +17,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -118,8 +119,9 @@ async fn seed_base(pool: &MySqlPool) -> (i64, i64) {
 async fn seed_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -157,12 +159,16 @@ async fn create_draft(
     date: chrono::NaiveDate,
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date,
         due_date: None,
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Prestation".into(),
@@ -172,7 +178,9 @@ async fn create_draft(
         }],
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, admin_id, new).await.unwrap();
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(admin_id), new)
+        .await
+        .unwrap();
     inv.id
 }
 
@@ -329,9 +337,14 @@ async fn le_comptable_peut_devalider(pool: MySqlPool) {
         common::jour::aujourd_hui_test(),
     )
     .await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, invoice_id, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        invoice_id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     let (_, _, version, _) = etat(&pool, invoice_id).await;
 
     kesh_db::repositories::users::create(
@@ -372,9 +385,14 @@ async fn un_brouillon_numerote_ne_change_pas_d_exercice(pool: MySqlPool) {
     let contact_id = seed_contact(&pool, company_id, admin_id).await;
     let aujourd_hui = common::jour::aujourd_hui_test();
     let invoice_id = create_draft(&pool, company_id, contact_id, admin_id, aujourd_hui).await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, invoice_id, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        invoice_id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     let (_, _, version, _) = etat(&pool, invoice_id).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
     app.client
@@ -453,9 +471,14 @@ async fn un_brouillon_numerote_se_redate_dans_son_propre_exercice(pool: MySqlPoo
     let contact_id = seed_contact(&pool, company_id, admin_id).await;
     let aujourd_hui = common::jour::aujourd_hui_test();
     let invoice_id = create_draft(&pool, company_id, contact_id, admin_id, aujourd_hui).await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, invoice_id, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        invoice_id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     let (_, _, version, _) = etat(&pool, invoice_id).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
     app.client
@@ -542,9 +565,14 @@ async fn une_cle_read_write_devalide_une_cle_read_est_refusee(pool: MySqlPool) {
 
     // 1. La clé en lecture seule est refusée — et la facture ne bouge pas.
     let premiere = create_draft(&pool, company_id, contact_id, admin_id, aujourd_hui).await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, premiere, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        premiere,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     let (_, _, version, _) = etat(&pool, premiere).await;
     let resp = app
         .client
@@ -569,9 +597,14 @@ async fn une_cle_read_write_devalide_une_cle_read_est_refusee(pool: MySqlPool) {
 
     // 2. La clé en écriture dévalide.
     let seconde = create_draft(&pool, company_id, contact_id, admin_id, aujourd_hui).await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, seconde, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        seconde,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     let (_, _, version, _) = etat(&pool, seconde).await;
     let resp = app
         .client
@@ -587,50 +620,8 @@ async fn une_cle_read_write_devalide_une_cle_read_est_refusee(pool: MySqlPool) {
     assert!(je.is_none(), "l'écriture est détachée puis supprimée");
 }
 
-/// AC4 (Story 35-8a2, refs #431) — **limite connue, assertée telle quelle** :
-/// la validation d'une facture client **par une clé** écrit encore
-/// `journal_entry.created` au nom du créateur de la clé, `actor_type = 'user'`,
-/// sans clé (`invoices::validate_invoice` passe `Acteur::utilisateur`, entrée
-/// `AConvertir` de la garde des acteurs ; le déploiement est à l'Epic 36). Le
-/// jour où ce test rougit, la limite est levée : mettre à jour le manuel et ce test.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn la_validation_par_cle_ecrit_encore_l_ecriture_au_nom_du_createur(pool: MySqlPool) {
-    let app = spawn_app(pool.clone()).await;
-    let (admin_id, company_id) = seed_base(&pool).await;
-    let contact_id = seed_contact(&pool, company_id, admin_id).await;
-    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
-    let cle_rw = creer_cle(&app, &token, "rw-8a2", "read-write").await;
-
-    let id = create_draft(
-        &pool,
-        company_id,
-        contact_id,
-        admin_id,
-        common::jour::aujourd_hui_test(),
-    )
-    .await;
-    let resp = app
-        .client
-        .post(app.url(&format!("/api/v1/invoices/{id}/validate")))
-        .bearer_auth(&cle_rw)
-        .json(&json!({}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), 200, "validation par clé");
-    let (_, _, _, je) = etat(&pool, id).await;
-    let (actor_type, cle, user_id) = common::audit_actor_unique(
-        &pool,
-        "journal_entry.created",
-        "journal_entry",
-        je.expect("écriture de la facture"),
-    )
-    .await;
-    assert_eq!(
-        (actor_type.as_str(), cle, user_id),
-        ("user", None, admin_id)
-    );
-}
+// La validation d'une facture par une clé écrit ses traces au nom de la clé :
+// `cle_valide_une_facture` (`acteur_cle_e2e.rs`, Story 110-2, #431).
 
 /// ⛔ **Le refus, par la couche HTTP.** Les tests de dépôt établissent le
 /// `DbError` ; **aucun** n'établissait le statut, le code ni le `details` que
@@ -651,9 +642,14 @@ async fn un_refus_de_devalidation_rend_409_et_son_code(pool: MySqlPool) {
         common::jour::aujourd_hui_test(),
     )
     .await;
-    kesh_db::repositories::invoices::validate_invoice(&pool, company_id, invoice_id, admin_id)
-        .await
-        .expect("validate_invoice");
+    kesh_db::repositories::invoices::validate_invoice(
+        &pool,
+        company_id,
+        invoice_id,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice");
     sqlx::query("UPDATE invoices SET emailed_at = NOW(3), emailed_to = ? WHERE id = ?")
         .bind("client@example.invalid")
         .bind(invoice_id)

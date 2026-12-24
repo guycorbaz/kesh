@@ -225,6 +225,9 @@
 	 * totaux du pied restent dessous. Story 55-3b (AC-6) : « Justificatifs »,
 	 * après « Libellé », n'est présente que si une ligne du rapport en porte un
 	 * (`columns`, liste effective) — les `colspan` se dérivent de cette liste.
+	 * Story 81-5b (AC-2) : « Code TVA », après « Justificatifs » et avant
+	 * « Contrepartie », suit la même mécanique (présente si une ligne du rapport
+	 * rendu porte un code — la page reçue, le grand livre se servant par pages).
 	 *
 	 * ⚠️ Avant la story 15-1c-ii, les `colspan` étaient écrits en dur (7, 8, 5) : une
 	 * colonne de plus les aurait tous laissés faux, sans rien qui rougisse.
@@ -235,6 +238,7 @@
 		{ id: 'journal', right: false },
 		{ id: 'description', right: false },
 		{ id: 'documents', right: false },
+		{ id: 'vat', right: false },
 		{ id: 'counterpart', right: false },
 		{ id: 'debit', right: true },
 		{ id: 'credit', right: true },
@@ -246,8 +250,12 @@
 	// Story 55-3b (AC-6) — condition sur le RAPPORT, non sur la section : toutes les sections ont alors le
 	// même nombre d'en-têtes.
 	const hasDocuments = $derived(dto.sections.some((s) => s.lines.some((l) => l.hasDocuments)));
+	// Story 81-5b (AC-2) — même condition sur le rapport pour le code TVA.
+	const hasVatCode = $derived(dto.sections.some((s) => s.lines.some((l) => l.vatCode)));
 	const columns = $derived(
-		hasDocuments ? ALL_COLUMNS : ALL_COLUMNS.filter((c) => c.id !== 'documents'),
+		ALL_COLUMNS.filter(
+			(c) => (c.id !== 'documents' || hasDocuments) && (c.id !== 'vat' || hasVatCode),
+		),
 	);
 
 	/** Le nombre de colonnes : la constante d'où se calcule tout `colspan`. */
@@ -278,6 +286,8 @@
 				return i18nMsg('reports-column-description', 'Libellé');
 			case 'documents':
 				return i18nMsg('reports-nav-ledger-column-documents', 'Justificatifs');
+			case 'vat':
+				return i18nMsg('reports-ledger-column-vat-code', 'Code TVA');
 			case 'counterpart':
 				return i18nMsg('reports-ledger-column-counterpart', 'Contrepartie');
 			case 'debit':
@@ -508,7 +518,7 @@
 				<thead>
 					<tr class="border-b text-left">
 						{#each columns as c (c.id)}
-							<th class="px-2 py-1" class:text-right={c.right}>{columnLabel(c.id)}</th>
+							<th class="px-2 py-1" class:text-right={c.right} data-testid="ledger-column-{c.id}">{columnLabel(c.id)}</th>
 						{/each}
 					</tr>
 				</thead>
@@ -566,6 +576,12 @@
 										})}
 									{/if}
 								</td>
+							{/if}
+							{#if hasVatCode}
+								<!-- Story 81-5b (AC-2) — le code TVA de la ligne (vide sans code). -->
+								<td class="px-2 py-1 font-mono text-xs" data-testid="ledger-vat-code-{l.lineId}"
+									>{l.vatCode ?? ''}</td
+								>
 							{/if}
 							<!-- Story 55-2 (AC-4, D8) — chaque contrepartie ouvre son grand livre, même période ; « , » entre elles. -->
 							<td class="px-2 py-1 font-mono text-xs" data-testid="ledger-counterpart-{l.lineId}"

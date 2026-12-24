@@ -71,6 +71,9 @@ const ALLOWED_REAL_MIGRATOR_FILES: &[&str] = &[
     // Story 71-5 (#1807) : le binaire joue le vrai `MIGRATOR` sur une base
     // vide, puis reçoit SIGTERM / SIGINT.
     "crates/kesh-api/tests/arret_propre.rs",
+    // Story 106-1 (#2049) : le binaire joue le vrai `MIGRATOR` sur une base où
+    // l'on a posé des numéros de client fautifs, puis doit démarrer.
+    "crates/kesh-api/tests/demarrage_binaire_numeros_client.rs",
 ];
 
 /// Les deux graphies licites du squash, selon le crate du test.

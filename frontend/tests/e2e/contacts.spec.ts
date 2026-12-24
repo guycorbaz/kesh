@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -180,7 +180,138 @@ test.describe('Page contacts — CRUD', () => {
 		await expect(page.locator('#form-payment-terms-days')).toHaveValue('30');
 		await expect(page.locator('#form-payment-terms')).toBeDisabled();
 		await expect(page.locator('#form-payment-terms')).toHaveValue('');
-		await page.getByRole('dialog').getByRole('button', { name: 'Annuler' }).click();
+		// Story 85-4b (AC-19) : le formulaire est un panneau de la page, non plus une fenêtre.
+		await page.getByTestId('contact-form-panel').getByRole('button', { name: 'Annuler' }).click();
+
+		// Cleanup.
+		await row.getByRole('button', { name: /Archiver/ }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Archiver' }).click();
+		await expect(page.getByText(uniqueName)).toHaveCount(0, { timeout: 5000 });
+	});
+
+	// Story 85-11 (AC-15) — le numéro TVA de la 85-4b entre dans le conflit de version : changé
+	// ailleurs pendant la modification, il est montré sous son champ (« Enregistré
+	// entre-temps », mis en forme suisse), et la saisie n'est pas écrasée. Capture d'écran si
+	// `KESH_CAPTURES` nomme un dossier (recette visuelle, hors dépôt).
+	test('un numéro TVA changé ailleurs : la valeur enregistrée est montrée sous le champ, la saisie reste', async ({
+		page
+	}) => {
+		await goToContacts(page);
+		const uniqueName = `TestContact TVA ${Date.now()}`;
+		await page.getByRole('button', { name: /Nouveau contact/ }).click();
+		await page.fill('#form-name', uniqueName);
+		await page.getByRole('button', { name: 'Créer' }).click();
+		await expect(page.getByText(uniqueName)).toBeVisible({ timeout: 5000 });
+
+		const row = page.locator('tr', { hasText: uniqueName }).first();
+		await row.getByRole('button', { name: /Modifier/ }).click();
+		await page.fill('#form-vat-number', 'DE222222222');
+
+		const ctx = await authedApiContext(page);
+		try {
+			const found = await ctx.get(`/api/v1/contacts?search=${encodeURIComponent(uniqueName)}`);
+			const contact = (await found.json()).items.find((i: { name: string }) => i.name === uniqueName);
+			const put = await ctx.put(`/api/v1/contacts/${contact.id}`, {
+				data: {
+					contactType: contact.contactType,
+					name: contact.name,
+					isClient: contact.isClient,
+					isSupplier: contact.isSupplier,
+					addressStructured: contact.addressStructured,
+					email: null,
+					phone: null,
+					ideNumber: null,
+					vatNumber: 'CHE-109.322.551 TVA',
+					clientNumber: null,
+					defaultPaymentTerms: null,
+					defaultPaymentTermsDays: null,
+					language: null,
+					salutation: contact.salutation,
+					version: contact.version
+				}
+			});
+			expect(put.ok()).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+
+		await page.getByTestId('contact-form-submit').click();
+		await expect(page.getByTestId('contact-conflict-changed-vat-number')).toContainText('CHE-109.322.551 TVA');
+		await expect(page.locator('#form-vat-number')).toHaveValue('DE222222222');
+		await expect(page.getByTestId('contact-conflict-notice')).toBeVisible();
+		const captures = process.env.KESH_CAPTURES;
+		if (captures) {
+			await page.getByTestId('contact-form-panel').screenshot({ path: `${captures}/85-11-contact-conflit-numero-tva.png` });
+		}
+		await page.getByTestId('contact-form-panel').getByRole('button', { name: 'Annuler' }).click();
+	});
+
+	// Story 99-1 (#1370) — un contact modifié ailleurs pendant sa modification : le formulaire
+	// reste ouvert avec la saisie, Kesh relit le contact et montre la valeur enregistrée
+	// entre-temps ; le clic suivant part à la version relue. Avant, le formulaire se fermait et
+	// la saisie était perdue. « Un autre utilisateur » est une écriture par l'API (même cookie).
+	test('un contact modifié ailleurs : le formulaire reste ouvert, la valeur enregistrée est montrée, le second clic enregistre', async ({
+		page
+	}) => {
+		await goToContacts(page);
+
+		const uniqueName = `TestContact Conflit ${Date.now()}`;
+		await page.getByRole('button', { name: /Nouveau contact/ }).click();
+		await page.fill('#form-name', uniqueName);
+		await page.fill('#form-email', 'avant@example.ch');
+		await page.getByRole('button', { name: 'Créer' }).click();
+		await expect(page.getByText(uniqueName)).toBeVisible({ timeout: 5000 });
+
+		const row = page.locator('tr', { hasText: uniqueName }).first();
+		await row.getByRole('button', { name: /Modifier/ }).click();
+		await page.fill('#form-phone', '021 555 00 00');
+
+		// Un autre enregistre le même contact entre-temps : son e-mail change.
+		const ctx = await authedApiContext(page);
+		try {
+			const found = await ctx.get(`/api/v1/contacts?search=${encodeURIComponent(uniqueName)}`);
+			const contact = (await found.json()).items.find((i: { name: string }) => i.name === uniqueName);
+			const put = await ctx.put(`/api/v1/contacts/${contact.id}`, {
+				data: {
+					contactType: contact.contactType,
+					name: contact.name,
+					isClient: contact.isClient,
+					isSupplier: contact.isSupplier,
+					addressStructured: contact.addressStructured,
+					email: 'apres@example.ch',
+					phone: null,
+					ideNumber: null,
+					clientNumber: null,
+					defaultPaymentTerms: null,
+					defaultPaymentTermsDays: null,
+					language: null,
+					salutation: contact.salutation,
+					version: contact.version
+				}
+			});
+			expect(put.ok()).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+
+		await page.getByTestId('contact-form-submit').click();
+
+		// Le formulaire reste ouvert, la saisie est intacte, la valeur d'ailleurs est reprise et nommée.
+		await expect(page.getByTestId('contact-conflict-merged-email')).toContainText('apres@example.ch');
+		await expect(page.getByTestId('contact-conflict-notice')).toBeVisible();
+		await expect(page.getByTestId('contact-conflict-dialog')).toHaveCount(0);
+		await expect(page.locator('#form-email')).toHaveValue('apres@example.ch');
+		await expect(page.locator('#form-phone')).toHaveValue('021 555 00 00');
+
+		// Le clic suivant part à la version relue et enregistre.
+		await page.getByTestId('contact-form-submit').click();
+		await expect(page.locator('#form-phone')).toHaveCount(0, { timeout: 5000 });
+		await row.getByRole('button', { name: /Modifier/ }).click();
+		await expect(page.locator('#form-email')).toHaveValue('apres@example.ch');
+		await expect(page.locator('#form-phone')).toHaveValue('021 555 00 00');
+		// Story 85-11 : depuis la 85-4b, le formulaire est dans le panneau de la page, plus dans
+		// une fenêtre.
+		await page.getByTestId('contact-form-panel').getByRole('button', { name: 'Annuler' }).click();
 
 		// Cleanup.
 		await row.getByRole('button', { name: /Archiver/ }).click();

@@ -238,7 +238,8 @@ pub async fn update_dunning_level(
     Ok(Json(updated.into()))
 }
 
-/// `DELETE /api/v1/dunning-levels/{id}` — supprime + renumérote (Administrateur).
+/// `DELETE /api/v1/dunning-levels/{id}` — supprime + renumérote (Administrateur) ; refuse
+/// (409 `DUNNING_LEVEL_IN_USE`) tant qu'un modèle ou une facture en cours en dépend (fix-2071).
 pub async fn delete_dunning_level(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -255,6 +256,30 @@ pub async fn delete_dunning_level(
     let before = dunning_levels::find_by_id_for_company(&mut tx, current_user.company_id, id)
         .await?
         .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+
+    // fix-2071 (#2071) — ordre : introuvable, version, dépendances, suppression. La version
+    // se contrôle ici, avant le comptage, pour qu'une version périmée rende toujours
+    // `OPTIMISTIC_LOCK_CONFLICT` (`delete_and_renumber` la revérifie, sans effet).
+    if before.version != body.version {
+        return Err(AppError::Database(
+            kesh_db::errors::DbError::OptimisticLockConflict,
+        ));
+    }
+    // `M` (plus haut niveau) est lu par le dépôt, dans cette transaction qui tient le verrou
+    // sentinelle : créer, modifier et supprimer un niveau le prennent tous.
+    let dependents = dunning_levels::count_dependents_in_tx(
+        &mut tx,
+        current_user.company_id,
+        before.level_number,
+    )
+    .await?;
+    if dependents.any() {
+        // La transaction est abandonnée : rien n'est écrit, pas d'audit.
+        return Err(AppError::DunningLevelInUse {
+            template_count: dependents.templates,
+            invoice_count: dependents.invoices,
+        });
+    }
 
     dunning_levels::delete_and_renumber(&mut tx, current_user.company_id, id, body.version).await?;
 

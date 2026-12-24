@@ -608,12 +608,13 @@ async fn renaming_with_disabled_vat_rate_is_still_rejected(pool: MySqlPool) {
         "un taux désactivé, même inchangé, reste refusé (décision du 2026-12-06)"
     );
     let err: serde_json::Value = resp.json().await.unwrap();
-    assert_eq!(err["error"]["code"], "VALIDATION_ERROR");
-    // La cause est bien le taux refusé, non un autre champ du corps.
-    assert_eq!(
-        err["error"]["message"],
-        kesh_api::routes::vat::VAT_REJECTED_MSG
-    );
+    // Fusion de la v0.25.0 : depuis la tva1-2a (#395, AC-6), le taux d'un article se contrôle
+    // par le prédicat de la liste par défaut (actif, non échu au jour de Zurich) et se refuse en
+    // `400 VAT_RATE_NOT_VALID_AT_DATE`, `basis = "today"` — la cause est bien le taux refusé,
+    // non un autre champ du corps.
+    assert_eq!(err["error"]["code"], "VAT_RATE_NOT_VALID_AT_DATE", "{err}");
+    assert_eq!(err["error"]["details"]["basis"], "today", "{err}");
+    assert_eq!(err["error"]["details"]["rates"], json!(["2.60"]), "{err}");
 
     // Rien n'est écrit : l'article garde son nom et son taux.
     let reread: serde_json::Value = app

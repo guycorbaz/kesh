@@ -1,11 +1,14 @@
 //! Story 37-4, AC-7 — les rapports qui restent **en devise principale** :
-//! accueil, projets (dépenses et rendement), TVA (impôt préalable) et balance
-//! âgée. Une écriture en USD y est comptée au montant CHF de ses lignes, jamais
-//! au montant en devise ; aucun de ces rapports ne porte de champ en devise.
+//! accueil, projets (dépenses et rendement) et balance âgée. Une écriture en USD
+//! y est comptée au montant CHF de ses lignes, jamais au montant en devise ;
+//! aucun de ces rapports ne porte de champ en devise. (Story 83-6 : le test de
+//! l'ancien rapport par taux, `tva_en_chf`, et l'écriture d'impôt
+//! préalable qui ne servait qu'à lui sont retirés ; le décompte qui le remplace
+//! lit les montants CHF des lignes, Story 83-1a.)
 //!
 //! Jeu : société multi-devises, compte 1020 Banque USD et 3200 Ventes USD ;
-//! cours 0.91 ; les montants en devise (100, 50, 10) diffèrent à dessein des
-//! montants CHF (91.00, 45.50, 9.10).
+//! cours 0.91 ; les montants en devise (100, 50) diffèrent à dessein des
+//! montants CHF (91.00, 45.50).
 
 use chrono::NaiveDate;
 use kesh_db::entities::{
@@ -113,7 +116,7 @@ async fn jeu(pool: &MySqlPool) -> Jeu {
     .fetch_one(pool)
     .await
     .unwrap();
-    let (charges, caisse) = (s.accounts["4000"], s.accounts["1000"]);
+    let charges = s.accounts["4000"];
     let z = Decimal::ZERO;
 
     // Vente USD 100 = CHF 91.00, ventes imputées au projet.
@@ -135,17 +138,6 @@ async fn jeu(pool: &MySqlPool) -> Jeu {
         vec![
             ligne(charges, dec!(45.50), z, Some(projet), None),
             ligne(banque_usd, z, dec!(45.50), None, usd(dec!(50))),
-        ],
-    )
-    .await;
-    // Impôt préalable (1000, compte récupérable de la société) payé USD 10 = CHF 9.10.
-    poser(
-        pool,
-        &s,
-        ymd(2026, 3, 25),
-        vec![
-            ligne(caisse, dec!(9.10), z, None, None),
-            ligne(banque_usd, z, dec!(9.10), None, usd(dec!(10))),
         ],
     )
     .await;
@@ -215,17 +207,6 @@ async fn projets_en_chf(pool: MySqlPool) {
     assert!(montants.contains(&dec!(91)), "{json}");
     assert!(!montants.contains(&dec!(100)), "{json}");
     assert!(!json.contains("urrency"), "{json}");
-}
-
-/// TVA : l'impôt préalable est le solde CHF du compte récupérable.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn tva_en_chf(pool: MySqlPool) {
-    let j = jeu(&pool).await;
-    let v = kesh_report::vat_report::generate(&pool, j.s.company_id, &periode(&j.s))
-        .await
-        .unwrap();
-    assert_eq!(v.total_vat_recoverable, dec!(9.10));
-    assert!(!serde_json::to_string(&v).unwrap().contains("urrency"));
 }
 
 /// Balance âgée : elle lit les factures (hors périmètre de la devise, D7) ;

@@ -4,7 +4,8 @@
  * ⛔ **Pas la famille `settlement-cancel-blocked-*`**, qui dit « ce règlement » :
  * une écriture d'éclatement, de règle ou de rapprochement manuel n'est pas un
  * règlement. Le dialogue traduit toujours le **code** reçu — par la lecture
- * (`GET …/transactions/{id}`) comme par le refus au clic —, pour les neuf motifs,
+ * (`GET …/transactions/{id}`) comme par le refus au clic —, pour les dix motifs
+ * (`VAT_PERIOD_FILED` depuis la Story 85-5),
  * `INVOICE_CREDITED` compris, et `PERIOD_LOCKED` depuis la Story 53-6a (#1674 : la
  * contre-passation est datée de l'écriture, que la borne du verrou peut couvrir).
  *
@@ -15,10 +16,12 @@
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import type { ApiError } from '$lib/shared/types/api';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { vatPeriodFiledPeriod } from '$lib/shared/utils/settlement-cancel-blocked';
 import type {
 	CancelReconciliationResponse,
 	ReconciliationCancelCode,
 } from './reconciliation.types';
+import { vatLiabilityPhrases } from './vat-liability-label';
 
 const MOTIFS: readonly ReconciliationCancelCode[] = [
 	'BANK_TRANSACTION_NOT_RECONCILED',
@@ -28,11 +31,12 @@ const MOTIFS: readonly ReconciliationCancelCode[] = [
 	'LETTERING_ALL_LINES_IN_CLOSED_PERIODS',
 	'MATCHED_BANK_TRANSACTION',
 	'ACCOUNT_ARCHIVED',
+	'VAT_PERIOD_FILED',
 	'PERIOD_LOCKED',
 	'FISCAL_YEAR_INVALID',
 ];
 
-/** Le code est-il l'un des neuf motifs du dé-rapprochement ? */
+/** Le code est-il l'un des dix motifs du dé-rapprochement ? */
 export function isReconciliationCancelCode(code: string): code is ReconciliationCancelCode {
 	return (MOTIFS as readonly string[]).includes(code);
 }
@@ -101,6 +105,15 @@ export function reconciliationCancelMessage(
 			);
 			return `${base} ${through}`;
 		}
+		// Story 85-5 (revue de code P3, M1) — écriture codée dans une période de TVA déposée.
+		case 'VAT_PERIOD_FILED':
+			return vatPeriodFiledPeriod(
+				i18nMsg(
+					'reconciliation-cancel-blocked-vat-period-filed',
+					"L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+				),
+				label,
+			);
 		// Inatteignable pour le dé-rapprochement depuis la Story 53-6a ; clé et repli gardés.
 		case 'FISCAL_YEAR_INVALID':
 			return i18nMsg(
@@ -109,7 +122,7 @@ export function reconciliationCancelMessage(
 			);
 		default: {
 			// ⛔ C'est l'affectation à `never` qui fait rougir le type-check si un
-			// dixième motif s'ajoute au type sans s'ajouter ici.
+			// onzième motif s'ajoute au type sans s'ajouter ici.
 			const exhaustive: never = code;
 			return exhaustive;
 		}
@@ -127,6 +140,12 @@ export function reconciliationCancelDoneMessage(result: CancelReconciliationResp
 			'reconciliation-cancel-done-unlink-only',
 			'Le lien est retiré ; l’écriture reste celle de l’autre côté du virement.',
 		);
+	}
+	// Story tva4b-6 (AC-6) — le paiement d'une dette de TVA défait : la cible est de nouveau à payer
+	// (ou en attente de remboursement), selon le sens ; une cible inconnue, le message générique.
+	if (result.vatLiability) {
+		const phrase = vatLiabilityPhrases(result.vatLiability).cancelDone(result.vatLiability.direction);
+		if (phrase !== null) return phrase;
 	}
 	// Story 43-3 (#823, AC5) — un règlement groupé défait rouvre ses N factures.
 	const reopened = result.cancelledInvoices?.length ?? 0;

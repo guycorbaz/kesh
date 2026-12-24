@@ -1,9 +1,11 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Exercices comptables}
+\section{Exercices comptables}\label{sec:exercices}
 
 \subsection{Concept}
 
 Un exercice comptable est une période sur laquelle s'établissent les comptes annuels (bilan + compte de résultat). En Suisse, l'exercice est généralement civil (1\textsuperscript{er} janvier -- 31 décembre), mais d'autres périodes sont possibles (décalé, court, long).
+
+Si la liste des exercices n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1734
 
 \subsection{Création d'un nouvel exercice}
 
@@ -78,7 +80,7 @@ La clôture d'un exercice est une opération critique. Effectuez d'abord une sau
 
 \subsection{Réouverture d'un exercice clôturé}\label{sec:reouverture-exercice}
 
-En cas d'erreur découverte après clôture, un \textbf{administrateur} peut rouvrir l'exercice directement depuis l'interface : \emph{Administration} → \emph{Exercices comptables} → bouton \emph{Réouvrir} (visible uniquement pour les administrateurs sur un exercice clôturé). Un \textbf{motif est obligatoire} ; il est conservé, avec l'auteur et l'horodatage, dans le journal d'audit (\texttt{audit\_log}, conservation 10 ans). L'exercice rouvert redevient modifiable --- ses écritures saisies à la main se modifient de nouveau, si aucun exercice postérieur n'est clôturé et après délettrage pour celles dont une ligne est lettrée ---, puis pourra être re-clôturé.
+En cas d'erreur découverte après clôture, un \textbf{administrateur} peut rouvrir l'exercice directement depuis l'interface : \emph{Administration} → \emph{Exercices comptables} → bouton \emph{Réouvrir} (visible uniquement pour les administrateurs sur un exercice clôturé). Un \textbf{motif est obligatoire} ; il est conservé, avec l'auteur et l'horodatage, dans le journal d'audit (\texttt{audit\_log}). L'exercice rouvert redevient modifiable --- ses écritures saisies à la main se modifient de nouveau, si aucun exercice postérieur n'est clôturé et après délettrage pour celles dont une ligne est lettrée ---, puis pourra être re-clôturé.
 
 \begin{keshtip}
 On rouvre les exercices \textbf{du plus récent vers l'ancien} : si un exercice postérieur est encore clôturé, Kesh refuse la réouverture et indique lequel rouvrir d'abord. C'est l'ordre inverse de la clôture, qui va du plus ancien vers le plus récent~: ensemble, ils garantissent qu'aucun exercice ouvert ne précède un exercice clôturé. Effectuer cette opération avec parcimonie pour préserver l'intégrité légale.

@@ -39,6 +39,8 @@ export interface ContactResponse {
 	firstName: string | null;
 	lastName: string | null;
 	isClient: boolean;
+	/** Nombre de factures émises (validées, ou annulées par un avoir) ; absent des candidats fournisseur (Story 72-6a). */
+	clientInvoiceCount?: number;
 	isSupplier: boolean;
 	/** Chaîne d'affichage dérivée (#213). */
 	address: string | null;
@@ -55,6 +57,12 @@ export interface ContactResponse {
 	phone: string | null;
 	/** Forme normalisée `CHE109322551` (12 chars) ou null. Formatée à l'affichage. */
 	ideNumber: string | null;
+	/**
+	 * Story 85-4b (AC-11) — le numéro TVA du contact (85-4a) : `CHE` + 9 chiffres pour un numéro
+	 * suisse (forme normalisée, affichée par `formatVatNumber`), tel quel pour un autre pays.
+	 * Facultatif ici pour les réponses simulées antérieures.
+	 */
+	vatNumber?: string | null;
 	/** Numéro de client attribué par l'émetteur (Story 16-3b, #151). */
 	clientNumber: string | null;
 	defaultPaymentTerms: string | null;
@@ -87,6 +95,12 @@ export interface CreateContactRequest {
 	email?: string | null;
 	phone?: string | null;
 	ideNumber?: string | null;
+	/**
+	 * Story 85-4b (AC-11) — ⚠️ **non optionnel** (sur le modèle de `defaultRevenueAccountId` de
+	 * l'article, non sur celui d'`ideNumber`) : le `PUT` remplace tout, une clé omise **effacerait**
+	 * le numéro (85-4a, AC-11). Le champ vide part en `null`, le texte saisi tel quel.
+	 */
+	vatNumber: string | null;
 	/** Numéro de client (Story 16-3b, #151). Absent/`null`/`''` = non renseigné. */
 	clientNumber?: string | null;
 	defaultPaymentTerms?: string | null;
@@ -109,6 +123,8 @@ export interface UpdateContactRequest {
 	email?: string | null;
 	phone?: string | null;
 	ideNumber?: string | null;
+	/** Story 85-4b (AC-11) — cf. `CreateContactRequest` : non optionnel (remplacement complet). */
+	vatNumber: string | null;
 	/** Numéro de client (Story 16-3b, #151). Absent/`null`/`''` = non renseigné. */
 	clientNumber?: string | null;
 	defaultPaymentTerms?: string | null;

@@ -280,6 +280,8 @@ fn expected_path(with_bank: bool) -> Vec<&'static str> {
         "vat_rate.created",
         "vat_rate.created",
         "vat_rate.created",
+        // Story tva1-1a (AC-9) — le jeu suisse de codes TVA et les taux 2018-2023.
+        "vat_code.swiss_set_installed",
         "fiscal_year.created",
         "installation.step_completed",
     ]);
@@ -438,6 +440,16 @@ async fn production_path_writes_the_exact_sequence(pool: MySqlPool) {
         .map(|d| d["category"].as_str().unwrap())
         .collect();
     assert_eq!(categories, ["normal", "special", "reduced", "exempt"]);
+    // Story tva1-1a (AC-9) — une entrée de l'installation du jeu, en snake_case,
+    // qui porte les trente et un codes (Story 81-1c ; 83-4a ; 85-7a ; 85-6b1) et les
+    // quatre taux 2018-2023 ; aucun code retiré (Story 83-4a, AC-14).
+    let set = details_of(&all, "vat_code.swiss_set_installed");
+    assert_eq!(set.len(), 1);
+    assert_eq!(set[0]["codes_installed"].as_array().unwrap().len(), 31);
+    assert!(set[0]["codes_retired"].as_array().unwrap().is_empty());
+    assert_eq!(set[0]["rates_installed"].as_array().unwrap().len(), 4);
+    assert_eq!(set[0]["rates_installed"][0]["valid_from"], "2018-01-01");
+    assert!(set[0]["codes_skipped"].as_array().unwrap().is_empty());
     assert_eq!(details_of(&all, "fiscal_year.created").len(), 1);
 }
 
@@ -480,6 +492,10 @@ async fn settings_row_json(pool: &MySqlPool, company_id: i64) -> Value {
 
 /// La forme attendue de chaque `vat_rate.created` (forme de `routes/vat.rs`),
 /// relue des taux en base dans l'ordre d'insertion.
+///
+/// Story tva1-1a (AC-9) : bornée aux **quatre premières** lignes, les taux de 2024,
+/// seuls tracés en `vat_rate.created` ; les quatre taux 2018-2023, insérés ensuite
+/// par l'installation du jeu, sont dans l'entrée `vat_code.swiss_set_installed`.
 async fn vat_rate_rows_json(pool: &MySqlPool, company_id: i64) -> Vec<Value> {
     let rows: Vec<(
         i64,
@@ -489,7 +505,7 @@ async fn vat_rate_rows_json(pool: &MySqlPool, company_id: i64) -> Vec<Value> {
         Option<chrono::NaiveDate>,
     )> = sqlx::query_as(
         "SELECT id, category, CAST(rate AS CHAR), valid_from, valid_to \
-             FROM vat_rates WHERE company_id = ? ORDER BY id",
+             FROM vat_rates WHERE company_id = ? ORDER BY id LIMIT 4",
     )
     .bind(company_id)
     .fetch_all(pool)
@@ -575,6 +591,8 @@ async fn finalize_traces_only_what_it_inserted(pool: MySqlPool) {
         [
             "vat_rate.created",
             "vat_rate.created",
+            // Story tva1-1a (AC-9) : le jeu de codes, absent jusque-là, s'installe.
+            "vat_code.swiss_set_installed",
             "fiscal_year.created",
             "installation.step_completed",
         ]
@@ -816,27 +834,35 @@ async fn bank_account_created_updated_unchanged(pool: MySqlPool) {
 
 // --- Test 8 -----------------------------------------------------------------
 
-/// Test 8 — étapes franchies par jeton d'API : chaque entrée porte
-/// `actor_type = 'api_key'` et `actor_api_key_id` (AC 6).
+/// Test 8 — étapes franchies en session d'Administrateur : chaque entrée porte
+/// `actor_type = 'user'`, aucune clé, et l'administrateur pour auteur (AC 6).
+///
+/// Story 113-1 (#2072, décision de Guy du 2026-12-23) : ce test menait l'étape
+/// par une clé d'API `read-write`. Les étapes de l'assistant sont désormais
+/// fermées à toute clé (`API_KEY_ADMIN_FORBIDDEN`, prouvé une fois dans la
+/// boucle de `admin_pat_denied_e2e`) : l'attribution à une clé est devenue
+/// inatteignable, le test se remonte en session d'Administrateur, l'assertion
+/// d'acteur inversée (`actor_type = 'user'`, `actor_api_key_id IS NULL`,
+/// `user_id` = l'administrateur).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn api_key_steps_are_attributed_to_the_key(pool: MySqlPool) {
+async fn session_steps_are_attributed_to_the_admin(pool: MySqlPool) {
     let (app, jwt, _) = bootstrap(&pool).await;
-    let (key_id, key) =
-        create_key_via_http(&app.client, &app.base_url, &jwt, "onboarding", "read-write").await;
+    let admin_id = admin_user_id(&pool).await;
 
-    let check = |rows: Vec<(String, String, Option<i64>)>, expected: &[&str]| {
-        let actions: Vec<&str> = rows.iter().map(|(a, _, _)| a.as_str()).collect();
+    let check = |rows: Vec<(String, String, Option<i64>, i64)>, expected: &[&str]| {
+        let actions: Vec<&str> = rows.iter().map(|(a, _, _, _)| a.as_str()).collect();
         assert_eq!(actions, expected);
-        for (action, actor_type, actor_key) in &rows {
-            assert_eq!(actor_type, "api_key", "{action}");
-            assert_eq!(*actor_key, Some(key_id), "{action}");
+        for (action, actor_type, actor_key, user_id) in &rows {
+            assert_eq!(actor_type, "user", "{action}");
+            assert_eq!(*actor_key, None, "{action}");
+            assert_eq!(*user_id, admin_id, "{action}");
         }
     };
     let rows_after = |marker: i64| {
         let pool = pool.clone();
         async move {
-            sqlx::query_as::<_, (String, String, Option<i64>)>(
-                "SELECT action, actor_type, actor_api_key_id FROM audit_log WHERE id > ? ORDER BY id",
+            sqlx::query_as::<_, (String, String, Option<i64>, i64)>(
+                "SELECT action, actor_type, actor_api_key_id, user_id FROM audit_log WHERE id > ? ORDER BY id",
             )
             .bind(marker)
             .fetch_all(&pool)
@@ -849,7 +875,7 @@ async fn api_key_steps_are_attributed_to_the_key(pool: MySqlPool) {
     let marker = max_audit_id(&pool).await;
     let (status, body) = post(
         &app,
-        &key,
+        &jwt,
         "org-type",
         Some(json!({ "orgType": "Association" })),
     )
@@ -862,7 +888,7 @@ async fn api_key_steps_are_attributed_to_the_key(pool: MySqlPool) {
 
     set_step(&pool, 6).await;
     let marker = max_audit_id(&pool).await;
-    let (status, body) = post(&app, &key, "skip-bank", None).await;
+    let (status, body) = post(&app, &jwt, "skip-bank", None).await;
     assert_eq!(status, 200, "{body}");
     check(rows_after(marker).await, &["installation.step_completed"]);
 }
@@ -1126,7 +1152,7 @@ fn onboarding_sources_never_use_the_user_constructor() {
     ] {
         assert!(
             !src.contains(concat!("NewAuditLogEntry::", "user(")),
-            "{name} ne doit pas construire d'entrée par `::user` (dette #431)"
+            "{name} ne doit pas construire d'entrée par `::user` (#431)"
         );
     }
 }
@@ -1336,6 +1362,8 @@ async fn seed_demo_writes_its_synthesis_then_the_step(pool: MySqlPool) {
 
     let mut expected = before.clone();
     expected.extend([
+        // Story tva1-1a (AC-9) : l'installation du jeu précède la synthèse.
+        "vat_code.swiss_set_installed".to_string(),
         "installation.demo_seeded".to_string(),
         "installation.step_completed".to_string(),
     ]);
@@ -1396,7 +1424,10 @@ async fn seed_demo_counts_only_the_rates_it_inserted(pool: MySqlPool) {
         details_of(&all, "installation.demo_seeded"),
         [&expected_demo_details(&pool, company_id, 2).await]
     );
-    assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 4);
+    // Story tva1-1a (AC-9) : les quatre taux de 2024 et les quatre de 2018-2023,
+    // et les trente et un codes du jeu (Story 81-1c ; 83-4a ; 85-7a ; 85-6b1).
+    assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 8);
+    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 31);
 }
 
 // --- Test 2 (15-7b1) --------------------------------------------------------
@@ -1454,6 +1485,8 @@ async fn seed_demo_last_transaction_is_atomic(pool: MySqlPool, failing_action: &
         "drapeau provisoire intact"
     );
     assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 0);
+    // Story tva1-1a (AC-9) : aucun code du jeu.
+    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 0);
     assert_eq!(
         count_for_company(&pool, "company_invoice_settings", company_id).await,
         0
@@ -1488,52 +1521,70 @@ async fn seed_demo_is_atomic_with_its_step_entry(pool: MySqlPool) {
     seed_demo_last_transaction_is_atomic(pool, "installation.step_completed").await;
 }
 
-/// Test 2, variante — le déclencheur fait échouer la PREMIÈRE écriture
-/// (`installation.demo_seeded`).
+/// Test 2, variante — le déclencheur fait échouer la synthèse
+/// (`installation.demo_seeded`). Depuis la Story tva1-1a, l'entrée
+/// `vat_code.swiss_set_installed` la précède : ce n'est plus la première
+/// écriture d'audit de la transaction.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn seed_demo_is_atomic_with_its_synthesis_entry(pool: MySqlPool) {
     seed_demo_last_transaction_is_atomic(pool, "installation.demo_seeded").await;
 }
 
+/// Test 2, variante (Story tva1-1a, AC-9) — le déclencheur fait échouer la
+/// PREMIÈRE écriture d'audit, `vat_code.swiss_set_installed` : aucun code, aucun
+/// taux 2018-2023, aucune entrée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn seed_demo_is_atomic_with_its_swiss_set_entry(pool: MySqlPool) {
+    seed_demo_last_transaction_is_atomic(pool, "vat_code.swiss_set_installed").await;
+}
+
 // --- Test 3 (15-7b1) --------------------------------------------------------
 
-/// Test 3 (15-7b1, AC 7) — `seed-demo` par jeton d'API `read-write` (créé sous
-/// le JWT de l'administrateur) : les deux dernières entrées sont attribuées au
-/// jeton. Journal lu par le pool — il n'est pas lisible par jeton.
+/// Test 3 (15-7b1, AC 7) — `seed-demo` en session d'Administrateur : les trois
+/// dernières entrées sont attribuées à l'administrateur, aucune à une clé.
+///
+/// Story 113-1 (#2072, décision de Guy du 2026-12-23) : ce test menait l'étape
+/// par une clé d'API `read-write`. Les étapes de l'assistant sont désormais
+/// fermées à toute clé (`API_KEY_ADMIN_FORBIDDEN`, prouvé une fois dans la
+/// boucle de `admin_pat_denied_e2e`) : l'attribution à une clé est devenue
+/// inatteignable, le test se remonte en session d'Administrateur, l'assertion
+/// d'acteur inversée (`actor_type = 'user'`, `actor_api_key_id IS NULL`,
+/// `user_id` = l'administrateur).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn seed_demo_by_api_key_is_attributed_to_the_key(pool: MySqlPool) {
+async fn seed_demo_by_session_is_attributed_to_the_admin(pool: MySqlPool) {
     let (app, jwt, company_id) = bootstrap(&pool).await;
     assert!(
         is_stub(&pool, company_id).await,
         "montage : société provisoire"
     );
-    let (key_id, key) =
-        create_key_via_http(&app.client, &app.base_url, &jwt, "demo", "read-write").await;
+    let admin_id = admin_user_id(&pool).await;
     to_demo_step(&app, &jwt).await;
     let before = audit_sequence(&pool).await;
-    assert_eq!(before[..2], ["user.created", "api_key.created"]);
     let marker = max_audit_id(&pool).await;
 
-    let (status, body) = post(&app, &key, "seed-demo", None).await;
+    let (status, body) = post(&app, &jwt, "seed-demo", None).await;
     assert_eq!(status, 200, "{body}");
 
     let mut expected = before.clone();
     expected.extend([
+        // Story tva1-1a (AC-9) : attribuée à l'administrateur, comme les deux suivantes.
+        "vat_code.swiss_set_installed".to_string(),
         "installation.demo_seeded".to_string(),
         "installation.step_completed".to_string(),
     ]);
     assert_eq!(audit_sequence(&pool).await, expected);
-    let rows: Vec<(String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT action, actor_type, actor_api_key_id FROM audit_log WHERE id > ? ORDER BY id",
+    let rows: Vec<(String, String, Option<i64>, i64)> = sqlx::query_as(
+        "SELECT action, actor_type, actor_api_key_id, user_id FROM audit_log WHERE id > ? ORDER BY id",
     )
     .bind(marker)
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(rows.len(), 2);
-    for (action, actor_type, actor_key) in &rows {
-        assert_eq!(actor_type, "api_key", "{action}");
-        assert_eq!(*actor_key, Some(key_id), "{action}");
+    assert_eq!(rows.len(), 3);
+    for (action, actor_type, actor_key, user_id) in &rows {
+        assert_eq!(actor_type, "user", "{action}");
+        assert_eq!(*actor_key, None, "{action}");
+        assert_eq!(*user_id, admin_id, "{action}");
     }
 }
 
@@ -1562,7 +1613,7 @@ fn seed_demo_sources_keep_the_actor_and_the_stub_in_the_transaction() {
     let seed = normalized(include_str!("../../kesh-seed/src/lib.rs"));
     assert!(
         !seed.contains(concat!("newauditlogentry::", "user(")),
-        "kesh-seed ne doit pas construire d'entrée par `::user` (dette #431)"
+        "kesh-seed ne doit pas construire d'entrée par `::user` (#431)"
     );
     let handler = normalized(include_str!("../src/routes/onboarding.rs"));
     assert!(
@@ -1609,6 +1660,8 @@ async fn assert_last_transaction_wrote_nothing(
     assert!(!is_demo(pool).await, "is_demo non levé");
     assert!(is_stub(pool, company_id).await, "drapeau provisoire intact");
     assert_eq!(count_for_company(pool, "vat_rates", company_id).await, 0);
+    // Story tva1-1a (AC-9) : aucun code du jeu.
+    assert_eq!(count_for_company(pool, "vat_codes", company_id).await, 0);
     assert_eq!(
         count_for_company(pool, "company_invoice_settings", company_id).await,
         0
@@ -1756,13 +1809,18 @@ async fn seed_demo_last_transaction_is_replayed_on_deadlock(pool: MySqlPool) {
     assert_eq!(fired, 1, "le déclencheur a levé une 1213, une fois");
     let mut expected = before;
     expected.extend([
+        // Story tva1-1a (AC-9) : rejouée avec le reste de la transaction.
+        "vat_code.swiss_set_installed".to_string(),
         "installation.demo_seeded".to_string(),
         "installation.step_completed".to_string(),
     ]);
     assert_eq!(audit_sequence(&pool).await, expected);
     assert_eq!(state_row(&pool).await.0, 3);
     assert!(!is_stub(&pool, company_id).await);
-    assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 4);
+    // Story tva1-1a (AC-9) : quatre taux de 2024 et quatre de 2018-2023 ;
+    // trente et un codes (Story 81-1c ; 83-4a ; 85-7a ; 85-6b1).
+    assert_eq!(count_for_company(&pool, "vat_rates", company_id).await, 8);
+    assert_eq!(count_for_company(&pool, "vat_codes", company_id).await, 31);
 }
 
 // ===========================================================================
@@ -2086,6 +2144,18 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "reconciliation_rules",
     "supplier_invoice_lines",
     "supplier_invoices",
+    // Story tva1-1a (AC-13) : le jeu suisse n'a aucune équivalence.
+    "vat_code_equivalences",
+    // Story tva1-3 (AC-14, AC-18) : l'onboarding n'écrit aucun réglage TVA,
+    // l'assujettissement se déclare.
+    "vat_registrations",
+    // Story 84-1 : l'onboarding ne dépose aucun décompte de TVA.
+    "vat_return_documents",
+    "vat_return_lines",
+    // Story tva4b-1 : ni ne comptabilise, ni n'annule.
+    "vat_return_settlement_cancellations",
+    "vat_returns",
+    "vat_years",
 ];
 
 /// Test 4 (15-7b2, AC 2, 3, 5) — remise à zéro réussie d'une démonstration
@@ -2102,6 +2172,8 @@ async fn reset_clears_every_company_table_and_traces_itself(pool: MySqlPool) {
         "accounts",
         "fiscal_years",
         "vat_rates",
+        // Story tva1-1a (AC-13) : peuplée par le seed de démonstration.
+        "vat_codes",
         "company_invoice_settings",
         "contacts",
         "products",
@@ -3204,13 +3276,21 @@ async fn seed_demo_after_a_settings_get_designates_the_vat_accounts(pool: MySqlP
     );
 }
 
-/// Revue P1, E7 (mutation M17) — une finalisation faite par une clé d'API, sur une
-/// ligne vierge, attribue `company_invoice_settings.updated` à la clé.
+/// Revue P1, E7 (mutation M17) — une finalisation faite en session
+/// d'Administrateur, sur une ligne vierge, attribue
+/// `company_invoice_settings.updated` à l'administrateur, sans clé.
+///
+/// Story 113-1 (#2072, décision de Guy du 2026-12-23) : ce test menait l'étape
+/// par une clé d'API `read-write`. Les étapes de l'assistant sont désormais
+/// fermées à toute clé (`API_KEY_ADMIN_FORBIDDEN`, prouvé une fois dans la
+/// boucle de `admin_pat_denied_e2e`) : l'attribution à une clé est devenue
+/// inatteignable, le test se remonte en session d'Administrateur, l'assertion
+/// d'acteur inversée (`actor_type = 'user'`, `actor_api_key_id IS NULL`,
+/// `user_id` = l'administrateur).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn finalize_completion_by_an_api_key_is_attributed_to_the_key(pool: MySqlPool) {
+async fn finalize_completion_by_session_is_attributed_to_the_admin(pool: MySqlPool) {
     let (app, jwt, _) = bootstrap(&pool).await;
-    let (key_id, key) =
-        create_key_via_http(&app.client, &app.base_url, &jwt, "onboarding", "read-write").await;
+    let admin_id = admin_user_id(&pool).await;
     for (route, body) in [
         ("language", Some(json!({ "language": "FR" }))),
         ("mode", Some(json!({ "mode": "guided" }))),
@@ -3220,20 +3300,21 @@ async fn finalize_completion_by_an_api_key_is_attributed_to_the_key(pool: MySqlP
         ("coordinates", Some(coordinates_body("Clé SA"))),
         ("skip-bank", None),
     ] {
-        let (status, body) = post(&app, &key, route, body).await;
+        let (status, body) = post(&app, &jwt, route, body).await;
         assert_eq!(status, 200, "{route} : {body}");
     }
-    get_invoice_settings(&app, &key).await;
+    get_invoice_settings(&app, &jwt).await;
 
-    let (status, body) = post(&app, &key, "finalize", None).await;
+    let (status, body) = post(&app, &jwt, "finalize", None).await;
     assert_eq!(status, 200, "finalize : {body}");
-    let (actor_type, actor_key): (String, Option<i64>) = sqlx::query_as(
-        "SELECT actor_type, actor_api_key_id FROM audit_log \
+    let (actor_type, actor_key, user_id): (String, Option<i64>, i64) = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id, user_id FROM audit_log \
          WHERE action = 'company_invoice_settings.updated'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(actor_type, "api_key");
-    assert_eq!(actor_key, Some(key_id));
+    assert_eq!(actor_type, "user");
+    assert_eq!(actor_key, None);
+    assert_eq!(user_id, admin_id);
 }

@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -13,14 +16,43 @@
 	import { ROLE_OPTIONS, userRoleLabel } from '$lib/shared/utils/role-label';
 	import type { Role, UserResponse, UserListResponse } from '$lib/shared/types/user';
 
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import {
+		passwordPolicy,
+		isPasswordBlank,
+		isPasswordLongEnough,
+	} from '$lib/shared/utils/password-policy.svelte';
+
 	const PAGE_SIZE = 50;
-	const MIN_PASSWORD_LENGTH = 12;
+	// #2069 — longueur minimale RÉGLÉE sur le serveur (lue dans `GET /health`) ;
+	// comptée en points de code Unicode comme le serveur.
+	let minPasswordLength = $derived(passwordPolicy.passwordMinLength);
+	let passwordTooShortMessage = $derived(
+		i18nMsg(
+			'users-password-too-short',
+			'Le mot de passe doit contenir au moins { $min } caractères.',
+			{ min: minPasswordLength },
+		),
+	);
+	let passwordBlankMessage = $derived(
+		i18nMsg('users-password-blank', 'Le mot de passe ne peut pas être vide.'),
+	);
+
+	/** Message de refus d'un mot de passe saisi (blanc ou trop court), ou '' s'il passe. */
+	function passwordProblem(password: string): string {
+		if (isPasswordBlank(password)) return passwordBlankMessage;
+		if (!isPasswordLongEnough(password, minPasswordLength)) return passwordTooShortMessage;
+		return '';
+	}
 
 	// --- State ---
 	let users = $state<UserResponse[]>([]);
 	let total = $state(0);
 	let offset = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun utilisateur trouvé » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
 
 	// Create dialog
 	let createOpen = $state(false);
@@ -63,19 +95,27 @@
 
 	// --- API ---
 	async function loadUsers() {
+		// 105-2 (#2121) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture ; le jeton écarte
+		// la réponse d'une lecture dépassée par une plus récente.
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const res = await apiClient.get<UserListResponse>(`/api/v1/users?limit=${PAGE_SIZE}&offset=${offset}`);
+			if (seq !== loadSeq) return;
 			users = res.items;
 			total = res.total;
 		} catch (err) {
-			if (isApiError(err)) {
-				toast.error(err.message);
-			} else {
-				toast.error('Erreur inattendue.');
-			}
+			if (seq !== loadSeq) return;
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('users-load-error', "Les utilisateurs n'ont pas pu être chargés.")
+			);
+			users = [];
+			total = 0;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -103,7 +143,8 @@
 
 	let createValidation = $derived.by(() => {
 		if (!createUsername.trim()) return 'Le nom d\'utilisateur est requis.';
-		if (createPassword.length < MIN_PASSWORD_LENGTH) return `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`;
+		const createPasswordProblem = passwordProblem(createPassword);
+		if (createPasswordProblem) return createPasswordProblem;
 		if (createPassword !== createConfirm) return 'Les mots de passe ne correspondent pas.';
 		// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK,
 		// sinon pré-validation miroir du backend (autoritatif).
@@ -237,7 +278,8 @@
 	}
 
 	let resetValidation = $derived.by(() => {
-		if (resetPassword.length < MIN_PASSWORD_LENGTH) return `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`;
+		const resetPasswordProblem = passwordProblem(resetPassword);
+		if (resetPasswordProblem) return resetPasswordProblem;
 		if (resetPassword !== resetConfirm) return 'Les mots de passe ne correspondent pas.';
 		return '';
 	});
@@ -284,7 +326,9 @@
 	// Initial load — $effect ensures auth state is hydrated before API call
 	$effect(() => {
 		if (authState.isAuthenticated) {
-			loadUsers();
+			// `untrack` : la lecture lit `offset`, que `nextPage` / `prevPage` changent avant de relire eux-mêmes ;
+			// sans lui l'effet relancerait une seconde lecture par changement de page.
+			untrack(() => loadUsers());
 		}
 	});
 </script>
@@ -304,6 +348,16 @@
 <!-- Tableau des utilisateurs -->
 {#if loading && users.length === 0}
 	<p class="text-sm text-text-muted">Chargement…</p>
+{:else if loadError}
+	<!-- Story 105-2 (#2121, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="users-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="users-retry" onclick={() => loadUsers()}>
+				{i18nMsg('users-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else}
 	<Table.Root data-testid="user-table">
 		<Table.Header>

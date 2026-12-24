@@ -21,6 +21,7 @@
 //! Pré-requis : MariaDB démarré (`sqlx::test` crée une DB éphémère par test).
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{InvoiceUpdate, NewCreditNote, NewInvoice, NewInvoiceLine};
 use kesh_db::errors::{DbError, RevenueAccountRejection};
@@ -39,8 +40,9 @@ fn invoice_date() -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client 16-1a".into(),
@@ -130,6 +132,8 @@ async fn set_default_revenue(pool: &MySqlPool, company_id: i64, account_id: Opti
 fn lines_from(spec: &[(Decimal, Decimal, Option<i64>)]) -> Vec<NewInvoiceLine> {
     spec.iter()
         .map(|(price, rate, account)| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             description: "Ligne".into(),
             quantity: dec!(1),
             unit_price: *price,
@@ -147,6 +151,8 @@ async fn create_draft(
     spec: &[(Decimal, Decimal, Option<i64>)],
 ) -> Result<i64, DbError> {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: invoice_date(),
@@ -155,7 +161,7 @@ async fn create_draft(
         lines: lines_from(spec),
         project_id: None,
     };
-    invoices::create(pool, seeded.admin_user_id, new)
+    invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .map(|(inv, _)| inv.id)
 }
@@ -225,10 +231,14 @@ async fn credit_note_cancels_ventilated_invoice_account_by_account(pool: MySqlPo
     .await
     .expect("create draft");
 
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("validate");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     // La facture ventile bien sur les deux comptes.
     assert_eq!(credit_on(&validated.journal_entry, services), dec!(1000.00));
@@ -241,7 +251,7 @@ async fn credit_note_cancels_ventilated_invoice_account_by_account(pool: MySqlPo
             invoice_id,
             date: invoice_date(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -292,10 +302,14 @@ async fn credit_note_uses_materialized_account_not_current_default(pool: MySqlPo
     .await
     .expect("create draft");
 
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("validate");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
     assert_eq!(
         credit_on(&validated.journal_entry, original_default),
         dec!(1000.00),
@@ -333,7 +347,7 @@ async fn credit_note_uses_materialized_account_not_current_default(pool: MySqlPo
             invoice_id,
             date: invoice_date(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -433,13 +447,14 @@ async fn update_rejects_invalid_account(pool: MySqlPool) {
         seeded.company_id,
         invoice_id,
         1,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         InvoiceUpdate {
             contact_id: contact,
             date: invoice_date(),
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(archived))]),
         },
     )
@@ -500,10 +515,14 @@ async fn validate_rejects_account_retyped_after_draft(pool: MySqlPool) {
 
     set_account_type(&pool, services, "Expense").await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     let rejected = expect_invalid_accounts(err);
     assert_eq!(rejected[0].line_number, Some(1));
     assert_eq!(rejected[0].reason, RevenueAccountRejection::NotRevenue);
@@ -529,10 +548,14 @@ async fn validate_rejects_account_made_non_postable(pool: MySqlPool) {
 
     set_account_postable(&pool, services, false).await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     let rejected = expect_invalid_accounts(err);
     assert_eq!(rejected[0].reason, RevenueAccountRejection::NotPostable);
 }
@@ -555,10 +578,14 @@ async fn validate_rejects_account_archived_after_draft(pool: MySqlPool) {
 
     set_account_active(&pool, services, false).await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     let rejected = expect_invalid_accounts(err);
     assert_eq!(rejected[0].reason, RevenueAccountRejection::Inactive);
 }
@@ -580,9 +607,14 @@ async fn credit_note_fails_when_snapshot_account_archived(pool: MySqlPool) {
     )
     .await
     .expect("create draft");
-    invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     set_account_active(&pool, services, false).await;
 
@@ -593,7 +625,7 @@ async fn credit_note_fails_when_snapshot_account_archived(pool: MySqlPool) {
             invoice_id,
             date: invoice_date(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("doit être refusé");
@@ -626,9 +658,14 @@ async fn credit_note_ignores_postable_and_type_changes(pool: MySqlPool) {
     )
     .await
     .expect("create draft");
-    invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     set_account_postable(&pool, services, false).await;
     set_account_type(&pool, services, "Expense").await;
@@ -640,7 +677,7 @@ async fn credit_note_ignores_postable_and_type_changes(pool: MySqlPool) {
             invoice_id,
             date: invoice_date(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("l'avoir doit passer : seule l'inactivité est bloquante");
@@ -666,10 +703,14 @@ async fn validate_rejects_retyped_company_default(pool: MySqlPool) {
 
     set_account_type(&pool, default_revenue, "Expense").await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     let rejected = expect_invalid_accounts(err);
     assert_eq!(rejected.len(), 1);
     assert_eq!(
@@ -694,10 +735,14 @@ async fn validate_accepts_non_postable_company_default(pool: MySqlPool) {
 
     set_account_postable(&pool, default_revenue, false).await;
 
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("l'exemption D3-bis doit laisser passer");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("l'exemption D3-bis doit laisser passer");
     assert_eq!(
         credit_on(&validated.journal_entry, default_revenue),
         dec!(100.00)
@@ -725,10 +770,14 @@ async fn validate_rejects_archived_company_default(pool: MySqlPool) {
 
     set_account_active(&pool, default_revenue, false).await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     let rejected = expect_invalid_accounts(err);
     assert_eq!(rejected.len(), 1);
     assert_eq!(
@@ -767,12 +816,22 @@ async fn null_and_explicit_default_are_equivalent(pool: MySqlPool) {
     .await
     .expect("création avec le défaut explicite acceptée — exemption D3-bis");
 
-    let va = invoices::validate_invoice(&pool, seeded.company_id, a, seeded.admin_user_id)
-        .await
-        .expect("validate A");
-    let vb = invoices::validate_invoice(&pool, seeded.company_id, b, seeded.admin_user_id)
-        .await
-        .expect("validate B");
+    let va = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        a,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate A");
+    let vb = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        b,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate B");
 
     // Même écriture : mêmes comptes, mêmes montants, même ordre.
     let shape = |je: &kesh_db::entities::JournalEntryWithLines| -> Vec<(i64, Decimal, Decimal)> {
@@ -803,10 +862,14 @@ async fn null_and_explicit_default_merge_into_one_credit_line(pool: MySqlPool) {
     )
     .await
     .expect("create draft");
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("validate");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     let revenue_lines = validated
         .journal_entry
@@ -850,10 +913,14 @@ async fn fallback_follows_settings_column_not_role(pool: MySqlPool) {
     let invoice_id = create_draft(&pool, &seeded, contact, &[(dec!(500.00), dec!(0), None)])
         .await
         .expect("create draft");
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("validate");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     assert_eq!(
         credit_on(&validated.journal_entry, configured),
@@ -888,10 +955,14 @@ async fn validate_rejects_zero_total_invoice(pool: MySqlPool) {
     .await
     .expect("un brouillon à zéro reste créable");
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     match err {
         DbError::InvalidInput(code) => assert_eq!(code, "invoiceTotalZero"),
         other => panic!("attendu InvalidInput(invoiceTotalZero), reçu {other:?}"),
@@ -927,13 +998,14 @@ async fn draft_crud_survives_archived_company_default(pool: MySqlPool) {
         seeded.company_id,
         invoice_id,
         1,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         InvoiceUpdate {
             contact_id: contact,
             date: invoice_date(),
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(200.00), dec!(0), None)]),
         },
     )
@@ -1027,13 +1099,14 @@ async fn changing_only_the_account_is_not_a_no_op(pool: MySqlPool) {
         seeded.company_id,
         invoice_id,
         1,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         InvoiceUpdate {
             contact_id: contact,
             date: invoice_date(),
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(services))]),
         },
     )
@@ -1073,9 +1146,14 @@ async fn audit_before_snapshot_predates_materialization(pool: MySqlPool) {
     .await
     .expect("create draft");
 
-    invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     let details: serde_json::Value = sqlx::query_scalar(
         "SELECT details_json FROM audit_log \
@@ -1242,10 +1320,14 @@ async fn null_line_credit_note_falls_back_to_current_default_known_limitation(po
     let invoice_id = create_draft(&pool, &seeded, contact, &[(dec!(1000.00), dec!(0), None)])
         .await
         .expect("create draft");
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect("validate");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
     assert_eq!(
         credit_on(&validated.journal_entry, original_default),
         dec!(1000.00),
@@ -1272,7 +1354,7 @@ async fn null_line_credit_note_falls_back_to_current_default_known_limitation(po
             invoice_id,
             date: invoice_date(),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("l'avoir est émis sans erreur — c'est précisément le problème");
@@ -1400,10 +1482,14 @@ async fn validate_rejects_revenue_account_made_foreign_currency_after_draft(pool
     set_account_usd(&pool, seeded.company_id, services).await;
     let entries_before = count_rows(&pool, "journal_entries", seeded.company_id).await;
 
-    let err =
-        invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-            .await
-            .expect_err("doit être refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("doit être refusé");
     match err {
         DbError::AccountInForeignCurrency {
             account_id: Some(id),

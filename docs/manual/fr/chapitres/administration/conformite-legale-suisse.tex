@@ -1,6 +1,6 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \Needspace{12\baselineskip}
-\section{Conformité légale suisse}
+\section{Conformité légale suisse}\label{sec:conformite}
 \keshdebuttroisparties
 \sloppy % commandes et chemins en police fixe : étirer les espaces plutôt que déborder
 
@@ -44,11 +44,11 @@ Les gestes se décrivent au manuel utilisateur, chapitres \emph{Écritures compt
     \item Seul l'Administrateur supprime un brouillon de facture. % R208
     \item Les bornes de ces gestes (exercice clos, verrou de période, ligne lettrée) sont dans les chapitres du manuel utilisateur nommés ci-dessus. Kesh y refuse le geste et dit pourquoi. % R209
     \item La contre-passation corrige une écriture que Kesh ne laisse plus modifier. % R210
-    \item Le journal d'audit ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session (\S\ref{sec:conformite-audit}). % R211
+    \item Le journal d'audit ne porte ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire ; la connexion « rester connecté » y est inscrite (\S\ref{sec:conformite-audit}). % R211
 \end{itemize}
 
 %%── 3 ──
-\subsection{Conserver les livres}
+\subsection{Conserver les livres}\label{sec:conserver-livres}
 
 \keshconcept
 
@@ -126,10 +126,13 @@ Kesh refuse un compte désigné dans les cas suivants.
     \item Un compte désigné qui devient non imputable ne bloque pas les autres réglages. Il bloque les factures qui l'emploient, et Kesh les laisse en brouillon. % R229
     \item Un compte désigné dont vous changez le type fait refuser ces factures. Enregistrer la page sans rien changer fait nommer le compte au mauvais type. % R230
     \item Sans compte de TVA due, Kesh refuse de valider une facture qui porte de la TVA. Sans impôt préalable, il refuse une facture fournisseur à TVA. % R231
+    \item Une facture codée qui porte de la TVA exige en plus que le compte de TVA due porte le rôle \emph{TVA due} au plan comptable~; sinon Kesh refuse de la valider, nomme le compte et conseille de désigner un compte de passif qui porte ce rôle, ou de lui rendre ce rôle.
+    \item Le PDF d'une facture codée imprime les indications de l'art.~26 LTVA~: le net, la TVA par taux avec sa base, le brut, le numéro TVA de la société et, s'il est connu, celui du client~; une mention pour une exportation, une prestation à l'étranger, une procédure de déclaration ou une prestation exclue, et la mention d'autoliquidation quand sa case est cochée (manuel utilisateur, section \emph{Le pied et les mentions de TVA du PDF}). \keshAttention\ \emph{À confirmer~:} le texte de ces mentions et leur langue, celle du document.
     \item Un avoir ignore le type et l'imputabilité de ces comptes, mais refuse un compte archivé. % R232
-    \item \keshAttention\ Kesh n'écrit rien sur le compte de décompte. Passez à la main l'écriture qui y reporte la TVA due et l'impôt préalable. % R233
-    \item Kesh ne rapproche pas le décompte du solde du compte de TVA due. Vous contrôlez cette concordance avec votre comptable. % R234
-    \item Kesh applique la méthode effective. Il ne gère pas le taux de la dette fiscale nette, ni le format de décompte officiel. % R235
+    \item \keshAttention\ Kesh propose l'écriture de décompte d'un décompte déposé, que vous confirmez~: elle reporte la TVA due et l'impôt préalable déclarés sur le compte qui porte le rôle \emph{Décompte TVA} au plan comptable (manuel utilisateur, section \emph{Comptabiliser le décompte}). Le compte de décompte désigné sur cette page n'y sert pas~: sans compte au rôle \emph{Décompte TVA}, la comptabilisation est refusée, même si ce compte-ci est désigné. Pour la méthode des taux de la dette fiscale nette ou des taux forfaitaires, passez encore cette écriture à la main. % R233
+    \item L'écriture de décompte ne se supprime pas~: son annulation la contre-passe, et l'écriture comme sa contre-passation restent au journal ; les pièces du dépôt, qu'elle montre comme justificatifs, se conservent avec le décompte (art.~70 LTVA).
+    \item Kesh rapproche l'impôt du décompte du mouvement des comptes de TVA due et d'impôt préalable de la période, écriture par écriture~: c'est la concordance (manuel utilisateur, section \emph{Décompte TVA}). Kesh garde chaque décompte déposé, ses versions et ses pièces (art.~70 LTVA), et prépare la concordance annuelle (art.~72 al.~1 LTVA) depuis ces dépôts (manuel utilisateur, section \emph{La concordance annuelle}) ; la vérification de l'exercice entier reste à vous et à votre comptable. % R234
+    \item Kesh établit le décompte de l'AFC selon la méthode effective et les contre-prestations convenues, à partir des lignes codées du grand livre, et produit son fichier XML (eCH-0217) à importer au portail de l'AFC. Il ne dépose rien lui-même. Il ne gère ni le taux de la dette fiscale nette, ni les taux forfaitaires, ni les contre-prestations reçues. % R235
     \item La TVA n'est pas complète~: lisez le manuel utilisateur, chapitre \emph{Bienvenue dans Kesh}. % R236
 \end{itemize}
 
@@ -182,35 +185,54 @@ Solder le reste éteint ce qu'un client ne paiera pas. Kesh passe la somme à un
     \item À la fin de l'assistant de démarrage, Kesh désigne ces trois comptes. Il le fait seulement si les réglages sont vierges et si le compte n'est pas en devise. % R245
     \item Le plan des associations ne propose aucun compte d'escompte~: son 3800 est \emph{Autres produits}. Créez un compte, puis désignez-le. % R246
     \item Un réglage peut rester vide. Créez au besoin le compte, puis choisissez-le. % R247
-    \item Kesh refuse un solde du reste, sans rien écrire, dans un cas. Le compte de la nature, celui de l'arrondi ou celui de la TVA due est alors le compte des débiteurs de la facture. % R248
+    \item Kesh refuse un solde du reste, sans rien écrire, dans deux cas. Le compte de la nature ou celui de l'arrondi est le compte des débiteurs de la facture~; ou la TVA de la facture ne se retrouve pas sur son écriture de vente (l'écriture a été retouchée)~: corrigez alors par une écriture manuelle. % R248
+    \item Le compte de pertes sur créances sert aussi au rapprochement bancaire. Quand une facture client seule, payée en moins au-delà du seuil, se règle par le geste \emph{Régler des factures\ldots}, Kesh enregistre le paiement, puis solde le reste à ce compte, en perte sur débiteur (manuel utilisateur, chapitre «~Rapprochement bancaire~»). Tant qu'aucun compte de pertes sur créances n'est désigné, \emph{Enregistrer} reste grisé dans cette fenêtre. % R1700
+    \item Si cette facture porte de la TVA et qu'aucun compte de TVA due n'est désigné, ce solde échoue après le paiement~: le paiement reste enregistré et la facture reste ouverte du reste. Désignez le compte, puis soldez le reste depuis la fiche de la facture. % R1701
 \end{itemize}
 
 %%── 8 ──
-\subsection{L'écart admis pour un règlement de plusieurs factures}\label{sec:ecart-admis-reglement-groupe}
+\subsection{L'écart du geste \emph{Régler des factures\ldots} et le seuil du compte d'arrondi}\label{sec:ecart-admis-reglement-groupe}
 
 \keshconcept
 
-Un client peut payer plusieurs factures d'un seul virement. Le montant reçu peut différer du total dû. Kesh admet un écart jusqu'à un plafond que vous fixez.
+Depuis le relevé, le geste \emph{Régler des factures\ldots} règle une ou plusieurs factures d'un seul versement --- une facture seule dès que le versement en diffère d'au moins un centime. Le montant versé peut différer du total dû. Kesh admet cet écart jusqu'à un plafond que vous fixez~; le même plafond borne l'écart d'une ligne des propositions marquée «~Écart à traiter~», une fois traitée. Un second réglage, le seuil, choisit le compte que Kesh vous propose pour l'écart.
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Ouvrez \emph{Administration} → \emph{Facturation}, section \emph{Règlement de plusieurs factures}.
+    \item Ouvrez \emph{Administration} → \emph{Facturation}, section \emph{Régler des factures depuis le relevé}.
     \item Écrivez l'écart admis, au centime.
+    \item Écrivez le seuil du compte d'arrondi, au centime.
     \item Enregistrez.
 \end{keshetapes}
 
 \keshregles
 
+Le plafond~:
+
 \begin{itemize}
     \item Le plafond vaut 5.00 par défaut. Il va de 0 à 100.00, au centime. % R249
     \item À 0, Kesh n'admet aucun écart. Seul l'arrondi sous le centime n'y est pas soumis. % R250
-    \item Au-delà du plafond, Kesh refuse le règlement et n'écrit rien. % R251
+    \item Au-delà du plafond, Kesh refuse ce règlement et n'écrit rien. L'acceptation d'une proposition sans écart n'est pas soumise au plafond~; une ligne marquée «~Écart à traiter~» l'est, une fois traitée. % R251
     \item Kesh lit le plafond au moment du geste. Le modifier ne touche aucun règlement passé. % R252
     \item Seul un administrateur règle le plafond. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. % R253
-    \item Le compte de l'écart se choisit à chaque règlement, non à cette page. % R254
+    \item Le compte de l'écart se choisit à chaque règlement, non à cette page~: Kesh en propose un selon le seuil, et vous le gardez ou le changez. % R254
     \item Écrivez \texttt{1.25} pour un franc vingt-cinq. L'écran refuse \texttt{1.250}, qui prête à confusion. % R255
     \item Si une valeur posée dans la base a plus de deux décimales, l'écran l'arrondit. Cela ne fausse aucun compte. % R256
+    \item Un montant négatif est refusé comme illisible, comme pour le seuil ci-dessous. % R1603
+\end{itemize}
+
+Le seuil du compte d'arrondi~:
+
+\begin{itemize}
+    \item Le seuil vaut 0.05 par défaut. Il va de 0 à 1.00, au centime. Au-delà, l'écran refuse la saisie~: «~Le seuil va de 0 à 1.00.~» % R1229
+    \item Le seuil vaut dans les deux sens~: avec 0.05, un écart de 5 centimes en plus ou en moins reste dans le seuil. % R1601
+    \item Un montant négatif est refusé comme illisible, pour le seuil comme pour le plafond~: «~Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 2 décimales au plus.~» % R1602
+    \item Seul un administrateur règle le seuil, à \emph{Administration} → \emph{Facturation}. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. Le seuil vaut dès l'enregistrement, sans redémarrage, pour les fenêtres de règlement et les panneaux de traitement d'un écart (liste des propositions) ouverts ensuite. Une fenêtre ou un panneau déjà ouverts gardent l'ancien seuil~; un traitement déjà confirmé dans la liste reste tel quel (cas rare). % R1230
+    \item Le seuil ne fait que choisir le traitement proposé pour l'écart. Jusqu'au seuil, Kesh propose le compte de différences d'arrondi. Au-delà, il propose un autre traitement selon le cas --- frais bancaires, perte sur débiteur --- ou aucun compte. Vous acceptez ou modifiez la proposition. Le seuil ne refuse aucun règlement et ne touche aucune écriture passée. % R1231
+    \item Le plafond borne l'écart admis par le geste \emph{Régler des factures\ldots} et par une ligne marquée traitée des propositions~; le seuil choisit le traitement proposé. Un seuil plus haut que le plafond n'a pas d'effet nuisible~: le compte d'arrondi est alors toujours proposé. % R1232
+    \item Les comptes en jeu se désignent ailleurs sur cette page~: le compte de différences d'arrondi, puis, dans la section \emph{Solde du reste}, les comptes des frais bancaires et des pertes sur créances. Un compte non désigné laisse le champ vide au règlement~; sans compte de pertes sur créances, la perte sur débiteur ne s'enregistre pas. La règle qui choisit entre ces comptes est décrite au manuel utilisateur, chapitre du rapprochement bancaire, section du règlement groupé. % R1233
+    \item La saisie suit les règles du plafond ci-dessus (deux décimales au plus, arrondi d'une valeur posée dans la base). Un champ vide est refusé. 0 est accepté~: Kesh ne propose alors jamais le compte d'arrondi. % R1235
 \end{itemize}
 
 %%── 9 ──

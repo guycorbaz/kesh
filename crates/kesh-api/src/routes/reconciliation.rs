@@ -33,6 +33,7 @@ use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
+use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
@@ -57,9 +58,21 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use super::contrepartie_tva::{
+    ChoixTva, CompteContrepartie, EchecCodage, UsageCodage, appliquer_codage, audit_tva,
+    resoudre_codage_in_tx,
+};
 use crate::AppState;
 use crate::dates_recues::borner_opt;
 use crate::errors::AppError;
+
+/// Un compte actif lu pour les candidats de règle : identifiant, numéro, nom,
+/// imputable, devise, code TVA par défaut (Story 82-5a).
+type CompteInfo = (i64, String, String, bool, Option<String>, Option<i64>);
+
+/// La contrepartie d'une règle lue à l'acceptation : active, imputable, nom,
+/// numéro, devise, code TVA par défaut (Story 82-5a).
+type CompteContrepartieLu = (bool, bool, String, String, Option<String>, Option<i64>);
 use crate::middleware::auth::CurrentUser;
 
 /// Limite de résultats par défaut pour `GET /proposals`. Reflet frontend :
@@ -192,13 +205,17 @@ pub struct TransactionSummary {
 /// Story 8-5b §api-response-shapes Pass 1 P-H6 — discriminator candidate
 /// type. `Invoice` héritée 8-4 ; `Rule` nouveau 8-5b ; `SupplierInvoice`
 /// (sérialisé `supplier_invoice`), Story 30-1b (#686) : une facture
-/// fournisseur, proposée pour un **débit** seulement.
-#[derive(Debug, Serialize)]
+/// fournisseur, proposée pour un **débit** seulement. `VatLiability`
+/// (sérialisé `vat_liability`), Story tva4b-4 : une dette (débit) ou une
+/// créance (crédit) envers l'administration fiscale — un décompte de TVA
+/// déposé au montant confirmé (objet `vatLiability`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CandidateType {
     Invoice,
     Rule,
     SupplierInvoice,
+    VatLiability,
 }
 
 #[derive(Debug, Serialize)]
@@ -231,6 +248,11 @@ pub struct ReconciliationCandidate {
     /// reconnaître (Story 25-4-c, Q3). `None` sinon : rien à ajouter.
     pub invoice_total_ttc: Option<String>,
     pub invoice_date: Option<chrono::NaiveDate>,
+    /// Story 101-9c (#2050, Q-l) — les frais de rappel **non encaissés** de la
+    /// facture client, au centime (`"0.00"` sans frais) ; `None` (`null`) pour
+    /// une facture fournisseur et une règle. Ajout au contrat, facultatif pour
+    /// le client : l'écran y reconnaît un paiement « reste dû + frais exacts ».
+    pub unpaid_reminder_fees: Option<String>,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -242,6 +264,15 @@ pub struct ReconciliationCandidate {
     /// via accounts_info (1 query batch, cf. §rule-application R5/Q5).
     pub counterparty_account_name: Option<String>,
     pub score: MatchScore,
+    /// Story 82-5a (AC-7) — le code TVA que l'acceptation donnerait à la ligne
+    /// de contrepartie d'un candidat de **règle** ; omis pour une facture, et
+    /// quand aucun code n'est proposé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat: Option<kesh_reconciliation::provider_review::VatProposalView>,
+    /// Story tva4b-4 (AC-5) — la cible d'une candidate `vat_liability` (champ
+    /// additif, omis pour les autres types).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_liability: Option<super::reconciliation_vat::VatLiabilityCandidate>,
 }
 
 /// Story 29-3 (#527) — le **rang** d'une candidate dans la priorité écrite
@@ -249,7 +280,7 @@ pub struct ReconciliationCandidate {
 ///
 /// | rang | candidate |
 /// |---|---|
-/// | 0 | facture qui porte un **signal d'identité** : montant égal au centime, référence liée à son numéro, ou contrepartie liée au nom de son client — quel que soit son score total |
+/// | 0 | facture qui porte un **signal d'identité** : montant égal au centime, référence liée à la facture (sa référence QR, ou son numéro — Story 72-0), ou contrepartie liée au nom de son client — quel que soit son score total |
 /// | 1 | la règle d'affectation (une au plus) |
 /// | 2 | facture **sans aucun signal** |
 ///
@@ -280,10 +311,15 @@ pub struct ReconciliationCandidate {
 /// Story 30-1b (#686, AC-b5) : une facture **fournisseur** suit la même règle
 /// qu'une facture client — elle ne côtoie jamais une facture client (un débit
 /// ne reçoit que des factures fournisseur, un crédit que des factures client).
+///
+/// Story tva4b-4 (AC-6) : une candidate `vat_liability` se classe comme une
+/// facture — rang 0 dès qu'elle porte un indice (montant égal ou référence),
+/// ce qui est toujours le cas d'une candidate proposée.
 fn candidate_rank(c: &ReconciliationCandidate) -> u8 {
     match c.candidate_type {
         CandidateType::Invoice => invoice_rank(&c.score),
         CandidateType::SupplierInvoice => invoice_rank(&c.score),
+        CandidateType::VatLiability => invoice_rank(&c.score),
         CandidateType::Rule => 1,
     }
 }
@@ -299,7 +335,8 @@ fn invoice_rank(s: &MatchScore) -> u8 {
 }
 
 /// Une facture porte-t-elle un **indice** d'identité hors du montant — une
-/// référence liée à son numéro (ou, pour un fournisseur, à sa référence de
+/// référence liée à la facture — sa référence QR, ou son numéro (Story 72-0,
+/// `kesh_reconciliation::matching`) — (ou, pour un fournisseur, à sa référence de
 /// paiement), une contrepartie liée au nom de son contact ? Lu sur les
 /// **sous-scores**, jamais sur le total : une facture au montant exact a un
 /// total ≥ 0,5 sans aucun indice (Story 30-1b, AC-b5, P3 R11).
@@ -321,9 +358,10 @@ fn bears_identity_hint(s: &MatchScore) -> bool {
 /// facture échue la première d'abord ; Story 29-5, #668), que ce tri garde
 /// tel quel. La fonction ne suppose **rien** de l'ordre d'entrée.
 ///
-/// ⚠️ Sur les entrées que produit `get_proposals`, elle ne change rien : la
-/// règle y est ajoutée en dernier, et chaque facture qui la côtoie est de
-/// rang 0. Son effet ne s'observe qu'aux tests de `candidate_order_tests` et
+/// ⚠️ Sur les entrées que produit `get_proposals` sans candidate
+/// `vat_liability`, elle ne change rien : la règle y est ajoutée en dernier, et
+/// chaque facture qui la côtoie est de rang 0 (les candidates `vat_liability`,
+/// ajoutées après la règle depuis la Story tva4b-4, sont placées par elle). Son effet ne s'observe qu'aux tests de `candidate_order_tests` et
 /// aux mutations du critère de rang. C'est voulu : l'ordre devient **écrit**,
 /// au lieu d'être l'effet de bord de la place d'un `push`.
 ///
@@ -332,8 +370,22 @@ fn bears_identity_hint(s: &MatchScore) -> bool {
 /// (Story 29-6, #665 — la proposition ne charge que ce que `classify_payment`
 /// admet) ; à score égal, la facture échue la première passe en tête, et non
 /// plus celle de plus petit identifiant (C-29-3-12 ; Story 29-5, #668).
+///
+/// Story tva4b-4 (AC-6) : le tri est désormais par **(rang, score total
+/// décroissant)**, toujours **stable** (`sort_by`) : sur les listes d'avant la
+/// story — factures déjà triées par score décroissant, règle en dernier —,
+/// l'ordre est inchangé au bit près ; une candidate `vat_liability` à 1,00
+/// passe devant une facture fournisseur au seul montant (0,50), une
+/// `vat_liability` au seul montant (0,40) derrière.
 fn order_candidates(candidates: &mut [ReconciliationCandidate]) {
-    candidates.sort_by_key(candidate_rank);
+    candidates.sort_by(|a, b| {
+        candidate_rank(a).cmp(&candidate_rank(b)).then_with(|| {
+            b.score
+                .total
+                .partial_cmp(&a.score.total)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
 }
 
 // ============================================================
@@ -518,7 +570,8 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
 /// la facture du lot du compte et les candidates fournisseur de la fenêtre
 /// (notées avec la même carte de contacts, `find_contacts_by_ids_chunked`) ;
 /// pour un crédit, les factures client que le paiement dépasse de 1 à 5
-/// centimes. Un lot ou une facture commis après la naissance de la vue de la
+/// centimes, **sauf sur une carte de crédit** (aucune facture client ne s'y
+/// règle, Story 111-9). Un lot ou une facture commis après la naissance de la vue de la
 /// transaction du lot ne sont pas vus : même tolérance que la proposition.
 async fn load_rule_mask(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -554,6 +607,14 @@ async fn load_rule_mask(
         let matches = propose_matches(bt, &supplier_triples(&candidates, &contacts));
         return Ok(rule_mask_for(None, &matches, &[]));
     }
+    // Story 111-9 (#1033, revue P1 R1) — une carte de crédit ne règle aucune
+    // facture client : une facture légèrement trop payée n'y défend pas la
+    // règle (le geste que le refus conseille, régler la facture, y est
+    // impossible). Même décision que `get_proposals`, qui ne les lit pas.
+    let compte = bank_accounts::find_by_id_in_tx(tx, company_id, bank_account_id).await?;
+    if compte.account_kind == BankAccountKind::CreditCard {
+        return Ok(None);
+    }
     let overpaid = reconciliation_repo::find_invoices_slightly_overpaid_for_window(
         &mut **tx,
         company_id,
@@ -579,8 +640,8 @@ pub struct AcceptResponse {
 #[serde(rename_all = "camelCase")]
 pub struct AcceptedProposal {
     pub bank_transaction_id: i64,
-    /// La facture client réglée ; `0` (sentinelle) pour `split`, `rule` et
-    /// `supplier_invoice`.
+    /// La facture client réglée ; `0` (sentinelle) pour `split`, `rule`,
+    /// `supplier_invoice` et `vat_liability` (Story tva4b-4).
     pub invoice_id: i64,
     /// Story 30-1b (#686, AC-b6) — la facture fournisseur réglée ; `null`
     /// hors du type `supplier_invoice` (champ additif).
@@ -592,6 +653,15 @@ pub struct AcceptedProposal {
     /// `settledInvoices`), aplatis ; absents pour les autres types (additif).
     #[serde(flatten)]
     pub group: Option<super::reconciliation_group::GroupAcceptedFields>,
+    /// Story 82-5a (AC-8) — les avertissements de TVA de l'écriture d'une
+    /// règle à ligne codée (forme JSON de la saisie), omis vides.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<serde_json::Value>,
+    /// Story tva4b-4 (AC-9) — le paiement d'une dette de TVA accepté : `{
+    /// target, direction, amountGap, referenceMatched }` ; omis pour les autres
+    /// types (champ additif).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_liability: Option<super::reconciliation_vat::AcceptedVatLiability>,
 }
 
 #[derive(Debug, Serialize)]
@@ -600,6 +670,47 @@ pub struct FailedProposal {
     pub bank_transaction_id: i64,
     pub error_code: String,
     pub details: Option<serde_json::Value>,
+}
+
+/// Le `details.message` **fixe** d'un `DATABASE_ERROR` de `failed[]` (Story
+/// 108-1, #936) : rien d'interne, la cause est au journal du serveur.
+pub(crate) const DATABASE_ERROR_MESSAGE: &str =
+    "erreur de base de données, détail au journal du serveur";
+
+/// Story 108-1 (#936) — **le seul** constructeur d'un `DATABASE_ERROR` de
+/// `failed[]` dans les lots de rapprochement (unitaire, TVA, groupé,
+/// prestataires) : le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// va au journal (`tracing::error!`, avec la transaction et le `context`,
+/// qui nomme le geste et l'étape), **jamais** à la réponse, dont
+/// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
+/// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
+/// qu'ici. `#[track_caller]` : le journal nomme aussi le **site** (fichier et
+/// ligne) de la ligne qui appelle ce constructeur ; si cette ligne est dans une
+/// fonction qui porte elle aussi `#[track_caller]`, le site remonte à la ligne
+/// qui appelle cette fonction. Quand l'appel est dans une fermeture ou dans un
+/// classement d'erreurs sans `#[track_caller]`, `site` désigne cette ligne
+/// intérieure, non l'étape de l'appelant ; le contexte du journal
+/// (« création de l'écriture ou validation du projet analytique ») nomme alors
+/// les deux étapes possibles.
+#[track_caller]
+pub(super) fn database_error_failed_proposal(
+    bank_transaction_id: i64,
+    context: &str,
+    err: &dyn std::fmt::Display,
+) -> FailedProposal {
+    let site = std::panic::Location::caller();
+    tracing::error!(
+        bank_transaction_id,
+        context,
+        site = %site,
+        error = %err,
+        "rapprochement par lot : erreur de base, proposition écartée"
+    );
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "DATABASE_ERROR".to_string(),
+        details: Some(serde_json::json!({ "message": DATABASE_ERROR_MESSAGE })),
+    }
 }
 
 /// Story 19-5 — mappe une [`DbError`] issue de la **validation du projet
@@ -651,6 +762,60 @@ pub(super) fn period_locked_failed_proposal(
         error_code: "PERIOD_LOCKED".to_string(),
         details: Some(serde_json::Value::Object(obj)),
     }
+}
+
+/// Story 88-1b (AC-9) — le refus « compte gelé » dans une acceptation par lot,
+/// symétrique de [`period_locked_failed_proposal`] : un **code canonique**
+/// (`ACCOUNT_FROZEN`) et les `details` de la réponse HTTP
+/// (`crate::errors::account_frozen_details` : `accountId`, `accountNumber`,
+/// `level`, `frozenThrough`, `attempted`) — jamais un repli `DATABASE_ERROR`,
+/// jamais une erreur HTTP de la requête (§ *Pattern batch* du `CLAUDE.md`).
+/// Un seul constructeur pour les voies du lot, le moteur des prestataires et le
+/// refus de groupe.
+pub(super) fn account_frozen_failed_proposal(
+    bank_transaction_id: i64,
+    account_id: i64,
+    account_number: &str,
+    level: kesh_core::accounting::freezes::FreezeLevel,
+    frozen_through: chrono::NaiveDate,
+    attempted: chrono::NaiveDate,
+) -> FailedProposal {
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "ACCOUNT_FROZEN".to_string(),
+        details: Some(crate::errors::account_frozen_details(
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        )),
+    }
+}
+
+/// Story 84-2 (AC-8) — les refus d'un décompte de TVA déposé dans une
+/// acceptation par lot, symétriques d'[`account_frozen_failed_proposal`] :
+/// `VAT_PERIOD_FILED` (une acceptation datée d'une période déposée : le cas
+/// réel) et `VAT_RETURN_FROZEN` (défensif : une écriture neuve n'est comptée
+/// par rien), avec les `details` de la réponse HTTP
+/// (`crate::errors::vat_freeze_details`) — jamais un repli `DATABASE_ERROR`,
+/// jamais une erreur HTTP de la requête. `None` pour toute autre erreur. Un
+/// seul constructeur pour les voies du lot, le moteur des prestataires et le
+/// refus de groupe.
+pub(super) fn vat_freeze_failed_proposal(
+    bank_transaction_id: i64,
+    err: &DbError,
+) -> Option<FailedProposal> {
+    let code = match err {
+        DbError::VatReturnFrozen { .. } => "VAT_RETURN_FROZEN",
+        DbError::VatPeriodFiled { .. } => "VAT_PERIOD_FILED",
+        _ => return None,
+    };
+    Some(FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: crate::errors::vat_freeze_details(err),
+    })
 }
 
 /// Story 15-12b (#543, AC 11) — le refus « exercice postérieur clos » dans une
@@ -821,6 +986,11 @@ pub(super) fn project_error_to_failed_proposal(
     if let Some(fp) = fx_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé : refus MÉTIER, symétrique
+    // du gel de compte.
+    if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
     let details = |extra: Option<&str>| {
         let mut obj = serde_json::Map::new();
         if let Some(pid) = project_id {
@@ -874,11 +1044,27 @@ pub(super) fn project_error_to_failed_proposal(
             *fiscal_year_id,
             fiscal_year_name,
         ),
-        _ => FailedProposal {
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture : un
+        // refus MÉTIER, symétrique du verrou de période.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": err.to_string() })),
-        },
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
+        ),
+        _ => database_error_failed_proposal(
+            bank_transaction_id,
+            "rapprochement : création de l'écriture ou validation du projet analytique",
+            &err,
+        ),
     }
 }
 
@@ -962,6 +1148,11 @@ pub enum AcceptProposalInput {
         bank_transaction_id: i64,
         rule_id: i64,
         counterparty_account_id: i64,
+        /// Story 82-5a (AC-5) — le choix du code TVA de la ligne de
+        /// contrepartie, à trois états : absent = la proposition du serveur,
+        /// `null` = sans code, nombre = ce code.
+        #[serde(default, deserialize_with = "crate::helpers::double_option")]
+        vat_code_id: Option<Option<i64>>,
     },
     /// Story 30-1b (#686, AC-b6) — le règlement d'une facture fournisseur
     /// **ouverte** par un **débit** : `accept_one_supplier_invoice`.
@@ -971,7 +1162,9 @@ pub enum AcceptProposalInput {
         supplier_invoice_id: i64,
     },
     /// Story 43-2 (#823) — **une** transaction au crédit règle **plusieurs**
-    /// factures clients (2 à 50), de tiers quelconques :
+    /// factures clients (1 à 50 ; une seule sans `differenceAccountId` seulement si
+    /// ses frais de rappel couvrent l'écart, Story 101-9b ; l'écart ne corrige pas la
+    /// TVA), de tiers quelconques :
     /// `reconciliation_group::accept_one_invoice_group`, par
     /// `grouped_settlements::settle_invoices_in_tx` (Story 43-1a).
     /// `differenceAccountId` : le compte de l'écart au centime `e`, choisi par
@@ -984,7 +1177,8 @@ pub enum AcceptProposalInput {
         difference_account_id: Option<i64>,
     },
     /// Story 43-2 (#823, D4 ; sort avec la 43-1b) — **une** transaction au
-    /// débit règle **plusieurs** factures fournisseur `open` :
+    /// débit règle **plusieurs** factures fournisseur `open` (1 à 50 ; une seule
+    /// avec `differenceAccountId` pour un écart, Story 101-9b) :
     /// `reconciliation_group::accept_one_supplier_invoice_group`, par
     /// `grouped_settlements::pay_supplier_invoices_in_tx` (Story 43-1b).
     #[serde(rename = "supplier_invoice_group", rename_all = "camelCase")]
@@ -993,6 +1187,16 @@ pub enum AcceptProposalInput {
         supplier_invoice_ids: Vec<i64>,
         #[serde(default)]
         difference_account_id: Option<i64>,
+    },
+    /// Story tva4b-4 (AC-7) — le paiement (débit) ou le remboursement (crédit)
+    /// d'une dette de TVA : `target` = `{ kind: "vat_return", id }` (AC-2 ;
+    /// l'Epic 87 ajoute `vat_instalment`). Une valeur de `kind` inconnue est
+    /// un corps invalide (`400`, message de l'extracteur) :
+    /// `reconciliation_vat::accept_one_vat_liability`.
+    #[serde(rename = "vat_liability", rename_all = "camelCase")]
+    VatLiability {
+        bank_transaction_id: i64,
+        target: super::reconciliation_vat::VatLiabilityTargetInput,
     },
 }
 
@@ -1025,6 +1229,10 @@ impl AcceptProposalInput {
             | AcceptProposalInput::SupplierInvoiceGroup {
                 bank_transaction_id,
                 ..
+            }
+            | AcceptProposalInput::VatLiability {
+                bank_transaction_id,
+                ..
             } => *bank_transaction_id,
         }
     }
@@ -1032,8 +1240,8 @@ impl AcceptProposalInput {
 
 /// Les valeurs admises pour `type` dans `POST /reconciliation/accept`, telles
 /// que le message de l'extracteur les nomme (Story 43-2 : six avec le type
-/// fournisseur groupé, D4).
-pub(crate) const ACCEPT_PROPOSAL_TYPES: &str = "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\"]";
+/// fournisseur groupé, D4 ; Story tva4b-4 : sept avec `vat_liability`).
+pub(crate) const ACCEPT_PROPOSAL_TYPES: &str = "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\", \"vat_liability\"]";
 
 /// Story 8-5a-bis — ligne de split dans le body `/accept type='split'`
 /// (équivalent du `SplitLineInput` côté `/split` standalone).
@@ -1147,6 +1355,21 @@ pub async fn get_proposals(
     if has_more {
         transactions.truncate(limit as usize);
     }
+
+    // Story tva4b-4 (AC-3) — les cibles payables de la société (décomptes de
+    // TVA déposés au montant confirmé, non payés), lues UNE fois par requête,
+    // et seulement si la page porte une transaction.
+    let vat_payables = if transactions.is_empty() {
+        Vec::new()
+    } else {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        kesh_db::repositories::vat_liabilities::find_payable(&mut conn, current_user.company_id)
+            .await?
+    };
 
     // Pass 3.5 avancée (Story 29-6, #665, revue P1) : les règles actives sont
     // lues avant le Pass 2, qui ne cherche les factures trop-perçues que s'il
@@ -1286,14 +1509,22 @@ pub async fn get_proposals(
         // des deux côtés, en deux écritures (prédicat SQL ici, Rust à
         // l'acceptation) tenues d'accord par le test
         // `proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder`.
-        let candidates = reconciliation_repo::find_unpaid_invoices_for_window(
-            &state.pool,
-            current_user.company_id,
-            InvoiceDateWindow::for_transaction(&tx),
-            tx.amount,
-            underpayment_tolerance,
-        )
-        .await?;
+        // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
+        // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
+        // liste vide, sans erreur.
+        let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+        let candidates = if carte {
+            Vec::new()
+        } else {
+            reconciliation_repo::find_unpaid_invoices_for_window(
+                &state.pool,
+                current_user.company_id,
+                InvoiceDateWindow::for_transaction(&tx),
+                tx.amount,
+                underpayment_tolerance,
+            )
+            .await?
+        };
         // Story 29-6 (#665, revue de code P1, E1) — les factures que la borne
         // basse vient d'écarter (le paiement les dépasse de 1 à 5 centimes).
         // Avant la story, elles étaient candidates et, portant un indice,
@@ -1301,7 +1532,7 @@ pub async fn get_proposals(
         // deviendrait la proposition, et *Accepter* porterait en produit le
         // paiement d'un client identifié, la facture restant due. Lues
         // seulement si une règle existe : sans règle, il n'y a rien à garder.
-        let slightly_overpaid = if active_rules.is_empty() {
+        let slightly_overpaid = if carte || active_rules.is_empty() {
             Vec::new()
         } else {
             reconciliation_repo::find_invoices_slightly_overpaid_for_window(
@@ -1354,8 +1585,10 @@ pub async fn get_proposals(
     // Pass 3.5 (Story 8-5b §rule-application) — accounts_info pour appliquer
     // rule fallback dans Pass 4 (closure sync) ; les règles actives sont lues
     // avant le Pass 2 (Story 29-6).
-    let accounts_info_rows: Vec<(i64, String, String, bool, Option<String>)> = sqlx::query_as(
-        "SELECT id, number, name, postable, currency FROM accounts WHERE company_id = ? AND active = TRUE",
+    // Story 82-5a (AC-2, AC-7) : le code TVA par défaut, lu ici avec le reste
+    // (aucune seconde lecture du compte pour la proposition de TVA).
+    let accounts_info_rows: Vec<CompteInfo> = sqlx::query_as(
+        "SELECT id, number, name, postable, currency, default_vat_code_id FROM accounts WHERE company_id = ? AND active = TRUE",
     )
     .bind(current_user.company_id)
     .fetch_all(&state.pool)
@@ -1384,14 +1617,29 @@ pub async fn get_proposals(
     let bank_ledger_account_id = ba_check.journal_account_id;
     let active_account_ids: std::collections::HashSet<i64> = accounts_info_rows
         .iter()
-        .filter(|(id, _, _, postable, currency)| {
+        .filter(|(id, _, _, postable, currency, _)| {
             *postable && Some(*id) != bank_ledger_account_id && currency.is_none()
         })
-        .map(|(id, _, _, _, _)| *id)
+        .map(|(id, _, _, _, _, _)| *id)
+        .collect();
+    let defauts_tva: HashMap<i64, Option<i64>> = accounts_info_rows
+        .iter()
+        .map(|(id, _, _, _, _, defaut)| (*id, *defaut))
         .collect();
     let accounts_info: HashMap<i64, (String, String)> = accounts_info_rows
         .into_iter()
-        .map(|(id, number, name, _, _)| (id, (number, name)))
+        .map(|(id, number, name, _, _, _)| (id, (number, name)))
+        .collect();
+    // Story 82-5a (AC-7) — la date et le montant de chaque transaction, pour
+    // le code TVA des candidats de règle (rempli après coup).
+    let montants: HashMap<i64, (NaiveDate, Decimal)> = tx_candidates
+        .iter()
+        .map(|(t, _)| {
+            (
+                t.id,
+                (t.value_date.unwrap_or(t.booking_date), t.amount.abs()),
+            )
+        })
         .collect();
 
     // Pass 4 : score per-tx + rule fallback + build response.
@@ -1481,12 +1729,15 @@ pub async fn get_proposals(
                                     ),
                                     invoice_total_ttc: None,
                                     invoice_date: Some(si.invoice_date),
+                                    unpaid_reminder_fees: None,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
                                     counterparty_account_id: None,
                                     counterparty_account_name: None,
                                     score: mp.score,
+                                    vat: None,
+                                    vat_liability: None,
                                 })
                             })
                             .collect();
@@ -1549,12 +1800,21 @@ pub async fn get_proposals(
                                     (due != ttc).then(|| ttc.normalize().to_string())
                                 },
                                 invoice_date: Some(inv.date),
+                                // Story 101-9c (#2050, Q-l) : les frais de rappel non
+                                // encaissés, au centime ("0.00" sans frais), pour que
+                                // l'écran reconnaisse « reste dû + frais exacts ».
+                                unpaid_reminder_fees: Some(super::reconciliation_group::fixed(
+                                    cand.dunning_fees,
+                                    2,
+                                )),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
                                 counterparty_account_id: None,
                                 counterparty_account_name: None,
                                 score: mp.score,
+                                vat: None,
+                                vat_liability: None,
                             })
                         })
                         .collect();
@@ -1589,6 +1849,7 @@ pub async fn get_proposals(
                     invoice_amount: None,
                     invoice_total_ttc: None,
                     invoice_date: None,
+                    unpaid_reminder_fees: None,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -1600,7 +1861,24 @@ pub async fn get_proposals(
                         reference_score: 0.0,
                         contact_score: 0.0,
                     },
+                    // Rempli après coup, dans une transaction de lecture
+                    // (Story 82-5a, AC-7).
+                    vat: None,
+                    vat_liability: None,
                 });
+            }
+
+            // Story tva4b-4 (AC-5) — les candidates `vat_liability`, notées
+            // contre les cibles lues une fois pour la page ; aucune pour une
+            // transaction non CHF ou de montant nul, ni sur une ligne qui porte
+            // une `notice` (qui va de pair avec `candidates` vide, C-4-20).
+            // Aucun masquage neuf de la règle (C-4-5) : la candidate passe
+            // devant elle par son rang.
+            if notice.is_none() && tx.currency == "CHF" && !tx.amount.is_zero() {
+                candidates.extend(super::reconciliation_vat::vat_liability_candidates(
+                    &tx,
+                    &vat_payables,
+                ));
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
@@ -1622,11 +1900,89 @@ pub async fn get_proposals(
             }
         })
         .collect();
+    let mut proposals = proposals;
+    remplir_vat_candidats(
+        &state.pool,
+        current_user.company_id,
+        &mut proposals,
+        &defauts_tva,
+        &montants,
+    )
+    .await?;
 
     Ok(Json(GetProposalsResponse {
         proposals,
         has_more,
     }))
+}
+
+/// Story 82-5a (AC-7) — le code TVA de chaque candidat de **règle**, dans une
+/// transaction de lecture ouverte **seulement** s'il y a un tel candidat dont
+/// le compte porte un défaut (sinon : aucune lecture, aucune transaction).
+/// Montant : `|montant|` de la transaction, toujours en CHF ; date : la date de
+/// valeur, à défaut de comptabilisation (celle de l'écriture) ; jamais en
+/// devise (ce rapprochement n'écrit qu'en CHF).
+async fn remplir_vat_candidats(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+    proposals: &mut [ReconciliationProposal],
+    defauts: &HashMap<i64, Option<i64>>,
+    montants: &HashMap<i64, (NaiveDate, Decimal)>,
+) -> Result<(), AppError> {
+    let a_remplir = proposals.iter().any(|p| {
+        p.candidates.iter().any(|c| {
+            c.candidate_type == CandidateType::Rule
+                && c.counterparty_account_id
+                    .and_then(|id| defauts.get(&id).copied().flatten())
+                    .is_some()
+        })
+    });
+    if !a_remplir {
+        return Ok(());
+    }
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+    let mut memo = super::contrepartie_tva::MemoRevue::default();
+    let mut resultat = Ok(());
+    'propositions: for p in proposals.iter_mut() {
+        let Some((date, montant)) = montants.get(&p.bank_transaction_id).copied() else {
+            continue;
+        };
+        for c in p
+            .candidates
+            .iter_mut()
+            .filter(|c| c.candidate_type == CandidateType::Rule)
+        {
+            let Some(compte) = c.counterparty_account_id else {
+                continue;
+            };
+            let Some(defaut) = defauts.get(&compte).copied().flatten() else {
+                continue;
+            };
+            let lu = super::contrepartie_tva::CompteContrepartie {
+                id: compte,
+                default_vat_code_id: Some(defaut),
+            };
+            match memo.codage(&mut tx, company_id, lu, date).await {
+                Ok(Some(codage)) => {
+                    c.vat = super::contrepartie_tva::vue_de_revue(
+                        &codage,
+                        &super::contrepartie_tva::juger_codage(&codage, montant, false),
+                    );
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    resultat = Err(e);
+                    break 'propositions;
+                }
+            }
+        }
+    }
+    // Lecture seule : rien à conclure.
+    let _ = tx.rollback().await;
+    resultat
 }
 
 // ============================================================
@@ -1773,6 +2129,14 @@ pub async fn post_accept(
                     ));
                 }
             }
+            // Story tva4b-4 (AC-7) — comme `invoiceId`.
+            AcceptProposalInput::VatLiability { target, .. } => {
+                if target.id <= 0 {
+                    return Err(AppError::Validation(
+                        "target.id doit être strictement positif (type='vat_liability')".into(),
+                    ));
+                }
+            }
             // Story 43-2 (M7) — identifiants seulement : le nombre et les
             // doublons se refusent par proposition, dans le dépôt
             // (`RECONCILIATION_GROUP_INVALID`), jamais ici.
@@ -1803,8 +2167,12 @@ pub async fn post_accept(
             AcceptProposalInput::Rule {
                 rule_id,
                 counterparty_account_id,
+                vat_code_id,
                 ..
             } => {
+                // Story 82-5a (AC-5) — un `vatCodeId` non positif : corps invalide.
+                super::contrepartie_tva::vat_code_id_positif(*vat_code_id, "rule")
+                    .map_err(AppError::Validation)?;
                 // Story 8-5b — pré-validation surface du variant Rule.
                 if *rule_id <= 0 {
                     return Err(AppError::Validation(
@@ -1959,13 +2327,25 @@ pub async fn post_accept(
     // exception, tenue par le registre (`RETRY_WITH_AUTORISE`).
     use kesh_db::retry::{DEFAULT_MAX_DEADLOCK_ATTEMPTS, retry_with};
     let company_id = current_user.company_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let bank_account_id = body.bank_account_id;
     // Story 43-2 — la date du jour, lue une fois avant les rejeux (patron du
     // dé-rapprochement), pour le règlement groupé.
     let aujourd_hui = state.horloge.aujourd_hui();
+    // Story tva4b-4 (C-4-7) — la langue comptable, lue une fois par requête et
+    // seulement si le lot porte une proposition `vat_liability`.
+    let libelles_tva = if eligible
+        .iter()
+        .any(|p| matches!(p, AcceptProposalInput::VatLiability { .. }))
+    {
+        let company = crate::helpers::get_company_for(&current_user, &state.pool).await?;
+        Some(super::reconciliation_vat::LibellesTva {
+            i18n: state.i18n.clone(),
+            locale: kesh_i18n::Locale::from(company.accounting_language.as_str()),
+        })
+    } else {
+        None
+    };
     let locked = retry_with(
         "reconciliation::accept",
         DEFAULT_MAX_DEADLOCK_ATTEMPTS,
@@ -1976,16 +2356,17 @@ pub async fn post_accept(
         || {
             let pool = state.pool.clone();
             let proposals = eligible.clone();
+            let libelles = libelles_tva.clone();
             async move {
                 accept_once(
                     &pool,
                     company_id,
                     bank_account_id,
-                    user_id,
-                    actor_api_key_id,
+                    acteur,
                     proposals,
                     batch_size,
                     aujourd_hui,
+                    libelles,
                 )
                 .await
             }
@@ -2006,11 +2387,11 @@ async fn accept_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposals: Vec<AcceptProposalInput>,
     batch_size: i64,
     aujourd_hui: NaiveDate,
+    libelles_tva: Option<super::reconciliation_vat::LibellesTva>,
 ) -> Result<AcceptResponse, AppError> {
     // Story 74-1 (#1468, D2) — les identifiants du sous-lot éligible, pris
     // avant que `proposals` soit déplacée dans la fermeture : un refus du
@@ -2034,11 +2415,11 @@ async fn accept_once(
                 tx_inner,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 &proposals,
                 batch_size,
                 aujourd_hui,
+                libelles_tva.as_ref(),
             )
             .await?;
             // Story 74-1 (#1468, D1) — rejugement du compte sous verrou
@@ -2178,14 +2559,30 @@ async fn accept_batch(
     tx_outer: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposals: &[AcceptProposalInput],
     batch_size: i64,
     aujourd_hui: NaiveDate,
+    libelles_tva: Option<&super::reconciliation_vat::LibellesTva>,
 ) -> Result<AcceptResponse, ReconciliationError> {
     let mut accepted: Vec<AcceptedProposal> = Vec::new();
     let mut failed: Vec<FailedProposal> = Vec::new();
+
+    // Story tva4b-4 (revue de code P1) — un lot qui porte une proposition
+    // `vat_liability` prend la **sentinelle de la société en tête**, avant
+    // toute proposition : sans elle, une proposition acceptée avant (règle,
+    // facture, éclatement…) tiendrait déjà l'exercice (`create_in_tx`) quand
+    // la proposition `vat_liability` demande la sentinelle
+    // (`lock_payable_in_tx`) — l'ordre inverse de tout geste de décompte
+    // (sentinelle → exercice), donc un interblocage contre un dépôt, une
+    // comptabilisation ou une autre acceptation (test `t31c_…`). Prix : le lot
+    // tient la sentinelle jusqu'à son commit.
+    if proposals
+        .iter()
+        .any(|p| matches!(p, AcceptProposalInput::VatLiability { .. }))
+    {
+        bank_accounts::acquire_company_sentinel_lock(tx_outer, company_id).await?;
+    }
 
     // Story 74-2 (#1596, D3) — les réceptions de versements de prestataire
     // déjà comptabilisées, lues **une fois pour le lot**, sous le verrou du
@@ -2223,7 +2620,8 @@ async fn accept_batch(
             .execute(&mut **tx_outer)
             .await?;
 
-        // Story 74-2 (#1596, D3) — avant l'aiguillage, pour les six genres :
+        // Story 74-2 (#1596, D3) — avant l'aiguillage, pour les sept genres
+        // (`vat_liability` compris depuis la Story tva4b-4) :
         // une réception déjà comptabilisée par l'écriture d'un versement de
         // prestataire n'est pas écrite une seconde fois.
         let outcome = match posted_by_provider.get(&proposal.bank_transaction_id()) {
@@ -2236,13 +2634,13 @@ async fn accept_batch(
                     tx_outer,
                     company_id,
                     bank_account_id,
-                    user_id,
-                    actor_api_key_id,
+                    acteur,
                     proposal,
                     batch_size,
                     aujourd_hui,
+                    libelles_tva,
                 )
-                .await
+                .await?
             }
         };
         match outcome {
@@ -2307,18 +2705,25 @@ fn is_savepoint_lost(err: &sqlx::Error) -> bool {
 /// Story 8-5a-bis F3''' Pass 3 Opus + H1 Pass 4 : pattern match top-level
 /// pour briser les 29 accès directs `proposal.bank_transaction_id` /
 /// `.invoice_id` (qui cassent avec l'enum tagged).
+///
+/// Story tva4b-4 (revue de code P1, L4) — l'`Err` extérieur est une erreur
+/// **de lot** (§ *Pattern batch* : bug structurel, jamais une erreur par
+/// proposition) ; l'`Err` intérieur, le refus de la proposition. Seul cas
+/// aujourd'hui : une proposition `vat_liability` sans la langue comptable, que
+/// `post_accept` lit dès que le lot en porte une — un défaut de câblage, rendu
+/// en `500`.
 #[allow(clippy::too_many_arguments)]
 async fn accept_one(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     proposal: &AcceptProposalInput,
     batch_size: i64,
     aujourd_hui: NaiveDate,
-) -> Result<AcceptedProposal, FailedProposal> {
-    match proposal {
+    libelles_tva: Option<&super::reconciliation_vat::LibellesTva>,
+) -> Result<Result<AcceptedProposal, FailedProposal>, ReconciliationError> {
+    Ok(match proposal {
         AcceptProposalInput::Invoice {
             bank_transaction_id,
             invoice_id,
@@ -2327,8 +2732,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 *invoice_id,
                 batch_size,
@@ -2344,8 +2748,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 splits,
                 *value_date,
@@ -2356,16 +2759,17 @@ async fn accept_one(
             bank_transaction_id,
             rule_id,
             counterparty_account_id,
+            vat_code_id,
         } => {
             accept_one_rule(
                 tx,
                 company_id,
                 bank_account_id,
-                user_id,
-                actor_api_key_id,
+                acteur,
                 *bank_transaction_id,
                 *rule_id,
                 *counterparty_account_id,
+                ChoixTva::du_corps(*vat_code_id),
             )
             .await
         }
@@ -2377,10 +2781,7 @@ async fn accept_one(
                 tx,
                 company_id,
                 bank_account_id,
-                letterings::Actor {
-                    user_id,
-                    api_key_id: actor_api_key_id,
-                },
+                acteur,
                 *bank_transaction_id,
                 *supplier_invoice_id,
                 batch_size,
@@ -2400,10 +2801,7 @@ async fn accept_one(
                     bank_transaction_id: *bank_transaction_id,
                     difference_account_id: *difference_account_id,
                     batch_size,
-                    acteur: Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     aujourd_hui,
                 },
                 invoice_ids,
@@ -2423,17 +2821,38 @@ async fn accept_one(
                     bank_transaction_id: *bank_transaction_id,
                     difference_account_id: *difference_account_id,
                     batch_size,
-                    acteur: Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     aujourd_hui,
                 },
                 supplier_invoice_ids,
             )
             .await
         }
-    }
+        AcceptProposalInput::VatLiability {
+            bank_transaction_id,
+            target,
+        } => {
+            let Some(libelles) = libelles_tva else {
+                tracing::error!("vat_liability : langue comptable non lue pour le lot");
+                return Err(ReconciliationError::Db(DbError::Invariant(
+                    "vat_liability : langue comptable non lue pour le lot".into(),
+                )));
+            };
+            super::reconciliation_vat::accept_one_vat_liability(
+                tx,
+                super::reconciliation_vat::VatPaymentGesture {
+                    company_id,
+                    bank_account_id,
+                    bank_transaction_id: *bank_transaction_id,
+                    target: target.target(),
+                    batch_size,
+                    acteur,
+                },
+                libelles,
+            )
+            .await
+        }
+    })
 }
 
 /// Convertit le refus « compte = créance » (Story 15-6b, #474) en
@@ -2465,11 +2884,11 @@ fn claim_account_failed_proposal(
                 bank_account_id,
             )),
         },
-        other => FailedProposal {
+        other => database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+            "rapprochement : contrôle du compte de créance",
+            &other,
+        ),
     }
 }
 
@@ -2487,7 +2906,8 @@ fn claim_account_failed_proposal(
 ///   la primitive vise des lignes tenues `FOR UPDATE` par la même transaction,
 ///   le compte est égal par construction — le code n'entre pas dans `failed[]`.
 /// - Toute autre erreur (`Sqlx`, interblocage…) → `DATABASE_ERROR`
-///   (`details.message`), comme les étapes voisines ; un interblocage est
+///   ([`database_error_failed_proposal`] : `details.message` fixe, le texte
+///   au journal), comme les étapes voisines ; un interblocage est
 ///   ensuite rejoué par `accept_batch` (`retry_with`).
 pub(super) fn lettering_error_to_failed_proposal(
     bank_transaction_id: i64,
@@ -2529,11 +2949,7 @@ pub(super) fn classify_db_error_to_failed_proposal(
                 details: None,
             }
         }
-        other => FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+        other => database_error_failed_proposal(bank_transaction_id, context, &other),
     }
 }
 
@@ -2705,12 +3121,14 @@ async fn accept_one_invoice(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     bank_transaction_id: i64,
     invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1) ; l'étape est
+    // donnée par l'emplacement de l'appel (`#[track_caller]`).
+    const CONTEXTE: &str = "accept_one_invoice";
     // Step 2 — recharger BankTransaction INSIDE le lock (C2 Pass 1
     // TOCTOU fix). Le snapshot `tx_map` pré-lock peut être caduc si un
     // autre flow a updated la transaction entre le pré-flight 0ter et
@@ -2732,11 +3150,11 @@ async fn accept_one_invoice(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -2774,11 +3192,11 @@ async fn accept_one_invoice(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -2835,11 +3253,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
@@ -2868,11 +3286,7 @@ async fn accept_one_invoice(
     // parité (`invoice_amount_due_parity.rs`).
     let invoice_amount_due = invoice_settlements::amount_due(&mut **tx, invoice.id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let candidates_for_score: Vec<(
         Invoice,
         Option<kesh_db::entities::Contact>,
@@ -2934,21 +3348,28 @@ async fn accept_one_invoice(
     // (a) Compte de banque au grand livre — inline, comme le chemin `split`
     //     (les helpers `bank_accounts::*` prennent un `&MySqlPool`, pas un
     //     Executor générique).
-    let bank_ledger_row: Option<(Option<i64>,)> = sqlx::query_as(
-        "SELECT journal_account_id FROM bank_accounts WHERE company_id = ? AND id = ? LIMIT 1",
+    let bank_ledger_row: Option<(Option<i64>, BankAccountKind)> = sqlx::query_as(
+        "SELECT journal_account_id, account_kind FROM bank_accounts \
+         WHERE company_id = ? AND id = ? LIMIT 1",
     )
     .bind(company_id)
     .bind(bank_account_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let bank_ledger_account_id = match bank_ledger_row {
-        Some((Some(id),)) => id,
-        Some((None,)) => {
+        Some((Some(id), BankAccountKind::Bank)) => id,
+        // Story 111-9 (#1033) — un client ne paie pas sur la carte du titulaire :
+        // même règle et même code que le dialogue de règlement
+        // (`invoice_settlements_write`). Après « non configuré », qui garde son rang.
+        Some((Some(_), BankAccountKind::CreditCard)) => {
+            return Err(FailedProposal {
+                bank_transaction_id,
+                error_code: "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD".to_string(),
+                details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+            });
+        }
+        Some((None, _)) => {
             return Err(FailedProposal {
                 bank_transaction_id,
                 error_code: "BANK_ACCOUNT_NOT_CONFIGURED".to_string(),
@@ -2976,11 +3397,7 @@ async fn accept_one_invoice(
     let receivable_row =
         invoice_settlements::sale_receivable_account(tx, company_id, sale_entry_id)
             .await
-            .map_err(|e| FailedProposal {
-                bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            })?;
+            .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let receivable_account_id = match receivable_row {
         Some(id) => id,
         None => {
@@ -3022,11 +3439,7 @@ async fn accept_one_invoice(
     //     que par un appel direct, ou une facture modifiée entre les deux.
     let due_before = invoice_settlements::amount_due(&mut **tx, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
     // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
     // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
@@ -3036,11 +3449,7 @@ async fn accept_one_invoice(
     // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
     let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let classification =
         invoice_settlements::classify_payment(bank_transaction.amount, due_before, dunning_fees);
     let (settled_amount, fee_part) = match classification {
@@ -3102,11 +3511,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         }
     } else {
@@ -3147,11 +3556,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         }
     } else {
@@ -3171,11 +3580,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -3226,10 +3635,7 @@ async fn accept_one_invoice(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
@@ -3272,11 +3678,11 @@ async fn accept_one_invoice(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     // (g) ⛔ `paid_at` est la PROJECTION d'un solde tombé à zéro, pas un drapeau
@@ -3286,11 +3692,7 @@ async fn accept_one_invoice(
     //     changer.
     let due_after = invoice_settlements::amount_due(&mut **tx, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let fully_settled = due_after <= Decimal::ZERO;
 
     // C1 Pass 1 — UPDATE avec guard `status='pending'` (defense-in-depth
@@ -3316,11 +3718,7 @@ async fn accept_one_invoice(
     .bind(bank_tx_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     if bank_tx_update.rows_affected() != 1 {
         return Err(FailedProposal {
@@ -3371,11 +3769,7 @@ async fn accept_one_invoice(
     .bind(invoice_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     if invoice_update.rows_affected() != 1 {
         return Err(FailedProposal {
@@ -3392,18 +3786,9 @@ async fn accept_one_invoice(
     //     avant (g), il prendrait les lignes avant la facture (C-15-1a2-6).
     //     Exercice tenu : celui de (d). Acteur : la clé d'API, s'il y en a une.
     //     Toute erreur est per-proposal.
-    letterings::sync_invoice_in_tx(
-        tx,
-        company_id,
-        invoice_id,
-        fiscal_year.id,
-        letterings::Actor {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
-    )
-    .await
-    .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
+    letterings::sync_invoice_in_tx(tx, company_id, invoice_id, fiscal_year.id, acteur)
+        .await
+        .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
 
     // Step 9 — audit log reconciliation.accepted.
     let details_accepted = serde_json::json!({
@@ -3426,9 +3811,8 @@ async fn accept_one_invoice(
     });
     let entry_accepted = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -3436,11 +3820,7 @@ async fn accept_one_invoice(
         ),
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     // Step 10 — dual audit log (HP3-3 Pass 3 + MP4-4 Pass 4).
     //
@@ -3455,7 +3835,7 @@ async fn accept_one_invoice(
     };
     let details_paid = serde_json::json!({
         "paid_at": paid_at_to_set.map(|d| d.and_utc()),
-        "paid_by_user_id": user_id,
+        "paid_by_user_id": acteur.user_id,
         "paid_via": "reconciliation",
         "reconciliation_audit_id": entry_accepted.id,
         "settlement_journal_entry_id": journal_entry_id,
@@ -3473,21 +3853,10 @@ async fn accept_one_invoice(
     });
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
-            action,
-            "invoice",
-            invoice_id,
-            Some(details_paid),
-        ),
+        NewAuditLogEntry::par(acteur, action, "invoice", invoice_id, Some(details_paid)),
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     Ok(AcceptedProposal {
         bank_transaction_id,
@@ -3496,6 +3865,8 @@ async fn accept_one_invoice(
         journal_entry_id,
         score,
         group: None,
+        warnings: Vec::new(),
+        vat_liability: None,
     })
 }
 
@@ -3593,6 +3964,11 @@ fn supplier_payment_error_to_failed_proposal(
     if let Some(fp) = fx_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé, même constructeur que
+    // les autres voies.
+    if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
     match &err {
         DbError::SettlementCounterpartyIsClaimAccount { .. } => {
             claim_account_failed_proposal(bank_transaction_id, err, Some(bank_account_id))
@@ -3626,6 +4002,21 @@ fn supplier_payment_error_to_failed_proposal(
             project_id,
             *fiscal_year_id,
             fiscal_year_name,
+        ),
+        // Story 88-1b (AC-9) — un compte gelé à la date du paiement.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
         ),
         // Story 38-11b (revue P1, M2) — le solde d'un prestataire ne paie pas
         // de facture fournisseur : le refus sort nommé, non en
@@ -3669,11 +4060,11 @@ fn supplier_payment_error_to_failed_proposal(
         | DbError::LetteringAllLinesInClosedPeriods
         | DbError::LetteringLineOwnedByDocument { .. }
         | DbError::LetteringIsDocument => internal(&err),
-        other => FailedProposal {
+        other => database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+            "accept_one_supplier_invoice : règlement de la facture fournisseur",
+            other,
+        ),
     }
 }
 
@@ -3693,16 +4084,13 @@ async fn contact_for_score(
     contact_id: i64,
     bank_transaction_id: i64,
 ) -> Result<Option<kesh_db::entities::Contact>, FailedProposal> {
+    const CONTEXTE: &str = "accept_one_invoice : contact du score";
     if contact_id <= 0 {
         return Ok(None);
     }
     contacts_repo::find_by_id_in_company(&mut **tx, contact_id, company_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))
 }
 
 /// Story 30-1b (#686, AC-b6) — traite UNE proposition `type='supplier_invoice'`
@@ -3730,7 +4118,7 @@ async fn contact_for_score(
 /// 6. le **règlement** (`pay_in_tx_as`, virement depuis le compte de
 ///    l'import, daté de la date de paiement, acteur et clé d'API compris) ;
 /// 7. le **lien** de la transaction (`… AND status = 'pending' AND version = ?`) ;
-/// 8. l'audit `reconciliation.accepted` (`for_actor`).
+/// 8. l'audit `reconciliation.accepted` (`NewAuditLogEntry::par`, par l'acteur).
 ///
 /// ⛔ Aucune garde « dépense déjà réglée par un autre chemin » : l'angle mort
 /// L1 (#671).
@@ -3744,10 +4132,8 @@ async fn accept_one_supplier_invoice(
     supplier_invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
-    let database_error = |e: &dyn std::fmt::Display| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
+    let database_error = |e: &dyn std::fmt::Display| {
+        database_error_failed_proposal(bank_transaction_id, "accept_one_supplier_invoice", e)
     };
 
     // (1) La transaction, rechargée sous le verrou du compte.
@@ -3913,9 +4299,8 @@ async fn accept_one_supplier_invoice(
     //     `pay_in_tx_as`.
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            actor.user_id,
-            actor.api_key_id,
+        NewAuditLogEntry::par(
+            actor,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -3942,6 +4327,8 @@ async fn accept_one_supplier_invoice(
         journal_entry_id,
         score,
         group: None,
+        warnings: Vec::new(),
+        vat_liability: None,
     })
 }
 
@@ -3963,12 +4350,13 @@ async fn accept_one_split(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     bank_transaction_id: i64,
     splits: &[SplitProposalLine],
     value_date: Option<NaiveDate>,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "accept_one_split";
     // Step a — re-validation defense-in-depth (1bis, 2).
     if splits.len() < MIN_SPLIT_LINES || splits.len() > MAX_SPLIT_LINES {
         return Err(FailedProposal {
@@ -4018,11 +4406,11 @@ async fn accept_one_split(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
     let bank_ledger_account_id = match journal_account_row {
@@ -4053,11 +4441,11 @@ async fn accept_one_split(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     match ledger_active {
@@ -4104,11 +4492,11 @@ async fn accept_one_split(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
         match row {
@@ -4157,11 +4545,11 @@ async fn accept_one_split(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4217,11 +4605,11 @@ async fn accept_one_split(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4257,10 +4645,7 @@ async fn accept_one_split(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
@@ -4296,11 +4681,7 @@ async fn accept_one_split(
     .bind(bank_tx_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     if bank_tx_update.rows_affected() != 1 {
         return Err(FailedProposal {
             bank_transaction_id,
@@ -4335,9 +4716,8 @@ async fn accept_one_split(
     });
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.split_applied",
             "bank_transaction",
             bank_transaction_id,
@@ -4346,11 +4726,11 @@ async fn accept_one_split(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     Ok(AcceptedProposal {
@@ -4367,6 +4747,8 @@ async fn accept_one_split(
             contact_score: 0.0,
         },
         group: None,
+        warnings: Vec::new(),
+        vat_liability: None,
     })
 }
 
@@ -4374,42 +4756,101 @@ async fn accept_one_split(
 // Story 8-5b — accept_one_rule (FR47)
 // ============================================================
 
-/// Story 8-5b — traite UNE proposal `type='rule'` dans son savepoint.
-///
-/// Pattern strict `accept_one_split` (cf. spec ECH4-1 Pass 4) :
-/// retourne `Result<AcceptedProposal, FailedProposal>` pour TOUTES les
-/// erreurs per-proposal. Aucune escalade en `AppError` global — le
-/// batch handler accumule les `FailedProposal` et retourne 200 OK avec
-/// `failed[]` non vide.
-///
-/// 16 steps documentés §accept-with-rule-flow. Décisions Pass 1-4 :
-/// - Step 0 : currency CHF defense-in-depth (Pass 3 R1).
-/// - Step 4 : counterparty mismatch RULE_MISMATCH per-proposal (AC #120).
-///
-/// **Ordre des refus** (Story 15-6d, #524) : étape 1, compte bancaire
-/// (`DATABASE_ERROR`, `BANK_ACCOUNT_NOT_CONFIGURED`, `BANK_ACCOUNT_NOT_FOUND`)
-/// → 1 bis, compte de banque **actif** (`DATABASE_ERROR`,
-/// `BANK_ACCOUNT_NOT_CONFIGURED`) → 2 (`RECONCILIATION_RULE_NOT_FOUND`) → 4
-/// (`RECONCILIATION_RULE_MISMATCH`) → 4 bis, contrepartie = compte de banque
-/// (`VALIDATION_ERROR` / `counterparty_equals_bank_ledger`, forme et place
-/// d'`accept_one_split` — cf. [`is_bank_ledger`]) → 5 (`ACCOUNT_NOT_FOUND`,
-/// `ACCOUNT_NOT_POSTABLE`) → 6 et la suite.
-/// - Step 7 : re-validation `rule_matches` anti-race (AC #119).
-/// - Step 11 : description handler-side `"Règle '{label}' — {counterparty}"`
-///   tronquée 200 chars UTF-8-safe (Pass 2 Q9).
-/// - Step 12 : `manual::build_journal_entry_for_counterparty` réutilisé
-///   (signature stable 8-5a-base).
-#[allow(clippy::too_many_arguments)]
-async fn accept_one_rule(
+/// Story tva4b-4 (C-4-8) — le refus d'un `journal_entries::create_in_tx` de
+/// l'écriture banque ↔ contrepartie d'`accept_one_rule` (step 12), extrait sans
+/// changer un code ni un `details`, et partagé avec le paiement d'une dette de
+/// TVA : les refus métier gardent leur code canonique, le reste est un
+/// `DATABASE_ERROR` (pattern batch : jamais d'`AppError` global).
+pub(super) fn counterparty_entry_refusal(bank_transaction_id: i64, e: &DbError) -> FailedProposal {
+    // ⛔ Story 24-4c (#380) : le verrou de période fait EXCEPTION au
+    // repli générique — c'est un refus métier, pas une panne de base.
+    if let DbError::PeriodLocked {
+        locked_through,
+        attempted,
+    } = e
+    {
+        return period_locked_failed_proposal(
+            bank_transaction_id,
+            None,
+            *locked_through,
+            *attempted,
+        );
+    }
+    // ⛔ Story 15-12b (#543, AC 11) : le filet sous un bilan clos, même
+    // exception, même constructeur que les deux autres voies. `None`
+    // pour `projectId`, comme le `PeriodLocked` ci-dessus : les deux
+    // refus de cette branche publient les mêmes `details`.
+    if let DbError::LaterFiscalYearClosed {
+        fiscal_year_id,
+        fiscal_year_name,
+    } = e
+    {
+        return later_fiscal_year_closed_failed_proposal(
+            bank_transaction_id,
+            None,
+            *fiscal_year_id,
+            fiscal_year_name,
+        );
+    }
+    // Story 88-1b (AC-9) : un compte gelé, même constructeur que les
+    // autres voies.
+    if let DbError::AccountFrozen {
+        account_id,
+        account_number,
+        level,
+        frozen_through,
+        attempted,
+    } = e
+    {
+        return account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
+        );
+    }
+    // Story 84-2 (AC-8) : un décompte de TVA déposé, même
+    // constructeur que les autres voies.
+    if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, e) {
+        return fp;
+    }
+    // Story 37-3a (AC-5) : les refus du contrôle central des lignes en
+    // devise, même constructeur que les trois autres voies.
+    if let Some(fp) = fx_failed_proposal(bank_transaction_id, e) {
+        return fp;
+    }
+    // Story 82-5a (AC-6) : un refus de fond d'une écriture codée
+    // (81-4b), par la table unique de la réponse HTTP.
+    if let Some((_, code, _, details)) = crate::errors::vat_line_db_refusal(e) {
+        return FailedProposal {
+            bank_transaction_id,
+            error_code: code.to_string(),
+            details: Some(details),
+        };
+    }
+    database_error_failed_proposal(
+        bank_transaction_id,
+        "rapprochement : écriture banque ↔ contrepartie",
+        e,
+    )
+}
+
+/// Story tva4b-4 (C-4-8) — les étapes 1 et 1 bis d'`accept_one_rule`,
+/// extraites sans changer un code ni un `details` : le compte du grand livre
+/// de la banque (`bank_accounts.journal_account_id`) — `DATABASE_ERROR`,
+/// `BANK_ACCOUNT_NOT_CONFIGURED`, `BANK_ACCOUNT_NOT_FOUND` —, puis **actif**
+/// (`BANK_ACCOUNT_NOT_CONFIGURED`). Partagée par la règle d'affectation et le
+/// paiement d'une dette de TVA (`reconciliation_vat`).
+pub(super) async fn active_bank_ledger_for_proposal(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
     bank_transaction_id: i64,
-    rule_id: i64,
-    counterparty_account_id: i64,
-) -> Result<AcceptedProposal, FailedProposal> {
+) -> Result<i64, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "rapprochement : compte du grand livre de la banque";
     // Step 1 — bank_account.journal_account_id lookup (inline, transaction-bound).
     let journal_account_row: Option<(Option<i64>,)> = match sqlx::query_as(
         "SELECT journal_account_id FROM bank_accounts WHERE company_id = ? AND id = ? LIMIT 1",
@@ -4421,11 +4862,11 @@ async fn accept_one_rule(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
     let bank_ledger_account_id = match journal_account_row {
@@ -4461,11 +4902,11 @@ async fn accept_one_rule(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     if !matches!(ledger_active, Some((true,))) {
@@ -4475,6 +4916,52 @@ async fn accept_one_rule(
             details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
         });
     }
+    Ok(bank_ledger_account_id)
+}
+
+/// Story 8-5b — traite UNE proposal `type='rule'` dans son savepoint.
+///
+/// Pattern strict `accept_one_split` (cf. spec ECH4-1 Pass 4) :
+/// retourne `Result<AcceptedProposal, FailedProposal>` pour TOUTES les
+/// erreurs per-proposal. Aucune escalade en `AppError` global — le
+/// batch handler accumule les `FailedProposal` et retourne 200 OK avec
+/// `failed[]` non vide.
+///
+/// 16 steps documentés §accept-with-rule-flow. Décisions Pass 1-4 :
+/// - Step 0 : currency CHF defense-in-depth (Pass 3 R1).
+/// - Step 4 : counterparty mismatch RULE_MISMATCH per-proposal (AC #120).
+///
+/// **Ordre des refus** (Story 15-6d, #524) : étape 1, compte bancaire
+/// (`DATABASE_ERROR`, `BANK_ACCOUNT_NOT_CONFIGURED`, `BANK_ACCOUNT_NOT_FOUND`)
+/// → 1 bis, compte de banque **actif** (`DATABASE_ERROR`,
+/// `BANK_ACCOUNT_NOT_CONFIGURED`) → 2 (`RECONCILIATION_RULE_NOT_FOUND`) → 4
+/// (`RECONCILIATION_RULE_MISMATCH`) → 4 bis, contrepartie = compte de banque
+/// (`VALIDATION_ERROR` / `counterparty_equals_bank_ledger`, forme et place
+/// d'`accept_one_split` — cf. [`is_bank_ledger`]) → 5 (`ACCOUNT_NOT_FOUND`,
+/// `ACCOUNT_NOT_POSTABLE`) → 6 et la suite.
+/// - Step 7 : re-validation `rule_matches` anti-race (AC #119).
+/// - Step 11 : description handler-side `"Règle '{label}' — {counterparty}"`
+///   tronquée 200 chars UTF-8-safe (Pass 2 Q9).
+/// - Step 12 : `manual::build_journal_entry_for_counterparty` réutilisé
+///   (signature stable 8-5a-base).
+#[allow(clippy::too_many_arguments)]
+async fn accept_one_rule(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    bank_account_id: i64,
+    acteur: Acteur,
+    bank_transaction_id: i64,
+    rule_id: i64,
+    counterparty_account_id: i64,
+    choix: ChoixTva,
+) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "accept_one_rule";
+    // Steps 1 et 1 bis — le compte du grand livre de la banque, actif (aide
+    // partagée avec le paiement de TVA, Story tva4b-4, C-4-8).
+    let bank_ledger_account_id =
+        active_bank_ledger_for_proposal(tx, company_id, bank_account_id, bank_transaction_id)
+            .await?;
 
     // Step 2 — SELECT rule (transaction-bound). RuleNotFound si None ou inactive.
     let rule =
@@ -4488,11 +4975,11 @@ async fn accept_one_rule(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -4529,8 +5016,9 @@ async fn accept_one_rule(
     // compte a été scindé en sous-comptes est périmée ; `get_proposals` ne la
     // propose déjà plus (AC5), cette garde couvre la proposition rejouée par un
     // client. Archivé / inconnu → `ACCOUNT_NOT_FOUND`, prioritaire (KF-002).
-    let counterparty_row: Option<(bool, bool, String, String, Option<String>)> = match sqlx::query_as(
-        "SELECT active, postable, name, number, currency FROM accounts WHERE id = ? AND company_id = ? LIMIT 1",
+    // Story 82-5a (AC-2) : le code TVA par défaut, lu avec le reste.
+    let counterparty_row: Option<CompteContrepartieLu> = match sqlx::query_as(
+        "SELECT active, postable, name, number, currency, default_vat_code_id FROM accounts WHERE id = ? AND company_id = ? LIMIT 1",
     )
     .bind(counterparty_account_id)
     .bind(company_id)
@@ -4539,19 +5027,15 @@ async fn accept_one_rule(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+            return Err(database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e));
         }
     };
-    let counterparty_name = match counterparty_row {
+    let (counterparty_name, default_vat_code_id) = match counterparty_row {
         // Une règle peut désigner un compte en devise (décision du responsable de l'epic du
         // 2026-11-21, 38-11c2 : elle sert les prestataires) ; ce rapprochement
         // bancaire écrit en CHF et le refuse, plutôt que de laisser le
         // contrôle central de l'écriture le faire.
-        Some((true, _, _, _, Some(currency))) => {
+        Some((true, _, _, _, Some(currency), _)) => {
             return Err(FailedProposal {
                 bank_transaction_id,
                 error_code: "ACCOUNT_IN_FOREIGN_CURRENCY".to_string(),
@@ -4561,8 +5045,8 @@ async fn accept_one_rule(
                 })),
             });
         }
-        Some((true, true, name, _, None)) => name,
-        Some((true, false, _, number, None)) => {
+        Some((true, true, name, _, None, defaut)) => (name, defaut),
+        Some((true, false, _, number, None, _)) => {
             return Err(non_postable_failed_proposal(
                 bank_transaction_id,
                 vec![kesh_db::errors::NonPostableAccount {
@@ -4600,11 +5084,11 @@ async fn accept_one_rule(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4648,11 +5132,11 @@ async fn accept_one_rule(
             return Err(rule_masked_failed_proposal(bank_transaction_id, &mask));
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     }
 
@@ -4680,11 +5164,11 @@ async fn accept_one_rule(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4722,8 +5206,48 @@ async fn accept_one_rule(
         ));
     }
 
+    // Step 11ter (Story 82-5a, AC-2) — le codage TVA de la contrepartie, lu
+    // dans la transaction ; sans défaut et sans code choisi, rien n'est lu.
+    let refus_tva = |code: &str, details: serde_json::Value| FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: Some(details),
+    };
+    let mut codage = match resoudre_codage_in_tx(
+        tx,
+        company_id,
+        CompteContrepartie {
+            id: counterparty_account_id,
+            default_vat_code_id,
+        },
+        entry_date,
+        choix,
+        UsageCodage::Ecriture,
+    )
+    .await
+    {
+        Ok(c) => c,
+        Err(EchecCodage::Refus(r)) => return Err(refus_tva(r.code, r.details)),
+        // Un interblocage est rejoué par `accept_batch` (`retry_with`).
+        Err(EchecCodage::Erreur(AppError::Database(e))) => {
+            return Err(database_error_failed_proposal(
+                bank_transaction_id,
+                "accept_one_rule : codage TVA de la contrepartie",
+                &e,
+            ));
+        }
+        Err(EchecCodage::Erreur(autre)) => {
+            tracing::error!(?autre, "règle bancaire : codage TVA impossible");
+            return Err(FailedProposal {
+                bank_transaction_id,
+                error_code: "INTERNAL_ERROR".to_string(),
+                details: None,
+            });
+        }
+    };
+
     // Step 12 — build_journal_entry_for_counterparty + create_in_tx.
-    let new_je = build_journal_entry_for_counterparty(
+    let mut new_je = build_journal_entry_for_counterparty(
         &bt,
         bank_ledger_account_id,
         counterparty_account_id,
@@ -4731,76 +5255,43 @@ async fn accept_one_rule(
         entry_date,
         default_project_id,
     );
+    // Story 82-5a (AC-3) — la contrepartie est la deuxième ligne, groupe 1.
+    if let Err(r) = appliquer_codage(&mut new_je.lines, 1, &mut codage, 1) {
+        return Err(refus_tva(r.code, r.details));
+    }
     // Flux automatique (réconciliation) : garde de postabilité désactivée (14-3b, D-A0).
     let je = match journal_entries::create_in_tx(
         tx,
         fiscal_year.id,
         // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-        Acteur {
-            user_id,
-            api_key_id: actor_api_key_id,
-        },
+        acteur,
         new_je,
         false,
     )
     .await
     {
         Ok(j) => j,
-        Err(e) => {
-            // Le projet par défaut (document-level) a déjà été validé au step
-            // 11bis ; un NotFound ici provient d'une autre cause (jamais projet,
-            // les lignes portent project_id=None) → mapping générique pour ne
-            // pas mal étiqueter en PROJECT_NOT_FOUND (Pass 1 LOW BH/ECH).
-            //
-            // ⛔ Story 24-4c (#380) : le verrou de période fait EXCEPTION au
-            // repli générique — c'est un refus métier, pas une panne de base.
-            if let kesh_db::errors::DbError::PeriodLocked {
-                locked_through,
-                attempted,
-            } = &e
-            {
-                return Err(period_locked_failed_proposal(
-                    bank_transaction_id,
-                    None,
-                    *locked_through,
-                    *attempted,
-                ));
-            }
-            // ⛔ Story 15-12b (#543, AC 11) : le filet sous un bilan clos, même
-            // exception, même constructeur que les deux autres voies. `None`
-            // pour `projectId`, comme le `PeriodLocked` ci-dessus : les deux
-            // refus de cette branche publient les mêmes `details`.
-            if let kesh_db::errors::DbError::LaterFiscalYearClosed {
-                fiscal_year_id,
-                fiscal_year_name,
-            } = &e
-            {
-                return Err(later_fiscal_year_closed_failed_proposal(
-                    bank_transaction_id,
-                    None,
-                    *fiscal_year_id,
-                    fiscal_year_name,
-                ));
-            }
-            // Story 37-3a (AC-5) : les refus du contrôle central des lignes en
-            // devise, même constructeur que les trois autres voies.
-            if let Some(fp) = fx_failed_proposal(bank_transaction_id, &e) {
-                return Err(fp);
-            }
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
-        }
+        // Le projet par défaut (document-level) a déjà été validé au step
+        // 11bis ; un NotFound ici provient d'une autre cause (jamais projet,
+        // les lignes portent project_id=None) → mapping générique pour ne
+        // pas mal étiqueter en PROJECT_NOT_FOUND (Pass 1 LOW BH/ECH).
+        // Story tva4b-4 (C-4-8) : le mappage, extrait, est partagé avec le
+        // paiement d'une dette de TVA.
+        Err(e) => return Err(counterparty_entry_refusal(bank_transaction_id, &e)),
     };
     let journal_entry_id = je.entry.id;
+    codage.avertissements = je
+        .vat_warnings
+        .iter()
+        .map(kesh_db::repositories::vat_lines::avertissement_json)
+        .collect();
 
     // Step 13 — UPDATE bank_transactions optimistic lock (pattern accept_one_split).
     // Story 38-11c2 (AC-8) : l'`UPDATE` vit dans le dépôt
     // (`reconciliation::mark_reconciled_in_tx`), partagé avec le moteur des
-    // prestataires ; refus et textes inchangés (le message est celui de
-    // l'erreur sqlx, comme avant l'extraction).
+    // prestataires ; refus inchangés. Une erreur de base passe par
+    // `database_error_failed_proposal` (Story 108-1 : texte au journal,
+    // `details.message` fixe).
     let updated = reconciliation_repo::mark_reconciled_in_tx(
         tx,
         company_id,
@@ -4809,13 +5300,12 @@ async fn accept_one_rule(
         bt.version,
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": match &e {
-            DbError::Sqlx(inner) => inner.to_string(),
-            other => other.to_string(),
-        } })),
+    .map_err(|e| {
+        database_error_failed_proposal(
+            bank_transaction_id,
+            "accept_one_rule : rapprochement de la transaction (étape 13)",
+            &e,
+        )
     })?;
     if !updated {
         return Err(FailedProposal {
@@ -4833,11 +5323,11 @@ async fn accept_one_rule(
         match reconciliation_rules::increment_applied_count_in_tx(tx, company_id, rule_id).await {
             Ok(count) => count,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -4846,7 +5336,7 @@ async fn accept_one_rule(
     // Pass 3 R4 — `value_date` brut nullable (peut être null), `entry_date`
     // résolu non-null (distinct du value_date) pour traçabilité.
     // Pass 1 code review HIGH AA2 fix : `applied_count_after` requis par spec.
-    let rule_applied_details = serde_json::json!({
+    let mut rule_applied_details = serde_json::json!({
         "rule_id": rule_id,
         "rule_label": rule.label,
         "match_type": rule.match_type.as_str(),
@@ -4859,11 +5349,14 @@ async fn accept_one_rule(
         "entry_date": entry_date.to_string(),
         "was_previously_rejected": was_previously_rejected,
     });
+    // Story 82-5a (AC-8) — l'objet `vat` à la racine, seulement s'il y a lieu.
+    if let Some(vat) = audit_tva(&codage) {
+        rule_applied_details["vat"] = vat;
+    }
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation_rule.applied",
             "reconciliation_rules",
             rule_id,
@@ -4872,11 +5365,11 @@ async fn accept_one_rule(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     // Step 16 — audit reconciliation.accepted avec details.type='rule' (extension Pass 1 P-M).
@@ -4897,9 +5390,8 @@ async fn accept_one_rule(
     });
     if let Err(e) = audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "reconciliation.accepted",
             "bank_transaction",
             bank_transaction_id,
@@ -4908,11 +5400,11 @@ async fn accept_one_rule(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     Ok(AcceptedProposal {
@@ -4932,6 +5424,8 @@ async fn accept_one_rule(
             contact_score: 0.0,
         },
         group: None,
+        warnings: std::mem::take(&mut codage.avertissements),
+        vat_liability: None,
     })
 }
 
@@ -5044,9 +5538,7 @@ pub async fn post_reject(
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let bank_account_id = body.bank_account_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     let lock_result = with_account_lock(
@@ -5055,15 +5547,7 @@ pub async fn post_reject(
         bank_account_id,
         LOCK_TIMEOUT_SECS,
         async move |tx_inner| {
-            reject_batch(
-                tx_inner,
-                company_id,
-                bank_account_id,
-                user_id,
-                actor_api_key_id,
-                &ids,
-            )
-            .await
+            reject_batch(tx_inner, company_id, bank_account_id, acteur, &ids).await
         },
     )
     .await;
@@ -5163,8 +5647,7 @@ async fn reject_batch(
     tx_outer: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     bank_account_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     ids: &[i64],
 ) -> Result<RejectResponse, ReconciliationError> {
     let mut rejected: Vec<RejectedProposal> = Vec::new();
@@ -5254,9 +5737,8 @@ async fn reject_batch(
         });
         audit_log::insert_in_tx(
             tx_outer,
-            NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "reconciliation.rejected",
                 "bank_transaction",
                 rejected[0].bank_transaction_id,
@@ -5290,6 +5772,38 @@ async fn reject_batch(
 /// `routes/journal_entries.rs` — business rule modal manual
 /// (libellé court UX, F4 Pass 4 Sonnet).
 const MAX_MANUAL_DESCRIPTION_LEN: usize = 200;
+
+/// Libellé d'une écriture manuelle dont ni la saisie ni la transaction du
+/// relevé ne fournissent de texte (110-6, #935). Donnée de la société, comme
+/// les libellés « Règle '…' » et « Encaissement facture … » : non traduit.
+const DEFAULT_MANUAL_DESCRIPTION: &str = "Rapprochement manuel";
+
+/// La description saisie, **normalisée** : blancs de tête et de fin retirés,
+/// `None` si rien ne reste (champ omis, `null`, vide ou fait de blancs).
+/// Règle unique, appelée au pré-vol (plafond) et dans la tentative (libellé).
+fn description_saisie(body: &ManualMatchBody) -> Option<&str> {
+    body.description
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+}
+
+/// Libellé par défaut d'une écriture manuelle sans description : le texte de
+/// la transaction du relevé (`details`), borné comme le libellé d'une écriture
+/// de prestataire (`stripe::entry_label`), à défaut « Rapprochement manuel ».
+fn libelle_par_defaut(details: &str) -> String {
+    let texte = details.trim();
+    if texte.is_empty() {
+        return DEFAULT_MANUAL_DESCRIPTION.to_string();
+    }
+    // `trim_end` : une coupe qui tombe sur un blanc ne laisse pas de blanc final.
+    kesh_reconciliation::stripe::bounded_label(
+        texte,
+        kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS,
+    )
+    .trim_end()
+    .to_string()
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -5369,7 +5883,7 @@ pub async fn post_manual(
             "counterpartyAccountId doit être strictement positif".into(),
         ));
     }
-    if let Some(d) = &body.description
+    if let Some(d) = description_saisie(&body)
         && d.chars().count() > MAX_MANUAL_DESCRIPTION_LEN
     {
         return Err(AppError::Validation(format!(
@@ -5540,7 +6054,6 @@ async fn post_manual_once(
     current_user: &CurrentUser,
     bank_ledger_account_id: i64,
 ) -> Result<ManualMatchResponse, AppError> {
-    let description = body.description.clone().unwrap_or_default();
     let mut tx_outer = pool
         .begin()
         .await
@@ -5548,9 +6061,7 @@ async fn post_manual_once(
     let bank_account_id = body.bank_account_id;
     let bank_transaction_id = body.bank_transaction_id;
     let counterparty_account_id = body.counterparty_account_id;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     // Étapes 5 à 9 dans `with_account_lock` (atomicité §validation-handler-side
@@ -5583,6 +6094,12 @@ async fn post_manual_once(
             let bank_tx_version_pre = tx.version;
             let booking_date = tx.booking_date;
             let entry_date = body.value_date.or(tx.value_date).unwrap_or(booking_date);
+            // Libellé écrit (110-6, #935) : la saisie normalisée, à défaut le
+            // texte de la transaction relue. **Une seule variable** : elle va
+            // à l'écriture (étape 7) et à l'audit (étape 9).
+            let description = description_saisie(body)
+                .map(str::to_string)
+                .unwrap_or_else(|| libelle_par_defaut(&tx.details));
             // Valeurs de l'audit (étape 9), lues dans la tentative (revue P1
             // de la 15-5e2, L-1/B-2).
             let was_previously_rejected = tx.auto_match_rejected_at.is_some();
@@ -5644,10 +6161,7 @@ async fn post_manual_once(
                     tx_inner,
                     fiscal_year.id,
                     // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-                    Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     new_je,
                     false,
                 )
@@ -5706,9 +6220,8 @@ async fn post_manual_once(
             });
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.manual_matched",
                     "bank_transaction",
                     bank_transaction_id,
@@ -6078,9 +6591,7 @@ async fn post_split_once(
     let bank_account_id = body.bank_account_id;
     let bank_transaction_id = body.bank_transaction_id;
     let body_value_date = body.value_date;
-    let user_id = current_user.user_id;
-    // Story 17-2a (DC5 cat ii) — attribution PAT propagée dans les helpers/closures.
-    let actor_api_key_id = current_user.api_key_id;
+    let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
     let lock_result: Result<i64, ReconciliationError> = with_account_lock(
@@ -6143,10 +6654,7 @@ async fn post_split_once(
                     tx_inner,
                     fiscal_year.id,
                     // Story 35-8a2 (#431) : l'écriture porte la clé du rapprochement.
-                    Acteur {
-                        user_id,
-                        api_key_id: actor_api_key_id,
-                    },
+                    acteur,
                     new_je,
                     false,
                 )
@@ -6193,9 +6701,8 @@ async fn post_split_once(
             });
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.split_applied",
                     "bank_transaction",
                     bank_transaction_id,
@@ -6322,7 +6829,8 @@ async fn conclude_locked_attempt<T>(
 pub struct ReconciliationTransactionResponse {
     #[serde(flatten)]
     pub transaction: crate::routes::bank_imports::TransactionResponse,
-    /// `invoice_settlement`, `supplier_settlement` (Story 30-1a) ou `entry` ;
+    /// `invoice_settlement`, `supplier_settlement` (Story 30-1a),
+    /// `grouped_settlement`, `entry` ou `vat_liability` (Story tva4b-4) ;
     /// `None` si la transaction n'est pas rapprochée.
     pub kind: Option<&'static str>,
     /// La facture **client** réglée — nulle pour un règlement fournisseur.
@@ -6365,6 +6873,9 @@ pub struct ReconciliationTransactionResponse {
     /// Story 43-2 — la facture du groupe qui porte le premier motif d'un refus
     /// d'annulation ; `null` sinon.
     pub cancel_blocked_invoice: Option<super::reconciliation_group::GroupedPieceResponse>,
+    /// Story tva4b-4 (AC-15) — pour le genre `vat_liability`, la cible payée :
+    /// `{ target, direction, vatReturn }` ; `null` sinon (champ additif).
+    pub vat_liability: Option<super::reconciliation_vat::VatLiabilityView>,
 }
 
 /// `GET /api/v1/reconciliation/transactions/{id}` — la transaction et ce qui
@@ -6397,8 +6908,15 @@ pub async fn get_reconciliation_transaction(
         // `groupedInvoices`.
         Some(ReconciliationKind::GroupedSettlement { .. })
         | Some(ReconciliationKind::Entry)
+        | Some(ReconciliationKind::VatLiability { .. })
         | None => (None, None),
     };
+    // Story tva4b-4 (AC-15) — la cible d'un paiement de TVA rapproché.
+    let vat_liability = super::reconciliation_vat::view_of(
+        view.kind,
+        view.vat_liability_facts.as_ref(),
+        view.bank_transaction.amount,
+    );
     let group =
         super::reconciliation_group::group_view_fields(&state.pool, current_user.company_id, &view)
             .await?;
@@ -6422,6 +6940,7 @@ pub async fn get_reconciliation_transaction(
         gap: group.gap,
         difference_account: group.difference_account,
         cancel_blocked_invoice: group.cancel_blocked_invoice,
+        vat_liability,
     }))
 }
 
@@ -6443,11 +6962,15 @@ pub struct CancelReconciliationResponse {
     pub supplier_invoice_id: Option<i64>,
     /// Story 43-2 (#823) — le genre du rapprochement défait
     /// (`invoice_settlement`, `supplier_settlement`, `grouped_settlement`,
-    /// `entry`), pour tous les rapprochements (champ additif).
+    /// `entry`, `vat_liability` — Story tva4b-4), pour tous les rapprochements
+    /// (champ additif).
     pub kind: &'static str,
     /// Story 43-2 — les factures d'un règlement groupé défait ; vide hors
     /// groupe (champ additif).
     pub cancelled_invoices: Vec<super::reconciliation_group::GroupedPieceResponse>,
+    /// Story tva4b-4 (AC-15) — pour le genre `vat_liability`, la cible dont le
+    /// paiement a été retiré ; `null` sinon (champ additif).
+    pub vat_liability: Option<super::reconciliation_vat::VatLiabilityView>,
 }
 
 /// Corps **facultatif** de `POST …/cancel` (Story 34-11b, revue P1 E1-1) : un
@@ -6502,7 +7025,7 @@ pub async fn post_cancel_reconciliation(
     let company_id = current_user.company_id;
     // Story 36-4 (#1131) : l'acteur de la requête, clé d'API comprise, passé
     // entier au dépôt (C-36-4-1).
-    let acteur = Acteur::from(&current_user);
+    let acteur = current_user.acteur();
     // Revue P2 (B2-1) : corps brut, jamais refusé pour sa forme ou son type.
     let expect_unlink_only = parse_cancel_expectation(&body)?;
     // Story 53-6a (#1674, D6) : le geste ne lit plus la date du jour — la
@@ -6524,6 +7047,17 @@ async fn cancel_reconciliation_once(
 ) -> Result<CancelReconciliationResponse, AppError> {
     let bank_account_id =
         bank_account_of_transaction(pool, company_id, bank_transaction_id).await?;
+    // Story tva4b-4 (revue de code P2, M1) : l'écriture liée et la cible de
+    // TVA qu'elle paie, lues hors de la transaction, AVANT de l'ouvrir (aucune
+    // seconde connexion tenue pendant elle) — elles ne décident que de la
+    // sentinelle, revue sous verrou par le geste. Rejouées à chaque tentative.
+    let lu = kesh_db::repositories::reconciliation_cancel::read_payment_outside_tx(
+        pool,
+        company_id,
+        bank_transaction_id,
+    )
+    .await
+    .map_err(AppError::Database)?;
 
     let mut tx = pool
         .begin()
@@ -6541,6 +7075,7 @@ async fn cancel_reconciliation_once(
                 bank_transaction_id,
                 acteur,
                 expect_unlink_only,
+                lu,
             )
             .await?)
         },
@@ -6551,7 +7086,13 @@ async fn cancel_reconciliation_once(
             tx.commit()
                 .await
                 .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+            let vat_liability = super::reconciliation_vat::view_of(
+                Some(done.kind),
+                done.vat_liability_facts.as_ref(),
+                done.bank_transaction.amount,
+            );
             Ok(CancelReconciliationResponse {
+                vat_liability,
                 bank_transaction: done.bank_transaction.into(),
                 reversal_journal_entry_id: done.reversal_journal_entry_id,
                 invoice_id: done.invoice_id,
@@ -6697,8 +7238,7 @@ pub async fn post_unreject_transaction(
         &state.pool,
         current_user.company_id,
         id,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
     )
     .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
@@ -6711,8 +7251,7 @@ async fn unreject_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     bank_transaction_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<(), AppError> {
     let bank_account_id =
         bank_account_of_transaction(pool, company_id, bank_transaction_id).await?;
@@ -6779,9 +7318,8 @@ async fn unreject_once(
 
             audit_log::insert_in_tx(
                 tx_inner,
-                NewAuditLogEntry::for_actor(
-                    user_id,
-                    actor_api_key_id,
+                NewAuditLogEntry::par(
+                    acteur,
                     "reconciliation.unrejected",
                     "bank_transaction",
                     bank_transaction_id,
@@ -6829,6 +7367,9 @@ pub(super) struct LinkPreflight {
     pub(super) currency: String,
     /// `provider` posé sur le compte bancaire (PayPal, Stripe, Wise).
     pub(super) is_provider: bool,
+    /// Story 111-9 (#1033) — le compte bancaire est une carte de crédit : aucune
+    /// facture client ne lui est proposée.
+    pub(super) is_credit_card: bool,
 }
 
 impl LinkPreflight {
@@ -6893,6 +7434,7 @@ pub(super) async fn link_preflight(
         ledger_account_id: ledger,
         currency,
         is_provider: account.provider_settings.is_provider(),
+        is_credit_card: account.account_kind == BankAccountKind::CreditCard,
     })
 }
 
@@ -7556,6 +8098,86 @@ mod period_lock_tests {
         );
     }
 
+    /// Story 88-1b (AC-9) — un compte gelé est un refus MÉTIER par
+    /// proposition, jamais `DATABASE_ERROR` : le code canonique et les
+    /// `details` de la réponse HTTP (sans `projectId`).
+    #[test]
+    fn account_frozen_is_reported_as_a_business_refusal() {
+        let failed = project_error_to_failed_proposal(
+            42,
+            Some(7),
+            DbError::AccountFrozen {
+                account_id: 3,
+                account_number: "1020".into(),
+                level: kesh_core::accounting::freezes::FreezeLevel::Amounts,
+                frozen_through: chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+                attempted: chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            },
+        );
+        assert_eq!(failed.bank_transaction_id, 42);
+        assert_eq!(failed.error_code, "ACCOUNT_FROZEN");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "accountId": 3,
+                "accountNumber": "1020",
+                "level": "amounts",
+                "frozenThrough": "2026-03-31",
+                "attempted": "2026-01-15",
+            })
+        );
+    }
+
+    /// Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé, refus
+    /// métiers du lot : leur code et les `details` de la réponse HTTP.
+    #[test]
+    fn vat_freezes_are_reported_as_business_refusals() {
+        let d = |m, j| chrono::NaiveDate::from_ymd_opt(2026, m, j).unwrap();
+        let failed = project_error_to_failed_proposal(
+            42,
+            Some(7),
+            DbError::VatPeriodFiled {
+                vat_return_id: 5,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+                attempted: d(2, 15),
+            },
+        );
+        assert_eq!(failed.bank_transaction_id, 42);
+        assert_eq!(failed.error_code, "VAT_PERIOD_FILED");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "vatReturnId": 5,
+                "periodStart": "2026-01-01",
+                "periodEnd": "2026-03-31",
+                "attempted": "2026-02-15",
+            })
+        );
+        let failed = project_error_to_failed_proposal(
+            43,
+            None,
+            DbError::VatReturnFrozen {
+                vat_return_id: 5,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+            },
+        );
+        assert_eq!(failed.error_code, "VAT_RETURN_FROZEN");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "vatReturnId": 5,
+                "periodStart": "2026-01-01",
+                "periodEnd": "2026-03-31",
+            })
+        );
+        assert!(
+            vat_freeze_failed_proposal(1, &DbError::NotFound).is_none(),
+            "une autre erreur n'est pas un gel de TVA"
+        );
+    }
+
     /// ⛔ **Sans projet, la clé est OMISE — jamais publiée à `null`.** C'est la
     /// convention de tous les autres codes du batch, et le chemin `split`
     /// appelle précisément avec `None` : le seul code à publier une clé nulle
@@ -7643,8 +8265,8 @@ mod period_lock_tests {
     /// Story 15-1a2-i (AC15 d) — une erreur de la synchronisation du lettrage
     /// est TOUJOURS per-proposal : défaut structurel → `INTERNAL_ERROR` sans
     /// détails, `LETTERING_CONCURRENT_CHANGE` compris (C-15-1a2-14 : il n'entre
-    /// pas dans `failed[]`) ; toute autre erreur → `DATABASE_ERROR` avec son
-    /// message.
+    /// pas dans `failed[]`) ; toute autre erreur → `DATABASE_ERROR`, au
+    /// `details.message` fixe, sans le texte de l'erreur (Story 108-1, #936).
     #[test]
     fn lettering_errors_map_to_failed_proposals() {
         let structurels = [
@@ -7679,13 +8301,11 @@ mod period_lock_tests {
             DbError::Sqlx(sqlx::Error::Protocol("panne".into())),
         );
         assert_eq!(f.error_code, "DATABASE_ERROR");
-        assert!(
-            f.details
-                .as_ref()
-                .and_then(|d| d["message"].as_str())
-                .is_some(),
-            "{:?}",
-            f.details
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
         );
     }
 }
@@ -7970,6 +8590,7 @@ mod candidate_order_tests {
             invoice_amount: Some("100".to_string()),
             invoice_total_ttc: None,
             invoice_date: None,
+            unpaid_reminder_fees: None,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -7981,6 +8602,8 @@ mod candidate_order_tests {
                 reference_score: reference,
                 contact_score: contact,
             },
+            vat: None,
+            vat_liability: None,
         }
     }
 
@@ -7996,6 +8619,7 @@ mod candidate_order_tests {
             invoice_amount: None,
             invoice_total_ttc: None,
             invoice_date: None,
+            unpaid_reminder_fees: None,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -8007,6 +8631,8 @@ mod candidate_order_tests {
                 reference_score: 0.0,
                 contact_score: 0.0,
             },
+            vat: None,
+            vat_liability: None,
         }
     }
 
@@ -8136,6 +8762,61 @@ mod candidate_order_tests {
         assert_eq!(candidate_rank(&s(9, 1.0, 1.0, 0.0)), 0);
         assert_eq!(candidate_rank(&s(9, 0.0, 0.0, 0.0)), 2);
     }
+
+    /// Une candidate `vat_liability` (Story tva4b-4) : poids 0,40 montant,
+    /// 0,60 référence ; identifiée par `rule_id` dans ces seuls tests.
+    fn v(id: i64, amount: f64, reference: f64) -> ReconciliationCandidate {
+        let mut c = f(id, amount, reference, 0.0);
+        c.candidate_type = CandidateType::VatLiability;
+        c.invoice_id = None;
+        c.invoice_number = None;
+        c.rule_id = Some(id);
+        c.score.total = 0.40 * amount + 0.60 * reference;
+        c
+    }
+
+    /// Libellé lisible : `F<id>`, `S<id>`, `V<id>`, `R`.
+    fn labels(candidates: &[ReconciliationCandidate]) -> Vec<String> {
+        candidates
+            .iter()
+            .map(|c| match c.candidate_type {
+                CandidateType::Invoice => format!("F{}", c.invoice_id.unwrap()),
+                CandidateType::SupplierInvoice => format!("S{}", c.supplier_invoice_id.unwrap()),
+                CandidateType::VatLiability => format!("V{}", c.rule_id.unwrap()),
+                CandidateType::Rule => "R".to_string(),
+            })
+            .collect()
+    }
+
+    /// T-11 (Story tva4b-4, AC-6) — l'ordre par (rang, score décroissant) :
+    /// les listes d'avant la story sont inchangées (les cas 1 à 11 et T-b14
+    /// ci-dessus, tous verts), une `vat_liability` à 1,00 passe devant une
+    /// facture fournisseur au seul montant, une `vat_liability` au seul
+    /// montant derrière ; la règle reste derrière toute `vat_liability`.
+    #[test]
+    fn t11_vat_liability_ordering() {
+        let order = |input: Vec<ReconciliationCandidate>| {
+            let mut c = input;
+            order_candidates(&mut c);
+            labels(&c)
+        };
+        // Liste de production d'avant la story : inchangée.
+        assert_eq!(
+            order(vec![s(1, 1.0, 1.0, 0.0), s(2, 1.0, 0.0, 0.0), r()]),
+            vec!["S1", "S2", "R"]
+        );
+        assert_eq!(
+            order(vec![s(2, 1.0, 0.0, 0.0), r(), v(5, 1.0, 1.0)]),
+            vec!["V5", "S2", "R"]
+        );
+        assert_eq!(
+            order(vec![s(2, 1.0, 0.0, 0.0), r(), v(5, 1.0, 0.0)]),
+            vec!["S2", "V5", "R"]
+        );
+        assert_eq!(order(vec![r(), v(6, 0.0, 1.0)]), vec!["V6", "R"]);
+        assert_eq!(candidate_rank(&v(6, 1.0, 0.0)), 0);
+        assert_eq!(candidate_rank(&v(6, 0.0, 1.0)), 0);
+    }
 }
 
 /// Story 30-1b (#686, AC-b7) — T-b21 : la garde de sens côté **fournisseur**
@@ -8211,5 +8892,185 @@ mod fx_failed_proposal_tests {
         )
         .expect("refus FX");
         assert_eq!(sans.details, Some(serde_json::json!({})));
+    }
+}
+
+/// Story 108-1 (#936, AC1, AC6) — une panne de base d'une proposition ne
+/// recopie jamais son texte dans `failed[]` : `DATABASE_ERROR`, un
+/// `details.message` **fixe**, le détail au journal. Le texte attendu est
+/// écrit **en dur** ici, jamais relu de la constante de production (sinon les
+/// deux côtés sortiraient de la même source).
+#[cfg(test)]
+pub(crate) mod database_error_tests {
+    use super::*;
+
+    /// La chaîne témoin glissée dans chaque erreur interne.
+    pub(crate) const TEMOIN: &str = "secret-interne-xyz";
+
+    /// Les deux formes d'erreur interne d'AC1 : une erreur SQLx et une
+    /// contrainte violée, chacune portant le témoin.
+    pub(crate) fn erreurs_internes() -> Vec<DbError> {
+        vec![
+            DbError::Sqlx(sqlx::Error::Protocol(TEMOIN.into())),
+            DbError::UniqueConstraintViolation(format!("uq_bank_tx ({TEMOIN})")),
+        ]
+    }
+
+    /// AC1 : code `DATABASE_ERROR`, `details` égal au littéral fixe et à lui
+    /// seul, témoin absent du JSON sérialisé.
+    pub(crate) fn assert_panne_sans_fuite(f: &FailedProposal, bank_transaction_id: i64) {
+        assert_eq!(f.bank_transaction_id, bank_transaction_id);
+        assert_eq!(f.error_code, "DATABASE_ERROR");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        let json = serde_json::to_string(f).expect("sérialisable");
+        assert!(!json.contains(TEMOIN), "fuite : {json}");
+    }
+
+    #[test]
+    fn le_constructeur_rend_un_message_fixe() {
+        for err in erreurs_internes() {
+            let f = database_error_failed_proposal(7, "test : constructeur", &err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn project_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = project_error_to_failed_proposal(7, Some(3), err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn classify_db_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = lettering_error_to_failed_proposal(7, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+        for err in erreurs_internes() {
+            let f = classify_db_error_to_failed_proposal(7, err, "test : groupe");
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn claim_account_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = claim_account_failed_proposal(7, err, Some(2));
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn supplier_payment_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        let date = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        for err in erreurs_internes() {
+            let f = supplier_payment_error_to_failed_proposal(7, 2, Some(3), date, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn counterparty_entry_refusal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = counterparty_entry_refusal(7, &err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    /// AC6 — les refus métier gardent leurs `details` contextuels.
+    #[test]
+    fn les_refus_metier_gardent_leurs_details() {
+        let f = project_error_to_failed_proposal(
+            7,
+            Some(3),
+            DbError::IllegalStateTransition("le projet analytique est archivé".into()),
+        );
+        assert_eq!(f.error_code, "PROJECT_ARCHIVED");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "projectId": 3,
+                "message": "le projet analytique est archivé"
+            })),
+        );
+        let f = project_error_to_failed_proposal(
+            7,
+            None,
+            DbError::AccountFrozen {
+                account_id: 11,
+                account_number: "1020".into(),
+                level: kesh_core::accounting::freezes::FreezeLevel::Full,
+                frozen_through: NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+                attempted: NaiveDate::from_ymd_opt(2025, 6, 30).unwrap(),
+            },
+        );
+        assert_eq!(f.error_code, "ACCOUNT_FROZEN");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "accountId": 11,
+                "accountNumber": "1020",
+                "level": "full",
+                "frozenThrough": "2025-12-31",
+                "attempted": "2025-06-30",
+            })),
+        );
+    }
+}
+
+#[cfg(test)]
+mod libelle_manuel_tests {
+    //! Story 110-6 (#935) — libellé par défaut d'une écriture manuelle.
+    use super::*;
+
+    fn corps(description: Option<&str>) -> ManualMatchBody {
+        ManualMatchBody {
+            bank_account_id: 1,
+            bank_transaction_id: 1,
+            counterparty_account_id: 1,
+            description: description.map(str::to_string),
+            value_date: None,
+            project_id: None,
+        }
+    }
+
+    #[test]
+    fn la_saisie_est_normalisee_par_trim() {
+        assert_eq!(description_saisie(&corps(None)), None);
+        assert_eq!(description_saisie(&corps(Some(""))), None);
+        assert_eq!(description_saisie(&corps(Some("   \n"))), None);
+        assert_eq!(description_saisie(&corps(Some(&" ".repeat(201)))), None);
+        assert_eq!(description_saisie(&corps(Some("  Loyer  "))), Some("Loyer"));
+    }
+
+    #[test]
+    fn le_defaut_est_le_texte_du_releve() {
+        assert_eq!(libelle_par_defaut("  Frais de tenue  "), "Frais de tenue");
+        assert_eq!(libelle_par_defaut("L1\nL2"), "L1\nL2");
+    }
+
+    #[test]
+    fn sans_texte_le_defaut_est_la_constante() {
+        assert_eq!(libelle_par_defaut(""), "Rapprochement manuel");
+        assert_eq!(libelle_par_defaut(" \n\t "), "Rapprochement manuel");
+    }
+
+    #[test]
+    fn le_defaut_est_borne_en_caracteres() {
+        let long = "é".repeat(600);
+        let l = libelle_par_defaut(&long);
+        assert_eq!(l.chars().count(), 200);
+        assert!(l.chars().all(|c| c == 'é'));
+        assert_eq!(libelle_par_defaut(&"a".repeat(200)).chars().count(), 200);
+        // Une coupe qui tombe sur un blanc ne laisse pas de blanc final.
+        let l = libelle_par_defaut(&format!("{} {}", "a".repeat(199), "b".repeat(50)));
+        assert_eq!(l, "a".repeat(199));
     }
 }

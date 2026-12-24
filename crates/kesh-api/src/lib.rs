@@ -20,6 +20,7 @@ pub mod auto_backup;
 pub mod config;
 pub mod contact_guard;
 pub mod dates_recues;
+pub mod demarrage;
 pub mod document_storage;
 pub mod errors;
 pub mod exchange_rates;
@@ -44,6 +45,7 @@ pub mod routes;
 pub mod services;
 pub mod stripe;
 pub(crate) mod util;
+pub mod vat_tax_account;
 pub mod zip_read;
 
 use std::sync::Arc;
@@ -326,7 +328,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 60 (96-6 ; 59 après la 89-1, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 82 (113-1, les dix étapes de l'assistant de configuration : +10 ; 72 après la 106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -359,6 +361,35 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-rates/{id}",
             put(routes::vat::update_vat_rate).delete(routes::vat::deactivate_vat_rate),
+        )
+        // Story tva1-1a (#394) : mutations des codes TVA (Admin). Le GET
+        // /vat-codes reste dans les routes authentifiées (tous rôles).
+        .route(
+            "/api/v1/vat-codes",
+            post(routes::vat_codes::create_vat_code),
+        )
+        .route(
+            "/api/v1/vat-codes/swiss-set",
+            post(routes::vat_codes::install_swiss_set),
+        )
+        .route(
+            "/api/v1/vat-codes/{id}",
+            put(routes::vat_codes::update_vat_code).delete(routes::vat_codes::delete_vat_code),
+        )
+        // Story tva1-3 : mutations des réglages TVA (Admin). Les deux GET
+        // /vat-settings restent dans les routes authentifiées (tous rôles).
+        .route(
+            "/api/v1/vat-settings/registrations",
+            post(routes::vat_settings::create_registration),
+        )
+        .route(
+            "/api/v1/vat-settings/registrations/{id}",
+            put(routes::vat_settings::update_registration)
+                .delete(routes::vat_settings::delete_registration),
+        )
+        .route(
+            "/api/v1/vat-settings/years/{year}",
+            put(routes::vat_settings::put_year).delete(routes::vat_settings::delete_year),
         )
         // Story 21-3 : socle rappels (Admin). GET dans les routes authentifiées.
         .route(
@@ -420,6 +451,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/backup-schedule/run",
             post(routes::backup_schedule::run_backup_now),
+        )
+        // Story 106-1 (#2049) : les fiches de client à corriger (bandeau de
+        // l'Administrateur), relues à chaque appel.
+        .route(
+            "/api/v1/admin/client-number-issues",
+            get(routes::client_number_issues::get_client_number_issues),
         )
         .route(
             "/api/v1/admin/backups",
@@ -560,6 +597,13 @@ pub fn build_router_avec_registre(
             "/api/v1/fiscal-years/{id}/reopen",
             post(routes::fiscal_years::reopen_fiscal_year),
         )
+        // Story 84-4a : ROUVRIR un décompte de TVA déposé. Admin seul, motif
+        // obligatoire, fermé aux clés d'API (`ensure_not_pat`) — comme la
+        // réouverture d'exercice : rouvrir défait le gel d'une période déposée.
+        .route(
+            "/api/v1/vat-returns/{id}/reopen",
+            post(routes::vat_returns::reopen_vat_return),
+        )
         // Story 24-4c (#380) : RECULER ou RETIRER le verrou de période.
         // ⛔ Admin uniquement + motif obligatoire, exactement comme la
         // réouverture d'exercice ci-dessus — et pour la même raison :
@@ -568,6 +612,13 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/companies/current/books-lock/release",
             post(routes::companies::unlock_company_books),
+        )
+        // Story 88-1a : RECULER ou RETIRER le gel d'un compte. Admin seul,
+        // motif obligatoire, fermée aux clés — comme la levée du verrou de
+        // période ci-dessus. La pose vit dans `comptable_routes`.
+        .route(
+            "/api/v1/accounts/{id}/freeze/release",
+            post(routes::accounts::unfreeze_account),
         )
         // Story 25-1a (#377) : RÉINITIALISER les données de démonstration.
         // ⛔ **Déplacée depuis `authenticated_routes`** — elle y vivait sans
@@ -582,6 +633,51 @@ pub fn build_router_avec_registre(
         // Story 15-7b2 (#434), y INSCRIT son geste (`installation.reset`), en
         // une transaction qui porte les trois gardes sous son verrou.
         .route("/api/v1/onboarding/reset", post(routes::onboarding::reset))
+        // Story 113-1 (#2072) : les dix étapes de l'assistant de configuration
+        // rejoignent la remise à zéro. Garde de droit, et non plus seulement
+        // d'état : Administrateur en session seul, fermées à toute clé d'API
+        // (décision de Guy du 2026-12-23). `GET /onboarding/state` reste dans
+        // `authenticated_routes`.
+        .route(
+            "/api/v1/onboarding/language",
+            post(routes::onboarding::set_language),
+        )
+        .route(
+            "/api/v1/onboarding/mode",
+            post(routes::onboarding::set_mode),
+        )
+        .route(
+            "/api/v1/onboarding/seed-demo",
+            post(routes::onboarding::seed_demo),
+        )
+        .route(
+            "/api/v1/onboarding/start-production",
+            post(routes::onboarding::start_production),
+        )
+        .route(
+            "/api/v1/onboarding/org-type",
+            post(routes::onboarding::set_org_type),
+        )
+        .route(
+            "/api/v1/onboarding/accounting-language",
+            post(routes::onboarding::set_accounting_language),
+        )
+        .route(
+            "/api/v1/onboarding/coordinates",
+            post(routes::onboarding::set_coordinates),
+        )
+        .route(
+            "/api/v1/onboarding/bank-account",
+            post(routes::onboarding::set_bank_account),
+        )
+        .route(
+            "/api/v1/onboarding/skip-bank",
+            post(routes::onboarding::skip_bank),
+        )
+        .route(
+            "/api/v1/onboarding/finalize",
+            post(routes::onboarding::finalize),
+        )
         // Story 25-6-b (#387, arbitrage 7) : REFIGER le PDF d'une facture dont
         // le fichier a disparu. Admin uniquement, refusé aux clés d'API : le
         // geste remplace définitivement la référence au document d'origine.
@@ -647,6 +743,17 @@ pub fn build_router_avec_registre(
             "/api/v1/accounts/groups",
             post(routes::accounts::apply_groups),
         )
+        // Story 82-3a — les codes TVA par défaut proposés (lecture, ouverte à
+        // toute clé) et leur pose en lot (`{ accepted, failed }`, fermée à
+        // toute clé : le handler refuse une clé `read-write`).
+        .route(
+            "/api/v1/accounts/vat-defaults/proposals",
+            get(routes::accounts::list_vat_default_proposals),
+        )
+        .route(
+            "/api/v1/accounts/vat-defaults",
+            post(routes::accounts::apply_vat_defaults),
+        )
         .route(
             "/api/v1/accounts/{id}",
             put(routes::accounts::update_account),
@@ -659,6 +766,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/accounts/{id}/reactivate",
             put(routes::accounts::reactivate_account),
+        )
+        // Story 88-1a — POSER ou AVANCER le gel d'un compte (Admin + Comptable,
+        // clé `read-write` admise, comme `books-lock`). La levée est Admin seule.
+        .route(
+            "/api/v1/accounts/{id}/freeze",
+            post(routes::accounts::freeze_account),
         )
         // Story 37-2 (AC-5) — récupérer les cours d'un mois ou d'un jour
         // (Administrateur ou Comptable ; société multi-devises).
@@ -688,6 +801,14 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries",
             post(routes::journal_entries::create_journal_entry),
         )
+        // Story 82-1a (#396) — l'assistant de TVA : propose les lignes codées
+        // d'un achat ou d'une vente, sans rien écrire. Mêmes rôles que la
+        // création d'une écriture (Admin + Comptable ; clé d'API `read-write`,
+        // une clé `read` arrêtée en amont comme sur tout `POST`).
+        .route(
+            "/api/v1/journal-entries/vat-assistant",
+            post(routes::journal_entries::vat_assistant),
+        )
         // Story 37-3b (AC-2 bis) — conversion entre deux devises : deux
         // écritures par le compte de conversion. Mêmes rôles que la création
         // d'une écriture (Admin + Comptable ; clé d'API `read-write`).
@@ -699,6 +820,60 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries/{id}",
             put(routes::journal_entries::update_journal_entry)
                 .delete(routes::journal_entries::delete_journal_entry),
+        )
+        // Story 84-3a — les décomptes de TVA déposés : le brouillon, le dépôt et
+        // la suppression d'un brouillon (Admin + Comptable ; clé `read-write`).
+        // Mêmes chemins que les lectures (`authenticated_routes`) : méthodes
+        // disjointes, fusionnées au merge sans conflit.
+        .route(
+            "/api/v1/vat-returns",
+            post(routes::vat_returns::create_vat_return),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/file",
+            post(routes::vat_returns::file_vat_return),
+        )
+        // Story 84-4a : le brouillon rectificatif d'une version rouverte.
+        .route(
+            "/api/v1/vat-returns/{id}/corrections",
+            post(routes::vat_returns::create_vat_return_correction),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}",
+            delete(routes::vat_returns::delete_vat_return),
+        )
+        // Story tva4b-1 : comptabiliser un décompte déposé, et annuler la
+        // comptabilisation (Admin + Comptable, clé `read-write`) ; la lecture
+        // (`GET`, tous rôles) est aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            post(routes::vat_returns::settle_vat_return)
+                .delete(routes::vat_returns::cancel_vat_return_settlement),
+        )
+        // Story tva4b-3 : la référence RF et le montant à payer d'un décompte
+        // déposé (Admin + Comptable, clé `read-write`), et leur proposition lue
+        // du PDF du portail (mêmes rôles, clés `read` admises : lecture).
+        .route(
+            "/api/v1/vat-returns/{id}/payment",
+            put(routes::vat_returns::set_vat_return_payment),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/payment/proposal",
+            get(routes::vat_returns::get_vat_return_payment_proposal),
+        )
+        // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
+        // Admin + Comptable, clé `read-write`). Limite propre : la pièce
+        // (`VAT_DOCUMENT_MAX_BYTES`) et son enveloppe multipart. Aucune route
+        // de suppression : une pièce se conserve (art. 70 LTVA), un `DELETE`
+        // rend 405. Les lectures sont aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            post(routes::vat_return_documents::post_document).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    routes::vat_return_documents::VAT_DOCUMENT_MAX_BYTES
+                        + routes::vat_return_documents::VAT_DOCUMENT_ENVELOPE_BYTES,
+                ),
+            ),
         )
         // Story 24-4c (#380) : POSER ou AVANCER le verrou de période.
         // ⛔ Admin + Comptable : verrouiller doit pouvoir se faire souvent et
@@ -712,6 +887,34 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/journal-entries/{id}/reverse",
             post(routes::journal_entries::reverse_journal_entry),
+        )
+        // Story 82-2a — le geste « attributs de ligne » (code TVA, rôle,
+        // groupe, base, compte analytique, libellé), lignes mises à jour en
+        // place. Même rang que le `PUT` : Admin et Comptable ; clé `read-write`.
+        .route(
+            "/api/v1/journal-entries/{id}/line-attributes",
+            patch(routes::journal_entries::patch_line_attributes),
+        )
+        // Story 82-3b — le recodage des lignes sans code TVA : la liste
+        // (lecture, ouverte aux clés `read` d'un Administrateur ou d'un
+        // Comptable) et le lot (`{ accepted, failed }`, clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/lines",
+            get(routes::vat_recoding::list_recoding_lines),
+        )
+        .route(
+            "/api/v1/vat-recoding/apply",
+            post(routes::vat_recoding::apply_recoding),
+        )
+        // Story 82-4a — l'appariement des lignes de TVA sans code : la liste
+        // (lecture, clés `read` admises) et le lot (clés `read-write`).
+        .route(
+            "/api/v1/vat-recoding/pairings",
+            get(routes::vat_recoding::list_pairings),
+        )
+        .route(
+            "/api/v1/vat-recoding/pairings/apply",
+            post(routes::vat_recoding::apply_pairings),
         )
         // Story 29-1b (#232) — contre-passation au premier jour de l'exercice
         // suivant (transitoires). Même rang que `/reverse` : Admin et Comptable.
@@ -1291,9 +1494,15 @@ pub fn build_router_avec_registre(
             crate::middleware::rbac::require_comptable_role,
         ));
 
-    // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, onboarding, companies, consultation plan comptable, lecture écritures
+    // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, lecture de l'état de l'onboarding, companies, consultation plan comptable, lecture écritures
     let authenticated_routes = Router::new()
         .route("/api/v1/accounts", get(routes::accounts::list_accounts))
+        // Story 100-1 (#2056) — le plan comptable imprimé (PDF) ou exporté (CSV),
+        // tout rôle ; route statique voisine de `/accounts/{id}` (comme `/groups`).
+        .route(
+            "/api/v1/accounts/export",
+            get(routes::accounts::export_plan_comptable),
+        )
         // Story 37-2 (AC-5) — état de la dernière récupération des cours
         // (tout rôle authentifié ; société multi-devises).
         .route(
@@ -1357,6 +1566,12 @@ pub fn build_router_avec_registre(
             "/api/v1/contacts/{id}/persons",
             get(routes::contact_persons::list_persons),
         )
+        // Story 72-1 : le compte d'un client (tout rôle, lecture, sans trace ;
+        // jamais servi au MCP).
+        .route(
+            "/api/v1/contacts/{id}/account",
+            get(routes::contacts::get_customer_account),
+        )
         // Story 4.2 : lecture catalogue produits (tout rôle authentifié)
         .route("/api/v1/products", get(routes::products::list_products))
         .route("/api/v1/products/{id}", get(routes::products::get_product))
@@ -1365,6 +1580,94 @@ pub fn build_router_avec_registre(
         .route("/api/v1/leases/{id}", get(routes::leases::get_lease))
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
+        // Story tva1-1a (#394) : lecture des codes TVA (tout rôle, clés d'API comprises).
+        .route("/api/v1/vat-codes", get(routes::vat_codes::list_vat_codes))
+        // Story tva1-4b (#396) : le code TVA proposé pour un compte à une date
+        // (tout rôle, clés d'API comprises ; lecture seule).
+        .route(
+            "/api/v1/vat-codes/proposal",
+            get(routes::vat_codes::get_vat_code_proposal),
+        )
+        // Story tva1-3 : lecture des réglages TVA et du statut à une date (tout
+        // rôle, clés d'API comprises).
+        .route(
+            "/api/v1/vat-settings",
+            get(routes::vat_settings::get_vat_settings),
+        )
+        .route(
+            "/api/v1/vat-settings/status",
+            get(routes::vat_settings::get_vat_status),
+        )
+        // Story 83-1b : les périodes de TVA d'une année et le formulaire de
+        // décompte de chacune (tout rôle, clés d'API comprises ; lecture seule).
+        .route(
+            "/api/v1/vat-periods/{year}",
+            get(routes::vat_periods::get_vat_periods),
+        )
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/form",
+            get(routes::vat_periods::get_vat_period_form),
+        )
+        // Story 83-3a : la concordance de la TVA d'une période (tout rôle, clés
+        // d'API comprises ; lecture seule, aucun outil MCP).
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/concordance",
+            get(routes::vat_periods::get_vat_period_concordance),
+        )
+        // Story 83-2a : les exports du formulaire (PDF dans la langue de la
+        // comptabilité, CSV des lignes comptées) ; tout rôle, clés d'API comprises.
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/form/export",
+            get(routes::vat_periods::export_vat_period_form),
+        )
+        // Story 83-5b : le décompte au format XML du portail de l'AFC (eCH-0217) ;
+        // tout rôle, clés d'API comprises, aucun outil MCP ; trace `report.exported`.
+        .route(
+            "/api/v1/vat-periods/{year}/{period}/xml",
+            get(routes::vat_periods::export_vat_xml),
+        )
+        // Story 84-3a : les décomptes de TVA déposés, en lecture (tout rôle, clés
+        // d'API comprises, aucun outil MCP) ; le XML de l'instantané trace
+        // `report.exported`. Les écritures sont aux `comptable_routes`.
+        .route(
+            "/api/v1/vat-returns",
+            get(routes::vat_returns::list_vat_returns),
+        )
+        // Story 84-5 (AC-10) : la concordance annuelle, route statique à côté de
+        // `{id}` (axum 0.8 : la route statique l'emporte, précédent
+        // `vat-codes/swiss-set`) ; lecture, tous rôles, clés `read` comprises.
+        .route(
+            "/api/v1/vat-returns/annual-reconciliation",
+            get(routes::vat_returns::get_annual_reconciliation),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}",
+            get(routes::vat_returns::get_vat_return),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/lines",
+            get(routes::vat_returns::get_vat_return_lines),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/xml",
+            get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story tva4b-1 : la proposition de l'écriture de décompte, ou
+        // l'écriture passée (tout rôle, clés d'API comprises ; jamais au MCP).
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            get(routes::vat_returns::get_vat_return_settlement),
+        )
+        // Story 84-6a : les pièces d'un décompte, en lecture (tout rôle, clés
+        // d'API comprises) ; l'ajout est aux `comptable_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            get(routes::vat_return_documents::list_documents),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/documents/{doc_id}",
+            get(routes::vat_return_documents::get_document),
+        )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
         .route(
@@ -1462,49 +1765,13 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current",
             get(routes::companies::get_current),
         )
+        // Story 113-1 (#2072) : seule la LECTURE de l'état de l'assistant reste ici,
+        // ouverte à tout rôle — la mise en page de l'application la lit pour tout
+        // utilisateur connecté (renvoi vers l'assistant, bannière, mode Guidé/Expert).
+        // Les dix étapes sont dans le bloc d'administration.
         .route(
             "/api/v1/onboarding/state",
             get(routes::onboarding::get_state),
-        )
-        .route(
-            "/api/v1/onboarding/language",
-            post(routes::onboarding::set_language),
-        )
-        .route(
-            "/api/v1/onboarding/mode",
-            post(routes::onboarding::set_mode),
-        )
-        .route(
-            "/api/v1/onboarding/seed-demo",
-            post(routes::onboarding::seed_demo),
-        )
-        .route(
-            "/api/v1/onboarding/start-production",
-            post(routes::onboarding::start_production),
-        )
-        .route(
-            "/api/v1/onboarding/org-type",
-            post(routes::onboarding::set_org_type),
-        )
-        .route(
-            "/api/v1/onboarding/accounting-language",
-            post(routes::onboarding::set_accounting_language),
-        )
-        .route(
-            "/api/v1/onboarding/coordinates",
-            post(routes::onboarding::set_coordinates),
-        )
-        .route(
-            "/api/v1/onboarding/bank-account",
-            post(routes::onboarding::set_bank_account),
-        )
-        .route(
-            "/api/v1/onboarding/skip-bank",
-            post(routes::onboarding::skip_bank),
-        )
-        .route(
-            "/api/v1/onboarding/finalize",
-            post(routes::onboarding::finalize),
         )
         // Story 3.7 : lecture exercices comptables (tout rôle authentifié)
         .route(
@@ -1614,13 +1881,6 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/reports/journals/export",
             get(routes::reports::export_journal_report),
-        )
-        // Story 11-2 : rapport TVA (JSON + export PDF/CSV). DOIT rester dans
-        // `authenticated_routes` AVANT le `;` (anti-IDOR cross-tenant, cf. BH-H1).
-        .route("/api/v1/reports/vat", get(routes::reports::get_vat_report))
-        .route(
-            "/api/v1/reports/vat/export",
-            get(routes::reports::export_vat_report),
         )
         // Story 19-6a : rapport « Dépenses par projet » (JSON + export PDF/CSV).
         // DOIT rester dans `authenticated_routes` AVANT le `;` (anti-IDOR, BH-H1).

@@ -147,7 +147,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -197,6 +197,12 @@ impl Livres {
 }
 
 async fn poser_livres(pool: &MySqlPool) -> Livres {
+    poser_livres_au(pool, NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()).await
+}
+
+/// [`poser_livres`] à la date donnée (Story 107-1, #1125 : les postes ouverts
+/// s'arrêtent au jour du test).
+async fn poser_livres_au(pool: &MySqlPool, date: NaiveDate) -> Livres {
     let s = societe(pool).await;
     let ecriture = journal_entries::create(
         pool,
@@ -204,7 +210,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         Acteur::utilisateur(s.admin_user_id),
         NewJournalEntry {
             company_id: s.company_id,
-            entry_date: NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            entry_date: date,
             journal: Journal::Achats,
             description: "Écriture synthétique".into(),
             project_id: None,
@@ -215,6 +221,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts["2000"],
@@ -222,6 +229,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -237,7 +245,6 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     .await
     .expect("contact synthétique")
     .last_insert_id() as i64;
-    let date = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
     let brouillon_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), false).await;
     let facture_reglee_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), true).await;
     regler(pool, &s, facture_reglee_id, dec!(50.00), date).await;
@@ -292,14 +299,18 @@ async fn poser_facture_au_taux(
 ) -> i64 {
     let (facture, _) = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
             due_date: Some(echeance),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),
@@ -313,9 +324,14 @@ async fn poser_facture_au_taux(
     .await
     .expect("facture synthétique");
     if valider {
-        invoices::validate_invoice(pool, s.company_id, facture.id, s.admin_user_id)
-            .await
-            .expect("validation synthétique");
+        invoices::validate_invoice(
+            pool,
+            s.company_id,
+            facture.id,
+            Acteur::utilisateur(s.admin_user_id),
+        )
+        .await
+        .expect("validation synthétique");
     }
     facture.id
 }
@@ -330,7 +346,7 @@ async fn regler(
 ) {
     invoice_settlements_write::settle_invoice(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         s.company_id,
         facture_id,
         SettlementChoice::InternalAccount {
@@ -390,9 +406,14 @@ async fn poser_facture_fournisseur(
     .execute(pool)
     .await
     .expect("compte fournisseurs");
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, s.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: s.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some(numero.into()),
@@ -404,6 +425,9 @@ async fn poser_facture_fournisseur(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation synthétique".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -411,7 +435,7 @@ async fn poser_facture_fournisseur(
                 expense_account_id: s.accounts["4000"],
             }],
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("facture fournisseur synthétique")
@@ -474,6 +498,7 @@ fn api_societe(company_id: i64, user_id: i64, role: Role) -> ContexteAcces {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     })
 }
 
@@ -1275,7 +1300,8 @@ async fn ac10_b_les_bornes_des_trois_listes(pool: MySqlPool) {
 /// de verrou sur les branches exercées. Renommé par la 32-4b (C-32-4b-13).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac11_a_les_services_lisent_en_lecture_seule(pool: MySqlPool) {
-    let livres = poser_livres(&pool).await;
+    // Story 107-1 (#1125) : les postes ouverts s'arrêtent au jour du test.
+    let livres = poser_livres_au(&pool, crate::common::jour::jours_avant(40)).await;
     let lecture = lecture_seule(&pool).await;
     let acces = api_societe(
         livres.s.company_id,
@@ -1530,6 +1556,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts[credit],
@@ -1537,6 +1564,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1923,6 +1951,14 @@ impl Factures {
 
 async fn poser_factures(pool: &MySqlPool) -> Factures {
     let s = societe(pool).await;
+    // Story tva1-2a (#395) : les factures de 2021 (dates de l'objet du test,
+    // échues) portent 8,10 %, montants choisis pour un TTC rond aux 5 centimes ;
+    // la validation contrôle les taux à la date. Le test déclare ce taux
+    // (`custom`, dès 2018) plutôt que de reprendre ses montants au 7,70 de 2021 :
+    // le taux n'est pas l'objet de ces listes.
+    kesh_db::test_fixtures::declare_custom_vat_rate(pool, s.company_id, dec!(8.10))
+        .await
+        .expect("taux 8,10 déclaré dès 2018");
     let jour = |a, m, j| NaiveDate::from_ymd_opt(a, m, j).unwrap();
     let mut clients = [0; 5];
     for (i, nom) in ["Bravo SA", "Alpha SA", "Delta SA", "Charlie SA", "Echo SA"]
@@ -2094,6 +2130,17 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
         ("paused=paused".into(), vec!["F2"]),
         ("paused=not-paused".into(), vec!["F1", "F3", "F4", "F5"]),
         ("paused=all".into(), vec!["F1", "F2", "F3", "F4", "F5"]),
+        // Story 99-4 (#1984) : le paiement. F1 (réglée en partie, échue) et F3
+        // (échue) et F2 (non échue) sont impayées ; F4 est soldée ; F5, brouillon.
+        ("paymentStatus=unpaid".into(), vec!["F1", "F2", "F3"]),
+        ("paymentStatus=overdue".into(), vec!["F1", "F3"]),
+        ("paymentStatus=paid".into(), vec!["F4"]),
+        (
+            "paymentStatus=all".into(),
+            vec!["F1", "F2", "F3", "F4", "F5"],
+        ),
+        ("status=validated&paymentStatus=paid".into(), vec!["F4"]),
+        ("paymentStatus=unpaid&paused=paused".into(), vec!["F2"]),
     ];
     for (filtre, attendu) in table {
         let chemin = format!("/api/v1/invoices?{filtre}");
@@ -2158,6 +2205,14 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
 async fn s901_le_tri_total_ttc_suit_le_ttc_dans_la_liste_et_l_echeancier(pool: MySqlPool) {
     let s = societe(&pool).await;
     let client = poser_contact_client(&pool, s.company_id, "Client TTC SA").await;
+    // Fusion de la v0.25.0 : depuis la tva1-2a (#395), la validation contrôle les taux à la
+    // date de la facture ; les deux taux du jeu (8,10 % et 0 %) sont déclarés dès 2018,
+    // comme dans `poser_factures` — le taux n'est pas l'objet de ce tri.
+    for taux in [dec!(8.10), dec!(0)] {
+        kesh_db::test_fixtures::declare_custom_vat_rate(&pool, s.company_id, taux)
+            .await
+            .expect("taux déclaré dès 2018");
+    }
     let jours = (
         NaiveDate::from_ymd_opt(2021, 3, 1).unwrap(),
         NaiveDate::from_ymd_opt(2021, 3, 31).unwrap(),
@@ -2466,6 +2521,8 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
     const SEARCH: &str = "search doit faire au plus 100 caractères";
     const STATUS: &str = "status invalide";
     const DATES: &str = "dateFrom doit être antérieur ou égal à dateTo";
+    const PAIEMENT: &str = "Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements";
+    let p = |f| Some(f);
     // (nom, demande, message attendu ; `None` : acceptée)
     let liste: Vec<(&str, DemandeListeFactures, Option<&str>)> = vec![
         (
@@ -2623,6 +2680,69 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
             DemandeListeFactures {
                 date_from: jour(2021, 2, 1),
                 date_to: jour(2021, 2, 1),
+                ..l()
+            },
+            None,
+        ),
+        // Story 99-4 (#1984) : un brouillon ou une annulée n'a pas de paiement.
+        (
+            "status draft + paiement payé",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status cancelled + paiement impayé",
+            DemandeListeFactures {
+                status: s("cancelled"),
+                payment_status: p(PaymentStatusFilter::Unpaid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status draft + paiement en retard",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Overdue),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "ordre status invalide avant la contradiction",
+            DemandeListeFactures {
+                status: s("x"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(STATUS),
+        ),
+        (
+            "status validated + paiement payé",
+            DemandeListeFactures {
+                status: s("validated"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "status draft + paiement toutes",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::All),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "sans statut + paiement payé",
+            DemandeListeFactures {
+                payment_status: p(PaymentStatusFilter::Paid),
                 ..l()
             },
             None,

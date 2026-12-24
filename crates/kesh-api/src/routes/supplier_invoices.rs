@@ -34,7 +34,9 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{
-    MAX_DECIMAL_SCALE, MAX_VAT_RATE_SCALE, line_scale_error, line_scale_error_max, scale_within,
+    MAX_DECIMAL_SCALE, MAX_SUPPLIER_INVOICE_TOTAL, MAX_VAT_RATE_SCALE, check_line_total_max,
+    check_quantity_max, check_quantity_positive, check_unit_price_max,
+    check_unit_price_non_negative, line_scale_error, line_scale_error_max, scale_within,
 };
 use crate::services::acces::ContexteAcces;
 use crate::services::factures_fournisseur::{self, DemandeListeFacturesFournisseur};
@@ -51,8 +53,38 @@ pub struct SupplierInvoiceLineResponse {
     pub quantity: Decimal,
     pub unit_price: Decimal,
     pub vat_rate: Decimal,
+    /// Le montant **saisi** de la ligne : net en HT, brut en TTC
+    /// (`pricesIncludeVat`), la TVA d'une ligne de TVA seule (Story 85-7a, C-7a-9).
     pub line_total: Decimal,
     pub expense_account_id: i64,
+    /// Story 85-7a (AC-1) — le code TVA de la ligne (`null` sans code).
+    pub vat_code_id: Option<i64>,
+    /// Story 85-7a (AC-1, AC-5) — la TVA **facturée** saisie, `null` : l'attendue.
+    pub vat_amount: Option<Decimal>,
+    /// Story 85-7a (AC-9) — la base déclarée d'une ligne de TVA seule.
+    pub declared_base_amount: Option<Decimal>,
+    /// Story 85-7a (AC-3) — d'où vient le code (`entered`, `account`,
+    /// `equivalence`), **non persisté** : présent dans la réponse de `POST`, de
+    /// `PUT` et de la complétion pour une ligne codée à l'enregistrement, absent
+    /// ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_code_source: Option<&'static str>,
+    /// Story 85-7a (AC-3) — le code d'acquisition de la famille du code proposé,
+    /// **rendu seulement** (jamais posé) ; présent à l'enregistrement s'il y en a
+    /// un, absent ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acquisition_code_id: Option<i64>,
+    /// Story 85-7a (AC-16) — net, TVA et brut de la ligne, parts déductible et
+    /// non déductible de la TVA (facturée, ou due d'une acquisition), impôt sur
+    /// les acquisitions : par l'assembleur, à la date de la pièce. `null` quand
+    /// ils ne se calculent pas (acquisition sans taux à la date) ou ne sont pas
+    /// calculés ici.
+    pub line_net: Option<Decimal>,
+    pub line_vat: Option<Decimal>,
+    pub line_gross: Option<Decimal>,
+    pub deductible_vat: Option<Decimal>,
+    pub non_deductible_vat: Option<Decimal>,
+    pub acquisition_tax: Option<Decimal>,
 }
 
 impl From<SupplierInvoiceLine> for SupplierInvoiceLineResponse {
@@ -65,7 +97,30 @@ impl From<SupplierInvoiceLine> for SupplierInvoiceLineResponse {
             vat_rate: l.vat_rate,
             line_total: l.line_total,
             expense_account_id: l.expense_account_id,
+            vat_code_id: l.vat_code_id,
+            vat_amount: l.vat_amount,
+            declared_base_amount: l.declared_base_amount,
+            vat_code_source: None,
+            acquisition_code_id: None,
+            line_net: None,
+            line_vat: None,
+            line_gross: None,
+            deductible_vat: None,
+            non_deductible_vat: None,
+            acquisition_tax: None,
         }
+    }
+}
+
+impl SupplierInvoiceLineResponse {
+    /// Pose les parts de la ligne (AC-16).
+    fn avec_parts(&mut self, p: &kesh_core::accounting::purchase::PartsLigneAchat) {
+        self.line_net = Some(p.net);
+        self.line_vat = Some(p.tva);
+        self.line_gross = Some(p.brut);
+        self.deductible_vat = Some(p.deductible);
+        self.non_deductible_vat = Some(p.non_deductible);
+        self.acquisition_tax = Some(p.impot_acquisition);
     }
 }
 
@@ -95,6 +150,18 @@ pub struct SupplierInvoiceResponse {
     pub settlement_account_id: Option<i64>,
     pub settlement_journal_entry_id: Option<i64>,
     pub paid_at: Option<NaiveDateTime>,
+    /// Story 85-7a (AC-1) — la convention de saisie des prix de la pièce :
+    /// `true`, les `lineTotal` sont des bruts (TVA comprise).
+    pub prices_include_vat: bool,
+    /// Story 85-7a (AC-13) — le numéro TVA du fournisseur, lu au contact à la
+    /// lecture ; **absent** s'il n'en a pas, ou s'il n'est pas calculé ici.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplier_vat_number: Option<String>,
+    /// Story 85-7a (canal des avertissements) — les avertissements non bloquants
+    /// de l'enregistrement (`POST`, `PUT`, complétion) ou de la validation ;
+    /// tableau vide si rien, **absent** des autres réponses (`GET` compris).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<serde_json::Value>>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub lines: Vec<SupplierInvoiceLineResponse>,
@@ -268,6 +335,9 @@ impl SupplierInvoiceResponse {
             settlement_account_id: inv.settlement_account_id,
             settlement_journal_entry_id: inv.settlement_journal_entry_id,
             paid_at: inv.paid_at,
+            prices_include_vat: inv.prices_include_vat,
+            supplier_vat_number: None,
+            warnings: None,
             version: inv.version,
             created_at: inv.created_at,
             lines: lines.into_iter().map(Into::into).collect(),
@@ -300,6 +370,7 @@ impl SupplierInvoiceResponse {
         let hit = view.settlement_cancel_blocker;
         let invoice_hit = view.invoice_cancel_blocker;
         let mut resp = Self::from_parts(view.invoice, view.lines);
+        resp.avec_tva(&view.parts, view.supplier_vat_number);
         resp.settlement_cancellable = Some(hit.is_none());
         resp.settlement_cancel_blocked_by = hit.as_ref().map(|h| h.0.code());
         resp.settlement_cancel_blocked_label = hit.and_then(|h| h.2);
@@ -318,6 +389,43 @@ impl SupplierInvoiceResponse {
             });
         resp.source_document = Some(view.source_document.map(SourceDocumentInfo::from));
         resp
+    }
+
+    /// Story 85-7a (AC-13, AC-16) — les parts des lignes et le numéro TVA du
+    /// fournisseur.
+    pub(crate) fn avec_tva(
+        &mut self,
+        parts: &[kesh_core::accounting::purchase::PartsLigneAchat],
+        supplier_vat_number: Option<String>,
+    ) {
+        if parts.len() == self.lines.len() {
+            for (l, p) in self.lines.iter_mut().zip(parts) {
+                l.avec_parts(p);
+            }
+        }
+        self.supplier_vat_number = supplier_vat_number;
+    }
+
+    /// Story 85-7a (AC-3, canal des avertissements) — la réponse d'un
+    /// **enregistrement** : par ligne, la provenance du code (`vatCodeSource`,
+    /// non persistée) et le code d'acquisition proposé ; les avertissements
+    /// (tableau vide si rien).
+    pub(crate) fn avec_saisie(
+        mut self,
+        saisie: &kesh_db::repositories::supplier_documents_vat::SaisieTvaAchat,
+    ) -> Self {
+        for (i, l) in self.lines.iter_mut().enumerate() {
+            l.vat_code_source = saisie.sources.get(i).copied().flatten().map(|s| s.as_str());
+            l.acquisition_code_id = saisie.acquisitions.get(i).copied().flatten();
+        }
+        self.warnings = Some(saisie.avertissements.clone());
+        self
+    }
+
+    /// Story 85-7a — la réponse de la **validation** : ses avertissements.
+    pub(crate) fn avec_avertissements(mut self, warnings: Vec<serde_json::Value>) -> Self {
+        self.warnings = Some(warnings);
+        self
     }
 }
 
@@ -369,6 +477,18 @@ pub struct CreateSupplierInvoiceLineRequest {
     pub unit_price: Decimal,
     pub vat_rate: Decimal,
     pub expense_account_id: i64,
+    /// Story 85-7a (AC-1) — le code TVA de la ligne ; absent : proposé à
+    /// l'enregistrement (AC-3).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Story 85-7a (AC-1, AC-5) — la TVA **facturée** (≥ 0, au centime) ;
+    /// absente : la TVA attendue.
+    #[serde(default)]
+    pub vat_amount: Option<Decimal>,
+    /// Story 85-7a (AC-9) — la base déclarée (> 0, au centime) : sa présence
+    /// fait de la ligne une ligne de **TVA seule**.
+    #[serde(default)]
+    pub declared_base_amount: Option<Decimal>,
 }
 
 #[derive(Deserialize)]
@@ -393,12 +513,30 @@ pub struct CreateSupplierInvoiceRequest {
     /// la création, le `PUT` (corps aplati) et la complétion.
     #[serde(default)]
     pub confirm_not_duplicate: bool,
+    /// Story 85-7a (AC-1) — la convention de saisie des prix : `true`, les
+    /// montants des lignes sont des bruts (TVA comprise). Absente : celle de
+    /// l'année de la date de la pièce à la création, celle du brouillon au `PUT`.
+    #[serde(default)]
+    pub prices_include_vat: Option<bool>,
 }
 
 impl CreateSupplierInvoiceRequest {
     /// La politique anti-doublon que demande le corps (Story 48-12a, D5).
     pub(crate) fn duplicate_policy(&self) -> supplier_invoices::DuplicatePolicy {
         supplier_invoices::DuplicatePolicy::from_confirmation(self.confirm_not_duplicate)
+    }
+
+    /// Story 85-7a — les options de l'enregistrement : la convention envoyée
+    /// (ou celle de l'année, ou du brouillon), le montant du QR d'une pièce née
+    /// de la complétion (`AMOUNT_MISMATCH`, C-7a-13).
+    pub(crate) fn options_saisie(
+        &self,
+        montant_du_qr: Option<Decimal>,
+    ) -> supplier_invoices::OptionsSaisie {
+        supplier_invoices::OptionsSaisie {
+            prices_include_vat: self.prices_include_vat,
+            montant_du_qr,
+        }
     }
 }
 
@@ -557,19 +695,41 @@ impl CreateSupplierInvoiceRequest {
     /// ailleurs. Porte la validation de l'AC12-bis (source [`PaymentSource::Body`])
     /// et le refus `QR_FIELDS_FROM_DOCUMENT` (source [`PaymentSource::Document`]).
     ///
-    /// Story v017-3b (#687, AC-2) — **avant** le `match` sur la source de
-    /// paiement : la quantité et le prix de chaque ligne portent au plus
-    /// [`MAX_DECIMAL_SCALE`] décimales **après `normalize()`** (`400
-    /// VALIDATION_ERROR` qui nomme la ligne et le champ), ligne par ligne, la
-    /// quantité avant le prix, puis (Story 76-5, #826) le taux de TVA, au plus
-    /// [`MAX_VAT_RATE_SCALE`] décimales après `normalize()` — refusé, jamais
-    /// arrondi ni tronqué. Un défaut de saisie de ligne se dit avant un
-    /// défaut de coordonnées. ⚠️ Écart voulu avec la facture client, qui juge
-    /// l'échelle **sans** normaliser (`routes/invoices.rs`) : `2.50000` y est
-    /// refusé, accepté ici — la valeur est la même, et MariaDB la stocke sans
-    /// perte. Sans cette borne, une quantité ou un prix à cinq décimales était
-    /// arrondi en silence par la colonne `DECIMAL(19,4)` alors que `line_total`
-    /// était calculé sur la valeur reçue.
+    /// **L'ordre des refus** (Story 111-1, #825, AC4) — le premier l'emporte ;
+    /// **avant** toute écriture. Les bornes de date (`borner`) se jugent avant
+    /// tout. Les points 1 à 3 rendent un `400 VALIDATION_ERROR` (les points 1 et
+    /// 2 nomment la ligne) ; le point 4 rend ses propres codes
+    /// (`SUPPLIER_INVOICE_DUE_BEFORE_INVOICE_DATE`, `INVALID_PAYMENT_DETAILS`,
+    /// `QR_FIELDS_FROM_DOCUMENT`) :
+    ///
+    /// 1. **première passe**, ligne par ligne : les **planchers** (la quantité
+    ///    strictement positive, puis le prix unitaire positif ou nul — mêmes
+    ///    textes que la facture client), **puis** les échelles (Story v017-3b,
+    ///    #687 : la quantité et le prix à au plus [`MAX_DECIMAL_SCALE`] décimales
+    ///    **après `normalize()`** ; Story 76-5, #826 : le taux à au plus
+    ///    [`MAX_VAT_RATE_SCALE`] — refusés, jamais arrondis ni tronqués) ;
+    /// 2. **seconde passe**, ligne par ligne : les **plafonds** (quantité, prix,
+    ///    total de ligne, partagés avec la facture client, `routes/limits.rs`) puis
+    ///    le **taux de TVA de 0 à 100** ;
+    /// 3. le **total de la facture** : le TTC, par la seule définition
+    ///    `purchase_invoice_totals`, ne dépasse pas [`MAX_SUPPLIER_INVOICE_TOTAL`]
+    ///    (aucune limite du nombre de lignes) ;
+    /// 4. l'échéance (Story v017-4a, #853), puis les coordonnées de paiement.
+    ///
+    /// Un défaut d'échelle de la ligne 2 se dit donc avant un plafond de la ligne 1.
+    /// Le centime (`SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES`) et le prix nul (409)
+    /// se jugent après, **au dépôt**, ligne par ligne (`purchase_lines_form`).
+    /// Les planchers passent avant tout plafond et tout calcul : aucune quantité
+    /// ni aucun prix négatif n'atteint une multiplication ni `line_vat_amount`.
+    ///
+    /// ⚠️ Écarts voulus avec la facture client : elle juge l'échelle **sans**
+    /// normaliser (`routes/invoices.rs` : `2.50000` y est refusé, accepté ici — la
+    /// valeur est la même, et MariaDB la stocke sans perte), et elle entrelace
+    /// plancher, échelle et plafond champ par champ, ce que la route fournisseur
+    /// groupe par nature. Sans l'échelle, une quantité ou un prix à cinq décimales
+    /// était arrondi en silence par la colonne `DECIMAL(19,4)` alors que
+    /// `line_total` était calculé sur la valeur reçue.
+    ///
     pub(crate) fn to_new_supplier_invoice(
         &self,
         company_id: i64,
@@ -577,7 +737,10 @@ impl CreateSupplierInvoiceRequest {
     ) -> Result<kesh_db::entities::NewSupplierInvoice, AppError> {
         borner(self.invoice_date, "invoiceDate")?;
         borner_opt(self.due_date, "dueDate")?;
+        // Première passe : les planchers, puis les échelles (AC4).
         for (index, line) in self.lines.iter().enumerate() {
+            check_quantity_positive(index, line.quantity)?;
+            check_unit_price_non_negative(index, line.unit_price)?;
             if !scale_within(&line.quantity.normalize(), MAX_DECIMAL_SCALE) {
                 return Err(line_scale_error(index, "la quantité"));
             }
@@ -591,6 +754,49 @@ impl CreateSupplierInvoiceRequest {
                     index,
                     "le taux de TVA",
                     MAX_VAT_RATE_SCALE,
+                ));
+            }
+        }
+        // Seconde passe : les plafonds, puis le taux de TVA de 0 à 100, avant tout
+        // calcul de TVA. Le produit rendu par `check_line_total_max` est le HT de
+        // la ligne, que le total additionne sans second calcul.
+        let mut lignes_ht: Vec<kesh_core::accounting::purchase::LigneAchat> =
+            Vec::with_capacity(self.lines.len());
+        for (index, line) in self.lines.iter().enumerate() {
+            check_quantity_max(index, line.quantity)?;
+            check_unit_price_max(index, line.unit_price)?;
+            let ht = check_line_total_max(index, line.quantity, line.unit_price)?;
+            if line.vat_rate < Decimal::ZERO || line.vat_rate > Decimal::from(100) {
+                return Err(AppError::Validation(format!(
+                    "Ligne {} : taux de TVA hors bornes (0-100)",
+                    index + 1
+                )));
+            }
+            lignes_ht.push(kesh_core::accounting::purchase::LigneAchat {
+                forme: kesh_core::accounting::purchase::FormeLigneAchat::Ordinaire,
+                montant: ht,
+                taux: line.vat_rate,
+                tva_saisie: line.vat_amount,
+            });
+        }
+        // Le total de la facture : le brut (celui que la colonne `total_amount`
+        // stocke) ne dépasse pas le plafond ; un débordement de `Decimal` est le
+        // même refus. Aucune limite du nombre de lignes.
+        // À ARBITRER (2208) : fusion de la Story 111-1 dans l'Epic 85 — avant la
+        // résolution des codes (forme de ligne, taux du code) et de la convention
+        // de l'année, la route borne le brut des lignes ordinaires, prix hors
+        // taxe (brut = montant + TVA, au taux envoyé). Une pièce TTC ou une
+        // acquisition proche du plafond peut donc être refusée un peu tôt ; et
+        // quand le taux du code remplace le taux envoyé (`VAT_RATE_FROM_CODE`, ou
+        // code proposé sur une ligne à taux 0), le brut résolu peut dépasser le
+        // plafond d'au plus le montant hors taxe de la ligne multiplié par ce
+        // taux (en fraction : taux ÷ 100), au centime d'arrondi de la TVA près,
+        // sans effet sur la base.
+        match kesh_core::accounting::purchase_invoice_totals(false, &lignes_ht) {
+            Ok(t) if t.brut <= *MAX_SUPPLIER_INVOICE_TOTAL => {}
+            _ => {
+                return Err(AppError::Validation(
+                    "Total de la facture trop élevé".to_string(),
                 ));
             }
         }
@@ -635,6 +841,9 @@ impl CreateSupplierInvoiceRequest {
             payment_reference: payment.payment_reference,
             expected_payment_amount,
             project_id: self.project_id,
+            // Story 85-7a (AC-1) : la valeur envoyée ; absente, le dépôt la lit
+            // (l'année à la création, le brouillon au `PUT`, `options_saisie`).
+            prices_include_vat: self.prices_include_vat.unwrap_or(false),
             lines: self
                 .lines
                 .iter()
@@ -644,6 +853,11 @@ impl CreateSupplierInvoiceRequest {
                     unit_price: l.unit_price,
                     vat_rate: l.vat_rate,
                     expense_account_id: l.expense_account_id,
+                    // Story 85-7a (AC-1) : jugés par le dépôt (passe de forme,
+                    // code lu dans la société, proposition, taux).
+                    vat_code_id: l.vat_code_id,
+                    vat_amount: l.vat_amount,
+                    declared_base_amount: l.declared_base_amount,
                 })
                 .collect(),
         })
@@ -800,22 +1014,21 @@ pub async fn create_supplier_invoice(
     // Story 48-12a (#975) : le refus de doublon, levé (règle 2 seulement, à ce
     // geste) par `confirmNotDuplicate` — table : `DuplicateRule::lifted_by_confirmation`.
     let policy = req.duplicate_policy();
-    let created = kesh_db::retry::retry_on_deadlock("supplier_invoices::create", || {
-        supplier_invoices::create_draft_with_policy(
+    // Story 85-7a (AC-1) : la convention envoyée, ou celle de l'année.
+    let options = req.options_saisie(None);
+    let (created, saisie) = kesh_db::retry::retry_on_deadlock("supplier_invoices::create", || {
+        supplier_invoices::create_draft_with_options(
             &state.pool,
             new.clone(),
-            current_user.user_id,
+            current_user.acteur(),
             policy,
+            options,
         )
     })
     .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(SupplierInvoiceResponse::from_parts(
-            created.invoice,
-            created.lines,
-        )),
-    ))
+    let mut resp = SupplierInvoiceResponse::from_parts(created.invoice, created.lines);
+    resp.avec_tva(&saisie.parts, saisie.supplier_vat_number.clone());
+    Ok((StatusCode::CREATED, Json(resp.avec_saisie(&saisie))))
 }
 
 /// `PUT /api/v1/supplier-invoices/{id}` — **remplace** un brouillon (Comptable+,
@@ -845,11 +1058,13 @@ pub async fn update_supplier_invoice(
     Json(req): Json<UpdateSupplierInvoiceRequest>,
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let view = crate::retry::retry_app_on_deadlock("supplier_invoices::update", || {
-        update_supplier_invoice_once(&state.pool, current_user.user_id, company.id, id, &req)
+    let (view, saisie) = crate::retry::retry_app_on_deadlock("supplier_invoices::update", || {
+        update_supplier_invoice_once(&state.pool, current_user.acteur(), company.id, id, &req)
     })
     .await?;
-    Ok(Json(SupplierInvoiceResponse::from_view(view)))
+    Ok(Json(
+        SupplierInvoiceResponse::from_view(view).avec_saisie(&saisie),
+    ))
 }
 
 /// Une tentative du `PUT` : la facture verrouillée (brouillon, version), le
@@ -860,11 +1075,17 @@ pub async fn update_supplier_invoice(
 /// #938).
 async fn update_supplier_invoice_once(
     pool: &sqlx::MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     id: i64,
     req: &UpdateSupplierInvoiceRequest,
-) -> Result<supplier_invoices::SupplierInvoiceSettlementView, AppError> {
+) -> Result<
+    (
+        supplier_invoices::SupplierInvoiceSettlementView,
+        kesh_db::repositories::supplier_documents_vat::SaisieTvaAchat,
+    ),
+    AppError,
+> {
     use kesh_db::errors::map_db_error;
     use kesh_db::repositories::imported_supplier_invoices;
 
@@ -889,7 +1110,9 @@ async fn update_supplier_invoice_once(
             &mut *tx, company_id, id,
         )
         .await?;
-        let new = match document {
+        // Story 85-7a (AC-16, C-7a-13) : le montant du QR d'un brouillon né de
+        // la complétion se compare, dans le dépôt, au Σ brut des lignes résolues.
+        let (new, montant_du_qr) = match document {
             Some(doc) if doc.born_from_completion() => {
                 super::imported_supplier_invoices::new_from_document(
                     &doc,
@@ -897,25 +1120,29 @@ async fn update_supplier_invoice_once(
                     company_id,
                 )?
             }
-            _ => req
-                .invoice
-                .to_new_supplier_invoice(company_id, PaymentSource::Body)?,
+            _ => (
+                req.invoice
+                    .to_new_supplier_invoice(company_id, PaymentSource::Body)?,
+                None,
+            ),
         };
-        supplier_invoices::update_draft_in_tx_with_policy(
+        let (_, saisie) = supplier_invoices::update_draft_in_tx_with_options(
             &mut tx,
             company_id,
             id,
             req.version,
             new,
-            user_id,
+            acteur,
             req.invoice.duplicate_policy(),
+            req.invoice.options_saisie(montant_du_qr),
         )
         .await?;
-        Ok::<(), AppError>(())
+        Ok::<_, AppError>(saisie)
     }
     .await;
-    let (view, ()) = supplier_invoices::commit_with_view(tx, company_id, result, |_| id).await?;
-    Ok(view)
+    let (view, saisie) =
+        supplier_invoices::commit_with_view(tx, company_id, result, |_| id).await?;
+    Ok((view, saisie))
 }
 
 /// `DELETE /api/v1/supplier-invoices/{id}` — supprime un **brouillon**
@@ -955,17 +1182,19 @@ pub async fn validate_supplier_invoice(
     Json(req): Json<SupplierInvoiceVersionRequest>,
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let view = kesh_db::retry::retry_on_deadlock("supplier_invoices::validate", || {
-        supplier_invoices::validate(
+    let (view, warnings) = kesh_db::retry::retry_on_deadlock("supplier_invoices::validate", || {
+        supplier_invoices::validate_avec_avertissements(
             &state.pool,
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;
-    Ok(Json(SupplierInvoiceResponse::from_view(view)))
+    Ok(Json(
+        SupplierInvoiceResponse::from_view(view).avec_avertissements(warnings),
+    ))
 }
 
 /// `POST /api/v1/supplier-invoices/{id}/unvalidate` `{version}` — repasse en
@@ -1028,7 +1257,7 @@ pub async fn pay_supplier_invoice(
             id,
             choice,
             payment_date,
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;
@@ -1053,7 +1282,7 @@ pub async fn cancel_supplier_invoice(
 ) -> Result<Json<SupplierInvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let view = kesh_db::retry::retry_on_deadlock("supplier_invoices::cancel", || {
-        supplier_invoices::cancel(&state.pool, company.id, id, current_user.user_id)
+        supplier_invoices::cancel(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
     Ok(Json(SupplierInvoiceResponse::from_view(view)))
@@ -1322,5 +1551,88 @@ mod scan_qr_tests {
             b.creditor_address.as_deref(),
             Some("Rue du Test 1, 1000 Lausanne, CH")
         );
+    }
+}
+
+#[cfg(test)]
+mod to_new_supplier_invoice_tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn requete(
+        quantity: Decimal,
+        unit_price: Decimal,
+        vat_rate: Decimal,
+    ) -> CreateSupplierInvoiceRequest {
+        CreateSupplierInvoiceRequest {
+            contact_id: 1,
+            supplier_invoice_number: None,
+            invoice_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            due_date: None,
+            creditor_iban: None,
+            creditor_qr_iban: None,
+            payment_reference: None,
+            expected_payment_amount: None,
+            project_id: None,
+            lines: vec![CreateSupplierInvoiceLineRequest {
+                description: "Ligne".to_string(),
+                quantity,
+                unit_price,
+                vat_rate,
+                expense_account_id: 1,
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
+            }],
+            confirm_not_duplicate: false,
+            prices_include_vat: None,
+        }
+    }
+
+    fn message(r: Result<kesh_db::entities::NewSupplierInvoice, AppError>) -> String {
+        match r {
+            Err(AppError::Validation(m)) => m,
+            Err(_) => "autre erreur".to_string(),
+            Ok(_) => "accepté".to_string(),
+        }
+    }
+
+    /// AC2 : l'ordre des refus de la fonction commune, sans HTTP.
+    #[test]
+    fn to_new_supplier_invoice_refuses_in_the_documented_order() {
+        let conv = |r: CreateSupplierInvoiceRequest| {
+            message(r.to_new_supplier_invoice(1, PaymentSource::Body))
+        };
+        // Plancher avant plafond et avant tout calcul.
+        assert_eq!(
+            conv(requete(dec!(-1), dec!(1), dec!(7.7))),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        assert_eq!(
+            conv(requete(dec!(1), dec!(-0.01), dec!(7.7))),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        // Taux démesuré : refusé sans panique.
+        assert_eq!(
+            conv(requete(dec!(1), dec!(1), dec!(100.01))),
+            "Ligne 1 : taux de TVA hors bornes (0-100)"
+        );
+        // Total TTC au-delà de 10^14 : 101 lignes de 10^12 (le plafond de ligne),
+        // taux 0.
+        let mut r = requete(dec!(1000000), dec!(1000000), dec!(0));
+        let ligne = r.lines[0].quantity;
+        r.lines = (0..101)
+            .map(|_| CreateSupplierInvoiceLineRequest {
+                description: "Ligne".to_string(),
+                quantity: ligne,
+                unit_price: dec!(1000000),
+                vat_rate: dec!(0),
+                expense_account_id: 1,
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
+            })
+            .collect();
+        assert_eq!(conv(r), "Total de la facture trop élevé");
     }
 }

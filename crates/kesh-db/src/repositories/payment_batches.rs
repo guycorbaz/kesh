@@ -273,7 +273,7 @@ pub fn lock_invoices_sql(n: usize) -> String {
 pub async fn create_batch(
     pool: &MySqlPool,
     new: NewPaymentBatch,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<CreateBatchOutcome, DbError> {
     let NewPaymentBatch {
         company_id,
@@ -353,8 +353,29 @@ pub async fn create_batch(
         if provider.is_some() {
             return Err(DbError::BankAccountIsProvider { bank_account_id });
         }
-        if iban.is_none() {
+        let Some(iban) = iban else {
             return Err(DbError::PaymentBatchAccountHasNoIban { bank_account_id });
+        };
+        // Story 101-1 (#1843) : le compte débité doit avoir un IBAN suisse ou
+        // liechtensteinois ordinaire, dont le fichier tire l'IID de sa banque. La règle
+        // est celle du générateur (`debtor_agent_iid`), jamais recopiée. Refus à la
+        // création seulement : le téléchargement d'un lot déjà créé ne refuse pas.
+        match kesh_payment::pain001::debtor_agent_iid(&iban) {
+            Ok(_) => {}
+            Err(kesh_payment::pain001::PaymentError::DebtorIbanNotSwiss) => {
+                return Err(DbError::PaymentBatchAccountNotSwiss { bank_account_id });
+            }
+            Err(kesh_payment::pain001::PaymentError::DebtorIbanIsQrIban) => {
+                return Err(DbError::PaymentBatchAccountIsQrIban { bank_account_id });
+            }
+            Err(e @ (kesh_payment::pain001::PaymentError::EmptyBatch
+            | kesh_payment::pain001::PaymentError::TooLong { .. }
+            | kesh_payment::pain001::PaymentError::Xml(_))) => {
+                tracing::error!(error = %e, bank_account_id, "debtor_agent_iid : variante inattendue");
+                return Err(DbError::Invariant(format!(
+                    "debtor_agent_iid a rendu une erreur inattendue : {e}"
+                )));
+            }
         }
         let Some(bank_ledger_account_id) = journal_account_id else {
             return Err(DbError::ConfigurationRequired(
@@ -486,8 +507,8 @@ pub async fn create_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.generated".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
@@ -751,7 +772,7 @@ pub async fn confirm_batch(
     company_id: i64,
     batch_id: i64,
     payment_date: chrono::NaiveDate,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<PaymentBatchWithItems, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -820,7 +841,7 @@ pub async fn confirm_batch(
                     bank_account_id: batch.bank_account_id,
                 },
                 payment_date,
-                user_id,
+                acteur,
             )
             .await;
             match paid {
@@ -893,8 +914,8 @@ pub async fn confirm_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.confirmed".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
@@ -1004,7 +1025,7 @@ pub async fn cancel_batch(
     pool: &MySqlPool,
     company_id: i64,
     batch_id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<PaymentBatchWithItems, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -1030,8 +1051,8 @@ pub async fn cancel_batch(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "payment_batch.cancelled".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
@@ -1685,15 +1706,18 @@ where
 }
 
 /// Tous les lots de paiement d'une société (Story 25-5-a, #386).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<PaymentBatch>, DbError> {
+) -> Result<Vec<PaymentBatch>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, PaymentBatch>(&format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -1701,10 +1725,13 @@ pub async fn list_all_by_company(
 /// Tous les items de lots de paiement d'une société (Story 25-5-a, #386).
 ///
 /// ⚠️ Scoping par jointure : `payment_batch_items` n'a pas de `company_id`.
-pub async fn list_all_items_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_items_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<PaymentBatchItem>, DbError> {
+) -> Result<Vec<PaymentBatchItem>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, PaymentBatchItem>(
         "SELECT pbi.id, pbi.payment_batch_id, pbi.supplier_invoice_id, pbi.position, \
          pbi.end_to_end_id, pbi.amount, pbi.released_at, pbi.created_at \
@@ -1714,7 +1741,7 @@ pub async fn list_all_items_by_company(
          ORDER BY pbi.payment_batch_id, pbi.position",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

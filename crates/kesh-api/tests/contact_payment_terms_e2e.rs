@@ -13,6 +13,7 @@
 //!
 //! Harnais calqué sur `kf004_no_op_e2e.rs` (spawn_app + login + seed company).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -589,8 +590,10 @@ async fn invoice_legacy_due_date_pair_unchanged_editable(pool: MySqlPool) {
     // est handler-only — le repo accepte, comme les données pré-21-1).
     let (legacy, _lines) = kesh_db::repositories::invoices::create(
         &pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         kesh_db::entities::invoice::NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
@@ -598,6 +601,8 @@ async fn invoice_legacy_due_date_pair_unchanged_editable(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![kesh_db::entities::invoice::NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Legacy".into(),

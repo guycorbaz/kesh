@@ -21,6 +21,7 @@
 //! facture validée et à l'avoir, sans changer l'écriture de vente ; une facture validée ne se
 //! réordonne pas (`409 ILLEGAL_STATE_TRANSITION`, rien d'écrit).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -121,8 +122,9 @@ async fn monter(pool: &MySqlPool) -> Monte {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     let contact_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client Types".into(),
@@ -254,8 +256,11 @@ async fn body_0_19_0_is_accepted_and_reads_back_priced(pool: MySqlPool) {
 }
 
 /// Les clés d'une ligne de facture en 0.19.0, plus la seule ajoutée par la
-/// 0.20.0 : `lineType` (AC12).
-const CLES_DE_LIGNE: [&str; 11] = [
+/// 0.20.0 : `lineType` (AC12) ; plus, depuis la Story 85-4a, `priceType` et
+/// `vatCodeId` (et `vatCodeSource` pour une ligne codée à l'enregistrement,
+/// absente ici : aucune ligne n'est codée dans une société non assujettie sans
+/// code par défaut).
+const CLES_DE_LIGNE: [&str; 13] = [
     "createdAt",
     "description",
     "id",
@@ -263,9 +268,11 @@ const CLES_DE_LIGNE: [&str; 11] = [
     "lineTotal",
     "lineType",
     "position",
+    "priceType",
     "quantity",
     "revenueAccountId",
     "unitPrice",
+    "vatCodeId",
     "vatRate",
 ];
 
@@ -680,7 +687,10 @@ async fn comment_ignores_the_vat_rate_whitelist(pool: MySqlPool) {
         )
         .await;
     assert_eq!(status, 400, "chiffrée à 0 % désactivé : {err}");
-    assert_eq!(err["error"]["code"], "VALIDATION_ERROR");
+    // Story tva1-2a (#395) : le refus d'un taux désactivé est celui du taux hors
+    // vigueur à la date du document (`400 VALIDATION_ERROR` jusque-là).
+    assert_eq!(err["error"]["code"], "VAT_RATE_NOT_VALID_AT_DATE");
+    assert_eq!(err["error"]["details"]["rates"], json!(["0.00"]), "{err}");
     assert!(message(&err).to_lowercase().contains("tva"), "{err}");
 
     let (status, seuls) = m

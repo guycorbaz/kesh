@@ -28,6 +28,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -35,6 +36,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use chrono::{NaiveDate, TimeDelta, Utc};
 use common::capture_rejeu::CaptureRejeu;
+use common::interblocage::transaction_lourde;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
@@ -138,7 +140,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -213,26 +215,6 @@ async fn exercice_du_jour(pool: &MySqlPool, company_id: i64) -> i64 {
     .last_insert_id() as i64
 }
 
-/// Une transaction de test **alourdie** : 500 lignes insérées dans une table de
-/// lest, hors de tout flux métier (le DDL se fait hors transaction).
-async fn transaction_lourde(pool: &MySqlPool) -> Transaction<'static, MySql> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS lest_rejeu (id INT AUTO_INCREMENT PRIMARY KEY, x INT) \
-         ENGINE=InnoDB",
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    for _ in 0..10 {
-        sqlx::query("INSERT INTO lest_rejeu (x) SELECT seq FROM seq_1_to_50")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx
-}
-
 /// Lance une requête en tâche ; rend `(statut, corps)`.
 fn requete_en_tache(
     ctx: &Contexte,
@@ -267,8 +249,9 @@ async fn requete(
 async fn contact(pool: &MySqlPool, ctx: &Contexte, nom: &str, fournisseur: bool) -> i64 {
     contacts::create(
         pool,
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: ctx.company_id(),
             contact_type: ContactType::Entreprise,
             name: nom.into(),
@@ -1781,7 +1764,7 @@ async fn compte_bancaire(pool: &MySqlPool, ctx: &Contexte) -> (i64, i32) {
         kesh_db::entities::NewBankAccount {
             company_id: ctx.company_id(),
             bank_name: "Banque du rejeu".into(),
-            iban: "CH4431999123000889012".into(),
+            iban: "CH9300762011623852957".into(),
             qr_iban: None,
             is_primary: false,
         },
@@ -2392,6 +2375,7 @@ async fn payment_batch_creation_is_replayed_when_it_is_the_deadlock_victim(pool:
     let facture = kesh_db::repositories::supplier_invoices::create_validated(
         &pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.company_id(),
             contact_id: fournisseur,
             supplier_invoice_number: Some("FF-LOT".into()),
@@ -2403,6 +2387,9 @@ async fn payment_batch_creation_is_replayed_when_it_is_the_deadlock_victim(pool:
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fournitures".into(),
                 quantity: rust_decimal::Decimal::ONE,
                 unit_price: rust_decimal::Decimal::new(5000, 2),
@@ -2410,7 +2397,7 @@ async fn payment_batch_creation_is_replayed_when_it_is_the_deadlock_victim(pool:
                 expense_account_id: ctx.compte("4000"),
             }],
         },
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

@@ -1,11 +1,15 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{FAQ et dépannage utilisateur}
+\section{FAQ et dépannage utilisateur}\label{sec:faq-utilisateur}
 
 \subsection{Mes écritures ne se balancent pas, que faire ?}
 
 Vérifiez que la somme des débits égale exactement la somme des crédits (à 1 centime près). Kesh refuse d'enregistrer une écriture déséquilibrée. Si vous avez un écart d'arrondi sur de la TVA, utilisez le compte d'écart d'arrondi (6940 « Différences d'arrondi » dans les trois plans livrés).
 
-\subsection{Mon QR Bill ne s'affiche pas correctement, que faire ?}
+\subsection{Pourquoi ne puis-je pas décocher la case Client d'un contact ?}
+
+Parce que ce contact a des factures émises~: un client qui en a le reste (\S\ref{sec:client-reste-client}).
+
+\subsection{Ma QR-facture ne s'affiche pas correctement, que faire ?}
 
 \begin{itemize}
     \item Vérifiez que votre compte bancaire est configuré avec un IBAN suisse valide. Un IBAN étranger est refusé pour la QR-facture, et le message nomme son pays.
@@ -31,8 +35,7 @@ Kesh ne sait pas relire ce fichier comme le faisaient ses versions antérieures,
 Pour ce compte, saisissez le relevé à la main~: \emph{Quotidien} → \emph{Importer des relevés},
 puis \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}). Le relevé saisi se rapproche
 comme un relevé importé, et son solde de clôture se confronte aux livres \emph{si vous en avez saisi les soldes} (facultatifs, les deux ou aucun)~; sans soldes, il n'est pas confronté. Si la banque propose
-un jour un fichier, lisez d'abord le paragraphe \emph{Si la banque passe un jour au CAMT} de
-cette section~: une ligne déjà saisie n'y est presque jamais reconnue.
+un jour un fichier, lisez d'abord la section du relevé saisi à la main (\S\ref{sec:releve-manuel})~: une ligne déjà saisie n'y est presque jamais reconnue.
 
 \subsection{Une transaction bancaire ne propose aucun match automatique, est-ce normal ?}\label{sec:faq-aucun-match}
 
@@ -42,7 +45,7 @@ Oui, si :
     \item Aucune facture validée et non payée n'a un \textbf{reste dû} égal au montant de la transaction --- à l'arrondi au centime près, un demi-centime au plus au-dessous ---, ou supérieur de 5 centimes au plus (\S\ref{sec:algorithme-matching}), ni un reste dû plus ses frais de rappel non encaissés égal \textbf{exactement} à ce montant (\S\ref{sec:frais-de-rappel})~: un client qui a payé trop, même de quelques centimes, n'est pas proposé, ni un client qui a payé une partie seulement des frais de rappel~; une règle d'affectation ne l'est pas non plus à la place de sa facture, si la référence du paiement ou le nom du client la désigne.
     \item La transaction tombe \textbf{plus de 30 jours après l'échéance} de la facture (ou après sa date, si elle n'a pas d'échéance) \textbf{et plus de 30 jours après son dernier rappel}~: une facture payée tard et sans rappel récent n'est pas proposée (\S\ref{sec:algorithme-matching}). À l'inverse, une facture datée de plus d'un jour \textbf{après} le paiement n'est pas proposée (\S\ref{sec:facture-posterieure}).
     \item La transaction n'est pas en CHF~: seules les transactions en CHF reçoivent une facture candidate. Un \textbf{débit} ne reçoit jamais une facture client, seulement une facture \textbf{fournisseur validée} et non payée --- jamais un brouillon --- dont le total est exactement son montant, datée au plus 7 jours après lui et échue au plus un an avant (\S\ref{sec:matching-fournisseur})~--- une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales n'est jamais proposée (\S\ref{sec:facture-fournisseur-sous-centime})~; un débit dont le montant est celui d'une facture d'un lot de paiement en cours sur ce compte ne propose rien, et le dit.
-    \item Le score de la facture est nul~: la référence de la transaction ne contient pas le \textbf{numéro de la facture}, le nom de la contrepartie ne correspond pas au nom du client, et le montant n'est pas exactement le reste dû au centime, ni le reste dû plus les frais de rappel non encaissés.
+    \item Le score de la facture est nul~: la référence de la transaction n'est pas la \textbf{référence QR de la facture} et, quand ce n'est pas une référence QR, ne contient pas le \textbf{numéro de la facture}~; le nom de la contrepartie ne correspond pas au nom du client~; et le montant n'est pas exactement le reste dû au centime, ni le reste dû plus les frais de rappel non encaissés. Une référence QR qui désigne une \textbf{autre} facture ne donne rien à celle-ci, même si son numéro figure dans les chiffres de la référence (\S\ref{sec:reference-qr-rapprochement}). Si une telle facture était proposée sur une page ouverte avant qu'elle ne change --- un règlement partiel enregistré entre-temps, par exemple ---, son acceptation est refusée~: rechargez la page.
     \item Aucune règle d'affectation ne correspond --- ou la règle qui correspondrait est écartée parce que son compte de contrepartie a été archivé ou est devenu non imputable. Une règle n'est d'ailleurs affichée que s'il n'y a \textbf{aucune} facture candidate.
 \end{itemize}
 
@@ -53,6 +56,12 @@ Que faire ensuite dépend de la transaction~:
     \item Pour le \textbf{paiement d'un fournisseur}, \textbf{saisissez} la facture fournisseur et \textbf{validez-la} depuis sa fiche (\S\ref{sec:factures-fournisseurs}), sans y enregistrer de paiement~: le paiement est cette transaction. Revenez ici~: la facture est proposée pour le débit, et \emph{Accepter} la règle. Si la dépense est \textbf{déjà réglée} par un autre chemin --- payée depuis la fiche, par un lot confirmé, par une écriture saisie au journal, ou facture payée puis annulée ---, n'acceptez aucune proposition pour ce débit~: rattachez-le à l'écriture déjà passée (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~», \S\ref{sec:matching-fournisseur}).
     \item Pour une \textbf{charge} diverse --- ou des intérêts reçus, un virement vers un autre de vos comptes, un apport privé ---, utilisez \emph{Écriture manuelle} ou \emph{Éclater}~; pour une charge récurrente (loyer, abonnement, frais bancaires), créez une règle d'affectation.
 \end{itemize}
+
+\subsection{Kesh affiche «~Une valeur saisie est refusée~», que faire ?}\label{sec:faq-valeur-refusee}
+
+Le message complet est «~Une valeur saisie est refusée, par exemple une date hors des limites (du 01.01.1000 au 31.12.9999). Vérifiez les champs du formulaire.~» Le serveur n'a pas su lire un champ du formulaire~; une date hors de ces limites en est un exemple, pas la seule cause. Rien n'a été enregistré. Relisez les champs, corrigez la valeur, puis enregistrez de nouveau.
+
+Sur l'écran des lots de paiement (\emph{Date d'exécution souhaitée}), ces limites sont tenues par le navigateur~: une année hors des limites, ou une date vide, est refusée par une bulle du navigateur, dans sa langue, avant tout envoi. Sur l'écran des comptes analytiques, \emph{Début} et \emph{Fin} n'acceptent qu'une année à quatre chiffres, et Kesh refuse une date illisible par son propre message, sous le champ (\S\ref{sec:analytique-creer}). Dans les deux cas, ce message n'apparaît pas.
 
 \subsection{Comment changer la langue d'une facture ?}
 

@@ -40,12 +40,28 @@ export function todayInZurich(now: Date = new Date()): string {
 	return `${champs.year}-${champs.month}-${champs.day}`;
 }
 
+/**
+ * Une date pure `AAAA-MM-JJ` décalée de `jours` jours, calculée sur le calendrier, sans
+ * fuseau — la seule écriture de cette arithmétique, partagée par `dayBefore` et `dayAfter`.
+ */
+function decalerJour(iso: string, jours: number): string {
+	const [y, m, d] = iso.split('-').map(Number);
+	const t = new Date(Date.UTC(y, m - 1, d + jours));
+	const yy = String(t.getUTCFullYear()).padStart(4, '0');
+	const mm = String(t.getUTCMonth() + 1).padStart(2, '0');
+	const dd = String(t.getUTCDate()).padStart(2, '0');
+	return `${yy}-${mm}-${dd}`;
+}
+
 /** La veille d'une date pure `AAAA-MM-JJ`, calculée sur le calendrier, sans fuseau. */
 export function dayBefore(iso: string): string {
-	const [y, m, d] = iso.split('-').map(Number);
-	const veille = new Date(Date.UTC(y, m - 1, d - 1));
-	const yy = String(veille.getUTCFullYear()).padStart(4, '0');
-	const mm = String(veille.getUTCMonth() + 1).padStart(2, '0');
-	const dd = String(veille.getUTCDate()).padStart(2, '0');
-	return `${yy}-${mm}-${dd}`;
+	return decalerJour(iso, -1);
+}
+
+/**
+ * Le lendemain d'une date pure `AAAA-MM-JJ`, calculé sur le calendrier, sans fuseau.
+ * Story 88-1a : déplacé de `features/exchange-rates/exchange-rates-grid.ts`.
+ */
+export function dayAfter(iso: string): string {
+	return decalerJour(iso, 1);
 }

@@ -30,9 +30,16 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
-//! | G31 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) ; Story 85-6b2 : `GENRES_A_AUTOLIQUIDATION` et `CHIFFRES_A_AUTOLIQUIDATION` (catégorie interdite) égalent ce que `valider_code` admet avec l'attribut d'autoliquidation |
+//! | G31-bis | Story 85-7a (C-0-17) | le tableau `HORS_ASSUJETTISSEMENT` de l'écran du fournisseur de paiement (`vat-proposal.ts`) égale `CodeLu::exige_l_assujettissement`, pour chaque genre, catégorie et chiffre, absents ou posés |
+//! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
+//! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
+//! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
+//! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -44,6 +51,9 @@ use sha2::{Digest, Sha256};
 #[path = "common/manuel.rs"]
 mod manuel;
 use manuel::normaliser;
+
+#[path = "common/constats_xml.rs"]
+mod constats_xml;
 
 /// Racine du dépôt.
 fn racine() -> PathBuf {
@@ -852,12 +862,16 @@ fn les_replis_rust_suivent_le_catalogue() {
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
     // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
-    // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
-    const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
     // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
     const RAISON: &[(&str, &str)] = &[("{ $reason }", "{reason}")];
-    // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
-    const BESOIN_PLACE: &[(&str, &str)] = &[("{ $besoin }", "{besoin}"), ("{ $place }", "{place}")];
+    // Story 49-4a (#1364), fix-1374 (D11) — la ligne refusée à la validation : son rang, le
+    // début de son texte, ses lignes imprimées et celles d'une page.
+    const LIGNE_HORS_PAGE: &[(&str, &str)] = &[
+        ("{ $ligne }", "{ligne}"),
+        ("{ $extrait }", "{extrait}"),
+        ("{ $besoin }", "{besoin}"),
+        ("{ $place }", "{place}"),
+    ];
     // Story 47-5 — les comptes sources d'un compte miroir, et ceux qui sont archivés.
     const SOURCES: &[(&str, &str)] = &[("{ $sources }", "{sources}")];
     const ARCHIVEES: &[(&str, &str)] = &[("{ $archived }", "{archived}")];
@@ -882,6 +896,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // Story 30-1a (#686, AC-a6, T-a13) — le texte « rapproché »,
                 // vrai sur la fiche client comme sur la fiche fournisseur.
                 ("settlement-cancel-blocked-bank-match", 1, &[]),
+                // Story 102-2 (#1924) — les six refus « compte non désigné » : un
+                // administrateur désigne le compte, le Comptable le lui demande.
+                ("error-rounding-account-not-configured", 1, &[]),
+                ("error-rounding-account-not-configured-issuance", 1, &[]),
+                ("error-write-off-account-not-configured-discount", 1, &[]),
+                ("error-write-off-account-not-configured-bank-fees", 1, &[]),
+                ("error-write-off-account-not-configured-bad-debt", 1, &[]),
+                ("error-write-off-account-not-configured-rounding", 1, &[]),
                 ("reconciliation-cancel-blocked-fiscal-year-closed", 1, &[]),
                 (
                     "supplier-invoices-cancel-blocked-fiscal-year-closed",
@@ -890,10 +912,11 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ),
                 ("error-invoice-pdf-header-overflow", 1, &[]),
                 // Story 35-2b (#955, revue P1 B1) — un seul site : la fonction
-                // `message_trop_de_lignes_pdf`, commune à la route et au lot.
-                ("error-invoice-too-many-lines-for-pdf", 1, LIGNES),
+                // `message_trop_de_lignes_pdf`, commune à la route et au lot ; phrase
+                // neutre, sans argument depuis fix-1374 (D11).
+                ("error-invoice-too-many-lines-for-pdf", 1, &[]),
                 // Story 49-4a (#1364, AC8) — un seul site : `message_lignes_hors_page`.
-                ("error-invoice-lines-do-not-fit-pdf", 1, BESOIN_PLACE),
+                ("error-invoice-lines-do-not-fit-pdf", 1, LIGNE_HORS_PAGE),
                 // Story 15-1a2-0 (#518) — le rang 2 bis, un bras par famille, et
                 // le message neutre de `LETTERING_IS_DOCUMENT` (validation P1, R-2).
                 ("settlement-cancel-blocked-lettering-closed", 1, &[]),
@@ -903,6 +926,7 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // Story 43-6 (#823, #1167) — le refus de la réimputation d'une
                 // facture réglée en groupe ; l'écran affiche ce message tel quel.
                 ("error-project-reassignment-grouped-settlement", 1, &[]),
+                ("error-contact-client-has-invoices", 1, &[]),
                 // Story 36-19 (#1200, AC11) — le bras de
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
@@ -926,6 +950,51 @@ fn les_replis_rust_suivent_le_catalogue() {
                         ("{ $attempted }", "{tentee}"),
                     ],
                 ),
+                // Story 88-1b (AC-2) — le refus `ACCOUNT_FROZEN`, une clé par
+                // niveau, un seul site chacune (`account_frozen_message`).
+                (
+                    "journal-entries-account-frozen-full",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                (
+                    "journal-entries-account-frozen-amounts",
+                    1,
+                    &[
+                        ("{ $accountNumber }", "{numero}"),
+                        ("{ $frozenThrough }", "{borne}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                // Story 84-2 (AC-12) — les trois refus d'un décompte de TVA
+                // déposé, un seul site chacun (`vat_freeze_message`).
+                (
+                    "journal-entries-vat-return-frozen",
+                    1,
+                    &[("{ $periodStart }", "{debut}"), ("{ $periodEnd }", "{fin}")],
+                ),
+                (
+                    "journal-entries-vat-period-filed",
+                    1,
+                    &[
+                        ("{ $periodStart }", "{debut}"),
+                        ("{ $periodEnd }", "{fin}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                (
+                    "vat-rate-frozen",
+                    1,
+                    &[
+                        ("{ $periodStart }", "{debut}"),
+                        ("{ $periodEnd }", "{fin}"),
+                        ("{ $entryDate }", "{jour}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),
@@ -933,6 +1002,44 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // début de l'exercice suivant.
                 ("error-next-fiscal-year-missing", 1, NOM),
                 ("error-next-fiscal-year-closed", 1, NOM),
+                // Story 82-1a (#396, revue de code P1, L1) — les vingt refus de
+                // l'assistant de TVA, un seul site chacun (`vat_assistant_refusal`).
+                ("error-vat-assistant-code-not-found", 1, &[]),
+                ("error-vat-assistant-code-required", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-purchase", 1, &[]),
+                ("error-vat-assistant-code-kind-mismatch-sale", 1, &[]),
+                ("error-vat-assistant-no-tax-line-not-registered", 1, &[]),
+                ("error-vat-assistant-no-tax-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-no-tax-line-method", 1, &[]),
+                ("error-vat-assistant-no-tax-line-no-rate-category", 1, &[]),
+                (
+                    "error-vat-assistant-rate-missing",
+                    1,
+                    &[("{ $category }", "{categorie}")],
+                ),
+                ("error-vat-assistant-vat-not-below-gross", 1, &[]),
+                (
+                    "error-vat-assistant-tax-account-not-configured-purchase",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-not-configured-sale",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-vat-assistant-tax-account-wrong-role-purchase",
+                    1,
+                    &[],
+                ),
+                ("error-vat-assistant-tax-account-wrong-role-sale", 1, &[]),
+                ("error-vat-assistant-tax-account-as-line", 1, &[]),
+                ("error-vat-assistant-line-code-inactive", 1, &[]),
+                ("error-vat-assistant-line-not-registered", 1, &[]),
+                ("error-vat-assistant-line-year-not-set", 1, &[]),
+                ("error-vat-assistant-line-code-not-valid-for-method", 1, &[]),
+                ("error-vat-assistant-line-base-line-on-vat-account", 1, &[]),
                 // Story 27-1 (#632) — revue de code P1, E4 : les trois
                 // replis neufs ou modifiés de la suppression d'import.
                 ("error-api-key-operation-forbidden", 1, &[]),
@@ -992,6 +1099,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $line }", "{line}"), ("{ $lineTotal }", "{line_total}")],
                 ),
+                // Story 111-1 (#825) — les deux refus de débordement de la facture
+                // fournisseur (appel direct) : même texte que les plafonds de la route.
+                (
+                    "supplier-invoices-errors-line-out-of-range",
+                    1,
+                    &[("{ $line }", "{line}")],
+                ),
+                ("supplier-invoices-errors-total-out-of-range", 1, &[]),
                 // Story 35-3 (#537) — le compte désigné retypé : la phrase par
                 // compte, la phrase d'action, et les huit libellés qu'elle insère
                 // (réglage, type), chacun avec son littéral de repli.
@@ -1006,6 +1121,40 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva4b-7 (refs #397, revue de code P1-cible L2) — les trois
+                // messages de `VAT_RETURN_NOT_FILED` de la comptabilisation, un par
+                // statut, un seul site chacun : `RouteNonDepose::message`. Les tests
+                // unitaires tournent sans catalogue : sans cette ligne, aucun ne
+                // lirait la clé « remplacé » du catalogue.
+                ("error-vat-return-not-filed-settlement", 1, &[]),
+                ("error-vat-return-not-filed-settlement-reopened", 1, &[]),
+                ("error-vat-return-not-filed-settlement-superseded", 1, &[]),
+                // Story 85-8b (AC-2) — le refus de rôle de la TVA due (85-4a) et
+                // sa phrase d'action propre, qui parle du rôle et non du type.
+                (
+                    "error-designated-account-wrong-role",
+                    1,
+                    &[("{ $account }", "{compte}"), ("{ $setting }", "{reglage}")],
+                ),
+                ("error-designated-account-wrong-role-action", 1, &[]),
+                // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
+                // hors vigueur, un seul site chacun :
+                // `vat_rate_not_valid_at_date_response`.
+                (
+                    "error-vat-rate-not-valid-at-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-at-invoice-date",
+                    1,
+                    &[("{ $date }", "{date}"), ("{ $rates }", "{rates}")],
+                ),
+                (
+                    "error-vat-rate-not-valid-today",
+                    1,
+                    &[("{ $rates }", "{rates}")],
+                ),
                 ("error-designated-account-setting-receivable", 1, &[]),
                 ("error-designated-account-setting-vat-payable", 1, &[]),
                 ("error-designated-account-setting-payable", 1, &[]),
@@ -1191,7 +1340,15 @@ fn les_replis_rust_suivent_le_catalogue() {
         // d'inactivité hors bornes.
         (
             "crates/kesh-api/src/routes/session_settings.rs",
-            &[("admin-session-settings-error-out-of-domain", 1, &[])],
+            &[
+                ("admin-session-settings-error-out-of-domain", 1, &[]),
+                // Story 2067a — le refus d'une durée « rester connecté » hors bornes.
+                (
+                    "admin-session-settings-error-remember-days-out-of-domain",
+                    1,
+                    &[],
+                ),
+            ],
         ),
         // Story 32-5c (refs #723, AC-c3) — les refus de la gestion des clés MCP.
         (
@@ -1323,6 +1480,80 @@ fn les_replis_rust_suivent_le_catalogue() {
             "dans les réglages :",
         ] {
             assert!(!source.contains(perime), "{fichier} : « {perime} »");
+        }
+    }
+    // Story tva1-4b (revue de code P1, L-3) — les onze refus de fond d'une
+    // ligne codée. Leur repli se compose d'un préfixe commun (`line_message`,
+    // ou le `format!` des refus de groupe) et d'une suite littérale par clé :
+    // la table ci-dessus, qui cherche le repli entier, ne les verrait pas. Le
+    // préfixe du catalogue doit être celui du code, la suite y figurer une fois,
+    // et les quatre locales porter les variables du préfixe.
+    let ligne = ("Ligne { $line } : ", "\"Ligne {line} : {suite}\"");
+    let groupe = (
+        "Groupe { $group }, ligne { $line } : ",
+        "\"Groupe {group}, ligne {line} : {suite}\"",
+    );
+    let erreurs = continuation
+        .replace_all(&lire("crates/kesh-api/src/errors.rs"), "")
+        .into_owned();
+    for (_, gabarit) in [ligne, groupe] {
+        assert!(
+            erreurs.contains(gabarit),
+            "errors.rs : gabarit de repli {gabarit} absent"
+        );
+    }
+    for (cle, (prefixe, _)) in [
+        ("error-vat-line-code-not-found", ligne),
+        ("error-vat-line-code-inactive", ligne),
+        ("error-vat-line-not-registered", ligne),
+        ("error-vat-line-year-not-set", ligne),
+        ("error-vat-line-code-not-valid-for-method", ligne),
+        ("error-vat-line-tax-line-not-allowed", ligne),
+        ("error-vat-line-tax-line-not-on-vat-account", ligne),
+        ("error-vat-line-base-line-on-vat-account", ligne),
+        ("error-vat-line-sale-code-on-expense-debit", ligne),
+        ("error-vat-line-group-mixed-codes", groupe),
+        ("error-vat-line-tax-line-without-base", groupe),
+    ] {
+        let valeur = fr
+            .get(cle)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} absente"));
+        let suite = valeur
+            .strip_prefix(prefixe)
+            .unwrap_or_else(|| panic!("fr-CH : {cle} ne commence pas par « {prefixe} »"));
+        assert!(
+            !suite.contains("{ $"),
+            "fr-CH : {cle}, variable hors préfixe"
+        );
+        assert_eq!(
+            erreurs.matches(&format!("\"{suite}\"")).count(),
+            1,
+            "errors.rs : repli de {cle} différent du catalogue ({suite})"
+        );
+        // La suite est celle du bras de CETTE clé (revue de code P2, L4) :
+        // la clé et sa suite se suivent, aux espaces près. Deux replis
+        // permutés passeraient le contrôle précédent.
+        let liee = Regex::new(&format!(
+            "\"{}\",\\s*\"{}\"",
+            regex::escape(cle),
+            regex::escape(suite)
+        ))
+        .unwrap();
+        assert!(
+            liee.is_match(&erreurs),
+            "errors.rs : la clé {cle} n'est pas suivie de sa suite ({suite})"
+        );
+        for (locale, cat) in &autres {
+            let v = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+            for var in ["{ $line }", "{ $group }"] {
+                assert_eq!(
+                    v.contains(var),
+                    prefixe.contains(var),
+                    "{locale} : {cle} et {var}"
+                );
+            }
         }
     }
 }
@@ -1700,6 +1931,10 @@ const MULTI_SOCIETE: &[&str] = &[
     r"(?i)ensemble des sociétés",
     r"(?i)entre (?:plusieurs )?(?:sociétés|dossiers)",
     r"(?i)(?:autre|seconde|deuxième) société",
+    // #2044 : « deux sociétés » promet autant qu'« une autre société ». Pas de forme
+    // anglaise : `\bcompanies\b` (plus bas) couvrirait « two companies », mais G18 ne lit
+    // aucun document anglais (`docs/manual/en/*.tex`, `website/en/` : angle mort assumé).
+    r"(?i)deux (?:sociétés|entreprises)",
     r"(?i)multi-soci\w*",
     // Revue de code P2 (E2-6) : formes équivalentes, aucun site au 2026-10-09.
     r"(?i)plusieurs (?:entreprises|mandants)",
@@ -1735,6 +1970,23 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
     ),
+    // #2044 : deux contacts ou deux lignes à lettrer, de deux
+    // sociétés d'un même groupe, non une promesse de plusieurs sociétés dans Kesh
+    // (deux phrases, deux fragments distincts).
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux factures du même montant",
+    ),
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux homonymes",
+    ),
+    // La proposition de fournisseur d'un paiement : deux contacts du même groupe, tous deux
+    // proposés.
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe aux noms presque identiques",
+    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1752,17 +2004,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     ),
     (
         "docs/manual/fr/admin-manual.tex",
-        "Mais une installation porte une société : l'interface ne crée pas de seconde société",
+        "L'interface ne crée pas de seconde société et ne permet pas d'en changer",
     ),
-    // Le modèle de données.
+    // L'absence (chapitre « Configuration », section « Une installation, une société »).
     (
         "docs/manual/fr/admin-manual.tex",
-        "Le modèle de données de Kesh est multi-société",
-    ),
-    // L'absence.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "aucun écran ne rattache un compte à une autre société",
+        "Aucun écran ne rattache un compte à une autre société",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1817,10 +2064,14 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
 /// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
-/// Kesh », soit 19 − 3 = 16).
+/// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
+/// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
+/// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
+/// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 16;
+const MULTI_SOCIETE_TOTAL: usize = 18;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -1894,6 +2145,37 @@ fn une_installation_une_societe() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// **#2044** — sonde : « deux sociétés » est un motif de [`MULTI_SOCIETE`] (« deux sociétés de
+/// l'installation » rougit), et le site assumé ne l'est que par son fragment.
+#[test]
+fn sonde_deux_societes() {
+    let vu = |t: &str| {
+        MULTI_SOCIETE
+            .iter()
+            .any(|m| Regex::new(m).unwrap().is_match(t))
+    };
+    assert!(vu("Kesh tient deux sociétés de l'installation"));
+    assert!(vu("deux entreprises"));
+    assert!(!vu("deux sociétaires"));
+    // Chaque fragment assumé « deux sociétés » est un vrai site du motif : sans lui,
+    // l'exemption serait morte (ou le motif muet sur elle).
+    let motifs: Vec<Regex> = MULTI_SOCIETE
+        .iter()
+        .map(|m| Regex::new(m).unwrap())
+        .collect();
+    let assumes: Vec<_> = MULTI_SOCIETE_ASSUME
+        .iter()
+        .filter(|(_, f)| f.starts_with("deux sociétés"))
+        .collect();
+    assert_eq!(assumes.len(), 3, "{assumes:?}");
+    for (doc, fragment) in assumes {
+        assert!(
+            motifs.iter().any(|m| m.is_match(fragment)),
+            "{doc} : le fragment assumé n'est vu par aucun motif : « {fragment} »"
+        );
+    }
 }
 
 /// **G18-bis** (#127, revue de code P1 A-6) — le manuel utilisateur dit comment
@@ -2115,6 +2397,191 @@ fn les_url_raw_du_depot_pointent_sur_la_version_publiee() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// Les trois autres formes de version que porte le site (#1942) : le lien d'un fichier de
+/// release (`releases/download/vX.Y.Z/`), celui d'une page du dépôt (`guycorbaz/kesh/blob/vX.Y.Z/`)
+/// et l'image Docker (`gcorbaz/kesh:X.Y.Z`). Rend, pour chaque ligne et chaque occurrence, la
+/// version lue **sans** « v » ; le motif exige trois nombres, donc un gabarit `kesh:X.Y.Z`
+/// ou `kesh:latest` n'est pas une version et n'est pas lu.
+fn versions_du_site(texte: &str) -> Vec<(usize, &'static str, String)> {
+    let formes: [(&'static str, Regex); 4] = [
+        (
+            "fichier",
+            Regex::new(r"releases/download/v\d+\.\d+\.\d+/[^\s\x22'<>)]*?-(\d+\.\d+\.\d+)\.pdf")
+                .unwrap(),
+        ),
+        (
+            "releases/download",
+            Regex::new(r"releases/download/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "blob",
+            Regex::new(r"guycorbaz/kesh/blob/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "image",
+            Regex::new(r"gcorbaz/kesh:(\d+\.\d+\.\d+)").unwrap(),
+        ),
+    ];
+    let mut out = Vec::new();
+    for (n, ligne) in texte.lines().enumerate() {
+        for (nom, re) in &formes {
+            for c in re.captures_iter(ligne) {
+                out.push((n + 1, *nom, c[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// **G19 (suite, #1942)** — les liens de fichiers de release, de pages du dépôt et l'image
+/// Docker du site (`website/`, `.html` et `.md`) et du `README.md` portent la version
+/// publiée, **nom de fichier PDF compris** (`…/v0.28.0/kesh-brochure-0.28.0.pdf`).
+/// Angle mort assumé : un lien vers un fichier qui ne finit pas par `-X.Y.Z.pdf` n'a que sa
+/// version de dossier contrôlée. Les manuels n'entrent pas : ils citent légitimement d'anciennes images
+/// (`mise-a-jour-de-kesh.tex`). Positifs : au moins 40 `releases/download`, 2 `blob` et
+/// 2 images lues, sinon la garde est muette.
+#[test]
+fn les_liens_de_version_du_site_pointent_sur_la_version_publiee() {
+    let attendue = version_des_manuels();
+    let mut sources = fichiers_sous("website", &|n| n.ends_with(".html") || n.ends_with(".md"));
+    sources.push(racine().join("README.md"));
+    let mut comptes = std::collections::BTreeMap::<&str, usize>::new();
+    let mut erreurs = Vec::new();
+    for chemin in &sources {
+        let texte = std::fs::read_to_string(chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        for (n, forme, version) in versions_du_site(&texte) {
+            *comptes.entry(forme).or_default() += 1;
+            if version != attendue {
+                erreurs.push(format!(
+                    "{}:{n} — {forme} en {version}, attendu {attendue}",
+                    chemin.display()
+                ));
+            }
+        }
+    }
+    for (forme, minimum) in [
+        ("releases/download", 40),
+        ("fichier", 40),
+        ("blob", 2),
+        ("image", 2),
+    ] {
+        let vues = comptes.get(forme).copied().unwrap_or(0);
+        assert!(
+            vues >= minimum,
+            "G19 — {forme} : {vues} lus, {minimum} attendus"
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G19 — {} lien(s) de version hors de {attendue} :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sondes de [`versions_du_site`] sur texte fabriqué : une version juste ne rougit pas,
+/// une périmée est lue avec sa ligne, un gabarit `X.Y.Z` ou `latest` n'est pas une version.
+#[test]
+fn sonde_des_liens_de_version_du_site() {
+    let texte = "ok https://github.com/guycorbaz/kesh/releases/download/v0.28.0/a.pdf\n\
+                 vieux https://github.com/guycorbaz/kesh/releases/download/v0.26.1/a.pdf\n\
+                 nom https://github.com/guycorbaz/kesh/releases/download/v0.28.0/kesh-brochure-0.27.0.pdf\n\
+                 page https://github.com/guycorbaz/kesh/blob/v0.25.0/x\n\
+                 image gcorbaz/kesh:0.24.0 et gcorbaz/kesh:X.Y.Z et gcorbaz/kesh:latest";
+    let lues = versions_du_site(texte);
+    let perimees: Vec<_> = lues.iter().filter(|(_, _, v)| v != "0.28.0").collect();
+    assert_eq!(lues.len(), 6, "{lues:?}");
+    assert_eq!(
+        perimees
+            .iter()
+            .map(|(n, f, v)| (*n, *f, v.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            (2, "releases/download", "0.26.1"),
+            (3, "fichier", "0.27.0"),
+            (4, "blob", "0.25.0"),
+            (5, "image", "0.24.0")
+        ]
+    );
+}
+
+/// Numéros de ligne (à partir de 1) des mentions de story de `texte` : « Story N-N » (sur une
+/// ligne ou coupée entre « Story » et le numéro) et le **numéro nu** `NN-Nx` (lettre minuscule
+/// obligatoire : `88-1b`, `84-3a`, `39-11a2`).
+///
+/// Faux positifs de la forme nue, **inventoriés** : une plage de classe `[0-9a-f]` (précédée de
+/// `[`), un numéro collé à un mot ou à un tiret (`ab88-1b`, `x-88-1b`), une date ISO suivie de `T`
+/// (majuscule : le motif est sensible à la casse). Les plages « 1-30, 31-60 » n'ont pas de lettre.
+fn mentions_de_story(texte: &str) -> Vec<usize> {
+    let mot = Regex::new(r"\bStor(?:y|ies)\s+\d+[-.]\d+").unwrap();
+    let nu = Regex::new(r"(?:^|[^\w\[-])(\d{1,3}-\d{1,2}[a-z]\d?)\b").unwrap();
+    let ligne = |pos: usize| texte[..pos].matches('\n').count() + 1;
+    let mut out: Vec<usize> = mot.find_iter(texte).map(|m| ligne(m.start())).collect();
+    out.extend(
+        nu.captures_iter(texte)
+            .map(|c| ligne(c.get(1).unwrap().start())),
+    );
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// **#1274** — le guide de l'API et les chapitres des manuels (hors commentaires `%`, qui ne
+/// vont pas au PDF) ne nomment aucune story : l'intégrateur et l'utilisateur lisent des
+/// numéros de release (règle du `CLAUDE.md`), qu'ils portent le mot « Story » ou soient nus
+/// (`88-1b`). Angle mort assumé : un numéro nu sans lettre (`83-4`) ou écrit « Epic 83 » ne se
+/// voit pas ; `README.md`, `website/` et `CHANGELOG.md` ne sont pas lus (R1-10, à l'orchestrateur).
+#[test]
+fn les_documents_de_lecteur_ne_nomment_aucune_story() {
+    let guide = lire("docs/api-external.md");
+    assert!(guide.lines().count() > 1000, "guide de l'API lu à vide");
+    let mut erreurs: Vec<String> = mentions_de_story(&guide)
+        .into_iter()
+        .map(|n| format!("docs/api-external.md:{n}"))
+        .collect();
+    let chapitres = fichiers_sous("docs/manual/fr", &|n| n.ends_with(".tex"));
+    assert!(chapitres.len() > 20, "chapitres lus : {}", chapitres.len());
+    for chemin in chapitres {
+        let brut = std::fs::read_to_string(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        let sans = manuel::sans_commentaires(&brut);
+        erreurs.extend(
+            mentions_de_story(&sans)
+                .into_iter()
+                .map(|n| format!("{}:{n} (hors commentaires)", chemin.display())),
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "#1274 — {} mention(s) de story :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sonde de [`mentions_de_story`] : une mention, une mention coupée sur deux lignes et une
+/// mention au pluriel rougissent ; une phrase sans numéro, non.
+#[test]
+fn sonde_des_mentions_de_story() {
+    assert_eq!(
+        mentions_de_story("(*Story 81-1c*) puis\nStory\n83-4a"),
+        vec![1, 2, 3]
+    );
+    assert_eq!(mentions_de_story("Stories 5.4 et 5.5"), vec![1]);
+    assert!(mentions_de_story("depuis la v0.27.0, voir l'histoire du projet").is_empty());
+    // Le numéro nu (sans le mot « Story ») rougit, avec ou sans suffixe numérique.
+    assert_eq!(
+        mentions_de_story("depuis la 88-1b\net 39-11a2, écarts de 84-3a."),
+        vec![1, 2]
+    );
+    // Faux positifs inventoriés : classe de caractères, date, plage, tiret collé.
+    assert!(mentions_de_story("[0-9a-f] 2026-12-21T10:00 1-30, 31-60 ab88-1b x-88-1b").is_empty());
+    // Un commentaire LaTeX ne va pas au PDF : il ne compte pas.
+    let sans = manuel::sans_commentaires("texte % Story 81-1c\nsuite\n");
+    assert!(mentions_de_story(&sans).is_empty());
 }
 
 /// **G20** (#616, #617, #619 — Story 26-3) — le manuel ne fait plus chercher une case
@@ -2865,29 +3332,60 @@ const OUVERTURE_DES_REASON: &str = "export const MANUAL_STATEMENT_REASON_LABELS"
 /// commentaire) est une erreur, non une ligne ignorée. Erreur aussi si le bloc est
 /// introuvable, non fermé, ou vide — jamais un ensemble vide muet.
 fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
-    // Revue de code P2, P7 : l'ouverture en début de ligne, suivie exactement de `:`, ` ` ou
-    // `=` — une déclaration `…_LABELS_V2` n'est pas la table.
-    let declaration = Regex::new(&format!(
-        r"(?m)^{}[:= ]",
-        regex::escape(OUVERTURE_DES_REASON)
-    ))
-    .expect("motif valide");
+    cles_d_une_table(source, OUVERTURE_DES_REASON)
+}
+
+/// L'extracteur de G24, **paramétré par l'ouverture de la table** (Story tva1-3, C-3-27) :
+/// les clés d'une table `clé: [ … ]` fermée par `};`, par l'extracteur unique
+/// ([`entrees_d_une_table`]) avec le motif d'entrée de G24. G28 le réemploie pour les deux
+/// tables de l'écran des réglages TVA, G32 pour les tables de libellés de l'écran *Codes TVA*
+/// (Story tva1-1b, AC-2), sans le recopier. Ses témoins sont ceux de
+/// `g24_l_extracteur_de_la_table_des_reason`, plus un témoin d'une autre ouverture.
+fn cles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut groupes| groupes.remove(0))
+        .collect())
+}
+
+/// **L'extracteur unique des tables TypeScript gardées** (G24, G28 ; G31 et G32, Story
+/// tva1-1b, AC-1 et AC-2) — paramétré par la **déclaration**, le **motif d'entrée** et la
+/// **ligne de fermeture**. Le bloc part de la ligne qui **commence** par `ouverture` suivie
+/// exactement de `:`, ` ` ou `=` (une mention en commentaire, ou une déclaration `…_V2`, n'est
+/// pas la table : revue de code P1, B4 = E4 = A5, et P2, P7, de la v016-2b) et va jusqu'à la
+/// première ligne qui commence par `fermeture`. Chaque ligne non vide du bloc doit
+/// correspondre à `entree` ; les groupes de capture (1 et suivants) sont rendus, un absent
+/// rendu vide. Une ligne d'une autre forme (continuation, commentaire) est une erreur, non une
+/// ligne ignorée ; erreur aussi si le bloc est introuvable, non fermé, ou vide — jamais un
+/// ensemble vide muet.
+fn entrees_d_une_table(
+    source: &str,
+    ouverture: &str,
+    entree: &Regex,
+    fermeture: &str,
+) -> Result<Vec<Vec<String>>, String> {
+    let declaration =
+        Regex::new(&format!(r"(?m)^{}[:= ]", regex::escape(ouverture))).expect("motif valide");
     let debut = declaration
         .find(source)
         .map(|m| m.start())
-        .ok_or_else(|| format!("déclaration `{OUVERTURE_DES_REASON}` introuvable"))?;
+        .ok_or_else(|| format!("déclaration `{ouverture}` introuvable"))?;
     let bloc = &source[debut..];
     let fin = bloc
-        .find("\n};")
-        .ok_or_else(|| "fin de la table (`};`) introuvable".to_string())?;
-    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\[").expect("motif valide");
-    let mut cles = Vec::new();
+        .find(&format!("\n{fermeture}"))
+        .ok_or_else(|| format!("fin de la table (`{fermeture}`) introuvable"))?;
+    let mut entrees = Vec::new();
     for ligne in bloc[..fin].lines().skip(1).map(str::trim) {
         if ligne.is_empty() {
             continue;
         }
         match entree.captures(ligne) {
-            Some(c) => cles.push(c[1].to_string()),
+            Some(c) => entrees.push(
+                (1..c.len())
+                    .map(|i| c.get(i).map_or(String::new(), |m| m.as_str().to_string()))
+                    .collect(),
+            ),
             None => {
                 return Err(format!(
                     "ligne de la table qui n'est pas une entrée : {ligne}"
@@ -2895,10 +3393,38 @@ fn cles_de_la_table_des_reason(source: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    if cles.is_empty() {
-        return Err("table des `reason` vide".to_string());
+    if entrees.is_empty() {
+        return Err(format!("table `{ouverture}` vide"));
     }
-    Ok(cles)
+    Ok(entrees)
+}
+
+/// Une liste TypeScript **sur une ligne** (`export const NOM: T[] = [a, 'b'];`), de la même
+/// famille que [`entrees_d_une_table`] et qui échoue aussi fort (Story tva1-1b, AC-1) : la
+/// déclaration en début de ligne, la liste entière sur cette ligne, chaque élément un mot
+/// `[A-Za-z0-9_]+`, cité ou non. Erreur si la liste est introuvable (absente, ou écrite sur
+/// plusieurs lignes), vide, ou porte un élément d'une autre forme.
+fn liste_sur_une_ligne(source: &str, ouverture: &str) -> Result<Vec<String>, String> {
+    let motif = Regex::new(&format!(
+        r"(?m)^{}[:= ][^\n]*?=\s*\[([^\]\n]*)\];[ \t]*$",
+        regex::escape(ouverture)
+    ))
+    .expect("motif valide");
+    let c = motif
+        .captures(source)
+        .ok_or_else(|| format!("liste `{ouverture}` introuvable sur une ligne"))?;
+    let element = Regex::new(r"^'?([A-Za-z0-9_]+)'?$").expect("motif valide");
+    let mut valeurs = Vec::new();
+    for brut in c[1].split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        match element.captures(brut) {
+            Some(m) => valeurs.push(m[1].to_string()),
+            None => return Err(format!("élément de `{ouverture}` illisible : {brut}")),
+        }
+    }
+    if valeurs.is_empty() {
+        return Err(format!("liste `{ouverture}` vide"));
+    }
+    Ok(valeurs)
 }
 
 #[test]
@@ -3024,10 +3550,14 @@ const G25_DOCUMENTS: [&str; 5] = [
 ];
 
 /// Les sources Rust dont les seuls **littéraux de chaîne** sont lus (hors modules de
-/// test) : messages de refus de `/api/v1/projects`, libellés du PDF des rapports.
-const G25_SOURCES_RUST: [&str; 2] = [
-    "crates/kesh-api/src/routes/projects.rs",
-    "crates/kesh-report/src/pdf.rs",
+/// test) : messages de refus de `/api/v1/projects`, libellés du PDF des rapports
+/// (et de son module enfant, le formulaire de TVA : Story 83-2a), chacune avec le
+/// nombre de littéraux au-dessus duquel elle n'est pas lue à vide (le module du
+/// formulaire n'écrit aucun libellé : ses littéraux sont des gabarits de format).
+const G25_SOURCES_RUST: [(&str, usize); 3] = [
+    ("crates/kesh-api/src/routes/projects.rs", 10),
+    ("crates/kesh-report/src/pdf.rs", 10),
+    ("crates/kesh-report/src/pdf/vat_form.rs", 3),
 ];
 
 /// Une exception de G25 : un « projet » au sens courant, **par extrait de texte** (comparé
@@ -3464,11 +3994,11 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     }
 
     // 3. Littéraux de chaîne des deux sources Rust, hors modules de test.
-    for chemin in G25_SOURCES_RUST {
+    for (chemin, plancher) in G25_SOURCES_RUST {
         let source = sans_modules_de_test(&lire(chemin));
         let litteraux = litteraux_de_chaine(&source);
         assert!(
-            litteraux.len() > 10,
+            litteraux.len() > plancher,
             "G25 — {chemin} : littéraux lus à vide"
         );
         for (n, t) in litteraux {
@@ -3486,23 +4016,59 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     );
 }
 
-/// **T4 (Story 49-4a, #1364, AC8)** — le refus de capacité à la validation a sa phrase dans
-/// les **quatre** catalogues, chacune avec les deux nombres (`$besoin`, `$place`) : une
-/// traduction qui en perdrait un dirait un refus sans ce qu'il faut retirer.
+/// **T4 (Story 49-4a, #1364, AC8 ; fix-1374, D11)** — le refus de capacité à la validation a
+/// sa phrase dans les **quatre** catalogues, chacune avec ses quatre arguments (`$ligne`,
+/// `$extrait`, `$besoin`, `$place`) : une traduction qui en perdrait un dirait un refus sans
+/// la ligne à corriger. La phrase du rendu, neutre, n'en a **aucun** ; et les trois libellés
+/// neufs du PDF (`invoice-pdf-page`, `invoice-pdf-carried-forward`,
+/// `invoice-pdf-brought-forward`) sont présents, valeur attendue, dans chaque catalogue — non
+/// par différence avec le français, puisque « Page » et « Übertrag » se répètent.
 #[test]
 fn le_refus_de_capacite_a_ses_deux_nombres_en_quatre_langues() {
-    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
-        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
-        let lignes: Vec<&str> = catalogue
+    let libelles = [
+        ("fr-CH", ["Page", "À reporter", "Report"]),
+        ("de-CH", ["Seite", "Übertrag", "Übertrag"]),
+        ("it-CH", ["Pagina", "Da riportare", "Riporto"]),
+        ("en-CH", ["Page", "Carried forward", "Brought forward"]),
+    ];
+    fn lignes_de<'a>(catalogue: &'a str, cle: &str) -> Vec<&'a str> {
+        let prefixe = format!("{cle} =");
+        catalogue
             .lines()
-            .filter(|l| l.starts_with("error-invoice-lines-do-not-fit-pdf ="))
-            .collect();
+            .filter(|l| l.starts_with(&prefixe))
+            .collect()
+    }
+    for (locale, attendus) in libelles {
+        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
+        let ligne_de = |cle: &str| lignes_de(&catalogue, cle);
+        let lignes = ligne_de("error-invoice-lines-do-not-fit-pdf");
         assert_eq!(lignes.len(), 1, "{locale} : {lignes:?}");
-        for variable in ["{ $besoin }", "{ $place }"] {
+        for variable in ["{ $ligne }", "{ $extrait }", "{ $besoin }", "{ $place }"] {
             assert!(
                 lignes[0].contains(variable),
                 "{locale} : {variable} absent de {}",
                 lignes[0]
+            );
+        }
+        let rendu = ligne_de("error-invoice-too-many-lines-for-pdf");
+        assert_eq!(rendu.len(), 1, "{locale} : {rendu:?}");
+        assert!(
+            !rendu[0].contains("{ $"),
+            "{locale} : argument dans {}",
+            rendu[0]
+        );
+        for (cle, valeur) in [
+            "invoice-pdf-page",
+            "invoice-pdf-carried-forward",
+            "invoice-pdf-brought-forward",
+        ]
+        .into_iter()
+        .zip(attendus)
+        {
+            assert_eq!(
+                ligne_de(cle),
+                vec![format!("{cle} = {valeur}").as_str()],
+                "{locale} : {cle}"
             );
         }
     }
@@ -4396,8 +4962,9 @@ fn g29_controler_maitre(
     erreurs
 }
 
-/// **Fonction pure de G29** — (c) et (h) sur un fichier de chapitre brut : non vide, un
-/// seul `\section` (`^\s*\\section\{`, hors commentaires), aucun marqueur de conflit.
+/// **Fonction pure de G29** — (c), (d ter) et (h) sur un fichier de chapitre brut : non vide, un
+/// seul `\section` (`^\s*\\section\{`, hors commentaires) qui porte un `\label{sec:…}` sur sa ligne
+/// ou la suivante, aucun marqueur de conflit.
 fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
     let mut erreurs = Vec::new();
     if texte.trim().is_empty() {
@@ -4411,6 +4978,25 @@ fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
         erreurs.push(format!(
             "(c) {nom} : {sections} \\section — un fichier de chapitre en porte un et un seul"
         ));
+    }
+    // (d ter) le premier `\section` porte un `\label{sec:…}` sur sa ligne ou sur la suivante.
+    let lignes: Vec<&str> = texte.lines().collect();
+    if let Some(i) = lignes
+        .iter()
+        .position(|l| !g29_commentaire_tex(l) && G29_SECTION.is_match(l))
+    {
+        let etiquette = |l: &str| {
+            !g29_commentaire_tex(l)
+                && regex::Regex::new(r"^[^%]*\\label\{sec:")
+                    .expect("regex valide")
+                    .is_match(l)
+        };
+        let suivante = lignes.get(i + 1).copied().unwrap_or("");
+        if !etiquette(lignes[i]) && !etiquette(suivante) {
+            erreurs.push(format!(
+                "(d ter) {nom} : le \\section n'a pas de \\label sur sa ligne ni sur la suivante"
+            ));
+        }
     }
     for (i, ligne) in texte.lines().enumerate() {
         if G29_CONFLIT.is_match(ligne) {
@@ -4682,7 +5268,7 @@ fn g29_temoins_sur_textes_fabriques() {
     rouge(inverse, &fich, "(i)");
 
     // (c) un seul `\section` par chapitre, indenté compris ; (h) dans un chapitre.
-    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
     let c = |t: &str, clause: &str| {
         let e = g29_controler_chapitre("c", t);
         assert!(e.iter().any(|x| x.starts_with(clause)), "{clause} : {e:?}");
@@ -4692,7 +5278,17 @@ fn g29_temoins_sur_textes_fabriques() {
     c("texte sans section\n", "(c)");
     c("", "(c)");
     c("\\section{Un}\n=======\n", "(h)");
-    assert!(g29_controler_chapitre("c", "\\section{Un}\n% \\section{Deux}\n").is_empty());
+    assert!(
+        g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\n% \\section{Deux}\n").is_empty()
+    );
+    // (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou sur la suivante.
+    assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "\\section{Un}\n\\label{sec:un}\ntexte\n").is_empty());
+    c("\\section{Un}\ntexte\n", "(d ter)");
+    c("\\section{Un}\ntexte\n\\label{sec:loin}\n", "(d ter)");
+    c("\\section{Un}\n% \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un} % \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un}\n\\label{fig:un}\n", "(d ter)");
 
     // (g) liste et fichiers.
     let fichiers: BTreeMap<String, BTreeSet<String>> = [
@@ -4767,29 +5363,1395 @@ fn g29_temoins_sur_textes_fabriques() {
     assert!(e[0].contains("scripts/disparu.sh") && e[0].contains("le retirer"));
 }
 
-/// Motif A de **G31** (#1864) : le mot « exercice » suivi d'un guillemet ouvrant puis d'une
+// ---------------------------------------------------------------------------
+// G28 — les libellés des réglages TVA égalent les listes closes du serveur (Story tva1-3)
+// ---------------------------------------------------------------------------
+
+/// Les deux tables de l'écran *Paramètres → TVA* (Story tva1-3, AC-16, C-3-27).
+const TABLE_DES_REGLAGES_TVA: &str =
+    "frontend/src/lib/features/vat-settings/vat-settings-labels.ts";
+const OUVERTURE_DES_AVERTISSEMENTS: &str = "export const VAT_SETTINGS_WARNING_LABELS";
+const OUVERTURE_DES_REFUS: &str = "export const VAT_SETTINGS_REFUSAL_LABELS";
+
+/// Le suffixe de clé d'un code : `NET_TAX_RATE_TOO_EARLY` → `net-tax-rate-too-early`,
+/// `VAT_YEAR_FILED` → `year-filed` (le préfixe `VAT_` et le `SETTINGS_` de
+/// `VAT_SETTINGS_REASON_REQUIRED` sont retirés).
+fn suffixe_de_code(code: &str) -> String {
+    let c = code.strip_prefix("VAT_").unwrap_or(code);
+    let c = c.strip_prefix("SETTINGS_").unwrap_or(c);
+    c.to_lowercase().replace('_', "-")
+}
+
+/// Les variables `{ $x }` d'une valeur de catalogue, triées.
+fn variables_fluent(valeur: &str) -> Vec<String> {
+    let v = Regex::new(r"\{\s*\$(\w+)\s*\}").unwrap();
+    let mut out: Vec<String> = v.captures_iter(valeur).map(|c| c[1].to_string()).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn g28_l_extracteur_parametre_lit_une_autre_ouverture() {
+    let source = "export const VAT_SETTINGS_WARNING_LABELS: R = {\n\tMID_YEAR_CHANGE: ['mid-year-change', 'a'],\n};\nexport const MANUAL_STATEMENT_REASON_LABELS: R = {\n\trequired: ['required', 'b'],\n};\n";
+    assert_eq!(
+        cles_d_une_table(source, OUVERTURE_DES_AVERTISSEMENTS),
+        Ok(vec!["MID_YEAR_CHANGE".to_string()])
+    );
+    assert_eq!(
+        cles_de_la_table_des_reason(source),
+        Ok(vec!["required".to_string()])
+    );
+    assert!(cles_d_une_table(source, OUVERTURE_DES_REFUS).is_err());
+    assert_eq!(suffixe_de_code("VAT_YEAR_FILED"), "year-filed");
+    assert_eq!(
+        suffixe_de_code("VAT_SETTINGS_REASON_REQUIRED"),
+        "reason-required"
+    );
+    assert_eq!(suffixe_de_code("MID_YEAR_CHANGE"), "mid-year-change");
+    assert_eq!(
+        variables_fluent("Année { $year } : { $years }."),
+        ["year", "years"]
+    );
+}
+
+/// **G28** (Story tva1-3, AC-16, C-3-27, C-3-30) — les tables des libellés de l'écran des
+/// réglages TVA ont exactement les codes des listes closes de `kesh-core`, dans les deux
+/// sens (`CodeAvertissement::ALL`, `CODES_REFUS`) ; chaque code a sa clé dans les **quatre**
+/// catalogues, et l'entrée d'un avertissement porte **exactement** les variables que
+/// déclare `CodeAvertissement::parametres` (un libellé paramétré n'est vu ni par
+/// `i18n-entrees-a-variables.test.ts`, qui ne lit que les sites à clé littérale, ni par
+/// une autre garde).
+#[test]
+fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
+    use kesh_core::accounting::vat_settings::{CODES_REFUS, CodeAvertissement};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLAGES_TVA);
+    let mut ecarts = Vec::new();
+    for (ouverture, serveur, famille) in [
+        (
+            OUVERTURE_DES_AVERTISSEMENTS,
+            CodeAvertissement::ALL
+                .iter()
+                .map(|c| c.as_str())
+                .collect::<BTreeSet<_>>(),
+            "vat-settings-warning-",
+        ),
+        (
+            OUVERTURE_DES_REFUS,
+            CODES_REFUS.iter().copied().collect::<BTreeSet<_>>(),
+            "vat-settings-refusal-",
+        ),
+    ] {
+        let cles = cles_d_une_table(&source, ouverture)
+            .unwrap_or_else(|e| panic!("{TABLE_DES_REGLAGES_TVA} : {e}"));
+        let table: BTreeSet<&str> = cles.iter().map(String::as_str).collect();
+        assert_eq!(table.len(), cles.len(), "clé en double : {cles:?}");
+        for c in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : code sans libellé {c}"));
+        }
+        for c in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans code {c}"));
+        }
+        for code in &serveur {
+            let cle = format!("{famille}{}", suffixe_de_code(code));
+            let attendues: Vec<String> = CodeAvertissement::ALL
+                .iter()
+                .find(|c| c.as_str() == *code)
+                .map(|c| {
+                    let mut v: Vec<String> = c.parametres().iter().map(|p| p.to_string()).collect();
+                    v.sort();
+                    v
+                })
+                .unwrap_or_default();
+            for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+                match catalogue(locale).get(&cle) {
+                    None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                    Some(valeur) if variables_fluent(valeur) != attendues => ecarts.push(format!(
+                        "{locale} : {cle} porte {:?}, attendu {attendues:?}",
+                        variables_fluent(valeur)
+                    )),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G28 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G31 — les règles de l'écran des codes TVA sont le miroir de celles du serveur
+// G32 — les tables de libellés de l'écran des codes TVA égalent les ensembles fermés
+// (Story tva1-1b, #394, AC-1, AC-2 ; G28 et G29 sur sa branche, renumérotées à la reprise de
+// l'Epic 81 du 2026-12-05 : G28 est aux réglages TVA de la tva1-3, G29 aux manuels coupés,
+// G30 à la vitrine du README de la v0.24.1)
+// ---------------------------------------------------------------------------
+
+/// Les règles proposées par l'écran (miroir du tableau de l'AC-4 de tva1-1a).
+const TABLE_DES_REGLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes.rules.ts";
+const OUVERTURE_DES_REGLES: &str = "export const VAT_CODE_RULES";
+const OUVERTURE_PART_DEDUCTIBLE: &str = "export const GENRES_A_PART_DEDUCTIBLE";
+/// Story 85-6b2 (AC-3) — les deux listes de l'attribut d'autoliquidation.
+const OUVERTURE_GENRES_AUTOLIQUIDATION: &str = "export const GENRES_A_AUTOLIQUIDATION";
+const OUVERTURE_CHIFFRES_AUTOLIQUIDATION: &str = "export const CHIFFRES_A_AUTOLIQUIDATION";
+
+/// Les tables de libellés de l'écran.
+const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes-labels.ts";
+
+/// La table des libellés des méthodes, partagée par les écrans des réglages et des codes
+/// (Story 81-6, AC-5).
+const TABLE_DES_LIBELLES_METHODES: &str = "frontend/src/lib/shared/utils/vat-method-label.ts";
+
+/// Une règle : genre, chiffre (`None` : vente imposable), `required` ou `forbidden`.
+type RegleCode = (String, Option<u16>, String);
+
+/// **Fonction pure de G31** — les règles de `VAT_CODE_RULES`, une entrée par ligne de la forme
+/// `{ kind: '<genre>', formBox: <chiffre|null>, category: '<required|forbidden>' },`, lues par
+/// l'extracteur unique (fermeture `];`).
+fn regles_de_l_ecran(source: &str) -> Result<Vec<RegleCode>, String> {
+    let entree = Regex::new(
+        r"^\{ kind: '([a-z_]+)', formBox: (null|\d+), category: '(required|forbidden)' \},$",
+    )
+    .expect("motif valide");
+    entrees_d_une_table(source, OUVERTURE_DES_REGLES, &entree, "];")?
+        .into_iter()
+        .map(|g| {
+            let chiffre = match g[1].as_str() {
+                "null" => None,
+                n => Some(n.parse::<u16>().map_err(|e| format!("chiffre {n} : {e}"))?),
+            };
+            Ok((g[0].clone(), chiffre, g[2].clone()))
+        })
+        .collect()
+}
+
+/// Les règles du **serveur**, déduites de `valider_code` seul (et non recopiées) : pour chaque
+/// genre et chaque chiffre de `None` et de 0 à 999, un couple admis avec une catégorie et
+/// refusé sans est `required`, l'inverse `forbidden`, refusé des deux façons non admis.
+fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    let mut out = std::collections::BTreeSet::new();
+    for kind in VatCodeKind::ALL {
+        for form_box in std::iter::once(None).chain((0u16..=999).map(Some)) {
+            let regles = |cat: Option<&'static str>| VatCodeRules {
+                kind,
+                form_box,
+                rate_category: cat,
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(100, 0),
+                reverse_charge: false,
+            };
+            let avec = valider_code(&regles(Some("normal"))).is_ok();
+            let sans = valider_code(&regles(None)).is_ok();
+            let categorie = match (avec, sans) {
+                (true, false) => "required",
+                (false, true) => "forbidden",
+                (false, false) => continue,
+                (true, true) => panic!("{kind} {form_box:?} : catégorie ni exigée ni interdite"),
+            };
+            out.insert((kind.as_str().to_string(), form_box, categorie.to_string()));
+        }
+    }
+    out
+}
+
+#[test]
+fn g31_l_extracteur_des_regles_et_des_listes() {
+    // Témoin vert : une entrée par ligne, chiffre ou `null`.
+    let ok = "export const VAT_CODE_RULES: readonly R[] = [\n\t{ kind: 'sale', formBox: null, category: 'required' },\n\t{ kind: 'sale', formBox: 200, category: 'forbidden' },\n];\n";
+    assert_eq!(
+        regles_de_l_ecran(ok),
+        Ok(vec![
+            ("sale".to_string(), None, "required".to_string()),
+            ("sale".to_string(), Some(200), "forbidden".to_string()),
+        ])
+    );
+    // Témoins rouges : bloc absent, non fermé, vide, commentaire dans le bloc, entrée sur
+    // deux lignes, catégorie inconnue.
+    assert!(regles_de_l_ecran("const AUTRE = [];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'required' },"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran("export const VAT_CODE_RULES = [\n];").is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t// note\n\t{ kind: 'sale', formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale',\n\t formBox: null, category: 'required' },\n];"
+    )
+    .is_err());
+    assert!(regles_de_l_ecran(
+        "export const VAT_CODE_RULES = [\n\t{ kind: 'sale', formBox: null, category: 'maybe' },\n];"
+    )
+    .is_err());
+    // Une mention en commentaire avant la déclaration n'est pas la table.
+    let mention = "/** `export const VAT_CODE_RULES = [` */\nexport const VAT_CODE_RULES: R = [\n\t{ kind: 'outside', formBox: 900, category: 'forbidden' },\n];\n";
+    assert_eq!(regles_de_l_ecran(mention).map(|r| r.len()), Ok(1));
+
+    // La liste sur une ligne. (Story 81-6, AC-2 : la liste `CHIFFRES_NON_PROPOSES`, qui
+    // n'avait que 200, a disparu ; les témoins rouges s'éprouvent sur la liste qui reste.)
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE: readonly K[] = ['purchase', 'acquisition'];",
+            OUVERTURE_PART_DEDUCTIBLE
+        ),
+        Ok(vec!["purchase".to_string(), "acquisition".to_string()])
+    );
+    // Témoins rouges : absente, sur plusieurs lignes, vide, élément d'une autre forme.
+    assert!(liste_sur_une_ligne("const X = [1];", OUVERTURE_PART_DEDUCTIBLE).is_err());
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [\n\t'purchase',\n];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_PART_DEDUCTIBLE = [2 + 0];",
+            OUVERTURE_PART_DEDUCTIBLE
+        )
+        .is_err()
+    );
+}
+
+/// **G31** (Story tva1-1b, #394, AC-1, C-1b-3, C-1b-5) — la table des règles de l'écran
+/// (`VAT_CODE_RULES`) est le **miroir exact** de celles du serveur, dans les deux sens, le
+/// couple « vente, aucun chiffre » compris : déduites de `valider_code` (chiffres de 0 à 999)
+/// et égales aux couples de `VatCodeKind::form_boxes()` (sans 200, total que le décompte
+/// calcule, Story 81-6), et `GENRES_A_PART_DEDUCTIBLE` égale les genres pour lesquels
+/// `valider_code` admet une part déductible de 50 (champs par ailleurs valides).
+#[test]
+fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLES_CODES);
+    let lues = regles_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
+    let ecran: BTreeSet<RegleCode> = lues.iter().cloned().collect();
+    assert_eq!(ecran.len(), lues.len(), "G31 — règle en double : {lues:?}");
+    let serveur = regles_du_serveur();
+    let manquantes: Vec<_> = serveur.difference(&ecran).collect();
+    let en_trop: Vec<_> = ecran.difference(&serveur).collect();
+    assert!(
+        manquantes.is_empty() && en_trop.is_empty(),
+        "G31 — règles du serveur absentes de l'écran : {manquantes:?} ; règles de l'écran inconnues du serveur : {en_trop:?}"
+    );
+
+    // Les couples admis égalent `form_boxes()`, plus « genre, aucun chiffre » pour les
+    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 ; l'acquisition portant le chiffre
+    // de sa déduction depuis la Story 83-4a ; la vente, et l'achat sans impôt préalable
+    // depuis la Story 85-7a).
+    let couples: BTreeSet<(String, Option<u16>)> =
+        serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
+    let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| {
+            k.form_boxes()
+                .iter()
+                .map(move |b| (k.as_str().to_string(), Some(*b)))
+        })
+        .collect();
+    for k in VatCodeKind::ALL
+        .iter()
+        .filter(|k| kesh_core::accounting::vat_codes::chiffre_facultatif(**k))
+    {
+        attendus.insert((k.as_str().to_string(), None));
+    }
+    assert_eq!(
+        couples, attendus,
+        "G31 — valider_code et form_boxes() divergent"
+    );
+
+    // Les genres à part déductible : ceux dont **une** règle au moins l'admet (Story
+    // 85-7a, revue de code P3 : l'achat sans impôt préalable n'en porte pas, l'achat
+    // à 400 ou 405 si).
+    let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .collect();
+    let serveur_part: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            serveur
+                .iter()
+                .filter(|(g, _, _)| g == k.as_str())
+                .any(|(_, form_box, cat)| {
+                    valider_code(&VatCodeRules {
+                        kind: **k,
+                        form_box: *form_box,
+                        rate_category: (cat == "required").then_some("normal"),
+                        methods: MethodSet::EFFECTIVE,
+                        deductible_pct: rust_decimal::Decimal::new(50, 0),
+                        reverse_charge: false,
+                    })
+                    .is_ok()
+                })
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    assert_eq!(
+        ecran_part, serveur_part,
+        "G31 — genres à part déductible de l'écran ≠ ceux de valider_code"
+    );
+
+    // Revue de code P4 (LOW-1) — la part déductible **par chiffre** : l'écran la
+    // propose (`hasDeductible(kind, formBox)`) pour un genre de la liste dont la règle
+    // n'interdit pas la catégorie ; le serveur l'admet si `valider_code` accepte 50
+    // sur cette règle. Les deux ensembles de (genre, chiffre) sont égaux — l'achat
+    // sans impôt préalable, s'il admettait 50, ferait rougir.
+    let ecran_par_chiffre: BTreeSet<(String, Option<u16>)> = serveur
+        .iter()
+        .filter(|(k, _, cat)| ecran_part.contains(k) && cat != "forbidden")
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+    let serveur_par_chiffre: BTreeSet<(String, Option<u16>)> = serveur
+        .iter()
+        .filter(|(k, form_box, cat)| {
+            let kind = VatCodeKind::ALL
+                .into_iter()
+                .find(|x| x.as_str() == k)
+                .expect("genre connu");
+            valider_code(&VatCodeRules {
+                kind,
+                form_box: *form_box,
+                rate_category: (cat == "required").then_some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(50, 0),
+                reverse_charge: false,
+            })
+            .is_ok()
+        })
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+    assert_eq!(
+        ecran_par_chiffre, serveur_par_chiffre,
+        "G31 — part déductible par (genre, chiffre) : écran ≠ valider_code"
+    );
+
+    // Revue de code P4 (LOW-4) — le chiffre oublié : sans chiffre, avec une catégorie,
+    // l'écran dit « chiffre requis » (`validateVatCodeForm` : couple non admis, ou
+    // `chiffreOublie` — règle « aucun chiffre » à catégorie interdite et un autre
+    // chiffre du genre à catégorie exigée) exactement quand `valider_code` rend
+    // `FormBoxRequired`.
+    let ecran_chiffre_requis: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            let du_genre: Vec<_> = ecran.iter().filter(|(g, _, _)| g == k.as_str()).collect();
+            match du_genre.iter().find(|(_, b, _)| b.is_none()) {
+                None => true,
+                Some((_, _, cat)) => {
+                    cat == "forbidden"
+                        && du_genre
+                            .iter()
+                            .any(|(_, b, c)| b.is_some() && c == "required")
+                }
+            }
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    let serveur_chiffre_requis: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            valider_code(&VatCodeRules {
+                kind: **k,
+                form_box: None,
+                rate_category: Some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(100, 0),
+                reverse_charge: false,
+            }) == Err(kesh_core::accounting::vat_codes::VatCodeRuleError::FormBoxRequired(**k))
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    assert_eq!(
+        ecran_chiffre_requis, serveur_chiffre_requis,
+        "G31 — « chiffre requis » sans chiffre avec catégorie : écran ≠ valider_code"
+    );
+}
+
+/// Story 85-6b2 (AC-3) — témoins de l'extracteur sur les deux listes de l'attribut
+/// d'autoliquidation : vert sur la forme attendue, rouge si la liste est absente, écrite sur
+/// plusieurs lignes ou vide.
+#[test]
+fn g31_l_extracteur_des_listes_d_autoliquidation() {
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_A_AUTOLIQUIDATION: readonly number[] = [220, 221];",
+            OUVERTURE_CHIFFRES_AUTOLIQUIDATION
+        ),
+        Ok(vec!["220".to_string(), "221".to_string()])
+    );
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_AUTOLIQUIDATION: readonly VatCodeKind[] = ['sale'];",
+            OUVERTURE_GENRES_AUTOLIQUIDATION
+        ),
+        Ok(vec!["sale".to_string()])
+    );
+    assert!(liste_sur_une_ligne("const X = [220];", OUVERTURE_CHIFFRES_AUTOLIQUIDATION).is_err());
+    assert!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_A_AUTOLIQUIDATION = [\n\t220,\n\t221,\n];",
+            OUVERTURE_CHIFFRES_AUTOLIQUIDATION
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_AUTOLIQUIDATION = [];",
+            OUVERTURE_GENRES_AUTOLIQUIDATION
+        )
+        .is_err()
+    );
+}
+
+/// **G31, Story 85-6b2 (AC-3, C-6b2-5)** — l'attribut d'autoliquidation de l'écran des codes TVA
+/// (`autoliquidationAdmise` : genre de `GENRES_A_AUTOLIQUIDATION`, chiffre de
+/// `CHIFFRES_A_AUTOLIQUIDATION`, catégorie interdite par la table des règles de l'écran) admet
+/// exactement les couples (genre, chiffre) que `valider_code` admet avec `reverse_charge: true` —
+/// pour chaque genre, chaque chiffre de `None` et de 0 à 999, avec et sans catégorie ; et chaque
+/// élément des deux listes sert (aucun genre ni chiffre de trop). Le corps de la fonction est
+/// couvert par Vitest (`vat-codes.rules.test.ts`).
+#[test]
+fn g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur() {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLES_CODES);
+    let genres: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_GENRES_AUTOLIQUIDATION)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .collect();
+    let chiffres: BTreeSet<u16> = liste_sur_une_ligne(&source, OUVERTURE_CHIFFRES_AUTOLIQUIDATION)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .map(|c| {
+            c.parse::<u16>()
+                .unwrap_or_else(|e| panic!("G31 — chiffre d'autoliquidation {c} : {e}"))
+        })
+        .collect();
+    let regles = regles_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
+    let ecran: BTreeSet<(String, Option<u16>)> = regles
+        .iter()
+        .filter(|(k, b, cat)| {
+            genres.contains(k) && b.is_some_and(|b| chiffres.contains(&b)) && cat == "forbidden"
+        })
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+
+    let mut serveur: BTreeSet<(String, Option<u16>)> = BTreeSet::new();
+    for kind in VatCodeKind::ALL {
+        for form_box in std::iter::once(None).chain((0u16..=999).map(Some)) {
+            for categorie in [None, Some("normal")] {
+                let admis = valider_code(&VatCodeRules {
+                    kind,
+                    form_box,
+                    rate_category: categorie,
+                    methods: MethodSet::EFFECTIVE,
+                    deductible_pct: rust_decimal::Decimal::new(100, 0),
+                    reverse_charge: true,
+                })
+                .is_ok();
+                if admis {
+                    assert!(
+                        categorie.is_none(),
+                        "G31 — attribut admis avec une catégorie : {kind} {form_box:?}"
+                    );
+                    serveur.insert((kind.as_str().to_string(), form_box));
+                }
+            }
+        }
+    }
+    assert!(!serveur.is_empty(), "G31 — aucun code n'admet l'attribut");
+    assert_eq!(
+        ecran, serveur,
+        "G31 — attribut d'autoliquidation : écran ≠ valider_code"
+    );
+    // Aucun élément des listes qui ne serve : un genre ou un chiffre de trop dirait une règle
+    // que l'écran n'applique pas.
+    let genres_servis: BTreeSet<String> = ecran.iter().map(|(k, _)| k.clone()).collect();
+    let chiffres_servis: BTreeSet<u16> = ecran.iter().filter_map(|(_, b)| *b).collect();
+    assert_eq!(
+        genres, genres_servis,
+        "G31 — GENRES_A_AUTOLIQUIDATION porte un genre sans effet"
+    );
+    assert_eq!(
+        chiffres, chiffres_servis,
+        "G31 — CHIFFRES_A_AUTOLIQUIDATION porte un chiffre sans effet"
+    );
+}
+
+/// Le tableau de l'écran du fournisseur de paiement qui recopie `exige_l_assujettissement`.
+const TABLE_HORS_ASSUJETTISSEMENT: &str = "frontend/src/lib/features/provider/vat-proposal.ts";
+const OUVERTURE_HORS_ASSUJETTISSEMENT: &str = "export const HORS_ASSUJETTISSEMENT";
+
+/// **Fonction pure de G31-bis** — les entrées de `HORS_ASSUJETTISSEMENT`, une par ligne de la
+/// forme `{ kind: '<genre>', category: '<none|any>', formBox: '<none|any>' },` (fermeture `];`).
+fn hors_assujettissement_de_l_ecran(source: &str) -> Result<Vec<(String, bool, bool)>, String> {
+    let entree =
+        Regex::new(r"^\{ kind: '([a-z_]+)', category: '(none|any)', formBox: '(none|any)' \},$")
+            .expect("motif valide");
+    Ok(
+        entrees_d_une_table(source, OUVERTURE_HORS_ASSUJETTISSEMENT, &entree, "];")?
+            .into_iter()
+            .map(|g| (g[0].clone(), g[1] == "none", g[2] == "none"))
+            .collect(),
+    )
+}
+
+#[test]
+fn g31_bis_l_extracteur_du_tableau_hors_assujettissement() {
+    let ok = "export const HORS_ASSUJETTISSEMENT: readonly R[] = [\n\t{ kind: 'sale', category: 'none', formBox: 'any' },\n];\n";
+    assert_eq!(
+        hors_assujettissement_de_l_ecran(ok),
+        Ok(vec![("sale".to_string(), true, false)])
+    );
+    assert!(hors_assujettissement_de_l_ecran("const X = [];").is_err());
+    assert!(
+        hors_assujettissement_de_l_ecran(
+            "export const HORS_ASSUJETTISSEMENT = [\n\t{ kind: 'sale', category: 'maybe', formBox: 'any' },\n];"
+        )
+        .is_err()
+    );
+}
+
+/// **G31-bis** (Story 85-7a, revue de code P3, MEDIUM-1) — le prédicat de l'écran du
+/// fournisseur de paiement (`exigeLAssujettissement`, lu sur `HORS_ASSUJETTISSEMENT`) égale
+/// `CodeLu::exige_l_assujettissement` du serveur, pour chaque genre, catégorie absente ou
+/// posée, chiffre absent ou posé (code suisse ; l'écran écarte les autres juridictions).
+#[test]
+fn g31_bis_l_assujettissement_de_l_ecran_est_celui_du_serveur() {
+    use kesh_core::accounting::juridiction::Juridiction;
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind};
+    use kesh_core::accounting::vat_lines::CodeLu;
+
+    let source = lire(TABLE_HORS_ASSUJETTISSEMENT);
+    let table = hors_assujettissement_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31-bis — {TABLE_HORS_ASSUJETTISSEMENT} : {e}"));
+    let mut ecarts = Vec::new();
+    for kind in VatCodeKind::ALL {
+        for categorie in [None, Some("normal")] {
+            for form_box in [None, Some(400u16)] {
+                let serveur = CodeLu {
+                    kind,
+                    jurisdiction: Juridiction::CH,
+                    rate_category: categorie.map(str::to_string),
+                    methods: MethodSet::ALL,
+                    active: true,
+                    deductible_pct: rust_decimal::Decimal::new(100, 0),
+                    form_box,
+                    reverse_charge: false,
+                }
+                .exige_l_assujettissement();
+                let ecran = !table.iter().any(|(k, sans_categorie, sans_chiffre)| {
+                    k == kind.as_str()
+                        && (!sans_categorie || categorie.is_none())
+                        && (!sans_chiffre || form_box.is_none())
+                });
+                if serveur != ecran {
+                    ecarts.push((kind, categorie, form_box, serveur, ecran));
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G31-bis — (genre, catégorie, chiffre, serveur, écran) divergents : {ecarts:?}"
+    );
+}
+
+/// **Fonction pure de G32** — les entrées `clé: ['suffixe', 'repli'],` d'une table de
+/// libellés : `(clé, suffixe)`, lues par l'extracteur unique.
+fn libelles_d_une_table(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)',").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|g| (g[0].clone(), g[1].clone()))
+        .collect())
+}
+
+#[test]
+fn g32_l_extracteur_des_tables_de_libelles() {
+    let ok = "export const VAT_CODE_METHOD_LABELS: R = {\n\teffective: ['effective', 'A'],\n\tnet_tax_rate: ['net-tax-rate', 'B'],\n};\nexport const VAT_CODE_FORM_BOX_LABELS: R = {\n\t200: ['200', 'C'],\n};\n";
+    assert_eq!(
+        libelles_d_une_table(ok, "export const VAT_CODE_METHOD_LABELS"),
+        Ok(vec![
+            ("effective".to_string(), "effective".to_string()),
+            ("net_tax_rate".to_string(), "net-tax-rate".to_string()),
+        ])
+    );
+    assert_eq!(
+        cles_d_une_table(ok, "export const VAT_CODE_FORM_BOX_LABELS"),
+        Ok(vec!["200".to_string()])
+    );
+    // Témoins rouges : table absente, suffixe d'une autre forme, commentaire dans le bloc.
+    assert!(libelles_d_une_table(ok, "export const VAT_CODE_KIND_LABELS").is_err());
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\tsale: [SUFFIXE, 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+    assert!(
+        libelles_d_une_table(
+            "export const T = {\n\t// x\n\tsale: ['sale', 'A'],\n};",
+            "export const T"
+        )
+        .is_err()
+    );
+}
+
+/// **G32** (Story tva1-1b, #394, AC-2) — les trois tables de libellés de l'écran des codes
+/// TVA (`vat-codes-labels.ts`) ont exactement les valeurs des ensembles fermés du serveur,
+/// dans les deux sens : `VatCodeKind::ALL`, les chiffres de `form_boxes()` (sans 200, total
+/// que le décompte calcule, Story 81-6) ; et, Story 81-6 (AC-6, C-6-6), la table des méthodes
+/// de l'assistant partagé (`lib/shared/utils/vat-method-label.ts`, famille `vat-method-`),
+/// `VatMethod::ALL` : **chaque table est lue dans son fichier**, par le même contrôle. Le
+/// suffixe de clé est la valeur à tirets (`net_tax_rate` → `net-tax-rate`), et chaque clé
+/// existe dans les quatre catalogues.
+#[test]
+fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
+    use kesh_core::accounting::vat_codes::{VatCodeKind, VatMethod};
+    use std::collections::BTreeSet;
+
+    let chiffres: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .flat_map(|k| k.form_boxes().iter().map(|b| b.to_string()))
+        .collect();
+    let tables: [(&str, &str, BTreeSet<String>, &str); 3] = [
+        (
+            TABLE_DES_LIBELLES_CODES,
+            "export const VAT_CODE_KIND_LABELS",
+            VatCodeKind::ALL
+                .iter()
+                .map(|k| k.as_str().to_string())
+                .collect(),
+            "vat-codes-kind-",
+        ),
+        (
+            TABLE_DES_LIBELLES_METHODES,
+            "export const VAT_METHOD_LABELS",
+            VatMethod::ALL
+                .iter()
+                .map(|m| m.as_str().to_string())
+                .collect(),
+            "vat-method-",
+        ),
+        (
+            TABLE_DES_LIBELLES_CODES,
+            "export const VAT_CODE_FORM_BOX_LABELS",
+            chiffres,
+            "vat-codes-box-",
+        ),
+    ];
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    let mut ecarts = Vec::new();
+    for (fichier, ouverture, serveur, famille) in tables {
+        let lues = libelles_d_une_table(&lire(fichier), ouverture)
+            .unwrap_or_else(|e| panic!("G32 — {fichier} : {e}"));
+        let table: BTreeSet<String> = lues.iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(table.len(), lues.len(), "G32 — clé en double : {lues:?}");
+        for v in serveur.difference(&table) {
+            ecarts.push(format!("{famille} : valeur du serveur sans libellé {v}"));
+        }
+        for v in table.difference(&serveur) {
+            ecarts.push(format!("{famille} : libellé sans valeur du serveur {v}"));
+        }
+        for (cle, suffixe) in &lues {
+            if *suffixe != cle.replace('_', "-") {
+                ecarts.push(format!("{famille} : suffixe « {suffixe} » pour {cle}"));
+            }
+            let cle_i18n = format!("{famille}{suffixe}");
+            for (locale, cat) in &catalogues {
+                if !cat.contains_key(&cle_i18n) {
+                    ecarts.push(format!("{locale} : clé {cle_i18n} absente"));
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G32 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G33 — les libellés du formulaire de décompte de la TVA, côté catalogue
+// (Story 83-2a, AC-8 ; 83-2b l'étend à la table de l'écran, (e) et (f))
+// ---------------------------------------------------------------------------
+
+/// **G33** (a) à (d) — voir le tableau d'en-tête. Les listes viennent du code
+/// (`CHIFFRES_DU_FORMULAIRE`, `CHIFFRES_COUVERTS` lu tel quel, les deux totaux de
+/// `kesh-report`, `VatPeriodicity::ALL`, `CodeAvertissementFormulaire::ALL`),
+/// jamais d'un nombre écrit ici ; assertion positive adossée (listes non vides,
+/// catalogues lus).
+#[test]
+fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
+    use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
+    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+    use kesh_core::accounting::vat_form::{CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire};
+    use kesh_core::accounting::vat_settings::VatPeriodicity;
+    use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
+    use std::collections::BTreeSet;
+
+    assert!(!CHIFFRES_DU_FORMULAIRE.is_empty() && !CHIFFRES_COUVERTS.is_empty());
+    assert!(!CodeAvertissementFormulaire::ALL.is_empty());
+
+    // (a) et (b) : les clés attendues, et les clés `vat-form-box-` qu'elles nomment.
+    let mut sans_variable: Vec<String> = Vec::new();
+    let mut boites_attendues: BTreeSet<String> = BTreeSet::new();
+    for c in CHIFFRES_DU_FORMULAIRE {
+        if CHIFFRES_COUVERTS.contains(&c) {
+            sans_variable.push(format!("vat-codes-box-{c}"));
+        } else {
+            boites_attendues.insert(format!("vat-form-box-{c}"));
+        }
+    }
+    for total in [CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
+        boites_attendues.insert(format!("vat-form-box-{total}"));
+    }
+    sans_variable.extend(boites_attendues.iter().cloned());
+    let periodes: Vec<String> = VatPeriodicity::ALL
+        .iter()
+        .map(|p| format!("vat-form-period-{}", p.as_str().replace('_', "-")))
+        .collect();
+    // (c) : les titres d'avertissement, sans variable.
+    let titres: BTreeSet<String> = CodeAvertissementFormulaire::ALL
+        .iter()
+        .map(|c| cle_du_titre_d_avertissement(c.as_str()))
+        .collect();
+    assert_eq!(titres.len(), CodeAvertissementFormulaire::ALL.len());
+
+    let mut ecarts = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for cle in sans_variable.iter().chain(&titres) {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) if !variables_fluent(v).is_empty() => {
+                    ecarts.push(format!("{locale} : {cle} porte une variable"))
+                }
+                Some(_) => {}
+            }
+        }
+        for cle in &periodes {
+            if !cat.contains_key(cle) {
+                ecarts.push(format!("{locale} : clé {cle} absente"));
+            }
+        }
+        // (d) : aucune clé orpheline, dans les deux familles.
+        for cle in cat.keys() {
+            if cle.starts_with("vat-form-box-") && !boites_attendues.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+            if cle.starts_with("vat-form-warning-") && !titres.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G33 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les libellés et les nombres de structure de l'écran *Décompte TVA* (Story 83-2b, AC-12).
+const TABLE_DU_FORMULAIRE_TVA: &str = "frontend/src/lib/features/vat-form/vat-form-labels.ts";
+
+/// Une constante entière TypeScript **sur une ligne** (`export const NOM = 399;`, type facultatif),
+/// de la même famille que [`liste_sur_une_ligne`] et qui échoue aussi fort (Story 83-2b, AC-12) :
+/// la déclaration en début de ligne, la valeur entière seule avant `;`. Erreur si la déclaration est
+/// introuvable (absente, ou écrite sur plusieurs lignes) ou si la valeur est illisible.
+fn constante_entiere(source: &str, ouverture: &str) -> Result<i64, String> {
+    let declaration = Regex::new(&format!(r"(?m)^{}[:= ][^\n]*$", regex::escape(ouverture)))
+        .expect("motif valide");
+    let ligne = declaration
+        .find(source)
+        .map(|m| m.as_str())
+        .ok_or_else(|| format!("constante `{ouverture}` introuvable sur une ligne"))?;
+    let valeur = Regex::new(r"=\s*(-?\d+);[ \t]*$").expect("motif valide");
+    let c = valeur
+        .captures(ligne)
+        .ok_or_else(|| format!("valeur de `{ouverture}` illisible : {ligne}"))?;
+    c[1].parse::<i64>()
+        .map_err(|e| format!("valeur de `{ouverture}` illisible : {e}"))
+}
+
+/// Les entrées `CODE: ['suffixe', …]` d'une table de libellés : (clé, suffixe), par l'extracteur
+/// unique ([`entrees_d_une_table`]).
+fn cles_et_suffixes(source: &str, ouverture: &str) -> Result<Vec<(String, String)>, String> {
+    let entree = Regex::new(r"^'?([A-Za-z0-9_]+)'?\s*:\s*\['([a-z0-9-]+)'").expect("motif valide");
+    Ok(entrees_d_une_table(source, ouverture, &entree, "};")?
+        .into_iter()
+        .map(|mut g| {
+            let suffixe = g.remove(1);
+            (g.remove(0), suffixe)
+        })
+        .collect())
+}
+
+#[test]
+fn g33_le_lecteur_de_constante_entiere() {
+    let source = "/** `export const VAT_FORM_BOX_TAX_DUE = 1;` en commentaire */\nexport const VAT_FORM_BOX_TAX_DUE = 399;\nexport const VAT_FORM_BOX_TAX_DUE_V2 = 7;\nexport const AVEC_TYPE: number = 479;\nexport const MULTI =\n\t500;\nexport const TEXTE = 'a';\n";
+    assert_eq!(
+        constante_entiere(source, "export const VAT_FORM_BOX_TAX_DUE"),
+        Ok(399)
+    );
+    assert_eq!(constante_entiere(source, "export const AVEC_TYPE"), Ok(479));
+    // Témoins rouges : absente, sur plusieurs lignes, valeur illisible.
+    assert!(constante_entiere(source, "export const ABSENTE").is_err());
+    assert!(constante_entiere(source, "export const MULTI").is_err());
+    assert!(constante_entiere(source, "export const TEXTE").is_err());
+    let table = "export const T: R = {\n\tVAT_FORM_X: ['x', 'a'],\n\t'200': ['200', 'b'],\n};\n";
+    assert_eq!(
+        cles_et_suffixes(table, "export const T"),
+        Ok(vec![
+            ("VAT_FORM_X".to_string(), "x".to_string()),
+            ("200".to_string(), "200".to_string())
+        ])
+    );
+    assert!(cles_et_suffixes("export const T = {\n\tX: 'x',\n};\n", "export const T").is_err());
+}
+
+/// **G33** (e) et (f) — Story 83-2b, AC-12 : la table de l'écran.
+///
+/// (e) les clés de `VAT_FORM_BOX_LABELS` égalent (`CHIFFRES_DU_FORMULAIRE` privé de
+/// `CHIFFRES_COUVERTS`, lu tel quel) ∪ {`CHIFFRE_TOTAL_IMPOT_DU`, `CHIFFRE_TOTAL_IMPOT_PREALABLE`},
+/// dans les deux sens, chaque suffixe égal à sa clé ; les constantes de structure de l'écran égalent
+/// les `CHIFFRE_*` de `kesh-core` et de `kesh-report` qu'elles reflètent.
+///
+/// (f) les clés de `VAT_FORM_WARNING_LABELS` égalent `CodeAvertissementFormulaire::ALL`, dans
+/// les deux sens, chaque suffixe égal à celui de `cle_du_titre_d_avertissement` ; celles de
+/// `VAT_FORM_UNAVAILABLE_LABELS` égalent `MotifFormulaireIndisponible::ALL`, chacune sa clé
+/// `vat-form-unavailable-<motif en kebab>` dans les quatre catalogues. Assertion positive adossée :
+/// tables non vides.
+#[test]
+fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
+    use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
+    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_AUTRES_FONDS, CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+        CHIFFRE_DEDUCTIONS, CHIFFRE_IMPOT_DU, CHIFFRE_PREALABLE_CHARGES, CHIFFRE_SUBVENTIONS,
+        CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire, MotifFormulaireIndisponible,
+    };
+    use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DU_FORMULAIRE_TVA);
+    let mut ecarts = Vec::new();
+
+    // (e) — la table des totaux.
+    let boites = cles_et_suffixes(&source, "export const VAT_FORM_BOX_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!boites.is_empty());
+    let mut attendues: BTreeSet<String> = CHIFFRES_DU_FORMULAIRE
+        .iter()
+        .filter(|c| !CHIFFRES_COUVERTS.contains(c))
+        .map(|c| c.to_string())
+        .collect();
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_DU.to_string());
+    attendues.insert(CHIFFRE_TOTAL_IMPOT_PREALABLE.to_string());
+    let table: BTreeSet<String> = boites.iter().map(|(c, _)| c.clone()).collect();
+    assert_eq!(table.len(), boites.len(), "clé en double : {boites:?}");
+    for c in attendues.difference(&table) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : chiffre sans libellé {c}"));
+    }
+    for c in table.difference(&attendues) {
+        ecarts.push(format!("VAT_FORM_BOX_LABELS : libellé sans chiffre {c}"));
+    }
+    for (c, s) in &boites {
+        if c != s {
+            ecarts.push(format!("VAT_FORM_BOX_LABELS : {c} porte le suffixe {s}"));
+        }
+    }
+
+    // (e) — les constantes de structure.
+    for (nom, attendu) in [
+        ("VAT_FORM_BOX_TAX_DUE", CHIFFRE_TOTAL_IMPOT_DU),
+        ("VAT_FORM_BOX_INPUT_TAX", CHIFFRE_TOTAL_IMPOT_PREALABLE),
+        ("VAT_FORM_BOX_PAYABLE", CHIFFRE_IMPOT_DU),
+        ("VAT_FORM_BOX_CREDIT", CHIFFRE_AVOIR),
+        ("VAT_FORM_TAX_SECTION_FIRST_BOX", CHIFFRE_PREALABLE_CHARGES),
+    ] {
+        match constante_entiere(&source, &format!("export const {nom}")) {
+            Ok(v) if v == i64::from(attendu) => {}
+            Ok(v) => ecarts.push(format!("{nom} vaut {v}, attendu {attendu}")),
+            Err(e) => panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"),
+        }
+    }
+    for (nom, attendu) in [
+        (
+            "VAT_FORM_OTHER_FLOWS_BOXES",
+            vec![CHIFFRE_SUBVENTIONS, CHIFFRE_AUTRES_FONDS],
+        ),
+        (
+            "VAT_FORM_TOTAL_BOXES",
+            vec![
+                CHIFFRE_DEDUCTIONS,
+                CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+                CHIFFRE_IMPOT_DU,
+                CHIFFRE_AVOIR,
+            ],
+        ),
+    ] {
+        let lue = liste_sur_une_ligne(&source, &format!("export const {nom}"))
+            .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+        let attendu: Vec<String> = attendu.iter().map(u16::to_string).collect();
+        if lue != attendu {
+            ecarts.push(format!("{nom} vaut {lue:?}, attendu {attendu:?}"));
+        }
+    }
+
+    // (f) — les avertissements.
+    let avertissements = cles_et_suffixes(&source, "export const VAT_FORM_WARNING_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!avertissements.is_empty() && !CodeAvertissementFormulaire::ALL.is_empty());
+    let serveur: Vec<&str> = CodeAvertissementFormulaire::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .collect();
+    let ecran: Vec<&str> = avertissements.iter().map(|(c, _)| c.as_str()).collect();
+    if ecran != serveur {
+        ecarts.push(format!(
+            "VAT_FORM_WARNING_LABELS : codes {ecran:?}, attendus (ordre de ALL) {serveur:?}"
+        ));
+    }
+    for (code, suffixe) in &avertissements {
+        let cle = cle_du_titre_d_avertissement(code);
+        if cle != format!("vat-form-warning-{suffixe}") {
+            ecarts.push(format!("{code} : suffixe {suffixe}, titre attendu {cle}"));
+        }
+    }
+
+    // (f) — les motifs d'indisponibilité, et leurs clés dans les quatre catalogues.
+    let motifs = cles_et_suffixes(&source, "export const VAT_FORM_UNAVAILABLE_LABELS")
+        .unwrap_or_else(|e| panic!("{TABLE_DU_FORMULAIRE_TVA} : {e}"));
+    assert!(!motifs.is_empty());
+    let serveur: BTreeSet<&str> = MotifFormulaireIndisponible::ALL
+        .iter()
+        .map(|m| m.as_str())
+        .collect();
+    let ecran: BTreeSet<&str> = motifs.iter().map(|(m, _)| m.as_str()).collect();
+    assert_eq!(ecran.len(), motifs.len(), "motif en double : {motifs:?}");
+    for m in serveur.difference(&ecran) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : motif sans libellé {m}"
+        ));
+    }
+    for m in ecran.difference(&serveur) {
+        ecarts.push(format!(
+            "VAT_FORM_UNAVAILABLE_LABELS : libellé sans motif {m}"
+        ));
+    }
+    for (motif, suffixe) in &motifs {
+        if *suffixe != motif.replace('_', "-") {
+            ecarts.push(format!("{motif} : suffixe {suffixe}"));
+        }
+        let cle = format!("vat-form-unavailable-{suffixe}");
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            if !catalogue(locale).contains_key(&cle) {
+                ecarts.push(format!("{locale} : clé {cle} absente"));
+            }
+        }
+    }
+
+    assert!(
+        ecarts.is_empty(),
+        "G33 (e)(f) — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les libellés des listes fermées de la concordance (Story 83-3b, AC-12).
+const TABLE_DE_LA_CONCORDANCE_TVA: &str =
+    "frontend/src/lib/features/vat-form/vat-concordance-labels.ts";
+
+/// Les trois familles de G33 (g) : (déclaration de la table, préfixe des clés, valeurs du serveur
+/// dans l'ordre de leur `ALL`, lues de `kesh-core`).
+fn familles_de_la_concordance() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
+    use kesh_core::accounting::vat_concordance::{
+        GenreEcartConcordance, MotifNonCompte, StatutConcordance,
+    };
+    vec![
+        (
+            "export const CONCORDANCE_KIND_LABELS",
+            "vat-form-concordance-kind-",
+            GenreEcartConcordance::ALL
+                .iter()
+                .map(|v| v.as_str())
+                .collect(),
+        ),
+        (
+            "export const CONCORDANCE_REASON_LABELS",
+            "vat-form-concordance-reason-",
+            MotifNonCompte::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+        (
+            "export const CONCORDANCE_STATUS_LABELS",
+            "vat-form-concordance-status-",
+            StatutConcordance::ALL.iter().map(|v| v.as_str()).collect(),
+        ),
+    ]
+}
+
+/// Les écarts de G33 (g) d'une source TypeScript et de catalogues donnés (fonction pure, pour la
+/// sonde négative) : chaque table égale sa liste fermée, dans les deux sens ; chaque suffixe est la
+/// valeur en minuscules, `_` → `-` (règle de nommage écrite une fois) ; chaque clé dérivée est dans
+/// chaque catalogue ; aucune clé de la famille n'est orpheline. Une table illisible est un écart.
+fn ecarts_g33_g(source: &str, catalogues: &[(&str, HashMap<String, String>)]) -> Vec<String> {
+    use std::collections::BTreeSet;
+    let mut ecarts = Vec::new();
+    for (table, prefixe, serveur) in familles_de_la_concordance() {
+        assert!(!serveur.is_empty(), "{table} : liste du serveur vide");
+        let entrees = match cles_et_suffixes(source, table) {
+            Ok(e) => e,
+            Err(e) => {
+                ecarts.push(format!("{table} : {e}"));
+                continue;
+            }
+        };
+        let ecran: BTreeSet<&str> = entrees.iter().map(|(c, _)| c.as_str()).collect();
+        let attendu: BTreeSet<&str> = serveur.iter().copied().collect();
+        if ecran.len() != entrees.len() {
+            ecarts.push(format!("{table} : valeur en double"));
+        }
+        for v in attendu.difference(&ecran) {
+            ecarts.push(format!("{table} : valeur du serveur sans libellé {v}"));
+        }
+        for v in ecran.difference(&attendu) {
+            ecarts.push(format!("{table} : libellé sans valeur du serveur {v}"));
+        }
+        let cles: BTreeSet<String> = serveur
+            .iter()
+            .map(|v| format!("{prefixe}{}", v.to_lowercase().replace('_', "-")))
+            .collect();
+        for (valeur, suffixe) in &entrees {
+            let derive = valeur.to_lowercase().replace('_', "-");
+            if *suffixe != derive {
+                ecarts.push(format!(
+                    "{table} : {valeur} porte le suffixe {suffixe}, attendu {derive}"
+                ));
+            }
+        }
+        for (locale, cat) in catalogues {
+            for cle in &cles {
+                if !cat.contains_key(cle) {
+                    ecarts.push(format!("{locale} : clé {cle} absente"));
+                }
+            }
+            for cle in cat.keys() {
+                if cle.starts_with(prefixe) && !cles.contains(cle) {
+                    ecarts.push(format!("{locale} : clé orpheline {cle}"));
+                }
+            }
+        }
+    }
+    ecarts
+}
+
+/// **G33** (g) — Story 83-3b, AC-12 : les tables `CONCORDANCE_KIND_LABELS`,
+/// `CONCORDANCE_REASON_LABELS` et `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`)
+/// égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL` et `StatutConcordance::ALL`
+/// (formes JSON, `as_str`), dans les deux sens ; les clés `vat-form-concordance-kind-<valeur>`,
+/// `…-reason-<valeur>`, `…-status-<valeur>` (valeur en minuscules, `_` → `-`) sont dans les quatre
+/// catalogues, sans clé orpheline. Assertion positive adossée : tables et listes non vides.
+#[test]
+fn g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let catalogues: Vec<(&str, HashMap<String, String>)> = ["fr-CH", "de-CH", "it-CH", "en-CH"]
+        .into_iter()
+        .map(|l| (l, catalogue(l)))
+        .collect();
+    for (table, _, _) in familles_de_la_concordance() {
+        let n = cles_et_suffixes(&source, table)
+            .unwrap_or_else(|e| panic!("{TABLE_DE_LA_CONCORDANCE_TVA} : {e}"))
+            .len();
+        assert!(n > 0, "{table} vide");
+    }
+    let ecarts = ecarts_g33_g(&source, &catalogues);
+    assert!(
+        ecarts.is_empty(),
+        "G33 (g) — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G34 — les messages du fichier XML du décompte (Story 83-5b, AC-9)
+// ---------------------------------------------------------------------------
+
+/// **G34** — voir le tableau d'en-tête. Les constatations de la crate sont
+/// **provoquées** (`common/constats_xml.rs`), non recopiées : la garde lit leurs
+/// valeurs rendues. Assertion positive adossée : inventaire clos des codes et
+/// des couples (code, règle), catalogues lus.
+#[test]
+fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
+    use kesh_api::services::vat_xml::{
+        CodeKesh, PREFIXE_DES_CLES, cle_de_kesh, cle_de_regle, cle_de_repli_de_la_crate,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let provoquees = constats_xml::constatations_provoquees();
+    assert!(!provoquees.is_empty());
+
+    // (c) Inventaire clos des codes et des couples provoqués.
+    let codes: BTreeSet<usize> = provoquees
+        .iter()
+        .map(|(_, f)| constats_xml::rang(f.code))
+        .collect();
+    for code in constats_xml::TOUS_LES_CODES {
+        let exempte = constats_xml::CODES_EXEMPTES.contains(&code);
+        assert_eq!(
+            codes.contains(&constats_xml::rang(code)),
+            !exempte,
+            "G34 (c) : {code} {} provoqué",
+            if exempte {
+                "ne doit pas être"
+            } else {
+                "doit être"
+            }
+        );
+    }
+    let couples: BTreeSet<(usize, String)> = provoquees
+        .iter()
+        .filter_map(|(_, f)| {
+            constats_xml::regle(f).map(|r| (constats_xml::rang(f.code), r.to_string()))
+        })
+        .collect();
+    let releve: BTreeSet<(usize, String)> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(c, r)| (constats_xml::rang(*c), r.to_string()))
+        .collect();
+    assert_eq!(
+        couples, releve,
+        "G34 (c) : couples (code, règle) provoqués = relevé"
+    );
+    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les valeurs de
+    // `rule` écrites au source de la crate — `.with("rule", "…")` — sont, une à une,
+    // celles du relevé. Une règle ajoutée à la crate rougit ici, sans qu'aucun
+    // côté de l'égalité ci-dessus ne l'ait vue.
+    let mut du_source: BTreeSet<String> = BTreeSet::new();
+    let motif = regex::Regex::new(r#"\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#).unwrap();
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/src");
+    for entree in std::fs::read_dir(&dossier).expect("sources de kesh-vat") {
+        let chemin = entree.unwrap().path();
+        if chemin.extension().is_some_and(|e| e == "rs") {
+            let source = std::fs::read_to_string(&chemin).unwrap();
+            du_source.extend(motif.captures_iter(&source).map(|c| c[1].to_string()));
+        }
+    }
+    let regles_du_releve: BTreeSet<String> = constats_xml::COUPLES_DE_LA_CRATE
+        .iter()
+        .map(|(_, r)| (*r).to_string())
+        .collect();
+    assert!(!du_source.is_empty(), "G34 (c) : montage, aucune règle lue");
+    assert_eq!(
+        du_source, regles_du_releve,
+        "G34 (c) : règles du source de la crate = relevé"
+    );
+
+    // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.
+    let mut communes: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for (_, f) in &provoquees {
+        let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+        communes
+            .entry(constats_xml::rang(f.code))
+            .and_modify(|c| *c = c.intersection(&noms).cloned().collect())
+            .or_insert(noms);
+    }
+
+    // Les clés attendues : repli de chaque code de la crate, règles relevées, Kesh.
+    let mut attendues: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for code in constats_xml::TOUS_LES_CODES {
+        let admises = communes
+            .get(&constats_xml::rang(code))
+            .cloned()
+            .unwrap_or_default();
+        attendues.insert(cle_de_repli_de_la_crate(code).to_string(), admises);
+    }
+    for (_, f) in &provoquees {
+        if let Some(r) = constats_xml::regle(f) {
+            let noms: BTreeSet<String> = f.params.iter().map(|(n, _)| (*n).to_string()).collect();
+            let cle = cle_de_regle(cle_de_repli_de_la_crate(f.code), r);
+            attendues
+                .entry(cle)
+                .and_modify(|a| *a = a.intersection(&noms).cloned().collect())
+                .or_insert(noms);
+        }
+    }
+    for code in CodeKesh::ALL {
+        attendues.insert(
+            cle_de_kesh(code),
+            code.params().iter().map(|p| (*p).to_string()).collect(),
+        );
+    }
+    assert_eq!(
+        attendues.len(),
+        constats_xml::TOUS_LES_CODES.len()
+            + constats_xml::COUPLES_DE_LA_CRATE.len()
+            + CodeKesh::ALL.len(),
+        "G34 : clés distinctes"
+    );
+    let sans_variable = [
+        "error-vat-xml-submission-type-not-served",
+        "error-vat-xml-form-not-fileable",
+        "error-vat-xml-rejected",
+        "vat-xml-filename-corrective",
+    ];
+
+    let mut ecarts = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        // (a) et (b)
+        for (cle, admises) in &attendues {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) => {
+                    for var in variables_fluent(v) {
+                        if !admises.contains(&var) {
+                            ecarts.push(format!(
+                                "{locale} : {cle} emploie ${var}, absente des valeurs {admises:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // (d)
+        for cle in cat.keys() {
+            if cle.starts_with(PREFIXE_DES_CLES) && !attendues.contains_key(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+        }
+        // (e)
+        for cle in sans_variable {
+            match cat.get(cle) {
+                None => ecarts.push(format!("{locale} : clé {cle} absente")),
+                Some(v) if !variables_fluent(v).is_empty() => {
+                    ecarts.push(format!("{locale} : {cle} porte une variable"))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G34 — écarts :\n  - {}",
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Sonde négative de G33 (g) : une valeur retirée de la table, une valeur inventée, un suffixe
+/// faux, une clé absente d'un catalogue et une clé orpheline rougissent chacun.
+#[test]
+fn g33_g_sonde_negative() {
+    let source = lire(TABLE_DE_LA_CONCORDANCE_TVA);
+    let cat = || vec![("fr-CH", catalogue("fr-CH"))];
+    assert!(ecarts_g33_g(&source, &cat()).is_empty());
+
+    let sans_un_genre: String = source
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("TAX_LINE_ON_OTHER_SIDE:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        ecarts_g33_g(&sans_un_genre, &cat())
+            .iter()
+            .any(|e| e.contains("sans libellé TAX_LINE_ON_OTHER_SIDE"))
+    );
+    let invente = source.replacen(
+        "\tbase_role: [",
+        "\tnew_reason: ['new-reason', 'x'],\n\tbase_role: [",
+        1,
+    );
+    assert!(
+        ecarts_g33_g(&invente, &cat())
+            .iter()
+            .any(|e| e.contains("sans valeur du serveur new_reason"))
+    );
+    let suffixe_faux = source.replacen("['balanced',", "['equilibre',", 1);
+    assert!(
+        ecarts_g33_g(&suffixe_faux, &cat())
+            .iter()
+            .any(|e| e.contains("suffixe equilibre"))
+    );
+    let mut ampute = catalogue("fr-CH");
+    ampute.remove("vat-form-concordance-status-balanced");
+    ampute.insert("vat-form-concordance-kind-orpheline".into(), "x".into());
+    let e = ecarts_g33_g(&source, &[("fr-CH", ampute)]);
+    assert!(
+        e.iter()
+            .any(|x| x.contains("clé vat-form-concordance-status-balanced absente"))
+    );
+    assert!(
+        e.iter()
+            .any(|x| x.contains("orpheline vat-form-concordance-kind-orpheline"))
+    );
+}
+
+/// G34 — témoin : une clé dont la variable n'est pas une valeur de la
+/// constatation est vue (la garde n'est pas vraie par construction).
+#[test]
+fn g34_temoin_une_variable_hors_des_valeurs_est_vue() {
+    assert_eq!(
+        variables_fluent("Taux de { $rate } % ({ $inconnue })"),
+        vec!["inconnue".to_string(), "rate".to_string()]
+    );
+    let provoquees = constats_xml::constatations_provoquees();
+    let taux = provoquees
+        .iter()
+        .find(|(_, f)| f.code == kesh_vat::FindingCode::Tva0007)
+        .expect("TVA-0007 provoqué");
+    assert!(taux.1.params.iter().any(|(n, _)| *n == "rate"));
+    assert!(!taux.1.params.iter().any(|(n, _)| *n == "inconnue"));
+}
+
+/// Motif A de **G35** (#1864) : le mot « exercice » suivi d'un guillemet ouvrant puis d'une
 /// variable — `{ $name }` (Fluent), `{fiscal_year_name}` (Rust), `${x.name}` (gabarit JS). `\s`
 /// couvre un retour à la ligne d'une valeur Fluent.
-static G31_MOT_COLLE_AU_NOM: LazyLock<Regex> =
+static G35_MOT_COLLE_AU_NOM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)exercices?\s*«\s*\$?\{").unwrap());
 
-/// Motif B de **G31** : le nom d'un exercice sans guillemets (`exercice postérieur { $name }`).
-static G31_NOM_SANS_GUILLEMETS: LazyLock<Regex> = LazyLock::new(|| {
+/// Motif B de **G35** : le nom d'un exercice sans guillemets (`exercice postérieur { $name }`).
+static G35_NOM_SANS_GUILLEMETS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)exercices?\s+(postérieur\s+)?\$?\{\s*\$?[A-Za-z_.]*name").unwrap()
 });
 
 /// Les sites d'un texte où le mot « exercice » redouble un nom d'exercice, avec leur ligne.
 /// `avec_b` ajoute le motif B (le catalogue ; non `errors.rs`, dont deux `#[error]` sont des
 /// textes de journal et qui n'a pas de nom sans guillemets).
-fn g31_sites(texte: &str, avec_b: bool) -> Vec<String> {
+fn g35_sites(texte: &str, avec_b: bool) -> Vec<String> {
     let mut sites = Vec::new();
     let motifs: Vec<(&str, &Regex)> = if avec_b {
         vec![
-            ("A", &*G31_MOT_COLLE_AU_NOM),
-            ("B", &*G31_NOM_SANS_GUILLEMETS),
+            ("A", &*G35_MOT_COLLE_AU_NOM),
+            ("B", &*G35_NOM_SANS_GUILLEMETS),
         ]
     } else {
-        vec![("A", &*G31_MOT_COLLE_AU_NOM)]
+        vec![("A", &*G35_MOT_COLLE_AU_NOM)]
     };
     for (nom, motif) in motifs {
         for m in motif.find_iter(texte) {
@@ -4802,7 +6764,7 @@ fn g31_sites(texte: &str, avec_b: bool) -> Vec<String> {
 
 /// `errors.rs` sans les lignes `#[error(` (textes de journal, jamais montrés), lignes
 /// conservées vides pour que les numéros restent justes.
-fn g31_sans_lignes_error(texte: &str) -> String {
+fn g35_sans_lignes_error(texte: &str) -> String {
     texte
         .lines()
         .map(|l| if l.contains("#[error(") { "" } else { l })
@@ -4810,7 +6772,7 @@ fn g31_sans_lignes_error(texte: &str) -> String {
         .join("\n")
 }
 
-/// **G31** (#1864) — le nom d'un exercice se cite seul entre guillemets : « dans « Exercice
+/// **G35** (#1864 ; G31 dans `main`, renumérotée à la fusion de la v0.26.0 dans la release des Epics 81 à 83, G31 à G34 y étant déjà prises) — le nom d'un exercice se cite seul entre guillemets : « dans « Exercice
 /// 2026 » », jamais « dans l'exercice Exercice 2026 ».
 ///
 /// Anti-test-muet : sondes positives (une par forme) et négatives (les formes admises) sur des
@@ -4818,7 +6780,7 @@ fn g31_sans_lignes_error(texte: &str) -> String {
 /// `errors.rs`) en borne `>=`. Son pendant frontend est
 /// `frontend/src/lib/shared/exercice-en-double.test.ts`.
 #[test]
-fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
+fn g35_le_mot_exercice_ne_redouble_pas_le_nom() {
     // Sondes positives : la garde rougit sur chaque forme.
     for rouge in [
         "dans l'exercice « { $name } »",
@@ -4829,16 +6791,16 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
         "Les exercices « { $name } »",
     ] {
         assert!(
-            !g31_sites(rouge, false).is_empty(),
+            !g35_sites(rouge, false).is_empty(),
             "motif A muet : {rouge}"
         );
     }
     assert!(
-        !g31_sites("L’exercice postérieur { $name } est clôturé", true).is_empty(),
+        !g35_sites("L’exercice postérieur { $name } est clôturé", true).is_empty(),
         "motif B muet"
     );
     assert!(
-        g31_sites("L’exercice postérieur { $name } est clôturé", false).is_empty(),
+        g35_sites("L’exercice postérieur { $name } est clôturé", false).is_empty(),
         "motif B seul : errors.rs ne le lit pas"
     );
     // Sondes négatives : la garde reste verte.
@@ -4851,12 +6813,12 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
         "Solde d'ouverture de « { $name } »",
         "« { $name } », postérieur, est clôturé",
     ] {
-        assert!(g31_sites(verte, true).is_empty(), "faux positif : {verte}");
+        assert!(g35_sites(verte, true).is_empty(), "faux positif : {verte}");
     }
     // `#[error(` n'est pas lu.
     assert!(
-        g31_sites(
-            &g31_sans_lignes_error(
+        g35_sites(
+            &g35_sans_lignes_error(
                 "#[error(\"Aucun exercice ne suit l'exercice « {x} »\")]\nfn a() {}"
             ),
             false
@@ -4871,7 +6833,7 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
         .find_iter(&catalogue)
         .count();
     assert!(cles >= 4500, "catalogue lu à vide ? {cles} clés");
-    let sites = g31_sites(&catalogue, true);
+    let sites = g35_sites(&catalogue, true);
     assert!(sites.is_empty(), "catalogue fr-CH : {sites:#?}");
 
     // Les replis de `errors.rs` : motif A, hors `#[error(`.
@@ -4881,6 +6843,280 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
         "errors.rs lu à vide ? {} lignes",
         errors.lines().count()
     );
-    let sites = g31_sites(&g31_sans_lignes_error(&errors), false);
+    let sites = g35_sites(&g35_sans_lignes_error(&errors), false);
     assert!(sites.is_empty(), "errors.rs : {sites:#?}");
+}
+
+/// **Story 102-2** (#1924) — les six refus « compte non désigné » (arrondi, escompte,
+/// frais bancaires, pertes sur créances) s'adressent à un Comptable, qui n'ouvre pas
+/// *Administration → Facturation* : chaque texte, dans les quatre locales, nomme
+/// l'administrateur, garde le nom de la page et ne dit plus de « choisir » soi-même.
+///
+/// Liste close des six clés ; la forme impérative ancienne est interdite par locale
+/// (une locale qui garde « administrateur » en plus de l'ordre ne passe pas).
+#[test]
+fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
+    refus_de_compte_designe_renvoient_a_l_administrateur(&[
+        "error-rounding-account-not-configured",
+        "error-rounding-account-not-configured-issuance",
+        "error-write-off-account-not-configured-discount",
+        "error-write-off-account-not-configured-bank-fees",
+        "error-write-off-account-not-configured-bad-debt",
+        "error-write-off-account-not-configured-rounding",
+    ]);
+}
+
+/// Story 85-7a (revue de code P1, M2) — les deux refus « compte de TVA d'achat au
+/// mauvais rôle » (`SUPPLIER_VAT_ACCOUNT_INVALID`) suivent la règle #1924 : la
+/// validation d'une facture fournisseur est ouverte au Comptable, la désignation
+/// des comptes à l'administrateur.
+#[test]
+fn les_refus_de_role_du_compte_de_tva_d_achat_renvoient_a_l_administrateur() {
+    refus_de_compte_designe_renvoient_a_l_administrateur(&[
+        "error-supplier-vat-account-invalid-recoverable",
+        "error-supplier-vat-account-invalid-payable",
+    ]);
+    // Aucun impératif adressé à l'utilisateur dans les quatre locales.
+    for (locale, interdit) in [
+        ("fr-CH", "désignez"),
+        ("de-CH", "Bestimmen Sie"),
+        ("it-CH", "designi "),
+        ("en-CH", ": designate"),
+    ] {
+        let cat = catalogue(locale);
+        for cle in [
+            "error-supplier-vat-account-invalid-recoverable",
+            "error-supplier-vat-account-invalid-payable",
+        ] {
+            let valeur = cat.get(cle).expect("clé présente");
+            assert!(!valeur.contains(interdit), "{locale} {cle} : {valeur}");
+            assert!(
+                valeur.contains("{ $account }"),
+                "{locale} {cle} : compte non nommé"
+            );
+        }
+    }
+}
+
+/// Story 85-7a (AC-14, revue de code P1, L2) — les messages neufs des factures
+/// fournisseur codées existent dans les quatre locales, avec leurs variables.
+#[test]
+fn les_messages_des_factures_fournisseur_codees_sont_dans_les_quatre_locales() {
+    const CLES: [(&str, &[&str]); 9] = [
+        ("error-supplier-line-vat-not-below-gross", &["{ $line }"]),
+        ("error-supplier-line-vat-not-allowed", &["{ $line }"]),
+        (
+            "error-supplier-line-no-input-tax-carries-vat",
+            &["{ $line }"],
+        ),
+        ("error-supplier-line-field", &["{ $line }", "{ $field }"]),
+        ("error-supplier-line-vat-code-kind", &["{ $line }"]),
+        (
+            "error-vat-acquisition-rate-missing",
+            &["{ $line }", "{ $date }"],
+        ),
+        (
+            "error-supplier-vat-account-invalid-recoverable",
+            &["{ $account }"],
+        ),
+        (
+            "error-supplier-vat-account-invalid-payable",
+            &["{ $account }"],
+        ),
+        (
+            "error-supplier-amount-mismatch",
+            &["{ $actual }", "{ $expected }"],
+        ),
+    ];
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for (cle, variables) in CLES {
+            let valeur = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            for v in variables {
+                assert!(valeur.contains(v), "{locale} {cle} : {v} manque : {valeur}");
+            }
+        }
+    }
+}
+
+/// La règle #1924 sur une liste close de clés : l'administrateur et la page nommés,
+/// la forme impérative ancienne interdite, dans les quatre locales.
+fn refus_de_compte_designe_renvoient_a_l_administrateur(cles: &[&str]) {
+    // (locale, mot de l'administrateur, nom de la page, formes impératives interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["choisissez-en"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["Wählen Sie"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["sceglierne", "sceglietene"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["choose one"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let cat = catalogue(locale);
+        for &cle in cles {
+            let valeur = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            assert!(
+                valeur.contains(admin),
+                "{locale} {cle} : le mot « {admin} » manque : {valeur}"
+            );
+            assert!(
+                valeur.contains(page),
+                "{locale} {cle} : la page « {page} » manque : {valeur}"
+            );
+            for interdit in interdits {
+                assert!(
+                    !valeur.contains(interdit),
+                    "{locale} {cle} : forme impérative « {interdit} » : {valeur}"
+                );
+            }
+        }
+    }
+}
+
+/// **Intégration de `main` (#1924) dans l'epic TVA-4b** — le refus d'arrondi de
+/// l'écriture de décompte (`error-vat-settlement-rounding-account-missing`) suit la même
+/// règle que les six refus ci-dessus : le Comptable choisit le compte dans le dialogue, ou
+/// renvoie à l'administrateur la désignation du compte de différences d'arrondi, qu'il ne
+/// peut pas ouvrir lui-même (*Administration → Facturation*). Les quatre locales et le
+/// repli Rust (identique au français) sont lus ; l'ancienne forme (« désignez … dans les
+/// réglages de facturation ») est interdite.
+#[test]
+fn le_refus_d_arrondi_du_decompte_renvoie_a_l_administrateur() {
+    const CLE: &str = "error-vat-settlement-rounding-account-missing";
+    // (locale, mot de l'administrateur, nom de la page, formes de l'ancien texte interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["désignez", "réglages de facturation"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["bestimmen Sie", "Rechnungseinstellungen"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["designa il", "impostazioni di fatturazione"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["or designate", "invoicing settings"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let valeur = catalogue(locale)
+            .get(CLE)
+            .unwrap_or_else(|| panic!("{locale} : clé {CLE} absente"))
+            .clone();
+        assert!(
+            valeur.contains(admin),
+            "{locale} : le mot « {admin} » manque : {valeur}"
+        );
+        assert!(
+            valeur.contains(page),
+            "{locale} : la page « {page} » manque : {valeur}"
+        );
+        for interdit in interdits {
+            assert!(
+                !valeur.contains(interdit),
+                "{locale} : forme de l'ancien texte « {interdit} » : {valeur}"
+            );
+        }
+    }
+    // Le repli Rust répète le français mot pour mot.
+    let fr = catalogue("fr-CH")[CLE].clone();
+    let source = lire("crates/kesh-api/src/services/decompte_ecriture.rs");
+    assert!(
+        source.contains(&fr),
+        "repli Rust de decompte_ecriture.rs différent du catalogue fr-CH : {fr}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G36 — le manuel ne dit plus que Kesh « ne comptabilise pas » les frais de rappel (#1921)
+// ---------------------------------------------------------------------------
+//
+// Kesh comptabilise les frais de rappel quand le client les paie (`facturation.tex`,
+// `sec:frais-de-rappel`). Cette garde est **négative** : elle cherche, dans tous les chapitres
+// des deux manuels, une ligne qui parle des frais de rappel (ou l'entrée de glossaire « Frais
+// de rappel ») et qui dit « ne (les) comptabilise pas ». Elle ne voit pas d'autre tournure
+// (angle mort assumé de la fiche 112-1).
+
+/// Les lignes (numéro, texte) d'un chapitre qui disent que Kesh ne comptabilise pas les frais
+/// de rappel.
+fn g36_lignes_fausses(texte: &str) -> Vec<usize> {
+    static NEGATION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bne (les )?comptabilise pas\b").unwrap());
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            let l = l.to_lowercase();
+            (l.contains("frais de rappel") || l.contains("frais de relance"))
+                && NEGATION.is_match(&l)
+        })
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+#[test]
+fn g36_la_sonde_voit_la_phrase_fausse_et_epargne_la_vraie() {
+    let faux = "\\keshterme{Frais de rappel}{Frais qu'un rappel réclame. Kesh ne les comptabilise pas.}{frais de relance}\n";
+    assert_eq!(g36_lignes_fausses(faux), vec![1]);
+    let faux2 = "Les frais de rappel : Kesh ne comptabilise pas ces frais.\n";
+    assert_eq!(g36_lignes_fausses(faux2), vec![1]);
+    let vrai = "\\keshterme{Frais de rappel}{Kesh les comptabilise quand le client les paie.}{frais de relance}\n";
+    assert!(g36_lignes_fausses(vrai).is_empty());
+    // Une autre notion qui n'est pas comptabilisée n'est pas visée.
+    let autre = "Kesh ne comptabilise pas les acomptes reçus avant l'envoi.\n";
+    assert!(g36_lignes_fausses(autre).is_empty());
+}
+
+#[test]
+fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises() {
+    let mut lus = 0;
+    let mut erreurs = Vec::new();
+    for (m, _) in manuel::MANUELS_COUPES {
+        for nom in manuel::chapitres_de(m) {
+            let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+            let texte = lire(&f);
+            lus += 1;
+            for n in g36_lignes_fausses(&texte) {
+                erreurs.push(format!(
+                    "{f}:{n} : « ne comptabilise pas » sur les frais de rappel"
+                ));
+            }
+        }
+    }
+    assert!(lus > 20, "G36 : seulement {lus} chapitres lus");
+    assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
 }

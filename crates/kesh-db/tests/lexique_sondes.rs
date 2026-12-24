@@ -219,7 +219,9 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
     // fichier, tête et forme, **sans numéro de ligne** (une ligne ajoutée plus haut dans un
     // fichier de production ne doit pas rougir ce test). Un item ajouté, retiré ou renommé
     // rougit : on le range alors ici, avec sa forme.
-    let attendus: [(&str, &str, FormeItem); 37] = [
+    // Une tranche, non un tableau de taille fixe : la taille n'est plus une copie du compte
+    // (revue P2 de la fusion de la v0.26.0 dans la release des Epics 81 à 83).
+    let attendus: &[(&str, &str, FormeItem)] = &[
         (
             "kesh-api/src/auth/bootstrap.rs",
             "mod installations_atteintes",
@@ -297,6 +299,13 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod candidate_order_tests",
             FormeItem::ModAvecCorps,
         ),
+        // Story 108-1 : les aides communes des tests du constructeur `DATABASE_ERROR`
+        // (`pub(crate)`, importées par les tests des autres fichiers de routes).
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod database_error_tests",
+            FormeItem::ModAvecCorps,
+        ),
         (
             "kesh-api/src/routes/reconciliation.rs",
             "mod debit_settlement_tests",
@@ -305,6 +314,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         (
             "kesh-api/src/routes/reconciliation.rs",
             "mod fx_failed_proposal_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        // Story 110-6 : le libellé par défaut d'un rapprochement manuel (#935).
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod libelle_manuel_tests",
             FormeItem::ModAvecCorps,
         ),
         (
@@ -325,6 +340,13 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         (
             "kesh-api/src/routes/supplier_invoices.rs",
             "mod scan_qr_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        // 111-1 (#825) : la conversion du corps de création en facture fournisseur, avec ses
+        // planchers contrôlés en tête de route.
+        (
+            "kesh-api/src/routes/supplier_invoices.rs",
+            "mod to_new_supplier_invoice_tests",
             FormeItem::ModAvecCorps,
         ),
         ("kesh-api/src/util.rs", "fn code", FormeItem::Fonction),
@@ -364,6 +386,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModAvecCorps,
         ),
         (
+            "kesh-db/src/repositories/installation_settings.rs",
+            "async fn update_session_idle_minutes",
+            FormeItem::Fonction,
+        ),
+        (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod verdict_de_datation",
             FormeItem::ModAvecCorps,
@@ -379,6 +406,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::Fonction,
         ),
         (
+            "kesh-qrbill/src/pdf.rs",
+            "mod pagination",
+            FormeItem::ModAvecCorps,
+        ),
+        (
             "kesh-qrbill/src/texte.rs",
             "const PLAGES_4_1_1",
             FormeItem::ConstOuStatic,
@@ -392,6 +424,141 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "kesh-report/src/lib.rs",
             "mod essai_groupes",
             FormeItem::ModSansCorps,
+        ),
+        // Release des Epics 81, 82, 83 et des gels de l'Epic 88, à la fusion de la v0.26.0 : les
+        // modules de test de la TVA et des gels, hors `mod tests { }` ou nommés autrement.
+        (
+            "kesh-api/src/routes/contrepartie_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-api/src/routes/vat.rs",
+            "mod tests_message_requete",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/formulaire_tva.rs",
+            "mod tests_83_2a",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/vat_xml.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_assistant.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_concordance.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_form.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod controles_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod plan_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod appariement_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_settings.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story tva4b-1 — les tests de l'écriture de décompte (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_settlement.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story tva4b-3 — les tests du paiement d'un décompte et de la
+        // référence RF (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_payment.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/types/creditor_reference.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/journal_entries.rs",
+            "mod conversion_des_gels",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/csv.rs",
+            "mod tests_formulaire_tva",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/lib.rs",
+            "mod vat_form_fixture",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-report/src/pdf/vat_form.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Epic 84, unis par la fusion de la v0.26.0 : les tests du service des dépôts (84-3a),
+        // de la concordance annuelle (84-5), du modèle des décomptes (84-1) et des taux figés
+        // (84-2).
+        (
+            "kesh-api/src/services/depots_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_annual.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 85-3 : les tests du pied, dans `pied_tests.rs`.
+        (
+            "kesh-core/src/accounting/pied.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 85-4a : les tests des documents de vente codés, à part.
+        (
+            "kesh-core/src/accounting/vat_lines_documents.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_returns.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/vat_rates.rs",
+            "mod taux_figes",
+            FormeItem::ModAvecCorps,
         ),
     ];
     // Les `mod tests { … }` ordinaires sont hors du tableau : ce test tient la forme des autres

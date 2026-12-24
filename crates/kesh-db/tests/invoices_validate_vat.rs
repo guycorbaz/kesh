@@ -9,6 +9,7 @@
 //! 2000 réutilisé en TVA due), 4 taux TVA suisses, FY 2020-2030.
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewInvoice, NewInvoiceLine};
 use kesh_db::errors::DbError;
@@ -23,8 +24,9 @@ const INVOICE_DATE: (i32, u32, u32) = (2026, 6, 15);
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client TVA".into(),
@@ -61,6 +63,8 @@ async fn create_and_validate(
     lines: &[(Decimal, Decimal)],
 ) -> Result<kesh_db::repositories::invoices::ValidatedInvoice, DbError> {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -69,6 +73,8 @@ async fn create_and_validate(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -79,10 +85,16 @@ async fn create_and_validate(
             .collect(),
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id).await
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
 }
 
 fn sum_debit(je: &kesh_db::entities::JournalEntryWithLines) -> Decimal {
@@ -316,12 +328,16 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
 
     // Facture brouillon : la ligne fige `vat_rate = 8.10` au moment de la création.
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id: contact,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
         due_date: None,
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -331,22 +347,37 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
         }],
         project_id: None,
     };
-    let (inv, _) = invoices::create(&pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
 
     // Changement de config APRÈS création, AVANT validation : taux normal 8.10 → 9.00.
+    // Story tva1-2a (#395) : le taux normal est réécrit en place à 9.00 (une
+    // relecture par catégorie le verrait ; ce n'est pas un changement légal, c'est
+    // la sonde qui distingue instantané et relecture),
+    // et le 8.10 de la ligne déclaré sous `custom` pour rester en vigueur à la
+    // date de la facture, que la validation contrôle désormais : seul
+    // l'instantané de la ligne rend 81.00.
     sqlx::query(
-        "UPDATE vat_rates SET rate = 9.00 WHERE company_id = ? AND label = 'product-vat-normal'",
+        "UPDATE vat_rates SET rate = 9.00 \
+         WHERE company_id = ? AND label = 'product-vat-normal'",
     )
     .bind(seeded.company_id)
     .execute(&pool)
     .await
     .unwrap();
-
-    let v = invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, seeded.company_id, dec!(8.10))
         .await
-        .expect("validate");
+        .unwrap();
+
+    let v = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
     let je = &v.journal_entry;
 
     let vat = seeded.accounts["2000"];
@@ -396,6 +427,8 @@ fn draft_with_project(
     project_id: Option<i64>,
 ) -> NewInvoice {
     NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -403,6 +436,8 @@ fn draft_with_project(
         payment_terms: None,
         project_id,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -423,16 +458,21 @@ async fn validate_with_project_tags_all_sale_lines(pool: MySqlPool) {
 
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         draft_with_project(&seeded, contact, Some(project)),
     )
     .await
     .expect("create");
     assert_eq!(inv.project_id, Some(project));
 
-    let v = invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    let v = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
     assert!(!v.journal_entry.lines.is_empty());
     assert!(
         v.journal_entry
@@ -457,7 +497,7 @@ async fn create_with_archived_project_is_rejected(pool: MySqlPool) {
 
     let err = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         draft_with_project(&seeded, contact, Some(archived)),
     )
     .await
@@ -477,7 +517,7 @@ async fn create_with_unknown_project_is_rejected(pool: MySqlPool) {
 
     let err = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         draft_with_project(&seeded, contact, Some(999_999_999)),
     )
     .await
@@ -499,7 +539,7 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
 
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         draft_with_project(&seeded, contact, Some(p)),
     )
     .await
@@ -518,7 +558,10 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: Some("60".into()),
         project_id,
+        reverse_charge: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -534,7 +577,7 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
         seeded.company_id,
         inv.id,
         inv.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         mk_changes(Some(p)),
     )
     .await
@@ -547,7 +590,7 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
         seeded.company_id,
         inv.id,
         after.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         mk_changes(Some(q)),
     )
     .await
@@ -568,7 +611,7 @@ async fn validate_rejects_project_archived_after_draft(pool: MySqlPool) {
 
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         draft_with_project(&seeded, contact, Some(p)),
     )
     .await
@@ -580,9 +623,14 @@ async fn validate_rejects_project_archived_after_draft(pool: MySqlPool) {
         .await
         .unwrap();
 
-    let err = invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .unwrap_err();
+    let err = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::IllegalStateTransition(_)),
         "posting sur projet archivé doit être refusé, got {err:?}"
@@ -761,7 +809,7 @@ mod arrondi_5_centimes {
             .expect("validate");
         let out = invoice_settlements_write::settle_invoice(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             v.invoice.id,
             SettlementChoice::InternalAccount {
@@ -799,7 +847,7 @@ mod arrondi_5_centimes {
                 date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2)
                     .unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .expect("avoir");
@@ -837,7 +885,7 @@ mod arrondi_5_centimes {
                 date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2)
                     .unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .expect("avoir sans compte d'arrondi");
@@ -876,9 +924,13 @@ mod arrondi_5_centimes {
             invoice_id: v.invoice.id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
         };
-        let err = credit_notes::create_credit_note(&pool, new(), seeded.admin_user_id)
-            .await
-            .expect_err("compte d'arrondi archivé");
+        let err = credit_notes::create_credit_note(
+            &pool,
+            new(),
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
+        .expect_err("compte d'arrondi archivé");
         match &err {
             DbError::CreditNoteAccountsArchived(archived) => assert_eq!(
                 archived,
@@ -906,9 +958,13 @@ mod arrondi_5_centimes {
             .execute(&pool)
             .await
             .unwrap();
-        let cn = credit_notes::create_credit_note(&pool, new(), seeded.admin_user_id)
-            .await
-            .expect("avoir");
+        let cn = credit_notes::create_credit_note(
+            &pool,
+            new(),
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
+        .expect("avoir");
         assert!(
             cn.credit_note
                 .credit_note_number
@@ -933,7 +989,7 @@ mod arrondi_5_centimes {
                 date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2)
                     .unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
     }
@@ -1099,7 +1155,7 @@ mod arrondi_5_centimes {
             &pool,
             seeded.company_id,
             v.invoice.id,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             v.invoice.version,
         )
         .await
@@ -1227,7 +1283,7 @@ mod montant_minimum {
                 date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2)
                     .unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .expect("avoir sous le seuil : accepté");
@@ -1287,6 +1343,8 @@ mod garde_usage_comptes_reglage {
         lines: &[(Decimal, Decimal, Option<i64>)],
     ) -> i64 {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -1295,6 +1353,8 @@ mod garde_usage_comptes_reglage {
             lines: lines
                 .iter()
                 .map(|(rate, price, account)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     revenue_account_id: *account,
                     line_type: kesh_db::entities::LineType::Priced,
                     description: "Ligne".into(),
@@ -1305,7 +1365,7 @@ mod garde_usage_comptes_reglage {
                 .collect(),
             project_id: None,
         };
-        invoices::create(pool, seeded.admin_user_id, new)
+        invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
             .await
             .expect("create invoice")
             .0
@@ -1317,7 +1377,13 @@ mod garde_usage_comptes_reglage {
         seeded: &SeededCompany,
         invoice_id: i64,
     ) -> Result<invoices::ValidatedInvoice, DbError> {
-        invoices::validate_invoice(pool, seeded.company_id, invoice_id, seeded.admin_user_id).await
+        invoices::validate_invoice(
+            pool,
+            seeded.company_id,
+            invoice_id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
     }
 
     async fn set_postable(pool: &MySqlPool, account_id: i64, postable: bool) {
@@ -1373,7 +1439,7 @@ mod garde_usage_comptes_reglage {
             pool,
             account_id,
             a.version,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type,
@@ -1382,6 +1448,7 @@ mod garde_usage_comptes_reglage {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,
@@ -1720,7 +1787,7 @@ mod garde_usage_comptes_reglage {
                 date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2)
                     .unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .expect("l'avoir est émis malgré la créance non imputable");
@@ -1799,7 +1866,9 @@ mod garde_usage_comptes_reglage {
             .await
             .unwrap();
         let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
-        let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+        let tache = tokio::spawn(async move {
+            invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, EXERCICE, || tache.is_finished()).await;
         assert!(
             vue,
@@ -1850,7 +1919,9 @@ mod garde_usage_comptes_reglage {
             .await
             .unwrap();
         let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
-        let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+        let tache = tokio::spawn(async move {
+            invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, ACCESSEUR, || tache.is_finished()).await;
         assert!(
             vue,
@@ -1914,7 +1985,9 @@ mod garde_usage_comptes_reglage {
             );
         }
         let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
-        let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+        let tache = tokio::spawn(async move {
+            invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, EXERCICE, || tache.is_finished()).await;
         assert!(
             vue,
@@ -2244,7 +2317,9 @@ mod garde_usage_comptes_reglage {
             .await
             .unwrap();
         let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
-        let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+        let tache = tokio::spawn(async move {
+            invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await
+        });
         let vue = attendre_une_requete_en_cours(&pool, ACCESSEUR, || tache.is_finished()).await;
         assert!(
             vue,
@@ -2282,6 +2357,8 @@ mod lignes_non_chiffrees {
     fn ligne(lt: LineType, rate: Decimal, price: Decimal, account: Option<i64>) -> NewInvoiceLine {
         let priced = lt == LineType::Priced;
         NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             description: if priced { "Ligne" } else { "Commentaire" }.into(),
             quantity: if priced { dec!(1) } else { Decimal::ZERO },
             unit_price: price,
@@ -2302,6 +2379,8 @@ mod lignes_non_chiffrees {
         lines: Vec<NewInvoiceLine>,
     ) -> Result<invoices::ValidatedInvoice, DbError> {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -2310,10 +2389,16 @@ mod lignes_non_chiffrees {
             lines,
             project_id: None,
         };
-        let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+        let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
             .await
             .expect("create invoice");
-        invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id).await
+        invoices::validate_invoice(
+            pool,
+            seeded.company_id,
+            inv.id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
     }
 
     /// Les lignes d'écriture, dans l'ordre : (compte, débit, crédit).

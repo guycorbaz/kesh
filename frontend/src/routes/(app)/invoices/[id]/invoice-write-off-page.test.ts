@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -125,6 +126,7 @@ function settlement(
     settledOn: "2026-03-05",
     settlementType: "internal_account",
     writeOffNature: null,
+    feeAmount: "0.00",
     cancellable: true,
     cancelBlockedBy: null,
     cancelBlockedLabel: null,
@@ -167,7 +169,7 @@ describe("fiche facture — le bouton « Solder le reste »", () => {
   it("masqué pour un rôle en lecture seule (mutation : `canManage` retiré)", async () => {
     auth.currentUser = { role: "Consultation", username: "l", userId: "2" };
     const r = render(Page);
-    await r.findByTestId("settle-open");
+    await r.findByTestId("invoice-detail-date");
     expect(r.queryByTestId("write-off-open")).toBeNull();
   });
 

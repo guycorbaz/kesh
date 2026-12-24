@@ -975,6 +975,7 @@ async fn a_closed_fiscal_year_is_for_the_admin_in_session_only(pool: MySqlPool) 
     assert_eq!(snapshot(&pool, ctx.seeded.company_id).await, before);
     assert_eq!(ctx.version(id).await, version, "un refus n'écrit rien");
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
     let _ = cle;
 
     let (status, body) = ctx
@@ -1471,6 +1472,7 @@ async fn nothing_to_do_writes_nothing(pool: MySqlPool) {
     let versions = entry_versions(&pool, &entries).await;
     let version = ctx.version(id).await;
     let traces = audits(&pool, "invoice.project_reassigned").await.len();
+    let entry_traces = traces_of(&pool, REASSIGNED).await.len();
 
     let (status, body) = ctx
         .reassign(&ctx.admin, id, Some(ctx.q), version, None)
@@ -1484,6 +1486,7 @@ async fn nothing_to_do_writes_nothing(pool: MySqlPool) {
         audits(&pool, "invoice.project_reassigned").await.len(),
         traces
     );
+    assert_eq!(traces_of(&pool, REASSIGNED).await.len(), entry_traces);
 }
 
 /// AC11 — une facture à Q dont une ligne diverge (donnée historique) est
@@ -1566,6 +1569,9 @@ async fn an_acknowledgement_in_an_open_period_is_not_recorded(pool: MySqlPool) {
     assert_eq!(status, 200, "{body}");
     let traces = audits(&pool, "invoice.project_reassigned").await;
     assert_eq!(traces[0].3["closedPeriodsAcknowledged"], false);
+    let entry_traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(entry_traces.len(), 1);
+    assert_eq!(entry_traces[0].details["closedPeriodsAcknowledged"], false);
 }
 
 /// `projectId` est exigé : un corps qui l'omet ne retire pas le compte.
@@ -1709,6 +1715,7 @@ async fn a_grouped_settlement_is_refused(pool: MySqlPool) {
     );
     assert_eq!((ctx.version(a).await, ctx.version(b).await), (va, vb));
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
 }
 
 /// 43-6 AC1 (revue P1, E1) — la facture `a` réglée en partie depuis sa fiche
@@ -1792,6 +1799,7 @@ async fn the_grouped_refusal_comes_before_target_and_closed_period(pool: MySqlPo
     assert_grouped_refusal(status, &body, a, group);
     assert_eq!(snapshot(&pool, ctx.seeded.company_id).await, before);
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
 }
 
 /// 43-6 AC4 — rien à changer (factures et toutes les lignes du groupe, banque
@@ -1853,5 +1861,432 @@ async fn an_uncancelled_group_lets_the_invoice_move_again(pool: MySqlPool) {
     assert_eq!(
         invoice_projects(&pool, &[a, b]).await,
         vec![Some(ctx.q), Some(ctx.p)]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 110-3 (#1450) — une trace au nom de chaque écriture réimputée
+// ---------------------------------------------------------------------------
+
+/// L'action écrite au nom de chaque écriture modifiée par le geste.
+const REASSIGNED: &str = "journal_entry.project_reassigned";
+
+/// Une entrée d'audit relevée en entier (le helper `audits` ne rend ni l'`id`
+/// d'audit ni l'`entity_type`, qu'exigent l'entité et l'ordre).
+struct Trace {
+    id: i64,
+    entity_type: String,
+    entity_id: i64,
+    actor_type: String,
+    key: Option<i64>,
+    details: Value,
+}
+
+async fn traces_of(pool: &MySqlPool, action: &str) -> Vec<Trace> {
+    type Row = (i64, String, i64, String, Option<i64>, Option<Value>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, entity_type, entity_id, actor_type, actor_api_key_id, details_json \
+         FROM audit_log WHERE action = ? ORDER BY id",
+    )
+    .bind(action)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    rows.into_iter()
+        .map(|(id, entity_type, entity_id, actor_type, key, d)| Trace {
+            id,
+            entity_type,
+            entity_id,
+            actor_type,
+            key,
+            details: d.unwrap_or(Value::Null),
+        })
+        .collect()
+}
+
+/// Les lignes des écritures `entries`, lues **par SQL** (hors du code testé),
+/// par `id` de ligne croissant : `(ligne, écriture, compte)`.
+async fn lines_of(pool: &MySqlPool, entries: &[i64]) -> Vec<(i64, i64, Option<i64>)> {
+    let mut out = Vec::new();
+    for e in entries {
+        let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
+            "SELECT id, entry_id, project_id FROM journal_entry_lines WHERE entry_id = ?",
+        )
+        .bind(e)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        out.extend(rows);
+    }
+    out.sort_unstable_by_key(|(line, _, _)| *line);
+    out
+}
+
+/// Les `details` attendus d'une trace d'écriture, construits depuis les lignes
+/// lues **avant** le geste : seules les lignes dont le compte diffère de la
+/// cible, `fromProjectId` = leur compte antérieur.
+fn expected_details(
+    invoice_id: i64,
+    before: &[(i64, i64, Option<i64>)],
+    to: Option<i64>,
+    changed_entries: &[i64],
+    acknowledged: bool,
+) -> Value {
+    let lines: Vec<Value> = before
+        .iter()
+        .filter(|(_, _, p)| *p != to)
+        .map(|(line, entry, p)| {
+            json!({ "entryId": entry, "lineId": line, "fromProjectId": p, "toProjectId": to })
+        })
+        .collect();
+    json!({
+        "invoiceId": invoice_id,
+        "lines": lines,
+        "journalEntryIds": changed_entries,
+        "closedPeriodsAcknowledged": acknowledged,
+    })
+}
+
+/// AC1 — facture payée P → Q : une trace par écriture modifiée (vente,
+/// règlement manuel, encaissement rapproché, solde), entité l'écriture, `details`
+/// complets et identiques, posées par écriture croissante et **avant** celle de
+/// la facture (mutations a, g, h).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn each_modified_entry_gets_its_own_trace(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    // Un brouillon de remplissage décale l'identifiant de la facture : sans lui,
+    // facture et société portent toutes deux 1 et `invoiceId` ne serait prouvé que
+    // par coïncidence (mutation « company_id au lieu de invoice_id »).
+    let filler = ctx.draft(None, sale_day()).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    assert_ne!(id, filler, "montage : identifiant décalé");
+    assert_ne!(
+        id, ctx.seeded.company_id,
+        "montage : la facture ne porte pas l'identifiant de la société"
+    );
+    let entries = linked_entries(&pool, id).await;
+    assert_eq!(
+        entries.len(),
+        4,
+        "montage : vente, règlement, rapproché, solde"
+    );
+    let before = lines_of(&pool, &entries).await;
+    assert!(
+        !before.is_empty() && before.iter().all(|(_, _, p)| *p == Some(ctx.p)),
+        "montage : aucune ligne n'est à Q avant le geste : {before:?}"
+    );
+    let versions = entry_versions(&pool, &entries).await;
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        entry_versions(&pool, &entries).await,
+        versions.iter().map(|v| v + 1).collect::<Vec<_>>()
+    );
+    let traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(
+        traces.iter().map(|t| t.entity_id).collect::<Vec<_>>(),
+        entries,
+        "une trace par écriture modifiée, par écriture croissante"
+    );
+    let want = expected_details(id, &before, Some(ctx.q), &entries, false);
+    for t in &traces {
+        assert_eq!(t.entity_type, "journal_entry");
+        assert_eq!(t.actor_type, "user");
+        assert_eq!(t.details, want);
+    }
+    let invoice_traces = traces_of(&pool, "invoice.project_reassigned").await;
+    assert_eq!(invoice_traces.len(), 1, "la trace de la facture reste");
+    assert!(
+        traces.last().unwrap().id < invoice_traces[0].id,
+        "les traces d'écriture précèdent celle de la facture"
+    );
+}
+
+/// AC1 « ni plus » — facture à Q, une ligne du règlement mise à P : une seule
+/// trace (celle du règlement), `lines` n'a qu'un élément, `fromProjectId` = P et
+/// non le compte de la facture (mutations b, e, f).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_entry_already_at_the_target_has_no_trace(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let d = sale_day();
+    let id = ctx.validated(Some(ctx.q), d).await;
+    ctx.settle(id, "40.00", d + Duration::days(5)).await;
+    let entries = linked_entries(&pool, id).await;
+    assert_eq!(entries.len(), 2, "montage : vente et règlement");
+    sqlx::query(
+        "UPDATE journal_entry_lines SET project_id = ? WHERE entry_id = ? ORDER BY id LIMIT 1",
+    )
+    .bind(ctx.p)
+    .bind(entries[1])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = lines_of(&pool, &entries).await;
+    let diverging = before.iter().filter(|(_, _, p)| *p == Some(ctx.p)).count();
+    assert_eq!(diverging, 1, "montage : une seule ligne à P");
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    let traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(traces.len(), 1, "seule l'écriture qui diverge");
+    assert_eq!(traces[0].entity_id, entries[1]);
+    let want = expected_details(id, &before, Some(ctx.q), &[entries[1]], false);
+    assert_eq!(want["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(want["lines"][0]["fromProjectId"], ctx.p);
+    assert_eq!(traces[0].details, want);
+}
+
+/// AC1 — une facture validée sans compte : `fromProjectId` vaut `null` (JSON
+/// `null`, non absent) pour chaque ligne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_line_without_account_is_traced_with_a_null_origin(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let d = sale_day();
+    let id = ctx.validated(None, d).await;
+    ctx.settle(id, "40.00", d + Duration::days(5)).await;
+    let entries = linked_entries(&pool, id).await;
+    let before = lines_of(&pool, &entries).await;
+    assert!(
+        !before.is_empty() && before.iter().all(|(_, _, p)| p.is_none()),
+        "montage : aucune ligne n'a de compte"
+    );
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    let traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(traces.len(), entries.len());
+    let want = expected_details(id, &before, Some(ctx.q), &entries, false);
+    for t in &traces {
+        assert_eq!(t.details, want);
+        for l in t.details["lines"].as_array().unwrap() {
+            assert!(l["fromProjectId"].is_null() && l.get("fromProjectId").is_some());
+        }
+    }
+}
+
+/// AC2 — facture annulée : la vente et l'avoir ont leur trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_cancelled_invoice_traces_its_sale_and_credit_note(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = cancelled_invoice(&ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    assert_eq!(entries.len(), 2, "montage : vente et avoir");
+    let before = lines_of(&pool, &entries).await;
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    let traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(
+        traces.iter().map(|t| t.entity_id).collect::<Vec<_>>(),
+        entries
+    );
+    let want = expected_details(id, &before, Some(ctx.q), &entries, false);
+    assert!(traces.iter().all(|t| t.details == want));
+}
+
+/// AC2 — un brouillon n'a pas d'écriture : la trace de la facture seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_draft_has_no_entry_trace(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.draft(Some(ctx.p), sale_day()).await;
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(audits(&pool, "invoice.project_reassigned").await.len(), 1);
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
+}
+
+/// AC6 — la facture dont seule la pièce change (toutes ses lignes déjà à Q) :
+/// `journalEntryIds: []`, la trace de la facture, **aucune** trace d'écriture
+/// (mutation b).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn only_the_invoice_changes_without_an_entry_trace(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.validated(Some(ctx.p), sale_day()).await;
+    let entries = linked_entries(&pool, id).await;
+    sqlx::query("UPDATE journal_entry_lines SET project_id = ? WHERE entry_id = ?")
+        .bind(ctx.q)
+        .bind(entries[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["journalEntryIds"], json!([]));
+    assert_eq!(audits(&pool, "invoice.project_reassigned").await.len(), 1);
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
+}
+
+/// AC4 — par une clé d'API : chaque trace d'écriture porte `actor_type =
+/// 'api_key'` et la clé, comme celle de la facture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_entry_traces_name_the_api_key(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    let (cle, secret) = common::audit_traces::create_key_via_http(
+        &ctx.client,
+        &ctx.base_url,
+        &ctx.admin,
+        "rw",
+        "read-write",
+    )
+    .await;
+    let version = ctx.version(id).await;
+
+    let (status, body) = ctx.reassign(&secret, id, Some(ctx.q), version, None).await;
+
+    assert_eq!(status, 200, "{body}");
+    let mut traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(traces.len(), entries.len());
+    traces.extend(traces_of(&pool, "invoice.project_reassigned").await);
+    for t in &traces {
+        assert_eq!(t.actor_type, "api_key");
+        assert_eq!(t.key, Some(cle));
+    }
+}
+
+/// AC10 — exposition mixte (le verrou des livres couvre la vente et le premier
+/// règlement, pas les deux suivants) : `closedPeriodsAcknowledged` est celui du
+/// **geste**, `true` dans les quatre traces d'écriture et dans celle de la
+/// facture (mutation d).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_acknowledgement_flag_is_the_gestures_in_every_trace(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    let before = lines_of(&pool, &entries).await;
+    lock_books(&ctx, sale_day() + Duration::days(7)).await;
+    let version = ctx.version(id).await;
+
+    let (status, body) = ctx
+        .reassign(&ctx.admin, id, Some(ctx.q), version, Some(true))
+        .await;
+
+    assert_eq!(status, 200, "{body}");
+    let traces = traces_of(&pool, REASSIGNED).await;
+    assert_eq!(traces.len(), 4);
+    let want = expected_details(id, &before, Some(ctx.q), &entries, true);
+    for t in &traces {
+        assert_eq!(t.details, want);
+    }
+    let invoice = audits(&pool, "invoice.project_reassigned").await;
+    assert_eq!(invoice[0].3["closedPeriodsAcknowledged"], true);
+}
+
+/// AC5 (a) — l'échec de la trace d'**une écriture** fait échouer le geste
+/// entier : ni compte, ni version, ni trace de la facture (mutation c1).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_failing_entry_trace_fails_the_whole_gesture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    let version = ctx.version(id).await;
+    let versions = entry_versions(&pool, &entries).await;
+    sqlx::raw_sql(
+        "CREATE TRIGGER t_110_3_fail_entry BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'journal_entry.project_reassigned' THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '110-3 entry trace'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = ctx
+        .reassign(&ctx.admin, id, Some(ctx.q), version, None)
+        .await;
+
+    sqlx::query("DROP TRIGGER t_110_3_fail_entry")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(status >= 500, "le geste échoue : {status} {body}");
+    assert!(
+        line_projects(&pool, &entries)
+            .await
+            .iter()
+            .all(|p| *p == Some(ctx.p))
+    );
+    assert_eq!(entry_versions(&pool, &entries).await, versions);
+    assert_eq!(ctx.invoice(id).await["projectId"], ctx.p);
+    assert_eq!(ctx.version(id).await, version);
+    assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
+    assert!(traces_of(&pool, REASSIGNED).await.is_empty());
+}
+
+/// AC5 (b) — l'échec de la trace de la **facture**, écrite après, fait
+/// disparaître les traces d'écriture déjà insérées (mutation c2).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_failing_invoice_trace_removes_the_entry_traces(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    let version = ctx.version(id).await;
+    let versions = entry_versions(&pool, &entries).await;
+    sqlx::raw_sql(
+        "CREATE TRIGGER t_110_3_fail_invoice BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'invoice.project_reassigned' THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '110-3 invoice trace'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = ctx
+        .reassign(&ctx.admin, id, Some(ctx.q), version, None)
+        .await;
+
+    sqlx::query("DROP TRIGGER t_110_3_fail_invoice")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(status >= 500, "le geste échoue : {status} {body}");
+    assert!(
+        line_projects(&pool, &entries)
+            .await
+            .iter()
+            .all(|p| *p == Some(ctx.p))
+    );
+    assert_eq!(entry_versions(&pool, &entries).await, versions);
+    assert!(
+        traces_of(&pool, REASSIGNED).await.is_empty(),
+        "aucune trace d'écriture ne subsiste"
+    );
+}
+
+/// AC3 — l'*Historique* d'une écriture réimputée (l'adresse du lien :
+/// `entityType=journal_entry&entityId=<identifiant interne>`) montre la trace,
+/// libellée, jamais le code ni la clé brute.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_entry_history_shows_the_reassignment(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = paid_invoice(&pool, &ctx).await;
+    let entries = linked_entries(&pool, id).await;
+    let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
+    assert_eq!(status, 200, "{body}");
+
+    let journal = ctx
+        .get(&format!(
+            "/api/v1/audit-log?entityType=journal_entry&entityId={}",
+            entries[0]
+        ))
+        .await;
+
+    let items = journal["items"].as_array().unwrap();
+    let item = items
+        .iter()
+        .find(|i| i["action"] == REASSIGNED)
+        .unwrap_or_else(|| panic!("la trace de réimputation manque : {journal}"));
+    assert_eq!(
+        item["actionLabel"],
+        "Compte analytique de l'écriture changé"
     );
 }

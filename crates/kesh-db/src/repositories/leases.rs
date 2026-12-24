@@ -661,28 +661,37 @@ pub async fn reactivate(
 
 /// Toutes les fiches de la société, archivées comprises (export de
 /// souveraineté), par identifiant.
-pub async fn list_all_by_company(pool: &MySqlPool, company_id: i64) -> Result<Vec<Lease>, DbError> {
+///
+/// Générique sur l'exécuteur : l'export de souveraineté lit sur la connexion de
+/// son instantané (`snap.conn()`), comme les autres tables.
+pub async fn list_all_by_company<'e, E>(executor: E, company_id: i64) -> Result<Vec<Lease>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     sqlx::query_as::<_, Lease>(&format!(
         "SELECT {COLUMNS} FROM leases l WHERE l.company_id = ? ORDER BY l.id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
 
 /// Toutes les lignes d'historique des fiches de la société (export de
 /// souveraineté), par fiche puis par date — scopées par jointure sur `leases`.
-pub async fn list_all_rents_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_rents_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<LeaseRent>, DbError> {
+) -> Result<Vec<LeaseRent>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     sqlx::query_as::<_, LeaseRent>(&format!(
         "SELECT {RENT_COLUMNS} FROM lease_rents r JOIN leases l ON l.id = r.lease_id \
          WHERE l.company_id = ? ORDER BY r.lease_id, r.valid_from"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -133,6 +133,8 @@
 				isClient: false,
 				isSupplier: true,
 				addressStructured: { ...address },
+				// Story 85-4b (AC-11) : la création rapide ne saisit pas de numéro TVA.
+				vatNumber: null,
 			});
 			onCreated(created);
 		} catch (err) {

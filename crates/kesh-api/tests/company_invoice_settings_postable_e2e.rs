@@ -15,6 +15,7 @@
 //!
 //! Pré-requis : MariaDB démarré localement.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -116,7 +117,7 @@ fn forge_admin_jwt(user_id: i64, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -203,7 +204,7 @@ async fn create_account(
     }
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -215,6 +216,7 @@ async fn create_account(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -477,8 +479,9 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
         .unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -507,14 +510,18 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
     .id;
     let (invoice, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

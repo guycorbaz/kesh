@@ -42,7 +42,9 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{NewJournalEntry, NewJournalEntryLine};
 use kesh_db::errors::{DbError, SettlementCancelBlocker};
-use kesh_db::repositories::{journal_entries, reconciliation_cancel, supplier_invoices};
+use kesh_db::repositories::{
+    grouped_settlements, journal_entries, reconciliation_cancel, supplier_invoices,
+};
 use kesh_db::test_fixtures::{
     SeededCompany, attendre_des_requetes_en_cours, seed_accounting_company,
 };
@@ -73,6 +75,7 @@ async fn ecriture_propre(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["3000"],
@@ -80,6 +83,7 @@ async fn ecriture_propre(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
                     credit: dec!(80.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -370,12 +374,18 @@ async fn s536a_ac2_l_inverse_d_une_ecriture_seule_est_datee_de_l_origine(pool: M
 async fn s536a_ac3_un_exercice_rouvert_recoit_l_inverse_et_se_recloture(pool: MySqlPool) {
     let (seeded, fy_2019, entry, tx_id) = monter(&pool).await;
     let (c, u) = (seeded.company_id, seeded.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let avant = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, tx_id, Acteur::utilisateur(u))
@@ -385,7 +395,7 @@ async fn s536a_ac3_un_exercice_rouvert_recoit_l_inverse_et_se_recloture(pool: My
     let ((_, date, fy, _), _) = inverse_de(&pool, entry).await;
     assert_eq!((date, fy), (jour(2019, 6, 3), fy_2019));
     assert_eq!(ecritures_de(&pool, seeded.fiscal_year_id).await, avant);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -592,9 +602,14 @@ async fn the_classification_knows_the_supplier_settlement(pool: MySqlPool) {
     assert_eq!(kind_of(&pool, c, bt_propre).await, Some("entry"));
 
     // Le règlement détaché : la facture payée puis annulée.
-    supplier_invoices::cancel(&pool, c, r.supplier_invoice_id, seeded.admin_user_id)
-        .await
-        .expect("annulation de la facture payée");
+    supplier_invoices::cancel(
+        &pool,
+        c,
+        r.supplier_invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation de la facture payée");
     assert_eq!(
         kind_of(&pool, c, r.bank_transaction_id).await,
         Some("entry"),
@@ -921,12 +936,18 @@ async fn s536a_ac6_a_supplier_settlement_reverses_in_a_reopened_year(pool: MySql
     let fy_2019 = exercice_2019(&pool, c).await;
     let f = preparer(&pool, &seeded).await;
     let r = reglement_rapproche(&pool, &seeded, f, "FF-2019R", jour(2019, 6, 3), dec!(75.50)).await;
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy_2019, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy_2019,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour = ecritures_de(&pool, seeded.fiscal_year_id).await;
 
     reconciliation_cancel::cancel(&pool, c, r.bank_transaction_id, Acteur::utilisateur(u))
@@ -941,7 +962,7 @@ async fn s536a_ac6_a_supplier_settlement_reverses_in_a_reopened_year(pool: MySql
         .await
         .unwrap();
     assert_eq!(statut, "open");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy_2019)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy_2019)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -1051,7 +1072,7 @@ async fn unreconciliation_and_invoice_cancellation_race_without_a_mixed_state(po
     let facture = r.supplier_invoice_id;
     let annulation = tokio::spawn(async move {
         retry_on_deadlock("test::supplier_invoices::cancel", || {
-            supplier_invoices::cancel(&p, c, facture, u)
+            supplier_invoices::cancel(&p, c, facture, Acteur::utilisateur(u))
         })
         .await
     });
@@ -1171,6 +1192,57 @@ async fn a_supplier_unreconciliation_waits_for_a_concurrent_close(pool: MySqlPoo
         "le geste devait attendre la clôture puis refuser l'exercice clos — reçu {result:?}"
     );
     assert_supplier_link_intact(&pool, &seeded, r, ecritures).await;
+}
+
+/// #1256 — **le plan de la lecture verrouillante des membres fournisseur**
+/// (`grouped_settlements::locked_supplier_members`, `SELECT … FOR UPDATE`) passe par
+/// l'index de `settlement_journal_entry_id`, comme celui du classement : un parcours par
+/// `idx_supplier_invoices_company_status` verrouillerait **toutes** les factures payées de la
+/// société. Même décor que le test du classement (trois factures payées).
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_locked_supplier_members_read_the_settlement_entry_index(pool: MySqlPool) {
+    use sqlx::Row;
+    let (seeded, r) = monter_fournisseur(&pool).await;
+    let f = preparer_sans_reglages(&pool, &seeded, r).await;
+    for (numero, montant) in [("FF-PLAN-2", dec!(10.00)), ("FF-PLAN-3", dec!(20.00))] {
+        fournisseur_rapproche::facture_payee(&pool, &seeded, f, numero, jour(2026, 6, 16), montant)
+            .await;
+    }
+    let lie = grouped_settlements::LOCKED_SUPPLIER_MEMBERS_SQL
+        .replacen('?', &seeded.company_id.to_string(), 1)
+        .replacen('?', &r.settlement_entry_id.to_string(), 1);
+    assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
+    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lignes.len(), 1, "{lie}");
+    let cle: Option<String> = lignes[0].try_get("key").unwrap();
+    assert_eq!(
+        cle.as_deref(),
+        Some("fk_supplier_invoices_settlement_je"),
+        "⛔ la lecture verrouillante des membres verrouillerait d'autres factures que les siennes"
+    );
+}
+
+/// #1256 — le prédicat des membres est **recopié** du classement : un changement de l'un
+/// sans l'autre rougit. Les deux filtrent sur la société, l'écriture de règlement et le statut
+/// `paid` ; le classement ne porte ni `ORDER BY`, que les membres ajoutent.
+#[test]
+fn the_supplier_members_predicate_is_the_classification_predicate() {
+    let normalise = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let membres = normalise(grouped_settlements::SUPPLIER_MEMBERS_WHERE);
+    let classement = normalise(reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL);
+    let predicat = "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid'";
+    assert!(
+        classement.ends_with(predicat),
+        "le classement a changé de prédicat : {classement}"
+    );
+    assert_eq!(
+        membres.trim_end_matches(" ORDER BY id"),
+        predicat,
+        "les membres ont un prédicat différent de celui du classement : {membres}"
+    );
 }
 
 /// T-a12 (AC-a4) — **le plan de la lecture verrouillante du classement** passe

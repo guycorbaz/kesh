@@ -231,7 +231,7 @@ if [ -n "$APRES" ]; then
 fi
 
 # Valeurs factices : celles de `docs/testing.md`, littérales et sans portée.
-ADMIN_NOM=admin
+ADMIN_NOM='admin'
 ADMIN_MDP=e2e-admin-password-12chars
 JWT=dev-secret-at-least-32-bytes-long-for-testing
 SMTP_HOTE=smtp.invalid
@@ -426,31 +426,47 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines"
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations"
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom
 # entre apostrophes inverses (`CHAR(96)`) : la projection de D2 (Story 49-1d) les relit telles quelles.
 COLONNES=$L/colonnes-avant
 est_table() { case " $TABLES " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+# Une table de `TABLES` absente de la base d'avant (Epic 104, #397) : elle naît de la montée. Son
+# fichier d'empreinte porte alors le marqueur ci-dessous, son nom va à `$L/tables-absentes-avant`.
+# Après la montée et après l'import, elle DOIT exister (sinon la liste est périmée : échec), et sa
+# différence avec l'avant compte comme l'ajout attendu, non comme un écart ; au retour, l'image
+# d'avant ne la porte pas, et le marqueur se compare au marqueur, à l'égalité stricte. Une table
+# présente avant et absente après rend le marqueur, que la comparaison voit comme tout écart.
+TABLE_ABSENTE_MARQUEUR="-- table absente de la base --"
+TABLES_ABSENTES_AVANT=$L/tables-absentes-avant
+absente_avant() { [ -f "$TABLES_ABSENTES_AVANT" ] && /usr/bin/grep -qxF -- "$1" "$TABLES_ABSENTES_AVANT"; }
+# Le nombre de tables de ce nom dans la base courante (0 ou 1), sur la sortie.
+table_presente() { SQL "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'"; }
 empreinte() { # $1 = étiquette
-  local o=$L/empreinte-$1 j=$L/projection-$1 t id
+  local o=$L/empreinte-$1 j=$L/projection-$1 t id n
   mkdir -p "$o" "$j"
   SQL "SELECT version, description, success, HEX(checksum) FROM _sqlx_migrations ORDER BY version" > "$o/migrations" || return 1
   if [ "$1" = avant ]; then
     mkdir -p "$COLONNES"
+    : > "$TABLES_ABSENTES_AVANT"
     for t in $TABLES; do
+      n=$(table_presente "$t") || return 1
+      if [ "$n" = 0 ]; then echo "$t" >> "$TABLES_ABSENTES_AVANT"; continue; fi
       SQL "SET SESSION group_concat_max_len = 65535; SELECT GROUP_CONCAT(CONCAT(CHAR(96), COLUMN_NAME, CHAR(96)) ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$t'" > "$COLONNES/$t" || return 1
       [ -s "$COLONNES/$t" ] && [ "$(cat "$COLONNES/$t")" != NULL ] || return 1
     done
   fi
   for t in $TABLES; do
+    n=$(table_presente "$t") || return 1
+    if [ "$n" = 0 ]; then printf '%s\n' "$TABLE_ABSENTE_MARQUEUR" > "$o/$t"; continue; fi
     # `ORDER BY 1` : la première colonne, `id` ou `company_id` (réglages de facturation).
     SQL "SELECT * FROM $t ORDER BY 1" > "$o/$t" || return 1
     # Projection sur les colonnes d'avant, pour une table que `--diff-attendu` nomme : hors de
     # l'empreinte (son dossier propre), comparée par `ecarts_hors_attendu`. Une colonne d'avant
     # retirée ou renommée fait échouer la requête, donc la phase : voulu.
-    if [ "$1" != avant ] && attendu_en_diff "$t"; then
+    if [ "$1" != avant ] && attendu_en_diff "$t" && ! absente_avant "$t"; then
       SQL "SELECT $(cat "$COLONNES/$t") FROM $t ORDER BY 1" > "$j/$t" || return 1
     fi
   done
@@ -469,11 +485,12 @@ empreinte() { # $1 = étiquette
   for id in $(cat "$L/ids-factures"); do api GET "/api/v1/invoices/$id" | jq -S . >> "$o/api" || return 1; done
   for id in $(cat "$L/ids-fournisseur"); do api GET "/api/v1/supplier-invoices/$id" | jq -S . >> "$o/api" || return 1; done
   for id in $(cat "$L/ids-avoirs"); do api GET "/api/v1/credit-notes/$id" | jq -S . >> "$o/api" || return 1; done
-  # Le rapport TVA de la période du peuplement (D10) : le seul lecteur filtré par le type de
-  # ligne que la recette fait tourner sur les données d'avant. Gardé aussi à part, pour le
-  # contrôle de non-vacuité de la phase 1.
-  api GET "/api/v1/reports/vat?$(cat "$L/requete-tva")" | jq -S . > "$L/tva-$1.json" || return 1
-  cat "$L/tva-$1.json" >> "$o/api"
+  # Story 83-6 (AC-5, C-2-12, 2026-12-08) : l'ancien rapport par taux, `GET /api/v1/reports/vat`,
+  # n'existe plus depuis la release des Epics 81 à 83 ; sa sonde (D10) est retirée des DEUX côtés —
+  # l'image de départ le sert, le binaire neuf non : la comparaison avant = après était impossible
+  # par construction. Elle était le seul lecteur filtré par le type de ligne de facture ; le
+  # décompte qui le remplace lit le grand livre codé, non les factures. La route neuve est sondée
+  # après la montée, à sens unique (phase 2).
   (cd "$o" && md5sum -- *) | awk '{print $2, $1}' | sort > "$L/empreinte-$1.md5"
 }
 # Les fichiers qui diffèrent entre deux empreintes, un par ligne.
@@ -520,7 +537,10 @@ projection_identique() { # $1 = fichier, $2, $3 = étiquettes
 ecarts_hors_attendu() { # $1 = phase, $2, $3 = étiquettes
   local e faute=""
   for e in $(ecarts "$2" "$3"); do
-    if ! attendu_en_diff "$e"; then
+    if est_table "$e" && absente_avant "$e"; then
+      # L'ajout attendu : absente avant, présente ici ; `tables_nees_presentes` l'exige aussi.
+      [ "$(cat "$L/empreinte-$3/$e")" != "$TABLE_ABSENTE_MARQUEUR" ] || faute="$faute $e (toujours absente)"
+    elif ! attendu_en_diff "$e"; then
       faute="$faute $e"
     elif { est_table "$e" || [ "$e" = api ]; } && ! projection_identique "$e" "$2" "$3"; then
       # Story 49-1d (D2) : une table ou `api` nommés ne peuvent différer que par ajout.
@@ -528,6 +548,16 @@ ecarts_hors_attendu() { # $1 = phase, $2, $3 = étiquettes
     fi
   done
   [ -z "$faute" ] || echec "$1" "écart hors de --diff-attendu ($2 → $3) :$faute"
+}
+# Chaque table absente de la base d'avant existe à l'empreinte `$2` (après la montée, après l'import) :
+# une table qui n'arrive jamais rendrait le marqueur des deux côtés, égal, et passerait sans rien dire.
+tables_nees_presentes() { # $1 = phase, $2 = étiquette
+  local t
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    [ "$(cat "$L/empreinte-$2/$t")" != "$TABLE_ABSENTE_MARQUEUR" ] \
+      || echec "$1" "table $t absente avant et toujours absente ($2) : la montée ne la crée pas"
+  done < "$TABLES_ABSENTES_AVANT"
 }
 journal_sans_erreur() { # $1 = phase, $2 = journal
   # « Recovery effectué » est au niveau ERROR à dessein : c'est l'avis du compte d'administration
@@ -665,7 +695,7 @@ peupler "écriture des réglages de facturation" PUT /api/v1/company/invoice-set
 R=$(peupler client POST /api/v1/contacts -d '{"contactType":"Personne","name":"Synthetique","firstName":"Pia","lastName":"Synthetique","isClient":true,"isSupplier":false,"addressStructured":{"street":"Marktgasse","building":"28","postalCode":"9400","city":"Rorschach","country":"CH"},"defaultPaymentTerms":"30 jours net"}') || exit $?
 CLIENT=$(id_de 1 client "$R") || exit $?
 # Huit factures (D1), dans l'ordre de leurs pièces : F1 à F8. Les désignations de F2 à F8 restent
-# dans ce que la 49-4b ne change pas (au plus 44 caractères, ASCII imprimable, espaces simples,
+# dans ce que la 106-2 (#1363) ne change pas (au plus 44 caractères et 87 mm à 9 pt, ASCII imprimable, espaces simples,
 # aucune de bord) ; celle de F1, figée, dépasse 44 caractères.
 ligne() { printf '{"description":"%s","quantity":"%s","unitPrice":"%s","vatRate":"%s"}' "$1" "$2" "$3" "$4"; }
 : > "$L/ids-factures"
@@ -777,19 +807,55 @@ while read -r piece id; do
   [ -n "$num" ] || echec 1 "numéro de $piece illisible"
   printf '%s %s %s\n' "$piece" "$id" "$num" >> "$L/pieces"
 done < "$L/pieces-ids"
-# Le rapport TVA de la période du peuplement (D10), sur l'exercice du jour.
-EXERCICE=$(SQL "SELECT id FROM fiscal_years WHERE start_date <= '$JOUR' AND end_date >= '$JOUR' ORDER BY id LIMIT 1")
-[[ "$EXERCICE" =~ ^[0-9]+$ ]] || echec 1 "aucun exercice ne couvre le $JOUR"
-printf 'fiscalYearId=%s&periodStart=%s&periodEnd=%s' "$EXERCICE" "$JOUR" "$JOUR" > "$L/requete-tva"
+# Story 83-6 (AC-5, 2026-12-08) : la requête de l'ancien rapport par taux (D10) et son contrôle de
+# non-vacuité (AC8, « sans chiffre d'affaires ») sont retirés avec la route.
+
+# Release 0.28.0 : les décomptes de TVA, quand l'image de départ les connaît (tables nées à la 0.27.0). Sans
+# eux, `vat_returns` et `vat_return_settlement_cancellations` seraient vides à l'empreinte d'avant, donc
+# comparées à vide. Tout porte sur l'année PRÉCÉDENTE, seule inscrite au registre : son dernier trimestre est
+# clos quel que soit le jour de la recette, et les factures du jour ne changent pas. Une vente codée, un
+# décompte déposé, comptabilisé, puis sa comptabilisation annulée.
+if [ "$(table_presente vat_returns)" = 1 ]; then
+  AN=$((${JOUR%%-*} - 1))
+  compte_tva() { # $1 = numéro, $2 = rôle ; rend l'identifiant du compte créé
+    local r
+    r=$(peupler "compte $1" POST /api/v1/accounts -d "{\"number\":\"$1\",\"name\":\"Compte TVA de recette\",\"accountType\":\"Liability\",\"parentId\":null,\"role\":\"$2\"}") || exit $?
+    id_de 1 "compte $1" "$r"
+  }
+  TVA_DUE=$(compte_tva 2290 VatPayable) || exit $?
+  compte_tva 2291 VatSettlement >/dev/null || exit $?
+  peupler "jeu suisse de codes TVA" POST /api/v1/vat-codes/swiss-set -d '{}' >/dev/null || exit $?
+  R=$(peupler "lecture des codes TVA" GET /api/v1/vat-codes) || exit $?
+  CODE_TVA=$(printf '%s' "$R" | jq -r '[.[]|select(.code=="TVA")][0].id // empty')
+  [ -n "$CODE_TVA" ] || echec 1 "code TVA du jeu suisse introuvable"
+  peupler "inscription au registre" POST /api/v1/vat-settings/registrations -d "{\"registeredFrom\":\"$AN-01-01\",\"registeredTo\":\"$AN-12-31\",\"vatNumber\":\"CHE109322551\",\"reason\":\"Recette\"}" >/dev/null || exit $?
+  peupler "réglage TVA de $AN" PUT "/api/v1/vat-settings/years/$AN" -d '{"method":"effective","periodicity":"quarterly","consideration":"agreed","reason":"Recette"}' >/dev/null || exit $?
+  DEBITEURS=$(compte_numero 1100)
+  PRODUITS=$(printf '%s' "$COMPTES" | jq -r '[.[]|select(.accountType=="Revenue" and .active and .postable)][0].id // empty')
+  [ -n "$DEBITEURS" ] && [ -n "$PRODUITS" ] || echec 1 "comptes de la vente codée introuvables"
+  peupler "vente codée" POST /api/v1/journal-entries -d "{\"entryDate\":\"$AN-11-15\",\"journal\":\"OD\",\"description\":\"Vente codee de recette\",\"lines\":[{\"accountId\":$DEBITEURS,\"debit\":\"1081.00\",\"credit\":\"0\"},{\"accountId\":$PRODUITS,\"debit\":\"0\",\"credit\":\"1000.00\",\"vat\":{\"codeId\":$CODE_TVA,\"role\":\"base\",\"group\":1}},{\"accountId\":$TVA_DUE,\"debit\":\"0\",\"credit\":\"81.00\",\"vat\":{\"codeId\":$CODE_TVA,\"role\":\"tax\",\"group\":1}}]}" >/dev/null || exit $?
+  R=$(peupler "brouillon du décompte" POST /api/v1/vat-returns -d "{\"year\":$AN,\"period\":4}") || exit $?
+  DECOMPTE=$(id_de 1 "brouillon du décompte" "$R") || exit $?
+  version_decompte() { peupler "lecture du décompte" GET "/api/v1/vat-returns/$DECOMPTE" | jq -r .version; }
+  V=$(version_decompte) || exit $?
+  peupler "dépôt du décompte" POST "/api/v1/vat-returns/$DECOMPTE/file" -d "{\"version\":$V}" >/dev/null || exit $?
+  R=$(peupler "proposition de comptabilisation" GET "/api/v1/vat-returns/$DECOMPTE/settlement") || exit $?
+  R=$(printf '%s' "$R" | jq -c '{version, fingerprint: .proposal.fingerprint}') || echec 1 "proposition de comptabilisation illisible"
+  peupler "comptabilisation du décompte" POST "/api/v1/vat-returns/$DECOMPTE/settlement" -d "$R" >/dev/null || exit $?
+  V=$(version_decompte) || exit $?
+  peupler "annulation de la comptabilisation" DELETE "/api/v1/vat-returns/$DECOMPTE/settlement" -d "{\"version\":$V}" >/dev/null || exit $?
+  [ "$(SQL "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'")" = 1 ] || echec 1 "décompte de TVA : un dépôt attendu"
+  [ "$(SQL 'SELECT COUNT(*) FROM vat_return_settlement_cancellations')" = 1 ] \
+    || echec 1 "décompte de TVA : une comptabilisation annulée attendue"
+fi
 
 empreinte avant || echec 1 "empreinte avant"
 # Une table vide des deux côtés serait égale à vide (revue P2, B-P2-1) : chaque table de l'empreinte est peuplée.
 for t in $TABLES; do
+  # Une table absente avant naît de la montée : elle n'a rien d'avant à comparer (voir `absente_avant`).
+  if absente_avant "$t"; then echo "  table $t absente avant la montée : son apparition sera exigée"; continue; fi
   [ -s "$L/empreinte-avant/$t" ] || echec 1 "table $t vide à l'empreinte d'avant : sa comparaison serait à vide"
 done
-# AC8 : un rapport vide des deux côtés ne prouverait rien.
-jq -e '(.totalBaseHt | tonumber) != 0' "$L/tva-avant.json" >/dev/null 2>&1 \
-  || echec 1 "rapport TVA sans chiffre d'affaires ($L/tva-avant.json)"
 C -f --max-time 600 -o "$D/avant.keshbackup" "$URL/api/v1/admin/full-export" -H "Authorization: Bearer $TOKEN" \
   || echec 1 "export .keshbackup en échec"
 [ -s "$D/avant.keshbackup" ] || echec 1 ".keshbackup vide"
@@ -827,7 +893,21 @@ else
   [ "$NB_PRE" -eq 0 ] || echec 2 "une sauvegarde pre-upgrade sans migration"
 fi
 empreinte apres || echec 2 "empreinte après"
+tables_nees_presentes 2 apres
 ecarts_hors_attendu 2 avant apres
+# Story 83-6 (AC-5, C-2-12, C-6-7) — sonde à sens unique du décompte de la TVA, après la montée :
+# `GET /api/v1/vat-periods/<année du jour>` rend 200 (la liste des périodes, `.year`) ou
+# 409 VAT_FORM_UNAVAILABLE (l'année n'est pas réglée), jamais 404 ni 500. Le corps se lit en JSON :
+# là où Kesh sert l'application, une route absente rend 200 et la page HTML (repli du routeur).
+ANNEE_TVA=${JOUR%%-*}
+CODE=$(telecharger "/api/v1/vat-periods/$ANNEE_TVA" "$L/sonde-vat-periods.json")
+case "$CODE" in
+  200) jq -e --argjson a "$ANNEE_TVA" '.year == $a' "$L/sonde-vat-periods.json" >/dev/null 2>&1 \
+         || echec 2 "sonde du décompte : HTTP 200 sans la liste des périodes de $ANNEE_TVA ($L/sonde-vat-periods.json)" ;;
+  409) jq -e '.error.code == "VAT_FORM_UNAVAILABLE"' "$L/sonde-vat-periods.json" >/dev/null 2>&1 \
+         || echec 2 "sonde du décompte : HTTP 409 d'un autre code que VAT_FORM_UNAVAILABLE ($L/sonde-vat-periods.json)" ;;
+  *) echec 2 "sonde du décompte : HTTP $CODE au lieu de 200 ou 409 ($L/sonde-vat-periods.json)" ;;
+esac
 # Le crochet `--apres`, joué après l'empreinte de la montée (phase 2) et après celle de l'import (phase 5, revue P2,
 # E-P2-6) : ce qui ne vaut que pour la release doit tenir sur les deux bases. `PHASE_APRES` lui dit laquelle.
 jouer_crochet() { # $1 = phase
@@ -839,7 +919,7 @@ jouer_crochet() { # $1 = phase
   (
     cd "$D/cwd" || exit 1
     HOME=$D/home
-    PHASE_APRES=$1
+    export PHASE_APRES=$1 # exportée : lue par le crochet sourcé
     set -e
     . "$D/apres.sh"
   ) > "$L/apres-phase$1.log" 2>&1
@@ -927,6 +1007,7 @@ if [ "$IMPORT" = 1 ]; then
     -H "Authorization: Bearer $TOKEN" -F "file=@$D/avant.keshbackup")
   [ "$CODE_HTTP" = 200 ] || echec 5 "import : HTTP $CODE_HTTP ($L/import-reponse.json)"
   empreinte import || echec 5 "empreinte import"
+  tables_nees_presentes 5 import
   ecarts_hors_attendu 5 avant import
   jouer_crochet 5
   # F8 compris : l'archive, prise avant le retrait de son fichier, le porte.

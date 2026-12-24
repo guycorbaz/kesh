@@ -21,7 +21,7 @@
 //! `Decimal` → string, `NaiveDateTime` → ISO 8601 `YYYY-MM-DDTHH:MM:SS[.mmm]`
 //! (précision sub-seconde préservée — colonnes `DATETIME(3)`), entiers → nombre JSON.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -64,6 +64,10 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // annoncé en tête de la liste qui est tenu.
     "imported_supplier_invoices", // Story 12.5b — enfant de companies (RESTRICT) + supplier_invoices (SET NULL) → avant eux.
     "supplier_invoices", // Story 12.2 — enfant de journal_entries/journal_entry_lines/contacts/bank_accounts/accounts/projects (RESTRICT) → avant eux.
+    "vat_return_documents", // Story 84-1 — enfant de vat_returns + companies + users (RESTRICT) → avant eux.
+    "vat_return_lines", // Story 84-1 — enfant de vat_returns + companies (RESTRICT) → avant eux.
+    "vat_return_settlement_cancellations", // Story tva4b-1 — enfant de vat_returns + journal_entries (deux) + companies + users (RESTRICT) → avant eux.
+    "vat_returns", // Story 84-1 — enfant de companies/users/journal_entries + self-ref supersedes_id (RESTRICT) → avant journal_entries et companies.
     "journal_entry_lines",
     "projects", // Story 19-1 (Epic 19) — enfant de companies + self-ref parent_id (RESTRICT) ; référencé par journal_entry_lines.project_id → APRÈS journal_entry_lines, AVANT companies.
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
@@ -135,9 +139,13 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
     "contacts",
     "fiscal_years",
+    "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
+    "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
-    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK — hard-delete + renumérotation sûrs).
+    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK : montants et niveau envoyé protégés ; ni les modèles par niveau ni la progression d'une facture ne suivent la renumérotation, d'où le refus de la route, fix-2071).
     "refresh_tokens",
     "password_reset_tokens", // Story 17-4a (#122) — enfant de users (CASCADE), tokens recovery éphémères.
     "onboarding_state",
@@ -246,6 +254,160 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("journal_entry_lines", "rate_source"),
         migration: 20261114000003,
     },
+    // Story tva1-1a (#394, choix C-1-7) — `20261203000001_vat_codes` : les codes
+    // TVA. Hors de l'Epic 37, la liste garde son nom (renommage laissé à une
+    // story de dette) : une sauvegarde antérieure, sans codes, se réimporte et
+    // laisse les deux tables vides ; la société réinstalle le jeu suisse par
+    // `POST /vat-codes/swiss-set`.
+    AbsenceAdmise {
+        absence: Absence::Table("vat_code_equivalences"),
+        migration: 20261203000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_codes"),
+        migration: 20261203000001,
+    },
+    // Story tva1-3 — `20261203000003_vat_settings` : les réglages TVA. Une
+    // sauvegarde antérieure se réimporte sans eux, tables vides : la société est
+    // non assujettie jusqu'à ce que l'Administrateur la règle.
+    AbsenceAdmise {
+        absence: Absence::Table("vat_years"),
+        migration: 20261203000003,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_registrations"),
+        migration: 20261203000003,
+    },
+    // Story 81-1c (AC-15) — `20261205000002_vat_jurisdiction` (renumérotée à la
+    // fusion de la v0.25.0, dont la 89-1 avait publié `20261205000001`) : la juridiction
+    // des codes, des taux et des inscriptions, et le régime des inscriptions.
+    // Une sauvegarde antérieure se réimporte, colonnes à leur défaut (`CH`,
+    // `domestic`).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_rates", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_registrations", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_registrations", "scheme"),
+        migration: 20261205000002,
+    },
+    // Story 84-1 — une sauvegarde antérieure se réimporte sans décompte déposé
+    // (`20261211000001_vat_returns` : décomptes, lignes comptées, pièces ;
+    // tables vides).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_returns"),
+        migration: 20261211000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_lines"),
+        migration: 20261211000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_documents"),
+        migration: 20261211000001,
+    },
+    // Story tva4b-1 — une sauvegarde antérieure se réimporte sans écriture de
+    // paiement désignée ni historique des comptabilisations annulées
+    // (`20261215000001_vat_return_payment` : colonne à `NULL`, table vide).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_returns", "payment_entry_id"),
+        migration: 20261215000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_settlement_cancellations"),
+        migration: 20261215000001,
+    },
+    // Story 85-2 — les documents codés (`20261216000001_vat_documents`) : une
+    // sauvegarde antérieure se réimporte sans ces colonnes, chacune à son
+    // défaut (`net`, `per_line`, 0, NULL) — le comportement des pièces
+    // existantes (C-0-6).
+    AbsenceAdmise {
+        absence: Absence::Colonne("products", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("products", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_note_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_note_lines", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "vat_rounding"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "supply_country"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "customer_vat_number"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_notes", "vat_rounding"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoices", "prices_include_vat"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "vat_amount"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "declared_base_amount"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("contacts", "vat_number"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("company_invoice_settings", "default_product_price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("company_invoice_settings", "price_display"),
+        migration: 20261216000001,
+    },
+    // Story 85-6b1 — la case d'autoliquidation (`20261217000001_invoice_reverse_charge`) :
+    // une sauvegarde antérieure se réimporte, l'attribut des codes à `FALSE`, la case
+    // des factures à `NULL` (lue comme décochée : ce que la facture imprimait).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "reverse_charge"),
+        migration: 20261217000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "reverse_charge"),
+        migration: 20261217000001,
+    },
     // Story 80-1a (#223) — `20261207000001_leases` : la fiche de bail et
     // l'historique de son loyer. Une sauvegarde antérieure est sans bail : les
     // deux tables restent vides après l'import.
@@ -337,18 +499,33 @@ async fn non_generated_columns(
     snap: &mut ReadSnapshot,
     table: &str,
 ) -> Result<Vec<(String, String)>, DbError> {
-    let rows = sqlx::query_as::<_, (String, String)>(
-        "SELECT COLUMN_NAME, DATA_TYPE \
-         FROM INFORMATION_SCHEMA.COLUMNS \
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? \
-           AND (EXTRA IS NULL OR EXTRA NOT LIKE '%GENERATED%') \
-         ORDER BY ORDINAL_POSITION",
-    )
-    .bind(table)
-    .fetch_all(snap.conn())
-    .await
-    .map_err(map_db_error)?;
+    let rows = sqlx::query_as::<_, (String, String)>(SQL_COLONNES_NON_GENEREES)
+        .bind(table)
+        .fetch_all(snap.conn())
+        .await
+        .map_err(map_db_error)?;
     Ok(rows)
+}
+
+/// Requête des colonnes non générées d'une table (nom, `DATA_TYPE`), dans
+/// l'ordre du schéma : **la même source** pour l'export et pour la lecture du
+/// journal d'audit local à la restauration (Story 110-1, #1964).
+const SQL_COLONNES_NON_GENEREES: &str = "SELECT COLUMN_NAME, DATA_TYPE \
+     FROM INFORMATION_SCHEMA.COLUMNS \
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? \
+       AND (EXTRA IS NULL OR EXTRA NOT LIKE '%GENERATED%') \
+     ORDER BY ORDINAL_POSITION";
+
+/// [`non_generated_columns`] dans une transaction ouverte (base courante).
+async fn non_generated_columns_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    table: &str,
+) -> Result<Vec<(String, String)>, DbError> {
+    sqlx::query_as::<_, (String, String)>(SQL_COLONNES_NON_GENEREES)
+        .bind(table)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Sérialise toutes les lignes d'une table applicative en NDJSON.
@@ -543,8 +720,10 @@ pub struct InstallationExport {
 
 /// Story 31-1a (#503, AC1) — un fichier du dossier des documents désigné par
 /// une ligne de la base : un document fournisseur
-/// (`imported_supplier_invoices.storage_path` / `file_hash`) ou le PDF figé
-/// d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`).
+/// (`imported_supplier_invoices.storage_path` / `file_hash`), le PDF figé
+/// d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`) ou, depuis la
+/// Story 84-1, une pièce d'un décompte de TVA
+/// (`vat_return_documents.storage_path` / `sha256`) — trois colonnes.
 ///
 /// L'inventaire de ces colonnes est **clos** : le test
 /// `tests::colonnes_storage_path_inventaire_clos` rougit si une colonne
@@ -562,7 +741,7 @@ pub struct ReferencedFile {
 /// Story 31-1a (#503, AC1) — lit les couples (chemin, empreinte) que la base
 /// référence, dans l'instantané `snap`.
 ///
-/// **Deux requêtes, jamais un `UNION` ni un `DISTINCT` SQL** : les colonnes
+/// **Trois requêtes, jamais un `UNION` ni un `DISTINCT` SQL** : les colonnes
 /// sont en `utf8mb4_unicode_ci`, insensible à la casse et aux espaces finaux,
 /// qui fusionnerait `x.pdf` et `X.PDF` de deux lignes alors que l'import
 /// compare les chemins octet à octet — la ligne fusionnée ne serait alors ni
@@ -574,7 +753,14 @@ pub struct ReferencedFile {
 /// Toutes les lignes de `imported_supplier_invoices` comptent, quel que soit
 /// leur statut (`discarded` compris : la ligne reste restaurée et son document
 /// téléchargeable). Rend la liste triée.
-async fn read_referenced_files(snap: &mut ReadSnapshot) -> Result<Vec<ReferencedFile>, DbError> {
+///
+/// `pieces_tva` : la table `vat_return_documents` est à l'inventaire lu (elle
+/// manque à une base antérieure à `20261211000001`, sauvegardée avant la mise à
+/// jour par l'inventaire du schéma présent — Story 84-1).
+async fn read_referenced_files(
+    snap: &mut ReadSnapshot,
+    pieces_tva: bool,
+) -> Result<Vec<ReferencedFile>, DbError> {
     let mut couples = std::collections::BTreeSet::new();
     let documents: Vec<(String, String)> =
         sqlx::query_as("SELECT storage_path, file_hash FROM imported_supplier_invoices")
@@ -593,10 +779,26 @@ async fn read_referenced_files(snap: &mut ReadSnapshot) -> Result<Vec<Referenced
             sha256,
         });
     }
+    // Story 84-1 (AC-9.7) — les pièces des décomptes de TVA : troisième requête
+    // séparée (aucun `UNION`, aucun `DISTINCT`, cf. ci-dessus).
+    let pieces_tva: Vec<(String, String)> = if pieces_tva {
+        sqlx::query_as("SELECT storage_path, sha256 FROM vat_return_documents")
+            .fetch_all(snap.conn())
+            .await
+            .map_err(map_db_error)?
+    } else {
+        Vec::new()
+    };
     for (storage_path, sha256) in pdf_figes {
         couples.insert(ReferencedFile {
             storage_path,
             sha256: sha256.unwrap_or_default(),
+        });
+    }
+    for (storage_path, sha256) in pieces_tva {
+        couples.insert(ReferencedFile {
+            storage_path,
+            sha256,
         });
     }
     Ok(couples.into_iter().collect())
@@ -722,13 +924,17 @@ async fn export_installation_in(
         Inventaire::SchemaPresent => tables_du_schema_present(snap).await?,
     };
     let mut tables = Vec::with_capacity(noms.len());
-    for table in noms {
-        let export = export_table(snap, &table).await?;
+    for table in &noms {
+        let export = export_table(snap, table).await?;
         tables.push((table.clone(), export));
-        obs(Etape::ApresTable(table)).await;
+        obs(Etape::ApresTable(table.clone())).await;
     }
-    // Story 31-1a (AC1) : dans le même instantané, après les tables.
-    let referenced_files = read_referenced_files(snap).await?;
+    // Story 31-1a (AC1) : dans le même instantané, après les tables. Story 84-1 :
+    // les pièces des décomptes ne se lisent que si leur table est à
+    // l'inventaire (une base antérieure à `20261211000001`, sauvegardée avant
+    // mise à jour, ne la porte pas).
+    let pieces_tva = noms.iter().any(|t| t == "vat_return_documents");
+    let referenced_files = read_referenced_files(snap, pieces_tva).await?;
     Ok(InstallationExport {
         min_required,
         instance_id,
@@ -843,21 +1049,29 @@ pub struct TableRestore {
 /// 1. `SET FOREIGN_KEY_CHECKS = 0` (tolère la FK self-réf `accounts.parent_id`
 ///    et l'ordre d'insertion) ;
 /// 2. `DELETE FROM <table>` pour les tables applicatives — **`onboarding_state`
-///    exclue** (DC11, état local destination) — ordre enfants→parents ;
+///    et `audit_log` exclues** (DC11, état local destination ; la piste
+///    d'audit locale n'est jamais effacée) — ordre enfants→parents ;
 /// 3. `INSERT` paramétrés (colonnes explicites du manifeste) parents→enfants ;
+///    la piste d'audit de l'archive est **fusionnée, sans réinsérer une entrée
+///    identique** à une entrée locale (toutes colonnes égales hors `id`,
+///    multiensemble : chaque entrée locale n'en absorbe qu'une) ;
 /// 4. `SET FOREIGN_KEY_CHECKS = 1` — **rétabli ici**, succès ou erreur, pour ne
 ///    jamais rendre une connexion au pool avec les FK désactivées (corruption
 ///    silencieuse) ; à l'abandon d'une requête (future abandonnée avant ce
 ///    point), par le crochet du pool, `crate::pool::avec_remise_a_zero_de_session`
 ///    (0.17.4, #540).
 ///
-/// Retourne `(tables_restaurées, lignes_restaurées)`. `_kesh_version`,
-/// `_sqlx_migrations` et `onboarding_state` ne sont jamais touchées. Le caller
-/// (handler 17-3c) insère l'audit + le COMMIT dans la **même** transaction.
+/// Retourne `(tables_restaurées, lignes, entrées_du_journal_reconnues)` :
+/// `lignes` compte les lignes **insérées et les entrées d'audit reconnues**
+/// (non réinsérées), pour égaler les lignes de l'archive (garde de comptage du
+/// caller) ; le troisième élément est le nombre de ces entrées reconnues.
+/// `_kesh_version`, `_sqlx_migrations` et `onboarding_state` ne sont jamais
+/// touchées. Le caller (handler 17-3c) insère l'audit + le COMMIT dans la
+/// **même** transaction.
 pub async fn restore_tables_in_tx(
     tx: &mut Transaction<'_, MySql>,
     tables: &BTreeMap<String, TableRestore>,
-) -> Result<(usize, usize), DbError> {
+) -> Result<(usize, usize, usize), DbError> {
     restore_tables_in_tx_avec_inventaire(tx, tables, TABLES_TO_TRUNCATE).await
 }
 
@@ -873,7 +1087,7 @@ pub async fn restore_tables_in_tx_avec_inventaire(
     tx: &mut Transaction<'_, MySql>,
     tables: &BTreeMap<String, TableRestore>,
     inventaire: &[&str],
-) -> Result<(usize, usize), DbError> {
+) -> Result<(usize, usize, usize), DbError> {
     sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
         .execute(&mut **tx)
         .await
@@ -904,17 +1118,22 @@ pub async fn restore_tables_in_tx_avec_inventaire(
 }
 
 /// Corps du restore (DELETE + INSERT), hors gestion `FOREIGN_KEY_CHECKS`.
+///
+/// Rend `(tables, lignes, audit_reconnues)`, comme [`restore_tables_in_tx`]
+/// qui le relaie : `lignes` compte les lignes insérées et les entrées
+/// d'`audit_log` reconnues ; `audit_reconnues` ne compte que ces dernières.
 async fn restore_body(
     tx: &mut Transaction<'_, MySql>,
     tables: &BTreeMap<String, TableRestore>,
     ordre: &[&str],
-) -> Result<(usize, usize), DbError> {
+) -> Result<(usize, usize, usize), DbError> {
     // DELETE enfants→parents (ordre TABLES_TO_TRUNCATE) — DEUX exclusions.
     //
     // `onboarding_state` : état local, jamais restauré (DC11, Story 17-3c).
     //
     // ⛔ `audit_log` **depuis la Story 25-1a (#376)** : la piste de contrôle n'est
-    // plus remplacée, elle est **FUSIONNÉE**. Le motif n'est pas la perte d'un
+    // plus remplacée, elle est **FUSIONNÉE** (sans réinsérer une entrée
+    // identique à une entrée locale, Story 110-1). Le motif n'est pas la perte d'un
     // historique — c'est le **BLANCHIMENT** : effacer ses traces en important un
     // backup. L'audit du 2026-08-26 le relève en III.3, et le module d'audit
     // promettait l'inamovibilité sans la tenir.
@@ -943,6 +1162,7 @@ async fn restore_body(
     // cohérent/lisible.
     let mut tables_restored = 0usize;
     let mut rows_restored = 0usize;
+    let mut audit_reconnues = 0usize;
     for &table in ordre.iter().rev() {
         if table == "onboarding_state" {
             continue;
@@ -986,6 +1206,16 @@ async fn restore_body(
             .join(", ");
         let placeholders = vec!["?"; kept.len()].join(", ");
         let sql = format!("INSERT INTO `{table}` ({cols_sql}) VALUES ({placeholders})");
+        // ⛔ Story 110-1 (#1964) — une entrée de l'archive identique (hors `id`) à
+        // une entrée déjà présente n'est pas réinsérée. Le journal local se lit
+        // ICI, une fois, flux vidé avant le premier `INSERT`. Toute erreur de
+        // lecture annule la restauration (`?`) : jamais de repli qui insérerait
+        // tout sans comparer.
+        let mut presentes = if table == "audit_log" {
+            cles_du_journal_local(tx, data, &kept).await?
+        } else {
+            None
+        };
         for row in &data.rows {
             if row.len() != data.column_names.len() {
                 return Err(DbError::Invariant(format!(
@@ -993,6 +1223,18 @@ async fn restore_body(
                     row.len(),
                     data.column_names.len()
                 )));
+            }
+            if let Some(presentes) = presentes.as_mut() {
+                let cle = cle_d_entree(kept.iter().map(|&i| row[i].clone()).collect())?;
+                if let Some(n) = presentes.get_mut(&cle).filter(|n| **n > 0) {
+                    // Multiensemble : une copie locale n'absorbe qu'une entrée.
+                    *n -= 1;
+                    audit_reconnues += 1;
+                    // Comptée comme restaurée : la garde d'`admin.rs` compare
+                    // lignes insérées **et** reconnues aux lignes de l'archive.
+                    rows_restored += 1;
+                    continue;
+                }
             }
             // ⚠️ Les valeurs suivent `kept`, pas `row` : sur `audit_log` la
             // colonne `id` est écartée des DEUX côtés, faute de quoi le nombre de
@@ -1005,7 +1247,89 @@ async fn restore_body(
             rows_restored += 1;
         }
     }
-    Ok((tables_restored, rows_restored))
+    Ok((tables_restored, rows_restored, audit_reconnues))
+}
+
+/// Clé d'une entrée du journal : **tableau JSON** des valeurs (jamais une
+/// concaténation : les chaînes sont échappées et délimitées, `null` reste
+/// distinct de `""`, et `("a","bc")` ne se confond pas avec `("ab","c")`).
+fn cle_d_entree(valeurs: Vec<Value>) -> Result<String, DbError> {
+    serde_json::to_string(&valeurs)
+        .map_err(|e| DbError::Invariant(format!("restore: clé d'entrée du journal : {e}")))
+}
+
+/// Story 110-1 (#1964) — multiensemble des entrées **déjà présentes** du
+/// journal d'audit, par clé ([`cle_d_entree`]).
+///
+/// `None` (aucun dédoublonnage, toutes les lignes s'insèrent) quand les
+/// colonnes de l'archive hors `id` ne sont pas **exactement** celles de la
+/// destination hors `id` (noms comparés sans casse, même nombre) : une archive
+/// d'un format différent ne se reconnaît pas, et le doublon reste plutôt qu'une
+/// trace perdue. Les colonnes se lisent dans `INFORMATION_SCHEMA` (aucune liste
+/// figée : une colonne ajoutée par une migration compte d'office) ; la clé se lit
+/// **par nom**, dans l'ordre de l'archive, chaque cellule décodée comme à
+/// l'export. Pas de comparaison en SQL (collation insensible à la casse).
+async fn cles_du_journal_local(
+    tx: &mut Transaction<'_, MySql>,
+    data: &TableRestore,
+    kept: &[usize],
+) -> Result<Option<HashMap<String, usize>>, DbError> {
+    let destination: Vec<(String, String)> = non_generated_columns_in_tx(tx, "audit_log")
+        .await?
+        .into_iter()
+        .filter(|(n, _)| !n.eq_ignore_ascii_case("id"))
+        .collect();
+    let mut a: Vec<String> = kept
+        .iter()
+        .map(|&i| data.column_names[i].to_ascii_lowercase())
+        .collect();
+    let mut d: Vec<String> = destination
+        .iter()
+        .map(|(n, _)| n.to_ascii_lowercase())
+        .collect();
+    a.sort();
+    d.sort();
+    if a != d {
+        return Ok(None);
+    }
+    // Noms et types de la destination, dans l'ordre de l'archive.
+    let mut colonnes: Vec<&(String, String)> = Vec::with_capacity(kept.len());
+    for &i in kept {
+        let nom = &data.column_names[i];
+        let Some(c) = destination
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(nom))
+        else {
+            return Err(DbError::Invariant(format!(
+                "restore: audit_log, colonne '{nom}' introuvable"
+            )));
+        };
+        if c.0.contains('`') {
+            return Err(DbError::Invariant(format!(
+                "restore: audit_log, colonne '{}' contient un backtick",
+                c.0
+            )));
+        }
+        colonnes.push(c);
+    }
+    let select = colonnes
+        .iter()
+        .map(|(n, _)| format!("`{n}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rows = sqlx::query(&format!("SELECT {select} FROM `audit_log`"))
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let mut presentes: HashMap<String, usize> = HashMap::new();
+    for row in &rows {
+        let mut valeurs = Vec::with_capacity(colonnes.len());
+        for (idx, (_, data_type)) in colonnes.iter().enumerate() {
+            valeurs.push(decode_cell(row, idx, data_type)?);
+        }
+        *presentes.entry(cle_d_entree(valeurs)?).or_insert(0) += 1;
+    }
+    Ok(Some(presentes))
 }
 
 /// Bind une valeur JSON (issue du NDJSON d'export) sur une requête paramétrée,
@@ -1825,7 +2149,7 @@ mod tests {
 
         // Restore (DELETE-all + INSERT companies) dans une transaction.
         let mut tx = pool.begin().await.expect("begin");
-        let (n_tables, n_rows) = restore_tables_in_tx(&mut tx, &tables)
+        let (n_tables, n_rows, _) = restore_tables_in_tx(&mut tx, &tables)
             .await
             .expect("restore");
         tx.commit().await.expect("commit");
@@ -2526,8 +2850,9 @@ mod tests {
             .expect("seed société");
         let contact = contacts::create(
             pool,
-            seeded.admin_user_id,
+            crate::entities::Acteur::utilisateur(seeded.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: seeded.company_id,
                 contact_type: ContactType::Personne,
                 name: "Client Fictif".into(),
@@ -2557,14 +2882,18 @@ mod tests {
         for id in &mut ids {
             let (invoice, _) = invoices::create(
                 pool,
-                seeded.admin_user_id,
+                crate::entities::Acteur::utilisateur(seeded.admin_user_id),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: seeded.company_id,
                     contact_id: contact.id,
                     date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).expect("date"),
                     due_date: None,
                     payment_terms: None,
                     lines: vec![NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
                         revenue_account_id: None,
                         line_type: crate::entities::LineType::Priced,
                         description: "Prestation".into(),
@@ -2706,8 +3035,64 @@ mod tests {
         );
     }
 
+    /// Story 84-1 (AC-9.7 d) — la pièce d'un décompte de TVA est lue par la
+    /// sauvegarde, à côté d'un document fournisseur.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn read_referenced_files_lit_les_pieces_tva(pool: MySqlPool) {
+        let (company_id, _) = monter_factures(&pool).await;
+        let user: i64 = sqlx::query_scalar("SELECT MIN(id) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("utilisateur");
+        let decompte: u64 = sqlx::query(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             filed_at, filed_by, created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', \
+             'initial', 1, 'filed', 'effective', 'quarterly', 'agreed', '{}', FALSE, \
+             '2026-04-10 10:00:00', ?, ?)",
+        )
+        .bind(company_id)
+        .bind(user)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .expect("décompte")
+        .last_insert_id();
+        let h = empreinte('e');
+        sqlx::query(
+            "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+             original_filename, mime_type, size_bytes, sha256, uploaded_by) \
+             VALUES (?, ?, 'portal_pdf', ?, 'confirmation.pdf', 'application/pdf', 3, ?, ?)",
+        )
+        .bind(decompte as i64)
+        .bind(company_id)
+        .bind(format!("{h}.pdf"))
+        .bind(&h)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .expect("pièce");
+        let d = empreinte('f');
+        inserer_document(&pool, company_id, &format!("{d}.png"), &d).await;
+
+        let export = export_installation(&pool).await.expect("export");
+        assert_eq!(
+            export.referenced_files,
+            vec![
+                ReferencedFile {
+                    storage_path: format!("{h}.pdf"),
+                    sha256: h.clone(),
+                },
+                ReferencedFile {
+                    storage_path: format!("{d}.png"),
+                    sha256: d.clone(),
+                },
+            ]
+        );
+    }
+
     /// AC2 — inventaire clos des colonnes qui désignent un fichier : toute
-    /// colonne dont le nom contient `storage_path` est l'une des deux que lit
+    /// colonne dont le nom contient `storage_path` est l'une des trois que lit
     /// [`read_referenced_files`]. Une colonne neuve fait rougir ce test :
     /// mettre à jour l'AC1 de la Story 31-1 (la lecture des fichiers
     /// référencés), puis cette liste.
@@ -2729,9 +3114,349 @@ mod tests {
                     "storage_path".to_string()
                 ),
                 ("invoices".to_string(), "pdf_storage_path".to_string()),
+                (
+                    "vat_return_documents".to_string(),
+                    "storage_path".to_string()
+                ),
             ],
             "colonne de fichier neuve : mettre à jour la lecture des fichiers référencés \
              (Story 31-1a, AC1 — read_referenced_files) puis cette liste"
+        );
+    }
+
+    // ─── Story 110-1 (#1964) — la restauration ne réinsère pas une entrée
+    //     du journal d'audit déjà présente (identique hors `id`). ───
+
+    /// Entrée de journal complète, dix colonnes hors `id`.
+    struct Entree {
+        user_id: i64,
+        action: &'static str,
+        entity_type: &'static str,
+        entity_id: i64,
+        details_json: Option<&'static str>,
+        created_at: &'static str,
+        actor_type: &'static str,
+        actor_api_key_id: Option<i64>,
+        actor_label: &'static str,
+        company_id: Option<i64>,
+    }
+
+    const ENTREE_PLEINE: Entree = Entree {
+        user_id: 7,
+        action: "books.locked",
+        entity_type: "company",
+        entity_id: 1,
+        details_json: Some(r#"{"a":1}"#),
+        created_at: "2026-01-02 03:04:05.123",
+        actor_type: "user",
+        actor_api_key_id: Some(5),
+        actor_label: "Alice",
+        company_id: Some(1),
+    };
+
+    async fn insere_entree(pool: &MySqlPool, e: &Entree) {
+        sqlx::query(
+            "INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json, \
+             created_at, actor_type, actor_api_key_id, actor_label, company_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(e.user_id)
+        .bind(e.action)
+        .bind(e.entity_type)
+        .bind(e.entity_id)
+        .bind(e.details_json)
+        .bind(e.created_at)
+        .bind(e.actor_type)
+        .bind(e.actor_api_key_id)
+        .bind(e.actor_label)
+        .bind(e.company_id)
+        .execute(pool)
+        .await
+        .expect("insert audit_log");
+    }
+
+    /// Archive du journal produite par `export_table` (la forme réellement
+    /// exportée), chaque `id` remplacé par un numéro sans rapport avec la base.
+    async fn archive_du_journal(pool: &MySqlPool) -> TableRestore {
+        let mut snap = ReadSnapshot::begin(pool).await.expect("snapshot");
+        let export = export_table(&mut snap, "audit_log").await.expect("export");
+        snap.finish().await.expect("finish");
+        let mut rows = parse_ndjson_rows(&export.ndjson, &export.column_names).expect("parse");
+        let id = export
+            .column_names
+            .iter()
+            .position(|c| c == "id")
+            .expect("colonne id");
+        for (n, row) in rows.iter_mut().enumerate() {
+            row[id] = serde_json::json!(9000 + n as i64);
+        }
+        TableRestore {
+            column_names: export.column_names,
+            rows,
+        }
+    }
+
+    fn colonne(t: &TableRestore, nom: &str) -> usize {
+        t.column_names
+            .iter()
+            .position(|c| c == nom)
+            .unwrap_or_else(|| panic!("colonne {nom} absente"))
+    }
+
+    async fn restaure_le_journal(pool: &MySqlPool, archive: TableRestore) -> (usize, usize, usize) {
+        let mut tables = BTreeMap::new();
+        tables.insert("audit_log".to_string(), archive);
+        let mut tx = pool.begin().await.expect("begin");
+        let compte = restore_tables_in_tx(&mut tx, &tables)
+            .await
+            .expect("restore");
+        tx.commit().await.expect("commit");
+        compte
+    }
+
+    async fn nombre_d_entrees(pool: &MySqlPool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+            .fetch_one(pool)
+            .await
+            .expect("count")
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_ne_reinsere_pas_une_entree_identique(pool: MySqlPool) {
+        insere_entree(&pool, &ENTREE_PLEINE).await;
+        let archive = archive_du_journal(&pool).await;
+        restaure_le_journal(&pool, archive).await;
+        assert_eq!(
+            nombre_d_entrees(&pool).await,
+            1,
+            "une entrée identique ne doit pas être réinsérée (AC1)"
+        );
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_garde_une_entree_qui_differe_d_une_colonne(pool: MySqlPool) {
+        use serde_json::json;
+        // (colonne, valeur de l'archive) : une seule colonne diffère de la locale.
+        let variantes: Vec<(&str, serde_json::Value)> = vec![
+            ("user_id", json!(8)),
+            ("action", json!("books.locked ")),
+            ("action", json!("Books.locked")),
+            ("entity_type", json!("company ")),
+            ("entity_id", json!(2)),
+            ("details_json", json!(r#"{"a":2}"#)),
+            ("details_json", serde_json::Value::Null),
+            ("created_at", json!("2026-01-02T03:04:05.124")),
+            ("created_at", json!("2026-01-02T03:04:05.122")),
+            ("actor_type", json!("api_key")),
+            ("actor_api_key_id", json!(6)),
+            ("actor_api_key_id", serde_json::Value::Null),
+            ("actor_label", json!("alice")),
+            ("actor_label", json!("Alice ")),
+            ("company_id", json!(2)),
+            ("company_id", serde_json::Value::Null),
+        ];
+        for (col, valeur) in variantes {
+            sqlx::query("DELETE FROM audit_log")
+                .execute(&pool)
+                .await
+                .expect("vide");
+            insere_entree(&pool, &ENTREE_PLEINE).await;
+            let mut archive = archive_du_journal(&pool).await;
+            let i = colonne(&archive, col);
+            archive.rows[0][i] = valeur.clone();
+            restaure_le_journal(&pool, archive).await;
+            assert_eq!(
+                nombre_d_entrees(&pool).await,
+                2,
+                "colonne {col} différente ({valeur}) : l'entrée doit être insérée (AC2)"
+            );
+        }
+        // Sens inverse : locale NULL, archive renseignée (trois colonnes nullables).
+        for col in ["details_json", "actor_api_key_id", "company_id"] {
+            sqlx::query("DELETE FROM audit_log")
+                .execute(&pool)
+                .await
+                .expect("vide");
+            let locale = Entree {
+                details_json: None,
+                actor_api_key_id: None,
+                company_id: None,
+                ..ENTREE_PLEINE
+            };
+            insere_entree(&pool, &locale).await;
+            let mut archive = archive_du_journal(&pool).await;
+            let i = colonne(&archive, col);
+            archive.rows[0][i] = if col == "details_json" {
+                json!(r#"{"a":1}"#)
+            } else {
+                json!(1)
+            };
+            restaure_le_journal(&pool, archive).await;
+            assert_eq!(nombre_d_entrees(&pool).await, 2, "NULL local contre {col}");
+        }
+        // Frontière de concaténation : ('ab','c') contre ('a','bc').
+        sqlx::query("DELETE FROM audit_log")
+            .execute(&pool)
+            .await
+            .expect("vide");
+        let locale = Entree {
+            action: "ab",
+            entity_type: "c",
+            ..ENTREE_PLEINE
+        };
+        insere_entree(&pool, &locale).await;
+        let mut archive = archive_du_journal(&pool).await;
+        let (a, t) = (
+            colonne(&archive, "action"),
+            colonne(&archive, "entity_type"),
+        );
+        archive.rows[0][a] = serde_json::json!("a");
+        archive.rows[0][t] = serde_json::json!("bc");
+        restaure_le_journal(&pool, archive).await;
+        assert_eq!(
+            nombre_d_entrees(&pool).await,
+            2,
+            "('ab','c') et ('a','bc') ne sont pas la même entrée"
+        );
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_garde_une_entree_qui_differe_d_une_colonne_ajoutee(pool: MySqlPool) {
+        sqlx::query("ALTER TABLE audit_log ADD COLUMN extra VARCHAR(16) NULL")
+            .execute(&pool)
+            .await
+            .expect("alter");
+        insere_entree(&pool, &ENTREE_PLEINE).await;
+        sqlx::query("UPDATE audit_log SET extra = 'b'")
+            .execute(&pool)
+            .await
+            .expect("extra b");
+        let archive = archive_du_journal(&pool).await;
+        assert!(archive.column_names.iter().any(|c| c == "extra"));
+        sqlx::query("UPDATE audit_log SET extra = 'a'")
+            .execute(&pool)
+            .await
+            .expect("extra a");
+        restaure_le_journal(&pool, archive).await;
+        assert_eq!(
+            nombre_d_entrees(&pool).await,
+            2,
+            "deux entrées distinguées par la seule colonne ajoutée se gardent toutes les deux"
+        );
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_dedoublonne_colonnes_dans_un_autre_ordre(pool: MySqlPool) {
+        insere_entree(&pool, &ENTREE_PLEINE).await;
+        let mut archive = archive_du_journal(&pool).await;
+        // `created_at` passe en tête : la clé se lit par nom, non par position.
+        let i = colonne(&archive, "created_at");
+        archive.column_names.swap(0, i);
+        for row in &mut archive.rows {
+            row.swap(0, i);
+        }
+        restaure_le_journal(&pool, archive).await;
+        assert_eq!(nombre_d_entrees(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_multiensemble_des_entrees_identiques(pool: MySqlPool) {
+        // (copies dans l'archive, copies locales, total attendu)
+        for (archivees, locales, attendu) in [(2usize, 1usize, 2i64), (2, 0, 2), (1, 2, 2)] {
+            sqlx::query("DELETE FROM audit_log")
+                .execute(&pool)
+                .await
+                .expect("vide");
+            for _ in 0..archivees {
+                insere_entree(&pool, &ENTREE_PLEINE).await;
+            }
+            let archive = archive_du_journal(&pool).await;
+            sqlx::query("DELETE FROM audit_log")
+                .execute(&pool)
+                .await
+                .expect("vide");
+            for _ in 0..locales {
+                insere_entree(&pool, &ENTREE_PLEINE).await;
+            }
+            restaure_le_journal(&pool, archive).await;
+            assert_eq!(
+                nombre_d_entrees(&pool).await,
+                attendu,
+                "archive {archivees}, locale {locales}"
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_archive_sans_colonne_ne_dedoublonne_pas(pool: MySqlPool) {
+        insere_entree(&pool, &ENTREE_PLEINE).await;
+        let mut archive = archive_du_journal(&pool).await;
+        let i = colonne(&archive, "actor_label");
+        archive.column_names.remove(i);
+        for row in &mut archive.rows {
+            row.remove(i);
+        }
+        restaure_le_journal(&pool, archive).await;
+        assert_eq!(
+            nombre_d_entrees(&pool).await,
+            2,
+            "archive privée d'une colonne : aucun dédoublonnage (AC5)"
+        );
+    }
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_rend_le_nombre_d_entrees_reconnues(pool: MySqlPool) {
+        insere_entree(&pool, &ENTREE_PLEINE).await;
+        let autre = Entree {
+            action: "books.unlocked",
+            ..ENTREE_PLEINE
+        };
+        insere_entree(&pool, &autre).await;
+        let mut archive = archive_du_journal(&pool).await;
+        // Une troisième ligne, étrangère à la base : insérée.
+        let mut etrangere = archive.rows[0].clone();
+        etrangere[colonne(&archive, "action")] = serde_json::json!("invoice.created");
+        archive.rows.push(etrangere);
+        let lues = archive.rows.len();
+        let (_, lignes, reconnues) = restaure_le_journal(&pool, archive).await;
+        assert_eq!(
+            lignes, lues,
+            "`lignes` compte insérées et reconnues (garde d'admin.rs)"
+        );
+        assert_eq!(reconnues, 2, "deux entrées reconnues, une insérée (AC5bis)");
+        assert_eq!(nombre_d_entrees(&pool).await, 3);
+    }
+
+    /// Garde : une colonne ajoutée à `audit_log` empêche les archives
+    /// antérieures d'être reconnues à la restauration.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn audit_log_colonnes_connues(pool: MySqlPool) {
+        let mut tx = pool.begin().await.expect("begin");
+        let colonnes: Vec<String> = non_generated_columns_in_tx(&mut tx, "audit_log")
+            .await
+            .expect("colonnes")
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(
+            colonnes,
+            [
+                "id",
+                "user_id",
+                "action",
+                "entity_type",
+                "entity_id",
+                "details_json",
+                "created_at",
+                "actor_type",
+                "actor_api_key_id",
+                "actor_label",
+                "company_id"
+            ],
+            "une colonne ajoutée à `audit_log` empêche les archives antérieures d'être \
+             reconnues à la restauration : écrire la phrase au manuel \
+             (manuel utilisateur, chapitre « Journal d'audit », marqueur `% R004`), puis \
+             mettre cette liste à jour"
         );
     }
 }

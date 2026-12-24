@@ -26,6 +26,8 @@ use sqlx::QueryBuilder;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::{ArrondiPied, LignePied, Pied, pied};
 use kesh_core::listing::SortDirection;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -71,6 +73,10 @@ macro_rules! invoice_line_columns {
             $p,
             "line_type, ",
             $p,
+            "vat_code_id, ",
+            $p,
+            "price_type, ",
+            $p,
             "created_at"
         )
     };
@@ -87,7 +93,8 @@ macro_rules! invoice_columns {
         "id, company_id, contact_id, invoice_number, status, date, due_date, payment_terms, \
          total_amount, rounding_amount, journal_entry_id, paid_at, emailed_at, emailed_to, project_id, \
          dunning_paused_at, dunning_paused_note, pdf_storage_path, pdf_sha256, pdf_frozen_at, \
-         pdf_language, version, created_at, updated_at"
+         pdf_language, vat_rounding, supply_country, customer_vat_number, reverse_charge, version, \
+         created_at, updated_at"
     };
 }
 
@@ -124,6 +131,9 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
                 "revenueAccountId": l.revenue_account_id,
                 // Story 49-1a (AC7) : le type figure au « before » et à l'« after ».
                 "lineType": l.line_type.as_str(),
+                // Story 85-2 : le code TVA et le type du prix de la ligne.
+                "vatCodeId": l.vat_code_id,
+                "priceType": l.price_type.as_str(),
             })
         })
         .collect();
@@ -147,6 +157,13 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         // Story 25-6-b (#387) : l'empreinte du PDF figé. Au snapshot « avant »
         // d'une dévalidation, c'est la trace du document détaché (AC 5).
         "pdfSha256": inv.pdf_sha256,
+        // Story 85-2 : la règle d'arrondi figée, le pays et le numéro TVA du
+        // client figés à la validation (85-4a).
+        "vatRounding": inv.vat_rounding.as_str(),
+        "supplyCountry": inv.supply_country,
+        "customerVatNumber": inv.customer_vat_number,
+        // Story 85-6b1 : la case d'autoliquidation (`null`, `true`, `false`).
+        "reverseCharge": inv.reverse_charge,
         "version": inv.version,
         "lines": lines_json,
     })
@@ -164,7 +181,8 @@ pub enum InvoiceSortBy {
     /// Le total TVA comprise, arrondi figé compris (Story 90-1, #1874) : le
     /// montant que montrent la liste des factures et l'Échéancier.
     /// **Prérequis** : les tables dérivées d'`amount_due_derived_joins()` (`lt`)
-    /// dans la requête — c'est le cas de [`list_by_company_paginated`].
+    /// dans la requête — c'est le cas de [`list_by_company_paginated`] et de
+    /// [`list_for_export`].
     TotalTtc,
     ContactName,
     CreatedAt,
@@ -220,8 +238,9 @@ pub enum PausedFilter {
 ///
 /// `$p` est le préfixe de colonne : `"l."`, `"cl."`, ou `""` dans une table
 /// dérivée sans alias. Arrondi **par ligne**, half-away-from-zero : miroir de
-/// `kesh_core::accounting::vat::line_vat_amount`, que l'écriture de vente
-/// comme celle de l'avoir emploient.
+/// `kesh_core::accounting::vat::line_vat_amount` — la forme des pièces
+/// `per_line` seulement (Story 85-3) ; une pièce `per_rate` passe par
+/// [`tva_par_taux_sql!`], le choix étant fait par [`line_ttc_selon_regle_sql!`].
 ///
 /// ⛔ Ne pas recopier la formule à la main : la TVA de l'avoir a été soustraite
 /// au HT pendant des mois (#455) parce que la grandeur « avoir » n'empruntait
@@ -240,13 +259,93 @@ macro_rules! line_ttc_sql {
 }
 pub(crate) use line_ttc_sql;
 
+/// Story 85-3 (AC-7) — le prédicat « même groupe de TVA » de la ligne `$l` :
+/// même pièce (`$fk`), même taux. **Point d'insertion unique** du prédicat de type
+/// de ligne : la story 8.3 de l'Epic 88 (88-3a) y ajoute la restriction aux lignes
+/// `net` (sous-groupe arrondi à part, C-3-12) et fait valoir `line_total` pour une
+/// ligne `gross`, sans réécrire le calcul par taux. Tant que 8.3 n'est pas livrée,
+/// aucune ligne `gross` n'existe (aucune route n'expose `priceType` ; le refus
+/// nommé viendra avec le champ, story 85-4a) : l'expression les traite comme `net`.
+macro_rules! meme_groupe_tva_sql {
+    ($m:literal, $l:literal, $fk:literal) => {
+        concat!(
+            $m,
+            ".",
+            $fk,
+            " = ",
+            $l,
+            ".",
+            $fk,
+            " AND ",
+            $m,
+            ".vat_rate = ",
+            $l,
+            ".vat_rate"
+        )
+    };
+}
+
+/// Story 85-3 (AC-6, forme (c)) — le **terme de TVA par taux** d'une ligne `$l`
+/// d'une pièce `per_rate` : la TVA du taux, `ROUND(Σ line_total du taux × taux /
+/// 100, 2)`, portée par la **première** ligne du taux (plus petit `id`), zéro sur
+/// les autres. Chaque sous-requête est une recherche d'index sur la clé de la
+/// pièce ; la seule référence extérieure est celle de leur `WHERE` (MariaDB 10.11
+/// n'accepte pas de référence extérieure dans une table dérivée). **Écrit à un seul
+/// endroit** : les six formes (factures et avoirs, scalaires et jointes) passent par
+/// [`line_ttc_selon_regle_sql!`]. Miroir de `kesh_core::accounting::pied::pied`
+/// (`PerRate`), tenu égal par `tests/invoice_ttc_parity.rs`.
+macro_rules! tva_par_taux_sql {
+    ($table:literal, $l:literal, $fk:literal) => {
+        concat!(
+            "CASE WHEN ",
+            $l,
+            ".id = (SELECT MIN(m.id) FROM ",
+            $table,
+            " m WHERE ",
+            $crate::repositories::invoices::meme_groupe_tva_sql!("m", $l, $fk),
+            ") THEN ROUND((SELECT SUM(n.line_total) FROM ",
+            $table,
+            " n WHERE ",
+            $crate::repositories::invoices::meme_groupe_tva_sql!("n", $l, $fk),
+            ") * ",
+            $l,
+            ".vat_rate / 100, 2) ELSE 0 END"
+        )
+    };
+}
+pub(crate) use meme_groupe_tva_sql;
+pub(crate) use tva_par_taux_sql;
+
+/// Story 85-3 (AC-6) — le TTC d'une ligne **selon la règle de sa pièce**
+/// (`$regle`, colonne `vat_rounding` de l'en-tête) : `per_rate` → montant plus
+/// [`tva_par_taux_sql!`] ; sinon (`per_line`, pièces d'avant l'Epic 85) →
+/// [`line_ttc_sql!`], la forme d'avant, au centime près la même. `$lp` est le
+/// préfixe de colonne de la ligne (`"l."`), `$l` son alias (`"l"`).
+macro_rules! line_ttc_selon_regle_sql {
+    ($regle:literal, $table:literal, $l:literal, $lp:literal, $fk:literal) => {
+        concat!(
+            "CASE WHEN ",
+            $regle,
+            " = 'per_rate' THEN ",
+            $lp,
+            "line_total + ",
+            $crate::repositories::invoices::tva_par_taux_sql!($table, $l, $fk),
+            " ELSE ",
+            $crate::repositories::invoices::line_ttc_sql!($lp),
+            " END"
+        )
+    };
+}
+pub(crate) use line_ttc_selon_regle_sql;
+
 /// Forme **scalaire par facture** du TTC canonique (#246, Story 21-2a) —
 /// sous-requête corrélée. **Prérequis : alias `i` sur `invoices`.**
 ///
-/// Miroir SQL exact de `kesh_core::accounting::vat::invoice_total_ttc` :
-/// `ROUND(x, 2)` MariaDB sur DECIMAL = half-away-from-zero =
-/// `MidpointAwayFromZero` de `line_vat_amount` (arrondi PAR LIGNE, jamais sur
-/// une base agrégée — DC7). Asservie au helper Rust par le test de parité.
+/// Miroir SQL exact du pied (`kesh_core::accounting::pied::pied`), **selon la
+/// règle de la pièce** (Story 85-3) : `per_line` → TVA arrondie par ligne
+/// (`ROUND(x, 2)` MariaDB sur DECIMAL = half-away-from-zero =
+/// `MidpointAwayFromZero` de `line_vat_amount`) ; `per_rate` → TVA arrondie une
+/// fois par taux ([`tva_par_taux_sql!`]). Asservie au pied par le test de parité.
 ///
 /// `pub` (PAS `pub(crate)`) : consommée par `repositories::reconciliation`
 /// (21-2b) et par `kesh-report` (balance âgée 21-7) — source de vérité unique.
@@ -256,7 +355,7 @@ pub(crate) use line_ttc_sql;
 /// arrondi ou un brouillon).
 pub const INVOICE_TTC_SUBQUERY_SQL: &str = concat!(
     "((SELECT COALESCE(SUM(",
-    line_ttc_sql!("l."),
+    line_ttc_selon_regle_sql!("i.vat_rounding", "invoice_lines", "l", "l.", "invoice_id"),
     "), 0) FROM invoice_lines l WHERE l.invoice_id = i.id) + i.rounding_amount)"
 );
 
@@ -267,18 +366,41 @@ pub const INVOICE_TTC_SUBQUERY_SQL: &str = concat!(
 /// Choix de la table dérivée plutôt que la corrélée dans le `SUM()` externe :
 /// raison de **performance** (la corrélée serait ré-évaluée par ligne et par
 /// `CASE`), pas un interdit SQL (MariaDB accepte les deux — vérifié).
+///
+/// Story 85-3 : la dérivée ne voit pas l'alias `i` ; elle joint l'en-tête (`h`)
+/// pour lire la règle de chaque pièce, et `lt.ttc` reste le TTC de la règle.
 pub const INVOICE_TTC_DERIVED_JOIN_SQL: &str = concat!(
-    "LEFT JOIN (SELECT invoice_id, SUM(",
-    line_ttc_sql!(""),
-    ") AS ttc FROM invoice_lines GROUP BY invoice_id) lt ON lt.invoice_id = i.id"
+    "LEFT JOIN (SELECT l.invoice_id, SUM(",
+    line_ttc_selon_regle_sql!("h.vat_rounding", "invoice_lines", "l", "l.", "invoice_id"),
+    ") AS ttc FROM invoice_lines l INNER JOIN invoices h ON h.id = l.invoice_id \
+     GROUP BY l.invoice_id) lt ON lt.invoice_id = i.id"
 );
 
 /// Le TTC d'une ligne de liste, sur la table dérivée de
 /// [`INVOICE_TTC_DERIVED_JOIN_SQL`], **arrondi figé compris** (Story 25-4-c4-a) :
-/// la table dérivée somme les lignes par facture et ne peut pas porter l'en-tête.
+/// la table dérivée somme les lignes par facture, selon la règle de la pièce (elle
+/// joint l'en-tête `h` pour la lire, Story 85-3) ; l'arrondi de l'en-tête s'ajoute
+/// **hors** de cette somme, qui le compterait une fois par ligne.
 /// ⛔ Toute projection `total_ttc` d'une liste passe par ici, jamais par
 /// `lt.ttc` nu.
 pub const INVOICE_TTC_DERIVED_SQL: &str = "(COALESCE(lt.ttc, 0) + i.rounding_amount)";
+
+/// Le prédicat **« facture ouverte »** d'une créance client : validée et non
+/// payée (Story 72-1, #2083, D2). **Prérequis : alias `i` sur `invoices`.**
+///
+/// Écrit une fois, lu par les trois lectures qui calculent un solde par client :
+/// la balance âgée (`kesh_report::aged_receivables`), la liste des factures
+/// ouvertes du compte client ([`super::customer_accounts::open_invoices`]) et
+/// l'échéancier ([`due_dates_summary`]) — si bien que le solde du compte, la
+/// ligne de la balance âgée et le total de l'échéancier ne peuvent pas diverger
+/// sur ce qu'est une facture ouverte.
+///
+/// **Sites laissés en l'état** (inventaire clos, fiche 72-1, D2) : les filtres
+/// « non payées » et « en retard » de la liste des factures (même texte), et les
+/// prédicats de l'éligibilité au rappel et des candidates du rapprochement, qui
+/// ajoutent leurs propres conditions et ne calculent aucun solde par client. Un
+/// `grep "paid_at IS NULL"` les retrouve.
+pub const OPEN_RECEIVABLE_INVOICE_SQL: &str = "i.status = 'validated' AND i.paid_at IS NULL";
 
 /// TTC canonique d'UNE facture (#246) via la forme scalaire — pour les
 /// call-sites qui n'ont pas les lignes chargées (ex. re-score de la
@@ -295,6 +417,72 @@ where
     .fetch_one(executor)
     .await
     .map_err(map_db_error)
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-3 — le pied d'une facture ou d'un avoir, lu par tous les consommateurs
+// ---------------------------------------------------------------------------
+
+/// Une ligne de facture telle que le pied la lit (`kesh_core::accounting::pied`) :
+/// montant, taux, code, compte de produit tel que porté par la ligne (`None` =
+/// compte par défaut, que seul le générateur d'écriture résout), type du prix.
+pub fn ligne_pied_de_facture(l: &InvoiceLine) -> LignePied {
+    LignePied {
+        montant: l.line_total,
+        taux: l.vat_rate,
+        code_id: l.vat_code_id,
+        compte_id: l.revenue_account_id,
+        type_prix: l.price_type,
+    }
+}
+
+/// Une ligne d'avoir telle que le pied la lit.
+pub fn ligne_pied_d_avoir(l: &crate::entities::CreditNoteLine) -> LignePied {
+    LignePied {
+        montant: l.line_total,
+        taux: l.vat_rate,
+        code_id: l.vat_code_id,
+        compte_id: l.revenue_account_id,
+        type_prix: l.price_type,
+    }
+}
+
+/// Le pied de lignes déjà converties, refus du calcul en erreur interne (500) :
+/// aucune route n'écrit encore de ligne `gross` (`priceType` n'est pas exposé ;
+/// le refus nommé viendra avec le champ, story 85-4a, C-0-7) et une répartition
+/// incohérente ne se produit pas sur des montants de base (AC-4). Une ligne
+/// `gross` en base ferait répondre en 500 la validation, l'avoir, mais aussi le
+/// détail de la pièce, son PDF et l'e-mail, jusqu'à la story 8.3 (C-3-27).
+pub fn pied_des_lignes(
+    lignes: &[LignePied],
+    regle: VatRounding,
+    arrondi: ArrondiPied,
+) -> Result<Pied, DbError> {
+    pied(lignes, regle, arrondi).map_err(|e| DbError::Invariant(format!("pied de document : {e}")))
+}
+
+/// Le pied d'une facture, **selon sa règle** (`vat_rounding`) : arrondi figé
+/// (`rounding_amount`, zéro pour un brouillon). Le total à payer de la QR, du
+/// PDF, de l'e-mail et du détail (Story 85-3, AC-8).
+pub fn pied_de_facture(invoice: &Invoice, lines: &[InvoiceLine]) -> Result<Pied, DbError> {
+    pied_des_lignes(
+        &lines.iter().map(ligne_pied_de_facture).collect::<Vec<_>>(),
+        invoice.vat_rounding,
+        ArrondiPied::Fige(invoice.rounding_amount),
+    )
+}
+
+/// Le pied d'un avoir, selon sa règle (recopiée de sa facture, C-0-6) et son
+/// arrondi recopié (AC-13).
+pub fn pied_d_avoir(
+    cn: &crate::entities::CreditNote,
+    lines: &[crate::entities::CreditNoteLine],
+) -> Result<Pied, DbError> {
+    pied_des_lignes(
+        &lines.iter().map(ligne_pied_d_avoir).collect::<Vec<_>>(),
+        cn.vat_rounding,
+        ArrondiPied::Fige(cn.rounding_amount),
+    )
 }
 
 /// Paramètres de recherche, tri et pagination.
@@ -560,8 +748,9 @@ async fn insert_lines(
         let line_total = new_line_total(l);
         let res = sqlx::query(
             "INSERT INTO invoice_lines (invoice_id, position, description, quantity, \
-             unit_price, vat_rate, line_total, revenue_account_id, line_type) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             unit_price, vat_rate, line_total, revenue_account_id, line_type, vat_code_id, \
+             price_type) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invoice_id)
         .bind(idx as i32)
@@ -574,6 +763,10 @@ async fn insert_lines(
         // la matérialisation du compte effectif a lieu à la validation, pas ici.
         .bind(l.revenue_account_id)
         .bind(l.line_type)
+        // Story 85-2 : code et type du prix, écrits tels que portés (aucune
+        // règle au dépôt).
+        .bind(l.vat_code_id)
+        .bind(l.price_type.as_str())
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
@@ -619,7 +812,7 @@ async fn fetch_lines(
 ///
 /// Ligne absente ou colonne `NULL` → `None` : l'exemption ne s'applique alors à
 /// aucun compte, et la contrainte `postable` joue sans exception.
-async fn read_default_revenue_account_id(
+pub(crate) async fn read_default_revenue_account_id(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
 ) -> Result<Option<i64>, DbError> {
@@ -774,8 +967,19 @@ fn priced_line_without_account(l: &InvoiceLine) -> bool {
 /// Crée une facture brouillon + ses lignes + audit log, atomiquement.
 pub async fn create(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     new: NewInvoice,
+) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    create_avec_avertissements(pool, acteur, new, &[]).await
+}
+
+/// Story 85-4a (AC-6) — [`create`], l'entrée d'audit portant les
+/// avertissements de l'enregistrement (`vatWarnings`, s'il y en a).
+pub async fn create_avec_avertissements(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    new: NewInvoice,
+    avertissements: &[serde_json::Value],
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if new.lines.is_empty() {
         // Défense en profondeur : le handler pré-valide (400 INVALID_INPUT).
@@ -839,7 +1043,8 @@ pub async fn create(
 
     let result = sqlx::query(
         "INSERT INTO invoices (company_id, contact_id, date, due_date, payment_terms, \
-         total_amount, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+         total_amount, project_id, vat_rounding, reverse_charge) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -848,6 +1053,12 @@ pub async fn create(
     .bind(&new.payment_terms)
     .bind(total)
     .bind(new.project_id)
+    // Story 85-2 (C-2-6) : la règle d'arrondi n'est écrite QUE par cet
+    // `INSERT` ; `supply_country` et `customer_vat_number` restent NULL
+    // (posés par la validation, 85-4a).
+    .bind(new.vat_rounding.as_str())
+    // Story 85-6b1 : la case du brouillon, telle quelle (`NULL` = proposition).
+    .bind(new.reverse_charge)
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -877,14 +1088,16 @@ pub async fn create(
         .await
         .map_err(map_db_error)?;
 
+    let mut details = invoice_snapshot_json(&invoice, &lines);
+    super::sale_documents_vat::avec_avertissements(&mut details, avertissements);
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.created".to_string(),
             "invoice".to_string(),
             invoice.id,
-            Some(invoice_snapshot_json(&invoice, &lines)),
+            Some(details),
         ),
     )
     .await
@@ -928,6 +1141,70 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
+/// Nombre de factures **émises** d'un contact dans une société (Story 72-6a,
+/// D1) : validées (payées ou non), ou annulées par un avoir émis — la définition
+/// de « facture du compte » de la chronologie du compte client
+/// ([`CHRONOLOGY_INVOICE_SQL`]). Un brouillon ne compte pas.
+///
+/// Prend un exécuteur : le pool, ou la transaction de `contacts::update`
+/// (`&mut *tx`). Lecture cohérente, sans verrou.
+pub async fn count_issued_by_contact<'e, E>(
+    executor: E,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<i64, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT COUNT(*) FROM invoices i \
+         WHERE i.company_id = ? AND i.contact_id = ? AND {}",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ))
+    .bind(company_id)
+    .bind(contact_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Comme [`count_issued_by_contact`], pour plusieurs contacts en **une seule**
+/// requête groupée (liste des contacts, Story 72-6a, D5). Les contacts sans
+/// facture émise valent `0` dans la table rendue.
+pub async fn count_issued_by_contacts(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, i64>, DbError> {
+    let mut counts: std::collections::HashMap<i64, i64> =
+        contact_ids.iter().map(|id| (*id, 0)).collect();
+    if contact_ids.is_empty() {
+        return Ok(counts);
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "SELECT i.contact_id, COUNT(*) FROM invoices i WHERE i.company_id = ",
+    );
+    qb.push_bind(company_id);
+    qb.push(format!(
+        " AND {} AND i.contact_id IN (",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ));
+    let mut sep = qb.separated(", ");
+    for id in contact_ids {
+        sep.push_bind(*id);
+    }
+    qb.push(") GROUP BY i.contact_id");
+    let rows: Vec<(i64, i64)> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+    for (contact_id, n) in rows {
+        counts.insert(contact_id, n);
+    }
+    Ok(counts)
+}
+
 /// Retourne une facture par ID avec ses lignes, scopée par `company_id`.
 pub async fn find_by_id_with_lines(
     pool: &MySqlPool,
@@ -968,6 +1245,27 @@ pub async fn find_with_lines_in_tx(
     Ok(Some((invoice, lines)))
 }
 
+/// Pose ` ORDER BY …` (sans `LIMIT`) : l'ordre de la liste des factures **et** de
+/// l'export CSV de l'échéancier (#1929), écrit une fois.
+///
+/// NULL en dernier quel que soit le sens (P7, review pass 3 A) : MariaDB trie
+/// NULL en premier en ASC et en dernier en DESC ; on force « NULLs last » pour
+/// une pagination stable (notamment `InvoiceSortBy::DueDate`, où les factures
+/// legacy sans `due_date` finissent en bas). À égalité, identifiant décroissant.
+///
+/// Liste blanche : seuls `as_sql_column()` et `as_sql_keyword()` (`&'static str`)
+/// entrent dans le SQL. **Prérequis** : les deux appelants posent les jointures
+/// d'`amount_due_derived_joins()` (expression `TotalTtc`).
+fn push_order_by(qb: &mut QueryBuilder<sqlx::MySql>, query: &InvoiceListQuery) {
+    qb.push(" ORDER BY ");
+    qb.push(query.sort_by.as_sql_column());
+    qb.push(" IS NULL, ");
+    qb.push(query.sort_by.as_sql_column());
+    qb.push(" ");
+    qb.push(query.sort_direction.as_sql_keyword());
+    qb.push(", i.id DESC");
+}
+
 /// Liste paginée + filtres dynamiques (JOIN contacts). `aujourd_hui` borne le
 /// filtre « échues » (date de Zurich, Story 35-5b).
 pub async fn list_by_company_paginated(
@@ -1000,18 +1298,7 @@ pub async fn list_by_company_paginated(
         joins = amount_due_derived_joins(),
     ));
     push_where_clauses(&mut items_qb, company_id, &query, aujourd_hui);
-    items_qb.push(" ORDER BY ");
-    // P7 (review pass 3 A) : NULLs en fin de liste quel que soit le sort.
-    // MariaDB trie NULL en premier en ASC et en dernier en DESC — on force
-    // le comportement « NULLs last » de façon déterministe pour une
-    // pagination stable (notamment InvoiceSortBy::DueDate où les factures
-    // legacy sans `due_date` doivent finir en bas).
-    items_qb.push(query.sort_by.as_sql_column());
-    items_qb.push(" IS NULL, ");
-    items_qb.push(query.sort_by.as_sql_column());
-    items_qb.push(" ");
-    items_qb.push(query.sort_direction.as_sql_keyword());
-    items_qb.push(", i.id DESC");
+    push_order_by(&mut items_qb, &query);
     items_qb.push(" LIMIT ");
     items_qb.push_bind(query.limit);
     items_qb.push(" OFFSET ");
@@ -1095,7 +1382,8 @@ pub async fn due_dates_summary(
     ));
     qb.push(" WHERE i.company_id = ");
     qb.push_bind(company_id);
-    qb.push(" AND i.status = 'validated' AND i.paid_at IS NULL");
+    // Story 72-1 (D2) : le prédicat « ouverte », écrit une fois.
+    qb.push(format!(" AND {OPEN_RECEIVABLE_INVOICE_SQL}"));
 
     if let Some(cid) = query.contact_id {
         qb.push(" AND i.contact_id = ");
@@ -1172,6 +1460,8 @@ fn is_no_op_change(
         || before_inv.due_date != changes.due_date
         || before_inv.payment_terms != changes.payment_terms
         || before_inv.project_id != changes.project_id
+        // Story 85-6b1 : changer seulement la case est une modification.
+        || before_inv.reverse_charge != changes.reverse_charge
     {
         return false;
     }
@@ -1190,6 +1480,9 @@ fn is_no_op_change(
             // Story 49-1a (AC7) : même défaut pour le type — changer seulement
             // le type d'une ligne est une modification.
             && b.line_type == c.line_type
+            // Story 85-2 : idem pour le code TVA et le type du prix.
+            && b.vat_code_id == c.vat_code_id
+            && b.price_type == c.price_type
     })
 }
 
@@ -1216,8 +1509,24 @@ pub async fn update(
     company_id: i64,
     id: i64,
     expected_version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: InvoiceUpdate,
+) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    update_avec_avertissements(pool, company_id, id, expected_version, acteur, changes, &[]).await
+}
+
+/// Story 85-4a (AC-6) — [`update`], l'entrée d'audit portant les
+/// avertissements de l'enregistrement (`vatWarnings`, s'il y en a). Les lignes
+/// reçues sont celles **telles qu'elles seront écrites** (proposition posée,
+/// taux recalculé) : le comparateur no-op les juge ainsi (C-4a-21).
+pub async fn update_avec_avertissements(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    expected_version: i32,
+    acteur: Acteur,
+    changes: InvoiceUpdate,
+    avertissements: &[serde_json::Value],
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if changes.lines.is_empty() {
         return Err(DbError::Invariant(
@@ -1415,7 +1724,7 @@ pub async fn update(
 
     let rows = sqlx::query(
         "UPDATE invoices SET contact_id = ?, date = ?, due_date = ?, payment_terms = ?, \
-         total_amount = ?, project_id = ?, version = version + 1 \
+         total_amount = ?, project_id = ?, reverse_charge = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
     )
     .bind(changes.contact_id)
@@ -1424,6 +1733,7 @@ pub async fn update(
     .bind(&changes.payment_terms)
     .bind(total)
     .bind(changes.project_id)
+    .bind(changes.reverse_charge)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -1455,15 +1765,16 @@ pub async fn update(
         .await
         .map_err(map_db_error)?;
 
-    let audit_details = serde_json::json!({
+    let mut audit_details = serde_json::json!({
         "before": invoice_snapshot_json(&before_invoice, &before_lines),
         "after": invoice_snapshot_json(&after_invoice, &new_lines),
     });
+    super::sale_documents_vat::avec_avertissements(&mut audit_details, avertissements);
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.updated".to_string(),
             "invoice".to_string(),
             id,
@@ -1646,7 +1957,7 @@ pub async fn unvalidate(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     version: i32,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -1786,10 +2097,17 @@ pub async fn unvalidate(
         // au snapshot de l'audit. Le fichier, nommé par son empreinte, reste
         // sur le disque. À la revalidation, le premier rendu fige un nouveau
         // document.
+        //
+        // Story 85-4a (AC-12) : le pays et le numéro TVA du client, figés à la
+        // validation, repassent à `NULL` dans ce même `UPDATE` unique.
+        // Story 85-6b1 (C-6b-6) : `reverse_charge` n'est **pas** touchée — la case
+        // devient le choix du brouillon ; un `PUT` qui omet `reverseCharge` la garde
+        // (C-6b-7), seul un `null` explicite la remet à la proposition.
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'draft', journal_entry_id = NULL, \
              rounding_amount = 0, pdf_storage_path = NULL, pdf_sha256 = NULL, \
-             pdf_frozen_at = NULL, pdf_language = NULL, version = version + 1 \
+             pdf_frozen_at = NULL, pdf_language = NULL, supply_country = NULL, \
+             customer_vat_number = NULL, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'validated'",
         )
         .bind(invoice_id)
@@ -1813,25 +2131,17 @@ pub async fn unvalidate(
         // drapeau — exercice clos, exercice postérieur clos (Story 15-12b,
         // #543 ; ancien C-15-8-29), contre-passation, période verrouillée
         // (#443) — tiennent, et la marque de lettrage (Story 15-1a-ii),
-        // inatteignable ici, aussi. Pas de clé d'API ici (`Acteur::utilisateur`) :
-        // `unvalidate` n'en reçoit pas (`AConvertir` de la garde des acteurs,
-        // déploiement à l'Epic 36, #431).
+        // inatteignable ici, aussi. L'acteur (utilisateur et clé d'API) est
+        // celui de l'appelant : la suppression de l'écriture porte la clé.
         if let Some(je_id) = current.journal_entry_id {
-            journal_entries::delete_in_tx(
-                &mut tx,
-                company_id,
-                je_id,
-                Acteur::utilisateur(user_id),
-                false,
-            )
-            .await?;
+            journal_entries::delete_in_tx(&mut tx, company_id, je_id, acteur, false).await?;
         }
 
         // Étape 6 : l'audit NOMME le geste, avec l'état d'avant.
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.unvalidated".to_string(),
                 "invoice".to_string(),
                 invoice_id,
@@ -1885,6 +2195,13 @@ pub struct ValidatedInvoice {
     pub invoice: Invoice,
     pub lines: Vec<InvoiceLine>,
     pub journal_entry: crate::entities::JournalEntryWithLines,
+    /// Story 72-6b (#2083) : `true` si la validation a **posé** le rôle « client »
+    /// sur le contact de la facture (il ne l'avait pas) ; `false` s'il l'avait déjà.
+    pub client_role_added: bool,
+    /// Story 85-4a (AC-6) — les avertissements de la validation (`warnings` de
+    /// la réponse, `vatWarnings` de l'audit) : ceux de l'écriture, `line`
+    /// converti en position de ligne de facture, l'année non servie, le pays.
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Génère les lignes d'écriture comptable de la validation d'une facture de
@@ -1907,8 +2224,12 @@ pub struct ValidatedInvoice {
 /// défaut de la société fusionnent en une **seule** ligne de crédit — elles produisent
 /// le même résultat comptable, elles doivent produire la même écriture (invariant D3-bis).
 ///
-/// `total_vat = Σ_taux Σ_lignes line_vat_amount(line_total, vat_rate)`, où chaque montant
-/// est arrondi half-up **par ligne** (DC7, cf. [`kesh_core::accounting::vat::line_vat_amount`]).
+/// `total_vat` est la TVA **par taux du pied** (Story 85-3, AC-11), selon la règle de la
+/// pièce (`regle`) : arrondie **par ligne** puis sommée pour une pièce `per_line` (DC7,
+/// les pièces d'avant l'Epic 85, écriture inchangée), arrondie **une fois par taux** pour
+/// une pièce `per_rate`. Le débit créance vaut donc `Pied.brut` et chaque ligne de TVA
+/// la TVA du taux : l'écriture s'équilibre et reste égale au pied pour les deux règles.
+/// La forme de l'écriture ne change pas.
 ///
 /// # Équilibre par construction
 ///
@@ -1956,12 +2277,12 @@ pub struct ValidatedInvoice {
 // plutôt qu'une convention.
 pub(in crate::repositories) fn generate_invoice_journal_lines(
     lines: &[InvoiceLine],
+    regle: VatRounding,
     receivable_account_id: i64,
     default_revenue_account_id: i64,
     vat_payable_account_id: Option<i64>,
 ) -> Result<GeneratedLines, DbError> {
     use crate::entities::NewJournalEntryLine;
-    use kesh_core::accounting::vat::line_vat_amount;
     use std::collections::{BTreeMap, BTreeSet};
 
     // Story 15-5d (C39) — les rôles de réglage effectivement écrits : la créance
@@ -1974,10 +2295,6 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
     // `BTreeMap` : itération ASC native sur `account_id` → écritures
     // déterministes, donc tests stables. Même patron que `vat_by_rate`.
     let mut ht_by_account: BTreeMap<i64, Decimal> = BTreeMap::new();
-    // Montant TVA agrégé par taux. `BTreeMap` : itération ASC native (ordre AC6) +
-    // `Decimal` Eq/Hash insensible à l'échelle (`8.1` et `8.10` = même clé).
-    let mut vat_by_rate: BTreeMap<Decimal, Decimal> = BTreeMap::new();
-
     for line in lines {
         debug_assert!(
             line.line_total >= Decimal::ZERO,
@@ -1995,22 +2312,37 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
         *ht_by_account
             .entry(effective_account)
             .or_insert(Decimal::ZERO) += line.line_total;
-        let vat = line_vat_amount(line.line_total, line.vat_rate);
-        *vat_by_rate.entry(line.vat_rate).or_insert(Decimal::ZERO) += vat;
     }
 
-    // Somme des montants déjà arrondis par ligne (DC7) — NE PAS réarrondir.
+    // Montant TVA par taux du PIED (Story 85-3, AC-11), règle de la pièce : taux et
+    // montants > 0, ordre ASC (ordre AC6) — la projection que le lecteur de la TVA
+    // de la vente (avoir, solde) recoupe (Story 85-1, C-1-8). NE PAS réarrondir.
+    let lignes_pied: Vec<LignePied> = lines
+        .iter()
+        .map(|l| LignePied {
+            compte_id: Some(l.revenue_account_id.unwrap_or(default_revenue_account_id)),
+            ..ligne_pied_de_facture(l)
+        })
+        .collect();
+    let pied = pied_des_lignes(&lignes_pied, regle, ArrondiPied::Fige(Decimal::ZERO))?;
+    let vat_by_rate = pied.tva_attendue_par_taux();
     let total_vat: Decimal = vat_by_rate.values().copied().sum();
+    debug_assert_eq!(
+        pied.brut,
+        total_ht + total_vat,
+        "débit créance = brut du pied"
+    );
 
     let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_by_rate.len());
-    // (0) Débit créance TTC = HT + TVA.
+    // (0) Débit créance TTC = HT + TVA = brut du pied.
     entry_lines.push(NewJournalEntryLine {
         account_id: receivable_account_id,
-        debit: total_ht + total_vat,
+        debit: pied.brut,
         credit: Decimal::ZERO,
         project_id: None,
         // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
         foreign: None,
+        vat: None,
     });
     // (1..M) Crédit produit HT, une ligne par compte effectif, montant > 0,
     // `account_id` croissant. Σ de ces lignes == total_ht (aucun arrondi sur le
@@ -2023,6 +2355,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
                 credit: *amount,
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
     }
@@ -2042,6 +2375,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
                     credit: *amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 });
             }
         }
@@ -2071,6 +2405,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
 /// bloquerait tous les avoirs de factures arrondies (`DbError::Invariant`).
 pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
     lines: &[InvoiceLine],
+    regle: VatRounding,
     receivable_account_id: i64,
     default_revenue_account_id: i64,
     vat_payable_account_id: Option<i64>,
@@ -2078,10 +2413,20 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ) -> Result<GeneratedLines, DbError> {
     let mut generated = generate_invoice_journal_lines(
         lines,
+        regle,
         receivable_account_id,
         default_revenue_account_id,
         vat_payable_account_id,
     )?;
+    poser_l_arrondi(&mut generated, rounding);
+    Ok(generated)
+}
+
+/// **La** pose de l'arrondi à 5 centimes d'une écriture de vente (Story
+/// 25-4-c4-a ; extraite à la Story 85-4a pour être partagée par l'écriture
+/// codée) : la créance, **première** ligne, portée au total arrondi, et l'écart
+/// en **dernière** ligne — au crédit s'il est positif, au débit s'il est négatif.
+fn poser_l_arrondi(generated: &mut GeneratedLines, rounding: Option<(i64, Decimal)>) {
     if let Some((account_id, amount)) = rounding.filter(|(_, a)| !a.is_zero()) {
         generated.lines[0].debit += amount;
         generated.lines.push(crate::entities::NewJournalEntryLine {
@@ -2098,8 +2443,93 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
             },
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
+}
+
+/// Story 85-4a (AC-8) — l'écriture **codée** d'une vente d'une année servie,
+/// écrite à côté de [`generate_invoice_journal_lines_rounded`] (conservée pour
+/// les années non servies), dans le même ordre invariant : la créance
+/// (**première**, au débit, `Pied.brut` puis l'arrondi par [`poser_l_arrondi`],
+/// d'où `Pied.total`), les bases par (compte, code) — par ligne chiffrée pour une
+/// pièce `per_line` (C-4a-25) —, une ligne de TVA par (code, taux) non nulle sur
+/// le compte de TVA due, puis l'arrondi (**dernière**). Le pied est calculé sur
+/// les lignes **matérialisées** (compte effectif posé, 85-3 P2-L4) ; les crédits
+/// viennent de `kesh_core::accounting::vat_lines::assembler_vente_codee`.
+pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
+    lines: &[InvoiceLine],
+    regle: VatRounding,
+    receivable_account_id: i64,
+    vat_payable_account_id: Option<i64>,
+    rounding: Option<(i64, Decimal)>,
+) -> Result<GeneratedLines, DbError> {
+    use crate::entities::NewJournalEntryLine;
+    use kesh_core::accounting::vat_lines::{LigneDeVenteCodee, assembler_vente_codee};
+    use std::collections::BTreeSet;
+
+    let mut roles: BTreeSet<DesignatedRole> = BTreeSet::new();
+    roles.insert(DesignatedRole::Receivable);
+    let lignes_pied: Vec<LignePied> = lines.iter().map(ligne_pied_de_facture).collect();
+    let pied = pied_des_lignes(&lignes_pied, regle, ArrondiPied::Fige(Decimal::ZERO))?;
+    let avec_tva = pied.par_taux.iter().any(|t| t.tva > Decimal::ZERO);
+    let compte_tva = if avec_tva {
+        roles.insert(DesignatedRole::VatPayable);
+        vat_payable_account_id.ok_or_else(|| {
+            DbError::ConfigurationRequired("default_vat_payable_account_id".into())
+        })?
+    } else {
+        0
+    };
+    let par_ligne: Vec<LigneDeVenteCodee> = match regle {
+        VatRounding::PerLine => lines
+            .iter()
+            .filter(|l| super::sale_documents_vat::est_chiffree(l))
+            .map(|l| {
+                Ok(LigneDeVenteCodee {
+                    position: l.position,
+                    compte_id: l.revenue_account_id.ok_or_else(|| {
+                        DbError::Invariant(format!("ligne {} sans compte de produit", l.id))
+                    })?,
+                    code_id: l.vat_code_id.ok_or_else(|| {
+                        DbError::Invariant(format!("ligne {} sans code TVA", l.id))
+                    })?,
+                    montant: l.line_total,
+                })
+            })
+            .collect::<Result<_, DbError>>()?,
+        VatRounding::PerRate => Vec::new(),
+    };
+    let credits = assembler_vente_codee(
+        &pied,
+        matches!(regle, VatRounding::PerLine).then_some(par_ligne.as_slice()),
+        compte_tva,
+    )
+    .map_err(|e| DbError::Invariant(format!("écriture codée : {e}")))?;
+    let mut entry_lines = Vec::with_capacity(1 + credits.len() + 1);
+    entry_lines.push(NewJournalEntryLine {
+        account_id: receivable_account_id,
+        debit: pied.brut,
+        credit: Decimal::ZERO,
+        project_id: None,
+        foreign: None,
+        vat: None,
+    });
+    for c in credits {
+        entry_lines.push(NewJournalEntryLine {
+            account_id: c.compte_id,
+            debit: Decimal::ZERO,
+            credit: c.credit,
+            project_id: None,
+            foreign: None,
+            vat: Some(c.vat),
+        });
+    }
+    let mut generated = GeneratedLines {
+        lines: entry_lines,
+        roles,
+    };
+    poser_l_arrondi(&mut generated, rounding);
     Ok(generated)
 }
 
@@ -2123,6 +2553,8 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      — Story 15-5d, lock_designated_accounts_in_tx ;
 ///                                      tous les candidats, même la TVA due d'une
 ///                                      facture sans TVA
+/// (2 taux)   vat_rates                 lu SANS verrou — les taux des lignes chiffrées
+///                                      à la date de la facture (Story tva1-2a)
 /// (2 quater) accounts                  verrou PARTAGÉ sur le compte de produit par la
 ///                                      clé étrangère de invoice_lines.revenue_account_id,
 ///                                      SEULEMENT si une ligne n'a pas encore de compte
@@ -2139,9 +2571,29 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      (fk_journal_entries_company), chaque compte
 ///                                      écrit (fk_jel_account), chaque projet tagué
 ///                                      (fk_jel_project)
+/// (8 bis)    contacts                  FOR UPDATE, après l'`UPDATE` de la facture
+///                                      (Story 72-6b : pose du rôle « client »,
+///                                      `contacts::ensure_client_in_tx`)
 /// ```
 ///
-/// L'étape (2 ter) ne prend aucun verrou.
+/// **Cycles rares, sans perte, non codés** (Story 72-6b, revue P1, L-1). La pose
+/// du rôle (8 bis) ajoute deux cycles possibles, tous deux rejoués sur
+/// interblocage. (a) Un contact à la fois client et fournisseur : la création ou la
+/// modification d'une facture fournisseur tient le contact `FOR UPDATE`
+/// (`supplier_invoices::lock_supplier_in_tx`) puis demande un verrou partagé sur le
+/// compte de ses lignes ; la validation tient le compte d'arrondi (2 bis') puis
+/// demande le contact. Il faut un écart d'arrondi et une ligne fournisseur sur le
+/// compte d'arrondi (6940 des plans livrés, de type charge). (b) Le repassage d'une
+/// facture fournisseur annulée tient l'exercice puis le fournisseur et balaie les
+/// exercices postérieurs ; une validation datée dans l'un d'eux le tient puis
+/// demande le contact (selon le plan d'exécution, non rejoué).
+///
+/// L'étape (2 ter) ne prend aucun verrou. Le contrôle des taux, juste avant elle
+/// (Story tva1-2a, #395), non plus : lecture simple dans la transaction, comme le
+/// projet `(1 bis)` — aucun verrou neuf, donc aucune inversion d'ordre ; une
+/// désactivation de taux commitée entre cette lecture et le commit de la
+/// validation peut passer (fenêtre de la milliseconde, même dette acceptée que
+/// le projet archivé, Story 19-4).
 ///
 /// Les comptes désignés de `(2 bis', suite)` et les comptes de produit de
 /// `(2 quater)` sont tous deux verrouillés **en partagé** : deux verrous
@@ -2177,6 +2629,11 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///
 /// - [`DbError::NotFound`] : facture absente ou hors scope company.
 /// - [`DbError::IllegalStateTransition`] : statut ≠ `draft`.
+/// - [`DbError::VatRatesNotValidAtDate`] (Story tva1-2a, #395) : un taux d'une
+///   ligne chiffrée n'est pas en vigueur à `invoice.date` (échu, futur,
+///   désactivé, inconnu), `basis = DocumentDate`. Dans l'ordre des refus : après
+///   la pièce à zéro, le montant minimum et le compte d'arrondi, avant les
+///   comptes de produit `(2 ter)`, l'exercice et les suivants. Rien n'est écrit.
 /// - [`DbError::FiscalYearInvalid`] : aucun exercice ouvert pour `invoice.date`.
 /// - [`DbError::ConfigurationRequired`] : comptes par défaut absents.
 /// - [`DbError::OptimisticLockConflict`] : race sur l'UPDATE final (défensif).
@@ -2206,7 +2663,7 @@ pub async fn validate_invoice(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
-    user_id: i64,
+    acteur: Acteur,
 ) -> Result<ValidatedInvoice, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
@@ -2302,12 +2759,21 @@ pub async fn validate_invoice(
         // un total ARRONDI nul (pièce minuscule, 0.02 → 0.00) est refusé comme une
         // pièce à zéro, AVANT de réclamer un compte d'arrondi qu'elle ne mérite pas ;
         // puis, s'il y a un écart, le compte, sous le verrou de la facture (1).
-        let ttc_brut = kesh_core::accounting::vat::invoice_total_ttc(
-            lines_before.iter().map(|l| (l.line_total, l.vat_rate)),
-        );
-        let rounding_amount =
-            kesh_core::accounting::vat::invoice_rounding(ttc_brut, settings.round_to_5_centimes);
-        if (ttc_brut + rounding_amount).is_zero() {
+        // Story 85-3 (AC-8) : le pied de la pièce, selon SA règle (figée à la
+        // création, C-3-2), arrondi CALCULÉ sur son brut — celui que la
+        // validation fige et que l'écriture, la QR et le PDF reprennent.
+        let pied_valide = pied_des_lignes(
+            &lines_before
+                .iter()
+                .map(ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            invoice_before.vat_rounding,
+            ArrondiPied::Calcule {
+                actif: settings.round_to_5_centimes,
+            },
+        )?;
+        let rounding_amount = pied_valide.arrondi;
+        if pied_valide.total.is_zero() {
             return Err(DbError::InvalidInput("invoiceTotalZero".into()));
         }
         // (2 bis'') Story 25-4-e (#495) — le montant minimum, comparé au total
@@ -2319,7 +2785,7 @@ pub async fn validate_invoice(
         // seuil de 5.00 avec un message affichant « 5.00 inférieur à 5.00 ». Le
         // montant comparé est celui que le client paie, et celui que le message nomme.
         if let Some(minimum) = settings.minimum_invoice_amount {
-            let total = kesh_core::types::Money::new(ttc_brut + rounding_amount)
+            let total = kesh_core::types::Money::new(pied_valide.total)
                 .round_to_centimes()
                 .amount();
             if total < minimum {
@@ -2348,6 +2814,24 @@ pub async fn validate_invoice(
             &mut tx,
             company_id,
             &DesignatedRole::candidate_ids(&DesignatedRole::SALE, &settings),
+        )
+        .await?;
+
+        // (2 taux) Story tva1-2a (#395, AC-5, choix C-2-4) — les taux des lignes
+        // chiffrées, à la date de la facture, par le contrôle unique du dépôt.
+        // Avant toute consommation de numéro ou écriture : c'est ce qui refuse un
+        // brouillon saisi avant la mise à jour à un taux hors date, et un taux
+        // désactivé entre l'enregistrement et la validation. Lecture SANS verrou,
+        // dans la transaction (`&mut *tx` : sous REPEATABLE READ, le pool ne
+        // verrait pas le même état) — cf. doc-comment, ordre des locks.
+        // Taux suisses seuls (Story 81-1c, C-1c-14).
+        super::vat_rates::ensure_rates_valid(
+            &mut *tx,
+            company_id,
+            kesh_core::accounting::juridiction::Juridiction::CH,
+            super::vat_rates::PorteeTaux::ALaDate(invoice_before.date),
+            crate::errors::VatRateBasis::DocumentDate,
+            &super::vat_rates::rates_of_priced_lines(&lines_before),
         )
         .await?;
 
@@ -2459,6 +2943,42 @@ pub async fn validate_invoice(
             }
         }
 
+        // (2 quinquies) Story 85-4a (AC-7) — les contrôles de code, sur les
+        // POSITIONS des lignes de facture (comptes matérialisés ci-dessus) :
+        // statut TVA de la date, genre de toutes les lignes codées, rangs 1 à 7
+        // de l'Epic 81 (avertissements jetés), puis `VAT_CODE_REQUIRED`. Avant
+        // l'exercice et la numérotation : un refus annule tout, matérialisation
+        // comprise, sans consommer de numéro. Lectures non verrouillantes.
+        let service = super::sale_documents_vat::controler_validation(
+            &mut tx,
+            company_id,
+            invoice_before.date,
+            &lines_before,
+        )
+        .await?;
+        // (2 sexies) Story 85-4a (Q-4a-3, tranchée par le coordinateur) — une
+        // année servie écrit ses lignes de TVA sur le compte de TVA due désigné,
+        // que le contrôle de l'Epic 81 (rangs 6 et 6 bis) exige au rôle
+        // `VatPayable`. Un compte sans ce rôle (ou au rôle d'une TVA étrangère)
+        // est refusé ICI, avant l'exercice et la numérotation, en nommant le
+        // compte (`400 DESIGNATED_ACCOUNT_WRONG_TYPE`), et non à la seconde passe.
+        // `match` exhaustif sans bras `_` (AC-8) : une variante neuve rougit ici.
+        let ecrit_une_tva_codee = match service {
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
+                pied_valide.par_taux.iter().any(|t| t.tva > Decimal::ZERO)
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti
+            | kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(_) => false,
+        };
+        if ecrit_une_tva_codee {
+            super::sale_documents_vat::controler_le_role_de_la_tva_due(
+                &mut tx,
+                company_id,
+                settings.default_vat_payable_account_id,
+            )
+            .await?;
+        }
+
         // (3) Fiscal year ouvert couvrant invoice.date.
         let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, invoice_before.date)
             .await?
@@ -2510,23 +3030,31 @@ pub async fn validate_invoice(
             }
         };
 
-        // (6) Contact name pour le libellé écriture.
-        let contact_name: String =
-            sqlx::query_scalar("SELECT name FROM contacts WHERE id = ? AND company_id = ?")
-                .bind(invoice_before.contact_id)
-                .bind(company_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?
-                .ok_or_else(|| {
-                    // Review P10 : la FK contacts n'est pas ON DELETE CASCADE
-                    // côté invoices, mais un contact archivé/supprimé par une
-                    // voie directe (maintenance, cross-company bug) remonterait
-                    // 500 Invariant. On préfère 404 NotFound (surface client
-                    // actionnable) — le handler mappe déjà NotFound → 404.
-                    let _ = invoice_before.contact_id; // ID présent dans le log log au niveau handler
-                    DbError::NotFound
-                })?;
+        // (6) Contact name pour le libellé écriture ; Story 85-4a (AC-12) : le
+        // pays de l'adresse (`address_country`, jamais `contacts.country`, qui
+        // vaut toujours `CH`) et le numéro TVA, figés plus bas sur la facture.
+        let (contact_name, supply_country, customer_vat_number): (
+            String,
+            Option<String>,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT name, address_country, vat_number FROM contacts \
+             WHERE id = ? AND company_id = ?",
+        )
+        .bind(invoice_before.contact_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .ok_or_else(|| {
+            // Review P10 : la FK contacts n'est pas ON DELETE CASCADE
+            // côté invoices, mais un contact archivé/supprimé par une
+            // voie directe (maintenance, cross-company bug) remonterait
+            // 500 Invariant. On préfère 404 NotFound (surface client
+            // actionnable) — le handler mappe déjà NotFound → 404.
+            let _ = invoice_before.contact_id; // ID présent dans le log log au niveau handler
+            DbError::NotFound
+        })?;
 
         let entry_description = invoice_format::render_journal_entry_description(
             &settings.journal_entry_description_template,
@@ -2541,13 +3069,52 @@ pub async fn validate_invoice(
         // (compte produit par ligne) s'y branche sans 2e refactor de cette fonction.
         let journal: Journal = settings.default_sales_journal;
 
-        let generated = generate_invoice_journal_lines_rounded(
-            &lines_before,
-            receivable_account_id,
-            revenue_account_id,
-            settings.default_vat_payable_account_id,
-            rounding,
-        )?;
+        // Story 85-4a (AC-8, AC-9) — le générateur choisi par le verdict du
+        // prédicat partagé, `match` exhaustif sans bras `_` (une variante neuve,
+        // 86-4a, rougit ici) : codé pour une année servie, l'ancien sinon, avec
+        // `VAT_DOCUMENT_NOT_CODED` pour une année assujettie non servie.
+        let mut warnings: Vec<serde_json::Value> = Vec::new();
+        let generated = match service {
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
+                generate_coded_invoice_journal_lines(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(raison) => {
+                warnings.push(super::sale_documents_vat::avertissement_document_non_code(
+                    raison,
+                ));
+                generate_invoice_journal_lines_rounded(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    revenue_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti => {
+                generate_invoice_journal_lines_rounded(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    revenue_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+        };
+        // Le groupe → code des lignes codées, pour convertir `line` des
+        // avertissements de l'écriture réelle (AC-6).
+        let code_du_groupe: std::collections::HashMap<i16, i64> = generated
+            .lines
+            .iter()
+            .filter_map(|l| l.vat.as_ref().map(|v| (v.group, v.code_id)))
+            .collect();
         // Story 15-5d (#429) — la garde à l'usage : les seuls comptes de réglage
         // que l'écriture écrit (la TVA due seulement si `total_vat > 0`), sur
         // l'instantané verrouillé en (2 bis', suite). Absent ou archivé →
@@ -2560,9 +3127,8 @@ pub async fn validate_invoice(
         let je = journal_entries::create_in_tx(
             &mut tx,
             fy.id,
-            // Story 35-8a2 (#431) : au nom de l'utilisateur, même par clé (AC4 ;
-            // `AConvertir`, Epic 36).
-            Acteur::utilisateur(user_id),
+            // L'acteur de l'appelant, clé d'API comprise (Story 110-2, #431).
+            acteur,
             NewJournalEntry {
                 company_id,
                 entry_date: invoice_before.date,
@@ -2578,7 +3144,59 @@ pub async fn validate_invoice(
             // désactivée (Story 14-3b, D-A0) — poste sur des comptes de config.
             false,
         )
+        .await
+        // Story 85-4a (AC-7) : un refus de codage de cette seconde passe est un
+        // défaut structurel — les lignes d'écriture sont déduites de celles que
+        // le pré-contrôle vient de passer.
+        .map_err(|e| match e {
+            DbError::VatLineRefused(r) => {
+                tracing::error!(
+                    invoice_id,
+                    code = r.code.as_str(),
+                    ligne = r.ligne,
+                    "écriture codée de la validation refusée à la seconde passe"
+                );
+                DbError::Invariant(format!(
+                    "écriture codée refusée à la seconde passe : {} (ligne {})",
+                    r.code.as_str(),
+                    r.ligne
+                ))
+            }
+            autre => autre,
+        })?;
+        warnings.extend(super::sale_documents_vat::avertissements_de_l_ecriture(
+            &je.vat_warnings,
+            &code_du_groupe,
+            &lines_before,
+        ));
+        warnings.extend(
+            super::sale_documents_vat::avertissements_pays_figes(
+                &mut tx,
+                company_id,
+                &super::sale_documents_vat::ClientDuDocument {
+                    pays: supply_country.clone(),
+                    numero_tva: customer_vat_number.clone(),
+                },
+                &lines_before,
+            )
+            .await?,
+        );
+        // Story 85-6b1 (AC-7, AC-8) — la case d'autoliquidation FIGÉE : la proposition
+        // sur les codes des lignes et les valeurs que la validation fige, par la même
+        // fonction qu'au brouillon ; la case effective (le choix du brouillon, sinon la
+        // proposition) s'écrit dans l'UPDATE ci-dessous, ses avertissements à côté.
+        let case = super::sale_documents_vat::case_autoliquidation(
+            &mut *tx,
+            company_id,
+            &super::sale_documents_vat::ClientDuDocument {
+                pays: supply_country.clone(),
+                numero_tva: customer_vat_number.clone(),
+            },
+            &super::sale_documents_vat::LigneDuDocument::de_la_facture(&lines_before),
+            invoice_before.reverse_charge,
+        )
         .await?;
+        warnings.extend(case.avertissements);
 
         // (8) UPDATE invoices → validated.
         // Review Q5 (pass 2) : le check `status = 'draft'` dans le WHERE est
@@ -2589,12 +3207,19 @@ pub async fn validate_invoice(
         // si le lock disparaît).
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'validated', invoice_number = ?, \
-             journal_entry_id = ?, rounding_amount = ?, version = version + 1 \
+             journal_entry_id = ?, rounding_amount = ?, supply_country = ?, \
+             customer_vat_number = ?, reverse_charge = ?, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
         )
         .bind(&invoice_number)
         .bind(je.entry.id)
         .bind(rounding_amount)
+        // Story 85-4a (AC-12) : pays et numéro TVA du client FIGÉS ; `NULL`
+        // s'il n'en a pas (jamais un `CH` par défaut, C-4a-4).
+        .bind(&supply_country)
+        .bind(&customer_vat_number)
+        // Story 85-6b1 (AC-7) : la case effective, figée (jamais `NULL` désormais).
+        .bind(case.effective)
         .bind(invoice_id)
         .bind(company_id)
         .bind(invoice_before.version)
@@ -2627,8 +3252,20 @@ pub async fn validate_invoice(
             .await
             .map_err(map_db_error)?;
 
+        // (8 bis) Story 72-6b (#2083, D1) : valider une facture pose le rôle
+        // « client » du contact, dans cette transaction, avant l'audit
+        // `invoice.validated` (la ligne `contact.updated` le précède).
+        let client_role_added = super::contacts::ensure_client_in_tx(
+            &mut tx,
+            company_id,
+            invoice_before.contact_id,
+            invoice_id,
+            acteur,
+        )
+        .await?;
+
         // (9) Audit log.
-        let audit_details = serde_json::json!({
+        let mut audit_details = serde_json::json!({
             "before": invoice_snapshot_json(&invoice_before, &lines_pre_materialization),
             "after": invoice_snapshot_json(&invoice_after, &lines_before),
             "journalEntry": {
@@ -2645,11 +3282,13 @@ pub async fn validate_invoice(
                 })).collect::<Vec<_>>(),
             },
         });
+        // Story 85-4a (AC-6) : les avertissements de la validation à l'audit.
+        super::sale_documents_vat::avec_avertissements(&mut audit_details, &warnings);
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.validated".to_string(),
                 "invoice".to_string(),
                 invoice_id,
@@ -2662,6 +3301,8 @@ pub async fn validate_invoice(
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
+            client_role_added,
+            warnings,
         })
     }
     .await;
@@ -2711,7 +3352,7 @@ pub async fn validate_invoice(
 /// reste dans la balance âgée / l'échéancier — elle ne sort que de la liste « à rappeler ».
 pub async fn set_dunning_pause(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     id: i64,
     company_id: i64,
     expected_version: i32,
@@ -2794,8 +3435,8 @@ pub async fn set_dunning_pause(
         });
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
+            NewAuditLogEntry::par(
+                acteur,
                 action.to_string(),
                 "invoice".to_string(),
                 id,
@@ -3071,7 +3712,8 @@ pub async fn refreeze_pdf(
 ///
 /// Contrairement à [`list_by_company_paginated`], pas de LIMIT/OFFSET exposé :
 /// le handler passe `max_rows + 1` pour détecter le dépassement (> 10_000).
-/// Tri : `due_date ASC, id ASC` (NULLs last).
+/// Tri : celui de la requête (`sort_by`, `sort_direction`), comme la liste
+/// (`push_order_by`).
 ///
 /// # Retour
 ///
@@ -3120,8 +3762,9 @@ pub async fn list_for_export(
     // P13 (review pass 3 A) : défense en profondeur — l'export ne doit
     // jamais fuiter de drafts même si le handler oublie le filtre `status`.
     items_qb.push(" AND i.status = 'validated'");
-    // NULLs last pour cohérence avec list_by_company_paginated (P7).
-    items_qb.push(" ORDER BY i.due_date IS NULL, i.due_date ASC, i.id ASC LIMIT ");
+    // Même ordre que la liste (#1929) : un seul helper, écrit une fois.
+    push_order_by(&mut items_qb, query);
+    items_qb.push(" LIMIT ");
     items_qb.push_bind(effective);
 
     let rows: Vec<InvoiceListItem> = items_qb
@@ -3138,17 +3781,20 @@ pub async fn list_for_export(
 ///
 /// Distincte de [`list_for_export`] (qui force `status = 'validated'`) et de
 /// [`list_by_company_paginated`]. Tri stable `id ASC`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<Invoice>, DbError> {
+) -> Result<Vec<Invoice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Invoice>(concat!(
         "SELECT ",
         invoice_columns!(),
         " FROM invoices WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3162,10 +3808,13 @@ pub async fn list_all_by_company(
 ///
 /// Tri `invoice_id, position` pour stabilité d'export (les lignes d'une même
 /// facture sont contiguës et ordonnées).
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<InvoiceLine>, DbError> {
+) -> Result<Vec<InvoiceLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, InvoiceLine>(concat!(
         "SELECT ",
         invoice_line_columns!("il."),
@@ -3175,7 +3824,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY il.invoice_id, il.position"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3216,6 +3865,45 @@ mod tests {
     use rust_decimal_macros::dec;
     use sqlx::QueryBuilder;
     use uuid::Uuid;
+
+    /// Story 111-7 (#1443), AC4 : table des cas du total de ligne, **copiée à
+    /// l'identique** dans `frontend/src/lib/features/invoices/invoice-helpers.test.ts`
+    /// (`TABLE_TOTAL_DE_LIGNE`). Elle fige l'arrondi du serveur : quatre décimales,
+    /// **au pair** en cas d'égalité exacte (`round_dp`, `MidpointNearestEven`).
+    /// Changer cet arrondi fait rougir ce test ; changer celui de l'écran fait
+    /// rougir le test Vitest. Angle mort assumé : une dérive entre les deux
+    /// copies ne rougit rien — toute modification se reporte dans les deux.
+    const TABLE_TOTAL_DE_LIGNE: &[(&str, &str, &str)] = &[
+        // Égalités exactes au dix-millième : arrondi au pair.
+        ("0.5", "0.0001", "0.0000"),
+        ("1.5", "0.0003", "0.0004"),
+        ("0.5", "0.0003", "0.0002"), // non discriminant : demi au pair et demi vers le haut donnent 0.0002
+        ("2.5", "0.0001", "0.0002"),
+        // Produits non équidistants : inchangés.
+        ("4.5", "200.00", "900.0000"),
+        ("0.1", "0.2", "0.0200"),
+        ("1", "10.0049", "10.0049"),
+    ];
+
+    #[test]
+    fn compute_line_total_arrondit_au_pair_table_partagee() {
+        use std::str::FromStr;
+        for (qty, prix, attendu) in TABLE_TOTAL_DE_LIGNE {
+            let obtenu = compute_line_total(
+                Decimal::from_str(qty).unwrap(),
+                Decimal::from_str(prix).unwrap(),
+            );
+            // Comparaison en `Decimal` (valeur), non par `format!` à précision
+            // fixe : la garde `arrondi_centime_garde` (famille 1) interdit toute
+            // précision fixe `{x:.N}` hors de sa liste close (sur un `Decimal`,
+            // elle tronque au lieu d'arrondir).
+            assert_eq!(
+                obtenu,
+                Decimal::from_str(attendu).unwrap(),
+                "compute_line_total({qty}, {prix})"
+            );
+        }
+    }
 
     // P9 (review pass 3 A) : unit tests pure `escape_like`. Sans Pool DB —
     // valide simplement que les métacaractères LIKE sont neutralisés avant
@@ -3268,6 +3956,8 @@ mod tests {
         InvoiceLine {
             revenue_account_id,
             line_type: crate::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             id: 1,
             invoice_id: 1,
             position: 1,
@@ -3298,9 +3988,15 @@ mod tests {
     #[test]
     fn gen_lines_single_rate() {
         let lines = [make_line(dec!(1000.00), dec!(8.10))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "créance + produit + 1 ligne TVA");
         // (0) créance TTC = 1000 + 81 = 1081.
         assert_eq!(je[0].account_id, RECEIVABLE);
@@ -3315,6 +4011,42 @@ mod tests {
         assert_eq!(sum_debit(&je), sum_credit(&je), "équilibre");
     }
 
+    /// Story 85-3 (AC-11, M5) — une pièce `per_rate` : la TVA du taux est arrondie
+    /// une fois (9,99 × 8,1 % = 0,80919 → 0,81, contre 0,40 + 0,40 par ligne), le
+    /// débit créance est le brut du pied et l'écriture s'équilibre ; la même pièce
+    /// en `per_line` garde l'ancienne écriture.
+    #[test]
+    fn gen_lines_per_rate_takes_the_vat_of_the_rate() {
+        let lines = [
+            make_line(dec!(4.9950), dec!(8.10)),
+            make_line(dec!(4.9950), dec!(8.10)),
+        ];
+        for (regle, tva) in [
+            (VatRounding::PerRate, dec!(0.81)),
+            (VatRounding::PerLine, dec!(0.80)),
+        ] {
+            let je =
+                generate_invoice_journal_lines(&lines, regle, RECEIVABLE, REVENUE, Some(VAT_DUE))
+                    .unwrap()
+                    .lines;
+            assert_eq!(je.len(), 3, "{regle}");
+            assert_eq!(
+                je[0].debit,
+                dec!(9.99) + tva,
+                "{regle} : débit = brut du pied"
+            );
+            assert_eq!(je[2].credit, tva, "{regle} : TVA du taux");
+            assert_eq!(sum_debit(&je), sum_credit(&je), "{regle} : équilibre");
+            let pied = pied_des_lignes(
+                &lines.iter().map(ligne_pied_de_facture).collect::<Vec<_>>(),
+                regle,
+                ArrondiPied::Fige(Decimal::ZERO),
+            )
+            .unwrap();
+            assert_eq!(je[0].debit, pied.brut, "{regle}");
+        }
+    }
+
     /// (b) Facture entièrement à taux 0 → 2 lignes, AUCUNE ligne 2200 (F-OPUS-1).
     #[test]
     fn gen_lines_zero_rate_no_vat_line() {
@@ -3322,9 +4054,15 @@ mod tests {
             make_line(dec!(500.00), dec!(0)),
             make_line(dec!(250.00), dec!(0)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "créance + produit, aucune TVA");
         assert!(
             je.iter().all(|l| l.account_id != VAT_DUE),
@@ -3343,9 +4081,15 @@ mod tests {
             make_line(dec!(1000.00), dec!(8.10)),
             make_line(dec!(500.00), dec!(2.60)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 4, "créance + produit + 2 lignes TVA");
         // total TVA = 81.00 (8.1%) + 13.00 (2.6%) = 94 ; créance = 1500 + 94 = 1594.
         assert_eq!(je[0].debit, dec!(1594.00));
@@ -3367,9 +4111,15 @@ mod tests {
             make_line(dec!(1000.00), dec!(8.10)),
             make_line(dec!(400.00), dec!(0)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(
             je.len(),
             3,
@@ -3387,9 +4137,15 @@ mod tests {
     fn gen_lines_rate_rounds_to_zero() {
         // line_vat_amount(0.01, 8.1) = round(0.00081) = 0.00.
         let lines = [make_line(dec!(0.01), dec!(8.10))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "TVA arrondie à 0 → pas de ligne 2200");
         assert_eq!(je[0].debit, dec!(0.01), "créance = HT (TVA nulle)");
         assert_eq!(sum_debit(&je), sum_credit(&je));
@@ -3404,9 +4160,15 @@ mod tests {
             make_line(dec!(0.07), dec!(8.10)),
             make_line(dec!(0.07), dec!(8.10)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "une seule ligne TVA (même taux)");
         assert_eq!(
             je[2].credit,
@@ -3422,7 +4184,9 @@ mod tests {
     #[test]
     fn gen_lines_config_required_when_vat_account_missing() {
         let lines = [make_line(dec!(1000.00), dec!(8.10))];
-        let err = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, None).unwrap_err();
+        let err =
+            generate_invoice_journal_lines(&lines, VatRounding::PerLine, RECEIVABLE, REVENUE, None)
+                .unwrap_err();
         match err {
             DbError::ConfigurationRequired(field) => {
                 assert_eq!(field, "default_vat_payable_account_id");
@@ -3435,9 +4199,10 @@ mod tests {
     #[test]
     fn gen_lines_no_vat_account_ok_when_no_vat() {
         let lines = [make_line(dec!(1000.00), dec!(0))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, None)
-            .unwrap()
-            .lines;
+        let je =
+            generate_invoice_journal_lines(&lines, VatRounding::PerLine, RECEIVABLE, REVENUE, None)
+                .unwrap()
+                .lines;
         assert_eq!(je.len(), 2, "pas de TVA → compte TVA due non requis");
         assert_eq!(sum_debit(&je), sum_credit(&je));
     }
@@ -3471,9 +4236,15 @@ mod tests {
             make_line_on(dec!(1000.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(400.00), dec!(0), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "créance + 2 crédits produit, pas de TVA");
         assert_eq!(je[0].debit, dec!(1400.00), "créance = HT total");
         assert_eq!(credit_on(&je, REVENUE_SERVICES), dec!(1000.00));
@@ -3496,9 +4267,15 @@ mod tests {
             make_line_on(dec!(500.00), dec!(2.60), Some(REVENUE_SERVICES)),
             make_line_on(dec!(400.00), dec!(8.10), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 5, "créance + 2 comptes produit + 2 taux de TVA");
         // HT ventilé : 1500 sur 3200, 400 sur 3400.
         assert_eq!(credit_on(&je, REVENUE_SERVICES), dec!(1500.00));
@@ -3518,9 +4295,15 @@ mod tests {
             make_line_on(dec!(1000.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(0.00), dec!(0), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "le compte à montant nul est filtré");
         assert!(
             je.iter().all(|l| l.account_id != REVENUE_GOODS),
@@ -3539,9 +4322,15 @@ mod tests {
             make_line_on(dec!(600.00), dec!(0), None),
             make_line_on(dec!(400.00), dec!(0), Some(REVENUE)),
         ];
-        let je = generate_invoice_journal_lines(&merged, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &merged,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "une SEULE ligne de crédit produit");
         assert_eq!(credit_on(&je, REVENUE), dec!(1000.00));
 
@@ -3551,9 +4340,15 @@ mod tests {
             make_line_on(dec!(600.00), dec!(0), None),
             make_line_on(dec!(400.00), dec!(0), None),
         ];
-        let je_null = generate_invoice_journal_lines(&all_null, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je_null = generate_invoice_journal_lines(
+            &all_null,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), je_null.len());
         for (a, b) in je.iter().zip(je_null.iter()) {
             assert_eq!(
@@ -3574,9 +4369,15 @@ mod tests {
             make_line_on(dec!(200.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(300.00), dec!(0), Some(REVENUE)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 4, "créance + 3 comptes produit");
         let accounts: Vec<i64> = je[1..].iter().map(|l| l.account_id).collect();
         assert_eq!(
@@ -3617,8 +4418,9 @@ mod tests {
         let suffix = short_uuid();
         let contact = contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
+                vat_number: None,
                 company_id,
                 contact_type: ContactType::Entreprise,
                 name: format!("TestInvoiceContact_{suffix}"),
@@ -3679,6 +4481,8 @@ mod tests {
         NewInvoiceLine {
             revenue_account_id: None,
             line_type: crate::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             description: desc.to_string(),
             quantity: qty,
             unit_price: price,
@@ -3702,6 +4506,8 @@ mod tests {
         let contact_id = create_test_contact(&pool, company_id, admin_user_id).await;
 
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: today(),
@@ -3713,7 +4519,13 @@ mod tests {
             ],
             project_id: None,
         };
-        let (inv, lines) = create(&pool, admin_user_id, new).await.unwrap();
+        let (inv, lines) = create(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            new,
+        )
+        .await
+        .unwrap();
         assert_eq!(inv.status, "draft");
         assert_eq!(inv.version, 1);
         assert_eq!(inv.total_amount, dec!(1400.0000));
@@ -3735,8 +4547,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -3776,8 +4590,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -3798,7 +4614,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3810,6 +4626,7 @@ mod tests {
                     sample_line("New 3", dec!(1), dec!(50.00)),
                 ],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -3833,8 +4650,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -3852,7 +4671,7 @@ mod tests {
             company_id,
             inv.id,
             999,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3860,6 +4679,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("X2", dec!(1), dec!(20.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -3879,8 +4699,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -3902,7 +4724,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3910,6 +4732,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("Y", dec!(1), dec!(10.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -3930,8 +4753,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -3949,7 +4774,7 @@ mod tests {
             company_id,
             inv.id,
             inv.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id,
                 date: today(),
@@ -3957,6 +4782,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("After", dec!(2), dec!(50.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -3986,8 +4812,10 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4087,9 +4915,15 @@ mod tests {
 
         // Nettoyage : la facture ne part qu'une fois dévalidée — ce qui vérifie
         // au passage que le chemin de sortie annoncé par le refus existe.
-        unvalidate(&pool, company_id, id, admin_user_id, 2)
-            .await
-            .expect("la dévalidation est le chemin que le refus désigne");
+        unvalidate(
+            &pool,
+            company_id,
+            id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            2,
+        )
+        .await
+        .expect("la dévalidation est le chemin que le refus désigne");
         delete(&pool, company_id, id, admin_user_id)
             .await
             .expect("un brouillon se supprime");
@@ -4107,8 +4941,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4144,8 +4980,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4178,8 +5016,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4223,8 +5063,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4263,8 +5105,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4309,8 +5153,10 @@ mod tests {
 
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4351,8 +5197,10 @@ mod tests {
         for d in [old_date, mid_date, new_date] {
             let (inv, _) = create(
                 &pool,
-                admin_user_id,
+                crate::entities::Acteur::utilisateur(admin_user_id),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id,
                     contact_id,
                     date: d,
@@ -4401,8 +5249,10 @@ mod tests {
 
         let (inv_in, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: inside,
@@ -4416,8 +5266,10 @@ mod tests {
         .unwrap();
         let (inv_out, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: outside,
@@ -4685,9 +5537,15 @@ mod tests {
         version: i32,
         je_id: i64,
     ) -> (Result<Invoice, DbError>, String, Option<String>, bool) {
-        let r = unvalidate(pool, company_id, invoice_id, user_id, version)
-            .await
-            .map(|(invoice, _lines)| invoice);
+        let r = unvalidate(
+            pool,
+            company_id,
+            invoice_id,
+            crate::entities::Acteur::utilisateur(user_id),
+            version,
+        )
+        .await
+        .map(|(invoice, _lines)| invoice);
         let (statut, numero): (String, Option<String>) =
             sqlx::query_as("SELECT status, invoice_number FROM invoices WHERE id = ?")
                 .bind(invoice_id)
@@ -5351,8 +6209,10 @@ mod tests {
     ) -> (i64, i32, i64) {
         let (inv, _) = create(
             pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date,
@@ -5679,8 +6539,10 @@ mod tests {
             // Setup : invoice v=1 avec 1 ligne « Item original ».
             let (inv, _lines) = create(
                 &pool,
-                admin_user_id,
+                crate::entities::Acteur::utilisateur(admin_user_id),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id,
                     contact_id,
                     date: today(),
@@ -5710,7 +6572,7 @@ mod tests {
                     company_id,
                     id,
                     expected_version,
-                    admin_user_id,
+                    crate::entities::Acteur::utilisateur(admin_user_id),
                     InvoiceUpdate {
                         contact_id,
                         date: today(),
@@ -5718,6 +6580,7 @@ mod tests {
                         payment_terms: Some("30 jours net".into()),
                         lines: vec![sample_line("Item modifié par A", dec!(1), dec!(100.00))],
                         project_id: None,
+                        reverse_charge: None,
                     },
                 )
                 .await
@@ -5730,7 +6593,7 @@ mod tests {
                     company_id,
                     id,
                     expected_version,
-                    admin_user_id,
+                    crate::entities::Acteur::utilisateur(admin_user_id),
                     InvoiceUpdate {
                         contact_id,
                         date: today(),
@@ -5738,6 +6601,7 @@ mod tests {
                         payment_terms: Some("30 jours net".into()),
                         lines: vec![sample_line("Item original", dec!(1), dec!(100.00))],
                         project_id: None,
+                        reverse_charge: None,
                     },
                 )
                 .await
@@ -5839,6 +6703,8 @@ mod tests {
         NewInvoiceLine {
             revenue_account_id: None,
             line_type: l.line_type,
+            vat_code_id: l.vat_code_id,
+            price_type: l.price_type,
             description: l.description.clone(),
             quantity: l.quantity,
             unit_price: l.unit_price,
@@ -5859,8 +6725,10 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -5885,7 +6753,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -5893,6 +6761,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: lines.iter().map(line_to_new).collect(),
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -5934,8 +6803,10 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -5957,7 +6828,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -5965,6 +6836,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: new_lines,
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -5995,8 +6867,10 @@ mod tests {
 
         let (inv, lines) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -6020,7 +6894,7 @@ mod tests {
             company_id,
             inv.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             InvoiceUpdate {
                 contact_id: inv.contact_id,
                 date: inv.date,
@@ -6028,6 +6902,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: reordered,
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -6065,8 +6940,9 @@ mod tests {
     ) -> i64 {
         contacts::create(
             pool,
-            user_id,
+            crate::entities::Acteur::utilisateur(user_id),
             NewContact {
+                vat_number: None,
                 company_id,
                 contact_type: ContactType::Entreprise,
                 name: name.into(),
@@ -6132,8 +7008,10 @@ mod tests {
         let due = today();
         let (inv_marie, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id: contact_marie,
                 date: today(),
@@ -6147,8 +7025,10 @@ mod tests {
         .unwrap();
         let (inv_pierre, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id: contact_pierre,
                 date: today(),
@@ -6243,8 +7123,10 @@ mod tests {
         .await;
         let (inv, _) = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),

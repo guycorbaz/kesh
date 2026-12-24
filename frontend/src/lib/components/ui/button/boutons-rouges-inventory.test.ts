@@ -263,7 +263,8 @@ const ATTENDU: Record<string, { jetons: string[]; motif: string }> = {
 	// réversible, contrôle iconique.
 	// Story 30-2b (#685) : les deux formulaires en ligne (liste et page d'import) n'en font
 	// plus qu'un, `SupplierInvoiceForm` — deux entrées deviennent une (14 → 13).
-	'lib/features/supplier-invoices/SupplierInvoiceForm.svelte@button:1': {
+	// Story 85-7b (AC-15) : la ligne est extraite dans `SupplierInvoiceLine`, son ✕ avec elle.
+	'lib/features/supplier-invoices/SupplierInvoiceLine.svelte#supplier-invoice-line-remove': {
 		jetons: ['text-destructive'],
 		motif: 'E — ✕ de retrait d\'une ligne de saisie',
 	},

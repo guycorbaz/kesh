@@ -117,7 +117,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -3699,4 +3699,294 @@ async fn s1660_deux_comptes_wise_sur_le_meme_compte_du_plan(pool: MySqlPool) {
         ctx.etat(v_tiers).await,
         ("reconciled".into(), Some(ecriture))
     );
+}
+
+/// Story 82-5a (AC-4, AC-5, AC-7) — **le paiement par carte groupé codé** :
+/// la charge (montant du marchand, 97.95 CHF, à 7,7 % en 2020) reçoit le code
+/// d'achat choisi au corps — base 90.95, impôt préalable 7.00 au compte
+/// désigné —, les lignes de frais et d'écart de change restent **sans code**
+/// (C-82-5-12). Le défaut d'achat de la charge est montré par la revue sur la
+/// proposition `card_group` (`explicitChoiceRequired`), mais un corps sans
+/// `vatCodeId` ne l'écrirait pas (impôt préalable calculé, C-82-5-22).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s825a_paiement_par_carte_groupe_charge_codee_frais_sans_code(pool: MySqlPool) {
+    use common::tva_contrepartie::{
+        assujettir, code_du_jeu, defaut_du_compte, installer, lignes_codees,
+    };
+    use kesh_core::accounting::vat_codes::VatMethod;
+    let (ctx, regle, ids) = monter_partielle(&pool).await;
+    let c = ctx.seeded.company_id;
+    let tva = installer(&pool, c).await;
+    assujettir(&pool, c, 2020, &[(2020, VatMethod::Effective)]).await;
+    let achat = code_du_jeu(&pool, c, "purchase", Some("normal"), true, false).await;
+    defaut_du_compte(&pool, ctx.charge, Some(achat)).await;
+
+    let revue = ctx.revue().await;
+    let p = &revue["proposals"][0];
+    assert_eq!(p["type"], "card_group", "{revue}");
+    assert!(p.get("vatCodeId").is_none(), "{p}");
+    assert_eq!(p["vat"]["status"], "coded", "{p}");
+    assert_eq!(p["vat"]["baseAmount"], "90.95");
+    assert_eq!(p["vat"]["taxLine"]["amount"], "7.00");
+    assert_eq!(p["vat"]["explicitChoiceRequired"], true);
+
+    let mut corps = groupe(&ids, regle, ctx.charge);
+    corps["vatCodeId"] = json!(achat);
+    let (s, b) = ctx.accepter(vec![corps]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let lignes = lignes_codees(&pool, ecriture).await;
+    assert_eq!(
+        &lignes[..2],
+        &[
+            (
+                ctx.charge,
+                dec!(90.95),
+                dec!(0),
+                Some(achat),
+                Some("base".into()),
+                Some(1)
+            ),
+            (
+                tva.prealable,
+                dec!(7.00),
+                dec!(0),
+                Some(achat),
+                Some("tax".into()),
+                Some(1)
+            ),
+        ],
+        "{lignes:?}"
+    );
+    assert!(
+        lignes[2..].iter().all(|l| l.3.is_none()),
+        "soldes, frais et écart de change sans code : {lignes:?}"
+    );
+    let debits: Decimal = lignes.iter().map(|l| l.1).sum();
+    let credits: Decimal = lignes.iter().map(|l| l.2).sum();
+    assert_eq!(debits, credits);
+    let trace =
+        common::tva_contrepartie::derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert_eq!(trace["vat"]["vat_code_id"], achat, "{trace}");
+    let trace = common::tva_contrepartie::derniere_trace(&pool, "provider.proposal_accepted").await;
+    assert_eq!(trace["vat"]["tax_line_computed"], true, "{trace}");
+}
+
+/// Story 82-5a (L4 de la revue de code P1) — `card_group` dans un **lot de
+/// deux** paiements par carte : un `vatCodeId` inconnu refuse le premier par
+/// proposition (`failed[]`, HTTP 200, ses trois transactions restent en
+/// attente), le second, sur `null`, passe sans code ni trace `vat` (la
+/// proposition d'achat écartée n'aurait rien écrit : impôt préalable calculé).
+/// Puis un compte d'impôt préalable non désigné refuse un code explicite par
+/// proposition (`CONFIGURATION_REQUIRED`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s825a_paiement_par_carte_groupe_refus_par_proposition_et_null(pool: MySqlPool) {
+    use common::tva_contrepartie::{
+        assujettir, code_du_jeu, defaut_du_compte, derniere_trace, designer, installer,
+        lignes_codees,
+    };
+    use kesh_core::accounting::vat_codes::VatMethod;
+    let (ctx, regle, ids) = monter_partielle(&pool).await;
+    // Un second paiement, le lendemain, importé à part (soldes courants de
+    // chaque fichier cohérents).
+    let chf = format!(
+        "{HEADER}\nCARD-90000021,11-03-2020,11-03-2020 12:00:00.000,-86.60,CHF,Carte Boutique Exemple,,0.00,,,,,,,Boutique Exemple,,,,,,,DEBIT,CARD\n"
+    );
+    let usd = String::from_utf8(releve_usd_carte("11-03-2020"))
+        .unwrap()
+        .replace("CARD-90000020", "CARD-90000021");
+    let (s, b) = ctx
+        .importer(&[("chf2.csv", chf.as_bytes()), ("usd2.csv", usd.as_bytes())])
+        .await;
+    assert_eq!(s, 201, "import : {b}");
+    let mut autres = [
+        ctx.tx("CARD-90000021", ctx.usd).await,
+        ctx.tx("FEE-CARD-90000021", ctx.usd).await,
+    ];
+    autres.sort_unstable();
+    let ids2 = [ctx.tx("CARD-90000021", ctx.chf).await, autres[0], autres[1]];
+
+    let c = ctx.seeded.company_id;
+    installer(&pool, c).await;
+    assujettir(&pool, c, 2020, &[(2020, VatMethod::Effective)]).await;
+    let achat = code_du_jeu(&pool, c, "purchase", Some("normal"), true, false).await;
+    defaut_du_compte(&pool, ctx.charge, Some(achat)).await;
+    assert_eq!(ctx.revue().await["counts"]["proposals"], 2);
+
+    let mut refuse = groupe(&ids, regle, ctx.charge);
+    refuse["vatCodeId"] = json!(999_999);
+    let mut sans = groupe(&ids2, regle, ctx.charge);
+    sans["vatCodeId"] = Value::Null;
+    let (s, b) = ctx.accepter(vec![refuse, sans]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["failed"][0]["errorCode"], "VAT_CODE_NOT_FOUND", "{b}");
+    assert_eq!(b["failed"][0]["details"], json!({ "vatCodeId": 999_999 }));
+    for id in ids {
+        assert_eq!(ctx.etat(id).await.1, None, "rien d'écrit pour le refusé");
+    }
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    assert!(
+        lignes_codees(&pool, ecriture)
+            .await
+            .iter()
+            .all(|l| l.3.is_none()),
+        "null : aucune ligne codée"
+    );
+    let trace = derniere_trace(&pool, "reconciliation_rule.applied").await;
+    assert!(trace.get("vat").is_none(), "{trace}");
+
+    // Compte d'impôt préalable non désigné : refus par proposition.
+    designer(&pool, c, None, None).await;
+    let mut corps = groupe(&ids, regle, ctx.charge);
+    corps["vatCodeId"] = json!(achat);
+    let (s, b) = ctx.accepter(vec![corps]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["failed"][0]["errorCode"], "CONFIGURATION_REQUIRED", "{b}");
+    assert_eq!(
+        b["failed"][0]["details"],
+        json!({ "role": "VatRecoverable", "reason": "not_configured" })
+    );
+    for id in ids {
+        assert_eq!(ctx.etat(id).await.1, None);
+    }
+}
+
+// ============================================================
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
+// identique déjà comptabilisé sur un autre compte bancaire
+// ============================================================
+
+/// La table `sameAmountReceived` de la revue : une liste d'objets (vide quand
+/// rien), jamais absente.
+fn bleus(revue: &Value) -> Vec<Value> {
+    revue["sameAmountReceived"]
+        .as_array()
+        .unwrap_or_else(|| panic!("`sameAmountReceived` doit être une liste : {revue}"))
+        .clone()
+}
+
+impl Ctx {
+    /// Une réception `+montant` CHF sur la banque, datée `le`, comptabilisée
+    /// `D banque / C ventes` et rapprochée de son écriture : (transaction,
+    /// écriture).
+    async fn reception_passee(&self, montant: &str, le: &str) -> (i64, i64) {
+        let e = self
+            .ecriture(
+                le,
+                "Encaissement",
+                self.banque,
+                self.seeded.accounts["3000"],
+                montant,
+            )
+            .await;
+        let t = self
+            .transaction_bancaire(self.ba_banque, le, montant, Some(e))
+            .await;
+        (t, e)
+    }
+}
+
+/// AC4, AC4b — une règle dont la contrepartie est la banque donne le bleu ; une
+/// règle vers une charge, une frais, une conversion et un rattachement n'en
+/// portent jamais, **même quand une réception de même montant existe**.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_bleu_regle_vers_une_banque_et_genres_sans_bleu(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // 80.00 le 18 février : la règle qui l'écrit débite la banque.
+    ctx.regle_vers(
+        "Association",
+        "counterparty_contains",
+        "Association Fictive",
+        None,
+        ctx.banque,
+    )
+    .await;
+    // 120.00 le 15 février : une règle vers une charge.
+    ctx.regle("Atelier", "iban_exact", "CH5604835012345678009", None)
+        .await;
+    let revue = ctx.revue().await;
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "rien avant : {revue}");
+    let virement = ctx.tx("TRANSFER-90000006", ctx.chf).await;
+    assert_eq!(proposition(&revue, virement)["type"], "rule", "{revue}");
+
+    // Une réception de même montant, à un jour, pour **chaque** montant CHF
+    // débité que la revue propose ; seul le genre `rule` vers la banque porte.
+    let mut deja = std::collections::BTreeSet::new();
+    let mut recues = Vec::new();
+    for p in revue["proposals"].as_array().unwrap() {
+        let t = &p["transaction"];
+        let montant: Decimal = t["amount"].as_str().unwrap().parse().unwrap();
+        if t["currency"] != "CHF" || montant >= Decimal::ZERO {
+            continue;
+        }
+        let abs = (-montant).to_string();
+        if !deja.insert(abs.clone()) {
+            continue;
+        }
+        let (r, _) = ctx
+            .reception_passee(&abs, t["date"].as_str().unwrap())
+            .await;
+        recues.push((abs, r));
+    }
+    assert!(recues.len() >= 3, "des montants variés : {recues:?}");
+    let revue = ctx.revue().await;
+    let genres: std::collections::BTreeSet<String> = revue["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["type"].as_str().unwrap().to_string())
+        .collect();
+    // La fixture ne propose pas de `link_entry` : seuls les genres présents se jugent.
+    for g in ["fee", "conversion", "rule"] {
+        assert!(genres.contains(g), "le genre {g} manque : {genres:?}");
+    }
+    for b in bleus(&revue) {
+        let id = b["proposedTransactionId"].as_i64().unwrap();
+        let p = proposition(&revue, id);
+        assert_eq!(p["type"], "rule", "seul `rule` porte : {p}");
+        assert_eq!(
+            p["counterpartyAccountId"], ctx.banque,
+            "la règle vers une charge ne porte pas : {p}"
+        );
+    }
+    let b = bleus(&revue)
+        .into_iter()
+        .find(|b| b["proposedTransactionId"] == virement)
+        .unwrap_or_else(|| panic!("le bleu de la règle manque : {revue}"));
+    assert_eq!(b["bankAccountLabel"], "Banque", "{b}");
+    assert_eq!(b["amount"], "80.00", "{b}");
+    assert_eq!(b["bookingDate"], "2020-02-18", "{b}");
+    assert_eq!(bleus(&revue).len(), 1, "un seul bleu : {revue}");
+    // Non bloquant.
+    let (s, b) = ctx.accepter(vec![proposition(&revue, virement)]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC4b — `card_group` : même quand sa contrepartie est la banque et qu'une
+/// réception du montant de sa ligne principale existe, aucun bleu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_card_group_sans_bleu(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let (chf, usd) = releves_partielle();
+    let (s, b) = ctx.importer(&[("chf.csv", &chf), ("usd.csv", &usd)]).await;
+    assert_eq!(s, 201, "import : {b}");
+    ctx.regle_vers(
+        "Boutique",
+        "counterparty_contains",
+        "Boutique Exemple",
+        Some("CARD"),
+        ctx.banque,
+    )
+    .await;
+    let revue = ctx.revue().await;
+    let p = &revue["proposals"][0];
+    assert_eq!(p["type"], "card_group", "{revue}");
+    // La ligne principale (-86.60 CHF) et le montant du marchand (97.95).
+    let date = p["transaction"]["date"].as_str().unwrap().to_string();
+    ctx.reception_passee("86.60", &date).await;
+    let revue = ctx.revue().await;
+    assert_eq!(revue["proposals"][0]["type"], "card_group", "{revue}");
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
 }

@@ -8,10 +8,12 @@ largeur, jamais coupé en fin de ligne.
 
 **À employer** pour tout montant d'une colonne ou d'un total. L'alignement à droite reste à la
 cellule (`text-right`). **À ne pas employer** pour un champ de saisie ni pour un numéro
-(facture, compte, IBAN). Une classe reçue est ignorée.
+(facture, compte, IBAN). Une classe reçue est ignorée ; `strong` met le montant d'une ligne de
+total en demi-gras, comme son libellé (Story 85-4b, revue P2, L-1).
 
 ```svelte
 <td class="text-right"><Amount value={formatInvoiceTotal(inv.totalTtc)} /></td>
+<td class="text-right font-semibold"><Amount value={total} strong /></td>
 ```
 -->
 <script lang="ts">
@@ -20,10 +22,12 @@ cellule (`text-right`). **À ne pas employer** pour un champ de saisie ni pour u
 	type Props = Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> & {
 		/** Le montant, déjà formaté. */
 		value: string;
+		/** Montant d'une ligne de total : demi-gras au lieu de la graisse moyenne. */
+		strong?: boolean;
 		[attribut: `data-${string}`]: unknown;
 	};
 
-	let { value, ...attributs }: Props = $props();
+	let { value, strong = false, ...attributs }: Props = $props();
 </script>
 
-<span {...attributs} class="font-medium tabular-nums whitespace-nowrap">{value}</span>
+<span {...attributs} class={[strong ? 'font-semibold' : 'font-medium', 'tabular-nums whitespace-nowrap']}>{value}</span>

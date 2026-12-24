@@ -105,10 +105,13 @@ fn validate(body: &ContactPersonBody) -> Result<ValidatedPerson, AppError> {
         )));
     }
     let email = norm(body.email.clone());
-    if let Some(ref e) = email
-        && (e.chars().count() > MAX_EMAIL || !crate::routes::contacts::is_valid_email_simple(e))
-    {
-        return Err(AppError::Validation("Format d'email invalide".into()));
+    if let Some(ref e) = email {
+        // #1335 — la longueur se contrôle avant le format (ordre de `routes/contacts.rs`) :
+        // un email trop long reçoit un refus qui dit le maximum.
+        crate::helpers::validate_text_len(e, MAX_EMAIL, "Email")?;
+        if !crate::routes::contacts::is_valid_email_simple(e) {
+            return Err(AppError::Validation("Format d'email invalide".into()));
+        }
     }
     let phone = norm(body.phone.clone());
     if phone

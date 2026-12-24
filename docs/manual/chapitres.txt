@@ -28,6 +28,7 @@ utilisateur/factures-recurrentes
 utilisateur/factures-fournisseurs-et-paiements
 utilisateur/comptes-bancaires
 utilisateur/import-bancaire
+utilisateur/comptes-prestataires
 utilisateur/reconciliation-bancaire
 utilisateur/lettrage-et-postes-ouverts
 utilisateur/rapports-comptables
@@ -47,6 +48,7 @@ administration/configuration
 administration/premier-demarrage
 administration/sauvegarde-et-restauration
 administration/mise-a-jour-de-kesh
+administration/migrer-depuis-un-autre-logiciel
 administration/securite
 administration/le-serveur-mcp
 administration/monitoring-et-logs

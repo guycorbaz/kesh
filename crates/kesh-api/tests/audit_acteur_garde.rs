@@ -16,7 +16,8 @@
 //! # L'inventaire des sites NON RÉSOLUS (D4-ter du `CLAUDE.md`)
 //!
 //! On n'énumère pas les formes qui attribuent la clé ; on inventorie l'ensemble
-//! clos de ce qui ne l'attribue pas. **Cinq motifs**, cherchés sur la source
+//! clos de ce qui ne l'attribue pas. **Cinq motifs** (et un sixième, par
+//! signature : voir plus bas), cherchés sur la source
 //! assainie **jointe** (blancs et retours à la ligne tolérés entre le nom et sa
 //! parenthèse, et entre les arguments) :
 //!
@@ -31,6 +32,14 @@
 //!    plus, et la forme qui jetterait la clé est désormais
 //!    `Acteur::utilisateur(…)` (motif 2). Le motif reste, avec sa sonde (h),
 //!    par prudence contre un retour de l'ancienne signature.
+//!
+//! 6. **Par signature** (Story 110-2, #431) : une fonction de production dont un
+//!    paramètre est un `i64` nommé comme un utilisateur (`*user_id`, `uid`,
+//!    `*_uid`, `actor_id`, `*_actor_id`, `actor_*_id`, `acting_user`, `*_by`),
+//!    sans `Acteur`, `Actor`, `CurrentUser` ni `*api_key_id`, et dont le corps
+//!    écrit une trace ou construit un acteur, doit figurer dans [`SITES`] sous
+//!    une raison finale (ou dans [`ECRIVAINS_NUS_COMPLEMENT`], vide). Ce motif
+//!    ne rougit pas sur une forme inconnue : angles morts écrits plus bas.
 //!
 //! # Sa clé : le SITE, non le fichier
 //!
@@ -49,7 +58,8 @@
 //!
 //! Chaque site compté en a une ([`Raison`]) et cite l'appelant qui l'établit.
 //! Une fonction atteinte aussi par une route comptable n'entre dans aucune raison
-//! finale : elle est [`Raison::AConvertir`].
+//! finale : elle reçoit l'acteur (Story 110-2 : la raison `AConvertir` n'existe
+//! plus, la garde échoue fermée).
 //!
 //! ⚠️ **Une raison finale repose sur l'ensemble des appelants** (revue P1, B1 =
 //! E1) : le texte du site ne bouge pas quand une route comptable se met à appeler
@@ -59,24 +69,22 @@
 //! fonction de `lib.rs`, appels nus dans le fichier de définition ou par import.
 //! Un appel ou une route de plus fait rougir la garde en nommant fichier et
 //! fonction ; la personne qui l'ajoute doit alors dire si une clé l'atteint.
-//! **Les colonnes `Raison` et `appelant` de [`SITES`], elles, ne sont pas lues par
-//! une assertion** : leur vérité tient à cette liste close, à la relecture, et à
-//! la date de la table (les numéros de ligne de `lib.rs` y dérivent en silence).
+//! **Les colonnes `Raison` et `appelant` de [`SITES`] sont lues** : la raison
+//! choisit les sites qui exigent une liste de références
+//! (`chaque_site_de_raison_finale_a_sa_liste_de_references`), et l'appelant doit être
+//! non vide (`chaque_entree_cite_son_appelant`). **Ce qui n'est pas contrôlé, c'est
+//! leur vérité** : elle tient à la liste close, à la relecture et à la date de la
+//! table (un renommage d'appelant y dérive en silence).
 //!
 //! # Angles morts, écrits
 //!
 //! 1. Le `None` positionnel passé à une fonction **autre que** `delete_in_tx` qui
-//!    prend `actor_api_key_id: Option<i64>` (26 fonctions de `src` hors
-//!    `delete_in_tx` à la fiche de la 35-8a1, P3 — relevé daté, non recompté
-//!    depuis). Depuis la Story 36-4, qui a converti
-//!    `reconciliation_cancel::cancel_in_tx` et `cancel_reconciliation_once`
-//!    (`routes/reconciliation.rs`) : `git grep -nE
-//!    'actor_api_key_id:\s*Option<i64>' -- crates/ ':!crates/*/tests/*'` rend 28
-//!    lignes, dont 6 champs et 1 doc-comment, soit 21 lignes de paramètre (23 après
-//!    la Story 35-8a2, qui avait converti `delete_in_tx`, `delete_by_id`, `update`
-//!    et `update_in_tx`) ; un `None` positionnel passé à l'une d'elles :
-//!    `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`) aujourd'hui — à
-//!    reprendre au déploiement (Epic 36, lot 36-11d).
+//!    prend `actor_api_key_id: Option<i64>` : relevé à neuf à la Story 110-2 sur les
+//!    fonctions de production à paramètre `*api_key_id: Option<i64>` (hors `for_actor`),
+//!    appels cherchés avec un `None` à une position d'argument : **aucun** en
+//!    production (angle mort 10). Reste `kesh-seed/src/pieges.rs`
+//!    (`invoices::mark_emailed`, fixture). Un `None` à une position d'argument
+//!    de plus ne serait pas vu des cinq premiers motifs.
 //! 2. Un fichier de `src` **entièrement** sous `#[cfg(test)]` par un `mod x;` ou
 //!    un `#[path]` de son parent (`pre_upgrade_backup/tests.rs`,
 //!    `kesh-core/src/bank_imports/manual_tests.rs`,
@@ -117,9 +125,28 @@
 //!    routes s'enregistrent dans `build_router_avec_registre` : une route de plus
 //!    vers un même handler, quel que soit son routeur, ne se voit qu'à son compte
 //!    (1 → 2) — ce qui suffit à rougir, sans dire lequel des routeurs.
+//!    Le **déplacement** d'un handler d'`admin_routes` vers `comptable_routes` garde son
+//!    compte à 1 : c'est `admin_pat_denied_e2e::block_declares_exactly_the_listed_couples`
+//!    qui le voit (le bloc admin compte un constructeur de méthode de moins que
+//!    `ADMIN_COUPLES` ; mutation jouée le 2026-12-21, #1137). Cela vaut pour un
+//!    **déplacement simple** : l'**échange** de deux handlers de même méthode entre les deux
+//!    routeurs laisse tous ces comptes intacts ; seule la partie HTTP du même fichier (chaque
+//!    couple de `ADMIN_COUPLES` attendu en 403 sous PAT) le verrait, **non éprouvée par
+//!    mutation** (angle mort assumé).
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
 //!    une clé MCP n'est pas une clé REST (#1057).
+//! 10. **Le motif 6 (par signature)** ne voit ni un autre nom que ceux de la
+//!     Story 110-2, ni un autre type (`Option<i64>`, `&i64`, `u64` :
+//!     `invoice_email.rs` porte un `actor_user_id: Option<i64>`), ni un
+//!     identifiant porté par un champ de structure, une variante d'énumération ou
+//!     un n-uplet (`LinkRequest`, `RepairTrigger::Restore { actor_user_id, … }`,
+//!     `DemoFacts.actor`), ni un paramètre de closure, ni un appel par un import
+//!     renommé (`E::for_actor`). Une entrée construite par l'appelant et passée
+//!     toute faite est vue là où elle se construit, par les motifs 1 à 5.
+//!     Le `None` positionnel (angle mort 1), relevé à neuf à la Story 110-2 sur
+//!     les fonctions à `*api_key_id: Option<i64>` : aucun en production ;
+//!     `kesh-seed/src/pieges.rs` (`invoices::mark_emailed`, fixture) reste seul.
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;
@@ -167,20 +194,14 @@ enum Raison {
     /// Une fixture (`kesh-seed/src/pieges.rs`, derrière la fonctionnalité
     /// `pieges`) : pas de requête, pas de clé (Story 35-8a2).
     Fixture,
-    /// Tout le reste : une clé `read-write` peut y agir et n'est pas attribuée.
-    /// Les écritures des routes du journal et des rapprochements sont converties
-    /// depuis la 35-8a2 ; le reste au déploiement (Epic 36).
-    AConvertir,
 }
 
 use Motif::{ApiKeyNone, User, Utilisateur};
-use Raison::{AConvertir, AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Systeme};
+use Raison::{AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Systeme};
 
 /// **La table close des sites.** `(fichier, fonction englobante, motif, nombre,
-/// raison, appelant qui établit la raison)` — les lignes de `lib.rs` sont celles
-/// de la Story 35-8a1 (35-8a2 pour ses entrées), décalées de +6 au-delà de la
-/// ligne 478 à la Story v0190-nom-societe (revue P1, B1/E1/A1 : la route
-/// `/companies/current/name` insère six lignes) ; une route comptable
+/// raison, appelant qui établit la raison)` — l'appelant se nomme par sa fonction, sans numéro de ligne ;
+/// une route comptable
 /// (`comptable_routes`) est atteinte par une clé `read-write`.
 ///
 /// Recomptée depuis la source à la Story 35-8a1, puis à la Story 35-8a2 : les
@@ -193,6 +214,13 @@ use Raison::{AConvertir, AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restau
 /// client, paiement fournisseur) prennent l'acteur, que leurs routes et le
 /// dé-rapprochement leur passent — leurs six entrées `AConvertir` sortent de la
 /// table (93 entrées et 98 sites → 87 et 92).
+///
+/// Puis à la Story 110-2 (#431) : les quarante-sept entrées `AConvertir` (cinquante
+/// sites, quatorze dépôts) reçoivent l'acteur et sortent de la table, et la
+/// raison `AConvertir` disparaît ; la table dit **44 entrées** (30 `AdminSansCle`,
+/// 5 `PreAuth`, 3 `Definition`, 2 `Systeme`, 2 `Mcp`, 1 `Restauration`,
+/// 1 `Fixture`) et **59 sites** (recomptés depuis le tableau ; `semer` de
+/// `kesh-seed` porte les dix appels de la fixture).
 #[rustfmt::skip]
 const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     // ── kesh-api ────────────────────────────────────────────────────────────
@@ -200,60 +228,63 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "démarrage (`main.rs` → `auth::bootstrap`), sans requête"),
     ("crates/kesh-api/src/middleware/auth.rs", "require_auth", ApiKeyNone, 1, Definition,
         "le `CurrentUser` d'une session JWT"),
-    ("crates/kesh-api/src/routes/admin.rs", "run_backup_and_restore", User, 2, Restauration,
-        "`full_import` (`POST /api/v1/admin/full-import`, lib.rs:342, `require_not_pat` ; `ensure_not_pat` admin.rs:207) — `user_id = audit_uid`"),
+    // Story 88-1a (AC-2 bis) : 2 → 3, l'entrée `account.freeze_restored`.
+    ("crates/kesh-api/src/routes/admin.rs", "run_backup_and_restore", User, 3, Restauration,
+        "`full_import` (`POST /api/v1/admin/full-import`, `require_not_pat` ; `ensure_not_pat` admin.rs:207) — `user_id = audit_uid`"),
     ("crates/kesh-api/src/routes/api_keys.rs", "create", User, 1, AdminSansCle,
-        "`POST /api/v1/settings/api-keys` (lib.rs:995), `ensure_not_pat` (api_keys.rs:122)"),
+        "`POST /api/v1/settings/api-keys`, `ensure_not_pat` (api_keys.rs:122)"),
     ("crates/kesh-api/src/routes/api_keys.rs", "revoke", User, 1, AdminSansCle,
-        "`DELETE /api/v1/settings/api-keys/{id}` (lib.rs:999), `ensure_not_pat` (api_keys.rs:222)"),
+        "`DELETE /api/v1/settings/api-keys/{id}`, `ensure_not_pat` (api_keys.rs:222)"),
     ("crates/kesh-api/src/routes/auth.rs", "change_password_with", User, 1, AdminSansCle,
-        "`PUT /api/v1/auth/password` (lib.rs:1157), `change_password` refuse une clé (auth.rs:635)"),
+        "`PUT /api/v1/auth/password`, `change_password` refuse une clé (auth.rs:635)"),
     ("crates/kesh-api/src/routes/auth.rs", "process_forgot_password_match", User, 1, PreAuth,
-        "`forgot_password` (lib.rs:1391), sans session"),
+        "`forgot_password`, sans session"),
     ("crates/kesh-api/src/routes/auth.rs", "reset_password", User, 1, PreAuth,
-        "`POST` de fin de réinitialisation (lib.rs:1395), sans session"),
+        "`POST` de fin de réinitialisation, sans session"),
     ("crates/kesh-api/src/routes/auth.rs", "tracer_vol_de_jeton", User, 1, PreAuth,
-        "`refresh` (lib.rs:1373) : vol de session détecté, sans jeton d'accès"),
+        "`refresh` : vol de session détecté, sans jeton d'accès"),
+    ("crates/kesh-api/src/routes/auth.rs", "tracer_connexion_marquee", User, 1, PreAuth,
+        "`login` : la connexion « rester connecté » s'inscrit, avant toute session (2067a)"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_address", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:472), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_contact_details", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:467), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_email", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:460), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_name", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:478), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/companies.rs", "update_company_ide", User, 1, AdminSansCle,
         "`admin_routes` (lib.rs, à côté de `/name`), `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_envois.rs", "decider_envoi", User, 2, AdminSansCle,
-        "`admin_routes` (lib.rs:413), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "create_mcp_key", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:383), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "revoke_mcp_key", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:387), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_keys.rs", "set_mcp_key_send_validation", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:391), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "ajouter_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:430), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "approuver_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:434), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "creer_prompt", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:422), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "refuser_version", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:438), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_prompts.rs", "revenir_au_standard", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:442), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/mcp_server_settings.rs", "update_mcp_server_settings", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:396), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/setup.rs", "create_admin", User, 1, PreAuth,
-        "`POST /api/v1/setup/admin` (lib.rs:1379), avant tout compte"),
+        "`POST /api/v1/setup/admin`, avant tout compte"),
     ("crates/kesh-api/src/routes/users.rs", "create_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:273), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "disable_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:281), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "reset_password", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:285), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/routes/users.rs", "update_user", User, 1, AdminSansCle,
-        "`admin_routes` (lib.rs:277), `require_not_pat`"),
+        "`admin_routes`, `require_not_pat`"),
     ("crates/kesh-api/src/services/serveur_mcp.rs", "entree_appel", User, 1, Mcp,
         "le serveur MCP (`serveur_mcp.rs:230`, `envois_mcp.rs:231`, `prompts_mcp.rs:590`), clé MCP — #1057"),
     ("crates/kesh-api/src/services/serveur_mcp.rs", "entree_prompt", User, 1, Mcp,
@@ -263,126 +294,26 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "corps de `NewAuditLogEntry::user`"),
     ("crates/kesh-db/src/entities/audit_log.rs", "utilisateur", ApiKeyNone, 1, Definition,
         "corps d'`Acteur::utilisateur`"),
-    ("crates/kesh-db/src/repositories/accounts.rs", "archive_guarded", User, 1, AConvertir,
-        "`archive_account` (lib.rs:550)"),
-    ("crates/kesh-db/src/repositories/accounts.rs", "create_in_tx", User, 1, AConvertir,
-        "`create_account` (lib.rs:543), par `create` ; `apply_groups` (Story 46-5a, route fermée aux clés d'API)"),
-    ("crates/kesh-db/src/repositories/accounts.rs", "reactivate", User, 1, AConvertir,
-        "`reactivate_account` (lib.rs:555)"),
-    ("crates/kesh-db/src/repositories/accounts.rs", "update_in_tx", User, 1, AConvertir,
-        "`update_account` (lib.rs:546), par `update` ; `apply_groups` (Story 46-5a, route fermée aux clés d'API)"),
     ("crates/kesh-db/src/repositories/backup_schedule.rs", "update_settings", User, 1, AdminSansCle,
-        "`PUT /api/v1/admin/backup-schedule` (lib.rs:353), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/bank_profiles.rs", "create", User, 1, AConvertir,
-        "`bank_profiles::create` (lib.rs:885)"),
-    ("crates/kesh-db/src/repositories/bank_profiles.rs", "delete", User, 1, AConvertir,
-        "`bank_profiles::delete` (lib.rs:888)"),
-    ("crates/kesh-db/src/repositories/bank_profiles.rs", "update", User, 1, AConvertir,
-        "`bank_profiles::update` (lib.rs:888)"),
-    ("crates/kesh-db/src/repositories/companies.rs", "lock_books", User, 1, AConvertir,
-        "`lock_company_books` (lib.rs:571)"),
+        "`PUT /api/v1/admin/backup-schedule`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/companies.rs", "repair_installation_in_tx", User, 1, Systeme,
         "démarrage (`bootstrap.rs:411`) et restauration (`admin.rs:553`, `require_not_pat`) ; acteur choisi par l'appelant"),
     ("crates/kesh-db/src/repositories/companies.rs", "unlock_books", User, 1, AdminSansCle,
-        "`unlock_company_books` (lib.rs:531), `require_not_pat`"),
+        "`unlock_company_books`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/companies.rs", "update_currency_settings", User, 1, AdminSansCle,
-        "`update_currency_settings` (lib.rs:509), `require_not_pat` — Story 37-1"),
+        "`update_currency_settings`, `require_not_pat` — Story 37-1"),
     ("crates/kesh-db/src/repositories/company_dunning_settings.rs", "update", User, 1, AdminSansCle,
-        "`update_dunning_settings` (lib.rs:302), `require_not_pat`"),
+        "`update_dunning_settings`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/company_invoice_settings.rs", "update", User, 1, AdminSansCle,
-        "`update_invoice_settings` (lib.rs:289), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "archive", User, 1, AConvertir,
-        "`archive_contact` (lib.rs:620)"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "create", User, 1, AConvertir,
-        "`create_contact` (lib.rs:613)"),
-    ("crates/kesh-db/src/repositories/contacts.rs", "update", User, 1, AConvertir,
-        "`update_contact` (lib.rs:616)"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", User, 2, AConvertir,
-        "`create_credit_note` (lib.rs:656)"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", ApiKeyNone, 1, AConvertir,
-        "`create_credit_note` (lib.rs:656)"),
-    ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", Utilisateur, 1, AConvertir,
-        "`create_credit_note` (lib.rs:656), l'écriture de l'avoir — 35-8a2"),
-    ("crates/kesh-db/src/repositories/fiscal_years.rs", "build_audit_entry", User, 1, AConvertir,
-        "`fiscal_years::create` ×2, `update`, `close`, `reopen` : `create_fiscal_year` (lib.rs:832), `close_fiscal_year` (lib.rs:840), `update_fiscal_year` (lib.rs:836), `reopen_fiscal_year` (lib.rs:485, admin) — une raison finale exigerait les cinq"),
-    ("crates/kesh-db/src/repositories/installation_settings.rs", "update_session_idle_minutes", User, 1, AdminSansCle,
-        "`update_session_settings` (lib.rs:375), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", User, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", ApiKeyNone, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "settle_invoice", Utilisateur, 1, AConvertir,
-        "`settle_invoice_handler` (lib.rs:777), l'écriture du règlement — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", User, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", ApiKeyNone, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786)"),
-    ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", Utilisateur, 1, AConvertir,
-        "`write_off_invoice_handler` (lib.rs:786), l'écriture du solde du reste — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "create", User, 1, AConvertir,
-        "`create_invoice` (lib.rs:648)"),
+        "`update_invoice_settings`, `require_not_pat`"),
+    ("crates/kesh-db/src/repositories/installation_settings.rs", "update_settings", User, 2, AdminSansCle,
+        "`update_session_settings`, `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
-        "`delete_invoice` (lib.rs:322), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "set_dunning_pause", User, 1, AConvertir,
-        "`pause_dunning` (lib.rs:796)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", User, 1, AConvertir,
-        "`unvalidate_invoice_handler` (lib.rs:754)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", Utilisateur, 1, AConvertir,
-        "`unvalidate_invoice_handler` (lib.rs:754), la suppression de l'écriture (motif 5 jusqu'à la 35-8a2)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "update", User, 1, AConvertir,
-        "`update_invoice` (lib.rs:651)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", User, 1, AConvertir,
-        "`validate_invoice_handler` (lib.rs:748)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", Utilisateur, 1, AConvertir,
-        "`validate_invoice_handler` (lib.rs:748), l'écriture de la facture (AC4, limite assertée) — 35-8a2"),
-    ("crates/kesh-db/src/repositories/journal_entries.rs", "create_opening_entry", Utilisateur, 1, AConvertir,
-        "`generate_opening_balances` (lib.rs:601), le bilan d'ouverture — 35-8a2"),
-    ("crates/kesh-db/src/repositories/opening_complement.rs", "create_opening_complement_in_tx", Utilisateur, 1, AConvertir,
-        "`complete_opening_balances` (lib.rs:610) et `bank_accounts::enter_opening_balance` (lib.rs:979), le solde d'ouverture — 35-8a2"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "cancel_batch", User, 1, AConvertir,
-        "`cancel_payment_batch` (lib.rs:743)"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "confirm_batch", User, 1, AConvertir,
-        "`confirm_payment_batch` (lib.rs:739)"),
-    ("crates/kesh-db/src/repositories/payment_batches.rs", "create_batch", User, 1, AConvertir,
-        "`create_payment_batch` (lib.rs:735)"),
-    ("crates/kesh-db/src/repositories/products.rs", "archive", User, 1, AConvertir,
-        "`archive_product` (lib.rs:640)"),
-    ("crates/kesh-db/src/repositories/products.rs", "create", User, 1, AConvertir,
-        "`create_product` (lib.rs:633)"),
-    ("crates/kesh-db/src/repositories/products.rs", "update", User, 1, AConvertir,
-        "`update_product` (lib.rs:636)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "create_in_tx", User, 1, AConvertir,
-        "`reconciliation_rules::post_create` (lib.rs:984)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "soft_delete_by_id_for_company", User, 1, AConvertir,
-        "`reconciliation_rules::delete` (lib.rs:988)"),
-    ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "update_in_tx", User, 1, AConvertir,
-        "`reconciliation_rules::patch` (lib.rs:988)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", User, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", ApiKeyNone, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683), lettrage `reversal`"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "cancel_in_tx", Utilisateur, 1, AConvertir,
-        "`cancel_supplier_invoice` (lib.rs:683), la contre-passation de l'achat — 35-8a2"),
-    // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
-    // `create_draft_in_tx_with_policy` ; deux traces, `supplier_invoice.created` et
-    // `supplier_invoice.duplicate_confirmed` (règle 2 confirmée), au nom de
-    // l'utilisateur de la clé pour une intégration (dette connue).
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "create_draft_in_tx_with_policy", User, 2, AConvertir,
-        "`create_supplier_invoice` (lib.rs:661), `complete_import`"),
+        "`delete_invoice`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
-        "`delete_supplier_invoice` (lib.rs:330), `require_not_pat`"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "pay_in_tx", ApiKeyNone, 1, AConvertir,
-        "`pay_supplier_invoice` (lib.rs:679)"),
-    // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
-    // `supplier_invoice.updated` et `supplier_invoice.duplicate_confirmed`.
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "update_draft_in_tx_with_policy", User, 2, AConvertir,
-        "`update_supplier_invoice` (lib.rs:667)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", User, 1, AConvertir,
-        "`validate_supplier_invoice` (lib.rs:671)"),
-    ("crates/kesh-db/src/repositories/supplier_invoices.rs", "validate_in_tx", Utilisateur, 1, AConvertir,
-        "`validate_supplier_invoice` (lib.rs:671), l'écriture d'achat — 35-8a2"),
+        "`delete_supplier_invoice`, `require_not_pat`"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
-    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 1, Fixture,
+    ("crates/kesh-seed/src/pieges.rs", "semer", Utilisateur, 10, Fixture,
         "fixture des pièges (fonctionnalité `pieges`) : seuls des tests l'appellent (`tests/common/mcp_pieges.rs`) — 35-8a2"),
 ];
 
@@ -418,6 +349,9 @@ const REFERENCES: &[(&str, &str, &[Reference])] = &[
     ("auth::tracer_vol_de_jeton", "crates/kesh-api/src/routes/auth.rs",
         &[("crates/kesh-api/src/routes/auth.rs", "refresh", 1)]),
     ("routes::auth::refresh", "crates/kesh-api/src/routes/auth.rs", &[(LIB, ROUTEUR, 1)]),
+    ("auth::tracer_connexion_marquee", "crates/kesh-api/src/routes/auth.rs",
+        &[("crates/kesh-api/src/routes/auth.rs", "login", 1)]),
+    ("routes::auth::login", "crates/kesh-api/src/routes/auth.rs", &[(LIB, ROUTEUR, 1)]),
     // ── AdminSansCle : handlers ──
     ("routes::api_keys::create", "crates/kesh-api/src/routes/api_keys.rs", &[(LIB, ROUTEUR, 1)]),
     ("routes::api_keys::revoke", "crates/kesh-api/src/routes/api_keys.rs", &[(LIB, ROUTEUR, 1)]),
@@ -464,7 +398,7 @@ const REFERENCES: &[(&str, &str, &[Reference])] = &[
     ("company_invoice_settings::update", "crates/kesh-db/src/repositories/company_invoice_settings.rs",
         &[("crates/kesh-api/src/routes/company_invoice_settings.rs", "update_invoice_settings", 2)]),
     ("routes::company_invoice_settings::update_invoice_settings", "crates/kesh-api/src/routes/company_invoice_settings.rs", &[(LIB, ROUTEUR, 1)]),
-    ("installation_settings::update_session_idle_minutes", "crates/kesh-db/src/repositories/installation_settings.rs",
+    ("installation_settings::update_settings", "crates/kesh-db/src/repositories/installation_settings.rs",
         &[("crates/kesh-api/src/routes/session_settings.rs", "update_session_settings", 1)]),
     ("routes::session_settings::update_session_settings", "crates/kesh-api/src/routes/session_settings.rs", &[(LIB, ROUTEUR, 1)]),
     ("invoices::delete", "crates/kesh-db/src/repositories/invoices.rs",
@@ -635,6 +569,28 @@ fn releve_du_depot() -> Releve {
 /// Les références d'une fonction, par `(fichier, fonction englobante)`.
 type References = BTreeMap<(String, String), usize>;
 
+/// Une source de production lue **une fois** : le texte brut assaini
+/// ([`source_assainie`]) et la fonction englobante de chaque ligne
+/// ([`fonctions_par_ligne`]). [`references_de`] la relit pour chaque entrée de
+/// [`REFERENCES`] : l'assainir à chaque fois coûtait 57 passes sur les 188 fichiers (#1136).
+struct SourceLue {
+    fichier: String,
+    assainie: String,
+    fonctions: Vec<String>,
+}
+
+impl SourceLue {
+    fn lire(fichier: &str, brut: &str) -> Self {
+        let assainie = source_assainie(brut);
+        let fonctions = fonctions_par_ligne(&assainie);
+        Self {
+            fichier: fichier.to_string(),
+            assainie,
+            fonctions,
+        }
+    }
+}
+
 /// Les références de la fonction `qualifie` (chemin qualifié, `module::nom` au
 /// moins) définie dans `fichier_def`, sur des sources **brutes** assainies :
 ///
@@ -645,11 +601,7 @@ type References = BTreeMap<(String, String), usize>;
 ///   module de la fonction puis `<nom>` (`use …::module::{…, nom, …};`).
 ///
 /// La définition (`fn <nom>`) n'est pas une référence.
-fn references_de<'a>(
-    qualifie: &str,
-    fichier_def: &str,
-    sources: impl IntoIterator<Item = (String, &'a str)>,
-) -> References {
+fn references_de(qualifie: &str, fichier_def: &str, sources: &[SourceLue]) -> References {
     let mut segments = qualifie.rsplit("::");
     let nom = segments.next().expect("un chemin a un dernier segment");
     let module = segments.next().expect("un chemin qualifié a un module");
@@ -662,9 +614,10 @@ fn references_de<'a>(
     ))
     .unwrap();
     let mut r = References::new();
-    for (fichier, brut) in sources {
-        let source = source_assainie(brut);
-        let fonctions = fonctions_par_ligne(&source);
+    for lue in sources {
+        let fichier = &lue.fichier;
+        let source = &lue.assainie;
+        let fonctions = &lue.fonctions;
         let mut noter = |pos: usize| {
             let ligne = source[..pos].matches('\n').count();
             let f = fonctions
@@ -673,11 +626,11 @@ fn references_de<'a>(
                 .unwrap_or_else(|| HORS_FONCTION.to_string());
             *r.entry((fichier.clone(), f)).or_default() += 1;
         };
-        for m in re_qualifie.find_iter(&source) {
+        for m in re_qualifie.find_iter(source) {
             noter(m.start());
         }
-        if fichier == fichier_def || re_use.is_match(&source) {
-            for m in re_nu.find_iter(&source) {
+        if fichier == fichier_def || re_use.is_match(source) {
+            for m in re_nu.find_iter(source) {
                 let avant = source[..m.start()].trim_end();
                 if avant.ends_with(':') || avant.ends_with('.') || avant.ends_with("fn") {
                     continue;
@@ -787,14 +740,13 @@ fn chaque_acteur_sans_cle_de_la_production_est_inventorie_site_par_site() {
 /// retiré ou déplacé rougit en le nommant.
 #[test]
 fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
-    let sources = sources_du_depot();
+    let sources: Vec<SourceLue> = sources_du_depot()
+        .iter()
+        .map(|(f, b)| SourceLue::lire(f, b))
+        .collect();
     let mut e = Vec::new();
     for (qualifie, fichier_def, liste) in REFERENCES {
-        let code = references_de(
-            qualifie,
-            fichier_def,
-            sources.iter().map(|(f, b)| (f.clone(), b.as_str())),
-        );
+        let code = references_de(qualifie, fichier_def, &sources);
         let declare: References = liste
             .iter()
             .map(|(f, g, n)| (((*f).to_string(), (*g).to_string()), *n))
@@ -807,7 +759,7 @@ fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
          REFERENCES :\n  {}\n\n\
          Une référence NEUVE (une route, un appelant) : vérifier qu'aucune clé \
          `read-write` ne l'atteint — sinon la raison n'est plus finale, le site passe \
-         en `AConvertir` (ou mieux, reçoit l'acteur) ; puis inscrire la référence.",
+         doit recevoir l'acteur ; puis inscrire la référence.",
         e.join("\n  ")
     );
 }
@@ -816,18 +768,32 @@ fn chaque_fonction_de_raison_finale_a_ses_references_closes() {
 /// [`REFERENCES`] : la raison ne se déclare pas sans ses appelants.
 #[test]
 fn chaque_site_de_raison_finale_a_sa_liste_de_references() {
-    for (fichier, fonction, motif, _, raison, _) in SITES {
-        if matches!(raison, AConvertir | Definition) {
-            continue;
-        }
-        assert!(
-            REFERENCES
+    let sans = sites_sans_liste(SITES, REFERENCES);
+    assert!(sans.is_empty(), "{}", sans.join("\n"));
+}
+
+/// Les sites de raison finale (hors `Definition`) dont la fonction n'a aucune entrée de
+/// `references` : un écart par site, en clair. Fonction pure, pour que la sonde
+/// ([`sonde_p_un_site_de_raison_finale_sans_liste_rougit`]) l'éprouve sur une table fabriquée.
+fn sites_sans_liste(
+    sites: &[(&str, &str, Motif, usize, Raison, &str)],
+    references: &[(&str, &str, &[Reference])],
+) -> Vec<String> {
+    sites
+        .iter()
+        .filter(|(_, _, _, _, raison, _)| !matches!(raison, Definition))
+        .filter(|(fichier, fonction, ..)| {
+            !references
                 .iter()
-                .any(|(q, f, _)| f == fichier && q.rsplit("::").next() == Some(*fonction)),
-            "⛔ {fichier} / fn {fonction} / {motif:?} ({raison:?}) : aucune entrée de \
-             REFERENCES ne déclare les appelants de cette fonction"
-        );
-    }
+                .any(|(q, f, _)| f == fichier && q.rsplit("::").next() == Some(*fonction))
+        })
+        .map(|(fichier, fonction, motif, _, raison, _)| {
+            format!(
+                "⛔ {fichier} / fn {fonction} / {motif:?} ({raison:?}) : aucune entrée de \
+                 REFERENCES ne déclare les appelants de cette fonction"
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -1002,6 +968,11 @@ fn sonde_fonction_imbriquee_fermeture_et_motif_4_espace() {
     );
 }
 
+/// Les sources fabriquées d'une sonde, passées par le même constructeur que celles du dépôt.
+fn lues(sources: &[(&String, &str)]) -> Vec<SourceLue> {
+    sources.iter().map(|(f, b)| SourceLue::lire(f, b)).collect()
+}
+
 /// Revue P1, B1 = E1 — **sonde positive du contrôle des références** : la liste
 /// d'une fonction de raison finale rougit dès qu'un appel, un pointeur de
 /// fonction (une route de plus) ou un appel nu par import s'ajoute, en nommant
@@ -1031,10 +1002,7 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_admin.0.clone(), routeur_admin.1),
-        ],
+        &lues(&[(&def.0, def.1), (&routeur_admin.0, routeur_admin.1)]),
     );
     assert!(
         ecarts_references("cibles::verrou", &code, &liste).is_empty(),
@@ -1049,10 +1017,7 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_double.0.clone(), routeur_double.1),
-        ],
+        &lues(&[(&def.0, def.1), (&routeur_double.0, routeur_double.1)]),
     );
     let e = ecarts_references("cibles::verrou", &code, &liste);
     assert_eq!(e.len(), 1, "{e:?}");
@@ -1069,11 +1034,11 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
     let code = references_de(
         "cibles::verrou",
         &def.0,
-        [
-            (def.0.clone(), def.1),
-            (routeur_admin.0.clone(), routeur_admin.1),
-            (importe.0.clone(), importe.1),
-        ],
+        &lues(&[
+            (&def.0, def.1),
+            (&routeur_admin.0, routeur_admin.1),
+            (&importe.0, importe.1),
+        ]),
     );
     let e = ecarts_references("cibles::verrou", &code, &liste);
     assert!(
@@ -1081,4 +1046,303 @@ fn sonde_i_une_reference_ajoutee_a_une_fonction_de_raison_finale_rougit() {
             .any(|x| x.contains("NON DÉCLARÉE") && x.contains("fn handler")),
         "{e:?}"
     );
+}
+
+/// #1134 (b) — une référence **évanouie** (déclarée, que le code ne relève plus) rougit en la
+/// nommant : sans cette branche de [`ecarts_references`], une route retirée resterait déclarée.
+#[test]
+fn sonde_q_une_reference_evanouie_rougit() {
+    let liste: References = [(("autre.rs".to_string(), "f".to_string()), 1)].into();
+    let code = References::new();
+    let e = ecarts_references("cibles::verrou", &code, &liste);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(
+        e[0].contains("référence ÉVANOUIE")
+            && e[0].contains("autre.rs / fn f")
+            && e[0].contains("liste 1, code 0"),
+        "{e:?}"
+    );
+}
+
+/// #1134 (a) — un site de raison finale (`Systeme`) sans entrée de `REFERENCES` rougit ; un site
+/// `Definition` sans entrée, non (la définition n'a pas d'appelants à lister).
+#[test]
+fn sonde_p_un_site_de_raison_finale_sans_liste_rougit() {
+    let sites: &[(&str, &str, Motif, usize, Raison, &str)] = &[
+        ("x.rs", "orpheline", Motif::User, 1, Systeme, "main"),
+        ("x.rs", "definie", Motif::User, 1, Definition, "main"),
+        ("x.rs", "listee", Motif::User, 1, Systeme, "main"),
+    ];
+    let references: &[(&str, &str, &[Reference])] =
+        &[("x::listee", "x.rs", &[("lib.rs", "routeur", 1)])];
+    let e = sites_sans_liste(sites, references);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(e[0].contains("fn orpheline"), "{e:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Motif 6 — par signature (Story 110-2, #431)
+// ---------------------------------------------------------------------------
+
+/// Un paramètre `i64` qui nomme un utilisateur : `*user_id`, `uid`, `*_uid`,
+/// `actor_id`, `*_actor_id`, `actor_*_id`, `acting_user`, `*_by`.
+static RE_ID_UTILISATEUR_NU: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b(\w*user_id|(?:\w+_)?uid|(?:\w+_)?actor(?:_\w+)?_id|acting_user|\w+_by)\s*:\s*i64",
+    )
+    .unwrap()
+});
+/// Ce qui dit qu'une fonction reçoit déjà une clé ou un acteur.
+static RE_PARAMETRE_ACTEUR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(Acteur|Actor|CurrentUser)\b|\w*api_key_id").unwrap());
+/// Ce que le corps fait quand il écrit une trace ou construit un acteur.
+static RE_CORPS_ECRIT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"NewAuditLogEntry::|audit_log::insert|build_audit_entry\s*\(|Acteur::utilisateur\s*\(|\bActeur\s*\{|\bActor\s*\{",
+    )
+    .unwrap()
+});
+
+/// `(nom, paramètres, corps)` de chaque `fn` à corps d'une source assainie.
+/// Les génériques (`<…>`) sont sautés ; une déclaration sans corps (`;`) est
+/// ignorée. Une fonction imbriquée figure à part, et son texte reste dans le
+/// corps de l'englobante (angle mort écrit à l'en-tête).
+fn fonctions_avec_corps(source: &str) -> Vec<(String, String, String)> {
+    let octets = source.as_bytes();
+    let mut out = Vec::new();
+    for c in RE_FN.captures_iter(source) {
+        let nom = c[1].to_string();
+        let mut i = c.get(0).unwrap().end();
+        let saute_blancs = |mut i: usize| {
+            while i < octets.len() && octets[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            i
+        };
+        i = saute_blancs(i);
+        if octets.get(i) == Some(&b'<') {
+            let mut profondeur = 0i32;
+            while i < octets.len() {
+                match octets[i] {
+                    b'<' => profondeur += 1,
+                    b'>' if i == 0 || octets[i - 1] != b'-' => {
+                        profondeur -= 1;
+                        if profondeur == 0 {
+                            i += 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            i = saute_blancs(i);
+        }
+        if octets.get(i) != Some(&b'(') {
+            continue;
+        }
+        let debut_params = i + 1;
+        let mut profondeur = 0i32;
+        while i < octets.len() {
+            match octets[i] {
+                b'(' => profondeur += 1,
+                b')' => {
+                    profondeur -= 1;
+                    if profondeur == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let params = source[debut_params..i.min(source.len())].to_string();
+        // Jusqu'au `{` du corps, ou au `;` d'une déclaration sans corps.
+        let mut j = i;
+        while j < octets.len() && octets[j] != b'{' && octets[j] != b';' {
+            j += 1;
+        }
+        if octets.get(j) != Some(&b'{') {
+            continue;
+        }
+        let mut profondeur = 0i32;
+        let mut fin = source.len();
+        let mut debut_ligne = j;
+        'lignes: for ligne in source[j..].split_inclusive('\n') {
+            let (o, f) = accolades_hors_chaines(ligne);
+            profondeur += o - f;
+            debut_ligne += ligne.len();
+            if profondeur <= 0 {
+                fin = debut_ligne;
+                break 'lignes;
+            }
+        }
+        out.push((nom, params, source[j..fin].to_string()));
+    }
+    out
+}
+
+/// Les fonctions de production d'une source **brute** qui prennent l'identifiant
+/// d'un utilisateur nu (sans acteur, sans clé) et écrivent une trace ou
+/// construisent un acteur.
+fn ecrivains_a_identifiant_nu(brut: &str) -> Vec<String> {
+    let source = source_assainie(brut);
+    fonctions_avec_corps(&source)
+        .into_iter()
+        .filter(|(_, params, corps)| {
+            RE_ID_UTILISATEUR_NU.is_match(params)
+                && !RE_PARAMETRE_ACTEUR.is_match(params)
+                && RE_CORPS_ECRIT.is_match(corps)
+        })
+        .map(|(nom, _, _)| nom)
+        .collect()
+}
+
+/// Les écrivains à identifiant nu **non admis** : ni une entrée de `table`
+/// (toutes de raison finale depuis la suppression d'`AConvertir`), ni la table
+/// complémentaire `complement`.
+fn ecrivains_nus_non_admis(
+    sources: &[(String, String)],
+    table: &[(&str, &str, Motif, usize, Raison, &str)],
+    complement: &[(&str, &str, Raison, &str)],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (fichier, brut) in sources {
+        for nom in ecrivains_a_identifiant_nu(brut) {
+            let admis = table.iter().any(|(f, g, ..)| f == fichier && *g == nom)
+                || complement
+                    .iter()
+                    .any(|(f, g, ..)| f == fichier && *g == nom);
+            if !admis {
+                out.push(format!("{fichier} / fn {nom}"));
+            }
+        }
+    }
+    out
+}
+
+/// **Les écrivains à identifiant nu sans entrée de `SITES`** — ceux que les cinq
+/// motifs ne voient pas (variable `None`, import renommé). Vide à la Story
+/// 110-2 : les onze fonctions qui restent sans clé ont déjà leur entrée de
+/// raison finale dans [`SITES`].
+#[rustfmt::skip]
+const ECRIVAINS_NUS_COMPLEMENT: &[(&str, &str, Raison, &str)] = &[];
+
+#[test]
+fn aucun_ecrivain_a_identifiant_nu_hors_des_raisons_finales() {
+    let e = ecrivains_nus_non_admis(&sources_du_depot(), SITES, ECRIVAINS_NUS_COMPLEMENT);
+    assert!(
+        e.is_empty(),
+        "⛔ Un écrivain de production ne prend qu'un identifiant d'utilisateur \
+         (`user_id: i64`) :\n  {}\n\n\
+         Une clé d'API qui l'atteint serait journalisée comme une personne (#431). \
+         Lui passer l'acteur (`acteur: Acteur`, `NewAuditLogEntry::par`, \
+         `current_user.acteur()` à la route) ; si aucune clé ne peut l'atteindre \
+         (route sous `require_not_pat`, pré-authentification, démarrage), \
+         l'inscrire dans `SITES` avec sa raison finale et ses références.",
+        e.join("\n  ")
+    );
+}
+
+/// (j) Un écrivain neuf à `user_id: i64` seul rougit, en nommant fichier et fonction.
+#[test]
+fn sonde_j_un_ecrivain_a_user_id_seul_rougit() {
+    let sources = [(
+        "crates/x/src/neuf.rs".to_string(),
+        "pub async fn ecrit(tx: &mut Tx, user_id: i64) {\n    NewAuditLogEntry::for_actor(user_id, cle_locale, \"a.b\", \"a\", 1, None);\n}\n"
+            .to_string(),
+    )];
+    let e = ecrivains_nus_non_admis(&sources, &[], &[]);
+    assert_eq!(e, ["crates/x/src/neuf.rs / fn ecrit"], "{e:?}");
+}
+
+/// (k) Le même écrivain, avec un paramètre `api_key_id: Option<i64>` (ou un
+/// `Acteur`, ou un `CurrentUser`), ne rougit pas.
+#[test]
+fn sonde_k_un_ecrivain_qui_recoit_la_cle_ne_rougit_pas() {
+    for params in [
+        "tx: &mut Tx, user_id: i64, api_key_id: Option<i64>",
+        "tx: &mut Tx, user_id: i64, actor_api_key_id: Option<i64>",
+        "tx: &mut Tx, acteur: Acteur, user_id: i64",
+        "tx: &mut Tx, u: &CurrentUser, user_id: i64",
+    ] {
+        let brut = format!(
+            "pub async fn ecrit({params}) {{\n    NewAuditLogEntry::for_actor(user_id, None, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert!(ecrivains_a_identifiant_nu(&brut).is_empty(), "{params}");
+    }
+}
+
+/// (l) Un écrivain dans un `mod tests` ne compte pas.
+#[test]
+fn sonde_l_un_ecrivain_de_test_ne_compte_pas() {
+    let brut = "#[cfg(test)]\nmod tests {\n    fn ecrit(user_id: i64) {\n        NewAuditLogEntry::user(user_id, \"a.b\", \"a\", 1, None);\n    }\n}\n";
+    assert!(ecrivains_a_identifiant_nu(brut).is_empty());
+}
+
+/// (m) Le même écrivain à `uid: i64` (et les autres noms de la Décision 6)
+/// rougit ; `company_id`, `invoice_id`, `contractor_id` et `guid` ne comptent pas.
+#[test]
+fn sonde_m_les_noms_d_utilisateur_de_la_decision_6() {
+    for nom in [
+        "user_id",
+        "uid",
+        "audit_uid",
+        "actor_id",
+        "actor_user_id",
+        "acting_user",
+        "created_by",
+        "cancelled_by",
+    ] {
+        let brut = format!(
+            "fn ecrit(tx: &mut Tx, {nom}: i64) {{\n    NewAuditLogEntry::user({nom}, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert_eq!(ecrivains_a_identifiant_nu(&brut), ["ecrit"], "{nom}");
+    }
+    for nom in [
+        "company_id",
+        "invoice_id",
+        "contractor_id",
+        "factor_id",
+        "guid",
+    ] {
+        let brut = format!(
+            "fn ecrit(tx: &mut Tx, {nom}: i64) {{\n    NewAuditLogEntry::user(1, \"a.b\", \"a\", 1, None);\n}}\n"
+        );
+        assert!(ecrivains_a_identifiant_nu(&brut).is_empty(), "{nom}");
+    }
+}
+
+/// (n) Un écrivain dont `SITES` porte déjà une entrée de raison finale ne rougit
+/// pas ; un homonyme d'un autre fichier, si.
+#[test]
+fn sonde_n_un_ecrivain_deja_inscrit_ne_rougit_pas() {
+    let brut = "fn ecrit(user_id: i64) {\n    NewAuditLogEntry::user(user_id, \"a.b\", \"a\", 1, None);\n}\n"
+        .to_string();
+    let sources = [
+        ("crates/x/src/connu.rs".to_string(), brut.clone()),
+        ("crates/x/src/autre.rs".to_string(), brut),
+    ];
+    let table = [(
+        "crates/x/src/connu.rs",
+        "ecrit",
+        Motif::User,
+        1,
+        AdminSansCle,
+        "route sous `require_not_pat`",
+    )];
+    let e = ecrivains_nus_non_admis(&sources, &table, &[]);
+    assert_eq!(e, ["crates/x/src/autre.rs / fn ecrit"], "{e:?}");
+}
+
+/// Une fonction qui écrit sans clé mais par une forme que les cinq motifs ne
+/// voient pas (variable `None`) est attrapée par la signature seule.
+#[test]
+fn sonde_o_la_forme_invisible_aux_cinq_motifs_est_vue_par_la_signature() {
+    let brut = "fn ecrit(tx: &mut Tx, user_id: i64) {\n    let cle = None;\n    NewAuditLogEntry::for_actor(user_id, cle, \"a.b\", \"a\", 1, None);\n}\n";
+    assert!(
+        sites_de(brut).is_empty(),
+        "les cinq motifs ne voient pas cette forme"
+    );
+    assert_eq!(ecrivains_a_identifiant_nu(brut), ["ecrit"]);
 }

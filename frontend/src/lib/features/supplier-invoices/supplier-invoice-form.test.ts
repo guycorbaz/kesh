@@ -27,7 +27,14 @@ import {
 	linesInvalid,
 	paymentFields,
 	readableUnambiguousAmount,
-	sumTtc,
+	sumGross,
+	emptyFormLine,
+	vatAmountProblem,
+	vatAmountDeviation,
+	firstVatOnlyWithoutDeclaredBase,
+	linesWithRatesNotValidAtDate,
+	ratesMatch,
+	type SupplierFormLine,
 	canConfirmFrom,
 	canSubmitFrom,
 	canWriteEntry,
@@ -42,12 +49,10 @@ import {
 } from './supplier-invoice-form';
 import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 import { readJournalAmount } from '$lib/features/journal-entries/balance';
-import type {
-	CreateSupplierInvoiceLineRequest,
-	CreateSupplierInvoiceRequest,
-} from './supplier-invoices.types';
+import type { CreateSupplierInvoiceRequest } from './supplier-invoices.types';
+import { aLaDate, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
 
-function line(quantity: string, unitPrice: string): CreateSupplierInvoiceLineRequest {
+function line(quantity: string, unitPrice: string): SupplierFormLine {
 	return { ...emptyLine(), description: 'x', quantity, unitPrice, expenseAccountId: 40 };
 }
 
@@ -121,8 +126,8 @@ describe('#830 — la virgule décimale et les valeurs vides', () => {
 	});
 
 	it('le total vivant lit la virgule et la quantité vide comme l’envoi (1)', () => {
-		expect(sumTtc([line('', '12,50')]).toFixed()).toBe('12.5');
-		expect(sumTtc([line('2', '1,25')]).toFixed()).toBe('2.5');
+		expect(sumGross([line('', '12,50')]).toFixed()).toBe('12.5');
+		expect(sumGross([line('2', '1,25')]).toFixed()).toBe('2.5');
 	});
 
 	it('un prix vide est une ligne invalide, jamais lue 0 (M33)', () => {
@@ -164,8 +169,8 @@ describe('#853 — dueBeforeInvoiceDate', () => {
 // Story v017-4b (#835, AC-24 (d)) — le total vivant aux décimales exactes.
 describe('#835 — formatLiveTotal', () => {
 	it('montre les quatre décimales d’un total sous le centime, deux sinon (M26)', () => {
-		expect(formatLiveTotal(sumTtc([line('3', '33.3333')]))).toBe('99.9999');
-		expect(formatLiveTotal(sumTtc([line('1', '100')]))).toBe('100.00');
+		expect(formatLiveTotal(sumGross([line('3', '33.3333')]))).toBe('99.9999');
+		expect(formatLiveTotal(sumGross([line('1', '100')]))).toBe('100.00');
 	});
 });
 
@@ -186,13 +191,43 @@ describe('formLineFromResponse', () => {
 				},
 				RATES,
 			),
-		).toEqual({
+		).toMatchObject({
 			description: 'Fourniture',
 			quantity: '1',
 			unitPrice: '100.20',
 			vatRate: '8.10',
 			expenseAccountId: 40,
+			// Story 85-7b : sans champ de 85-7a, la ligne relue est ordinaire, sans code ni TVA saisie.
+			_kind: 'ordinary',
+			vatCodeId: null,
+			vatAmountInput: '',
+			declaredBaseInput: '',
 		});
+	});
+
+	// Story 85-7b (AC-9, AC-15, C-7a-3) — la forme d'une ligne relue : TVA seule si et seulement si
+	// `declaredBaseAmount` est posé ; la TVA facturée relue (« 0 » compris) se rouvre saisie.
+	it('ligne relue : TVA seule par la seule présence de la valeur déclarée ; TVA facturée relue', () => {
+		const base = {
+			position: 0,
+			description: 'Décision 123',
+			quantity: '1.0000',
+			unitPrice: '81.0000',
+			vatRate: '0.00',
+			lineTotal: '81.00',
+			expenseAccountId: 40,
+			vatCodeId: 21,
+		};
+		const seule = formLineFromResponse({ ...base, vatAmount: null, declaredBaseAmount: '1000.0000' }, RATES);
+		expect(seule._kind).toBe('vat_only');
+		expect(seule.declaredBaseInput).toBe('1000.00');
+		expect(seule.vatCodeId).toBe(21);
+		expect(seule._codeSource).toBe('read');
+		const ordinaire = formLineFromResponse({ ...base, vatAmount: '0.0000', declaredBaseAmount: null }, RATES);
+		expect(ordinaire._kind).toBe('ordinary');
+		expect(ordinaire.vatAmountInput).toBe('0.00');
+		// Deux lignes relues n'ont jamais le même identifiant d'écran.
+		expect(seule._uid).not.toBe(ordinaire._uid);
 	});
 
 	it('garde les quatre décimales d’un prix, et un taux nul vaut l’option « 0 »', () => {
@@ -241,7 +276,7 @@ describe('Story 36-18a — readableUnambiguousAmount (D2, mutation M2)', () => {
 describe('Story 36-18a — le prix unitaire fournisseur (D6, AC3, AC6)', () => {
 	it('« 1.250 » rend la ligne invalide et n’est pas totalisé (mutation M7)', () => {
 		expect(linesInvalid([line('1', '1.250')])).toBe(true);
-		expect(sumTtc([line('1', '1.250'), line('1', '10')]).toFixed()).toBe('10');
+		expect(sumGross([line('1', '1.250'), line('1', '10')]).toFixed()).toBe('10');
 		expect(lineNotInCentimes(line('1', '1.250'))).toBeNull();
 	});
 
@@ -253,7 +288,7 @@ describe('Story 36-18a — le prix unitaire fournisseur (D6, AC3, AC6)', () => {
 		const [l] = linesForServer([line('2', "1'250")]);
 		expect(l.unitPrice).toBe('1250');
 		expect(l.quantity).toBe('2');
-		expect(sumTtc([line('2', "1'250")]).toFixed()).toBe('2500');
+		expect(sumGross([line('2', "1'250")]).toFixed()).toBe('2500');
 	});
 
 	it('la quantité « 1.250 » reste acceptée (hors de la règle, C-e360-6)', () => {
@@ -302,6 +337,155 @@ describe('Story 36-18a — le prix unitaire fournisseur (D6, AC3, AC6)', () => {
 		expect(l.unitPrice).toBe('1.2340');
 		expect(linesInvalid([l])).toBe(false);
 		expect(linesForServer([l])[0].unitPrice).toBe('1.2340');
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 85-7b (AC-5, AC-6, AC-9, AC-10, AC-14, AC-15, AC-19) — ce qui part, par forme de ligne.
+// ---------------------------------------------------------------------------
+
+const JEU_ACHAT = aLaDate(jeuSuisse(), '2026-06-15');
+const IPI = par(JEU_ACHAT, 'IPI');
+const APSETRM = par(JEU_ACHAT, 'APSETRM');
+
+describe('Story 85-7b — linesForServer par forme de ligne (AC-5, AC-6, AC-9, AC-15)', () => {
+	const ordinaire = (over: Partial<SupplierFormLine> = {}): SupplierFormLine => ({
+		...line('1', '100'),
+		vatRate: '8.10',
+		vatCodeId: IPI.id,
+		...over,
+	});
+
+	it('ligne ordinaire : `vatCodeId` et `vatRate` ; TVA facturée vide → absente, « 0 » → `"0"` (mutation : vide = 0)', () => {
+		const [vide] = linesForServer([ordinaire()], JEU_ACHAT);
+		expect(vide.vatCodeId).toBe(IPI.id);
+		expect(vide.vatRate).toBe('8.10');
+		expect('vatAmount' in vide).toBe(false);
+		const [zero] = linesForServer([ordinaire({ vatAmountInput: '0' })], JEU_ACHAT);
+		expect(zero.vatAmount).toBe('0');
+		const [saisie] = linesForServer([ordinaire({ vatAmountInput: '8,12' })], JEU_ACHAT);
+		expect(saisie.vatAmount).toBe('8.12');
+		expect('declaredBaseAmount' in saisie).toBe(false);
+	});
+
+	it('une colonne vide part en `vatCodeId: null` (le serveur propose)', () => {
+		const [l] = linesForServer([ordinaire({ vatCodeId: null })], JEU_ACHAT);
+		expect(l.vatCodeId).toBeNull();
+	});
+
+	it('acquisition : `vatRate` 0 et jamais de `vatAmount`, même saisi avant le changement de code (mutation)', () => {
+		const [l] = linesForServer([ordinaire({ vatCodeId: APSETRM.id, vatAmountInput: '8.10' })], JEU_ACHAT);
+		expect(l.vatRate).toBe('0');
+		expect('vatAmount' in l).toBe(false);
+	});
+
+	it('TVA seule : quantité 1, prix = montant de la TVA, taux 0, valeur déclarée, sans `vatAmount`', () => {
+		const seule: SupplierFormLine = {
+			...emptyFormLine('vat_only'),
+			description: 'Décision de taxation 42',
+			unitPrice: '81',
+			expenseAccountId: 40,
+			vatCodeId: IPI.id,
+			vatAmountInput: '5',
+			declaredBaseInput: "1'000",
+		};
+		const [l] = linesForServer([seule], JEU_ACHAT);
+		expect(l).toEqual({
+			description: 'Décision de taxation 42',
+			quantity: '1',
+			unitPrice: '81',
+			vatRate: '0',
+			expenseAccountId: 40,
+			vatCodeId: IPI.id,
+			declaredBaseAmount: '1000',
+		});
+	});
+
+	it('aucun champ d’écran ne part (`_uid`, `_kind`, provenance, saisies brutes)', () => {
+		const [l] = linesForServer([ordinaire({ vatAmountInput: '1' })], JEU_ACHAT);
+		for (const k of Object.keys(l)) expect(k.startsWith('_')).toBe(false);
+		expect('vatAmountInput' in l).toBe(false);
+		expect('declaredBaseInput' in l).toBe(false);
+	});
+});
+
+describe('Story 85-7b — la TVA facturée saisie (AC-6)', () => {
+	it('vide : rien à signaler ; illisible ou ambiguë : refusée comme le prix', () => {
+		expect(vatAmountProblem(line('1', '100'), JEU_ACHAT, false)).toBeNull();
+		expect(vatAmountProblem({ ...line('1', '100'), vatAmountInput: '1.250' }, JEU_ACHAT, false)).toBe('ambiguous');
+		expect(vatAmountProblem({ ...line('1', '100'), vatAmountInput: 'abc' }, JEU_ACHAT, false)).toBe('unreadable');
+	});
+
+	it('en TTC, une TVA saisie ≥ brut bloque (`not_below_gross`)', () => {
+		const l = { ...line('1', '108.10'), vatRate: '8.10', vatAmountInput: '108.10' };
+		expect(vatAmountProblem(l, JEU_ACHAT, true)).toBe('not_below_gross');
+		expect(vatAmountProblem({ ...l, vatAmountInput: '8.10' }, JEU_ACHAT, true)).toBeNull();
+		expect(vatAmountProblem(l, JEU_ACHAT, false)).toBeNull();
+	});
+
+	it('écart de plus d’un centime signalé ; « 0 » saisi sur un taux non nul signalé ; vide jamais', () => {
+		const l = { ...line('1', '100'), vatRate: '8.10' };
+		expect(vatAmountDeviation(l, JEU_ACHAT, false)).toBeNull();
+		expect(vatAmountDeviation({ ...l, vatAmountInput: '8.11' }, JEU_ACHAT, false)).toBeNull();
+		expect(vatAmountDeviation({ ...l, vatAmountInput: '8.12' }, JEU_ACHAT, false)).toEqual({ found: '8.12', expected: '8.10' });
+		expect(vatAmountDeviation({ ...l, vatAmountInput: '0' }, JEU_ACHAT, false)).toEqual({ found: '0.00', expected: '8.10' });
+		// En TTC, l'attendue est extraite du brut.
+		expect(vatAmountDeviation({ ...line('1', '108.10'), vatRate: '8.10', vatAmountInput: '0' }, JEU_ACHAT, true)).toEqual({
+			found: '0.00',
+			expected: '8.10',
+		});
+	});
+
+	it('aucun signal ni refus sur une acquisition ou une TVA seule (aucun champ)', () => {
+		const acq = { ...line('1', '100'), vatCodeId: APSETRM.id, vatAmountInput: '1.250' };
+		expect(vatAmountProblem(acq, JEU_ACHAT, false)).toBeNull();
+		expect(vatAmountDeviation({ ...acq, vatAmountInput: '9' }, JEU_ACHAT, false)).toBeNull();
+	});
+});
+
+describe('Story 85-7b — garde de la valeur déclarée (AC-9)', () => {
+	const seule = (declared: string): SupplierFormLine => ({
+		...emptyFormLine('vat_only'),
+		description: 'x',
+		unitPrice: '81',
+		expenseAccountId: 40,
+		declaredBaseInput: declared,
+	});
+	it('vide, nulle, illisible ou ambiguë : la ligne est nommée (rang 0-based) ; lisible et > 0 : rien', () => {
+		for (const v of ['', '0', 'abc', '1.250', '-5']) {
+			expect(firstVatOnlyWithoutDeclaredBase([line('1', '10'), seule(v)]), v).toBe(1);
+		}
+		expect(firstVatOnlyWithoutDeclaredBase([seule("1'000")])).toBeNull();
+		// Une ligne ordinaire n'a pas de valeur déclarée : jamais nommée.
+		expect(firstVatOnlyWithoutDeclaredBase([line('1', '10')])).toBeNull();
+	});
+});
+
+describe('Story 85-7b — `VAT_RATE_NOT_VALID_AT_DATE` : comparaison par valeur décimale (AC-14)', () => {
+	it('`8.1` figure dans `["8.10"]` ; une égalité de chaînes ne le verrait pas (mutation)', () => {
+		expect(ratesMatch('8.1', ['8.10'])).toBe(true);
+		expect(ratesMatch('8.1', ['2.60'])).toBe(false);
+		expect(ratesMatch('abc', ['8.10'])).toBe(false);
+	});
+	it('formulaire : seules les lignes SANS code dont le taux figure sont marquées (rangs 0-based)', () => {
+		const lignes = [
+			{ ...line('1', '10'), vatRate: '8.1' },
+			{ ...line('1', '10'), vatRate: '8.1', vatCodeId: IPI.id },
+			{ ...line('1', '10'), vatRate: '2.60' },
+		];
+		expect(linesWithRatesNotValidAtDate(lignes, ['8.10'], { codedToo: false })).toEqual([0]);
+		// Fiche (validation) : la ligne porte un code, la règle « sans code » ne vaut pas.
+		expect(linesWithRatesNotValidAtDate(lignes, ['8.10'], { codedToo: true })).toEqual([0, 1]);
+	});
+});
+
+describe('Story 85-7b — le total vivant par le miroir (AC-10)', () => {
+	it('HT : Σ net + TVA attendue ; TTC : le brut saisi', () => {
+		const l = { ...line('1', '100'), vatRate: '8.10' };
+		expect(sumGross([l], JEU_ACHAT, false).toFixed(2)).toBe('108.10');
+		expect(sumGross([{ ...l, unitPrice: '108.10' }], JEU_ACHAT, true).toFixed(2)).toBe('108.10');
+		// Acquisition : la dette envers le fournisseur est le montant facturé.
+		expect(sumGross([{ ...l, vatCodeId: APSETRM.id }], JEU_ACHAT, false).toFixed(2)).toBe('100.00');
 	});
 });
 
@@ -455,6 +639,7 @@ function stored(over: Partial<Stored> = {}): Stored {
 		paymentReference: null,
 		expectedPaymentAmount: null,
 		projectId: null,
+		pricesIncludeVat: false,
 		lines: [
 			{
 				position: 0,
@@ -477,8 +662,9 @@ function sent(over: Partial<CreateSupplierInvoiceRequest> = {}): CreateSupplierI
 		invoiceDate: '2026-05-10',
 		dueDate: null,
 		projectId: null,
+		pricesIncludeVat: false,
 		lines: [
-			{ description: 'Fourniture', quantity: '1', unitPrice: '100', vatRate: '0', expenseAccountId: 40 },
+			{ description: 'Fourniture', quantity: '1', unitPrice: '100', vatRate: '0', expenseAccountId: 40, vatCodeId: null },
 		],
 		creditorIban: 'CH9300762011623852957',
 		creditorQrIban: null,
@@ -513,7 +699,7 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 			],
 		});
 		const e = sent({
-			lines: [{ description: 'x', quantity: '2.5', unitPrice: '100', vatRate: '8.1', expenseAccountId: 40 }],
+			lines: [{ description: 'x', quantity: '2.5', unitPrice: '100', vatRate: '8.1', expenseAccountId: 40, vatCodeId: null }],
 		});
 		expect(diff(s, e)).toEqual([]);
 	});
@@ -628,7 +814,7 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 	});
 
 	it('les lignes : une ligne de plus, réordonnées ou modifiées donne « lines » (M21)', () => {
-		const l2 = { description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40 };
+		const l2 = { description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40, vatCodeId: null };
 		// ligne en plus
 		expect(diff(stored(), sent({ lines: [...sent().lines, l2] }))).toEqual(['lines']);
 		// prix d'une ligne seulement
@@ -650,9 +836,19 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 			{ vatRate: '8.1' },
 			{ quantity: '2' },
 			{ description: 'Autre' },
+			// Story 85-7b : le code, la TVA facturée et la valeur déclarée comptent aussi.
+			{ vatCodeId: 5 },
+			{ vatAmount: '0' },
+			{ declaredBaseAmount: '1000' },
 		]) {
 			expect(diff(stored(), sent({ lines: [{ ...sent().lines[0], ...patch }] }))).toEqual(['lines']);
 		}
+	});
+
+	// Story 85-7b (AC-1) — la convention de la pièce fait partie de la saisie.
+	it('la convention HT / TTC différente donne « pricesIncludeVat »', () => {
+		expect(diff(stored({ pricesIncludeVat: false }), sent({ pricesIncludeVat: true }))).toEqual(['pricesIncludeVat']);
+		expect(diff(stored({ pricesIncludeVat: true }), sent({ pricesIncludeVat: true }))).toEqual([]);
 	});
 
 	it('les lignes enregistrées se trient par `position` avant comparaison (D3 (e))', () => {
@@ -660,8 +856,8 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 		const b = { position: 0, description: 'A', quantity: '1', unitPrice: '3', vatRate: '0', lineTotal: '3', expenseAccountId: 40 };
 		const e = sent({
 			lines: [
-				{ description: 'A', quantity: '1', unitPrice: '3', vatRate: '0', expenseAccountId: 40 },
-				{ description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40 },
+				{ description: 'A', quantity: '1', unitPrice: '3', vatRate: '0', expenseAccountId: 40, vatCodeId: null },
+				{ description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40, vatCodeId: null },
 			],
 		});
 		expect(diff(stored({ lines: [a, b] }), e)).toEqual([]);
@@ -680,6 +876,7 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 			invoiceDate: '2026-05-10',
 			dueDate: null,
 			projectId: null,
+			pricesIncludeVat: false,
 			lines: sent().lines,
 		};
 		expect(diff(s, corps, { qrLocked: true })).toEqual([]);

@@ -8,6 +8,8 @@
 	 */
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
@@ -39,7 +41,12 @@
 	// La liste archivés compris : les archivés comptent pour les numéros pris,
 	// jamais comme membres, et ne s'affichent pas.
 	let accounts = $state<AccountResponse[]>([]);
-	let loading = $state(false);
+	// 105-3 (#2127) : vrai dès l'ouverture, pour que l'écran ne montre jamais la grille d'un plan vide avant la
+	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur ; le jeton écarte une
+	// lecture dépassée (*Recharger le plan* peut en croiser une autre).
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
 	let selection = $state<Set<number>>(new Set());
 	let mode = $state<GroupMode>('digit');
 	let edits = $state<ProposalEdits>({});
@@ -76,6 +83,8 @@
 	let byId = $derived(new Map(accounts.map((a) => [a.id, a])));
 
 	async function loadAccounts() {
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const [plan, banks] = await Promise.all([
@@ -84,12 +93,19 @@
 				// le serveur refuse quand même (`ACCOUNT_PARENT_BANK_LINKED`).
 				listBankAccounts(true, true).catch(() => []),
 			]);
+			if (seq !== loadSeq) return;
 			accounts = plan;
 			links = bankLinkedAccounts(banks);
 		} catch (err) {
-			toast.error(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
+			if (seq !== loadSeq) return;
+			// Toujours un texte, dans l'avis à la place de la grille ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('accounts-groups-load-error', "Le plan comptable n'a pas pu être chargé.")
+			);
+			accounts = [];
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -252,6 +268,15 @@
 
 {#if loading && accounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="account-groups-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="account-groups-retry" onclick={() => loadAccounts()}>
+				{i18nMsg('accounts-groups-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else}
 	<div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(240px,1fr)_minmax(360px,1.5fr)_minmax(260px,1.1fr)]">
 		<!-- 1. Sélection -->

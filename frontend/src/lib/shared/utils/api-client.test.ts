@@ -189,7 +189,7 @@ describe('apiClient', () => {
 
 		it("n'ajoute PAS Authorization sur /api/v1/auth/login", async () => {
 			mockFetch.mockResolvedValue(
-				mockResponse(200, { accessToken: VALID_TOKEN, refreshToken: 'r', expiresIn: 900 }),
+				mockResponse(200, { accessToken: VALID_TOKEN, expiresIn: 900 }),
 			);
 
 			await apiClient.post('/api/v1/auth/login', { username: 'u', password: 'p' });
@@ -219,7 +219,6 @@ describe('apiClient', () => {
 				.mockResolvedValueOnce(
 					mockResponse(200, {
 						accessToken: NEW_TOKEN,
-						refreshToken: 'new-refresh',
 						expiresIn: 900,
 					}),
 				)
@@ -241,6 +240,37 @@ describe('apiClient', () => {
 			// Vérifier la séquence : initial 401, refresh, /me re-sync, retry.
 			expect(mockFetch.mock.calls[1][0]).toBe('/api/v1/auth/refresh');
 			expect(mockFetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
+		});
+
+		// Story 2067b (#2073, AC 7 (a), M7) — `doRefresh` propage la marque de `/me`
+		// à `authState.login` : sinon le premier renouvellement la remettrait à faux.
+		it('T-FE-2 renouvellement_maintient_rememberDevice', async () => {
+			authState.login(
+				{ userId: '1', username: 'test', role: 'Admin', expiresIn: 900, rememberDevice: true },
+				{ broadcast: false },
+			);
+			mockFetch
+				.mockResolvedValueOnce(
+					mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: 'Token expiré' } }),
+				)
+				.mockResolvedValueOnce(mockResponse(200, { expiresIn: 900 }))
+				.mockResolvedValueOnce(
+					mockResponse(200, {
+						userId: 1,
+						username: 'test',
+						role: 'Admin',
+						expiresIn: 900,
+						idleTimeoutMinutes: 60,
+						idleExpiresIn: 2_592_000,
+						rememberDevice: true,
+					}),
+				)
+				.mockResolvedValueOnce(mockResponse(200, { data: 'success' }));
+
+			await apiClient.get<{ data: string }>('/api/v1/users');
+
+			expect(mockFetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
+			expect(authState.rememberDevice).toBe(true);
 		});
 
 		it('refresh échoué → clearSession + redirect login', async () => {
@@ -283,7 +313,6 @@ describe('apiClient', () => {
 					return Promise.resolve(
 						mockResponse(200, {
 							accessToken: NEW_TOKEN,
-							refreshToken: 'new-refresh',
 							expiresIn: 900,
 						}),
 					);
@@ -332,7 +361,7 @@ describe('apiClient', () => {
 					mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: '' } }),
 				)
 				// Refresh retourne 200 mais sans expiresIn (body malformé).
-				.mockResolvedValueOnce(mockResponse(200, { accessToken: 'x', refreshToken: 'r' }));
+				.mockResolvedValueOnce(mockResponse(200, { accessToken: 'x' }));
 
 			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
 				code: 'UNAUTHENTICATED',
@@ -497,7 +526,6 @@ describe('apiClient', () => {
 				.mockResolvedValueOnce(
 					mockResponse(200, {
 						accessToken: NEW_TOKEN,
-						refreshToken: 'new-refresh',
 						expiresIn: 900,
 					}),
 				)
@@ -592,6 +620,7 @@ describe('apiClient', () => {
 			'error-network': 'Server nicht erreichbar. Überprüfen Sie Ihre Verbindung.',
 			'error-timeout': 'Der Server antwortet nicht. Versuchen Sie es später erneut.',
 			'error-server-status': 'Serverfehler ({ $status })',
+			'error-unprocessable': 'Ein Wert wurde abgelehnt (Test).',
 		};
 
 		/** Charge un catalogue par le vrai `loadI18nMessages`, `fetch` simulé. */
@@ -657,6 +686,76 @@ describe('apiClient', () => {
 				status: 502,
 				message: 'Serverfehler (502)',
 			});
+		});
+
+		// --- Story 106-6 (#950) : un 422 sans description est dit en clair ---
+
+		it('AC1 : 422 non JSON → error-unprocessable du catalogue chargé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(mockNonJsonResponse(422));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'UNKNOWN_ERROR',
+				status: 422,
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+		});
+
+		it('AC1 : sans catalogue, le repli français', async () => {
+			mockFetch.mockResolvedValueOnce(mockNonJsonResponse(422));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				status: 422,
+				message: expect.stringContaining('Une valeur saisie est refusée'),
+			});
+		});
+
+		it('AC2 : 422 JSON sans `error` ou sans message → même message, code gardé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(mockResponse(422, { autre: 1 }));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'UNKNOWN_ERROR',
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+			mockFetch.mockResolvedValueOnce(mockResponse(422, { error: { code: 'X' } }));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'X',
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+		});
+
+		it('AC3 : 422 JSON avec message → le message du corps, inchangé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(
+				mockResponse(422, { error: { code: 'REMINDER_SENT_BEFORE_LAST', message: 'Refus métier' } }),
+			);
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'REMINDER_SENT_BEFORE_LAST',
+				message: 'Refus métier',
+			});
+		});
+
+		it.each([400, 413, 502, 503, 504])(
+			'AC4 : %i non JSON → « Serverfehler (statut) », pas le message du 422',
+			async (statut) => {
+				await chargerCatalogue(CATALOGUE_DE);
+				mockFetch.mockResolvedValueOnce(mockNonJsonResponse(statut));
+				await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+					status: statut,
+					message: `Serverfehler (${statut})`,
+				});
+			},
+		);
+
+		it('AC5 : le corps texte du 422 n’apparaît jamais dans le message', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			const texte = 'Failed to deserialize the JSON body: année hors de 1000 à 9999';
+			mockFetch.mockResolvedValueOnce(
+				new Response(texte, { status: 422, headers: { 'Content-Type': 'text/plain' } }),
+			);
+			const err = (await apiClient.get('/api/v1/users').catch((e: unknown) => e)) as { status: number; message: string };
+			expect(err.status).toBe(422);
+			expect(err.message).toBe(CATALOGUE_DE['error-unprocessable']);
+			expect(err.message).not.toContain('Failed to deserialize');
+			expect(err.message).not.toContain('1000 à 9999');
 		});
 
 		it('JSON sans `error` → error-server-status interpolé', async () => {
@@ -831,7 +930,7 @@ describe('apiClient', () => {
 		const unauth = () => mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: '' } });
 		const refreshRefused = () =>
 			mockResponse(401, { error: { code: 'INVALID_REFRESH_TOKEN', message: 'Session expirée' } });
-		const refreshOk = () => mockResponse(200, { accessToken: NEW_TOKEN, refreshToken: 'r', expiresIn: 900 });
+		const refreshOk = () => mockResponse(200, { accessToken: NEW_TOKEN, expiresIn: 900 });
 		const meOk = () => mockResponse(200, { userId: 1, username: 'test', role: 'Admin', expiresIn: 900 });
 
 		beforeEach(() => {

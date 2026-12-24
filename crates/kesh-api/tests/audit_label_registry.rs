@@ -154,7 +154,9 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
     (
         "crates/kesh-db/src/repositories/accounts.rs",
         "`match` sur l'ampleur du retypage : un compte MOUVEMENTÉ dont le type change \
-         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a)",
+         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a) ; \
+         le parent rendu non imputable par la création d'un enfant est aussi un \
+         `account.updated` (`mark_parent_non_postable_in_tx`, Story 111-2)",
         &["account.retyped", "account.updated"],
     ),
     (
@@ -173,6 +175,13 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
          dont le `match` porte les deux codes : un fichier importé ou un relevé saisi à la \
          main (Story v016-2a, #816)",
         &["bank_import.created", "bank_import.entered_manually"],
+    ),
+    (
+        "crates/kesh-db/src/repositories/vat_liabilities.rs",
+        "les constructeurs de trace de la cible relaient paid_action() / \
+         payment_cancelled_action(), match exhaustif sur VatLiabilityTarget (tva4b-4) ; \
+         l'Epic 87 y ajoute ses deux codes",
+        &["vat_return.paid", "vat_return.payment_cancelled"],
     ),
 ];
 

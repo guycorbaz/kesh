@@ -15,7 +15,7 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
 use crate::entities::{
-    AUDIT_ENTITY_ID_NONE, Company, CompanyUpdate, CurrencySettingsUpdate, Language,
+    AUDIT_ENTITY_ID_NONE, Acteur, Company, CompanyUpdate, CurrencySettingsUpdate, Language,
     NewAuditLogEntry, NewCompany, OrgType,
 };
 use crate::errors::{DbError, map_db_error};
@@ -111,6 +111,20 @@ pub async fn find_by_id(pool: &MySqlPool, id: i64) -> Result<Option<Company>, Db
     sqlx::query_as::<_, Company>(FIND_BY_ID_SQL)
         .bind(id)
         .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)
+}
+
+/// [`find_by_id`] dans la transaction de l'appelant (Story 82-3a, AC-3 : la
+/// route de proposition lit société, comptes et codes dans un seul
+/// instantané). Même requête, aucun verrou.
+pub async fn find_by_id_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    id: i64,
+) -> Result<Option<Company>, DbError> {
+    sqlx::query_as::<_, Company>(FIND_BY_ID_SQL)
+        .bind(id)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(map_db_error)
 }
@@ -1189,7 +1203,7 @@ pub const BOOKS_UNLOCK_MOTIF_REQUIRED: &str = "booksUnlockMotifRequired";
 /// c'est le seul cas où cette garde doit se taire.
 pub async fn lock_books(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     through: NaiveDate,
     aujourd_hui: NaiveDate,
@@ -1238,8 +1252,8 @@ pub async fn lock_books(
 
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "books.locked".to_string(),
             "company".to_string(),
             company_id,

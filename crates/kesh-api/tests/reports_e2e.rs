@@ -124,7 +124,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -193,7 +193,7 @@ async fn create_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -216,7 +216,7 @@ async fn create_acc(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -228,6 +228,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -236,7 +237,7 @@ async fn create_acc(
 }
 
 async fn archive_acc(pool: &MySqlPool, account_id: i64, user_id: i64) {
-    accounts::archive(pool, account_id, 1, user_id)
+    accounts::archive(pool, account_id, 1, Acteur::utilisateur(user_id))
         .await
         .unwrap();
 }
@@ -270,6 +271,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -277,6 +279,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1607,11 +1610,17 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     .execute(pool)
     .await
     .unwrap();
+    // Story tva1-2a (#395) : la validation contrôle les taux à la date ; une
+    // société montée à la main reçoit les quatre taux 2024, comme à l'onboarding.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, ctx.company_id)
+        .await
+        .unwrap();
 
     let contact_id = contacts::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewContact {
+            vat_number: None,
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,
             name: contact_name.into(),
@@ -1643,8 +1652,10 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     let date = NaiveDate::from_ymd_opt(2026, 7, 5).unwrap();
     let (inv, _) = invoices::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: ctx.company_id,
             contact_id,
             date,
@@ -1652,6 +1663,8 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -1663,9 +1676,14 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, ctx.company_id, inv.id, ctx.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        pool,
+        ctx.company_id,
+        inv.id,
+        Acteur::utilisateur(ctx.user_id),
+    )
+    .await
+    .unwrap();
 
     contact_name.to_string()
 }
@@ -1929,7 +1947,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
 
     let acc_9000 = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "9000".into(),
@@ -1941,6 +1959,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2010,7 +2029,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
 
     let compte = accounts::create(
         &pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: "9000".into(),
@@ -2022,6 +2041,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2631,8 +2651,9 @@ async fn balance_groupee_niveau_2_et_tous(pool: MySqlPool) {
 }
 
 /// Revue P1, L-4 — un paramètre de groupes répété : refus clair sur les
-/// rapports groupés (400 `VALIDATION_ERROR` qui le nomme) ; ignoré, comme
-/// avant, par la TVA, qui partage `ReportQuery`. Story 46-6a : la balance, qui
+/// rapports groupés (400 `VALIDATION_ERROR` qui le nomme). (Le cas de l'ancien
+/// rapport par taux, qui l'ignorait, est retiré avec lui par la Story 83-6.)
+/// Story 46-6a : la balance, qui
 /// l'ignorait, le refuse désormais comme le bilan (adapté, Change Log). Story
 /// 46-6b : son export aussi (bascule déclarée au Change Log ; les refus de
 /// l'export sont dans `reports_export_e2e::export_groupes_refus_du_contrat`).
@@ -2669,21 +2690,6 @@ async fn groupes_parametre_repete(pool: MySqlPool) {
         400,
         "l'export de la balance lit les groupes (46-6b)"
     );
-    for route in ["vat"] {
-        let resp = get_pme(
-            &app,
-            &jeu,
-            route,
-            jeu.fy_2025,
-            "&format=csv&open=1&open=2&detailLevel=x&detailLevel=y",
-        )
-        .await;
-        assert_eq!(
-            resp.status(),
-            200,
-            "{route} doit ignorer les paramètres de groupes"
-        );
-    }
 }
 
 // ============================================================
@@ -2849,6 +2855,7 @@ async fn setup_fenetre(pool: &MySqlPool) -> (Ctx, i64, i64) {
                 credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             })
             .collect(),
         },
@@ -3168,7 +3175,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
         async move {
             accounts::create(
                 &pool,
-                user_id,
+                Acteur::utilisateur(user_id),
                 NewAccount {
                     company_id,
                     number,
@@ -3180,6 +3187,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
                     currency: None,
                     own_fx_accounts: None,
                     mirror_account_id: mirror,
+                    default_vat_code_id: None,
                 },
             )
             .await
@@ -3229,11 +3237,19 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Set(mirror),
+            default_vat_code: Default::default(),
             parent: Default::default(),
         };
-        accounts::update(&pool, source, a.version, user_id, changes, true)
-            .await
-            .unwrap();
+        accounts::update(
+            &pool,
+            source,
+            a.version,
+            Acteur::utilisateur(user_id),
+            changes,
+            true,
+        )
+        .await
+        .unwrap();
     }
 
     // Écritures, chacune contre 2800 « Capital social ».
@@ -3654,7 +3670,7 @@ async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(p
         &pool,
         m.id,
         m.version,
-        ex.user_id,
+        Acteur::utilisateur(ex.user_id),
         AccountUpdate {
             name: m.name.clone(),
             account_type: m.account_type,
@@ -3663,6 +3679,7 @@ async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(p
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: ParentChange::Under(ex.id("10")),
         },
         true,

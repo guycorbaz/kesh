@@ -14,6 +14,11 @@
 //! groupe butent sur les gardes existantes (`MATCHED_BANK_TRANSACTION`, facture
 //! payée).
 //!
+//! **Le nombre de factures** (Story 101-9b, #2050) : de une à cinquante
+//! (`check_bounds`) ; une facture **seule** n'est admise que s'il y a un écart ou
+//! des frais de rappel encaissés (`single_invoice_refusal`, après la
+//! décomposition), que le compte d'écart soit envoyé ou non.
+//!
 //! **Le côté client** est ici ([`settle_invoices_in_tx`]) ; le côté fournisseur
 //! ([`pay_supplier_invoices_in_tx`]) est la Story 43-1b ; l'API, la 43-2.
 //!
@@ -29,14 +34,18 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
+use crate::entities::bank_account::BankAccountKind;
 use crate::entities::{
     Invoice, NewInvoiceSettlement, NewJournalEntry, NewJournalEntryLine, SupplierInvoice,
 };
 use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
 use crate::repositories::invoice_settlements::amount_due_to_centime;
 
-/// Le nombre minimal de factures d'un groupe (C-43-7).
-pub const GROUP_MIN_INVOICES: usize = 2;
+// Le nombre minimal de factures d'un groupe (C-43-7, Story 101-9b) : **une** ;
+// une facture seule n'est admise que s'il y a un écart ou des frais de rappel
+// encaissés, avec ou sans compte (`check_bounds` puis `single_invoice_refusal`,
+// les seules définitions de la règle). Aucune constante : la règle dépend de la
+// décomposition.
 /// Le nombre maximal de factures d'un groupe (C-43-7).
 pub const GROUP_MAX_INVOICES: usize = 50;
 
@@ -154,7 +163,9 @@ impl IneligibleReason {
 /// SQL (1213, 1305) et celles du **lettrage**, jamais traduites en refus (D6).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GroupRefusal {
-    /// Moins de [`GROUP_MIN_INVOICES`] factures.
+    /// Aucune facture (`check_bounds`), ou une seule dont le relevé égale le reste
+    /// dû, sans frais de rappel encaissés, avec ou sans compte d'écart
+    /// (`single_invoice_refusal`, après la décomposition).
     TooFew { count: usize },
     /// Plus de [`GROUP_MAX_INVOICES`] factures.
     TooMany { count: usize },
@@ -192,6 +203,9 @@ pub enum GroupRefusal {
     BankAccountNotFound,
     /// Le compte bancaire est clos.
     BankAccountClosed,
+    /// Le compte bancaire est une carte de crédit : une facture client ne s'y
+    /// règle pas (Story 111-9, #1033 ; même règle que le dialogue de règlement).
+    SettlementAccountIsCreditCard,
     /// Un compte que l'écriture écrirait coïncide avec un compte de tiers
     /// (`D X / C X`) — `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, avec les
     /// rôles réels de [`SettlementAccountRole`] : `Counterparty` (le compte de
@@ -277,6 +291,34 @@ pub enum GroupRefusal {
     },
     /// Aucun exercice ouvert ne couvre la date de valeur.
     FiscalYearInvalid { value_date: NaiveDate },
+    /// Story 88-1b (AC-9) — un compte de l'écriture est gelé à la date de
+    /// valeur (`DbError::AccountFrozen` de la création, converti ici comme le
+    /// verrou de période). Route : `ACCOUNT_FROZEN`, mêmes `details` que la
+    /// réponse HTTP.
+    AccountFrozen {
+        account_id: i64,
+        account_number: String,
+        level: kesh_core::accounting::freezes::FreezeLevel,
+        frozen_through: NaiveDate,
+        attempted: NaiveDate,
+    },
+    /// Story 84-2 (AC-8) — l'écriture serait comptée par un décompte de TVA
+    /// déposé (`DbError::VatReturnFrozen` de la création ; défensif : une
+    /// écriture neuve n'est comptée par rien). Route : `VAT_RETURN_FROZEN`.
+    VatReturnFrozen {
+        vat_return_id: i64,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+    },
+    /// Story 84-2 (AC-8) — une ligne codée datée d'une période de TVA déposée
+    /// (`DbError::VatPeriodFiled` de la création). Route : `VAT_PERIOD_FILED`,
+    /// mêmes `details` que la réponse HTTP.
+    VatPeriodFiled {
+        vat_return_id: i64,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+        attempted: NaiveDate,
+    },
 }
 
 /// La décomposition de la différence d'un groupe (D4 bis) — **une seule
@@ -459,9 +501,14 @@ async fn refuse<T>(
 
 /// Ce que la règle des bornes et du doublon refuse, **avant toute lecture**
 /// (étape 2) — la seule définition : la route n'en fait aucune copie.
+///
+/// Une liste vide est toujours refusée. Une facture **seule** passe ici, avec ou
+/// sans compte d'écart : elle se juge **après la décomposition**
+/// ([`single_invoice_refusal`], Story 101-9b, revue de code P2, H1, décision de
+/// Guy du 2026-12-13).
 fn check_bounds(family: GroupFamily, ids: &[i64]) -> Option<GroupRefusal> {
-    if ids.len() < GROUP_MIN_INVOICES {
-        return Some(GroupRefusal::TooFew { count: ids.len() });
+    if ids.is_empty() {
+        return Some(GroupRefusal::TooFew { count: 0 });
     }
     if ids.len() > GROUP_MAX_INVOICES {
         return Some(GroupRefusal::TooMany { count: ids.len() });
@@ -475,6 +522,22 @@ fn check_bounds(family: GroupFamily, ids: &[i64]) -> Option<GroupRefusal> {
         }
     }
     None
+}
+
+/// Le refus d'une facture **seule** sans écart ni frais, jugé **après la
+/// décomposition** (Story 101-9b, revue de code P2, H1, puis P3, M1, décisions de
+/// Guy du 2026-12-13) — la seule définition, appelée par les deux familles une fois
+/// [`difference_accounts`] passé.
+///
+/// À ce point, un écart résiduel non nul sans compte a déjà rendu
+/// `DifferenceAccountRequired` (le filet commun aux groupes) ; reste le cas où le
+/// relevé égale le reste dû : `TooFew { count: 1 }` si l'écart est nul **et**
+/// qu'aucun frais de rappel n'est encaissé (`fees`, toujours nul côté
+/// fournisseur), **que le compte d'écart soit envoyé ou non** (il serait ignoré à
+/// écart nul). Une facture seule dont les frais couvrent tout l'écart est
+/// admise sans compte, et aucun compte n'est écrit pour elle.
+fn single_invoice_refusal(count: usize, gap: Decimal, fees: Decimal) -> Option<GroupRefusal> {
+    (count == 1 && gap.is_zero() && fees.is_zero()).then_some(GroupRefusal::TooFew { count })
 }
 
 // ---------------------------------------------------------------------------
@@ -703,18 +766,19 @@ async fn settle_client_inner(
 
     // (5) Le compte bancaire : lié, ouvert, non archivé ; le compte de banque
     //     n'est le compte de créance d'aucune facture.
-    let bank_row: Option<(Option<i64>, bool)> = sqlx::query_as(
-        "SELECT journal_account_id, archived FROM bank_accounts WHERE company_id = ? AND id = ?",
+    let bank_row: Option<(Option<i64>, bool, BankAccountKind)> = sqlx::query_as(
+        "SELECT journal_account_id, archived, account_kind FROM bank_accounts \
+         WHERE company_id = ? AND id = ?",
     )
     .bind(company_id)
     .bind(bank_account_id)
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let bank_ledger_account_id = match bank_row {
-        None | Some((_, true)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
-        Some((None, false)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
-        Some((Some(id), false)) => id,
+    let (bank_ledger_account_id, bank_kind) = match bank_row {
+        None | Some((_, true, _)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
+        Some((None, false, _)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
+        Some((Some(id), false, kind)) => (id, kind),
     };
     match super::bank_accounts::ensure_open_in_tx(tx, company_id, bank_account_id).await {
         Ok(()) => {}
@@ -723,6 +787,12 @@ async fn settle_client_inner(
         }
         Err(DbError::NotFound) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
         Err(e) => return Err(e),
+    }
+    // Story 111-9 (#1033) — un client ne paie pas sur la carte du titulaire
+    // (règle du dialogue de règlement, `SettlementAccountIsCreditCard`). Après
+    // « non configuré » et « clos », avant le refus du compte de créance.
+    if bank_kind == BankAccountKind::CreditCard {
+        return Ok(Err(GroupRefusal::SettlementAccountIsCreditCard));
     }
     let receivables: BTreeSet<i64> = members.iter().map(|m| m.receivable_account_id).collect();
     if let Some(m) = members
@@ -799,6 +869,11 @@ async fn settle_client_inner(
         Ok(a) => a,
         Err(r) => return Ok(Err(r)),
     };
+    // La facture seule sans écart ni frais, jugée après la décomposition, avec ou
+    // sans compte envoyé (H1 puis M1, 101-9b).
+    if let Some(r) = single_invoice_refusal(ids.len(), accounts.decomposition.gap, fees) {
+        return Ok(Err(r));
+    }
 
     // (7) L'écriture : banque (au débit), une créance par facture (identifiant
     //     croissant), arrondi, écart (D2) ; exercice ouvert couvrant la date de
@@ -810,6 +885,7 @@ async fn settle_client_inner(
         project_id: None,
         // Chemin automatique : CHF seulement (Epic 37, `invoice_settlements`).
         foreign: None,
+        vat: None,
     }];
     for m in &members {
         lines.push(NewJournalEntryLine {
@@ -819,6 +895,7 @@ async fn settle_client_inner(
             // Le projet de la facture, estampillé sans validation (D7, C-43-20).
             project_id: m.invoice.project_id,
             foreign: None,
+            vat: None,
         });
     }
     // Story 67-1a (M-P2-3) : la ligne de produit des frais, APRÈS les lignes de
@@ -831,6 +908,7 @@ async fn settle_client_inner(
             credit: fees,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     // Client : moins reçu (`r`, `e` < 0) au débit, trop-perçu au crédit.
@@ -1128,6 +1206,11 @@ struct DifferenceAccounts {
 ///
 /// `claims` : les comptes de tiers des factures (créances ou dettes) ; `claim` :
 /// leur côté, porté par le refus `ClaimAccount`.
+///
+/// Le seuil de l'écart (réglage de la société, 101-9a) n'est lu par aucun code
+/// serveur ; invariant, liste des sites admis et commande au doc-comment de
+/// l'entité `CompanyInvoiceSettings`. Ce chemin ne corrige pas la TVA ; une perte
+/// client passe par le solde (`write_off_invoice`).
 #[allow(clippy::too_many_arguments)]
 async fn difference_accounts(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -1237,6 +1320,7 @@ fn push_difference_lines(
             // (`DifferenceAccountInForeignCurrency`) ; l'arrondi est un compte
             // désigné, que l'Epic 37 interdit en devise.
             foreign: None,
+            vat: None,
         });
     };
     if let Some(id) = accounts.rounding_account_id {
@@ -1295,6 +1379,39 @@ async fn create_group_entry(
         }) => Ok(Err(GroupRefusal::LaterFiscalYearClosed {
             fiscal_year_id,
             fiscal_year_name,
+        })),
+        Err(DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        }) => Ok(Err(GroupRefusal::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        })),
+        Err(DbError::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        }) => Ok(Err(GroupRefusal::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        })),
+        Err(DbError::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        }) => Ok(Err(GroupRefusal::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
         })),
         Err(DbError::FiscalYearClosed | DbError::DateOutsideFiscalYear) => {
             Ok(Err(GroupRefusal::FiscalYearInvalid { value_date }))
@@ -1385,13 +1502,32 @@ pub(crate) struct SupplierGroupMember {
     pub line_id: Option<i64>,
 }
 
+/// Le texte du filtre, écrit **une seule fois** : `SUPPLIER_MEMBERS_WHERE` et
+/// [`LOCKED_SUPPLIER_MEMBERS_SQL`] le portent sans recopie (`concat!` exige un littéral).
+macro_rules! supplier_members_where {
+    () => {
+        "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id"
+    };
+}
+
 /// Le filtre des membres fournisseur d'une écriture groupée : les factures
 /// `paid` qui la pointent — le prédicat du classement
 /// (`reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), par l'index de
 /// `settlement_journal_entry_id`. Une facture **détachée** (annulée, colonnes
 /// vidées, AC7) n'en est plus.
-const SUPPLIER_MEMBERS_WHERE: &str =
-    "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id";
+///
+/// `pub` pour les tests de son plan et de sa parité avec le classement
+/// (`tests/reconciliation_cancel.rs`, #1256) : le comportement est inchangé.
+pub const SUPPLIER_MEMBERS_WHERE: &str = supplier_members_where!();
+
+/// La requête **entière** de [`locked_supplier_members`] (lecture verrouillante), employée
+/// par la production et par l'`EXPLAIN` de `tests/reconciliation_cancel.rs` (#1256) : un
+/// `USE INDEX`, une colonne ou une jointure ajoutés ici sont vus par le test.
+pub const LOCKED_SUPPLIER_MEMBERS_SQL: &str = concat!(
+    "SELECT id, version, paid_at FROM supplier_invoices ",
+    supplier_members_where!(),
+    " FOR UPDATE"
+);
 
 /// Les factures fournisseur d'une écriture groupée, par identifiant croissant
 /// (Story 43-1b, AC6 bis) — lecture **ordinaire**, sous la même règle que
@@ -1435,14 +1571,12 @@ async fn locked_supplier_members(
     company_id: i64,
     entry_id: i64,
 ) -> Result<Vec<(i64, i64, Option<chrono::NaiveDateTime>)>, DbError> {
-    sqlx::query_as(&format!(
-        "SELECT id, version, paid_at FROM supplier_invoices {SUPPLIER_MEMBERS_WHERE} FOR UPDATE"
-    ))
-    .bind(company_id)
-    .bind(entry_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as(LOCKED_SUPPLIER_MEMBERS_SQL)
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Les factures d'une écriture groupée, pour la vue (`get_view`, 43-2) : les
@@ -2635,6 +2769,13 @@ async fn pay_supplier_inner(
         Ok(a) => a,
         Err(r) => return Ok(Err(r)),
     };
+    // La facture seule sans écart, jugée après la décomposition, avec ou sans compte
+    // envoyé (H1 puis M1, 101-9b) ; un groupe fournisseur n'a jamais de frais de rappel.
+    if let Some(r) =
+        single_invoice_refusal(members.len(), accounts.decomposition.gap, Decimal::ZERO)
+    {
+        return Ok(Err(r));
+    }
 
     // (7) L'écriture : banque (au crédit), une dette par facture (identifiant
     //     croissant), arrondi, écart ; exercice ouvert couvrant la date de
@@ -2646,6 +2787,7 @@ async fn pay_supplier_inner(
         project_id: None,
         // Chemin automatique : CHF seulement (Epic 37, `supplier_invoices`).
         foreign: None,
+        vat: None,
     }];
     for m in &members {
         lines.push(NewJournalEntryLine {
@@ -2655,6 +2797,7 @@ async fn pay_supplier_inner(
             // Le projet de la facture, estampillé sans validation (C-43-20).
             project_id: m.invoice.project_id,
             foreign: None,
+            vat: None,
         });
     }
     // Fournisseur : la banque est au crédit ; `r > 0` et `e > 0` (plus payé
@@ -3085,9 +3228,21 @@ mod tests {
 
     #[test]
     fn bounds_and_duplicates_are_refused_before_any_read() {
+        // 101-9b, revue de code P2 (H1) : une pièce seule passe les bornes, avec ou
+        // sans compte ; elle se juge après la décomposition.
+        assert_eq!(check_bounds(GroupFamily::Client, &[1]), None);
+        assert_eq!(check_bounds(GroupFamily::Supplier, &[1]), None);
+        for family in [GroupFamily::Client, GroupFamily::Supplier] {
+            assert_eq!(
+                check_bounds(family, &[]),
+                Some(GroupRefusal::TooFew { count: 0 })
+            );
+        }
         assert_eq!(
-            check_bounds(GroupFamily::Client, &[1]),
-            Some(GroupRefusal::TooFew { count: 1 })
+            check_bounds(GroupFamily::Supplier, &[4, 4]),
+            Some(GroupRefusal::Duplicate {
+                document: GroupedDocument::SupplierInvoice(4)
+            })
         );
         let many: Vec<i64> = (1..=51).collect();
         assert_eq!(
@@ -3101,5 +3256,24 @@ mod tests {
             })
         );
         assert_eq!(check_bounds(GroupFamily::Client, &[1, 2]), None);
+    }
+
+    /// Revue de code P2 (H1) et P3 (M1), décisions de Guy du 2026-12-13 — la facture
+    /// seule : refusée seulement sans écart **et** sans frais, que le compte d'écart
+    /// soit envoyé ou non (la règle ne le lit plus).
+    #[test]
+    fn a_single_invoice_is_refused_only_without_gap_and_fees() {
+        let z = Decimal::ZERO;
+        let five = Decimal::new(500, 2);
+        assert_eq!(
+            single_invoice_refusal(1, z, z),
+            Some(GroupRefusal::TooFew { count: 1 })
+        );
+        // Les frais couvrent l'écart : admise.
+        assert_eq!(single_invoice_refusal(1, z, five), None);
+        // Deux factures : jamais ce refus.
+        assert_eq!(single_invoice_refusal(2, z, z), None);
+        // Un écart non nul sans compte a déjà rendu `DifferenceAccountRequired`.
+        assert_eq!(single_invoice_refusal(1, five, z), None);
     }
 }

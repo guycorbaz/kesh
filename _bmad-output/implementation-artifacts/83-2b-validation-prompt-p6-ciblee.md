@@ -1,0 +1,11 @@
+Tu es la passe **P6 ciblée** de validation de la story **83-2b** de l'Epic 83 de Kesh. Contexte frais. Une seule lentille : **la remédiation de la P5** (dernier commit « validation P5 » de la fiche : `git log --oneline -- _bmad-output/implementation-artifacts/83-2b-formulaire-ecran.md` puis `git show <sha> -- _bmad-output/implementation-artifacts/83-2b-formulaire-ecran.md`), rapport `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p5.md`.
+
+Lis d'abord en entier `kesh-gate-logs/epic-tva/epic-83/consignes-communes.md`. Worktree : la racine du worktree. Fiche : `_bmad-output/implementation-artifacts/83-2b-formulaire-ecran.md`.
+
+Mission :
+1. Pour chaque remédiation de la P5 : est-elle juste au code (grep -nF, ligne citée), cohérente avec le reste de la fiche et avec les fiches dont elle dépend (83-1a et 83-1b sont `ready-for-dev` : elles font foi), testable ? A-t-elle introduit un défaut ? Grepe la VALEUR de chaque symptôme corrigé dans la fiche pour trouver les copies restantes. Remédiations de la P5 : règle d'arrêt de la recherche de la période par défaut (première année portant une période close ; repli sur la provisoire la plus récente) et ses deux tests ; résidu de l'AC-12 ; repli `ALL` à six étendu à `MOTIFS_DYNAMIQUES` ; `CARDINALITES` par `Object.keys(VAT_FORM_WARNING_LABELS).length`. C'est la sixième passe : tu remédies toi-même, l'orchestrateur ne remédie pas.
+2. Classe CRITICAL/HIGH/MEDIUM/LOW, preuve à l'appui. Rapport : `kesh-gate-logs/epic-tva/epic-83/83-2b-validate-p6.md`, axes exercés et non exercés.
+3. Remédie dans la fiche (et seulement elle ; une incohérence d'une autre fiche se signale au rapport). Change Log : « Validation P6 (ciblée sur la P5) », décompte, modèle (« passe ciblée, modèle A »). Si 0 finding au-dessus de LOW : statut `ready-for-dev` ; sinon `drafted`.
+4. Versionne ce prompt dans `_bmad-output/implementation-artifacts/83-2b-validation-prompt-p6-ciblee.md` en retirant le préfixe de station des chemins (aucun chemin de station). N'écris pas au registre (nouveaux choix dans la fiche). Commit : `docs(83-2b) : validation P6 ciblée` (fiche et prompt, chemins exacts ; si `index.lock`, attends 10 s). Pas de Co-Authored-By, aucun push.
+
+Rapport final court : décompte, une ligne par MEDIUM+, ce que d'autres fiches doivent reprendre, statut, SHA.

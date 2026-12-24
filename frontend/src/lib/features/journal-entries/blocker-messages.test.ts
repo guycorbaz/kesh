@@ -21,16 +21,20 @@ import {
 } from './blocker-messages';
 import type { ModificationBlocker } from './journal-entries.types';
 
-/** Les treize codes d'écran, et un fragment propre à chacun. */
+/** Les quatorze codes d'écran, et un fragment propre à chacun. */
 const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['FISCAL_YEAR_CLOSED', 'exercice de cette écriture est clôturé'],
 	['LATER_FISCAL_YEAR_CLOSED', '« Exercice 2027 », postérieur, est clôturé'],
+	// Story 88-2 (AC-6, AC-7) : le numéro du compte est dans le message.
+	['ACCOUNT_FROZEN_FULL', 'compte 3000 de cette écriture est gelé complètement'],
 	['IS_A_REVERSAL', 'elle-même une contre-passation'],
 	['ALREADY_REVERSED', 'déjà été contre-passée'],
 	['OWNED_BY_INVOICE', 'facture client'],
 	['OWNED_BY_CREDIT_NOTE', "celle d'un avoir"],
 	['OWNED_BY_SUPPLIER_INVOICE', 'facture fournisseur : elle se corrige'],
 	['OWNED_BY_SETTLEMENT', 'règlement de facture'],
+	// Story tva4b-6 (AC-10) — le texte posé par tva4b-1, recopié en repli.
+	['OWNED_BY_VAT_RETURN', "l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte"],
 	['MATCHED_BANK_TRANSACTION', 'transaction bancaire'],
 	['DETACHED_SUPPLIER_SETTLEMENT', 'facture fournisseur annulée'],
 	['ENTRY_IS_FX_REVALUATION', 'réévaluation des comptes en devise'],
@@ -46,14 +50,16 @@ describe('modificationBlockerLabel — un message par code', () => {
 				? 'Exercice 2027'
 				: code === 'PERIOD_LOCKED'
 					? '2026-03-31'
-					: null;
+					: code === 'ACCOUNT_FROZEN_FULL'
+						? '3000'
+						: null;
 		expect(modificationBlockerLabel(code, label)).toContain(fragment);
 	});
 
-	it('couvre exactement treize codes, tous distincts', () => {
+	it('couvre exactement quinze codes, tous distincts (tva4b-6 : + OWNED_BY_VAT_RETURN)', () => {
 		const messages = ATTENDU.map(([c]) => modificationBlockerLabel(c, 'X'));
-		expect(ATTENDU).toHaveLength(13);
-		expect(new Set(messages).size).toBe(13);
+		expect(ATTENDU).toHaveLength(15);
+		expect(new Set(messages).size).toBe(15);
 	});
 
 	it('les codes communs rendent le message de la contre-passation (une seule source)', () => {
@@ -64,6 +70,7 @@ describe('modificationBlockerLabel — un message par code', () => {
 			'OWNED_BY_CREDIT_NOTE',
 			'OWNED_BY_SUPPLIER_INVOICE',
 			'OWNED_BY_SETTLEMENT',
+			'OWNED_BY_VAT_RETURN',
 			'MATCHED_BANK_TRANSACTION'
 		] as const) {
 			expect(modificationBlockerLabel(code, null)).toBe(reversalBlockerLabel(code));
@@ -74,8 +81,29 @@ describe('modificationBlockerLabel — un message par code', () => {
 		expect(modificationBlockerLabel('NEUVIEME_CODE' as ModificationBlocker, null)).toBe('');
 	});
 
-	it("seuls l'exercice postérieur et la borne portent l'étiquette dans le message", () => {
+	// Story 82-2b (AC-1, C-82-2-25) — à côté de « Modifier les attributs », ces quatre motifs
+	// ne disent figés que les MONTANTS ; l'exercice postérieur garde son second remède.
+	it.each([
+		['FISCAL_YEAR_CLOSED', null],
+		['LATER_FISCAL_YEAR_CLOSED', 'Exercice 2027'],
+		['PERIOD_LOCKED', '2026-03-31'],
+		['DETACHED_SUPPLIER_SETTLEMENT', null]
+	] as const)('%s ne parle que des montants (82-2b)', (code, label) => {
+		const m = modificationBlockerLabel(code, label);
+		expect(m).toMatch(/montants/);
+		expect(m).toContain('Corrigez-les par une contre-passation');
+		expect(m).not.toMatch(/elle est figée|reste figée|il reste figé/);
+	});
+
+	it('l’exercice postérieur garde la réouverture comme second remède (82-2b)', () => {
+		expect(modificationBlockerLabel('LATER_FISCAL_YEAR_CLOSED', 'Exercice 2027')).toContain(
+			'rouvre les exercices postérieurs clôturés'
+		);
+	});
+
+	it("seuls l'exercice postérieur, le compte gelé et la borne portent l'étiquette dans le message", () => {
 		expect([...MODIFICATION_LABEL_IN_MESSAGE].sort()).toEqual([
+			'ACCOUNT_FROZEN_FULL',
 			'LATER_FISCAL_YEAR_CLOSED',
 			'PERIOD_LOCKED'
 		]);

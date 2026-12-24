@@ -134,6 +134,13 @@
 		{ "raw": "'-0", "kind": "clear", "payload": "0" },
 		{ "raw": "1.5'", "kind": "clear", "payload": "1.5" },
 
+		{ "raw": "._5", "kind": "unreadable" },
+		{ "raw": "1._5", "kind": "clear", "payload": "1.5" },
+		{ "raw": "\u200b1", "kind": "unreadable" },
+		{ "raw": "\uff10", "kind": "unreadable" },
+		{ "raw": "0001.234", "kind": "ambiguous" },
+		{ "raw": "-0.000", "kind": "clear", "payload": "0.000" },
+
 		{ "raw": "1234567890123456", "kind": "clear", "payload": "1234567890123456", "serverRejects": true }
 	]
 }

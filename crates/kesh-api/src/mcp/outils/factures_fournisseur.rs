@@ -225,6 +225,7 @@ impl McpTool for KeshFactureFournisseur {
                 compte_id: f.settlement_account_id,
                 ecriture_id: f.settlement_journal_entry_id,
             });
+            let prices_include_vat = f.prices_include_vat;
             let sortie = FicheSortie {
                 id: f.id,
                 fournisseur_id: f.contact_id,
@@ -245,15 +246,20 @@ impl McpTool for KeshFactureFournisseur {
                 piece_id,
                 lignes: lignes
                     .into_iter()
-                    .map(|l| LigneFactureFournisseur {
-                        id: l.id,
-                        position: l.position,
-                        description: TexteNonFiable::de(l.description),
-                        quantite: Montant(l.quantity),
-                        prix_unitaire: Montant(l.unit_price),
-                        taux_tva: Montant(l.vat_rate),
-                        total: Montant(l.line_total),
-                        compte_charge_id: l.expense_account_id,
+                    .map(|l| {
+                        // Story 85-7a (AC-16) : le **net** de la ligne, par la
+                        // fonction des totaux — `line_total` est un brut en TTC.
+                        let net = net_de_ligne(prices_include_vat, &l);
+                        LigneFactureFournisseur {
+                            id: l.id,
+                            position: l.position,
+                            description: TexteNonFiable::de(l.description),
+                            quantite: Montant(l.quantity),
+                            prix_unitaire: Montant(l.unit_price),
+                            taux_tva: Montant(l.vat_rate),
+                            total: Montant(net),
+                            compte_charge_id: l.expense_account_id,
+                        }
                     })
                     .collect(),
             };
@@ -263,4 +269,29 @@ impl McpTool for KeshFactureFournisseur {
             )
         })
     }
+}
+
+/// Story 85-7a (AC-16) — le net d'une ligne par la fonction des totaux de
+/// `kesh-core`. Sans lecture du code : une ligne de TVA seule se reconnaît à sa
+/// base déclarée (net 0) ; une acquisition, enregistrée à taux 0 sans TVA
+/// saisie, a le même net en forme ordinaire (le montant facturé).
+fn net_de_ligne(
+    prices_include_vat: bool,
+    l: &kesh_db::entities::SupplierInvoiceLine,
+) -> rust_decimal::Decimal {
+    use kesh_core::accounting::purchase::{FormeLigneAchat, LigneAchat, montants_de_ligne};
+    montants_de_ligne(
+        prices_include_vat,
+        &LigneAchat {
+            forme: if l.declared_base_amount.is_some() {
+                FormeLigneAchat::TvaSeule
+            } else {
+                FormeLigneAchat::Ordinaire
+            },
+            montant: l.line_total,
+            taux: l.vat_rate,
+            tva_saisie: l.vat_amount,
+        },
+    )
+    .net
 }

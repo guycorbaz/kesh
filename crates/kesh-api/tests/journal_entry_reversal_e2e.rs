@@ -32,6 +32,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
@@ -149,7 +150,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let today = crate::common::jour::aujourd_hui_test();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),
@@ -176,7 +177,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -188,6 +189,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -222,6 +224,7 @@ async fn make_entry(
                     credit: dec!(0),
                     project_id: projects.0,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -229,6 +232,7 @@ async fn make_entry(
                     credit: dec!(100.00),
                     project_id: projects.1,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -996,7 +1000,7 @@ async fn another_company_entry_is_not_found(pool: MySqlPool) {
     let year: i32 = today.format("%Y").to_string().parse().unwrap();
     let other_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: other_company,
             name: format!("Exercice {year}"),
@@ -1380,6 +1384,7 @@ async fn make_entry_on(
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -1387,6 +1392,7 @@ async fn make_entry_on(
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1413,7 +1419,7 @@ fn annee_courante() -> i32 {
 async fn exercice_de(pool: &MySqlPool, company_id: i64, annee: i32, status: &str) -> i64 {
     let id = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -2173,7 +2179,9 @@ async fn the_precedence_of_the_put_refusals_is_fixed(pool: MySqlPool) {
 }
 
 /// AC 12 — **la table de correspondance**, écrite en dur : pour chacun des
-/// douze codes d'écran (le douzième, `ENTRY_LETTERED`, Story 15-1a-ii), un montage qui ne porte QUE cette cause ; le détail rend
+/// treize codes d'écran (le douzième, `ENTRY_LETTERED`, Story 15-1a-ii ; le
+/// treizième, `ACCOUNT_FROZEN_FULL`, Story 88-2, dont le refus est
+/// `ACCOUNT_FROZEN`), un montage qui ne porte QUE cette cause ; le détail rend
 /// le code, et le `PUT` identique rend le refus associé — et (Story 15-8b, AC 8)
 /// le `DELETE` **le même**. `ALREADY_REVERSED` ↔
 /// `ENTRY_IS_REVERSED` est le seul écart de nom, voulu. Un compte archivé ou
@@ -2296,6 +2304,37 @@ async fn each_screen_code_maps_to_its_put_and_delete_refusal(pool: MySqlPool) {
     );
     vus.insert("ENTRY_LETTERED");
 
+    // ACCOUNT_FROZEN_FULL (Story 88-2, AC-6) — un compte propre au montage,
+    // gelé complètement à la date de l'écriture : l'écran rend le code neuf et
+    // le numéro du compte, le `PUT` identique et le `DELETE` le refus
+    // `409 ACCOUNT_FROZEN` (la cause d'écran n'est pas un code d'erreur).
+    let gele = make_account(&pool, company_id, "6100", AccountType::Expense).await;
+    let date_gelee = NaiveDate::from_ymd_opt(annee, 1, 2).unwrap();
+    let e_gelee = make_entry_on(&pool, company_id, fy_id, gele, c, date_gelee).await;
+    sqlx::query("UPDATE accounts SET frozen_full_through = ? WHERE id = ?")
+        .bind(date_gelee)
+        .bind(gele)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = detail(&app, &token, e_gelee).await;
+    assert_eq!(e["modifiable"], false);
+    assert_eq!(e["modificationBlockedBy"], "ACCOUNT_FROZEN_FULL");
+    assert_eq!(e["modificationBlockedLabel"], "6100");
+    let corps = corps_identique(&app, &token, e_gelee).await;
+    let (status, body) = put_json(&app, &token, e_gelee, &corps).await;
+    assert_eq!(
+        (status.as_u16(), body["error"]["code"].as_str()),
+        (409, Some("ACCOUNT_FROZEN"))
+    );
+    let (status, body) = delete_entry(&app, &token, e_gelee).await;
+    assert_eq!(
+        (status.as_u16(), body["error"]["code"].as_str()),
+        (409, Some("ACCOUNT_FROZEN")),
+        "DELETE — ACCOUNT_FROZEN_FULL"
+    );
+    vus.insert("ACCOUNT_FROZEN_FULL");
+
     // PERIOD_LOCKED, en dernier : la borne gèlerait les autres montages.
     let borne = NaiveDate::from_ymd_opt(annee, 1, 1).unwrap();
     poser_borne(&pool, company_id, Some(borne)).await;
@@ -2318,8 +2357,9 @@ async fn each_screen_code_maps_to_its_put_and_delete_refusal(pool: MySqlPool) {
     poser_borne(&pool, company_id, None).await;
     assert_eq!(
         vus.len(),
-        12,
-        "les douze codes d'écran sont exercés : {vus:?}"
+        13,
+        "les treize codes d'écran sont exercés (le quatorzième, \
+         ENTRY_IS_FX_REVALUATION, l'est par les tests de réévaluation) : {vus:?}"
     );
 
     // `null` : modifiable ; le PUT identique rend 200.
@@ -2742,7 +2782,7 @@ async fn put_and_delete_never_leak_the_existence_of_a_foreign_entry(pool: MySqlP
     let today = crate::common::jour::aujourd_hui_test();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),
@@ -2879,7 +2919,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test(),
@@ -2893,6 +2933,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -2900,6 +2941,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
                     credit: dec!(5000.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2956,7 +2998,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
     let annee: i32 = today.format("%Y").to_string().parse().unwrap();
     let passe = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", annee - 1),
@@ -2985,6 +3027,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -2992,6 +3035,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -3599,7 +3643,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
         &pool,
         m.lettrable,
         version,
-        1,
+        Acteur::utilisateur(1),
         AccountUpdate {
             name: "Compte 1020".into(),
             account_type: AccountType::Expense,
@@ -3608,6 +3652,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: Default::default(),
         },
         true,
@@ -3736,7 +3781,7 @@ async fn next_year(pool: &MySqlPool, company_id: i64) -> i64 {
     let annee = annee_courante() + 1;
     fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -3809,7 +3854,7 @@ async fn the_reversal_at_next_fiscal_year_start_route(pool: MySqlPool) {
     let annee = annee_courante();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),

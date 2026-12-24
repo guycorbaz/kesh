@@ -60,7 +60,8 @@ enum Ecrivain {
     /// réécritures comprises, dépasserait `n`. Faux pour un disque qui accepte
     /// la réécriture d'un octet déjà alloué : il refuse une réécriture
     /// d'en-tête de zip après recul, d'où la panique du `Drop` (`debug_assert!`
-    /// de `zip-2.6.1/src/write.rs:1078`).
+    /// de `zip-2.6.1/src/write.rs:1078` ; avec zip 9.10, c'est l'assertion de
+    /// `write.rs:963` qui panique, rejouée à la Story 113-4).
     AncienCumul(u64),
     /// Écrit normalement et relève chaque écriture (diagnostic de KF-063).
     Sonde(Arc<Mutex<Vec<Trace>>>),
@@ -319,7 +320,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -904,7 +905,8 @@ async fn tour_sonde(i: &Install, ms: i64) -> (Vec<Trace>, u64) {
 /// la seconde, varie) ; une réécriture de 4 octets d'avant le manifeste est
 /// choisie, de cumul `c` ; l'ancien écrivain, à chaque limite de `[c, c + 3]`,
 /// rend `failed` (la panique de `zip-2.6.1/src/write.rs:1078` s'écrit sur
-/// stderr) ; l'écrivain de D6, limite à la position de cette réécriture ou à la
+/// stderr ; rejoué avec zip 9.10 à la Story 113-4 : même issue `failed`, par
+/// l'assertion de `zip-9.10.0/src/write.rs:963`) ; l'écrivain de D6, limite à la position de cette réécriture ou à la
 /// fin du fichier à cet instant, rend `disk_full`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 #[ignore = "diagnostic de KF-063 (#1261, AC13), joué à la main : --ignored --nocapture ; la panique attendue de zip s'écrit sur stderr"]
@@ -1057,6 +1059,18 @@ fn vieillir(chemin: &Path) {
         .unwrap();
 }
 
+/// Pose la date de modification d'un fichier à l'**horloge du processus** : un
+/// `.partial` récent (écriture peut-être en cours), indépendamment de la date
+/// réelle du système de fichiers (#1209).
+fn dater_maintenant(chemin: &Path) {
+    std::fs::File::options()
+        .write(true)
+        .open(chemin)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now())
+        .unwrap();
+}
+
 /// Un `.partial` abandonné de `auto/` est supprimé au tour suivant, un
 /// `.partial` récent (écriture peut-être en cours, autre processus) reste ;
 /// un `.partial` pré-import abandonné est supprimé par un import (AC28, F9,
@@ -1070,6 +1084,12 @@ async fn partiels_residuels_supprimes(pool: MySqlPool) {
     vieillir(&i.auto().join(residuel));
     let recent = "kesh-auto-20260102T000000000Z.keshbackup.partial";
     std::fs::write(i.auto().join(recent), b"en cours ailleurs").unwrap();
+    // Sa date de modification est posée **à l'horloge du processus**, celle que
+    // `supprimer_les_partiels_ages` compare à `meta.modified()` : sous `NO_FAKE_STAT=1`
+    // la date réelle du système de fichiers serait celle de 2026 pendant que le
+    // processus est en 2027, et le fichier récent paraîtrait vieux de plusieurs
+    // semaines (#1209).
+    dater_maintenant(&i.auto().join(recent));
     let now = instant(0);
     assert_eq!(
         run_once(&i.state, TestEnv::large(), now, Trigger::Manual)

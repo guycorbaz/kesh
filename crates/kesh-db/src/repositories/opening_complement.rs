@@ -48,6 +48,7 @@ use kesh_core::accounting::{
 };
 use kesh_core::types::Money;
 
+use crate::entities::audit_log::Acteur;
 use crate::entities::{Journal, JournalEntryWithLines, NewJournalEntry, NewJournalEntryLine};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::journal_entries;
@@ -473,7 +474,7 @@ fn refused(reason: OpeningComplementRefusal, account: Option<(i64, Option<String
 pub async fn create_opening_complement(
     pool: &MySqlPool,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     lines: &[ComplementLine],
     description: String,
     today: NaiveDate,
@@ -498,7 +499,7 @@ pub async fn create_opening_complement(
     match create_opening_complement_in_tx(
         &mut tx,
         company_id,
-        user_id,
+        acteur,
         lines,
         &owned,
         description,
@@ -564,7 +565,7 @@ async fn owned_account_ids(
 pub async fn create_opening_complement_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     lines: &[ComplementLine],
     owned: &[i64],
     description: String,
@@ -688,6 +689,7 @@ pub async fn create_opening_complement_in_tx(
             // et contrôlée par la route (`check_foreign_line`) ; la devise et
             // la provenance sont jugées par le contrôle central.
             foreign: l.foreign.clone(),
+            vat: None,
         })
         .collect();
     if gap != Decimal::ZERO {
@@ -703,6 +705,7 @@ pub async fn create_opening_complement_in_tx(
             project_id: None,
             // Contrepartie sur le report à nouveau : toujours en CHF.
             foreign: None,
+            vat: None,
         });
     }
 
@@ -733,19 +736,12 @@ pub async fn create_opening_complement_in_tx(
                 credit: l.credit.amount(),
                 project_id: None,
                 foreign: l.foreign,
+                vat: None,
             })
             .collect(),
     };
-    // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
     // Story 37-3a (AC-4 rang 2 bis) : exempté de la règle d'une devise.
-    journal_entries::create_opening_in_tx(
-        tx,
-        date.fiscal_year_id,
-        crate::entities::audit_log::Acteur::utilisateur(user_id),
-        new,
-        true,
-    )
-    .await
+    journal_entries::create_opening_in_tx(tx, date.fiscal_year_id, acteur, new, true).await
 }
 
 /// Refus par compte, **par catégorie** dans l'ordre de priorité, puis le plus

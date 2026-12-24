@@ -12,7 +12,17 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 import { fetchCreditNotePdf } from '$lib/features/credit-notes/credit-notes.api';
 import { fetchInvoicePdf } from '$lib/features/invoices/invoices.api';
+// Story tva4b-6 (AC-11) — la pièce du dépôt d'un décompte de TVA : son lecteur et les libellés de ses
+// genres (84-6b, une seule table).
+import { fetchVatReturnDocument } from '$lib/features/vat-returns/vat-return-documents.api';
+import { vatReturnDocumentKindLabel } from '$lib/features/vat-returns/vat-return-documents';
 import type { EntryDocument, EntryDocumentKind } from './reports.types';
+
+/**
+ * Story tva4b-6 (AC-11, b) — ce qu'il faut pour lire un justificatif : le genre, l'identifiant et, pour
+ * une pièce du dépôt, son décompte (`(kind, id)` ne suffit pas).
+ */
+export type EntryDocumentRef = Pick<EntryDocument, 'kind' | 'id' | 'vatReturnId'>;
 
 /** Le nom de l'erreur « document vide » (une `Error` nommée, pas de classe : garde des libellés en dur). */
 const EMPTY_DOCUMENT = 'EmptyDocumentError';
@@ -37,15 +47,25 @@ export function isNotIssuedInvoice(kind: EntryDocumentKind, pdfStatus: string | 
 	return kind === 'invoice' && pdfStatus !== 'frozen';
 }
 
-/** Le lecteur brut d'un genre (route de la pièce). */
-function readerOf(kind: EntryDocumentKind): (id: number) => Promise<Blob> {
-	switch (kind) {
+/**
+ * Le lecteur brut d'un justificatif (route de la pièce). Story tva4b-6 (AC-11, b) : il reçoit le
+ * justificatif et non plus `(kind, id)`, la pièce du dépôt se lisant par son décompte **et** son
+ * identifiant ; une pièce sans `vatReturnId` (serveur incohérent) rejette, sans rien lire.
+ */
+function readerOf(doc: EntryDocumentRef): () => Promise<Blob> {
+	switch (doc.kind) {
 		case 'invoice':
-			return fetchInvoicePdf;
+			return () => fetchInvoicePdf(doc.id);
 		case 'creditNote':
-			return fetchCreditNotePdf;
+			return () => fetchCreditNotePdf(doc.id);
 		case 'supplierDocument':
-			return fetchSupplierInvoiceSourceDocument;
+			return () => fetchSupplierInvoiceSourceDocument(doc.id);
+		case 'vatReturnDocument': {
+			const returnId = doc.vatReturnId;
+			return returnId === undefined
+				? () => Promise.reject(new Error('pièce du décompte sans vatReturnId'))
+				: () => fetchVatReturnDocument(returnId, doc.id);
+		}
 	}
 }
 
@@ -54,13 +74,22 @@ function readerOf(kind: EntryDocumentKind): (id: number) => Promise<Blob> {
  * `Blob` vide par `emptyDocumentError()`. Ne s'appelle jamais pour une facture non émise (voir
  * `isNotIssuedInvoice`) — l'appelant ne monte alors pas `DocumentPreview`.
  */
-export function entryDocumentLoader(kind: EntryDocumentKind, id: number): () => Promise<Blob> {
-	const read = readerOf(kind);
+export function entryDocumentLoader(doc: EntryDocumentRef): () => Promise<Blob> {
+	const read = readerOf(doc);
 	return async () => {
-		const blob = await read(id);
+		const blob = await read();
 		if (blob.size === 0) throw emptyDocumentError();
 		return blob;
 	};
+}
+
+/**
+ * Story tva4b-6 (AC-11, C-6-9) — le justificatif sélectionné d'office : le PDF du portail d'un décompte
+ * de TVA quand la liste en porte un (le justificatif attendu s'affiche sans clic, l'ordre du serveur
+ * restant celui de la liste), sinon le premier — le comportement d'avant. Fonction pure.
+ */
+export function preferredDocument<T extends EntryDocument>(documents: readonly T[]): T {
+	return documents.find((d) => d.kind === 'vatReturnDocument' && d.documentKind === 'portal_pdf') ?? documents[0];
 }
 
 /**
@@ -77,6 +106,9 @@ export function entryDocumentFileName(doc: EntryDocument): string {
 			return `avoir-${ref}.pdf`;
 		case 'supplierDocument':
 			return doc.fileName && doc.fileName.trim() !== '' ? doc.fileName : `justificatif-${doc.id}`;
+		// Story tva4b-6 (AC-11, c) — le nom d'origine de la pièce, à défaut `decompte-tva-<id>`.
+		case 'vatReturnDocument':
+			return doc.fileName && doc.fileName.trim() !== '' ? doc.fileName : `decompte-tva-${doc.id}`;
 	}
 }
 
@@ -100,7 +132,22 @@ export function entryDocumentKindLabel(kind: EntryDocumentKind): string {
 			return i18nMsg('reports-nav-documents-kind-credit-note', 'Avoir');
 		case 'supplierDocument':
 			return i18nMsg('reports-nav-documents-kind-supplier-document', 'Document fournisseur');
+		case 'vatReturnDocument':
+			return i18nMsg('reports-nav-documents-kind-vat-return', 'Pièce du décompte TVA');
 	}
+}
+
+/**
+ * Story tva4b-6 (AC-11, d) — le genre d'une pièce du dépôt, précisé par son genre de pièce (table de
+ * 84-6b : « XML envoyé », « PDF du portail », « Autre pièce ») ; le genre seul sans `documentKind`.
+ */
+function vatReturnDocumentPreciseLabel(doc: EntryDocument): string {
+	const kind = entryDocumentKindLabel(doc.kind);
+	if (!doc.documentKind) return kind;
+	return i18nMsg('reports-nav-documents-kind-vat-return-precise', '{ $kind } ({ $documentKind })', {
+		kind,
+		documentKind: vatReturnDocumentKindLabel(doc.documentKind),
+	});
 }
 
 /**
@@ -109,6 +156,17 @@ export function entryDocumentKindLabel(kind: EntryDocumentKind): string {
  * (`kind`, `number`, `fileName`), non par concaténation : l'ordre et la ponctuation se règlent par langue.
  */
 export function entryDocumentItemLabel(doc: EntryDocument): string {
+	// Story tva4b-6 (AC-11, e) — une pièce du dépôt n'a pas de numéro (`number` nul) : le repli `#id`
+	// montrerait l'identifiant interne ; le genre précisé, puis le nom du fichier.
+	if (doc.kind === 'vatReturnDocument') {
+		const precise = vatReturnDocumentPreciseLabel(doc);
+		return doc.fileName && doc.fileName.trim() !== ''
+			? i18nMsg('reports-nav-documents-item-vat-return-document', '{ $kind } — { $fileName }', {
+					kind: precise,
+					fileName: doc.fileName,
+				})
+			: precise;
+	}
 	const kind = entryDocumentKindLabel(doc.kind);
 	const number = doc.number !== null && doc.number.trim() !== '' ? doc.number : `#${doc.id}`;
 	if (doc.kind === 'supplierDocument' && doc.fileName) {
@@ -137,6 +195,11 @@ export function entryDocumentErrorMessage(kind: EntryDocumentKind, err: unknown)
 			err,
 			i18nMsg('reports-nav-documents-error-generic', 'Le document n’a pas pu être affiché.'),
 		);
+	}
+	// Story tva4b-6 (AC-11, f) — une pièce du dépôt refusée par l'API : le message du serveur (le `410
+	// VAT_RETURN_DOCUMENT_GONE` a sa seule traduction, celle de 84-6a, C-6b-2), aucun texte neuf.
+	if (kind === 'vatReturnDocument' && isApiError(err)) {
+		return err.message;
 	}
 	return undefined;
 }

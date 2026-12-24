@@ -19,7 +19,6 @@ describe('setupAdmin (Story v0172-session)', () => {
 	it('transmet idleTimeoutMinutes et idleExpiresIn', async () => {
 		postMock.mockResolvedValue({
 			accessToken: 'a',
-			refreshToken: 'r',
 			expiresIn: 900,
 			userId: 1,
 			username: 'premier',

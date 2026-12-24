@@ -124,6 +124,7 @@ fn corps(s: &SeededCompany, date: NaiveDate) -> NewJournalEntry {
                 credit: dec!(0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: s.accounts["1100"],
@@ -131,6 +132,7 @@ fn corps(s: &SeededCompany, date: NaiveDate) -> NewJournalEntry {
                 credit: dec!(100.00),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }
@@ -263,8 +265,9 @@ async fn le_posterieur_parle_avant_le_verrou_de_periode(pool: MySqlPool) {
 async fn client(pool: &MySqlPool, s: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: s.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client 15-12b".into(),
@@ -297,8 +300,10 @@ async fn client(pool: &MySqlPool, s: &SeededCompany) -> i64 {
 async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact: i64) -> i64 {
     invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -306,6 +311,8 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact: i64) -> i64 {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -331,7 +338,13 @@ async fn la_validation_d_une_facture_est_refusee(pool: MySqlPool) {
     let n1 = exercice(&pool, &s, 2027, "Closed").await;
     let avant = ecritures(&pool, &s).await;
 
-    let r = invoices::validate_invoice(&pool, s.company_id, inv, s.admin_user_id).await;
+    let r = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await;
     assert_posterieur_clos(r, n1, "Exercice 2027");
     assert_eq!(ecritures(&pool, &s).await, avant, "aucune écriture créée");
     let statut: String = sqlx::query_scalar("SELECT status FROM invoices WHERE id = ?")
@@ -349,15 +362,20 @@ async fn le_reglement_d_une_facture_est_refuse(pool: MySqlPool) {
     let s = societe(&pool).await;
     let contact = client(&pool, &s).await;
     let inv = brouillon(&pool, &s, contact).await;
-    invoices::validate_invoice(&pool, s.company_id, inv, s.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("validation");
     let n1 = exercice(&pool, &s, 2027, "Closed").await;
     let avant = ecritures(&pool, &s).await;
 
     let r = invoice_settlements_write::settle_invoice(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         s.company_id,
         inv,
         SettlementChoice::InternalAccount {
@@ -390,14 +408,25 @@ async fn la_devalidation_sous_un_posterieur_clos_est_refusee(pool: MySqlPool) {
     let s = societe(&pool).await;
     let contact = client(&pool, &s).await;
     let inv = brouillon(&pool, &s, contact).await;
-    let v = invoices::validate_invoice(&pool, s.company_id, inv, s.admin_user_id)
-        .await
-        .expect("validation");
+    let v = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("validation");
     let n1 = exercice(&pool, &s, 2027, "Closed").await;
     let avant = ecritures(&pool, &s).await;
 
-    let r =
-        invoices::unvalidate(&pool, s.company_id, inv, s.admin_user_id, v.invoice.version).await;
+    let r = invoices::unvalidate(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+        v.invoice.version,
+    )
+    .await;
     assert_posterieur_clos(r, n1, "Exercice 2027");
     assert_eq!(
         ecritures(&pool, &s).await,
@@ -420,9 +449,14 @@ async fn la_facture_envoyee_parle_avant_le_posterieur_clos(pool: MySqlPool) {
     let s = societe(&pool).await;
     let contact = client(&pool, &s).await;
     let inv = brouillon(&pool, &s, contact).await;
-    invoices::validate_invoice(&pool, s.company_id, inv, s.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("validation");
     let envoyee = invoices::mark_emailed(
         &pool,
         s.company_id,
@@ -436,7 +470,14 @@ async fn la_facture_envoyee_parle_avant_le_posterieur_clos(pool: MySqlPool) {
     .expect("envoi");
     let _ = exercice(&pool, &s, 2027, "Closed").await;
 
-    let r = invoices::unvalidate(&pool, s.company_id, inv, s.admin_user_id, envoyee.version).await;
+    let r = invoices::unvalidate(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+        envoyee.version,
+    )
+    .await;
     match r {
         Err(e @ DbError::InvoiceNotUnvalidatable { .. }) => {
             assert_eq!(e.error_code(), "INVOICE_EMAILED", "obtenu {e:?}");
@@ -457,6 +498,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     .await
     .unwrap();
     let fournisseur = NewContact {
+        vat_number: None,
         company_id: s.company_id,
         contact_type: ContactType::Entreprise,
         name: "Fournisseur 15-12b".into(),
@@ -489,7 +531,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     let contact_id = match existant {
         Some(id) => id,
         None => {
-            contacts::create(pool, s.admin_user_id, fournisseur)
+            contacts::create(pool, Acteur::utilisateur(s.admin_user_id), fournisseur)
                 .await
                 .expect("fournisseur")
                 .id
@@ -498,6 +540,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: s.company_id,
             contact_id,
             // Story 48-12a (#975) : un numéro par facture — la règle anti-doublon
@@ -515,6 +558,9 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price: dec!(300.00),
@@ -522,7 +568,7 @@ async fn facture_fournisseur(pool: &MySqlPool, s: &SeededCompany) -> Result<i64,
                 expense_account_id: s.accounts["4000"],
             }],
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .map(|f| f.invoice.id)
@@ -547,7 +593,7 @@ async fn la_facture_fournisseur_et_son_paiement_sont_refuses(pool: MySqlPool) {
             account_id: s.accounts["1000"],
         },
         d(2026, 7, 2),
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await;
     assert_posterieur_clos(r, n1, "Exercice 2027");
@@ -612,7 +658,7 @@ async fn la_reparation_par_reouverture_puis_cloture_dans_l_ordre(pool: MySqlPool
         journal_entries::create(&pool, n, Acteur::utilisateur(u), corps(&s, d(2026, 6, 1))).await;
     assert_posterieur_clos(r, n1, "Exercice 2027");
 
-    let r = fiscal_years::close(&pool, u, c, n2).await;
+    let r = fiscal_years::close(&pool, Acteur::utilisateur(u), c, n2).await;
     match r {
         Err(DbError::EarlierFiscalYearOpen { fiscal_year_id, .. }) => {
             assert_eq!(fiscal_year_id, n, "le PLUS ANCIEN antérieur ouvert")
@@ -620,16 +666,16 @@ async fn la_reparation_par_reouverture_puis_cloture_dans_l_ordre(pool: MySqlPool
         other => panic!("attendu EarlierFiscalYearOpen(N), obtenu {other:?}"),
     }
 
-    fiscal_years::reopen(&pool, u, c, n1, "réparation".into())
+    fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, n1, "réparation".into())
         .await
         .expect("réouverture de N+1 : rien de postérieur n'est clos");
-    fiscal_years::close(&pool, u, c, n)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n)
         .await
         .expect("clôture de N");
     let r =
         journal_entries::create(&pool, n, Acteur::utilisateur(u), corps(&s, d(2026, 6, 1))).await;
     assert!(matches!(r, Err(DbError::FiscalYearClosed)), "obtenu {r:?}");
-    fiscal_years::close(&pool, u, c, n1)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n1)
         .await
         .expect("clôture de N+1");
 
@@ -659,13 +705,13 @@ async fn la_reparation_directe_cloture_le_plus_ancien_ouvert(pool: MySqlPool) {
     let n1 = exercice(&pool, &s, 2027, "Closed").await;
     let _n2 = exercice(&pool, &s, 2028, "Closed").await;
 
-    let r = fiscal_years::reopen(&pool, u, c, n1, "à tort".into()).await;
+    let r = fiscal_years::reopen(&pool, Acteur::utilisateur(u), c, n1, "à tort".into()).await;
     assert!(
         matches!(r, Err(DbError::Invariant(ref k)) if k == FY_REOPEN_LIFO_BLOCKED_KEY),
         "rouvrir N+1 avant N+2 est refusé : {r:?}"
     );
 
-    fiscal_years::close(&pool, u, c, n)
+    fiscal_years::close(&pool, Acteur::utilisateur(u), c, n)
         .await
         .expect("clôture de N, aucun antérieur ouvert");
     let r =

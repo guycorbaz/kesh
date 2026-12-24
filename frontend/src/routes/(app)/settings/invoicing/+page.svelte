@@ -22,6 +22,11 @@
 		validateFormatTemplate,
 	} from '$lib/features/invoices/invoice-number-format';
 	import { groupMaxChanged, readGroupMax } from '$lib/features/invoices/group-settlement-max';
+	import {
+		ROUNDING_THRESHOLD_CEILING,
+		readCentimesSetting,
+		settingChanged,
+	} from '$lib/features/invoices/centimes-setting';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import {
 		centimesEntryProblem,
@@ -34,6 +39,7 @@
 		type AccountResponse,
 	} from '$lib/features/accounts/accounts.types';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { unSeulTypeServi } from '$lib/features/products/price-type';
 	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
@@ -121,6 +127,34 @@
 				return i18nMsg(
 					'settings-invoicing-group-max-required',
 					"Indiquez l'écart admis (0 pour n'en admettre aucun).",
+				);
+		}
+	});
+	// Story 101-9a (#2050) : le seuil du compte d'arrondi. Valeur initiale vide : le champ se
+	// remplit de la valeur lue (le défaut 0.05 est celui de la colonne, non une constante d'écran).
+	let roundingThreshold = $state('');
+	let roundingThresholdReading = $derived(
+		readCentimesSetting(roundingThreshold, ROUNDING_THRESHOLD_CEILING),
+	);
+	/** Le refus du champ, en mots ; `''` quand la saisie est lisible. */
+	let roundingThresholdError = $derived.by(() => {
+		const r = roundingThresholdReading;
+		if (r.ok) return '';
+		switch (r.problem) {
+			case 'ambiguous':
+			case 'unreadable':
+				return amountEntryMessage(r.problem, 2);
+			case 'scale':
+				return i18nMsg(
+					'settings-invoicing-rounding-threshold-scale',
+					'Le seuil se règle au centime : deux décimales au plus.',
+				);
+			case 'range':
+				return i18nMsg('settings-invoicing-rounding-threshold-range', 'Le seuil va de 0 à 1.00.');
+			default:
+				return i18nMsg(
+					'settings-invoicing-rounding-threshold-required',
+					"Indiquez le seuil (0 : Kesh ne propose jamais le compte d'arrondi).",
 				);
 		}
 	});
@@ -273,6 +307,7 @@
 			roundTo5,
 			minimumAmount,
 			groupMax,
+			roundingThreshold,
 			writeOff.discount,
 			writeOff.bankFees,
 			writeOff.badDebt,
@@ -312,6 +347,7 @@
 			roundTo5 = s.roundTo5Centimes;
 			minimumAmount = s.minimumInvoiceAmount ?? '';
 			groupMax = s.groupSettlementMaxDifference;
+			roundingThreshold = s.differenceRoundingThreshold;
 			writeOff = writeOffFrom(s);
 			salesJournal = s.defaultSalesJournal;
 			version = s.version;
@@ -366,6 +402,11 @@
 			notifyError(groupMaxError);
 			return;
 		}
+		const thresholdRead = roundingThresholdReading;
+		if (!thresholdRead.ok) {
+			notifyError(roundingThresholdError);
+			return;
+		}
 		// Story 48-10 (D3) : Entrée sur un minimum ambigu ou illisible n'envoie rien.
 		const minimumRead = minimumReading;
 		if (minimumBlocked) {
@@ -395,6 +436,14 @@
 				...(groupMaxChanged(groupMax, settings?.groupSettlementMaxDifference)
 					? { groupSettlementMaxDifference: groupMaxRead.payload }
 					: {}),
+				// Story 101-9a : le seuil, de même, n'est envoyé que modifié.
+				...(settingChanged(
+					roundingThreshold,
+					settings?.differenceRoundingThreshold,
+					ROUNDING_THRESHOLD_CEILING,
+				)
+					? { differenceRoundingThreshold: thresholdRead.payload }
+					: {}),
 				defaultSalesJournal: salesJournal,
 				journalEntryDescriptionTemplate: descriptionTemplate,
 				version,
@@ -402,6 +451,7 @@
 			settings = updated;
 			version = updated.version;
 			groupMax = updated.groupSettlementMaxDifference;
+			roundingThreshold = updated.differenceRoundingThreshold;
 			loadedForm = formValues();
 			notifySuccess(i18nMsg('settings-invoicing-save-success', 'Configuration enregistrée'));
 		} catch (err) {
@@ -426,6 +476,7 @@
 						roundTo5 = fresh.roundTo5Centimes;
 						minimumAmount = fresh.minimumInvoiceAmount ?? '';
 						groupMax = fresh.groupSettlementMaxDifference;
+						roundingThreshold = fresh.differenceRoundingThreshold;
 						writeOff = writeOffFrom(fresh);
 						salesJournal = fresh.defaultSalesJournal;
 						version = fresh.version;
@@ -849,15 +900,29 @@
 			</div>
 		</section>
 
+		<!-- Story 85-4b (AC-12, C-4b-3) — le type de prix des articles neufs : tant qu'un seul type
+		     est servi (`TYPES_DE_PRIX_SERVIS`), une ligne de texte et non un sélecteur ; la valeur
+		     (`defaultProductPriceType`) n'est pas envoyée (absente du corps, le serveur la garde). -->
 		<section class="space-y-3 rounded-lg border border-border bg-white p-6 shadow-sm">
 			<h2 class="text-lg font-semibold">
-				{i18nMsg('settings-invoicing-group-max-title', 'Règlement de plusieurs factures')}
+				{i18nMsg('settings-invoicing-price-type-title', 'Type de prix des articles neufs')}
+			</h2>
+			{#if unSeulTypeServi()}
+				<p class="text-sm text-text-muted" data-testid="settings-price-type">
+					{i18nMsg('products-price-type-net-only', 'Prix saisis hors taxe (HT)')}
+				</p>
+			{/if}
+		</section>
+
+		<section class="space-y-3 rounded-lg border border-border bg-white p-6 shadow-sm">
+			<h2 class="text-lg font-semibold">
+				{i18nMsg('settings-invoicing-group-max-title', 'Régler des factures depuis le relevé')}
 			</h2>
 			<div>
 				<label class="mb-1 block text-sm font-medium" for="{uid}-group-max">
 					{i18nMsg(
 						'settings-invoicing-group-max-label',
-						'Écart admis pour un règlement de plusieurs factures (moins-payé ou trop-perçu)',
+						'Écart admis par le geste Régler des factures (moins-payé ou trop-perçu)',
 					)}
 				</label>
 				<input
@@ -891,7 +956,46 @@
 				>
 					{i18nMsg(
 						'settings-invoicing-group-max-hint',
-						"0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse de régler plusieurs factures d'un seul versement.",
+						"0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition sans écart n'y est pas soumise ; une ligne marquée « Écart à traiter » l'est, une fois traitée.",
+					)}
+				</p>
+			</div>
+			<div>
+				<label class="mb-1 block text-sm font-medium" for="{uid}-rounding-threshold">
+					{i18nMsg('settings-invoicing-rounding-threshold-label', "Seuil du compte d'arrondi")}
+				</label>
+				<input
+					id="{uid}-rounding-threshold"
+					type="text"
+					inputmode="decimal"
+					data-testid="settings-rounding-threshold"
+					class="w-full rounded-md border bg-white px-3 py-2 text-sm"
+					class:border-border={!roundingThresholdError}
+					class:border-destructive={!!roundingThresholdError}
+					aria-invalid={!!roundingThresholdError}
+					aria-describedby={roundingThresholdError
+						? `${uid}-rounding-threshold-error ${uid}-rounding-threshold-hint`
+						: `${uid}-rounding-threshold-hint`}
+					bind:value={roundingThreshold}
+				/>
+				{#if roundingThresholdError}
+					<p
+						id="{uid}-rounding-threshold-error"
+						class="mt-1 text-xs text-destructive"
+						role="alert"
+						data-testid="settings-rounding-threshold-error"
+					>
+						{roundingThresholdError}
+					</p>
+				{/if}
+				<p
+					id="{uid}-rounding-threshold-hint"
+					class="mt-1 text-xs text-text-muted"
+					data-testid="settings-rounding-threshold-hint"
+				>
+					{i18nMsg(
+						'settings-invoicing-rounding-threshold-hint',
+						"Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…, ou une ligne marquée des propositions) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.",
 					)}
 				</p>
 			</div>
@@ -903,6 +1007,7 @@
 				data-testid="settings-invoicing-save"
 				disabled={submitting ||
 					!groupMaxReading.ok ||
+					!roundingThresholdReading.ok ||
 					minimumBlocked ||
 					formatBlocked ||
 					creditNoteFormatBlocked ||

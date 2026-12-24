@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Input } from '$lib/components/ui/input';
 	import { Separator } from '$lib/components/ui/separator';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
@@ -20,6 +21,8 @@
 		ADDRESS_NORMALIZERS,
 		adoptionDecision,
 		companyEditConflict,
+		describedBy,
+		visibleNotice,
 		conflictNotice,
 		IDE_NORMALIZERS,
 		PENDING_FIELD_CLASS,
@@ -151,7 +154,10 @@
 		// contre la plus récente, `data`, copie et version prises ensemble. Juger contre la
 		// relue pouvait fermer l'édition sur « déjà enregistrées » alors qu'un autre avait
 		// changé la valeur depuis.
-		const adopted = adoptCompany(fresh.company, seq, fresh);
+		const adopted = adoptCompany(fresh.company, seq);
+		// #1014 : les comptes bancaires ont leur propre séquence, indépendante de la version de la
+		// société : une relecture refusée pour sa version met quand même la liste à jour.
+		adoptBankAccounts(fresh, seq);
 		const current = adopted || !data ? fresh.company : data.company;
 		const stored = valuesOf(current);
 		const conflict = companyEditConflict(base, stored, input, fields, normalizers);
@@ -236,10 +242,9 @@
 	 * adoptée, quelle que soit sa séquence.
 	 *
 	 * @param seq  la séquence de la requête qui a rendu `company` ({@link nextSeq})
-	 * @param full la réponse entière, comptes bancaires compris, quand on l'a (relecture)
 	 * @returns vrai si la société a été adoptée
 	 */
-	function adoptCompany(company: CompanyJson, seq: number, full?: CompanyCurrentResponse): boolean {
+	function adoptCompany(company: CompanyJson, seq: number): boolean {
 		// La règle est une fonction pure, testée seule (`adoptionDecision`, revue P4).
 		const decision = adoptionDecision(
 			data ? { version: data.company.version, seq: dataSeq } : null,
@@ -248,11 +253,23 @@
 		if (!decision.adopt) return false;
 		// #1582 (D8) : le nom de l'en-tête suit toute société adoptée, jamais une réponse périmée.
 		companyIdentity.set(company.name);
-		if (full) data = full;
-		else if (data) data = { ...data, company };
+		if (data) data = { ...data, company };
 		dataSeq = decision.seq;
 		syncOpenBlocks(company);
 		return true;
+	}
+
+	/** Séquence de la requête dont vient la liste des comptes bancaires (0 : le chargement initial). */
+	let bankSeq = 0;
+	/**
+	 * Story 110-7 (#1014) — la liste des comptes bancaires suit sa propre séquence, non la version de
+	 * la société : un seul chemin, appelé après chaque relecture, que la société soit adoptée ou non.
+	 * Une relecture partie avant celle dont vient la liste ne l'écrase pas.
+	 */
+	function adoptBankAccounts(full: CompanyCurrentResponse, seq: number) {
+		if (!data || seq < bankSeq) return;
+		data = { ...data, bankAccounts: full.bankAccounts };
+		bankSeq = seq;
 	}
 
 	/**
@@ -743,15 +760,27 @@
 		}
 	}
 
-	onMount(async () => {
+	// Story 105-5 (#2126, charte TA7) : texte de l'avis de lecture, '' si aucune erreur. Tout rejet est un avis,
+	// 404 compris (le serveur ne rend jamais 404 ici : une société absente est une erreur interne). Pas de
+	// jeton : un seul déclencheur (le montage), et *Réessayer* disparaît sous le chargement dès le clic.
+	let loadError = $state('');
+
+	async function loadCompany(): Promise<void> {
+		loadError = '';
+		loading = true;
 		try {
 			data = await fetchCompanyCurrent();
-		} catch {
-			// Company may not exist (404) — that's OK
+		} catch (err) {
+			loadError = errorMessageOf(
+				err,
+				msg('settings-company-load-error', "Les paramètres de l'organisation n'ont pas pu être chargés.")
+			);
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(loadCompany);
 
 
 	/**
@@ -800,7 +829,17 @@
 	// serveur — à 00 h 30 le 11 mars, le 10 mars (la veille UTC aurait rendu le 9),
 	// quel que soit le fuseau du poste (revue P1, E1 : la veille du jour du poste
 	// proposait, sur un poste à l'est de Zurich, une borne refusée).
-	const maxLockDate = dayBefore(todayInZurich());
+	//
+	// Story 110-7 (#1129) : la borne se RELIT à l'entrée dans chacun des deux champs de date
+	// (`onfocus`, comme `freezeToday` du gel de compte) : une page ouverte avant minuit ne
+	// garde pas la veille d'hier. Pas de recalcul à l'envoi (aucune comparaison à `max` n'y a
+	// lieu) ni de minuterie ; une borne périmée est plus restrictive que celle du serveur,
+	// jamais plus permissive. Angle mort assumé : un champ qui garde le focus de 23 h 59 à
+	// minuit passé garde la borne de la veille jusqu'à sa sortie.
+	let maxLockDate = $state(dayBefore(todayInZurich()));
+	function refreshMaxLockDate() {
+		maxLockDate = dayBefore(todayInZurich());
+	}
 
 	let lockThrough = $state('');
 	let unlockThrough = $state('');
@@ -881,6 +920,29 @@
 	}
 	guardUnsavedChanges({ isDirty: () => companyBlocksDirty() || booksLockDirty() });
 
+	// Story 110-7 (#991, #997, #1011) — l'avis tel qu'il se MONTRE pour la saisie courante : une ligne
+	// reste affichée tant qu'elle est vraie (`visibleNotice`). L'état d'avis (`*Conflict`) ne change pas ;
+	// ce sont ces avis visibles que reçoivent les lignes, l'avis du bloc et les `aria-describedby`.
+	let shownNameConflict = $derived(visibleNotice(nameConflict, { name: nameValue }));
+	let shownIdeConflict = $derived(visibleNotice(ideConflict, { ideNumber: ideValue }, IDE_NORMALIZERS));
+	let shownEmailConflict = $derived(visibleNotice(emailConflict, { email: emailValue }));
+	let shownContactConflict = $derived(visibleNotice(contactConflict, { phone: phoneValue, website: websiteValue }));
+	let shownAddressConflict = $derived(visibleNotice(addressConflict, addressForm, ADDRESS_NORMALIZERS));
+
+	/** Le libellé traduit de chaque champ de la société, pour l'annonce de l'avis d'un bloc (#1011). */
+	let conflictLabels = $derived<Record<string, string>>({
+		name: msg('settings-field-name', 'Nom'),
+		ideNumber: msg('settings-field-ide', 'IDE'),
+		email: msg('settings-field-company-email', 'E-mail (adresse de réponse)'),
+		phone: msg('settings-field-company-phone', 'Téléphone'),
+		website: msg('settings-field-company-website', 'Site web'),
+		street: msg('field-street', 'Rue'),
+		building: msg('field-building', 'N°'),
+		postalCode: msg('field-postal-code', 'NPA'),
+		city: msg('field-city', 'Localité'),
+		country: msg('field-country', 'Pays'),
+	});
+
 </script>
 
 <svelte:head>
@@ -893,6 +955,15 @@
 
 {#if loading}
 	<p class="text-text-muted">{msg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="settings-company-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="settings-company-retry" onclick={() => loadCompany()}>
+				{msg('settings-company-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if data}
 	<div class="flex flex-col gap-6">
 		<!-- Section Organisation -->
@@ -909,9 +980,10 @@
 									bind:value={nameValue}
 									readonly={nameSubmitting}
 									class={PENDING_FIELD}
+									aria-describedby={describedBy(shownNameConflict, 'settings-company-name-conflict', 'name')}
 									data-testid="settings-company-name-input"
 								/>
-								<CompanyConflictNotice notice={nameConflict} testid="settings-company-name-conflict" field="name" />
+								<CompanyConflictNotice notice={shownNameConflict} testid="settings-company-name-conflict" field="name" />
 								{#if nameError}
 									<p class="mt-1 text-xs text-destructive" data-testid="settings-company-name-error">
 										{nameError}
@@ -926,7 +998,7 @@
 							</Button>
 						</dd>
 						<dd class="max-w-md">
-							<CompanyConflictNotice notice={nameConflict} testid="settings-company-name-conflict" />
+							<CompanyConflictNotice notice={shownNameConflict} testid="settings-company-name-conflict" labels={conflictLabels} />
 						</dd>
 					{:else}
 						<dd class="flex items-center gap-3">
@@ -964,31 +1036,31 @@
 							<div class="grid grid-cols-3 gap-2">
 								<div class="col-span-2">
 									<label for="company-address-street" class="text-xs text-text-muted">{msg('field-street', 'Rue')}</label>
-									<Input id="company-address-street" type="text" bind:value={addressForm.street} readonly={addressSubmitting} class={PENDING_FIELD} data-testid="settings-company-address-street-input" />
-									<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" field="street" />
+									<Input id="company-address-street" type="text" bind:value={addressForm.street} readonly={addressSubmitting} class={PENDING_FIELD} aria-describedby={describedBy(shownAddressConflict, 'settings-company-address-conflict', 'street')} data-testid="settings-company-address-street-input" />
+									<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" field="street" />
 								</div>
 								<div>
 									<label for="company-address-building" class="text-xs text-text-muted">{msg('field-building', 'N°')}</label>
-									<Input id="company-address-building" type="text" bind:value={addressForm.building} readonly={addressSubmitting} class={PENDING_FIELD} data-testid="settings-company-address-building-input" />
-									<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" field="building" />
+									<Input id="company-address-building" type="text" bind:value={addressForm.building} readonly={addressSubmitting} class={PENDING_FIELD} aria-describedby={describedBy(shownAddressConflict, 'settings-company-address-conflict', 'building')} data-testid="settings-company-address-building-input" />
+									<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" field="building" />
 								</div>
 								<div>
 									<label for="company-address-postal-code" class="text-xs text-text-muted">{msg('field-postal-code', 'NPA')}</label>
-									<Input id="company-address-postal-code" type="text" bind:value={addressForm.postalCode} readonly={addressSubmitting} class={PENDING_FIELD} data-testid="settings-company-address-postal-code-input" />
-									<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" field="postalCode" />
+									<Input id="company-address-postal-code" type="text" bind:value={addressForm.postalCode} readonly={addressSubmitting} class={PENDING_FIELD} aria-describedby={describedBy(shownAddressConflict, 'settings-company-address-conflict', 'postalCode')} data-testid="settings-company-address-postal-code-input" />
+									<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" field="postalCode" />
 								</div>
 								<div>
 									<label for="company-address-city" class="text-xs text-text-muted">{msg('field-city', 'Localité')}</label>
-									<Input id="company-address-city" type="text" bind:value={addressForm.city} readonly={addressSubmitting} class={PENDING_FIELD} data-testid="settings-company-address-city-input" />
-									<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" field="city" />
+									<Input id="company-address-city" type="text" bind:value={addressForm.city} readonly={addressSubmitting} class={PENDING_FIELD} aria-describedby={describedBy(shownAddressConflict, 'settings-company-address-conflict', 'city')} data-testid="settings-company-address-city-input" />
+									<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" field="city" />
 								</div>
 								<div>
 									<label for="company-address-country" class="text-xs text-text-muted">{msg('field-country', 'Pays')}</label>
-									<Input id="company-address-country" type="text" bind:value={addressForm.country} readonly={addressSubmitting} class={PENDING_FIELD} placeholder="CH" data-testid="settings-company-address-country-input" />
-									<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" field="country" />
+									<Input id="company-address-country" type="text" bind:value={addressForm.country} readonly={addressSubmitting} class={PENDING_FIELD} placeholder="CH" aria-describedby={describedBy(shownAddressConflict, 'settings-company-address-conflict', 'country')} data-testid="settings-company-address-country-input" />
+									<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" field="country" />
 								</div>
 							</div>
-							<CompanyConflictNotice notice={addressConflict} testid="settings-company-address-conflict" />
+							<CompanyConflictNotice notice={shownAddressConflict} testid="settings-company-address-conflict" labels={conflictLabels} />
 							{#if addressError}
 								<p class="text-xs text-destructive" data-testid="settings-company-address-error">
 									{addressError}
@@ -1037,9 +1109,10 @@
 									bind:value={ideValue}
 									readonly={ideSubmitting}
 									class={PENDING_FIELD}
+									aria-describedby={describedBy(shownIdeConflict, 'settings-company-ide-conflict', 'ideNumber')}
 									data-testid="settings-company-ide-input"
 								/>
-								<CompanyConflictNotice notice={ideConflict} testid="settings-company-ide-conflict" field="ideNumber" />
+								<CompanyConflictNotice notice={shownIdeConflict} testid="settings-company-ide-conflict" field="ideNumber" />
 								{#if ideError}
 									<p class="mt-1 text-xs text-destructive" data-testid="settings-company-ide-error">
 										{ideError}
@@ -1054,7 +1127,7 @@
 							</Button>
 						</dd>
 						<dd class="max-w-md">
-							<CompanyConflictNotice notice={ideConflict} testid="settings-company-ide-conflict" />
+							<CompanyConflictNotice notice={shownIdeConflict} testid="settings-company-ide-conflict" labels={conflictLabels} />
 						</dd>
 					{:else}
 						<dd class="flex items-center gap-3">
@@ -1092,9 +1165,10 @@
 									bind:value={emailValue}
 									readonly={emailSubmitting}
 									class={PENDING_FIELD}
+									aria-describedby={describedBy(shownEmailConflict, 'settings-company-email-conflict', 'email')}
 									data-testid="settings-company-email-input"
 								/>
-								<CompanyConflictNotice notice={emailConflict} testid="settings-company-email-conflict" field="email" />
+								<CompanyConflictNotice notice={shownEmailConflict} testid="settings-company-email-conflict" field="email" />
 								{#if emailError}
 									<p class="mt-1 text-xs text-destructive" data-testid="settings-company-email-error">
 										{emailError}
@@ -1116,7 +1190,7 @@
 						<!-- Revue P2 (B5) : l'avis du bloc sous la ligne entière, non plaqué à la
 						     largeur du seul champ. -->
 						<dd class="max-w-md">
-							<CompanyConflictNotice notice={emailConflict} testid="settings-company-email-conflict" />
+							<CompanyConflictNotice notice={shownEmailConflict} testid="settings-company-email-conflict" labels={conflictLabels} />
 						</dd>
 					{:else}
 						<dd class="flex items-center gap-3">
@@ -1153,19 +1227,21 @@
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-phone', 'Téléphone')}
+								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'phone')}
 								data-testid="settings-company-phone-input"
 							/>
-							<CompanyConflictNotice notice={contactConflict} testid="settings-company-contact-conflict" field="phone" />
+							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" field="phone" />
 							<Input
 								type="text"
 								bind:value={websiteValue}
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-website', 'Site web')}
+								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'website')}
 								data-testid="settings-company-website-input"
 							/>
-							<CompanyConflictNotice notice={contactConflict} testid="settings-company-contact-conflict" field="website" />
-							<CompanyConflictNotice notice={contactConflict} testid="settings-company-contact-conflict" />
+							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" field="website" />
+							<CompanyConflictNotice notice={shownContactConflict} testid="settings-company-contact-conflict" labels={conflictLabels} />
 							{#if contactError}
 								<p class="text-xs text-destructive" data-testid="settings-company-contact-error">
 									{contactError}
@@ -1331,7 +1407,7 @@
 					<label for="books-lock-through" class="block text-sm font-medium mb-1">
 						{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
 					</label>
-					<Input id="books-lock-through" type="date" max={maxLockDate} bind:value={lockThrough} />
+					<Input id="books-lock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={lockThrough} />
 				</div>
 				<Button size="sm" onclick={submitLock} disabled={lockBusy || !lockThrough} data-testid="books-lock-submit">
 					{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
@@ -1354,7 +1430,7 @@
 						<label for="books-unlock-through" class="block text-sm font-medium mb-1">
 							{msg('settings-books-lock-set', 'Verrouiller jusqu\'au')}
 						</label>
-						<Input id="books-unlock-through" type="date" max={maxLockDate} bind:value={unlockThrough} />
+						<Input id="books-unlock-through" type="date" max={maxLockDate} onfocus={refreshMaxLockDate} bind:value={unlockThrough} />
 					</div>
 					<div class="grow">
 						<label for="books-unlock-motif" class="block text-sm font-medium mb-1">
@@ -1426,6 +1502,35 @@
 
 		<Separator />
 
+		<!-- Section Codes TVA (Story tva1-1b, #394) — Administrateur seul : contrairement à la
+		     carte des taux, elle n'est pas montrée aux autres rôles (C-1-14). -->
+		{#if isAdmin}
+			<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
+				<div class="flex items-center justify-between">
+					<h2 class="text-lg font-semibold">{msg('vat-codes-title', 'Codes TVA')}</h2>
+					<Button variant="outline" size="sm" href="/settings/vat-codes" data-testid="settings-vat-codes-manage-link">{msg('settings-manage', 'Gérer')}</Button>
+				</div>
+				<p class="mt-2 text-sm text-text-muted">
+					{msg('vat-codes-settings-card', 'Les codes TVA disent ce qu’est chaque opération pour le décompte (ventes, impôt préalable, exonérations, hors champ) ; installez ici le jeu suisse.')}
+				</p>
+			</section>
+
+			<Separator />
+		{/if}
+
+		<!-- Section TVA (Story tva1-3, Administrateur) : assujettissement et réglages par année -->
+		<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
+			<div class="flex items-center justify-between">
+				<h2 class="text-lg font-semibold">{msg('vat-settings-card-title', 'TVA')}</h2>
+				<Button variant="outline" size="sm" href="/settings/vat" data-testid="settings-vat-settings-manage-link">{msg('settings-manage', 'Gérer')}</Button>
+			</div>
+			<p class="mt-2 text-sm text-text-muted">
+				{msg('vat-settings-card', "Assujettissement daté au jour et réglage de chaque année civile : méthode, périodicité, convenu ou reçu, conventions de saisie.")}
+			</p>
+		</section>
+
+		<Separator />
+
 		<!-- Section Modèles d'e-mail (Story 20-2, Administrateur) -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
 			<div class="flex items-center justify-between">
@@ -1461,6 +1566,4 @@
 			</p>
 		</section>
 	</div>
-{:else}
-	<p class="text-text-muted">{msg('settings-no-company', 'Aucune organisation configurée. Complétez l\'onboarding.')}</p>
 {/if}

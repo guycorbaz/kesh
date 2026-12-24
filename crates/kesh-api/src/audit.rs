@@ -32,15 +32,25 @@ pub(crate) async fn emit_audit(pool: &sqlx::MySqlPool, entree: NewAuditLogEntry)
     }
 }
 
+impl CurrentUser {
+    /// L'acteur de la requête : son utilisateur et, pour une clé d'API, la clé
+    /// (Story 110-2, #431). Ce qu'une route passe à un dépôt qui écrit au
+    /// journal, à la place de `current_user.user_id` : une construction unique,
+    /// que `From<&CurrentUser>` réutilise.
+    pub fn acteur(&self) -> Acteur {
+        Acteur {
+            user_id: self.user_id,
+            api_key_id: self.api_key_id,
+        }
+    }
+}
+
 /// L'acteur d'une requête authentifiée (Story 35-8a1, #431) : son utilisateur,
 /// et la clé d'API quand la requête en porte une — ce qu'un dépôt converti
 /// reçoit à la place d'un `user_id` nu.
 impl From<&CurrentUser> for Acteur {
     fn from(user: &CurrentUser) -> Self {
-        Acteur {
-            user_id: user.user_id,
-            api_key_id: user.api_key_id,
-        }
+        user.acteur()
     }
 }
 

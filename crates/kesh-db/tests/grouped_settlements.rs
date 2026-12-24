@@ -253,8 +253,10 @@ async fn facture(
     .expect("contact");
     let inv = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -262,6 +264,8 @@ async fn facture(
             payment_terms: None,
             project_id,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -845,8 +849,11 @@ async fn each_refusal_writes_nothing(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // 101-9b, revue P2 (H1) : une facture seule sans compte se juge après la
+    // décomposition ; un crédit exact (écart nul, sans frais) la fait refuser `TooFew`.
+    let exact = transaction(&pool, &m, dec!(100.00), jour(6, 15)).await;
     let cas: Vec<(i64, Vec<i64>, GroupRefusal)> = vec![
-        (bt, vec![a], GroupRefusal::TooFew { count: 1 }),
+        (exact, vec![a], GroupRefusal::TooFew { count: 1 }),
         (
             bt,
             vec![a, b, a],
@@ -983,7 +990,7 @@ async fn a_concurrent_partial_settlement_is_refused_by_the_version(pool: MySqlPo
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -1127,9 +1134,15 @@ async fn unreconciling_a_group_undoes_it_entirely(pool: MySqlPool) {
     };
     // Un groupe n'est jamais un retrait seul.
     let mut tx = pool.begin().await.unwrap();
-    let changed =
-        reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, acteur_cle, Some(true))
-            .await;
+    let changed = reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        m.s.company_id,
+        bt,
+        acteur_cle,
+        Some(true),
+        reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+    )
+    .await;
     assert!(matches!(
         changed,
         Err(DbError::ReconciliationCancelChanged { unlink_only: false })
@@ -1221,7 +1234,7 @@ async fn a_grouped_entry_refuses_modification_and_keeps_its_line_keys(pool: MySq
         .unwrap();
     let nouveau = kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -1565,6 +1578,8 @@ async fn the_ceiling_set_through_the_settings_is_read_by_the_gesture(pool: MySql
         s.version,
         m.s.admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: s.invoice_number_format.clone(),
             default_receivable_account_id: s.default_receivable_account_id,
             default_revenue_account_id: s.default_revenue_account_id,
@@ -1583,6 +1598,7 @@ async fn the_ceiling_set_through_the_settings_is_read_by_the_gesture(pool: MySql
             default_bank_fees_account_id: s.default_bank_fees_account_id,
             default_bad_debt_account_id: s.default_bad_debt_account_id,
             group_settlement_max_difference: dec!(1.00),
+            difference_rounding_threshold: s.difference_rounding_threshold,
         },
     )
     .await
@@ -1995,12 +2011,18 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
     let bt = transaction(&pool, &m, dec!(300.00), en_2019(6, 15)).await;
     regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
     let (c, u) = (m.s.company_id, m.s.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE fiscal_year_id = ?")
             .bind(m.s.fiscal_year_id)
@@ -2025,7 +2047,7 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
             .await
             .unwrap();
     assert_eq!(apres, du_jour, "rien dans l'exercice du jour");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -2066,7 +2088,7 @@ async fn a_grouped_invoice_refuses_a_credit_note_and_a_manual_unlettering(pool: 
             invoice_id: a,
             date: jour(11, 17),
         },
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
     )
     .await;
     assert!(
@@ -2118,6 +2140,60 @@ async fn refus_du_groupe(
         .expect_err("refusé");
     assert_eq!(empreinte(pool).await, avant, "rien d'écrit après {refus:?}");
     refus
+}
+
+/// Story 111-9 (#1033) — un compte bancaire de type carte de crédit ne règle
+/// aucune facture client : `SettlementAccountIsCreditCard`, **après** « non
+/// configuré » et « clos » (ordre des refus du compte bancaire, pas de
+/// réordonnancement des refus existants). Rien n'est écrit.
+///
+/// Les refus « clos » et « non configuré » sont jugés ici, sur la couche du
+/// dépôt : la route écarte un compte clos en amont (pré-vol de lot), ce qui
+/// rendrait l'ordre invisible par l'API.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_credit_card_refuses_a_client_group_after_not_configured_and_closed(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "C-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "C-2", dec!(200.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(300.00), jour(6, 15)).await;
+    // Le compte devient une carte (forme imposée par `chk_bank_accounts_card_shape`).
+    sqlx::query(
+        "UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL, qr_iban = NULL, \
+         is_primary = 0 WHERE id = ?",
+    )
+    .bind(m.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::SettlementAccountIsCreditCard
+    );
+    // Clos : « clos » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-11-01' WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountClosed
+    );
+    sqlx::query("UPDATE bank_accounts SET closed_on = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Non liée : « non configuré » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountNotConfigured
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -2238,7 +2314,7 @@ async fn each_invoice_and_bank_account_refusal_writes_nothing(pool: MySqlPool) {
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2464,7 +2540,7 @@ async fn three_invoices_one_partly_settled_and_a_five_franc_gap(pool: MySqlPool)
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2769,7 +2845,7 @@ async fn step_four_refuses_before_the_date_when_nothing_is_due_or_the_sale_is_ma
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -3561,9 +3637,16 @@ async fn s671_cancelling_a_fee_group_releases_the_reminder(pool: MySqlPool) {
     tx.rollback().await.unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, acteur(&m), None)
-        .await
-        .expect("dé-rapprochement");
+    reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        m.s.company_id,
+        bt,
+        acteur(&m),
+        None,
+        reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+    )
+    .await
+    .expect("dé-rapprochement");
     tx.commit().await.unwrap();
     assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO);
     let solde_frais: Decimal = sqlx::query_scalar(
@@ -3685,4 +3768,226 @@ async fn s671_a_concurrent_fee_change_refuses_the_group(pool: MySqlPool) {
         tx.commit().await.unwrap();
         assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO, "{cas}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 101-9b (#2050) — une facture seule, avec un compte pour l'écart
+// ---------------------------------------------------------------------------
+
+/// AC3, AC7, AC8 — une facture client seule, trop-perçue de 10.00 (plafond porté à
+/// 20.00), est réglée au compte de passif choisi ; sans compte, l'écart exige un
+/// compte (`DifferenceAccountRequired`, revue P2, H1, décision de Guy du
+/// 2026-12-13) ; liste vide : `TooFew { count: 0 }` ; la banque comme compte d'écart
+/// est refusée, rien d'écrit. Mutations M1, M2, M5, rem2 (a).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_client_invoice_with_a_gap_account_is_settled(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    sqlx::query("UPDATE company_invoice_settings SET group_settlement_max_difference = 20 WHERE company_id = ?")
+        .bind(m.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let passif = m.s.accounts["2000"];
+    let a = facture(&pool, &m, "S-1", dec!(1000.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(1010.00), jour(6, 15)).await;
+
+    // Sans compte : l'écart exige un compte ; liste vide : count 0.
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt, &[a], None).await,
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(10.00) })
+    );
+    assert_eq!(
+        regler(&pool, &m, bt, &[], None).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    assert_eq!(
+        regler(&pool, &m, bt, &[], Some(passif)).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    // Les refus du compte s'appliquent à une pièce.
+    assert_eq!(
+        regler(&pool, &m, bt, &[a], Some(m.bank_ledger)).await,
+        Err(GroupRefusal::DifferenceAccountIsBankLedger {
+            account_id: m.bank_ledger
+        })
+    );
+    assert!(matches!(
+        regler(&pool, &m, bt, &[a], Some(m.s.accounts["1100"])).await,
+        Err(GroupRefusal::ClaimAccount { .. })
+    ));
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    let done = regler(&pool, &m, bt, &[a], Some(passif))
+        .await
+        .expect("une pièce réglée avec son écart");
+    assert_eq!(done.decomposition.gap, dec!(10.00));
+    assert_eq!(done.difference_account_id, Some(passif));
+    assert_eq!(
+        lignes(&pool, done.journal_entry_id).await,
+        vec![
+            (m.bank_ledger, dec!(1010.00), Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (passif, Decimal::ZERO, dec!(10.00)),
+        ]
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+    let nb: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(nb, 1);
+}
+
+/// AC4 — une facture seule portant 10.00 de frais de rappel, payée 1 012.00 : 10.00
+/// au produit des frais, 2.00 au compte choisi ; et le cas `e = 0` (1 010.00) : les
+/// frais absorbent tout, le compte est ignoré.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_invoice_puts_reminder_fees_before_the_gap(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let passif = m.s.accounts["2000"];
+    for (k, (paye, ecart)) in [(dec!(1012.00), dec!(2.00)), (dec!(1010.00), dec!(0))]
+        .into_iter()
+        .enumerate()
+    {
+        let a = facture(
+            &pool,
+            &m,
+            &format!("SF-{k}"),
+            dec!(1000.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        rappel(&pool, &m, a, 2, dec!(10.00)).await;
+        let bt = transaction(&pool, &m, paye, jour(6, 15)).await;
+        // Le compte « produit des frais » sert de compte requis à `e = 0`.
+        let compte = if ecart == Decimal::ZERO {
+            fee_account
+        } else {
+            passif
+        };
+        let done = regler(&pool, &m, bt, &[a], Some(compte))
+            .await
+            .unwrap_or_else(|r| panic!("{paye} : {r:?}"));
+        assert_eq!(done.fees, dec!(10.00));
+        assert_eq!(done.decomposition.gap, ecart);
+        let mut attendu = vec![
+            (m.bank_ledger, paye, Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (fee_account, Decimal::ZERO, dec!(10.00)),
+        ];
+        if ecart > Decimal::ZERO {
+            attendu.push((passif, Decimal::ZERO, ecart));
+        }
+        assert_eq!(lignes(&pool, done.journal_entry_id).await, attendu);
+        assert_eq!(part_de_frais(&pool, a).await, dec!(10.00));
+    }
+}
+
+/// AC13 — une facture client déjà réglée par une pièce est refusée au second geste,
+/// rien d'écrit. Mutation M7.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_invoice_cannot_be_settled_twice(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let ecart = m.s.accounts["4000"];
+    let a = facture(&pool, &m, "D-1", dec!(100.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(102.00), jour(6, 15)).await;
+    regler(&pool, &m, bt, &[a], Some(ecart))
+        .await
+        .expect("premier");
+    let bt2 = transaction(&pool, &m, dec!(102.00), jour(6, 16)).await;
+    let avant = empreinte(&pool).await;
+    let refus = regler(&pool, &m, bt2, &[a], Some(ecart))
+        .await
+        .expect_err("déjà payée");
+    assert!(
+        matches!(
+            refus,
+            GroupRefusal::InvoiceNotEligible {
+                reason: kesh_db::repositories::grouped_settlements::IneligibleReason::AlreadyPaid,
+                ..
+            }
+        ),
+        "{refus:?}"
+    );
+    assert_eq!(empreinte(&pool).await, avant);
+    // `[a, a]` : doublon, même avec un compte.
+    assert_eq!(
+        regler(&pool, &m, bt2, &[a, a], Some(ecart)).await,
+        Err(GroupRefusal::Duplicate {
+            document: GroupedDocument::Invoice(a)
+        })
+    );
+}
+
+/// Revue de code P2, H1 (décision de Guy du 2026-12-13) — une facture seule **sans**
+/// compte d'écart : la règle se juge **après la décomposition**. (1) Les frais de
+/// rappel couvrent tout l'écart (reste dû 1 000.00, 10.00 de frais, crédit 1 005.00) :
+/// acceptée, 5.00 au produit des frais, **aucune ligne d'écart**. (2) La course : le
+/// serveur ne trouve plus de frais (rappel annulé ailleurs), l'écart de 5.00
+/// réapparaît → `DifferenceAccountRequired`, rien d'écrit. (3) Sans écart ni frais :
+/// `TooFew { count: 1 }`, comme avant. Mutations rem2 (a) et (c).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomposition(
+    pool: MySqlPool,
+) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+
+    // (1) Les frais couvrent l'écart : acceptée, sans compte, sans ligne d'écart.
+    let a = facture(&pool, &m, "SN-1", dec!(1000.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(10.00)).await;
+    let bt = transaction(&pool, &m, dec!(1005.00), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a], None)
+        .await
+        .expect("les frais couvrent l'écart : aucun compte n'est requis");
+    assert_eq!(done.fees, dec!(5.00));
+    assert_eq!(done.decomposition.gap, Decimal::ZERO);
+    assert_eq!(done.difference_account_id, None);
+    assert_eq!(
+        lignes(&pool, done.journal_entry_id).await,
+        vec![
+            (m.bank_ledger, dec!(1005.00), Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (fee_account, Decimal::ZERO, dec!(5.00)),
+        ]
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+
+    // (2) La course : plus de frais au serveur, l'écart réapparaît (plafond 5.00,
+    //     borne comprise) → le compte est requis, rien d'écrit.
+    let b = facture(&pool, &m, "SN-2", dec!(1000.00), jour(6, 1), None).await;
+    let bt2 = transaction(&pool, &m, dec!(1005.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt2, &[b], None).await,
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(5.00) })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    // (3) Sans écart ni frais : refusée comme avant.
+    let bt3 = transaction(&pool, &m, dec!(1000.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt3, &[b], None).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    // (4) M1 (revue de code P3, décision de Guy du 2026-12-13) : même refus **avec**
+    //     un compte envoyé, puisque l'écart est nul et qu'il n'y a pas de frais.
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt3, &[b], Some(m.s.accounts["4000"])).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 }

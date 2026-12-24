@@ -14,6 +14,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::errors::DbError;
@@ -36,8 +37,9 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Avoir".into(),
@@ -74,6 +76,8 @@ async fn create_and_validate(
     lines: &[(Decimal, Decimal)],
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -82,6 +86,8 @@ async fn create_and_validate(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -92,12 +98,17 @@ async fn create_and_validate(
             .collect(),
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     inv.id
 }
 
@@ -124,7 +135,7 @@ async fn credit_note_single_rate_reverses_invoice(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -211,7 +222,7 @@ async fn credit_note_multi_rate(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -242,14 +253,18 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
     let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "L".into(),
@@ -270,7 +285,7 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -299,7 +314,7 @@ async fn credit_note_refused_on_paid_invoice(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -333,7 +348,7 @@ async fn credit_note_refused_when_already_credited(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await;
     assert!(first.is_ok());
@@ -346,7 +361,7 @@ async fn credit_note_refused_when_already_credited(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 2),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -378,6 +393,8 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
     .last_insert_id() as i64;
 
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id: contact,
         date: d(2026, 6, 15),
@@ -385,6 +402,8 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
         payment_terms: None,
         project_id: Some(project),
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -393,12 +412,17 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
             vat_rate: dec!(8.10),
         }],
     };
-    let (inv, _) = invoices::create(&pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create");
-    invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     // Archiver le projet APRÈS la validation : l'avoir doit rester possible.
     sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
@@ -414,7 +438,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("l'avoir doit passer même si le projet est archivé (DC3)");
@@ -452,7 +476,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
 async fn settle(pool: &MySqlPool, seeded: &SeededCompany, invoice_id: i64, amount: Decimal) -> i64 {
     let out = invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice_id,
         SettlementChoice::InternalAccount {
@@ -483,7 +507,7 @@ async fn try_credit(
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
 }
@@ -639,7 +663,7 @@ async fn credit_note_waits_for_a_concurrent_settlement(pool: MySqlPool) {
                 invoice_id,
                 date: d(2026, 7, 1),
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
     });
@@ -689,7 +713,7 @@ async fn emit(
             invoice_id,
             date,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
 }
@@ -940,7 +964,7 @@ async fn credit_note_waits_for_a_concurrent_archive_of_the_sale_receivable(pool:
                 invoice_id,
                 date: d(2026, 7, 1),
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
     });
@@ -986,8 +1010,8 @@ async fn credit_note_archived_sale_receivable_is_refused_before_the_fiscal_year(
     );
 }
 
-/// Test 16 (C-15-6-29) — le compte de TVA due des réglages archivé après la
-/// validation d'une facture avec TVA : refus qui le NOMME, rien d'écrit.
+/// Test 16 (C-15-6-29) — le compte de TVA de la vente (celui de son écriture,
+/// Story 85-1) archivé après la validation d'une facture avec TVA : refus qui le NOMME, rien d'écrit.
 #[sqlx::test(migrations = "./test-schema")]
 async fn credit_note_refused_when_vat_payable_archived(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
@@ -1170,6 +1194,8 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
     let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
 
     let ligne = |lt: LineType, desc: &str, price: Decimal, rate: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -1198,8 +1224,10 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
         async move {
             let (inv, _) = invoices::create(
                 &pool,
-                admin,
+                Acteur::utilisateur(admin),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: seeded_company,
                     contact_id: contact,
                     date: d(2026, 6, 15),
@@ -1211,7 +1239,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
             )
             .await
             .expect("create invoice");
-            invoices::validate_invoice(&pool, seeded_company, inv.id, admin)
+            invoices::validate_invoice(&pool, seeded_company, inv.id, Acteur::utilisateur(admin))
                 .await
                 .expect("validate invoice");
             credit_notes::create_credit_note(
@@ -1221,7 +1249,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
                     invoice_id: inv.id,
                     date: d(2026, 7, 1),
                 },
-                admin,
+                Acteur::utilisateur(admin),
             )
             .await
             .expect("create credit note")
@@ -1324,8 +1352,10 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
     .last_insert_id() as i64;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -1334,6 +1364,8 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
             project_id: None,
             lines: vec![
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: dec!(1000.00),
@@ -1342,6 +1374,8 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
                     line_type: LineType::Priced,
                 },
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Selon devis".into(),
                     quantity: Decimal::ZERO,
                     unit_price: Decimal::ZERO,
@@ -1354,9 +1388,14 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
     )
     .await
     .expect("create invoice");
-    invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
         .bind(seeded.accounts["3000"])
         .execute(&pool)
@@ -1370,7 +1409,7 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("le compte par défaut, archivé et non posté, ne bloque pas l'avoir");
@@ -1383,4 +1422,398 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
     );
     assert_eq!(issued.lines[1].line_type, LineType::Comment);
     assert_eq!(issued.lines[1].revenue_account_id, None);
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-1 (#525) — l'avoir contre-passe la TVA sur le compte de la VENTE
+// ---------------------------------------------------------------------------
+
+/// Un compte de passif de plus, que les réglages désignent « depuis » la vente.
+async fn new_vat_account(pool: &MySqlPool, seeded: &SeededCompany, number: &str) -> i64 {
+    sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, ?, 'TVA due (nouvelle)', 'Liability')",
+    )
+    .bind(seeded.company_id)
+    .bind(number)
+    .execute(pool)
+    .await
+    .expect("compte de TVA")
+    .last_insert_id() as i64
+}
+
+/// Désigne `account_id` comme TVA due des réglages.
+async fn designate_vat(pool: &MySqlPool, seeded: &SeededCompany, account_id: Option<i64>) {
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
+         WHERE company_id = ?",
+    )
+    .bind(account_id)
+    .bind(seeded.company_id)
+    .execute(pool)
+    .await
+    .expect("réglage de TVA due");
+}
+
+/// Les lignes d'une écriture : `(compte, débit, crédit)`, dans l'ordre de `id`.
+async fn lines_of(pool: &MySqlPool, entry_id: i64) -> Vec<(i64, Decimal, Decimal)> {
+    sqlx::query_as(
+        "SELECT account_id, debit, credit FROM journal_entry_lines WHERE entry_id = ? ORDER BY id",
+    )
+    .bind(entry_id)
+    .fetch_all(pool)
+    .await
+    .expect("lignes")
+}
+
+/// Les lignes de TVA de la vente (crédit sur le compte `account`) : `(id, crédit)`.
+async fn sale_vat_lines_on(pool: &MySqlPool, invoice_id: i64, account: i64) -> Vec<(i64, Decimal)> {
+    sqlx::query_as(
+        "SELECT jel.id, jel.credit FROM journal_entry_lines jel \
+         JOIN invoices i ON i.journal_entry_id = jel.entry_id \
+         WHERE i.id = ? AND jel.account_id = ? AND jel.credit > 0 ORDER BY jel.id",
+    )
+    .bind(invoice_id)
+    .bind(account)
+    .fetch_all(pool)
+    .await
+    .expect("lignes de TVA de la vente")
+}
+
+/// Pose les attributs `tax` (code, groupe 1) sur les lignes `ids` — vente
+/// « codée » construite à la main, jusqu'à la 85-4a.
+async fn code_lines(pool: &MySqlPool, seeded: &SeededCompany, ids: &[i64]) {
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, active) \
+         VALUES (?, ?, 'Libellé', 'outside', 900, TRUE, TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(seeded.company_id)
+    .bind(format!("T85-{}", ids[0]))
+    .fetch_one(pool)
+    .await
+    .expect("code TVA");
+    for id in ids {
+        sqlx::query(
+            "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = 'tax', vat_group = 1 \
+             WHERE id = ?",
+        )
+        .bind(code)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("attributs de TVA");
+    }
+}
+
+/// AC-3 — le réglage *TVA due* passe de A (2000, celle de la vente) à B après la
+/// facture : la ligne de TVA de l'avoir est au débit de A ; B n'est pas
+/// mouvementé ; le solde de A est nul.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_tva_sur_le_compte_de_la_vente_apres_changement_de_reglage(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id =
+        create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), dec!(1000.00))]).await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir");
+    let lines = lines_of(&pool, issued.journal_entry.entry.id).await;
+    assert!(
+        lines.contains(&(a, dec!(81.00), dec!(0))),
+        "la TVA est au débit de A : {lines:?}"
+    );
+    assert!(lines.iter().all(|l| l.0 != b), "B n'est pas mouvementé");
+    assert_eq!(balance(&pool, seeded.company_id, a).await, dec!(0));
+    assert_eq!(balance(&pool, seeded.company_id, b).await, dec!(0));
+}
+
+/// AC-4 — le réglage *TVA due* vidé après la facture n'empêche plus l'avoir.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_sans_reglage_tva_due(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id =
+        create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), dec!(1000.00))]).await;
+    designate_vat(&pool, &seeded, None).await;
+
+    emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir sans réglage de TVA due");
+    assert_eq!(
+        balance(&pool, seeded.company_id, seeded.accounts["2000"]).await,
+        dec!(0)
+    );
+}
+
+/// AC-3 — deux taux : deux lignes contre-passées, montants exacts, par taux
+/// croissant, sur le compte de la vente (le réglage a changé).
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_facture_deux_taux(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id = create_and_validate(
+        &pool,
+        &seeded,
+        contact,
+        &[(dec!(8.10), dec!(1000.00)), (dec!(2.60), dec!(500.00))],
+    )
+    .await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir");
+    let on_a: Vec<Decimal> = lines_of(&pool, issued.journal_entry.entry.id)
+        .await
+        .iter()
+        .filter(|l| l.0 == a)
+        .map(|l| l.1)
+        .collect();
+    assert_eq!(on_a, vec![dec!(13.00), dec!(81.00)]);
+    assert_eq!(balance(&pool, seeded.company_id, a).await, dec!(0));
+    assert_eq!(balance(&pool, seeded.company_id, b).await, dec!(0));
+}
+
+/// AC-1, M4 — arrondi à 5 centimes positif (dernière ligne au crédit) puis
+/// négatif (au débit) : la TVA se lit sur les bonnes lignes — l'arrondi n'est pas
+/// lu comme une ligne de TVA —, l'arrondi reste contre-passé sur son compte.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_facture_arrondie_positive_et_negative(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let rounding_account =
+        kesh_db::test_fixtures::designate_rounding_account(&pool, seeded.company_id)
+            .await
+            .expect("compte d'arrondi");
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+
+    // 114.00 × 1.081 = 123.234 → TVA 9.23, TTC brut 123.23 → 123.25 (+0.02) ;
+    // 113.99 × 1.081 → TVA 9.23, TTC brut 123.22 → 123.20 (−0.02).
+    let mut signs = Vec::new();
+    for price in [dec!(114.00), dec!(113.99)] {
+        let invoice_id = create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), price)]).await;
+        let rounding: Decimal =
+            sqlx::query_scalar("SELECT rounding_amount FROM invoices WHERE id = ?")
+                .bind(invoice_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        signs.push(rounding.is_sign_positive() && !rounding.is_zero());
+        assert!(!rounding.is_zero(), "montage : un arrondi est posé");
+        designate_vat(&pool, &seeded, Some(b)).await;
+        let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+            .await
+            .expect("avoir d'une facture arrondie");
+        let lines = lines_of(&pool, issued.journal_entry.entry.id).await;
+        assert!(
+            lines.contains(&(a, dec!(9.23), dec!(0))),
+            "TVA sur A : {lines:?}"
+        );
+        assert_eq!(lines.last().unwrap().0, rounding_account);
+        designate_vat(&pool, &seeded, Some(a)).await;
+    }
+    assert_eq!(signs, vec![true, false], "un arrondi positif, puis négatif");
+    assert_eq!(balance(&pool, seeded.company_id, a).await, dec!(0));
+    assert_eq!(balance(&pool, seeded.company_id, b).await, dec!(0));
+    assert_eq!(
+        balance(&pool, seeded.company_id, rounding_account).await,
+        dec!(0)
+    );
+}
+
+/// AC-1 — deux taux dont l'un a une TVA agrégée nulle (aucune ligne écrite) :
+/// `expected` ne porte que l'autre, la lecture passe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_un_taux_dont_la_tva_arrondit_a_zero(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    // 0.10 × 2.6 % = 0.0026 → 0.00 : la ligne à 2.60 % n'écrit aucune TVA.
+    let invoice_id = create_and_validate(
+        &pool,
+        &seeded,
+        contact,
+        &[(dec!(8.10), dec!(100.00)), (dec!(2.60), dec!(0.10))],
+    )
+    .await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+    assert_eq!(sale_vat_lines_on(&pool, invoice_id, a).await.len(), 1);
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir");
+    let on_a: Vec<Decimal> = lines_of(&pool, issued.journal_entry.entry.id)
+        .await
+        .iter()
+        .filter(|l| l.0 == a)
+        .map(|l| l.1)
+        .collect();
+    assert_eq!(on_a, vec![dec!(8.10)]);
+}
+
+/// AC-1 — facture sans TVA : aucune ligne de TVA lue ni écrite, aucun refus ; le
+/// réglage de TVA due peut être vide.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_facture_sans_tva(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id = create_and_validate(&pool, &seeded, contact, &[(dec!(0), dec!(500.00))]).await;
+    designate_vat(&pool, &seeded, None).await;
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir sans TVA");
+    assert_eq!(issued.journal_entry.lines.len(), 2, "créance et produit");
+}
+
+/// AC-2, M2 — une ligne de TVA de l'écriture de vente retouchée en base : `409
+/// SALE_VAT_NOT_FOUND`, rien n'est écrit (ni avoir, ni numéro, ni écriture).
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_ecriture_de_vente_retouchee_refuse(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id =
+        create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), dec!(1000.00))]).await;
+    let lines = sale_vat_lines_on(&pool, invoice_id, seeded.accounts["2000"]).await;
+    sqlx::query("UPDATE journal_entry_lines SET credit = 80.00 WHERE id = ?")
+        .bind(lines[0].0)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let entries_before = count_entries(&pool).await;
+
+    let err = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect_err("TVA de la vente introuvable");
+    assert_eq!(err.error_code(), "SALE_VAT_NOT_FOUND", "{err:?}");
+    assert_nothing_written(&pool, invoice_id, entries_before).await;
+}
+
+/// AC-4 — le compte de TVA de la vente (A) archivé, le réglage pointant un
+/// compte actif B : le refus nommé `ACCOUNT_ARCHIVED` nomme **A**, rien n'est
+/// écrit. (Le refus existant, quand le réglage n'a pas changé, reste couvert par
+/// `credit_note_refused_when_vat_payable_archived`.)
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_compte_tva_archive_refuse(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id =
+        create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), dec!(1000.00))]).await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+    archive(&pool, a).await;
+    let entries_before = count_entries(&pool).await;
+
+    let err = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect_err("TVA de la vente archivée");
+    assert_eq!(archived_of(&err), vec![(a, Some("2000".to_string()))]);
+    assert_nothing_written(&pool, invoice_id, entries_before).await;
+}
+
+/// AC-4 (i, iv), M7 — le verrou et la liste des comptes archivés se tirent des
+/// lignes lues : le réglage pointe un compte B **archivé**, la vente est sur A
+/// actif → l'avoir passe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_verrou_et_archives_tires_des_lignes_lues(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id =
+        create_and_validate(&pool, &seeded, contact, &[(dec!(8.10), dec!(1000.00))]).await;
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+    archive(&pool, b).await;
+
+    emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("le compte des réglages, archivé, n'est pas celui de la vente");
+    assert_eq!(
+        balance(&pool, seeded.company_id, seeded.accounts["2000"]).await,
+        dec!(0)
+    );
+}
+
+/// AC-1 — des attributs `tax` posés par recodage sur **une seule** des deux
+/// lignes de TVA (somme ≠ attendu) : lecture positionnelle, l'avoir passe sur le
+/// compte de la vente.
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_vente_recodee_en_partie(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id = create_and_validate(
+        &pool,
+        &seeded,
+        contact,
+        &[(dec!(8.10), dec!(1000.00)), (dec!(2.60), dec!(500.00))],
+    )
+    .await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+    let lines = sale_vat_lines_on(&pool, invoice_id, a).await;
+    code_lines(&pool, &seeded, &[lines[0].0]).await;
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir d'une vente recodée en partie");
+    let on_a: Vec<Decimal> = lines_of(&pool, issued.journal_entry.entry.id)
+        .await
+        .iter()
+        .filter(|l| l.0 == a)
+        .map(|l| l.1)
+        .collect();
+    assert_eq!(on_a, vec![dec!(13.00), dec!(81.00)]);
+}
+
+/// AC-3, C-1-7 — une vente codée (lignes `tax` dont la somme égale l'attendu,
+/// construite à la main) : l'avoir contre-passe chaque ligne `tax` sur son compte,
+/// **sans attribut `vat`** (aucun `TAX_LINE_WITHOUT_BASE`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn avoir_vente_codee_sans_attribut(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
+    let invoice_id = create_and_validate(
+        &pool,
+        &seeded,
+        contact,
+        &[(dec!(8.10), dec!(1000.00)), (dec!(2.60), dec!(500.00))],
+    )
+    .await;
+    let a = seeded.accounts["2000"];
+    let b = new_vat_account(&pool, &seeded, "2001").await;
+    designate_vat(&pool, &seeded, Some(b)).await;
+    let lines = sale_vat_lines_on(&pool, invoice_id, a).await;
+    let ids: Vec<i64> = lines.iter().map(|l| l.0).collect();
+    code_lines(&pool, &seeded, &ids).await;
+
+    let issued = emit(&pool, &seeded, invoice_id, d(2026, 7, 1))
+        .await
+        .expect("avoir d'une vente codée");
+    let entry_id = issued.journal_entry.entry.id;
+    let on_a: Vec<Decimal> = lines_of(&pool, entry_id)
+        .await
+        .iter()
+        .filter(|l| l.0 == a)
+        .map(|l| l.1)
+        .collect();
+    assert_eq!(on_a, vec![dec!(13.00), dec!(81.00)]);
+    let attributed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ? AND \
+         (vat_code_id IS NOT NULL OR vat_role IS NOT NULL OR vat_group IS NOT NULL)",
+    )
+    .bind(entry_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(attributed, 0, "aucun attribut de TVA sur l'avoir");
 }

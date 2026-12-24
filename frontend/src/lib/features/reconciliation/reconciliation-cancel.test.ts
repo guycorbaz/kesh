@@ -80,6 +80,8 @@ describe('reconciliationCancelMessage', () => {
 			['ACCOUNT_ARCHIVED', 'réactivez-le'],
 			// Story 53-6a (#1674) — le neuvième motif.
 			['PERIOD_LOCKED', 'période verrouillée'],
+			// Story 85-5 (revue de code P3, M1) — le dixième motif.
+			['VAT_PERIOD_FILED', 'période de TVA déposée'],
 			['FISCAL_YEAR_INVALID', 'Aucun exercice ouvert'],
 		];
 		for (const [code, extrait] of cas) {
@@ -87,6 +89,13 @@ describe('reconciliationCancelMessage', () => {
 			expect(texte).toContain(extrait);
 			expect(texte).not.toContain('Ce règlement');
 		}
+	});
+
+	it('Story 85-5 — la PÉRIODE de TVA déposée est nommée en dates suisses (mutation : `label` ignoré)', () => {
+		expect(isReconciliationCancelCode('VAT_PERIOD_FILED')).toBe(true);
+		expect(reconciliationCancelMessage('VAT_PERIOD_FILED', '2026-01-01/2026-03-31')).toContain(
+			'du 01.01.2026 au 31.03.2026',
+		);
 	});
 
 	it('le compte archivé est NOMMÉ (mutation : `label` ignoré)', () => {
@@ -182,5 +191,44 @@ describe('le motif INVOICE_WRITTEN_OFF', () => {
 				status: 409,
 			}),
 		).toContain("annulez d'abord le solde");
+	});
+});
+
+// Story tva4b-6 (AC-6) — le toast nomme le décompte, selon le sens.
+describe('reconciliationCancelDoneMessage — paiement de TVA (Story tva4b-6)', () => {
+	const base = {
+		bankTransaction: { id: 42, status: 'pending', matchedEntryId: null },
+		invoiceId: null,
+		supplierInvoiceId: null,
+		reversalJournalEntryId: 9,
+		kind: 'vat_liability',
+	};
+	const vatReturn = { year: 2026, period: 2, periodicity: 'quarterly', kind: 'initial', revision: 1 };
+
+	it('paiement ⇒ « de nouveau à payer »', () => {
+		expect(
+			reconciliationCancelDoneMessage({
+				...base,
+				vatLiability: { target: { kind: 'vat_return', id: 12 }, direction: 'payment', vatReturn },
+			}),
+		).toBe('Rapprochement annulé : le décompte TVA Trimestre 2 de 2026 est de nouveau à payer.');
+	});
+
+	it('remboursement ⇒ « en attente de remboursement » (mutation : direction ignorée)', () => {
+		expect(
+			reconciliationCancelDoneMessage({
+				...base,
+				vatLiability: { target: { kind: 'vat_return', id: 12 }, direction: 'refund', vatReturn },
+			}),
+		).toBe('Rapprochement annulé : le décompte TVA Trimestre 2 de 2026 est de nouveau en attente de remboursement.');
+	});
+
+	it('cible inconnue ⇒ le toast générique', () => {
+		expect(
+			reconciliationCancelDoneMessage({
+				...base,
+				vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', vatReturn: null },
+			}),
+		).toBe('Rapprochement annulé.');
 	});
 });

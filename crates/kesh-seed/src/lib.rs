@@ -19,7 +19,7 @@ use kesh_db::entities::{Language, NewFiscalYear, OrgType};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::companies::OrphanPrincipals;
 use kesh_db::repositories::{
-    audit_log, companies, company_invoice_settings, fiscal_years, onboarding, vat_rates,
+    audit_log, companies, company_invoice_settings, fiscal_years, onboarding, vat_codes, vat_rates,
 };
 use kesh_db::retry::{DEFAULT_MAX_DEADLOCK_ATTEMPTS, is_deadlock_error, retry_with};
 use kesh_i18n::Locale;
@@ -382,9 +382,11 @@ async fn final_attempt(pool: &MySqlPool, facts: &DemoFacts) -> Result<(), SeedAt
 /// (`docs/MULTI-TENANT-SCOPING-PATTERNS.md`) : `onboarding_state → companies →
 /// accounts (TVA, puis rôles et comptes du plan de insert_with_defaults_in_tx) →
 /// company_invoice_settings (puis, en partagé, comptes désignés et comptes
-/// bancaires — Story 36-19) → vat_rates → audit_log` — l'ordre de `finalize`
-/// (réglages puis taux), précédé des trois comptes de TVA (Story 31-5, #707).
-/// Ne commite jamais.
+/// bancaires — Story 36-19) → vat_rates → vat_codes → vat_rates → audit_log` —
+/// l'ordre de `finalize` (réglages puis taux, puis le jeu suisse de codes TVA et
+/// les taux 2018-2023, Story tva1-1a), précédé des trois comptes de TVA (Story
+/// 31-5, #707). L'interblocage avec `finalize` est exclu par le verrou de société
+/// que chacun tient jusqu'à la fin de sa transaction. Ne commite jamais.
 ///
 /// Story 31-5 (#707, C-31-5-3) — la démonstration, **seule**, désigne les trois
 /// comptes de TVA du plan, pour qu'une facture avec TVA s'y valide sans réglage
@@ -427,6 +429,10 @@ async fn final_body(
             .await?;
     }
     let rates = vat_rates::seed_default_swiss_rates_in_tx(tx, facts.company_id).await?;
+    // Story tva1-1a (AC-9, #394) — le jeu suisse de codes TVA et les taux
+    // 2018-2023 ; son entrée d'audit précède `installation.demo_seeded`, dont
+    // `vat_rates_created` ne compte que les taux de 2024.
+    let swiss_set = vat_codes::install_swiss_set_in_tx(tx, facts.company_id).await?;
 
     // 4. L'étape, sur la version et le mode relus sous verrou.
     let ui_mode = state.ui_mode.unwrap_or(UiMode::Guided);
@@ -434,6 +440,7 @@ async fn final_body(
 
     // 5. La synthèse, puis l'étape — en dernier.
     let (user_id, api_key_id) = facts.actor;
+    vat_codes::trace_swiss_set_in_tx(tx, user_id, api_key_id, &swiss_set).await?;
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(

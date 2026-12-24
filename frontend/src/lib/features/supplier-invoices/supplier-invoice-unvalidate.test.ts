@@ -61,7 +61,8 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 			vus.add(m);
 		}
 		// Story v0172-annulees : douze codes — cinq motifs propres à la pièce, ceux de
-		// `delete_in_tx`, plus l'état et la version.
+		// `delete_in_tx`, plus l'état et la version ; treize depuis la Story 88-1b
+		// (`ACCOUNT_FROZEN`, refus du gel de compte dans `delete_in_tx`).
 		expect([...SUPPLIER_INVOICE_UNVALIDATE_CODES].sort()).toEqual(
 			[
 				'SUPPLIER_INVOICE_PAID',
@@ -75,6 +76,7 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 				'LATER_FISCAL_YEAR_CLOSED',
 				'ENTRY_IS_REVERSED',
 				'PERIOD_LOCKED',
+				'ACCOUNT_FROZEN',
 				'ENTRY_LETTERED',
 			].sort(),
 		);
@@ -167,6 +169,22 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 		expect(supplierInvoiceUnvalidateMessage('PERIOD_LOCKED', null)).toBe(
 			valeurFr('supplier-invoices-unvalidate-blocked-period-locked'),
 		);
+	});
+
+	// Story 88-1b (revue de code P1, M1) — le compte gelé et sa borne, en forme suisse.
+	it('ACCOUNT_FROZEN : le compte et la borne du gel, jamais le repli générique', () => {
+		const m = supplierInvoiceUnvalidateMessage('ACCOUNT_FROZEN', {
+			accountNumber: '2000',
+			frozenThrough: '2026-03-31',
+		});
+		expect(m).toBe(
+			rempli('supplier-invoices-unvalidate-blocked-account-frozen', {
+				account: '2000',
+				date: '31.03.2026',
+			}),
+		);
+		expect(m).toContain('2000');
+		expect(m).toContain('31.03.2026');
 	});
 
 	it('un code inconnu rend le repli générique, égal au catalogue', () => {

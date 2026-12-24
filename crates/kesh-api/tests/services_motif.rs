@@ -2,13 +2,17 @@
 //! (rapports, plan comptable).
 //!
 //! Ce fichier fige **par la route** ce que chacun des dix-huit handlers de
-//! rapport écrit au journal d'audit (AC9 (b′)) : une table unique
+//! rapport (vingt avant la Story 83-6, qui retire les deux de l'ancien rapport
+//! par taux) écrit au journal d'audit (AC9 (b′)) : une table unique
 //! ([`TABLE_DES_TRACES`]), paramétrée par des symboles (`$fy`, `$debut`…),
 //! résolus à chaque jeu.
 //!
 //! Fixtures **synthétiques** : `seed_accounting_company`, plus une facture
 //! validée et non réglée à une ligne au taux normal, une écriture débitant le
-//! compte d'impôt préalable, et un projet portant une écriture imputée.
+//! compte d'impôt préalable, un projet portant une écriture imputée, et (Story
+//! 83-1b) une inscription au registre des assujettis et l'année
+//! [`ANNEE_TVA`] réglée en méthode effective, trimestrielle, contre-prestations
+//! convenues — le formulaire de décompte y est servi.
 #![allow(clippy::too_many_arguments)]
 
 mod common;
@@ -25,12 +29,14 @@ use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
 use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::formulaire_tva;
 use kesh_api::services::plan_comptable;
 use kesh_api::services::poignees::{Lecture, Trace};
 use kesh_api::services::rapports::{
     self, Affichage, DemandeGrandLivre, DemandeJournaux, DemandePeriode, DemandeProjet, Export,
     FormatExport, ModeProjet, Rapport,
 };
+use kesh_api::services::vat_xml;
 use kesh_api::{AppState, build_router};
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
@@ -55,6 +61,13 @@ const BORNE_FIN: &str = "2026-12-31";
 /// `crates/kesh-db/src/test_fixtures.rs:118`) — celles d'une demande sans bornes.
 const EXERCICE_DEBUT: &str = "2020-01-01";
 const EXERCICE_FIN: &str = "2030-12-31";
+/// Story 83-1b — l'année de TVA réglée par les fixtures, et la période du
+/// formulaire de la table (premier trimestre ; bornes calendaires dans la
+/// ligne 18).
+const ANNEE_TVA: i32 = 2026;
+const PERIODE_TVA: &str = "1";
+/// Un numéro de période hors de `1..=4` pour l'année trimestrielle (cas (c-lec)).
+const PERIODE_TVA_INEXISTANTE: &str = "9";
 
 // ============================================================
 // Montage HTTP (recopié de `reports_e2e.rs:54-80`)
@@ -139,7 +152,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -153,6 +166,9 @@ struct Livres {
     seeded: SeededCompany,
     /// Le projet portant une écriture imputée.
     projet_id: i64,
+    /// Story 84-3a — le brouillon de décompte de `ANNEE_TVA`/`PERIODE_TVA`
+    /// (ligne 25 de la table : son XML).
+    depot_tva: i64,
 }
 
 impl Livres {
@@ -172,8 +188,9 @@ impl Livres {
 }
 
 /// Pose les livres : société seedée, facture validée et non réglée portant une
-/// ligne au taux `8.10` (rapport de TVA, balance âgée), écriture débitant le
-/// compte d'impôt préalable (branche récupérable de la TVA), projet portant une
+/// ligne au taux `8.10` (balance âgée), écriture débitant le compte d'impôt
+/// préalable (posée pour l'ancien rapport par taux, retiré par la Story 83-6 ;
+/// gardée, elle peuple les journaux et le grand livre), projet portant une
 /// écriture imputée (rapports de projet).
 ///
 /// ⚠️ Pas d'`INSERT INTO company_invoice_settings` : `seed_accounting_company`
@@ -187,8 +204,9 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
 
     let contact_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Synthétique SA".into(),
@@ -220,8 +238,10 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     let date = NaiveDate::from_ymd_opt(2026, 3, 5).unwrap();
     let (facture, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -229,6 +249,8 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),
@@ -240,9 +262,14 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, seeded.company_id, facture.id, seeded.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        facture.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
 
     // Impôt préalable : débit du compte récupérable configuré (`1000`).
     poser_ecriture(pool, &seeded, "1000", "2000", dec!(8.10), None).await;
@@ -257,7 +284,74 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     .unwrap();
     poser_ecriture(pool, &seeded, "4000", "2000", dec!(120), Some(projet_id)).await;
 
-    Livres { seeded, projet_id }
+    // Story 83-1b : inscrite dès 2020, l'année `ANNEE_TVA` réglée (effective,
+    // trimestrielle, contre-prestations convenues) — le formulaire est servi.
+    {
+        use kesh_core::accounting::vat_codes::VatMethod;
+        use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
+        use kesh_db::entities::VatRegistrationFields;
+        use kesh_db::repositories::vat_settings;
+        let mut tx = pool.begin().await.unwrap();
+        vat_settings::create_registration_in_tx(
+            &mut tx,
+            seeded.company_id,
+            &VatRegistrationFields {
+                registered_from: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+                registered_to: None,
+                // Story 83-5b : un UID fictif valide (chiffre de contrôle
+                // calculé), que le fichier XML de la ligne 22 exige.
+                vat_number: "CHE100000012".into(),
+            },
+        )
+        .await
+        .unwrap();
+        vat_settings::create_year_in_tx(
+            &mut tx,
+            seeded.company_id,
+            &ReglageAnnee {
+                year: ANNEE_TVA,
+                method: VatMethod::Effective,
+                periodicity: VatPeriodicity::Quarterly,
+                consideration: VatConsideration::Agreed,
+                received_authorized_on: None,
+                afc_reference: None,
+                prices_include_vat: false,
+                round_payable_to_5ct: false,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    // Story 84-3a : le brouillon du décompte de la période (terminée au jour de
+    // l'horloge de test), figé par le service de création — sans audit (le
+    // handler l'écrit).
+    let depot_tva = {
+        let acces = api_societe(seeded.company_id, seeded.admin_user_id, Role::Admin);
+        let horloge = kesh_api::horloge::horloge_de_test();
+        let mut tx = pool.begin().await.unwrap();
+        let v = kesh_api::services::depots_tva::creer_brouillon_in_tx(
+            &mut tx,
+            &acces,
+            &*horloge,
+            ANNEE_TVA,
+            PERIODE_TVA.parse().unwrap(),
+            kesh_core::accounting::vat_returns::VatReturnKind::Initial,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        v.id
+    };
+
+    Livres {
+        seeded,
+        projet_id,
+        depot_tva,
+    }
 }
 
 /// Une écriture équilibrée au journal des achats, le 2026-06-01.
@@ -286,6 +380,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts[credit],
@@ -293,6 +388,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: projet,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -312,11 +408,20 @@ enum Svc {
     CompteDeResultat,
     Balance,
     Journaux,
-    Tva,
     GrandLivre,
     BalanceAgee,
     DepensesProjet,
     RendementProjet,
+    /// Story 83-1b — le formulaire de décompte de la TVA d'une période.
+    FormulaireTva,
+    /// Story 83-3a — la concordance de la TVA d'une période (affichage seul,
+    /// sans export : `usage_export` rend `None`).
+    ConcordanceTva,
+    /// Story 84-3a — le XML d'un décompte déposé (ligne 25 seulement). Hors de
+    /// `SERVICES` : jamais servi au MCP (`portee_mcp: None`), il n'entre pas aux
+    /// cas par portée de l'AC8 ; son refus et son contrôle positif sont dans
+    /// `vat_returns_e2e.rs`.
+    DepotTva,
 }
 
 /// Usage d'une ligne.
@@ -325,6 +430,9 @@ enum Usg {
     Affichage,
     Pdf,
     Csv,
+    /// Story 83-5b — le fichier XML du décompte : pas un `Rapport` (C-5b-16,
+    /// `FormatExport` reste `Pdf | Csv`), joué par un bras propre de `jouer`.
+    Xml,
 }
 
 impl Usg {
@@ -333,6 +441,7 @@ impl Usg {
             Usg::Affichage => None,
             Usg::Pdf => Some("pdf"),
             Usg::Csv => Some("csv"),
+            Usg::Xml => Some("xml"),
         }
     }
 }
@@ -355,6 +464,9 @@ enum Dem {
     Projet {
         cumule: bool,
     },
+    /// Story 83-1b — une période de TVA de `ANNEE_TVA` (`PERIODE_TVA`, ou
+    /// `PERIODE_TVA_INEXISTANTE` si `Params::periode_inexistante`).
+    PeriodeTva,
 }
 
 /// Une ligne de la table des traces.
@@ -450,8 +562,9 @@ const TABLE_DES_TRACES: &[Ligne] = &[
     Ligne {
         num: 8,
         // Filtrée (revue de code P1, E2) : seule ligne qui voie le filtre de
-        // journal d'un **export** tracé ; les exports 2, 4, 6 et 10 tiennent
-        // le `null`.
+        // journal d'un **export** tracé ; les exports 2, 4 et 6 tiennent le
+        // `null` (l'export 10, celui de l'ancien rapport par taux, est retiré
+        // par la Story 83-6).
         nom: "journaux_export_csv_filtre_achats",
         svc: Svc::Journaux,
         usage: Usg::Csv,
@@ -462,26 +575,10 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         action: "report.exported",
         details: r#"{"report_type": "journals", "format": "csv", "fiscal_year_id": "$fy", "period_start": "$debut", "period_end": "$fin", "journal_filter": "Achats"}"#,
     },
+    // Story 83-6 : les lignes 9 et 10 (l'ancien rapport par taux, affichage
+    // et export PDF) sont retirées avec lui ; les suivantes sont renumérotées.
     Ligne {
         num: 9,
-        nom: "tva_affichage",
-        svc: Svc::Tva,
-        usage: Usg::Affichage,
-        dem: BORNES,
-        action: "report.generated",
-        details: r#"{"report_type": "vat", "fiscal_year_id": "$fy", "period_start": "$debut", "period_end": "$fin", "journal_filter": null}"#,
-    },
-    Ligne {
-        num: 10,
-        nom: "tva_export_pdf",
-        svc: Svc::Tva,
-        usage: Usg::Pdf,
-        dem: BORNES,
-        action: "report.exported",
-        details: r#"{"report_type": "vat", "format": "pdf", "fiscal_year_id": "$fy", "period_start": "$debut", "period_end": "$fin", "journal_filter": null}"#,
-    },
-    Ligne {
-        num: 11,
         nom: "grand_livre_affichage_filtre_compte",
         svc: Svc::GrandLivre,
         usage: Usg::Affichage,
@@ -492,7 +589,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
     // Story 33-7 (#729) : l'export du grand livre se trace comme un export, avec
     // son format, et non plus comme une consultation.
     Ligne {
-        num: 12,
+        num: 10,
         nom: "grand_livre_export_pdf",
         svc: Svc::GrandLivre,
         usage: Usg::Pdf,
@@ -501,7 +598,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "general-ledger", "format": "pdf", "period_start": "$du", "period_end": "$au", "account_ids": null}"#,
     },
     Ligne {
-        num: 13,
+        num: 11,
         nom: "balance_agee_affichage",
         svc: Svc::BalanceAgee,
         usage: Usg::Affichage,
@@ -510,7 +607,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "aged-receivables", "as_of": "$asof"}"#,
     },
     Ligne {
-        num: 14,
+        num: 12,
         nom: "balance_agee_export_csv",
         svc: Svc::BalanceAgee,
         usage: Usg::Csv,
@@ -519,7 +616,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "aged-receivables", "format": "csv", "as_of": "$asof"}"#,
     },
     Ligne {
-        num: 15,
+        num: 13,
         nom: "depenses_projet_affichage_fiscal_year",
         svc: Svc::DepensesProjet,
         usage: Usg::Affichage,
@@ -528,7 +625,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "project-expenses", "project_id": "$pid", "mode": "fiscal_year"}"#,
     },
     Ligne {
-        num: 16,
+        num: 14,
         nom: "depenses_projet_export_pdf_fiscal_year",
         svc: Svc::DepensesProjet,
         usage: Usg::Pdf,
@@ -537,7 +634,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "project-expenses", "format": "pdf", "project_id": "$pid", "mode": "fiscal_year"}"#,
     },
     Ligne {
-        num: 17,
+        num: 15,
         nom: "rendement_projet_affichage_cumulative",
         svc: Svc::RendementProjet,
         usage: Usg::Affichage,
@@ -546,7 +643,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "project-return", "project_id": "$pid", "mode": "cumulative"}"#,
     },
     Ligne {
-        num: 18,
+        num: 16,
         nom: "rendement_projet_export_csv_cumulative",
         svc: Svc::RendementProjet,
         usage: Usg::Csv,
@@ -555,7 +652,7 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         details: r#"{"report_type": "project-return", "format": "csv", "project_id": "$pid", "mode": "cumulative"}"#,
     },
     Ligne {
-        num: 19,
+        num: 17,
         // Story 32-4a (#738 P2-2) : seule ligne qui trace les journaux SANS
         // filtre — un filtre absent tracé comme présent n'était vu par aucune
         // ligne ; la 7 reste filtrée (seule à exercer « affichage avec
@@ -566,6 +663,72 @@ const TABLE_DES_TRACES: &[Ligne] = &[
         dem: BORNES,
         action: "report.generated",
         details: r#"{"report_type": "journals", "fiscal_year_id": "$fy", "period_start": "$debut", "period_end": "$fin", "journal_filter": null}"#,
+    },
+    Ligne {
+        num: 18,
+        // Story 83-1b (AC-7) : bornes calendaires du premier trimestre de
+        // `ANNEE_TVA`, pas d'exercice ; l'export : lignes 19 et 20 (Story 83-2a ;
+        // 20 à 22 avant la Story 83-6).
+        nom: "formulaire_tva_affichage",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Affichage,
+        dem: Dem::PeriodeTva,
+        action: "report.generated",
+        details: r#"{"report_type": "vat-form", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 19,
+        // Story 83-2a (AC-3) : l'export du formulaire, mêmes clés que
+        // l'affichage plus `format` (patron des exports à période).
+        nom: "formulaire_tva_export_pdf",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Pdf,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "pdf", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 20,
+        nom: "formulaire_tva_export_csv",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Csv,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "csv", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 21,
+        // Story 83-3a (AC-10) : la concordance, affichage seul, bornes
+        // calendaires du premier trimestre de `ANNEE_TVA`.
+        nom: "concordance_tva_affichage",
+        svc: Svc::ConcordanceTva,
+        usage: Usg::Affichage,
+        dem: Dem::PeriodeTva,
+        action: "report.generated",
+        details: r#"{"report_type": "vat-concordance", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31"}"#,
+    },
+    Ligne {
+        num: 22,
+        // Story 83-5b (AC-10, C-5b-15) : le fichier XML du décompte, demande sans
+        // paramètre (type 1, arrondi de l'année) ; clés de l'export plus le type,
+        // l'arrondi et le 500 du fichier ; bornes calendaires.
+        nom: "formulaire_tva_export_xml",
+        svc: Svc::FormulaireTva,
+        usage: Usg::Xml,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-form", "format": "xml", "year": 2026, "period": 1, "period_start": "2026-01-01", "period_end": "2026-03-31", "submission_type": 1, "rounding": "cent", "payable_tax": "0.00"}"#,
+    },
+    Ligne {
+        num: 23,
+        // Story 84-3a (C-3a-13) : le XML d'un décompte déposé (ici le brouillon de
+        // `poser_livres`), `report_type` `vat-return`, sans bornes.
+        nom: "depot_tva_export_xml",
+        svc: Svc::DepotTva,
+        usage: Usg::Xml,
+        dem: Dem::PeriodeTva,
+        action: "report.exported",
+        details: r#"{"report_type": "vat-return", "format": "xml", "vat_return_id": "$vrid", "year": 2026, "period": 1, "kind": "initial", "revision": 1, "status": "draft", "submission_type": 1}"#,
     },
 ];
 
@@ -579,11 +742,14 @@ struct Symboles {
     compte: i64,
     pid: i64,
     asof: String,
+    /// Story 84-3a — l'identifiant du brouillon de `poser_livres`.
+    vrid: i64,
 }
 
 impl Symboles {
     fn valeur(&self, symbole: &str) -> Value {
         match symbole {
+            "$vrid" => json!(self.vrid),
             "$fy" => json!(self.fy),
             "$debut" => json!(self.debut),
             "$fin" => json!(self.fin),
@@ -703,6 +869,28 @@ fn verifier_trace(
 
 /// La requête HTTP d'une ligne (route du tableau de l'AC6).
 fn requete(ligne: &Ligne, livres: &Livres) -> String {
+    // Story 83-1b : le formulaire de TVA vit sous `/vat-periods` ; son export
+    // (Story 83-2a) sous `…/form/export?format=…`. Story 83-3a : la
+    // concordance sous `…/concordance`, sans export.
+    // Story 84-3a : le XML d'un décompte déposé, sous `/vat-returns/{id}/xml`.
+    if ligne.svc == Svc::DepotTva {
+        return format!("/api/v1/vat-returns/{}/xml", livres.depot_tva);
+    }
+    if let Dem::PeriodeTva = ligne.dem {
+        let periode = format!("/api/v1/vat-periods/{ANNEE_TVA}/{PERIODE_TVA}");
+        // Story 83-5b : le fichier XML sous `…/xml`, **sans** `format=` (C-5b-16).
+        if ligne.usage == Usg::Xml {
+            assert_eq!(ligne.svc, Svc::FormulaireTva, "seul le formulaire a un XML");
+            return format!("{periode}/xml");
+        }
+        return match (ligne.svc, ligne.usage.format()) {
+            (Svc::FormulaireTva, None) => format!("{periode}/form"),
+            (Svc::FormulaireTva, Some(f)) => format!("{periode}/form/export?format={f}"),
+            (Svc::ConcordanceTva, None) => format!("{periode}/concordance"),
+            (Svc::ConcordanceTva, Some(f)) => panic!("la concordance n'a pas d'export ({f})"),
+            (autre, _) => panic!("{autre:?} ne vit pas sous /vat-periods"),
+        };
+    }
     let base = |chemin: &str| {
         let export = if ligne.usage == Usg::Affichage {
             ""
@@ -726,7 +914,6 @@ fn requete(ligne: &Ligne, livres: &Livres) -> String {
                 Svc::CompteDeResultat => "income-statement",
                 Svc::Balance => "trial-balance",
                 Svc::Journaux => "journals",
-                Svc::Tva => "vat",
                 autre => panic!("{autre:?} n'est pas un rapport à période"),
             })
         }
@@ -751,6 +938,7 @@ fn requete(ligne: &Ligne, livres: &Livres) -> String {
                 autre => panic!("{autre:?} n'est pas un rapport de projet"),
             })
         }
+        Dem::PeriodeTva => panic!("période de TVA : chemin rendu plus haut"),
     };
     if let Some(f) = ligne.usage.format() {
         params.push(format!("format={f}"));
@@ -778,12 +966,15 @@ fn symboles_route(ligne: &Ligne, livres: &Livres, asof: NaiveDate) -> Symboles {
         compte: livres.compte(),
         pid: livres.projet_id,
         asof: asof.format("%Y-%m-%d").to_string(),
+        vrid: livres.depot_tva,
     }
 }
 
-/// AC9 (b′) — pour chacune des dix-neuf lignes, la requête de sa route, puis
-/// exactement une trace neuve égale à la ligne. Seul volet qui voie un handler
-/// appeler le mauvais service.
+/// AC9 (b′) — pour chacune des vingt-trois lignes (la 22, le fichier XML du
+/// décompte, Story 83-5b ; la 23, le XML d'un décompte déposé, Story 84-3a ; les
+/// deux de l'ancien rapport par taux retirées par la Story 83-6), la requête de sa
+/// route, puis exactement une trace neuve égale à la ligne. Seul volet qui voie un
+/// handler appeler le mauvais service.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let livres = poser_livres(&pool).await;
@@ -791,9 +982,14 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
     let jwt = forge_jwt(livres.user_id(), "Admin", livres.company_id());
     assert_eq!(
         TABLE_DES_TRACES.len(),
-        19,
-        "dix-neuf lignes pour dix-huit couples (service, usage)"
+        23,
+        "vingt-trois lignes pour vingt-deux couples (service, usage)"
     );
+    let couples: BTreeSet<(u8, u8)> = TABLE_DES_TRACES
+        .iter()
+        .map(|l| (l.svc as u8, l.usage as u8))
+        .collect();
+    assert_eq!(couples.len(), 22, "vingt-deux couples (service, usage)");
 
     let mut echecs = Vec::new();
     for ligne in TABLE_DES_TRACES {
@@ -834,17 +1030,20 @@ async fn table_des_traces_par_la_route(pool: MySqlPool) {
 // Au niveau du service : contextes, poignées, demandes
 // ============================================================
 
-/// Les neuf services de rapport.
-const SERVICES: [Svc; 9] = [
+/// Les dix services de rapport (le formulaire de TVA depuis la Story 83-1b, la
+/// concordance depuis la Story 83-3a ; l'ancien rapport par taux retiré
+/// par la Story 83-6).
+const SERVICES: [Svc; 10] = [
     Svc::Bilan,
     Svc::CompteDeResultat,
     Svc::Balance,
     Svc::Journaux,
-    Svc::Tva,
     Svc::GrandLivre,
     Svc::BalanceAgee,
     Svc::DepensesProjet,
     Svc::RendementProjet,
+    Svc::FormulaireTva,
+    Svc::ConcordanceTva,
 ];
 
 /// Un id positif qu'aucune fixture ne pose.
@@ -889,6 +1088,7 @@ fn api_societe(company_id: i64, user_id: i64, role: Role) -> ContexteAcces {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     })
 }
 
@@ -896,6 +1096,13 @@ fn api_societe(company_id: i64, user_id: i64, role: Role) -> ContexteAcces {
 fn portee_exigee(svc: Svc) -> Portee {
     match svc {
         Svc::BalanceAgee => Portee::InvoicesRead,
+        // Story 83-1b : les exigences du formulaire de TVA (C-1-13). Même portée
+        // que le bras par défaut, écrite à part pour que la concordance de la
+        // 83-3a (C-3a-10) y pose la sienne sans toucher aux autres services.
+        Svc::FormulaireTva => Portee::BooksRead,
+        // Story 83-3a : les exigences du formulaire (aucun outil MCP n'expose la
+        // concordance, mais le service exige la même portée).
+        Svc::ConcordanceTva => Portee::BooksRead,
         _ => Portee::BooksRead,
     }
 }
@@ -911,15 +1118,26 @@ fn dem_defaut(svc: Svc) -> Dem {
         Svc::GrandLivre => Dem::GrandLivre { filtre: false },
         Svc::BalanceAgee => Dem::BalanceAgee,
         Svc::DepensesProjet | Svc::RendementProjet => Dem::Projet { cumule: false },
+        Svc::FormulaireTva => Dem::PeriodeTva,
+        Svc::ConcordanceTva => Dem::PeriodeTva,
         _ => BORNES,
     }
 }
 
-/// Usage d'export d'un service (la balance âgée n'exporte qu'en CSV).
-fn usage_export(svc: Svc) -> Usg {
+/// Usage d'export d'un service (la balance âgée n'exporte qu'en CSV), `None`
+/// pour un service sans export (Story 83-1b : la forme `Option`, que les
+/// boucles d'export sautent ; la concordance de 83-3a n'aura pas d'export). Le
+/// formulaire de TVA est générique sur l'usage dès la 83-1b ; son export a sa
+/// route depuis la 83-2a (lignes 19 et 20 de la table).
+fn usage_export(svc: Svc) -> Option<Usg> {
+    // Les boucles qui sautent un service sans export (`let Some(export) = …
+    // else { continue }`) sautent la concordance de la 83-3a (C-1b-6,
+    // C-3a-10), qui n'a pas d'export.
     match svc {
-        Svc::BalanceAgee => Usg::Csv,
-        _ => Usg::Pdf,
+        Svc::BalanceAgee => Some(Usg::Csv),
+        Svc::FormulaireTva => Some(Usg::Pdf),
+        Svc::ConcordanceTva => None,
+        _ => Some(Usg::Pdf),
     }
 }
 
@@ -931,6 +1149,10 @@ struct Params {
     compte: i64,
     /// Grand livre : bornes inversées (`from > to`).
     gl_inverse: bool,
+    /// Formulaire de TVA : numéro de période hors de `1..=n` (Story 83-1b).
+    periode_inexistante: bool,
+    /// Story 84-3a — le brouillon de décompte de `poser_livres`.
+    depot_tva: i64,
 }
 
 impl Params {
@@ -940,6 +1162,17 @@ impl Params {
             pid: livres.projet_id,
             compte: livres.compte(),
             gl_inverse: false,
+            periode_inexistante: false,
+            depot_tva: livres.depot_tva,
+        }
+    }
+
+    /// Le numéro de période du formulaire de TVA (segment de chemin).
+    fn periode_tva(&self) -> &'static str {
+        if self.periode_inexistante {
+            PERIODE_TVA_INEXISTANTE
+        } else {
+            PERIODE_TVA
         }
     }
 }
@@ -1052,6 +1285,7 @@ fn format_de(usage: Usg) -> FormatExport {
         Usg::Pdf => FormatExport::Pdf,
         Usg::Csv => FormatExport::Csv,
         Usg::Affichage => panic!("pas de format en affichage"),
+        Usg::Xml => panic!("le XML n'est pas un FormatExport (C-5b-16)"),
     }
 }
 
@@ -1087,6 +1321,7 @@ macro_rules! servir {
                 }
                 rel
             }
+            Usg::Xml => panic!("le XML n'est pas un Rapport : bras propre de `jouer`"),
         }
     }};
 }
@@ -1127,12 +1362,6 @@ async fn jouer(
             demande_journaux(dem, p),
             u
         )),
-        Svc::Tva => servir!(usage, fin, |u| rapports::tva(
-            a,
-            l,
-            demande_periode(dem, p),
-            u
-        )),
         Svc::GrandLivre => servir!(usage, fin, |u| rapports::grand_livre(
             a,
             l,
@@ -1151,6 +1380,87 @@ async fn jouer(
             demande_projet(dem, p),
             u
         )),
+        Svc::FormulaireTva => {
+            assert!(
+                matches!(dem, Dem::PeriodeTva),
+                "formulaire de TVA : demande {dem:?}"
+            );
+            if usage == Usg::Xml {
+                // Story 83-5b (AC-10) : le service XML, appelé comme la route ;
+                // il trace lui-même un succès sur la `Trace` donnée.
+                let Fin::Tracer(t) = fin else {
+                    panic!("XML : seule la fin Tracer a un sens (le service trace son succès)");
+                };
+                vat_xml::xml_tva(
+                    a,
+                    l,
+                    t,
+                    vat_xml::DemandeXml {
+                        year: ANNEE_TVA,
+                        period: p.periode_tva().to_string(),
+                        type_de_depot: kesh_vat::SubmissionType::FirstFiling,
+                        arrondi: None,
+                    },
+                )
+                .await?;
+                // Bornes calendaires de la période (symboles `$debut`/`$fin`), par
+                // la fonction pure de 83-1a.
+                let n: u32 = p.periode_tva().parse().expect("période numérique");
+                let cal = kesh_core::accounting::vat_form::periode(
+                    ANNEE_TVA,
+                    kesh_core::accounting::vat_settings::VatPeriodicity::Quarterly,
+                    n,
+                )
+                .expect("période de l'année trimestrielle");
+                return Ok(Releve {
+                    periode: Some((cal.du, cal.au)),
+                    ..Releve::default()
+                });
+            }
+            servir!(usage, fin, |u| rapports::formulaire_tva_rapport(
+                a,
+                l,
+                ANNEE_TVA,
+                p.periode_tva(),
+                u
+            ))
+        }
+        Svc::ConcordanceTva => {
+            assert!(
+                matches!(dem, Dem::PeriodeTva),
+                "concordance de la TVA : demande {dem:?}"
+            );
+            match usage {
+                Usg::Affichage => {
+                    let r = rapports::concordance_tva_rapport(
+                        a,
+                        l,
+                        ANNEE_TVA,
+                        p.periode_tva(),
+                        Affichage,
+                    )
+                    .await?;
+                    let rel = relever(&r);
+                    if let Some(t) = fin.trace() {
+                        let _ = r.afficher(t).await;
+                    }
+                    rel
+                }
+                Usg::Pdf | Usg::Csv | Usg::Xml => {
+                    panic!("la concordance n'a pas d'export ({usage:?})")
+                }
+            }
+        }
+        Svc::DepotTva => {
+            // Story 84-3a (C-3a-13) : le XML d'un décompte déposé, appelé comme
+            // la route ; le service trace lui-même un succès.
+            assert_eq!(usage, Usg::Xml, "décompte déposé : XML seulement");
+            let Fin::Tracer(t) = fin else {
+                panic!("XML : seule la fin Tracer a un sens (le service trace son succès)");
+            };
+            kesh_api::services::depots_tva::xml_du_depot(a, l, t, p.depot_tva).await?;
+            Releve::default()
+        }
         Svc::BalanceAgee => match usage {
             Usg::Affichage => {
                 let r = rapports::balance_agee(a, l, Affichage).await?;
@@ -1180,6 +1490,7 @@ async fn jouer(
                 rel.as_of_contenu = vu;
                 rel
             }
+            Usg::Xml => panic!("la balance âgée n'a pas de XML"),
         },
     };
     Ok(rel)
@@ -1324,6 +1635,13 @@ async fn ac8_c_val_refus_avant_la_validation(pool: MySqlPool) {
     for svc in SERVICES {
         let p = match svc {
             Svc::BalanceAgee => continue,
+            // Story 83-1b : sans objet — le service ne juge rien avant de lire
+            // (l'année est contrôlée par le handler, la période se juge après
+            // `year_not_set`) ; le refus avant la lecture est le cas (c-lec).
+            Svc::FormulaireTva => continue,
+            // Story 83-3a : sans objet pour la même raison (lue par année et
+            // période comme le formulaire).
+            Svc::ConcordanceTva => continue,
             Svc::GrandLivre => Params {
                 gl_inverse: true,
                 ..base
@@ -1352,6 +1670,18 @@ async fn ac8_c_lec_refus_avant_la_lecture(pool: MySqlPool) {
             Svc::BalanceAgee | Svc::GrandLivre => continue,
             Svc::DepensesProjet | Svc::RendementProjet => Params {
                 pid: INEXISTANT,
+                ..base
+            },
+            // Story 83-1b : période hors de `1..=4` sur l'année réglée — refus
+            // sans la portée, `404 VAT_PERIOD_NOT_FOUND` avec elle.
+            Svc::FormulaireTva => Params {
+                periode_inexistante: true,
+                ..base
+            },
+            // Story 83-3a : la concordance, lue par année et période, comme le
+            // formulaire.
+            Svc::ConcordanceTva => Params {
+                periode_inexistante: true,
                 ..base
             },
             _ => Params {
@@ -1479,6 +1809,202 @@ async fn resume_compte_motif(pool: MySqlPool) {
     assert_eq!(lu.account_id, livres.compte());
 }
 
+/// Story 83-1b (revue de code P1, M-1) — les trois services publics du
+/// formulaire de décompte, qui exigent **eux-mêmes** l'affichage des livres
+/// (83-3a et 83-5b les appellent tels quels, sans passer par
+/// `rapports::formulaire_tva_rapport`) : canal MCP sans la portée `BooksRead`
+/// refusé **avant** toute lecture (société inexistante : sans l'exigence, `409
+/// year_not_set` le trahirait), canal MCP portant la portée et API servis sur
+/// une `Lecture` en lecture seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn formulaire_tva_services_publics_motif(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(
+        rapports::EXIGENCES_FORMULAIRE_TVA.affichage.portee_mcp,
+        Some(Portee::BooksRead)
+    );
+
+    // Refus : aucune portée, puis toutes sauf `BooksRead`, sur les trois services.
+    for portees in [vec![], toutes_sauf(Portee::BooksRead)] {
+        let acces = mcp(&livres, &portees);
+        let r = formulaire_tva::periodes_de_l_annee_tva(&acces, &lecture, ANNEE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "liste, portées {portees:?} : {:?}",
+            r.err()
+        );
+        let r = formulaire_tva::formulaire_tva_et_entree(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire et entrée, portées {portees:?} : {:?}",
+            r.err()
+        );
+        let r = formulaire_tva::formulaire_tva(&acces, &lecture, ANNEE_TVA, PERIODE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire, portées {portees:?} : {:?}",
+            r.err()
+        );
+        // La variante sur connexion exige aussi, avant toute lecture.
+        let mut conn = pool.acquire().await.unwrap();
+        let r = formulaire_tva::formulaire_tva_et_entree_sur(
+            &mut conn,
+            &acces,
+            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            ANNEE_TVA,
+            PERIODE_TVA,
+        )
+        .await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "formulaire sur connexion, portées {portees:?} : {:?}",
+            r.err()
+        );
+    }
+
+    // Refus avant la lecture : une société inexistante, sans portée.
+    let sans_livres = mcp_societe(INEXISTANT, livres.user_id(), &[]);
+    let r = formulaire_tva::periodes_de_l_annee_tva(&sans_livres, &lecture, ANNEE_TVA).await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+    let r =
+        formulaire_tva::formulaire_tva_et_entree(&sans_livres, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+
+    // Contrôles positifs, sur la `Lecture` en lecture seule : canal MCP avec la
+    // portée, puis API (rôle Consultation).
+    for acces in [
+        mcp(&livres, &[Portee::BooksRead]),
+        api(&livres, Role::Consultation),
+    ] {
+        let liste = formulaire_tva::periodes_de_l_annee_tva(&acces, &lecture, ANNEE_TVA)
+            .await
+            .expect("liste : lecture seule, aucune écriture ni verrou");
+        assert_eq!(liste.year, ANNEE_TVA);
+        assert_eq!(liste.periods.len(), 4, "année trimestrielle");
+        let (entree, formulaire) =
+            formulaire_tva::formulaire_tva_et_entree(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+                .await
+                .expect("formulaire : lecture seule, aucune écriture ni verrou");
+        assert_eq!(entree.reglage.year, ANNEE_TVA);
+        assert_eq!(formulaire.period.number, 1);
+        let seul = formulaire_tva::formulaire_tva(&acces, &lecture, ANNEE_TVA, PERIODE_TVA)
+            .await
+            .expect("formulaire sans l'entrée");
+        assert_eq!(seul, formulaire);
+    }
+}
+
+/// Le client de [`poser_livres`] (sa facture de 108.10, validée et non réglée).
+async fn client_des_livres(pool: &MySqlPool, livres: &Livres) -> i64 {
+    sqlx::query_scalar("SELECT id FROM contacts WHERE company_id = ? AND name = ?")
+        .bind(livres.company_id())
+        .bind("Client Synthétique SA")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Story 72-1 (D12, AC 13, AC 14) — le compte d'un client, motif R7 : le canal
+/// MCP est refusé quelle que soit la portée, **avant** la lecture (un contact
+/// absent rend `Forbidden`, non `NotFound`) ; l'API le lit sur une `Lecture` en
+/// lecture seule, pour tous les rôles, sans trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_client_motif(pool: MySqlPool) {
+    use kesh_api::services::comptes_clients::{self, DemandeCompteClient};
+    let livres = poser_livres(&pool).await;
+    let client = client_des_livres(&pool, &livres).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(comptes_clients::EXIGENCE_COMPTE_CLIENT.portee_mcp, None);
+    assert_eq!(
+        comptes_clients::EXIGENCE_COMPTE_CLIENT.role_api,
+        Role::Consultation
+    );
+
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for contact in [client, 999_999_999] {
+            let refuse = comptes_clients::compte(
+                &mcp(&livres, portees),
+                &lecture,
+                contact,
+                DemandeCompteClient::default(),
+            )
+            .await;
+            assert!(
+                matches!(refuse, Err(AppError::Forbidden)),
+                "canal MCP, portées {portees:?}, contact {contact} : {:?}",
+                refuse.err()
+            );
+        }
+    }
+
+    // Contrôle positif, sur la connexion en lecture seule, sans trace.
+    let avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for role in [Role::Consultation, Role::Comptable, Role::Admin] {
+        let lu = comptes_clients::compte(
+            &api(&livres, role),
+            &lecture,
+            client,
+            DemandeCompteClient::default(),
+        )
+        .await
+        .expect("lecture seule : aucune écriture ni verrou");
+        assert_eq!(lu.balance.total, dec!(108.10), "fixture opérante");
+        assert_eq!(lu.open_invoices.len(), 1);
+    }
+    let apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(apres, avant, "aucune trace d'audit");
+}
+
+/// Story 72-1 (AC 11) — le contact est lu **avant** toute autre lecture : la
+/// table des factures renommée, un contact absent rend `NotFound` (et non une
+/// erreur SQL) ; un contact présent, lui, atteint bien les factures (témoin).
+/// *Mutation M18.*
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_client_lit_le_contact_d_abord(pool: MySqlPool) {
+    use kesh_api::services::comptes_clients::{self, DemandeCompteClient};
+    let livres = poser_livres(&pool).await;
+    let client = client_des_livres(&pool, &livres).await;
+    sqlx::query("RENAME TABLE invoices TO invoices_absente")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let lecture = lecture_seule(&pool).await;
+    let acces = api(&livres, Role::Consultation);
+
+    let absent = comptes_clients::compte(
+        &acces,
+        &lecture,
+        999_999_999,
+        DemandeCompteClient::default(),
+    )
+    .await;
+    assert!(
+        matches!(
+            absent,
+            Err(AppError::Database(kesh_db::errors::DbError::NotFound))
+        ),
+        "contact absent : NotFound avant toute lecture de facture, reçu {:?}",
+        absent.err()
+    );
+    let present =
+        comptes_clients::compte(&acces, &lecture, client, DemandeCompteClient::default()).await;
+    assert!(
+        matches!(&present, Err(e) if !matches!(e, AppError::Database(kesh_db::errors::DbError::NotFound))),
+        "témoin : le compte d'un contact présent lit les factures, reçu {:?}",
+        present.as_ref().err()
+    );
+}
+
 /// AC8 (d) — les exports ne sont jamais servis au MCP, même avec toutes les
 /// portées.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1488,9 +2014,12 @@ async fn ac8_d_exports_jamais_servis_au_mcp(pool: MySqlPool) {
     let p = Params::de(&livres);
     let mut echecs = Vec::new();
     for svc in SERVICES {
+        let Some(export) = usage_export(svc) else {
+            continue;
+        };
         let r = jouer(
             svc,
-            usage_export(svc),
+            export,
             dem_defaut(svc),
             &p,
             &mcp(&livres, &TOUTES),
@@ -1550,7 +2079,7 @@ async fn ac8_e_canal_api(pool: MySqlPool) {
     for svc in SERVICES {
         let mut usages = vec![Usg::Affichage];
         if svc != Svc::BalanceAgee {
-            usages.push(usage_export(svc));
+            usages.extend(usage_export(svc));
         }
         for usage in usages {
             let r = jouer(
@@ -1646,7 +2175,7 @@ async fn ac9_temoin_la_lecture_de_test_refuse_l_ecriture(pool: MySqlPool) {
     assert_eq!(numero, Some(1792), "erreur attendue 1792 : {e:?}");
 }
 
-/// AC9 (a) — les neuf services (affichage et export), `lister` et
+/// AC9 (a) — les dix services (affichage et export), `lister` et
 /// `identite_societe` réussissent sur une `Lecture` en lecture seule.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac9_a_les_services_lisent_sur_une_lecture_en_lecture_seule(pool: MySqlPool) {
@@ -1657,7 +2186,7 @@ async fn ac9_a_les_services_lisent_sur_une_lecture_en_lecture_seule(pool: MySqlP
     let p = Params::de(&livres);
     let mut echecs = Vec::new();
     for svc in SERVICES {
-        for usage in [Usg::Affichage, usage_export(svc)] {
+        for usage in std::iter::once(Usg::Affichage).chain(usage_export(svc)) {
             let r = jouer(
                 svc,
                 usage,
@@ -1680,16 +2209,9 @@ async fn ac9_a_les_services_lisent_sur_une_lecture_en_lecture_seule(pool: MySqlP
     if let Err(e) = rapports::identite_societe(&admin, &lecture).await {
         echecs.push(format!("AC9 (a) identite_societe : {e:?}"));
     }
-    // Les fixtures atteignent bien les branches visées : une ligne de TVA, une
-    // ligne de balance âgée.
-    match rapports::tva(&admin, &lecture, demande_periode(BORNES, &p), Affichage).await {
-        Ok(r) => {
-            if r.afficher(&trace).await.rows.is_empty() {
-                echecs.push("AC9 (a) tva : aucune ligne — fixture inopérante".into());
-            }
-        }
-        Err(e) => echecs.push(format!("AC9 (a) tva : {e:?}")),
-    }
+    // Les fixtures atteignent bien la branche visée : une ligne de balance âgée
+    // (le contrôle d'une ligne de TVA de l'ancien rapport par taux est retiré avec
+    // lui, Story 83-6).
     match rapports::balance_agee(&admin, &lecture, Affichage).await {
         Ok(r) => {
             if r.afficher(&trace).await.rows.is_empty() {
@@ -1750,6 +2272,7 @@ async fn ac9_b_table_des_traces_au_service(pool: MySqlPool) {
             compte: p.compte,
             pid: p.pid,
             asof: jour(rel.as_of),
+            vrid: p.depot_tva,
         };
         let traces = traces_depuis(&pool, livres.user_id(), repere).await;
         if let Err(e) = verifier_trace(
@@ -1769,7 +2292,7 @@ async fn ac9_b_table_des_traces_au_service(pool: MySqlPool) {
 // ============================================================
 
 /// La ligne « export CSV du grand livre » — hors de la table, qui garde une ligne
-/// par couple (service, usage) nommé par son AC ; même forme que la ligne 12.
+/// par couple (service, usage) nommé par son AC ; même forme que la ligne 10.
 const GRAND_LIVRE_EXPORT_CSV: Ligne = Ligne {
     num: 0,
     nom: "grand_livre_export_csv",
@@ -1781,7 +2304,7 @@ const GRAND_LIVRE_EXPORT_CSV: Ligne = Ligne {
 };
 
 /// AC-6 (#729) — l'export CSV du grand livre, par la route, trace `report.exported`
-/// et son format. Le PDF et l'écran sont les lignes 12 et 11 de la table, jouées
+/// et son format. Le PDF et l'écran sont les lignes 10 et 9 de la table, jouées
 /// aux deux chemins par `table_des_traces_par_la_route` et
 /// `ac9_b_table_des_traces_au_service`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1825,7 +2348,12 @@ async fn auteur_de_la_derniere_trace(pool: &MySqlPool) -> (String, Option<i64>, 
     )
 }
 
-/// AC-8 — en table, les dix-neuf lignes (donc les huit émetteurs), par la route :
+/// AC-8 — en table, les vingt-trois lignes (donc les onze émetteurs : l'export du
+/// formulaire de TVA a sa route depuis la Story 83-2a ; la concordance de la
+/// Story 83-3a a son propre handler ; le fichier XML de la Story 83-5b trace par
+/// sa propre fonction d'audit ; le XML d'un décompte déposé, Story 84-3a, par le
+/// service des dépôts ; l'ancien rapport par taux est retiré par la
+/// Story 83-6), par la route :
 /// sous une clé d'API, `actor_type = api_key` et le bon `actor_api_key_id` ; sous
 /// une session, `user` et rien. Dans les deux cas, ni `channel` ni `mcp_key_id` :
 /// c'est la colonne qui dit la clé d'API.
@@ -1899,10 +2427,13 @@ async fn ac9_c_rendu_en_echec_aucune_trace(pool: MySqlPool) {
     let p = Params::de(&livres);
     let mut echecs = Vec::new();
     for svc in SERVICES {
+        let Some(export) = usage_export(svc) else {
+            continue;
+        };
         let repere = repere_audit(&pool).await;
         let r = jouer(
             svc,
-            usage_export(svc),
+            export,
             dem_defaut(svc),
             &p,
             &admin,
@@ -1989,6 +2520,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         })
         .collect();
     lines.push(NewJournalEntryLine {
@@ -1997,6 +2529,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         credit: Decimal::from(attendu),
         project_id: None,
         foreign: None,
+        vat: None,
     });
     journal_entries::create(
         &pool,
@@ -2121,6 +2654,20 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
     (
         "main.rs",
         "let pool = match kesh_db::pool::avec_remise_a_zero_de_session(MySqlPoolOptions::new())",
+    ),
+    // Story 82-3a, revue de code P1 (M-2) — le même faux rouge : le chemin du
+    // module `kesh_db::pool` (la transaction `READ COMMITTED` du lot des codes
+    // TVA par défaut), non l'accesseur `pool` d'une poignée.
+    (
+        "routes/accounts.rs",
+        "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
+    ),
+    // Story 82-3b — le même faux rouge : la transaction `READ COMMITTED` du lot
+    // du recodage des lignes sans code TVA ; depuis la 82-4a (revue de code P1,
+    // L2), la tentative générique qu'emprunte aussi le lot de l'appariement.
+    (
+        "routes/vat_recoding.rs",
+        "let mut tx = kesh_db::pool::begin_read_committed(pool).await?;",
     ),
 ];
 
@@ -2428,6 +2975,20 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/imported_supplier_invoices.rs", "list_imported"),
     // Story 73-1b (#1404) : un document par identifiant.
     ("routes/imported_supplier_invoices.rs", "get_imported"),
+    // Story 83-1b : les périodes de TVA et le formulaire de décompte.
+    ("routes/vat_periods.rs", "get_vat_periods"),
+    ("routes/vat_periods.rs", "get_vat_period_form"),
+    // Story 83-3a : la concordance de la TVA.
+    ("routes/vat_periods.rs", "get_vat_period_concordance"),
+    // Story 83-5b : le fichier XML du décompte.
+    ("routes/vat_periods.rs", "export_vat_xml"),
+    // Story 84-3a : les quatre lectures des décomptes déposés.
+    ("routes/vat_returns.rs", "list_vat_returns"),
+    ("routes/vat_returns.rs", "get_vat_return"),
+    ("routes/vat_returns.rs", "get_vat_return_lines"),
+    ("routes/vat_returns.rs", "export_vat_return_xml"),
+    // Story 72-1 (#2083) : le compte d'un client.
+    ("routes/contacts.rs", "get_customer_account"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -2494,16 +3055,21 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         // `conversion_refusal` (aide privée, réécrit la réponse d'un refus) — 8 / 9.
         // Story 55-3a : + `get_journal_entry_documents`, sur le service
         // `ecritures::justificatifs` (aucun `state.pool`) — 9 / 10.
+        // Story 82-1a : + `vat_assistant` (handler, pool : une transaction de
+        // lecture terminée par `rollback`, qui n'écrit rien) — 10 / 11.
+        // Story 82-2a : + `patch_line_attributes` (handler, pool) — 11 / 12.
         "routes/journal_entries.rs",
-        9,
-        10,
+        11,
+        12,
         &[
             "create_conversion",
             "create_journal_entry",
             "delete_journal_entry",
+            "patch_line_attributes",
             "reverse_journal_entry",
             "reverse_journal_entry_at_next_fiscal_year_start",
             "update_journal_entry",
+            "vat_assistant",
         ],
         &[],
     ),
@@ -2519,19 +3085,26 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         ],
         &[],
     ),
+    // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
     (
         "routes/contacts.rs",
-        5,
-        5,
+        6,
+        6,
         &["archive_contact", "create_contact", "update_contact"],
         &[],
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le
     // changement de compte analytique d'une facture, mutant qu'aucun outil ne sert.
+    // Story tva1-2a (#395) : 16 → 17 `async fn` — l'aide `controler_les_taux`, le
+    // contrôle des taux à la date des deux mutants `create_invoice` et
+    // `update_invoice` (remplace l'appel au module `vat`, hors de ce fichier).
+    // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
+    // préparation codée des lignes des deux mutants `create_invoice` et
+    // `update_invoice` (dépôt `sale_documents_vat`).
     (
         "routes/invoices.rs",
         14,
-        16,
+        18,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -2545,7 +3118,9 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "write_off_invoice_handler",
         ],
         &[
+            "controler_les_taux",
             "ensure_contact_belongs_to_company",
+            "preparer_les_lignes",
             "with_draft_rounding_preview",
         ],
     ),
@@ -2909,10 +3484,13 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        16,
-        "services/ : seize fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        26,
+        "services/ : vingt-six fichiers attendus (paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
-         exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii), {:?}",
+         exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
+         formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \
+         vat_xml_tests.rs de la 83-5b, depots_tva.rs et depots_tva_tests.rs de la 84-3a, \
+         concordance_annuelle.rs de la 84-5, comptes_clients.rs de la 72-1), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(
@@ -2922,8 +3500,9 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
     );
 }
 
-/// AC10 (vii) — le bon usage à chaque handler : neuf `export_…` qui appellent
-/// `.exporter(` et jamais `.afficher(`, neuf `get_…` l'inverse.
+/// AC10 (vii) — le bon usage à chaque handler : huit `export_…` qui appellent
+/// `.exporter(` et jamais `.afficher(`, huit `get_…` l'inverse (neuf chacun
+/// avant la Story 83-6, qui retire les deux de l'ancien rapport par taux).
 #[test]
 fn ac10_vii_le_bon_usage_a_chaque_handler() {
     let reports = std::fs::read_to_string(racine_src().join("routes/reports.rs")).unwrap();
@@ -2933,7 +3512,7 @@ fn ac10_vii_le_bon_usage_a_chaque_handler() {
         ("get_", ".afficher(", ".exporter("),
     ] {
         let corps = corps_des_handlers(&reports, prefixe);
-        assert_eq!(corps.len(), 9, "neuf handlers {prefixe}… attendus");
+        assert_eq!(corps.len(), 8, "huit handlers {prefixe}… attendus");
         for (nom, lignes) in corps {
             let texte = lignes.join("\n");
             if !sans_commentaires(&texte).contains(present) {

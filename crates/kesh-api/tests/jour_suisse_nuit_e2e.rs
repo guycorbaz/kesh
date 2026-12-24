@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -239,7 +240,7 @@ impl Ctx {
     async fn compte(&self, numero: &str, nature: AccountType, role: Option<AccountRole>) -> i64 {
         accounts::create(
             &self.pool,
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
             NewAccount {
                 company_id: self.s.company_id,
                 number: numero.into(),
@@ -251,6 +252,7 @@ impl Ctx {
                 currency: None,
                 own_fx_accounts: None,
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -350,6 +352,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["1000"],
@@ -357,6 +360,7 @@ impl Ctx {
                         credit: dec!(100.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -370,8 +374,9 @@ impl Ctx {
     async fn contact(&self, nom: &str, fournisseur: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.s.company_id,
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -466,6 +471,7 @@ impl Ctx {
         supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.s.company_id,
                 contact_id: fournisseur,
                 supplier_invoice_number: Some("FF-NUIT".into()),
@@ -477,6 +483,9 @@ impl Ctx {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: dec!(100.00),
@@ -484,7 +493,7 @@ impl Ctx {
                     expense_account_id: self.s.accounts["4000"],
                 }],
             },
-            self.s.admin_user_id,
+            Acteur::utilisateur(self.s.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -1006,6 +1015,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["3000"],
@@ -1013,6 +1023,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(42.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1330,6 +1341,45 @@ async fn ac2_minuit_pile_en_heure_d_ete(pool: MySqlPool) {
     );
 }
 
+/// Story 99-4 (#1984, AC3) — le filtre de paiement de la liste juge « en
+/// retard » au jour suisse, comme l'indicateur `isOverdue` de l'élément : une
+/// facture échue le `2026-03-10` est dans `paymentStatus=overdue` à 00 h 30 le
+/// 11 mars (échue hier), pas à 23 h 30 le 10 (échue aujourd'hui : non en
+/// retard) ; dans les deux cas elle reste dans `unpaid`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac3_la_liste_filtree_par_paiement_juge_au_jour_suisse(pool: MySqlPool) {
+    let ctx = monter(&pool, NUIT_DU_11_MARS, Some("Open")).await;
+    let (id, _) = ctx
+        .facture_a_echeance("Client Filtre SA", "2026-03-01", "2026-03-10")
+        .await;
+    let soir = spawn_app(&pool, instant(SOIR_DU_10_MARS)).await;
+    let mut vues = Vec::new();
+    for app in [&ctx.app, &soir] {
+        let mut ligne = Vec::new();
+        for filtre in ["overdue", "unpaid"] {
+            let (s, l) = app
+                .get(&format!(
+                    "/api/v1/invoices?paymentStatus={filtre}&limit=100"
+                ))
+                .await;
+            assert_eq!(s, 200, "{l}");
+            let present = l["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["id"] == id)
+                .map(|i| i["isOverdue"].as_bool().unwrap());
+            ligne.push(present);
+        }
+        vues.push(ligne);
+    }
+    assert_eq!(
+        vues,
+        [vec![Some(true), Some(true)], vec![None, Some(false)],],
+        "(00 h 30 le 11 mars : en retard ; 23 h 30 le 10 : impayée, non en retard)"
+    );
+}
+
 /// AC2, paiement (site 16 bis, remédiation P1 E1) — `paid_at` n'est pas un
 /// instant : les écrivains y posent la **date du règlement à minuit**
 /// (`invoice_settlements_write.rs`, `reconciliation.rs`). Une facture réglée par
@@ -1463,7 +1513,9 @@ async fn ac4_les_noms_de_fichiers_la_nuit_du_nouvel_an(pool: MySqlPool) {
         noms.push(dispo);
     }
     assert!(
-        noms[0].contains("filename=\"kesh-installation-2026-01-01.keshbackup\"")
+        noms[0].contains("filename=\"kesh-installation-")
+            && noms[0].contains("-2026-01-01-0030.keshbackup\"")
+            && !noms[0].contains("2025-12-31")
             && noms[1].contains("-2026-01-01.zip\"")
             && noms[2].contains("-2026-01-01.csv\""),
         "{noms:?}"
@@ -1532,6 +1584,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1539,6 +1592,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1603,6 +1657,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1610,6 +1665,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1660,6 +1716,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["3000"],
@@ -1667,6 +1724,7 @@ impl Ctx {
                         credit: dec!(42.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1757,12 +1815,18 @@ impl Ctx {
     /// l'utilisateur), sans rien d'autre dans les livres.
     async fn cloturer_puis_rouvrir(&self, fy: i64) {
         let (c, u) = (self.s.company_id, self.s.admin_user_id);
-        kesh_db::repositories::fiscal_years::close(&self.pool, u, c, fy)
+        kesh_db::repositories::fiscal_years::close(&self.pool, Acteur::utilisateur(u), c, fy)
             .await
             .expect("clôture");
-        kesh_db::repositories::fiscal_years::reopen(&self.pool, u, c, fy, "correction".into())
-            .await
-            .expect("réouverture");
+        kesh_db::repositories::fiscal_years::reopen(
+            &self.pool,
+            Acteur::utilisateur(u),
+            c,
+            fy,
+            "correction".into(),
+        )
+        .await
+        .expect("réouverture");
     }
 }
 
@@ -1819,7 +1883,7 @@ async fn s536a_ac3_une_ecriture_d_un_exercice_rouvert_est_contre_passee_dans_cel
     assert_eq!(ctx.ecritures_de(fy_2026).await, dans_2026, "rien dans 2026");
     kesh_db::repositories::fiscal_years::close(
         &pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         ctx.s.company_id,
         ctx.fy_2025,
     )
@@ -2534,7 +2598,7 @@ async fn s631_ac6_une_facture_fournisseur_d_un_exercice_rouvert_s_y_contre_passe
     assert_eq!(ctx.ecritures_de(fy_2026).await, dans_2026, "rien dans 2026");
     kesh_db::repositories::fiscal_years::close(
         &pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         ctx.s.company_id,
         ctx.fy_2025,
     )
