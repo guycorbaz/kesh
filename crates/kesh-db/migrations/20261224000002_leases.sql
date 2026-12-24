@@ -14,7 +14,7 @@
 --
 --   DROP TABLE lease_rents;
 --   DROP TABLE leases;
---   DELETE FROM _sqlx_migrations WHERE version = 20261207000001;
+--   DELETE FROM _sqlx_migrations WHERE version = 20261224000002;
 --
 -- DDL seul : aucune ligne écrite, rien à trier au registre de rejeu (P7).
 -- Ligne ajoutée à docs/migrations-idempotence-audit.md (P5).
