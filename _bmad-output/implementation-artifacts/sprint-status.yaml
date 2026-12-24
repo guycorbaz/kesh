@@ -1748,7 +1748,7 @@ development_status:
   85-9-taux-espace-pourcent: done  # 2026-12-18 revue de code P1 (0/0/2/6), P2c (0/0/1/3), P3c (0/0/0/2) ; fusionnée d40e6344d ; 2026-12-17 correction de fin d'epic (coordinateur) : espace avant « % » dans les quatre langues, décision du mainteneur #2053, alignée sur l'Epic 104
   85-10-periode-deposee-rapprochement: superseded  # 2026-12-17 arrêtée (décision du décideur TVA relayée par le coordinateur) : les refus des périodes déposées deviennent des avertissements non bloquants, epic de suite ; branche gardée pour son inventaire
   85-11-pied-code-pagination: done  # 2026-12-19 revue de code P1 (0/0/0/3), P2c (0/0/0/1) ; fusionnée a6667c9fd ; 2026-12-19 validée (P1 à P5, 24d7488cf), développement lancé ; 2026-12-18 née de la reprise de main v0.27.0 (décisions du coordinateur) : pied codé dans la pagination de main, jamais sur la section de paiement ; validation P1 faite (0/0/6/3)
-  epic-85-retrospective: optional
+  epic-85-retrospective: done  # 2026-12-24 rétrospective de la release 0.29.0
 
   # 2026-12-10 — Epic 104 « Comptabiliser et payer le décompte de TVA » (#397), numéro à attribuer (clés provisoires
   # 104-…) ; branche epic/tva-4b-comptabiliser partie de epic/tva-4-depots (75f6a73c5) ; une migration (104-1) ;
@@ -1959,7 +1959,7 @@ development_status:
   111-8-reglements-part-frais-rappel: done  # 2026-12-21 close (gate complet vert, run 111-8) ; développement terminé ; validation terminée ; 2026-12-20 fiche rédigée
   111-9-carte-de-credit-facture-client: done  # 2026-12-21 close (gate complet vert, run 111-9) ; 2026-12-21 développée, gate ciblé vert ; validation terminée ; 2026-12-20 fiche rédigée
   111-10-solde-dette-epic: done  # 2026-12-23 close (gate 111-10 + 111-10-ci verts) ; développée ; validée (boucle 2, P1-P4 ; décisions de Guy du 2026-12-23) ; #2198 #2199 #2200
-  epic-111-retrospective: optional
+  epic-111-retrospective: done  # 2026-12-24 rétrospective de la release 0.29.0
   epic-112: ready-for-release  # 2026-12-22 toutes les stories done et fusionnées (112-1 à 112-5b) ; epic terminé (clos dans les 48 h avant la coupure : le gate de la release le couvre)  # 2026-12-20 kickoff ; nettoyage, 66 issues listées (objectif 56 fermées, recompté le 2026-12-21) sans risque ; six stories (112-5 scindée en 5a et 5b), sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
   112-1-manuels-et-site: done  # 2026-12-22 close (gate complet vert, run 112-1, tête b953473db) ; 2026-12-21 développement terminé  # 2026-12-21 validation terminée (variante simple confirmée par Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée, à valider
   112-2-documentation-et-gardes: done  # 2026-12-21 close (gate complet vert, run 112-2) ; 2026-12-21 développée, gate ciblé vert ; validation terminée le même jour
@@ -1967,7 +1967,7 @@ development_status:
   112-4-tests-e2e-et-recette: done  # 2026-12-22 close (gate complet vert, run 112-4) ; 2026-12-21 développée (#2058 sans objet depuis la 98-7, à arbitrer) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
   112-5a-frontend-textes-et-factures: done  # 2026-12-22 close (gate complet vert, runs 112-5a et 112-5a-e2e) ; 2026-12-21 développée (review) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
   112-5b-frontend-accessibilite: done  # 2026-12-22 close (gate complet vert, runs 112-5b et 112-5b-e2e)
-  epic-112-retrospective: optional
+  epic-112-retrospective: done  # 2026-12-24 rétrospective de la release 0.29.0
   # Epic 113 — Sécurité (kickoff le 2026-12-21, décision de Guy) ; parti de origin/main (c9a3706ab) ; v0.29.0 (coupure 2026-12-23 midi), ce qui n'est pas prêt part par une release dédiée juste après ; sans migration ; ⚠️ contrat (113-2) ; fichier : planning-artifacts/epic-113-securite.md
   epic-113: ready-for-release  # 2026-12-23 pour la v0.29.0 : 113-1, 113-2, 113-4, 113-5 done et fusionnées (113-1 : 3a021f566) ; 113-3 et 113-6 partent en v0.29.1 (décision de Guy du 2026-12-22), hors de cette release ; gate d'epic couvert par le gate de la release  # 2026-12-21 kickoff rédigé (Opus 5.5) ; branche epic/113-securite ; cinq P1 (#2072, #2070, #958, #790, #1383), une issue par story ; Q1 (étiquette de #1383, milestones), Q2 (libellé « vol de jeton »), Q3 (pas de story de solde) au Project Lead
   113-1-assistant-garde-administrateur: done  # 2026-12-23 close (gate 113-1 + 113-1-ci verts) ; #2072 P1 ; développée le 2026-12-23 (Opus 5.5) : dix routes vers admin_routes (dont finalize), /state reste ouverte ; Q1 et Q2 oui (Guy, 2026-12-23) ; gate ciblé vert, gate complet et E2E au serveur d exécution
