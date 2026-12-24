@@ -335,6 +335,17 @@ fn build_credit_note_pdf_data(
     }
 }
 
+/// Ce que le PDF d'un avoir lit de sa facture d'origine : numéro, pays et numéro TVA du
+/// client figés, case d'autoliquidation (Story 85-6, 85-6b1) et date (story fix-2218 : elle
+/// fait foi pour la colonne TVA).
+type LectureDeLaFactureCreditee = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<bool>,
+    Option<NaiveDate>,
+);
+
 /// `GET /api/v1/credit-notes/{id}/pdf` — PDF « Avoir » (sans QR Bill).
 pub async fn get_credit_note_pdf(
     State(state): State<AppState>,
@@ -360,13 +371,7 @@ pub async fn get_credit_note_pdf(
     // Story 85-6b1 (AC-9, C-6b-5) : et sa case d'autoliquidation, figée (une facture
     // créditée ne se dévalide plus) ; `NULL` d'avant la story : décochée.
     // Story fix-2218 : et sa date, qui fait foi pour la colonne TVA de l'avoir.
-    let (origin_number, supply_country, customer_vat_number, case_autoliquidation, date_facture): (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<bool>,
-        Option<NaiveDate>,
-    ) = sqlx::query_as(
+    let (origin_number, supply_country, customer_vat_number, case_autoliquidation, date_facture): LectureDeLaFactureCreditee = sqlx::query_as(
         "SELECT invoice_number, supply_country, customer_vat_number, reverse_charge, date \
          FROM invoices WHERE id = ? AND company_id = ?",
     )
