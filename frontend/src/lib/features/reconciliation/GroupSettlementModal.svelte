@@ -107,7 +107,7 @@
 		/**
 		 * Story 48-14 (#1262, D3) — le règlement a abouti alors que la modale avait été fermée
 		 * pendant l'envoi : le parent relit sa liste dès que rien ne retient la relecture — aucune
-		 * modale ouverte, aucun lot *Accepter*/*Rejeter* en cours (`reloadMustWait()`). Un lot ne
+		 * modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours (`reloadMustWait()`). Un lot ne
 		 * lance pas de relecture différée à sa fin : sa propre relecture consomme le règlement abouti
 		 * avant elle ; sinon, celui-ci attend la relecture suivante (fermeture d'une modale, autre
 		 * geste). La modale ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
@@ -917,7 +917,7 @@
 				if (!session.isCurrent(mySession)) {
 					// Fermée pendant l'envoi : le règlement a eu lieu, et le toast le dit (revue P1,
 					// E-L7). Story 48-14 (#1262, D3) : le parent relit sa liste dès que rien ne
-					// retient la relecture — aucune modale ouverte, aucun lot *Accepter*/*Rejeter* en
+					// retient la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en
 					// cours (`reloadMustWait()`). Un lot ne lance pas de relecture différée à sa fin :
 					// sa propre relecture consomme le règlement abouti avant elle ; sinon, celui-ci
 					// attend la relecture suivante (fermeture d'une modale, autre geste). Une modale
