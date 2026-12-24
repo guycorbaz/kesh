@@ -1,6 +1,6 @@
 # Story 114-4 : libellés en dur et commentaires du frontend (9 issues fermes)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-24 (Opus 5.5), workflow `bmad-create-story` sans interaction, code lu dans le worktree `kesh-114-4` (branche `story/114-4-libelles-en-dur`, partie de `origin/epic/114-nettoyage`, tête `12fb3148e`, kickoff de l'epic). Sources : fichier d'epic `_bmad-output/planning-artifacts/epic-114-nettoyage.md` § 114-4 ; notes de tri `kesh-gate-logs/e114/verif-D.md` ; les neuf issues relues par `gh issue view` (lecture seule) ; chaque prémisse cherchée au code. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : textes (quatre locales), commentaires ; **aucune règle métier, aucune migration, aucun changement du contrat de l'API**. Release visée : v0.29.1.*
 
@@ -196,16 +196,16 @@ L'exemple « huit lignes de présentation, 9 » est celui du manuel (`import-ban
 
 ## Tâches
 
-1. [ ] **Étape 0** : `git merge origin/epic/114-nettoyage` ; relire chaque ligne citée (les numéros ont pu bouger) ; rejouer le `git grep -lw UBS` du § 3 et transmettre son décompte à l'orchestrateur pour #2222 (constat, sans effet sur la story, D2). Les décisions D1, D2, D3 du 2026-12-24 s'appliquent : aucune tâche n'est en attente.
-2. [ ] Garde de source et test de rendu **d'abord**, vus rouges (sortie consignée).
-3. [ ] § 1 : dix clés neuves (quatre locales) et onze sites de `BankProfileForm.svelte` (`:152` par `error-unexpected`).
-4. [ ] § 3 (#2206, D2) : trois valeurs dans les quatre locales et trois replis ; `textes_coherents.rs` non touché. #2206 se ferme à la fusion de la release sur ces textes (mot-clé de fermeture dans la PR seulement), commentaire de clôture citant #2222.
-5. [ ] a. § 2 : page Utilisateurs (balisage), page Carnet d'adresses, pagination ; titre d'onglet `:1032` par `contacts-page-title` (D3) et retouche de `company-name-header.spec.ts:62` en `['/contacts', "Carnet d'adresses"]` ; retouche de `users-roles-page.test.ts` (§ *Tests*).
-   b. § 2-bis (D1) : 19 sites du script de la page Utilisateurs, 11 clés neuves et `error-unexpected` ; test `users-messages-i18n.test.ts` vu rouge d'abord.
-6. [ ] § 4 : trois commentaires.
-7. [ ] `sitesTotal` relevé par la garde (`i18n-keys.test.ts`), avec une ligne d'historique au patron des précédentes. **Le compteur est partagé avec les 114-3, 114-5 (si #1170) et 114-6, et avec la 113-1 (`epic/113-securite`, même release)** : la story écrit sa propre valeur ; la fusion dans l'epic le recompte depuis la source (CLAUDE.md § *Fusions et fichiers communs*).
-8. [ ] **Grep du symptôme sur tout le dépôt** (valeur, pas formulation), sites traités ou motivés au Dev Agent Record : `>Non<`, `>Précédent<`, `>Suivant<`, ` sur {total}`, `>montant<`, `point-virgule`, `Auto-détection`, `Erreur inattendue` dans les trois fichiers de la story (leurs occurrences au second argument d'`i18nMsg`, replis fr-CH, sont attendues), `\bUBS\b` dans `crates/kesh-i18n/locales` et les replis, `(dès qu'|quand )aucune modale` (motif d'AC6), `veille de \`todayLocal\``, `pour les deux`. Les sites hors des fichiers de la story (autres pages qui écriraient `Précédent` en dur) se listent pour l'orchestrateur, sans être touchés ; déjà connus et motivés : `LinkSettlementModal.svelte:181` (§ 4, autre mécanisme), `routes/design-system/+page.svelte:28` (§ 3, #2222, D2), et les autres `'Erreur inattendue.'` en dur hors des trois fichiers, à lister.
-9. [ ] **Manuel** (`docs/manual/fr/`). La story ne change aucune règle (valeurs fr-CH inchangées, sauf l'onglet de la page Contacts, D3, que le manuel ne cite pas : `grep -rn "Contacts — Kesh" docs/manual` vide ce jour) ; mais D1 fait entrer des messages qui disent des règles visibles. **Liste des règles visibles touchées, chacune vérifiée au manuel** (`chapitres/administration/premier-demarrage.tex`, § des utilisateurs, `:455-480`, lu ce jour) :
+1. [x] **Étape 0** : `git merge origin/epic/114-nettoyage` ; relire chaque ligne citée (les numéros ont pu bouger) ; rejouer le `git grep -lw UBS` du § 3 et transmettre son décompte à l'orchestrateur pour #2222 (constat, sans effet sur la story, D2). Les décisions D1, D2, D3 du 2026-12-24 s'appliquent : aucune tâche n'est en attente.
+2. [x] Garde de source et test de rendu **d'abord**, vus rouges (sortie consignée).
+3. [x] § 1 : dix clés neuves (quatre locales) et onze sites de `BankProfileForm.svelte` (`:152` par `error-unexpected`).
+4. [x] § 3 (#2206, D2) : trois valeurs dans les quatre locales et trois replis ; `textes_coherents.rs` non touché. #2206 se ferme à la fusion de la release sur ces textes (mot-clé de fermeture dans la PR seulement), commentaire de clôture citant #2222.
+5. [x] a. § 2 : page Utilisateurs (balisage), page Carnet d'adresses, pagination ; titre d'onglet `:1032` par `contacts-page-title` (D3) et retouche de `company-name-header.spec.ts:62` en `['/contacts', "Carnet d'adresses"]` ; retouche de `users-roles-page.test.ts` (§ *Tests*).
+   b. [x] § 2-bis (D1) : 19 sites du script de la page Utilisateurs, 11 clés neuves et `error-unexpected` ; test `users-messages-i18n.test.ts` vu rouge d'abord.
+6. [x] § 4 : trois commentaires.
+7. [x] `sitesTotal` relevé par la garde (`i18n-keys.test.ts`), avec une ligne d'historique au patron des précédentes. **Le compteur est partagé avec les 114-3, 114-5 (si #1170) et 114-6, et avec la 113-1 (`epic/113-securite`, même release)** : la story écrit sa propre valeur ; la fusion dans l'epic le recompte depuis la source (CLAUDE.md § *Fusions et fichiers communs*).
+8. [x] **Grep du symptôme sur tout le dépôt** (valeur, pas formulation), sites traités ou motivés au Dev Agent Record : `>Non<`, `>Précédent<`, `>Suivant<`, ` sur {total}`, `>montant<`, `point-virgule`, `Auto-détection`, `Erreur inattendue` dans les trois fichiers de la story (leurs occurrences au second argument d'`i18nMsg`, replis fr-CH, sont attendues), `\bUBS\b` dans `crates/kesh-i18n/locales` et les replis, `(dès qu'|quand )aucune modale` (motif d'AC6), `veille de \`todayLocal\``, `pour les deux`. Les sites hors des fichiers de la story (autres pages qui écriraient `Précédent` en dur) se listent pour l'orchestrateur, sans être touchés ; déjà connus et motivés : `LinkSettlementModal.svelte:181` (§ 4, autre mécanisme), `routes/design-system/+page.svelte:28` (§ 3, #2222, D2), et les autres `'Erreur inattendue.'` en dur hors des trois fichiers, à lister.
+9. [x] **Manuel** (`docs/manual/fr/`). La story ne change aucune règle (valeurs fr-CH inchangées, sauf l'onglet de la page Contacts, D3, que le manuel ne cite pas : `grep -rn "Contacts — Kesh" docs/manual` vide ce jour) ; mais D1 fait entrer des messages qui disent des règles visibles. **Liste des règles visibles touchées, chacune vérifiée au manuel** (`chapitres/administration/premier-demarrage.tex`, § des utilisateurs, `:455-480`, lu ce jour) :
    - nom d'utilisateur requis (`users-username-required`) — écrit : « de 1 à 64 caractères » (`:476`, R1524) ;
    - nom d'utilisateur déjà pris (`users-username-taken`) — écrit : unique pour l'installation, sans distinction de casse (`:477`, R1525) ;
    - format d'e-mail invalide (`users-email-invalid`) — écrit (`:476`, R1524) ;
@@ -278,12 +278,52 @@ Contrôles visibles touchés, **en fr-CH et en en-CH (ou de-CH)** : le formulair
   - Décomptes recomptés, inchangés : 9 fermes, 0 conditionnelle, 0 sortie ; 54 clés neuves = 10 + 31 + 2 + 11 ; 19 sites, 12 messages ; tests neufs : 3 fichiers (garde, rendu en-CH du formulaire, messages de la page Utilisateurs). Grep des symptômes sur la fiche (`spec.ts:61`, `:67-69`, `describe de plus`, `capture du composant`, `getByTestId('user-row`, `fin d'un lot ne relit`, `s'il rend toujours`) : seuls restent les sites des entrées passées du Change Log. Une passe 3 est due (MEDIUM corrigés).
 - 2026-12-24 — **Validation, passe 3 (Fable 5.2) : 0 finding au-dessus de LOW ; LOW corrigés ; boucle close** (rapport `kesh-gate-logs/e114/validation-114-4-p3.md`, sur la tête `5aee9b24c`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés dans la fiche, en un lot de texte, chacun vérifié par `grep` : **L1** — l'issue de la garde est nommée #2222 (D2, table, décompte, § 3, AC5, tâches 1, 4, 8, *Pas touchés*, angle mort ; `grep "issue neuve"` ne rend plus que les entrées passées du Change Log) ; le corps de #2222 ne nomme pas `design-system/+page.svelte:28` : à l'orchestrateur, en commentaire de #2222. **L3** — `sitesTotal` partagé aussi avec la 113-1 (tâche 7, *Fichiers touchés*). **L4** — texte échappé avant d'entrer dans la regex de la garde (*Tests*). Reviennent à l'orchestrateur : **L2** (totaux de l'en-tête du fichier d'epic : 45 fermes, 11 conditionnelles), **L5** (`EndToEndId` écarté alors que #1779 laissait le choix : à signaler au Project Lead), **L6** (milestones des neuf issues). Tendance : passe 1 = 4 MEDIUM, 9 LOW (Fable 5.2) ; passe 2 = 2 MEDIUM, 10 LOW (Opus 5.5) ; passe 3 = 0 MEDIUM, 6 LOW (Fable 5.2). Aucun reclassement.
 
+- 2026-12-24 — **Développement (Opus 5.5, reprise)** : tests d'abord, vus rouges (76/77) ; 54 clés neuves aux quatre catalogues, trois aides sans nom de banque, trois fichiers de production traduits, trois commentaires, deux règles au manuel ; `sitesTotal` 5824 relevé par la garde. Écart : « *Accepter* ou *Rejeter* » au lieu de « *Accepter*/*Rejeter* » (`*/` fermait le commentaire JSDoc, constaté au premier passage). Contrôles locaux verts (détail au Dev Agent Record) ; captures, gate complet, gate-ci et E2E complet restent à l'orchestrateur. 9 issues traitées, aucune sortie. Statut : review.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.5 (reprise du 2026-12-24, après l'arrêt de l'agent précédent par l'orchestrateur ; workflow `bmad-dev-story` sans interaction).
+
 ### Debug Log References
+
+- `kesh-gate-logs/e114/114-4/rouge-tache2.txt` — tests vus rouges (deux temps : avant tout correctif ; puis catalogues seuls, composants intacts).
+- `kesh-gate-logs/e114/114-4/controles-dev.txt` — contrôles joués, nombres exacts.
 
 ### Completion Notes List
 
+- **État repris** : aucun commit de code ; trois fichiers de test non commités laissés par l'agent précédent (garde de source, deux rendus en-CH), relus un à un, conformes à la section *Tests*, gardés tels quels ; le journal `rouge-tache2.txt` ne portait que la ligne d'attente de mem-guard (le contrôle n'avait pas tourné).
+- **Étape 0** : `origin/epic/114-nettoyage` (`12fb3148e`) est déjà ancêtre de la branche (réf. locale, sans `git fetch` d'une autre branche, interdit par le mandat) ; `git grep -lw UBS` du § 3 rejoué : **128** fichiers, constat transmis à l'orchestrateur pour #2222.
+- **Tâche 2 (rouge)** : 77 tests, 76 rouges, 1 vert (« 54 clés neuves, sans doublon », interne au test) ; chaque entrée de la liste fermée rouge individuellement (43 textes de balise, 24 chaînes). Les deux rendus en-CH, rouges d'abord sur la précondition de catalogue, ont été rejoués après l'ajout des seules clés : rouges au rendu (`montant` au lieu de `amount` ; `Les mots de passe ne correspondent pas.` au lieu de `Passwords do not match.`).
+- **Tâches 3 à 5** : 54 clés neuves dans les quatre catalogues (trois blocs commentés : profil CSV, page Utilisateurs, filtres de la page Carnet d'adresses), trois aides sans nom de banque, replis = fr-CH ; ternaires en deux appels littéraux ; toasts et titres par `{ $username }` ; onglet de la page Carnet d'adresses par `contacts-page-title` ; `company-name-header.spec.ts:62` et `users-roles-page.test.ts` retouchés comme prescrit. Guillemets : « … » en fr-CH, «…» en de-CH et it-CH, “…” en en-CH (usage relevé aux catalogues).
+- **Tâche 6** : trois commentaires réécrits. **Écart à la lettre de la fiche** : « *Accepter*/*Rejeter* » écrit « *Accepter* ou *Rejeter* » — dans un commentaire `/** */`, la suite `*/` ferme le commentaire (constaté : svelte-check 93 erreurs, build rouge, neuf fichiers de test rouges au premier passage, commit `61b50d0a0`) ; même tournure dans les deux commentaires `//` pour l'uniformité.
+- **Tâche 7** : `sitesTotal` 5736 → **5824**, relevé par la garde (« expected 5824 to be 5736 »), ligne d'historique ajoutée.
+- **Tâche 8, grep du symptôme** : `>Précédent<`, `>Suivant<`, `>Non<`, ` sur {total}`, `>montant<`, `point-virgule`, `Auto-détection` hors `i18nMsg` (balise sur une ligne et texte seul sur sa ligne) : vides dans tout `frontend/src` (restent deux mentions en commentaire, `BankProfileSelector.svelte:48`, `BankImportUpload.svelte:131`, qui ne s'affichent pas) ; `'Erreur inattendue.'` hors second argument d'un appel de catalogue : vide dans tout `frontend/src` (les autres sites passent déjà par `error-unexpected` ou `supplier-invoices-err-generic`) ; `\bUBS\b` dans `crates/kesh-i18n/locales` et `BankProfileForm.svelte` : vide ; `(dès qu'|quand )aucune modale` dans `frontend/src` : vide ; `veille de \`todayLocal\``, `pour les deux` : vides. Hors lot, déjà motivés : `LinkSettlementModal.svelte:181`, `routes/design-system/+page.svelte:28` (#2222).
+- **Tâche 9, manuel** : deux points ajoutés à `premier-demarrage.tex` (confirmation identique ; refus d'un utilisateur modifié entre-temps), sans marqueur ni mention de version ; les cinq autres règles y étaient (relu). `grep "Contacts — Kesh" docs/manual` : vide. PDF non régénérés (release) : le PDF aplati ne porte donc pas encore les deux points.
+- **Mutation** : légende `montant` remise en dur → garde de source (`>montant<`, repli) et rendu en-CH rouges (3 failed | 73 passed) ; restaurée par `git checkout`, puis `touch` ; arbre propre.
+- **Tâche 10, non faite ici** : captures de la recette visuelle non prises (la base jetable `kesh_114_4` est migrée et peuplée, un montage sans toucher au conteneur est possible, mais la station n'avait que deux places disputées : laissé à l'orchestrateur) ; gate complet, gate-ci et E2E complet à jouer par l'orchestrateur sur le serveur d'exécution.
+- **Contrôles qui ont tourné** (sur `61b50d0a0`, sous `scripts/mem-guard.sh`) : `npm run check` 0 erreur, 32 avertissements ; `npm run lint-i18n-ownership` PASS ; `npm run build` vert ; Vitest complet 612 fichiers, 10992 tests verts ; `cargo fmt --all -- --check` vert ; `cargo nextest run -p kesh-i18n` 45/45 ; `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` 77/77. Non joués : clippy (aucun fichier Rust touché), gate complet, gate-ci, E2E complet.
+- **Issues** : 9 traitées (#1776, #2210, #1777, #1531, #1779, #2206, #1092, #1128, #1451), aucune sortie.
+
 ### File List
+
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `docs/manual/fr/chapitres/administration/premier-demarrage.tex`
+- `frontend/src/lib/features/bank-import/BankProfileForm.svelte`
+- `frontend/src/lib/features/bank-import/BankProfileForm-en-ch.test.ts` (neuf)
+- `frontend/src/lib/features/bank-import/libelles-114-4-i18n.test.ts` (neuf)
+- `frontend/src/lib/features/reconciliation/already-booked.ts`
+- `frontend/src/lib/features/reconciliation/GroupSettlementModal.svelte`
+- `frontend/src/lib/features/reconciliation/GroupSettlementModal.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/lib/shared/utils/local-date-guard.test.ts`
+- `frontend/src/routes/(app)/contacts/+page.svelte`
+- `frontend/src/routes/(app)/users/+page.svelte`
+- `frontend/src/routes/(app)/users/users-messages-i18n.test.ts` (neuf)
+- `frontend/src/routes/(app)/users/users-roles-page.test.ts`
+- `frontend/tests/e2e/company-name-header.spec.ts`
+- `_bmad-output/implementation-artifacts/114-4-libelles-en-dur.md`
