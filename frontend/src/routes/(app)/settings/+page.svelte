@@ -972,7 +972,7 @@
 			<dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
 				<!-- Story v0190-nom-societe (#1097) : le nom se corrige ici (administrateurs). -->
 				<div class={nameEditing ? 'col-span-2' : ''}>
-					<dt class="font-medium text-text-muted">{msg('settings-field-name', 'Nom')}</dt>
+					<dt id="settings-field-name-label" class="font-medium text-text-muted">{msg('settings-field-name', 'Nom')}</dt>
 					{#if nameEditing}
 						<dd class="mt-1 flex max-w-md items-start gap-2">
 							<div class="flex-1">
@@ -980,6 +980,7 @@
 									bind:value={nameValue}
 									readonly={nameSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-name-label"
 									aria-describedby={describedBy(shownNameConflict, 'settings-company-name-conflict', 'name')}
 									data-testid="settings-company-name-input"
 								/>
@@ -1101,7 +1102,7 @@
 				<!-- Story 96-6 (#1959) : le numéro IDE se complète, se corrige et s'efface ici
 				     (administrateurs) ; la ligne se montre à tous les rôles, « — » sans numéro. -->
 				<div class={ideEditing ? 'col-span-2' : ''}>
-					<dt class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
+					<dt id="settings-field-ide-label" class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
 					{#if ideEditing}
 						<dd class="mt-1 flex max-w-md items-start gap-2">
 							<div class="flex-1">
@@ -1109,6 +1110,7 @@
 									bind:value={ideValue}
 									readonly={ideSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-ide-label"
 									aria-describedby={describedBy(shownIdeConflict, 'settings-company-ide-conflict', 'ideNumber')}
 									data-testid="settings-company-ide-input"
 								/>
@@ -1152,7 +1154,7 @@
 				</div>
 				<!-- Story 20-3b2 : e-mail de contact (Reply-To des factures envoyées). -->
 				<div class="col-span-2">
-					<dt class="font-medium text-text-muted">
+					<dt id="settings-field-company-email-label" class="font-medium text-text-muted">
 						{msg('settings-field-company-email', 'E-mail (adresse de réponse)')}
 					</dt>
 					{#if emailEditing}
@@ -1165,6 +1167,7 @@
 									bind:value={emailValue}
 									readonly={emailSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-company-email-label"
 									aria-describedby={describedBy(shownEmailConflict, 'settings-company-email-conflict', 'email')}
 									data-testid="settings-company-email-input"
 								/>
@@ -1227,6 +1230,7 @@
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-phone', 'Téléphone')}
+								aria-label={msg('settings-field-company-phone', 'Téléphone')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'phone')}
 								data-testid="settings-company-phone-input"
 							/>
@@ -1237,6 +1241,7 @@
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-website', 'Site web')}
+								aria-label={msg('settings-field-company-website', 'Site web')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'website')}
 								data-testid="settings-company-website-input"
 							/>
