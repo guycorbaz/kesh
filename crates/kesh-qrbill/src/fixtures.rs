@@ -213,6 +213,7 @@ pub fn piece_de_test(lignes: Vec<InvoiceLinePdf>) -> InvoicePdfData {
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
+        colonne_tva: true,
     }
 }
 

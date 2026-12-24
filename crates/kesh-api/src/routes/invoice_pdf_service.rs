@@ -15,7 +15,9 @@
 //! pages qu'il en faut (fix-1374, #1374) : aucun pré-filtre sur le nombre de lignes.
 
 use chrono::NaiveDate;
-use kesh_core::accounting::mentions_tva::{CodeDeMention, MentionTva, mentions_du_document};
+use kesh_core::accounting::mentions_tva::{
+    CodeDeMention, MentionTva, colonne_tva_imprimee, hors_inscription, mentions_du_document,
+};
 use kesh_core::accounting::vat_settings::StatutTva;
 use kesh_core::types::CheNumber;
 use kesh_db::entities::{
@@ -125,6 +127,11 @@ pub(crate) struct TvaDuDocument {
     pub numero_societe: Option<String>,
     pub numero_client: Option<String>,
     pub pays: Option<String>,
+    /// Story fix-2218 — la société est-elle **hors inscription** à la date lue
+    /// (`kesh_core::accounting::mentions_tva::hors_inscription`) ? Avec les taux des
+    /// lignes, elle décide de la colonne TVA du PDF. Défaut `false` : la colonne
+    /// s'imprime.
+    pub hors_inscription: bool,
 }
 
 impl TvaDuDocument {
@@ -150,6 +157,7 @@ impl TvaDuDocument {
             numero_societe,
             numero_client,
             pays,
+            hors_inscription: hors_inscription(&statut),
         })
     }
 
@@ -642,6 +650,9 @@ fn build_qrbill_inputs(
         currency: Currency::Chf,
         origin_reference: None,
         reminder,
+        // Story fix-2218 — la colonne TVA : hors inscription à la date de la facture (celle
+        // du rappel aussi) et aucun taux positif → ni en-tête ni taux.
+        colonne_tva: colonne_tva_imprimee(tva.hors_inscription, lines.iter().map(|l| l.vat_rate)),
     };
 
     Ok((qr_data, pdf_data))
@@ -1799,6 +1810,7 @@ mod tests {
             numero_societe: Some("CHE109322551".into()),
             numero_client: Some("DE123456789".into()),
             pays: Some("DE".into()),
+            hors_inscription: false,
         };
         let (_qr, data) = build_qrbill_inputs(
             &invoice(),

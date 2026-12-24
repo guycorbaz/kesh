@@ -183,6 +183,7 @@ fn facture(
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
+        colonne_tva: true,
     };
     (data, invoice)
 }

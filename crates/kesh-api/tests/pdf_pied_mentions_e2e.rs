@@ -661,3 +661,214 @@ async fn le_bloc_de_fin_d_une_facture_validee_ne_recoupe_pas_la_section(pool: My
         "aucune pièce de plusieurs pages : {pages_vues:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story fix-2218 — la colonne TVA d'une société hors inscription
+// ---------------------------------------------------------------------------
+
+/// Un client suisse **sans N° TVA**, adresse structurée complète : son PDF ne porte aucun
+/// « N° TVA client ».
+async fn client_suisse_sans_numero(m: &M) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier, \
+         address_street, address_building, address_postal_code, address_city, \
+         address_country) VALUES (?, 'Entreprise', 'Client Fictif SA', TRUE, FALSE, \
+         'Rue des Essais', '7', '1000', 'Lausanne', 'CH') RETURNING id",
+    )
+    .bind(m.c.seeded.company_id)
+    .fetch_one(&m.c.pool)
+    .await
+    .unwrap()
+}
+
+/// Une ligne **sans code** : description, prix, taux envoyé.
+fn ligne_sans_code(desc: &str, prix: &str, taux: &str) -> Value {
+    json!({ "description": desc, "quantity": "1", "unitPrice": prix, "vatRate": taux })
+}
+
+/// Crée et valide une facture au client suisse sans numéro ; rend son identifiant.
+async fn facture_validee_ch(m: &M, date: &str, lignes: Vec<Value>) -> i64 {
+    let client = client_suisse_sans_numero(m).await;
+    let id = creer_pour(m, client, date, lignes, None).await;
+    let (s, v) = valider(m, id).await;
+    assert_eq!(s, 200, "{v}");
+    id
+}
+
+/// Le texte d'un PDF porte-t-il un élément **entier** égal à `t` ? Jamais une sous-chaîne :
+/// `NUMERO_SOCIETE` et « N° TVA client: … » contiennent « TVA » sans être la colonne.
+fn porte(texte: &str, t: &str) -> bool {
+    texte.split('|').any(|x| x == t)
+}
+
+/// Ni l'en-tête « TVA » de la colonne ni « 0 % » (textes entiers).
+fn assert_sans_colonne(texte: &str, quoi: &str) {
+    assert!(
+        !porte(texte, "TVA"),
+        "{quoi} : en-tête « TVA » dans {texte}"
+    );
+    assert!(!porte(texte, "0 %"), "{quoi} : « 0 % » dans {texte}");
+}
+
+/// **fix-2218, test 1 (critère 1)** — société sans inscription, client sans numéro, tout
+/// à 0 % : ni « TVA » ni « 0 % » ; le total s'intitule « Total ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn hors_inscription_sans_taux_positif_aucune_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![
+            ligne_sans_code("Conseil", "1000.00", "0"),
+            ligne_sans_code("Déplacement", "200.00", "0"),
+        ],
+    )
+    .await;
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert_sans_colonne(&facture, "facture");
+    assert!(porte(&facture, "Total"), "{facture}");
+    assert!(porte(&facture, "Conseil"), "{facture}");
+    assert!(facture.contains("1'200.00"), "{facture}");
+}
+
+/// **fix-2218, test 2 (critère 2)** — hors inscription, une ligne à 8,1 % (sans code) et une
+/// à 0 % : la colonne et les taux de toutes les lignes s'impriment.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn hors_inscription_avec_taux_positif_garde_la_colonne(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![
+            ligne_sans_code("Conseil", "1000.00", "8.1"),
+            ligne_sans_code("Livre", "50.00", "0"),
+        ],
+    )
+    .await;
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    for attendu in ["TVA", "8,1 %", "0 %"] {
+        assert!(
+            porte(&facture, attendu),
+            "« {attendu} » absent de {facture}"
+        );
+    }
+}
+
+/// **fix-2218, test 3 (critère 3)** — société inscrite, tout à 0 % : la colonne reste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn inscrite_a_zero_garde_la_colonne(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    // Année assujettie en méthode effective : la validation exige un code (exportation, 0 %).
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![ligne("Machine", "900.00", "0", m.export)],
+    )
+    .await;
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert!(porte(&facture, "TVA"), "{facture}");
+    assert!(porte(&facture, "0 %"), "{facture}");
+}
+
+/// **fix-2218, test 4 (critère 4)** — une inscription couvre la date, son année n'est pas
+/// réglée (`AnneeNonReglee`) : société inscrite, la colonne reste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn annee_non_reglee_garde_la_colonne(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    // 2026 n'est pas réglée : la facture du 2026-03-10 est « année non réglée ».
+    inscrire(
+        &pool,
+        m.c.seeded.company_id,
+        d(2025, 1, 1),
+        &[effective_trimestrielle(2025), effective_trimestrielle(2027)],
+    )
+    .await;
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![ligne_sans_code("Conseil", "1000.00", "0")],
+    )
+    .await;
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert!(porte(&facture, "TVA"), "{facture}");
+    assert!(porte(&facture, "0 %"), "{facture}");
+}
+
+/// **fix-2218, test 5 (critère 5)** — le rappel de la facture du test 1, rendu par la
+/// fonction même que l'envoi appelle (`render_document`, `PdfDocument::Reminder`) : ni
+/// « TVA » ni « 0 % ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rappel_hors_inscription_sans_colonne(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![ligne_sans_code("Conseil", "1000.00", "0")],
+    )
+    .await;
+    let company = kesh_db::repositories::companies::find_by_id(&pool, m.c.seeded.company_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let rappel = kesh_api::routes::invoice_pdf_service::render_document(
+        &pool,
+        &bundle(),
+        kesh_i18n::Locale::FrCh,
+        &company,
+        id,
+        kesh_api::routes::invoice_pdf_service::PdfDocument::Reminder(
+            kesh_api::routes::invoice_pdf_service::ReminderAmounts {
+                amount_settled: rust_decimal::Decimal::ZERO,
+                amount_due: rust_decimal::Decimal::new(100000, 2),
+                fees: rust_decimal::Decimal::ZERO,
+                level_number: 1,
+            },
+        ),
+    )
+    .await
+    .expect("rappel rendu");
+    let texte_du_rappel = texte(&rappel.bytes);
+    assert!(porte(&texte_du_rappel, "Conseil"), "{texte_du_rappel}");
+    assert_sans_colonne(&texte_du_rappel, "rappel");
+}
+
+/// **fix-2218, test 6 (critère 5, règle 2)** — l'avoir lit la colonne au statut de la date
+/// de la **facture créditée** : facture d'avant l'inscription, avoir daté pendant, tout à
+/// 0 % → sans colonne ; le N° TVA de la société, lu à la date de l'avoir (C3), y est.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avoir_lit_le_statut_a_la_date_de_la_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2026, 4, 1), None).await;
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![ligne_sans_code("Conseil", "1000.00", "0")],
+    )
+    .await;
+    let avoir = avoir_de(&m, id, "2026-04-10").await;
+    assert!(porte(&avoir, "Conseil"), "{avoir}");
+    assert_sans_colonne(&avoir, "avoir");
+    assert!(
+        porte(&avoir, NUMERO_SOCIETE),
+        "N° TVA de la société attendu : {avoir}"
+    );
+}
+
+/// **fix-2218, test 7 (critère 5)** — facture datée pendant l'inscription, avoir daté après
+/// sa fin, tout à 0 % : l'avoir garde sa colonne (statut de la date de la facture).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avoir_apres_inscription_d_une_facture_inscrite_garde_la_colonne(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), Some(d(2026, 3, 31))).await;
+    // Facture datée dans l'inscription : la validation exige un code (exportation, 0 %).
+    let id = facture_validee_ch(
+        &m,
+        "2026-03-10",
+        vec![ligne("Machine", "900.00", "0", m.export)],
+    )
+    .await;
+    let avoir = avoir_de(&m, id, "2026-04-10").await;
+    assert!(porte(&avoir, "TVA"), "{avoir}");
+    assert!(porte(&avoir, "0 %"), "{avoir}");
+}

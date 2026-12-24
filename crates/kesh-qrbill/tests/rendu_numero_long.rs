@@ -212,6 +212,7 @@ fn piece(numero: &str, n: usize) -> (QrBillData, InvoicePdfData) {
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
+        colonne_tva: true,
     };
     (data, invoice)
 }

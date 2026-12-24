@@ -167,6 +167,10 @@ pub(crate) fn construire(
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
+        // Story fix-2218 — ses lignes fictives sont à 8,1 % (`TAUX`) : la règle
+        // (`colonne_tva_imprimee`) garderait la colonne quel que soit le statut ; aucune
+        // lecture de statut de plus.
+        colonne_tva: true,
     };
     Specimen { qr, pdf, total_ttc }
 }

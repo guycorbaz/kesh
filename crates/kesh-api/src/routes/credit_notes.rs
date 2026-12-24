@@ -11,11 +11,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::mentions_tva::{colonne_tva_imprimee, hors_inscription};
 use kesh_core::accounting::pied::Pied;
 use kesh_core::accounting::{PriceType, VatRounding};
 use kesh_db::entities::{CreditNote, CreditNoteLine, CreditNoteListItem, LineType};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::{contacts, credit_notes};
+use kesh_db::repositories::{contacts, credit_notes, vat_settings};
 use kesh_qrbill::{Currency, InvoiceLinePdf, InvoicePdfData};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -274,7 +275,8 @@ pub async fn create_credit_note(
 /// Story 85-6 — `pied` : le pied de l'avoir (règle de sa facture, arrondi recopié) ; `tva` :
 /// la TVA du document, lue à la date de l'avoir (C-6-13) avec le pays et le numéro TVA de
 /// la **facture d'origine** (AC-9, AC-10) ; `suffixe_tva` : le suffixe des numéros suisses
-/// dans la langue du rendu.
+/// dans la langue du rendu. Story fix-2218 — `colonne_tva` : la colonne TVA, déjà
+/// résolue par la route au statut de la **date de la facture créditée**.
 #[allow(clippy::too_many_arguments)]
 fn build_credit_note_pdf_data(
     cn: &CreditNote,
@@ -285,6 +287,7 @@ fn build_credit_note_pdf_data(
     tva: &TvaDuDocument,
     suffixe_tva: &str,
     origin_reference: Option<String>,
+    colonne_tva: bool,
 ) -> InvoicePdfData {
     // Story 66-1a (F6) — l'en-tête de l'AVOIR vient de la même fonction que celui de la
     // facture et du spécimen : plus aucune copie des six champs.
@@ -328,6 +331,7 @@ fn build_credit_note_pdf_data(
         origin_reference,
         // Un avoir n'est jamais un rappel (Story 25-4-b2).
         reminder: None,
+        colonne_tva,
     }
 }
 
@@ -355,13 +359,15 @@ pub async fn get_credit_note_pdf(
     // AC-10) : son pays et son numéro TVA figés, que l'avoir reprend (il n'en porte pas).
     // Story 85-6b1 (AC-9, C-6b-5) : et sa case d'autoliquidation, figée (une facture
     // créditée ne se dévalide plus) ; `NULL` d'avant la story : décochée.
-    let (origin_number, supply_country, customer_vat_number, case_autoliquidation): (
+    // Story fix-2218 : et sa date, qui fait foi pour la colonne TVA de l'avoir.
+    let (origin_number, supply_country, customer_vat_number, case_autoliquidation, date_facture): (
         Option<String>,
         Option<String>,
         Option<String>,
         Option<bool>,
+        Option<NaiveDate>,
     ) = sqlx::query_as(
-        "SELECT invoice_number, supply_country, customer_vat_number, reverse_charge \
+        "SELECT invoice_number, supply_country, customer_vat_number, reverse_charge, date \
          FROM invoices WHERE id = ? AND company_id = ?",
     )
     .bind(cn.invoice_id)
@@ -408,6 +414,19 @@ pub async fn get_credit_note_pdf(
     )
     .await?;
 
+    // Story fix-2218 — la colonne TVA de l'avoir se lit au statut de la date de la
+    // **facture créditée** (règle 2), non à celle de l'avoir (ses mentions restent lues à
+    // sa propre date, ci-dessus). La facture d'origine introuvable est exclue par la clé
+    // étrangère : le repli explicite sur la date de l'avoir ne sert qu'à ce cas impossible
+    // (jamais le 1970-01-01 d'un `unwrap_or_default`, qui vaudrait « hors inscription »).
+    let date_qui_fait_foi = date_facture.unwrap_or(cn.date);
+    let statut_facture =
+        vat_settings::status_at(&state.pool, company.id, date_qui_fait_foi).await?;
+    let colonne_tva = colonne_tva_imprimee(
+        hors_inscription(&statut_facture),
+        lines.iter().map(|l| l.vat_rate),
+    );
+
     // i18n facture + surcharge titre/numéro « Avoir » (clés credit-note-pdf-*). La langue
     // reste celle de l'installation (C-6-7, défaut existant tracé hors de la 85-6).
     let mut i18n = build_i18n(&state.i18n, state.config.locale);
@@ -420,6 +439,7 @@ pub async fn get_credit_note_pdf(
         &tva,
         i18n.get("invoice-pdf-vat"),
         origin_number,
+        colonne_tva,
     );
     i18n.entries.insert(
         "invoice-pdf-title",
@@ -569,6 +589,7 @@ mod tests {
             &TvaDuDocument::default(),
             "TVA",
             None,
+            true,
         );
         assert_eq!(data.pied.arrondi, dec!(-0.02));
     }
@@ -592,6 +613,7 @@ mod tests {
             numero_societe: Some("CHE109322551".into()),
             numero_client: Some("FR12345678901".into()),
             pays: Some("FR".into()),
+            hors_inscription: false,
         };
         let data = build_credit_note_pdf_data(
             &credit_note(),
@@ -602,6 +624,7 @@ mod tests {
             &tva,
             "IVA",
             Some("F-2026-0001".into()),
+            true,
         );
         assert_eq!(data.mentions, tva.mentions);
         assert_eq!(
@@ -624,6 +647,7 @@ mod tests {
             &TvaDuDocument::default(),
             "TVA",
             None,
+            true,
         );
 
         // Story 66-1a (F6, M3-P3) — les six champs d'en-tête, contre des LITTÉRAUX de la
@@ -676,6 +700,7 @@ mod tests {
             &TvaDuDocument::default(),
             "TVA",
             None,
+            true,
         );
 
         assert_eq!(
@@ -699,6 +724,7 @@ mod tests {
             &TvaDuDocument::default(),
             "TVA",
             None,
+            true,
         );
         assert_eq!(data.debtor_client_number, None);
     }

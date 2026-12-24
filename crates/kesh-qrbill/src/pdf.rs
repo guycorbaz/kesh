@@ -647,7 +647,7 @@ fn dessiner_pages(
             TABLEAU_Y_SUITE
         };
         if page.tableau {
-            ty = dessiner_en_tetes_de_colonnes(layer, i18n, helv_bold, ty);
+            ty = dessiner_en_tetes_de_colonnes(layer, i18n, helv_bold, ty, inv.colonne_tva);
             if page.report {
                 dessiner_report(
                     layer,
@@ -659,7 +659,7 @@ fn dessiner_pages(
                 ty -= LIGNE_PAS;
             }
             for line in &inv.lines[page.blocs.clone()] {
-                ty = dessiner_ligne(layer, line, ty, page.plancher, i18n, helv)?;
+                ty = dessiner_ligne(layer, line, ty, page.plancher, i18n, helv, inv.colonne_tva)?;
                 if line.kind == LinePdfKind::Priced {
                     cumul += line.line_total;
                 }
@@ -972,12 +972,14 @@ fn dessiner_report(
 }
 
 /// Les en-têtes de colonnes et leur filet, à partir de `ty` ; rend l'ordonnée de la
-/// première rangée.
+/// première rangée. `colonne_tva` à `false` (story fix-2218) : l'en-tête *TVA* ne se
+/// dessine pas ; les autres gardent leur abscisse.
 fn dessiner_en_tetes_de_colonnes(
     layer: &PdfLayerReference,
     i18n: &QrBillI18n,
     helv_bold: &IndirectFontRef,
     mut ty: f32,
+    colonne_tva: bool,
 ) -> f32 {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
@@ -1006,13 +1008,15 @@ fn dessiner_en_tetes_de_colonnes(
         Mm(ty),
         helv_bold,
     );
-    layer.use_text(
-        i18n.get("invoice-pdf-vat"),
-        9.0,
-        Mm(col_vat),
-        Mm(ty),
-        helv_bold,
-    );
+    if colonne_tva {
+        layer.use_text(
+            i18n.get("invoice-pdf-vat"),
+            9.0,
+            Mm(col_vat),
+            Mm(ty),
+            helv_bold,
+        );
+    }
     layer.use_text(
         i18n.get("invoice-pdf-line-total"),
         9.0,
@@ -1039,6 +1043,7 @@ fn garder_la_rangee(ty: f32, plancher: f32) -> Result<(), QrBillError> {
 }
 
 /// Une ligne de la pièce, à partir de `ty` ; rend l'ordonnée de la rangée suivante.
+/// `colonne_tva` à `false` (story fix-2218) : le taux ne se dessine pas.
 fn dessiner_ligne(
     layer: &PdfLayerReference,
     line: &InvoiceLinePdf,
@@ -1046,6 +1051,7 @@ fn dessiner_ligne(
     plancher: f32,
     i18n: &QrBillI18n,
     helv: &IndirectFontRef,
+    colonne_tva: bool,
 ) -> Result<f32, QrBillError> {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
@@ -1099,13 +1105,16 @@ fn dessiner_ligne(
         // Story 85-6 (AC-2, C-6-12), rétablie par la story 85-11 (AC-10) — le taux par la
         // seule fonction d'écriture des taux, dans la langue du document : « 8,1 % » en
         // français, « 8.1 % » ailleurs, espace 0x20 avant « % » (85-9, C-9-ORCH-1).
-        layer.use_text(
-            format_vat_rate(&line.vat_rate, i18n.langue_taux),
-            9.0,
-            Mm(col_vat),
-            Mm(ty),
-            helv,
-        );
+        // Story fix-2218 : hors inscription sans taux positif, ni taux ni « 0 % ».
+        if colonne_tva {
+            layer.use_text(
+                format_vat_rate(&line.vat_rate, i18n.langue_taux),
+                9.0,
+                Mm(col_vat),
+                Mm(ty),
+                helv,
+            );
+        }
         layer.use_text(
             format_ch(line.line_total, 2),
             9.0,
@@ -3627,6 +3636,7 @@ mod tests {
             creditor_vat_number: None,
             debtor_vat_number: None,
             supply_country: None,
+            colonne_tva: true,
         };
         (data, invoice, QrBillI18n::default())
     }
@@ -8365,6 +8375,80 @@ mod tests {
             .map(|(_, t)| t)
             .collect();
         assert_eq!(colonne, ["TVA", "8,1 %", "2,6 %"]);
+    }
+
+    // ----- Story fix-2218 — la colonne TVA d'une société hors inscription -----
+
+    /// Une pièce tout à 0 % de `n` lignes chiffrées, colonne TVA imprimée ou non.
+    fn piece_a_zero(n: usize, colonne_tva: bool) -> InvoicePdfData {
+        InvoicePdfData {
+            colonne_tva,
+            ..piece(
+                (1..=n)
+                    .map(|i| chiffree(&format!("Prestation {i}"), dec!(10.00)))
+                    .collect(),
+            )
+        }
+    }
+
+    /// Les textes d'un PDF, page par page, rendu en français.
+    fn pages_fr(inv: &InvoicePdfData) -> Vec<Vec<(f32, f32, String)>> {
+        let pdf = rendre(inv, &i18n_de("fr"), &[], Filigrane::Aucun).expect("rendu");
+        crate::empreinte::textes_par_page(&pdf)
+    }
+
+    /// Un texte **entier** égal à `t` sur la page (jamais une sous-chaîne : le N° TVA de la
+    /// société et celui du client contiennent « TVA » sans être la colonne).
+    fn porte(page: &[(f32, f32, String)], t: &str) -> bool {
+        page.iter().any(|(_, _, x)| x == t)
+    }
+
+    /// **fix-2218, critère 1** — `colonne_tva: false` : ni l'en-tête « TVA » ni « 0 % », rien à
+    /// l'abscisse de la colonne ; `true` : les deux, comme avant.
+    #[test]
+    fn sans_colonne_tva_ni_en_tete_ni_taux() {
+        let sans = pages_fr(&piece_a_zero(2, false));
+        assert_eq!(sans.len(), 1);
+        assert!(!porte(&sans[0], "TVA"), "{:?}", sans[0]);
+        assert!(!porte(&sans[0], "0 %"), "{:?}", sans[0]);
+        assert!(a_abscisse(&sans[0], COL_VAT).is_empty(), "{:?}", sans[0]);
+        // Le total s'intitule « Total » (aucun taux positif), les montants restent.
+        assert!(porte(&sans[0], "Total"), "{:?}", sans[0]);
+        assert!(porte(&sans[0], "Prestation 2"), "{:?}", sans[0]);
+
+        let avec = pages_fr(&piece_a_zero(2, true));
+        assert!(porte(&avec[0], "TVA"), "{:?}", avec[0]);
+        assert!(porte(&avec[0], "0 %"), "{:?}", avec[0]);
+        let colonne: Vec<String> = a_abscisse(&avec[0], COL_VAT)
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
+        assert_eq!(colonne, ["TVA", "0 %", "0 %"]);
+    }
+
+    /// **fix-2218, critère 1, pages de suite** — une pièce de plusieurs pages à `false` n'a
+    /// d'en-tête « TVA » sur aucune page ; la pagination (nombre de pages, place de chaque
+    /// autre texte) est la même à `true` et à `false`.
+    #[test]
+    fn sans_colonne_tva_sur_toutes_les_pages_et_meme_pagination() {
+        let sans = pages_fr(&piece_a_zero(70, false));
+        let avec = pages_fr(&piece_a_zero(70, true));
+        assert!(sans.len() > 1, "la pièce doit tenir sur plusieurs pages");
+        assert_eq!(sans.len(), avec.len());
+        for (rang, (s, a)) in sans.iter().zip(&avec).enumerate() {
+            assert!(!porte(s, "TVA"), "page {} : {s:?}", rang + 1);
+            assert!(!porte(s, "0 %"), "page {} : {s:?}", rang + 1);
+            assert!(a_abscisse(s, COL_VAT).is_empty(), "page {}", rang + 1);
+            if a.iter().any(|(_, _, t)| t.starts_with("Prestation ")) {
+                assert!(porte(a, "TVA"), "page {} : en-tête attendu", rang + 1);
+            }
+            let hors_colonne: Vec<&(f32, f32, String)> = a
+                .iter()
+                .filter(|(x, _, _)| (x - COL_VAT).abs() >= 0.01)
+                .collect();
+            let tous: Vec<&(f32, f32, String)> = s.iter().collect();
+            assert_eq!(tous, hors_colonne, "page {} : textes déplacés", rang + 1);
+        }
     }
 
     /// **M2, AC-4** — le rendu lit la TVA du pied, il ne la recalcule pas : un pied dont la

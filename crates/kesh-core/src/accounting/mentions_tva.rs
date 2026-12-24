@@ -25,6 +25,7 @@ use super::vat_form::{
     CHIFFRE_A_L_ETRANGER, CHIFFRE_EXCLUES, CHIFFRE_EXONEREES, CHIFFRE_PROCEDURE_DE_DECLARATION,
 };
 use super::vat_lines::CodeLu;
+use super::vat_settings::{MotifNonAssujetti, StatutTva};
 
 /// Une mention de TVA imprimée sous le total d'un document (C-6-1 : une fois par
 /// catégorie présente). L'ordre de déclaration est l'ordre d'impression : 220,
@@ -159,6 +160,36 @@ pub fn mentions_du_document(
         mentions.insert(MentionTva::Autoliquidation);
     }
     mentions.into_iter().collect()
+}
+
+/// Story fix-2218 — la société est-elle **hors inscription**, et seulement
+/// cela ? Seule écriture du motif pour l'impression de la colonne TVA.
+///
+/// `MotifNonAssujetti::AnneeNonReglee` (une inscription couvre la date, son
+/// année n'est pas réglée) est une société **inscrite** : `false`. Une date
+/// assujettie : `false`.
+pub fn hors_inscription(statut: &StatutTva) -> bool {
+    matches!(
+        statut,
+        StatutTva::NonAssujetti {
+            motif: MotifNonAssujetti::HorsInscription
+        }
+    )
+}
+
+/// Story fix-2218 — **la** règle de la colonne TVA d'un document imprimé
+/// (facture, rappel, avoir) : elle s'imprime, **sauf** si la société est hors
+/// inscription à la date qui fait foi ([`hors_inscription`]) **et** qu'aucun
+/// taux n'est strictement positif.
+///
+/// `taux` : les taux de **toutes** les lignes, en pourcent ; les lignes de
+/// commentaire et de titre portent un taux nul et ne comptent donc pas. Les
+/// taux se comparent en valeur (`8.1` = `8.10`).
+pub fn colonne_tva_imprimee(
+    hors_inscription: bool,
+    taux: impl IntoIterator<Item = Decimal>,
+) -> bool {
+    !hors_inscription || taux.into_iter().any(|t| t > Decimal::ZERO)
 }
 
 /// Un numéro TVA est-il présent (ni absent, ni blanc) ?
@@ -649,5 +680,110 @@ mod tests {
         assert!(!ETATS_DE_L_UE.contains(&"GB"));
         assert!(!ETATS_DE_L_UE.contains(&"CH"));
         assert!(!ETATS_DE_L_UE.contains(&"LI"));
+    }
+
+    // --- Story fix-2218 : la colonne TVA d'un document imprimé -------------
+
+    fn hors() -> StatutTva {
+        StatutTva::NonAssujetti {
+            motif: MotifNonAssujetti::HorsInscription,
+        }
+    }
+
+    fn annee_non_reglee() -> StatutTva {
+        StatutTva::NonAssujetti {
+            motif: MotifNonAssujetti::AnneeNonReglee,
+        }
+    }
+
+    fn assujetti() -> StatutTva {
+        use crate::accounting::vat_codes::VatMethod;
+        use crate::accounting::vat_settings::{
+            Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
+        };
+        StatutTva::Assujetti {
+            inscription: Inscription {
+                id: Some(1),
+                du: chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap(),
+                au: None,
+            },
+            reglage: ReglageAnnee {
+                year: 2026,
+                method: VatMethod::Effective,
+                periodicity: VatPeriodicity::Quarterly,
+                consideration: VatConsideration::Agreed,
+                received_authorized_on: None,
+                afc_reference: None,
+                prices_include_vat: false,
+                round_payable_to_5ct: false,
+            },
+        }
+    }
+
+    /// Seul le motif « hors inscription » compte ; l'année non réglée est une
+    /// société inscrite (mutation « non assujetti tout court » : rouge).
+    #[test]
+    fn hors_inscription_seulement_pour_ce_motif() {
+        assert!(hors_inscription(&hors()));
+        assert!(!hors_inscription(&annee_non_reglee()));
+        assert!(!hors_inscription(&assujetti()));
+    }
+
+    /// La table complète de la règle (critères 1 à 4).
+    #[test]
+    fn colonne_tva_table_complete() {
+        use rust_decimal_macros::dec;
+        let zero = || vec![dec!(0), dec!(0.00)];
+        let un_positif = || vec![dec!(0), dec!(8.10)];
+        // Critère 1 : hors inscription, tout à 0 → pas de colonne.
+        assert!(!colonne_tva_imprimee(hors_inscription(&hors()), zero()));
+        // Critère 2 : hors inscription, un taux positif → colonne.
+        assert!(colonne_tva_imprimee(
+            hors_inscription(&hors()),
+            un_positif()
+        ));
+        // Critère 4 : année non réglée, tout à 0 → colonne.
+        assert!(colonne_tva_imprimee(
+            hors_inscription(&annee_non_reglee()),
+            zero()
+        ));
+        // Critère 3 : assujetti, tout à 0 → colonne.
+        assert!(colonne_tva_imprimee(hors_inscription(&assujetti()), zero()));
+        // Aucune ligne chiffrée (que des commentaires) hors inscription → pas de colonne.
+        assert!(!colonne_tva_imprimee(true, Vec::<Decimal>::new()));
+        // Comparaison en valeur : 8.1 = 8.10, et un taux infime reste positif.
+        assert!(colonne_tva_imprimee(true, [dec!(8.1)]));
+        assert!(colonne_tva_imprimee(true, [dec!(0.01)]));
+    }
+
+    /// Implication (cas rare de la ligne de montant nul) : là où la colonne ne
+    /// s'imprime pas, le pied n'a aucun groupe à taux positif — jamais de TVA
+    /// sans colonne.
+    #[test]
+    fn sans_colonne_le_pied_n_a_aucun_taux_positif() {
+        use crate::accounting::pied::{ArrondiPied, LignePied, pied};
+        use crate::accounting::vat_documents::VatRounding;
+        use rust_decimal_macros::dec;
+        let jeux: Vec<Vec<LignePied>> = vec![
+            vec![LignePied::net(dec!(100), dec!(0))],
+            vec![
+                LignePied::net(dec!(100), dec!(0)),
+                LignePied::net(dec!(0), dec!(0.00)),
+                LignePied::net(dec!(-20), dec!(0)),
+            ],
+            vec![],
+        ];
+        for lignes in jeux {
+            if colonne_tva_imprimee(true, lignes.iter().map(|l| l.taux)) {
+                continue;
+            }
+            for regle in [VatRounding::PerRate, VatRounding::PerLine] {
+                let p = pied(&lignes, regle, ArrondiPied::Calcule { actif: true }).unwrap();
+                assert!(
+                    p.par_taux.iter().all(|g| g.taux <= Decimal::ZERO),
+                    "{lignes:?}"
+                );
+            }
+        }
     }
 }

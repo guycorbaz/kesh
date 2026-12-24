@@ -181,6 +181,14 @@ pub struct InvoicePdfData {
     /// les frais de rappel. `None` pour une facture ou un avoir (pas de
     /// régression). Même patron conditionnel qu'`origin_reference`.
     pub reminder: Option<ReminderPdf>,
+    /// Story fix-2218 — la colonne TVA s'imprime-t-elle ? **Déjà résolu** par
+    /// l'appelant (`kesh_core::accounting::mentions_tva::colonne_tva_imprimee` :
+    /// société hors inscription à la date qui fait foi et aucun taux positif →
+    /// `false`). À `false`, ni l'en-tête `invoice-pdf-vat` ni le taux des lignes
+    /// ne se dessinent, sur toutes les pages ; aucune autre colonne ne bouge et
+    /// la pagination ne change pas. Champ **obligatoire**, sans défaut : un site
+    /// oublié ne compile pas.
+    pub colonne_tva: bool,
 }
 
 /// Les montants d'un rappel (Story 25-4-b2, #416), **déjà calculés et arrondis**
