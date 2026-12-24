@@ -88,7 +88,7 @@ error-email-template-unknown-variables = Le template contient des variables inco
 # Erreurs système
 error-internal = Erreur interne
 error-service-unavailable = Service temporairement indisponible
-db-unavailable-banner = Base de données temporairement indisponible — réessai automatique en cours
+db-unavailable-banner = Base de données temporairement indisponible. Vérifiez l’état de votre dernière opération avant de recommencer.
 
 # Erreurs onboarding (Story 2.2)
 error-onboarding-step-already-completed = Cette étape de configuration a déjà été complétée
@@ -440,7 +440,7 @@ error-designated-account-not-postable = { $count ->
 }
 # Story 35-3 (#537) — un compte désigné retypé depuis sa désignation : une phrase par compte, puis la phrase d’action.
 error-designated-account-wrong-type = Le compte { $account }, désigné comme { $setting } dans Administration → Facturation, est un { $actual } ; ce réglage demande un { $expected }.
-error-designated-account-wrong-type-action = Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.
+error-designated-account-wrong-type-action = Rien n’a été enregistré. Un administrateur doit désigner, dans le réglage concerné, un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine —, puis l’opération pourra être relancée telle quelle.
 error-designated-account-setting-receivable = compte créance client
 error-designated-account-setting-vat-payable = compte TVA due
 error-designated-account-setting-payable = compte créanciers
@@ -1245,7 +1245,7 @@ invoice-pdf-error-too-long-other = Un champ de la QR-facture dépasse { $max } c
 invoice-pdf-error-iban-invalid = L'IBAN du compte bancaire principal n'est pas valable pour la QR-facture. Corrigez-le dans Administration → Comptes bancaires.
 invoice-pdf-error-qr-iban-invalid = Le QR-IBAN du compte bancaire principal n'est pas valable pour la QR-facture. Corrigez-le dans Administration → Comptes bancaires.
 invoice-pdf-error-internal = La QR-facture n'a pas pu être construite (erreur interne, non corrigeable depuis l'écran). Contactez l'administrateur.
-invoice-pdf-error-amount-invalid = Le montant à payer est hors des bornes admises par la QR-facture (de 0.01 à 999 999 999.99).
+invoice-pdf-error-amount-invalid = Le montant à payer est hors des bornes admises par la QR-facture (de 0.01 à 999’999’999.99).
 invoice-pdf-error-currency-invalid = La devise n'est pas admise par la QR-facture (CHF ou EUR).
 invoice-pdf-error-country-invalid = Le code pays « { $code } » n'est pas un code ISO valide.
 invoice-pdf-error-country-invalid-company = Le pays de l'entreprise (« { $code } ») n'est pas un code ISO valide. Corrigez-le dans Paramètres → Organisation.
@@ -3707,7 +3707,7 @@ supplier-invoices-err-stale = Cette facture a été modifiée entre-temps : rech
 # date, la phrase sans date ; la consigne, aux seuls rôles qui dévalident.
 supplier-invoices-unvalidate-batch-warning = Cette facture figure dans le lot de paiement n° { $batch }, confirmé le { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Cette facture figure dans le lot de paiement confirmé n° { $batch }.
-supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté le paiement de cette facture, elle a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.
+supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté le paiement de cette facture, elle a déjà été payée : vérifiez le relevé avant de changer son montant.
 supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # Story 30-2b (#685) — la facture se crée à côté du document (page `/supplier-invoices/new`,
@@ -4370,6 +4370,8 @@ invoice-unvalidate-confirm-body = Son écriture comptable sera supprimée et la 
 invoice-unvalidate-keeps-number = Numéro conservé :
 invoice-unvalidated-success = Facture repassée en brouillon
 invoice-unvalidate-error = Erreur lors de la dévalidation
+invoice-unvalidate-error-fiscal-year-closed = Cette facture appartient à un exercice clôturé : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir.
+invoice-unvalidate-error-later-fiscal-year-closed = « { $name } », postérieur, est clôturé et son bilan reprend cette facture : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir, ou demandez à un administrateur de rouvrir les exercices postérieurs clôturés, du plus récent au plus ancien.
 invoice-delete-numbered-warning = Cette facture porte déjà le numéro { $number } : le supprimer laissera un trou définitif dans la séquence, le compteur ne redescendant pas.
 invoice-delete-confirm-body-context = Confirmer la suppression de la facture du { $date } pour { $contact } ?
 invoice-validate-success-no-number = Facture validée

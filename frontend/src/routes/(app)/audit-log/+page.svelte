@@ -83,19 +83,30 @@
 	// écraserait celle du filtre affiché, sans rien signaler.
 	let requestSeq = 0;
 
+	/**
+	 * Une plage inversée est refusée ICI, à la liste comme à l'export (#1965) : la route
+	 * la refuserait aussi, mais avec les noms de ses paramètres (« dateFrom … dateTo »),
+	 * que l'écran ne montre pas. Rend le message, ou `null` si la plage est valable.
+	 */
+	function plageInversee(): string | null {
+		if (dateFrom && dateTo && dateFrom > dateTo) {
+			return i18nMsg(
+				'audit-log-error-date-range',
+				'La date de début doit précéder ou égaler la date de fin.',
+			);
+		}
+		return null;
+	}
+
 	async function loadList() {
 		const seq = ++requestSeq;
 		loading = true;
 		listError = '';
-		// Une plage inversée est refusée ICI, dans la langue de l'interface :
-		// la route la refuserait aussi, mais avec un message non traduit.
-		if (dateFrom && dateTo && dateFrom > dateTo) {
+		const refus = plageInversee();
+		if (refus !== null) {
 			entries = [];
 			total = 0;
-			listError = i18nMsg(
-				'audit-log-error-date-range',
-				'La date de début doit précéder ou égaler la date de fin.',
-			);
+			listError = refus;
 			loading = false;
 			return;
 		}
@@ -194,8 +205,13 @@
 
 	async function exportCsv() {
 		if (exporting) return;
-		exporting = true;
 		exportError = '';
+		const refus = plageInversee();
+		if (refus !== null) {
+			exportError = refus;
+			return;
+		}
+		exporting = true;
 		try {
 			await exportAuditLogCsv(buildQuery());
 		} catch (err) {

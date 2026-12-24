@@ -460,7 +460,12 @@ describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () =>
 		amountDue: string,
 		unpaidReminderFees: string | null | undefined,
 		feeIncomeAccountId: number | null | undefined,
-		opts: { isAdmin?: boolean; errorMsg?: string } = {},
+		opts: {
+			isAdmin?: boolean;
+			errorMsg?: string;
+			accounts?: AccountResponse[];
+			labelAccounts?: AccountResponse[];
+		} = {},
 	) {
 		const onConfirm = vi.fn();
 		const r = render(SettleInvoiceDialog, {
@@ -472,13 +477,28 @@ describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () =>
 			feeIncomeAccountId,
 			isAdmin: opts.isAdmin ?? false,
 			errorMsg: opts.errorMsg ?? '',
-			accounts: [PRODUIT],
+			accounts: opts.accounts ?? [PRODUIT],
+			...(opts.labelAccounts ? { labelAccounts: opts.labelAccounts } : {}),
 			bankAccounts: [banque],
 			onConfirm,
 		});
 		const input = () => document.getElementById('settle-amount') as HTMLInputElement;
 		return { ...r, onConfirm, input };
 	}
+
+	// #2203 — le libellé du compte des frais se lit dans `labelAccounts` (la liste
+	// complète, archivés compris) ; sans elle, dans `accounts`.
+	it('compte des frais archivé, absent de `accounts`, présent dans `labelAccounts` : « numéro nom (archivé) » (mutation : prop ignorée)', async () => {
+		const { input, findByTestId } = ouvrirFrais('100.00', '30.00', 77, {
+			accounts: [],
+			labelAccounts: [{ ...PRODUIT, active: false }],
+		});
+		await saisir(input(), '110.00');
+		const part = (await findByTestId('settle-fee-part')).textContent ?? '';
+		expect(part).toContain('3800 Frais de rappel');
+		expect(part).toContain('(archivé)');
+		expect(part).not.toContain('#77');
+	});
 
 	it('borne exacte : reste dû + frais passe, un centime de plus est refusé (mutation : borne au reste dû seul)', async () => {
 		const { input, queryByText, findByText, getByTestId, onConfirm } = ouvrirFrais(
