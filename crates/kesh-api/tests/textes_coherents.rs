@@ -2322,9 +2322,15 @@ fn kesh_style_bleu_clair_reserve_aux_puces() {
     // Positif : le fichier lu porte bien les deux puces en bleu clair.
     let puces = sty
         .lines()
-        .filter(|l| l.trim_start().starts_with("label=\\color{keshPrimaryLight}"))
+        .filter(|l| {
+            l.trim_start()
+                .starts_with("label=\\color{keshPrimaryLight}")
+        })
         .count();
-    assert_eq!(puces, 2, "kesh-style.sty : deux puces en keshPrimaryLight attendues");
+    assert_eq!(
+        puces, 2,
+        "kesh-style.sty : deux puces en keshPrimaryLight attendues"
+    );
     let fautives = lignes_bleu_clair_hors_puces(&sty);
     assert!(
         fautives.is_empty(),

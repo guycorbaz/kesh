@@ -911,7 +911,9 @@ mod tests {
                         );
                         d += 1;
                     }
-                    Some(_) => panic!("(e) {raw:?} : serverAccepts hors de l'alphabet, non éprouvée"),
+                    Some(_) => {
+                        panic!("(e) {raw:?} : serverAccepts hors de l'alphabet, non éprouvée")
+                    }
                     None => {}
                 },
                 _ => {}
