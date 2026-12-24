@@ -173,7 +173,7 @@ La 114-1 tient `docs/api-external.md` et `sauvegarde-et-restauration.tex` ; l'or
 - [x] **5. #1201** : § 3.
 - [x] **6. #1743, #1857** : §§ 4, 5 ; dans `rapports-comptables.tex`, la seule ligne `:164`, aucun passage de TVA (D5).
 - [ ] **6 bis. #867, #2068 (phrases confiées)** : § 10 ; la phrase de #2068 seulement avec ou après le correctif de `slugify_max` de la 114-2.
-- [ ] **7. #2207** (D1) : § 8, les cinq lignes de la feuille, garde verte, captures.
+- [x] **7. #2207** (D1) : § 8, les cinq lignes de la feuille, garde verte, captures (prises à la remédiation de la revue de code, passe 1 : Dev Agent Record § *Remédiation de la revue de code, passe 1*).
 - [x] **8. #1698, #1699** : § 7 ; `bash scripts/tests/ci-seuls-artefacts.test.sh` vert.
 - [x] **9. Manuel** (règle « toute règle visible s'écrit au manuel ») : la story ne crée ni ne change aucune règle ; elle **corrige** des phrases qui décrivaient autre chose que le code. Règles visibles touchées, chacune à son lieu, vérifiées par la passe de revue :
   - **manuel utilisateur** : une adresse de rapport sans présentation prend la présentation en cours, celle que retient le navigateur et qui suit les choix de la visite (`rapports-comptables.tex:164`, #1743) ;
@@ -270,6 +270,7 @@ Dans la déclaration du fichier d'epic pour la 114-1 : `docs/api-external.md`, `
   - **Décomptes recomptés** : 13 listées = **12 fermes** (#1042, #1675, #1201, #1743, #1857, #1068, #1069, #1145, #1698, #1699, #2207, #2106) + **0 conditionnelle** + **1 sortie** (#1670) ; critères : AC1 à AC12 (douze) ; `keshPrimaryLight` 8 lignes ; `checkout@v4` 9, `codeql-action@v3` 2 ; « ordre global » réglages → comptes : 6 sites. Une passe de plus est due (MEDIUM corrigés).
 - 2026-12-24 — **Validation, passe 3 (Fable 5.2)** : 0 finding au-dessus de LOW ; LOW corrigés ; boucle close. Rapport `kesh-gate-logs/e114/validation-114-1-p3.md` : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW (8)**, tous retenus, corrigés en un lot de texte (fiche seule), chacun vérifié par `grep` : L1 jumeau `carnet-d-adresses.tex:93` ajouté aux tâches 9 et 10 (relu, non touché) ; L2 `:323` et `:374` du document inscrits au § 3 ; L3 recompte « ordre global » : **cinq** sites réglages → comptes, `company_invoice_settings.rs:1741` et `kesh-seed/src/pieges.rs:397` classés à part ; L4 « always » borné aux flux cités, inventaire clos en angle mort, point de départ à l'étape 0 ; L5 annotations de la fiche 35-6 après la fin du tableau ou de l'item ; L6 garde : lignes de commentaire exemptées, pas de `G37`, place près de `version_des_manuels` ; L7 #1512 (114-2), Epic 88 et milestones renvoyés à l'orchestrateur ; L8 tâche 9, D5 (`:163-164`), exports des rapports.
 
+- 2026-12-24 — **Revue de code, passe 1 (Fable 5.2)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW (9). Remédiation (Opus 5.5) : M1 rendu des manuels français hors dépôt et captures avant/après (garde, deux pages intérieures), aucun PDF du dépôt changé ; L1 à L6 et L8 corrigés en un lot (guide, garde #2207 resserrée vue rouge puis verte, doc-comment, fiche, README des manuels) ; L7 non réécrit (commit poussé), consigné ; aucun finding écarté. Une passe ciblée est due (la remédiation touche un test).
 
 ## Dev Agent Record
 
@@ -300,7 +301,7 @@ Relevés rejoués avant tout correctif, sur l'arbre de `154b3e847` augmenté du 
 ### Laissé en attente (questions)
 
 - **#2068 (§ 10, phrase confiée) : non écrite.** Le correctif de `slugify_max` de la 114-2 n'est ni dans cette branche ni dans `origin/epic/114-nettoyage` (`util.rs:85-86` ne retire que le tiret final ; `story/114-2-rust-dette-et-tests` ne touche pas `util.rs` au relevé). Écrite aujourd'hui, la phrase promettrait ce que le code ne fait pas : elle entre avec ce correctif ou après lui (orchestrateur, à la fusion de la 114-2). Tâche 6 bis laissée ouverte pour cette seule phrase.
-- **Captures de #2207 : non prises.** Le `make admin` (copie de `docs/manual/` hors du dépôt, sous `mem-guard`) a attendu 30 min une place sans démarrer, puis a été arrêté ; aucun PDF du dépôt n’a été régénéré. Captures avant/après de la page de garde et d’une page intérieure : à l’orchestrateur.
+- **Captures de #2207 : non prises au développement** (le `make admin` a attendu 30 min une place sans démarrer, puis a été arrêté) ; **prises à la remédiation de la revue de code, passe 1** (ci-dessous).
 - Aucune question au Project Lead.
 
 ### Ce qui a tourné
@@ -314,6 +315,24 @@ Tout sous `scripts/mem-guard.sh`, une commande lourde à la fois, `CARGO_TARGET_
 - `bash scripts/tests/ci-seuls-artefacts.test.sh` : aucune assertion en échec.
 - **Non joués ici** (orchestrateur, serveur d'exécution) : gate complet, `gate-ci.sh`, E2E complet ; CI de la PR ; essai CodeQL (`gh workflow run codeql.yml --ref story/114-1-documentation-et-ci`, écriture sur GitHub).
 
+### Remédiation de la revue de code, passe 1 (Opus 5.5, 2026-12-24)
+
+Rapport : `kesh-gate-logs/e114/revue-114-1-p1.md` (Fable 5.2) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW (9). Chaque prémisse relue au code avant correctif ; aucune réfutée.
+
+- **M1 (AC9, rendu de la feuille)** : `docs/manual/` copié par `cp -r` dans `kesh-gate-logs/e114/114-1/rendu/manual/`, feuille de la branche, `make -B fr` sous `mem-guard` (`p1-make-fr.log`) : les quatre PDF français construits, stables (manuel administrateur 228 pages, manuel utilisateur, brochure, fiche technique). Captures (80 dpi, thème clair) dans `kesh-gate-logs/e114/114-1/captures/`, « avant » tirées du PDF du dépôt (v0.29.0, ancienne feuille), « après » de la copie : `avant-` et `apres-admin-garde-001.png` (page de garde : l'étiquette « Documentation technique » passe du bleu clair au blanc), `avant-` et `apres-admin-p17-017.png` (page 16 imprimée : chemins `\keshpath` `.env`, en-têtes « Règles et limites »), zooms `avant-` et `apres-admin-p17-zoom-017.png` (160 dpi : `.env` passe du bleu clair au bleu foncé, les puces restent bleu clair), `avant-` et `apres-admin-p183-183.png` (titres `\paragraph` « Ce qu'est MCP. », « Le parcours d'une requête. », chemins `/mcp`). Aucun défaut de rendu vu. **Aucun PDF du dépôt n'a changé** (`git status --short | grep -c pdf` : 0). Relevé hors périmètre, préexistant (identique avant et après) : dans le cadre de version de la couverture, « Version 0.29.0 | 2026-12-24 » s'écrit en noir sur fond bleu, que la feuille ne touche pas dans cette story ; à l'orchestrateur.
+- **L1** : `docs/api-external.md`, refus `VALIDATION_ERROR` borné à « (les deux bornes données) » (`period.rs:41-70` : une borne seule, contrôlée dans l'exercice, ne peut pas dépasser l'autre).
+- **L2** : ligne « Rapports » du tableau : le renvoi vaut pour les rapports d'un exercice ; la balance âgée (arrêtée au jour même) et la synthèse de l'accueil ont la leur.
+- **L3** : paramètres du grand livre décrits sur place (`from`, `to`, dates obligatoires, sans exercice), le renvoi ne portant plus que sur le franchissement des fins d'exercice.
+- **L4** : garde de #2207 resserrée : seules les deux lignes exactes de `PUCES_BLEU_CLAIR` sont admises ; la sonde positive compte ces mêmes lignes. Sonde neuve (ligne `label=\color{keshPrimaryLight}Texte…`) **vue rouge** (`p1-rouge-l4.log` : `left: [1, 2]`, `right: [1, 2, 7]`, 2 tests, 1 vert, 1 rouge ; commit `097e8181e` de la sonde seule), puis verte.
+- **L5** : doc-comment `opening_balances.rs` et tableau de la fiche : alphabet `[0-9._+eE-]`.
+- **L6** : tâche 7 cochée ; chapeau annoté (daté).
+- **L7** (« boucle close » dans le message de `154b3e847`) : commit déjà poussé, non réécrit ; le corps du squash dira « terminée ».
+- **L8** : `docs/manual/README.md:236`, extrait de workflow : `actions/checkout@v7`.
+
+**Propagation** (grep de la valeur, tout le dépôt) : `complétées par celles de l'exercice` 0 ; `[0-9._+-eE]` 0 (deux sites corrigés) ; `checkout@v4` 0 hors copies du cadre (`.claude/skills/`, `_bmad/`) et relevés historiques de la fiche et du fichier d'epic ; `label=` dans `kesh-style.sty` : les deux puces seules.
+
+**Contrôles** (sous `mem-guard`, une commande lourde à la fois, `CARGO_TARGET_DIR=…/kesh-cargo/114-1`, base `kesh_114_1`) : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; `cargo nextest run -p kesh-api -E 'binary(textes_coherents) | test(solde_ouverture_parite_ecran_serveur) | binary(reports_e2e)'` : **135 tests, 135 verts** (textes_coherents 79, reports_e2e 55, test de parité 1) (`p1-vert-rust.log`). Frontend non rejoué : aucun fichier du frontend touché par la remédiation.
+
 ### File List
 
 - `.github/workflows/ci.yml`, `codeql.yml`, `deploy-pages.yml`, `release.yml`
@@ -324,6 +343,7 @@ Tout sous `scripts/mem-guard.sh`, une commande lourde à la fois, `CARGO_TARGET_
 - `crates/kesh-api/tests/textes_coherents.rs`
 - `docs/MULTI-TENANT-SCOPING-PATTERNS.md`
 - `docs/api-external.md`
+- `docs/manual/README.md` (extrait de workflow : `checkout@v7`, revue de code passe 1, L8)
 - `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
 - `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
 - `docs/manual/shared/kesh-style.sty`
