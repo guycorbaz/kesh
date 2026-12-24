@@ -5,9 +5,9 @@
  * Le serveur compte, pour chaque transaction en attente, ce qui lui ressemble déjà aux livres
  * (`alreadyBooked`, `GET /reconciliation/proposals`) ; ce module en tire **le texte de
  * l'avertissement** de la ligne et **la condition** qui fait demander confirmation avant
- * *Accepter*, *Écriture manuelle*, *Éclater* et — depuis la Story 35-4 (#1023) — *Rejeter*.
- * Une seule condition pour les deux : une ligne
- * est signalée si et seulement si elle porte un avertissement.
+ * *Accepter*, *Écriture manuelle*, *Éclater*, — depuis la Story 43-3 (#823) — *Régler des
+ * factures…* et — depuis la Story 35-4 (#1023) — *Rejeter*.
+ * Une seule condition pour tous ces gestes : une ligne est signalée si et seulement si elle porte un avertissement.
  *
  * Rien n'est rattaché ni rejeté d'office (règle « un appariement automatique propose, il ne crée
  * jamais ») : l'avertissement renvoie au bouton *Rattacher à une écriture existante* de la ligne —

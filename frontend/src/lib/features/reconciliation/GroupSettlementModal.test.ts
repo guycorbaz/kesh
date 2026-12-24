@@ -1260,8 +1260,10 @@ describe('GroupSettlementModal — gardes de concurrence (D4, AC3)', () => {
 	});
 
 	// Story 48-14 (#1262, D3) : la modale ne choisit plus entre relire et ne rien faire ; elle dit au
-	// parent que le règlement a abouti en arrière-plan, et le parent relit quand aucune modale n'est
-	// ouverte (avant : `onSuccess` si la modale restait fermée).
+	// parent que le règlement a abouti en arrière-plan, et le parent relit dès que rien ne retient
+	// la relecture — aucune modale ouverte, aucun lot *Accepter*/*Rejeter* en cours
+	// (`reloadMustWait()`) ; un lot ne lance pas de relecture différée à sa fin (avant : `onSuccess`
+	// si la modale restait fermée).
 	it('fermée pendant l’envoi, le règlement passé : le parent est averti, en arrière-plan', async () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
 		const { r, cb } = monter(proposal('800.00'));
