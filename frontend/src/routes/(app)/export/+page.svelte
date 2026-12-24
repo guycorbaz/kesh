@@ -73,7 +73,7 @@
 		<p>
 			{i18nMsg(
 				'export-global-content-includes',
-				"L'export contient un fichier CSV par sorte de données : plan comptable, exercices, écritures et leurs lignes, contacts et personnes de contact, produits, comptes analytiques, factures de vente et leurs lignes, avoirs et leurs lignes, règlements, factures fournisseurs et leurs lignes, pièces fournisseurs importées, lots de paiement et leurs postes, comptes bancaires, imports et transactions, taux de TVA, codes TVA et leurs équivalences, inscriptions au registre de la TVA et réglages TVA par année, décomptes de TVA déposés avec leurs lignes, leurs pièces et leurs comptabilisations annulées, cours de change, paramètres de facturation et de rappel, règles de réconciliation, profils d'import, journal d'audit — et un manifeste metadata.json avec le hash SHA-256 de chaque fichier.",
+				"L'export contient un fichier CSV par sorte de données, notamment : plan comptable, exercices, écritures et leurs lignes, contacts et personnes de contact, produits, comptes analytiques, factures de vente et leurs lignes, avoirs et leurs lignes, règlements, factures fournisseurs et leurs lignes, pièces fournisseurs importées, lots de paiement et leurs postes, comptes bancaires, imports et transactions, taux de TVA, codes TVA et leurs équivalences, inscriptions au registre de la TVA et réglages TVA par année, décomptes de TVA avec leurs lignes, la liste de leurs pièces et leurs comptabilisations annulées, cours de change, paramètres de facturation et de rappel, règles de réconciliation, profils d'import, journal d'audit — et un manifeste metadata.json avec le hash SHA-256 de chaque fichier.",
 			)}
 		</p>
 		<p class="mt-2">

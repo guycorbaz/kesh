@@ -564,7 +564,9 @@ de la fonction `login` est par moments interrompu par une navigation vers
 `/login?reason=session_expired`. Environ un test sur quarante dans ces deux fichiers, et le test
 touché change d'un passage à l'autre (vus : `diminutions-codees.spec.ts:277`,
 `supplier-invoice-vat-codes.spec.ts:239` et `:323`). **Prouvée sur `main`** (`c76a11939`) le
-2026-12-24, par quatre rejeux isolés : un rouge, trois verts. **La cause n'est pas établie.** Un gate
+2026-12-24, par quatre rejeux isolés sur le serveur d'exécution : `main-rejeu-2specs`,
+`main-rejeu-s1` et `main-rejeu-s2` verts, `main-rejeu-s3` rouge (`:323`) ; leurs journaux sont
+hors du dépôt. **La cause n'est pas établie.** Un gate
 peut donc porter **zéro à deux échecs de plus, dans ces deux seuls fichiers**, sur ce message ; un
 rouge ailleurs, ou sur un autre message dans ces fichiers, n'est pas la KF-077.
 

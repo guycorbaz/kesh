@@ -195,7 +195,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // civile — un autre logiciel en a besoin pour relire les décomptes.
     "vat_registrations",
     "vat_years",
-    // Story 84-1 (C-1-15) : les décomptes de TVA déposés, leurs lignes comptées
+    // Story 84-1 (C-1-15) : les décomptes de TVA (tous statuts), leurs lignes comptées
     // et la liste de leurs pièces — conservation (art. 70 LTVA) ; les fichiers
     // des pièces restent dans la seule sauvegarde.
     "vat_returns",
