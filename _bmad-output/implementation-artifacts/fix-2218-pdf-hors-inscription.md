@@ -136,7 +136,7 @@ afin que **mes documents ne laissent pas croire que je facture une taxe à 0 %**
   (`tauxProvisoire` ne vaut `true` que liste vide, sélecteur désactivé).
 - **Fiche** (`src/routes/(app)/invoices/[id]/+page.svelte`) : charge le statut à `invoice.date` (`:202-218`,
   `vat.registration`), affiche toujours la colonne « TVA % » (`:1833`, cellule `invoice-line-vat-rate-{index}`
-  `:1867`), compte ses colonnes par `COLONNES_LIGNES = 6 + (showVatColumn ? 1 : 0)` (`:236`) et pose le pied commun
+  `:1867`), compte ses colonnes par `COLONNES_LIGNES = 6 + (showVatColumn ? 1 : 0)` (`:237`) et pose le pied commun
   `DocumentFooter` (`:1891-1895`), qui imprime déjà « Total » seul sans taux positif ni arrondi.
 
 ### Autres défauts de taux, hors de la règle
@@ -326,9 +326,9 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
   `colonne_tva_imprimee(true, taux)` vaut `false`, `pied(…)` ne rend aucun groupe à taux positif.
 - **Forme des assertions de PDF** (kesh-qrbill et kesh-api) : le texte est la suite des textes dessinés
   (`empreinte::textes`, joints par `|` dans `pdf_pied_mentions_e2e.rs:189-195`) ; la colonne se prouve par **texte
-  entier** — `!t.split('|').any(|x| x == "TVA")` et `!…any(|x| x == "0 %")` (patron de `:504`) —, et, si
+  entier** — `!t.split('|').any(|x| x == "TVA")` et `!…any(|x| x == "0 %")` (patron de `:500`) —, et, si
   `empreinte::textes` rend l'abscisse, par l'absence de tout texte à l'abscisse `COL_VAT`. **Jamais de
-  `contains("TVA")`** : le N° TVA de la société (`NUMERO_SOCIETE = "N° TVA: CHE-109.322.551 TVA"`, `:206`) et celui
+  `contains("TVA")`** : le N° TVA de la société (`NUMERO_SOCIETE = "N° TVA: CHE-109.322.551 TVA"`, `:200`) et celui
   du client contiennent la sous-chaîne.
 - **`kesh-qrbill`** (`src/pdf.rs`, par `textes_du_pdf`) : `colonne_tva: false` → aucun texte égal à « TVA » ni à
   « 0 % » ; `true` → les deux, comme aujourd'hui ; un document de **plusieurs pages** à `false` → aucun en-tête
@@ -348,7 +348,7 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
      exercice 2028) : « 0 % » présent ; **mutation** « non
      assujetti tout court » : rouge ;
   5. `rappel_hors_inscription_sans_colonne` — le rappel de la facture du test 1, rendu comme son modèle
-     `le_rappel_d_une_facture_cochee_porte_la_mention` (`:452-503`) : par un appel direct à `render_document(…,
+     `le_rappel_d_une_facture_cochee_porte_la_mention` (`:453-504`) : par un appel direct à `render_document(…,
      PdfDocument::Reminder …)`, la fonction même que l'envoi appelle (`invoice_email.rs:604-612`), sans SMTP ni
      route d'envoi : aucun texte égal à « TVA » ni à « 0 % » ;
   6. `avoir_lit_le_statut_a_la_date_de_la_facture` — inscription dès le 2026-04-01 ; facture du 2026-03-10 tout à
@@ -364,7 +364,7 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
   `invoice_frozen_pdf_e2e.rs`, `invoice_line_types_e2e.rs`, `invoice_pdf_e2e.rs`, `pdf_avant_apres_e2e.rs`,
   `pdf_pied_mentions_e2e.rs` — ; `grep -rln '/pdf' crates/kesh-api/tests | wc -l` en rend 31 à `11088b168`, la validation en comptait 28 sur un
   motif plus étroit). La lecture de la validation n'en trouve aucun qui
-  casse (`pdf_avant_apres_e2e.rs` : pièces à 7,70 %, 2,60 % et 8,10 % ; `pdf_pied_mentions_e2e.rs:233` lit « 0 % »
+  casse (`pdf_avant_apres_e2e.rs` : pièces à 7,70 %, 2,60 % et 8,10 % ; `pdf_pied_mentions_e2e.rs:236` lit « 0 % »
   sous inscription) : constat de lecture, **le gate complet juge**. Chaque site touché se résout (inscription posée
   au montage, ou attente corrigée) et se liste au Dev Agent Record ; aucune référence d'empreinte ne se recapture.
 - **Frontend (vitest)** :
@@ -390,7 +390,9 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
     `8.10, 2.60, 0.00` → le panneau de création propose `0.00` (**rouge sur `main`**, qui prend la première
     valeur) ; même liste reçue **après** l'ouverture (`tauxProvisoire`) → `0.00` ; liste sans `0.00` → `8.10`
     (Q3) ; une inscription (passée) dans les réglages → `8.10` ; liste `2.60, 8.10, 0.00`, société inscrite →
-    `8.10` (unification) ; réglages en échec → défaut d'une société inscrite ; un article modifié garde son taux.
+    `8.10` (unification) ; réglages en échec → défaut d'une société inscrite ; un article modifié garde son taux ;
+    défaut `0.00`, l'utilisateur choisit `8.10` puis enregistre → `createProductMock` reçoit `vatRate: '8.10'`
+    (critère 13, « le taux choisi part tel quel »).
     La simulation par défaut (`:131`, liste `8.10` seule) ne contient pas 0 : les tests existants gardent `8.10` ;
     ceux qui posent une liste avec `0.00` et ouvrent la création se relisent à la tâche 0 (même résolution :
     inscription posée, non attente réécrite) ;
@@ -452,6 +454,12 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
         normal (8,1 % aujourd'hui) ; le renvoi de `facturation.tex` y pointe ;
       - corriger `:268` (« rien ne change pour elle, sauf le pied ») par un renvoi à la règle ; à `:726` (« Au pied
         et dans la colonne *TVA* des lignes ») et à `:297`, un renvoi à la règle, sans la réécrire ;
+      - **marqueurs de règle** (`docs/manual/guide-de-redaction.md` § 12) : chaque règle neuve porte son marqueur
+        `% R###`, réservés à partir de **R1914** (le plus grand, R1913, relevé sur toutes les branches distantes à la
+        validation ; à revérifier libre à la tâche 0), au plus deux par puce ; le guide de rédaction est cité au
+        prompt de développement et à celui de chaque passe de revue (§ 11) ;
+      - le cas rare de C3 (avoir d'une facture d'avant l'inscription, ligne au code exclu ou exonéré : pas de
+        colonne, mais la mention du code s'imprime) s'écrit en une phrase, à côté de la règle de l'avoir ;
       - aucun PDF commité (régénérés à la release) ; DE, IT, EN : manuels non traduits, rien à faire (contrôler par
         `grep` qu'aucune phrase équivalente n'y vit).
 - [ ] **7. Recette visuelle** (base de démonstration, thème clair ; captures dans `kesh-gate-logs/fix-2218/`, jointes
@@ -503,7 +511,12 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
 - **Article neuf, réglages TVA encore en vol** à l'ouverture du panneau (lus à `onMount`) ou en échec : le défaut
   d'une société inscrite, sans attente (variante la plus simple ; angle mort assumé).
 - **Inscription saisie ou corrigée après coup** : un rappel envoyé ou un avoir téléchargé ensuite suit le nouveau
-  statut ; une facture figée et présente ne change pas.
+  statut ; une facture figée et présente ne change pas. La **fiche** de la facture suit la règle du jour, non le
+  PDF figé : pour une facture figée avant la mise à jour (hors inscription, tout à 0 %), la fiche perd sa colonne
+  alors que le PDF servi la garde ; l'inverse vaut pour une inscription saisie après le figeage.
+- **Avoir d'après l'inscription d'une facture d'avant, ligne au code exclu ou exonéré** (C3, réponse du
+  contributeur de la TVA du 2026-12-24) : la colonne se lit à la date de la facture (pas de colonne), mais la
+  mention du code, lue à la date de l'avoir, s'imprime. Rien de faux dans les comptes (manuel, une phrase).
 - **Statut en échec** à l'écran : la colonne s'affiche et le défaut reste le défaut actuel — 8,10 s'il est dans la
   liste, sinon le premier taux (comportement actuel ; testé, critère 9). Il en va de même pendant la relecture d'une
   nouvelle date après un échec (`statusState` reste `'error'`) : la ligne neuve prend ce défaut sans attendre.
@@ -556,22 +569,35 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
 
 ## Questions pour le contributeur (domaine de la TVA)
 
+**Réponses du contributeur de la TVA, 2026-12-24** (relecture `kesh-gate-logs/e80/relecture-beat-2026-12-24.md`,
+§ *Fiche fix-2218*) : **d'accord partout** (C1 à C5) ; C3 avec un cas rare à écrire. Aucune question ne reste
+ouverte : **le développement n'attend plus le contributeur**. Le test 6 et la phrase de `facturation.tex:746`
+(tâche 6) suivent les propositions, désormais acceptées. Un avis contraire ultérieur ouvrirait une CR
+(`feature_request.yml`) avant tout changement.
+
 - **C1 — Ce qui reste du mot « TVA » hors inscription.** Le **N° TVA du client** (« N° TVA client: … ») s'imprime
   s'il est figé sur la facture, et la **mention d'autoliquidation** si la case est cochée (85-6b1 : « quel que soit
   l'assujettissement »). La règle ne les vise pas ; les tests de l'AC 1 prennent un client sans numéro et sans case.
   **Proposition : les garder** (identification du client, geste explicite de l'utilisateur).
+  **Réponse du contributeur, 2026-12-24 : d'accord.**
 - **C2 — L'arrondi.** Avec un arrondi aux 5 centimes non nul, le pied d'une société hors inscription imprime *Net*,
   *Brut*, *Arrondi* puis *Total* (aucun mot « TVA »). **Proposition : garder**, hors du périmètre.
+  **Réponse du contributeur, 2026-12-24 : d'accord.**
 - **C3 — L'avoir, deux dates.** La colonne se lit à la date de la facture créditée (cette règle), les mentions à la
   date de l'avoir (85-6, C-6-13). **Proposition : garder l'asymétrie** dans cette story ; l'aligner serait un autre
   changement de règle. Conséquences visibles : l'avoir daté pendant l'inscription d'une facture d'avant portera le
   N° TVA de la société sans colonne ni taux ; l'avoir daté après la fin de l'inscription d'une facture inscrite
   portera la colonne et « 0 % » sans N° TVA de la société.
+  **Réponse du contributeur, 2026-12-24 : d'accord**, avec un cas rare à écrire : facture d'avant l'inscription,
+  avoir d'après, ligne au code exclu ou exonéré — pas de colonne, mais la mention du code s'imprime ; rien de faux
+  dans les comptes (cas rares, tâche 6).
 - **C4 — La fiche** : le Project Lead a retenu la variante A (Q1, 2026-12-24) ; vous convient-elle comme
   « alignement » ? L'écran de l'avoir n'est pas aligné dans cette story : son détail garde le taux de chaque ligne
   (cas rare ci-dessus).
+  **Réponse du contributeur, 2026-12-24 : d'accord.**
 - **C5 — Avoir partiel** : sans objet aujourd'hui (un avoir est toujours total, `credit_notes.rs:192-195`) ;
   question retirée.
+  **Réponse du contributeur, 2026-12-24 : d'accord.**
 
 ## Notes de version
 
@@ -583,7 +609,7 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   téléchargée ni envoyée. Il peut donc arriver qu'une facture déjà émise garde sa colonne « TVA » alors que son
   nouveau rappel ou son avoir n'en ont pas : c'est voulu. À l'écran, une ligne neuve d'une société non inscrite prend
   0 % par défaut (le taux normal de la date si le taux 0 n'est pas proposé à cette date) ; changer la date ensuite
-  ne modifie pas les lignes déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux dans le même cas
+  ne modifie pas les lignes déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux, selon la même règle
   que le PDF. Un article neuf d'une société qui n'a aucune inscription à la TVA enregistrée, de quelque période que ce soit, est proposé à 0 % ; les articles
   existants gardent leur taux. (#2218)
 
@@ -718,3 +744,17 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
     `products-page.test.ts`, **3 lignes** de table à `vat-rate-column.test.ts` ; Epic 70 : **25 hunks** sur
     `InvoiceForm.svelte`, **25** sur `products/+page.svelte`. Questions : Q1 à Q5 répondues ; C1 à C4 au
     contributeur, C5 retirée.
+- 2026-12-24 — **Validation, passe 3 (Opus 5.5) : 0 finding au-dessus de LOW ; LOW corrigés ; réponses du
+  contributeur reportées ; boucle close.** Rapport `kesh-gate-logs/fix-2218/validation-p3.md` : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 6 LOW**. Corrigés en un lot (fiche seule, texte, vérifiés par `grep`) : **L1** marqueurs de
+  règle dès R1914 et guide de rédaction cité (tâche 6) ; **L2** la fiche suit la règle du jour, non le PDF figé
+  (cas rares, Notes de version) ; **L3** cas vitest du taux choisi qui part tel quel (`products-page.test.ts`,
+  critère 13) ; **L4** le développement n'attend plus le contributeur (§ *Questions pour le contributeur*) ;
+  **L6** références de lignes à `11088b168` (`:237`, `:200`, `:453-504`, `:500`, `:236`). **L5**
+  (`sprint-status.yaml` sans entrée `fix-2218-pdf-hors-inscription`) regarde l'orchestrateur : noté ici, non
+  traité dans la fiche. Annotation datée de l'entrée de la passe 1 (M3) : `NUMERO_SOCIETE` est à
+  `pdf_pied_mentions_e2e.rs:200`, non `:206` (relevé de la passe 3 ; le `:206` était faux à sa date). **Réponses
+  du contributeur de la TVA** (2026-12-24) : C1 à C5 d'accord ; C3 avec un cas rare écrit (avoir d'après
+  l'inscription d'une facture d'avant, ligne au code exclu ou exonéré : pas de colonne, mention du code imprimée ;
+  rien de faux dans les comptes) aux cas rares et à la tâche 6. Plus aucune question ouverte. Statut
+  `ready-for-dev`.
