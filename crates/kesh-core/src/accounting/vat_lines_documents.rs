@@ -8,8 +8,8 @@
 //!   documents codés » (AC-8, C-4a-20), seul endroit où la condition s'écrit ;
 //! - [`premier_refus_de_fond`] et [`RefusDeCodeDeVente`] — le premier refus de
 //!   fond d'un code de vente à une date (rangs 2 à 4, puis le « 3 bis »), **seule
-//!   écriture de l'ordre** de ces rangs, que [`super::controler_lignes`] lit
-//!   aussi ;
+//!   écriture de l'ordre** de ces rangs dans `kesh-core`, que
+//!   [`super::controler_lignes`] lit aussi ;
 //! - [`format_vat_rate`] et [`LangueTaux`] — l'écriture d'un taux dans un message
 //!   (AC-6, C-4a-23), mêmes chaînes que `formatSwissRate` de l'écran ;
 //! - [`TERRITOIRE_SUISSE`] et [`avertissement_pays`] — l'avertissement pays et
@@ -237,8 +237,8 @@ pub enum RaisonHorsMethode {
     /// (art. 97 al. 3 OTVA), où l'option n'est pas possible.
     OptionNonAdmise,
     /// « 3 bis » : une vente imposable (genre `sale`, sans chiffre) sans code
-    /// d'activité en TDFN. Sans effet sur une installation avant l'Epic 86 :
-    /// voir [`premier_refus_de_fond`].
+    /// d'activité en TDFN ou au taux forfaitaire, comme dans l'Epic 86. Sans
+    /// effet avant le raccord à l'Epic 86 : voir [`premier_refus_de_fond`].
     ActiviteManquante,
 }
 
@@ -302,8 +302,10 @@ pub(super) enum PorteeDuControle {
 }
 
 /// **La seule écriture de l'ordre des rangs 2 à 4** (et du « 3 bis ») d'un
-/// code à une date : [`premier_refus_de_fond`] et le `refus_de_ligne` de
-/// [`super::controler_lignes`] l'appellent, chacun avec sa portée.
+/// code à une date dans `kesh-core` : [`premier_refus_de_fond`] et le
+/// `refus_de_ligne` de [`super::controler_lignes`] l'appellent, chacun avec sa
+/// portée. Hors de `kesh-core`, `controler_code_de_vente` (`kesh-db`), antérieur
+/// à cette fonction, écrit encore son propre rang 2.
 pub(super) fn refus_de_fond_du_code(
     c: &CodeLu,
     statut: &StatutTva,
@@ -342,8 +344,9 @@ pub(super) fn refus_de_fond_du_code(
     let (activite_exigee, option_interdite) = match methode {
         // Art. 77 al. 3 OTVA.
         VatMethod::NetTaxRate => (true, true),
-        // Art. 97 al. 3 OTVA ; l'activité du taux forfaitaire n'est pas jugée.
-        VatMethod::FlatRate => (false, true),
+        // Art. 97 al. 3 OTVA ; l'activité aussi, comme le fait l'Epic 86
+        // (`ServiParTdfn` couvre le forfait convenu).
+        VatMethod::FlatRate => (true, true),
         VatMethod::Effective => (false, false),
     };
     // Même ordre que la validation d'une facture de l'Epic 86 (activité, puis
@@ -364,8 +367,11 @@ pub(super) fn refus_de_fond_du_code(
 }
 
 /// Le **premier refus de fond** d'un code de vente à une date, ou `None` si le
-/// code passe : ce qu'une facture de vente datée de ce jour refuserait, sans
-/// lire la base.
+/// code passe : ce que la validation d'une facture de vente datée de ce jour
+/// refusera **une fois l'Epic 86 intégré**, sans lire la base. **L'option est
+/// jugée ici plus strictement que par la validation des factures de la
+/// v0.29.0**, qui l'accepte en TDFN et au forfait quand les méthodes du code
+/// les admettent ; le comportement des factures ne change pas.
 ///
 /// **Ordre des rangs**, le premier rencontré est rendu :
 /// 1. rang 2 — code désactivé ([`RefusDeCodeDeVente::Inactif`]) ;
@@ -374,10 +380,9 @@ pub(super) fn refus_de_fond_du_code(
 ///    qui n'exige pas l'assujettissement passe alors, sans autre contrôle ;
 /// 3. rang 4 — méthode de l'année absente des méthodes du code
 ///    ([`RaisonHorsMethode::MethodesDuCode`]) ;
-/// 4. « 3 bis » : en **TDFN**, vente imposable sans activité
-///    ([`RaisonHorsMethode::ActiviteManquante`]) ; puis, en **TDFN** et au
-///    **taux forfaitaire**, vente à option, chiffre 205
-///    ([`RaisonHorsMethode::OptionNonAdmise`]).
+/// 4. « 3 bis », en **TDFN** et au **taux forfaitaire** : vente imposable sans
+///    activité ([`RaisonHorsMethode::ActiviteManquante`]), puis vente à option,
+///    chiffre 205 ([`RaisonHorsMethode::OptionNonAdmise`]).
 ///
 /// Les rangs 2 à 4 sont ceux de [`super::controler_lignes`], écrits une seule
 /// fois (`refus_de_fond_du_code`, privée au module) ; le « 3 bis » est propre à cette fonction.
@@ -400,14 +405,18 @@ pub(super) fn refus_de_fond_du_code(
 /// chemin de validation de document ne l'appelle** : le comportement des
 /// factures est inchangé.
 ///
-/// **L'activité** n'est jugée qu'en TDFN : aucun refus d'activité au taux
-/// forfaitaire.
+/// **L'activité** vaut en TDFN et au taux forfaitaire, comme dans l'Epic 86
+/// (`vente_sans_activite_en_tdfn` y refuse sur `ServiParTdfn`, que
+/// `service_documents_codes` rend aussi au forfait convenu) : le bail suit
+/// l'Epic 86 sans être modifié. Elle vaut ici dans les deux modes, convenu et
+/// reçu.
 ///
 /// **`a_une_activite`** : `vat_codes.activity_id` posé. **Tant que l'appelant
 /// n'est pas raccordé à l'Epic 86, il passe `true`** : les activités n'existent
 /// pas encore, et c'est le seul moyen d'empêcher
 /// [`RaisonHorsMethode::ActiviteManquante`] de sortir. Sinon, un code de vente
-/// imposable dont l'utilisateur a élargi les méthodes à la TDFN serait signalé
+/// imposable dont l'utilisateur a élargi les méthodes à la TDFN ou au forfait
+/// serait signalé
 /// sans qu'aucun geste puisse y remédier. Le raccord à l'Epic 86 lira la vraie
 /// valeur, `vat_codes.activity_id`.
 pub fn premier_refus_de_fond(

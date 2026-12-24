@@ -167,8 +167,8 @@ fn attendu(
     }
     let en_tdfn = method == VatMethod::NetTaxRate;
     let au_forfait = method == VatMethod::FlatRate;
-    // Activité : en TDFN seulement.
-    if en_tdfn && forme == Forme::Imposable && !activite {
+    // Activité : en TDFN et au forfait, comme dans l'Epic 86.
+    if (en_tdfn || au_forfait) && forme == Forme::Imposable && !activite {
         return Some(X::HorsMethode(R::ActiviteManquante));
     }
     // Option : art. 77 al. 3 OTVA (TDFN) et art. 97 al. 3 OTVA (forfait).
@@ -225,10 +225,12 @@ fn table_de_verite_de_premier_refus_de_fond() {
 }
 
 /// Avant le raccord à l'Epic 86, l'appelant passe `a_une_activite = true` :
-/// aucun cas de la table, TDFN comprise, ne rend alors `ActiviteManquante`.
+/// aucun cas de la table, TDFN et forfait compris, ne rend alors
+/// `ActiviteManquante`.
 #[test]
 fn avec_activite_vraie_aucune_activite_manquante() {
     let mut en_tdfn = 0;
+    let mut au_forfait = 0;
     for active in [true, false] {
         for (nom_st, st) in statuts() {
             for forme in FORMES {
@@ -244,12 +246,16 @@ fn avec_activite_vraie_aucune_activite_manquante() {
                     if nom_st.starts_with("TDFN") {
                         en_tdfn += 1;
                     }
+                    if nom_st.starts_with("forfait") {
+                        au_forfait += 1;
+                    }
                 }
             }
         }
     }
     // Anti-muet : la TDFN est bien parcourue (deux modes × 2 × 4 × 4).
     assert_eq!(en_tdfn, 64);
+    assert_eq!(au_forfait, 64);
 }
 
 /// Les cas nommés de la relecture C8, écrits en clair à côté de l'oracle.
@@ -289,15 +295,23 @@ fn cas_nommes_de_l_option_et_de_l_activite() {
         premier_refus_de_fond(&option_corrigee, true, &tdfn),
         hors(RaisonHorsMethode::MethodesDuCode)
     );
-    // Une vente imposable élargie à la TDFN : refusée sans activité seulement ;
-    // l'activité n'est pas jugée au taux forfaitaire.
+    // Une vente imposable élargie à la TDFN ou au forfait : refusée sans
+    // activité seulement, dans les deux modes, comme dans l'Epic 86.
     let imposable = code(Forme::Imposable, MethodSet::ALL, true);
     assert_eq!(
         premier_refus_de_fond(&imposable, false, &tdfn),
         hors(RaisonHorsMethode::ActiviteManquante)
     );
     assert_eq!(premier_refus_de_fond(&imposable, true, &tdfn), None);
-    assert_eq!(premier_refus_de_fond(&imposable, false, &forfait), None);
+    assert_eq!(
+        premier_refus_de_fond(&imposable, false, &forfait),
+        hors(RaisonHorsMethode::ActiviteManquante)
+    );
+    assert_eq!(
+        premier_refus_de_fond(&imposable, false, &forfait_recu),
+        hors(RaisonHorsMethode::ActiviteManquante)
+    );
+    assert_eq!(premier_refus_de_fond(&imposable, true, &forfait), None);
     // La prestation exclue (230) passe partout où ses méthodes le permettent.
     let exclue = code(Forme::Exclue, MethodSet::ALL, true);
     for (nom, st) in statuts() {
@@ -392,6 +406,12 @@ fn rangs_2_a_4_de_controler_lignes(
 /// Sur le jeu commun (actif ou non, huit statuts, quatre formes, quatre jeux de
 /// méthodes) : mêmes refus des rangs 2 à 4, dans le même ordre. Seul le « 3
 /// bis » (absent de `controler_lignes`) les sépare, et il est compté.
+///
+/// Cette concordance est **verte par construction** : les deux côtés passent
+/// par le même helper (`refus_de_fond_du_code`). Elle ne prouve donc pas la
+/// justesse des rangs ; la garantie vient de l'oracle `attendu` de la table de
+/// vérité, des tests existants de `controler_lignes` et de la mutation m7 (qui
+/// retire l'appel du helper dans `refus_de_ligne`).
 #[test]
 fn concordance_avec_controler_lignes_sur_les_rangs_2_a_4() {
     let mut cas = 0;
