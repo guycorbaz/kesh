@@ -376,8 +376,8 @@ async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Res
 /// (actif, `valid_to` absente ou postérieure à aujourd'hui ; un taux futur est
 /// admis) — la portée de l'article et de la liste par défaut de `GET /vat-rates`
 /// (Story tva1-2a), donc ce que l'écran propose est ce que le serveur accepte.
-/// Reprise de main (v0.29.0) : `vat::validate_vat_rate` (actif, sans date ni
-/// juridiction) a disparu avec la Story tva1-2a ; le refus reste
+/// Reprise de main (v0.29.0) : l'ancien contrôle du module `vat` (actif, sans
+/// date ni juridiction) a disparu avec la Story tva1-2a ; le refus reste
 /// `LEASE_VAT_RATE_INVALID`.
 async fn check_vat_rate(state: &AppState, company_id: i64, rate: &Decimal) -> Result<(), AppError> {
     let refuses = vat_rates::rates_not_valid(
