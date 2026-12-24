@@ -300,7 +300,7 @@ Relevés rejoués avant tout correctif, sur l'arbre de `154b3e847` augmenté du 
 ### Laissé en attente (questions)
 
 - **#2068 (§ 10, phrase confiée) : non écrite.** Le correctif de `slugify_max` de la 114-2 n'est ni dans cette branche ni dans `origin/epic/114-nettoyage` (`util.rs:85-86` ne retire que le tiret final ; `story/114-2-rust-dette-et-tests` ne touche pas `util.rs` au relevé). Écrite aujourd'hui, la phrase promettrait ce que le code ne fait pas : elle entre avec ce correctif ou après lui (orchestrateur, à la fusion de la 114-2). Tâche 6 bis laissée ouverte pour cette seule phrase.
-- **Captures de #2207** : voir *Ce qui a tourné*.
+- **Captures de #2207 : non prises.** Le `make admin` (copie de `docs/manual/` hors du dépôt, sous `mem-guard`) a attendu 30 min une place sans démarrer, puis a été arrêté ; aucun PDF du dépôt n’a été régénéré. Captures avant/après de la page de garde et d’une page intérieure : à l’orchestrateur.
 - Aucune question au Project Lead.
 
 ### Ce qui a tourné
