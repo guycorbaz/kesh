@@ -694,6 +694,10 @@ export interface DesignatedAccounts {
 	roundTo5Centimes?: boolean;
 	/** Story 56-4 — le compte de TVA due (l'icône « Grand livre » de la facturation). */
 	defaultVatPayableAccountId?: number | null;
+	/** Story 101-9b — le compte de pertes sur créances (la perte du rapprochement). */
+	defaultBadDebtAccountId?: number | null;
+	/** Story 101-9a/9b — le seuil de l'écart porté au compte d'arrondi. */
+	differenceRoundingThreshold?: string;
 }
 
 /**
@@ -715,6 +719,8 @@ export async function setDesignatedAccountsViaApi(
 			defaultBankFeesAccountId: settings.defaultBankFeesAccountId ?? null,
 			roundTo5Centimes: settings.roundTo5Centimes,
 			defaultVatPayableAccountId: settings.defaultVatPayableAccountId ?? null,
+			defaultBadDebtAccountId: settings.defaultBadDebtAccountId ?? null,
+			differenceRoundingThreshold: settings.differenceRoundingThreshold,
 		};
 		const put = await ctx.put('/api/v1/company/invoice-settings', {
 			data: { ...settings, ...accounts },
@@ -987,4 +993,34 @@ export async function feeAccountAndSeededFees(ctx: APIRequestContext): Promise<n
 		expect(res.ok(), `frais du niveau ${l.levelNumber} : ${res.status()} ${await res.text()}`).toBeTruthy();
 	}
 	return id;
+}
+
+/**
+ * Le compte de caisse 1000 du seed. Extrait d'`invoices-settle-version.spec.ts` (Story 99-4, #1984) :
+ * `invoices-paiement.spec.ts` règle aussi des factures par l'API.
+ */
+export async function caisse(ctx: APIRequestContext): Promise<number> {
+	const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
+		id: number;
+		number: string;
+	}[];
+	const found = accounts.find((a) => a.number === '1000');
+	expect(found, 'compte 1000 du seed').toBeTruthy();
+	return found!.id;
+}
+
+/**
+ * `POST` d'un règlement de `amount` par la caisse, à la `version` donnée, daté du jour à Zurich.
+ * Rend la réponse brute (l'appelant juge le statut).
+ */
+export async function settleByApi(ctx: APIRequestContext, id: number, amount: string, version: number) {
+	return ctx.post(`/api/v1/invoices/${id}/settlements`, {
+		data: {
+			settlementType: 'internal_account',
+			accountId: await caisse(ctx),
+			amount,
+			settledOn: todayInZurich(),
+			version,
+		},
+	});
 }

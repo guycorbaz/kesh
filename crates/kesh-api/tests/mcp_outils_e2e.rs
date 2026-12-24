@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
@@ -765,7 +766,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..71 {
         accounts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewAccount::new(
                 s.c,
                 format!("00{i:03}"),
@@ -823,6 +824,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         debit: Decimal::new(1234, 2),
                         credit: Decimal::ZERO,
                         project_id: None,
+                        vat: None,
                         foreign: Some(kesh_db::entities::ForeignAmount {
                             declared_currency: None,
                             amount: Decimal::new(12_345_678, 4),
@@ -837,6 +839,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         credit: Decimal::new(617, 2),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: p.compte_cr,
@@ -844,6 +847,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                         credit: Decimal::new(617, 2),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -856,15 +860,17 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..76 {
         let c = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(s.c, texte_de(tiers, &format!("Client {i}")), true, i, large),
         )
         .await
         .unwrap();
         let (f, _) = invoices::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.c,
                 contact_id: c.id,
                 date: jour,
@@ -872,6 +878,8 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 payment_terms: Some(texte_de(conditions, "30 jours net")),
                 project_id: None,
                 lines: vec![NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: texte_de(libelle, "Prestation"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(12_345, 2),
@@ -883,14 +891,14 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         )
         .await
         .unwrap();
-        invoices::validate_invoice(pool, s.c, f.id, s.u)
+        invoices::validate_invoice(pool, s.c, f.id, Acteur::utilisateur(s.u))
             .await
             .unwrap();
     }
     for i in 0..71 {
         let fo = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(
                 s.c,
                 texte_de(tiers, &format!("Fournisseur {i}")),
@@ -904,6 +912,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         supplier_invoices::create_validated(
             pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: s.c,
                 contact_id: fo.id,
                 supplier_invoice_number: Some(texte_de(
@@ -918,6 +927,9 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: texte_de(libelle, "Achat"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(4321, 2),
@@ -925,7 +937,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                     expense_account_id: p.compte_k2,
                 }],
             },
-            s.u,
+            Acteur::utilisateur(s.u),
         )
         .await
         .unwrap();
@@ -982,6 +994,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
         (16, 2, 4, 8, 22, 16, 12)
     };
     NewContact {
+        vat_number: None,
         address_street: Some(texte_de(rue, "Rue des Fixtures")),
         address_building: Some(texte_de(bat, "12")),
         address_postal_code: Some(texte_de(npa, "1000")),
@@ -1000,6 +1013,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
 
 fn contact(company_id: i64, nom: String, client: bool) -> NewContact {
     NewContact {
+        vat_number: None,
         company_id,
         contact_type: ContactType::Entreprise,
         name: nom,
@@ -1088,10 +1102,14 @@ async fn ids_de_contacts(b: &Banc, jeton: &str, args: Value) -> Vec<i64> {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn filtres_de_kesh_contacts_transmis(pool: MySqlPool) {
     let a = societe_piegee(&pool, "Société A 329", 'A').await;
-    let x = contacts::create(&pool, a.u, contact(a.c, "AAA archivé 329b".into(), false))
-        .await
-        .unwrap();
-    contacts::archive(&pool, x.id, x.version, a.u)
+    let x = contacts::create(
+        &pool,
+        Acteur::utilisateur(a.u),
+        contact(a.c, "AAA archivé 329b".into(), false),
+    )
+    .await
+    .unwrap();
+    contacts::archive(&pool, x.id, x.version, Acteur::utilisateur(a.u))
         .await
         .unwrap();
     let (c, fo, x) = (a.p.client, a.p.fournisseur, x.id);
@@ -1269,6 +1287,7 @@ async fn grand_livre_pagine_egal_a_la_lecture_entiere(pool: MySqlPool) {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: p.compte_k1,
@@ -1276,6 +1295,7 @@ async fn grand_livre_pagine_egal_a_la_lecture_entiere(pool: MySqlPool) {
                         credit: montant,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1527,6 +1547,7 @@ async fn bilan_montants_une_seule_forme(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: passif,
@@ -1534,6 +1555,7 @@ async fn bilan_montants_une_seule_forme(pool: MySqlPool) {
                     credit: dix,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1702,6 +1724,7 @@ async fn une_ligne_en_devise_dans_kesh_ecriture(pool: MySqlPool) {
                     debit: Decimal::new(912, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(10, 0),
@@ -1716,6 +1739,7 @@ async fn une_ligne_en_devise_dans_kesh_ecriture(pool: MySqlPool) {
                     credit: Decimal::new(912, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1793,6 +1817,7 @@ async fn une_ecriture_de_reevaluation_dans_kesh_ecriture(pool: MySqlPool) {
                     debit: Decimal::new(1234, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::ZERO,
@@ -1807,6 +1832,7 @@ async fn une_ecriture_de_reevaluation_dans_kesh_ecriture(pool: MySqlPool) {
                     credit: Decimal::new(1234, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2008,13 +2034,19 @@ async fn ac5_le_mcp_lit_le_jour_suisse_la_nuit_du_nouvel_an(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     let (c, u, jeton) = societe_servie(&pool, "Société échéances 355b", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 355b".into(), true))
-        .await
-        .unwrap();
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 355b".into(), true),
+    )
+    .await
+    .unwrap();
     let (f, _) = invoices::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client.id,
             date: date(2026, 3, 1),
@@ -2022,6 +2054,8 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(10_000, 2),
@@ -2033,7 +2067,9 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, c, f.id, u).await.unwrap();
+    invoices::validate_invoice(&pool, c, f.id, Acteur::utilisateur(u))
+        .await
+        .unwrap();
 
     let mut vues = Vec::new();
     for maintenant in ["2026-03-10T23:30:00Z", "2026-03-10T22:30:00Z"] {
@@ -2269,6 +2305,7 @@ async fn compte_usd_mouvemente(pool: &MySqlPool, a: &Societe) -> i64 {
                     debit: Decimal::new(9100, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(100, 0),
@@ -2283,6 +2320,7 @@ async fn compte_usd_mouvemente(pool: &MySqlPool, a: &Societe) -> i64 {
                     credit: Decimal::new(9100, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -2438,6 +2476,7 @@ async fn rapports_en_devise_par_le_mcp(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: usd_50(),
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ventes_usd,
@@ -2445,6 +2484,7 @@ async fn rapports_en_devise_par_le_mcp(pool: MySqlPool) {
                     credit: Decimal::new(4550, 2),
                     project_id: None,
                     foreign: usd_50(),
+                    vat: None,
                 },
             ],
         },
@@ -2533,6 +2573,7 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
         debit: Decimal::new(123_455, 2),
         credit: Decimal::ZERO,
         project_id: None,
+        vat: None,
         foreign: Some(kesh_db::entities::ForeignAmount {
             declared_currency: None,
             amount: Decimal::new(1_355_789, 3),
@@ -2551,6 +2592,7 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
                 credit: Decimal::new(123_455, 2),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ];
         async move {
@@ -2809,6 +2851,8 @@ async fn facture_typee(
         .map(|lt| {
             let priced = *lt == LineType::Priced;
             NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: if priced { "Prestation" } else { "Note" }.into(),
                 quantity: if priced { Decimal::ONE } else { Decimal::ZERO },
                 unit_price: if priced {
@@ -2824,8 +2868,10 @@ async fn facture_typee(
         .collect();
     invoices::create(
         pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client,
             date: date(2026, 3, 1),
@@ -2852,10 +2898,14 @@ async fn kesh_facture_porte_le_type_de_chaque_ligne(pool: MySqlPool) {
     use kesh_db::entities::LineType;
 
     let (c, u, jeton) = societe_servie(&pool, "Société types 49-1a", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 49-1a".into(), true))
-        .await
-        .unwrap()
-        .id;
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 49-1a".into(), true),
+    )
+    .await
+    .unwrap()
+    .id;
     let b = banc(&pool);
     let types = [LineType::Priced, LineType::Comment, LineType::Heading];
     let f = facture_typee(&pool, c, u, client, &types).await;
@@ -3484,6 +3534,7 @@ async fn ecriture_usd(pool: &MySqlPool, s: &Societe, compte: i64, i: usize) {
                     debit: Decimal::new(123_455, 2),
                     credit: Decimal::ZERO,
                     project_id: None,
+                    vat: None,
                     foreign: Some(kesh_db::entities::ForeignAmount {
                         declared_currency: None,
                         amount: Decimal::new(1_355_789, 3),
@@ -3498,6 +3549,7 @@ async fn ecriture_usd(pool: &MySqlPool, s: &Societe, compte: i64, i: usize) {
                     credit: Decimal::new(123_455, 2),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -3634,4 +3686,40 @@ async fn tailles_groupees_seuil(pool: MySqlPool) {
         "le seuil écrit ({}) est une borne basse : {lignes} lignes servies",
         outils::rapports::SEUIL_LIGNES_GROUPEES
     );
+}
+
+/// Story 88-2 (AC-6, AC-9) — `kesh_ecriture` ne porte pas `editPermission` :
+/// sous gel complet du compte de l'écriture piégée, sa sortie garde ses trois
+/// champs, et ni la permission ni le motif de modification n'y paraissent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn kesh_ecriture_n_expose_pas_edit_permission(pool: MySqlPool) {
+    let a = societe_piegee(&pool, "Société A 329", 'A').await;
+    let jeton = cle_de(&pool, &a, &LECTURE, SendValidation::Exempt).await;
+    let b = banc(&pool);
+    sqlx::query("UPDATE accounts SET frozen_full_through = ? WHERE id = ?")
+        .bind(a.p.exercice_fin)
+        .bind(a.p.compte_k1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fiche = structure(
+        &b.appeler(&jeton, "kesh_ecriture", json!({"id": a.p.ecriture}))
+            .await,
+        "kesh_ecriture",
+    );
+    let champs: BTreeSet<&str> = fiche
+        .as_object()
+        .expect("objet")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        champs,
+        BTreeSet::from(["contrePasseePar", "ecriture", "pieceSource"]),
+        "{fiche}"
+    );
+    let texte = fiche.to_string();
+    for absent in ["editPermission", "ACCOUNT_FROZEN_FULL", "freezes"] {
+        assert!(!texte.contains(absent), "{absent} absent : {fiche}");
+    }
 }

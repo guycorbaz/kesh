@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
+import * as fs from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { invoiceVersionViaApi, todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { tabJusqua } from './helpers/clavier';
+import { verifierLargeurDeMain } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	// Story 6.4 : preset `with-data` (= with-company + 1 contact + 1 product,
@@ -277,5 +281,95 @@ test.describe('Échéancier factures — Story 5.4', () => {
 		await page.goto('/invoices/due-dates');
 		// Redirect vers login si non authentifié.
 		await expect(page).toHaveURL(/\/login/);
+	});
+});
+
+// Story 98-8 (#2060) — le tri de l'échéancier au clavier ; AC5 (axe) et AC6 (pas de défilement horizontal).
+test.describe('Échéancier — le tri au clavier (98-8, #2060)', () => {
+	async function peupler(page: import('@playwright/test').Page): Promise<string> {
+		const nom = uniq('EchClavier');
+		const contactId = await createContactViaApi(page, nom);
+		await createAndValidateInvoice(page, contactId, daysFromToday(-30), daysFromToday(-1), '100.00');
+		await createAndValidateInvoice(page, contactId, daysFromToday(0), daysFromToday(30), '250.00');
+		return nom;
+	}
+
+	test('Entrée sur l’en-tête trie, le focus revient sur l’en-tête trié une fois la liste relue', async ({
+		page,
+	}) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		const entete = page.getByTestId('due-dates-sort-contact');
+		await expect(entete).toBeVisible();
+		await tabJusqua(page, entete);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortBy=ContactName/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="ascending"]')).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortDirection=Desc/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="descending"]')).toHaveCount(1);
+	});
+
+	test('AC5 — axe-core sans violations sur la liste peuplée', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		const results = await new AxeBuilder({ page }).analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	test('AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		// `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+		await verifierLargeurDeMain(page);
+	});
+});
+
+// Story 108-7 (#1929) — l'export CSV suit le tri affiché.
+test.describe('Échéancier factures — l’export suit le tri (108-7, #1929)', () => {
+	test('tri par Client, puis export : le fichier a l’ordre de l’écran', async ({ page }) => {
+		await login(page);
+		const prefixe = `ExpTri${Date.now()}`;
+		// Échéances dans l'ordre inverse des noms : l'ordre par défaut (échéance)
+		// donne Zulu, Mike, Alpha ; le tri par Client donne Alpha, Mike, Zulu.
+		const noms = [
+			{ nom: `${prefixe} Zulu`, jours: 10 },
+			{ nom: `${prefixe} Mike`, jours: 20 },
+			{ nom: `${prefixe} Alpha`, jours: 30 },
+		];
+		for (const { nom, jours } of noms) {
+			const contactId = await createContactViaApi(page, nom);
+			await createAndValidateInvoice(page, contactId, daysFromToday(0), daysFromToday(jours), '100.00');
+		}
+
+		await page.goto('/invoices/due-dates');
+		await page.locator('#dd-search').fill(prefixe);
+		const lignes = page.locator('tbody tr');
+		await expect(lignes).toHaveCount(3);
+		const ordreEcran = async (): Promise<string[]> =>
+			(await lignes.allInnerTexts()).map((t) => /(Alpha|Mike|Zulu)/.exec(t)![1]);
+		await expect.poll(ordreEcran).toEqual(['Zulu', 'Mike', 'Alpha']);
+
+		await page.getByTestId('due-dates-sort-contact').click();
+		await expect.poll(ordreEcran).toEqual(['Alpha', 'Mike', 'Zulu']);
+
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByTestId('due-dates-export-csv').click(),
+		]);
+		const chemin = await download.path();
+		const lignesCsv = fs.readFileSync(chemin, 'utf8').split('\r\n').filter((l) => l.length > 0);
+		const ordreFichier = lignesCsv
+			.slice(1)
+			.map((l) => /(Alpha|Mike|Zulu)/.exec(l)![1]);
+		expect(ordreFichier).toEqual(['Alpha', 'Mike', 'Zulu']);
 	});
 });

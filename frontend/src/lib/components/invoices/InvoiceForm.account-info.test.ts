@@ -8,6 +8,7 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args[k] ?? '')) : fallback,
 }));
@@ -26,7 +27,11 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 	getContact: vi.fn(async () => ({ id: 1, name: 'Client' })),
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 50 })),
 }));
-vi.mock('$lib/features/vat-rates', () => ({ getVatRates: vi.fn(async () => [{ rate: '8.10' }]) }));
+// Story tva1-2b (#395) : le formulaire charge ses taux par le chargeur daté, qui importe le
+// fichier du store.
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	getVatRates: vi.fn(async () => [{ rate: '8.10' }]),
+}));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
 vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: vi.fn(async () => ({ items: [], total: 0, limit: 20, offset: 0 })),

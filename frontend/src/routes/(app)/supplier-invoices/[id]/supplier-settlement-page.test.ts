@@ -612,6 +612,10 @@ describe("fiche facture fournisseur — total sous le centime", () => {
     vatRate: "0.00",
     lineTotal: "100.0040",
     expenseAccountId: 1,
+    // Story 85-7b (AC-11) : la fiche lit le brut de la ligne au serveur (`lineGross`).
+    lineNet: "100.0040",
+    lineVat: "0.00",
+    lineGross: "100.0040",
   };
 
   it("validée, 100.0040 ⇒ l'avertissement, le TTC et les cellules de lignes exacts (M14, M16)", async () => {
@@ -637,7 +641,8 @@ describe("fiche facture fournisseur — total sous le centime", () => {
       getAllByTestId("supplier-invoice-detail-line-unit-price")[0].textContent?.trim(),
     ).toBe("100.0040");
     expect(
-      getAllByTestId("supplier-invoice-detail-line-total")[0].textContent?.trim(),
+      // Story 85-7b (AC-11) : la colonne « Total HT » d'avant est le brut lu au serveur.
+      getAllByTestId("supplier-invoice-detail-line-gross")[0].textContent?.trim(),
     ).toBe("100.0040");
   });
 

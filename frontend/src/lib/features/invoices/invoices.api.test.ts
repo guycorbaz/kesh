@@ -90,6 +90,39 @@ describe('invoices.api — filtre paused (21-6a)', () => {
 	});
 });
 
+// Story 99-4 (#1984) — filtre de paiement de la liste des factures.
+describe('invoices.api — filtre paymentStatus (99-4)', () => {
+	const emptyList = { items: [], total: 0, offset: 0, limit: 20 };
+
+	it.each(['unpaid', 'overdue', 'paid'] as const)('sérialise ?paymentStatus=%s', async (v) => {
+		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
+		await listInvoices({ paymentStatus: v });
+		expect(apiClient.get).toHaveBeenCalledWith(`/api/v1/invoices?paymentStatus=${v}`);
+	});
+
+	it("omet le param quand la valeur vaut 'all' ou est absente", async () => {
+		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
+		await listInvoices({ paymentStatus: 'all' });
+		expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/invoices');
+		await listInvoices({});
+		expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/invoices');
+	});
+
+	it('garde l’ordre des autres paramètres', async () => {
+		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
+		await listInvoices({
+			status: 'validated',
+			paused: 'paused',
+			paymentStatus: 'overdue',
+			sortBy: 'Date',
+			limit: 20,
+		});
+		expect(apiClient.get).toHaveBeenCalledWith(
+			'/api/v1/invoices?status=validated&paused=paused&paymentStatus=overdue&sortBy=Date&limit=20',
+		);
+	});
+});
+
 describe('invoices.api — règlements (25-3-a-1)', () => {
 	it('listInvoiceSettlements GET le bon path', async () => {
 		(apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue([]);

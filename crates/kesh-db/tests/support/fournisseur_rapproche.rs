@@ -28,6 +28,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::imported_supplier_invoice::NewImportedSupplierInvoice;
 use kesh_db::entities::{
@@ -71,8 +72,9 @@ pub async fn preparer(pool: &MySqlPool, seeded: &SeededCompany) -> Fournisseur {
     .expect("compte créanciers");
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur rapproché SA".into(),
@@ -134,9 +136,14 @@ pub async fn facture_payee(
     jour: NaiveDate,
     montant: Decimal,
 ) -> (i64, i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -148,6 +155,9 @@ pub async fn facture_payee(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -155,7 +165,7 @@ pub async fn facture_payee(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur");
@@ -167,7 +177,7 @@ pub async fn facture_payee(
             bank_account_id: f.bank_account_id,
         },
         jour,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("règlement par virement");
@@ -313,9 +323,14 @@ pub async fn facture_ouverte(
     echeance: Option<NaiveDate>,
     montant: Decimal,
 ) -> (i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: numero.map(String::from),
@@ -327,6 +342,9 @@ pub async fn facture_ouverte(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -334,7 +352,7 @@ pub async fn facture_ouverte(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur ouverte");
@@ -413,7 +431,7 @@ pub async fn lot_genere(
             requested_execution_date: NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
             supplier_invoice_ids: factures,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("création du lot");
@@ -429,7 +447,7 @@ pub async fn autre_compte(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         NewBankAccount {
             company_id: seeded.company_id,
             bank_name: "Autre banque".into(),
-            iban: "CH4431999123000889012".into(),
+            iban: "CH5604835012345678009".into(),
             qr_iban: None,
             is_primary: false,
         },

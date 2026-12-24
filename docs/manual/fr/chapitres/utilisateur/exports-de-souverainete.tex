@@ -43,6 +43,18 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{product\_prices.csv} (l'historique des prix des articles), \texttt{projects.csv}.
     \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv}, \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv} (les règles d'affectation), \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv}, \texttt{exchange\_rates.csv} (les cours de change), \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv} et \texttt{company\_dunning\_settings.csv} (les rappels), \texttt{audit\_log.csv}.
+    \item \textbf{TVA}~: \texttt{vat\_codes.csv} (les codes TVA), \texttt{vat\_code\_equivalences.csv} (le code à employer à la place d'un autre selon la méthode), \texttt{vat\_registrations.csv} (les inscriptions au registre de la TVA), \texttt{vat\_years.csv} (le réglage de chaque année civile~: méthode, périodicité, mode de décompte), \texttt{vat\_returns.csv}, \texttt{vat\_return\_lines.csv}, \texttt{vat\_return\_documents.csv} (les décomptes de TVA, leurs lignes comptées et la liste de leurs pièces) et \texttt{vat\_return\_settlement\_cancellations.csv} (les comptabilisations de décompte annulées).
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Les colonnes de TVA}
+
+\begin{itemize}\sloppy
+    \item Une ligne d'écriture porte sa TVA dans quatre colonnes de \texttt{journal\_\allowbreak entry\_\allowbreak lines.csv}~: \texttt{vat\_code\_id} (le code), \texttt{vat\_role} (\texttt{base} ou \texttt{tax}, ou leurs formes différées \texttt{base\_deferred} et \texttt{tax\_deferred}), \texttt{vat\_group} (relie une ligne d'impôt à sa base dans l'écriture) et \texttt{vat\_base\_amount} (la base déclarée d'une ligne d'impôt dont la base n'est pas dans l'écriture). Elles sont vides pour une ligne sans TVA.
+    \item Le fichier \texttt{accounts.csv} donne le code TVA proposé par défaut pour chaque compte (\texttt{default\_\allowbreak vat\_\allowbreak code\_id}) et ses deux dates de gel (\texttt{frozen\_\allowbreak full\_\allowbreak through}, \texttt{frozen\_\allowbreak amounts\_\allowbreak through}), vides si le compte n'est pas gelé.
+    \item Les documents codés ajoutent des colonnes en fin de ligne, sans déplacer les autres~: \texttt{products.csv} (\texttt{vat\_code\_id}, le code TVA proposé, et \texttt{price\_type}, \texttt{net} pour un prix hors taxe ou \texttt{gross} pour un prix taxe comprise), \texttt{invoice\_\allowbreak lines.csv} et \texttt{credit\_\allowbreak note\_\allowbreak lines.csv} (\texttt{vat\_code\_id} et \texttt{price\_type}, après \texttt{line\_type}), \texttt{invoices.csv} (\texttt{vat\_rounding}, la règle d'arrondi de la TVA~: \texttt{per\_line} ou \texttt{per\_rate}~; \texttt{supply\_country} et \texttt{customer\_\allowbreak vat\_\allowbreak number}, le pays et le numéro TVA du client), \texttt{credit\_notes.csv} (\texttt{vat\_rounding}), \texttt{supplier\_\allowbreak invoices.csv} (\texttt{prices\_\allowbreak include\_\allowbreak vat}, \texttt{true} si les prix sont saisis taxe comprise), \texttt{supplier\_\allowbreak invoice\_\allowbreak lines.csv} (\texttt{vat\_code\_id}, \texttt{vat\_amount}, la TVA facturée, et \texttt{declared\_\allowbreak base\_\allowbreak amount}, la base déclarée d'une ligne de TVA seule), \texttt{contacts.csv} (\texttt{vat\_number}, le numéro TVA du contact) et \texttt{company\_\allowbreak invoice\_\allowbreak settings.csv} (\texttt{default\_\allowbreak product\_\allowbreak price\_\allowbreak type} et \texttt{price\_\allowbreak display}). Les pièces d'avant portent les valeurs par défaut (\texttt{net}, \texttt{per\_line}, \texttt{false}, cellules vides).
+    \item Les fichiers \texttt{vat\_rates.csv}, \texttt{vat\_codes.csv} et \texttt{vat\_registrations.csv} ont une colonne \texttt{jurisdiction}~: le pays dont la TVA s'applique, \texttt{CH} pour la Suisse.
+    \item La part déductible d'un code (\texttt{deductible\_pct}) a deux décimales.
 \end{itemize}
 
 %%── 2 ──
@@ -59,7 +71,7 @@ Pour tout garder, documents compris, faites aussi une sauvegarde complète. L'\e
 \keshregles
 
 \begin{itemize}\sloppy
-    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce. Sauvegardez les documents à part. % R008
+    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce, celle de \texttt{vat\_\allowbreak return\_\allowbreak documents.csv} le chemin des pièces d'un décompte de TVA. Sauvegardez les documents à part. % R008
     \item Les PDF des factures émises n'y sont pas non plus (\S\ref{sec:pdf-fige}). Ils se gardent avec le dossier des documents de l'installation. % R009
     \item Le fichier \texttt{invoices.csv} donne l'empreinte de chaque PDF figé, la date et la langue~: \texttt{pdf\_\allowbreak sha256}, \texttt{pdf\_\allowbreak frozen\_at}, \texttt{pdf\_\allowbreak language}.
     \item Les clés API, les clés du serveur MCP, les jetons de session et de réinitialisation du mot de passe n'y sont pas. Ce sont des secrets. % R010
@@ -132,9 +144,9 @@ Kesh prépare l'archive à votre demande, et votre navigateur la télécharge.
     \item Le nom de la société y est en minuscules, sans accents, coupé à 20 caractères. Les espaces et les signes deviennent un tiret~: «~Müller \& Fils SA~» donne \texttt{muller-fils-sa}.
     \item Quand le fichier est prêt, l'écran dit «~Export téléchargé.~» % R021
     \item En cas d'échec, l'écran dit «~Impossible de générer l'export global. Vérifiez votre connexion et réessayez.~» ou «~L'export global n'a pas pu être généré. Si le problème persiste, contactez le support.~» Relancez l'export.
-    \item Kesh lit les données l'une après l'autre. Une saisie faite pendant l'export peut n'y entrer qu'en partie, par exemple une ligne sans sa pièce. % R022
-    \item La sauvegarde complète lit toutes les données au même instant.
-    \item Chaque export s'inscrit au journal d'audit, sous «~Export global effectué~» (\S\ref{sec:tracabilite}). Deux exports des mêmes livres diffèrent donc par \texttt{audit\_log.csv}. % R023
+    \item L'export est une \textbf{photographie à un instant}. Kesh lit toutes les tables dans un seul instantané de la base, pris au début de l'export : les saisies, modifications et suppressions faites pendant sa préparation n'y figurent pas (l'export montre les livres tels qu'ils étaient alors), et une saisie ou une suppression faite pendant ce temps ne peut plus y laisser une ligne sans son en-tête (une ligne de facture sans sa facture), ni un en-tête privé de ses lignes (une écriture sans ses lignes). L'export ne bloque aucune saisie. La sauvegarde complète lit de la même façon (manuel d'administration, chapitre \emph{Sauvegarde et restauration}). % R022
+    \item Les données de la société (\texttt{company.csv}), lues un instant avant l'instantané, peuvent différer d'une modification (un renommage, une adresse) faite pendant le même export.
+    \item Chaque export s'inscrit au journal d'audit, sous «~Export global effectué~» (\S\ref{sec:tracabilite}), \emph{après} l'instantané : la ligne n'est donc pas dans le fichier qu'elle décrit. Deux exports des mêmes livres diffèrent par \texttt{audit\_log.csv}. % R023
 \end{itemize}
 
 %%── 5 ──

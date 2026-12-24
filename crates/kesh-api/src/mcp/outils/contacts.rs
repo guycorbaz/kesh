@@ -159,6 +159,9 @@ fn contact_sortie(c: Contact) -> ContactSortie {
         email,
         phone,
         ide_number,
+        // Story 85-2 : colonne posée sans règle ; son exposition à l'agent se
+        // décide avec la story qui la sert (85-4a).
+        vat_number: _,
         client_number,
         default_payment_terms,
         default_payment_terms_days,

@@ -10,7 +10,14 @@
 //! - POST coordinates : step == 5
 //! - POST bank-account : step == 6
 //! - POST skip-bank : step == 6
+//! - POST finalize : step == 7
 //! - POST reset : aucun prérequis
+//!
+//! Droits (Story 113-1, #2072) : toutes les routes `POST` sont réservées à
+//! l'Administrateur en session (bloc `admin_routes` de `lib.rs` : `403 FORBIDDEN`
+//! au Comptable et au Consultation, `403 API_KEY_ADMIN_FORBIDDEN` à toute clé
+//! d'API) ; seule `GET state` est lue par tout rôle. Les gardes d'étape
+//! ci-dessus sont des états, la garde de groupe un droit.
 
 use axum::extract::State;
 use axum::{Extension, Json};
@@ -1201,11 +1208,39 @@ async fn finalize_inner(
             }
         };
 
+    // Story tva1-1a (AC-9, #394) — le jeu suisse de codes TVA et les taux
+    // 2018-2023, dans la même transaction (verrous `vat_codes → vat_rates`,
+    // après les quatre taux de 2024, avant `audit_log`). Son entrée d'audit suit
+    // celles de `audit_finalize_seed`, et ne s'écrit que si quelque chose est
+    // installé (un second `finalize` n'écrit rien).
+    let swiss_set = match kesh_db::repositories::vat_codes::install_swiss_set_in_tx(
+        &mut tx, company.id,
+    )
+    .await
+    {
+        Ok(report) => report,
+        Err(e) => {
+            best_effort_rollback(tx).await;
+            return Err(AppError::Database(e));
+        }
+    };
+
     let seeded =
         audit_finalize_seed(&mut tx, current_user, &settings_outcome, &inserted_rates).await;
     if let Err(e) = seeded {
         best_effort_rollback(tx).await;
         return Err(e);
+    }
+    if let Err(e) = kesh_db::repositories::vat_codes::trace_swiss_set_in_tx(
+        &mut tx,
+        current_user.user_id,
+        current_user.api_key_id,
+        &swiss_set,
+    )
+    .await
+    {
+        best_effort_rollback(tx).await;
+        return Err(AppError::Database(e));
     }
 
     // Story 3.7 AC #13 — auto-create the first fiscal_year if none exists
@@ -1214,7 +1249,7 @@ async fn finalize_inner(
     // (`create_if_absent_in_tx`) garantit l'idempotence sous finalize concurrent.
     // Audit log inséré uniquement si la création a effectivement eu lieu — par
     // le dépôt lui-même : `finalize` n'écrit PAS sa propre entrée d'exercice
-    // (Story 15-7a2, AC 7 ; son attribution par `::user` est la dette #431).
+    // (Story 15-7a2, AC 7).
     let new_fy = NewFiscalYear {
         company_id: company.id,
         name: exercice.nom.clone(),
@@ -1223,7 +1258,7 @@ async fn finalize_inner(
     };
     if let Err(e) = kesh_db::repositories::fiscal_years::create_if_absent_in_tx(
         &mut tx,
-        current_user.user_id,
+        current_user.acteur(),
         new_fy,
     )
     .await

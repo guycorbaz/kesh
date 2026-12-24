@@ -3,11 +3,12 @@
 //! facture (`pdfStatus`), ses droits (tout rôle, clés d'API en lecture) et son
 //! `404` hors société.
 //!
-//! La matrice des rattachements (cinq branches, négatifs posés en SQL direct,
+//! La matrice des rattachements (six branches, négatifs posés en SQL direct,
 //! sociétés) est éprouvée sur la fonction que le service appelle,
 //! `kesh_report::documents::documents_of_entry`, dans
 //! `crates/kesh-report/tests/documents.rs` ; ici, des données écrites par
-//! l'application (validation, gel par `GET /pdf`, avoir).
+//! l'application (validation, gel par `GET /pdf`, avoir ; Story tva4b-2 : dépôt,
+//! pièce et comptabilisation d'un décompte de TVA, montage `common::decompte_tva`).
 //!
 //! Harnais recopié de `invoice_frozen_pdf_e2e.rs` (un `KESH_DOCUMENTS_DIR` par
 //! test : le gel écrit un fichier).
@@ -185,8 +186,9 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
     .unwrap();
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -222,6 +224,8 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
 async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
     let lines = (0..n_lines)
         .map(|i| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: format!("Ligne {}", i + 1),
@@ -232,8 +236,10 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
         .collect();
     let (invoice, _) = invoices::create(
         pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: s.contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -245,9 +251,14 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, s.company_id, invoice.id, s.admin_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        s.company_id,
+        invoice.id,
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .expect("validation");
     invoice.id
 }
 
@@ -381,7 +392,7 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
             invoice_id: facture,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -540,6 +551,7 @@ async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool)
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: banque,
@@ -547,6 +559,7 @@ async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool)
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -622,4 +635,134 @@ async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool)
     let liste = documents_json(&app, &token, vente).await;
     assert_eq!(liste.as_array().unwrap().len(), 1, "{liste}");
     assert!(a_justificatif(vente), "vente : journal");
+}
+
+// ============================================================
+// Story tva4b-2 — les pièces du dépôt, justificatifs de l'écriture de décompte
+// (test 21 de la fiche)
+// ============================================================
+
+/// Données écrites par l'application : dépôt (84-3a), pièce (84-6a),
+/// comptabilisation (tva4b-1). Montage : `common::decompte_tva`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_de_decompte_montre_les_pieces_du_depot(pool: MySqlPool) {
+    use common::decompte_tva::{
+        INSTANT, comptabiliser, deposer_initial, monter_sur, vente_et_achat,
+    };
+    use common::tva::{forge_jwt, get, get_avec, instant, setup_avec_documents};
+
+    let docs = unique_dir("tva4b-2-docs");
+    let c = setup_avec_documents(&pool, instant(INSTANT), &docs).await;
+    let m = monter_sur(&pool, c).await;
+    let c = &m.c;
+    let cid = c.seeded.company_id;
+    vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+    let id = deposer_initial(c, 1).await;
+    let pdf = b"%PDF-1.4\n% confirmation de depot fictive tva4b-2\n%%EOF\n".to_vec();
+    let resp = c
+        .client
+        .post(format!("{}/api/v1/vat-returns/{id}/documents", c.base_url))
+        .bearer_auth(&c.admin)
+        .multipart(
+            reqwest::multipart::Form::new()
+                .text("kind", "portal_pdf")
+                .part(
+                    "file",
+                    reqwest::multipart::Part::bytes(pdf.clone()).file_name("confirmation.pdf"),
+                ),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201);
+    let piece: Value = resp.json().await.unwrap();
+    let piece_id = piece["document"]["id"].as_i64().unwrap();
+    let e = comptabiliser(c, id, "2025-03-31").await;
+
+    // La liste des justificatifs de l'écriture de décompte.
+    let (s, liste) = get(c, &format!("/api/v1/journal-entries/{e}/documents")).await;
+    assert_eq!(s, 200, "{liste}");
+    assert_eq!(
+        liste,
+        json!([{
+            "kind": "vatReturnDocument", "id": piece_id, "number": null,
+            "fileName": "confirmation.pdf", "vatReturnId": id, "documentKind": "portal_pdf"
+        }])
+    );
+    // La pièce se lit par la route de 84-6a, octets identiques.
+    let resp = c
+        .client
+        .get(format!(
+            "{}/api/v1/vat-returns/{id}/documents/{piece_id}",
+            c.base_url
+        ))
+        .bearer_auth(&c.admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.bytes().await.unwrap().to_vec(), pdf);
+    // Rôle Consultation et clé en lecture.
+    let consultation = seed_user(&pool, "consultation-tva4b2", Role::Consultation, cid).await;
+    let jwt = forge_jwt(consultation, "Consultation", cid);
+    let (s, b) = get_avec(
+        c,
+        &c.base_url,
+        &jwt,
+        &format!("/api/v1/journal-entries/{e}/documents"),
+    )
+    .await;
+    assert_eq!((s, &b), (200, &liste));
+    let (_, cle) = common::audit_traces::create_key_via_http(
+        &c.client,
+        &c.base_url,
+        &c.admin,
+        "Lecture",
+        "read",
+    )
+    .await;
+    let (s, b) = get_avec(
+        c,
+        &c.base_url,
+        &cle,
+        &format!("/api/v1/journal-entries/{e}/documents"),
+    )
+    .await;
+    assert_eq!((s, &b), (200, &liste));
+
+    // `hasDocuments` au journal et au grand livre.
+    let fy = c.seeded.fiscal_year_id;
+    let (s, journal) = get(
+        c,
+        &format!(
+            "/api/v1/reports/journals?fiscalYearId={fy}&periodStart=2025-01-01&periodEnd=2025-12-31"
+        ),
+    )
+    .await;
+    assert_eq!(s, 200, "{journal}");
+    let lignes: Vec<&Value> = journal["journals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|j| j["entries"].as_array().unwrap())
+        .filter(|r| r["entryId"] == e)
+        .collect();
+    assert_eq!(lignes.len(), 1, "{journal}");
+    assert_eq!(lignes[0]["hasDocuments"], true);
+    let (s, grand_livre) = get(
+        c,
+        "/api/v1/reports/general-ledger?from=2025-01-01&to=2025-12-31",
+    )
+    .await;
+    assert_eq!(s, 200, "{grand_livre}");
+    let lignes: Vec<&Value> = grand_livre["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["lines"].as_array().unwrap())
+        .filter(|l| l["entryId"] == e)
+        .collect();
+    assert!(!lignes.is_empty(), "{grand_livre}");
+    assert!(lignes.iter().all(|l| l["hasDocuments"] == true));
+    let _ = std::fs::remove_dir_all(&docs);
 }

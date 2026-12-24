@@ -10,6 +10,7 @@
 //!
 //! Décor synthétique : `seed_accounting_company`, `fournisseur_rapproche::preparer`.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -448,6 +449,7 @@ async fn unvalidation_of_a_cancelled_duplicate_by_api_key(pool: MySqlPool) {
 
 fn facture(c: &Ctx, numero: &str) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: c.seeded.company_id,
         contact_id: c.f.supplier_id,
         supplier_invoice_number: Some(numero.into()),
@@ -459,6 +461,9 @@ fn facture(c: &Ctx, numero: &str) -> NewSupplierInvoice {
         expected_payment_amount: None,
         project_id: None,
         lines: vec![NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: None,
+            declared_base_amount: None,
             description: "Fourniture".into(),
             quantity: dec!(1),
             unit_price: dec!(10),
@@ -479,7 +484,7 @@ async fn a_cree<'p>(
     supplier_invoices::create_draft_in_tx_with_policy(
         &mut a,
         facture(c, numero),
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         DuplicatePolicy::Refuse,
     )
     .await

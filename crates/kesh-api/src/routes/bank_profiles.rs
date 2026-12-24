@@ -209,7 +209,7 @@ pub async fn create(
         &mut tx,
         current_user.company_id,
         &new_profile,
-        current_user.user_id,
+        current_user.acteur(),
     )
     .await
     .map_err(map_db_error_to_app_error)?;
@@ -281,7 +281,7 @@ pub async fn update(
         current_user.company_id,
         id,
         &new_profile,
-        current_user.user_id,
+        current_user.acteur(),
     )
     .await
     .map_err(map_db_error_to_app_error)?;
@@ -303,7 +303,7 @@ pub async fn delete(
         .begin()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    bank_profiles::delete(&mut tx, current_user.company_id, id, current_user.user_id)
+    bank_profiles::delete(&mut tx, current_user.company_id, id, current_user.acteur())
         .await
         .map_err(map_db_error_to_app_error)?;
     tx.commit()

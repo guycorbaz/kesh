@@ -205,9 +205,9 @@ async fn create_seeded_company(
     .expect("company_invoice_settings insert");
 
     // Story 7.2 (KF-003) : seed des 4 taux TVA suisses 2024+ pour la company.
-    // La nouvelle validation `verify_vat_rates_against_db` exige que la table
-    // `vat_rates` contienne le taux passé à `POST /api/v1/products` — sans
-    // seed, le test reçoit 400 VALIDATION_ERROR.
+    // Le contrôle des taux (Story tva1-2a : à la date, `400
+    // VAT_RATE_NOT_VALID_AT_DATE`) exige que la table `vat_rates` contienne le
+    // taux passé à `POST /api/v1/products` — sans seed, le test est refusé.
     vat_rates::seed_default_swiss_rates(pool, company_id)
         .await
         .expect("vat_rates seed");

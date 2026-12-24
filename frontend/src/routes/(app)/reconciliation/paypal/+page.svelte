@@ -242,7 +242,9 @@
 	{proposalTransactionId}
 	proposalKind={(p: PaypalProposal) => proposalKindLabel(p, ruleLabels)}
 	{selectable}
-	acceptBodies={(proposals, sel): PaypalAcceptProposal[] => selectedBodies(proposals, sel, withdrawalAccounts)}
+	acceptBodies={(proposals, sel, vatChoices): PaypalAcceptProposal[] =>
+		selectedBodies(proposals, sel, withdrawalAccounts, vatChoices)}
+	{accounts}
 	gapLabel={findingGapLabel}
 	gapDetails={findingGapDetails}
 	toReviewLabel={(f) => toReviewReasonLabel(f.code)}

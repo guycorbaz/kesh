@@ -75,7 +75,7 @@ async fn setup(pool: &MySqlPool, fiscal_years: &[(NaiveDate, NaiveDate)]) -> Co 
     let mut acc = seeded.accounts.clone();
     let retained = accounts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewAccount {
             company_id,
             number: "2970".into(),
@@ -87,6 +87,7 @@ async fn setup(pool: &MySqlPool, fiscal_years: &[(NaiveDate, NaiveDate)]) -> Co 
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -126,6 +127,7 @@ fn entry(co: &Co, date: NaiveDate, lines: &[(&str, Decimal, Decimal)]) -> NewJou
                 credit: *credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             })
             .collect(),
     }
@@ -175,7 +177,7 @@ async fn complete(
     opening_complement::create_opening_complement(
         pool,
         co.company_id,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         lines,
         "Complément des soldes de départ".into(),
         today,
@@ -482,7 +484,7 @@ async fn refus_societe_sans_ecriture(pool: MySqlPool) {
     let r = opening_complement::create_opening_complement(
         &pool,
         seeded.company_id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         &[ComplementLine {
             account_id: seeded.accounts["1100"],
             debit: dec!(5),
@@ -554,8 +556,9 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     let co = setup(&pool, &[(d(2020, 1, 1), d(2030, 12, 31))]).await;
     let contact = contacts::create(
         &pool,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         NewContact {
+            vat_number: None,
             company_id: co.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -583,14 +586,18 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     .unwrap();
     let (invoice, _) = invoices::create(
         &pool,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: co.company_id,
             contact_id: contact.id,
             date: d(2026, 4, 14),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Conseil".into(),
@@ -603,9 +610,14 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, co.company_id, invoice.id, co.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        co.company_id,
+        invoice.id,
+        Acteur::utilisateur(co.user_id),
+    )
+    .await
+    .unwrap();
     // Le compte débiteurs (1100) est mouvementé par la facture, et par elle seule.
     assert_eq!(
         refusal(complete(&pool, &co, &[debit(&co, "1100", dec!(5))], d(2026, 6, 1)).await).0,
@@ -616,9 +628,15 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
         .unwrap()
         .unwrap()
         .version;
-    invoices::unvalidate(&pool, co.company_id, invoice.id, co.user_id, version)
-        .await
-        .unwrap();
+    invoices::unvalidate(
+        &pool,
+        co.company_id,
+        invoice.id,
+        Acteur::utilisateur(co.user_id),
+        version,
+    )
+    .await
+    .unwrap();
     complete(&pool, &co, &[debit(&co, "1100", dec!(5))], d(2026, 6, 1))
         .await
         .expect("1100 redevenu complétable");
@@ -755,7 +773,7 @@ async fn entrelacement_1_ecriture_en_vol_sur_le_compte_vise(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -798,7 +816,7 @@ async fn entrelacement_2_ecriture_du_meme_exercice_sans_compte_vise(pool: MySqlP
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -858,7 +876,7 @@ async fn entrelacement_3_archivage_en_vol(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -936,7 +954,7 @@ async fn entrelacement_5_contre_passation_en_vol(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "complement-5".into(),
                 today,

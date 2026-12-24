@@ -48,14 +48,28 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 
 /// Les tables applicatives que créent les migrations en attente : absentes de
 /// la base partielle — celles de `20261027000001_mcp_prompts`, et
-/// `exchange_rates` de `20261114000002_exchange_rates` (Story 37-2) et
-/// `product_prices` de `20261202000001_product_prices` (Story 70-1a), créées
-/// après elle et donc tout aussi absentes de la version de départ (0.17.3).
+/// `exchange_rates` de `20261114000002_exchange_rates` (Story 37-2), créée
+/// après elle et donc tout aussi absente de la version de départ (0.17.3), de
+/// même que `vat_code_equivalences` et `vat_codes` de `20261203000001_vat_codes`
+/// (Story tva1-1a), `vat_registrations` et `vat_years` de
+/// `20261203000003_vat_settings` (Story tva1-3), et `vat_returns`,
+/// `vat_return_lines` et `vat_return_documents` de `20261211000001_vat_returns`
+/// (Story 84-1), et `vat_return_settlement_cancellations` de
+/// `20261215000001_vat_return_payment` (Story tva4b-1), et `product_prices` de
+/// `20261202000001_product_prices` (Story 70-1a).
 const TABLES_EN_ATTENTE: &[&str] = &[
     "exchange_rates",
     "mcp_prompt_versions",
     "mcp_prompts",
     "product_prices",
+    "vat_code_equivalences",
+    "vat_codes",
+    "vat_registrations",
+    "vat_return_documents",
+    "vat_return_lines",
+    "vat_return_settlement_cancellations",
+    "vat_returns",
+    "vat_years",
 ];
 
 /// L'inventaire de la version de départ, **littéral** (C-v0174m-17 (c)) :

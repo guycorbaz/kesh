@@ -43,6 +43,8 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 // Nommé pour asserter que « Réessayer » (89-8, AC4b) ne relit pas les projets.
 const listProjectsMock = vi.hoisted(() => vi.fn(async () => []));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: listProjectsMock }));
+// Story 81-5a (AC-1) — la liste des codes TVA du lot de la page.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: vi.fn(async () => []), proposeVatCode: vi.fn() }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(async () => ({ defaultVatRecoverableAccountId: null })),
 }));
@@ -50,6 +52,10 @@ const companyMock = vi.fn();
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => companyMock(),
 }));
+// Story 82-3c (AC-1) — les réglages TVA, lus seulement pour qui saisit des écritures (bouton
+// « Recoder la TVA » quand au moins une année est réglée).
+const vatSettingsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vatSettingsMock() }));
 // Story 56-5 (AC-10, E1) — l'icône « Grand livre » du filtre « Compte » résout l'exercice courant sans dates.
 const fiscalYearsMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
@@ -83,6 +89,7 @@ beforeEach(() => {
 		limit: 50,
 	});
 	companyMock.mockResolvedValue({ company: { booksLockedThrough: '2025-12-31' } });
+	vatSettingsMock.mockResolvedValue({ registrations: [], years: [], rules: {} });
 });
 afterEach(() => {
 	cleanup();
@@ -361,6 +368,55 @@ describe('liste du journal — l’icône « Grand livre » du filtre « Compte 
 	});
 });
 
+// Story 82-3c (AC-1) — le bouton « Recoder la TVA » de l'en-tête.
+describe('liste du journal — le bouton « Recoder la TVA » (82-3c)', () => {
+	afterEach(async () => {
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		await authState.logout();
+	});
+	async function connecter(role: 'Admin' | 'Comptable' | 'Consultation') {
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 });
+	}
+
+	for (const role of ['Admin', 'Comptable'] as const) {
+		it(`${role} et une année réglée : le bouton mène à l’écran`, async () => {
+			await connecter(role);
+			vatSettingsMock.mockResolvedValue({ registrations: [], years: [{ year: 2026 }], rules: {} });
+			const { findByTestId } = render(Page);
+			const b = await findByTestId('journal-entries-vat-recoding');
+			expect(b.getAttribute('href')).toBe('/journal-entries/vat-recoding');
+		});
+	}
+
+	it('aucune année réglée : pas de bouton', async () => {
+		await connecter('Admin');
+		vatSettingsMock.mockResolvedValue({ registrations: [], years: [], rules: {} });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await waitFor(() => expect(vatSettingsMock).toHaveBeenCalled());
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
+	});
+
+	it('lecture en échec : pas de bouton, la liste s’affiche', async () => {
+		await connecter('Admin');
+		vatSettingsMock.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await waitFor(() => expect(vatSettingsMock).toHaveBeenCalled());
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
+	});
+
+	it('Consultation : pas de bouton, et aucun appel aux réglages', async () => {
+		await connecter('Consultation');
+		vatSettingsMock.mockResolvedValue({ registrations: [], years: [{ year: 2026 }], rules: {} });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(vatSettingsMock).not.toHaveBeenCalled();
+		expect(queryByTestId('journal-entries-vat-recoding')).toBeNull();
+	});
+});
+
 // Story 89-8 (#1938) — « Réessayer » sur la page liste : ne relit QUE les comptes, et rouvre les
 // champs de ligne et ceux de l'assistant TVA.
 describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', () => {
@@ -387,14 +443,15 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 
 		const champs = () =>
 			Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-autocomplete="list"]'));
-		// Ouvre l'assistant TVA : ses deux champs (charge, contrepartie) s'ajoutent aux deux lignes.
-		await fireEvent.click(container.querySelector('[data-testid="vat-purchase-assistant"] > button')!);
+		// Ouvre l'assistant TVA (82-1b, `VatAssistant`, repris à la fusion de la v0.25.0) : ses deux
+		// champs (compte, contrepartie) s'ajoutent aux deux lignes.
+		await fireEvent.click(container.querySelector('[data-testid="vat-assistant"] > button')!);
 		await waitFor(() => expect(champs().length).toBe(4));
 		for (const c of champs()) expect(c.readOnly).toBe(true);
 		const boutons = getAllByTestId('account-retry');
 		expect(boutons.length).toBe(champs().length);
 		// Un bouton de l'assistant TVA est relayé, comme ceux des lignes.
-		const assistant = container.querySelector('[data-testid="vat-purchase-assistant"]')!;
+		const assistant = container.querySelector('[data-testid="vat-assistant"]')!;
 		expect(assistant.querySelectorAll('[data-testid="account-retry"]').length).toBe(2);
 
 		const entriesAvant = fetchEntriesMock.mock.calls.length;

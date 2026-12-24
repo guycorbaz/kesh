@@ -127,22 +127,49 @@ pub async fn company_for_ids(
 
 /// Deserializer « double option » (Story 19-5) : distingue un champ **absent**
 /// (→ `None`, inchangé) d'un champ **présent à `null`** (→ `Some(None)`,
-/// effacement). Sans ce helper, serde replie `null` sur le `None` externe et
-/// un effacement via un corps partiel serait un no-op silencieux (bug HIGH
-/// Pass 1 Blind Hunter, 19-5). À combiner avec `#[serde(default)]` pour gérer le
-/// cas absent. Partagé par les règles de rapprochement et les réglages de
-/// facturation (Story 25-4-c3-a1).
-pub(crate) fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: serde::Deserialize<'de>,
-    D: serde::Deserializer<'de>,
-{
-    serde::Deserialize::deserialize(deserializer).map(Some)
+/// effacement). Partagé par les règles de rapprochement et les réglages de
+/// facturation (Story 25-4-c3-a1). **Défini dans `kesh-core`** depuis la Story
+/// 82-5a (C-82-5-15), qui en a besoin dans `kesh-reconciliation` : ré-exporté
+/// ici pour que ses appelants (`crate::helpers::double_option`) ne changent pas.
+pub(crate) use kesh_core::serde_option::double_option;
+
+/// Story 85-4a (AC-6, E86-26) — **la** conversion de la `Locale` du serveur en
+/// langue d'écriture d'un taux ([`kesh_core::accounting::vat_lines::format_vat_rate`]).
+/// Fonction libre (l'orphelin interdit un `From` hors des deux crates), `match`
+/// exhaustif sans bras `_` : tout appel serveur de `format_vat_rate` (messages,
+/// audit, avoir, PDF) la réemploie, aucun ne réécrit la correspondance.
+pub fn langue_taux(locale: kesh_i18n::Locale) -> kesh_core::accounting::vat_lines::LangueTaux {
+    use kesh_core::accounting::vat_lines::LangueTaux;
+    use kesh_i18n::Locale;
+    match locale {
+        Locale::FrCh => LangueTaux::Fr,
+        Locale::DeCh => LangueTaux::De,
+        Locale::ItCh => LangueTaux::It,
+        Locale::EnCh => LangueTaux::En,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Story 85-4a (AC-6) — quatre `Locale`, quatre `LangueTaux`, et la chaîne
+    /// de l'écran pour chacune.
+    #[test]
+    fn langue_taux_des_quatre_locales() {
+        use kesh_core::accounting::vat_lines::{LangueTaux, format_vat_rate};
+        use kesh_i18n::Locale;
+        let taux: rust_decimal::Decimal = "8.10".parse().unwrap();
+        for (locale, langue, attendu) in [
+            (Locale::FrCh, LangueTaux::Fr, "8,1 %"),
+            (Locale::DeCh, LangueTaux::De, "8.1 %"),
+            (Locale::ItCh, LangueTaux::It, "8.1 %"),
+            (Locale::EnCh, LangueTaux::En, "8.1 %"),
+        ] {
+            assert_eq!(langue_taux(locale), langue);
+            assert_eq!(format_vat_rate(&taux, langue_taux(locale)), attendu);
+        }
+    }
 
     #[test]
     fn current_user_fields_accessible() {
@@ -153,6 +180,7 @@ mod tests {
             exp: 9_999_999_999, // Story 10-5 — exp claim added to CurrentUser
             api_key_id: None,   // Story 17-2a — chemin JWT
             idle_exp: None,     // Story v0172-session — jeton sans échéance
+            remember: false,    // Story 2067a — session ordinaire
         };
         assert_eq!(user.user_id, 123);
         assert_eq!(user.company_id, 5);

@@ -11,6 +11,7 @@
 //!
 //! Pré-requis : MariaDB démarré localement (`KESH_TEST_MODE=true`).
 
+use kesh_db::entities::Acteur;
 use kesh_db::repositories::company_invoice_settings::ClaimAccounts;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -118,7 +119,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -195,7 +196,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -207,6 +208,7 @@ async fn create_account(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await

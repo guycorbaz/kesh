@@ -1,0 +1,130 @@
+{
+  "description": "Story 85-7a (AC-15) — vecteurs des totaux et des parts d'une facture fournisseur codée (année servie). Lus par les tests Rust (crates/kesh-core/tests/achat_vecteurs.rs) et par le miroir de l'écran (85-7b), qui les consomme sans les réécrire. Montants en chaînes décimales. form : ordinary | acquisition | vat_only ; vatAmount absent = TVA attendue ; codeRate et deductiblePct : le taux et la part déductible du code de la ligne.",
+  "vectors": [
+    {
+      "name": "HT, sans TVA saisie",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "100.00", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "8.10", "gross": "108.10", "deductibleVat": "8.10", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.00", "vat": "8.10", "gross": "108.10" }
+    },
+    {
+      "name": "HT, TVA saisie (écart de deux centimes)",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "100.00", "vatRate": "8.1", "vatAmount": "8.12", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "8.12", "gross": "108.12", "deductibleVat": "8.12", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.00", "vat": "8.12", "gross": "108.12" }
+    },
+    {
+      "name": "TTC, sans TVA saisie",
+      "pricesIncludeVat": true,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "108.10", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "8.10", "gross": "108.10", "deductibleVat": "8.10", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.00", "vat": "8.10", "gross": "108.10" }
+    },
+    {
+      "name": "TTC, TVA saisie",
+      "pricesIncludeVat": true,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "108.10", "vatRate": "8.1", "vatAmount": "8.00", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.10", "vat": "8.00", "gross": "108.10", "deductibleVat": "8.00", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.10", "vat": "8.00", "gross": "108.10" }
+    },
+    {
+      "name": "TVA saisie à 0 sur un code à 8,1 %",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "100.00", "vatRate": "8.1", "vatAmount": "0", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "0", "gross": "100.00", "deductibleVat": "0", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.00", "vat": "0", "gross": "100.00" }
+    },
+    {
+      "name": "Code déductible à 50 %",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "100.00", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "50",
+          "expected": { "net": "100.00", "vat": "8.10", "gross": "108.10", "deductibleVat": "4.05", "nonDeductibleVat": "4.05", "acquisitionTax": "0" } },
+        { "form": "ordinary", "lineTotal": "10.00", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "50",
+          "expected": { "net": "10.00", "vat": "0.81", "gross": "10.81", "deductibleVat": "0.41", "nonDeductibleVat": "0.40", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "110.00", "vat": "8.91", "gross": "118.91" }
+    },
+    {
+      "name": "Code non déductible (0 %)",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "100.00", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "0",
+          "expected": { "net": "100.00", "vat": "8.10", "gross": "108.10", "deductibleVat": "0", "nonDeductibleVat": "8.10", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "100.00", "vat": "8.10", "gross": "108.10" }
+    },
+    {
+      "name": "Acquisition, HT",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "acquisition", "lineTotal": "1000.00", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "1000.00", "vat": "0", "gross": "1000.00", "deductibleVat": "81.00", "nonDeductibleVat": "0", "acquisitionTax": "81.00" } }
+      ],
+      "totals": { "net": "1000.00", "vat": "0", "gross": "1000.00" }
+    },
+    {
+      "name": "Acquisition, TTC, code déductible à 50 %",
+      "pricesIncludeVat": true,
+      "lines": [
+        { "form": "acquisition", "lineTotal": "200.00", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "50",
+          "expected": { "net": "200.00", "vat": "0", "gross": "200.00", "deductibleVat": "8.10", "nonDeductibleVat": "8.10", "acquisitionTax": "16.20" } }
+      ],
+      "totals": { "net": "200.00", "vat": "0", "gross": "200.00" }
+    },
+    {
+      "name": "TVA seule (importation), HT",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "vat_only", "lineTotal": "81.00", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "0", "vat": "81.00", "gross": "81.00", "deductibleVat": "81.00", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "0", "vat": "81.00", "gross": "81.00" }
+    },
+    {
+      "name": "TVA seule, TTC, code déductible à 50 %",
+      "pricesIncludeVat": true,
+      "lines": [
+        { "form": "vat_only", "lineTotal": "40.50", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "50",
+          "expected": { "net": "0", "vat": "40.50", "gross": "40.50", "deductibleVat": "20.25", "nonDeductibleVat": "20.25", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "0", "vat": "40.50", "gross": "40.50" }
+    },
+    {
+      "name": "Ligne à TVA nulle (code à 0 %)",
+      "pricesIncludeVat": false,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "50.00", "vatRate": "0", "codeRate": "0", "deductiblePct": "100",
+          "expected": { "net": "50.00", "vat": "0", "gross": "50.00", "deductibleVat": "0", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "50.00", "vat": "0", "gross": "50.00" }
+    },
+    {
+      "name": "Pièce mêlée, TTC : deux taux, une acquisition, une TVA seule",
+      "pricesIncludeVat": true,
+      "lines": [
+        { "form": "ordinary", "lineTotal": "108.10", "vatRate": "8.1", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "8.10", "gross": "108.10", "deductibleVat": "8.10", "nonDeductibleVat": "0", "acquisitionTax": "0" } },
+        { "form": "ordinary", "lineTotal": "102.60", "vatRate": "2.6", "codeRate": "2.6", "deductiblePct": "100",
+          "expected": { "net": "100.00", "vat": "2.60", "gross": "102.60", "deductibleVat": "2.60", "nonDeductibleVat": "0", "acquisitionTax": "0" } },
+        { "form": "acquisition", "lineTotal": "300.00", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "300.00", "vat": "0", "gross": "300.00", "deductibleVat": "24.30", "nonDeductibleVat": "0", "acquisitionTax": "24.30" } },
+        { "form": "vat_only", "lineTotal": "16.20", "vatRate": "0", "codeRate": "8.1", "deductiblePct": "100",
+          "expected": { "net": "0", "vat": "16.20", "gross": "16.20", "deductibleVat": "16.20", "nonDeductibleVat": "0", "acquisitionTax": "0" } }
+      ],
+      "totals": { "net": "500.00", "vat": "26.90", "gross": "526.90" }
+    }
+  ]
+}

@@ -17,7 +17,7 @@ const CHE_WEIGHTS: [u32; 8] = [5, 4, 3, 2, 7, 6, 5, 4];
 /// - `CHE-109.322.551`
 /// - `CHE109322551`
 /// - `che-109.322.551` (minuscules)
-/// - `CHE-109.322.551 MWST` / `TVA` / `IVA` (suffixe TVA retiré)
+/// - `CHE-109.322.551 MWST` / `TVA` / `IVA` / `VAT` (suffixe TVA retiré)
 ///
 /// # Exemples
 ///
@@ -35,7 +35,7 @@ impl CheNumber {
     /// Crée un numéro IDE validé.
     ///
     /// Accepte les formats avec ou sans séparateurs, en majuscules ou
-    /// minuscules, avec ou sans suffixe TVA (MWST/TVA/IVA).
+    /// minuscules, avec ou sans suffixe TVA (MWST/TVA/IVA/VAT).
     pub fn new(input: &str) -> Result<Self, CoreError> {
         let normalized = Self::normalize(input)?;
         Self::validate_checksum(&normalized)?;
@@ -66,8 +66,9 @@ impl CheNumber {
             .collect();
         let mut s = normalized_ws.trim().to_uppercase();
 
-        // Retirer le suffixe TVA/MWST/IVA (avec un ou plusieurs espaces devant)
-        for suffix in &["MWST", "TVA", "IVA"] {
+        // Retirer le suffixe TVA/MWST/IVA/VAT (avec un ou plusieurs espaces
+        // devant) ; `VAT` depuis la Story tva1-3 (C-3-16).
+        for suffix in &["MWST", "TVA", "IVA", "VAT"] {
             if s.ends_with(suffix) {
                 let stripped = s[..s.len() - suffix.len()].trim_end();
                 s = stripped.to_string();
@@ -209,6 +210,14 @@ mod tests {
     #[test]
     fn valid_with_iva_suffix() {
         let che = CheNumber::new("CHE-109.322.551 IVA").unwrap();
+        assert_eq!(che.formatted(), "CHE-109.322.551");
+    }
+
+    /// Story tva1-3 (C-3-16) : le suffixe anglais, que l'écran affiche en
+    /// anglais, se retire aussi — un numéro copié de l'écran se ressaisit.
+    #[test]
+    fn valid_with_vat_suffix() {
+        let che = CheNumber::new("CHE-109.322.551 VAT").unwrap();
         assert_eq!(che.formatted(), "CHE-109.322.551");
     }
 

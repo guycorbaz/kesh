@@ -4,7 +4,14 @@
 # Évite les 2 RCs manuels observés v0.1.1 (cf. retrospective Epic Hotfix v0.1.1
 # §C2) en faisant en UN SEUL commit ce que les 2 PRs #129 + #130 ont fait
 # séparément :
-#   1. Bump des 10 crates `crates/*/Cargo.toml` à la version cible.
+#   1. Bump de tous les crates `crates/*/Cargo.toml` à la version cible, quelle
+#      que soit leur version de départ (un crate en retard est rattrapé, un crate
+#      en avance sur la cible est refusé avant toute écriture), puis contrôle
+#      qu'aucun n'est resté en arrière. Ce rattrapage vaut quand `kesh-api` est
+#      encore en dessous de la cible. Quand `kesh-api` porte DÉJÀ la cible — cas
+#      courant d'une release `b`, dont la migration a bumpé les crates (P2-bis) —,
+#      un crate en retard n'est pas rattrapé : il est REFUSÉ (« Bump partiel »),
+#      avant toute écriture.
 #   2. Régénération `Cargo.lock` (via `cargo check`).
 #   3. CHANGELOG.md : remplacer `## [X.Y.Z] — Non publié` par
 #      `## [X.Y.Z] — YYYY-MM-DD` (date du jour).
@@ -24,6 +31,52 @@
 # Usage : `scripts/prepare-release.sh 0.1.2`
 
 set -euo pipefail
+
+# --- Version d'un crate : lue et écrite dans la SEULE section [package] ---
+#
+# Une ligne `version = "…"` d'une autre section (`[dependencies.x]`, …) n'est
+# jamais lue ni réécrite. Un crate dont le `[package]` n'a pas de version
+# littérale (`version.workspace = true`) est illisible : refusé, non deviné.
+# Deux cas rares, écrits et non codés : un commentaire en fin de ligne `version`
+# est supprimé à la réécriture (la valeur écrite reste juste) ; une fin de ligne
+# CRLF est perdue sur la seule ligne réécrite (Cargo l'accepte).
+# Cas rare écrit, non codé : une pré-version (`0.13.0-rc1`) classée par `sort -V`
+# au-dessus de `0.13.0` serait refusée comme « en avance » ; le refus échoue
+# fermé et Kesh ne met pas de pré-version dans Cargo.
+
+# crate_version <Cargo.toml> : imprime la version du [package], vide si illisible.
+crate_version() {
+    awk '
+        /^\[/ { dans = ($0 ~ /^\[package\][[:space:]]*(#.*)?$/) }
+        dans && /^version[[:space:]]*=[[:space:]]*"/ {
+            s = $0; sub(/^version[[:space:]]*=[[:space:]]*"/, "", s); sub(/".*$/, "", s)
+            print s; exit
+        }
+    ' "$1"
+}
+
+# set_crate_version <Cargo.toml> <version> : réécrit la 1re version du [package].
+set_crate_version() {
+    local tmp
+    # Écriture atomique : fichier temporaire à côté de la cible (même système de
+    # fichiers), mêmes droits, puis `mv`. Si `awk` échoue, le temporaire est retiré
+    # et la cible reste intacte (l'échec arrête le script, `set -e`).
+    # Cas rares écrits, non codés : si `chmod` ou `mv` échouent, le script
+    # s'arrête et laisse un `Cargo.toml.XXXXXX` à côté de la cible, intacte, à
+    # retirer à la main ; `mv` remplace l'inode, donc le propriétaire du fichier
+    # devient celui qui lance le script (les droits, eux, sont recopiés). Le
+    # chemin d'échec d'`awk` n'a pas de test.
+    tmp=$(mktemp "$1.XXXXXX")
+    chmod --reference="$1" "$tmp"
+    awk -v nv="$2" '
+        /^\[/ { dans = ($0 ~ /^\[package\][[:space:]]*(#.*)?$/) }
+        dans && !fait && /^version[[:space:]]*=[[:space:]]*"/ {
+            print "version = \"" nv "\""; fait = 1; next
+        }
+        { print }
+    ' "$1" > "$tmp" || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$1"
+}
 
 # --- Validation argument ---
 
@@ -72,7 +125,7 @@ echo
 
 # --- Détection version actuelle ---
 
-CURRENT_VERSION=$(grep -m1 '^version = ' crates/kesh-api/Cargo.toml | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+CURRENT_VERSION=$(crate_version crates/kesh-api/Cargo.toml)
 if [ -z "$CURRENT_VERSION" ]; then
     echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans crates/kesh-api/Cargo.toml." >&2
     exit 1
@@ -93,8 +146,8 @@ if [ "$CURRENT_VERSION" = "$NEW_VERSION" ]; then
     # ancien que la base qu'il sert (P2-bis) : refusé, rien ne le répare ici.
     RETARDATAIRES=""
     for f in crates/*/Cargo.toml; do
-        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
-        [ "$v" = "$NEW_VERSION" ] || RETARDATAIRES="$RETARDATAIRES $f($v)"
+        v=$(crate_version "$f")
+        [ "$v" = "$NEW_VERSION" ] || RETARDATAIRES="$RETARDATAIRES $f(${v:-illisible})"
     done
     if [ -n "$RETARDATAIRES" ]; then
         echo "ERREUR: kesh-api porte déjà $NEW_VERSION, mais pas ces crates :$RETARDATAIRES" >&2
@@ -108,6 +161,29 @@ elif [ "$(printf '%s\n%s\n' "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | head -
     echo "ERREUR: version cible $NEW_VERSION INFÉRIEURE à la version actuelle $CURRENT_VERSION." >&2
     echo "Une release ne fait pas reculer le workspace. Refusé, le dépôt est intact." >&2
     exit 1
+fi
+
+# ⛔ Un crate EN AVANCE sur la cible : le bump le ferait reculer. Refusé avant
+# toute écriture (il ne serait pas rattrapé, mais écrasé à la baisse). Seul le cas
+# « kesh-api déjà à la cible » a son propre refus ci-dessus (bump partiel).
+if [ "$ALREADY_BUMPED" -eq 0 ]; then
+    EN_AVANCE=""
+    for f in crates/*/Cargo.toml; do
+        v=$(crate_version "$f")
+        if [ -z "$v" ]; then
+            echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans la section [package] de $f. Refusé, le dépôt est intact." >&2
+            exit 1
+        fi
+        if [ "$v" != "$NEW_VERSION" ] \
+           && [ "$(printf '%s\n%s\n' "$v" "$NEW_VERSION" | sort -V | head -1)" = "$NEW_VERSION" ]; then
+            EN_AVANCE="$EN_AVANCE $f($v)"
+        fi
+    done
+    if [ -n "$EN_AVANCE" ]; then
+        echo "ERREUR: ces crates sont EN AVANCE sur la version cible $NEW_VERSION :$EN_AVANCE" >&2
+        echo "Le bump les ferait reculer. Refusé AVANT toute modification : le dépôt est intact." >&2
+        exit 1
+    fi
 fi
 
 # ⛔ Une version déjà TAGUÉE est publiée : la repréparer n'a pas de sens. L'ancien
@@ -215,7 +291,7 @@ check_perishable_exemptions() {
 # --- (0) PRÉ-VOL : tout ce qui peut refuser la release se vérifie AVANT de muter ---
 #
 # ⛔ Ce script MUTE PUIS VALIDE, et cela a un coût réel : à l'abandon il laisse
-# les dix `Cargo.toml` bumpés et le dépôt sale, dans un état d'où il n'est même
+# tous les `Cargo.toml` bumpés et le dépôt sale, dans un état d'où il n'est même
 # pas rejouable — la garde « working tree clean » refuse, et si on la contourne,
 # `CURRENT_VERSION` relu depuis un Cargo.toml déjà bumpé déclenchait (avant #566)
 # « version cible identique ». C'est exactement ce qui est arrivé le 2026-09-09 : dix
@@ -267,7 +343,7 @@ fi
 check_perishable_exemptions
 echo
 
-# --- (1) Bump des 10 crates Cargo.toml ---
+# --- (1) Bump de tous les crates Cargo.toml ---
 
 echo
 if [ "$ALREADY_BUMPED" -eq 1 ]; then
@@ -277,21 +353,36 @@ else
 
     BUMPED=0
     for f in crates/*/Cargo.toml; do
-        if grep -q "^version = \"$CURRENT_VERSION\"" "$f"; then
-            # `sed -i` portable : on cible la 1ère occurrence `version = "X.Y.Z"`
-            # (les Cargo.toml ont la ligne version en position fixe ligne 3).
-            sed -i "0,/^version = \"$CURRENT_VERSION\"/s//version = \"$NEW_VERSION\"/" "$f"
+        # Tous les crates, quelle que soit leur version de départ : un crate resté
+        # en retard (ex. `kesh-vat`) serait sinon muet au bump. Seule la version du
+        # `[package]` est écrite (`set_crate_version`). On ne compte que les crates
+        # réellement modifiés.
+        if [ "$(crate_version "$f")" != "$NEW_VERSION" ]; then
+            set_crate_version "$f" "$NEW_VERSION"
             echo "  ✓ $f"
             BUMPED=$((BUMPED + 1))
         fi
     done
 
+    # Au moins `kesh-api` (version courante ≠ cible) a dû changer : zéro est une anomalie.
     if [ "$BUMPED" -eq 0 ]; then
-        echo "ERREUR: aucun crate Cargo.toml ne portait la version $CURRENT_VERSION. Anomalie." >&2
+        echo "ERREUR: aucun Cargo.toml modifié alors que $CURRENT_VERSION ≠ $NEW_VERSION. Anomalie." >&2
         exit 1
     fi
 
-    echo "  $BUMPED crates bumpés."
+    # Contrôle APRÈS bump : chaque crate est EXACTEMENT à la version cible (P2-bis).
+    NON_ALIGNES=""
+    for f in crates/*/Cargo.toml; do
+        v=$(crate_version "$f")
+        [ "$v" = "$NEW_VERSION" ] || NON_ALIGNES="$NON_ALIGNES $f($v)"
+    done
+    if [ -n "$NON_ALIGNES" ]; then
+        echo "ERREUR: après bump, ces crates ne sont pas à $NEW_VERSION :$NON_ALIGNES" >&2
+        echo "Anomalie du bump : ne rien commiter, inspecter les Cargo.toml (git diff)." >&2
+        exit 1
+    fi
+
+    echo "  $BUMPED crates bumpés, tous à $NEW_VERSION."
 fi
 
 # --- (2) Régénérer Cargo.lock ---
@@ -352,6 +443,6 @@ echo "  3. git push (PR + merge sur main)"
 echo "  4. git tag v$NEW_VERSION + git push --tags → déclenche release.yml"
 echo
 echo "Si la CI release.yml échoue sur le smoke test /health, c'est qu'un Cargo.toml"
-echo "a été oublié. Le script bumpe les 10 crates standards — vérifier manuellement"
-echo "si de nouveaux crates ont été ajoutés depuis."
+echo "a été oublié. Le script bumpe tous les crates/*/Cargo.toml et vérifie qu'aucun n'est"
+echo "resté en arrière : un crate hors de crates/ serait à vérifier manuellement."
 echo "════════════════════════════════════════════════════════════════════════"

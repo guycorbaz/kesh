@@ -20,6 +20,7 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 pub use kesh_core::accounting::fx::{ForeignAmount, RateProvenance};
+pub use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::{Decode, Encode, MySql, Type, encode::IsNull, error::BoxDynError, mysql::MySqlTypeInfo};
@@ -180,6 +181,16 @@ pub struct JournalEntryLine {
     /// Provenance du cours (`afc`, `manual`, `revaluation`) ; `None` pour une
     /// ligne CHF.
     pub rate_source: Option<String>,
+    /// Code TVA de la ligne (Story tva1-4a, AC-3) ; les quatre colonnes de TVA
+    /// sont `NULL` ensemble pour une ligne sans TVA (`chk_jel_vat_all_or_none`).
+    pub vat_code_id: Option<i64>,
+    /// Rôle TVA (`base`, `tax`, `base_deferred`, `tax_deferred`), lu en chaîne
+    /// pour qu'une valeur inconnue ne casse jamais le décodage ; cf. [`Self::vat`].
+    pub vat_role: Option<String>,
+    /// Groupe qui lie une ligne de TVA à sa base (1-999).
+    pub vat_group: Option<i16>,
+    /// Base déclarée (CHF, positive) d'une ligne de TVA sans base dans l'écriture.
+    pub vat_base_amount: Option<Decimal>,
     /// Devise **du compte** (`accounts.currency`, lue par jointure — la ligne ne
     /// stocke aucune devise, CR-4) ; `None` = devise principale. Dans une
     /// transaction d'écriture, elle est reprise de la lecture verrouillante des
@@ -218,6 +229,20 @@ impl JournalEntryLine {
             source,
         })
     }
+
+    /// Les attributs TVA de la ligne (Story tva1-4a, AC-3), `None` pour une
+    /// ligne sans TVA — et aussi pour un rôle illisible (état que la contrainte
+    /// `chk_jel_vat_role` exclut). ⚠️ Les comparaisons d'égalité (no-op d'un
+    /// `PUT`) lisent les **colonnes**, non cette vue, pour qu'un rôle illisible
+    /// ne se confonde pas avec « sans TVA ».
+    pub fn vat(&self) -> Option<LineVat> {
+        Some(LineVat {
+            code_id: self.vat_code_id?,
+            role: self.vat_role.as_deref()?.parse().ok()?,
+            group: self.vat_group?,
+            base_amount: self.vat_base_amount,
+        })
+    }
 }
 
 /// En-tête + lignes, retourné par le repository pour les lectures.
@@ -226,6 +251,12 @@ impl JournalEntryLine {
 pub struct JournalEntryWithLines {
     pub entry: JournalEntry,
     pub lines: Vec<JournalEntryLine>,
+    /// Avertissements de TVA calculés à l'enregistrement (Story tva1-4b, AC-5,
+    /// C-4b-v1-1) : vides hors contrôle (lectures, écriture sans TVA,
+    /// contre-passation, flux automatiques). `#[serde(skip)]` : le JSON d'une
+    /// écriture est celui de la route, jamais cette structure (C-4b-p2-3).
+    #[serde(skip)]
+    pub vat_warnings: Vec<kesh_core::accounting::vat_lines::AvertissementTva>,
 }
 
 /// Données de création d'une écriture (lignes incluses).
@@ -260,6 +291,10 @@ pub struct NewJournalEntryLine {
     /// la seule forme qu'emploient les chemins automatiques. **Sans
     /// `Default`** : chaque site de construction dit ce qu'il pose.
     pub foreign: Option<ForeignAmount>,
+    /// Attributs TVA (Story tva1-4a, AC-3) ; `None` pour une ligne sans TVA —
+    /// la forme qu'emploient tous les chemins automatiques avant TVA-5 et
+    /// TVA-7. **Sans `Default`**, comme `foreign`.
+    pub vat: Option<LineVat>,
 }
 
 #[cfg(test)]

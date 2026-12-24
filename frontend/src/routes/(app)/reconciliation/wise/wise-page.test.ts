@@ -15,6 +15,13 @@ vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
+}));
+// Story 82-5b — la liste des codes TVA et les inscriptions, lues avec la revue : aucune ici
+// (société sans code), l'écran d'avant.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: async () => [] }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: async () => ({ registrations: [], years: [], rules: {} }),
 }));
 
 const listBankAccountsMock = vi.fn<(archived?: boolean, closed?: boolean) => Promise<BankAccountSummary[]>>();
@@ -372,8 +379,9 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		await fireEvent.click(r.getByTestId('wise-accept'));
 		await waitFor(() => expect(acceptMock).toHaveBeenCalledTimes(1));
 		expect(acceptMock).toHaveBeenCalledWith('Wise Fictif', [
-			{ type: 'fee', bankTransactionId: 3, feeAccountId: 60 },
-			{ type: 'card_group', bankTransactionIds: [10, 11, 12], ruleId: 2, counterpartyAccountId: 40 },
+			// Story 82-5b (C-82-5-31) — `vatCodeId` toujours présent, `null` sans code proposé.
+			{ type: 'fee', bankTransactionId: 3, feeAccountId: 60, vatCodeId: null },
+			{ type: 'card_group', bankTransactionIds: [10, 11, 12], ruleId: 2, counterpartyAccountId: 40, vatCodeId: null },
 		]);
 		const compteRendu = await r.findByTestId('wise-accept-report');
 		expect(compteRendu.textContent).toContain('1 proposition(s) acceptée(s), 1 refusée(s).');

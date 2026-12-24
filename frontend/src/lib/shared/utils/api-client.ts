@@ -132,10 +132,9 @@ async function doRefresh(): Promise<boolean> {
 		} catch {
 			return false;
 		}
-		// D1 Option A acté : body conserve `accessToken/refreshToken/expiresIn`
-		// pour rétro-compat tests 19+ `*_e2e.rs` historiques. On valide
-		// uniquement `expiresIn` (les tokens sont ignorés côté JS — ils sont
-		// dans les cookies HttpOnly).
+		// Le corps porte `accessToken/expiresIn` ; le jeton de renouvellement
+		// n'y figure pas (story 113-2, #2070), il ne voyage que par le cookie
+		// HttpOnly. On valide uniquement `expiresIn`.
 		if (typeof data?.expiresIn !== 'number') {
 			return false;
 		}
@@ -165,6 +164,7 @@ async function doRefresh(): Promise<boolean> {
 					expiresIn: number;
 					idleTimeoutMinutes?: number;
 					idleExpiresIn?: number | null;
+					rememberDevice?: boolean;
 				};
 				// Refresh ne doit pas broadcast cross-tab (option `broadcast: false`)
 				// — sinon chaque refresh proactif ferait re-hydrate les autres tabs
@@ -179,6 +179,10 @@ async function doRefresh(): Promise<boolean> {
 						expiresIn: meBody.expiresIn,
 						idleTimeoutMinutes: meBody.idleTimeoutMinutes,
 						idleExpiresIn: meBody.idleExpiresIn,
+						// Story 2067b (#2073, S23) — sans elle, `login()` remettrait la
+						// marque à faux au premier renouvellement, et le layout
+						// démarrerait la fermeture pour inactivité d'une session marquée.
+						rememberDevice: meBody.rememberDevice,
 					},
 					{ broadcast: false },
 				);
@@ -286,17 +290,27 @@ function buildHeaders(
 
 /**
  * Le message d'une réponse d'erreur que le serveur n'a pas décrite (Story
- * 28-2, AC2) — traduit, le statut HTTP interpolé. Un seul site `i18nMsg` pour
- * les trois cas de `parseErrorResponse` (C-28-2-4). ⚠️ Le repli porte la
+ * 28-2, AC2 ; 106-6, #950) — traduit. Un 422 sans description (rejet d'un corps
+ * par l'extracteur `Json`, texte brut) dit en clair qu'une valeur est refusée ;
+ * le corps texte n'est jamais lu (préfixe technique anglais). Les autres statuts
+ * gardent « Erreur serveur (statut) ». Deux appels `i18nMsg` à clé littérale
+ * (une clé choisie par un ternaire échapperait au garde). ⚠️ Le repli porte la
  * variable sous forme Fluent `{ $status }`, jamais en gabarit JS.
  */
-function serverStatusMessage(status: number): string {
+function statusMessage(status: number): string {
+	if (status === 422) {
+		return i18nMsg(
+			'error-unprocessable',
+			'Une valeur saisie est refusée, par exemple une date hors des limites (du 01.01.1000 au 31.12.9999). Vérifiez les champs du formulaire.',
+		);
+	}
 	return i18nMsg('error-server-status', 'Erreur serveur ({ $status })', { status });
 }
 
 /**
  * Parse une réponse d'erreur en `ApiError`.
- * Gère les cas : JSON structuré, JSON non structuré, réponse non-JSON. Un
+ * Gère les trois cas : JSON structuré, JSON non structuré, réponse non-JSON (un 422
+ * sans corps JSON est traduit, jamais lu). Un
  * `message` présent dans le corps est repris tel quel (le serveur l'a traduit,
  * sauf les refus de validation écrits en dur dans les routes, rendus tels quels — #710).
  */
@@ -307,7 +321,7 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 	} catch {
 		return {
 			code: 'UNKNOWN_ERROR',
-			message: serverStatusMessage(res.status),
+			message: statusMessage(res.status),
 			status: res.status,
 		};
 	}
@@ -321,7 +335,7 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 		const err = (body as { error: Record<string, unknown> }).error;
 		return {
 			code: typeof err.code === 'string' ? err.code : 'UNKNOWN_ERROR',
-			message: typeof err.message === 'string' ? err.message : serverStatusMessage(res.status),
+			message: typeof err.message === 'string' ? err.message : statusMessage(res.status),
 			details: typeof err.details === 'object' ? (err.details as Record<string, unknown>) : undefined,
 			status: res.status,
 		};
@@ -329,7 +343,7 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 
 	return {
 		code: 'UNKNOWN_ERROR',
-		message: serverStatusMessage(res.status),
+		message: statusMessage(res.status),
 		status: res.status,
 	};
 }

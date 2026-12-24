@@ -493,7 +493,7 @@ async fn credit_note_list_and_detail_carry_total_ttc(pool: MySqlPool) {
 
 /// Arrondi non nul (M1 de B2-P2) : 100.03 à 8.1 % = 108.13 brut, arrondi à 5
 /// centimes (108.15, +0.02). La liste (SQL) et le détail (Rust) rendent tous
-/// deux `invoice_total_ttc_rounded(lignes, rounding_amount)`, comparés en
+/// deux le pied de l'avoir (`pied_d_avoir`, Story 85-3), comparés en
 /// `Decimal`. Mutation : `from_parts` (ou le helper) sans `rounding_amount`
 /// rougit ce test.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -533,10 +533,10 @@ async fn credit_note_total_ttc_counts_its_copied_rounding(pool: MySqlPool) {
         !cn.rounding_amount.is_zero(),
         "l'avoir doit porter un arrondi non nul"
     );
-    let attendu = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        cn.rounding_amount,
-    );
+    // Story 85-3 : le pied de l'avoir (règle de l'avoir, celle de sa facture).
+    let attendu = kesh_db::repositories::invoices::pied_d_avoir(&cn, &lines)
+        .expect("pied")
+        .total;
     assert_eq!(attendu, "108.15".parse::<rust_decimal::Decimal>().unwrap());
 
     let list = get_json(&app, &token, "/api/v1/credit-notes").await;
@@ -544,4 +544,217 @@ async fn credit_note_total_ttc_counts_its_copied_rounding(pool: MySqlPool) {
     let detail = get_json(&app, &token, &format!("/api/v1/credit-notes/{cn_id}")).await;
     assert_eq!(dec_of(&detail["totalTtc"]), attendu, "détail");
     assert_eq!(dec_of(&posted["totalTtc"]), attendu, "POST");
+}
+
+// ─── Story 85-3 — le pied (`footer`) et la règle d'arrondi des pièces neuves ──
+
+/// AC-9, AC-10, AC-11, AC-13 — une facture créée par la route prend `per_rate` :
+/// deux lignes de 4.995 à 8,1 % ont 0.81 de TVA (par taux), non 0.80 (par ligne).
+/// `footer` est exposé sur le brouillon, la pièce validée et l'avoir ; `totalTtc`
+/// et `vatBreakdown` en sont tirés ; le débit créance de l'écriture vaut le total ;
+/// l'avoir total éteint le reste dû ; la pièce d'une autre société reste 404.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn footer_and_per_rate_rule_on_a_new_invoice(pool: MySqlPool) {
+    let company_id = create_seeded_company(&pool).await;
+    create_company_user(&pool, company_id, "pied_853", "password-12345").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "pied_853", "password-12345").await;
+    let contact_id = create_contact(&app, &token, "Client Pied").await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/invoices"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({
+            "contactId": contact_id,
+            "date": "2026-07-01",
+            "lines": [
+                {"description": "A", "quantity": "1", "unitPrice": "4.995", "vatRate": "8.10"},
+                {"description": "B", "quantity": "1", "unitPrice": "4.995", "vatRate": "8.10"}
+            ]
+        }))
+        .send()
+        .await
+        .expect("invoice create");
+    assert_eq!(resp.status(), 201);
+    let draft: serde_json::Value = resp.json().await.expect("json");
+    let id = draft["id"].as_i64().unwrap();
+    assert_eq!(
+        draft["vatRounding"], "per_rate",
+        "pièce neuve : règle par taux"
+    );
+    let footer = &draft["footer"];
+    assert_eq!(dec_of(&footer["net"]), dec_of(&json!("9.99")));
+    assert_eq!(footer["vatByRate"].as_array().unwrap().len(), 1);
+    assert_eq!(footer["vatByRate"][0]["rate"], "8.10");
+    assert_eq!(
+        dec_of(&footer["vatByRate"][0]["vat"]),
+        dec_of(&json!("0.81"))
+    );
+    assert_eq!(dec_of(&footer["gross"]), dec_of(&json!("10.80")));
+    assert_eq!(
+        dec_of(&draft["totalTtc"]),
+        dec_of(&footer["gross"]),
+        "brouillon : brut"
+    );
+    assert_eq!(
+        dec_of(&draft["vatBreakdown"][0]["vatAmount"]),
+        dec_of(&footer["vatByRate"][0]["vat"]),
+        "vatBreakdown tiré du pied"
+    );
+    // La règle est en base, figée.
+    let regle: String = sqlx::query_scalar("SELECT vat_rounding FROM invoices WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(regle, "per_rate");
+
+    // Validée puis créditée : footer, totalTtc, reste dû et écriture d'accord.
+    let avoir = validate_then_credit(&app, &token, id).await;
+    let detail = get_json(&app, &token, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(detail["vatRounding"], "per_rate");
+    assert_eq!(dec_of(&detail["footer"]["total"]), dec_of(&json!("10.80")));
+    assert_eq!(
+        dec_of(&detail["totalTtc"]),
+        dec_of(&detail["footer"]["total"])
+    );
+    assert_eq!(
+        dec_of(&detail["amountDue"]),
+        rust_decimal::Decimal::ZERO,
+        "avoir total"
+    );
+    let debit: rust_decimal::Decimal = sqlx::query_scalar(
+        "SELECT jel.debit FROM journal_entry_lines jel JOIN invoices i ON i.journal_entry_id = jel.entry_id \
+         WHERE i.id = ? AND jel.debit > 0 ORDER BY jel.id LIMIT 1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        debit,
+        dec_of(&detail["footer"]["total"]),
+        "débit créance = total du pied"
+    );
+    assert_eq!(
+        avoir["vatRounding"], "per_rate",
+        "l'avoir prend la règle de sa facture"
+    );
+    assert_eq!(dec_of(&avoir["footer"]["total"]), dec_of(&json!("10.80")));
+    assert_eq!(
+        dec_of(&avoir["totalTtc"]),
+        dec_of(&avoir["footer"]["total"])
+    );
+    let cn_id = avoir["id"].as_i64().unwrap();
+    let cn = get_json(&app, &token, &format!("/api/v1/credit-notes/{cn_id}")).await;
+    assert_eq!(cn["footer"], avoir["footer"]);
+
+    // Une autre société : 404 sur la facture et l'avoir, comme avant.
+    let autre = create_seeded_company(&pool).await;
+    create_company_user(&pool, autre, "pied_853_autre", "password-12345").await;
+    let token_autre = login(&app, "pied_853_autre", "password-12345").await;
+    for path in [
+        format!("/api/v1/invoices/{id}"),
+        format!("/api/v1/credit-notes/{cn_id}"),
+    ] {
+        let resp = app
+            .client
+            .get(app.url(&path))
+            .header("Authorization", format!("Bearer {token_autre}"))
+            .send()
+            .await
+            .expect("get");
+        assert_eq!(resp.status(), 404, "{path}");
+    }
+}
+
+/// AC-9 — la règle d'une pièce existante ne change jamais : un brouillon
+/// `per_line` (pièce d'avant 85-3) garde sa règle après un `PUT`, la validation
+/// et le retour en brouillon ; son pied reste par ligne (0.80, non 0.81).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_existing_per_line_draft_keeps_its_rule(pool: MySqlPool) {
+    let company_id = create_seeded_company(&pool).await;
+    kesh_db::test_fixtures::designate_rounding_account(&pool, company_id)
+        .await
+        .expect("compte d'arrondi");
+    create_company_user(&pool, company_id, "pied_853_old", "password-12345").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "pied_853_old", "password-12345").await;
+    let contact_id = create_contact(&app, &token, "Client Ancien").await;
+    let lignes = json!([
+        {"description": "A", "quantity": "1", "unitPrice": "4.995", "vatRate": "8.10"},
+        {"description": "B", "quantity": "1", "unitPrice": "4.995", "vatRate": "8.10"}
+    ]);
+    let resp = app
+        .client
+        .post(app.url("/api/v1/invoices"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({"contactId": contact_id, "date": "2026-07-01", "lines": lignes}))
+        .send()
+        .await
+        .expect("create");
+    assert_eq!(resp.status(), 201);
+    let id = resp.json::<serde_json::Value>().await.unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    // Une pièce d'avant 85-3 : la règle par ligne (le défaut de la colonne).
+    sqlx::query("UPDATE invoices SET vat_rounding = 'per_line' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let detail = get_json(&app, &token, &format!("/api/v1/invoices/{id}")).await;
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/invoices/{id}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({
+            "contactId": contact_id,
+            "date": "2026-07-02",
+            "lines": lignes,
+            "version": detail["version"]
+        }))
+        .send()
+        .await
+        .expect("put");
+    assert_eq!(resp.status(), 200, "{:?}", resp.text().await);
+    let detail = get_json(&app, &token, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(detail["vatRounding"], "per_line", "PUT : règle gardée");
+    assert_eq!(
+        dec_of(&detail["footer"]["vatByRate"][0]["vat"]),
+        dec_of(&json!("0.80"))
+    );
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{id}/validate")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .expect("validate");
+    assert_eq!(resp.status(), 200, "validate");
+    let validee: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(
+        validee["vatRounding"], "per_line",
+        "validation : règle gardée"
+    );
+    // Le total d'une pièce `per_line` : 9.99 + 0.80 = 10.79, arrondi à 10.80.
+    assert_eq!(dec_of(&validee["footer"]["gross"]), dec_of(&json!("10.79")));
+    assert_eq!(
+        dec_of(&validee["footer"]["rounding"]),
+        dec_of(&json!("0.01"))
+    );
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{id}/unvalidate")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({"version": validee["version"]}))
+        .send()
+        .await
+        .expect("unvalidate");
+    assert_eq!(resp.status(), 200, "unvalidate");
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(
+        body["vatRounding"], "per_line",
+        "retour en brouillon : règle gardée"
+    );
 }

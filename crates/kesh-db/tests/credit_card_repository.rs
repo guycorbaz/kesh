@@ -7,6 +7,7 @@
 //! Fixtures synthétiques seulement : aucun numéro de carte, les quatre chiffres
 //! sont `1234` et `9876`.
 
+use kesh_db::entities::Acteur;
 use std::time::Duration;
 
 use kesh_db::entities::account::{AccountType, AccountUpdate};
@@ -126,7 +127,7 @@ async fn retype(
         pool,
         account_id,
         current.version,
-        user_id,
+        Acteur::utilisateur(user_id),
         AccountUpdate {
             name: current.name.clone(),
             account_type: to,
@@ -135,6 +136,7 @@ async fn retype(
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: Default::default(),
         },
         true,

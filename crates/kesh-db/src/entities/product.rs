@@ -10,6 +10,7 @@
 //! - `vat_rate` en `DECIMAL(5,2)` : pourcentage direct (ex: `8.10` pour 8.1 %).
 
 use chrono::NaiveDateTime;
+use kesh_core::accounting::PriceType;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +42,13 @@ pub struct Product {
     /// montée depuis lui reste à `NULL` et suit le compte de produit par
     /// défaut de la société, résolu à la validation.
     pub default_revenue_account_id: Option<i64>,
+    /// Code TVA proposé à la saisie d'une ligne depuis cet article (Story 85-2,
+    /// colonne ; la proposition vient avec 85-4a). `None` = aucun.
+    pub vat_code_id: Option<i64>,
+    /// Type du prix de l'article, hors taxe ou taxe comprise (Story 85-2).
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub price_type: PriceType,
     pub active: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
@@ -62,6 +70,10 @@ pub struct NewProduct {
     pub product_type: String,
     /// Compte de produit de l'article, `None` = suivre le défaut société.
     pub default_revenue_account_id: Option<i64>,
+    /// Code TVA proposé (Story 85-2), `None` = aucun.
+    pub vat_code_id: Option<i64>,
+    /// Type du prix (Story 85-2), `net` par défaut.
+    pub price_type: PriceType,
 }
 
 /// Données de modification d'un produit.
@@ -86,4 +98,9 @@ pub struct ProductUpdate {
     /// ⚠️ Le `PUT` est **full-replace** (décision D5) : ce champ est toujours
     /// écrit, jamais préservé. Un client qui l'omet efface le compte.
     pub default_revenue_account_id: Option<i64>,
+    /// Code TVA proposé (Story 85-2) — remplacement complet : la route passe
+    /// la valeur lue tant qu'elle ne l'expose pas (85-4a).
+    pub vat_code_id: Option<i64>,
+    /// Type du prix (Story 85-2) — même règle que `vat_code_id`.
+    pub price_type: PriceType,
 }

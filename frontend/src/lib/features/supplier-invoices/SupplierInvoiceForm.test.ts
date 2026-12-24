@@ -13,6 +13,7 @@ import type { SupplierProposal } from './supplier-proposals';
 import type { SupplierInvoiceFormInitial } from './supplier-invoice-form';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args
 			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? ''))
@@ -30,6 +31,22 @@ const listContactsMock = vi.fn();
 vi.mock('$lib/features/contacts/contacts.api', () => ({
 	createContact: (req: unknown) => createContactMock(req),
 	listContacts: (q: unknown) => listContactsMock(q),
+}));
+// Story tva1-2b (#395, AC-3, AC-7) : le formulaire tient sa liste de taux dans le chargeur
+// daté, qu'il recharge au montage et au changement de date par le store (fichier). Par
+// défaut, le store ne répond pas : la liste reste celle de la prop.
+const getVatRatesMock = vi.fn();
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	getVatRates: (date?: string) => getVatRatesMock(date),
+}));
+// Story 85-7b (AC-1, AC-2) : le formulaire lit le statut TVA et les codes de la date (`VatEntry`) ;
+// ici une société non inscrite, sans code : le formulaire d'avant, plus la bascule HT / TTC.
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: vi.fn(async () => ({ subject: false, reason: 'not_registered', registration: null, setting: null })),
+}));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: vi.fn(async () => []),
+	proposeVatCode: vi.fn(async () => ({ vatCodeId: null, source: null, method: null })),
 }));
 
 import SupplierInvoiceForm from './SupplierInvoiceForm.svelte';
@@ -180,6 +197,8 @@ beforeEach(() => {
 	createContactMock.mockReset();
 	listContactsMock.mockReset();
 	listContactsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+	getVatRatesMock.mockReset();
+	getVatRatesMock.mockImplementation(() => new Promise(() => {}));
 });
 afterEach(() => cleanup());
 
@@ -851,9 +870,9 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		expect(sel.value).toBe('7.70');
 	});
 
-	// Revue P2 (E2-5) : un taux expiré à l'échelle du serveur s'affiche « 7.70% », sa valeur
-	// reste celle du serveur.
-	it('le taux expiré à quatre décimales s’affiche à deux (E2-5)', () => {
+	// Revue P2 (E2-5) : un taux expiré à l'échelle du serveur s'affiche sans ses zéros (« 7,7 % »,
+	// Story 85-4b, AC-18 : `formatSwissRate` et le gabarit), sa valeur reste celle du serveur.
+	it('le taux expiré à quatre décimales s’affiche sans zéro final (E2-5, 85-4b AC-18)', () => {
 		const { getByTestId } = renderForm({
 			document: null,
 			vatRates: [{ id: 1, rate: '8.10' }],
@@ -873,12 +892,17 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		});
 		const sel = getByTestId('supplier-invoice-line-vat') as HTMLSelectElement;
 		const opt = [...sel.options].find((o) => o.value === '7.7000');
-		expect(opt?.textContent?.trim()).toBe('7.70%');
+		// tva1-2b (#395, AC-3) : hors de la liste de la date, il est marqué à cette date.
+		expect(opt?.textContent?.trim()).toBe('7,7 % (non valide au 10.05.2026)');
 		expect(sel.value).toBe('7.7000');
+		// Revue P1 (M-1) : la marque, tronquée dans le `<select>` fermé, se lit sous le champ.
+		const hint = getByTestId('supplier-invoice-line-vat-hint');
+		expect(hint.textContent?.trim()).toBe('7,7 % (non valide au 10.05.2026)');
+		expect(sel.getAttribute('aria-describedby')).toBe(hint.id);
 	});
 
 	// Revue P2 (L2-4) : deux taux actifs de même valeur ne donnent qu'une option.
-	it('deux taux actifs de même valeur : une seule option « 8.10% » (L2-4)', () => {
+	it('deux taux actifs de même valeur : une seule option « 8,1 % » (L2-4)', () => {
 		const { getByTestId } = renderForm({
 			document: null,
 			vatRates: [
@@ -889,6 +913,100 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		});
 		const sel = getByTestId('supplier-invoice-line-vat') as HTMLSelectElement;
 		expect([...sel.options].map((o) => o.value)).toEqual(['0', '8.10', '2.60']);
+		// Story 85-4b (AC-18) : une même liste, une seule forme (le « 0 » compris).
+		expect([...sel.options].map((o) => o.textContent?.trim())).toEqual(['0 %', '8,1 %', '2,6 %']);
+	});
+});
+
+// Story tva1-2b (#395, AC-3) — la liste des taux suit la date de la facture fournisseur :
+// liste initiale de la page, rechargée au montage et au changement de date (jamais pendant
+// la frappe), réponses périmées ignorées ; un taux de ligne absent de la liste de la date est
+// gardé et marqué « (non valide au …) », SANS refus côté écran (le serveur n'en a pas).
+describe('SupplierInvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => {
+	const ligne = (vatRate: string) => ({
+		position: 0,
+		description: 'Prestation',
+		quantity: '1.0000',
+		unitPrice: '10.0000',
+		vatRate,
+		lineTotal: '10.00',
+		expenseAccountId: 40,
+	});
+	const sel = (c: HTMLElement) =>
+		c.querySelector('[data-testid="supplier-invoice-line-vat"]') as HTMLSelectElement;
+	const labels = (s: HTMLSelectElement) => [...s.options].map((o) => o.textContent?.trim() ?? '');
+
+	it('au montage : la liste se recharge à la date initiale du formulaire', async () => {
+		getVatRatesMock.mockResolvedValue([{ id: 1, rate: '8.10' }]);
+		renderForm({ document: null, vatRates: [{ id: 1, rate: '8.10' }], initial: initial({ lines: [ligne('8.10')] }) });
+		await tick();
+		expect(getVatRatesMock).toHaveBeenCalledWith('2026-05-10');
+	});
+
+	it('date passée en 2023 : liste rechargée à cette date ; la ligne à 8.10 gardée et marquée', async () => {
+		getVatRatesMock.mockImplementation(async (d: string) =>
+			d < '2024-01-01' ? [{ id: 7, rate: '7.70' }] : [{ id: 1, rate: '8.10' }],
+		);
+		const { container } = renderForm({
+			document: null,
+			vatRates: [{ id: 1, rate: '8.10' }],
+			initial: initial({ lines: [ligne('8.10')] }),
+		});
+		await setDate(container, '2023-05-10');
+		await waitFor(() => expect(getVatRatesMock).toHaveBeenCalledWith('2023-05-10'));
+		await waitFor(() => expect(labels(sel(container))).toContain('7,7 %'));
+		const s = sel(container);
+		expect(s.value).toBe('8.10');
+		expect(labels(s)).toContain('8,1 % (non valide au 10.05.2023)');
+	});
+
+	it('date incomplète pendant la frappe : aucun chargement', async () => {
+		const { container } = renderForm({ document: null, vatRates: [{ id: 1, rate: '8.10' }], initial: initial() });
+		await tick();
+		getVatRatesMock.mockClear();
+		await setDate(container, '0202-05-10');
+		await tick();
+		expect(getVatRatesMock).not.toHaveBeenCalled();
+	});
+
+	it('réponse périmée ignorée', async () => {
+		let ancienne: (v: unknown) => void = () => {};
+		getVatRatesMock
+			.mockImplementationOnce(() => new Promise(() => {})) // montage
+			.mockImplementationOnce(() => new Promise((r) => (ancienne = r)))
+			.mockImplementationOnce(async () => [{ id: 1, rate: '8.10' }, { id: 3, rate: '2.60' }]);
+		const { container } = renderForm({ document: null, vatRates: [{ id: 1, rate: '8.10' }], initial: initial() });
+		await setDate(container, '2023-05-10');
+		await setDate(container, '2026-06-01');
+		await waitFor(() => expect(labels(sel(container))).toContain('2,6 %'));
+		ancienne([{ id: 7, rate: '7.70' }]);
+		await tick();
+		await tick();
+		expect(labels(sel(container))).not.toContain('7,7 %');
+	});
+
+	it('un rechargement qui échoue garde la liste affichée', async () => {
+		getVatRatesMock
+			.mockImplementationOnce(() => new Promise(() => {}))
+			.mockRejectedValueOnce(new Error('réseau'));
+		const { container } = renderForm({ document: null, vatRates: [{ id: 1, rate: '8.10' }], initial: initial() });
+		await setDate(container, '2023-05-10');
+		await tick();
+		await tick();
+		expect(labels(sel(container))).toContain('8,1 %');
+	});
+
+	it('un taux hors de la date n’est pas refusé à l’écran : l’enregistrement part', async () => {
+		getVatRatesMock.mockResolvedValue([{ id: 7, rate: '7.70' }]);
+		const { container, getByTestId, onSubmit } = renderForm({
+			document: null,
+			vatRates: [{ id: 1, rate: '8.10' }],
+			initial: initial({ invoiceDate: '2023-05-10', lines: [ligne('8.10')] }),
+		});
+		await waitFor(() => expect(labels(sel(container))).toContain('8,1 % (non valide au 10.05.2023)'));
+		await fireEvent.click(getByTestId('supplier-invoice-submit'));
+		await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+		expect(onSubmit.mock.calls[0][0].lines[0].vatRate).toBe('8.10');
 	});
 });
 

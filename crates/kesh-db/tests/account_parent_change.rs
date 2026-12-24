@@ -3,6 +3,7 @@
 //! de la création, le refus d'un cycle, la postabilité du nouveau parent,
 //! l'audit, et la course qui fermerait un cycle par un ancêtre.
 
+use kesh_db::entities::Acteur;
 use std::time::Duration;
 
 use kesh_db::entities::account::{
@@ -16,13 +17,16 @@ use kesh_db::test_fixtures::{
 };
 use sqlx::MySqlPool;
 
+#[path = "support/installations_atteintes.rs"]
+mod installations_atteintes;
+
 const ATTENTE: Duration = Duration::from_secs(20);
 
 /// Un compte créé par le dépôt, racine ou sous `parent`.
 async fn compte(pool: &MySqlPool, s: &SeededCompany, numero: &str, parent: Option<i64>) -> i64 {
     accounts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             numero,
@@ -52,7 +56,7 @@ async fn ranger(
         pool,
         id,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name.clone(),
             account_type: a.account_type,
@@ -62,6 +66,7 @@ async fn ranger(
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent,
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -224,7 +229,7 @@ async fn parent_etranger_ou_archive_refuse(pool: MySqlPool) {
     ));
 
     let archive = compte(&pool, &s, "19", None).await;
-    accounts::archive(&pool, archive, 1, s.admin_user_id)
+    accounts::archive(&pool, archive, 1, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
     match ranger(&pool, &s, a, ParentChange::Under(archive)).await {
@@ -308,7 +313,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
         &pool,
         eur.id,
         eur.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: eur.name.clone(),
             account_type: eur.account_type,
@@ -318,6 +323,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
             own_fx_accounts: OwnFxAccountsChange::Own(OwnFxAccounts { gain: g, loss: p }),
             parent: ParentChange::Unchanged,
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -345,7 +351,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
         &pool,
         eur.id,
         eur.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: eur.name.clone(),
             account_type: eur.account_type,
@@ -355,6 +361,7 @@ async fn parent_de_change_ou_en_devise_mouvemente_refuse(pool: MySqlPool) {
             own_fx_accounts: OwnFxAccountsChange::Own(OwnFxAccounts { gain: g2, loss: p }),
             parent: ParentChange::Under(g2),
             mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -414,7 +421,7 @@ async fn sous_son_ancien_compte_propre_retire_dans_le_meme_put(pool: MySqlPool) 
             pool,
             id,
             a.version,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             AccountUpdate {
                 name: a.name.clone(),
                 account_type: a.account_type,
@@ -424,6 +431,7 @@ async fn sous_son_ancien_compte_propre_retire_dans_le_meme_put(pool: MySqlPool) 
                 own_fx_accounts: OwnFxAccountsChange::Own(OwnFxAccounts { gain, loss }),
                 parent,
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
             },
             false,
         )
@@ -593,9 +601,15 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .await
         .unwrap();
     let v = lire(&pool, enfant).await.version;
-    let err = accounts::reactivate(&pool, enfant, v, s.admin_user_id, false)
-        .await
-        .unwrap_err();
+    let err = accounts::reactivate(
+        &pool,
+        enfant,
+        v,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(
             err,
@@ -615,9 +629,15 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
         .execute(&pool)
         .await
         .unwrap();
-    let err = accounts::reactivate(&pool, enfant, v, s.admin_user_id, false)
-        .await
-        .unwrap_err();
+    let err = accounts::reactivate(
+        &pool,
+        enfant,
+        v,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(
             &err,
@@ -696,7 +716,7 @@ async fn reactivation_refusee(
     let avant = lire(pool, parent).await;
     let v = lire(pool, enfant).await.version;
     let numero = lire(pool, enfant).await.number;
-    let err = accounts::reactivate(pool, enfant, v, s.admin_user_id, false)
+    let err = accounts::reactivate(pool, enfant, v, Acteur::utilisateur(s.admin_user_id), false)
         .await
         .unwrap_err();
     assert!(
@@ -849,5 +869,184 @@ async fn reactivation_sous_un_compte_lie_et_en_devise_mouvemente_refusee_par_le_
     assert!(
         matches!(&err, DbError::AccountParentBankLinked { parent_account_id, .. } if *parent_account_id == usd),
         "{err:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 111-2 (#1432) — le parent qui devient non imputable est tracé
+// ---------------------------------------------------------------------------
+
+/// Les entrées `account.updated` au nom du compte `parent`, dans l'ordre :
+/// leurs `details` décodés.
+async fn traces_du_parent(pool: &MySqlPool, parent: i64) -> Vec<serde_json::Value> {
+    let lignes: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'account.updated' AND entity_type = 'account' AND entity_id = ? \
+         ORDER BY id",
+    )
+    .bind(parent)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    lignes
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// La trace du parent : `postable` de vrai à faux, `version` inchangée aux deux
+/// côtés, la cause nommant le sous-compte et le geste.
+fn assert_trace_du_parent(t: &serde_json::Value, parent: &Account, enfant: i64, via: &str) {
+    assert_eq!(t["before"]["id"], parent.id);
+    assert_eq!(t["before"]["postable"], true, "{t}");
+    assert_eq!(t["after"]["postable"], false, "{t}");
+    assert_eq!(t["before"]["version"], parent.version, "{t}");
+    assert_eq!(t["after"]["version"], parent.version, "{t}");
+    assert_eq!(t["cause"]["kind"], "child_added", "{t}");
+    assert_eq!(t["cause"]["childAccountId"], enfant, "{t}");
+    assert_eq!(t["cause"]["via"], via, "{t}");
+}
+
+/// AC1 et AC3 — créer un sous-compte sous un parent imputable trace le parent
+/// (`via = "created"`), sans hausse de sa `version` ; le second sous-compte,
+/// sous un parent déjà non imputable, n'écrit rien du parent.
+#[sqlx::test(migrations = "./test-schema")]
+async fn creer_un_sous_compte_trace_le_parent(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let groupe = compte(&pool, &s, "10", None).await;
+    let avant = lire(&pool, groupe).await;
+    assert!(avant.postable);
+
+    let enfant = compte(&pool, &s, "100", Some(groupe)).await;
+    let apres = lire(&pool, groupe).await;
+    assert!(!apres.postable);
+    assert_eq!(apres.version, avant.version, "pas de hausse de version");
+    let traces = traces_du_parent(&pool, groupe).await;
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    assert_trace_du_parent(&traces[0], &avant, enfant, "created");
+
+    compte(&pool, &s, "101", Some(groupe)).await;
+    assert_eq!(
+        traces_du_parent(&pool, groupe).await.len(),
+        1,
+        "un parent déjà non imputable n'écrit rien de plus"
+    );
+}
+
+/// AC2 — ranger un compte sous un parent imputable trace le parent
+/// (`via = "moved"`) ; le ranger ailleurs sous un parent déjà non imputable
+/// n'écrit rien du nouveau parent.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ranger_un_compte_trace_le_nouveau_parent(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let groupe = compte(&pool, &s, "10", None).await;
+    let autre = compte(&pool, &s, "11", None).await;
+    let _deja = compte(&pool, &s, "110", Some(autre)).await;
+    let banque = s.accounts["1100"];
+    let avant = lire(&pool, groupe).await;
+
+    ranger(&pool, &s, banque, ParentChange::Under(groupe))
+        .await
+        .unwrap();
+    let traces = traces_du_parent(&pool, groupe).await;
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    assert_trace_du_parent(&traces[0], &avant, banque, "moved");
+    assert_eq!(lire(&pool, groupe).await.version, avant.version);
+
+    let n_autre = traces_du_parent(&pool, autre).await.len();
+    ranger(&pool, &s, banque, ParentChange::Under(autre))
+        .await
+        .unwrap();
+    assert_eq!(traces_du_parent(&pool, autre).await.len(), n_autre);
+}
+
+/// AC2 — réactiver un sous-compte dont le parent est repassé imputable trace
+/// le parent (`via = "reactivated"`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn reactiver_un_sous_compte_trace_le_parent(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let acteur = Acteur::utilisateur(s.admin_user_id);
+    let groupe = compte(&pool, &s, "10", None).await;
+    let enfant = compte(&pool, &s, "100", Some(groupe)).await;
+    let e = lire(&pool, enfant).await;
+    let archive = accounts::archive(&pool, enfant, e.version, acteur)
+        .await
+        .unwrap();
+    // Le groupe sans sous-compte actif repasse imputable par un `PUT`.
+    let g = lire(&pool, groupe).await;
+    accounts::update(
+        &pool,
+        groupe,
+        g.version,
+        acteur,
+        AccountUpdate {
+            name: g.name.clone(),
+            account_type: g.account_type,
+            role: g.role,
+            postable: true,
+            currency: CurrencyChange::Unchanged,
+            own_fx_accounts: OwnFxAccountsChange::Unchanged,
+            parent: ParentChange::Unchanged,
+            mirror: kesh_db::entities::MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
+        },
+        false,
+    )
+    .await
+    .unwrap();
+    let avant = lire(&pool, groupe).await;
+    assert!(avant.postable);
+    let n = traces_du_parent(&pool, groupe).await.len();
+
+    accounts::reactivate(&pool, enfant, archive.version, acteur, false)
+        .await
+        .unwrap();
+    let traces = traces_du_parent(&pool, groupe).await;
+    assert_eq!(traces.len(), n + 1, "{traces:?}");
+    assert_trace_du_parent(&traces[n], &avant, enfant, "reactivated");
+    let apres = lire(&pool, groupe).await;
+    assert!(!apres.postable);
+    assert_eq!(apres.version, avant.version);
+}
+
+/// AC5 — l'insertion de la trace du parent échoue : le sous-compte n'est pas
+/// créé et le parent reste imputable (même transaction).
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_trace_du_parent_est_dans_la_transaction(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let groupe = compte(&pool, &s, "10", None).await;
+    installations_atteintes::poser_declencheur_en_echec(
+        &pool,
+        "trace_parent_en_echec",
+        "BEFORE INSERT ON audit_log",
+        Some(&format!(
+            "NEW.action = 'account.updated' AND NEW.entity_id = {groupe}"
+        )),
+    )
+    .await;
+
+    let r = accounts::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        NewAccount::new(
+            s.company_id,
+            "100",
+            "Compte 100".to_string(),
+            AccountType::Asset,
+            Some(groupe),
+        ),
+    )
+    .await;
+    assert!(r.is_err(), "la création doit échouer : {r:?}");
+    let n: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE number = '100' AND company_id = ?")
+            .bind(s.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, 0, "le sous-compte n'est pas créé");
+    assert!(
+        lire(&pool, groupe).await.postable,
+        "le parent reste imputable"
     );
 }

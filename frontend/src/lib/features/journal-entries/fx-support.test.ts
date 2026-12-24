@@ -2,8 +2,9 @@
  * Story 37-3b — modules d'appui des écrans en devise : cache des cours
  * (`rate-lookup.ts`), messages des refus (`fx-refusals.ts`), classement des
  * refus en édition et « Supprimer » d'une réévaluation (`form-helpers.ts`),
- * assistant TVA en devise (`vat-purchase.ts`), assistant Conversion
- * (`conversion.ts`), affichage (`fx-display.ts`).
+ * assistant Conversion (`conversion.ts`), affichage (`fx-display.ts`). Story 82-1b
+ * (AC-4) : les cas de l'Assistant TVA en devise sont portés dans `vat-assistant.test.ts`,
+ * sur la conversion de la réponse de la route (mêmes cas, mêmes montants).
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -16,10 +17,10 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import { createRateLookupCache, isFetchable, TRANSIENT_RETRY_MS } from './rate-lookup';
 import { fxRefusalMessage, refusalEntry, refusalLine } from './fx-refusals';
 import { canDeleteEntry, editRefusalOutcome } from './form-helpers';
-import { foreignPurchaseVatEntry } from './vat-purchase';
 import { newForeign } from './fx-lines';
 import { conversionField, planConversion, type ConversionColumn } from './conversion';
 import { foreignLineLabel } from './fx-display';
+import type { EditPermission } from './journal-entries.types';
 
 function acc(o: Partial<AccountResponse>): AccountResponse {
 	return {
@@ -186,12 +187,36 @@ describe('refus propres aux devises', () => {
 	});
 });
 
+/** Story 88-2 (AC-8) — un `editPermission` sans gel, et sous un gel donné. */
+const PERMIS = { verdict: 'allowed', cause: null } as const;
+const SANS_GEL: EditPermission = {
+	amounts: PERMIS,
+	vatAttributes: PERMIS,
+	otherAttributes: PERMIS,
+	freezes: [],
+};
+function sousGel(code: 'ACCOUNT_FROZEN_FULL' | 'ACCOUNT_FROZEN_AMOUNTS'): EditPermission {
+	const cause = {
+		code,
+		label: '1000',
+		details: { accountId: 1, accountNumber: '1000', through: '2026-12-31' },
+	};
+	const refuse = { verdict: 'refused', cause } as const;
+	return {
+		amounts: refuse,
+		vatAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		otherAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		freezes: [cause],
+	};
+}
+
 describe('« Supprimer » d’une réévaluation (AC-3)', () => {
 	const reval = {
 		modifiable: false,
 		modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION',
 		entryDate: '2026-12-31',
 		lines: [{ letteringKey: null }],
+		editPermission: SANS_GEL,
 	};
 	it('libre : offert ; période verrouillée ou lettrée : absent ; borne inconnue : absent', () => {
 		expect(canDeleteEntry(reval, null)).toBe(true);
@@ -201,46 +226,39 @@ describe('« Supprimer » d’une réévaluation (AC-3)', () => {
 		expect(canDeleteEntry({ ...reval, modificationBlockedBy: 'PERIOD_LOCKED' }, null)).toBe(false);
 		expect(canDeleteEntry({ ...reval, modifiable: true }, undefined)).toBe(true);
 	});
+
+	// Story 88-2 (AC-8) — « Supprimer » exige `editPermission.amounts` permis.
+	it('gel des montants : absent, bien que modifiable ; gel complet : absent', () => {
+		const libre = { ...reval, modifiable: true, modificationBlockedBy: null };
+		expect(canDeleteEntry({ ...libre, editPermission: sousGel('ACCOUNT_FROZEN_AMOUNTS') }, null)).toBe(
+			false
+		);
+		expect(
+			canDeleteEntry(
+				{
+					...libre,
+					modifiable: false,
+					modificationBlockedBy: 'ACCOUNT_FROZEN_FULL',
+					editPermission: sousGel('ACCOUNT_FROZEN_FULL'),
+				},
+				null
+			)
+		).toBe(false);
+	});
+
+	it('réévaluation sous gel des montants : absent', () => {
+		expect(canDeleteEntry({ ...reval, editPermission: sousGel('ACCOUNT_FROZEN_AMOUNTS') }, null)).toBe(
+			false
+		);
+	});
+
+	it('editPermission absent (serveur plus ancien) : absent', () => {
+		const { editPermission: _absent, ...sans } = { ...reval, modifiable: true };
+		void _absent;
+		expect(canDeleteEntry(sans as Parameters<typeof canDeleteEntry>[0], null)).toBe(false);
+	});
 });
 
-describe('assistant TVA achat en devise (S5)', () => {
-	const params = (ht: string) => ({
-		chargeAccountId: 1,
-		htAmount: ht,
-		ratePercent: '8.1',
-		counterpartyAccountId: 2,
-		recoverableAccountId: 3,
-	});
-	const template = (rate: string) => ({ ...newForeign('USD'), rate });
-	it('USD 100, 8,1 %, 0.8846, charge CHF, contrepartie USD : équilibré', () => {
-		const r = foreignPurchaseVatEntry(params('100'), { template: template('0.8846'), chargeIsForeign: false, counterpartyIsForeign: true });
-		expect(r && 'lines' in r).toBe(true);
-		if (!r || !('lines' in r)) return;
-		expect(r.lines.map((l) => [l.debit, l.credit])).toEqual([
-			['88.46', ''],
-			['7.17', ''],
-			['', '95.63'],
-		]);
-		expect(r.lines[2].foreign).toMatchObject({ currency: 'USD', amount: '108.10', side: 'credit' });
-		expect(r.lines[0].chfFromForeign).toEqual({ rate: '0.8846' });
-		expect(r.lines[1].chfFromForeign).toEqual({ rate: '0.8846' });
-	});
-	it('cas x.xx5 : USD 12.29, 0.8850 → débit 11.77, crédit 11.76 (un centime d’écart)', () => {
-		const r = foreignPurchaseVatEntry(params('12.29'), { template: template('0.8850'), chargeIsForeign: false, counterpartyIsForeign: true });
-		if (!r || !('lines' in r)) throw new Error('attendu des lignes');
-		expect(r.lines.map((l) => l.debit || l.credit)).toEqual(['10.88', '0.89', '11.76']);
-		expect(r.lines[2].foreign?.amount).toBe('13.29');
-	});
-	it('ligne CHF dérivée arrondie à 0.00 → FX_LINE_ROUNDS_TO_ZERO ; exempt → deux lignes', () => {
-		expect(foreignPurchaseVatEntry(params('0.05'), { template: template('0.0057'), chargeIsForeign: false, counterpartyIsForeign: true })).toEqual({
-			error: 'FX_LINE_ROUNDS_TO_ZERO',
-		});
-		const ex = foreignPurchaseVatEntry({ ...params('100'), ratePercent: '0' }, { template: template('0.9'), chargeIsForeign: true, counterpartyIsForeign: true });
-		if (!ex || !('lines' in ex)) throw new Error('attendu des lignes');
-		expect(ex.lines).toHaveLength(2);
-		expect(ex.isExempt).toBe(true);
-	});
-});
 
 describe('assistant Conversion (AC-2 bis)', () => {
 	const EUR = acc({ id: 21, number: '1021', currency: 'EUR' });

@@ -52,8 +52,10 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
     .expect("contact");
     let inv = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -61,6 +63,8 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -90,6 +94,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: revenue,
@@ -97,6 +102,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

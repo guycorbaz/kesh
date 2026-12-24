@@ -36,13 +36,14 @@ use crate::middleware::auth::CurrentUser;
 // DTOs
 // ---------------------------------------------------------------------------
 
-/// Le plafond de l'écart d'un règlement groupé tel que `GET` l'affiche : **deux
-/// décimales**, le demi-centime **s'éloignant de zéro** (`MidpointAwayFromZero`),
+/// Un montant de réglage au centime tel que `GET` l'affiche — le plafond de l'écart
+/// d'un règlement groupé (Story 43-7) et le seuil du compte d'arrondi (Story 101-9a) :
+/// **deux décimales**, le demi-centime **s'éloignant de zéro** (`MidpointAwayFromZero`),
 /// l'arrondi du reste dû de Kesh (`amount_due_to_centime`) et non l'arrondi au pair
 /// de `round_dp` (Story 43-7, revue P1 B1-2) : `5.0050` s'affiche `5.01`. La colonne
 /// garde quatre décimales ; seule une valeur posée par SQL direct diffère de son
 /// affichage (limite L-4).
-fn group_max_for_display(value: rust_decimal::Decimal) -> String {
+fn centimes_setting_for_display(value: rust_decimal::Decimal) -> String {
     kesh_core::types::format_two_decimals(value)
 }
 
@@ -76,6 +77,12 @@ pub struct InvoiceSettingsResponse {
     /// **deux décimales** (la colonne en porte quatre : une valeur posée par SQL
     /// direct s'affiche arrondie au centime ; le `PUT` n'écrit qu'au centime).
     pub group_settlement_max_difference: String,
+    /// Story 85-4a (AC-13) — type de prix par défaut des articles neufs (`net`).
+    pub default_product_price_type: kesh_core::accounting::PriceType,
+    /// Story 101-9a (#2050) — seuil du compte d'arrondi, en chaîne à deux décimales
+    /// (même affichage que le plafond). Ne sert qu'à l'écran : le serveur ne le lit
+    /// jamais (invariant au champ de l'entité `CompanyInvoiceSettings`).
+    pub difference_rounding_threshold: String,
     pub version: i32,
 }
 
@@ -100,8 +107,12 @@ impl From<CompanyInvoiceSettings> for InvoiceSettingsResponse {
             default_discount_account_id: s.default_discount_account_id,
             default_bank_fees_account_id: s.default_bank_fees_account_id,
             default_bad_debt_account_id: s.default_bad_debt_account_id,
-            group_settlement_max_difference: group_max_for_display(
+            group_settlement_max_difference: centimes_setting_for_display(
                 s.group_settlement_max_difference,
+            ),
+            default_product_price_type: s.default_product_price_type,
+            difference_rounding_threshold: centimes_setting_for_display(
+                s.difference_rounding_threshold,
             ),
             version: s.version,
         }
@@ -165,6 +176,15 @@ pub struct UpdateInvoiceSettingsRequest {
     /// préservé** (patron #216) ; non nul, de 0 à 100.00, au centime.
     #[serde(default)]
     pub group_settlement_max_difference: Option<rust_decimal::Decimal>,
+    /// Story 85-4a (AC-13) — type de prix par défaut des articles neufs.
+    /// **Absent : préservé** (patron #216) ; `gross` → `400
+    /// PRICE_TYPE_NOT_SERVED` (C-0-7).
+    #[serde(default)]
+    pub default_product_price_type: Option<kesh_core::accounting::PriceType>,
+    /// Story 101-9a (#2050) — seuil du compte d'arrondi. **Absent ou `null` :
+    /// préservé** (patron du plafond) ; non nul, de 0 à 1.00, au centime.
+    #[serde(default)]
+    pub difference_rounding_threshold: Option<rust_decimal::Decimal>,
     pub version: i32,
 }
 
@@ -176,6 +196,35 @@ pub struct UpdateInvoiceSettingsRequest {
 /// celle de la `CHECK` de la colonne.
 const GROUP_SETTLEMENT_MAX_DIFFERENCE_CEILING: rust_decimal::Decimal =
     rust_decimal::Decimal::from_parts(100, 0, 0, false, 0);
+
+/// Borne haute du seuil du compte d'arrondi (Story 101-9a) : 1.00, celle de la
+/// `CHECK` de la colonne (`chk_company_invoice_settings_rounding_threshold`).
+const DIFFERENCE_ROUNDING_THRESHOLD_CEILING: rust_decimal::Decimal = rust_decimal::Decimal::ONE;
+
+/// Un montant de réglage au centime, de 0 à `ceiling` inclus : le plafond de l'écart
+/// (Story 43-7) et le seuil du compte d'arrondi (Story 101-9a). Absent (ou `null`) :
+/// la valeur en place, **sans contrôle** (une valeur posée par SQL à quatre
+/// décimales ne bloque rien). Hors bornes ou plus de deux décimales :
+/// `400 VALIDATION_ERROR` au texte `refusal`, qui nomme le champ et ses bornes.
+fn resolve_centimes_setting(
+    requested: Option<rust_decimal::Decimal>,
+    current: rust_decimal::Decimal,
+    ceiling: rust_decimal::Decimal,
+    refusal: &str,
+) -> Result<rust_decimal::Decimal, AppError> {
+    match requested {
+        None => Ok(current),
+        Some(value) => {
+            if value < rust_decimal::Decimal::ZERO
+                || value > ceiling
+                || !crate::routes::limits::scale_within(&value.normalize(), 2)
+            {
+                return Err(AppError::Validation(refusal.into()));
+            }
+            Ok(value)
+        }
+    }
+}
 
 fn parse_journal(raw: &str) -> Result<Journal, AppError> {
     raw.parse::<Journal>()
@@ -525,22 +574,28 @@ pub async fn update_invoice_settings(
     // Story 43-7 (#823) — le plafond de l'écart d'un règlement groupé : de 0 à
     // 100.00, au centime (la `CHECK` de la colonne dit 0 à 100). Absent : préservé,
     // sans contrôle (une valeur posée par SQL à quatre décimales ne bloque rien).
-    let group_settlement_max_difference = match req.group_settlement_max_difference {
-        None => current.group_settlement_max_difference,
-        Some(max) => {
-            if max < rust_decimal::Decimal::ZERO
-                || max > GROUP_SETTLEMENT_MAX_DIFFERENCE_CEILING
-                || !crate::routes::limits::scale_within(&max.normalize(), 2)
-            {
-                return Err(AppError::Validation(
-                    "Écart admis pour un règlement de plusieurs factures : \
-                     entre 0 et 100.00, au centime."
-                        .into(),
-                ));
-            }
-            max
-        }
-    };
+    let group_settlement_max_difference = resolve_centimes_setting(
+        req.group_settlement_max_difference,
+        current.group_settlement_max_difference,
+        GROUP_SETTLEMENT_MAX_DIFFERENCE_CEILING,
+        "Écart admis par le geste Régler des factures : entre 0 et 100.00, au centime.",
+    )?;
+    // Story 101-9a (#2050) — le seuil du compte d'arrondi : de 0 à 1.00, au centime ;
+    // absent ou `null` : préservé. Seulement écrit : aucun code serveur ne le lit.
+    let difference_rounding_threshold = resolve_centimes_setting(
+        req.difference_rounding_threshold,
+        current.difference_rounding_threshold,
+        DIFFERENCE_ROUNDING_THRESHOLD_CEILING,
+        "Seuil du compte d'arrondi : entre 0 et 1.00, au centime.",
+    )?;
+
+    // Story 85-4a (AC-13, C-0-7) : `gross` n'est pas encore servi.
+    if req.default_product_price_type == Some(kesh_core::accounting::PriceType::Gross) {
+        return Err(kesh_db::errors::DbError::VatDocumentRefused(
+            kesh_db::errors::RefusDocumentTva::PriceTypeNotServed { line: None },
+        )
+        .into());
+    }
 
     // 5. Persister.
     let update = CompanyInvoiceSettingsUpdate {
@@ -565,6 +620,13 @@ pub async fn update_invoice_settings(
         default_bank_fees_account_id,
         default_bad_debt_account_id,
         group_settlement_max_difference,
+        // Story 85-4a (AC-13) : absent du corps, préservé (patron #216).
+        default_product_price_type: req
+            .default_product_price_type
+            .unwrap_or(current.default_product_price_type),
+        // Story 85-2 : non exposé avant l'Epic 88 (story 8.3) — préservé.
+        price_display: current.price_display,
+        difference_rounding_threshold,
     };
     let settings = kesh_db::retry::retry_on_deadlock("company_invoice_settings::update", || {
         company_invoice_settings::update(
@@ -593,13 +655,13 @@ mod tests {
     #[test]
     fn group_max_display_rounds_half_away_from_zero() {
         use rust_decimal_macros::dec;
-        assert_eq!(group_max_for_display(dec!(5.0050)), "5.01");
-        assert_eq!(group_max_for_display(dec!(5.0150)), "5.02");
-        assert_eq!(group_max_for_display(dec!(5.0250)), "5.03");
-        assert_eq!(group_max_for_display(dec!(5.0060)), "5.01");
-        assert_eq!(group_max_for_display(dec!(5.0049)), "5.00");
-        assert_eq!(group_max_for_display(dec!(5)), "5.00");
-        assert_eq!(group_max_for_display(dec!(100.0000)), "100.00");
+        assert_eq!(centimes_setting_for_display(dec!(5.0050)), "5.01");
+        assert_eq!(centimes_setting_for_display(dec!(5.0150)), "5.02");
+        assert_eq!(centimes_setting_for_display(dec!(5.0250)), "5.03");
+        assert_eq!(centimes_setting_for_display(dec!(5.0060)), "5.01");
+        assert_eq!(centimes_setting_for_display(dec!(5.0049)), "5.00");
+        assert_eq!(centimes_setting_for_display(dec!(5)), "5.00");
+        assert_eq!(centimes_setting_for_display(dec!(100.0000)), "100.00");
     }
 
     #[test]

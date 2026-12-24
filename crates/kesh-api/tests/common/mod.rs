@@ -8,6 +8,7 @@
 //! quatre helpers d'audit ci-dessous.)*
 #![allow(dead_code)]
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{Language, NewCompany, OrgType};
 use kesh_db::repositories::companies;
@@ -69,6 +70,38 @@ pub fn independent_refresh_digest(clear: &str) -> String {
         &s[16..20],
         &s[20..32]
     )
+}
+
+/// Le cookie `kesh_refresh_token` posé par une réponse (sa seule valeur, sans
+/// attributs). Story 113-2 (#2070) : c'est le seul endroit où le jeton de
+/// renouvellement se lit dans une réponse ; à appeler **avant** tout `.json()`
+/// qui consomme la réponse.
+pub fn refresh_cookie(resp: &reqwest::Response) -> String {
+    resp.headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .find_map(|c| c.strip_prefix("kesh_refresh_token="))
+        .map(|c| c.split(';').next().unwrap_or("").to_string())
+        .filter(|v| !v.is_empty())
+        .expect("cookie kesh_refresh_token")
+}
+
+/// Story 113-2 (#2070) : le corps d'une réponse ne porte aucune clé qui
+/// contienne `refresh` (ni `refreshToken`, ni `refresh_token`, ni un champ
+/// rajouté plus tard sous un autre nom) ; le jeton ne voyage que par le cookie.
+pub fn assert_no_refresh_in_body(body: &serde_json::Value, what: &str) {
+    let obj = body
+        .as_object()
+        .unwrap_or_else(|| panic!("{what} : corps JSON objet attendu, reçu {body}"));
+    let fautives: Vec<&String> = obj
+        .keys()
+        .filter(|k| k.to_ascii_lowercase().contains("refresh"))
+        .collect();
+    assert!(
+        fautives.is_empty(),
+        "{what} : le corps ne doit porter aucun jeton de renouvellement, clés trouvées {fautives:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -261,13 +294,24 @@ pub async fn settle_at_current_version(
 > {
     let version = invoice_version(pool, invoice_id).await;
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
-        pool, user_id, company_id, invoice_id, choice, amount, settled_on, version,
+        pool,
+        Acteur::utilisateur(user_id),
+        company_id,
+        invoice_id,
+        choice,
+        amount,
+        settled_on,
+        version,
     )
     .await
 }
 
 /// Témoin du rejeu sur interblocage (Story 15-5e1, choix C74).
 pub mod capture_rejeu;
+
+/// La transaction de test alourdie des interblocages déterministes (Story
+/// 84-7, C-7-1).
+pub mod interblocage;
 
 /// La `Lecture` de test en lecture seule (Story 32-4a, C-32-4a-9).
 pub mod lecture_seule;
@@ -278,9 +322,25 @@ pub mod jour;
 /// Fixer l'horloge d'un état de test (Story 35-5a).
 pub mod horloge;
 
+/// Le montage des tests par HTTP du décompte de la TVA (Story 83-3a, extrait de
+/// `vat_form_e2e.rs`).
+pub mod tva;
+
+/// Le fichier XML du décompte : requêtes, lecture du XML, scénarios (Story
+/// 83-5b).
+pub mod xml_tva;
+
+/// Le montage des tests qui lisent l'écriture de décompte : dépôt,
+/// comptabilisation, annulation par l'API (Story tva4b-2).
+pub mod decompte_tva;
+
 /// La capture générique de `tracing`, tous niveaux et toutes cibles (Story
 /// 32-6a, AC-a14).
 pub mod capture_trace;
+
+/// La panne de base provoquée en cours de lot de rapprochement : déclencheur
+/// sélectif, chaîne témoin, assertion de non-fuite (Story 108-1, AC2).
+pub mod panne_de_base;
 
 /// Le marqueur commun des secrets de prestataire (Story 38-12a, socle S9).
 pub mod secrets_prestataire;
@@ -298,3 +358,8 @@ pub mod faux_serveur_smtp;
 /// Les sommes de contrôle des tables de base, extraites de `mcp_outils_e2e.rs`
 /// (Story 66-1a, AC9).
 pub mod sommes_de_controle;
+
+/// La TVA d'une société de test (Story 82-5a) : inscription, réglage d'année,
+/// jeu de codes, comptes de TVA désignés, défauts de compte, lecture des lignes
+/// codées.
+pub mod tva_contrepartie;

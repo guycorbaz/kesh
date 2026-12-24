@@ -40,11 +40,12 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 
 use super::reconciliation::{
-    AcceptedProposal, FailedProposal, SettlementDirection, bank_account_of_transaction,
-    classify_db_error_to_failed_proposal, counterparty_is_bank_ledger_failed_proposal,
-    fx_failed_proposal, later_fiscal_year_closed_failed_proposal, link_preflight,
-    non_postable_failed_proposal, payment_before_invoice_details, period_locked_failed_proposal,
-    refuse_wrong_direction,
+    AcceptedProposal, FailedProposal, SettlementDirection, account_frozen_failed_proposal,
+    bank_account_of_transaction, classify_db_error_to_failed_proposal,
+    counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
+    later_fiscal_year_closed_failed_proposal, link_preflight, non_postable_failed_proposal,
+    payment_before_invoice_details, period_locked_failed_proposal, refuse_wrong_direction,
+    vat_freeze_failed_proposal,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -167,6 +168,8 @@ fn accepted_group(bank_transaction_id: i64, done: GroupedSettlement) -> Accepted
                 })
                 .collect(),
         }),
+        warnings: Vec::new(),
+        vat_liability: None,
     }
 }
 
@@ -242,8 +245,9 @@ fn conclude(
 /// au classement de `lettering_error_to_failed_proposal`
 /// (`classify_db_error_to_failed_proposal`), même classement que l'unitaire —
 /// `INTERNAL_ERROR` (après `tracing::error!`) pour `Invariant`, `NotFound` et
-/// les refus de lettrage exclus par construction, `DATABASE_ERROR` avec
-/// `details.message` pour le reste (un interblocage est rejoué par le lot).
+/// les refus de lettrage exclus par construction, `DATABASE_ERROR` au
+/// `details.message` fixe pour le reste, le texte de l'erreur au journal
+/// (Story 108-1 ; un interblocage est rejoué par le lot).
 /// Le journal nomme le règlement groupé (revue P2, P2-6). Jamais une
 /// `AppError`.
 ///
@@ -431,6 +435,10 @@ pub(super) fn group_refusal_to_failed_proposal(
             "BANK_ACCOUNT_CLOSED",
             Some(serde_json::json!({ "bankAccountId": bank_account_id })),
         ),
+        GroupRefusal::SettlementAccountIsCreditCard => fail(
+            "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
+            Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+        ),
         GroupRefusal::ClaimAccount {
             claim,
             role,
@@ -506,7 +514,62 @@ pub(super) fn group_refusal_to_failed_proposal(
             "FISCAL_YEAR_INVALID",
             Some(serde_json::json!({ "valueDate": value_date })),
         ),
+        // Story 88-1b (AC-9) — un compte gelé : le constructeur des voies
+        // unitaires, mêmes `details` que la réponse HTTP.
+        GroupRefusal::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
+            bank_transaction_id,
+            account_id,
+            &account_number,
+            level,
+            frozen_through,
+            attempted,
+        ),
+        // Story 84-2 (AC-8) — un décompte de TVA déposé : le constructeur des
+        // voies unitaires, mêmes `details` que la réponse HTTP.
+        GroupRefusal::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        } => vat_freeze_refusal(
+            bank_transaction_id,
+            DbError::VatReturnFrozen {
+                vat_return_id,
+                period_start,
+                period_end,
+            },
+        ),
+        GroupRefusal::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        } => vat_freeze_refusal(
+            bank_transaction_id,
+            DbError::VatPeriodFiled {
+                vat_return_id,
+                period_start,
+                period_end,
+                attempted,
+            },
+        ),
     }
+}
+
+/// Story 84-2 (AC-8) — le `failed[]` d'un refus de groupe pour un décompte de
+/// TVA déposé, par [`vat_freeze_failed_proposal`] (le repli ne sert que si la
+/// variante n'était pas un gel de TVA, ce que les deux appelants excluent).
+fn vat_freeze_refusal(bank_transaction_id: i64, e: DbError) -> FailedProposal {
+    vat_freeze_failed_proposal(bank_transaction_id, &e).unwrap_or_else(|| FailedProposal {
+        bank_transaction_id,
+        error_code: e.error_code().to_string(),
+        details: None,
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -886,9 +949,8 @@ pub async fn get_group_candidates(
     // Story 74-1 (#1468, D5) — compte de prestataire : `409
     // BANK_ACCOUNT_IS_PROVIDER`, avant la lecture de la transaction (donc avant
     // « déjà rapprochée »).
-    link_preflight(&state.pool, company_id, bank_account_id)
-        .await?
-        .refuse_provider(bank_account_id)?;
+    let preflight = link_preflight(&state.pool, company_id, bank_account_id).await?;
+    preflight.refuse_provider(bank_account_id)?;
     let t = kesh_db::repositories::reconciliation::find_pending_by_id_for_account(
         &state.pool,
         company_id,
@@ -915,6 +977,13 @@ pub async fn get_group_candidates(
     let Some((family, latest_invoice_date)) = family_of(&t) else {
         return Ok(Json(response));
     };
+    // Story 111-9 (#1033) — une carte de crédit ne règle aucune facture client :
+    // la liste n'offre jamais ce que l'acceptation refuserait
+    // (`SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) ; réponse vide, sans erreur.
+    if family == CandidateFamily::Client && preflight.is_credit_card {
+        response.direction = Some(GroupDirection::Client);
+        return Ok(Json(response));
+    }
     if family == CandidateFamily::Supplier {
         // La garde (d) du règlement fournisseur, par la **même** fonction
         // (C-e432-20) : la liste n'offre jamais ce que le `POST` refuserait
@@ -981,7 +1050,8 @@ mod tests {
     /// AC2, D2 (L3) — une erreur de base d'un groupe se classe comme dans
     /// l'unitaire : un refus de lettrage exclu par construction et un
     /// `Invariant` en `INTERNAL_ERROR` sans détail, une erreur SQL en
-    /// `DATABASE_ERROR` avec son message — jamais une `AppError`.
+    /// `DATABASE_ERROR` au `details.message` fixe, sans le texte de l'erreur
+    /// (Story 108-1, #936) — jamais une `AppError`.
     #[test]
     fn a_database_error_is_classified_like_the_unit_settlement() {
         let lettered = group_error_to_failed_proposal(
@@ -996,7 +1066,16 @@ mod tests {
         assert_eq!(invariant.error_code, "INTERNAL_ERROR");
         let sql = group_error_to_failed_proposal(7, DbError::Sqlx(sqlx::Error::PoolTimedOut));
         assert_eq!(sql.error_code, "DATABASE_ERROR");
-        assert!(sql.details.unwrap()["message"].is_string());
+        assert_eq!(
+            sql.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        for err in crate::routes::reconciliation::database_error_tests::erreurs_internes() {
+            let f = group_error_to_failed_proposal(7, err);
+            crate::routes::reconciliation::database_error_tests::assert_panne_sans_fuite(&f, 7);
+        }
     }
 
     /// D2 (mutation a) — la conclusion d'un geste groupé rend une `DbError`
@@ -1036,7 +1115,9 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    const RANGS: usize = 27;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé ;
+    // Story 111-9 : 30 → 31, le refus d'une carte de crédit.
+    const RANGS: usize = 31;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1074,6 +1155,13 @@ mod tests {
             GroupRefusal::FiscalYearInvalid { .. } => 24,
             GroupRefusal::DifferenceAccountInForeignCurrency { .. } => 25,
             GroupRefusal::DunningFeeAccountNotConfigured { .. } => 26,
+            // Story 88-1b (AC-9) ; 27 à la reprise de `main` (Story 67-1a prend 26).
+            GroupRefusal::AccountFrozen { .. } => 27,
+            // Story 84-2 (AC-8).
+            GroupRefusal::VatReturnFrozen { .. } => 28,
+            GroupRefusal::VatPeriodFiled { .. } => 29,
+            // Story 111-9 (#1033).
+            GroupRefusal::SettlementAccountIsCreditCard => 30,
         }
     }
 
@@ -1216,6 +1304,11 @@ mod tests {
                 Some(json!({ "bankAccountId": 2 })),
             ),
             (
+                GroupRefusal::SettlementAccountIsCreditCard,
+                "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
+                Some(json!({ "bankAccountId": 2 })),
+            ),
+            (
                 GroupRefusal::ClaimAccount {
                     claim: ClaimSide::Receivable,
                     role: SettlementAccountRole::Rounding,
@@ -1331,6 +1424,53 @@ mod tests {
                 },
                 "FISCAL_YEAR_INVALID",
                 Some(json!({ "valueDate": "2026-11-05" })),
+            ),
+            // Story 88-1b (AC-9) — le compte gelé, `details` de la réponse HTTP.
+            (
+                GroupRefusal::AccountFrozen {
+                    account_id: 5,
+                    account_number: "1020".into(),
+                    level: kesh_core::accounting::freezes::FreezeLevel::Full,
+                    frozen_through: date(10),
+                    attempted: date(5),
+                },
+                "ACCOUNT_FROZEN",
+                Some(json!({
+                    "accountId": 5,
+                    "accountNumber": "1020",
+                    "level": "full",
+                    "frozenThrough": "2026-11-10",
+                    "attempted": "2026-11-05",
+                })),
+            ),
+            // Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé.
+            (
+                GroupRefusal::VatReturnFrozen {
+                    vat_return_id: 8,
+                    period_start: date(1),
+                    period_end: date(30),
+                },
+                "VAT_RETURN_FROZEN",
+                Some(json!({
+                    "vatReturnId": 8,
+                    "periodStart": "2026-11-01",
+                    "periodEnd": "2026-11-30",
+                })),
+            ),
+            (
+                GroupRefusal::VatPeriodFiled {
+                    vat_return_id: 8,
+                    period_start: date(1),
+                    period_end: date(30),
+                    attempted: date(5),
+                },
+                "VAT_PERIOD_FILED",
+                Some(json!({
+                    "vatReturnId": 8,
+                    "periodStart": "2026-11-01",
+                    "periodEnd": "2026-11-30",
+                    "attempted": "2026-11-05",
+                })),
             ),
         ];
         let mut couvertes = std::collections::BTreeSet::new();

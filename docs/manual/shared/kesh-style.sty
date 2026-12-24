@@ -73,9 +73,9 @@
 %% Variables produit (à mettre à jour à chaque release)
 %%─────────────────────────────────────────────────────────────────────────────
 
-\providecommand{\keshVersion}{0.26.0}
-\providecommand{\keshReleaseDate}{2026-12-09}
-\providecommand{\keshTargetRelease}{v0.26}
+\providecommand{\keshVersion}{0.29.0}
+\providecommand{\keshReleaseDate}{2026-12-24}
+\providecommand{\keshTargetRelease}{v0.29}
 \providecommand{\keshAuthor}{Équipe Kesh}
 \providecommand{\keshWebsite}{https://github.com/guycorbaz/kesh}
 
@@ -93,6 +93,11 @@
 % et le fond gardent keshWarning.
 \definecolor{keshWarningText}{HTML}{B45309}    % warning amber, texte
 \definecolor{keshInfo}{HTML}{0EA5E9}           % info sky
+% Titres des encadrés « Note » et « Astuce » sur fond blanc : 0EA5E9 n'y atteint que 2,77:1 et
+% 16A34A 3,30:1. 0369A1 (sky-700) atteint 5,93:1 et 15803D (green-700) 5,02:1, au-dessus du seuil
+% de 4,5:1 (#1839). Le cadre et le fond gardent keshInfo et keshSuccess.
+\definecolor{keshInfoText}{HTML}{0369A1}       % info sky, texte
+\definecolor{keshSuccessText}{HTML}{15803D}    % success green, texte
 \definecolor{keshText}{HTML}{1E293B}           % main text (slate-800)
 \definecolor{keshTextMuted}{HTML}{64748B}      % muted text (slate-500)
 \definecolor{keshBorder}{HTML}{E2E8F0}         % border (slate-200)
@@ -275,7 +280,7 @@
     leftrule=4pt,
     arc=2pt,
     fonttitle=\sffamily\bfseries,
-    coltitle=keshInfo,
+    coltitle=keshInfoText,
     title=\faInfoCircle\ Note,
     attach boxed title to top left={xshift=10pt, yshift=-2pt},
     boxed title style={colback=white, colframe=keshInfo},
@@ -295,7 +300,7 @@
     leftrule=4pt,
     arc=2pt,
     fonttitle=\sffamily\bfseries,
-    coltitle=keshSuccess,
+    coltitle=keshSuccessText,
     title=\faLightbulb\ \keshTitreAstuce,
     attach boxed title to top left={xshift=10pt, yshift=-2pt},
     boxed title style={colback=white, colframe=keshSuccess},

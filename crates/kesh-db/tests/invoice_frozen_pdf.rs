@@ -8,6 +8,7 @@
 //! puis pose. ⚠️ Chaque test nomme la mutation qu'il tue.
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::invoice::{NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::contacts;
@@ -26,8 +27,9 @@ async fn seed_validated(pool: &MySqlPool) -> Seeded {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -55,14 +57,18 @@ async fn seed_validated(pool: &MySqlPool) -> Seeded {
     .expect("contact");
     let (invoice, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Conseil".into(),
@@ -75,9 +81,14 @@ async fn seed_validated(pool: &MySqlPool) -> Seeded {
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, seeded.company_id, invoice.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
     Seeded {
         company_id: seeded.company_id,
         user_id: seeded.admin_user_id,
@@ -247,17 +258,28 @@ async fn un_rendu_perime_ne_se_fige_pas(pool: MySqlPool) {
     let s = seed_validated(&pool).await;
     let v_rendu = version_of(&pool, &s).await;
 
-    let (draft, _) = invoices::unvalidate(&pool, s.company_id, s.invoice_id, s.user_id, v_rendu)
-        .await
-        .unwrap();
+    let (draft, _) = invoices::unvalidate(
+        &pool,
+        s.company_id,
+        s.invoice_id,
+        Acteur::utilisateur(s.user_id),
+        v_rendu,
+    )
+    .await
+    .unwrap();
     sqlx::query("UPDATE invoice_lines SET description = 'Conseil (modifié)' WHERE invoice_id = ?")
         .bind(s.invoice_id)
         .execute(&pool)
         .await
         .unwrap();
-    invoices::validate_invoice(&pool, s.company_id, s.invoice_id, s.user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        s.invoice_id,
+        Acteur::utilisateur(s.user_id),
+    )
+    .await
+    .unwrap();
     assert_ne!(version_of(&pool, &s).await, v_rendu);
     assert_eq!(draft.status, "draft");
 
@@ -319,9 +341,15 @@ async fn la_devalidation_detache_le_pdf(pool: MySqlPool) {
     .await
     .unwrap();
 
-    let (after, _) = invoices::unvalidate(&pool, s.company_id, s.invoice_id, s.user_id, v)
-        .await
-        .unwrap();
+    let (after, _) = invoices::unvalidate(
+        &pool,
+        s.company_id,
+        s.invoice_id,
+        Acteur::utilisateur(s.user_id),
+        v,
+    )
+    .await
+    .unwrap();
     assert!(after.pdf_storage_path.is_none());
     assert!(after.pdf_sha256.is_none());
     assert!(after.pdf_frozen_at.is_none());

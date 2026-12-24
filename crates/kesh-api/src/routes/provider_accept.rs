@@ -62,7 +62,15 @@
 //! compte de prestataire est **en devise** si son compte du plan en a une, au
 //! **cours mensuel retenu** par la société pour le mois (cours absent →
 //! `RATE_UNAVAILABLE`) ; la contrepartie porte le même CHF, et, si elle est de
-//! la même devise, le même montant en devise et le même cours. Aucun code TVA.
+//! la même devise, le même montant en devise et le même cours.
+//!
+//! **Code TVA** *(Story 82-5a)* : pour `fee` et `rule`, la ligne de
+//! contrepartie reçoit le code que choisit le corps (`vatCodeId`) ou, à défaut,
+//! celui que propose le défaut de son compte, et, en méthode effective, la ligne
+//! de TVA tirée du montant TVA comprise (`routes::contrepartie_tva`) ; une
+//! contrepartie sans défaut s'écrit en deux lignes, sans code, comme avant ; une
+//! contrepartie en devise n'est jamais codée. `withdrawal`, le versement Stripe
+//! et la conversion ne sont pas codés (virements entre comptes propres).
 //! Après l'écriture, la transaction passe `reconciled` par
 //! `reconciliation::mark_reconciled_in_tx`. Une trace
 //! `provider.proposal_accepted` par proposition acceptée, sous l'acteur.
@@ -90,6 +98,7 @@ use kesh_db::repositories::journal_entry_conversions::{
 use kesh_db::repositories::reconciliation_link::{
     self, LinkEntryRequest, LinkRefusal, link_entry_in_tx, lock_entries_for_update,
 };
+use kesh_db::repositories::vat_lines::avertissement_json;
 use kesh_db::repositories::{
     audit_log, fiscal_years, journal_entries, projects, provider_review as reads,
     reconciliation as reconciliation_repo, reconciliation_rules,
@@ -107,9 +116,15 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::MySql;
 
+use super::contrepartie_tva::{
+    ChoixTva, Codage, CompteContrepartie, ContrepartieRevue, EchecCodage, RefusCodage, UsageCodage,
+    appliquer_codage, audit_tva, contrepartie_en_devise, refus_interne, remplir_vat_revue,
+    resoudre_codage_in_tx, vat_code_id_positif,
+};
 use super::reconciliation::{
-    FailedProposal, closed_account_failed, counterparty_is_bank_ledger_failed_proposal,
-    fx_failed_proposal, later_fiscal_year_closed_failed_proposal, non_postable_failed_proposal,
+    FailedProposal, account_frozen_failed_proposal, closed_account_failed,
+    counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
+    later_fiscal_year_closed_failed_proposal, non_postable_failed_proposal,
     period_locked_failed_proposal, project_error_to_failed_proposal,
 };
 use crate::errors::AppError;
@@ -161,11 +176,19 @@ pub struct ReviewResponse<P = Proposal> {
     pub to_review: Vec<ReviewFinding>,
     /// Décomptes.
     pub counts: BTreeMap<&'static str, usize>,
+    /// Story 110-4 (#1850) — les montants identiques déjà comptabilisés sur un
+    /// autre compte bancaire (information) ; liste vide quand rien.
+    pub same_amount_received: Vec<SameAmountReceivedView>,
 }
 
 impl<P> ReviewResponse<P> {
     /// La réponse d'une revue (triée par l'appelant, [`Review::sort`]).
-    pub fn of(account: String, fiscal_year_id: i64, review: Review<P>) -> Self {
+    pub fn of(
+        account: String,
+        fiscal_year_id: i64,
+        review: Review<P>,
+        same_amount_received: Vec<SameAmountReceivedView>,
+    ) -> Self {
         let counts = counts(&review);
         Self {
             account,
@@ -174,6 +197,7 @@ impl<P> ReviewResponse<P> {
             gaps: review.gaps,
             to_review: review.to_review,
             counts,
+            same_amount_received,
         }
     }
 }
@@ -537,6 +561,33 @@ pub async fn review(
         query.fiscal_year_id,
     )
     .await;
+    // Story 82-5a (AC-7) — le code TVA de chaque `fee` et `rule`, dans la même
+    // transaction de lecture.
+    let loaded = match loaded {
+        Ok(mut l) => remplir_vat_revue(
+            &mut tx,
+            current_user.company_id,
+            &mut l.review,
+            &l.balances,
+            contrepartie_commune,
+        )
+        .await
+        .map(|_| l),
+        Err(e) => Err(e),
+    };
+    // Story 110-4 (#1850) — la pastille bleue, une fois la revue complète.
+    let same_amount_received = match &loaded {
+        Ok(l) => {
+            received_elsewhere_for_review(
+                &mut tx,
+                current_user.company_id,
+                &l.review,
+                contrepartie_debitee_commune,
+            )
+            .await
+        }
+        Err(_) => Ok(Vec::new()),
+    };
     // Lecture seule : rien à conclure.
     let _ = tx.rollback().await;
     let loaded = loaded?;
@@ -544,7 +595,152 @@ pub async fn review(
         query.account,
         query.fiscal_year_id,
         loaded.review,
+        same_amount_received?,
     ))
+}
+
+/// La contrepartie d'une proposition commune dont la ligne peut être codée
+/// (Story 82-5a, AC-7) : le compte de frais d'un `fee`, la contrepartie d'une
+/// `rule` ; aucune pour les autres genres (C-82-5-2).
+pub fn contrepartie_commune(p: &Proposal) -> Option<ContrepartieRevue> {
+    match p {
+        Proposal::Fee { fee_account_id, .. } => Some(ContrepartieRevue {
+            compte_id: *fee_account_id,
+            chf_connu: None,
+        }),
+        Proposal::Rule {
+            counterparty_account_id,
+            ..
+        } => Some(ContrepartieRevue {
+            compte_id: *counterparty_account_id,
+            chf_connu: None,
+        }),
+        _ => None,
+    }
+}
+
+/// Story 110-4 (#1850) — la **pastille bleue** d'une proposition de la revue : un montant
+/// identique déjà comptabilisé sur un autre compte bancaire (voir
+/// [`received_elsewhere_for_review`]). Un élément de la table
+/// `sameAmountReceived` de la réponse, rattaché à sa proposition par
+/// `proposedTransactionId`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SameAmountReceivedView {
+    /// La transaction de la proposition qui porte la pastille.
+    pub proposed_transaction_id: i64,
+    /// La réception déjà comptabilisée.
+    pub bank_transaction_id: i64,
+    /// L'écriture qui la comptabilise.
+    pub journal_entry_id: i64,
+    /// Son numéro (séquentiel par exercice).
+    pub entry_number: i64,
+    /// La date comptable de la réception.
+    pub booking_date: NaiveDate,
+    /// Son compte bancaire.
+    pub bank_account_id: i64,
+    /// Le libellé de ce compte.
+    pub bank_account_label: String,
+    /// Le montant reçu, deux décimales (chaîne décimale en JSON).
+    pub amount: Decimal,
+}
+
+/// Les propositions de `review` qui **débitent** un compte bancaire de Kesh,
+/// regroupées par compte bancaire de leur transaction : celles dont `quoi`
+/// rend le compte du plan débité (`None` : genre sans pastille) et dont le montant
+/// est négatif. Partie pure de [`received_elsewhere_for_review`].
+pub fn debited_candidates<P>(
+    review: &Review<P>,
+    quoi: impl Fn(&P) -> Option<i64>,
+) -> BTreeMap<i64, Vec<reconciliation_link::DebitedProposal>> {
+    let mut out: BTreeMap<i64, Vec<reconciliation_link::DebitedProposal>> = BTreeMap::new();
+    for p in &review.proposals {
+        let t = &p.transaction;
+        if t.amount >= Decimal::ZERO {
+            continue;
+        }
+        let Some(ledger_account_id) = quoi(&p.proposal) else {
+            continue;
+        };
+        out.entry(t.bank_account_id)
+            .or_default()
+            .push(reconciliation_link::DebitedProposal {
+                bank_transaction_id: t.id,
+                booking_date: t.date,
+                amount: t.amount,
+                currency: t.currency.clone(),
+                ledger_account_id,
+            });
+    }
+    out
+}
+
+/// Story 110-4 (#1850) — la **pastille bleue** d'une revue de prestataire : pour chaque
+/// proposition qui débite un compte bancaire de Kesh (`quoi`, voir
+/// [`debited_candidates`]), la première réception de montant identique déjà
+/// comptabilisée sur un autre compte bancaire du même compte du plan, à cinq
+/// jours au plus ([`reconciliation_link::received_elsewhere_for_page`]) ; deux
+/// lectures par compte bancaire de proposition, dans la transaction de lecture de la revue, à
+/// appeler **après la complétion** de la revue (les versements Stripe et les
+/// genres propres de Wise n'existent qu'alors), dans l'ordre des propositions.
+/// Une **information** : rien n'est refusé ni confirmé.
+pub async fn received_elsewhere_for_review<P>(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    review: &Review<P>,
+    quoi: impl Fn(&P) -> Option<i64>,
+) -> Result<Vec<SameAmountReceivedView>, AppError> {
+    let candidates = debited_candidates(review, quoi);
+    let mut found = HashMap::new();
+    for (bank_account_id, proposals) in &candidates {
+        found.extend(
+            reconciliation_link::received_elsewhere_for_page(
+                tx,
+                company_id,
+                *bank_account_id,
+                proposals,
+            )
+            .await
+            .map_err(AppError::Database)?,
+        );
+    }
+    Ok(review
+        .proposals
+        .iter()
+        .filter_map(|p| {
+            let r = found.remove(&p.transaction.id)?;
+            let mut amount = r.amount;
+            amount.rescale(2);
+            Some(SameAmountReceivedView {
+                proposed_transaction_id: p.transaction.id,
+                bank_transaction_id: r.bank_transaction_id,
+                journal_entry_id: r.journal_entry_id,
+                entry_number: r.entry_number,
+                booking_date: r.booking_date,
+                bank_account_id: r.bank_account_id,
+                bank_account_label: r.bank_account_label,
+                amount,
+            })
+        })
+        .collect())
+}
+
+/// Le compte du plan que débite une proposition **commune** : la contrepartie
+/// d'une `rule` ou le retrait PayPal (contrepartie **préremplie**, rien quand
+/// elle est vide) ; `None` pour les autres genres (`fee`, `conversion`,
+/// `link_entry`).
+pub fn contrepartie_debitee_commune(p: &Proposal) -> Option<i64> {
+    match p {
+        Proposal::Rule {
+            counterparty_account_id,
+            ..
+        } => Some(*counterparty_account_id),
+        Proposal::Withdrawal {
+            counterparty_account_id,
+            ..
+        } => *counterparty_account_id,
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -597,6 +793,41 @@ pub struct ProviderAccepted {
     /// La règle appliquée (proposition `rule`), pour la trace.
     #[serde(skip)]
     pub rule_id: Option<i64>,
+    /// Story 82-5a (AC-8) — les avertissements de TVA de l'écriture (81-4b,
+    /// forme JSON de la saisie), omis vides : seule une ligne codée en produit.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<serde_json::Value>,
+    /// Story 82-5a (AC-8) — l'objet `vat` de la trace
+    /// `provider.proposal_accepted` (jamais servi) ; `None` : la trace d'avant.
+    #[serde(skip)]
+    pub vat_audit: Option<serde_json::Value>,
+}
+
+impl ProviderAccepted {
+    /// Une acceptation sans codage TVA (avertissements vides, aucun `vat`).
+    pub fn sans_tva(
+        kind: &'static str,
+        bank_transaction_ids: Vec<i64>,
+        journal_entry_ids: Vec<i64>,
+        rule_id: Option<i64>,
+    ) -> Self {
+        Self {
+            kind,
+            bank_transaction_ids,
+            journal_entry_ids,
+            rule_id,
+            warnings: Vec::new(),
+            vat_audit: None,
+        }
+    }
+
+    /// La même acceptation, avec ce que le codage `codage` a écrit
+    /// (avertissements et objet d'audit).
+    pub fn avec_codage(mut self, codage: &Codage) -> Self {
+        self.warnings = codage.avertissements.clone();
+        self.vat_audit = audit_tva(codage);
+        self
+    }
 }
 
 /// Réponse de l'acceptation.
@@ -620,20 +851,20 @@ pub enum Refusal {
 }
 
 /// Une erreur de base d'une proposition : un interblocage (1213) →
-/// [`Refusal::Abort`] ; toute autre → `failed[]` `DATABASE_ERROR`. **Le seul**
-/// passage des erreurs de base du moteur vers un refus.
+/// [`Refusal::Abort`] ; toute autre → `failed[]` `DATABASE_ERROR`, par le
+/// constructeur commun (Story 108-1, #936 : le texte de l'erreur au journal,
+/// `details.message` fixe). **Le seul** passage des erreurs de base du moteur
+/// vers un refus.
+#[track_caller]
 pub fn db_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
     if is_deadlock_error(&e) {
         return Refusal::Abort(e);
     }
-    Refusal::Failed(FailedProposal {
+    Refusal::Failed(super::reconciliation::database_error_failed_proposal(
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": match &e {
-            DbError::Sqlx(inner) => inner.to_string(),
-            other => other.to_string(),
-        } })),
-    })
+        "rapprochement d'un prestataire",
+        &e,
+    ))
 }
 
 /// Une proposition périmée ([`PROVIDER_PROPOSAL_STALE`], `details.reason`).
@@ -725,14 +956,23 @@ impl EngineProposal for Proposal {
             Proposal::LinkEntry {
                 journal_entry_id, ..
             } => positive(*journal_entry_id, "journalEntryId"),
-            Proposal::Fee { fee_account_id, .. } => positive(*fee_account_id, "feeAccountId"),
+            Proposal::Fee {
+                fee_account_id,
+                vat_code_id,
+                ..
+            } => {
+                positive(*fee_account_id, "feeAccountId")?;
+                vat_code_id_positif(*vat_code_id, self.kind())
+            }
             Proposal::Rule {
                 rule_id,
                 counterparty_account_id,
+                vat_code_id,
                 ..
             } => {
                 positive(*rule_id, "ruleId")?;
-                positive(*counterparty_account_id, "counterpartyAccountId")
+                positive(*counterparty_account_id, "counterpartyAccountId")?;
+                vat_code_id_positif(*vat_code_id, self.kind())
             }
             Proposal::Withdrawal {
                 counterparty_account_id,
@@ -904,10 +1144,7 @@ pub async fn prepare_accept<P: EngineProposal>(
     let entries_to_lock = reads::existing_entry_ids(pool, company_id, &wanted).await?;
     Ok(PreparedAccept {
         company_id,
-        acteur: Acteur {
-            user_id: current_user.user_id,
-            api_key_id: current_user.api_key_id,
-        },
+        acteur: current_user.acteur(),
         account: body.account,
         eligible,
         lock_ids,
@@ -1085,6 +1322,19 @@ async fn audit_accepted(
     accepted: &ProviderAccepted,
 ) -> Result<(), DbError> {
     let entity_id = accepted.bank_transaction_ids.first().copied().unwrap_or(0);
+    let mut details = serde_json::json!({
+        "provider": ctx.spec.provider,
+        "provider_account": ctx.account,
+        "type": accepted.kind,
+        "bank_transaction_ids": accepted.bank_transaction_ids,
+        "journal_entry_ids": accepted.journal_entry_ids,
+        "rule_id": accepted.rule_id,
+    });
+    // Story 82-5a (AC-8) — à la racine, seulement quand une ligne est codée
+    // (ou qu'un `null` a écarté une proposition) : octets inchangés sinon.
+    if let Some(vat) = &accepted.vat_audit {
+        details["vat"] = vat.clone();
+    }
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
@@ -1093,14 +1343,7 @@ async fn audit_accepted(
             "provider.proposal_accepted",
             "bank_transaction",
             entity_id,
-            Some(serde_json::json!({
-                "provider": ctx.spec.provider,
-                "provider_account": ctx.account,
-                "type": accepted.kind,
-                "bank_transaction_ids": accepted.bank_transaction_ids,
-                "journal_entry_ids": accepted.journal_entry_ids,
-                "rule_id": accepted.rule_id,
-            })),
+            Some(details),
         ),
     )
     .await
@@ -1121,11 +1364,22 @@ pub async fn accept_common(
         Proposal::Fee {
             bank_transaction_id,
             fee_account_id,
-        } => accept_fee(tx, ctx, *bank_transaction_id, *fee_account_id).await,
+            vat_code_id,
+        } => {
+            accept_fee(
+                tx,
+                ctx,
+                *bank_transaction_id,
+                *fee_account_id,
+                ChoixTva::du_corps(*vat_code_id),
+            )
+            .await
+        }
         Proposal::Rule {
             bank_transaction_id,
             rule_id,
             counterparty_account_id,
+            vat_code_id,
         } => {
             accept_rule(
                 tx,
@@ -1133,6 +1387,7 @@ pub async fn accept_common(
                 *bank_transaction_id,
                 *rule_id,
                 *counterparty_account_id,
+                ChoixTva::du_corps(*vat_code_id),
             )
             .await
         }
@@ -1315,6 +1570,28 @@ pub async fn check_counterparty(
     ledger_account_id: i64,
     rule: CounterpartyRule,
 ) -> Result<Option<String>, Refusal> {
+    check_counterparty_account(
+        tx,
+        ctx,
+        bank_transaction_id,
+        account_id,
+        ledger_account_id,
+        rule,
+    )
+    .await
+    .map(|a| a.currency)
+}
+
+/// [`check_counterparty`], qui rend le compte lu (Story 82-5a : sa devise **et**
+/// son code TVA par défaut, sans seconde lecture du compte).
+pub async fn check_counterparty_account(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    ctx: &AcceptContext<'_>,
+    bank_transaction_id: i64,
+    account_id: i64,
+    ledger_account_id: i64,
+    rule: CounterpartyRule,
+) -> Result<reads::CounterpartyAccount, Refusal> {
     if account_id == ledger_account_id {
         return Err(Refusal::Failed(
             counterparty_is_bank_ledger_failed_proposal(bank_transaction_id),
@@ -1370,16 +1647,61 @@ pub async fn check_counterparty(
             serde_json::json!({ "reason": "counterparty_wrong_currency", "expected": c.unwrap_or(BASE_CURRENCY), "accountId": account_id }),
         ));
     }
-    Ok(account.currency)
+    Ok(account)
+}
+
+/// Story 82-5a (AC-2, AC-6) — le codage TVA de la contrepartie `compte` d'une
+/// transaction datée `date`, résolu dans la transaction de l'acceptation, ses
+/// échecs rendus en [`Refusal`] : un refus par proposition dans `failed[]` ;
+/// une erreur de base par [`db_refusal`] (interblocage → `Abort`) ; toute autre
+/// erreur, défaut structurel, en `INTERNAL_ERROR` tracé.
+pub async fn codage_de_contrepartie(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    ctx: &AcceptContext<'_>,
+    bank_transaction_id: i64,
+    compte: &reads::CounterpartyAccount,
+    date: NaiveDate,
+    choix: ChoixTva,
+) -> Result<Codage, Refusal> {
+    resoudre_codage_in_tx(
+        tx,
+        ctx.company_id,
+        CompteContrepartie {
+            id: compte.id,
+            default_vat_code_id: compte.default_vat_code_id,
+        },
+        date,
+        choix,
+        UsageCodage::Ecriture,
+    )
+    .await
+    .map_err(|e| match e {
+        EchecCodage::Refus(r) => refus_de_codage(bank_transaction_id, r),
+        EchecCodage::Erreur(AppError::Database(e)) => db_refusal(bank_transaction_id, e),
+        EchecCodage::Erreur(autre) => {
+            tracing::error!(?autre, "acceptation : codage TVA impossible");
+            refus_de_codage(bank_transaction_id, refus_interne())
+        }
+    })
+}
+
+/// Un refus de codage, rangé dans `failed[]`.
+pub fn refus_de_codage(bank_transaction_id: i64, r: RefusCodage) -> Refusal {
+    failed(bank_transaction_id, r.code, r.details)
 }
 
 /// Une erreur de l'écriture : refus métier sous son code canonique
-/// (verrou de période, exercice postérieur clos, contrôle central des lignes
+/// (verrou de période, compte gelé, exercice postérieur clos, contrôle central des lignes
 /// en devise, compte clos, conflit de version), interblocage remonté, le reste
 /// en `DATABASE_ERROR` ([`db_refusal`]).
 pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
     if is_deadlock_error(&e) {
         return Refusal::Abort(e);
+    }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé, même constructeur que les
+    // voies du lot.
+    if let Some(fp) = super::reconciliation::vat_freeze_failed_proposal(bank_transaction_id, &e) {
+        return Refusal::Failed(fp);
     }
     match &e {
         DbError::PeriodLocked {
@@ -1400,6 +1722,21 @@ pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
             *fiscal_year_id,
             fiscal_year_name,
         )),
+        // Story 88-1b (AC-9) — un compte gelé à la date de l'écriture.
+        DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => Refusal::Failed(account_frozen_failed_proposal(
+            bank_transaction_id,
+            *account_id,
+            account_number,
+            *level,
+            *frozen_through,
+            *attempted,
+        )),
         DbError::BankAccountClosed { bank_account_id } => Refusal::Failed(
             closed_account_failed(&[bank_transaction_id], *bank_account_id).remove(0),
         ),
@@ -1413,6 +1750,12 @@ pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
             reason,
             holder_account_id,
         } => fx_account_invalid(bank_transaction_id, *field, *reason, *holder_account_id),
+        // Story 82-5a (AC-6) — un refus de fond d'une écriture codée (81-4b),
+        // par la table unique de la réponse HTTP.
+        DbError::VatLineRefused(_) => match crate::errors::vat_line_db_refusal(&e) {
+            Some((_, code, _, details)) => failed(bank_transaction_id, code, details),
+            None => db_refusal(bank_transaction_id, e),
+        },
         _ => match fx_failed_proposal(bank_transaction_id, &e) {
             Some(fp) => Refusal::Failed(fp),
             None => db_refusal(bank_transaction_id, e),
@@ -1448,27 +1791,95 @@ pub async fn month_rate(
     currency: &str,
     date: NaiveDate,
 ) -> Result<SourceRate, Refusal> {
-    let month = first_of_month(date);
-    let found = find_company_rate_in_tx(tx, company_id, currency, RateKind::Month, month)
+    match cours_du_mois(tx, company_id, currency, date)
         .await
-        .map_err(|e| db_refusal(bank_transaction_id, e))?;
-    match found {
-        Some(r) => Ok(SourceRate {
-            rate: r.rate,
-            source: if r.source.is_afc() {
-                RateProvenance::Afc
-            } else {
-                RateProvenance::Manual
-            },
-        }),
+        .map_err(|e| db_refusal(bank_transaction_id, e))?
+    {
+        Some(r) => Ok(r),
         None => Err(entry_refusal(
             bank_transaction_id,
             DbError::RateUnavailable {
                 currency: currency.to_string(),
-                month,
+                month: first_of_month(date),
             },
         )),
     }
+}
+
+/// Le cours mensuel retenu par la société pour `currency` au mois de `date`,
+/// et sa provenance, ou `None`.
+async fn cours_du_mois(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    currency: &str,
+    date: NaiveDate,
+) -> Result<Option<SourceRate>, DbError> {
+    let month = first_of_month(date);
+    Ok(
+        find_company_rate_in_tx(tx, company_id, currency, RateKind::Month, month)
+            .await?
+            .map(|r| SourceRate {
+                rate: r.rate,
+                source: if r.source.is_afc() {
+                    RateProvenance::Afc
+                } else {
+                    RateProvenance::Manual
+                },
+            }),
+    )
+}
+
+/// Le `details.message` de `FX_RATE_INVALID` : un texte **constant**, jamais le
+/// `Debug` d'un type interne (#2175) ; le détail est au journal du serveur.
+pub const FX_RATE_INVALID_MESSAGE: &str =
+    "le cours de change ne peut pas se calculer, détail au journal du serveur";
+
+/// Le `details.message` de `VALIDATION_ERROR` / `conversion_refused` : constant
+/// comme [`FX_RATE_INVALID_MESSAGE`] (#2175).
+pub const CONVERSION_REFUSED_MESSAGE: &str = "conversion refusée, détail au journal du serveur";
+
+/// Pourquoi un montant en devise n'a pas de CHF au cours du mois.
+#[derive(Debug)]
+pub enum EchecCours {
+    /// Aucun cours mensuel retenu (`RATE_UNAVAILABLE` à l'acceptation).
+    Absent,
+    /// Conversion impossible (`FX_RATE_INVALID` à l'acceptation) ; le détail est
+    /// au journal, jamais dans un texte rendu (#2175).
+    Invalide,
+    /// Erreur de base.
+    Base(DbError),
+}
+
+/// Story 82-5a (AC-7, T3) — **le** calcul du CHF d'un montant en devise de
+/// [`write_provider_entry`] (cours mensuel retenu au mois de `date`, puis
+/// `fx_chf`), partagé avec la revue : l'acceptation convertit l'échec en refus,
+/// la revue omet `vat`.
+pub async fn chf_au_cours_du_mois(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    currency: &str,
+    amount: Decimal,
+    date: NaiveDate,
+) -> Result<(Decimal, SourceRate), EchecCours> {
+    let Some(rate) = cours_du_mois(tx, company_id, currency, date)
+        .await
+        .map_err(EchecCours::Base)?
+    else {
+        return Err(EchecCours::Absent);
+    };
+    let chf = kesh_core::accounting::fx::fx_chf(&amount, &rate.rate).map_err(|e| {
+        // `warn`, non `error` : la revue lit aussi ce calcul et absorbe l'échec
+        // (`vat` omis) ; un cours stocké hors bornes écrirait une ligne à chaque
+        // chargement (angle mort assumé, #2175).
+        tracing::warn!(
+            error = ?e,
+            currency,
+            %amount,
+            "CHF au cours du mois impossible"
+        );
+        EchecCours::Invalide
+    })?;
+    Ok((chf, rate))
 }
 
 /// Ce qu'écrit [`write_provider_entry`].
@@ -1497,6 +1908,10 @@ pub struct ProviderEntry<'a> {
     /// du mois (amendement A-1) ; champ hérité de la 38-11c2, à retirer ou à
     /// employer au prochain besoin.
     pub known_chf: Option<Decimal>,
+    /// Story 82-5a (AC-3) — le codage TVA de la ligne de contrepartie (`fee`,
+    /// `rule`) ; `None` pour un retrait et un versement (C-82-5-2). Le plan
+    /// écrit et les avertissements de l'écriture s'y inscrivent.
+    pub codage: Option<&'a mut Codage>,
 }
 
 /// **La** fonction d'écriture du moteur (AC-8) — voir l'en-tête du module.
@@ -1524,10 +1939,17 @@ pub async fn write_provider_entry(
         // cours s'en déduit.
         let chf = known.abs();
         let rate = kesh_core::accounting::fx::rate_from_chf(&amount, &chf).map_err(|e| {
+            tracing::warn!(
+                error = ?e,
+                currency = entry.ledger_currency,
+                %amount,
+                %chf,
+                "cours déduit du CHF connu impossible"
+            );
             failed(
                 id,
                 "FX_RATE_INVALID",
-                serde_json::json!({ "currency": entry.ledger_currency, "message": format!("{e:?}") }),
+                serde_json::json!({ "currency": entry.ledger_currency, "message": FX_RATE_INVALID_MESSAGE }),
             )
         })?;
         (
@@ -1541,13 +1963,28 @@ pub async fn write_provider_entry(
             }),
         )
     } else {
-        let rate = month_rate(tx, ctx.company_id, id, entry.ledger_currency, date).await?;
-        let chf = kesh_core::accounting::fx::fx_chf(&amount, &rate.rate).map_err(|e| {
-            failed(
+        let (chf, rate) = chf_au_cours_du_mois(
+            tx,
+            ctx.company_id,
+            entry.ledger_currency,
+            amount,
+            date,
+        )
+        .await
+        .map_err(|e| match e {
+            EchecCours::Absent => entry_refusal(
+                id,
+                DbError::RateUnavailable {
+                    currency: entry.ledger_currency.to_string(),
+                    month: first_of_month(date),
+                },
+            ),
+            EchecCours::Invalide => failed(
                 id,
                 "FX_RATE_INVALID",
-                serde_json::json!({ "currency": entry.ledger_currency, "message": format!("{e:?}") }),
-            )
+                serde_json::json!({ "currency": entry.ledger_currency, "message": FX_RATE_INVALID_MESSAGE }),
+            ),
+            EchecCours::Base(e) => db_refusal(id, e),
         })?;
         (
             chf,
@@ -1560,10 +1997,13 @@ pub async fn write_provider_entry(
             }),
         )
     };
-    let counterparty_foreign = match (entry.counterparty_currency, &foreign) {
-        (Some(c), Some(f)) if c == entry.ledger_currency => Some(f.clone()),
-        _ => None,
-    };
+    // Le prédicat unique de la contrepartie en devise (Story 82-5a, AC-2).
+    let counterparty_foreign =
+        if contrepartie_en_devise(entry.ledger_currency, entry.counterparty_currency) {
+            foreign.clone()
+        } else {
+            None
+        };
     // Crédit du prestataire (entrée) : débit de son compte du plan.
     let incoming = t.amount > Decimal::ZERO;
     let line = |account_id: i64, debit: bool, foreign: Option<ForeignAmount>| NewJournalEntryLine {
@@ -1572,25 +2012,32 @@ pub async fn write_provider_entry(
         credit: if debit { Decimal::ZERO } else { chf },
         project_id: None,
         foreign,
+        vat: None,
     };
     let description: String = (ctx.spec.entry_label)(entry.kind, ctx.account, t)
         .chars()
         .take(DESCRIPTION_MAX_CHARS)
         .collect();
+    let mut lines = vec![
+        line(entry.ledger_account_id, incoming, foreign),
+        line(
+            entry.counterparty_account_id,
+            !incoming,
+            counterparty_foreign,
+        ),
+    ];
+    // Story 82-5a (AC-3) — la ligne de contrepartie (indice 1), groupe 1.
+    let mut codage = entry.codage;
+    if let Some(c) = codage.as_deref_mut() {
+        appliquer_codage(&mut lines, 1, c, 1).map_err(|r| refus_de_codage(id, r))?;
+    }
     let new = NewJournalEntry {
         company_id: ctx.company_id,
         entry_date: date,
         journal: Journal::Banque,
         description,
         project_id: entry.project_id,
-        lines: vec![
-            line(entry.ledger_account_id, incoming, foreign),
-            line(
-                entry.counterparty_account_id,
-                !incoming,
-                counterparty_foreign,
-            ),
-        ],
+        lines,
     };
     let fiscal_year = fiscal_years::find_open_covering_date(tx, ctx.company_id, date)
         .await
@@ -1604,10 +2051,13 @@ pub async fn write_provider_entry(
     };
     // Flux de rapprochement : garde de postabilité désactivée (14-3b, D-A0),
     // la contrepartie est contrôlée avant.
-    journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
+    let ecrite = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
         .await
-        .map(|j| j.entry.id)
-        .map_err(|e| entry_refusal(id, e))
+        .map_err(|e| entry_refusal(id, e))?;
+    if let Some(c) = codage {
+        c.avertissements = ecrite.vat_warnings.iter().map(avertissement_json).collect();
+    }
+    Ok(ecrite.entry.id)
 }
 
 /// Passe la transaction `reconciled` sur l'écriture (version lue sous les
@@ -1784,34 +2234,45 @@ pub async fn accept_link_entry(
         }
         Err(e) => return Err(entry_refusal(bank_transaction_id, e)),
     };
-    Ok(ProviderAccepted {
-        kind: "link_entry",
-        bank_transaction_ids: vec![bank_transaction_id],
-        journal_entry_ids: vec![linked.journal_entry_id],
-        rule_id: None,
-    })
+    Ok(ProviderAccepted::sans_tva(
+        "link_entry",
+        vec![bank_transaction_id],
+        vec![linked.journal_entry_id],
+        None,
+    ))
 }
 
 /// `fee` : frais au compte de frais réglé (inchangé depuis la revue, sinon
 /// périmée), compte de charge actif et imputable ; frais prélevé : débit
-/// frais / crédit prestataire, frais rendu : l'inverse.
+/// frais / crédit prestataire, frais rendu : l'inverse. Story 82-5a : la ligne
+/// du compte de frais reçoit le code choisi (`choix`) ou proposé par son défaut.
 pub async fn accept_fee(
     tx: &mut sqlx::Transaction<'_, MySql>,
     ctx: &AcceptContext<'_>,
     bank_transaction_id: i64,
     fee_account_id: i64,
+    choix: ChoixTva,
 ) -> Result<ProviderAccepted, Refusal> {
     let r = rejudge_writing(tx, ctx, bank_transaction_id, |k| k == ProviderKind::Fee).await?;
     if r.balance.account.provider_settings.fee_account_id != Some(fee_account_id) {
         return Err(stale(bank_transaction_id, "provider_settings_changed"));
     }
-    let currency = check_counterparty(
+    let compte = check_counterparty_account(
         tx,
         ctx,
         bank_transaction_id,
         fee_account_id,
         r.ledger_account_id,
         CounterpartyRule::Expense,
+    )
+    .await?;
+    let mut codage = codage_de_contrepartie(
+        tx,
+        ctx,
+        bank_transaction_id,
+        &compte,
+        payment_date(&r.transaction),
+        choix,
     )
     .await?;
     let entry_id = write_provider_entry(
@@ -1822,20 +2283,19 @@ pub async fn accept_fee(
             ledger_account_id: r.ledger_account_id,
             ledger_currency: r.balance.currency(),
             counterparty_account_id: fee_account_id,
-            counterparty_currency: currency.as_deref(),
+            counterparty_currency: compte.currency.as_deref(),
             kind: EntryKind::Fee,
             project_id: None,
             known_chf: None,
+            codage: Some(&mut codage),
         },
     )
     .await?;
     mark_reconciled(tx, ctx, &r.transaction, entry_id).await?;
-    Ok(ProviderAccepted {
-        kind: "fee",
-        bank_transaction_ids: vec![bank_transaction_id],
-        journal_entry_ids: vec![entry_id],
-        rule_id: None,
-    })
+    Ok(
+        ProviderAccepted::sans_tva("fee", vec![bank_transaction_id], vec![entry_id], None)
+            .avec_codage(&codage),
+    )
 }
 
 /// `rule` : transaction de genre admis à la règle ([`admits_rule`] : `Other`,
@@ -1850,6 +2310,7 @@ pub async fn accept_rule(
     bank_transaction_id: i64,
     rule_id: i64,
     counterparty_account_id: i64,
+    choix: ChoixTva,
 ) -> Result<ProviderAccepted, Refusal> {
     let r = rejudge_writing(tx, ctx, bank_transaction_id, |k| admits_rule(ctx.spec, k)).await?;
     let rule = reconciliation_rules::find_by_id_for_company(&mut **tx, ctx.company_id, rule_id)
@@ -1862,7 +2323,7 @@ pub async fn accept_rule(
     }) else {
         return Err(stale(bank_transaction_id, "rule_no_longer_matches"));
     };
-    let currency = check_counterparty(
+    let compte = check_counterparty_account(
         tx,
         ctx,
         bank_transaction_id,
@@ -1871,6 +2332,7 @@ pub async fn accept_rule(
         CounterpartyRule::Rule,
     )
     .await?;
+    let currency = compte.currency.clone();
     // Une contrepartie en devise ne sert qu'une transaction dans cette devise
     // (même source que la revue, `matching_rule` : la devise de la transaction).
     if let Some(c) = currency.as_deref()
@@ -1898,6 +2360,15 @@ pub async fn accept_rule(
             e,
         )));
     }
+    let mut codage = codage_de_contrepartie(
+        tx,
+        ctx,
+        bank_transaction_id,
+        &compte,
+        payment_date(&r.transaction),
+        choix,
+    )
+    .await?;
     let entry_id = write_provider_entry(
         tx,
         ctx,
@@ -1910,17 +2381,28 @@ pub async fn accept_rule(
             kind: EntryKind::Rule,
             project_id: rule.default_project_id,
             known_chf: None,
+            codage: Some(&mut codage),
         },
     )
     .await?;
     mark_reconciled(tx, ctx, &r.transaction, entry_id).await?;
-    record_rule_applied(tx, ctx, &rule, &r.transaction, entry_id).await?;
-    Ok(ProviderAccepted {
-        kind: "rule",
-        bank_transaction_ids: vec![bank_transaction_id],
-        journal_entry_ids: vec![entry_id],
-        rule_id: Some(rule_id),
-    })
+    let accepted = ProviderAccepted::sans_tva(
+        "rule",
+        vec![bank_transaction_id],
+        vec![entry_id],
+        Some(rule_id),
+    )
+    .avec_codage(&codage);
+    record_rule_applied(
+        tx,
+        ctx,
+        &rule,
+        &r.transaction,
+        entry_id,
+        accepted.vat_audit.as_ref(),
+    )
+    .await?;
+    Ok(accepted)
 }
 
 /// L'application d'une règle, une fois l'écriture passée et la transaction
@@ -1935,12 +2417,30 @@ pub async fn record_rule_applied(
     rule: &kesh_db::entities::ReconciliationRule,
     t: &BankTransaction,
     entry_id: i64,
+    vat_audit: Option<&serde_json::Value>,
 ) -> Result<(), Refusal> {
     let applied_count_after =
         reconciliation_rules::increment_applied_count_in_tx(tx, ctx.company_id, rule.id)
             .await
             .map_err(|e| db_refusal(t.id, e))?;
     let entry_date = payment_date(t);
+    let mut details = serde_json::json!({
+        "rule_id": rule.id,
+        "rule_label": rule.label,
+        "match_type": rule.match_type.as_str(),
+        "match_value": rule.match_value,
+        "bank_transaction_id": t.id,
+        "counterparty_account_id": rule.counterparty_account_id,
+        "journal_entry_id": entry_id,
+        "applied_count_after": applied_count_after,
+        "value_date": t.value_date.map(|d| d.to_string()),
+        "entry_date": entry_date.to_string(),
+        "was_previously_rejected": t.auto_match_rejected_at.is_some(),
+    });
+    // Story 82-5a (AC-8) — l'objet `vat` à la racine, seulement s'il y a lieu.
+    if let Some(vat) = vat_audit {
+        details["vat"] = vat.clone();
+    }
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
@@ -1949,19 +2449,7 @@ pub async fn record_rule_applied(
             "reconciliation_rule.applied",
             "reconciliation_rules",
             rule.id,
-            Some(serde_json::json!({
-                "rule_id": rule.id,
-                "rule_label": rule.label,
-                "match_type": rule.match_type.as_str(),
-                "match_value": rule.match_value,
-                "bank_transaction_id": t.id,
-                "counterparty_account_id": rule.counterparty_account_id,
-                "journal_entry_id": entry_id,
-                "applied_count_after": applied_count_after,
-                "value_date": t.value_date.map(|d| d.to_string()),
-                "entry_date": entry_date.to_string(),
-                "was_previously_rejected": t.auto_match_rejected_at.is_some(),
-            })),
+            Some(details),
         ),
     )
     .await
@@ -2007,16 +2495,18 @@ pub async fn accept_withdrawal(
             kind: EntryKind::Withdrawal,
             project_id: None,
             known_chf: None,
+            // Virement entre comptes propres : jamais codé (C-82-5-2).
+            codage: None,
         },
     )
     .await?;
     mark_reconciled(tx, ctx, &r.transaction, entry_id).await?;
-    Ok(ProviderAccepted {
-        kind: "withdrawal",
-        bank_transaction_ids: vec![bank_transaction_id],
-        journal_entry_ids: vec![entry_id],
-        rule_id: None,
-    })
+    Ok(ProviderAccepted::sans_tva(
+        "withdrawal",
+        vec![bank_transaction_id],
+        vec![entry_id],
+        None,
+    ))
 }
 
 /// `conversion` : les deux moitiés rejugées (pending, genre conversion, du
@@ -2069,10 +2559,10 @@ pub async fn accept_conversion(
     };
     let plan = plan_conversion(&source, &target, source_rate).map_err(|e| match e {
         // La devise du côté dont le cours est en cause (revue P1, L4).
-        PlanError::RateInvalid { currency, message } => failed(
+        PlanError::RateInvalid { currency } => failed(
             id,
             "FX_RATE_INVALID",
-            serde_json::json!({ "currency": currency, "message": message }),
+            serde_json::json!({ "currency": currency, "message": FX_RATE_INVALID_MESSAGE }),
         ),
         // Montant nul, même devise, cours source absent : la paire jugée
         // ci-dessus ne le permet pas (défense en profondeur, motif constant).
@@ -2104,11 +2594,19 @@ pub async fn accept_conversion(
                 serde_json::json!({ "entryDate": date.to_string() }),
             )
         }
-        other => failed(
-            id,
-            "VALIDATION_ERROR",
-            serde_json::json!({ "reason": "conversion_refused", "message": format!("{other:?}") }),
-        ),
+        other => {
+            // Le détail au journal (forme champ), un texte constant au client (#2175).
+            tracing::warn!(
+                error = ?other,
+                bank_transaction_id = id,
+                "conversion de prestataire refusée"
+            );
+            failed(
+                id,
+                "VALIDATION_ERROR",
+                serde_json::json!({ "reason": "conversion_refused", "message": CONVERSION_REFUSED_MESSAGE }),
+            )
+        }
     })?;
     let (debit_entry, credit_entry) = match entries.as_slice() {
         [single] => (*single, *single),
@@ -2134,12 +2632,12 @@ pub async fn accept_conversion(
     if credit_entry != debit_entry {
         journal_entry_ids.push(credit_entry);
     }
-    Ok(ProviderAccepted {
-        kind: "conversion",
-        bank_transaction_ids: vec![debit_transaction_id, credit_transaction_id],
+    Ok(ProviderAccepted::sans_tva(
+        "conversion",
+        vec![debit_transaction_id, credit_transaction_id],
         journal_entry_ids,
-        rule_id: None,
-    })
+        None,
+    ))
 }
 
 #[cfg(test)]
@@ -2158,6 +2656,126 @@ mod tests {
             currency_movement: cur.parse().unwrap(),
             linked: 0,
         }
+    }
+
+    fn revue_de(propositions: Vec<(Proposal, i64, i64, &str)>) -> Review<Proposal> {
+        let mut review = Review::default();
+        for (proposal, id, bank_account_id, montant) in propositions {
+            review.proposals.push(ReviewProposal {
+                proposal,
+                transaction: kesh_reconciliation::provider_review::TransactionSummary {
+                    id,
+                    bank_account_id,
+                    date: NaiveDate::from_ymd_opt(2026, 6, 18).unwrap(),
+                    amount: montant.parse().unwrap(),
+                    currency: "CHF".into(),
+                    provider_type: None,
+                    name: None,
+                    transaction_id: None,
+                    counterparty_email: None,
+                },
+                other_transaction: None,
+                entry: None,
+                vat: None,
+            });
+        }
+        review
+    }
+
+    fn regle(id: i64, contrepartie: i64) -> Proposal {
+        Proposal::Rule {
+            bank_transaction_id: id,
+            rule_id: 1,
+            counterparty_account_id: contrepartie,
+            vat_code_id: None,
+        }
+    }
+
+    /// Story 110-4 — la table des candidates : une entrée par proposition qui
+    /// débite, regroupée par compte bancaire ; ni les frais, ni les crédits.
+    #[test]
+    fn candidates_du_bleu_une_par_proposition_qui_debite() {
+        let review = revue_de(vec![
+            (regle(1, 500), 1, 10, "-100.00"),
+            (regle(2, 501), 2, 10, "-20.00"),
+            (regle(3, 500), 3, 11, "-5.00"),
+            // Crédite la banque : écartée.
+            (regle(4, 500), 4, 10, "50.00"),
+            // Frais : aucun compte débité.
+            (
+                Proposal::Fee {
+                    bank_transaction_id: 5,
+                    fee_account_id: 600,
+                    vat_code_id: None,
+                },
+                5,
+                10,
+                "-1.00",
+            ),
+            // Conversion et rattachement : jamais de pastille.
+            (
+                Proposal::Conversion {
+                    debit_transaction_id: 6,
+                    credit_transaction_id: 7,
+                },
+                6,
+                10,
+                "-30.00",
+            ),
+            (
+                Proposal::LinkEntry {
+                    bank_transaction_id: 8,
+                    journal_entry_id: 9,
+                },
+                8,
+                10,
+                "-40.00",
+            ),
+            // Retrait : la contrepartie préremplie, rien quand elle est vide.
+            (
+                Proposal::Withdrawal {
+                    bank_transaction_id: 12,
+                    counterparty_account_id: Some(502),
+                },
+                12,
+                11,
+                "-60.00",
+            ),
+            (
+                Proposal::Withdrawal {
+                    bank_transaction_id: 13,
+                    counterparty_account_id: None,
+                },
+                13,
+                11,
+                "-70.00",
+            ),
+        ]);
+        let table = debited_candidates(&review, contrepartie_debitee_commune);
+        let ids = |c: i64| -> Vec<(i64, i64)> {
+            table
+                .get(&c)
+                .map(|v| {
+                    v.iter()
+                        .map(|p| (p.bank_transaction_id, p.ledger_account_id))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        assert_eq!(ids(10), vec![(1, 500), (2, 501)]);
+        assert_eq!(ids(11), vec![(3, 500), (12, 502)]);
+        assert_eq!(table.len(), 2);
+        // Le montant et la devise sont ceux de la transaction.
+        assert_eq!(table[&10][0].amount, Decimal::new(-10000, 2));
+        assert_eq!(table[&10][0].currency, "CHF");
+    }
+
+    #[test]
+    fn candidates_du_bleu_table_vide_sans_proposition_qui_debite() {
+        let review = revue_de(vec![(regle(4, 500), 4, 10, "50.00")]);
+        assert!(debited_candidates(&review, contrepartie_debitee_commune).is_empty());
+        let vide: Review<Proposal> = Review::default();
+        assert!(debited_candidates(&vide, contrepartie_debitee_commune).is_empty());
     }
 
     #[test]
@@ -2185,6 +2803,12 @@ mod tests {
         assert_eq!(sales[1].movements[1].amount, Decimal::new(-500, 2));
     }
 
+    /// ⚠️ Malgré son nom, ce test n'a **aucun cas 1213** : une
+    /// `MySqlDatabaseError` ne se construit pas hors de sqlx. L'interblocage
+    /// rendu en `Refusal::Abort` (jamais dans `failed[]`) est prouvé de bout en
+    /// bout par `interblocage_rejoue_*` (`paypal_reconciliation_e2e.rs`,
+    /// `stripe_reconciliation_e2e.rs`, `wise_reconciliation_e2e.rs`), qui
+    /// exigent `failed == []` et un rejeu (Story 108-1, AC4).
     #[test]
     fn un_interblocage_n_est_jamais_un_refus_par_proposition() {
         // Une erreur de base quelconque : `DATABASE_ERROR`.
@@ -2218,11 +2842,27 @@ mod tests {
         }
     }
 
+    /// Story 108-1 (#936, AC1) — `db_refusal` ne recopie pas le texte de
+    /// l'erreur de base dans `failed[]` : `details.message` fixe, témoin absent.
+    #[test]
+    fn db_refusal_ne_recopie_pas_l_erreur() {
+        use crate::routes::reconciliation::database_error_tests::{
+            assert_panne_sans_fuite, erreurs_internes,
+        };
+        for err in erreurs_internes() {
+            match db_refusal(7, err) {
+                Refusal::Failed(f) => assert_panne_sans_fuite(&f, 7),
+                Refusal::Abort(_) => panic!("pas un interblocage"),
+            }
+        }
+    }
+
     #[test]
     fn forme_des_propositions_au_pre_vol() {
         let ok = Proposal::Fee {
             bank_transaction_id: 1,
             fee_account_id: 2,
+            vat_code_id: None,
         };
         assert!(EngineProposal::check_shape(&ok).is_ok());
         let sans_contrepartie = Proposal::Withdrawal {

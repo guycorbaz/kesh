@@ -94,5 +94,5 @@ pub async fn refreeze_invoice_pdf(
         invoice,
         lines,
         state.horloge.aujourd_hui(),
-    )))
+    )?))
 }

@@ -1,552 +1,482 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Premier démarrage}
+\section{Premier démarrage}\label{sec:premier-demarrage}
+\keshdebuttroisparties
 
-\subsection{Création du compte administrateur initial (onboarding self-service)}
+\subsection{Créer le premier administrateur à l'écran}
 
-Depuis la version \textbf{v0.1.2}, Kesh adopte l'approche \emph{self-service} commune aux applications self-hosted modernes (Jellyfin, Bitwarden, Vaultwarden) : au tout premier démarrage sur une base de données vide, un écran web \keshpath{/setup} accueille l'administrateur pour créer son compte via un formulaire — sans édition préalable du fichier \keshpath{.env}.
+\keshconcept
 
-Le \emph{bootstrap} crée seulement une \textbf{company provisoire} (placeholder), au premier démarrage, sur une base \textbf{sans société} --- un redémarrage avant la création de l'administrateur n'en ajoute plus (depuis la 0.13.0, \#542), et celles qu'une version antérieure avait ajoutées en trop sont supprimées au démarrage (\S\ref{sec:reparation-installation}). L'administrateur est ensuite créé via le formulaire \keshpath{POST /api/v1/setup/admin} (route publique gated par \keshcommand{user\_count == 0} → désactivée automatiquement en 410 Gone dès le 1\textsuperscript{er} admin créé).
-
-\subsubsection{Procédure (nouveau flow recommandé v0.1.2+)}
-
-\begin{enumerate}
-    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}, et seulement après avoir protégé le premier accès (\S\ref{sec:fermer-acces}).
-    \item Sur la machine elle-même, ouvrir \keshpath{http://localhost:8080} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
-    \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (≥ 12 caractères) et sa confirmation.
-    \item Cliquer sur « \textbf{Créer le compte administrateur} ».
-    \item Le wizard d'onboarding démarre automatiquement (langue, mode, coordonnées de la société, banque).
-    \item Ensuite seulement, ouvrir l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).
-\end{enumerate}
-
-\textbf{Vous remettez debout une installation existante} (panne, changement de serveur) ? Ne configurez rien : dès le premier écran de l'assistant, le lien \textbf{« Restaurer une sauvegarde »} importe votre dernier \keshcommand{.keshbackup} --- procédure complète en \S\ref{sec:restauration-machine-neuve}.
+Sur une base vide, l'écran \keshpath{/setup} crée le premier compte, qui est administrateur. Vous n'éditez pas \keshpath{.env}. % R1300
+Une seconde voie crée ce compte au démarrage, par deux variables de \keshpath{.env}~: voir \S\ref{sec:fermer-acces} et le chapitre \emph{Configuration} (\S\ref{sec:configuration}).
 
 \begin{keshwarning}
-\textbf{Sécurité — protéger le premier accès avant le 1\textsuperscript{er} démarrage.} Tant qu'aucun utilisateur n'existe, la première personne qui atteint l'écran \keshpath{/setup} devient administrateur. Avant de démarrer, posez le mot de passe de l'administrateur dans \keshpath{.env}, ou liez le port à \texttt{127.0.0.1} et créez le compte depuis la machine elle-même (\S\ref{sec:fermer-acces}). Ni un pare-feu sur l'hôte ni un réseau local ne suffisent.
+Tant qu'aucun compte n'existe, la première personne qui atteint l'écran \keshpath{/setup} devient administrateur. Protégez d'abord le premier accès (\S\ref{sec:fermer-acces}).
 \end{keshwarning}
 
-\subsubsection{Procédure alternative — bootstrap déclaratif via \keshpath{.env}}
+\keshmiseenoeuvre
 
-Pour les déploiements automatisés (CI, Test, scripts de provisioning), il reste possible de créer l'administrateur \emph{déclarativement} via les variables \keshpath{.env} — équivalent strict du comportement v0.1.0/v0.1.1 :
+\begin{keshetapes}
+    \item Protégez le premier accès, puis ouvrez l'écran \keshpath{/setup} (\S\ref{sec:fermer-acces}).
+    \item Saisissez un nom d'utilisateur, un mot de passe et sa confirmation. % R1302
+    \item Saisissez une adresse e-mail, si vous en avez une.
+    \item Cliquez sur \emph{Créer le compte administrateur}.
+    \item Suivez l'assistant de configuration, qui démarre seul (manuel utilisateur, chapitre \emph{Onboarding}).
+    \item Ouvrez ensuite l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).
+\end{keshetapes}
 
-\begin{enumerate}
-    \item Renseigner \keshpath{KESH\_ADMIN\_USERNAME=admin} et \keshpath{KESH\_ADMIN\_PASSWORD=<mot-de-passe-fort-12-chars>} dans \keshpath{.env} \emph{avant} le premier démarrage --- en remplaçant la valeur entre chevrons : recopiée telle quelle, elle fait refuser le démarrage (depuis la 0.13.0).
-    \item Démarrer la stack (\keshcommand{docker compose up -d}). Le boot crée la company stub \textbf{et} l'administrateur en une seule passe.
-    \item Se connecter directement avec ces identifiants — pas d'écran \keshpath{/setup}.
-    \item \textbf{Retirer les variables \keshpath{KESH\_ADMIN\_*} de \keshpath{.env}} après la première connexion réussie, puis \keshcommand{docker compose up -d} (sinon, chaque redémarrage logge un warning « retirer les vars » ; un \keshcommand{restart} garde les variables dans le conteneur).
-    \item Changer le mot de passe administrateur via l'UI dès que possible.
-\end{enumerate}
+Pour remettre debout une installation existante, le lien \emph{Restaurer une sauvegarde} de l'assistant importe votre dernière sauvegarde (\S\ref{sec:restauration-machine-neuve}).
 
-\begin{keshtip}
-Cette procédure protège le mieux le premier accès~: l'administrateur existe avant que Kesh n'ouvre son port. L'écran \keshpath{/setup} ne convient que si le port est d'abord lié à \texttt{127.0.0.1} (\S\ref{sec:fermer-acces}). Dans les deux cas, ne laissez pas de mot de passe dans \keshpath{.env} après la première connexion.
-\end{keshtip}
+\keshregles
 
-\subsection{Récupération de mot de passe par email (SMTP)}\label{sec:recovery-smtp}
-
-Depuis la version \textbf{v0.2}, Kesh propose un \emph{recovery self-service} : un utilisateur qui a oublié son mot de passe demande un lien de réinitialisation envoyé par email (lien valable \textbf{30 minutes}, à usage unique). La fonctionnalité est \textbf{désactivée par défaut} (opt-in) : sans configuration SMTP, le seul recours reste le break-glass administrateur (section suivante).
-
-\begin{keshnote}
-Depuis la v0.6, la configuration SMTP décrite ici sert \textbf{aussi} à
-l'envoi de factures par e-mail (\S\ref{sec:invoice-email}) — les deux
-fonctions sont indépendantes : configurer le SMTP \emph{sans} activer
-\texttt{KESH\_FEATURE\_FORGOT\_PASSWORD} active l'envoi de factures seul.
-\end{keshnote}
-
-\subsubsection{Variables de configuration}
-
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_FEATURE\_FORGOT\_PASSWORD & Active le recovery par email. & \texttt{false} \\
-    KESH\_SMTP\_HOST & Hôte du serveur SMTP. & --- \\
-    KESH\_SMTP\_PORT & Port SMTP. & \texttt{587} \\
-    KESH\_SMTP\_USER & Identifiant SMTP. & --- \\
-    KESH\_SMTP\_PASSWORD & Mot de passe SMTP (\textbf{secret} — jamais loggé). & --- \\
-    KESH\_SMTP\_FROM & Adresse expéditrice des emails. & --- \\
-    KESH\_SMTP\_TLS & STARTTLS sur la connexion SMTP. & \texttt{true} \\
-    KESH\_PUBLIC\_BASE\_URL & URL publique de l'instance, utilisée pour construire le lien de réinitialisation (\textbf{sans} slash final). & --- \\
-    \bottomrule
-\end{tabularx}
-
-\textbf{Fail-fast au démarrage} : si \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} mais que l'une des variables \texttt{KESH\_SMTP\_HOST}, \texttt{KESH\_SMTP\_USER}, \texttt{KESH\_SMTP\_PASSWORD}, \texttt{KESH\_SMTP\_FROM} ou \texttt{KESH\_PUBLIC\_BASE\_URL} est absente ou vide, le serveur \textbf{refuse de démarrer} avec un message listant les variables manquantes — plutôt qu'un recovery silencieusement cassé.
-
-\begin{keshwarning}
-\textbf{Laisser \texttt{KESH\_SMTP\_TLS=true}} (défaut). Le lien de réinitialisation contient un jeton secret : sans TLS, il transite \textbf{en clair} entre Kesh et votre serveur SMTP. Ne désactiver qu'en toute connaissance de cause (relais local de confiance).
-\end{keshwarning}
-
-\subsubsection{Exemples de providers}
-
-\begin{lstlisting}[language=bash]
-# Gmail (mot de passe d'application requis, pas le mot de passe du compte)
-KESH_SMTP_HOST=smtp.gmail.com
-KESH_SMTP_PORT=587
-KESH_SMTP_USER=mon-compte@gmail.com
-KESH_SMTP_PASSWORD=<mot-de-passe-application-16-chars>
-KESH_SMTP_FROM=mon-compte@gmail.com
-
-# Postfix local (relais LAN) -- les 4 vars USER/PASSWORD/FROM/PUBLIC_BASE_URL
-# restent OBLIGATOIRES (fail-fast), meme si le relais n'exige pas d'auth :
-# renseigner les identifiants du relais ou des valeurs convenues avec lui.
-KESH_SMTP_HOST=192.168.1.10
-KESH_SMTP_PORT=25
-KESH_SMTP_TLS=false   # uniquement si le relais est de confiance
-KESH_SMTP_USER=kesh
-KESH_SMTP_PASSWORD=<mot-de-passe-du-relais>
-KESH_SMTP_FROM=kesh@mondomaine.ch
-KESH_PUBLIC_BASE_URL=https://kesh.mondomaine.ch
-
-# Synology Mail Server (NAS) -- avec un compte dedie du Mail Server.
-KESH_SMTP_HOST=nas.local
-KESH_SMTP_PORT=587
-KESH_SMTP_USER=kesh@nas.local
-KESH_SMTP_PASSWORD=<mot-de-passe-du-compte-dedie>
-KESH_SMTP_FROM=kesh@nas.local
-KESH_PUBLIC_BASE_URL=https://kesh.mondomaine.ch
-\end{lstlisting}
-
-\subsubsection{Fonctionnement et garanties}
+\begin{keshrefus}
+    un nom d'utilisateur qui contient \texttt{@} & ce caractère sert à reconnaître une adresse e-mail quand on demande un nouveau mot de passe & choisissez un nom sans \texttt{@} \\ % R1305
+    un nom vide, un mot de passe trop court ou le mot de passe \texttt{changeme} & un nom vide ne désigne personne, et un mot de passe court ou publié se devine trop facilement & saisissez un nom, puis un mot de passe plus long ou différent (longueur minimale~: \S\ref{sec:configuration}) \\ % R1306
+\end{keshrefus}
 
 \begin{itemize}
-    \item \textbf{Anti-énumération} : la page « Mot de passe oublié ? » répond toujours par le même message générique, que le compte existe ou non. Un attaquant ne peut pas tester l'existence d'un compte.
-    \item \textbf{Usage unique + expiration} : le lien expire après 30 minutes et ne fonctionne qu'une fois. Seule une empreinte du jeton est stockée en base.
-    \item \textbf{Révocation des sessions} : après réinitialisation, toutes les sessions actives du compte ne peuvent plus être renouvelées~: chacune prend fin à sa prochaine activité, au plus tard à l'échéance de son jeton d'accès (15 minutes par défaut).
-    \item \textbf{Comptes sans email} : un utilisateur sans adresse email n'est pas récupérable par ce flux (le formulaire répond quand même par le message générique). Renseignez les emails via la page \emph{Utilisateurs} — ou utilisez le break-glass (section suivante).
-    \item \textbf{Limitation de débit} : 5 requêtes de recovery par IP et par fenêtre de 15 minutes (blocage 30 minutes au-delà). Chaque demande est tracée dans le journal d'audit (\texttt{auth.password\_reset\_requested} / \texttt{auth.password\_reset\_completed}).
+    \item L'adresse e-mail est facultative mais recommandée. Sans elle, ce compte ne se récupère pas par e-mail. Kesh refuse une adresse de format invalide. % R1307
+    \item Chaque refus de l'écran compte dans le blocage de connexion (\S\ref{sec:fermer-acces}).
+    \item Avant le premier compte, le reste de Kesh répond «~Configuration initiale requise. Créer le compte administrateur via /setup.~». % R1308
+    \item Kesh inscrit la création du premier compte au journal d'audit, sous \texttt{user.created}. % R1304
+    \item Un administrateur change son propre mot de passe comme celui d'un autre~: dans \emph{Administration} → \emph{Utilisateurs}, sur sa ligne, l'icône en forme de clé «~Réinitialiser le mot de passe~» (\S\ref{sec:gerer-utilisateurs}). Ses sessions ne se renouvellent plus~: chacune se ferme au plus tard à l'échéance de son jeton d'accès. Les autres utilisateurs n'ont pas cet écran. Ils demandent à un administrateur, ou suivent «~Mot de passe oublié~?~» quand la récupération par e-mail est activée (manuel utilisateur, chapitre \emph{Premiers pas}). % R1309
 \end{itemize}
 
-\subsubsection{Test après configuration (recommandé)}
+\subsection{Récupérer le mot de passe par e-mail}\label{sec:recovery-smtp}
 
-\emph{Depuis la v0.22.0, le moyen recommandé de
-vérifier la configuration d'envoi est l'e-mail d'essai de
-\emph{Paramètres}} (\S\ref{sec:email-test}), qui dit à l'écran pourquoi un
-envoi échoue. Le test par « Mot de passe oublié ? » ci-dessous reste valable.
+\keshconcept
 
-La CI ne peut pas vérifier la délivrabilité réelle des emails. Après avoir activé la fonctionnalité, effectuez un test manuel de bout en bout :
+La récupération par e-mail permet à un utilisateur de choisir un nouveau mot de passe, sans l'aide d'un administrateur. Kesh la désactive par défaut. % R1360
+Elle emploie le serveur d'envoi de Kesh (\S\ref{sec:smtp-variables}), qui sert aussi à envoyer les factures (\S\ref{sec:invoice-email}) et les rappels (\S\ref{sec:dunning-settings-admin}).
 
-\begin{enumerate}
-    \item Renseignez votre adresse email sur votre compte (page \emph{Utilisateurs}).
-    \item Déconnectez-vous, cliquez \emph{Mot de passe oublié ?}, saisissez votre nom d'utilisateur ou votre email.
-    \item Vérifiez la réception de l'email (y compris le dossier indésirables) et suivez le lien pour valider le flux complet.
-    \item En cas d'échec : les erreurs d'envoi SMTP sont visibles dans les logs serveur (\keshcommand{docker logs kesh-api}, chercher \texttt{envoi email échoué}) — elles ne sont jamais exposées côté navigateur (anti-énumération).
-\end{enumerate}
+Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateur (\S\ref{sec:gerer-utilisateurs}). Un administrateur qui a perdu le sien le fait réinitialiser par un autre administrateur. À défaut, il suit le \S\ref{sec:break-glass}.
 
-Si votre instance envoie vers plusieurs domaines de messagerie (Gmail, Infomaniak, serveur d'entreprise\ldots), testez au moins un destinataire par domaine : la délivrabilité (SPF/DKIM du domaine expéditeur) varie selon le provider.
+\keshmiseenoeuvre
 
-\subsubsection{Limitations connues}
+\begin{keshetapes}
+    \item Posez dans \keshpath{.env} les variables du serveur d'envoi et de la récupération (\S\ref{sec:smtp-variables}).
+    \item Appliquez avec \keshcommand{docker compose up -d} (\S\ref{sec:fermer-acces}).
+    \item Vérifiez l'envoi avec l'e-mail d'essai (\S\ref{sec:email-test}).
+    \item Renseignez votre adresse e-mail dans \emph{Administration} → \emph{Utilisateurs}.
+    \item Déconnectez-vous.
+    \item Cliquez sur \emph{Mot de passe oublié ?}.
+    \item Saisissez votre nom d'utilisateur ou votre adresse e-mail.
+    \item Ouvrez l'e-mail reçu, sans oublier le dossier des indésirables.
+    \item Suivez le lien, puis choisissez un nouveau mot de passe.
+\end{keshetapes}
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Horloges synchronisées requises} : la validité du lien (30 min) compare l'horloge de l'application à celle de MariaDB. Un décalage (NTP absent, timezone MariaDB non-UTC) raccourcit ou allonge la fenêtre — un offset d'une heure rendrait les liens inutilisables. En pratique : activez NTP sur l'hôte ; avec le \keshpath{docker-compose} fourni, les deux conteneurs partagent l'horloge de l'hôte.
-    \item \textbf{Reverse proxy et limitation de débit} : la limite « 5 requêtes/15 min » est comptée \textbf{par IP source TCP}. Derrière un reverse proxy, tous les clients partagent l'IP du proxy : 5 demandes (même légitimes, d'utilisateurs différents) bloquent le recovery 30 minutes pour toute l'installation. Suivi : \href{https://github.com/guycorbaz/kesh/issues/173}{issue \#173} (support \texttt{X-Forwarded-For} opt-in).
-    \item \textbf{Blocage = durée du lien} : un utilisateur qui épuise ses 5 essais à mi-parcours doit attendre 30 minutes — et son lien aura expiré entre-temps.
-    \item \textbf{Arrêt du serveur pendant l'envoi} : l'email part en tâche de fond après la réponse ; un redémarrage du conteneur à cet instant précis peut perdre l'envoi. La demande reste tracée dans le journal d'audit (\texttt{auth.password\_reset\_requested} sans \texttt{auth.password\_reset\_completed} correspondant), mais l'échec d'envoi lui-même n'apparaît pas dans les logs (le processus s'est arrêté avant de pouvoir l'écrire — un échec SMTP \emph{ordinaire}, lui, est toujours loggé). Il suffit de refaire une demande.
+    \item L'e-mail d'essai est le moyen recommandé de vérifier la configuration. Il dit à l'écran pourquoi un envoi échoue (\S\ref{sec:email-test}). % R1366
+    \item Quand la récupération est coupée, la route n'existe pas dans Kesh. % R1376
+    \item Kesh ne garde en base qu'une empreinte du jeton du lien. % R1362
+    \item Une nouvelle demande invalide le lien encore valable. % R1371
+    \item Une demande par adresse e-mail n'envoie aucun lien quand plusieurs comptes actifs portent cette adresse. Kesh l'écrit à son journal~: «~email partagé par plusieurs comptes actifs~». La demande par nom d'utilisateur fonctionne, et le lien part à cette adresse. % R1372
+    \item Kesh n'envoie aucun lien à un compte désactivé. % R1373
+    \item Un compte sans adresse e-mail ne reçoit aucun lien.
+    \item Le message part dans la langue de l'installation. % R1374
+    \item Un compte désactivé entre-temps rend le lien inutilisable. Un nouveau mot de passe refusé ne consomme pas le lien. % R1375
+    \item Le blocage dure aussi longtemps que le lien. Quand il se lève, le lien demandé avant la limite a expiré. % R1369
+    \item Kesh envoie l'e-mail en tâche de fond, après sa réponse. Un arrêt de Kesh à cet instant peut perdre l'envoi~: l'utilisateur refait une demande. % R1370
+    \item Kesh écrit l'échec d'un envoi dans son journal, jamais à l'écran. Cherchez «~envoi email échoué~» (\S\ref{sec:ou-lire-journal}). % R1367
+    \item Le manuel utilisateur, chapitre \emph{Premiers pas}, décrit le geste de l'utilisateur. Il dit aussi le même message pour tout compte, le lien de 30 minutes à usage unique et la fin des autres sessions.
+    \item Les chiffres de la limite de demandes, et son effet derrière un proxy, sont au \S\ref{sec:session-tentatives-mots-de-passe}. Les refus au démarrage sont au \S\ref{sec:refus-demarrage}.
+    \item Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, dit quelles demandes laissent une trace.
 \end{itemize}
-
-\begin{keshtip}
-Le recovery par email et le break-glass (section suivante) sont \textbf{complémentaires} : le premier couvre les utilisateurs au quotidien sans intervention de l'admin ; le second reste la solution de dernier recours (admin lui-même, SMTP en panne, compte sans email).
-\end{keshtip}
 
 \subsection{Envoi de factures par e-mail}\label{sec:invoice-email}
 
-Depuis la version \textbf{v0.6}, Kesh envoie les QR-factures PDF directement
-par e-mail depuis la fiche facture (bouton \emph{Envoyer par e-mail},
-r\'eserv\'e aux r\^oles Comptable et Administrateur). Le message est
-pr\'e-rempli dans la \textbf{langue du contact} avec une civilit\'e
-personnalis\'ee, et le destinataire est \textbf{verrouill\'e} sur l'adresse
-e-mail de la fiche contact (s\'ecurit\'e anti-exfiltration).
+\keshconcept
 
-\subsubsection{Activation}
+Kesh envoie la QR-facture en PDF depuis la fiche de la facture. Le geste, le destinataire, les refus et le marquage «~Envoyée~» sont au manuel utilisateur, chapitre \emph{Facturation}.
+Cette section dit ce que l'administrateur règle et lit~: l'expéditeur, le quota d'envois et la trace d'audit.
 
-L'envoi s'active d\`es que les quatre variables \texttt{KESH\_SMTP\_HOST},
-\texttt{KESH\_SMTP\_USER}, \texttt{KESH\_SMTP\_PASSWORD} et
-\texttt{KESH\_SMTP\_FROM} sont renseign\'ees (\S\ref{sec:recovery-smtp}
-pour les exemples de providers). \textbf{D\'egradation gracieuse} : sans
-configuration SMTP, le serveur d\'emarre normalement et le bouton d'envoi
-est simplement gris\'e avec une explication — jamais de refus de d\'emarrage
-pour cette fonction. L'\'etat est expos\'e par le healthcheck :
-\keshcommand{GET /health} renvoie \texttt{smtpConfigured: true|false}.
+\keshmiseenoeuvre
 
-\subsubsection{Identit\'e d'exp\'edition}
+Rien à faire pour l'activer~: l'envoi s'ouvre dès que le serveur d'envoi est configuré (\S\ref{sec:smtp-variables}). La clé \texttt{smtpConfigured} de \keshcommand{/health} dit si c'est le cas (\S\ref{sec:controler-fonctionnement}). Vérifiez-le avec l'e-mail d'essai (\S\ref{sec:email-test}).
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{From} : toujours l'adresse \texttt{KESH\_SMTP\_FROM},
-          compl\'et\'ee du \textbf{nom de votre soci\'et\'e} en nom
-          d'affichage (jamais une adresse fournie par l'utilisateur).
-    \item \textbf{Reply-To} : l'e-mail de contact de la soci\'et\'e s'il est
-          renseign\'e (\emph{Param\`etres → Organisation → E-mail (adresse de
-          r\'eponse)}, r\'eserv\'e \`a l'administrateur) — les r\'eponses de
-          vos clients arrivent alors dans votre bo\^ite habituelle.
+    \item L'expéditeur de chaque message est l'adresse \texttt{KESH\_SMTP\_FROM}, avec le nom de la société en nom d'affichage. Kesh n'emploie jamais une adresse fournie par un utilisateur. % R1392
+    \item Cette identité vaut aussi pour les rappels et l'e-mail d'essai. L'e-mail de récupération part de la seule adresse, sans nom.
+    \item L'adresse de réponse est l'e-mail de la société. Le manuel utilisateur, chapitre \emph{Facturation}, dit qui la modifie.
+    \item Kesh limite chaque utilisateur à 20 tentatives d'envoi par fenêtre de 15 minutes, puis le bloque 15 minutes. Un envoi unique refusé ou en échec compte aussi. Dans un lot, une facture écartée avant l'envoi ne compte pas. % R1393
+    \item Les factures et les rappels partagent ces 20 tentatives. Kesh refuse tout un lot qui dépasse le quota restant, avant d'envoyer le premier message. % R1399
+    \item Chaque envoi s'inscrit au journal d'audit sous le libellé «~Facture envoyée par e-mail~», avec le destinataire et l'objet. % R1394
+    \item «~Envoyée~» veut dire remis au serveur d'envoi. Un envoi peut être parti malgré l'échec annoncé (\S\ref{sec:smtp-variables}).
+    \item Kesh remet le message au serveur d'envoi~: la délivrabilité dépend de ce serveur.
 \end{itemize}
 
-\begin{keshwarning}
-\textbf{D\'elivrabilit\'e (SPF/DKIM)} : utilisez le SMTP de votre
-fournisseur de messagerie, dont le domaine exp\'editeur est d\'ej\`a
-authentifi\'e (SPF/DKIM) ; n'usurpez pas un domaine tiers. Une adresse
-\texttt{KESH\_SMTP\_FROM} incoh\'erente avec le domaine du relais finit en
-spam — ou est rejet\'ee — chez vos clients.
-\end{keshwarning}
+\subsection{Vérifier la configuration : l'e-mail d'essai}\label{sec:email-test}
 
-\subsubsection{Garanties et limites}
+\keshconcept
+
+L'e-mail d'essai vérifie la configuration de l'envoi avant le premier envoi réel. Kesh envoie un message à l'adresse que vous saisissez, avec une QR-facture «~SPÉCIMEN~».
+L'écran dit si Kesh a remis le message au serveur d'envoi, ou pourquoi il ne l'a pas fait.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Paramètres}, section \emph{E-mail d'essai}.
+    \item Saisissez l'adresse du destinataire. L'écran la préremplit avec l'e-mail de la société.
+    \item Choisissez la langue de l'e-mail.
+    \item Cliquez sur \emph{Envoyer un e-mail d'essai}.
+    \item Après un échec, corrigez la variable en cause dans \keshpath{.env}.
+    \item Appliquez avec \keshcommand{docker compose up -d} (\S\ref{sec:fermer-acces}).
+    \item Recommencez l'essai, au plus tôt 30 secondes après le précédent.
+\end{keshetapes}
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Anti-abus} : 20 envois par fen\^etre de 15 minutes et par
-          utilisateur (puis blocage temporaire 15 minutes).
-    \item \textbf{E-mail d'essai} : un essai (\S\ref{sec:email-test}) n'entame
-          pas ces 20 envois ; il a sa propre cadence (un essai par 30 secondes).
-    \item \textbf{Tra\c{c}abilit\'e} : chaque envoi est journalis\'e dans
-          le journal d'audit (\texttt{invoice.emailed}, avec destinataire et objet).
-    \item \textbf{Renvoi} : autoris\'e (chaque renvoi \'ecrase la date
-          d'envoi affich\'ee et laisse sa propre entrée au journal d'audit).
+    \item Seul un administrateur envoie un essai. Le bouton reste grisé, avec l'infobulle «~L'envoi d'e-mails n'est pas configuré (variables \texttt{KESH\_SMTP\_*}) --- voir le manuel administrateur.~», tant que ces variables manquent. % R1410
+    \item Kesh accepte un essai toutes les 30 secondes, par administrateur. L'essai n'entame pas les 20 envois de factures et de rappels. % R1411
+    \item Kesh remet les compteurs de cadence à zéro à chaque démarrage. Un essai refusé avant l'envoi ne consomme pas le créneau. % R1427
+    \item Le message part dans la langue choisie, par défaut la langue des documents de la société. Il emploie le modèle d'e-mail «~Envoi de facture~» de cette langue, avec l'objet préfixé «~[Essai Kesh]~». La pièce jointe \texttt{kesh-specimen.pdf} est une QR-facture «~SPÉCIMEN~» à l'en-tête réel de la société, avec un QR-IBAN d'exemple de la directive de la QR-facture. Kesh ne lit jamais le compte bancaire de la société. % R1412
+    \item Un essai n'écrit rien dans les livres et n'attribue aucun numéro de facture. Il laisse une trace au journal d'audit, sous le libellé «~Essai d'envoi d'e-mail~». % R1413
+    \item L'écran dit «~Remis au serveur d'envoi~» suivi de l'adresse, puis~: «~Ce n'est pas un accusé de réception : un rebond n'arrive pas dans Kesh.~» % R1414
+    \item L'essai ne vérifie pas le compte bancaire. Une société sans compte bancaire principal passe l'essai, alors que Kesh refuserait une vraie facture. % R1415
+    \item Kesh refuse l'essai, sans envoyer d'e-mail, si les données de la société sont incomplètes ou trop longues. Il le refuse aussi si l'en-tête ne tient pas sur la page. L'écran affiche «~Le spécimen n'a pas pu être construit avec les données de la société : aucun e-mail n'est parti.~», puis un détail qui dit quoi corriger. Pour un en-tête trop haut, supprimez une coordonnée (téléphone, e-mail ou site web) dans \emph{Paramètres}. En raccourcir une ne libère aucune place~: chacune occupe une ligne entière. % R1416
+    \item Un essai peut durer environ 25 secondes quand le serveur ne répond pas~: 10 secondes pour la connexion, 15 pour l'envoi. % R1417
+    \item Un essai n'est pas un relais~: il n'accepte aucun texte libre, ni objet ni corps. Un administrateur qui modifie le modèle en change pourtant le contenu. Kesh protège l'essai par le rôle d'administrateur, une route fermée aux clés d'API, la cadence, un avis dans le message et la trace d'audit. % R1425
+    \item Kesh contrôle l'adresse du destinataire avant l'envoi~: elle est obligatoire et compte 320 caractères au plus. Elle se limite à une seule adresse de la forme \texttt{nom@domaine.ch}. Kesh refuse une adresse entre chevrons, ou précédée d'un nom. % R1428
 \end{itemize}
 
-\begin{keshnote}
-« Envoyée » signifie \textbf{remise au serveur SMTP}, pas accus\'e
-de r\'eception : un rebond ult\'erieur (adresse invalide, bo\^ite pleine)
-n'est pas remont\'e dans Kesh. En cas d'\'echec de remise imm\'ediat
-(serveur SMTP injoignable), la facture n'est \textbf{pas} marqu\'ee
-envoy\'ee et un message d'erreur clair est affich\'e.
-\end{keshnote}
+Chaque échec s'affiche sous un titre. Quand le serveur d'envoi a répondu, un \emph{Détail technique} le suit~: la réponse du serveur, non traduite. Un délai dépassé n'a pas de détail.
 
-\subsubsection{V\'erifier la configuration : l'e-mail d'essai}\label{sec:email-test}
-
-\emph{Depuis la v0.22.0.} Avant le premier envoi
-réel, l'Administrateur envoie un e-mail d'essai depuis \emph{Paramètres →
-E-mail d'essai} : l'écran dit si le message a été \textbf{remis au serveur
-d'envoi}, ou pourquoi il ne l'a pas été. La section est réservée à
-l'Administrateur ; le bouton est grisé, avec une infobulle, tant que les
-variables \texttt{KESH\_SMTP\_*} ne sont pas posées.
-
-\begin{itemize}
-    \item \textbf{Ce qui part} : à l'adresse saisie (préremplie par l'e-mail de
-          la société) et dans la langue choisie (celle de l'installation par
-          défaut), le message du modèle d'e-mail \emph{invoice\_send} de cette
-          langue, objet préfixé « [Essai Kesh] », avec en pièce jointe
-          \texttt{kesh-specimen.pdf} : une QR-facture « SPÉCIMEN », sans
-          valeur, à l'\textbf{en-tête réel de la société} mais avec un QR-IBAN
-          d'exemple de SIX (la QR ne se paie pas : le compte bancaire de la
-          société n'est jamais lu).
-    \item \textbf{Ce qui n'est pas fait} : rien n'est écrit dans les livres,
-          aucun numéro de facture n'est attribué ; seule une trace
-          \texttt{admin.email\_test}, libellée « Essai d'envoi d'e-mail », entre
-          au journal d'audit (comme \texttt{admin.backup\_run}).
-    \item \textbf{Le résultat} : « Remis au serveur d'envoi » n'est
-          \textbf{pas} un accusé de réception ; un rebond n'arrive pas dans
-          Kesh.
-    \item \textbf{Ce que l'essai ne vérifie pas} : le \textbf{compte
-          bancaire}. Une société sans compte bancaire principal passe l'essai,
-          alors qu'une vraie facture serait refusée (« compte bancaire
-          principal absent »).
-    \item \textbf{Société incomplète} : si l'adresse de la société est
-          incomplète, si un de ses champs (nom, rue, NPA, localité) est
-          trop long, ou si l'en-tête de la société ne tient pas sur la
-          page, l'essai est refusé comme l'envoi d'une facture, et aucun
-          e-mail ne part. L'écran affiche « Le spécimen n'a pas pu être
-          construit avec les données de la société : aucun e-mail n'est
-          parti », suivi, en détail, du
-          message du serveur, qui dit quoi corriger. Pour un en-tête trop
-          haut, ce message demande de supprimer une coordonnée — téléphone,
-          e-mail ou site web — dans les Paramètres : raccourcir une
-          coordonnée ne libère aucune place, chacune occupant une ligne
-          entière.
-    \item \textbf{Cadence et durée} : un essai par 30 secondes ; un essai peut
-          durer jusqu'à environ 25 secondes si le serveur ne répond pas (10 s
-          pour la connexion, 15 s pour l'envoi). Après un changement de
-          \texttt{KESH\_SMTP\_*}, redémarrez Kesh avant d'essayer.
-\end{itemize}
-
-\paragraph{Les messages d'erreur.} Chaque échec porte un titre propre, puis,
-quand le serveur d'envoi a répondu, un \emph{Détail technique} : la réponse du
-serveur d'envoi, non traduite, précédée de son code SMTP. Un délai dépassé n'a
-pas de détail.
-
-\begin{description}
-    \item[Injoignable] « Le serveur d'envoi est injoignable : vérifiez
-          KESH\_SMTP\_HOST et KESH\_SMTP\_PORT. »
-    \item[Délai dépassé] « Le serveur d'envoi n'a pas répondu à temps :
-          vérifiez KESH\_SMTP\_HOST et KESH\_SMTP\_PORT (le port 465 n'est pas
-          pris en charge ; utilisez 587). » Le port 465 (TLS implicite) n'est
-          pas pris en charge ; utilisez 587 (STARTTLS) : sur 465, client et
-          serveur s'attendent jusqu'à l'échéance.
-    \item[Connexion sécurisée] « La connexion sécurisée ou l'authentification
-          avec le serveur d'envoi a échoué : vérifiez KESH\_SMTP\_TLS, le port,
-          le certificat du serveur et son mode d'authentification. » Kesh
-          n'accepte que les certificats émis par une autorité publique : un
-          serveur d'envoi à certificat auto-signé échoue ici.
-    \item[Identifiant refusé] « Le serveur d'envoi a refusé l'identifiant ou le
-          mot de passe : vérifiez KESH\_SMTP\_USER et KESH\_SMTP\_PASSWORD. »
-    \item[Connexion refusée] « Le serveur d'envoi a refusé la connexion ou
-          l'ouverture de session : sa réponse, quand elle est affichée
-          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM}
-          et son domaine, les règles du relais, le journal du serveur d'envoi.
-    \item[Message refusé] « Le serveur d'envoi a refusé l'expéditeur, le
-          destinataire ou le message : sa réponse, quand elle est affichée
-          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM} et
-          le domaine du relais, puis le journal du serveur d'envoi.
-    \item[Autre] « L'envoi a échoué pour une raison inattendue : lisez le
-          détail ci-dessous s'il est affiché, et le journal de Kesh. »
-\end{description}
-
-\paragraph{Un essai n'est pas un relais.} L'essai n'accepte aucun texte libre
-(ni objet ni corps) ; mais un Administrateur qui modifie le modèle d'e-mail en
-change le contenu. Les protections : Administrateur seul, route fermée aux
-clés d'API, cadence d'un essai par 30 secondes, avis dans le message (« e-mail
-d'essai, spécimen sans valeur »), trace d'audit de chaque essai.
-
-\subsection{Mod\`eles d'e-mail}\label{sec:email-templates-admin}
-
-Le contenu des e-mails d'envoi de facture se personnalise dans
-\emph{Param\`etres → Mod\`eles d'e-mail} (r\'eserv\'e \`a
-l'administrateur) : objet et corps, s\'epar\'ement pour chacune des quatre
-langues (FR/DE/IT/EN — la langue utilis\'ee \`a l'envoi est celle du
-contact, sinon celle de l'instance).
-
-\begin{itemize}
-    \item \textbf{Variables} : \texttt{\{salutation\}},
-          \texttt{\{contactName\}}, \texttt{\{invoiceNumber\}},
-          \texttt{\{amount\}}, \texttt{\{dueDate\}},
-          \texttt{\{companyName\}} — remplac\'ees automatiquement \`a
-          l'envoi (montants et dates au format suisse). Une variable inconnue
-          est refus\'ee \`a l'enregistrement avec un message explicite.
-    \item \textbf{Variables propres aux rappels} :
-          \texttt{\{reminderLevel\}} (niveau), \texttt{\{reminderFee\}}
-          (frais du seul rappel envoy\'e), \texttt{\{totalDue\}} (\textbf{reste
-          d\^u} de la facture \textbf{plus} les frais de rappel cumul\'es
-          \textbf{non encaiss\'es} d'un niveau \`a l'autre, ceux de ce rappel
-          compris, qui remplacent ceux du rappel pr\'ec\'edent de son niveau~:
-          c'est le montant de sa QR),
-          \texttt{\{daysOverdue\}} (jours de retard) et \texttt{\{feeNotice\}}
-          (phrase disant les frais compris dans \texttt{\{totalDue\}},
-          pr\'ec\'ed\'ee d'une espace, \textbf{vide} sans frais) ;
-          \texttt{\{amount\}} reste le montant total de la facture. Les mod\`eles
-          fournis n'\'ecrivent aucune phrase de frais en dur et passent par
-          \texttt{\{feeNotice\}} : \`a frais nuls, ils n'en parlent pas. Un mod\`ele
-          \textbf{personnalis\'e} qui \'ecrit \texttt{\{reminderFee\}} en toutes
-          lettres affichera « 0.00 » sans frais — c'est \`a vous de l'\'eviter.
-    \item \textbf{Z\'ero configuration requise} : un mod\`ele par d\'efaut
-          soign\'e est fourni pour chaque langue — une PME peut envoyer une
-          facture correcte sans jamais ouvrir cette section.
-    \item \textbf{Restaurer le d\'efaut} : supprime la personnalisation
-          d'une langue et revient au mod\`ele fourni (action confirm\'ee par
-          une modale).
-\end{itemize}
-
-\subsection{Rappels débiteurs (réglages)}\label{sec:dunning-settings-admin}
-
-Depuis la version \textbf{v0.7}, Kesh gère un cycle de \textbf{rappels de paiement} (relances débiteurs) multi-niveaux. Les réglages se trouvent dans \emph{Paramètres → Rappels débiteurs} (réservé à l'administrateur). L'écran de relance côté utilisateur est décrit dans le manuel utilisateur « Rappeler les débiteurs ».
-
-\subsubsection{Niveaux de rappel}
-
-Chaque \textbf{niveau} définit un \textbf{délai} (en jours après l'échéance de la facture) et des \textbf{frais de rappel} (montant fixe en CHF). Trois niveaux par défaut sont fournis d'origine (\emph{seed} automatique au premier accès) : 1er rappel, 2e rappel, dernier rappel, chacun à 10 jours et \textbf{sans frais}~; on fixe leurs frais après avoir désigné le compte de produit des frais de rappel (\S~\emph{Compte de produit des frais de rappel}, ci-dessous). On peut ajouter, modifier ou supprimer des niveaux, et personnaliser le modèle d'e-mail de chaque niveau (ton en escalade, dans les quatre langues).
-
-\begin{itemize}
-    \item \textbf{Délai} : le \textbf{niveau 1} devient dû \texttt{échéance + grâce + délai(1)} (compté depuis l'échéance). Les \textbf{niveaux suivants} sont comptés depuis la \textbf{date d'envoi réelle du rappel précédent} (\texttt{dernier rappel + délai(N)}), et non depuis l'échéance : si un rappel part en retard, le suivant se décale d'autant. L'échéancier prévisionnel affiché est donc une \textbf{projection} valable si chaque rappel est envoyé à temps. Le délai va de 0 à 1825 jours (5 ans)~: c'est un \textbf{plafond technique}, et non un délai légal de prescription~; au-delà, le serveur refuse la saisie. Une valeur déjà enregistrée au-delà de 1825 jours (saisie avant la borne) reste appliquée, mais le niveau ne peut plus être modifié, même pour ses seuls frais, tant qu'elle n'est pas ramenée sous la borne. Un champ vidé est refusé, et non enregistré comme 0.
-    \item \textbf{Frais} : bornés entre 0 et 10\,000.– par niveau. Depuis la version~0.19.1, ils se lisent comme le montant d'une écriture (manuel utilisateur, \S~\emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, deux décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, rien n'est enregistré et le formulaire reste ouvert sur votre saisie. Une saisie à exposant (\texttt{1e3}) ou précédée d'un signe n'est pas lue.
-    \item \textbf{Modèles par niveau} : la page \emph{Modèles d'e-mail} gère plusieurs types (envoi de facture, rappel) ; pour les rappels, un sélecteur de niveau permet de personnaliser objet et corps. La résolution se fait en cascade : modèle du niveau N → modèle générique → défaut fourni.
-\end{itemize}
-
-\subsubsection{Compte de produit des frais de rappel}
-
-Depuis la version~0.23.0, les frais de rappel sont comptabilisés \textbf{à l'encaissement seulement}~: la part d'un paiement qui dépasse le reste dû d'une facture, jusqu'aux frais non encaissés, est portée à un \textbf{compte de produit des frais de rappel}, que l'administrateur désigne une fois dans \emph{Administration → Paramètres → Rappels débiteurs → Gérer}, section \emph{Compte de produit des frais de rappel}. Le sélecteur ne propose que les comptes que Kesh accepte~: \textbf{de produit, actifs, imputables, en CHF}, différents du compte de créance~; un autre compte est refusé avec un message. Le champ vide efface la désignation, \textbf{sauf si un niveau porte des frais}~: l'effacement est alors refusé, et le sélecteur revient au compte enregistré~; ramenez d'abord les frais de tous les niveaux à 0.00, puis effacez. Ce refus vaut aussi pour un compte désigné devenu inutilisable (archivé, par exemple). Enregistrer la période de grâce ne touche pas au compte désigné et n'est jamais refusé pour cette raison, même si des niveaux portent des frais sans compte~; un champ vide quand aucun compte n'est désigné n'efface rien et passe aussi. Un compte désigné ne s'archive pas sans confirmation et ne passe pas en devise. Le manuel utilisateur décrit l'encaissement (\emph{Les frais de rappel dans les livres}).
-
-Sans compte désigné --- ou avec un compte devenu inutilisable (inactif, non imputable, hors des produits, en devise) ---, un paiement qui porte des frais est \textbf{refusé}. L'écran des réglages le signale~: tant qu'un niveau \textbf{enregistré} porte des frais et qu'aucun compte utilisable n'est désigné, un \textbf{avertissement} dit que les paiements qui comprennent des frais seront refusés. L'avertissement lui-même ne bloque rien, et disparaît dès qu'un compte utilisable est désigné, ou que tous les niveaux sont à 0.00.
-
-\textbf{Des frais ne s'enregistrent pas sans compte.} Tant qu'aucun compte de produit des frais de rappel utilisable n'est désigné, un niveau dont les frais dépassent 0.00 est refusé, à la création comme à la modification~: le message s'affiche sous le formulaire du niveau, qui reste ouvert sur votre saisie. Désignez d'abord le compte, ou enregistrez le niveau à 0.00. Des frais à 0.00 passent toujours. Un niveau qui porte déjà des frais (installation antérieure, ou compte archivé après coup) ne se modifie plus, \textbf{même pour son seul délai}, tant que le compte manque~; ramené à 0.00, il s'enregistre. Sa suppression, elle, n'est jamais refusée.
-
-Ce refus ne couvre pas ce qui se passe après coup~: un compte désigné qu'on archive (après confirmation), qu'on rend non imputable ou qu'on retype laisse les niveaux tels quels~; l'avertissement réapparaît, et tout paiement qui comprend des frais est refusé jusqu'à la désignation d'un compte utilisable. De même, si l'on ramène les niveaux à 0.00 puis qu'on efface le compte, le paiement d'un rappel \textbf{déjà envoyé} avec des frais est refusé tant qu'un compte n'est pas désigné à nouveau. Une sauvegarde restaurée ou une installation importée entrent telles quelles, même si leurs niveaux portent des frais sans compte.
-
-\subsubsection{Période de grâce}
-
-La \textbf{période de grâce} (en jours) diffère le premier rappel après l'échéance, pour absorber les délais postaux et bancaires. Un \textbf{échéancier prévisionnel} affiché en direct montre à quelle date chaque niveau serait proposé (« 1er rappel proposé 15 j après l'échéance, 2e à 25 j… »). Comme le délai, elle va jusqu'à 1825 jours (5 ans), plafond technique et non délai légal de prescription~; un champ vidé est refusé. Une valeur déjà enregistrée au-delà de 1825 jours doit être ramenée sous la borne pour que les réglages s'enregistrent.
-
-\begin{keshwarning}
-Les \textbf{frais de rappel} exigent une \textbf{base contractuelle} : ils ne sont légalement exigibles que si vos \textbf{conditions générales (CGV)} les prévoient et que le client les a acceptées. Kesh affiche un rappel à ce sujet dans l'écran de réglages.
-\end{keshwarning}
-
-\begin{keshnote}
-Depuis la version~0.23.0, les frais de rappel sont \textbf{comptabilisés à l'encaissement} (rien à l'envoi) et la \textbf{QR-facture du rappel les comprend}~: elle demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels) \textbf{plus} les frais non encaissés, cumulés d'un niveau à l'autre. Ils apparaissent aussi dans le courrier de rappel, sur la ligne des frais du rappel PDF (qui les dit compris dans le bulletin) et dans l'historique. Leur montant reste configurable par niveau, ci-dessus, et par rappel unitaire (champ «~Frais de ce rappel~»). Un client qui ne paie que la facture la solde, et ses frais ne sont jamais comptabilisés.
-\end{keshnote}
-
-\subsection{J'ai oublié mon mot de passe administrateur (recovery break-glass)}
-
-Depuis la version \textbf{v0.1.2}, Kesh permet de réinitialiser le mot de passe administrateur sans accès à la base de données. Le mécanisme \emph{recovery break-glass} réutilise les variables \keshpath{KESH\_ADMIN\_*} dans un double-usage : sur une instance déjà configurée (au moins un user existe), renseigner ces variables avec un mot de passe différent du hash actuel déclenche un \textbf{reset du password de l'administrateur correspondant au username configuré}.
-
-\subsubsection{Procédure step-by-step}
-
-\begin{enumerate}
-    \item \textbf{Stopper le container} : \keshcommand{docker compose stop kesh-api} (la DB reste accessible pour les autres clients).
-    \item \textbf{Éditer \keshpath{.env}} : décommenter (ou ajouter) les deux variables, en remplaçant la valeur entre chevrons (recopiée telle quelle, elle fait refuser le démarrage depuis la 0.13.0) :
-\begin{lstlisting}[language=bash]
-KESH_ADMIN_USERNAME=admin            # le username de votre compte admin
-KESH_ADMIN_PASSWORD=<nouveau-mdp-12+>  # nouveau mot de passe (>= 12 chars)
-\end{lstlisting}
-    \item \textbf{Redémarrer le container} : \keshcommand{docker compose up -d kesh-api}. Au boot, les logs affichent :
-\begin{lstlisting}[language=bash]
-WARN bootstrap: Recovery break-glass declenche pour user 'admin'...
-ERROR bootstrap: Recovery effectue -- RETIRER LES VARS DE .ENV
-\end{lstlisting}
-    \item \textbf{Se connecter} via l'écran de login avec le nouveau mot de passe. Les sessions actives sur ce compte ont été révoquées par le recovery ; elles ne peuvent plus être renouvelées~: chacune prend fin à sa prochaine activité, au plus tard à l'échéance de son jeton d'accès (15 minutes par défaut) ; les autres onglets/devices devront se reconnecter.
-    \item \textbf{Retirer les variables \keshpath{KESH\_ADMIN\_*} de \keshpath{.env}} (les recommenter ou les supprimer). Tant qu'elles restent en place, un \keshpath{WARN bootstrap: retirer les vars de .env} apparaît à chaque redémarrage (no-op silencieux côté DB grâce à la détection « hash identique »).
-    \item \begin{sloppypar}Appliquer le retrait (\keshcommand{docker compose up -d kesh-api} --- un \keshcommand{restart} garderait les variables dans le conteneur) et confirmer que les warnings bootstrap ont disparu des logs — preuve que les variables \keshpath{KESH\_ADMIN\_*} sont bien retirées.\end{sloppypar}
-\end{enumerate}
-
-\begin{keshwarning}
-\textbf{Sécurité du fichier \keshpath{.env}}. Tant que \keshpath{KESH\_ADMIN\_PASSWORD} est non-vide dans \keshpath{.env}, toute personne ayant accès à ce fichier peut reset le mot de passe de l'administrateur. Restreindre les permissions : \keshcommand{chmod 600 .env}. Le recovery génère également une entrée \keshcommand{admin\_break\_glass\_reset} dans le journal d'audit (\keshcommand{audit\_log}, conservation 10~ans Swiss CO Art.~958f) pour traçabilité.
-\end{keshwarning}
-
-\subsubsection{Matrice de comportement au boot — vue d'ensemble}
-
-Selon l'état de la base de données et la présence des variables \keshpath{KESH\_ADMIN\_*}, le bootstrap se comporte ainsi :
-
-\begin{tabularx}{\linewidth}{cccX}
+\begin{tabularx}{\linewidth}{lX}
     \toprule
-    \keshtableheader{users} & \keshtableheader{env set ?} & \keshtableheader{match ?} & \keshtableheader{Comportement} \\
+    \keshtableheader{Échec} & \keshtableheader{Message de l'écran} \\
     \midrule
-    vide & non & --- & Crée la company stub \textbf{si aucune société n'existe} (un redémarrage avant \keshpath{/setup} n'en ajoute plus, \#542), écran \keshpath{/setup} actif \\
-    vide & oui & --- & Crée stub + admin déclaratif (équivalent v011-2), ou rattache l'admin à la société existante \\
-    existant & non & --- & Réparation si nécessaire (\#528, \#542), sinon no-op (régime nominal) \\
-    existant & oui & match + hash identique & No-op silencieux, warning « retirer les vars » \\
-    existant & oui & match + hash différent & \textbf{RECOVERY} : reset password + révocation tokens + audit\_log \\
-    existant & oui & no match username & No-op + warning « no user matches » \\
+    injoignable & «~Le serveur d'envoi est injoignable : vérifiez KESH\_SMTP\_HOST et KESH\_SMTP\_PORT.~» \\ % R1418
+    délai dépassé & «~Le serveur d'envoi n'a pas répondu à temps : vérifiez KESH\_SMTP\_HOST et KESH\_SMTP\_PORT (le port 465 n'est pas pris en charge ; utilisez 587).~» \\ % R1419
+    connexion sécurisée & «~La connexion sécurisée ou l'authentification avec le serveur d'envoi a échoué : vérifiez KESH\_SMTP\_TLS, le port, le certificat du serveur et son mode d'authentification.~» Kesh ne fait confiance qu'aux autorités de certification publiques~: un certificat auto-signé échoue ici. \\ % R1420
+    identifiant refusé & «~Le serveur d'envoi a refusé l'identifiant ou le mot de passe : vérifiez KESH\_SMTP\_USER et KESH\_SMTP\_PASSWORD.~» \\ % R1421
+    connexion refusée & «~Le serveur d'envoi a refusé la connexion ou l'ouverture de session : sa réponse, quand elle est affichée ci-dessous, en donne la cause.~» \\ % R1422
+    message refusé & «~Le serveur d'envoi a refusé l'expéditeur, le destinataire ou le message : sa réponse, quand elle est affichée ci-dessous, en donne la cause.~» \\ % R1423
+    autre & «~L'envoi a échoué pour une raison inattendue : lisez le détail ci-dessous s'il est affiché, et le journal de Kesh.~» \\ % R1424
     \bottomrule
 \end{tabularx}
 
-À \textbf{chaque} démarrage, \textbf{avant} ces cas, Kesh répare une installation touchée par le défaut \#528 ou \#542 (\S\ref{sec:reparation-installation}) ; sur une installation saine, il ne fait rien. Un échec de cette réparation est journalisé et \textbf{n'empêche pas} le démarrage.
+Quatre autres messages ne sont pas des échecs de l'envoi lui-même.
 
-\subsection{Déploiement LAN HTTP-only (sans HTTPS) — v0.1.3+}\label{sec:lan-http-only}
-
-\textbf{Contexte} : avant v0.1.3, Kesh émettait les cookies de session avec le flag \keshcommand{Secure} en mode production. Le navigateur refuse de stocker ces cookies sur une connexion HTTP non-TLS, rendant l'application inutilisable sur un déploiement LAN strict sans HTTPS (par exemple un NAS Synology privé sur un domaine RFC~8375 \keshpath{*.home.arpa} derrière un reverse proxy Traefik en HTTP).
-
-Depuis la version \textbf{v0.1.3}, la variable d'environnement \keshpath{KESH\_COOKIE\_SECURE} permet de désactiver explicitement le flag \keshcommand{Secure} pour ces cas d'usage.
-
-\subsubsection{Décision : HTTPS ou HTTP-only ?}
-
-\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+\begin{tabularx}{\linewidth}{lX}
     \toprule
-    \keshtableheader{Contexte} & \keshtableheader{Recommandation} \\
+    \keshtableheader{Cas} & \keshtableheader{Message de l'écran} \\
     \midrule
-    Prod Internet exposée & \textbf{HTTPS obligatoire} (Let's Encrypt automatique via Traefik / Caddy / Synology DSM). \keshpath{KESH\_COOKIE\_SECURE} reste à la valeur défaut \keshcommand{true}. \\
-    NAS privé LAN avec domaine externe (DDNS, Cloudflare, OVH) & \textbf{HTTPS recommandé} (Let's Encrypt via DNS challenge). \keshpath{KESH\_COOKIE\_SECURE=true}. \\
-    NAS privé LAN avec domaine RFC~8375 (\keshpath{*.home.arpa}) & \textbf{2 options} : (a) certificat auto-signé avec \keshcommand{mkcert} + Traefik file provider (browser warning à accepter une fois par poste, cookies Secure marchent) — \textbf{recommandé}. (b) HTTP-only avec \keshpath{KESH\_COOKIE\_SECURE=false}, à n'utiliser que si le LAN est strictement de confiance. \\
-    Dev local pur (cargo run sans Docker) & \keshpath{KESH\_COOKIE\_SECURE=false} pour itération rapide. Ne jamais déployer cette configuration en production. \\
+    échec temporaire & «~Échec temporaire : un nouvel essai peut réussir.~» \\ % R1426
+    résultat inconnu & «~Le résultat de l'essai est inconnu : l'e-mail a peut-être été envoyé ; vérifiez la boîte de réception et le journal d'audit (« Essai d'envoi d'e-mail »).~» \\
+    essai trop rapproché & «~Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.~» \\
+    essai non traité & «~L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.~» \\
     \bottomrule
 \end{tabularx}
 
-\subsubsection{Procédure HTTP-only (\keshpath{KESH\_COOKIE\_SECURE=false})}
+\subsection{Modèles d'e-mail}\label{sec:email-templates-admin}
 
-\begin{enumerate}
-    \item Éditer \keshpath{.env} :
+\keshconcept
+
+Les e-mails d'envoi de facture et de rappel se personnalisent par modèle~: un objet et un corps pour chacune des quatre langues. Kesh fournit un modèle par défaut pour chaque langue.
+Cette section dit ce que seul l'administrateur doit savoir~: l'ordre de choix d'un modèle de rappel, la variable des frais et le conflit de version.
+
+\keshmiseenoeuvre
+
+Ouvrez \emph{Paramètres}, section \emph{Modèles d'e-mail}, puis cliquez sur \emph{Gérer}. Le manuel utilisateur, chapitre \emph{Facturation}, décrit la personnalisation, les variables, les refus et la restauration du défaut.
+
+\keshregles
+
+\begin{itemize}
+    \item Pour un rappel de niveau N, Kesh prend le premier modèle qui existe, dans cet ordre~: % R1437
+    \begin{itemize}
+        \item le modèle personnalisé du niveau N~;
+        \item le modèle personnalisé \emph{Générique}~;
+        \item le modèle fourni du niveau N~;
+        \item le modèle fourni \emph{Générique}.
+    \end{itemize}
+    \item Les modèles fournis n'écrivent aucune phrase de frais en dur. Un modèle personnalisé qui écrit \texttt{\{reminderFee\}} affiche 0.00 quand le rappel n'a pas de frais. % R1434
+    \item Kesh refuse d'enregistrer un modèle qu'un autre administrateur a modifié entre-temps~: l'écran affiche «~Conflit de version --- le modèle a été rechargé~». % R1438
+    \item Dans une langue, un niveau sans modèle propre affiche le modèle qui s'applique à lui dans cette langue. Enregistrer ce niveau crée son modèle propre dans cette langue, même sans changement du texte. Ce modèle ne suit plus les changements du Générique. Limite connue~: après une modification ou une restauration du Générique, l'écran peut garder l'ancien texte d'un niveau, et l'enregistrement le garderait. Rechargez la page avant de modifier un niveau de rappel. % R1551
+    \item Chaque modification enregistrée d'un modèle s'inscrit au journal d'audit, sous le libellé «~Modèle d'e-mail modifié~». Chaque restauration d'un modèle personnalisé s'inscrit sous «~Modèle d'e-mail réinitialisé~». Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, décrit le journal. % R1439
+\end{itemize}
+
+\subsection{Régler les rappels}\label{sec:dunning-settings-admin}
+
+\keshconcept
+
+L'écran \emph{Rappels débiteurs} règle quand un rappel est dû~: la période de grâce d'abord, les niveaux ensuite. Seul un administrateur le règle. % R1445
+Le compte de produit des frais se désigne à la section suivante (\S\ref{sec:dunning-fee-account-admin}).
+L'écran \emph{Rappels}, que lit l'utilisateur, est au manuel utilisateur, chapitre \emph{Facturation}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Paramètres}, section \emph{Rappels débiteurs}, puis cliquez sur \emph{Gérer}.
+    \item Saisissez la période de grâce dans \emph{Grâce (jours)}, puis cliquez sur \emph{Enregistrer}.
+    \item Cliquez sur \emph{Ajouter un niveau}, ou sur \emph{Modifier} à la ligne d'un niveau.
+    \item Saisissez le \emph{Délai (jours)} et les \emph{Frais (CHF)}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un niveau porte un délai, en jours après l'échéance, et des frais, en montant fixe. Un niveau s'ajoute à la suite des autres.
+    \item Au premier besoin, Kesh crée trois niveaux à 10 jours chacun, sans frais. % R1446
+    \item Les frais se fixent après la désignation du compte de produit (\S\ref{sec:dunning-fee-account-admin}). Le manuel utilisateur, chapitre \emph{Facturation}, dit que les frais sont nuls sur une installation neuve.
+    \item La période de grâce vaut 5 jours au départ.
+    \item Sans aucun niveau, Kesh ne propose plus de rappel et ne recrée pas les niveaux d'origine.
+    \item Le niveau 1 est dû à l'échéance, plus la période de grâce, plus son délai. Chaque niveau suivant est dû à la date d'envoi réel du rappel précédent, plus son délai. Un rappel envoyé en retard décale donc le suivant. L'\emph{Échéancier prévisionnel} est une projection~: elle vaut si chaque rappel part à temps. % R1447
+    \item Le délai va de 0 à 1825 jours. Ce plafond est technique~: ce n'est pas un délai légal de prescription. Kesh refuse un délai plus grand, ou un champ vidé. % R1448
+    \item Un niveau enregistré au-delà de la borne ne se modifie plus, même pour ses frais, tant que son délai n'est pas ramené sous la borne.
+    \item Les frais vont de 0 à 10'000 CHF par niveau. Kesh les lit comme le montant d'une écriture~: point ou virgule décimale, deux décimales au plus, apostrophe des milliers (manuel utilisateur, chapitre \emph{Écritures comptables}). % R1449
+    \item Kesh refuse \texttt{1.250}, jugé ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, et le formulaire reste ouvert sur votre saisie. Kesh ne lit pas une saisie à exposant (\texttt{1e3}), ni une saisie précédée d'un signe.
+    \item Kesh refuse d'enregistrer un niveau ou la période de grâce qu'un autre administrateur a modifiés entre-temps. L'écran se recharge et dit «~Le niveau a été modifié entre-temps, rechargé.~» ou «~Les réglages ont changé entre-temps, rechargés.~» % R1450
+    \item La période de grâce diffère le premier rappel après l'échéance. Elle va de 0 à 1825 jours, comme le délai d'un niveau, et un champ vidé est refusé. Une valeur enregistrée au-delà de la borne doit être ramenée sous la borne pour que les réglages s'enregistrent. % R1451
+    \item Chaque création, modification ou suppression d'un niveau s'inscrit au journal d'audit, sous «~Niveau de rappel créé~», «~Niveau de rappel modifié~» ou «~Niveau de rappel supprimé~». Chaque modification enregistrée de la période de grâce ou du compte de produit s'inscrit aussi. Les trois niveaux d'origine n'ont aucune entrée. Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, décrit le journal. % R1452
+\end{itemize}
+
+\paragraph{Supprimer un niveau}
+
+\begin{itemize}
+    \item Supprimer un niveau renumérote les niveaux suivants~: le niveau~3 devient le niveau~2. % R1286
+    \item Kesh \textbf{refuse} la suppression tant qu'un modèle d'e-mail propre à ce niveau ou à un niveau suivant, ou une facture impayée déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau excepté), en dépend~; le refus nomme la ou les causes, avec leur nombre (l'écran n'affiche que les causes de nombre non nul~; les modèles se comptent à raison d'un par langue, si bien que «~3 modèles~» peut désigner un seul niveau dans trois langues), et le panneau de suppression reste ouvert sur le message. % R1287
+    \item Une facture \textbf{partiellement réglée} compte comme impayée~: elle bloque tant qu'elle n'est pas soldée ou annulée par un avoir. % R1560
+    \item Ne bloquent pas~: le modèle général, les modèles d'envoi de facture, le modèle d'un niveau qui n'est pas configuré, une facture soldée ou annulée, un rappel annulé, une facture rappelée seulement à un niveau plus bas, une facture jamais rappelée, une facture impayée qui a déjà reçu le dernier rappel. % R1288
+    \item Pour supprimer le niveau~: rétablissez le modèle par défaut de ce niveau et des suivants (\emph{Restaurer le défaut}, page \emph{Modèles d'e-mail}), ou attendez que les factures soient réglées (règlement, solde ou avoir). % R1289
+    \item Rétablir le modèle par défaut d'un niveau suivant efface son texte personnalisé, sans retour~: on le ressaisit après la suppression. Une issue plus douce~: supprimer le \textbf{dernier} niveau, s'il n'a pas de modèle propre (rien ne se décale, mais son propre modèle bloque aussi), et modifier délais et frais des autres. % R1292
+    \item N'annulez pas un rappel réellement envoyé pour pouvoir supprimer un niveau~: l'annulation est faite pour un rappel envoyé par erreur~; elle retire ses frais des frais non encaissés (et se refuse si des frais ont été encaissés), et fausse la piste des relances. % R1293
+    \item Une facture dont les rappels sont \textbf{suspendus} compte comme les autres~: suspendre ou reprendre ses rappels ne change rien au refus. Elle cesse de bloquer quand elle est réglée ou annulée par un avoir. % R1298
+    \item Un modèle enregistré, ou un rappel inscrit, \textbf{après} la suppression, avec l'ancien numéro de niveau (écran resté ouvert, envoi de rappels en lot commencé avant la suppression), garde cet ancien numéro, qui désigne désormais un autre niveau. Après une suppression, vérifiez les modèles d'e-mail des niveaux suivants et le niveau de rappel des factures rappelées pendant ce temps. % R1290
+    \item Une facture soldée dont le règlement est annulé \textbf{après} la suppression se rouvre avec son ancien niveau de rappel, et peut recevoir un autre rappel que celui prévu. % R1294
+    \item Si, pendant la suppression même, quelqu'un annule un rappel ou un règlement, la suppression ne le voit pas~: tout se passe comme si l'annulation avait eu lieu après elle (voir ci-dessus). % R1299
+    \item Après une suppression, un niveau ajouté ensuite reprend le numéro du plus haut niveau d'avant la suppression~; une facture qui avait déjà reçu ce dernier rappel ne reçoit donc pas le nouveau niveau. % R1295
+\end{itemize}
+
+\subsection{Le compte de produit des frais de rappel}\label{sec:dunning-fee-account-admin}
+
+\keshconcept
+
+Kesh comptabilise les frais de rappel quand le client les règle. La part d'un paiement qui dépasse le reste dû, jusqu'aux frais non réglés, va à un compte de produit des frais de rappel.
+Un administrateur désigne ce compte une fois. Le manuel utilisateur, chapitre \emph{Facturation}, décrit ce que Kesh comptabilise, et l'écran des frais de rappel.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Paramètres}, section \emph{Rappels débiteurs}, puis cliquez sur \emph{Gérer}.
+    \item Choisissez le \emph{Compte} dans la section \emph{Compte de produit des frais de rappel}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le compte est un compte de produit, actif, imputable et en CHF. Sans compte utilisable, Kesh refuse un paiement qui porte des frais (manuel utilisateur, chapitre \emph{Facturation}). Si le message nomme le compte de créance, choisissez un compte de produit propre aux frais.
+    \item Kesh refuse d'effacer la désignation tant qu'un niveau porte des frais, même si le compte désigné est devenu inutilisable. Ramenez d'abord les frais de tous les niveaux à 0.00, puis effacez. % R1462
+    \item Enregistrer la période de grâce ne touche pas au compte désigné, et Kesh ne le refuse jamais pour cette raison. Un champ vide quand aucun compte n'est désigné n'efface rien. % R1463
+    \item Un compte désigné ne s'archive pas sans confirmation et ne passe pas en devise. % R1464
+    \item Tant qu'un niveau enregistré porte des frais sans compte utilisable, l'écran affiche un avertissement~: «~Des niveaux portent des frais, mais aucun compte de produit des frais de rappel utilisable n’est désigné : tout paiement qui comprend des frais sera refusé, et les niveaux avec frais ne s’enregistrent plus, tant qu’un compte n’est pas désigné.~» L'avertissement ne bloque rien. Il disparaît quand un compte utilisable est désigné, ou que les frais sont à 0.00. % R1465
+    \item Kesh refuse un niveau dont les frais dépassent 0.00 tant qu'aucun compte utilisable n'est désigné, à la création comme à la modification. Le message s'affiche sous le formulaire, qui reste ouvert. Un niveau qui porte déjà des frais ne se modifie plus, même pour son délai, tant que le compte manque. Ramené à 0.00, il s'enregistre. La suppression d'un niveau n'est jamais refusée faute de compte. % R1466
+    \item Archiver le compte désigné, le rendre non imputable ou le retyper laisse les niveaux tels quels. L'avertissement réapparaît, et Kesh refuse tout paiement qui comprend des frais jusqu'à la désignation d'un compte utilisable. % R1467
+    \item L'écran rappelle qu'une base contractuelle est nécessaire~: «~Les frais de rappel ne sont exigibles qu'avec une base contractuelle (CGV). Ils sont compris dans le QR du rappel joint.~» % R1468
+\end{itemize}
+
+\subsection{Ce que Kesh fait au démarrage}
+
+\keshconcept
+
+À chaque démarrage, Kesh lit les utilisateurs de la base et les variables \texttt{KESH\_ADMIN\_*}. Il agit selon six cas.
+Avant eux, il répare une installation touchée par d'anciens défauts (\S\ref{sec:depannage-reparation}, \S\ref{sec:reparation-installation}).
+
+\keshmiseenoeuvre
+
+Rien à faire~: Kesh applique ces cas seul. Pour créer le premier compte, voir \S\ref{sec:fermer-acces}. Pour remettre un mot de passe, voir \S\ref{sec:break-glass}.
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne crée une société provisoire que sur une base sans société. Si une société existe déjà, il y rattache l'administrateur des variables. % R1320
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{lXX}
+    \toprule
+    \keshtableheader{Base} & \keshtableheader{Variables} & \keshtableheader{Ce que Kesh fait} \\
+    \midrule
+    aucun utilisateur & non posées & Kesh crée une société provisoire si la base n'en a aucune, puis ouvre l'écran \keshpath{/setup}. \\ % R1322
+    aucun utilisateur & posées & Kesh crée l'administrateur avec elles (\S\ref{sec:configuration}, \emph{Le compte administrateur par l'environnement}). \\
+    des utilisateurs & non posées & Kesh ne fait rien de plus que la réparation, si elle est nécessaire. \\ % R1324
+    des utilisateurs & posées, nom connu, mot de passe identique & Kesh ne change rien et avertit (\S\ref{sec:configuration}). \\
+    des utilisateurs & posées, nom connu, mot de passe différent & Kesh remplace le mot de passe (\S\ref{sec:break-glass}). \\
+    des utilisateurs & posées, nom inconnu & Kesh ne change rien et avertit (\S\ref{sec:configuration}). \\
+    \bottomrule
+\end{tabularx}
+
+\subsection{Remettre le mot de passe de l'administrateur par \texttt{.env}}\label{sec:break-glass}
+
+\keshconcept
+
+Si le mot de passe de l'administrateur est perdu, un accès de secours le remet sans que vous ouvriez la base de données. Il écrit le nouveau mot de passe et une ligne au journal d'audit. Il emploie les variables \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}.
+Kesh remplace le mot de passe du compte nommé quand celui que vous posez diffère du sien (\S\ref{sec:configuration}).
+Ce que cette procédure ne fait pas est au \S\ref{sec:admin-reset}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}. La base reste accessible~; le délai laisse finir une migration en cours. % R1337
+    \item Posez les deux variables dans \keshpath{.env}. Remplacez le nom par celui du compte (\texttt{admin} par défaut avec Compose), puis la valeur entre chevrons. Choisissez un mot de passe qui respecte la longueur minimale (\S\ref{sec:configuration}). % R1338
 \begin{lstlisting}[language=bash]
-KESH_COOKIE_SECURE=false
+KESH_ADMIN_USERNAME=admin
+KESH_ADMIN_PASSWORD=<nouveau mot de passe>
 \end{lstlisting}
-    \item \begin{sloppypar}Appliquer la modification : \keshcommand{docker compose up -d kesh-api} (un \keshcommand{restart} ne relit pas \keshpath{.env}).\end{sloppypar}
-    \item Les logs au boot affichent un warning explicite rappelant le compromis sécurité :
-\begin{lstlisting}[language=bash]
-WARN config: KESH_COOKIE_SECURE=false -- cookies session emis SANS le
-     flag `Secure`. Acceptable uniquement pour deploiement HTTP-only LAN
-     strict (e.g. domaine RFC 8375 `*.home.arpa`, NAS prive). NE JAMAIS
-     activer en prod exposee Internet sans HTTPS -- cookies sniffables
-     sur tout reseau non-TLS.
-\end{lstlisting}
-\end{enumerate}
+    \item Appliquez avec \keshcommand{docker compose up -d kesh-api}.
+    \item Lisez le journal~: \keshcommand{docker compose logs kesh-api}. Les deux messages de la procédure y figurent.
+    \item Connectez-vous avec le nouveau mot de passe.
+    \item Retirez les deux variables de \keshpath{.env}.
+    \item Appliquez le retrait avec \keshcommand{docker compose up -d kesh-api}, puis vérifiez que les avertissements ont disparu du journal.
+\end{keshetapes}
 
-\begin{keshwarning}
-\textbf{Risque de sécurité avec \keshpath{KESH\_COOKIE\_SECURE=false}.} Les cookies de session sont émis sans le flag \keshcommand{Secure} et transitent donc en clair sur le réseau HTTP. Un attaquant ayant accès au LAN (\keshcommand{tcpdump}, point d'accès WiFi compromis, switch managé miroir) peut intercepter les cookies et usurper la session administrateur. À n'activer que si le LAN est strictement de confiance et physiquement isolé d'Internet. Ne jamais combiner avec une exposition Internet (port forwarding, reverse-proxy externe, etc.) sans HTTPS.
-\end{keshwarning}
+\keshregles
 
-\subsubsection{Valeurs acceptées et fail-fast}
+\begin{itemize}
+    \item Kesh écrit deux messages au journal~: % R1339
+    \begin{itemize}
+        \item un avertissement, précédé d'un symbole d'avertissement~: «~Recovery break-glass déclenché pour user '<nom>' --- si vous avez changé votre mot de passe via l'UI, votre mdp sera écrasé par KESH\_ADMIN\_PASSWORD. Pour annuler : Ctrl-C + retirer la var de .env + redémarrer.~»~;
+        \item une erreur, précédée d'un symbole de cadenas ouvert~: «~Recovery effectué --- RETIRER LES VARS DE .ENV~».
+    \end{itemize}
+    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Ce message précède de peu le remplacement. Il ne laisse pas le temps d'annuler~: Kesh a déjà écrit le nouveau mot de passe quand vous le lisez. Après coup, retirez les variables de \keshpath{.env} et appliquez comme aux deux dernières étapes. Aucun remplacement n'a alors lieu au démarrage suivant~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
+    \item Si Kesh ne peut pas révoquer les sessions du compte, il avertit au journal et remplace quand même le mot de passe. Les sessions et la trace d'audit sont au \S\ref{sec:admin-reset}. % R1341
+    \item Tant que les variables restent dans \keshpath{.env}, Kesh écrit à chaque démarrage «~bootstrap: vars .env présentes mais hash inchangé --- RETIRER LES VARS DE .ENV~». Il ne change rien à la base. % R1342
+    \item Tant que \texttt{KESH\_ADMIN\_PASSWORD} reste dans \keshpath{.env}, qui lit ce fichier connaît le mot de passe que Kesh donne à l'administrateur, et peut s'en servir. Qui peut écrire ce fichier peut le remplacer~: Kesh l'applique au démarrage suivant. Réservez le fichier à son propriétaire (\S\ref{sec:poser-secrets}). % R1344
+    \item Un mot de passe changé dans Kesh est écrasé au démarrage suivant tant que les variables restent posées (\S\ref{sec:fermer-acces}).
+\end{itemize}
 
-\keshpath{KESH\_COOKIE\_SECURE} accepte strictement \keshcommand{true} / \keshcommand{1} (par défaut, cookies Secure activés) ou \keshcommand{false} / \keshcommand{0} (cookies sans Secure). Les espaces de tête et de fin sont ignorés ; toute autre valeur (\keshcommand{True}, \keshcommand{TRUE}, \keshcommand{yes}, \keshcommand{on}…) refuse le démarrage avec un message d'erreur explicite. Ce parsing strict (cohérent avec \keshpath{KESH\_TEST\_MODE}) évite l'ambiguïté qui ferait croire qu'un override est actif alors qu'il ne l'est pas.
+\subsection{Un réseau local sans HTTPS}\label{sec:lan-http-only}
 
-\subsection{Configuration de la company via l'onboarding}\label{sec:onboarding-config}
+\keshconcept
 
-Une fois connecté, l'\textbf{assistant d'onboarding} (wizard) configure la company provisoire — il n'y a pas d'écran séparé de création de société :
+Par défaut, Kesh n'ouvre de session que par HTTPS, hors \texttt{localhost}. Sur un réseau local de confiance, il peut servir sans HTTPS. La règle est au \S\ref{sec:servir-https}, et le réglage au chapitre \emph{Configuration} (\S\ref{sec:configuration}).
 
-\begin{enumerate}
-    \item \textbf{Langue des documents} (la langue de l'interface est celle de l'installation, \texttt{KESH\_LANG}), puis \textbf{mode} (guidé ou expert).
-    \item \textbf{Parcours} : données de démonstration (exploration) ou configuration de production.
+\keshmiseenoeuvre
 
-    \textbf{Sortir de la démonstration} : la seule voie est la réinitialisation (bouton \emph{Réinitialiser pour la production} de la bannière de démonstration), et elle n'est permise que si l'exploitant l'a autorisée. Posez \texttt{KESH\_PRODUCTION\_RESET=true} (\texttt{1}, \texttt{yes}, \texttt{on} aussi) dans le fichier \keshpath{.env}, puis \keshcommand{docker compose up -d} --- et non « redémarrer », ni \keshcommand{docker compose restart}, qui ne relit pas \keshpath{.env} : la variable n'atteindrait pas le conteneur et le bouton resterait refusé. Réinitialisez, puis \textbf{retirez} la variable et refaites \keshcommand{docker compose up -d}. Sans elle, le bouton est \textbf{refusé (403), même à l'administrateur}, avec un message qui accuse à tort le rôle (\#534). Il n'existe pas d'autre passage de la démonstration à la production sur la même installation : c'est un choix de sécurité --- une installation ne se vide pas sans un geste de l'exploitant.
+Posez \texttt{KESH\_COOKIE\_SECURE=false} dans \keshpath{.env}, puis appliquez par \keshcommand{docker compose up -d kesh-api}.
 
-    La réinitialisation vide \textbf{toutes} les données comptables et commerciales (écritures, factures, avoirs, contacts, articles, taux, réglages, journal d'audit…) et ramène la société à son état initial, sous la même identité : la session reste ouverte. Elle s'inscrit au journal d'audit (\S\ref{sec:conformite-audit}). Les \textbf{fichiers} déjà produits --- PDF figés, pièces importées, sauvegardes prises avant un import --- restent sur le disque. Elle \textbf{conserve} les utilisateurs, les clés d'API et, depuis la 0.16.0, les clés du serveur MCP (\S\ref{sec:mcp-cles}) : ceux créés pendant la démonstration passent en production, \textbf{revoyez-les} --- une clé d'API saine garde son droit d'écriture si elle l'avait, et une clé du serveur MCP créée pendant la démonstration garde son accès en lecture aux livres de production. Les réglages du serveur MCP, eux, sont effacés : après la réinitialisation, le serveur MCP est \textbf{désactivé} (\S\ref{sec:mcp-activer}). Les \textbf{envois du serveur MCP} (\S\ref{sec:mcp-envois}) sont effacés aussi, qu'ils soient en attente, validés, refusés ou échus. Les \textbf{prompts du serveur MCP} sont effacés avec les données de la société --- versions d'administrateur, propositions d'agent et tout leur historique --- et les \textbf{prompts standard sont réinstallés aussitôt}, au texte de la version installée ; si cette réinstallation échoue, ils reviennent au démarrage suivant, et le journal du serveur le dit.
+\keshregles
 
-    \textbf{Installation touchée par le défaut \#528} (société effacée par une réinitialisation d'une version antérieure), si elle compte \textbf{aucune ou une} société : la réinitialisation rattache à la société les utilisateurs qui désignaient la société effacée, et \textbf{révoque} les clés d'API qui la désignaient avant de les rattacher --- elles paraissent, révoquées, sur la page des clés : recréez celles qui servent. Depuis la 0.16.0, les clés du serveur MCP (\S\ref{sec:mcp-cles}) qui la désignaient sont traitées de même : \textbf{révoquées}, puis rattachées à la société. Sur une installation touchée restée \textbf{sans société}, le choix de la langue fait la même réparation. La session en cours doit alors être \textbf{rouverte} --- reconnexion, ou attendre le renouvellement de la session, au plus la durée du \textbf{jeton d'accès} (\texttt{KESH\_JWT\_EXPIRY\_MINUTES}) plus une minute ; d'ici là, certains écrans de la société répondent par une erreur, d'autres s'affichent vides. Une installation qui porte \textbf{deux sociétés ou plus} --- réelles ou provisoires, ces dernières venant du défaut \#542 (un redémarrage avant la création de l'administrateur en ajoutait une) --- n'était \textbf{pas} réinitialisable par ce bouton : il y répondait par une erreur interne et n'effaçait rien. Depuis la 0.13.0, une installation déjà touchée par \#528 ou \#542 est \textbf{réparée au premier démarrage} de la nouvelle version --- voir \S\ref{sec:reparation-installation} et, si la réparation échoue, la section \emph{Dépannage}.
-    \item \textbf{Type d'organisation} (indépendant, association, PME) et \textbf{langue comptable}.
-    \item \textbf{Coordonnées} de l'organisation (raison sociale, adresse, numéro IDE, ce dernier facultatif et ajoutable ensuite dans \emph{Paramètres}) — ceci renomme la company provisoire et lève la bannière « nom provisoire ».
-    \item \textbf{Compte bancaire} principal (optionnel, configurable plus tard).
-\end{enumerate}
+\begin{itemize}
+    \item Au démarrage, Kesh avertit~: «~KESH\_COOKIE\_SECURE=false --- cookies session émis SANS le flag {\textasciigrave}Secure{\textasciigrave}. Acceptable uniquement pour déploiement HTTP-only LAN strict (e.g. domaine RFC 8375 {\textasciigrave}*.home.arpa{\textasciigrave}, NAS privé). NE JAMAIS activer en prod exposée Internet sans HTTPS --- cookies sniffables sur tout réseau non-TLS.~» % R1476
+\end{itemize}
 
-Depuis la 0.18.0 (\#1187), l'assistant se termine sur la page \textbf{« Configuration terminée »} --- récapitulatif de ce qui a été créé, de ce qui reste à faire, bouton \emph{Commencer} ---, après l'écran « Configuration en cours… » pendant la mise en place~; un échec de la mise en place reste affiché avec \emph{Réessayer}, et une configuration interrompue se reprend depuis l'assistant (\emph{Terminer la configuration}), jamais d'office. Depuis la même version (\#1200), la mise en place n'est plus refusée parce qu'un écran de l'application a été ouvert avant elle : elle complète les comptes par défaut de facturation restés vides, sans remplacer un compte déjà désigné, et un refus nomme le réglage en défaut et son remède.
+\subsection{Sortir de la démonstration}\label{sec:onboarding-config}
 
-Tant que les coordonnées ne sont pas renseignées, une bannière non-bloquante rappelle que l'entreprise porte un nom provisoire (correctif catch-22 fresh-install, v0.1.1).
+\keshconcept
 
-\subsection{Choix du plan comptable}
+La réinitialisation pour la production est la seule sortie de la démonstration. Sa variable d'environnement, ses valeurs, le geste et ses effets sont décrits au \S\ref{sec:sortir-demonstration}, chapitre \emph{Configuration}.
+Sauvegardez d'abord : la réinitialisation vide toutes les données de la société (\S\ref{sec:sauvegarde-et-restauration}).
 
-Kesh livre trois plans comptables, dont la structure suit le plan comptable PME suisse. Le plan n'est pas choisi dans une liste~: il découle du \textbf{type d'organisation} indiqué à l'onboarding.
+\keshmiseenoeuvre
 
-\begin{tabularx}{\linewidth}{>{\bfseries}lX}
-    \toprule
-    \keshtableheader{Type d'organisation} & \keshtableheader{Plan mis en place} \\
-    \midrule
-    PME & Plan comptable PME suisse, capitaux propres d'une société (capital social). \\
-    Indépendant & Même structure, adaptée à l'entreprise individuelle (capital de l'exploitant, prélèvements et apports privés). \\
-    Association & Même structure, adaptée à une association (capital de l'association, cotisations des membres, dons reçus). \\
-    \bottomrule
-\end{tabularx}
+Les étapes sont au \S\ref{sec:sortir-demonstration}. L'assistant qui suit est décrit au manuel utilisateur, chapitre \emph{Onboarding}.
 
-Kesh n'importe pas de plan comptable~: le plan mis en place s'adapte ensuite compte par compte.
+\keshregles
 
-\begin{keshtip}
-Le plan comptable peut être modifié après création (ajout de comptes auxiliaires, sous-comptes, etc.) mais sa structure globale reste stable. Le type d'organisation se choisit une seule fois, à l'onboarding, et le plan qui en découle est mis en place à ce moment~: choisir le type le plus proche de votre activité évite d'avoir à adapter le plan compte par compte ensuite.
-\end{keshtip}
+\begin{itemize}
+    \item Sans le réglage \texttt{KESH\_PRODUCTION\_RESET}, Kesh refuse la réinitialisation, même à un administrateur. Le message l'écrit~: «~La réinitialisation n'est pas activée sur ce serveur (réglage KESH\_PRODUCTION\_RESET). Demandez à la personne qui gère le serveur~; voir le manuel d'administration, Premier démarrage.~» Un utilisateur dont le rôle a changé en cours de session lit à la place «~Seul un administrateur peut réinitialiser cette instance~». % R1211
+    \item Ce que la réinitialisation fait des utilisateurs, des clés et des fichiers est au manuel utilisateur, chapitre \emph{Onboarding}. Ce qu'elle fait du serveur MCP est aux \S\ref{sec:mcp-cles}, \S\ref{sec:mcp-activer}, \S\ref{sec:mcp-envois} et \S\ref{sec:mcp-prompts}.
+    \item Une installation touchée par d'anciens défauts est réparée au démarrage (\S\ref{sec:reparation-installation}).
+    \item La réinitialisation efface aussi les codes TVA~; la configuration de production qui suit réinstalle le jeu suisse et ses taux de 2018 à 2023 (manuel utilisateur, section \emph{Codes TVA}). Pour une société existante, voir \S\ref{sec:maj-0-27-0}.
+\end{itemize}
 
-\subsection{Configuration des exercices comptables}
+\subsection{Le plan comptable livré}
 
-Chaque company doit définir au moins un exercice comptable (\emph{fiscal year}). Par défaut, l'exercice civil 1\textsuperscript{er} janvier -- 31 décembre est créé automatiquement à la création de la company. Pour d'autres exercices (décalés, courts, longs), aller dans \emph{Administration} → \emph{Exercices comptables}.
+\keshconcept
 
-\paragraph{Clôture dans l'ordre (depuis la v0.13.0).}
-Les exercices se clôturent \textbf{du plus ancien vers le plus récent}, symétrique de la garde de réouverture ci-dessous~: la clôture d'un exercice est refusée tant qu'un exercice de date de début antérieure est encore ouvert (\texttt{409 EARLIER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak OPEN}, qui nomme le plus ancien à clôturer d'abord), et la création d'un exercice est refusée si un exercice postérieur est déjà clôturé (\texttt{400 LATER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak CLOSED}). Le bilan étant cumulatif, ces deux gardes empêchent qu'un exercice ouvert précède un exercice clôturé. \keshAttention\ Une \textbf{installation mise à jour} ou une \textbf{sauvegarde restaurée} peut porter cet état, hérité d'une version antérieure~: l'import l'accepte, l'écran des exercices le signale par un bandeau, et \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné tant qu'il dure --- ni saisie, ni règlement, ni dévalidation, ni modification, ni suppression d'écriture (\texttt{400 LATER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak CLOSED})~; il se résorbe en clôturant le plus ancien exercice ouvert, ou en rouvrant les exercices clôturés postérieurs, du plus récent vers l'ancien (section \emph{Exercices clôturés dans le désordre}).
+Kesh livre trois plans comptables~: PME, indépendant et association. Le plan se met en place à l'assistant de configuration.
 
-\paragraph{Réouverture d'un exercice clôturé (Admin uniquement).}
-La clôture d'un exercice est un verrou réversible et tracé. La \textbf{réouverture} est réservée aux \textbf{administrateurs} — plus strict que la clôture, accessible aux comptables — et n'est \textbf{pas} disponible via une clé API (opération privilégiée). Elle se fait depuis \emph{Administration} → \emph{Exercices comptables}, bouton \emph{Réouvrir}, et exige un \textbf{motif obligatoire} conservé dans le journal d'audit (\texttt{audit\_log}, action \texttt{fiscal\_year.reopened}, avec l'état avant/après et l'auteur ; conservation 10 ans). Une \textbf{garde d'ordre} impose de rouvrir du plus récent vers l'ancien : si un exercice de date de début postérieure est encore clôturé, la réouverture est refusée jusqu'à ce que celui-ci soit rouvert d'abord. Un exercice rouvert redevient éditable et pourra être re-clôturé. Aucune procédure en ligne de commande n'est nécessaire ni disponible pour cette opération.
+\keshmiseenoeuvre
 
-\subsection{Création des utilisateurs et rôles}
+Choisissez le type d'organisation à l'assistant (manuel utilisateur, chapitre \emph{Onboarding}). Le type ne se modifie plus ensuite (\S\ref{sec:presentation-kesh}). Le manuel utilisateur, chapitre \emph{Plan comptable}, dit comment adapter le plan.
 
-Kesh utilise un système de contrôle d'accès basé sur les rôles (RBAC) :
+\keshregles
 
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
-    \toprule
-    \keshtableheader{Rôle} & \keshtableheader{Permissions} \\
-    \midrule
-    Admin & Toutes les opérations d'une société : gestion des utilisateurs, paramètres de facturation, taux de TVA, plan comptable, exercices, sauvegarde/restauration complète, mode d'interface (Guidé/Expert) de l'installation, libération d'une facture d'un lot de paiement et annulation d'un lot dont le fichier a été téléchargé (en session seulement, jamais par une clé d'API), en plus de toutes les opérations Comptable. \\
-    Comptable & Saisie et validation d'écritures, factures (clients et fournisseurs), avoirs, règlements et paiements pain.001 (sauf la libération d'une facture et l'annulation d'un lot téléchargé), import bancaire, réconciliation, lettrage et délettrage (postes ouverts), import de factures, rapports et exports, ajout de prix datés à partir d'aujourd'hui (le retrait, le rétroactif et le remplacement du prix du jour, hors jour de création, restent à l'Admin). \\
-    Consultation & Lecture seule : consultation des écritures, factures, contacts, produits, rapports — aucune modification des livres. Des gestes s'inscrivent pourtant au journal d'audit, quel que soit le rôle ; la liste suivante n'est pas un compte fermé. En consultant ou en exportant : chaque \textbf{affichage} et chaque \textbf{export d'un rapport} (\texttt{report.generated}, \texttt{report.exported}) et le \textbf{premier téléchargement} du PDF d'une facture, qui le \textbf{fige}~; \textbf{chaque téléchargement} du fichier d'un lot de paiement (\texttt{payment\_batch.pain001\_downloaded}), dont le premier \textbf{fige} le fichier et ferme l'annulation ordinaire du lot. Au titre du compte : le \textbf{changement de mot de passe} (\texttt{auth.password\_changed}), la \textbf{réinitialisation} demandée puis faite (\texttt{auth.password\_reset\_requested}, \texttt{auth.password\_reset\_completed}) et la \textbf{détection d'un vol de session} (\texttt{auth.session\_theft\_detected}). \\
-    \bottomrule
-\end{tabularx}
+\begin{itemize}
+    \item Le plan découle du type d'organisation~: aucune liste ne le propose. Kesh n'importe pas de plan comptable. % R1490
+    \item La mise en place d'une société installe aussi le jeu suisse de codes TVA et ses taux de 2018 à 2023. La démonstration aussi. Une société créée avant la 0.27.0 n'a aucun code TVA~: voir \S\ref{sec:maj-0-27-0}.
+\end{itemize}
 
-Kesh définit exactement ces \textbf{trois} rôles (\texttt{Role::Admin},
-\texttt{Role::Comptable}, \texttt{Role::Consultation}). Chaque utilisateur
-appartient à \textbf{une seule} société (\texttt{company\_id} porté par le JWT) ;
-il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société.
+\subsection{Le premier exercice et sa réouverture}
 
-L'écran \emph{Utilisateurs} et le menu utilisateur affichent le rôle dans la langue de l'interface.
-Ce sont les mêmes trois rôles que ceux du tableau ci-dessus.
-Le rôle enregistré ne change pas avec la langue.
-La colonne française du tableau ci-dessous donne le nom enregistré, celui que l'API attend :
-\texttt{Admin}, \texttt{Comptable} ou \texttt{Consultation}.
+\keshconcept
+
+L'assistant crée le premier exercice. D'autres exercices se créent ensuite dans \emph{Administration} → \emph{Exercices comptables}. Le manuel utilisateur, chapitres \emph{Onboarding} et \emph{Exercices comptables}, les décrit.
+
+\keshmiseenoeuvre
+
+Pour rouvrir un exercice clôturé, un administrateur ouvre \emph{Administration} → \emph{Exercices comptables}, puis clique sur \emph{Réouvrir} (manuel utilisateur, chapitre \emph{Exercices comptables}).
+
+\keshregles
+
+\begin{itemize}
+    \item Le motif de réouverture compte 500 caractères au plus. Aucune procédure en ligne de commande ne rouvre un exercice. % R1501
+    \item Qui rouvre, le motif obligatoire et l'ordre de réouverture sont au manuel utilisateur, chapitre \emph{Exercices comptables}. Une clé d'API ne rouvre pas un exercice (\S\ref{sec:api-keys}).
+\end{itemize}
+
+\subsection{Les trois rôles}
+
+\keshconcept
+
+Kesh a trois rôles~: Admin, Comptable et Consultation. Chaque utilisateur appartient à une seule société~; il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société. % R1510
+
+\keshmiseenoeuvre
+
+Donnez un rôle à la création d'un utilisateur (\S\ref{sec:gerer-utilisateurs}). Ce que chaque rôle peut faire est au \S\ref{sec:rbac-permissions}, chapitre \emph{Sécurité}.
+
+\keshregles
+
+L'écran \emph{Utilisateurs} et le menu utilisateur affichent le rôle dans la langue de l'interface. Le rôle enregistré ne change pas avec la langue. La colonne française donne le nom enregistré, celui que l'API attend.
 
 \begin{tabular}{llll}
     \toprule
     \keshtableheader{Français} & \keshtableheader{Deutsch} & \keshtableheader{English} & \keshtableheader{Italiano} \\
     \midrule
-    Admin & Administrator & Administrator & Amministratore \\
+    Admin & Administrator & Administrator & Amministratore \\ % R1515
     Comptable & Buchhalter & Accountant & Contabile \\
     Consultation & Lesezugriff & Read-only & Consultazione \\
     \bottomrule
 \end{tabular}
 
-Un changement de rôle prend effet au renouvellement de la session de l'utilisateur.
-Le délai est de 15 minutes au plus, avec le réglage par défaut.
-\texttt{KESH\_JWT\_EXPIRY\_MINUTES} règle cette durée, de 1 à 1440 minutes.
-Une clé API suit le rôle de son créateur dès la requête suivante.
+\begin{itemize}
+    \item Un changement de rôle prend effet au renouvellement de la session de l'utilisateur. Avec le réglage par défaut, il faut compter 15 minutes, plus une minute de tolérance. La durée se règle par \texttt{KESH\_JWT\_EXPIRY\_MINUTES} (\S\ref{sec:configuration}). % R1516
+    \item Une clé d'API suit le rôle de son créateur dès la requête suivante. Aucune clé d'API n'atteint une route d'administration (\S\ref{sec:api-keys}).
+    \item Le journal d'audit enregistre certains gestes d'un utilisateur en Consultation. Le manuel utilisateur, chapitre \emph{Traçabilité}, les liste.
+\end{itemize}
 
-Création d'un utilisateur via l'UI (rôle Administrateur) : \emph{menu} → \emph{Utilisateurs} → \emph{Nouvel utilisateur}.
+\subsection{Gérer les utilisateurs}\label{sec:gerer-utilisateurs}
+
+\keshconcept
+
+Un administrateur crée, modifie et désactive les utilisateurs de sa société. Un compte se désactive~: il ne se supprime pas. % R1526
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Utilisateurs}. % R1518
+    \item Cliquez sur \emph{Nouvel utilisateur}.
+    \item Saisissez le nom d'utilisateur, le mot de passe et sa confirmation.
+    \item Saisissez l'e-mail si vous le souhaitez, puis choisissez le rôle.
+    \item Cliquez sur \emph{Créer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
+    \item Un administrateur ne peut pas désactiver son propre compte. % R1520
+    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
+    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
+    \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}) et l'e-mail, facultatif, doit avoir un format valide. % R1524
+    \item Le nom d'utilisateur est unique pour toute l'installation, sans distinction de majuscule ou de minuscule. % R1525
+    \item Si la liste n'a pas pu être chargée, voir le manuel utilisateur, chapitre \emph{Conseils d'utilisation au quotidien}. % R1723
+\end{itemize}
+
+\keshfintroisparties
 

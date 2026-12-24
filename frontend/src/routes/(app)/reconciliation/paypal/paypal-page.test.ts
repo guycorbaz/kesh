@@ -12,6 +12,13 @@ vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
+}));
+// Story 82-5b — la liste des codes TVA et les inscriptions, lues avec la revue : aucune ici
+// (société sans code), l'écran d'avant.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: async () => [] }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: async () => ({ registrations: [], years: [], rules: {} }),
 }));
 
 const listBankAccountsMock = vi.fn<() => Promise<BankAccountSummary[]>>();
@@ -208,7 +215,7 @@ describe('page PayPal (Story 38-11d)', () => {
 		expect(account).toBe('PayPal www');
 		expect(bodies).toEqual([
 			{ type: 'link_entry', bankTransactionId: 1, journalEntryId: 40 },
-			{ type: 'fee', bankTransactionId: 2, feeAccountId: 60 },
+			{ type: 'fee', bankTransactionId: 2, feeAccountId: 60, vatCodeId: null },
 			{ type: 'withdrawal', bankTransactionId: 3, counterpartyAccountId: 20 },
 		]);
 		expect((await r.findByTestId('paypal-accept-report')).textContent).toContain('1 proposition(s) acceptée(s), 0 refusée(s)');

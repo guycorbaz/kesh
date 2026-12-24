@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -104,7 +105,7 @@ fn forge_jwt(user_id: i64, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -224,8 +225,9 @@ impl Monde {
     async fn contact(&self, fournisseur: bool, delai: Option<i32>) -> i64 {
         contacts::create(
             &self.pool,
-            self.societe.admin_user_id,
+            Acteur::utilisateur(self.societe.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: format!("Contact {}", seq()),
@@ -336,6 +338,7 @@ impl Monde {
         supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some(format!("FF-{}", seq())),
@@ -347,6 +350,9 @@ impl Monde {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Fournitures".into(),
                     quantity: rust_decimal::Decimal::ONE,
                     unit_price: dec!(50.00),
@@ -354,7 +360,7 @@ impl Monde {
                     expense_account_id: self.compte("4000"),
                 }],
             },
-            self.societe.admin_user_id,
+            Acteur::utilisateur(self.societe.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -369,7 +375,7 @@ impl Monde {
             NewBankAccount {
                 company_id: self.company_id(),
                 bank_name: "Banque des bornes".into(),
-                iban: "CH4431999123000889012".into(),
+                iban: "CH9300762011623852957".into(),
                 qr_iban: None,
                 is_primary: false,
             },
@@ -798,6 +804,40 @@ champ_requete!(
     CRequete,
     true
 );
+// Story tva1-1a (AC-12) — les taux de TVA valides à une date.
+champ_requete!(q_taux_tva_date, "/api/v1/vat-rates", "date", CRequete, true);
+// Story 82-3b (AC-5) — les bornes de la liste du recodage, exigées (la société du
+// montage n'a pas d'année de TVA réglée : le témoin rend `200` vide).
+champ_requete!(
+    q_recodage_from,
+    "/api/v1/vat-recoding/lines?to=2026-12-31",
+    "from",
+    CRequete,
+    false
+);
+champ_requete!(
+    q_recodage_to,
+    "/api/v1/vat-recoding/lines?from=2026-01-01",
+    "to",
+    CRequete,
+    false
+);
+// Story 82-4a (AC-5) — les bornes de la liste de l'appariement, exigées (même
+// témoin : la société du montage n'a pas d'année réglée, `200` vide).
+champ_requete!(
+    q_appariement_from,
+    "/api/v1/vat-recoding/pairings?to=2026-12-31",
+    "from",
+    CRequete,
+    false
+);
+champ_requete!(
+    q_appariement_to,
+    "/api/v1/vat-recoding/pairings?from=2026-01-01",
+    "to",
+    CRequete,
+    false
+);
 // Chaînes analysées par `analyser_date` : 400 JSON de validation.
 champ_requete!(
     q_ecritures_date_from,
@@ -967,6 +1007,94 @@ champ_corps!(
         m.post(
             "/api/v1/companies/current/books-lock/release",
             avec(json!({"motif": "Correction"}), "through", v),
+        )
+        .await
+    }
+);
+
+/// Story 88-1a — les bornes du gel de compte, en SQL (montage) : `NULL` avant
+/// une pose, une date postérieure au témoin avant une levée.
+async fn gel(m: &Monde, date: Option<&str>) {
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? WHERE id = ?",
+    )
+    .bind(date)
+    .bind(date)
+    .bind(m.compte("1000"))
+    .execute(&m.pool)
+    .await
+    .unwrap();
+}
+
+// Story 88-1a — un corps sans aucune borne rend `400` (rien à faire) : chaque
+// ligne porte donc l'autre borne, une date passée valide, et n'est pas `facultatif`.
+champ_corps!(
+    c_gel_pose_complet,
+    "POST accounts/{id}/freeze fullThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, None).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(json!({"amountsThrough": "2020-01-01"}), "fullThrough", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_pose_montants,
+    "POST accounts/{id}/freeze amountsThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, None).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(json!({"fullThrough": "2020-01-01"}), "amountsThrough", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_levee_complet,
+    "POST accounts/{id}/freeze/release fullThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, Some("2022-01-01")).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze/release", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(
+                json!({"motif": "Correction", "amountsThrough": "2021-06-30"}),
+                "fullThrough",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_gel_levee_montants,
+    "POST accounts/{id}/freeze/release amountsThrough",
+    B,
+    "2021-01-01",
+    |m, v| {
+        gel(m, Some("2022-01-01")).await;
+        let chemin = format!("/api/v1/accounts/{}/freeze/release", m.compte("1000"));
+        m.post(
+            &chemin,
+            avec(
+                json!({"motif": "Correction", "fullThrough": "2021-06-30"}),
+                "amountsThrough",
+                v,
+            ),
         )
         .await
     }
@@ -1725,6 +1853,69 @@ champ_corps!(
     }
 );
 
+// Story tva1-3 (AC-12) — les réglages TVA, classe B.
+champ_corps!(
+    c_tva_inscription_debut,
+    "POST vat-settings/registrations registeredFrom",
+    B,
+    "2030-01-01",
+    |m, v| {
+        m.post(
+            "/api/v1/vat-settings/registrations",
+            avec(json!({"vatNumber": "CHE109322551"}), "registeredFrom", v),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_tva_inscription_fin,
+    "POST vat-settings/registrations registeredTo",
+    B,
+    "2031-01-01",
+    facultatif,
+    |m, v| {
+        // Le témoin (terminé) et l'absence (en cours) ne se chevauchent pas.
+        let du = if v.is_none() {
+            "2050-01-01"
+        } else {
+            "1990-01-01"
+        };
+        m.post(
+            "/api/v1/vat-settings/registrations",
+            avec(
+                json!({"vatNumber": "CHE109322551", "registeredFrom": du}),
+                "registeredTo",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
+champ_corps!(
+    c_tva_annee_autorisation,
+    "PUT vat-settings/years receivedAuthorizedOn",
+    B,
+    "2030-01-01",
+    facultatif,
+    |m, v| {
+        // Une année neuve par appel ; le motif couvre l'exception du reçu sans
+        // autorisation (cas de l'absence).
+        let year = 2100 + seq();
+        m.put(
+            &format!("/api/v1/vat-settings/years/{year}"),
+            avec(
+                json!({"method": "effective", "periodicity": "quarterly",
+                       "consideration": "received", "reason": "Témoin"}),
+                "receivedAuthorizedOn",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
 /// `sent_at` (`NaiveDateTime`) : valeurs de son type (AC-2).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn c_rappel_manuel_sent_at(pool: MySqlPool) {
@@ -1741,6 +1932,7 @@ async fn c_rappel_manuel_sent_at(pool: MySqlPool) {
     for v in [
         "+10000-01-01T00:00:00",
         "+70000-01-01T00:00:00",
+        "+262142-12-31T23:30:00",
         "-0001-01-01T00:00:00",
         "0999-12-31T00:00:00",
     ] {
@@ -1754,9 +1946,12 @@ async fn c_rappel_manuel_sent_at(pool: MySqlPool) {
         r.note(v, rep);
     }
     let (f, _) = m.facture_validee().await;
-    let sent = (Utc::now().naive_utc() - TimeDelta::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - TimeDelta::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     r.temoin = Some(
         m.post(
             &format!("/api/v1/invoices/{f}/reminders/manual"),

@@ -9,7 +9,7 @@
 //! rouvert par la Story 15-8b, l'est sur la date de l'écriture (même fichier).
 //! Ce qui restait ouvert ici, c'est l'**ANTIDATAGE** —
 //! créer aujourd'hui une écriture datée d'un trimestre déjà déclaré, ce qui
-//! change ses totaux de TVA sans que rien ne le signale, le rapport TVA se
+//! change ses totaux de TVA sans que rien ne le signale, le décompte de TVA se
 //! recalculant à la volée.
 //!
 //! Couvre : la garde au point de passage unique (`create_in_tx_inner`, que la
@@ -19,6 +19,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
@@ -141,7 +142,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let debut = today - chrono::Duration::days(30);
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),
@@ -168,7 +169,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -180,6 +181,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -214,6 +216,7 @@ async fn make_entry(
                     credit: dec!(0),
                     project_id: projects.0,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -221,6 +224,7 @@ async fn make_entry(
                     credit: dec!(100.00),
                     project_id: projects.1,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -708,7 +712,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test() - chrono::Duration::days(3),
@@ -722,6 +726,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -729,6 +734,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
                     credit: dec!(5000.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

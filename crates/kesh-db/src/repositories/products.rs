@@ -39,7 +39,7 @@ use sqlx::mysql::MySqlPool;
 use kesh_core::listing::SortDirection;
 use kesh_core::products::{DatedPrice, price_at};
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::product::{NewProduct, Product, ProductUpdate};
 use crate::entities::product_price::ProductPrice;
 use crate::errors::{DbError, map_db_error};
@@ -47,7 +47,8 @@ use crate::repositories::{accounts, audit_log};
 use crate::util::search::escape_boolean_ft;
 
 const COLUMNS: &str = "id, company_id, name, description, unit_price, vat_rate, \
-    product_type, default_revenue_account_id, active, version, created_at, updated_at";
+    product_type, default_revenue_account_id, vat_code_id, price_type, active, version, \
+    created_at, updated_at";
 
 /// Toujours scopé par `company_id` (anti-IDOR multi-tenant).
 ///
@@ -57,8 +58,8 @@ const COLUMNS: &str = "id, company_id, name, description, unit_price, vat_rate, 
 /// **à l'exécution** — et met toutes les routes produits en 500. Toute
 /// évolution du schéma doit toucher **les deux** constantes.
 const FIND_BY_ID_SCOPED_SQL: &str = "SELECT id, company_id, name, description, unit_price, \
-    vat_rate, product_type, default_revenue_account_id, active, version, created_at, updated_at \
-    FROM products WHERE id = ? AND company_id = ?";
+    vat_rate, product_type, default_revenue_account_id, vat_code_id, price_type, active, version, \
+    created_at, updated_at FROM products WHERE id = ? AND company_id = ?";
 
 /// Colonnes d'une entrée de l'historique, préfixées par l'alias `pp`.
 const PRICE_COLUMNS: &str = "pp.id, pp.product_id, pp.valid_from, pp.unit_price, pp.created_at";
@@ -100,6 +101,8 @@ fn product_snapshot_json(p: &Product, unit_price: Decimal) -> serde_json::Value 
         "vatRate": p.vat_rate.to_string(),
         "productType": p.product_type,
         "defaultRevenueAccountId": p.default_revenue_account_id,
+        "vatCodeId": p.vat_code_id,
+        "priceType": p.price_type.as_str(),
         "active": p.active,
         "version": p.version,
     })
@@ -338,7 +341,7 @@ async fn priced_in_tx(
 /// `today` est le jour de l'appelant (`Horloge::aujourd_hui`).
 pub async fn create(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     new: NewProduct,
     today: NaiveDate,
 ) -> Result<PricedProduct, DbError> {
@@ -350,8 +353,8 @@ pub async fn create(
 
     let result = sqlx::query(
         "INSERT INTO products (company_id, name, description, unit_price, vat_rate, \
-         product_type, default_revenue_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+         product_type, default_revenue_account_id, vat_code_id, price_type) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.name)
@@ -360,6 +363,8 @@ pub async fn create(
     .bind(new.vat_rate)
     .bind(&new.product_type)
     .bind(new.default_revenue_account_id)
+    .bind(new.vat_code_id)
+    .bind(new.price_type.as_str())
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -387,8 +392,8 @@ pub async fn create(
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "product.created".to_string(),
             "product".to_string(),
             id,
@@ -436,6 +441,25 @@ pub async fn find_by_id_at(
         unit_price,
         price_date: date,
     }))
+}
+
+/// Story 85-4a — [`find_by_id`] sur un exécuteur quelconque (transaction de
+/// lecture de la préparation d'un brouillon, route de proposition) : actif ou
+/// archivé, scopé par `company_id`, lecture non verrouillante.
+pub async fn find_by_id_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<Product>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Liste paginée avec filtres dynamiques ; chaque article porte son prix en
@@ -555,10 +579,13 @@ pub async fn prices_for(
 /// Tout l'historique des prix de la société, pour l'export global (archives
 /// comprises). `product_prices` n'a pas de `company_id` : **scopé par
 /// jointure** sur `products`.
-pub async fn list_all_prices_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_prices_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<ProductPrice>, DbError> {
+) -> Result<Vec<ProductPrice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, ProductPrice>(&format!(
         "SELECT {PRICE_COLUMNS} FROM product_prices pp \
          JOIN products p ON p.id = pp.product_id \
@@ -566,7 +593,7 @@ pub async fn list_all_prices_by_company(
          ORDER BY pp.product_id, pp.valid_from"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -588,6 +615,8 @@ fn is_no_op_change(before: &Product, price_today: Decimal, changes: &ProductUpda
             .product_type
             .as_ref()
             .is_none_or(|t| *t == before.product_type)
+        && before.vat_code_id == changes.vat_code_id
+        && before.price_type == changes.price_type
 }
 
 /// Met à jour un produit actif. Verrouillage optimiste + audit {before, after}.
@@ -607,7 +636,7 @@ pub async fn update(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     changes: ProductUpdate,
     today: NaiveDate,
     may_rewrite: bool,
@@ -702,7 +731,8 @@ pub async fn update(
     let rows = sqlx::query(
         "UPDATE products SET name = ?, description = ?, vat_rate = ?, \
          product_type = COALESCE(?, product_type), \
-         default_revenue_account_id = ?, version = version + 1 \
+         default_revenue_account_id = ?, vat_code_id = ?, price_type = ?, \
+         version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
@@ -710,6 +740,8 @@ pub async fn update(
     .bind(changes.vat_rate)
     .bind(&changes.product_type)
     .bind(changes.default_revenue_account_id)
+    .bind(changes.vat_code_id)
+    .bind(changes.price_type.as_str())
     .bind(id)
     .bind(company_id)
     .bind(version)
@@ -756,8 +788,8 @@ pub async fn update(
     }
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "product.updated".to_string(),
             "product".to_string(),
             id,
@@ -782,7 +814,7 @@ pub async fn archive(
     company_id: i64,
     id: i64,
     version: i32,
-    user_id: i64,
+    acteur: Acteur,
     today: NaiveDate,
 ) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -833,8 +865,8 @@ pub async fn archive(
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "product.archived".to_string(),
             "product".to_string(),
             id,
@@ -912,7 +944,7 @@ async fn bump_version_in_tx(
 #[allow(clippy::too_many_arguments)]
 pub async fn add_price(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     product_id: i64,
     version: i32,
@@ -947,8 +979,8 @@ pub async fn add_price(
     let priced = priced_in_tx(&mut tx, company_id, product_id, today).await?;
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "product.price_added".to_string(),
             "product".to_string(),
             product_id,
@@ -1046,17 +1078,20 @@ pub async fn remove_price(
 /// `active`). Tri stable `id ASC`. Chaque produit porte son **miroir**
 /// (`unit_price_mirror`, dernier prix daté) : c'est la colonne `unit_price` de
 /// `products.csv` (Story 70-1a, F1).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<Product>, DbError> {
+) -> Result<Vec<Product>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Product>(&format!(
         "SELECT {COLUMNS} FROM products \
          WHERE company_id = ? \
          ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -1137,6 +1172,8 @@ mod tests {
             vat_rate: dec!(8.10),
             product_type: "other".into(),
             default_revenue_account_id: None,
+            vat_code_id: None,
+            price_type: Default::default(),
         }
     }
 
@@ -1149,7 +1186,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct 001"),
             today(),
         )
@@ -1184,7 +1221,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Audit"),
             today(),
         )
@@ -1234,7 +1271,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Dup"),
             today(),
         )
@@ -1243,7 +1280,7 @@ mod tests {
 
         let err = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Dup"),
             today(),
         )
@@ -1263,7 +1300,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Lock"),
             today(),
         )
@@ -1275,7 +1312,7 @@ mod tests {
             company_id,
             product.id,
             product.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             ProductUpdate {
                 name: "TestProduct Lock Updated".into(),
                 description: Some("desc".into()),
@@ -1283,6 +1320,8 @@ mod tests {
                 vat_rate: dec!(2.60),
                 product_type: None,
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
             today(),
             true,
@@ -1298,7 +1337,7 @@ mod tests {
             company_id,
             product.id,
             1,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             ProductUpdate {
                 name: "Should Fail".into(),
                 description: None,
@@ -1306,6 +1345,8 @@ mod tests {
                 vat_rate: dec!(0),
                 product_type: None,
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
             today(),
             true,
@@ -1326,7 +1367,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Before"),
             today(),
         )
@@ -1338,7 +1379,7 @@ mod tests {
             company_id,
             product.id,
             product.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             ProductUpdate {
                 name: "TestProduct After".into(),
                 description: None,
@@ -1346,6 +1387,8 @@ mod tests {
                 vat_rate: dec!(8.10),
                 product_type: None,
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
             today(),
             true,
@@ -1389,7 +1432,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct ArchUpd"),
             today(),
         )
@@ -1400,7 +1443,7 @@ mod tests {
             company_id,
             product.id,
             product.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             today(),
         )
         .await
@@ -1411,7 +1454,7 @@ mod tests {
             company_id,
             archived.id,
             archived.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             ProductUpdate {
                 name: "Should Fail".into(),
                 description: None,
@@ -1419,6 +1462,8 @@ mod tests {
                 vat_rate: dec!(0),
                 product_type: None,
                 default_revenue_account_id: None,
+                vat_code_id: None,
+                price_type: Default::default(),
             },
             today(),
             true,
@@ -1439,7 +1484,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Arch"),
             today(),
         )
@@ -1450,7 +1495,7 @@ mod tests {
             company_id,
             product.id,
             product.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             today(),
         )
         .await
@@ -1481,7 +1526,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct DoubleArch"),
             today(),
         )
@@ -1492,7 +1537,7 @@ mod tests {
             company_id,
             product.id,
             product.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             today(),
         )
         .await
@@ -1502,7 +1547,7 @@ mod tests {
             company_id,
             archived.id,
             archived.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             today(),
         )
         .await
@@ -1528,7 +1573,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Alpha"),
             today(),
         )
@@ -1536,7 +1581,7 @@ mod tests {
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Beta"),
             today(),
         )
@@ -1573,7 +1618,7 @@ mod tests {
         // retrouverait tous au lieu d'avoir 0 résultats.
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Gamma"),
             today(),
         )
@@ -1581,7 +1626,7 @@ mod tests {
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Delta"),
             today(),
         )
@@ -1625,7 +1670,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Cremant Alsace"),
             today(),
         )
@@ -1676,7 +1721,7 @@ mod tests {
 
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Charlie"),
             today(),
         )
@@ -1684,7 +1729,7 @@ mod tests {
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Alpha"),
             today(),
         )
@@ -1692,7 +1737,7 @@ mod tests {
         .unwrap();
         create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Bravo"),
             today(),
         )
@@ -1748,7 +1793,7 @@ mod tests {
 
         let active = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct Active"),
             today(),
         )
@@ -1756,7 +1801,7 @@ mod tests {
         .unwrap();
         let to_arch = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct ToArch"),
             today(),
         )
@@ -1767,7 +1812,7 @@ mod tests {
             company_id,
             to_arch.id,
             to_arch.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             today(),
         )
         .await
@@ -1880,7 +1925,12 @@ mod tests {
 
         let mut new = new_product(company_id, "TestProduct Persist");
         new.default_revenue_account_id = Some(account_id);
-        let created = create(&pool, admin_user_id, new, today()).await.unwrap();
+        let created = create(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            new,
+            today(),
+        ).await.unwrap();
         assert_eq!(created.default_revenue_account_id, Some(account_id));
 
         let found = find_by_id(&pool, company_id, created.id)
@@ -1916,7 +1966,7 @@ mod tests {
 
         let created = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct OnlyAccount"),
             today(),
         )
@@ -1931,7 +1981,7 @@ mod tests {
             company_id,
             created.id,
             created.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             changes,
             today(),
             true,
@@ -1979,7 +2029,7 @@ mod tests {
 
         let created = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct AuditKey"),
             today(),
         )
@@ -1994,7 +2044,7 @@ mod tests {
             company_id,
             created.id,
             created.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             changes,
             today(),
             true,
@@ -2051,14 +2101,19 @@ mod tests {
 
         let mut new = new_product(company_id, "TestProduct NoOp");
         new.default_revenue_account_id = Some(account_id);
-        let created = create(&pool, admin_user_id, new, today()).await.unwrap();
+        let created = create(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            new,
+            today(),
+        ).await.unwrap();
 
         let unchanged = update(
             &pool,
             company_id,
             created.id,
             created.version,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             product_to_update(&created),
             today(),
             true,
@@ -2084,6 +2139,8 @@ mod tests {
             vat_rate: p.vat_rate,
             product_type: None,
             default_revenue_account_id: p.default_revenue_account_id,
+            vat_code_id: p.vat_code_id,
+            price_type: p.price_type,
         }
     }
 
@@ -2097,7 +2154,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct NoOp"),
             today(),
         )
@@ -2111,7 +2168,7 @@ mod tests {
             company_id,
             product.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             product_to_update(&product),
             today(),
             true,
@@ -2144,7 +2201,7 @@ mod tests {
 
         let product = create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             new_product(company_id, "TestProduct PriceUp"),
             today(),
         )
@@ -2160,7 +2217,7 @@ mod tests {
             company_id,
             product.id,
             version_initial,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             changes,
             today(),
             true,

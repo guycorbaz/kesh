@@ -6,17 +6,19 @@
 //! - **Tout le reste est fictif et constant** : débiteur « Client Exemple Sàrl », deux lignes
 //!   chiffrées à 8.1 %, le **QR-IBAN et la référence QRR d'exemple de SIX** — jamais l'IBAN
 //!   ni le QR-IBAN de la société (`bank_accounts` n'est jamais lu).
-//! - Les totaux sortent de `kesh_core::accounting::vat` (sans arrondi aux 5 centimes,
-//!   `rounding_amount = 0`), les lignes de [`ligne_pdf`] et [`vat_lines_pdf`] : aucun calcul
-//!   recopié. `{amount}` du courriel, le total imprimé et le montant de la QR sortent du
+//! - Les totaux sortent du pied, `kesh_core::accounting::pied` (sans arrondi aux 5 centimes,
+//!   `rounding_amount = 0`), porté tel quel par le PDF (Story 85-6), les lignes de
+//!   [`ligne_pdf`] : aucun calcul recopié. `{amount}` du courriel, le total imprimé et le montant de la QR sortent du
 //!   **même** calcul ([`Specimen::total_ttc`]).
 
 use chrono::NaiveDate;
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
 use kesh_db::entities::LineType;
 use kesh_qrbill::{Address, AddressType, Currency, InvoicePdfData, QrBillData, Reference};
 use rust_decimal::Decimal;
 
-use crate::routes::invoice_pdf_service::{EnteteSociete, ligne_pdf, vat_lines_pdf};
+use crate::routes::invoice_pdf_service::{EnteteSociete, ligne_pdf, numero_tva_imprime};
 
 /// QR-IBAN d'exemple des documents de SIX (QR-facture 2.2) — aussi lu par le décodage
 /// synthétique des tests (`qr_decode_synthetique.rs`).
@@ -39,6 +41,9 @@ pub(crate) struct TextesDuSpecimen {
     pub ne_pas_payer: String,
     /// Les libellés des deux lignes (`email-test-specimen-line-1`, `…-line-2`).
     pub ligne_1: String,
+    /// Story 85-6 (AC-11) — le suffixe des numéros TVA suisses dans la langue de l'essai
+    /// (clé `invoice-pdf-vat`), pour le N° TVA de la société.
+    pub suffixe_tva: String,
     pub ligne_2: String,
 }
 
@@ -101,10 +106,21 @@ pub(crate) fn construire(
             )
         })
         .collect();
-    let paires = || lignes.iter().map(|l| (l.line_total, l.vat_rate));
-    let subtotal_ht: Decimal = lignes.iter().map(|l| l.line_total).sum();
     // Sans arrondi aux 5 centimes (L4-P8) : un seul calcul pour le courriel, le PDF et la QR.
-    let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(paires(), Decimal::ZERO);
+    // Story 85-3 : le pied d'une pièce neuve (`POUR_UNE_PIECE_NEUVE`).
+    let lignes_pied: Vec<LignePied> = lignes
+        .iter()
+        .map(|l| LignePied::net(l.line_total, l.vat_rate))
+        .collect();
+    // Lignes hors taxe seules, de montants positifs : ni branche TTC, ni répartition
+    // incohérente (AC-4) — le pied ne peut pas refuser.
+    let pied = pied(
+        &lignes_pied,
+        VatRounding::POUR_UNE_PIECE_NEUVE,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied d'un spécimen hors taxe");
+    let total_ttc = pied.total;
     let message = format!("{} - {}", textes.numero, textes.ne_pas_payer)
         .chars()
         .take(USTRD_MAX)
@@ -137,11 +153,17 @@ pub(crate) fn construire(
             format!("{} {}", debiteur.postal_code, debiteur.town),
         ],
         debtor_client_number: None,
-        vat_lines: vat_lines_pdf(paires()),
         lines: lignes.clone(),
-        subtotal_ht,
-        rounding: Decimal::ZERO,
-        total: total_ttc,
+        // Story 85-6 — le pied du spécimen (sans arrondi) ; ses lignes fictives n'ont pas de
+        // code, donc aucune mention ; le N° TVA de la société s'il est assujetti à la date.
+        pied,
+        mentions: Vec::new(),
+        creditor_vat_number: entete
+            .vat_number
+            .as_deref()
+            .map(|n| numero_tva_imprime(n, &textes.suffixe_tva)),
+        debtor_vat_number: None,
+        supply_country: None,
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
@@ -162,6 +184,7 @@ mod tests {
             phone: None,
             email: None,
             website: None,
+            vat_number: None,
         }
     }
 
@@ -183,6 +206,7 @@ mod tests {
             ne_pas_payer: "ne pas payer".into(),
             ligne_1: "Prestation d'exemple".into(),
             ligne_2: "Fourniture d'exemple".into(),
+            suffixe_tva: "TVA".into(),
         }
     }
 
@@ -191,11 +215,30 @@ mod tests {
         let d = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
         let s = construire(entete(), creancier(), &textes(), d, d);
         // 240.00 + 85.50 = 325.50 HT ; TVA 8.1 % par ligne : 19.44 + 6.93 = 26.37.
-        assert_eq!(s.pdf.subtotal_ht, dec!(325.50));
+        assert_eq!(s.pdf.pied.net, dec!(325.50));
         assert_eq!(s.total_ttc, dec!(351.87));
         assert_eq!(s.qr.amount, Some(s.total_ttc));
-        assert_eq!(s.pdf.total, s.total_ttc);
-        assert_eq!(s.pdf.rounding, Decimal::ZERO);
+        assert_eq!(s.pdf.pied.total, s.total_ttc);
+        assert_eq!(s.pdf.pied.arrondi, Decimal::ZERO);
+        // Story 85-6 : sans code, aucune mention ; sans inscription, aucun N° TVA.
+        assert!(s.pdf.mentions.is_empty());
+        assert_eq!(s.pdf.creditor_vat_number, None);
+    }
+
+    /// Story 85-6 (AC-11) — le spécimen d'une société assujettie à sa date porte son N° TVA
+    /// mis en forme, suffixe de la langue de l'essai compris.
+    #[test]
+    fn le_specimen_porte_le_numero_tva_de_la_societe() {
+        let d = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
+        let entete = EnteteSociete {
+            vat_number: Some("CHE109322551".into()),
+            ..entete()
+        };
+        let s = construire(entete, creancier(), &textes(), d, d);
+        assert_eq!(
+            s.pdf.creditor_vat_number.as_deref(),
+            Some("CHE-109.322.551 TVA")
+        );
     }
 
     #[test]

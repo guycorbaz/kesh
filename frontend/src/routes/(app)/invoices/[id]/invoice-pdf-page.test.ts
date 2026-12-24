@@ -26,6 +26,7 @@ const CATALOGUE: Record<string, string> = {
     "Le fichier \u2068{ $sha256 }\u2069.pdf manque dans le répertoire des documents.",
 };
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     k: string,
     fallback: string,

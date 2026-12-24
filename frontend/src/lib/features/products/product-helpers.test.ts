@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	classifyPriceInput,
 	formatPrice,
-	formatVatRate,
 	normalizePriceInput
 } from './product-helpers';
 
@@ -40,19 +39,6 @@ describe('formatPrice', () => {
 	});
 });
 
-describe('formatVatRate', () => {
-	it('formate un taux standard avec %', () => {
-		expect(formatVatRate('8.10')).toBe('8.10%');
-		expect(formatVatRate('0.00')).toBe('0.00%');
-		expect(formatVatRate('2.60')).toBe('2.60%');
-	});
-
-	it('retourne "" pour null/undefined/vide', () => {
-		expect(formatVatRate(null)).toBe('');
-		expect(formatVatRate(undefined)).toBe('');
-		expect(formatVatRate('')).toBe('');
-	});
-});
 
 // Story 48-10 (#1173, D1) : `isValidPrice` et `PRICE_RE`, sans appelant de production, sont
 // retirés avec leurs tests ; le prix se lit comme le montant d'une écriture (`readJournalAmount`).

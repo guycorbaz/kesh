@@ -4,6 +4,7 @@
  */
 
 import type { InvoiceLineType } from '$lib/features/invoices/invoices.types';
+import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 
 export type CreditNoteStatus = 'draft' | 'issued' | 'cancelled';
 
@@ -33,6 +34,13 @@ export interface CreditNoteLineResponse {
 	 * repli n'aura lieu, l'écriture est déjà passée — afficher un tiret.
 	 */
 	revenueAccountId: number | null;
+	/**
+	 * Story 85-5 (AC-10 c) — le code TVA recopié de la ligne de facture (lecture seule), `null`
+	 * sans code. Optionnel : absent d'un serveur antérieur.
+	 */
+	vatCodeId?: number | null;
+	/** Story 85-5 (AC-10 c) — le type du prix recopié (`net`). */
+	priceType?: string;
 }
 
 export interface CreditNoteResponse {
@@ -50,6 +58,11 @@ export interface CreditNoteResponse {
 	version: number;
 	createdAt: string;
 	lines: CreditNoteLineResponse[];
+	/**
+	 * Story 85-5 (AC-1) — les avertissements de la création (réponse du `POST` seule), `[]` si
+	 * rien ; absents du `GET`.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 export interface CreditNoteListItemResponse {

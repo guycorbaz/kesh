@@ -19,17 +19,27 @@
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { fetchSessionSettings, updateSessionSettings } from './settings.api';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
-	import type { SessionSettings } from './settings.types';
+	import type { SessionSettings, UpdateSessionSettingsRequest } from './settings.types';
 
 	let settings = $state<SessionSettings | null>(null);
 	let value = $state('');
+	/** Story 2067a — l'interrupteur « rester connecté » et la durée maximale D (jours). */
+	let rememberEnabled = $state(true);
+	let daysValue = $state('');
+	let daysError = $state('');
+	/** Erreur de la durée d'inactivité (saisie invalide), sous son champ. */
 	let error = $state('');
+	/** Erreur du formulaire entier (conflit de version, refus du serveur), sous les deux groupes. */
+	let formError = $state('');
 	let loadError = $state('');
 	let submitting = $state(false);
 
 	function apply(s: SessionSettings) {
 		settings = s;
 		value = String(s.sessionIdleMinutes);
+		rememberEnabled = s.rememberDeviceEnabled;
+		daysValue = String(s.rememberDeviceDays);
+		daysError = '';
 	}
 
 	onMount(async () => {
@@ -49,56 +59,79 @@
 	 * comme référence (`apply`), et la garde tombe.
 	 */
 	guardUnsavedChanges({
-		isDirty: () => settings !== null && value.trim() !== String(settings.sessionIdleMinutes),
+		isDirty: () =>
+			settings !== null &&
+			(value.trim() !== String(settings.sessionIdleMinutes) ||
+				rememberEnabled !== settings.rememberDeviceEnabled ||
+				daysValue.trim() !== String(settings.rememberDeviceDays)),
 	});
 
 	/** Un entier dans les bornes, ou `null`. */
-	function parsed(s: SessionSettings): number | null {
-		const raw = value.trim();
-		if (!/^[0-9]+$/.test(raw)) return null;
-		const n = Number(raw);
-		return n >= s.min && n <= s.max ? n : null;
+	function parsed(raw: string, min: number, max: number): number | null {
+		const t = raw.trim();
+		if (!/^[0-9]+$/.test(t)) return null;
+		const n = Number(t);
+		return n >= min && n <= max ? n : null;
 	}
 
 	async function save() {
 		if (!settings) return;
-		const n = parsed(settings);
+		const n = parsed(value, settings.min, settings.max);
+		const days = parsed(daysValue, settings.rememberDaysMin, settings.rememberDaysMax);
+		error = '';
+		formError = '';
+		daysError = '';
 		if (n === null) {
 			error = i18nMsg(
 				'settings-session-idle-invalid',
 				'Saisissez un nombre entier de { $min } à { $max } minutes.',
 				{ min: settings.min, max: settings.max },
 			);
-			return;
 		}
+		if (days === null) {
+			daysError = i18nMsg(
+				'settings-session-remember-days-invalid',
+				'Saisissez un nombre entier de { $min } à { $max } jours.',
+				{ min: settings.rememberDaysMin, max: settings.rememberDaysMax },
+			);
+		}
+		if (n === null || days === null) return;
 		submitting = true;
-		error = '';
 		try {
-			const updated = await updateSessionSettings({
+			// Les champs « rester connecté » ne partent que s'ils ont changé : absents,
+			// le serveur les laisse tels quels.
+			const req: UpdateSessionSettingsRequest = {
 				sessionIdleMinutes: n,
 				version: settings.version,
-			});
+			};
+			if (rememberEnabled !== settings.rememberDeviceEnabled) {
+				req.rememberDeviceEnabled = rememberEnabled;
+			}
+			if (days !== settings.rememberDeviceDays) {
+				req.rememberDeviceDays = days;
+			}
+			const updated = await updateSessionSettings(req);
 			apply(updated);
 			sessionIdle.setMinutes(updated.sessionIdleMinutes);
-			notifySuccess(i18nMsg('settings-session-saved', "Durée d'inactivité enregistrée"));
+			notifySuccess(i18nMsg('settings-session-saved', 'Paramètres de session enregistrés'));
 		} catch (err) {
 			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				try {
 					apply(await fetchSessionSettings());
-					error = i18nMsg(
+					formError = i18nMsg(
 						'settings-session-conflict',
 						'Conflit de version — les données ont été rechargées, réessayez.',
 					);
 				} catch {
-					error = i18nMsg(
+					formError = i18nMsg(
 						'settings-session-conflict-reload-failed',
 						'Conflit de version et rechargement impossible — rechargez la page.',
 					);
 				}
 			} else if (isApiError(err)) {
-				error = err.message;
+				formError = err.message;
 			} else {
-				error = i18nMsg('common-error', 'Erreur inattendue');
+				formError = i18nMsg('common-error', 'Erreur inattendue');
 			}
 		} finally {
 			submitting = false;
@@ -129,6 +162,10 @@
 					inputmode="numeric"
 					class="w-24"
 					bind:value
+					oninput={() => {
+						error = '';
+						formError = '';
+					}}
 					aria-invalid={error ? 'true' : undefined}
 					data-testid="settings-session-idle-input"
 				/>
@@ -144,6 +181,71 @@
 			{#if error}
 				<p class="text-xs text-destructive" role="alert" data-testid="settings-session-idle-error">
 					{error}
+				</p>
+			{/if}
+			<div class="space-y-2 border-t border-border pt-3">
+				<label class="flex items-center gap-2 text-sm" for="settings-session-remember-enabled">
+					<input
+						id="settings-session-remember-enabled"
+						type="checkbox"
+						bind:checked={rememberEnabled}
+						onchange={() => {
+							formError = '';
+						}}
+						data-testid="settings-session-remember-enabled"
+					/>
+					<span>
+						{i18nMsg(
+							'settings-session-remember-enabled-label',
+							'Autoriser les sessions « rester connecté »',
+						)}
+					</span>
+				</label>
+				<label
+					class="flex flex-wrap items-center gap-2 text-sm"
+					for="settings-session-remember-days-input"
+				>
+					<span>
+						{i18nMsg(
+							'settings-session-remember-days-label',
+							"Durée maximale d'une session « rester connecté »",
+						)}
+					</span>
+					<Input
+						id="settings-session-remember-days-input"
+						type="text"
+						inputmode="numeric"
+						class="w-24"
+						bind:value={daysValue}
+						oninput={() => {
+							daysError = '';
+							formError = '';
+						}}
+						aria-invalid={daysError ? 'true' : undefined}
+						data-testid="settings-session-remember-days-input"
+					/>
+					<span>{i18nMsg('settings-session-remember-days-unit', 'jours')}</span>
+				</label>
+				<p class="text-xs text-text-muted" data-testid="settings-session-remember-help">
+					{i18nMsg(
+						'settings-session-remember-help',
+						"De { $min } à { $max } jours. Une session « rester connecté » n'est pas fermée pour inactivité, mais prend fin à cette échéance, quelle que soit l'activité. Désactiver la fonction ferme les sessions de ce genre.",
+						{ min: settings.rememberDaysMin, max: settings.rememberDaysMax },
+					)}
+				</p>
+				{#if daysError}
+					<p
+						class="text-xs text-destructive"
+						role="alert"
+						data-testid="settings-session-remember-days-error"
+					>
+						{daysError}
+					</p>
+				{/if}
+			</div>
+			{#if formError}
+				<p class="text-xs text-destructive" role="alert" data-testid="settings-session-form-error">
+					{formError}
 				</p>
 			{/if}
 			<Button type="submit" size="sm" disabled={submitting} data-testid="settings-session-save">

@@ -37,7 +37,7 @@ tests/
 | `KESH_ADMIN_USERNAME` | non | `admin` | Username du compte admin bootstrap (FR3) |
 | `KESH_ADMIN_PASSWORD` | non | *vide* | Mot de passe admin bootstrap. Absent ou vide → onboarding `/setup`. Si posé : ≥ 12 caractères ; **refus au démarrage** s'il vaut `changeme`, contient `GENERATE_ME` ou est un gabarit entre chevrons `<…>` |
 | `KESH_JWT_EXPIRY_MINUTES` | non | `15` | Durée de vie de l'access token (rythme des renouvellements ; ne fixe pas la fin de session), borné `[1, 1440]` |
-| `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS` | non | `30` | Durée de vie du cookie de renouvellement, reposé à chaque renouvellement, bornée `[1, 365]` |
+| `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS` | non | `30` | Durée de vie du cookie de renouvellement, reposé à chaque renouvellement, bornée `[1, 365]` ; une session « rester connecté » fait exception : son cookie dure jusqu'à l'échéance absolue réglée dans l'interface |
 | `KESH_RATE_LIMIT_WINDOW_MINUTES` | non | `15` | Fenêtre de comptage des tentatives de login échouées `[1, 1440]` |
 | `KESH_RATE_LIMIT_MAX_ATTEMPTS` | non | `5` | Nombre max de tentatives échouées par IP `[1, 100]` |
 | `KESH_RATE_LIMIT_BLOCK_MINUTES` | non | `30` | Durée de blocage après dépassement du seuil `[1, 1440]` |
@@ -84,13 +84,18 @@ de perte de connexion DB — seule la phase de démarrage est stricte.
 // Request
 { "username": "admin", "password": "changeme" }
 
-// Response 200
+// Response 200 (extrait)
 {
   "accessToken": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "refreshToken": "0a0f5c91-3df7-4d11-b661-ced79f0fa9ec",
   "expiresIn": 900
 }
 ```
+
+Le jeton de renouvellement n'est pas dans le corps : il est posé dans le cookie
+`HttpOnly` `kesh_refresh_token` (en-tête `Set-Cookie`, `Path=/api/v1/auth`). Il en
+va de même pour `refresh`, `PUT /auth/password` et `POST /setup/admin`. Un client
+hors navigateur le lit dans cet en-tête et le renvoie par `Cookie:` ou dans le
+corps de `refresh` et de `logout` (`refreshToken`).
 
 Erreurs :
 - `400 VALIDATION_ERROR` — username/password vide
@@ -102,16 +107,16 @@ Erreurs :
 // Request
 { "refreshToken": "0a0f5c91-..." }
 
-// Response 200
+// Response 200 (extrait)
 {
   "accessToken": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "refreshToken": "new-uuid-v4...",
   "expiresIn": 900
 }
 ```
 
-Token rotation : l'ancien refresh token est révoqué (`revoked_reason = "rotation"`),
-un nouveau est émis. Si un token déjà révoqué par rotation est re-présenté →
+Le jeton se lit d'abord dans le cookie `kesh_refresh_token`, à défaut dans le
+corps. Token rotation : l'ancien refresh token est révoqué (`revoked_reason = "rotation"`),
+un nouveau est émis, dans le cookie seulement. Si un token déjà révoqué par rotation est re-présenté →
 détection de vol → mass revoke de toutes les sessions de l'utilisateur.
 
 Erreurs : `401 INVALID_REFRESH_TOKEN` (code unique, anti-enumeration — couvre
@@ -123,17 +128,16 @@ token inconnu, expiré, révoqué, ou utilisateur inactif).
 // Request (nécessite Bearer JWT)
 { "currentPassword": "old-pass", "newPassword": "new-12-chars-min" }
 
-// Response 200
+// Response 200 (extrait ; le jeton de renouvellement neuf est dans le cookie)
 {
   "accessToken": "...",
-  "refreshToken": "...",
   "expiresIn": 900
 }
 ```
 
 Change le mot de passe de l'utilisateur authentifié. Révoque tous les refresh
 tokens existants (`revoked_reason = "password_change"`), émet une nouvelle paire.
-Validation : nouveau mot de passe ≥ 12 caractères Unicode, non vide, non whitespace-only.
+Validation : nouveau mot de passe d'au moins la longueur réglée (`KESH_PASSWORD_MIN_LENGTH`, 12 par défaut) en caractères Unicode, non vide, non whitespace-only.
 
 Erreurs :
 - `400 VALIDATION_ERROR` — nouveau mot de passe trop court
@@ -152,9 +156,11 @@ invalider sa session.
 
 ### `GET /health`
 
-Réponse :
-- `200 { "status": "ok", "database": "connected" }` — DB joignable
-- `503 { "status": "degraded", "database": "disconnected" }` — DB perdue après démarrage
+Route publique. Réponse (mêmes champs dans les deux cas) :
+- `200 { "status": "ok", "db": true, "version", "forgotPasswordEnabled", "passwordMinLength", "rememberDeviceEnabled", "smtpConfigured" }` — DB joignable ; `rememberDeviceEnabled` dit si la fonction « rester connecté » est activée (`false` aussi si le réglage est illisible alors que la base répond)
+- `503 { "status": "degraded", "db": false, "version", "forgotPasswordEnabled", "passwordMinLength", "rememberDeviceEnabled", "smtpConfigured" }` — DB perdue après démarrage ; `rememberDeviceEnabled` vaut `false`
+
+`passwordMinLength` : entier de 8 à 128, la longueur minimale réglée par `KESH_PASSWORD_MIN_LENGTH` (défaut 12) ; les écrans de mot de passe la lisent ici.
 
 ## Authentification — flux
 
@@ -178,7 +184,7 @@ Voir `crates/kesh-db/README.md` pour les prérequis DB (privilèges `CREATE DATA
 ## Dettes techniques documentées
 
 1. **`refresh_tokens.token` stocké en clair** — *corrigé en 0.17.4 (#890)* : la colonne ne porte plus que l'empreinte du jeton ; son nom et son commentaire SQL (`'UUID v4 opaque'`) ne changeront qu'à la prochaine migration de la table.
-2. **`refresh_token_max_lifetime` non enforced** — la session peut vivre indéfiniment si le client refresh régulièrement. Story future pour token families / absolute lifetime.
+2. **`refresh_token_max_lifetime` non enforced** — la session ordinaire peut vivre indéfiniment si le client refresh régulièrement (une session « rester connecté » est bornée par son échéance absolue, 1 à 30 jours). Story future pour token families / absolute lifetime.
 3. **Rate limiter in-memory** — reset au redémarrage, single-instance, HashMap non borné. Acceptable pour MVP 2-5 users.
 4. **TOCTOU sur refresh concurrent** — deux refresh simultanés avec le même token peuvent émettre deux sessions. Fix via token families hors scope MVP.
 5. **Migrations au démarrage** — `MIGRATOR.run()` seulement, la détection de version/rollback sophistiquée reste pour la story 8.2.

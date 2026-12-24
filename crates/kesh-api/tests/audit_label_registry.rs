@@ -17,8 +17,8 @@
 //! # L'inventaire des sites NON RÉSOLUS (D4-ter du `CLAUDE.md`)
 //!
 //! ⛔ L'extracteur ci-dessous lit un **littéral à une position d'argument**.
-//! Dix sites du dépôt n'en portent pas : l'action y est une variable ou un
-//! ternaire. Énumérer « les formes qui marchent » laisserait une dixième forme
+//! Onze sites du dépôt n'en portent pas : l'action y est une variable ou un
+//! ternaire. Énumérer « les formes qui marchent » laisserait une douzième forme
 //! passer sans que rien ne rougisse. On inventorie donc l'**ensemble clos de ce
 //! qui ne résout pas** : tout site indirect doit figurer dans
 //! `SITES_INDIRECTS`, avec les codes qu'il produit, écrits à la main et relus.
@@ -144,7 +144,9 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
     (
         "crates/kesh-db/src/repositories/accounts.rs",
         "`match` sur l'ampleur du retypage : un compte MOUVEMENTÉ dont le type change \
-         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a)",
+         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a) ; \
+         le parent rendu non imputable par la création d'un enfant est aussi un \
+         `account.updated` (`mark_parent_non_postable_in_tx`, Story 111-2)",
         &["account.retyped", "account.updated"],
     ),
     (
@@ -164,6 +166,13 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
          main (Story v016-2a, #816)",
         &["bank_import.created", "bank_import.entered_manually"],
     ),
+    (
+        "crates/kesh-db/src/repositories/vat_liabilities.rs",
+        "les constructeurs de trace de la cible relaient paid_action() / \
+         payment_cancelled_action(), match exhaustif sur VatLiabilityTarget (tva4b-4) ; \
+         l'Epic 87 y ajoute ses deux codes",
+        &["vat_return.paid", "vat_return.payment_cancelled"],
+    ),
 ];
 
 // Le parcours des fichiers de production, l'assainissement de la source
@@ -176,7 +185,7 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
 /// Le code porté par un argument, s'il est littéral.
 ///
 /// ⚠️ `"product.created".to_string()` EST un littéral : le refuser rapporterait
-/// quatre-vingts faux sites indirects et noierait les dix vrais.
+/// quatre-vingts faux sites indirects et noierait les onze vrais.
 fn litteral(arg: &str) -> Option<String> {
     let mut a = arg.trim();
     if let Some(reste) = a.strip_prefix("String::from(") {
@@ -376,7 +385,7 @@ fn les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site() {
 /// Littéraux qui ont la forme d'un code d'action **sans en être un**, et qu'on
 /// déclare plutôt que d'élargir le tamis.
 ///
-/// ⚠️ **Un ensemble clos, borné aux DIX fichiers inventoriés** — et non une
+/// ⚠️ **Un ensemble clos, borné aux ONZE fichiers inventoriés** — et non une
 /// liste ouverte sur tout le dépôt : elle ne grossit que si l'on écrit un
 /// littéral de cette forme dans l'un d'eux. Chaque entrée porte son motif, comme
 /// l'inventaire lui-même. *(« six » ici était faux : `SITES_INDIRECTS` en compte
@@ -726,7 +735,7 @@ fn l_inventaire_compte_ce_que_le_fichier_annonce() {
     // se périme pas — elle rougit.
     assert_eq!(
         SITES_INDIRECTS.len(),
-        10,
+        11,
         "⛔ Le nombre de sites indirects a changé. Mettre à jour **toutes** les \
          mentions en toutes lettres de ce fichier — elles ne sont pas confinées à \
          l'en-tête — puis ce nombre.\n\n\

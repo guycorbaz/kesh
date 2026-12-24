@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — Gestion des exercices comptables (Story 3.7).
@@ -283,10 +284,15 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 		page
 	}) => {
 		// Setup : `with-company` seedé (FY ouvert 2020-2030). Création contact +
-		// facture brouillon avec date `1900-01-01` (hors plage).
+		// facture brouillon avec date `2099-01-15` (hors plage).
+		// Story tva1-2b (#395, AC-7) : la date était `1900-01-01` ; depuis que le serveur juge
+		// le taux à la date de la facture (tva1-2a), aucun taux n'est valide en 1900 et la
+		// CRÉATION du brouillon est refusée. 2099 : 8,10 y est valide (taux sans fin), et
+		// aucun exercice ne la couvre — ni « Exercice CI » (2020-2030), ni celui que la spec
+		// crée plus haut (2031).
 		await login(page);
 		const contactId = await createContactViaApi(page);
-		const invoiceId = await createDraftInvoiceViaApi(page, contactId, '1900-01-01');
+		const invoiceId = await createDraftInvoiceViaApi(page, contactId, '2099-01-15');
 
 		// Naviguer sur la facture et déclencher le flow validate.
 		await page.goto(`/invoices/${invoiceId}`);
@@ -396,9 +402,7 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 
 		// Assertion 2 : le toast NE doit PAS contenir « Créez d'abord » (différencier
 		// du toast FY_INVALID/NO_FY pour confirmer le branching helper).
-		await expect(
-			page.locator('[data-sonner-toast]').filter({ hasText: /Créez d'abord/ })
-		).toHaveCount(0);
+		await aucunToast(page, { texte: /Créez d'abord/ });
 
 		// Assertion 3 : clic action → navigation paramètres (même behavior helper).
 		await toast.getByRole('button', { name: /Ouvrir Paramètres/i }).click();

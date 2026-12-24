@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { withCurrentAccount } from '$lib/features/accounts/account-options';
@@ -38,7 +39,9 @@
 	let matchType = $state<MatchType>(rule?.matchType ?? 'counterparty_contains');
 	let matchValue = $state(rule?.matchValue ?? '');
 	let counterpartyAccountId = $state<number | null>(rule?.counterpartyAccountId ?? null);
-	let priority = $state(rule?.priority ?? 100);
+	let priority = $state<NumberInputValue>(rule?.priority ?? 100);
+	/** Avis propre à la priorité (Story 111-10, #2198), distinct de `errorMsg`. */
+	let priorityError = $state('');
 	let defaultProjectId = $state<number | null>(rule?.defaultProjectId ?? null);
 	// Story 38-11d (AC-2) — filtres facultatifs.
 	let providerType = $state(rule?.providerType ?? '');
@@ -89,6 +92,7 @@
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		errorMsg = null;
+		priorityError = '';
 		if (!label.trim()) {
 			errorMsg = i18nMsg('reconciliation-rules-error-label-required', 'Libellé requis');
 			return;
@@ -119,6 +123,15 @@
 			counterpartyEmail: emailFilterPayload(counterpartyEmail),
 			direction: directionPayload(direction),
 		};
+		// Un champ vidé vaut `null` : sans ce contrôle, l'API lirait « inchangé » et l'écran annoncerait un succès.
+		const prio = integerOf(priority);
+		if (prio === null) {
+			priorityError = i18nMsg(
+				'reconciliation-rules-error-priority-invalid',
+				'Priorité : saisissez un nombre entier.',
+			);
+			return;
+		}
 		submitting = true;
 		try {
 			if (isEdit && rule) {
@@ -127,7 +140,7 @@
 					label,
 					matchValue,
 					counterpartyAccountId,
-					priority,
+					priority: prio,
 					defaultProjectId,
 					...changedFilters(rule, filters),
 				});
@@ -137,7 +150,7 @@
 					matchType,
 					matchValue,
 					counterpartyAccountId,
-					priority,
+					priority: prio,
 					defaultProjectId,
 					...filters,
 				});
@@ -253,7 +266,7 @@
 			<p class="mt-1 text-xs text-text-muted" data-testid="rule-form-provider-type-help">
 				{i18nMsg(
 					'reconciliation-rules-help-provider-type',
-					'PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).',
+					'PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).',
 				)}
 			</p>
 		</div>
@@ -318,6 +331,9 @@
 			min="1"
 			max="1000"
 			bind:value={priority}
+			oninput={() => (priorityError = '')}
+			aria-invalid={priorityError ? 'true' : undefined}
+			aria-describedby={priorityError ? 'rule-form-priority-error' : undefined}
 			class="mt-1 w-32 rounded border border-border px-2 py-1 text-sm"
 			data-testid="rule-form-priority"
 		/>
@@ -327,6 +343,16 @@
 				'Valeur plus basse = priorité plus haute (1-1000)',
 			)}
 		</span>
+		{#if priorityError}
+			<p
+				id="rule-form-priority-error"
+				role="alert"
+				class="mt-1 text-sm text-error"
+				data-testid="rule-form-priority-error"
+			>
+				{priorityError}
+			</p>
+		{/if}
 	</div>
 
 	{#if projects.length > 0 || defaultProjectId !== null}

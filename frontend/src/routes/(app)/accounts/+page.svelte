@@ -3,18 +3,33 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
-	import { Plus, Pencil, Archive, RotateCcw, FolderTree } from '@lucide/svelte';
+	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen, Printer, Download } from '@lucide/svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
+		downloadAccountsExport,
 		createAccount,
 		updateAccount,
 		archiveAccount,
 		reactivateAccount,
+		freezeAccount,
+		unfreezeAccount,
 	} from '$lib/features/accounts/accounts.api';
+	import AccountFreezeDialog from '$lib/features/accounts/AccountFreezeDialog.svelte';
+	import AccountUnfreezeDialog from '$lib/features/accounts/AccountUnfreezeDialog.svelte';
+	import { canFreeze, canUnfreeze, freezeMarks } from '$lib/features/accounts/freeze';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import type {
+		FreezeAccountRequest,
+		UnfreezeAccountRequest,
+	} from '$lib/features/accounts/accounts.types';
 	import {
 		ACCOUNT_ROLES,
 		accountRoleKey,
@@ -32,6 +47,18 @@
 		mirrorFieldForCreate,
 		mirrorFieldForUpdate,
 	} from '$lib/features/accounts/mirror';
+	import AccountVatDefaultField from '$lib/features/accounts/AccountVatDefaultField.svelte';
+	import {
+		lectureDesCodes,
+		vatDefaultFieldForCreate,
+		vatDefaultFieldForUpdate,
+		vatDefaultShown,
+		type Lecture,
+	} from '$lib/features/accounts/vat-default';
+	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import {
 		buildAccountTree,
 		parentCandidates,
@@ -76,6 +103,10 @@
 		EquityOther: 'Autres fonds propres',
 		RetainedEarnings: 'Bénéfice/perte reporté',
 		CurrentYearResult: "Résultat de l'exercice",
+		VatPayableDeferred: 'TVA due sur créances ouvertes',
+		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
+		ForeignVatPayable: 'TVA étrangère due',
+		ForeignVatRecoverable: 'TVA étrangère récupérable',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».
@@ -97,7 +128,10 @@
 	// fx-filtre-comptes : exempté — le plan comptable : tous les comptes, en devise
 	// compris.
 	let accounts = $state<AccountResponse[]>([]);
-	let loading = $state(false);
+	// 105-3 (#2120) : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun élément trouvé » avant la
+	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur.
+	let loading = $state(true);
+	let loadError = $state('');
 	let showArchived = $state(false);
 
 	// Create dialog
@@ -111,6 +145,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let createMirrorId = $state('');
 	let createMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » (identifiant numérique depuis 81-1d).
+	let createVatDefault = $state<number | null>(null);
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -126,6 +162,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let editMirrorId = $state('');
 	let editMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » ; posé à l'ouverture depuis le compte.
+	let editVatDefault = $state<number | null>(null);
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -141,6 +179,13 @@
 	// dialogue (le message du serveur nomme les sources et le remède) : rien à
 	// confirmer, seul *Annuler* reste. Vide tant que le serveur n'a rien refusé.
 	let archiveMirrorMessage = $state('');
+	// Story 98-7 (#1893, C-6) — toute autre erreur de l'archivage, affichée dans le dialogue
+	// (alerte en ligne) : un toast ne serait pas atteignable dialogue ouvert (modal : souris et
+	// focus verrouillés). Les boutons restent ; effacée à l'ouverture (`openArchive`, qui remet
+	// tout à zéro : le contenu du dialogue est démonté une fois fermé, aucun effacement à la
+	// fermeture n'est donc nécessaire) et au début de chaque tentative. Le 409 de version
+	// rejouerait le même conflit : le texte de l'alerte demande de recharger la page.
+	let archiveErrorMessage = $state('');
 
 	// Réactivation (Story 14-3a, #269) — action directe idempotente.
 	//
@@ -176,6 +221,33 @@
 		if (!isApiError(err) || err.code !== 'FX_ACCOUNT_INVALID') return null;
 		const field = readFxAccountField(err.details);
 		return field === 'fxGainAccountId' || field === 'fxLossAccountId' ? { [field]: err.message } : null;
+	}
+
+	// --- Story 81-5b (AC-1) : code TVA par défaut ---
+	//
+	// Deux lectures indépendantes, à trois états chacune, faites UNE fois (effet propre, patron
+	// de la société) et seulement pour un rôle qui ouvre les dialogues. Le champ s'affiche par
+	// le prédicat partagé `showVatCodeField` (C-5-27), liste des codes chargée : une société
+	// non inscrite voit l'écran d'avant, et un échec de chargement n'envoie jamais la clé.
+	//
+	// Story 81-1d (AC-5) — les codes viennent du chargeur daté `CodesALaDate`, à la date du jour
+	// de Zurich (libellé « nom, taux (CODE · chiffre) » du sélecteur), instancié ICI et passé au
+	// champ : le champ n'est rendu qu'une fois la liste chargée, un chargeur logé en lui ne se
+	// lancerait jamais. Sa `Lecture` se dérive de son état (`lectureDesCodes`).
+	const vatCodesLoader = new CodesALaDate();
+	let vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	let vatCodes = $derived(vatCodesLoad.etat === 'loaded' ? vatCodesLoad.value : []);
+	let createVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, null));
+	let editVatCurrent = $derived(editAccount?.defaultVatCodeId ?? null);
+	let editVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editVatCurrent));
+
+	async function loadVatSettings() {
+		try {
+			vatSettingsLoad = { etat: 'loaded', value: await getVatSettings() };
+		} catch {
+			vatSettingsLoad = { etat: 'failed' };
+		}
 	}
 
 	async function loadCompany() {
@@ -217,6 +289,7 @@
 	let loadSeq = 0;
 
 	async function loadAccounts() {
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		try {
@@ -225,11 +298,12 @@
 			accounts = result;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) {
-				toast.error(err.message);
-			} else {
-				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('accounts-load-error', "Le plan comptable n'a pas pu être chargé.")
+			);
+			accounts = [];
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -245,6 +319,7 @@
 		createPostable = true;
 		createMirrorId = '';
 		createMirrorError = '';
+		createVatDefault = null;
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -279,6 +354,8 @@
 				...currencyFieldsForCreate(createCurrency, multiCurrency),
 				// Story 47-2 : seulement si un miroir est choisi.
 				...mirrorFieldForCreate(createMirrorId),
+				// Story 81-5b : seulement si un code est choisi et le champ affiché.
+				...vatDefaultFieldForCreate(createVatDefault, createVatShown),
 			});
 			toast.success(
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
@@ -318,6 +395,7 @@
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
 		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
 		editMirrorError = '';
+		editVatDefault = account.defaultVatCodeId ?? null;
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -363,6 +441,8 @@
 			// Story 47-2 : seulement s'il change (absent = inchangé) ; jamais pour un
 			// compte miroir, dont le dialogue ne montre pas le `<select>`.
 			...mirrorFieldForUpdate(editAccount, editMirrorId),
+			// Story 81-5b : seulement s'il change et que le champ est affiché (absent = inchangé).
+			...vatDefaultFieldForUpdate(editAccount, editVatDefault, editVatShown),
 		});
 	}
 
@@ -456,6 +536,7 @@
 		archiveTarget = account;
 		archiveDesignated = null;
 		archiveMirrorMessage = '';
+		archiveErrorMessage = '';
 		archiveOpen = true;
 	}
 
@@ -492,6 +573,7 @@
 	async function submitArchive(confirmDesignated = false) {
 		if (!archiveTarget) return;
 		archiveSubmitting = true;
+		archiveErrorMessage = '';
 		try {
 			await archiveAccount(archiveTarget.id, {
 				version: archiveTarget.version,
@@ -515,12 +597,15 @@
 					archiveDesignated = null;
 					archiveMirrorMessage = err.message;
 				} else if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					toast.error(i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.'));
+					archiveErrorMessage = i18nMsg(
+						'accounts-error-stale',
+						'Les données ont été modifiées. Rechargez la page.'
+					);
 				} else {
-					toast.error(err.message);
+					archiveErrorMessage = err.message;
 				}
 			} else {
-				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
+				archiveErrorMessage = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			archiveSubmitting = false;
@@ -574,10 +659,105 @@
 		}
 	}
 
+	// --- Story 88-1a : gel de compte (pose et levée) ---
+	let freezeTarget = $state<AccountResponse | null>(null);
+	let freezeOpen = $state(false);
+	let unfreezeOpen = $state(false);
+	let freezeSubmitting = $state(false);
+	let freezeError = $state('');
+	/** Le jour de Zurich, lu à l'ouverture d'un dialogue (le serveur juge sur le sien). */
+	let freezeToday = $state(todayInZurich());
+
+	function openFreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		freezeOpen = true;
+	}
+
+	function openUnfreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		unfreezeOpen = true;
+	}
+
+	/**
+	 * Envoie la pose ou la levée ; refus du serveur dans le dialogue (message traduit), liste
+	 * rechargée après un succès pour que le compte y porte sa `version` neuve.
+	 */
+	async function submitFreezeChange(send: (id: number) => Promise<AccountResponse>, success: string) {
+		if (!freezeTarget) return;
+		freezeSubmitting = true;
+		freezeError = '';
+		try {
+			await send(freezeTarget.id);
+			toast.success(success);
+			freezeOpen = false;
+			unfreezeOpen = false;
+			await loadAccounts();
+		} catch (err) {
+			freezeError = isApiError(err)
+				? err.message
+				: i18nMsg('error-unexpected', 'Erreur inattendue.');
+		} finally {
+			freezeSubmitting = false;
+		}
+	}
+
+	function submitFreeze(req: FreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => freezeAccount(id, req),
+			i18nMsg('accounts-freeze-success', 'Compte { $number } gelé', { number }),
+		);
+	}
+
+	function submitUnfreeze(req: UnfreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => unfreezeAccount(id, req),
+			i18nMsg('accounts-unfreeze-success', 'Gel du compte { $number } levé', { number }),
+		);
+	}
+
+	/** Le libellé d'une marque de gel de la liste. */
+	function freezeMarkLabel(kind: 'full' | 'amounts', through: string): string {
+		const date = formatSwissDate(through);
+		return kind === 'full'
+			? i18nMsg('accounts-freeze-mark-full', "Gelé jusqu'au { $date }", { date })
+			: i18nMsg('accounts-freeze-mark-amounts', "Montants gelés jusqu'au { $date }", { date });
+	}
+
 	// --- Helpers ---
 	function canModify(): boolean {
 		const role = authState.currentUser?.role;
 		return role === 'Admin' || role === 'Comptable';
+	}
+
+	/**
+	 * Story 100-1 (#2056) — imprime (PDF) ou exporte (CSV) le plan. La case d'impression est propre à ce geste :
+	 * jamais synchronisée avec « Afficher les comptes archivés », décochée à chaque chargement de la page. Un seul
+	 * téléchargement à la fois (`exporting` désactive les deux boutons) ; un échec s'annonce par un toast, sans autre effet.
+	 */
+	let printIncludeArchived = $state(false);
+	let exporting = $state<'pdf' | 'csv' | null>(null);
+
+	async function exportPlan(format: 'pdf' | 'csv') {
+		if (exporting !== null) return;
+		exporting = format;
+		try {
+			await downloadAccountsExport(format, printIncludeArchived);
+		} catch {
+			toast.error(
+				i18nMsg(
+					'accounts-export-error',
+					"Impossible d'exporter le plan comptable. Vérifiez votre connexion et réessayez."
+				)
+			);
+		} finally {
+			exporting = null;
+		}
 	}
 
 	// Initial load
@@ -591,10 +771,17 @@
 	$effect(() => {
 		if (authState.isAuthenticated) void loadCompany();
 	});
+	// Story 81-5b (AC-1) — codes et réglages TVA, une fois, pour un rôle qui ouvre les dialogues.
+	$effect(() => {
+		if (authState.isAuthenticated && canModify()) {
+			vatCodesLoader.chargerParDefaut();
+			void loadVatSettings();
+		}
+	});
 
 	/**
 	 * Story 56-4 (AC-2, D5) — *Retour* (et le rechargement, SvelteKit rétablissant le `snapshot` au démarrage)
-	 * rend la case « Afficher les archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
+	 * rend la case « Afficher les comptes archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
 	 * ci-dessus ; une case inchangée ne relance rien.
 	 */
 	export const snapshot = {
@@ -619,19 +806,43 @@
 	<title>{i18nMsg('accounts-title', 'Plan comptable')} - Kesh</title>
 </svelte:head>
 
-<div class="flex items-center justify-between mb-6">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
-	<div class="flex items-center gap-3">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+	<h1 class="text-2xl font-semibold text-text whitespace-nowrap shrink-0">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
+	<div class="flex flex-wrap items-center justify-end gap-3">
 		<label class="flex items-center gap-2 text-sm text-text-muted">
 			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} class="h-4 w-4 rounded border-border" />
-			{i18nMsg('accounts-show-archived', 'Afficher les archivés')}
+			{i18nMsg('accounts-show-archived', 'Afficher les comptes archivés')}
 		</label>
+		<!-- Story 100-1 (#2056) : l'impression et l'export du plan, à tous les rôles (Consultation compris). La case est
+		     propre à l'impression : indépendante de « Afficher les comptes archivés », décochée à chaque ouverture. -->
+		<div class="flex flex-wrap items-center gap-3" data-testid="account-print-group">
+			<label class="flex items-center gap-2 text-sm text-text-muted">
+				<input type="checkbox" data-testid="account-print-include-archived" bind:checked={printIncludeArchived} class="h-4 w-4 rounded border-border" />
+				{i18nMsg('accounts-print-include-archived', "Inclure les comptes archivés dans l'impression")}
+			</label>
+			<Button variant="outline" onclick={() => exportPlan('pdf')} disabled={exporting !== null} class="min-w-48" data-testid="account-print-pdf-button">
+				<Printer class="mr-2 h-4 w-4" aria-hidden="true" />
+				{exporting === 'pdf' ? i18nMsg('reports-export-loading', 'Génération du fichier…') : i18nMsg('accounts-print-pdf-button', 'Imprimer (PDF)')}
+			</Button>
+			<Button variant="outline" onclick={() => exportPlan('csv')} disabled={exporting !== null} class="min-w-48" data-testid="account-export-csv-button">
+				<Download class="mr-2 h-4 w-4" aria-hidden="true" />
+				{exporting === 'csv' ? i18nMsg('reports-export-loading', 'Génération du fichier…') : i18nMsg('accounts-export-csv-button', 'Exporter (CSV)')}
+			</Button>
+		</div>
 		{#if canModify()}
 			<!-- Story 46-5b (AC-1) : l'aide à la création des groupes, aux mêmes rôles. -->
 			<Button variant="outline" href="/accounts/groups" data-testid="account-groups-button">
 				<FolderTree class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-groups-button', 'Créer des groupes')}
 			</Button>
+			<!-- Story 82-3a (AC-7) : la page des codes TVA par défaut proposés, au même prédicat que le
+			     champ du code par défaut (`createVatShown`, `showVatCodeField`) : une société non
+			     inscrite ne la voit pas ; l'URL directe reste servie. -->
+			{#if createVatShown}
+				<Button variant="outline" href="/accounts/vat-defaults" data-testid="account-vat-defaults-button">
+					{i18nMsg('accounts-vat-defaults-button', 'Codes TVA par défaut')}
+				</Button>
+			{/if}
 			<Button onclick={openCreate} data-testid="account-create-button">
 				<Plus class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-add', 'Nouveau compte')}
@@ -643,6 +854,15 @@
 <!-- Arborescence des comptes -->
 {#if loading && accounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="accounts-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="accounts-retry" onclick={() => loadAccounts()}>
+				{i18nMsg('accounts-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if treeAccounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-empty', 'Aucun élément trouvé.')}</p>
 {:else}
@@ -700,9 +920,27 @@
 					{#if !account.active}
 						<span class="text-xs text-text-muted">({i18nMsg('account-archived-label', 'Archivé')})</span>
 					{/if}
+					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
+					{#each freezeMarks(account) as mark (mark.kind)}
+						<StatusBadge
+							tone="info"
+							label={freezeMarkLabel(mark.kind, mark.through)}
+							data-testid="account-row-{account.number}-freeze-{mark.kind}"
+						/>
+					{/each}
 				</div>
 				{#if canModify()}
 					<div class="flex items-center gap-1 shrink-0">
+						{#if canFreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openFreeze(account)} aria-label={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} title={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-freeze-button">
+								<Snowflake class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
+						{#if canUnfreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openUnfreeze(account)} aria-label={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} title={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-unfreeze-button">
+								<LockOpen class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
 						{#if account.active}
 							<Button variant="ghost" size="icon-xs" onclick={() => openEdit(account)} aria-label="{i18nMsg('accounts-edit', 'Modifier le compte')} {account.number}" data-testid="account-row-{account.number}-edit-button">
 								<Pencil class="h-4 w-4" aria-hidden="true" />
@@ -819,6 +1057,16 @@
 				idPrefix="account-create"
 				error={createMirrorError}
 			/>
+			{#if createVatShown}
+				<AccountVatDefaultField
+					bind:value={createVatDefault}
+					codes={vatCodes}
+					current={null}
+					accountType={createType}
+					disabled={isVatAccountRole(createRole === NO_ROLE ? null : createRole)}
+					idPrefix="account-create"
+				/>
+			{/if}
 			{#if createError}
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
@@ -924,6 +1172,16 @@
 				idPrefix="account-edit"
 				error={editMirrorError}
 			/>
+			{#if editVatShown}
+				<AccountVatDefaultField
+					bind:value={editVatDefault}
+					codes={vatCodes}
+					current={editVatCurrent}
+					accountType={editType}
+					disabled={isVatAccountRole(editRole === NO_ROLE ? null : editRole)}
+					idPrefix="account-edit"
+				/>
+			{/if}
 			{#if editError}
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}
@@ -1032,6 +1290,12 @@
 				{archiveMirrorMessage}
 			</p>
 		{/if}
+		{#if archiveErrorMessage}
+			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-error">
+				<span class="sr-only">{i18nMsg('common-error-label', 'Erreur :')}</span>
+				{archiveErrorMessage}
+			</p>
+		{/if}
 		<Dialog.Footer class="mt-4">
 			<Dialog.Close>
 				<Button variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
@@ -1070,3 +1334,23 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Story 88-1a (AC-9) : poser ou avancer, puis lever le gel d'un compte. -->
+<AccountFreezeDialog
+	open={freezeOpen}
+	onOpenChange={(v) => (freezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitFreeze}
+/>
+<AccountUnfreezeDialog
+	open={unfreezeOpen}
+	onOpenChange={(v) => (unfreezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitUnfreeze}
+/>

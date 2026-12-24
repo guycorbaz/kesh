@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -654,5 +655,108 @@ describe("fiche facture — annuler un rappel (D30)", () => {
     await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
     expect((await r.findByTestId("reminder-cancel-error")).textContent).toContain(message);
     expect(r.getByTestId("reminder-cancel-dialog")).toBeTruthy();
+    // AC5 : sans règlement à frais, le message seul s'affiche, sans bloc.
+    expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+  });
+
+  describe("Story 111-8 (#1826) : le refus nomme les règlements qui ont encaissé les frais", () => {
+    const reglementFrais = (id: number, settledOn: string, feeAmount: string) => ({
+      id,
+      journalEntryId: 10 + id,
+      amount: "50.0000",
+      settledOn,
+      settlementType: "internal_account",
+      writeOffNature: null,
+      cancellable: true,
+      cancelBlockedBy: null,
+      cancelBlockedLabel: null,
+      cancelBlockedDocumentId: null,
+      feeAmount,
+    });
+    const chargee = async () =>
+      waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalled());
+    const refuser = async (r: R) => {
+      api.cancelReminder.mockRejectedValue({
+        code: "REMINDER_FEE_COLLECTED",
+        message: "Des frais sont encaissés.",
+        status: 409,
+      });
+      const boutons = await r.findAllByTestId("reminder-history-cancel");
+      await fireEvent.click(boutons[0]);
+      await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
+      await r.findByTestId("reminder-cancel-error");
+    };
+
+    it("deux règlements à frais : deux lignes (date et frais), le règlement sans frais n'est pas nommé (mutations : filtre inversé ou `>= 0`)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([
+        reglementFrais(7, "2026-03-05", "20.00"),
+        reglementFrais(8, "2026-03-06", "0.00"),
+        reglementFrais(9, "2026-03-07", "5.50"),
+      ]);
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      const lignes = await r.findAllByTestId("reminder-cancel-collected-row");
+      expect(lignes).toHaveLength(2);
+      expect(lignes[0].textContent).toContain("05.03.2026");
+      expect(lignes[0].textContent).toContain("20.00");
+      expect(lignes[1].textContent).toContain("07.03.2026");
+      expect(lignes[1].textContent).toContain("5.50");
+      expect(r.getByTestId("reminder-cancel-collected-by").textContent).not.toContain("06.03.2026");
+      expect(r.getByTestId("reminder-cancel-dialog")).toBeTruthy();
+    });
+
+    it("aucun règlement à frais : pas de bloc, le message seul (AC5)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([reglementFrais(7, "2026-03-05", "0.00")]);
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+      expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
+    });
+
+    it("liste en cours de relecture : pas de bloc, même si l'ancienne liste porte des frais (mutation : `settlementsLoaded` ignoré)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValueOnce([reglementFrais(7, "2026-03-05", "20.00")]);
+      api.cancelInvoiceSettlement.mockResolvedValue({
+        invoice: invoice(),
+        reversalJournalEntryId: 12,
+      });
+      const r = render(Page);
+      await chargee();
+      // L'annulation d'un règlement réussit ; la relecture de la liste reste en suspens :
+      // `settlementsLoaded` est faux, l'ancienne liste (avec frais) est encore en mémoire.
+      api.listInvoiceSettlements.mockReturnValue(new Promise(() => {}));
+      await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+      await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
+      await waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalledTimes(2));
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
+    it("un autre refus (403) avec des règlements à frais chargés : pas de bloc (mutation : code `REMINDER_FEE_COLLECTED` retiré de la condition)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([reglementFrais(7, "2026-03-05", "20.00")]);
+      const r = render(Page);
+      await chargee();
+      api.cancelReminder.mockRejectedValue({ code: "FORBIDDEN", message: "Interdit.", status: 403 });
+      const boutons = await r.findAllByTestId("reminder-history-cancel");
+      await fireEvent.click(boutons[0]);
+      await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
+      expect((await r.findByTestId("reminder-cancel-error")).textContent).toContain("Interdit.");
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
+    it("liste non chargée (échec de lecture) : pas de bloc, le message seul (AC5)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockRejectedValue(new Error("réseau"));
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+      expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
+    });
   });
 });

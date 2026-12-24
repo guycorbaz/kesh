@@ -6,12 +6,15 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Download } from '@lucide/svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import * as Table from '$lib/components/ui/table';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -67,9 +70,12 @@
 
 	// B2 (review pass 1 G2 B) : export CSV gated Comptable+ — masquer le
 	// bouton pour Consultation pour éviter un 403 au clic.
-	const canExportCsv = $derived(
+	// #2108 : les mutations de l'écran (règlement) sont Comptable+ ; le masquage ne protège
+	// rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
+	const canExportCsv = $derived(canWrite);
 	// Story 90-1 (#1874) : `TotalTtc`, le montant de la colonne ; un favori
 	// `?sortBy=TotalAmount` (l'ancien tri sur le HT) retombe sur `DueDate`.
 	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'DueDate', 'TotalTtc', 'ContactName'];
@@ -83,7 +89,12 @@
 		overdueCount: 0,
 		overdueTotal: '0',
 	});
-	let loading = $state(false);
+	// 105-4 (#2117) : `loading` vaut vrai dès l'ouverture (l'écran ne dit jamais « Aucune facture » avant la
+	// première lecture) ; `summaryKnown` : les totaux ne s'affichent qu'une fois la liste lue (jamais des zéros
+	// d'ouverture ou d'échec) ; `loadError` : l'avis d'une lecture en échec, `''` sinon.
+	let loading = $state(true);
+	let loadError = $state('');
+	let summaryKnown = $state(false);
 
 	let search = $state('');
 	let effectiveSearch = $state('');
@@ -212,6 +223,7 @@
 	/** Vrai si la liste affichée est celle que le serveur vient de rendre. */
 	async function load(): Promise<boolean> {
 		const seq = ++loadSeq;
+		loadError = '';
 		loading = true;
 		try {
 			const res = await listDueDates({
@@ -228,6 +240,7 @@
 			items = res.items;
 			total = res.total;
 			summary = res.summary;
+			summaryKnown = true;
 			// Story 34-5 (revue P1, E1-5) : toute liste relue avec succès lève l'état
 			// bloquant, y compris le chargement d'un filtre qui a supplanté la relecture
 			// d'après un règlement — sans quoi l'avis dirait « n'a pas pu être relue » sur
@@ -237,18 +250,14 @@
 			return true;
 		} catch (err) {
 			if (seq !== loadSeq) return false;
-			if (isApiError(err)) notifyError(err.message);
+			// 105-4 (#2117, charte TA7) : toujours un texte, dans l'avis à la place de la liste ; plus de toast.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('due-dates-load-error', "L'échéancier n'a pas pu être chargé."),
+			);
 			items = [];
 			total = 0;
-			// Reset summary à zéro sur erreur — sinon stale KPIs visibles
-			// à côté d'une table vide (utilisateur croit que ses filtres
-			// ont produit ces chiffres).
-			summary = {
-				unpaidCount: 0,
-				unpaidTotal: '0',
-				overdueCount: 0,
-				overdueTotal: '0',
-			};
+			summaryKnown = false;
 			return false;
 		} finally {
 			// Le chargement le plus récent clôt aussi la relecture d'après un règlement
@@ -272,7 +281,17 @@
 		limit;
 		offset;
 		syncUrl();
-		load();
+		// Story 98-8 (#2060) : un tri rend le focus à son bouton une fois la liste relue (le
+		// tableau, masqué pendant la relecture, a été remonté). La mémoire se prend et se vide
+		// au départ de la lecture : une autre lecture lancée ensuite (filtre, page) trouve `null`,
+		// et `load()` rend `false` pour la lecture supplantée.
+		const col = sortFocusCol;
+		sortFocusCol = null;
+		void load().then(async (ok) => {
+			if (!ok || !col) return;
+			await tick();
+			document.querySelector<HTMLElement>(`[data-testid="${col}"]`)?.focus();
+		});
 	});
 
 	function onSearchInput(e: Event) {
@@ -284,7 +303,27 @@
 		}, 300);
 	}
 
+	/**
+	 * `data-testid` du bouton d'en-tête trié, à refocaliser après la relecture. Un `let`
+	 * ordinaire, jamais un `$state` : l'`$effect` de chargement la lirait, et la vider le
+	 * relancerait (une lecture de trop).
+	 */
+	let sortFocusCol: string | null = null;
+	const SORT_TESTID: Partial<Record<InvoiceSortBy, string>> = {
+		Date: 'due-dates-sort-date',
+		DueDate: 'due-dates-sort-due-date',
+		ContactName: 'due-dates-sort-contact',
+		TotalTtc: 'due-dates-sort-total',
+	};
+
+	/** Le sens du tri affiché sur une colonne, `null` si la liste est triée autrement. */
+	function sortOf(col: InvoiceSortBy): 'asc' | 'desc' | null {
+		if (sortBy !== col) return null;
+		return sortDirection === 'Asc' ? 'asc' : 'desc';
+	}
+
 	function toggleSort(col: InvoiceSortBy) {
+		sortFocusCol = SORT_TESTID[col] ?? null;
 		if (sortBy === col) {
 			sortDirection = sortDirection === 'Asc' ? 'Desc' : 'Asc';
 		} else {
@@ -354,8 +393,7 @@
 		exportingCsv = true;
 		try {
 			// Propage les filtres et le tri visibles à l'écran (review pass 1
-			// G2 D). Le serveur ignore `sortBy` et `sortDirection` : l'export
-			// est toujours ordonné par échéance (#1929).
+			// G2 D). Le fichier suit l'ordre de la liste (#1929).
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
 				contactId: contactFilter?.id,
@@ -389,9 +427,11 @@
 	<h1 class="text-2xl font-semibold text-text">{i18nMsg('due-dates-title', 'Échéancier')}</h1>
 	<div class="flex gap-2">
 		<!-- Story 21-6c (D-c3) : lien croisé vers la page Rappels. -->
-		<Button variant="outline" href="/invoices/reminders" data-testid="due-dates-link-reminders">
-			{i18nMsg('due-dates-link-reminders', 'Voir les rappels')}
-		</Button>
+		{#if canWrite}
+			<Button variant="outline" href="/invoices/reminders" data-testid="due-dates-link-reminders">
+				{i18nMsg('due-dates-link-reminders', 'Voir les rappels')}
+			</Button>
+		{/if}
 		<!-- Story 21-7 : lien croisé vers la balance âgée (onglet adressable ?tab=). -->
 		<Button variant="outline" href="/reports?tab=aged-receivables" data-testid="due-dates-link-aged">
 			{i18nMsg('due-dates-link-aged', 'Voir la balance âgée')}
@@ -467,7 +507,11 @@
 {/if}
 
 <!-- Summary -->
-<div class="mb-4 rounded-md border border-border bg-surface-alt px-4 py-3 text-sm">
+{#if summaryKnown}
+<div
+	class="mb-4 rounded-md border border-border bg-surface-alt px-4 py-3 text-sm"
+	data-testid="due-dates-summary"
+>
 	<strong>{summary.unpaidCount}</strong>
 	{i18nMsg('due-dates-summary-unpaid', 'factures impayées')},
 	<strong>CHF {formatExactAmount(summary.unpaidTotal)}</strong>
@@ -480,6 +524,7 @@
 		</span>
 	{/if}
 </div>
+{/if}
 
 <!-- Filtres -->
 <div class="mb-4 flex flex-wrap items-end gap-3">
@@ -539,7 +584,13 @@
 		/>
 	</div>
 	{#if canExportCsv}
-		<Button variant="outline" size="sm" onclick={onExportCsv} disabled={exportingCsv}>
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={onExportCsv}
+			disabled={exportingCsv}
+			data-testid="due-dates-export-csv"
+		>
 			<Download class="h-4 w-4" aria-hidden="true" />
 			{i18nMsg('due-dates-export-button', 'Exporter CSV')}
 		</Button>
@@ -548,6 +599,21 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<!-- 105-4 (#2117, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="due-dates-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="due-dates-retry"
+				onclick={() => void load()}
+			>
+				{i18nMsg('due-dates-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg('due-dates-no-results', 'Aucune facture à afficher.')}
@@ -556,20 +622,37 @@
 	<table class="w-full border-collapse text-sm">
 		<thead>
 			<tr class="border-b border-border text-left">
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>
+				<Table.SortHead
+					direction={sortOf('Date')}
+					onsort={() => toggleSort('Date')}
+					data-testid="due-dates-sort-date"
+				>
 					{i18nMsg('due-dates-column-date', 'Date')}
-				</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('DueDate')}>
+				</Table.SortHead>
+				<Table.SortHead
+					direction={sortOf('DueDate')}
+					onsort={() => toggleSort('DueDate')}
+					data-testid="due-dates-sort-due-date"
+				>
 					{i18nMsg('due-dates-column-due-date', 'Échéance')}
-				</th>
+				</Table.SortHead>
 				<th class="py-2 pr-2">N°</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
+				<Table.SortHead
+					direction={sortOf('ContactName')}
+					onsort={() => toggleSort('ContactName')}
+					data-testid="due-dates-sort-contact"
+				>
 					{i18nMsg('due-dates-column-contact', 'Client')}
-				</th>
+				</Table.SortHead>
 				<!-- Story 90-1 (#1874) : la colonne montre le TTC, elle trie sur lui. -->
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+				<Table.SortHead
+					direction={sortOf('TotalTtc')}
+					onsort={() => toggleSort('TotalTtc')}
+					align="right"
+					data-testid="due-dates-sort-total"
+				>
 					{i18nMsg('due-dates-column-total', 'Total TTC')}
-				</th>
+				</Table.SortHead>
 				<th class="py-2 pr-2 text-right">
 					{i18nMsg('due-dates-column-amount-due', 'Reste dû')}
 				</th>
@@ -579,7 +662,9 @@
 				<th class="py-2 pr-2">
 					{i18nMsg('due-dates-column-paid-at', 'Payée le')}
 				</th>
-				<th class="py-2 pr-2 text-right">Actions</th>
+				{#if canWrite}
+					<th class="py-2 pr-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
+				{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -609,19 +694,21 @@
 					<td class="py-2 pr-2" data-testid="due-dates-paid-at"
 						>{inv.paidAt ? formatSwissDate(inv.paidAt.slice(0, 10)) : '—'}</td
 					>
-					<td class="py-2 pr-2 text-right">
-						{#if !inv.paidAt}
-							<Button
-								variant="outline"
-								size="sm"
-								onclick={() => openMark(inv)}
-								disabled={settleBlocked}
-								data-testid="due-dates-settle-{inv.id}"
-							>
-								{i18nMsg('invoice-settle-button-short', 'Régler')}
-							</Button>
-						{/if}
-					</td>
+					{#if canWrite}
+						<td class="py-2 pr-2 text-right">
+							{#if !inv.paidAt}
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={() => openMark(inv)}
+									disabled={settleBlocked}
+									data-testid="due-dates-settle-{inv.id}"
+								>
+									{i18nMsg('invoice-settle-button-short', 'Régler')}
+								</Button>
+							{/if}
+						</td>
+					{/if}
 				</tr>
 			{/each}
 		</tbody>

@@ -78,7 +78,7 @@ pub enum FixtureError {
 /// Retourne `SeededCompany` avec tous les IDs nécessaires pour les tests
 /// downstream.
 /// Constructeur **de test** d'une ligne d'écriture en CHF (Story 37-3a) :
-/// sans projet, sans partie en devise. `NewJournalEntryLine` n'a pas de
+/// sans projet, sans partie en devise, sans TVA. `NewJournalEntryLine` n'a pas de
 /// `Default` (chaque site de production dit ce qu'il pose) ; les tests
 /// passent par ici, et un projet se pose par
 /// `NewJournalEntryLine { project_id, ..chf_line(…) }`.
@@ -97,6 +97,7 @@ pub fn chf_line(
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     }
 }
 
@@ -198,21 +199,9 @@ pub async fn seed_accounting_company(pool: &MySqlPool) -> Result<SeededCompany, 
     // Story 7.2 (KF-003) : seed des 4 taux TVA suisses 2024+ pour cohérence
     // avec ce que `kesh_seed::seed_demo` et `routes/onboarding::finalize`
     // produisent en prod. Le state « post-onboarding » des fixtures doit
-    // refléter exactement le state observable côté user.
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    // refléter exactement le state observable côté user — catégorie comprise
+    // (revue P1 de la 81-1d, M-1).
+    seed_taux_suisses_2024(pool, company_id).await?;
 
     Ok(SeededCompany {
         company_id,
@@ -315,6 +304,58 @@ pub async fn disable_rounding_to_5_centimes(
     Ok(())
 }
 
+/// Story 85-7a (AC-4, #396 a) — [`declare_custom_vat_rate`] **idempotent** :
+/// ne déclare le taux que s'il n'est pas déjà en vigueur au 1er janvier 2018 (la
+/// borne de [`declare_custom_vat_rate`]) pour `company_id`. Pour les montages de
+/// factures fournisseur datées d'avant 2024 (taux 0 compris), dont le taux se
+/// contrôle à la date depuis la Story 85-7a.
+pub async fn ensure_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    // Jugé par le dépôt des taux, par le contrôle même des documents (gardes
+    // `vat_rates_acces_garde` : aucun SQL sur `vat_rates` hors du dépôt, et
+    // `list_all_by_company` réservée à ses appelants).
+    use crate::repositories::vat_rates::{PorteeTaux, ensure_rates_valid};
+    let deja = ensure_rates_valid(
+        pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        PorteeTaux::ALaDate(chrono::NaiveDate::from_ymd_opt(2018, 1, 1).expect("date")),
+        crate::errors::VatRateBasis::DocumentDate,
+        &[rate],
+    )
+    .await
+    .is_ok();
+    if !deja {
+        declare_custom_vat_rate(pool, company_id, rate).await?;
+    }
+    Ok(())
+}
+
+/// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
+/// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
+/// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une
+/// version antérieure) : depuis la tva1-2a, une facture ne se crée, ne se valide
+/// et ne se crédite qu'à un taux en vigueur à sa date. Jamais un affaiblissement
+/// du contrôle : le taux est déclaré, comme le ferait l'administrateur.
+pub async fn declare_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', ?, '2018-01-01', NULL)",
+    )
+    .bind(company_id)
+    .bind(rate)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Variante de [`seed_accounting_company`] qui **omet le `fiscal_year`**.
 ///
 /// Cas d'usage : tester l'AC #34 de Story 9-1 (Issue #90) — page `/reports`
@@ -399,21 +440,34 @@ pub async fn seed_accounting_company_no_fy(pool: &MySqlPool) -> Result<(), Fixtu
     .execute(pool)
     .await?;
 
-    sqlx::query(
-        "INSERT IGNORE INTO vat_rates (company_id, label, rate, valid_from, valid_to) \
-         VALUES \
-            (?, 'product-vat-normal',  8.10, '2024-01-01', NULL), \
-            (?, 'product-vat-special', 3.80, '2024-01-01', NULL), \
-            (?, 'product-vat-reduced', 2.60, '2024-01-01', NULL), \
-            (?, 'product-vat-exempt',  0.00, '2024-01-01', NULL)",
-    )
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .bind(company_id)
-    .execute(pool)
-    .await?;
+    seed_taux_suisses_2024(pool, company_id).await?;
 
+    Ok(())
+}
+
+/// Pose les quatre taux suisses 2024+ d'une société de fixture, **avec leur
+/// catégorie** (`DEFAULT_SWISS_RATES`, la source unique que lit aussi
+/// l'inscription en production). Sans `category`, le défaut `'custom'` rendait
+/// ces taux invisibles à toute lecture par catégorie et à une date (`atDate.rate`
+/// à `null` dans la base E2E ; revue P1 de la 81-1d, M-1).
+///
+/// **La juridiction n'est pas écrite** : son défaut est `'CH'`, et ce semis sert aussi
+/// des tests montés sur un schéma antérieur à la colonne (chemin de montée, rejeu
+/// des backfills) — une colonne nommée y casserait l'`INSERT`.
+async fn seed_taux_suisses_2024(pool: &MySqlPool, company_id: i64) -> Result<(), FixtureError> {
+    for (category, label, rate) in crate::repositories::vat_rates::DEFAULT_SWISS_RATES {
+        sqlx::query(
+            "INSERT IGNORE INTO vat_rates \
+                (company_id, category, label, rate, valid_from, valid_to) \
+             VALUES (?, ?, ?, ?, '2024-01-01', NULL)",
+        )
+        .bind(company_id)
+        .bind(category)
+        .bind(label)
+        .bind(rust_decimal::Decimal::new(rate, 2))
+        .execute(pool)
+        .await?;
+    }
     Ok(())
 }
 
@@ -731,6 +785,26 @@ pub async fn sonde_verrou_nowait(pool: &MySqlPool, sql: &str, id: i64) -> bool {
     }
 }
 
+/// L'instant `NOW(3) + secondes` **lu à l'horloge de MariaDB**, rendu en
+/// `NaiveDateTime` (même fuseau que les colonnes `DATETIME`) — #1208.
+///
+/// Les dépôts jugent une échéance par `NOW(3)` (`refresh_tokens`,
+/// `password_reset_tokens`, `mcp_keys`) : c'est la base qui juge, pour tous les
+/// processus. Un test qui pose « il y a une heure » par l'horloge **de son
+/// processus** (`Utc::now()`) se trompe dès que les deux horloges divergent
+/// (recette `faketime`, `KESH_TEST_INSTANT` : le processus est en 2027, la base
+/// en 2026) : l'échéance n'est plus échue pour la base. On la pose donc par la
+/// base elle-même. `secondes` est négatif pour une échéance échue.
+pub async fn echeance_par_la_base(
+    pool: &MySqlPool,
+    secondes: i64,
+) -> Result<chrono::NaiveDateTime, sqlx::Error> {
+    sqlx::query_scalar("SELECT NOW(3) + INTERVAL ? SECOND")
+        .bind(secondes)
+        .fetch_one(pool)
+        .await
+}
+
 /// Une version de prompt telle que les tests la comparent : `(origin, state,
 /// nature, body)`.
 pub type VersionComparee = (String, String, String, Option<String>);
@@ -785,9 +859,132 @@ pub fn prompts_standard_seuls() -> Vec<(String, bool, Vec<VersionComparee>)> {
     v
 }
 
+/// Facture `validated`, impayée, avec ses rappels (fix-2071, #2071). Chaque couple
+/// `(niveau, annulé)` de `reminders` devient une ligne `invoice_reminders` ; un rappel
+/// annulé porte `cancelled_at`. Un contact, une écriture liée (exigée par
+/// `chk_invoices_validated_has_je`) et, s'il manque, un exercice 2026 sont créés pour
+/// la société. Rend l'identifiant de la facture ; le statut, `paid_at` et
+/// `dunning_paused_at` se changent ensuite par `UPDATE`.
+///
+/// Les appelants donnent l'**historique complet** d'une facture réelle (à `c = 3`,
+/// les rappels 1, 2 et 3) : l'envoi suit tous les niveaux dans l'ordre.
+pub async fn seed_reminded_invoice(
+    pool: &MySqlPool,
+    company_id: i64,
+    reminders: &[(i16, bool)],
+) -> Result<i64, FixtureError> {
+    let fy_id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? ORDER BY id LIMIT 1")
+            .bind(company_id)
+            .fetch_optional(pool)
+            .await?;
+    let fy_id = match fy_id {
+        Some(id) => id,
+        None => sqlx::query(
+            "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+             VALUES (?, '2026', '2026-01-01', '2026-12-31')",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await?
+        .last_insert_id() as i64,
+    };
+    let contact_id = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', 'Débiteur')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    let je_id = sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) \
+         SELECT ?, ?, COALESCE(MAX(entry_number), 0) + 1, '2026-01-01', 'Ventes', 'fixture' \
+         FROM journal_entries WHERE company_id = ? AND fiscal_year_id = ?",
+    )
+    .bind(company_id)
+    .bind(fy_id)
+    .bind(company_id)
+    .bind(fy_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    let invoice_id = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, due_date, total_amount, \
+         journal_entry_id) VALUES (?, ?, 'validated', '2026-01-01', '2026-01-31', 100.00, ?)",
+    )
+    .bind(company_id)
+    .bind(contact_id)
+    .bind(je_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    for (level, cancelled) in reminders {
+        sqlx::query(
+            "INSERT INTO invoice_reminders (company_id, invoice_id, level_number, fee_amount, \
+             sent_at, channel, subject, body, cancelled_at) \
+             VALUES (?, ?, ?, 0.00, '2026-02-01 10:00:00', 'manual', 'Rappel', 'Corps', \
+             IF(?, '2026-02-02 10:00:00', NULL))",
+        )
+        .bind(company_id)
+        .bind(invoice_id)
+        .bind(level)
+        .bind(cancelled)
+        .execute(pool)
+        .await?;
+    }
+    Ok(invoice_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Premier instant que l'exercice du décor (`2020-01-01` à `2030-12-31`) ne tient plus
+    /// sûrement : un montage suit le jour du test et pose ses pièces sur N-1 et N, donc il
+    /// reste juste jusqu'au **2029-12-31** (`docs/testing.md`, § *Les tests dans une autre
+    /// année*). On s'arrête un an avant l'échéance, pour ne pas la découvrir le jour même.
+    const FIN_DE_LA_GARDE_DU_DECOR: (i32, u32, u32) = (2029, 1, 1);
+
+    /// `Err(message)` si `instant` atteint [`FIN_DE_LA_GARDE_DU_DECOR`] — #1197.
+    fn exercice_du_decor_tient_encore(
+        instant: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), String> {
+        use chrono::TimeZone;
+        let (y, m, d) = FIN_DE_LA_GARDE_DU_DECOR;
+        let limite = chrono::Utc.with_ymd_and_hms(y, m, d, 0, 0, 0).unwrap();
+        if instant >= limite {
+            return Err(format!(
+                "#1197 : l'exercice du décor (2020-01-01 à 2030-12-31, `seed_accounting_company`) \
+                 est à moins d'un an de sa fin ({instant}). Élargir l'exercice du décor \
+                 (`test_fixtures.rs`, `scripts/seed-dev-db.sql`, les specs et tests qui citent \
+                 2020/2030) et mettre à jour `docs/testing.md` (§ *Les tests dans une autre année*)."
+            ));
+        }
+        Ok(())
+    }
+
+    /// #1197 — la garde : le jour **réel** (non `KESH_TEST_INSTANT`, que la recette de 2029 pose
+    /// à dessein) est antérieur au 2029-01-01. Rouge un an avant l'échéance de l'exercice du
+    /// décor, qui tombe sinon sans signe avant-coureur.
+    #[test]
+    fn l_exercice_du_decor_tient_encore_un_an() {
+        exercice_du_decor_tient_encore(chrono::Utc::now()).unwrap_or_else(|m| panic!("{m}"));
+    }
+
+    /// #1197 — sonde positive de la garde : sous un jour réel simulé du 2029-01-01 elle rougit,
+    /// la veille elle est verte ; sans cela, un « vert » ne prouverait rien.
+    #[test]
+    fn la_garde_du_decor_rougit_au_2029_01_01() {
+        use chrono::TimeZone;
+        let veille = chrono::Utc
+            .with_ymd_and_hms(2028, 12, 31, 23, 59, 59)
+            .unwrap();
+        let jour_j = chrono::Utc.with_ymd_and_hms(2029, 1, 1, 0, 0, 0).unwrap();
+        assert!(exercice_du_decor_tient_encore(veille).is_ok());
+        let err = exercice_du_decor_tient_encore(jour_j).unwrap_err();
+        assert!(err.contains("#1197"), "{err}");
+    }
 
     /// Teste que `seed_accounting_company` produit un état complet et
     /// cohérent. Utilise `sqlx::test` pour DB éphémère.

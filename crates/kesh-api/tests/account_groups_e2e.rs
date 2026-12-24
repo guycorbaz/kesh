@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -111,7 +112,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -185,7 +186,7 @@ async fn compte(
 ) -> i64 {
     accounts::create(
         pool,
-        c.admin_id,
+        Acteur::utilisateur(c.admin_id),
         NewAccount::new(
             company_id,
             numero,
@@ -212,7 +213,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
     let year = jour.year();
     let fy = fiscal_years::create(
         pool,
-        c.admin_id,
+        Acteur::utilisateur(c.admin_id),
         NewFiscalYear {
             company_id: c.company_id,
             name: format!("Exercice {year}"),
@@ -240,6 +241,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit,
@@ -247,6 +249,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -631,7 +634,7 @@ async fn reactivation_sous_un_compte_bancaire_refusee(pool: MySqlPool) {
         .unwrap()
         .unwrap()
         .version;
-    accounts::archive(&pool, enfant, v, c.admin_id)
+    accounts::archive(&pool, enfant, v, Acteur::utilisateur(c.admin_id))
         .await
         .unwrap();
     sqlx::query("UPDATE accounts SET postable = TRUE WHERE id = ?")

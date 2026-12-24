@@ -25,17 +25,51 @@
 //!
 //! ⛔ Les scénarios ne changent pas après la capture : un scénario modifié comparerait
 //! autre chose que ce qui a été capturé. Les lignes se construisent par le seul [`ligne`].
+//!
+//! **Story 85-6 — recapture, et son motif.** Le PDF change : le pied complet (net, TVA par
+//! taux avec sa base, brut) remplace le récapitulatif, et tout taux s'écrit par
+//! `format_vat_rate` (`8.1%`, `0%` en anglais, au lieu de `8.10%`, `0.00%`, C-6-12). Les neuf
+//! scénarios impriment un taux dans la colonne *TVA* : leurs empreintes changent toutes. Les
+//! références de 0.19.0 restent **gelées** dans `avant-0.20.0/` ; celles de la 85-6 sont dans
+//! `apres-85-6/`, capturées par
+//! `KESH_REFERENCES=ecrire cargo nextest run -p kesh-qrbill --test rendu_avant_apres
+//! --run-ignored only -E 'test(capturer_references_apres_85_6)'`. Ce qui ne doit pas changer
+//! se compare **aux références gelées** : les montants (AC-3, `aucun_montant_ne_change`) et,
+//! pour une pièce sans TVA ni arrondi, tout le texte une fois chaque taux remplacé par un
+//! même jeton (`sans_tva_le_texte_ne_change_qu_aux_taux`).
+//!
+//! **Story 85-9 — seconde capture de `apres-85-6/`, et son motif.** Une espace ordinaire
+//! précède désormais « % » dans les quatre langues (#2053) : en anglais, langue de ces
+//! scénarios, `8.1 %` et `0 %` au lieu de `8.1%` et `0%`. Seuls les taux changent ; les
+//! références ont été effacées puis recapturées par la même commande.
+//!
+//! **Story 85-11 — troisième jeu, `apres-85-11/`, et le classement des écarts.** Le modèle
+//! paginé de `main` (fix-1374) l'a emporté sur le PDF d'une page de la 85-6 ; la 85-11 y porte
+//! le pied complet, le libellé du total selon les taux, les conditions à gauche du total, les
+//! mentions et les numéros TVA. Le nouveau jeu est capturé **une fois** par
+//! `KESH_REFERENCES=ecrire cargo nextest run -p kesh-qrbill --test rendu_avant_apres
+//! --run-ignored only -E 'test(capturer_references_apres_85_11)'`, et comparé exactement
+//! (`neuf_pieces_chiffrees_se_rendent_comme_apres_85_11`). Les jeux d'avant (`avant-0.20.0/`,
+//! `apres-85-6/`) ne sont **jamais régénérés** : l'écart du rendu à chacun est **classé** par
+//! `kesh_qrbill::fixtures::classer_les_ecarts` (C-11-8, liste fermée de catégories), et un
+//! texte non classé fait rougir (`les_ecarts_aux_references_sont_ceux_de_l_epic_85`).
 
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
+use kesh_core::accounting::pied::{ArrondiPied, Pied, TauxPied};
+use kesh_qrbill::empreinte::textes_par_page;
 use kesh_qrbill::empreinte::{
     Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     sources_sha256,
 };
+use kesh_qrbill::fixtures::{
+    LIBELLES_ANGLAIS, classer_les_ecarts, montants_comparables, piece_de_test, taux_normalises,
+    textes_empiles,
+};
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date, validation::build_qrr,
 };
 use printpdf::{BuiltinFont, Color, Line, Mm, OffsetDateTime, PdfDocument, Point, Rgb};
@@ -61,8 +95,19 @@ fn racine_du_depot() -> PathBuf {
         .expect("racine du dépôt")
 }
 
+/// Les références gelées de la 0.19.0 (capture de la 49-1b).
 fn dossier_des_references() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/avant-0.20.0")
+}
+
+/// Les références de la Story 85-6 (pied complet, écriture des taux).
+fn dossier_apres_85_6() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/apres-85-6")
+}
+
+/// Les références de la Story 85-11 (pied complet dans la pagination de `main`).
+fn dossier_apres_85_11() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/apres-85-11")
 }
 
 /// Date de création figée : elle n'entre pas dans l'empreinte, mais deux rendus d'un même
@@ -104,41 +149,59 @@ fn debiteur() -> Address {
     adresse("Pia Rutschmann", "Marktgasse", "28", "9400", "Rorschach")
 }
 
-/// Les sommes d'un document, faites comme `kesh-api` les fait : sous-total de toutes les
-/// lignes, TVA par taux arrondie au centime (taux nul écarté), total = HT + TVA + arrondi.
-fn sommes(
-    lignes: &[InvoiceLinePdf],
-    arrondi: Decimal,
-) -> (Decimal, Vec<InvoiceVatLinePdf>, Decimal) {
-    let sous_total: Decimal = lignes.iter().map(|l| l.line_total).sum();
-    let mut par_taux: Vec<InvoiceVatLinePdf> = Vec::new();
-    for l in lignes.iter().filter(|l| l.vat_rate > Decimal::ZERO) {
-        let tva = (l.line_total * l.vat_rate / dec!(100)).round_dp(2);
-        match par_taux.iter_mut().find(|v| v.rate_percent == l.vat_rate) {
-            Some(v) => v.amount += tva,
-            None => par_taux.push(InvoiceVatLinePdf {
-                rate_percent: l.vat_rate,
-                amount: tva,
+/// Les sommes d'un document **telles que la capture de 0.19.0 les a faites** (sa fonction
+/// `sommes`, gelée avec les scénarios), portées par un pied écrit à la main (Story 85-6) :
+/// sous-total de toutes les lignes, TVA par taux arrondie ligne par ligne par `round_dp`
+/// (arrondi bancaire, celui de la capture — non celui de la production), total = HT + TVA +
+/// arrondi. Le pied ne recalcule rien : les montants imprimés restent ceux des références.
+fn pied_d_avant(lignes: &[InvoiceLinePdf], arrondi: Decimal) -> Pied {
+    let net: Decimal = lignes.iter().map(|l| l.line_total).sum();
+    let mut par_taux: Vec<TauxPied> = Vec::new();
+    for l in lignes {
+        let tva = if l.vat_rate > Decimal::ZERO {
+            (l.line_total * l.vat_rate / dec!(100)).round_dp(2)
+        } else {
+            Decimal::ZERO
+        };
+        match par_taux.iter_mut().find(|t| t.taux == l.vat_rate) {
+            Some(t) => {
+                t.net += l.line_total;
+                t.tva += tva;
+                t.brut += l.line_total + tva;
+            }
+            None => par_taux.push(TauxPied {
+                taux: l.vat_rate,
+                net: l.line_total,
+                tva,
+                brut: l.line_total + tva,
+                par_code: Vec::new(),
             }),
         }
     }
-    let tva: Decimal = par_taux.iter().map(|v| v.amount).sum();
-    (sous_total, par_taux, sous_total + tva + arrondi)
+    par_taux.sort_by_key(|t| std::cmp::Reverse(t.taux));
+    let brut: Decimal = par_taux.iter().map(|t| t.brut).sum();
+    Pied {
+        net,
+        par_taux,
+        brut,
+        arrondi,
+        total: brut + arrondi,
+    }
 }
 
 /// Une facture : numéro, lignes, arrondi ; le message de la QR est celui que produit l'API
-/// (« Facture <numéro> »).
+/// (« Facture <numéro> »). Story 85-6 : les sommes sont celles de la capture ([`pied_d_avant`]).
 fn facture(
     numero: &str,
     lignes: Vec<InvoiceLinePdf>,
     arrondi: Decimal,
 ) -> (QrBillData, InvoicePdfData) {
-    let (subtotal_ht, vat_lines, total) = sommes(&lignes, arrondi);
+    let pied = pied_d_avant(&lignes, arrondi);
     let data = QrBillData {
         creditor_iban: "CH4431999123000889012".into(),
         creditor: creancier(),
         ultimate_debtor: Some(debiteur()),
-        amount: Some(total.round_dp(2)),
+        amount: Some(pied.total.round_dp(2)),
         currency: Currency::Chf,
         reference: Reference::Qrr(build_qrr(1, 42).expect("QRR")),
         unstructured_message: Some(format!("Facture {numero}")),
@@ -152,20 +215,10 @@ fn facture(
         creditor_name: "Robert Schneider SA".into(),
         creditor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
         creditor_ide: Some("CHE-123.456.789 TVA".into()),
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
         debtor_name: "Pia Rutschmann".into(),
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
-        debtor_client_number: None,
-        lines: lignes,
-        subtotal_ht,
-        vat_lines,
-        rounding: arrondi,
-        total,
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        pied,
+        ..piece_de_test(lignes)
     };
     (data, invoice)
 }
@@ -225,12 +278,11 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
             lignes(5, dec!(33.31), &[dec!(8.10), dec!(2.60)]),
             Decimal::ZERO,
         );
-        let brut = inv.total;
+        let brut = inv.pied.total;
         let arrondi = (brut * dec!(20)).round() / dec!(20) - brut;
         assert!(!arrondi.is_zero(), "S2 doit porter un arrondi");
-        inv.rounding = arrondi;
-        inv.total = brut + arrondi;
-        data.amount = Some(inv.total.round_dp(2));
+        inv.pied = inv.pied.avec_arrondi(ArrondiPied::Fige(arrondi));
+        data.amount = Some(inv.pied.total.round_dp(2));
         sortie.push(("S2-facture-deux-taux-arrondi", rendre((data, inv))));
     }
 
@@ -268,7 +320,7 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
         );
         let reste = dec!(116.20);
         inv.reminder = Some(ReminderPdf {
-            amount_settled: inv.total - reste,
+            amount_settled: inv.pied.total - reste,
             amount_due: reste,
             fees: dec!(20.00),
         });
@@ -290,9 +342,12 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
         sortie.push(("S6-facture-non-assujettie", rendre((data, inv))));
     }
 
-    // S7 — une description de plus de 45 caractères (réduite à 44 et « … », D8).
+    // S7 — une description de 64 caractères, d'environ 90,7 mm à 9 pt : réduite à 44 et « … »
+    // en 0.19.0, elle s'imprime entière sur deux rangées depuis la 106-2 (#1363). S7 sort de la
+    // comparaison à la référence (voir `s7_la_designation_longue_se_coupe_en_deux_rangees`) ;
+    // sa référence reste celle de la 0.19.0, non régénérée.
     sortie.push((
-        "S7-facture-description-longue",
+        NOM_S7,
         rendre(facture(
             "F-2026-0007",
             vec![
@@ -364,7 +419,7 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
 
 /// Rend chaque scénario retenu par `filtre`, l'écrit ou le compare selon `mode`, et rend
 /// les écarts **par scénario** (vide : tout égale la référence).
-fn verifier(mode: ModeReferences, filtre: impl Fn(&str) -> bool) -> Vec<String> {
+fn verifier(mode: ModeReferences, dossier: &Path, filtre: impl Fn(&str) -> bool) -> Vec<String> {
     let mut ecarts = Vec::new();
     for (nom, pdf) in scenarios().into_iter().filter(|(nom, _)| filtre(nom)) {
         let obtenue = empreinte(&pdf);
@@ -377,7 +432,7 @@ fn verifier(mode: ModeReferences, filtre: impl Fn(&str) -> bool) -> Vec<String> 
                 .expect("second rendu");
             assert_eq!(obtenue, second, "{nom} : deux rendus, deux empreintes");
         }
-        let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
+        let chemin = dossier.join(format!("{nom}.empreinte"));
         for e in ecrire_ou_comparer(mode, &chemin, &obtenue) {
             ecarts.push(format!("{nom} : {e}"));
         }
@@ -385,16 +440,13 @@ fn verifier(mode: ModeReferences, filtre: impl Fn(&str) -> bool) -> Vec<String> 
     ecarts
 }
 
-/// **T0** — capture (`KESH_REFERENCES=ecrire`) ou relecture (`comparer`, par défaut) des
-/// références de l'AC1. Ne se lance qu'à la main, dans le worktree de capture.
-#[test]
-#[ignore = "capture des références de la 0.19.0 (étape 0 de la 49-1b) : KESH_REFERENCES=ecrire|comparer"]
-fn capturer_references_avant_0_20_0() {
+/// Capture (`KESH_REFERENCES=ecrire`) ou relecture des références d'un dossier.
+fn capturer(dossier: &Path) {
     let mode = mode_references();
-    let ecarts = verifier(mode, |_| true);
+    let ecarts = verifier(mode, dossier, |_| true);
     if mode == ModeReferences::Ecrire {
         ecrire_sans_ecraser(
-            &dossier_des_references().join("sources.sha256"),
+            &dossier.join("sources.sha256"),
             &sources_sha256(&racine_du_depot(), SOURCES_DU_RENDU),
         );
     }
@@ -405,21 +457,211 @@ fn capturer_references_avant_0_20_0() {
     );
 }
 
-/// **T1 (AC1)** — les neuf pièces chiffrées se rendent comme en 0.19.0 : condensat des
-/// opérations, polices, ressources, `MediaBox`, pages et textes égaux à leur référence.
+/// **T0** — capture (`KESH_REFERENCES=ecrire`) ou relecture (`comparer`, par défaut) des
+/// références de l'AC1. Ne se lance qu'à la main, dans le worktree de capture.
 #[test]
-fn neuf_pieces_chiffrees_se_rendent_comme_en_0_19_0() {
-    let ecarts = verifier(ModeReferences::Comparer, |_| true);
+#[ignore = "capture des références de la 0.19.0 (étape 0 de la 49-1b) : KESH_REFERENCES=ecrire|comparer"]
+fn capturer_references_avant_0_20_0() {
+    capturer(&dossier_des_references());
+}
+
+/// Le scénario dont la désignation dépasse 87 mm (106-2, #1363).
+const NOM_S7: &str = "S7-facture-description-longue";
+
+/// Le scénario dont le numéro de facture (66 caractères) dépasse 70 mm : il se coupe en trois
+/// lignes dans le bloc de droite depuis la 108-6 (#293).
+const NOM_S9: &str = "S9-facture-message-long";
+
+/// **T0-bis (Story 85-6)** — capture des références du rendu de la 85-6.
+#[test]
+#[ignore = "capture des références de la 85-6 : KESH_REFERENCES=ecrire|comparer"]
+fn capturer_references_apres_85_6() {
+    capturer(&dossier_apres_85_6());
+}
+
+/// **T0-ter (Story 85-11, C-11-14)** — capture des références du rendu de la 85-11, dans un
+/// dossier neuf (`ecrire_sans_ecraser` garde les anciens).
+#[test]
+#[ignore = "capture des références de la 85-11 : KESH_REFERENCES=ecrire|comparer"]
+fn capturer_references_apres_85_11() {
+    capturer(&dossier_apres_85_11());
+}
+
+/// **AC-14 (Story 85-11, C-11-9)** — réécrit depuis `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`,
+/// qui comparait à un rendu d'une page : les neuf pièces chiffrées (S7 comprise, capturée avec
+/// ses deux rangées) se rendent comme à leur capture de la 85-11 — condensat des opérations,
+/// polices, ressources, `MediaBox`, pages et textes égaux à leur référence. S9 en est retirée
+/// depuis la 108-6 (#293) : son numéro long se coupe en trois lignes ; elle a son test dédié
+/// (`s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge`), qui la compare à cette même capture.
+#[test]
+fn neuf_pieces_chiffrees_se_rendent_comme_apres_85_11() {
+    let ecarts = verifier(ModeReferences::Comparer, &dossier_apres_85_11(), |nom| {
+        nom != NOM_S9
+    });
     assert!(
         ecarts.is_empty(),
-        "le rendu d'une pièce chiffrée a changé depuis la 0.19.0 :\n{}",
+        "le rendu d'une pièce chiffrée a changé depuis la 85-11 :\n{}",
         ecarts.join("\n")
     );
 }
 
+/// Les textes d'une référence d'un dossier.
+fn textes_de(dossier: &Path, nom: &str) -> Vec<(f32, f32, String)> {
+    let chemin = dossier.join(format!("{nom}.empreinte"));
+    let texte = std::fs::read_to_string(&chemin)
+        .unwrap_or_else(|e| panic!("référence {} : {e}", chemin.display()));
+    Empreinte::relire(&texte)
+        .unwrap_or_else(|e| panic!("référence {} : {e}", chemin.display()))
+        .textes
+}
+
+/// **AC-13, C-11-8, C-11-11 (Story 85-11)** — le rendu de chaque scénario ne diffère de ses
+/// références d'avant (`avant-0.20.0/`, la 0.19.0, qui remplace
+/// `neuf_pieces_chiffrees_se_rendent_comme_en_0_19_0` ; `apres-85-6/`, le rendu d'une page de
+/// la 85-6) **que par des écarts classés** : chaque texte s'apparie, un à un, selon la liste
+/// fermée des catégories de C-11-8 ; un texte non classé, ou décalé d'un Δy que les hauteurs
+/// connues n'expliquent pas, fait rougir. S7 se classe comme les autres (sa désignation en deux
+/// rangées est la catégorie 9) ; elle a en plus son test dédié. S9 n'y est plus classée depuis
+/// la 108-6 (#293) : son numéro long se coupe dans le bloc de droite, écart que la liste de
+/// C-11-8 ne connaît pas ; `s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge` la compare à
+/// sa capture de la 85-11, elle-même classée ici avant la 108-6. Le tableau des écarts admis
+/// s'imprime (`--no-capture`) pour le compte rendu de la story.
+#[test]
+fn les_ecarts_aux_references_sont_ceux_de_l_epic_85() {
+    let mut rouges = Vec::new();
+    for (nom, pdf) in scenarios() {
+        if nom == NOM_S9 {
+            continue;
+        }
+        let qr = !nom.contains("avoir");
+        let pages = textes_par_page(&pdf);
+        for dossier in [dossier_des_references(), dossier_apres_85_6()] {
+            let classement = classer_les_ecarts(&textes_de(&dossier, nom), &pages, qr);
+            let jeu = dossier.file_name().unwrap().to_string_lossy().to_string();
+            for a in &classement.admis {
+                println!("{jeu} {nom} : {a}");
+            }
+            for e in classement.non_classes {
+                rouges.push(format!("{jeu} {nom} : {e}"));
+            }
+        }
+    }
+    assert!(
+        rouges.is_empty(),
+        "écarts non classés :\n{}",
+        rouges.join("\n")
+    );
+}
+
+/// Les textes d'une référence gelée de la 0.19.0.
+fn textes_de_reference(nom: &str) -> Vec<(f32, f32, String)> {
+    textes_de(&dossier_des_references(), nom)
+}
+
+/// **AC-3 (Story 85-6)** — aucun montant d'une pièce existante ne change : pour chaque
+/// scénario (pièces `per_line`), le total, la TVA par taux (montants seuls, triés : l'ordre
+/// des taux suit désormais le pied), l'arrondi, le sous-total (devenu *Net* au format
+/// complet), le bloc du rappel et **toute la section de paiement** (montant de la QR) sont
+/// égaux à ceux du rendu gelé de 0.19.0 — l'oracle est le texte du rendu d'avant, non un
+/// recalcul par `pied`. Les taux, dont l'écriture change (C-6-12), sont hors de l'oracle.
+#[test]
+fn aucun_montant_ne_change() {
+    let mut ecarts = Vec::new();
+    for (nom, pdf) in scenarios() {
+        let qr = !nom.contains("avoir");
+        let avant = montants_comparables(&textes_de_reference(nom), &LIBELLES_ANGLAIS, qr);
+        // Story 85-11 : une pièce paginée (S2 passe en (B), sa section seule en page 2) se lit
+        // page par page, empilée (`textes_empiles`) : la section est celle de la dernière page.
+        let apres = montants_comparables(
+            &textes_empiles(&textes_par_page(&pdf)),
+            &LIBELLES_ANGLAIS,
+            qr,
+        );
+        assert!(
+            avant
+                .iter()
+                .any(|(groupe, m)| groupe == "total" && !m.is_empty()),
+            "{nom} : l'oracle doit lire le total"
+        );
+        for ((groupe, a), (_, b)) in avant.iter().zip(&apres) {
+            if a != b {
+                ecarts.push(format!("{nom} : {groupe} {a:?} ≠ {b:?}"));
+            }
+        }
+    }
+    assert!(ecarts.is_empty(), "{}", ecarts.join("\n"));
+}
+
+/// **AC-16 (Story 85-6) — la preuve que le format n'a pas bougé ailleurs** : pour une pièce
+/// sans TVA ni arrondi (S3, S6), le texte extrait d'avant (référence gelée de 0.19.0) et de
+/// maintenant sont égaux — positions comprises — une fois chaque taux remplacé par un même
+/// jeton des deux côtés — **hors les conditions de paiement**, qui ont changé de place par
+/// décision (revue P1 de la 85-6, M-1 et axe 2 : sur la ligne du total, à sa gauche, au lieu
+/// de 8 mm plus bas, où elles chevauchaient le total à la place exacte) ; le test vérifie
+/// leur nouvelle place. Story 85-11 (C-11-11) : rétabli sur la pagination ; il admet, en plus
+/// des taux, la seule catégorie 3 de C-11-8 (*Total* sans taux positif).
+#[test]
+fn sans_tva_le_texte_ne_change_qu_aux_taux() {
+    let conditions = "Payment terms: 30 jours net";
+    for nom in ["S3-facture-huit-lignes", "S6-facture-non-assujettie"] {
+        let pdf = scenarios()
+            .into_iter()
+            .find(|(n, _)| *n == nom)
+            .map(|(_, pdf)| pdf)
+            .expect("scénario");
+        // Le libellé du total d'une pièce sans taux positif est devenu « Total » (revue P2,
+        // décision du coordinateur) : il se compare sous un même jeton.
+        let sans_conditions = |textes: Vec<(f32, f32, String)>| {
+            taux_normalises(textes)
+                .into_iter()
+                .filter(|(_, _, t)| t != conditions)
+                .map(|(x, y, t)| {
+                    if t == "Total (incl. VAT)" && x < 179.0 {
+                        (x, y, "Total".to_string())
+                    } else {
+                        (x, y, t)
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let avant = sans_conditions(textes_de_reference(nom));
+        let textes = empreinte(&pdf).textes;
+        let apres = sans_conditions(textes.clone());
+        assert!(
+            avant.iter().any(|(_, _, t)| t == "<taux>"),
+            "{nom} : la référence doit imprimer des taux"
+        );
+        assert_eq!(avant, apres, "{nom}");
+        let y_de = |t: &str| {
+            textes
+                .iter()
+                .find(|(_, _, x)| x == t)
+                .map(|(_, y, _)| *y)
+                .unwrap_or_else(|| panic!("{nom} : « {t} » absent"))
+        };
+        assert!(
+            !textes.iter().any(|(_, _, t)| t == "Total (incl. VAT)"),
+            "{nom} : sans taux positif, le total s'intitule « Total »"
+        );
+        let total_y = textes
+            .iter()
+            .find(|(x, _, t)| t == "Total" && *x < 179.0)
+            .map(|(_, y, _)| *y)
+            .expect("le libellé du total");
+        assert_eq!(
+            y_de(conditions),
+            total_y,
+            "{nom} : les conditions sur la ligne du total"
+        );
+    }
+}
+
 /// **T2 (AC1, D5)** — les deux coupes de la section de paiement que la généralisation de
 /// `couper_ligne` touche sont inchangées : l'adresse (S8) et le message au palier P0 (S9).
-/// Chaque scénario se compare et se rapporte **séparément**.
+/// Chaque scénario se compare et se rapporte **séparément**. Story 85-11 (C-11-11) : la
+/// section de paiement (la dernière page, sous 105 mm) égale **exactement** celle de la 0.19.0,
+/// et le rendu entier sa référence `apres-85-11/` — sauf S9, comparé **sous le séparateur**
+/// seulement (108-6) : le bloc de droite, au-dessus, change avec son numéro long.
 #[test]
 fn les_deux_coupes_de_la_qr_sont_inchangees() {
     let mut rouges = Vec::new();
@@ -427,12 +669,142 @@ fn les_deux_coupes_de_la_qr_sont_inchangees() {
         "S8-facture-sans-reference-adresses-longues",
         "S9-facture-message-long",
     ] {
-        let ecarts = verifier(ModeReferences::Comparer, |nom| nom == scenario);
+        let pdf = scenarios()
+            .into_iter()
+            .find(|(n, _)| *n == scenario)
+            .map(|(_, pdf)| pdf)
+            .expect("scénario");
+        let section = |textes: Vec<(f32, f32, String)>| {
+            textes
+                .into_iter()
+                .filter(|(_, y, _)| *y < 105.0)
+                .collect::<Vec<_>>()
+        };
+        let avant = section(textes_de_reference(scenario));
+        let apres = section(textes_par_page(&pdf).pop().expect("une page"));
+        if avant != apres {
+            rouges.push(format!(
+                "{scenario} ROUGE : la section diffère de la 0.19.0"
+            ));
+        }
+        // 108-6 (#293) : le numéro long de S9 change son bloc de droite ; il a son test
+        // dédié (`s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge`).
+        if scenario == NOM_S9 {
+            continue;
+        }
+        let ecarts = verifier(ModeReferences::Comparer, &dossier_apres_85_11(), |nom| {
+            nom == scenario
+        });
         if !ecarts.is_empty() {
             rouges.push(format!("{scenario} ROUGE :\n{}", ecarts.join("\n")));
         }
     }
     assert!(rouges.is_empty(), "{}", rouges.join("\n\n"));
+}
+
+/// Les ordonnées du séparateur de la section de paiement (SIX).
+const SEP_Y: f32 = 105.0;
+
+fn proche(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.01
+}
+
+fn pdf_du_scenario(nom: &str) -> Vec<u8> {
+    scenarios()
+        .into_iter()
+        .find(|(n, _)| *n == nom)
+        .map(|(_, pdf)| pdf)
+        .unwrap_or_else(|| panic!("scénario {nom}"))
+}
+
+/// La référence d'un scénario dans sa capture de la 85-11 (`apres-85-11/`), le rendu d'avant
+/// la 108-6 : la fusion de la release 0.29.0 a remplacé la référence de la 0.19.0, dont le
+/// rendu de l'Epic 85 diffère ailleurs que dans le bloc de droite.
+fn reference_de(nom: &str) -> Empreinte {
+    let texte = std::fs::read_to_string(dossier_apres_85_11().join(format!("{nom}.empreinte")))
+        .unwrap_or_else(|e| panic!("référence de {nom} : {e}"));
+    Empreinte::relire(&texte).expect("empreinte relue")
+}
+
+/// **108-6 (#293, AC1-bis)** — S9, dont le numéro (« Invoice number: F-2026-RENOVATION-… »,
+/// 66 caractères, plus large que 70 mm) se coupe en trois lignes, ne diffère de sa référence
+/// non régénérée (capture de la 85-11) que par le bloc de droite : mêmes pages, polices, ressources, `MediaBox` ;
+/// tout texte hors de `x = 120` (au-dessus du séparateur) identique ; à `x = 120` sous le
+/// titre, deux lignes de plus, la date et l'échéance décalées d'exactement deux pas de 4,5 mm.
+#[test]
+fn s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge() {
+    let obtenue = empreinte(&pdf_du_scenario(NOM_S9));
+    let reference = reference_de(NOM_S9);
+    assert_eq!(obtenue.pages, 1);
+    assert_eq!(obtenue.pages, reference.pages);
+    assert_eq!(obtenue.media_box, reference.media_box);
+    assert_eq!(obtenue.polices, reference.polices);
+    assert_eq!(obtenue.ressources, reference.ressources);
+
+    let dans_le_bloc = |t: &&(f32, f32, String)| proche(t.0, 120.0) && t.1 < 275.0 && t.1 > SEP_Y;
+    let tri = |a: &(f32, f32, String), b: &(f32, f32, String)| {
+        b.1.total_cmp(&a.1)
+            .then(a.0.total_cmp(&b.0))
+            .then(a.2.cmp(&b.2))
+    };
+    // Hors du bloc : identique.
+    let mut attendus: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    let mut obtenus: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    attendus.sort_by(tri);
+    obtenus.sort_by(tri);
+    assert_eq!(attendus.len(), obtenus.len());
+    for (a, o) in attendus.iter().zip(&obtenus) {
+        assert!(
+            proche(a.0, o.0) && proche(a.1, o.1) && a.2 == o.2,
+            "attendu {a:?}, obtenu {o:?}"
+        );
+    }
+    // Le bloc : trois lignes pour le numéro au lieu d'une, puis date et échéance décalées.
+    let mut avant: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    let mut apres: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    avant.sort_by(tri);
+    apres.sort_by(tri);
+    assert_eq!(avant.len(), 3, "{avant:?}");
+    assert_eq!(apres.len(), 5, "{apres:?}");
+    assert_eq!(apres[0].2, "Invoice number:");
+    assert!(proche(apres[0].1, avant[0].1));
+    let numero = format!("{}{}", apres[1].2, apres[2].2);
+    assert_eq!(
+        format!("Invoice number: {numero}"),
+        avant[0].2,
+        "le numéro entier"
+    );
+    for (_, _, t) in &apres {
+        assert!(
+            kesh_qrbill::largeur_mm(t, 9.0, false) <= 70.0 + 0.01,
+            "« {t} »"
+        );
+    }
+    for k in [1usize, 2] {
+        let (a, o) = (&avant[k], &apres[k + 2]);
+        assert_eq!(a.2, o.2);
+        assert!(proche(o.1, a.1 - 2.0 * 4.5), "{a:?} → {o:?}");
+    }
 }
 
 // ----- T1-bis : l'empreinte distingue un rendu d'un autre -----
@@ -531,4 +903,105 @@ fn l_empreinte_change_des_qu_un_rendu_change() {
         indistinctes.is_empty(),
         "l'empreinte ne distingue pas du témoin : {indistinctes:?}"
     );
+}
+
+/// **106-2 (#1363, AC-2)** — S7, dont la désignation (« Entretien annuel de la chaudière et des
+/// radiateurs du bâtiment B », plus large que 87 mm) se coupe en deux rangées, ne diffère de sa
+/// référence de la 0.19.0 que par cette désignation et le décalage de ce qui la suit :
+/// mêmes polices, mêmes ressources, même `MediaBox`, **une seule page** ; la rangée de tête est
+/// à l'ordonnée de l'ancienne désignation ; ce qui est au-dessus du séparateur de la section de
+/// paiement et sous la désignation descend d'exactement 5 mm (une rangée de plus), le reste est
+/// à la même place. Aucune référence n'est régénérée.
+///
+/// **Story 85-11 (AC-13, C-11-8) — S7 fait foi, par le même classement.** La référence est
+/// désormais celle de la 85-6 (`apres-85-6/S7`), qui porte déjà le pied complet et les
+/// conditions sur la ligne du total : la seule catégorie admise est la 9 (désignation en deux
+/// rangées), le total des décalages sous la désignation vaut donc 5 mm exactement. Le
+/// classement (`classer_les_ecarts`) ne rend aucun écart non classé. S7 reste sur une page :
+/// son bloc de fin (29,5 mm) tient au-dessus de la section (cas (A)) ; si elle passait sur deux
+/// pages (catégorie 8), l'assertion des pages le dirait.
+#[test]
+fn s7_la_designation_longue_se_coupe_en_deux_rangees() {
+    let pdf = scenarios()
+        .into_iter()
+        .find(|(nom, _)| *nom == NOM_S7)
+        .map(|(_, pdf)| pdf)
+        .expect("scénario S7");
+    let obtenue = empreinte(&pdf);
+    let classement = classer_les_ecarts(
+        &textes_de(&dossier_apres_85_6(), NOM_S7),
+        &textes_par_page(&pdf),
+        true,
+    );
+    assert!(
+        classement.non_classes.is_empty(),
+        "{:?}",
+        classement.non_classes
+    );
+    assert!(
+        classement.admis.iter().any(|a| a.starts_with("9 :")),
+        "{:?}",
+        classement.admis
+    );
+    let texte = std::fs::read_to_string(dossier_apres_85_6().join(format!("{NOM_S7}.empreinte")))
+        .expect("référence de S7");
+    let reference = Empreinte::relire(&texte).expect("empreinte relue");
+    assert_eq!(
+        obtenue.pages, reference.pages,
+        "S7 a changé de nombre de pages (catégorie 8) : son bloc de fin ne tient plus au-dessus \
+         de la section"
+    );
+    assert_eq!(obtenue.media_box, reference.media_box);
+    assert_eq!(obtenue.polices, reference.polices);
+    assert_eq!(obtenue.ressources, reference.ressources);
+
+    let proche = |a: f32, b: f32| (a - b).abs() < 0.01;
+    // La désignation de la référence (tronquée) et ses deux rangées d'aujourd'hui.
+    let (_, y0, tronquee) = reference
+        .textes
+        .iter()
+        .find(|(x, _, t)| proche(*x, 20.0) && t.starts_with("Entretien annuel"))
+        .expect("désignation de la référence")
+        .clone();
+    assert!(tronquee.ends_with('…'));
+    let rangees: Vec<&(f32, f32, String)> = obtenue
+        .textes
+        .iter()
+        .filter(|(x, y, _)| proche(*x, 20.0) && (proche(*y, y0) || proche(*y, y0 - 5.0)))
+        .collect();
+    assert_eq!(rangees.len(), 2, "{rangees:?}");
+    assert!(proche(rangees[0].1, y0) && proche(rangees[1].1, y0 - 5.0));
+    assert_eq!(
+        format!("{} {}", rangees[0].2, rangees[1].2),
+        "Entretien annuel de la chaudière et des radiateurs du bâtiment B"
+    );
+    // Le reste : la référence, décalée de 5 mm sous la désignation et au-dessus de la section.
+    let mut attendus: Vec<(f32, f32, String)> = Vec::new();
+    for (x, y, t) in &reference.textes {
+        if proche(*x, 20.0) && proche(*y, y0) {
+            continue; // la désignation, remplacée par ses deux rangées
+        }
+        let decale = *y < y0 - 0.01 && *y > 105.0;
+        attendus.push((*x, if decale { *y - 5.0 } else { *y }, t.clone()));
+    }
+    let mut obtenus: Vec<(f32, f32, String)> = obtenue
+        .textes
+        .iter()
+        .filter(|r| !rangees.iter().any(|d| std::ptr::eq(*d, *r)))
+        .cloned()
+        .collect();
+    let tri = |a: &(f32, f32, String), b: &(f32, f32, String)| {
+        b.1.total_cmp(&a.1)
+            .then(a.0.total_cmp(&b.0))
+            .then(a.2.cmp(&b.2))
+    };
+    attendus.sort_by(tri);
+    obtenus.sort_by(tri);
+    assert_eq!(attendus.len(), obtenus.len());
+    for (a, o) in attendus.iter().zip(&obtenus) {
+        assert!(
+            proche(a.0, o.0) && proche(a.1, o.1) && a.2 == o.2,
+            "attendu {a:?}, obtenu {o:?}"
+        );
+    }
 }

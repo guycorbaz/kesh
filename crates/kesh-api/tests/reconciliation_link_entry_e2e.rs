@@ -31,6 +31,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
@@ -156,7 +157,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -401,8 +402,9 @@ impl Ctx {
     async fn contact(&self, nom: &str, client: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -536,6 +538,7 @@ impl Ctx {
         let id = supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some(numero.into()),
@@ -547,6 +550,9 @@ impl Ctx {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: dec("1"),
                     unit_price: dec(montant),
@@ -554,7 +560,7 @@ impl Ctx {
                     expense_account_id: self.compte("4000"),
                 }],
             },
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -1010,7 +1016,7 @@ async fn ac2_7_le_domaine_de_la_29_8(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac2_8_reglements_fournisseur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let bank = ctx.banque(IBAN_A).await;
+    let bank = ctx.banque(IBAN_B).await;
 
     let fiche = ctx.facture_fournisseur("FF-1", "100.00").await;
     let e_fiche = ctx.payer_fournisseur(fiche, bank, "2026-06-20").await;
@@ -3269,6 +3275,13 @@ async fn s34_11b_ac4c_comptes_relies(pool: MySqlPool) {
 /// **une** contre-passation, aucun lien vivant. Tue M5 (lecture des autres
 /// liens avant le verrou de l'écriture : les deux voient l'autre côté, aucune
 /// contre-passation).
+///
+/// Story tva4b-4 (revue de code P2, M1) : une écriture propre qui ne paie
+/// aucune cible de TVA ne fait plus prendre la sentinelle de la société (étape
+/// 3 zéro de `cancel_in_tx`, revue P1 défaite) — les deux annulations attendent
+/// de nouveau le verrou de l'écriture, sonde d'origine. M5 rejouée à la revue
+/// P2 (lecture des autres liens juste avant l'étape 3 : sans sentinelle, il
+/// n'y a plus qu'une place avant le verrou de l'écriture) : le test rougit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s34_11b_ac4_deux_annulations_simultanees(pool: MySqlPool) {
     let ctx = monter(&pool).await;

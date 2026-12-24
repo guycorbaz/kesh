@@ -39,6 +39,7 @@
 //! régression subie par `accounts_role_backfill.rs` en Story 16-1a, où un test
 //! est devenu muet en gardant ses assertions vertes pour la mauvaise raison.
 
+use kesh_db::entities::Acteur;
 use sqlx::MySqlPool;
 
 use kesh_db::test_fixtures::seed_accounting_company;
@@ -1224,8 +1225,10 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
     // les deux taux distincts forcent DEUX lignes de crédit de TVA.
     let invoice_id = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -1234,6 +1237,8 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
             project_id: None,
             lines: vec![
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(3),
                     unit_price: dec!(33.35),
@@ -1242,6 +1247,8 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
                     line_type: kesh_db::entities::LineType::Priced,
                 },
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Marchandise".into(),
                     quantity: dec!(7),
                     unit_price: dec!(12.55),
@@ -1256,9 +1263,14 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
     .map(|(inv, _)| inv.id)
     .expect("création de la facture par le vrai chemin applicatif");
 
-    invoices::validate_invoice(&pool, seeded.company_id, invoice_id, seeded.admin_user_id)
-        .await
-        .expect("validation par le vrai chemin applicatif");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation par le vrai chemin applicatif");
 
     // L'invariant de la condition (3), MESURÉ sur la sortie du moteur et non
     // supposé : l'écriture porte exactement UNE ligne de crédit égale à

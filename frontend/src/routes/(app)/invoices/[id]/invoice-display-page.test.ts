@@ -23,6 +23,7 @@ const CATALOGUE: Record<string, string> = {
     "Le fichier \u2068{ $sha256 }\u2069.pdf manque dans le répertoire des documents.",
 };
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     k: string,
     fallback: string,
@@ -98,8 +99,22 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
   createCreditNote: (req: unknown) => createCreditNoteMock(req),
 }));
 
+// Story 85-4b (AC-3, AC-10) — statut TVA et codes à la date de la facture. Par défaut : société
+// non inscrite, aucun code (la fiche d'avant, plus le pied).
+const getVatStatusMock = vi.hoisted(() => vi.fn());
+vi.mock("$lib/features/vat-settings/vat-settings.api", () => ({
+  getVatStatus: (d: string) => getVatStatusMock(d),
+}));
+const listVatCodesMock = vi.hoisted(() => vi.fn());
+vi.mock("$lib/features/vat-codes/vat-codes.api", () => ({
+  listVatCodes: (d?: string) => listVatCodesMock(d),
+  proposeVatCode: vi.fn(),
+}));
+
 import Page from "./+page.svelte";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
+import { clePiece, retenir } from "$lib/features/invoices/invoice-warnings.svelte";
+import { unvalidateInvoice } from "$lib/features/invoices/invoices.api";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -138,6 +153,8 @@ function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
 
 beforeEach(() => {
   auth.currentUser.role = "Admin";
+  getVatStatusMock.mockResolvedValue({ subject: false, reason: "not_registered", setting: null });
+  listVatCodesMock.mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -510,5 +527,173 @@ describe("fiche facture — le compte de produit en lien (56-2, AC-2)", () => {
     await estLien("invoice-line-revenue-account-link-0", r);
     await estLien("invoice-line-revenue-account-link-1", r);
     expect(listFiscalYearsMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Story 85-4b (AC-6, AC-8, AC-10) — la fiche : colonne *Code*, `colspan` dérivés, pied commun,
+// pays et numéro TVA figés, avertissements retenus.
+describe("fiche facture — documents codés (85-4b)", () => {
+  const AT = { date: "2026-03-01", rate: "8.10", formBox: 303 };
+  const TVA = {
+    id: 1, code: "TVA", label: "Ventes au taux normal", kind: "sale", formBox: null, rateCategory: "normal",
+    methods: ["effective"], deductiblePct: "100.00", active: true, version: 1, inUse: false, equivalences: [],
+    jurisdiction: "CH", atDate: AT,
+  };
+  const INSCRITE = { subject: true, reason: null, setting: { method: "effective" } };
+  const ligneCodee = (vatCodeId: number | null) => ({ ...ligne(1, "1.0000"), vatCodeId, priceType: "net" });
+  const PIED = {
+    net: "10.0000",
+    vatByRate: [{ rate: "8.10", net: "10.0000", vat: "0.81", gross: "10.8100" }],
+    gross: "10.8100",
+    rounding: "-0.01",
+    total: "10.8000",
+  };
+
+  it("société non inscrite, sans code : ni colonne *Code* ; le pied sans taux positif est « Total » seul", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({
+        lines: [ligneCodee(null)],
+        footer: { net: "10.0000", vatByRate: [], gross: "10.0000", rounding: "0", total: "10.0000" },
+      } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    const total = await r.findByTestId("invoices-footer-total");
+    expect(total.textContent).toContain("Total");
+    expect(total.textContent).not.toContain("Total à payer");
+    expect(r.queryByTestId("invoices-footer-net")).toBeNull();
+    expect(r.queryByTestId("invoice-line-vat-code-0")).toBeNull();
+    // `colspan` : six colonnes, le libellé du pied en couvre cinq.
+    expect(total.querySelector("td")?.getAttribute("colspan")).toBe("5");
+  });
+
+  it("une ligne codée : colonne *Code* (libellé du code), 7 colonnes, `colspan` à 6 au pied et au reste dû", async () => {
+    getVatStatusMock.mockResolvedValue(INSCRITE);
+    listVatCodesMock.mockResolvedValue([TVA]);
+    getInvoiceMock.mockResolvedValue(
+      invoice({
+        lines: [ligneCodee(1)],
+        footer: PIED,
+        amountSettled: "5.00",
+        amountDue: "5.80",
+      } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    const code = await r.findByTestId("invoice-line-vat-code-0");
+    await waitFor(() => expect(code.textContent).toContain("TVA"));
+    expect(code.textContent).toContain("8,1 %");
+    expect(r.getByTestId("invoice-line-vat-rate-0").textContent?.trim()).toBe("8,1 %");
+    for (const id of ["invoices-footer-net", "invoices-footer-vat-8.10", "invoices-footer-gross", "invoices-footer-rounding", "invoices-footer-total"]) {
+      expect(r.getByTestId(id).querySelector("td")?.getAttribute("colspan"), id).toBe("6");
+    }
+    expect(r.getByTestId("invoices-footer-vat-8.10").textContent).toContain("TVA 8,1 %");
+    const du = r.getByTestId("invoice-amount-due").closest("tr")!;
+    expect(du.querySelector("td")?.getAttribute("colspan")).toBe("6");
+    // Aucun `colspan="5"` ne reste dans le tableau d'une facture codée.
+    expect(r.container.querySelectorAll('td[colspan="5"]').length).toBe(0);
+  });
+
+  it("facture validée : pays et numéro TVA figés affichés ; absents, rien (jamais « CH » par défaut)", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({ supplyCountry: "DE", customerVatNumber: "CHE109322551", footer: PIED } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    expect((await r.findByTestId("invoice-detail-supply-country")).textContent).toBe("DE");
+    expect(r.getByTestId("invoice-detail-customer-vat-number").textContent?.trim()).toBe("CHE-109.322.551 TVA");
+    cleanup();
+    getInvoiceMock.mockResolvedValue(invoice({ supplyCountry: null, customerVatNumber: null, footer: PIED } as unknown as Partial<InvoiceResponse>));
+    const r2 = render(Page);
+    await r2.findByTestId("invoices-footer-total");
+    expect(r2.queryByTestId("invoice-detail-supply-country")).toBeNull();
+    expect(r2.queryByTestId("invoice-detail-customer-vat-number")).toBeNull();
+  });
+
+  it("les avertissements retenus par le formulaire s’affichent en bandeau, une seule fois", async () => {
+    getInvoiceMock.mockResolvedValue(invoice({ footer: PIED, supplyCountry: "CH" } as unknown as Partial<InvoiceResponse>));
+    retenir(clePiece("invoice", 5), [{ code: "VAT_CODE_COUNTRY_MISMATCH", line: 1, details: { case: "domestic_customer" } }]);
+    const r = render(Page);
+    const bandeau = await r.findByTestId("invoice-warnings");
+    expect(bandeau.textContent).toContain("Ligne 1");
+    expect(bandeau.textContent).toContain("CH");
+    cleanup();
+    const r2 = render(Page);
+    await r2.findByTestId("invoices-footer-total");
+    expect(r2.queryByTestId("invoice-warnings")).toBeNull();
+  });
+});
+
+// Story 85-6b2 (AC-2, C-6b2-8, C-6b2-9, C-6b2-11) — la ligne « Autoliquidation par le preneur » de
+// la fiche : facture validée « oui » seulement ; brouillon « oui », « oui (proposée) », « non »
+// seulement si une proposition positive a été écartée ; aucune ligne sans proposition reçue ;
+// relecture après la dévalidation.
+describe("fiche facture — autoliquidation par le preneur (85-6b2)", () => {
+  const ligneRc = (r: { queryByTestId: (id: string) => HTMLElement | null }) =>
+    r.queryByTestId("invoice-detail-reverse-charge");
+  async function monter(partiel: Partial<InvoiceResponse>) {
+    getInvoiceMock.mockResolvedValue(invoice(partiel));
+    const r = render(Page);
+    await r.findByTestId("invoice-detail-date");
+    return r;
+  }
+
+  it("facture validée, case figée cochée : « oui »", async () => {
+    const r = await monter({ status: "validated", reverseCharge: true });
+    expect(ligneRc(r)?.textContent).toContain("Autoliquidation par le preneur");
+    expect(ligneRc(r)?.textContent).toContain("oui");
+    expect(ligneRc(r)?.textContent).not.toContain("proposée");
+  });
+
+  it("facture validée, case `false` ou `NULL` : aucune ligne", async () => {
+    let r = await monter({ status: "validated", reverseCharge: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "validated", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+  });
+
+  it("brouillon proposé : « oui (proposée) » ; proposition fausse ou absente : aucune ligne", async () => {
+    let r = await monter({ status: "draft", reverseCharge: null, reverseChargeProposed: true });
+    expect(ligneRc(r)?.textContent).toContain("oui (proposée)");
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: null, reverseChargeProposed: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+  });
+
+  it("brouillon à choix `false` : « non » seulement si `reverseChargeProposed` est vrai (M18)", async () => {
+    let r = await monter({ status: "draft", reverseCharge: false, reverseChargeProposed: true });
+    expect(ligneRc(r)?.textContent).toContain("non");
+    cleanup();
+    // Brouillon dévalidé sans proposition : aucune ligne.
+    r = await monter({ status: "draft", reverseCharge: false, reverseChargeProposed: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: true, reverseChargeProposed: false });
+    expect(ligneRc(r)?.textContent).toContain("oui");
+    expect(ligneRc(r)?.textContent).not.toContain("proposée");
+  });
+
+  it("après une dévalidation : la fiche relit la facture et montre la proposition reçue", async () => {
+    const r = await monter({ status: "validated", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+    // La réponse de la dévalidation ne porte pas `reverseChargeProposed` ; la relecture, si.
+    vi.mocked(unvalidateInvoice).mockResolvedValue(invoice({ status: "draft", reverseCharge: null, invoiceNumber: "F-2026-005" }));
+    getInvoiceMock.mockResolvedValue(invoice({ status: "draft", reverseCharge: null, reverseChargeProposed: true }));
+    getInvoiceMock.mockClear();
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-button"));
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(ligneRc(r)?.textContent).toContain("oui (proposée)"));
+  });
+
+  it("après une dévalidation, relecture en échec : la réponse de la dévalidation reste affichée", async () => {
+    const r = await monter({ status: "validated", reverseCharge: true });
+    vi.mocked(unvalidateInvoice).mockResolvedValue(invoice({ status: "draft", reverseCharge: true }));
+    getInvoiceMock.mockRejectedValue(new Error("réseau"));
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-button"));
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(r.queryByTestId("invoice-unvalidate-dialog")).toBeNull());
+    expect(ligneRc(r)?.textContent).toContain("oui");
   });
 });

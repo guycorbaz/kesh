@@ -34,22 +34,45 @@ Rien à faire~: chaque geste change l'état.
     \item Un tiret, ou le compte d'un brouillon daté hors de tout exercice, reste du texte sans lien. % R009 % R416
     \item Réglée en partie, la facture reste validée et s'affiche \emph{Partiellement payée}, avec son reste dû. À zéro, elle est payée. % R010
     \item La liste des factures montre l'état par une pastille~: \emph{Brouillon} grise, \emph{Validée} bleue, \emph{Annulée} rouge clair. Le mot est toujours écrit. % R459
-    \item Cette liste ne dit pas si une facture est payée~: une facture payée y reste \emph{Validée}. L'échéancier le dit (\S\ref{sec:echeancier}). % R459
+    \item Cette liste ne dit pas, ligne par ligne, si une facture est payée~: une facture payée y reste \emph{Validée}. Le contrôle \emph{Paiement}, au-dessus de la liste, la retrouve, et l'échéancier le dit (\S\ref{sec:echeancier}). % R459
+    \item Au-dessus de la liste, le contrôle \emph{Paiement} offre quatre choix~: \emph{Toutes}, \emph{Impayées}, \emph{En retard}, \emph{Payées}. À l'ouverture, \emph{Toutes}~: aucune facture n'est écartée. % R510
+    \item Une facture est \emph{payée} quand son reste dû est à zéro~: règlement complet, solde par abandon de créance ou par règlement groupé. Réglée en partie, elle compte parmi les \emph{Impayées}. Les \emph{Impayées} comprennent les factures \emph{En retard}. % R511
+    \item Une facture est \emph{en retard} dès le lendemain de son échéance, au jour de Zurich (comme dans l'échéancier)~; une facture sans échéance n'est jamais en retard. % R512
+    \item Seules les factures validées ont un paiement~: avec un choix autre que \emph{Toutes}, les brouillons et les factures annulées ne sont pas listés. % R513
+    \item Le statut et le paiement ne se contredisent pas. Avec un paiement choisi, \emph{Brouillon} et \emph{Annulée} sont grisés dans \emph{Statut}. Avec \emph{Brouillon} ou \emph{Annulée}, les paiements autres que \emph{Toutes} sont grisés. Pour les combiner, remettez d'abord le contrôle opposé sur \emph{Tous les statuts} (ou \emph{Validée}) ou sur \emph{Toutes}. % R514
+    \item Le choix se garde dans l'adresse de la page (\texttt{/invoices?paymentStatus=overdue})~: le rechargement et un lien partagé le retrouvent. Une valeur inconnue revient à \emph{Toutes}~; un lien qui demande à la fois \emph{Brouillon} ou \emph{Annulée} et un paiement garde le paiement et revient à \emph{Tous les statuts}. % R515
+    \item Choisir un paiement ramène à la première page et garde la recherche, le client, les dates et le tri~; le nombre de factures affiché suit le choix. \emph{Réinitialiser} ne l'efface pas. % R516
+    \item L'échéancier propose les mêmes quatre choix, mais s'ouvre sur \emph{Impayées}~; la liste des factures s'ouvre sur \emph{Toutes}. Dans l'échéancier, \emph{Toutes} ne montre que des factures validées~; dans la liste, \emph{Toutes} montre aussi les brouillons et les factures annulées. % R517
     \item Une facture dont les rappels sont suspendus porte aussi la pastille \emph{Suspendu}. Annulée ensuite, elle montre les deux pastilles, \emph{Annulée} et \emph{Suspendu}. % R459
     \item Partout où Kesh liste des factures ou des avoirs, le total est TVA comprise. % R449
     \item Chaque ligne de la liste des factures montre, sous \emph{Total TTC}, le total TVA comprise, arrondi compris, comme la fiche. Jamais le hors taxe. % R447
     \item Ce total est celui de la facture émise~: il ne déduit ni avoir ni règlement et reste affiché sur une facture annulée. Ce qui reste à payer se lit au reste dû de l'échéancier (\S\ref{sec:echeancier}). % R447
     \item Sans TVA, le total TVA comprise égale le hors taxe, à l'arrondi à 5~centimes près. % R447
     \item Dans la liste, les montants s'alignent à droite, en chiffres de même largeur. Une apostrophe sépare les milliers~: 1'081.00. % R460
-    \item Cliquer l'en-tête \emph{Total TTC} trie la liste sur ce total. % R448
+    \item À l'ouverture, la liste montre la facture la plus récente en tête. % R469
+    \item Cliquer l'en-tête \emph{Date}, \emph{Contact} ou \emph{Total TTC} trie la liste sur cette colonne. \emph{Contact} et \emph{Total TTC} commencent en croissant, \emph{Date} en décroissant. Cliquer la colonne déjà triée inverse le sens. % R448
+    \item Une flèche montre la colonne triée et le sens~: vers le haut, croissant~; vers le bas, décroissant. Une double flèche pâle signale une colonne que l'on peut trier. % R470
+    \item Le tri ramène à la première page. % R471
+    \item Au clavier, \emph{Tab} atteint l'en-tête, puis \emph{Entrée} ou \emph{Espace} trie. % R472
+    \item Au bout de chaque ligne, l'icône \emph{Voir} ouvre la facture et, sur un brouillon, l'icône \emph{Modifier} le formulaire. Une bulle d'aide les nomme, au survol de la souris ou au clavier. % R473
+    \item Le bouton \emph{Supprimer} n'apparaît que sur un brouillon, et pour l'administrateur seulement. % R474
+    \item Dans la liste des factures, sur la page d'une facture et dans l'échéancier, le rôle \emph{Consultation} ne voit ni les boutons ni les icônes des gestes qui lui sont refusés~; s'il ouvre l'adresse d'une page de saisie de facture, Kesh le renvoie à la liste des factures. % R1711
     \item Un ancien favori qui triait sur le hors taxe retombe sur le tri par date~; dans l'échéancier, sur le tri par échéance. % R448
-    \item Le pied du formulaire d'une facture montre le total hors taxe, \emph{Total HT}. Le total TVA comprise se lit sur la fiche, avec le récapitulatif de la TVA. % R450
-    \item La liste des factures montre 20~factures par page, avec leur nombre (« 3 factures »). % R462
-    \item S'il y a plus d'une page, la liste ajoute la plage affichée (« 21--40 sur 45 ») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif sur la première page, \emph{Suivant} sur la dernière. % R463
+    \item Le pied du formulaire d'une facture, comme celui de sa fiche, montre le \emph{Net}, la TVA de chaque taux, le \emph{Brut} et le \emph{Total à payer} (\S\ref{sec:pied-facture}). % R450
+    \item La liste des factures montre 20~factures par page, avec leur nombre («~3 factures~»). % R462
+    \item S'il y a plus d'une page, la liste ajoute la plage affichée («~21--40 sur 45~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif sur la première page, \emph{Suivant} sur la dernière. % R463
     \item À une seule page, la plage et les boutons n'apparaissent pas~: le nombre reste. % R464
     \item Quand vous supprimez la seule facture de la dernière page, la liste revient à la page d'avant au lieu de rester vide. % R465
     \item Le bouton \emph{Nouvelle facture}, avec un «~+~», est à droite du titre, sur la même ligne. % R466
-    \item Sans facture à montrer, que des filtres soient posés ou non, la liste le dit dans un cadre à bord pointillé~: « Aucune facture. » % R467
+    \item Sans facture à montrer, que des filtres soient posés ou non, la liste le dit dans un cadre à bord pointillé~: «~Aucune facture.~» % R467
+    \item Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1703
+    \item La recherche de la liste lit le nom du client, le numéro de facture et les conditions de paiement. Dans le nom du client, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~; dans le numéro et les conditions de paiement, le texte est cherché tel quel~: un «~\%~» retrouve donc «~2~\%~escompte~». Le nom retrouve aussi les factures dont le client contient l'un des mots du terme. % R1532
+    \item Les filtres \emph{Depuis} et \emph{Jusqu'à} se saisissent et s'affichent à la forme suisse, \texttt{04.12.2026}, quelle que soit la langue du navigateur~; l'adresse de la page garde les dates sous la forme \texttt{2026-12-04}. Le point, la barre oblique et le tiret sont acceptés (\texttt{4.12.2026}, \texttt{4/12/2026}, \texttt{4-12-2026}, le même séparateur deux fois~; l'espace, la virgule et un séparateur mêlé comme \texttt{4.12/2026} sont refusés), les zéros sont facultatifs, et l'année s'écrit toujours en entier, sur quatre chiffres~: \texttt{4.12.26} et \texttt{4.12} sont refusés. Son premier chiffre n'est jamais un zéro. Sont aussi refusés un jour inexistant (\texttt{31.04.2026}), huit chiffres collés ou du texte. La forme \texttt{2026-12-04} est acceptée. % R475
+    \item Kesh lit la date quand vous quittez le champ ou que vous appuyez sur \emph{Entrée}, jamais pendant la frappe, et la réécrit en entier (\texttt{4.12.2026} devient \texttt{04.12.2026}). Un champ vidé retire le filtre. Le champ n'a pas de calendrier~; la date se saisit au clavier. L'indication «~JJ.MM.AAAA~», en gris dans le champ vide, disparaît dès la première touche. % R476
+    \item Si le texte d'un filtre de date est illisible, le filtre garde sa dernière date et le message «~Saisissez une date au format 04.12.2026.~» s'affiche sous le champ jusqu'à ce que vous le corrigiez. % R477
+    \item \emph{Depuis} n'est comparé à \emph{Jusqu'à} (message «~La date « Depuis » doit être antérieure ou égale à « Jusqu'à »~») que si les deux dates sont lisibles. Tant que l'une des deux est illisible, des deux messages de date seul celui du format s'affiche, la liste ne se relance pas et reste filtrée par la dernière recherche valide~: le tri, la page, la recherche et les autres filtres ne s'appliquent pas non plus, la suppression d'un brouillon ne relit pas la liste, et l'adresse du navigateur garde l'ancienne valeur. La liste suit de nouveau dès que les deux dates sont lisibles. % R478
+    \item \emph{Réinitialiser} n'apparaît pas quand le contact et les deux dates retenus sont vides, même si un champ est illisible~: le message de format reste jusqu'à ce que vous retapiez la date. Si vous supprimez la dernière facture de la dernière page pendant qu'un champ est illisible, la liste peut afficher «~Aucune facture.~»~: il suffit de corriger la date pour qu'elle revienne. % R479
+    \item Le même champ de date sert au \emph{Début} et à la \emph{Fin} d'un compte analytique (\S\ref{sec:analytique-creer})~; les autres écrans gardent pour l'instant le champ de date de leur navigateur~: la forme affichée y dépend de la langue du navigateur. % R1702
 \end{itemize}
 
 %%── 2 ──
@@ -88,23 +111,23 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
     \item \emph{Compte analytique (optionnel)}, pour toute la facture, n'apparaît que si la société en a. Archivé, il n'est plus proposé~; une facture qui le porte affiche \emph{Compte analytique archivé}. % R419 % R420
-    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % report epic 75
-    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % report epic 75
-    \item Un avis dit que la création a peut-être abouti. % report epic 75
-    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % report epic 75
-    \item La saisie reste à l'écran pour la comparaison. % report epic 75
-    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % report epic 75
-    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % report epic 75
-    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % report epic 75
-    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % report epic 75
-    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % report epic 75
-    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % report epic 75
-    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % report epic 75
-    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % report epic 75
-    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % report epic 75
-    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % report epic 75
-    \item Un nouvel enregistrement ouvre alors l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré. % report epic 75
-    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % report epic 75
+    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % R1815
+    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % R1816
+    \item Un avis dit que la création a peut-être abouti. % R1817
+    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % R1818
+    \item La saisie reste à l'écran pour la comparaison. % R1819
+    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % R1820
+    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
+    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % R1822
+    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % R1823
+    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % R1824
+    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % R1825
+    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % R1826
+    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % R1827
+    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % R1827
+    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % R1828
+    \item Si la première modification a été écrite, un nouvel enregistrement ouvre l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré~; vos modifications non enregistrées sont alors perdues. % R1829
+    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % R1830
 \end{itemize}
 
 %%── 3 ──
@@ -128,9 +151,11 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
     \item Le type d'une ligne ne change plus. Supprimez-la et ajoutez-en une autre. % R023
     \item Un commentaire vide bloque l'enregistrement~; le message nomme la ligne. % R024
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
-    \item Un commentaire s'imprime sur autant de lignes que son texte en demande. % R026
+    \item Un commentaire s'imprime sur autant de lignes que son texte en demande (\S\ref{sec:facture-plusieurs-pages}). % R026
     \item Une facture de commentaires seuls s'enregistre en brouillon, mais ne se valide pas~: son total est nul. % R027
-    \item La quantité d'une ligne chiffrée est strictement positive. % R028
+    \item La quantité d'une ligne chiffrée est strictement positive et son prix unitaire positif ou nul~; sinon, le message nomme la ligne~: «~Ligne~2 : la quantité doit être strictement positive~», «~Ligne~2 : le prix unitaire doit être positif ou nul~». Les deux factures, client et fournisseur, suivent cette règle~; la facture fournisseur refuse en plus un prix nul (\S\ref{sec:saisie-facture-fournisseur}). % R028
+    \item Trois plafonds bornent une ligne chiffrée, les mêmes pour la facture client et pour la facture fournisseur~: une quantité de 1~000~000 au plus, un prix unitaire de 1~000~000~000 au plus, un total de ligne (quantité fois prix) de 1~000~000~000~000 au plus. Chaque plafond est inclus~: 1~000~000 passe, un centime de plus est refusé. % R1870
+    \item Au-delà d'un plafond, Kesh refuse la facture sans rien enregistrer, et le message nomme la ligne~: «~Ligne~2 : quantité trop élevée~», «~Ligne~2 : prix unitaire trop élevé~» ou «~Ligne~2 : total de ligne trop élevé~». % R1871
 \end{itemize}
 
 %%── 4 ──
@@ -165,26 +190,32 @@ Au clavier~: \emph{Tab} pour atteindre un bouton, \emph{Entrée} ou \emph{Espace
 
 \keshconcept
 
-Le prix unitaire se lit comme le montant d'une écriture. Le taux de TVA se choisit parmi les taux actifs de l'écran \emph{Taux de TVA}.
+Le prix unitaire se lit comme le montant d'une écriture. Le taux de TVA se choisit parmi les taux \textbf{en vigueur à la date de la facture}~: une facture de 2023 propose les taux de 2023, une facture de 2026 ceux de 2026 (les taux de 2018 à 2023 sont au \S\ref{sec:codes-tva}).
 
 \keshmiseenoeuvre
-Saisissez le prix, par exemple \texttt{1'250.50}, puis choisissez le taux.
+Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, puis choisissez le taux.
 
 \keshregles
 
 \begin{itemize}
     \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250}). % R036
     \item La quantité n'est pas soumise à cette lecture. % R042
+    \item Le total d'une ligne, quantité fois prix, est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte (\texttt{0.5} × \texttt{0.0001} donne \texttt{0.0000}, \texttt{1.5} × \texttt{0.0003} donne \texttt{0.0004}). Le total de ligne et le total hors taxe s'affichent au centime~; le total affiché pendant la saisie est calculé comme celui que Kesh enregistre, puis arrondi au centime pour l'affichage, au demi-centime supérieur (\texttt{10.0049} enregistré s'affiche \texttt{10.00}, \texttt{10.0050} s'affiche \texttt{10.01}). % R1778
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
-    \item Une ligne au taux désactivé affiche ce taux suivi de \emph{(désactivé)}. % R043
-    \item L'écran \emph{Taux de TVA} n'offre \emph{Changer le taux} et \emph{Désactiver} que pour un taux actif~; il ne réactive pas. % R045
+    \item La liste des taux est celle de la date de la facture. Elle se recharge quand la date change, une fois la date complète~; pendant le rechargement, l'ancienne liste reste affichée. % R043
+    \item Kesh ne change jamais le taux d'une ligne en silence. Une ligne dont le taux n'est pas en vigueur à la date de la liste le garde, suivi de \emph{(non valide au 15.06.2026)}, mention répétée en rouge sous le champ~; un taux désactivé n'est en vigueur à aucune date. % R043
+    \item Un brouillon enregistré avant ce contrôle peut porter un taux hors de sa date~: il s'ouvre marqué, et sa validation est refusée tant que la ligne n'est pas corrigée sur la page de modification.
+    \item Les taux de 2018 à 2023 viennent du jeu suisse (\emph{Paramètres} → \emph{Codes TVA} → \emph{Installer le jeu suisse}, \S\ref{sec:codes-tva}), qu'une société créée avant cette version installe elle-même. Avant 2018, Kesh ne fournit aucun taux~: l'administrateur saisit des taux datés (\emph{Paramètres} → \emph{Taux de TVA}).
+    \item L'écran \emph{Taux de TVA} n'offre \emph{Changer le taux} et \emph{Désactiver} que pour un taux actif~; il ne réactive pas. Désactiver un taux employé par des factures validées empêche donc leurs avoirs (\S\ref{sec:avoirs}). % R045
+    \item Limite~: le taux se juge à la date de la facture. Une prestation effectuée avant un changement de taux et facturée après se voit refuser l'ancien taux.
 \end{itemize}
 
 \begin{keshrefus}
     un prix ambigu, \texttt{1.250} & mille deux cent cinquante, ou un franc vingt-cinq~? & écrivez \texttt{1'250} ou \texttt{1.2500} \\ % R038
     un exposant (\texttt{1e3}), \texttt{.5}, \texttt{5.}, un signe & Kesh ne les lit pas & écrivez le prix en chiffres \\ % R037
     l'enregistrement, prix ambigu ou illisible & Kesh ne sait pas quel prix facturer & corrigez le prix de la ligne que nomme le message \\ % R039
-    l'enregistrement, taux inactif & un taux désactivé ne s'applique plus & choisissez un taux actif pour la ligne que nomme le message \\ % R044
+    l'enregistrement, taux hors de la date & le taux n'est pas en vigueur à la date de la facture & choisissez un taux valide à cette date pour la ligne que nomme le message \\ % R044
+    la validation, taux hors de la date & un brouillon ancien porte un taux que la date de la facture n'admet pas & corrigez la ligne sur la page de modification, puis validez \\
 \end{keshrefus}
 
 %%── 5-bis ──
@@ -283,25 +314,114 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
     \item Une ligne avec un taux de TVA fait aussi passer la TVA due au compte de TVA désigné. % R052
 \end{itemize}
 
-%%── 7 ──
-\subsection{Une facture tient sur une page}
+\subsection{Le code TVA d'une ligne}\label{sec:code-tva-ligne}
 
 \keshconcept
 
-Le PDF d'une facture tient sur une page. Les lignes et le récapitulatif se partagent la place au-dessus de la section de paiement.
+Dans une société assujettie, chaque ligne chiffrée d'une facture porte un \textbf{code TVA}~: c'est lui qui dit au décompte où compter la vente (\S\ref{sec:codes-tva}). Le code est copié sur la ligne~; changer plus tard le code d'un article ou d'un compte ne touche aucune facture existante. Le taux de la ligne est celui de la catégorie du code à la date de la facture.
 
 \keshmiseenoeuvre
-Faute de place, retirez des lignes, raccourcissez les commentaires ou répartissez les lignes sur deux factures. Puis validez de nouveau.
+La colonne \emph{Code TVA} du formulaire se remplit pendant la saisie. Dès qu'une ligne chiffrée est ajoutée (depuis un article ou libre), que son compte de produit change ou que la date de la facture change, Kesh propose un code et l'affiche avec sa provenance~: \emph{Selon l'article}, \emph{Selon compte} ou \emph{Selon compte, équivalent pour la méthode}. Il prend, dans cet ordre, le code de l'article d'où vient la ligne, puis le code par défaut du compte de produit de la ligne (ou du compte par défaut de la société), et, si ce code ne vaut pas pour la méthode de décompte de l'année, son équivalent pour cette méthode. Vérifiez le code proposé, ou choisissez-en un autre dans la liste~: un code que vous choisissez n'est jamais remplacé. Ce que la colonne affiche est ce qui s'enregistre.
+
+\keshscreenshot{facture-codes-tva.png}{Formulaire d'une facture~: un code proposé par l'article, un code de vente non soumise choisi à la main (ici \emph{Autre prestation exonérée}), et le pied par taux.}
 
 \keshregles
 
 \begin{itemize}
-    \item Une page imprime huit lignes au plus sans récapitulatif, moins avec un récapitulatif de TVA ou d'arrondi. % R053 % R054
-    \item L'arrondi seul fait paraître le récapitulatif (sous-total et ligne «~Arrondi~»), même sans TVA. % R055
-    \item Une ligne chiffrée occupe une ligne imprimée, un commentaire autant que son texte. % R056
-    \item Kesh contrôle la place à la validation. Le message donne les lignes demandées et offertes. % R057
-    \item Refusée faute de place, la facture n'a ni numéro ni écriture, et reste modifiable. % R058
-    \item Limite~: le rappel d'une facture qui remplit juste sa page peut être refusé faute de place. Annulez-la par un avoir et refaites-la sur deux factures. % R059
+    \item La liste n'offre que les codes qu'une vente peut porter~: les codes de vente et hors champ suisses, jamais un code d'achat, d'un autre pays ni de diminution.
+    \item Kesh ne propose jamais un code d'achat ni un code de diminution sur une ligne de vente, même s'il est le code par défaut du compte.
+    \item Le taux d'une ligne codée vient de son code, à la date de la facture~: il s'affiche en lecture. Pour changer de taux, changez de code. Si la catégorie du code n'a aucun taux à cette date, le taux reste saisissable.
+    \item Un code choisi garde son choix quand la date change~; si son taux change à la nouvelle date, le montant de la ligne change, et le pied suit.
+    \item Un code proposé dont le taux, à la date de la facture, diffère de celui de la ligne n'est pas posé~: la ligne montre «~Proposé~: … (2,6~\%) — non appliqué~: le taux de la ligne diffère~», avec \emph{Appliquer}. \emph{Appliquer} pose le code comme choisi, et la ligne prend son taux. Sans ce geste, le montant saisi ne change jamais de lui-même. À l'enregistrement, le serveur suit la même règle et le dit par un avertissement.
+    \item Un champ vidé n'est pas un refus de code~: le code se propose de nouveau à l'enregistrement.
+    \item Le code d'une ligne fixe son taux~: un taux envoyé qui diffère est remplacé par celui du code, et un avertissement le dit. Si la catégorie du code n'a aucun taux à la date, le taux saisi reste, avec un avertissement.
+    \item Un article peut porter un code (\S\ref{sec:catalogue-produits}), qui se propose aux lignes ajoutées depuis lui pendant la saisie~: Kesh ne le recopie pas sur la ligne, il le propose. Un brouillon rouvert repropose depuis le compte.
+    \item Limite~: un code proposé puis enregistré se relit sans sa provenance, comme un code choisi, et ne se propose plus au changement de date.
+    \item Limite~: une ligne relue d'un brouillon n'a plus d'article~; seules les lignes ajoutées pendant la saisie se proposent depuis leur article.
+    \item Une société qui n'est pas inscrite à la TVA à la date de la facture ne voit pas la colonne \emph{Code TVA}, sauf si une ligne porte déjà un code~: rien ne change pour elle, sauf le pied.
+    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues. Le dialogue de validation liste alors les lignes sans code, avec leur description et le code proposé~; \emph{Modifier la facture} ouvre l'édition, qui les propose de nouveau. Kesh ne les pose pas à votre place.
+    \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne~; un code imposable l'est aussi à une date où la société n'est pas assujettie.
+    \item Une facture codée qui porte de la TVA l'écrit sur le compte de TVA due désigné (\emph{Administration} → \emph{Facturation})~: ce compte doit porter le rôle de TVA due au plan comptable, sinon la validation est refusée en nommant le compte.
+    \item Une ligne de commentaire ou de titre ne porte pas de code.
+    \item Les prix saisis TVA comprise ne sont pas encore pris en charge~: le prix d'une ligne est hors taxe.
+\end{itemize}
+
+\begin{keshrefus}
+    l'enregistrement, code d'achat ou de diminution & une ligne de vente porte un code de vente ou hors champ, suisse & choisissez un code de vente \\
+    la validation, ligne sans code & la ligne ne compterait pas au décompte de TVA & choisissez le code de la ligne nommée (Kesh dit celui qu'il propose), puis validez \\
+    la validation, code désactivé ou non valide pour la méthode & le code ne s'emploie pas à la date de la facture & choisissez un autre code pour la ligne nommée \\
+    la validation, code imposable hors assujettissement & la société n'est pas assujettie à la date de la facture & choisissez un code non imposable, ou corrigez la date ou les paramètres TVA \\
+    la validation, compte de TVA due sans le rôle de TVA due & la TVA d'une facture codée s'écrit sur ce compte & un administrateur donne au compte nommé le rôle de TVA due au plan comptable, ou désigne un autre compte \\
+\end{keshrefus}
+
+\keshscreenshot{facture-code-requis.png}{Validation refusée~: le dialogue nomme la ligne sans code et propose de modifier la facture.}
+
+\subsection{Le pied d'une facture}\label{sec:pied-facture}
+
+\keshconcept
+
+Le pied d'une facture dit, avant de valider, ce qu'elle déclarera~: le \emph{Net} (le hors taxe), une ligne \emph{TVA} par taux, avec la TVA de ce taux, le \emph{Brut}, l'\emph{Arrondi} aux 5~centimes s'il y en a un, et le \emph{Total à payer}. Le formulaire et la fiche montrent le même pied.
+
+\keshregles
+
+\begin{itemize}
+    \item Pendant la saisie, le pied se calcule sur les lignes à l'écran~; sur la fiche, il est celui que Kesh a enregistré.
+    \item Seuls les taux supérieurs à zéro ont leur ligne de TVA.
+    \item Une facture sans aucun taux supérieur à zéro et sans arrondi --- celle d'une société non assujettie, par exemple --- ne montre que son \emph{Total}~: le net, le brut et le total y seraient le même montant.
+    \item Le taux s'écrit à la forme de la langue~: «~TVA 8,1~\%~» en français.
+    \item Le PDF imprime le même pied, chaque ligne de TVA avec sa base~: «~TVA 8,1~\% sur CHF 1'000.00~» (\S\ref{sec:pied-mentions-pdf}). % R1897
+\end{itemize}
+
+\subsection{Les avertissements d'une facture}\label{sec:avertissements-facture}
+
+\keshconcept
+
+À l'enregistrement et à la validation, Kesh peut avertir sans refuser~: la facture est enregistrée, mais un point mérite d'être vérifié. Les avertissements s'affichent en bandeau sur la fiche, sous le titre \emph{À vérifier}, tant que vous restez sur la page~; un rechargement de la page les efface.
+
+\keshregles
+
+\begin{itemize}
+    \item Le taux d'une ligne a été remplacé par celui de son code~; la catégorie du code n'a aucun taux à la date (le taux saisi est gardé).
+    \item Un code proposé n'a pas été posé, parce que son taux diffère de celui de la ligne~: la ligne est restée sans code, à coder avant la validation.
+    \item Un code et le pays du client ne vont pas ensemble~: un code d'exportation ou de prestation à l'étranger pour un client en Suisse ou au Liechtenstein, ou une ligne imposable en Suisse pour un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation, et Kesh avertit aussi pour elle~; vérifiez, puis laissez le code s'il est juste. Sans pays dans l'adresse du client, aucun avertissement.
+    \item L'année de la facture n'est pas encore comptée par ce décompte (taux de la dette fiscale nette, taux forfaitaire, contre-prestations reçues)~: la facture s'écrit sans code TVA.
+    \item La case «~autoliquidation par le preneur~» est cochée pour un client dont le pays est inconnu, qui n'est pas établi dans le territoire TVA de l'Union européenne (Monaco compris), ou qui n'a pas de numéro TVA~: vérifiez le client, ou décochez la case (\S\ref{sec:pied-mentions-pdf}).
+    \item Des lignes portent un code qui appelle l'autoliquidation par le preneur, mais la case n'est pas cochée --- que vous l'ayez décochée ou que Kesh ne l'ait pas proposée faute d'un client de l'Union avec numéro TVA~: vérifiez le client ou le code de ces lignes, que l'avertissement nomme.
+    \item La case «~autoliquidation par le preneur~» est cochée, mais des lignes portent une TVA suisse~: vérifiez le code de ces lignes, que l'avertissement nomme, ou décochez la case.
+\end{itemize}
+
+\keshscreenshot{facture-avertissement-pays.png}{Fiche d'une facture~: avertissement de pays après l'enregistrement.}
+
+%%── 7 ──
+\subsection{Une facture sur plusieurs pages}\label{sec:facture-plusieurs-pages}
+
+\keshconcept
+
+Le PDF d'une facture a autant de pages qu'il en faut. Quand une page est pleine, les lignes continuent sur la suivante. Les totaux suivent la dernière ligne. La section de paiement est en bas de la dernière page, et rien ne s'imprime sur elle. Une facture dont les lignes imprimées tiennent sur une page se présente sur une seule page.
+
+\keshmiseenoeuvre
+Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le en recto seul.
+
+\keshregles
+
+\begin{itemize}
+    \item Une ligne ne se coupe jamais entre deux pages. Un commentaire ou une désignation qui ne tient plus au pied d'une page passe entier à la suivante. % R053
+    \item Les pages suivantes répètent un en-tête court~: émetteur, titre, numéro de la facture et destinataire, puis les en-têtes de colonnes. % R054
+    \item Dès deux pages, chaque page porte «~Page n / N~» en haut à droite. Une facture d'une page n'en porte pas. % R1562
+    \item Au pied de chaque page suivie d'une page de lignes, «~À reporter~» donne la somme de la colonne \emph{Total} des lignes déjà imprimées, sans TVA, même à 0.00. La page suivante la reprend en tête, sous «~Report~». Le libellé est dans la colonne du prix unitaire, la somme dans la colonne \emph{Total}. % R1563
+    \item Une page qui ne porte que les totaux, ou que la section de paiement, ne reçoit pas de report. % R1564
+    \item Le pied de TVA (\S\ref{sec:pied-mentions-pdf}), l'arrondi, le total, les conditions de paiement, les mentions et, pour un rappel, son bloc forment le bloc de fin. Il ne se coupe jamais~: il est sur la dernière page des lignes, \textbf{au-dessus de la section de paiement, jamais sur elle}. S'il n'y tient pas, il passe entier sur une page de plus. Un bloc de fin plus haut que la place qu'une page laisse au-dessus de la section (une vingtaine de taux de TVA avec plusieurs mentions et un rappel) s'imprime seul sur sa page, et la section de paiement occupe seule la dernière. Au-delà d'une trentaine de taux, cas qui ne se rencontre pas (la Suisse a trois taux en vigueur), le PDF ne peut pas être produit. % R1212
+    \item L'arrondi seul fait paraître le pied (\emph{Net}, \emph{Brut} et ligne «~Arrondi~»), même sans TVA. % R055
+    \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes imprimées sans TVA, de cinq avec un taux de TVA --- pied de trois lignes~: net, TVA, brut ---, et jusqu'à 26 lignes imprimées au plus, moins quand le pied est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
+    \item Imprimez en recto seul~: la norme veut le verso de la section de paiement blanc. Kesh ne peut pas l'imposer. % R1214
+    \item Une ligne chiffrée occupe autant de lignes imprimées que sa désignation en demande (87~mm de large, coupée entre deux mots, un mot trop long se coupe où il tient)~; une désignation sans rien d'imprimable en occupe une. Quantité, prix, TVA et total se placent sur la première ligne imprimée. % R056
+    \item Le seul refus~: une ligne chiffrée ou un commentaire qui imprimerait 45 lignes ou plus (une page en offre 44). Cela n'arrive qu'à un texte fait de très nombreux sauts de ligne (par exemple un commentaire fait surtout de lignes vides) ou, pour une désignation, de mots très larges (capitales, «~@~») séparés par des espaces. Exemples~: «~x~», 43 sauts de ligne, «~x~» fait 44 lignes et tient~; «~x~», 44 sauts de ligne, «~x~» en fait 45 et se refuse. Kesh la refuse à la validation. Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
+    \item Refusée à la validation, la facture n'a ni numéro ni écriture, et reste un brouillon modifiable. % R058
+    \item Le début de texte cité dans le message reprend la ligne telle qu'elle est imprimée~: les lettres que le PDF ne sait pas imprimer y sont remplacées (un titre «~Łódź~» s'y lit «~Lódz~»). % R1219
+    \item Quand Kesh rend de nouveau le PDF d'une pièce déjà validée (téléchargement ou envoi d'une facture non figée, rappel, avoir, regel d'un PDF perdu), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1565
+    \item Une facture compte 200 lignes au plus, donc de l'ordre de 200 pages au plus. Une autre installation de Kesh ne lit que les 20 premières pages d'un PDF reçu dans sa boîte d'entrée, et le code QR est sur la dernière. % R1566
+    \item Un rappel et un avoir suivent les mêmes règles. Un avoir n'a pas de section de paiement. % R1567
+    \item Une facture dont le PDF est déjà figé garde son PDF (\S\ref{sec:pdf-fige}). % R1568
 \end{itemize}
 
 %%── 8 ──
@@ -336,6 +456,11 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
     \item L'avoir échappe à ces contrôles~: une facture émise doit rester annulable. Un compte archivé peut toutefois le bloquer (\S\ref{sec:avoir-compte-archive}). % R073
     \item Une validation qui croise une autre opération est rejouée. Après trois échecs, elle échoue sans rien enregistrer. % R075
+    \item Valider une facture coche la case \emph{Client} de son contact si elle ne l'était pas, et le dit à l'écran (\S\ref{sec:client-reste-client}). % R1601
+    \item Dans une année assujettie en méthode effective et en contre-prestations convenues, l'écriture porte des lignes codées~: une ligne de base par compte de produit et par code, une ligne de TVA due par code, liées entre elles~; le décompte de TVA les compte sans recodage. Une facture créée avant cette version écrit une ligne de base par ligne de facture.
+    \item Dans une année en méthode des taux de la dette fiscale nette, en taux forfaitaire ou en contre-prestations reçues, l'écriture reste celle d'avant, sans code, et un avertissement le dit~; les codes restent posés sur les lignes de la facture. Hors assujettissement, aucun code n'est exigé.
+    \item La validation fige le \textbf{pays} du client (celui de son adresse, rien s'il n'en a pas~: Kesh ne suppose jamais la Suisse) et son \textbf{numéro TVA} (\emph{Carnet d'adresses}). Une modification ultérieure du contact ne les change pas~; une dévalidation les efface.
+    \item Kesh avertit, sans bloquer, d'une exportation ou d'une prestation à l'étranger facturée à un client suisse ou liechtensteinois, et d'une vente imposable facturée à un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation et déclenche aussi le premier avertissement.
 \end{itemize}
 
 \begin{keshrefus}
@@ -366,10 +491,13 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
     \item La case est cochée par défaut. % R076
     \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). % R077
     \item La QR-facture porte le montant arrondi. % R078
-    \item Un brouillon montre \emph{Arrondi (estimé)} et un total estimé. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
+    \item La TVA d'une facture nouvelle s'arrondit au centime une fois par taux, avant l'arrondi du total. % R1896
+    \item Une facture créée avant cette règle garde la TVA arrondie ligne par ligne~; ses montants ne changent pas. Son avoir suit la règle de la facture. % R1913
+    \item Un brouillon montre \emph{Arrondi (estimé)}, compris dans son \emph{Total à payer (estimé)}. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
     \item Dans la liste des factures, le total d'un brouillon ne compte pas encore l'arrondi que la fiche estime~: 2,5~centimes d'écart au plus. La validation fige l'arrondi, sans effet sur les comptes. % R452
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081
     \item Sans compte de différences d'arrondi, une facture au total pas déjà rond ne se valide pas. % R082
+    \item Le message de ce refus dit qu'un administrateur doit désigner le compte. Seul l'\emph{Administrateur} ouvre \emph{Administration} → \emph{Facturation}~: un \emph{Comptable} le lui demande. % R1205
 \end{itemize}
 
 %%── 10 ──
@@ -393,6 +521,20 @@ Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum
     \item Le seuil, positif, se lit comme le montant d'une écriture, deux décimales au plus. % R089
     \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. % R090
 \end{itemize}
+
+\subsection{Le type de prix des articles neufs}
+
+\keshconcept
+
+Un article a un type de prix~: hors taxe (HT) ou TVA comprise (TTC). La section \emph{Type de prix des articles neufs} d'\emph{Administration} → \emph{Facturation} dit celui que reçoit un article créé.
+
+\keshregles
+
+\begin{itemize}
+    \item Pour l'instant, les prix se saisissent hors taxe~: la section affiche «~Prix saisis hors taxe (HT)~», sans choix. Les prix TTC viendront.
+\end{itemize}
+
+\keshscreenshot{reglage-type-de-prix.png}{Administration → Facturation~: le type de prix des articles neufs.}
 
 %%── 11 ──
 \subsection{Vos coordonnées sur la facture}\label{sec:coordonnees-emetteur}
@@ -474,7 +616,7 @@ Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier
     \item Le numéro IDE s'ajoute, se corrige ou s'efface ici. Il est facultatif~: vous pouvez ne pas en avoir. % R122
     \item Kesh contrôle le numéro IDE comme l'assistant de démarrage~: le format \texttt{CHE-XXX.XXX.XXX}, avec ou sans séparateurs, le suffixe \texttt{MWST}, \texttt{TVA} ou \texttt{IVA} toléré, et la clé de contrôle. Un numéro refusé reste à l'écran, avec le message. % R122 (96-6)
     \item Un champ \emph{IDE} vidé efface le numéro~: la ligne IDE disparaît des documents produits ensuite. % R122 (96-6)
-    \item Un changement de numéro IDE ne touche que l'en-tête des documents~: un PDF figé reste tel quel, et le refigeage ne le corrige pas (il ne sert qu'à un fichier disparu). Une facture validée jamais téléchargée ni envoyée, un avoir, un rappel et l'e-mail d'essai prennent le nouveau numéro. Ni la QR-facture, ni le décompte de TVA, ni un ordre de paiement, ni une écriture ne portent l'IDE. % R122 (96-6)
+    \item Un changement de numéro IDE ne touche que l'en-tête des documents~: un PDF figé reste tel quel, et le refigeage ne le corrige pas (il ne sert qu'à un fichier disparu). Une facture validée jamais téléchargée ni envoyée, un avoir, un rappel et l'e-mail d'essai prennent le nouveau numéro. Ni la QR-facture, ni un ordre de paiement, ni une écriture ne portent l'IDE. Le décompte de TVA et son fichier XML portent le numéro TVA de l'inscription au registre (\emph{Paramètres} → \emph{TVA}, \S\ref{sec:parametres-tva}), qui ne suit pas l'IDE~: corrigez aussi l'inscription. % R122 (96-6)
     \item Le journal d'audit garde l'ancien et le nouveau numéro. % R122 (96-6)
     \item Ajouter un numéro ajoute une ligne à l'en-tête des documents. Si l'en-tête tenait tout juste sur la page, une facture non figée, un avoir ou un rappel peut alors être refusé (voir plus haut)~: retirez une coordonnée. % R122 (96-6)
 \end{itemize}
@@ -499,6 +641,9 @@ Comparez votre saisie aux valeurs affichées sous les champs, corrigez-la au bes
     \item Si la société porte déjà vos valeurs, l'édition se ferme sur «~Ces valeurs étaient déjà enregistrées.~» % R128
     \item Si aucun champ du bloc n'a changé ailleurs, le message dit seulement que les données ont été rechargées. % R129
     \item Chaque bloc ouvert se contrôle à part~: aucun n'écrase en silence les champs changés ailleurs. % R130
+    \item Sur l'écran de la société seulement, les mentions suivent votre saisie. \emph{Repris de l'enregistrement entre-temps} disparaît dès que le champ ne porte plus la valeur reprise, et revient si vous lui rendez cette valeur. \emph{Enregistré entre-temps} reste affichée tant que le champ ne porte pas cette valeur, puisqu'enregistrer la remplacera. % R1756
+    \item Sur l'écran de la société seulement, un lecteur d'écran entend, avec l'avis du bloc, chaque champ nommé avec sa valeur, et chaque champ annonce sa mention. La liste des champs nommés n'est pas réannoncée à chaque frappe~; les phrases de l'avis suivent la règle précédente. % R1757
+    \item Après la restauration d'une sauvegarde, un onglet resté ouvert sur \emph{Paramètres} peut refuser chaque enregistrement de la société comme modifiée entre-temps~: rechargez la page (manuel d'administration, «~Sauvegarde et restauration~»). % R1758
 \end{itemize}
 
 %%── 14 ──
@@ -518,6 +663,7 @@ Dans la fiche du contact, saisissez le \emph{Numéro de client}, puis enregistre
     \item Le champ est facultatif~; vide, il n'imprime aucune ligne. Il compte 50 caractères au plus. % R132 % R133
     \item Il s'imprime sur les factures et avoirs du contact dont le PDF n'est pas figé. % R134
     \item Il est unique parmi les contacts actifs~: Kesh refuse un numéro pris. % R135
+    \item Sur une fiche déjà en collision avec une autre, ou dont la forme normalisée dépasse 50 caractères, la modifier peut être refusé (« Un contact avec ce numéro de client existe déjà », ou un refus de longueur)~: changer son numéro la corrige. L'administrateur voit ces fiches dans un bandeau (manuel d'administration, chapitre « Dépannage », « Numéros de client à corriger »). % R518
     \item Ni la casse, ni la composition d'un accent ne distinguent deux numéros (\texttt{CLI-1} = \texttt{cli-1}). Kesh ignore les caractères invisibles d'un copier-coller. % R136 % R137
     \item Un accent distingue~: \texttt{CLI-É1} et \texttt{CLI-E1} diffèrent. % R138
     \item Kesh garde, affiche et imprime ce que vous avez tapé, sans les blancs de début et de fin. % R139
@@ -555,11 +701,12 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Le compteur est obligatoire~: la page refuse \texttt{F-\{YEAR\}}. Un format sans compteur déjà enregistré reste, avec un avertissement, sans bloquer les autres paramètres. % R148 % R149
     \item Le format des avoirs, par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}, suit les mêmes règles. % R150
     \item Un nouveau format ne change pas les numéros attribués. % R151
-    \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % report main
+    \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % R1840
     \item Le compteur repart à 1 à chaque exercice. % R152
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
     \item Kesh refuse un numéro impossible~: plus de 64 octets, une accolade dans le nom de l'exercice, ou déjà attribué. Aucun numéro n'est consommé~; la facture reste brouillon. % R154 % R155
     \item Pour les 64 octets, une lettre accentuée compte deux octets, «~€~» trois, un émoji quatre. % R156
+    \item Sur le PDF d'une facture, d'un avoir ou d'un rappel, le numéro s'imprime entier. Si la ligne «~libellé~: numéro~» est plus large que l'espace du bloc de droite (70~mm, libellé compris~: selon la langue, une vingtaine de capitales en français, moins en allemand), elle se coupe sur plusieurs lignes, entre deux mots~; un numéro sans espace passe entier sous le libellé, et ne se coupe au milieu, sans trait d'union ajouté, que s'il est lui-même plus large que 70~mm. La référence de la facture d'origine d'un avoir se coupe de même, et les lignes suivantes (client, date, échéance) descendent d'autant. Les pages de suite coupent de même~; un numéro qui demande quatre lignes ou plus, libellé compris (une cinquantaine de capitales larges, comme W ou M) chevauche les titres de colonnes d'une page de suite, sans effet sur les comptes. % 108-6 (#293)
     \item Kesh refuse aussi de créer un avoir dont il ne peut pas produire le numéro. Le message nomme le format, l'exercice et la cause. % R157
     \item Le message d'un tel refus, facture ou avoir, demande à un administrateur de corriger le format dans \emph{Administration} → \emph{Facturation}. % R158
     \item Les numéros s'attribuent dans l'ordre et ne se réattribuent jamais (CO art. 957a). Supprimer un brouillon numéroté laisse un trou. % R159 % R160
@@ -571,7 +718,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
 
 \keshconcept
 
-Le PDF d'une facture validée suit la norme suisse de la QR-facture, version 2.2~: une page A4 avec une section de paiement détachable. Le code QR porte créancier, débiteur, montant, compte, référence et communication. Les applications de paiement des banques suisses le lisent.
+Le PDF d'une facture validée suit la norme suisse de la QR-facture, version 2.2~: un PDF A4, la section de paiement détachable en bas de la dernière page. Le code QR porte créancier, débiteur, montant, compte, référence et communication. Les applications de paiement des banques suisses le lisent.
 
 \keshmiseenoeuvre
 Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou envoyez-le par e-mail (\S\ref{sec:envoi-email}).
@@ -584,11 +731,12 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Le PDF est dans la langue de correspondance du client, à défaut dans celle des documents de la société. % R162
     \item Chaque téléchargement donne le même PDF~: le document émis, figé (\S\ref{sec:pdf-fige}). % R163
     \item Un compte principal à QR-IBAN donne ce QR-IBAN et une référence QRR~; sinon, l'IBAN sans référence structurée. % R164 % R165
+    \item Au rapprochement bancaire, un paiement qui porte cette référence QRR désigne la facture (\S\ref{sec:reference-qr-rapprochement}).
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
-    \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
-    \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main
-    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % report main
-    \item Le message nomme le champ vide (« Adresse du client incomplète~: la localité est vide. »), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
+    \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % R1841
+    \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % R1842
+    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % R1843
+    \item Le message nomme le champ vide («~Adresse du client incomplète~: la localité est vide.~»), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
 \end{itemize}
 
 %%── 17 ──
@@ -630,12 +778,48 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
 \begin{itemize}
     \item La police n'a pas 125 lettres du jeu admis (Č, ł, Ș\ldots). Au reçu et à la section de paiement, elles prennent leur lettre de base~: \emph{Čolić} s'imprime «~Colic~». Le code QR garde \emph{Čolić}. % R180 % R181
     \item Au corps d'une facture, d'un rappel ou d'un avoir, le nom et l'adresse des deux parties prennent aussi la lettre de base. % R182
-    \item Ailleurs au corps (libellés des lignes chiffrées, téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
-    \item Un commentaire les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
-    \item Les autres caractères absents de la police disparaissent d'un commentaire, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace. % R185
+    \item Ailleurs au corps (téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
+    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
+    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
     \item Dans les adresses du reçu et de la section de paiement, plusieurs espaces s'impriment comme une. Le code QR les garde. % R186
     \item Au nom et à l'adresse du corps, l'apostrophe typographique et le tiret cadratin s'impriment droits. % R187
     \item Limite connue~: aucun réglage ne rend à l'imprimé les lettres absentes de la police. % R188
+\end{itemize}
+
+\subsection{Le pied et les mentions de TVA du PDF}\label{sec:pied-mentions-pdf}
+
+\keshconcept
+
+Sous les lignes, le PDF d'une facture et d'un avoir imprime le pied~: le \emph{Net}, une ligne par taux de TVA avec sa base (\emph{TVA 8,1~\% sur CHF 1'000.00}), le \emph{Brut}, l'\emph{Arrondi} s'il y en a un, puis le \emph{Total}. Sous le total, il imprime la mention légale qu'appelle le code TVA d'une ligne, et il porte le numéro TVA de la société, celui du client et le pays d'un client étranger (art.~26 LTVA). La mention d'autoliquidation suit la case de la facture (règles ci-dessous). Vous n'avez rien à écrire à la main.
+
+\keshregles
+
+\begin{itemize}
+    \item Les montants du pied sont ceux de la facture~: le PDF ne recalcule rien. Un document sans taux supérieur à zéro et sans arrondi n'imprime que son total. Sans taux supérieur à zéro, le total s'intitule «~Total~», sans «~TTC~». % R1898
+    \item Les taux s'écrivent comme à l'écran, dans la langue du document~: «~8,1~\%~» en français, «~8.1~\%~» en allemand, en italien et en anglais, toujours avec une espace avant le signe~; un taux entier «~8~\%~». Au pied et dans la colonne \emph{TVA} des lignes. % R1899
+    \item La mention se lit sur le chiffre du formulaire du code, jamais sur son nom~: chiffre 220, «~Prestation exonérée de la TVA suisse (art.~23 ou 107 LTVA)~»~; chiffre 221, «~Prestation fournie à l'étranger, non soumise à la TVA suisse~»~; chiffre 225, «~Transfert selon la procédure de déclaration (art.~38 LTVA)~»~; chiffre 230, «~Prestation exclue du champ de l'impôt (art.~21 LTVA)~». % R1900
+    \item Les autres codes (imposables, diminutions, hors champ) n'appellent aucune mention, ni une ligne sans code. Chaque mention s'imprime une fois, même pour plusieurs lignes. % R1901
+    \item Une mention s'imprime même quand aucune ligne de TVA ne paraît au pied~: une facture d'exportation toute à 0~\% porte sa mention. % R1902
+    \item Le texte du chiffre 220 est neutre~: ce chiffre couvre l'exportation (art.~23 LTVA) comme les prestations exonérées de l'art.~107 LTVA. % R1903
+    \item Les mentions s'impriment en plus petit corps, sur toute la largeur, sous le total. Les conditions de paiement s'impriment à gauche du total, sur sa ligne, coupées sans rien tronquer. Le pied, le total, les conditions, les mentions et le bloc d'un rappel se tiennent ensemble sur la dernière page des lignes, au-dessus de la section de paiement, jamais sur elle~; une page de plus s'il le faut (\S\ref{sec:facture-plusieurs-pages}). % R1912
+    \item Autoliquidation~: chaque facture porte une case «~autoliquidation par le preneur~». La mention s'imprime \textbf{si et seulement si} la case est cochée, quels que soient les codes des lignes~: «~Autoliquidation~» en français, «~Steuerschuldnerschaft des Leistungsempfängers~» en allemand, «~inversione contabile~» en italien, «~Reverse charge~» en anglais (textes de l'art.~226 point~11~bis de la directive 2006/112/CE de l'Union européenne), après la mention du chiffre~221 s'il y en a une. Aucun code ni chiffre ne l'imprime seul. % R1904
+    \item Kesh \textbf{propose} la case cochée quand une ligne porte un code à l'attribut «~autoliquidation par le preneur~» (le code \texttt{PSETRUE} du jeu suisse, §\ref{sec:codes-tva}) et que le client a son adresse dans le territoire TVA de l'Union européenne avec un numéro TVA. Sans pays, hors de ce territoire ou sans numéro, il ne propose rien~: le pays et le numéro d'un client ne suffisent pas à affirmer une autoliquidation que vous n'avez pas confirmée. % R1888
+    \item Cochez-la vous-même pour tout service relevant de la règle générale (lieu chez le preneur) fourni à une entreprise assujettie de l'Union~: c'est toujours le cas. Selon l'État du client, cochez-la aussi pour une vente rendue dédouanée chez le client (chiffre~220), une livraison avec montage, des biens qui se trouvent déjà dans l'Union, un service lié à un immeuble ou à une manifestation~: ces cas relèvent des options nationales de l'art.~194 de la directive, que Kesh ne tient pas~; vérifiez le droit de l'État du client. % R1889
+    \item Décochez-la si le client n'achète pas pour son entreprise, ou si votre établissement dans l'État du client intervient dans la prestation. % R1890
+    \item Territoire~: Kesh lit le seul pays de l'adresse. Les territoires exclus du territoire TVA de l'Union (îles Canaries, départements d'outre-mer, îles Åland, mont Athos, Livigno, Campione d'Italia, Büsingen, Heligoland~; l'Irlande du Nord à part) ne se distinguent pas de leur pays~: décochez la case pour eux. À l'inverse, Monaco (\texttt{MC}) est rattaché au territoire TVA français (art.~7 de la directive, numéros de TVA au format français)~: Kesh le traite comme le territoire TVA de l'Union pour la proposition et les avertissements, sans en faire un pays de l'Union. L'île de Man n'y est pas. % R1891
+    \item La case se fige à la validation (le choix du brouillon, sinon la proposition sur le pays et le numéro que la validation fige)~; changer ensuite le client ne la change pas. La dévalidation la garde~: la facture redevient un brouillon qui porte, comme choix, la valeur imprimée. Un avoir reprend la case de sa facture. Une facture validée avant cette version n'a pas de case~: elle est lue décochée. % R1892
+    \item Trois avertissements signalent sans rien refuser, à l'enregistrement et à la validation~: une case cochée pour un client sans pays, établi ailleurs que dans le territoire TVA de l'Union européenne (Monaco compris) ou sans numéro TVA~; une ligne au code d'autoliquidation alors que la case n'est pas cochée (même si rien n'est proposé, le client ne confirmant pas un preneur de l'Union)~; une case cochée sur une ligne qui porte un taux de TVA suisse. % R1893
+    \item Réforme~: à partir du 1\textsuperscript{er} juillet 2028, la directive rend l'autoliquidation obligatoire pour les fournisseurs non établis dans l'État du client, biens compris~; la case couvre ces cas à la main. % R1894
+    \item À l'écran, la case «~Autoliquidation par le preneur~» se trouve dans le formulaire de la facture, à côté des conditions de paiement. Elle est toujours présente, même pour une société non inscrite à la TVA (sans colonne \emph{Code}), et suit la saisie~: Kesh recalcule sa proposition à chaque changement des lignes, de leurs codes ou du client. % R1534
+    \item Quand Kesh propose la case cochée et que vous n'y avez pas touché, une note le dit~: «~Proposée d'après le code et le client~». Sans proposition, ni note ni case cochée. Cocher ou décocher la case fixe votre choix, dans les deux sens~; le lien «~Revenir à la proposition~» rend la case à la proposition, et n'apparaît que lorsqu'il la changerait. Une facture dévalidée garde sa case comme choix~: le lien paraît si la proposition en diffère. % R1535
+    \item La fiche de la facture porte la ligne «~Autoliquidation par le preneur~». Facture validée~: «~oui~» quand la case figée est cochée, rien sinon. Brouillon~: «~oui~» quand vous l'avez cochée, «~oui (proposée)~» quand Kesh la propose et que vous n'y avez pas touché, «~non~» quand vous avez écarté une proposition~; rien quand rien n'est proposé. La fiche d'un avoir ne porte pas cette ligne~: la mention est sur son PDF. % R1536
+    \item Les mentions et le numéro TVA de la société s'impriment seulement si la société est assujettie à la date du document, quelle que soit la méthode de décompte. Hors inscription, ni l'une ni l'autre~: l'IDE s'imprime comme avant. \textbf{Sauf l'autoliquidation}, qui s'imprime dès que la case est cochée, inscrit ou non~: elle vient du droit de l'État du client et vaut pour un fournisseur non inscrit en Suisse. % R1905
+    \item Le numéro TVA de la société, celui de l'inscription qui couvre la date, s'imprime mis en forme~: \texttt{N° TVA: CHE-123.456.789 TVA}. Il prend la place de la ligne IDE~; sans IDE, il va dans le bloc de droite, sous les dates. % R1906
+    \item Le numéro TVA du client et son pays sont ceux que la validation a figés sur la facture~: \emph{N° TVA client} et \emph{Pays}, dans le bloc de droite. Un numéro suisse s'imprime mis en forme, un autre tel qu'il est saisi, jamais tronqué~: trop long, il passe à la ligne. Le pays s'imprime seulement hors de Suisse et du Liechtenstein. % R1907
+    \item Un avoir lit l'assujettissement à sa propre date, et reprend le pays et le numéro TVA de sa facture. Un avoir daté après la fin de l'inscription n'a ni mention ni numéro TVA de la société, sauf l'autoliquidation si la case de sa facture est cochée. % R1908
+    \item Les mentions sont dans la langue du document~: celle du client pour une facture et un rappel, celle de l'installation pour un avoir. % R1909
+    \item Un PDF figé garde son pied et ses mentions d'origine. Prennent la forme actuelle~: une facture validée jamais téléchargée ni envoyée, un PDF refigé, un rappel et un avoir, produits à la demande. Toute pièce, codée ou non, ancienne ou neuve, s'imprime avec le pied complet~: elle prend une page de plus s'il le faut, aux mêmes montants. % R1910
+    \item \keshAttention\ \emph{À confirmer~:} le texte des mentions (celle du chiffre~220 et celle de l'autoliquidation), leur langue (celle du document, non celle de la comptabilité), et le Liechtenstein compté comme la Suisse pour l'avertissement du pays et du code~; Kesh les applique ainsi en attendant.
 \end{itemize}
 
 %%── 19 ──
@@ -643,7 +827,7 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
 
 \keshconcept
 
-La section de paiement occupe le bas de la page~: le récépissé à gauche, la section de paiement proprement dite à droite. Leur mise en page suit la grille de la directive suisse.
+La section de paiement occupe le bas de la dernière page~: le récépissé à gauche, la section de paiement proprement dite à droite. Leur mise en page suit la grille de la directive suisse.
 
 \keshmiseenoeuvre
 Pour payer sur papier, le débiteur la découpe le long des lignes pointillées.
@@ -688,6 +872,7 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Tout premier téléchargement fige le PDF, même par un utilisateur en consultation ou une clé d'API en lecture. Le journal d'audit l'inscrit, avec l'empreinte et l'auteur. % R208 % R209
     \item Une facture annulée garde son PDF figé, sans mention d'annulation~: l'avoir la porte. Jamais figée, elle n'a pas de PDF. % R210 % R211
     \item Une facture validée sans PDF figé se fige au prochain téléchargement, avec les données du moment. % R212
+    \item Le PDF figé garde son pied, ses taux et ses mentions~: une nouvelle version, une inscription posée ou retirée ensuite ne le réécrivent pas (\S\ref{sec:pied-mentions-pdf}). % R1911
     \item \emph{Document figé le} postérieur à \emph{Envoyée le}~: le PDF n'est pas forcément celui que le client a reçu. % R213
     \item Une sauvegarde restaurée d'avant le figeage rend la facture non figée. L'ancien fichier reste au répertoire des documents, son empreinte au journal d'audit. % R214 % R215
     \item La dévalidation détache le document figé~; après revalidation, le prochain téléchargement ou envoi en fige un nouveau. % R216
@@ -730,7 +915,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
     \item La fiche affiche ensuite \emph{Envoyée le}, la date et le destinataire. Le bouton devient \emph{Renvoyer par e-mail}~; chaque renvoi est daté et inscrit au journal d'audit. % R236 % R237
     \item «~Envoyée~» veut dire remise au serveur d'envoi, non reçue. Un rebond (adresse fausse, boîte pleine) n'apparaît pas dans Kesh. % R238
     \item Serveur injoignable~: un message le dit, la facture n'est pas marquée envoyée, et vous pouvez réessayer. % R239
-    \item Sans réponse du serveur en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % report main
+    \item Sans réponse du serveur en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % R1844
     \item Kesh limite le nombre d'envois dans un court délai. % R240
     \item Un bouton grisé signale un envoi non configuré (\texttt{KESH\_SMTP\_*}~; manuel d'administration, «~Envoi de factures par e-mail~»). % R241
     \item L'adresse de réponse est l'e-mail de la société (\S\ref{sec:coordonnees-emetteur}). % R242
@@ -753,7 +938,7 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
 \begin{keshetapes}
     \item Ouvrez \emph{Paramètres} → \emph{Modèles d'e-mail}, puis l'onglet de la langue.
     \item Modifiez l'objet et le corps, avec les variables affichées à côté.
-    \item Enregistrez. \emph{Restaurer le défaut} rend le modèle d'origine.
+    \item Enregistrez. \emph{Restaurer le défaut} supprime votre texte (voir les règles ci-dessous).
 \end{keshetapes}
 
 \keshregles
@@ -762,7 +947,7 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
     \item Seul un \emph{Administrateur} modifie les modèles. % R244
     \item Chaque langue a un modèle par défaut. % R245
     \item Kesh refuse un modèle à variable inconnue, ou à objet ou corps vide. % R246
-    \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} reprend le modèle par défaut, par niveau et par langue~; votre texte est supprimé, sans retour. % R456
+    \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} supprime votre texte, sans retour, pour ce modèle et cette langue (un niveau de rappel à la fois). Les rappels ont un modèle par niveau et un niveau \emph{Générique}. Restaurer un rappel de niveau 1 ou plus lui rend le Générique s'il est personnalisé, sinon le modèle fourni du niveau. Le bouton \emph{Restaurer le défaut} est grisé sur un niveau de rappel qui reprend le Générique personnalisé, avec la mention «~Ce niveau reprend le modèle générique~» (l'héritage s'explique au manuel d'administration, section \emph{Modèles d'e-mail}), et sur un niveau au modèle fourni, sans mention~: il n'y a rien à restaurer. % R456
     \item Le modèle par défaut du niveau 3 demande de payer dans les dix jours et se réserve des démarches de recouvrement. Il ne parle ni de mise en demeure ni de procédure. % R457
     \item Une mise en demeure (pour un loyer, l'art.~257d CO) s'envoie hors de Kesh, en recommandé. Enregistrez-la ensuite par \emph{Rappel manuel} (\S\ref{sec:relances-user}). % R458
 \end{itemize}
@@ -826,8 +1011,9 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
 \begin{itemize}
     \item Une facture est en retard dès le lendemain de son échéance, au jour de Zurich, même la nuit (\S\ref{sec:date-du-jour}). % R258
     \item Chaque ligne montre le total TVA comprise et le reste dû. % R259
+    \item On trie l'échéancier en cliquant l'en-tête \emph{Date}, \emph{Échéance}, \emph{Client} ou \emph{Total TTC}, ou au clavier (\emph{Tab}, puis \emph{Entrée} ou \emph{Espace}). La liste s'ouvre triée par échéance, de la plus proche à la plus lointaine. Un appui sur une autre colonne la trie par ordre croissant pour \emph{Date}, \emph{Échéance} et \emph{Client}, par ordre décroissant pour \emph{Total TTC}~; un appui sur la colonne déjà triée, \emph{Échéance} comprise, inverse le sens, et une flèche le montre. Tout tri ramène à la première page. La liste est relue derrière «~Chargement…~», puis le focus revient sur l'en-tête trié. % R1260
     \item Cliquer l'en-tête \emph{Total TTC} trie l'échéancier sur le total TVA comprise. % R451
-    \item L'export CSV garde l'ordre des échéances, quel que soit le tri affiché. Sa colonne \emph{Total} est le total TVA comprise. % R451
+    \item L'export CSV suit le tri affiché~: mêmes filtres, mêmes lignes et même ordre que la liste, toutes pages comprises~; à tri égal, la dernière facture créée vient d'abord. Il compte 10~000 lignes au plus~: au-delà, Kesh refuse l'export par «~Trop de résultats~», affinez les filtres. Sa colonne \emph{Total} est le total TVA comprise. % R451
     \item L'export CSV porte la même colonne \emph{Reste dû}. % R263
     \item Les totaux du haut additionnent les restes dus. % R261
     \item Une facture réglée en partie porte le statut \emph{Partiellement payée}. % R260
@@ -836,6 +1022,8 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item La fiche d'une facture validée porte la même pastille. % R461
     \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
+    \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1533
+    \item Les totaux du haut ne s'affichent qu'une fois la liste lue~: ils sont absents à l'ouverture jusqu'à la première lecture, et quand elle n'a pas pu être chargée (\S\ref{sec:liste-non-chargee})~; ils restent à l'écran pendant une simple relecture. Après un règlement d'issue inconnue ou refusé pour conflit dont la relecture échoue, l'avis du règlement et l'avis de liste s'affichent ensemble. % R1741
 \end{itemize}
 
 %%── 25 ──
@@ -876,7 +1064,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     un exposant (\texttt{1e3}), plus de quatre décimales écrites & illisibles & écrivez le montant en chiffres \\ % R269
     un montant nul ou négatif, ou au-delà du reste dû plus les frais de rappel non encaissés & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû plus ces frais \\ % R270
     une part de frais de rappel sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R425
-    l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte~; un acompte passe toujours \\ % R274
+    l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte par un administrateur, dans \emph{Administration} → \emph{Facturation} (le message l'indique)~; un acompte passe toujours \\ % R274 % R1206
     un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
     un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
@@ -913,7 +1101,7 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 Solder le reste éteint le reste dû que le client ne paiera pas. Kesh le passe au compte d'une nature~: \emph{Escompte accordé}, \emph{Frais bancaires}, \emph{Perte sur débiteur} ou \emph{Reste d'arrondi}. La facture devient payée.
 
 \keshmiseenoeuvre
-Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}.
+Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}. Depuis le relevé, la fenêtre \emph{Régler des factures\ldots} enchaîne aussi ce solde, en \emph{Perte sur débiteur}, pour une facture client seule payée en moins au-delà du seuil (\S\ref{sec:reglement-groupe}).
 
 \keshregles
 
@@ -921,17 +1109,27 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} soldent le reste. % R291
     \item Le montant n'est pas saisi~: c'est le reste dû exact, aux quatre décimales s'il porte une fraction de centime. Cette fraction va au compte de différences d'arrondi. % R292 % R298
     \item Une facture payée ou non validée ne se solde pas. % R293
-    \item L'escompte et la perte corrigent la TVA due au prorata des taux, retranchée au décompte de la période (\S\ref{sec:decompte-tva}). Les frais bancaires et le reste d'arrondi, non. % R294 % R295
+    \item L'escompte et la perte corrigent la TVA due au prorata de la facture. Les frais bancaires et le reste d'arrondi, non. % R294 % R295
+    \item Pour une facture codée, la TVA corrigée hérite du code de chaque ligne de la vente~: une ligne de TVA par code, sur le compte de TVA que la vente a crédité pour ce code, avec la base de la part. Le débit du compte de la nature reste sans code pour la part taxée (voir ci-dessous pour une part sans TVA). Le décompte (\S\ref{sec:decompte-tva}) la compte dans la période du solde~: au chiffre 235, en réduisant le chiffre de vente de son taux~; une vente d'une période ancienne garde son chiffre et son taux anciens.
+    \item Pour une facture écrite sans code, d'une année servie, dont l'écriture de vente a été recodée entièrement (\S\ref{sec:recodage-tva}), l'écriture du solde reprend les codes de la vente, taux par taux, et entre d'elle-même au décompte de la période du solde~: au chiffre 235, et en diminution du chiffre de chaque taux. Elle n'est pas codée si l'écriture de la vente ne l'est qu'en partie, ou si l'un de ses codes n'est plus utilisable à la date du solde~; datée d'une période de TVA déposée, elle n'est pas codée non plus, et ne peut être recodée que si ce décompte est rouvert (\S\ref{sec:gel-decompte-depose}).
+    \item Quand ce codage n'est pas possible, le solde s'écrit comme avant, sans code~: facture ou vente non codée, année du solde au taux de la dette fiscale nette, au taux forfaitaire ou selon les contre-prestations reçues, code de la vente devenu inutilisable. Kesh le signale par un avis «~À vérifier~» sur la fiche après l'enregistrement~; une date où la société n'est pas assujettie ne le signale pas. Un tel solde n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code.
+    \item Kesh ne recopie jamais un code d'achat sur une diminution~: si le solde devait porter un code d'achat ou d'acquisition, il s'écrit sans code, et le repli est signalé par le même avis.
+    \item La part d'une exportation, d'une prestation à l'étranger ou d'une vente exclue n'a pas de TVA~: sa base s'écrit au débit du compte de la nature, avec le code de la vente, et le décompte réduit le chiffre de la vente (200 et 220 pour une exportation) dans la période du solde. Exemple~: une exportation de 1000.--, réglée de 980.--, soldée en escompte de 20.--~: 200 et 220 valent 980 dans la période.
+    \item Limite~: si le compte de la nature est un compte de charge, un code de vente n'y est pas admis~; la part sans TVA n'est pas reportée au décompte~: le chiffre 200 et le chiffre du code de la vente restent trop élevés de son montant, et l'avis le dit. Un administrateur désigne alors un compte de diminution de produit pour l'escompte et la perte (\emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}~; les plans livrés en proposent), puis le solde s'annule et se refait~; ou corrigez par une écriture manuelle codée~: débit d'un compte de produit, en base avec le code de la vente, et crédit du compte de charge. Une part taxée dont la TVA s'arrondit à zéro (un escompte minuscule) reste entière au compte de la nature, sans avis.
+    \item Le détail du solde, dans la liste des règlements, montre la TVA corrigée de chaque code (\emph{TVA corrigée --- } code et taux, montant). Le dialogue le rappelle d'une phrase, pour l'escompte et la perte.
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
+    \item Un compte de nature désigné mais devenu inutilisable (inactif, par exemple) n'est pas vu par le dialogue~: le refus du serveur dit qu'un administrateur doit désigner le compte, section \emph{Solde du reste}. Seul l'\emph{Administrateur} ouvre cette page~: un \emph{Comptable} le lui demande. % R1207 % R1208
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
     \item Le reste d'une facture réglée en partie se solde en perte, non par un avoir (\S\ref{sec:avoirs}). % R304
 \end{itemize}
 
 \begin{keshrefus}
-    un compte de nature qui est le compte débiteurs, ou un compte d'arrondi ou de TVA due qui l'est, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
-    un escompte ou une perte dont le compte \emph{TVA due} a changé de type (sauf part de TVA arrondie nulle) & la correction de TVA tomberait sur un compte de la mauvaise nature & un administrateur désigne un compte du bon type~; le message nomme le compte, le réglage et le type attendu \\ % R302 % R303
-    une date antérieure à la date de facture (l'API tolère un jour~; le rapprochement ne solde pas) & le solde ne précède pas la créance & corrigez la date \\ % R422
+    un compte de nature ou un compte d'arrondi qui est le compte débiteurs, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
+    un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs~; quand le solde s'écrit sans code, une vente codée dont la TVA est sur plusieurs comptes) --- message «~La TVA de cette facture ne se retrouve pas sur son écriture de vente~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
+    un escompte ou une perte dont le compte de TVA de la vente est archivé & le solde contre-passe sur les comptes de la vente, que l'archivage ferme & réactivez le compte nommé dans le message (\S\ref{sec:avoir-compte-archive}) \\ % R1895 : refus \texttt{INACTIVE\_OR\_INVALID\_ACCOUNTS}
+    une date antérieure à la date de facture (l'API tolère un jour) & le solde ne précède pas la créance & corrigez la date \\ % R422
+    un escompte ou une perte d'une facture codée, dans une année que le décompte compte, qui écrirait une ligne codée, daté d'une période de TVA déposée --- même si un code devenu inutilisable devait l'écrire sans code & la diminution changerait un décompte déposé & datez le solde dans une période ouverte \\
 \end{keshrefus}
 
 %%── 28 ──
@@ -952,7 +1150,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
     \item La facture n'est plus payée si plus rien ne la solde~; elle reste validée. % R306
     \item Les soldes de la période du règlement changent (contrepartie, débiteurs), pas la TVA~: un règlement n'en porte pas. % R308
     \item Après la fin de l'exercice du règlement, l'annulation ne passe rien dans l'exercice courant. % R309
-    \item Annuler un escompte ou une perte reprend la correction de TVA dans la période du solde. Les frais bancaires et le reste d'arrondi ne changent aucun décompte. % R310 % R311
+    \item Annuler un escompte ou une perte contre-passe la correction de TVA à la date du solde, avec les codes de l'écriture du solde~: les chiffres du décompte de la période du solde reviennent à leurs montants d'avant le solde. Si l'écriture du solde est codée et que cette période a été déposée depuis le solde, l'annulation est refusée (\S\ref{sec:gel-decompte-depose})~: le bouton reste affiché, et le refus vient au clic. Les frais bancaires et le reste d'arrondi ne changent aucun décompte. % R310 % R311
 \end{itemize}
 
 \begin{keshrefus}
@@ -964,6 +1162,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
     un compte comptable archivé & le plan comptable ne l'accepte plus en imputation & réactivez le compte dont le message donne le numéro \\ % R317
     un compte bancaire clos & il ne s'écrit plus & rouvrez-le \\ % R318
     une période verrouillée & la période n'admet plus d'écriture & un administrateur recule le verrou avant la date que donne le message (\S\ref{sec:verrou-periode}) \\ % R319
+    un règlement ou un solde dont l'écriture porte un code TVA (un escompte ou une perte d'une facture codée, par exemple), daté d'une période de TVA déposée --- la raison, à la place du bouton, nomme la période & l'annulation changerait un décompte déposé & corrigez par une écriture datée d'une période ouverte, ou un administrateur rouvre le décompte \\
 \end{keshrefus}
 
 Lettrage figé~: prenez sa date la plus récente, en général celle du dernier règlement. Un administrateur recule le verrou avant elle, et rouvre de même son exercice s'il est clôturé ou suivi d'un exercice clôturé. % R320
@@ -1014,24 +1213,29 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. % R334
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. Le rôle \emph{Consultation} qui ouvre l'adresse est renvoyé à l'échéancier~; l'entrée du menu reste visible. % R334
     \item Seul l'\emph{Administrateur} règle niveaux, délais et frais. % R335
+    \item Un niveau de rappel ne se supprime pas tant que des modèles d'e-mail ou des factures impayées déjà rappelées en dépendent (manuel d'administration). % R1291
     \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336
     \item L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R337
     \item Un lot compte 20 factures au plus, chacune à son prochain niveau. % R338
-    \item Sans réponse du serveur en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % report main
-    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % report main
+    \item Sans réponse du serveur en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % R1845
+    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % R1846
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
     \item Les lignes du rappel sont celles de la facture d'origine, telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien (\S\ref{sec:prix-date-facture}). % report epic 70
-    \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3~; sa date n'est pas future. % R342
+    \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3. % R342
+    \item La date d'un rappel manuel ne dépasse pas aujourd'hui, jour de Zurich~: un rappel daté d'aujourd'hui est accepté à toute heure, y compris entre minuit et 1\,h (2\,h en été). Le dialogue propose toutefois le jour de l'ordinateur, non celui de Zurich~: sur un poste réglé sur un fuseau en retard sur la Suisse, le jour de Zurich n'est pas offert entre minuit à Zurich et le passage du jour sur le poste, et un rappel daté du jour du poste peut s'y enregistrer au lendemain, jour de Zurich. % R1200 % R1201
+    \item Un rappel daté du lendemain, ou d'un jour plus tard, est refusé et rien n'est enregistré~: ni rappel, ni changement de la facture. % R1202 % R1203
+    \item Un script ou un client de l'API peut dater le rappel d'un instant encore à venir dans la journée de Zurich, par exemple ce soir~: il est accepté. Le premier instant refusé est le début du jour de Zurich suivant. % R1204
     \item Kesh refuse un rappel manuel daté d'avant le dernier rappel non annulé du même niveau, et donne la date de ce rappel. Le même jour passe~; le jour est celui de Zurich, que montre l'historique. Pour un rappel papier plus ancien, l'\emph{Administrateur} annule d'abord le dernier rappel du niveau (\S\ref{sec:historique-rappels})~; un \emph{Comptable} le lui demande. % R426
     \item L'envoi par e-mail et le rappel manuel ont un champ \emph{Frais de ce rappel}, prérempli avec les frais du niveau. Il va de 0 à ces frais, au centime, et y revient à chaque changement de niveau et à chaque ouverture. Un lot garde les frais du niveau. % R427
     \item Sur une installation neuve, les trois niveaux de rappel n'ont pas de frais. Les frais d'un niveau, l'\emph{Administrateur} les fixe dans \emph{Paramètres} → \emph{Rappels débiteurs}, après avoir désigné le compte de produit des frais de rappel~; tant qu'il n'a pas fixé de frais, un rappel n'en porte aucun. % R455
     \item Modifier les frais, comme changer de niveau, régénère l'objet et le texte, sauf si vous les avez retouchés~: ils restent tels quels. Un changement de niveau les régénère toujours. La QR-facture suit toujours les frais. % R428
     \item Si vous changez les frais après avoir retouché l'objet ou le texte, la fenêtre avertit que «~les montants écrits dans votre texte ne correspondent plus aux frais~» et retient \emph{Envoyer le rappel}. \emph{Régénérer le texte} reprend l'aperçu, retouches perdues~; \emph{J'ai corrigé les montants du texte} garde votre texte et débloque l'envoi. Un nouveau changement des frais rétablit l'avertissement. % R429
     \item Un contact sans e-mail reste visible, pastille \emph{sans e-mail}~: rappel manuel seulement. % R343
-    \item Un double clic n'envoie pas deux fois le même rappel. % R344
+    \item Un double clic n'envoie pas deux fois le même rappel~: tant qu'un envoi, un aperçu ou l'enregistrement d'un rappel manuel est en cours, la barre et les boutons de chaque ligne sont inactifs (pendant un rechargement, ils sont absents). % R344
+    \item Si la liste n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), la barre d'envoi par lot disparaît avec elle~; vos coches reviennent avec la liste relue, sauf pour les factures qui ont disparu de la liste ou ne peuvent plus partir par lot (contact sans e-mail, dernier niveau atteint). % R1742
     \item Au dernier niveau, la facture reste affichée, pastille \emph{Dernier niveau atteint}~: elle ne disparaît jamais en silence. % R345
     \item Une facture non validée, payée ou suspendue ne reçoit pas de rappel par e-mail. % R346
 \end{itemize}
@@ -1103,6 +1307,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
     \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date. % R430
     \item L'annulation ne passe aucune écriture comptable~; le journal d'audit la trace. % R431
     \item Le rappel précédent du même niveau, s'il en est, refait foi avec ses frais~: les frais non encaissés peuvent baisser, ou remonter. Un rappel annulé ne compte plus pour les 30 jours du rapprochement. % R432
+    \item Quand l'annulation est refusée parce que des frais sont encaissés, la confirmation reste ouverte et nomme chaque règlement qui les a encaissés (sa date et ses frais)~: annulez ces règlements d'abord (\S\ref{sec:annuler-reglement}). Si la liste des règlements ne s'est pas chargée, le message du refus s'affiche seul. % R1779
 \end{itemize}
 
 \begin{keshrefus}
@@ -1110,7 +1315,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
 \end{keshrefus}
 
 \begin{keshnote}
-La liste des règlements n'affiche pas la part de frais~: son montant est celui réglé sans les frais. Le règlement qui porte des frais est celui qui a soldé la facture. Cherchez le dernier, sa date pouvant précéder celle du rappel, ou la transaction rapprochée~: \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
+La table des règlements n'affiche pas la part de frais~; la confirmation d'annulation d'un rappel nomme ceux qui en portent. Si elle ne les nomme pas, \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
 \end{keshnote}
 
 %%── 33a ──
@@ -1121,7 +1326,7 @@ La liste des règlements n'affiche pas la part de frais~: son montant est celui 
 Kesh comptabilise les frais de rappel quand le client les paie, jamais à l'envoi~: envoyer un rappel n'écrit rien au grand livre. Un paiement s'impute d'abord à la facture. Ce qui dépasse le reste dû, jusqu'aux frais non encaissés, va au compte de produit des frais de rappel, sur la même écriture.
 
 \keshmiseenoeuvre
-L'\emph{Administrateur} désigne le compte de produit des frais de rappel dans \emph{Paramètres} → \emph{Rappels débiteurs}. La fiche de la facture montre ensuite ce qui reste à encaisser.
+L'\emph{Administrateur} désigne le compte de produit des frais de rappel dans \emph{Paramètres} → \emph{Rappels débiteurs}. La fiche de la facture montre ensuite ce qui reste à encaisser. Si ce compte est archivé plus tard, il reste désigné et s'affiche marqué «~(archivé)~»~; tant qu'il l'est, les paiements et les niveaux qui portent des frais sont refusés (\S\ref{sec:plan-comptable-archivage}). % R1801
 
 \keshregles
 
@@ -1159,14 +1364,19 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} créent un avoir. % R368
     \item L'avoir reprend toutes les lignes, commentaires compris, à la même place. % R369
     \item L'avoir reçoit son numéro selon le \emph{Format des avoirs} (\S\ref{sec:numerotation-factures}). % R370
-    \item L'écriture contre-passe la créance, le produit et la TVA due, une ligne par taux. % R371
+    \item L'écriture, datée de l'avoir, contre-passe la créance, le produit et la TVA due. Pour une facture codée, c'est le miroir ligne par ligne de l'écriture de vente~: mêmes comptes, mêmes codes et mêmes taux que la vente, même si le taux a changé depuis. % R371
     \item Il crédite le compte débiteurs débité par la facture, même si le réglage a changé, et contre-passe l'arrondi sur le compte mouvementé. % R372 % R373
-    \item Limite connue~: la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui (\S\ref{sec:avoir-compte-archive}). % R374
+    \item La TVA se contre-passe sur le compte que la facture a crédité, même si le réglage \emph{TVA due} a changé depuis (\S\ref{sec:avoir-compte-archive}). % R374 : limite levée par la 85-1
     \item La facture passe \emph{Annulée}. Son écriture reste intacte, hors la marque de lettrage qui la rattache à l'avoir. % R375
     \item Le PDF porte «~Avoir~» et la référence de la facture, sans section de paiement. % R376
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
-    \item Le décompte TVA de la période exclut la TVA de la facture annulée. % R378
+    \item L'avoir d'une facture codée compte au décompte TVA (\S\ref{sec:decompte-tva}) dans la période de l'avoir~: au chiffre 235 et en réduction du chiffre de vente pour une vente imposable, en réduction des chiffres 200 et 220 pour une exportation~; une vente d'une période ancienne garde son chiffre et son taux anciens. % R378
+    \item Quand l'avoir ne peut pas reprendre les codes --- facture non codée, année de l'avoir au taux de la dette fiscale nette, au taux forfaitaire ou selon les contre-prestations reçues, code de la vente désactivé ou devenu invalide, compte de produit devenu une charge ---, il s'écrit sans code, et Kesh le signale par un avis «~À vérifier~» sur la fiche de l'avoir, juste après l'émission (un rechargement l'efface). Une date où la société n'est pas assujettie ne le signale pas. Un tel avoir n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code. La fenêtre «~Créer un avoir~» le rappelle d'une phrase.
+    \item Kesh ne recopie jamais un code d'achat sur une diminution~: si une ligne de la vente porte un code d'achat ou d'acquisition (vente recodée après coup, sur la fiche de l'écriture), l'avoir s'écrit sans code, et le repli est signalé par le même avis «~À vérifier~», qui invite à recoder la vente avec un code de vente, puis à refaire la diminution.
+    \item Une période de TVA déposée ferme l'avoir d'une facture codée, dans une année que le décompte compte, comme toute écriture codée~: daté d'une période déposée, il est refusé, même si un code devenu inutilisable devait l'écrire sans code~; daté d'une période ouverte, il est admis même si la facture est d'une période déposée. L'avoir d'une facture non codée, ou daté d'une année que le décompte ne compte pas, s'écrit sans code et n'est pas refusé.
+    \item Le détail de l'avoir montre le \emph{Code TVA} de chaque ligne, recopié de la facture, et le taux à la forme suisse («~8,1~\%~»).
     \item L'avoir est total, et unique par facture. % R379 % R380
+    \item Dans la liste des avoirs, cliquer une ligne, ou son icône \emph{Voir}, ouvre l'avoir. Au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre l'avoir. L'icône porte le numéro de l'avoir, ou son \emph{\#id} s'il n'en a pas. % R1261
     \item La liste des avoirs montre, sous \emph{Total TTC}, le total TVA comprise de chaque avoir, arrondi repris de la facture compris. Sans TVA, il égale le hors taxe, à l'arrondi à 5~centimes près. La liste ne se trie pas. % R453
     \item Le pied du détail d'un avoir montre son \emph{Total HT}, puis son \emph{Total TTC}~: celui que la liste et le PDF reprennent. % R454
     \item Le détail d'un avoir n'a ni récapitulatif de la TVA ni ligne d'arrondi~: l'écart entre ses deux totaux ne s'y détaille pas. % R454
@@ -1174,28 +1384,32 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Une facture \emph{Payée} sans règlement à la liste (\S\ref{sec:lettrage-facture}) refuse aussi l'avoir~: la fenêtre ne le dit qu'au refus. % R468
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
-    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75
-    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % report epic 75
-    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % report epic 75
-    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % report epic 75
-    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % report epic 75
-    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % report epic 75
-    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % report epic 75
-    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % report epic 75
-    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % report epic 75
-    \item Un double clic n'envoie la demande qu'une fois. % report epic 75
+    \item L'avoir garde les taux de TVA de la facture, jugés à la date de la \emph{facture}~: il est refusé si l'un d'eux n'y était pas en vigueur, ou a été désactivé depuis. Le message nomme la date de la facture et les taux refusés.
+    \item Un taux désactivé ne se réactive pas depuis l'écran. Seule une requête d'Administrateur en session le rétablit~: \texttt{PUT /api/v1/vat-rates/\{id\}} avec \texttt{active: true} et le jeton de session, en renvoyant le libellé (\texttt{label}), la fin de validité (\texttt{validTo}) et la \texttt{version} \textbf{actuels} du taux, lus d'abord sur l'écran \emph{Taux de TVA} ou par \texttt{GET /api/v1/vat-rates?history=true}. La route remplace tout le taux~: un \texttt{validTo} ou un \texttt{label} omis efface la fin de validité ou ramène le libellé à la catégorie. Une clé d'API ne le peut pas (\texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}).
+    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % R1831
+    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % R1832
+    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % R1833
+    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % R1833
+    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % R1834
+    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % R1835
+    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % R1836
+    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % R1837
+    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % R1838
+    \item Un double clic n'envoie la demande qu'une fois. % R1839
 \end{itemize}
 
 \begin{keshnote}
 Kesh n'émet pas d'avoir partiel, ni d'avoir pour rembourser une facture encaissée. Les paiements sortants passent par fichier de paiement (\S\ref{sec:paiements-fournisseurs}).
 \end{keshnote}
 
+Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1743
+
 %%── 35 ──
 \subsection{Un avoir refusé pour un compte archivé}\label{sec:avoir-compte-archive}
 
 \keshconcept
 
-Un avoir écrit sur les comptes que la facture a mouvementés~: débiteurs, arrondi, compte de produit de chaque ligne. Pour la TVA, il prend le compte de TVA due désigné aujourd'hui. Si l'un d'eux est archivé, Kesh refuse l'avoir.
+Un avoir écrit sur les comptes que la facture a mouvementés~: débiteurs, arrondi, compte de produit de chaque ligne. Pour la TVA, il prend le compte de TVA que la facture a crédité. Si l'un d'eux est archivé, Kesh refuse l'avoir.
 
 \keshmiseenoeuvre
 Enchaînez sans interruption~:
@@ -1206,15 +1420,15 @@ Enchaînez sans interruption~:
     \item Archivez de nouveau le compte.
 \end{keshetapes}
 
-Le journal d'audit inscrit la réactivation et l'archivage~: un réviseur voit pourquoi le compte a rouvert quelques minutes (CO art. 957a). Pour le compte de TVA due, un administrateur peut plutôt désigner un autre compte actif, de préférence celui que la facture a crédité. Ce réglage vaut pour toutes les factures suivantes.
+Le journal d'audit inscrit la réactivation et l'archivage~: un réviseur voit pourquoi le compte a rouvert quelques minutes (CO art. 957a). Pour le compte de TVA, réactivez celui que la facture a crédité~: désigner un autre compte dans les réglages n'y change rien, l'avoir ne lit plus ce réglage.
 
 \keshregles
 
 \begin{itemize}
     \item Kesh refuse un avoir dont une ligne impute un compte de produit archivé depuis la validation~; le message nomme la ligne et le compte. Il ne se replie pas sur le compte par défaut~: ce repli fausserait le résultat en silence. % R383 % R384
-    \item Il refuse aussi un compte débiteurs, d'arrondi ou de TVA due archivé, nommé dans le message «~Impossible d'émettre l'avoir --- compte(s) archivé(s)~: \ldots{} Réactivez le ou les comptes concernés.~» % R385 % R386
+    \item Il refuse aussi un compte débiteurs, d'arrondi ou de TVA de la vente archivé, nommé dans le message «~Impossible d'émettre l'avoir --- compte(s) archivé(s)~: \ldots{} Réactivez le ou les comptes concernés.~» % R385 % R386
     \item Ces trois comptes se contrôlent avant les comptes de produit~: deux refus peuvent se suivre. % R387
-    \item Le compte de TVA due contrôlé est celui désigné au jour de l'avoir. % R388
+    \item Le compte de TVA contrôlé est celui que la facture a crédité, non celui des réglages. % R388
     \item Kesh refuse de réactiver un compte au parent archivé (\S\ref{sec:plan-comptable-archivage}). Si un autre compte a repris son rôle, confirmez \emph{Réactiver sans le rôle}~: le rôle reste à l'autre. % R389
     \item Réactivé, le compte réapparaît dans tous les sélecteurs. Un collègue pourrait y imputer une écriture~: n'interrompez pas les trois étapes. % R390
 \end{itemize}
@@ -1271,6 +1485,7 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
     une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir (le message dit «~contre-passation~»~: c'est l'avoir), ou un administrateur rouvre ces exercices, du plus récent au plus ancien \\ % R411
     une écriture contre-passée & elle est déjà corrigée & --- \\ % R412
     une écriture en période verrouillée & la dévalidation supprime l'écriture, que le verrou protège & un administrateur recule le verrou avant la date de l'écriture (\S\ref{sec:verrou-periode}) \\ % R413
+    une écriture comptée par un décompte de TVA déposé, ou codée et datée d'une période de TVA déposée & le décompte déposé la déclare & corrigez par un avoir daté d'une période ouverte, ou un administrateur rouvre le décompte (\S\ref{sec:ecriture-lecture-seule}) \\
 \end{keshrefus}
 
 \begin{keshwarning}

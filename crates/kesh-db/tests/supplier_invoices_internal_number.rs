@@ -18,6 +18,7 @@ mod jour;
 
 use chrono::NaiveDate;
 use fournisseur_rapproche::{Fournisseur, IBAN_CREANCIER};
+use kesh_db::entities::Acteur;
 use kesh_db::entities::{
     NewSupplierInvoice, NewSupplierInvoiceLine, SettlementChoice, SupplierInvoice,
 };
@@ -75,6 +76,7 @@ impl Decor {
 
     fn nouvelle(&self, date: NaiveDate, numero: Option<&str>) -> NewSupplierInvoice {
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: self.company(),
             contact_id: self.f.supplier_id,
             supplier_invoice_number: numero.map(str::to_string),
@@ -86,6 +88,9 @@ impl Decor {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Ligne".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100),
@@ -121,7 +126,7 @@ impl Decor {
         supplier_invoices::create_draft_with_policy(
             pool,
             new,
-            self.user(),
+            Acteur::utilisateur(self.user()),
             supplier_invoices::DuplicatePolicy::Confirmed,
         )
         .await
@@ -139,9 +144,15 @@ impl Decor {
         pool: &MySqlPool,
         d: &SupplierInvoice,
     ) -> SupplierInvoiceSettlementView {
-        supplier_invoices::validate(pool, self.company(), d.id, d.version, self.user())
-            .await
-            .expect("validation")
+        supplier_invoices::validate(
+            pool,
+            self.company(),
+            d.id,
+            d.version,
+            Acteur::utilisateur(self.user()),
+        )
+        .await
+        .expect("validation")
     }
 
     /// Crée et valide ; rend le numéro attribué.
@@ -351,9 +362,14 @@ async fn cancelled_then_draft_keeps_the_number(pool: MySqlPool) {
     // Story 63-1 (#1754) : la contre-passation se date de l'achat, dans A — A n'a
     // plus à couvrir le jour (avant la v0.21.0, il fallait l'étendre).
     let v = d.emettre(&pool, dans_a()).await;
-    let annulee = supplier_invoices::cancel(&pool, d.company(), v.invoice.id, d.user())
-        .await
-        .expect("annulation");
+    let annulee = supplier_invoices::cancel(
+        &pool,
+        d.company(),
+        v.invoice.id,
+        Acteur::utilisateur(d.user()),
+    )
+    .await
+    .expect("annulation");
     assert_eq!(
         annulee.invoice.internal_number.as_deref(),
         Some("FF-2026-001")
@@ -381,9 +397,15 @@ async fn assert_refus_sans_numero(
     version: i32,
     motif: &str,
 ) {
-    let err = supplier_invoices::validate(pool, d.company(), b.invoice.id, version, d.user())
-        .await
-        .expect_err(motif);
+    let err = supplier_invoices::validate(
+        pool,
+        d.company(),
+        b.invoice.id,
+        version,
+        Acteur::utilisateur(d.user()),
+    )
+    .await
+    .expect_err(motif);
     assert!(!matches!(err, DbError::Invariant(_)), "{motif} : {err:?}");
     assert_eq!(numero_en_base(pool, b.invoice.id).await, None, "{motif}");
     assert_eq!(compteur(pool, d.a).await, 1, "{motif} : compteur inchangé");
@@ -504,7 +526,9 @@ async fn valider_avec_reprises(
 ) -> String {
     let mut reste = 10;
     loop {
-        match supplier_invoices::validate(&pool, company, id, version, user).await {
+        match supplier_invoices::validate(&pool, company, id, version, Acteur::utilisateur(user))
+            .await
+        {
             Ok(v) => return v.invoice.internal_number.expect("numéro"),
             Err(e) if reste > 0 && kesh_db::retry::is_deadlock_error(&e) => reste -= 1,
             Err(e) => panic!("validation : {e:?}"),
@@ -582,7 +606,7 @@ async fn a_draft_creation_waits_for_a_validation_without_deadlock(pool: MySqlPoo
         d.company(),
         b.invoice.id,
         b.invoice.version,
-        d.user(),
+        Acteur::utilisateur(d.user()),
     )
     .await
     .expect("validation en cours");
@@ -596,7 +620,7 @@ async fn a_draft_creation_waits_for_a_validation_without_deadlock(pool: MySqlPoo
         supplier_invoices::create_draft_with_policy(
             &pool2,
             nouvelle,
-            user,
+            Acteur::utilisateur(user),
             supplier_invoices::DuplicatePolicy::Confirmed,
         )
         .await
@@ -761,7 +785,7 @@ async fn the_skip_is_bounded(pool: MySqlPool) {
         d.company(),
         b.invoice.id,
         b.invoice.version,
-        d.user(),
+        Acteur::utilisateur(d.user()),
     )
     .await
     .expect_err("saut borné");
@@ -796,8 +820,9 @@ async fn lecture_verrouillante(pool: MySqlPool, sur_b: bool) {
         brouillon.invoice.version,
         d.user(),
     );
-    let validation =
-        tokio::spawn(async move { supplier_invoices::validate(&pool2, c, id, v, u).await });
+    let validation = tokio::spawn(async move {
+        supplier_invoices::validate(&pool2, c, id, v, Acteur::utilisateur(u)).await
+    });
     let vue = attendre_une_requete_en_cours(
         &pool,
         &["INSERT IGNORE", "company_invoice_settings"],
@@ -855,7 +880,7 @@ async fn update_draft_preserves_the_number(pool: MySqlPool) {
         b.invoice.id,
         b.invoice.version,
         d.nouvelle(dans_a(), Some("ABC-9")),
-        d.user(),
+        Acteur::utilisateur(d.user()),
     )
     .await
     .expect("modification");
@@ -922,10 +947,16 @@ async fn purchase_and_settlement_labels_carry_the_internal_number(pool: MySqlPoo
             libelle_ecriture(&pool, v.invoice.purchase_journal_entry_id.unwrap()).await,
             format!("Facture fournisseur {attendu} - {nom}")
         );
-        let payee =
-            supplier_invoices::pay(&pool, d.company(), v.invoice.id, compte, dans_a(), d.user())
-                .await
-                .unwrap();
+        let payee = supplier_invoices::pay(
+            &pool,
+            d.company(),
+            v.invoice.id,
+            compte,
+            dans_a(),
+            Acteur::utilisateur(d.user()),
+        )
+        .await
+        .unwrap();
         assert_eq!(
             libelle_ecriture(&pool, payee.invoice.settlement_journal_entry_id.unwrap()).await,
             format!("Règlement fournisseur {attendu} - {nom}")
@@ -951,10 +982,16 @@ async fn settlement_label_falls_back_without_internal_number(pool: MySqlPool) {
             .execute(&pool)
             .await
             .unwrap();
-        let payee =
-            supplier_invoices::pay(&pool, d.company(), v.invoice.id, compte, dans_a(), d.user())
-                .await
-                .unwrap();
+        let payee = supplier_invoices::pay(
+            &pool,
+            d.company(),
+            v.invoice.id,
+            compte,
+            dans_a(),
+            Acteur::utilisateur(d.user()),
+        )
+        .await
+        .unwrap();
         let etiquette = attendu
             .map(str::to_string)
             .unwrap_or_else(|| format!("#{}", v.invoice.id));
@@ -973,9 +1010,13 @@ async fn settlement_label_falls_back_without_internal_number(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn the_refused_unvalidation_names_the_internal_number(pool: MySqlPool) {
     let d = decor(&pool).await;
-    let b = supplier_invoices::create_draft(&pool, d.nouvelle(dans_a(), Some("ABC")), d.user())
-        .await
-        .unwrap();
+    let b = supplier_invoices::create_draft(
+        &pool,
+        d.nouvelle(dans_a(), Some("ABC")),
+        Acteur::utilisateur(d.user()),
+    )
+    .await
+    .unwrap();
     let v = d.valider(&pool, &b.invoice).await;
     let payee = supplier_invoices::pay(
         &pool,
@@ -985,7 +1026,7 @@ async fn the_refused_unvalidation_names_the_internal_number(pool: MySqlPool) {
             account_id: d.seeded.accounts["1000"],
         },
         dans_a(),
-        d.user(),
+        Acteur::utilisateur(d.user()),
     )
     .await
     .unwrap();
@@ -1012,9 +1053,13 @@ async fn the_refused_unvalidation_names_the_internal_number(pool: MySqlPool) {
 async fn the_owner_keeps_its_number_and_names_the_internal_one(pool: MySqlPool) {
     use kesh_db::repositories::journal_entries;
     let d = decor(&pool).await;
-    let b = supplier_invoices::create_draft(&pool, d.nouvelle(dans_a(), Some("ABC")), d.user())
-        .await
-        .unwrap();
+    let b = supplier_invoices::create_draft(
+        &pool,
+        d.nouvelle(dans_a(), Some("ABC")),
+        Acteur::utilisateur(d.user()),
+    )
+    .await
+    .unwrap();
     let v = d.valider(&pool, &b.invoice).await;
     let achat = v.invoice.purchase_journal_entry_id.unwrap();
     let mut conn = pool.acquire().await.unwrap();
@@ -1077,9 +1122,16 @@ async fn the_lettering_audit_carries_the_long_form(pool: MySqlPool) {
         // Story 48-12a : sans numéro, même date et même montant — confirmé (règle 2).
         let b = d.creer(&pool, d.nouvelle(dans_a(), numero)).await;
         let v = d.valider(&pool, &b.invoice).await;
-        supplier_invoices::pay(&pool, d.company(), v.invoice.id, compte, dans_a(), d.user())
-            .await
-            .unwrap();
+        supplier_invoices::pay(
+            &pool,
+            d.company(),
+            v.invoice.id,
+            compte,
+            dans_a(),
+            Acteur::utilisateur(d.user()),
+        )
+        .await
+        .unwrap();
         let detail: serde_json::Value = sqlx::query_scalar(
             "SELECT details_json FROM audit_log WHERE action = 'lettering.created' \
              AND JSON_EXTRACT(details_json, '$.documentId') = ?",

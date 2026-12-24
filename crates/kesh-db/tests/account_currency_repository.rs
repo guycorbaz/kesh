@@ -7,6 +7,7 @@
 //! ⚠️ Toute ligne d'écriture se passe sur un compte **encore CHF** : la devise
 //! se tente ensuite.
 
+use kesh_db::entities::Acteur;
 use std::time::Duration;
 
 use kesh_db::entities::account::{
@@ -100,6 +101,7 @@ fn tel_quel(a: &Account) -> AccountUpdate {
         currency: CurrencyChange::Unchanged,
         own_fx_accounts: OwnFxAccountsChange::Unchanged,
         mirror: kesh_db::entities::MirrorChange::Unchanged,
+        default_vat_code: Default::default(),
         parent: Default::default(),
     }
 }
@@ -113,7 +115,15 @@ async fn modifier(
     let a = lire(pool, id).await;
     let mut changes = tel_quel(&a);
     f(&mut changes);
-    accounts::update(pool, id, a.version, s.admin_user_id, changes, false).await
+    accounts::update(
+        pool,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        changes,
+        false,
+    )
+    .await
 }
 
 fn usd() -> CurrencyChange {
@@ -122,7 +132,14 @@ fn usd() -> CurrencyChange {
 
 async fn archiver(pool: &MySqlPool, s: &SeededCompany, id: i64) -> Result<Account, DbError> {
     let a = lire(pool, id).await;
-    accounts::archive_guarded(pool, id, a.version, s.admin_user_id, true).await
+    accounts::archive_guarded(
+        pool,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        true,
+    )
+    .await
 }
 
 /// Une écriture CHF à une ligne de débit sur `compte` et une de crédit sur
@@ -233,7 +250,7 @@ async fn creation_d_un_compte_en_devise(pool: MySqlPool) {
     new.currency = Some("USD".into());
 
     // Mono-devise : refusé.
-    let err = accounts::create(&pool, s.admin_user_id, new.clone())
+    let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone())
         .await
         .unwrap_err();
     assert!(
@@ -247,7 +264,7 @@ async fn creation_d_un_compte_en_devise(pool: MySqlPool) {
     );
 
     multi(&pool, &s).await;
-    let a = accounts::create(&pool, s.admin_user_id, new.clone())
+    let a = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone())
         .await
         .unwrap();
     assert_eq!(a.currency.as_deref(), Some("USD"));
@@ -257,7 +274,7 @@ async fn creation_d_un_compte_en_devise(pool: MySqlPool) {
     let mut avec_role = new.clone();
     avec_role.number = "1021".into();
     avec_role.role = Some(AccountRole::Receivable);
-    let err = accounts::create(&pool, s.admin_user_id, avec_role)
+    let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), avec_role)
         .await
         .unwrap_err();
     assert!(
@@ -286,7 +303,7 @@ async fn creation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
             a.account_type,
             Some(parent),
         );
-        let err = accounts::create(&pool, s.admin_user_id, new)
+        let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new)
             .await
             .unwrap_err();
         assert_eq!(designation(err), (attendu, None, None));
@@ -306,7 +323,7 @@ async fn creation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
         AccountType::Expense,
         Some(propre),
     );
-    let err = accounts::create(&pool, s.admin_user_id, new)
+    let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new)
         .await
         .unwrap_err();
     assert_eq!(
@@ -328,7 +345,7 @@ async fn creation_avec_comptes_propres(pool: MySqlPool) {
         gain: propre,
         loss: propre,
     });
-    let a = accounts::create(&pool, s.admin_user_id, new.clone())
+    let a = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new.clone())
         .await
         .unwrap();
     assert_eq!(
@@ -343,7 +360,7 @@ async fn creation_avec_comptes_propres(pool: MySqlPool) {
     let mut chf = new.clone();
     chf.number = "1021".into();
     chf.currency = None;
-    let err = accounts::create(&pool, s.admin_user_id, chf)
+    let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), chf)
         .await
         .unwrap_err();
     assert_eq!(
@@ -358,7 +375,7 @@ async fn creation_avec_comptes_propres(pool: MySqlPool) {
         gain: propre,
         loss: s.accounts["1100"],
     });
-    let err = accounts::create(&pool, s.admin_user_id, mauvais)
+    let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), mauvais)
         .await
         .unwrap_err();
     assert_eq!(
@@ -404,7 +421,7 @@ async fn creation_sous_son_propre_compte_de_difference_refusee(pool: MySqlPool) 
         );
         new.currency = Some("USD".into());
         new.own_fx_accounts = Some(paire);
-        let err = accounts::create(&pool, s.admin_user_id, new)
+        let err = accounts::create(&pool, Acteur::utilisateur(s.admin_user_id), new)
             .await
             .unwrap_err();
         assert_eq!(fx_refus(err), (champ, FxAccountReason::NotPostable, None));
@@ -449,9 +466,15 @@ async fn reactivation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
             .await
             .unwrap();
         let e = lire(&pool, enfant).await;
-        let err = accounts::reactivate(&pool, enfant, e.version, s.admin_user_id, false)
-            .await
-            .unwrap_err();
+        let err = accounts::reactivate(
+            &pool,
+            enfant,
+            e.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(designation(err), attendu, "parent {parent}");
         assert!(!lire(&pool, enfant).await.active);
     }
@@ -467,10 +490,16 @@ async fn reactivation_sous_un_compte_de_difference_refusee(pool: MySqlPool) {
         .unwrap();
     let e = lire(&pool, enfant).await;
     assert!(
-        accounts::reactivate(&pool, enfant, e.version, s.admin_user_id, false)
-            .await
-            .unwrap()
-            .active
+        accounts::reactivate(
+            &pool,
+            enfant,
+            e.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false
+        )
+        .await
+        .unwrap()
+        .active
     );
 }
 
@@ -748,9 +777,16 @@ async fn ordre_des_refus_de_la_modification(pool: MySqlPool) {
     let a = lire(&pool, fx.gain).await;
     let mut c = tel_quel(&a);
     c.currency = usd();
-    let err = accounts::update(&pool, fx.gain, a.version + 1, s.admin_user_id, c, false)
-        .await
-        .unwrap_err();
+    let err = accounts::update(
+        &pool,
+        fx.gain,
+        a.version + 1,
+        Acteur::utilisateur(s.admin_user_id),
+        c,
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
 
     // ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT avant ACCOUNT_CURRENCY_LOCKED : le compte
@@ -1060,9 +1096,15 @@ async fn archivage_d_un_compte_de_difference_sans_recours(pool: MySqlPool) {
     .await
     .unwrap();
     let a = lire(&pool, fx.gain).await;
-    let err = accounts::archive_guarded(&pool, fx.gain, a.version + 5, s.admin_user_id, false)
-        .await
-        .unwrap_err();
+    let err = accounts::archive_guarded(
+        &pool,
+        fx.gain,
+        a.version + 5,
+        Acteur::utilisateur(s.admin_user_id),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(designation(err).0, FxDesignation::Gain);
 
     // Le compte en devise qui désigne, lui, s'archive.
@@ -1085,6 +1127,8 @@ fn reglages_tels_quels(
     r: &kesh_db::entities::CompanyInvoiceSettings,
 ) -> CompanyInvoiceSettingsUpdate {
     CompanyInvoiceSettingsUpdate {
+        default_product_price_type: Default::default(),
+        price_display: Default::default(),
         invoice_number_format: r.invoice_number_format.clone(),
         default_receivable_account_id: r.default_receivable_account_id,
         default_revenue_account_id: r.default_revenue_account_id,
@@ -1103,6 +1147,7 @@ fn reglages_tels_quels(
         default_bank_fees_account_id: r.default_bank_fees_account_id,
         default_bad_debt_account_id: r.default_bad_debt_account_id,
         group_settlement_max_difference: r.group_settlement_max_difference,
+        difference_rounding_threshold: r.difference_rounding_threshold,
     }
 }
 
@@ -1195,6 +1240,8 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
     // Story 70-1a : le jour passé au dépôt, littéral.
     let jour = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     let nouveau = |compte: Option<i64>| NewProduct {
+        vat_code_id: None,
+        price_type: Default::default(),
         company_id: c,
         name: "Article".into(),
         description: None,
@@ -1203,27 +1250,39 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         product_type: "other".into(),
         default_revenue_account_id: compte,
     };
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(usd)), jour)
-        .await
-        .unwrap_err();
+    let err = products::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouveau(Some(usd)),
+        jour,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(err, DbError::AccountInForeignCurrency { .. }),
         "{err:?}"
     );
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(fx.gain)), jour)
-        .await
-        .unwrap_err();
+    let err = products::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouveau(Some(fx.gain)),
+        jour,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(designation(err).0, FxDesignation::Gain);
 
     let p = products::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         nouveau(Some(s.accounts["3000"])),
         jour,
     )
     .await
     .unwrap();
     let maj = |compte: Option<i64>, nom: &str| ProductUpdate {
+        vat_code_id: None,
+        price_type: Default::default(),
         name: nom.into(),
         description: None,
         unit_price: Decimal::new(10, 0),
@@ -1236,7 +1295,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(fx.perte), "A"),
         jour,
         true,
@@ -1249,7 +1308,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(usd), "A"),
         jour,
         true,
@@ -1272,7 +1331,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(usd), "Renommé"),
         jour,
         true,
@@ -1359,9 +1418,14 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
         provider_type: None,
     };
     let mut tx = pool.begin().await.unwrap();
-    let r = reconciliation_rules::create_in_tx(&mut tx, c, s.admin_user_id, &regle(usd, "a"))
-        .await
-        .unwrap();
+    let r = reconciliation_rules::create_in_tx(
+        &mut tx,
+        c,
+        Acteur::utilisateur(s.admin_user_id),
+        &regle(usd, "a"),
+    )
+    .await
+    .unwrap();
     assert_eq!(r.counterparty_account_id, usd);
     tx.commit().await.unwrap();
 
@@ -1369,7 +1433,7 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
     let r = reconciliation_rules::create_in_tx(
         &mut tx,
         c,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         &regle(s.accounts["4000"], "b"),
     )
     .await
@@ -1379,7 +1443,7 @@ async fn regles_de_reconciliation_admettent_un_compte_en_devise(pool: MySqlPool)
     let r = reconciliation_rules::update_in_tx(
         &mut tx,
         c,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         r.id,
         r.version,
         &UpdateReconciliationRule {
@@ -1463,7 +1527,7 @@ async fn course_activation_contre_creation_en_devise(pool: MySqlPool) {
     let creation = tokio::spawn(async move {
         let mut new = NewAccount::new(c, "1020", "USD", AccountType::Asset, None);
         new.currency = Some("USD".into());
-        accounts::create(&pool_b, u, new).await
+        accounts::create(&pool_b, Acteur::utilisateur(u), new).await
     });
     assert!(
         attendre_une_requete_en_cours(&pool, &["FROM companies", "LOCK IN SHARE MODE"], || {

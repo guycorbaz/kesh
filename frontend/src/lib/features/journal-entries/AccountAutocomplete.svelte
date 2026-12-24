@@ -90,7 +90,8 @@
 		 * rien** — et le nom accessible du champ retombe alors sur `ariaLabel`,
 		 * voire sur le repli `journal-entry-form-col-account`, ce qui donnerait
 		 * un libellé « Compte » venu d'une clé *journal-entry* sur une fiche
-		 * produit. Le patron de `VatPurchaseAssistant.svelte:156-158` porte
+		 * produit. Le patron de l'ancien assistant d'achat (Story 18-1c, remplacé par
+		 * `VatAssistant.svelte` à la 82-1b, qui passe `id`) portait
 		 * exactement ce défaut, et `svelte-check` ne le voit pas : la règle
 		 * `a11y_label_has_associated_control` se satisfait de la présence de
 		 * l'attribut `for`, elle ne résout pas les `id` à travers un composant.
@@ -422,6 +423,15 @@
 		} else if (e.key === 'Enter') {
 			handleEnter(e);
 		} else if (e.key === 'Escape') {
+			// Story 85-4b (revue P1, L3 ; revue P2, L-3) : liste ouverte, Échap la ferme et s'arrête
+			// là — ni le panneau de page (`PagePanel`, qui lit `defaultPrevented`) ni une fenêtre
+			// (bits-ui écoute `document` et ne lit pas `defaultPrevented` : d'où `stopPropagation`,
+			// comme `VatCodeSelect`) ne se ferment, la saisie n'est pas perdue. Liste fermée : Échap
+			// reste à qui l'attend (le panneau, une fenêtre).
+			if (open) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
 			open = false;
 			highlightIndex = -1;
 		}
@@ -567,6 +577,7 @@
 			readonly={loadError}
 			class={showClear ? 'pr-9' : undefined}
 			value={query}
+			title={displayLabel === '' ? undefined : displayLabel}
 			oninput={handleInput}
 			onkeydown={handleKeydown}
 			onfocus={() => {

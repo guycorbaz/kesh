@@ -24,15 +24,22 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use kesh_core::accounting::pied::{ArrondiPied, Pied, TauxPied};
+use kesh_core::accounting::vat_lines::SourceProposition;
+use kesh_core::accounting::{PriceType, VatRounding};
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::LineType;
 use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
-use kesh_db::errors::DbError;
+use kesh_db::errors::{DbError, RefusDocumentTva, VatRateBasis};
+use kesh_db::repositories::sale_documents_vat::{
+    self, BrouillonPrepare, ClientDuDocument, LigneDeBrouillon,
+};
 use kesh_db::repositories::{
     contacts,
     invoices::{
         self, DueDatesSummary, InvoiceListItem, InvoiceSortBy, PausedFilter, PaymentStatusFilter,
     },
+    vat_rates,
 };
 use kesh_i18n::formatting::{format_date, format_money};
 use kesh_i18n::{FluentArgs, Locale};
@@ -44,9 +51,9 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{
-    MAX_DECIMAL_SCALE, MAX_LINE_TOTAL, MAX_QUANTITY, MAX_UNIT_PRICE, line_scale_error, scale_within,
+    MAX_DECIMAL_SCALE, check_line_total_max, check_quantity_max, check_quantity_positive,
+    check_unit_price_max, check_unit_price_non_negative, line_scale_error, scale_within,
 };
-use crate::routes::vat;
 use crate::services::acces::ContexteAcces;
 use crate::services::factures::{self, DemandeEcheances, DemandeListeFactures, ReglementFacture};
 use crate::util::csv_sanitize;
@@ -111,6 +118,20 @@ pub struct CreateInvoiceLineRequest {
     /// tous obligatoires par construction.
     #[serde(default)]
     pub revenue_account_id: Option<i64>,
+    /// Story 85-4a (AC-3) — le code TVA **saisi** ; absent ou `null` : le code
+    /// proposé est posé s'il s'accorde avec le taux envoyé (AC-4). Refusé sur une
+    /// ligne non chiffrée.
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Story 85-4a (AC-3) — le type du prix ; absent : celui de l'article
+    /// (`productId`), sinon `net`. `gross` → `400 PRICE_TYPE_NOT_SERVED` (C-0-7).
+    #[serde(default)]
+    pub price_type: Option<PriceType>,
+    /// Story 85-4a (AC-3, C-4a-15) — l'article dont vient la ligne,
+    /// **transitoire, jamais persisté** : rang « article » de la proposition et
+    /// type de prix ; il ne fournit pas de compte (C-4a-16).
+    #[serde(default)]
+    pub product_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +148,10 @@ pub struct CreateInvoiceRequest {
     /// archivé → 409.
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Story 85-6b1 (AC-6) — la case « autoliquidation par le preneur » : `true`,
+    /// `false`, ou `null`/absent = suivre la proposition.
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<CreateInvoiceLineRequest>,
 }
 
@@ -143,6 +168,12 @@ pub struct UpdateInvoiceRequest {
     /// (grandfathering du tag inchangé côté repo).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Story 85-6b1 (AC-6, C-6b-7, revue de code P1 L-7) — la case, lue par
+    /// `present_or_null` comme l'attribut d'un code TVA : **absent** (`None`) = la
+    /// valeur enregistrée gardée (un client qui ignore le champ n'efface pas un choix)
+    /// ; `null` (`Some(None)`) = retour à « suivre la proposition » ; booléen = choix.
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub reverse_charge: Option<Option<bool>>,
     pub lines: Vec<CreateInvoiceLineRequest>,
     pub version: i32,
 }
@@ -163,6 +194,13 @@ pub struct ListInvoicesQuery {
     /// Story 21-6a (D10) — `all` (défaut, no-op) | `paused` | `not-paused`.
     #[serde(default)]
     pub paused: Option<PausedParam>,
+    /// Story 99-4 (#1984) — `all` (défaut, aucune facture écartée) | `unpaid` |
+    /// `overdue` | `paid`, de même sens que `GET /invoices/due-dates` (l'enum
+    /// `PaymentStatusParam` est celui de l'échéancier). Une valeur inconnue est
+    /// rejetée par serde → 400. Associé à `status=draft|cancelled`, un paiement
+    /// autre que `all` est refusé par le service (400 `VALIDATION_ERROR`).
+    #[serde(default)]
+    pub payment_status: Option<PaymentStatusParam>,
     #[serde(default)]
     pub sort_by: Option<InvoiceSortBy>,
     #[serde(default)]
@@ -191,6 +229,15 @@ pub struct InvoiceLineResponse {
     pub revenue_account_id: Option<i64>,
     /// Type de la ligne (Story 49-1a) : `priced`, `comment` ou `heading`.
     pub line_type: LineType,
+    /// Story 85-4a — le code TVA de la ligne (`null` sans code).
+    pub vat_code_id: Option<i64>,
+    /// Story 85-4a — le type du prix (`net`).
+    pub price_type: PriceType,
+    /// Story 85-4a (AC-4) — d'où vient le code (`entered`, `article`, `account`,
+    /// `equivalence`), **non persisté** : présent dans la réponse de `POST` et de
+    /// `PUT` pour une ligne codée à l'enregistrement, absent ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_code_source: Option<&'static str>,
     pub created_at: NaiveDateTime,
 }
 
@@ -207,6 +254,9 @@ impl From<InvoiceLine> for InvoiceLineResponse {
             line_total: l.line_total,
             revenue_account_id: l.revenue_account_id,
             line_type: l.line_type,
+            vat_code_id: l.vat_code_id,
+            price_type: l.price_type,
+            vat_code_source: None,
             created_at: l.created_at,
         }
     }
@@ -221,16 +271,68 @@ pub struct VatBreakdownResponse {
     pub rate_percent: Decimal,
     /// Base HT cumulée des lignes à ce taux.
     pub base_ht: Decimal,
-    /// Montant de TVA (arrondi par ligne, DC7) cumulé à ce taux.
+    /// Montant de TVA du taux, selon la règle de la pièce (Story 85-3).
     pub vat_amount: Decimal,
 }
 
-impl From<kesh_core::accounting::vat::VatRateBreakdown> for VatBreakdownResponse {
-    fn from(b: kesh_core::accounting::vat::VatRateBreakdown) -> Self {
+impl From<&TauxPied> for VatBreakdownResponse {
+    fn from(t: &TauxPied) -> Self {
         Self {
-            rate_percent: b.rate_percent,
-            base_ht: b.base_ht,
-            vat_amount: b.vat_amount,
+            rate_percent: t.taux,
+            base_ht: t.net,
+            vat_amount: t.tva,
+        }
+    }
+}
+
+/// Un taux du pied en lecture (`footer.vatByRate[]`, Story 85-3, AC-10).
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FooterRateResponse {
+    /// Taux en pourcent (`"8.10"`).
+    pub rate: Decimal,
+    /// Base hors taxe du taux.
+    pub net: Decimal,
+    /// TVA du taux, au centime.
+    pub vat: Decimal,
+    /// `net + vat`.
+    pub gross: Decimal,
+}
+
+/// Le **pied** d'une facture ou d'un avoir en lecture (`footer`, Story 85-3,
+/// AC-10) — noms partagés du fichier d'epic : net, TVA par taux (taux > 0
+/// seulement, C-3-8), brut, arrondi aux 5 centimes, total à payer. Calculé par la
+/// seule fonction du pied (`kesh_core::accounting::pied`), selon la règle de la
+/// pièce ; `vatBreakdown` et `totalTtc` en sont tirés, jamais recalculés.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FooterResponse {
+    pub net: Decimal,
+    pub vat_by_rate: Vec<FooterRateResponse>,
+    pub gross: Decimal,
+    /// Arrondi aux 5 centimes : figé pour une pièce émise, **calculé** (aperçu
+    /// d'après le réglage courant) pour un brouillon.
+    pub rounding: Decimal,
+    /// `gross + rounding`.
+    pub total: Decimal,
+}
+
+impl From<&Pied> for FooterResponse {
+    fn from(p: &Pied) -> Self {
+        Self {
+            net: p.net,
+            vat_by_rate: p
+                .taux_positifs()
+                .map(|t| FooterRateResponse {
+                    rate: t.taux,
+                    net: t.net,
+                    vat: t.tva,
+                    gross: t.brut,
+                })
+                .collect(),
+            gross: p.brut,
+            rounding: p.arrondi,
+            total: p.total,
         }
     }
 }
@@ -249,10 +351,19 @@ pub struct InvoiceResponse {
     pub total_amount: Decimal,
     /// TTC canonique (#246, Story 21-2a) — le montant réellement dû (QR, PDF,
     /// e-mail l'utilisent). `total_amount` reste le HT comptable (compat).
+    /// Story 85-3 : égal à `footer.total` pour une pièce émise ; pour un
+    /// brouillon, `footer.gross` (l'aperçu d'arrondi n'y entre pas, C-3-17).
     pub total_ttc: Decimal,
     /// Récapitulatif TVA par taux (#151), pour l'affichage « Sous-total HT →
-    /// TVA {taux}% → Total TTC ». Vide si aucune ligne taxée (0 % / hors champ).
+    /// TVA {taux} % → Total TTC ». Vide si aucune ligne taxée (0 % / hors champ).
+    /// Story 85-3 : tiré du pied (`footer.vatByRate`), jamais d'un second calcul.
     pub vat_breakdown: Vec<VatBreakdownResponse>,
+    /// Story 85-3 (AC-10) — la règle d'arrondi de la TVA, figée sur la pièce
+    /// (`per_line` pour les pièces d'avant l'Epic 85, `per_rate` pour les neuves).
+    pub vat_rounding: VatRounding,
+    /// Story 85-3 (AC-10) — le pied de la pièce (net, TVA par taux, brut, arrondi,
+    /// total), selon sa règle.
+    pub footer: FooterResponse,
     /// Story 25-4-c4-b (#494) — l'écart d'arrondi à 5 centimes : **figé** pour une
     /// facture émise (déjà compris dans `total_ttc`) ; pour un **brouillon**, un
     /// **aperçu** d'après le réglage courant (`rounding_is_preview`), que
@@ -278,6 +389,24 @@ pub struct InvoiceResponse {
     /// chemin et l'empreinte ne sortent pas : ils ne servent qu'au serveur.
     pub pdf_frozen_at: Option<NaiveDateTime>,
     pub pdf_language: Option<String>,
+    /// Story 85-4a (AC-12) — pays et numéro TVA du client, **figés** à la
+    /// validation (`null` pour un brouillon, ou si le contact n'en a pas).
+    pub supply_country: Option<String>,
+    pub customer_vat_number: Option<String>,
+    /// Story 85-6b1 (AC-6) — la case « autoliquidation par le preneur » telle
+    /// qu'enregistrée : `null` = suivre la proposition (brouillon ; facture validée
+    /// avant l'Epic 85, lue décochée), sinon le choix ou la valeur figée.
+    pub reverse_charge: Option<bool>,
+    /// Story 85-6b1 (AC-6) — la proposition de la case, calculée sur les codes des
+    /// lignes et le contact du moment : rendue par `POST`, `PUT` et `GET` d'un
+    /// **brouillon** seulement ; **absente** ailleurs (non calculée : l'absence se
+    /// lit, un `false` mentirait).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_proposed: Option<bool>,
+    /// Story 85-4a (AC-6) — les avertissements non bloquants de l'écriture
+    /// (`POST`, `PUT`, validation) ; tableau vide si rien, **absent** du `GET`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<serde_json::Value>>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
     /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
@@ -299,10 +428,18 @@ pub struct InvoiceResponse {
     /// ailleurs (non calculé, même discipline que `amountDue`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpaid_reminder_fees: Option<Decimal>,
+    /// Story 72-6b (#2083) — rendu par `POST /invoices/{id}/validate` seulement :
+    /// `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_marked_client: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
     pub lines: Vec<InvoiceLineResponse>,
+    /// Le pied calculé (Story 85-3), gardé pour l'aperçu d'arrondi d'un
+    /// brouillon ; jamais sérialisé (sa forme publique est `footer`).
+    #[serde(skip)]
+    pied: Pied,
 }
 
 impl InvoiceResponse {
@@ -318,6 +455,34 @@ impl InvoiceResponse {
         self
     }
 
+    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
+    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
+        self.contact_marked_client = Some(marked);
+        self
+    }
+
+    /// Story 85-4a (AC-4, AC-6) — la réponse d'une **écriture** : les
+    /// avertissements (`warnings`, tableau vide si rien) et, par ligne, la
+    /// provenance de son code (`vatCodeSource`, non persistée).
+    pub(crate) fn with_write_result(
+        mut self,
+        sources: &[Option<SourceProposition>],
+        warnings: Vec<serde_json::Value>,
+    ) -> Self {
+        for (l, s) in self.lines.iter_mut().zip(sources) {
+            l.vat_code_source = s.map(|s| s.as_str());
+        }
+        self.warnings = Some(warnings);
+        self
+    }
+
+    /// Story 85-6b1 (AC-6) — la proposition de la case d'un **brouillon**
+    /// (`reverseChargeProposed`), seulement là où elle est calculée.
+    pub(crate) fn with_reverse_charge_proposed(mut self, proposee: bool) -> Self {
+        self.reverse_charge_proposed = Some(proposee);
+        self
+    }
+
     /// Story 67-1a — renseigne les frais de rappel non encaissés (détail seul).
     pub(crate) fn with_unpaid_reminder_fees(mut self, fees: Decimal) -> Self {
         self.unpaid_reminder_fees = Some(fees);
@@ -326,13 +491,18 @@ impl InvoiceResponse {
 
     /// Story 25-4-c4-b (#494) — sur un **brouillon**, l'aperçu de l'arrondi à 5
     /// centimes d'après le réglage `round_to_5_centimes` : la règle du serveur
-    /// (`vat::invoice_rounding`), jamais recopiée dans le frontend. Sans effet sur
+    /// (l'arrondi du pied, `ArrondiPied::Calcule`, Story 85-3), jamais recopiée
+    /// dans le frontend. `footer.rounding` et `footer.total` portent l'aperçu ;
+    /// `totalTtc` reste le brut (contrat de la 25-4-c4-b, C-3-17). Sans effet sur
     /// une facture émise, dont l'arrondi est figé.
     pub(crate) fn with_rounding_preview(mut self, round_to_5_centimes: bool) -> Self {
         if self.status == "draft" {
-            self.rounding_amount =
-                kesh_core::accounting::vat::invoice_rounding(self.total_ttc, round_to_5_centimes);
+            let apercu = self.pied.avec_arrondi(ArrondiPied::Calcule {
+                actif: round_to_5_centimes,
+            });
+            self.rounding_amount = apercu.arrondi;
             self.rounding_is_preview = true;
+            self.footer = FooterResponse::from(&apercu);
         }
         self
     }
@@ -380,27 +550,26 @@ impl InvoiceResponse {
         invoice: Invoice,
         lines: Vec<InvoiceLine>,
         aujourd_hui: NaiveDate,
-    ) -> Self {
+    ) -> Result<Self, AppError> {
         let is_overdue = is_invoice_overdue(
             &invoice.status,
             invoice.paid_at,
             invoice.due_date,
             aujourd_hui,
         );
-        // #246 : TTC dérivé des lignes (helper canonique kesh-core), arrondi à
-        // 5 centimes figé compris (Story 25-4-c4-a ; 0 pour un brouillon).
-        let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-            lines.iter().map(|l| (l.line_total, l.vat_rate)),
-            invoice.rounding_amount,
-        );
-        // #151 : ventilation TVA par taux (même source, arrondi par ligne DC7).
-        let vat_breakdown = kesh_core::accounting::vat::vat_breakdown_by_rate(
-            lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        )
-        .into_iter()
-        .map(VatBreakdownResponse::from)
-        .collect();
-        Self {
+        // Story 85-3 (AC-8, AC-10) : le pied de la pièce, selon SA règle, arrondi
+        // figé compris (Story 25-4-c4-a ; 0 pour un brouillon). `totalTtc`
+        // (#246) et `vatBreakdown` (#151) en sont tirés.
+        let pied = kesh_db::repositories::invoices::pied_de_facture(&invoice, &lines)?;
+        let total_ttc = pied.total;
+        let vat_breakdown = pied
+            .taux_positifs()
+            .map(VatBreakdownResponse::from)
+            .collect();
+        Ok(Self {
+            vat_rounding: invoice.vat_rounding,
+            footer: FooterResponse::from(&pied),
+            pied,
             id: invoice.id,
             company_id: invoice.company_id,
             contact_id: invoice.contact_id,
@@ -423,15 +592,21 @@ impl InvoiceResponse {
             dunning_paused_note: invoice.dunning_paused_note,
             pdf_frozen_at: invoice.pdf_frozen_at,
             pdf_language: invoice.pdf_language,
+            supply_country: invoice.supply_country,
+            customer_vat_number: invoice.customer_vat_number,
+            reverse_charge: invoice.reverse_charge,
+            reverse_charge_proposed: None,
+            warnings: None,
             is_overdue,
             amount_settled: None,
             amount_due: None,
             unpaid_reminder_fees: None,
+            contact_marked_client: None,
             version: invoice.version,
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
             lines: lines.into_iter().map(InvoiceLineResponse::from).collect(),
-        }
+        })
     }
 }
 
@@ -517,7 +692,47 @@ fn normalize_optional(s: Option<String>) -> Option<String> {
     })
 }
 
-fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoiceLine, AppError> {
+/// Story 85-4a (AC-3) — la forme d'une ligne reçue ([`validate_line_shape`]),
+/// avec ses champs de codage : le code saisi reste sur la ligne
+/// (`vat_code_id`), le type envoyé et l'article transitoire à côté, pour la
+/// préparation du brouillon (`sale_documents_vat::preparer_brouillon`). Une
+/// ligne non chiffrée qui porte `vatCodeId` ou `productId` est refusée en `400`
+/// nommant la ligne (la contrainte de 85-2 la refuserait sinon en 500 SQL).
+fn validate_line(
+    req: CreateInvoiceLineRequest,
+    index: usize,
+) -> Result<LigneDeBrouillon, AppError> {
+    let line = index + 1;
+    let (vat_code_id, price_type, product_id) = (req.vat_code_id, req.price_type, req.product_id);
+    if !req.line_type.is_priced() {
+        for (present, field) in [
+            (vat_code_id.is_some(), "vatCodeId"),
+            (product_id.is_some(), "productId"),
+        ] {
+            if present {
+                return Err(
+                    DbError::VatDocumentRefused(RefusDocumentTva::UnpricedLineField {
+                        line,
+                        field,
+                    })
+                    .into(),
+                );
+            }
+        }
+    }
+    let mut ligne = validate_line_shape(req, index)?;
+    ligne.vat_code_id = vat_code_id;
+    Ok(LigneDeBrouillon {
+        ligne,
+        price_type,
+        product_id,
+    })
+}
+
+fn validate_line_shape(
+    req: CreateInvoiceLineRequest,
+    index: usize,
+) -> Result<NewInvoiceLine, AppError> {
     let description: String = req.description.trim().nfc().collect();
     if description.is_empty() {
         return Err(AppError::Validation(format!(
@@ -548,47 +763,25 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
     let unit_price = required(req.unit_price, "le prix unitaire")?;
     let vat_rate = required(req.vat_rate, "le taux de TVA")?;
 
-    if quantity <= Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : la quantité doit être strictement positive",
-            index + 1
-        )));
-    }
+    // Story 111-1 (#825) : planchers et plafonds sont les fonctions partagées de
+    // `limits.rs` (la facture fournisseur les appelle aussi) ; **l'ordre de leurs
+    // refus ne change pas** : plancher, échelle, plafond — la quantité, puis le
+    // prix, puis le total de ligne.
+    check_quantity_positive(index, quantity)?;
     if !scale_within(&quantity, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "la quantité"));
     }
-    if quantity > *MAX_QUANTITY {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : quantité trop élevée",
-            index + 1
-        )));
-    }
+    check_quantity_max(index, quantity)?;
 
-    if unit_price < Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : le prix unitaire doit être positif ou nul",
-            index + 1
-        )));
-    }
+    check_unit_price_non_negative(index, unit_price)?;
     if !scale_within(&unit_price, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "le prix unitaire"));
     }
-    if unit_price > *MAX_UNIT_PRICE {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : prix unitaire trop élevé",
-            index + 1
-        )));
-    }
+    check_unit_price_max(index, unit_price)?;
 
-    // Anti-overflow : `qty × unit_price` doit rester sous `MAX_LINE_TOTAL`
-    // pour garantir que `Σ line_total` sur MAX_LINES tient dans DECIMAL(19,4).
-    let line_total = quantity * unit_price;
-    if line_total > *MAX_LINE_TOTAL {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : total de ligne trop élevé",
-            index + 1
-        )));
-    }
+    // Anti-overflow : `qty × unit_price` reste sous `MAX_LINE_TOTAL`. Le plafond
+    // du nombre de lignes de la facture client (`MAX_LINES`) borne la somme.
+    check_line_total_max(index, quantity, unit_price)?;
 
     Ok(NewInvoiceLine {
         description,
@@ -601,6 +794,10 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
         // transaction. Valider ligne par ligne ici ferait jusqu'à 200 requêtes.
         revenue_account_id: req.revenue_account_id,
         line_type: LineType::Priced,
+        // Story 85-4a : code et type posés par `validate_line` et la
+        // préparation du brouillon.
+        vat_code_id: None,
+        price_type: Default::default(),
     })
 }
 
@@ -609,8 +806,8 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
 /// compte. Puis **la garde** : un type que [`LineType::open_to_api`] ne
 /// retient pas (`heading` jusqu'à la Story 49-3 ; `comment` est ouvert depuis
 /// la Story 49-1c) est refusé, avant toute écriture et avant toute lecture des
-/// taux de TVA (`verify_vat_rates_against_db`, qui suit `validate_lines` et ne
-/// reçoit que les taux des lignes chiffrées, [`taux_des_lignes_chiffrees`]).
+/// taux de TVA (`controler_les_taux`, qui suit `validate_lines` et ne reçoit que
+/// les taux des lignes chiffrées, [`taux_des_lignes_chiffrees`]).
 fn validate_unpriced_line(
     req: CreateInvoiceLineRequest,
     description: String,
@@ -647,23 +844,48 @@ fn validate_unpriced_line(
         vat_rate: Decimal::ZERO,
         revenue_account_id: None,
         line_type,
+        // Story 85-2 : une ligne non chiffrée ne porte pas de code
+        // (`chk_invoice_lines_unpriced_no_vat_code`).
+        vat_code_id: None,
+        price_type: Default::default(),
     })
 }
 
-/// Les taux de TVA à soumettre à la liste blanche des taux actifs
-/// (`vat::verify_vat_rates_against_db`) : ceux des **seules lignes chiffrées**
-/// (Story 49-1c, D4). Une ligne non chiffrée porte un taux neutre (`0`) qui
-/// n'est pas un taux appliqué : le soumettre ferait refuser une facture à
-/// commentaire dans une société dont le taux 0 % est désactivé. Une facture
-/// faite de lignes non chiffrées seules rend une liste vide, que la liste
-/// blanche accepte. Seul point de collecte, pour la création et la
-/// modification.
+/// Les taux de TVA à contrôler à la date de la facture ([`controler_les_taux`]) :
+/// ceux des **seules lignes chiffrées** (Story 49-1c, D4). Une ligne non chiffrée
+/// porte un taux neutre (`0`) qui n'est pas un taux appliqué : le soumettre ferait
+/// refuser une facture à commentaire dans une société dont le taux 0 % est
+/// désactivé, ou à une date qu'aucun taux ne couvre. Une facture faite de lignes
+/// non chiffrées seules rend une liste vide, que le contrôle accepte. Seul point
+/// de collecte, pour la création et la modification.
 fn taux_des_lignes_chiffrees(lines: &[NewInvoiceLine]) -> Vec<Decimal> {
     lines
         .iter()
         .filter(|l| l.line_type.is_priced())
         .map(|l| l.vat_rate)
         .collect()
+}
+
+/// Story tva1-2a (#395, AC-4) — les taux des lignes chiffrées, **à la date
+/// reçue** de la facture (un `PUT` qui change la date est jugé à la nouvelle),
+/// par le contrôle unique du dépôt : refus `400 VAT_RATE_NOT_VALID_AT_DATE`,
+/// `basis = "documentDate"`, avant toute écriture.
+async fn controler_les_taux(
+    state: &AppState,
+    company_id: i64,
+    date: NaiveDate,
+    lines: &[NewInvoiceLine],
+) -> Result<(), AppError> {
+    vat_rates::ensure_rates_valid(
+        &state.pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        vat_rates::PorteeTaux::ALaDate(date),
+        VatRateBasis::DocumentDate,
+        &taux_des_lignes_chiffrees(lines),
+    )
+    .await?;
+    Ok(())
 }
 
 fn validate_payment_terms(pt: Option<String>) -> Result<Option<String>, AppError> {
@@ -705,7 +927,7 @@ fn due_date_before_date_error() -> AppError {
     ))
 }
 
-fn validate_lines(reqs: Vec<CreateInvoiceLineRequest>) -> Result<Vec<NewInvoiceLine>, AppError> {
+fn validate_lines(reqs: Vec<CreateInvoiceLineRequest>) -> Result<Vec<LigneDeBrouillon>, AppError> {
     if reqs.is_empty() {
         return Err(AppError::Validation(
             "Une facture doit contenir au moins une ligne".into(),
@@ -740,6 +962,7 @@ pub async fn list_invoices(
         date_from: params.date_from,
         date_to: params.date_to,
         paused: params.paused.map(PausedFilter::from),
+        payment_status: params.payment_status.map(PaymentStatusFilter::from),
         sort_by: params.sort_by,
         sort_direction: params.sort_direction,
         limit: params.limit,
@@ -780,10 +1003,21 @@ pub async fn get_invoice(
         id,
     )
     .await?;
+    // Story 85-6b1 (AC-6) — la proposition de la case d'un brouillon, sur le contact
+    // du moment et les codes des lignes ; rien pour une facture émise.
+    let proposee = factures::proposition_d_autoliquidation(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        &fiche,
+    )
+    .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
-    let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)
+    let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
+    if let Some(p) = proposee {
+        response = response.with_reverse_charge_proposed(p);
+    }
     Ok(Json(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
         None => response,
@@ -800,9 +1034,19 @@ pub async fn create_invoice(
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
-    let lines = validate_lines(req.lines)?;
-    let rates = taux_des_lignes_chiffrees(&lines);
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &rates).await?;
+    let recues = validate_lines(req.lines)?;
+    // Story 85-4a (AC-3 à AC-5) : les lignes telles qu'elles seront écrites —
+    // code saisi contrôlé, proposition posée si compatible, taux du code.
+    let prepare = preparer_les_lignes(
+        &state,
+        company.id,
+        req.date,
+        &contact,
+        recues,
+        req.reverse_charge,
+    )
+    .await?;
+    controler_les_taux(&state, current_user.company_id, req.date, &prepare.lignes).await?;
     let payment_terms = validate_payment_terms(req.payment_terms)?;
 
     // #245 : défauts depuis les conditions de paiement du contact — les
@@ -863,7 +1107,12 @@ pub async fn create_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
-        lines,
+        // Story 85-3 (AC-9) : toute pièce neuve arrondit sa TVA par taux — site
+        // unique du choix, la constante de kesh-core (C-3-9).
+        vat_rounding: VatRounding::POUR_UNE_PIECE_NEUVE,
+        // Story 85-6b1 (AC-6) : le choix de la requête, tel quel.
+        reverse_charge: req.reverse_charge,
+        lines: prepare.lignes.clone(),
     };
 
     // Story 48-12a (#975, D3ter, décision de Guy du 2026-11-19) — rejouée sur
@@ -875,7 +1124,12 @@ pub async fn create_invoice(
     // `invoices::create` ouvre sa propre transaction et n'écrit rien hors
     // d'elle : un rejeu ne double rien.
     let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::create", || {
-        invoices::create(&state.pool, current_user.user_id, new.clone())
+        invoices::create_avec_avertissements(
+            &state.pool,
+            current_user.acteur(),
+            new.clone(),
+            &prepare.avertissements,
+        )
     })
     .await?;
     Ok((
@@ -883,11 +1137,38 @@ pub async fn create_invoice(
         Json(
             with_draft_rounding_preview(
                 &state,
-                InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui()),
+                InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?
+                    .with_write_result(&prepare.sources, prepare.avertissements)
+                    .with_reverse_charge_proposed(prepare.reverse_charge_proposee),
             )
             .await?,
         ),
     ))
+}
+
+/// Story 85-4a (AC-3 à AC-5, AC-12) — la préparation des lignes d'un brouillon
+/// par le dépôt, le client lu sur le contact du moment (rien n'est figé avant la
+/// validation).
+async fn preparer_les_lignes(
+    state: &AppState,
+    company_id: i64,
+    date: NaiveDate,
+    contact: &kesh_db::entities::contact::Contact,
+    recues: Vec<LigneDeBrouillon>,
+    reverse_charge: Option<bool>,
+) -> Result<BrouillonPrepare, AppError> {
+    Ok(sale_documents_vat::preparer_brouillon(
+        &state.pool,
+        company_id,
+        date,
+        &ClientDuDocument {
+            pays: contact.address_country.clone(),
+            numero_tva: contact.vat_number.clone(),
+        },
+        recues,
+        reverse_charge,
+    )
+    .await?)
 }
 
 pub async fn update_invoice(
@@ -902,10 +1183,35 @@ pub async fn update_invoice(
 
     // #245 : à l'update, AUCUN pré-remplissage depuis le contact (on édite
     // une facture existante) — le retour de l'entité est ignoré.
-    let _ = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
-    let lines = validate_lines(req.lines)?;
-    let rates = taux_des_lignes_chiffrees(&lines);
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &rates).await?;
+    // Story 85-4a (AC-12) : le contact sert à l'avertissement pays du brouillon.
+    let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
+    let recues = validate_lines(req.lines)?;
+    // Story 85-6b1 (C-6b-7, revue de code P1 L-7) : la case **effective** du `PUT` —
+    // absente du corps, la valeur enregistrée, lue scopée par société. Sans course :
+    // lue à une autre version que `req.version`, le dépôt refuse ce `PUT` (`409`).
+    let reverse_charge = match req.reverse_charge {
+        Some(choix) => choix,
+        None => invoices::find_by_id(&state.pool, company.id, id)
+            .await?
+            .and_then(|f| f.reverse_charge),
+    };
+    // Story 85-4a (AC-3 à AC-5, C-4a-21) : les lignes telles qu'elles seront
+    // écrites, que le comparateur no-op du dépôt juge (une ligne re-proposée au
+    // code déjà enregistré reste un no-op ; code et type portés depuis la
+    // requête, jamais remis à zéro).
+    let prepare = preparer_les_lignes(
+        &state,
+        company.id,
+        req.date,
+        &contact,
+        recues,
+        reverse_charge,
+    )
+    .await?;
+    // Story tva1-2a (AC-4) : jugé à la date reçue, la nouvelle si elle change ;
+    // avant le statut (un `PUT` sur une facture validée à un taux hors de sa
+    // date rend ce refus, non `409`).
+    controler_les_taux(&state, current_user.company_id, req.date, &prepare.lignes).await?;
     let payment_terms = validate_payment_terms(req.payment_terms)?;
 
     // Review P6 : défaut due_date = invoice.date si non fournie (Scope §12).
@@ -932,7 +1238,9 @@ pub async fn update_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
-        lines,
+        // Story 85-6b1 (C-6b-7) : absent = valeur gardée, `null` = proposition.
+        reverse_charge,
+        lines: prepare.lignes.clone(),
     };
 
     // Story 48-12a (#975, D3ter, décision de Guy du 2026-11-19) — rejouée sur
@@ -942,20 +1250,23 @@ pub async fn update_invoice(
     // tient en exclusif et demande `companies` ou le projet. `invoices::update`
     // ouvre sa propre transaction : un rejeu ne double rien.
     let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::update", || {
-        invoices::update(
+        invoices::update_avec_avertissements(
             &state.pool,
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
             changes.clone(),
+            &prepare.avertissements,
         )
     })
     .await?;
     Ok(Json(
         with_draft_rounding_preview(
             &state,
-            InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui()),
+            InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?
+                .with_write_result(&prepare.sources, prepare.avertissements)
+                .with_reverse_charge_proposed(prepare.reverse_charge_proposee),
         )
         .await?,
     ))
@@ -980,13 +1291,16 @@ pub async fn delete_invoice(
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e1, #536) par l'enveloppe
 /// `DbError` [`kesh_db::retry::retry_on_deadlock`].
 ///
-/// **Capacité du PDF** (Story 49-4a, #1364) : un brouillon dont les lignes ne
-/// tiendraient pas sur la page de son PDF est refusé **avant** la transaction
-/// (`400 INVOICE_LINES_DO_NOT_FIT_PDF`), sans rien écrire — ni statut, ni numéro,
-/// ni écriture, ni version, ni compteur. Une pièce absente ou qui n'est pas un
-/// brouillon laisse parler `validate_invoice` (404, 409). ⚠️ Course assumée : un
-/// `PUT` concurrent du brouillon entre ce contrôle et la transaction peut faire
-/// valider des lignes non contrôlées ; le rendu les refuse alors comme avant.
+/// **Pose du rôle « client »** (Story 72-6b, #2083) : la validation coche la case
+/// « Client » du contact qui ne l'avait pas ; la réponse porte `contactMarkedClient`.
+///
+/// **Capacité du PDF** (Story 49-4a, #1364 ; fix-1374, #1374) : le PDF se rend sur
+/// autant de pages qu'il en faut ; un brouillon dont une ligne est plus haute qu'une
+/// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
+/// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
+/// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
+/// 409). ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
+/// transaction peut faire valider une ligne non contrôlée ; le rendu la refuse alors.
 pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -997,24 +1311,25 @@ pub async fn validate_invoice_handler(
         invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
         && brouillon.status == "draft"
     {
-        let arrondi = kesh_db::repositories::company_invoice_settings::round_to_5_centimes(
-            &state.pool,
-            company.id,
-        )
-        .await?;
-        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes, arrondi)?;
+        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.user_id)
+        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
-    Ok(Json(InvoiceResponse::from_parts(
-        validated.invoice,
-        validated.lines,
-        state.horloge.aujourd_hui(),
-    )))
+    // Story 85-4a (AC-6) : les avertissements de la validation ; aucune
+    // provenance de code (la validation n'en pose aucun, C-4a-7).
+    Ok(Json(
+        InvoiceResponse::from_parts(
+            validated.invoice,
+            validated.lines,
+            state.horloge.aujourd_hui(),
+        )?
+        .with_write_result(&[], validated.warnings)
+        .with_contact_marked_client(validated.client_role_added),
+    ))
 }
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
@@ -1062,7 +1377,7 @@ pub async fn unvalidate_invoice_handler(
             &state.pool,
             company.id,
             id,
-            current_user.user_id,
+            current_user.acteur(),
             payload.version,
         )
     })
@@ -1070,7 +1385,7 @@ pub async fn unvalidate_invoice_handler(
     Ok(Json(
         with_draft_rounding_preview(
             &state,
-            InvoiceResponse::from_parts(invoice, lines, state.horloge.aujourd_hui()),
+            InvoiceResponse::from_parts(invoice, lines, state.horloge.aujourd_hui())?,
         )
         .await?,
     ))
@@ -1345,7 +1660,7 @@ pub async fn settle_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::settle", || {
         kesh_db::repositories::invoice_settlements_write::settle_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             choice,
@@ -1364,7 +1679,7 @@ pub async fn settle_invoice_handler(
             outcome.invoice,
             outcome.lines,
             state.horloge.aujourd_hui(),
-        )
+        )?
         .with_settlement(outcome.amount_settled, outcome.amount_due_after),
         journal_entry_id: outcome.journal_entry_id,
         amount_due_after: outcome.amount_due_after,
@@ -1397,6 +1712,45 @@ pub struct WriteOffInvoiceResponse {
     pub invoice: InvoiceResponse,
     pub journal_entry_id: i64,
     pub amount: Decimal,
+    /// Story 85-5 (AC-1, AC-7, AC-10 b) — les avertissements du solde
+    /// (`VAT_DOCUMENT_NOT_CODED` : repli, ou parts sans TVA), forme `{code,
+    /// details}`, tableau vide si rien.
+    pub warnings: Vec<serde_json::Value>,
+}
+
+/// Une part de la ventilation figée d'un solde (Story 85-5, AC-10 a), relue par
+/// `invoice_settlements::parse_write_off_vat` : taux, base, TVA corrigée, et le
+/// code de la vente (`null` pour une part ventilée par taux).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatShareResponse {
+    pub rate_percent: Decimal,
+    pub base_ht: Decimal,
+    pub vat_amount: Decimal,
+    pub vat_code_id: Option<i64>,
+}
+
+/// Les parts d'un solde pour `vatShares` : `[]` pour un règlement ; une
+/// ventilation illisible rend `[]` et se journalise (elle ne casse pas la liste).
+fn vat_shares_de(settlement_id: i64, value: Option<&serde_json::Value>) -> Vec<VatShareResponse> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    match kesh_db::repositories::invoice_settlements::parse_write_off_vat(value) {
+        Ok(parts) => parts
+            .into_iter()
+            .map(|p| VatShareResponse {
+                rate_percent: p.rate_percent,
+                base_ht: p.base_ht,
+                vat_amount: p.vat_amount,
+                vat_code_id: p.vat_code_id,
+            })
+            .collect(),
+        Err(e) => {
+            tracing::error!(settlement_id, "ventilation de solde illisible : {e}");
+            Vec::new()
+        }
+    }
 }
 
 /// `POST /api/v1/invoices/:id/write-off` — solde le reste d'une facture
@@ -1424,7 +1778,7 @@ pub async fn write_off_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::write_off", || {
         kesh_db::repositories::invoice_settlements_write::write_off_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             nature,
@@ -1440,10 +1794,11 @@ pub async fn write_off_invoice_handler(
             outcome.invoice,
             outcome.lines,
             state.horloge.aujourd_hui(),
-        )
+        )?
         .with_settlement(outcome.amount_settled, outcome.amount_due),
         journal_entry_id: outcome.journal_entry_id,
         amount: outcome.amount,
+        warnings: outcome.warnings,
     }))
 }
 
@@ -1513,7 +1868,7 @@ pub async fn reassign_project_handler(
     // transaction du geste.
     let invoice = with_draft_rounding_preview(
         &state,
-        InvoiceResponse::from_parts(done.invoice, done.lines, state.horloge.aujourd_hui())
+        InvoiceResponse::from_parts(done.invoice, done.lines, state.horloge.aujourd_hui())?
             .with_settlement(done.amount_settled, done.amount_due),
     )
     .await?;
@@ -1548,6 +1903,11 @@ pub struct InvoiceSettlementResponse {
     /// Story 25-4-d2a — la nature d'un solde (`discount`, `bank_fees`,
     /// `bad_debt`, `rounding`) ; `null` pour un règlement.
     pub write_off_nature: Option<String>,
+    /// Story 111-8 (#1826) — la part de **frais de rappel** encaissée par ce
+    /// règlement (échelle 2, `"0.00"` sans frais ni pour un solde). Elle
+    /// n'entre pas dans `amount` ; un règlement qui en porte une empêche
+    /// d'annuler le rappel (`REMINDER_FEE_COLLECTED`).
+    pub fee_amount: Decimal,
     pub cancellable: bool,
     /// Code du motif qui empêche l'annulation (`SettlementCancelBlocker::code`).
     pub cancel_blocked_by: Option<&'static str>,
@@ -1558,6 +1918,9 @@ pub struct InvoiceSettlementResponse {
     /// L'identifiant de la **transaction bancaire** rapprochée, quand c'est le
     /// motif.
     pub cancel_blocked_document_id: Option<i64>,
+    /// Story 85-5 (AC-10 a) — la ventilation figée d'un solde (par code depuis
+    /// 85-5, par taux avant) ; `[]` pour un règlement.
+    pub vat_shares: Vec<VatShareResponse>,
 }
 
 /// `GET /api/v1/invoices/:id/settlements` — les règlements d'une facture, du
@@ -1589,12 +1952,14 @@ pub async fn list_invoice_settlements_handler(
                  reglement: s,
                  motif: hit,
              }| InvoiceSettlementResponse {
+                vat_shares: vat_shares_de(s.id, s.write_off_vat.as_ref()),
                 id: s.id,
                 journal_entry_id: s.journal_entry_id,
                 amount: s.amount,
                 settled_on: s.settled_on,
                 settlement_type: s.settlement_type,
                 write_off_nature: s.write_off_nature,
+                fee_amount: s.fee_amount,
                 cancellable: hit.is_none(),
                 cancel_blocked_by: hit.as_ref().map(|h| h.0.code()),
                 cancel_blocked_label: hit.as_ref().and_then(|h| h.2.clone()),
@@ -1650,7 +2015,7 @@ pub async fn cancel_invoice_settlement_handler(
     let aujourd_hui = state.horloge.aujourd_hui();
     // Story 33-6 (#450) — cf. `settle_invoice_handler` : aucune relecture.
     Ok(Json(CancelSettlementResponse {
-        invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)
+        invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)?
             .with_settlement(done.amount_settled, done.amount_due_after),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
     }))
@@ -1688,6 +2053,10 @@ const CSV_HEADER_FALLBACKS: [&str; 8] = [
 ///
 /// Format : UTF-8 + BOM, séparateur `;`, CRLF, montants suisses (1'234.56),
 /// dates dd.mm.yyyy. Limite dure 10'000 lignes (sinon 400).
+///
+/// Ordre : celui de la liste (`sortBy`, `sortDirection`, mêmes valeurs ; par
+/// défaut échéance croissante, NULL en dernier, égalités par identifiant
+/// décroissant), toutes pages comprises (#1929).
 pub async fn export_due_dates_csv_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1895,6 +2264,9 @@ mod tests {
             quantity: Some(qty),
             unit_price: Some(price),
             vat_rate: Some(vat),
+            vat_code_id: None,
+            price_type: None,
+            product_id: None,
         }
     }
 
@@ -1906,7 +2278,58 @@ mod tests {
             quantity: None,
             unit_price: None,
             vat_rate: None,
+            vat_code_id: None,
+            price_type: None,
+            product_id: None,
         }
+    }
+
+    /// Story 85-4a : la forme d'une ligne (les tests d'avant la story lisent
+    /// la `NewInvoiceLine`, sans les champs de codage).
+    fn validate_line(
+        req: CreateInvoiceLineRequest,
+        index: usize,
+    ) -> Result<NewInvoiceLine, AppError> {
+        super::validate_line(req, index).map(|l| l.ligne)
+    }
+
+    fn validate_lines(
+        reqs: Vec<CreateInvoiceLineRequest>,
+    ) -> Result<Vec<NewInvoiceLine>, AppError> {
+        super::validate_lines(reqs).map(|v| v.into_iter().map(|l| l.ligne).collect())
+    }
+
+    /// Story 85-4a (AC-3) : une ligne de commentaire qui porte un code ou un
+    /// article est refusée en nommant la ligne et le champ.
+    #[test]
+    fn une_ligne_non_chiffree_ne_porte_ni_code_ni_article() {
+        let mut c = unpriced(LineType::Comment);
+        c.vat_code_id = Some(7);
+        assert!(matches!(
+            super::validate_line(c, 1),
+            Err(AppError::Database(DbError::VatDocumentRefused(
+                RefusDocumentTva::UnpricedLineField {
+                    line: 2,
+                    field: "vatCodeId"
+                }
+            )))
+        ));
+        let mut c = unpriced(LineType::Comment);
+        c.product_id = Some(7);
+        assert!(matches!(
+            super::validate_line(c, 0),
+            Err(AppError::Database(DbError::VatDocumentRefused(
+                RefusDocumentTva::UnpricedLineField {
+                    line: 1,
+                    field: "productId"
+                }
+            )))
+        ));
+        // Une ligne chiffrée garde son code saisi.
+        let mut l = line("A", dec!(1), dec!(10), dec!(8.10));
+        l.vat_code_id = Some(9);
+        let v = super::validate_line(l, 0).unwrap();
+        assert_eq!(v.ligne.vat_code_id, Some(9));
     }
 
     fn message(e: AppError) -> String {
@@ -1956,6 +2379,54 @@ mod tests {
                 }));
             assert!(r.is_err(), "{t} doit être refusé à la désérialisation");
         }
+    }
+
+    /// Story 111-1 (AC5) — l'ordre des refus de la facture client est figé :
+    /// pour chaque champ, plancher, échelle, plafond ; la quantité avant le prix ;
+    /// le total de ligne en dernier. Une ligne qui cumule des défauts reçoit le
+    /// premier de cet ordre (les bornes sont partagées avec la facture
+    /// fournisseur, qui les groupe autrement : `to_new_supplier_invoice`).
+    #[test]
+    fn the_customer_invoice_refusals_keep_their_order() {
+        let refus = |q: Decimal, p: Decimal| {
+            message(validate_line(line("X", q, p, dec!(0)), 0).unwrap_err())
+        };
+        // Quantité au-delà du plafond ET prix négatif : la quantité d'abord.
+        assert_eq!(
+            refus(dec!(2000000), dec!(-1)),
+            "Ligne 1 : quantité trop élevée"
+        );
+        // Plancher de la quantité avant son échelle.
+        assert_eq!(
+            refus(dec!(-1.00001), dec!(1)),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        // Échelle de la quantité avant son plafond.
+        assert_eq!(
+            refus(dec!(2000000.00001), dec!(1)),
+            "Ligne 1 : la quantité doit avoir au plus 4 décimales"
+        );
+        // Plancher du prix avant son échelle, échelle avant plafond.
+        assert_eq!(
+            refus(dec!(1), dec!(-1.00001)),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000.00001)),
+            "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000)),
+            "Ligne 1 : prix unitaire trop élevé"
+        );
+        // Total de ligne en dernier.
+        assert_eq!(
+            refus(dec!(1000.01), dec!(1000000000)),
+            "Ligne 1 : total de ligne trop élevé"
+        );
+        // Un prix nul reste accepté, comme les trois valeurs limites.
+        assert!(validate_line(line("X", dec!(1), dec!(0), dec!(0)), 0).is_ok());
+        assert!(validate_line(line("X", dec!(1000), dec!(1000000000), dec!(0)), 0).is_ok());
     }
 
     /// Story 49-1a (AC11) : chaque montant manquant d'une ligne chiffrée est
@@ -2056,8 +2527,8 @@ mod tests {
     }
 
     /// Story 49-1a (AC11) : `validate_lines` rejette un type non ouvert — le
-    /// gestionnaire ne collecte donc aucun taux (`verify_vat_rates_against_db`
-    /// suit `validate_lines`), même entre deux lignes chiffrées valides.
+    /// gestionnaire ne collecte donc aucun taux (`controler_les_taux` suit
+    /// `validate_lines`), même entre deux lignes chiffrées valides.
     /// Depuis la 49-1c, le seul type non ouvert est `heading`.
     #[test]
     fn validate_lines_rejects_closed_type_before_rates() {
@@ -2102,9 +2573,9 @@ mod tests {
 
     // Story 7.2 : `validate_line` ne valide plus le `vat_rate` (shape-check
     // sync vs VAT-check async DB-driven séparés). Le shape-check passe pour
-    // n'importe quel `Decimal` ; le rejet d'un rate inconnu se fait dans le
-    // handler via `vat::verify_vat_rates_against_db` (couvert par les E2E
-    // invoices_e2e.rs et la suite vat_rates_e2e.rs).
+    // n'importe quel `Decimal` ; le refus d'un taux hors de la date de la
+    // facture se fait dans le handler via `controler_les_taux` (Story tva1-2a,
+    // couvert par `vat_rate_at_date_e2e.rs`).
     #[test]
     fn validate_line_accepts_any_vat_rate_shape() {
         for d in [dec!(0.00), dec!(2.60), dec!(3.80), dec!(8.10), dec!(7.70)] {

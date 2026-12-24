@@ -12,6 +12,7 @@
 //!
 //! Pré-requis : MariaDB démarré (sqlx::test crée une DB éphémère par test).
 
+use kesh_db::entities::Acteur;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -115,7 +116,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -184,6 +185,69 @@ fn sha256_hex(bytes: &[u8]) -> String {
     s
 }
 
+/// Le `Content-Disposition` de `full-export` pour ce jeton : (statut, en-tête).
+async fn full_export_disposition(app: &TestApp, jwt: &str) -> (u16, String) {
+    let resp = app
+        .client
+        .get(app.url("/api/v1/admin/full-export"))
+        .header("Authorization", format!("Bearer {jwt}"))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status().as_u16();
+    let cd = resp
+        .headers()
+        .get("content-disposition")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    (statut, cd)
+}
+
+/// #1847 AC-10 — de bout en bout : la société du jeton, renommée, donne le nom
+/// entier ; `filename` et `filename*` portent le même nom (preuve que l'en-tête
+/// vient de `build_content_disposition`). Motif par expression régulière : l'horloge
+/// est réelle ici, sans `Utc::now` ni `HorlogeFixe` (garde `date_du_jour_garde`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_export_nom_porte_la_societe_renommee(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed(&pool, "Nom", Role::Admin).await;
+    sqlx::query("UPDATE companies SET name = 'Société Exemple' WHERE id = ?")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (statut, cd) = full_export_disposition(&app, &ctx.jwt).await;
+    assert_eq!(statut, 200, "{cd}");
+    let motif = regex::Regex::new(
+        r#"^attachment; filename="(kesh-installation-societe-exemple-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup)"; filename\*=UTF-8'fr-CH'(kesh-installation-societe-exemple-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup)$"#,
+    )
+    .unwrap();
+    let c = motif
+        .captures(&cd)
+        .unwrap_or_else(|| panic!("en-tête inattendu : {cd}"));
+    assert_eq!(&c[1], &c[2], "filename et filename* identiques");
+}
+
+/// #1847 AC-11 — une sauvegarde n'échoue jamais pour son nom : société du jeton
+/// introuvable (`company_id` orphelin, cas #528) → 200 et repli `installation`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_export_societe_introuvable_replie_sur_installation(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed(&pool, "Orphelin", Role::Admin).await;
+    let orphelin = ctx.company_id + 100_000;
+    let jwt = forge_jwt(ctx.user_id, Role::Admin.as_str(), orphelin);
+
+    let (statut, cd) = full_export_disposition(&app, &jwt).await;
+    assert_eq!(statut, 200, "société introuvable : l'export réussit ({cd})");
+    let motif = regex::Regex::new(
+        r#"filename="kesh-installation-installation-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup""#,
+    )
+    .unwrap();
+    assert!(motif.is_match(&cd), "{cd}");
+}
+
 // ============================================================
 // AC1 — succès
 // ============================================================
@@ -248,7 +312,10 @@ async fn full_export_structure_manifest_and_integrity(pool: MySqlPool) {
     let bytes = resp.bytes().await.unwrap().to_vec();
 
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    let names: Vec<String> = archive.file_names().map(|s| s.to_string()).collect();
+    let names: Vec<String> = archive
+        .file_names()
+        .map(|s| s.unwrap().to_string())
+        .collect();
 
     // manifest.json au root + dossier files/ + 32 data/<table>.ndjson
     // (23 + 3 tables avoirs Story 12.1 : credit_notes, credit_note_lines,
@@ -278,12 +345,15 @@ async fn full_export_structure_manifest_and_integrity(pool: MySqlPool) {
         .filter(|n| n.starts_with("data/") && n.ends_with(".ndjson"))
         .count();
     assert_eq!(
-        data_count, 46,
-        "46 fichiers data/<table>.ndjson (Story 24-2 : +invoice_settlements ; \
+        data_count, 54,
+        "54 fichiers data/<table>.ndjson (Story 24-2 : +invoice_settlements ; \
          Story 25-2-c : +journal_entry_number_sequences ; Story 32-5a : +mcp_keys, \
          +mcp_server_settings ; Story 32-8a : +mcp_sends ; Story 32-10a-i : \
          +mcp_prompts, +mcp_prompt_versions ; Story 37-2 : +exchange_rates ; \
-         Story 70-1a : +product_prices) : {names:?}"
+         Story tva1-1a : +vat_codes, +vat_code_equivalences ; Story tva1-3 : \
+         +vat_registrations, +vat_years ; Story 84-1 : +vat_returns, \
+         +vat_return_lines, +vat_return_documents ; Story tva4b-1 : \
+         +vat_return_settlement_cancellations ; Story 70-1a : +product_prices) : {names:?}"
     );
 
     // Lire manifest.json.
@@ -564,8 +634,9 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     .unwrap();
     let contact = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client Fictif".into(),
@@ -593,14 +664,18 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     .unwrap();
     let (invoice, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
             payment_terms: Some("30 jours net".into()),
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),
@@ -613,9 +688,14 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, seeded.company_id, invoice.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
 
     // Document fournisseur synthétique, écrit par la primitive de production.
     let doc = kesh_api::document_storage::store_document(
@@ -675,6 +755,69 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
     );
 }
 
+/// Chemin de la fixture de format 2 produite par le **vrai** exporteur de la
+/// 0.28.0 (Story 113-4, AC3, T0).
+const FIXTURE_0_28_0: &str = "tests/fixtures/keshbackup-0.28.0-format2.keshbackup";
+
+/// Génère `tests/fixtures/keshbackup-0.28.0-format2.keshbackup` — **une seule
+/// fois, avec le code de la v0.28.0** (zip 2.6.1), jamais ensuite.
+///
+/// ⚠️ **Pourquoi ce test est `#[ignore]` et doit le rester.** La fixture prouve
+/// qu'une sauvegarde de format 2 écrite par la 0.28.0 s'importe avec la
+/// bibliothèque `zip` 9 : régénérée par une version ultérieure, elle ne
+/// prouverait plus rien de l'ancien écrivain. Les aller-retours des autres
+/// tests écrivent et relisent avec la même version de la bibliothèque.
+///
+/// Contenu, **entièrement synthétique** : la société de
+/// `seed_accounting_company`, un client fictif, une facture validée dont le
+/// PDF est figé, un document fournisseur, et **une pièce de plus de 64 Kio**
+/// (sa lecture passe par plusieurs tampons). Les pièces sont dans `files/`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "générateur de fixture : à n'exécuter que sur le code de la v0.28.0 (Story 113-4)"]
+async fn generate_fixture_0_28_0(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup = pieces::dossier();
+    let (seeded, invoice_id) = pieces::seed_company_with_invoice(&pool).await;
+    let petit = b"%PDF-1.4\n% Document fournisseur fictif - fixture Kesh 0.28.0\n%%EOF\n".to_vec();
+    pieces::seed_document(&pool, seeded.company_id, docs.path(), &petit, "pdf").await;
+    // Pièce de plus de 64 Kio, contenu déterministe non compressible à la main.
+    let mut gros =
+        b"%PDF-1.4\n% Grand document fournisseur fictif - fixture Kesh 0.28.0\n".to_vec();
+    let mut x: u32 = 0x9E37_79B9;
+    while gros.len() < 150_000 {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        gros.push((x >> 24) as u8);
+    }
+    gros.extend_from_slice(b"\n%%EOF\n");
+    pieces::seed_document(&pool, seeded.company_id, docs.path(), &gros, "pdf").await;
+
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup.path())).await;
+    let jwt = forge_jwt(seeded.admin_user_id, "Admin", seeded.company_id);
+    pieces::freeze_pdf(&pool, &app.client, &app.base_url, &jwt, invoice_id).await;
+
+    let resp = get_export(&app, &jwt).await;
+    assert_eq!(resp.status(), 200);
+    let bytes = resp.bytes().await.unwrap().to_vec();
+    let (manifest, _, fichiers) = ouvrir(&bytes);
+    assert_eq!(manifest["formatVersion"], 2);
+    assert_eq!(
+        fichiers.len(),
+        3,
+        "trois pièces : deux documents et un PDF figé"
+    );
+    assert!(fichiers.values().any(|f| f.len() > 65_536));
+
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_0_28_0);
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    std::fs::write(&out, &bytes).unwrap();
+    eprintln!(
+        "fixture écrite : {} ({} octets, sha256 {})",
+        out.display(),
+        bytes.len(),
+        sha256_hex(&bytes)
+    );
+}
+
 // ============================================================
 // Story 31-1a (#503) — les pièces dans la sauvegarde (T-a4b)
 // ============================================================
@@ -715,7 +858,7 @@ fn ouvrir(
     let mut manifest = Value::Null;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let nom = entry.name().to_string();
+        let nom = entry.name().unwrap().to_string();
         if nom == "manifest.json" {
             let mut s = String::new();
             entry.read_to_string(&mut s).unwrap();

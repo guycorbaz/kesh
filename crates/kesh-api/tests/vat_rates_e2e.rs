@@ -303,19 +303,42 @@ async fn list_vat_rates_query_param_companyid_ignored(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
-// Tests directs de `verify_vat_rates_against_db` (sans HTTP) — Pass 1
-// remediation #4 + #9 : couverture du chemin batched IN-clause + dedup.
+// Tests directs du contrôle des taux (sans HTTP) — Pass 1 remediation #4 + #9 :
+// couverture du chemin batched IN-clause + dedup. Story tva1-2a (#395, AC-3) :
+// repris sur le contrôle à la date du dépôt, `vat_rates::ensure_rates_valid`,
+// qui remplace la vérification non datée de la route.
 // ---------------------------------------------------------------------------
 
-use kesh_api::routes::vat::{VAT_REJECTED_MSG, verify_vat_rates_against_db};
+use kesh_db::errors::{DbError, VatRateBasis};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+
+/// Le contrôle d'un document daté du 2026-06-15.
+async fn verify_vat(pool: &MySqlPool, company_id: i64, rates: &[Decimal]) -> Result<(), DbError> {
+    vat_rates::ensure_rates_valid(
+        pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        vat_rates::PorteeTaux::ALaDate(chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()),
+        VatRateBasis::DocumentDate,
+        rates,
+    )
+    .await
+}
+
+/// Les taux refusés d'une erreur de contrôle.
+fn refuses(err: DbError) -> Vec<Decimal> {
+    match err {
+        DbError::VatRatesNotValidAtDate { rates, .. } => rates,
+        other => panic!("attendu VatRatesNotValidAtDate, obtenu {other:?}"),
+    }
+}
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn verify_vat_accepts_all_seeded_rates(pool: MySqlPool) {
     let company_id = create_company(&pool, "CompA").await;
     let rates = vec![dec!(8.10), dec!(3.80), dec!(2.60), dec!(0.00)];
-    verify_vat_rates_against_db(&pool, company_id, &rates)
+    verify_vat(&pool, company_id, &rates)
         .await
         .expect("all 4 seeded rates should pass");
 }
@@ -324,31 +347,28 @@ async fn verify_vat_accepts_all_seeded_rates(pool: MySqlPool) {
 async fn verify_vat_rejects_unknown_rate(pool: MySqlPool) {
     let company_id = create_company(&pool, "CompA").await;
     // 7.70 = ancien taux 2018-2023, jamais seedé v0.1.
-    let err = verify_vat_rates_against_db(&pool, company_id, &[dec!(7.70)])
+    let err = verify_vat(&pool, company_id, &[dec!(7.70)])
         .await
         .unwrap_err();
-    assert!(
-        format!("{err:?}").contains(VAT_REJECTED_MSG),
-        "expected VAT_REJECTED_MSG, got {err:?}"
-    );
+    assert_eq!(refuses(err), vec![dec!(7.70)]);
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn verify_vat_rejects_if_any_rate_unknown(pool: MySqlPool) {
     let company_id = create_company(&pool, "CompA").await;
     // 8.10 valide, 7.70 invalide → l'ensemble doit être rejeté.
-    let err = verify_vat_rates_against_db(&pool, company_id, &[dec!(8.10), dec!(7.70)])
+    let err = verify_vat(&pool, company_id, &[dec!(8.10), dec!(7.70)])
         .await
         .unwrap_err();
-    assert!(format!("{err:?}").contains(VAT_REJECTED_MSG));
+    assert_eq!(refuses(err), vec![dec!(7.70)], "seul le refusé est nommé");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn verify_vat_dedups_duplicate_rates(pool: MySqlPool) {
     // Pass 1 remediation #4 (T3.4) : input `[8.10, 8.10, 8.10]` doit passer
-    // sans erreur via la dédup `BTreeSet<&Decimal>` + IN clause batched.
+    // sans erreur via la dédup `BTreeSet<Decimal>` + IN clause batched.
     let company_id = create_company(&pool, "CompA").await;
-    verify_vat_rates_against_db(&pool, company_id, &[dec!(8.10), dec!(8.10), dec!(8.10)])
+    verify_vat(&pool, company_id, &[dec!(8.10), dec!(8.10), dec!(8.10)])
         .await
         .expect("dedup should reduce to 1 distinct rate, valid");
 }
@@ -358,7 +378,7 @@ async fn verify_vat_scale_invariant_across_inputs(pool: MySqlPool) {
     // `Decimal::cmp` scale-invariant (rust_decimal ≥ 1.30 — projet en 1.41).
     // `8.1` et `8.10` doivent collapser à 1 rate distinct dans le BTreeSet.
     let company_id = create_company(&pool, "CompA").await;
-    verify_vat_rates_against_db(&pool, company_id, &[dec!(8.1), dec!(8.10), dec!(8.100)])
+    verify_vat(&pool, company_id, &[dec!(8.1), dec!(8.10), dec!(8.100)])
         .await
         .expect("scale-invariant dedup");
 }
@@ -367,7 +387,7 @@ async fn verify_vat_scale_invariant_across_inputs(pool: MySqlPool) {
 async fn verify_vat_empty_slice_returns_ok(pool: MySqlPool) {
     // Slice vide = no-op (pas de SELECT). Comportement défensif.
     let company_id = create_company(&pool, "CompA").await;
-    verify_vat_rates_against_db(&pool, company_id, &[] as &[Decimal])
+    verify_vat(&pool, company_id, &[] as &[Decimal])
         .await
         .expect("empty slice should be Ok(())");
 }
@@ -380,7 +400,7 @@ async fn verify_vat_isolates_per_tenant(pool: MySqlPool) {
     let _company_b = create_company(&pool, "CompB").await;
 
     // 8.10 est seedé pour les 2 — passe pour A.
-    verify_vat_rates_against_db(&pool, company_a, &[dec!(8.10)])
+    verify_vat(&pool, company_a, &[dec!(8.10)])
         .await
         .expect("8.10 valid for CompA");
 }
@@ -633,11 +653,11 @@ async fn mutate_vat_rate_idor_cross_tenant_returns_404(pool: MySqlPool) {
     let token = login(&app, "admin_a", "test-password-123").await;
 
     // Un taux appartenant à CompB.
-    let b_rate = vat_rates::list_active_for_company(&pool, company_b)
+    let b_rate = vat_rates::list_all_by_company(&pool, company_b)
         .await
         .unwrap()
         .into_iter()
-        .next()
+        .find(|r| r.active)
         .unwrap();
 
     // PUT cross-tenant → 404 (jamais 200/403 : le taux n'existe pas pour CompA).
@@ -663,7 +683,7 @@ async fn mutate_vat_rate_idor_cross_tenant_returns_404(pool: MySqlPool) {
     assert_eq!(resp.status(), 404, "DELETE cross-tenant must be 404");
 
     // CompB toujours intact (taux actif).
-    let still = vat_rates::list_active_for_company(&pool, company_b)
+    let still = vat_rates::list_all_by_company(&pool, company_b)
         .await
         .unwrap();
     assert!(still.iter().any(|r| r.id == b_rate.id && r.active));

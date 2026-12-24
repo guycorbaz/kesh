@@ -90,10 +90,92 @@
 	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
 	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
+	// Story 85-7b (AC-11, AC-12, AC-14) — colonnes codées, avertissements retenus, refus de validation.
+	import { untrack } from 'svelte';
+	import { Amount } from '$lib/components/ui/amount';
+	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
+	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { codesDAchat, libelleOption } from '$lib/features/vat-codes/vat-code-select';
+	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
+	import { formatVatNumber } from '$lib/features/contacts/contact-helpers';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import {
+		estNonNul,
+		groupesDesCodes,
+		lireRefusDeValidation,
+		totauxDeLaFiche,
+		type RefusDeValidation,
+	} from '$lib/features/supplier-invoices/supplier-invoice-detail-vat';
 
 	const id = Number(page.params.id);
 
 	let invoice = $state<SupplierInvoiceResponse | null>(null);
+
+	// =========================================================================
+	// Story 85-7b (AC-11) — la fiche codée : code de chaque ligne (`VatCodeLabel`), net, TVA, brut lus
+	// au serveur ; colonne *Code* si une ligne porte un code ou par `showVatCodeField` ; codes et
+	// statut lus à la date de la pièce par `VatEntry` (le même que les formulaires, réemployé).
+	// =========================================================================
+	const vat = new VatEntry(() => {});
+	$effect(() => {
+		const d = invoice?.invoiceDate ?? '';
+		untrack(() => {
+			if (estDateStockable(d)) {
+				vat.loadStatus(d);
+				vat.loadCodes(d);
+			}
+		});
+	});
+	/** Les codes qu'une facture fournisseur porte, à la date de la pièce. */
+	const codesDeLaPiece = $derived(vat.codes.etat === 'loaded' ? codesDAchat(vat.codes.liste) : []);
+	const carriesCode = $derived((invoice?.lines ?? []).some((l) => (l.vatCodeId ?? null) !== null));
+	const showVatColumn = $derived(
+		carriesCode ||
+			(vat.codes.etat === 'loaded' &&
+				showVatCodeField({
+					carriesCode,
+					hasActiveCode: vat.codes.liste.some((c) => c.active),
+					registration: vat.registration,
+				})),
+	);
+	const totauxFiche = $derived(totauxDeLaFiche(invoice?.lines ?? []));
+	/**
+	 * Revue P2 L3 — le groupe de TVA d'un avertissement de l'écriture, nommé par ce que la fiche
+	 * montre : les groupes numérotent les codes de la pièce dans l'ordre de leurs identifiants
+	 * (85-7a, `docs/api-external.md`) → libellé du code (taux et chiffre à la date).
+	 */
+	const groupesDeLaPiece = $derived(groupesDesCodes(invoice?.lines ?? [], codesDeLaPiece, i18nLocale()));
+	/** Les avertissements d'une écriture (enregistrement, validation), retenus par le geste (AC-12). */
+	let warnings = $state<DocumentWarning[]>([]);
+	/** Le refus de validation lu, que le dialogue montre (AC-14). */
+	let validateRefusal = $state<RefusDeValidation | null>(null);
+
+	/** La description de la ligne de position `position` (1-based), « — » inconnue. */
+	function descriptionDeLaLigne(position: number): string {
+		const l = invoice?.lines.find((x) => x.position === position - 1) ?? invoice?.lines[position - 1];
+		return l?.description ?? '—';
+	}
+
+	/** Le libellé du code proposé, `null` sans code ; « #id » hors de la liste. */
+	function libelleDuCodePropose(codeId: number | null): string | null {
+		if (codeId === null) return null;
+		const c = codesDeLaPiece.find((x) => x.id === codeId);
+		return c ? libelleOption(c, i18nLocale()) : `#${codeId}`;
+	}
+
+	/** Un taux lu du serveur, à la forme de la locale ; illisible : tel quel. */
+	function tauxAffiche(v: string): string {
+		try {
+			return libelleTaux(v, i18nLocale());
+		} catch {
+			return v;
+		}
+	}
 	let loading = $state(true);
 	let errorMsg = $state('');
 
@@ -237,6 +319,9 @@
 	}
 
 	onMount(async () => {
+		// Story 85-7b (AC-12) : les avertissements que le formulaire a retenus pour cette facture (une
+		// fois ; un rechargement de la page les efface, limite de 85-4b).
+		warnings = prendre(clePiece('supplier-invoice', id));
 		try {
 			const [, banks, accts, projs] = await Promise.all([
 				load(),
@@ -538,8 +623,14 @@
 		if (!invoice || validating) return;
 		validating = true;
 		clearCycleErrors();
+		validateRefusal = null;
 		try {
-			invoice = await validateSupplierInvoice(invoice.id, invoice.version);
+			const validee = await validateSupplierInvoice(invoice.id, invoice.version);
+			// Story 85-7b (AC-12) : les avertissements de la validation, retenus puis pris pour le
+			// bandeau (un `GET` ne les rend pas).
+			retenir(clePiece('supplier-invoice', validee.id), validee.warnings as DocumentWarning[] | undefined);
+			invoice = validee;
+			warnings = prendre(clePiece('supplier-invoice', validee.id));
 			validateOpen = false;
 			notifySuccess(
 				i18nMsg(
@@ -548,6 +639,14 @@
 				),
 			);
 		} catch (err) {
+			// Story 85-7b (AC-14) : un refus dont l'écran lit les détails (`VAT_CODE_REQUIRED`, taux à
+			// la date, ligne nommée) laisse le dialogue ouvert et s'y montre ; tout autre refus le
+			// ferme, message au bandeau ; issue inconnue et version périmée : traitement d'avant.
+			const refus = lireRefusDeValidation(err, invoice.lines);
+			if (refus?.keepOpen && !isSettlementOutcomeUnknown(err)) {
+				validateRefusal = refus;
+				return;
+			}
 			validateOpen = false;
 			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
 			if (await rereadAfterUnknownOutcome(err)) return;
@@ -628,14 +727,18 @@
 			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
 			if (await rereadAfterUnknownOutcome(err)) return;
 			// Story 48-12b (table B, F4, F6) — les deux codes de doublon sont interceptés
-			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste reste à douze codes) : lisibles,
+			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story 88-1b) : lisibles,
 			// l'avis F4 ; sans `details` lisibles, le message du serveur (F6).
 			const dup = readDuplicateRefusal(err);
 			if (dup !== null) {
 				duplicateRefusal = { refusal: dup, version };
 			} else if (
 				isApiError(err) &&
-				(SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code)
+				((SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code) ||
+					// Story 84-2 (AC-10) — un décompte de TVA déposé : le message du
+					// serveur nomme le décompte et sa période.
+					err.code === 'VAT_RETURN_FROZEN' ||
+					err.code === 'VAT_PERIOD_FILED')
 			) {
 				unvalidateError = err.message;
 			} else if (isApiError(err)) {
@@ -879,6 +982,12 @@
 		</h1>
 		<span data-testid="supplier-invoice-status">{supplierInvoiceStatusLabel(invoice.status)}</span>
 	</div>
+	<!-- Story 85-7b (AC-12) : les avertissements du dernier geste, sous l'en-tête (charte EP5). -->
+	{#if warnings.length > 0}
+		<div class="mb-6">
+			<InvoiceWarnings {warnings} codes={codesDeLaPiece} piece="supplier-invoice" groupes={groupesDeLaPiece} />
+		</div>
+	{/if}
 
 	<dl class="mb-6 grid grid-cols-2 gap-2 text-sm">
 		<dt class="text-text-muted">{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}</dt>
@@ -910,6 +1019,19 @@
 		</dd>
 		<dt class="text-text-muted">{i18nMsg('supplier-invoices-col-total', 'TTC')}</dt>
 		<dd><SupplierInvoiceTotal totalAmount={invoice.totalAmount} status={invoice.status} /></dd>
+		<!-- Story 85-7b (AC-11) : la convention de la pièce et le numéro TVA du fournisseur. -->
+		<dt class="text-text-muted">{i18nMsg('supplier-invoices-detail-prices', 'Prix saisis')}</dt>
+		<dd data-testid="supplier-invoice-detail-prices">
+			{invoice.pricesIncludeVat
+				? i18nMsg('supplier-invoices-detail-prices-gross', 'TTC (TVA comprise)')
+				: i18nMsg('supplier-invoices-detail-prices-net', 'HT (hors taxe)')}
+		</dd>
+		{#if invoice.supplierVatNumber}
+			<dt class="text-text-muted">{i18nMsg('supplier-invoices-detail-supplier-vat-number', 'Numéro TVA du fournisseur')}</dt>
+			<dd class="font-mono" data-testid="supplier-invoice-detail-supplier-vat-number">
+				{formatVatNumber(invoice.supplierVatNumber, i18nLocale())}
+			</dd>
+		{/if}
 		{#if projectLabel}
 			<dt class="text-text-muted">{i18nMsg('supplier-invoices-detail-project', 'Compte analytique')}</dt>
 			<dd data-testid="supplier-invoice-project">{projectLabel}</dd>
@@ -965,7 +1087,10 @@
 					<Button
 						data-testid="supplier-invoice-validate"
 						disabled={validating}
-						onclick={() => (validateOpen = true)}
+						onclick={() => {
+							validateRefusal = null;
+							validateOpen = true;
+						}}
 					>
 						{i18nMsg('supplier-invoices-validate', 'Valider')}
 					</Button>
@@ -1151,27 +1276,44 @@
 		</p>
 	{/if}
 
-	<table class="mb-6 w-full border-collapse text-sm">
+	<!-- Story 85-7b (AC-11) — par ligne : code, net, TVA (et sa part non déductible), brut, lus au
+	     serveur (`lineNet`, `lineVat`, `lineGross`, `nonDeductibleVat`, `acquisitionTax`), jamais
+	     par le miroir du formulaire. Les en-têtes « HT » et « Total HT » d'avant, faux pour une pièce
+	     en TTC, sont remplacés : le prix est dit HT ou TTC selon la convention de la pièce. La part
+	     non déductible et l'impôt sur les acquisitions portent leur `data-testid` (C-7b-13). -->
+	<table class="mb-6 w-full border-collapse text-sm [&_td]:pr-3 [&_th]:pr-3" data-testid="supplier-invoice-detail-lines">
 		<thead>
 			<tr class="border-b text-left text-text-muted">
-				<th class="py-2">{i18nMsg('supplier-invoices-line-desc', 'Description')}</th>
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-col-qty', 'Qté')}</th>
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-line-ht', 'HT')}</th>
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-col-vat', 'TVA')}</th>
-				<!-- ⚠️ PAS `supplier-invoices-col-total` : cette colonne affiche `line.lineTotal`, qui
-					 vaut `quantity × unit_price` HORS TAXE (`supplier_invoice.rs:89`), tandis que la clé
-					 `-col-total` sert `invoice.totalAmount`, documenté TTC (`supplier_invoice.rs:29`).
-					 Les deux ont longtemps partagé une clé sans dommage, parce qu'elle manquait des
-					 quatre catalogues et que chaque site retombait sur SON repli. Entrer une valeur
-					 unique au catalogue l'aurait imposée aux trois sites — « TTC » au-dessus de
-					 montants HT. (Story 23-3, révélé par le moissonneur.) -->
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-line-total', 'Total HT')}</th>
+				<th scope="col" class="py-2">{i18nMsg('supplier-invoices-line-desc', 'Description')}</th>
+				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-col-qty', 'Qté')}</th>
+				<th scope="col" class="py-2 text-right">
+					{invoice.pricesIncludeVat
+						? i18nMsg('supplier-invoices-line-price-gross', 'Prix TTC')
+						: i18nMsg('supplier-invoices-line-price-net', 'Prix HT')}
+				</th>
+				{#if showVatColumn}
+					<th scope="col" class="py-2">{i18nMsg('supplier-invoices-detail-col-vat-code', 'Code TVA')}</th>
+				{/if}
+				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-rate', 'Taux')}</th>
+				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-net', 'Net')}</th>
+				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-col-vat', 'TVA')}</th>
+				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-gross', 'Brut')}</th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each invoice.lines as line (line.position)}
-				<tr class="border-b">
-					<td class="py-2">{line.description}</td>
+				<tr class="border-b align-top">
+					<td class="py-2">
+						{line.description}
+						{#if line.declaredBaseAmount}
+							<!-- Une ligne de TVA seule : sa valeur déclarée (valable en toute méthode). -->
+							<span class="block text-xs text-text-muted" data-testid="supplier-invoice-detail-line-declared-base">
+								{i18nMsg('supplier-invoices-detail-declared-base', 'TVA d’importation, valeur déclarée : { $amount }', {
+									amount: formatExactAmount(line.declaredBaseAmount),
+								})}
+							</span>
+						{/if}
+					</td>
 					<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-quantity"
 						>{readableAmount(line.quantity, 0)}</td
@@ -1179,13 +1321,78 @@
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-unit-price"
 						>{formatExactAmount(line.unitPrice)}</td
 					>
-					<td class="py-2 text-right">{line.vatRate}%</td>
-					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-total"
-						>{formatExactAmount(line.lineTotal)}</td
+					{#if showVatColumn}
+						<td class="max-w-[16rem] truncate py-2" data-testid="supplier-invoice-detail-line-vat-code">
+							<VatCodeLabel codeId={line.vatCodeId ?? null} codes={codesDeLaPiece} />
+						</td>
+					{/if}
+					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-rate">{tauxAffiche(line.vatRate)}</td>
+					<!-- Revue P1 L3 (charte TA2) : les montants neufs par `Amount`. -->
+					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-net"
+						><Amount value={line.lineNet != null ? formatExactAmount(line.lineNet) : '—'} /></td
+					>
+					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-vat">
+						<Amount value={line.lineVat != null ? formatExactAmount(line.lineVat) : '—'} />
+						<!-- Revue P1 M5 (AC-2) : parts seulement avec la colonne *Code*. -->
+						{#if showVatColumn && estNonNul(line.nonDeductibleVat)}
+							<span class="block text-xs text-text-muted" data-testid="supplier-line-non-deductible">
+								{i18nMsg('supplier-invoices-line-non-deductible', 'Portée à la charge : { $amount }', {
+									amount: formatExactAmount(line.nonDeductibleVat),
+								})}
+							</span>
+						{/if}
+						{#if showVatColumn && estNonNul(line.acquisitionTax)}
+							<span class="block text-xs text-text-muted" data-testid="supplier-line-acquisition-tax">
+								{i18nMsg('supplier-invoices-detail-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
+									amount: formatExactAmount(line.acquisitionTax),
+								})}
+							</span>
+						{/if}
+					</td>
+					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-gross"
+						><Amount value={line.lineGross != null ? formatExactAmount(line.lineGross) : '—'} /></td
 					>
 				</tr>
 			{/each}
 		</tbody>
+		<!-- Story 85-7b (AC-11) : Σ des montants lus au serveur ; le brut reste `totalAmount`. Les trois
+		     parts valables en année effective seulement portent leur `data-testid` (C-7b-13). -->
+		<!-- Revue P1 L3 (charte TA11) : la ligne de total en gras, montants par `Amount strong`. -->
+		<tfoot class="text-sm font-semibold">
+			<tr>
+				<td colspan={showVatColumn ? 5 : 4} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
+				<td class="py-2 text-right" data-testid="supplier-total-net"><Amount value={formatExactAmount(totauxFiche.net)} strong /></td>
+				<td class="py-2 text-right" data-testid="supplier-total-vat"><Amount value={formatExactAmount(totauxFiche.vat)} strong /></td>
+				<td class="py-2 text-right" data-testid="supplier-total-gross"><Amount value={formatExactAmount(invoice.totalAmount)} strong /></td>
+			</tr>
+			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code*. -->
+			{#if showVatColumn}
+				<!-- La colonne *Code* est rendue : huit colonnes. -->
+				<tr class="text-xs font-normal text-text-muted">
+					<td colspan={8} class="py-1 text-right">
+						<span data-testid="supplier-total-deductible">
+							{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
+								amount: formatExactAmount(totauxFiche.deductibleVat),
+							})}
+						</span>
+						·
+						<span data-testid="supplier-total-non-deductible">
+							{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
+								amount: formatExactAmount(totauxFiche.nonDeductibleVat),
+							})}
+						</span>
+						{#if estNonNul(totauxFiche.acquisitionTax)}
+							·
+							<span data-testid="supplier-total-acquisition-tax">
+								{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
+									amount: formatExactAmount(totauxFiche.acquisitionTax),
+								})}
+							</span>
+						{/if}
+					</td>
+				</tr>
+			{/if}
+		</tfoot>
 	</table>
 
 	{#if invoice.status === 'open' && invoice.openPaymentBatch}
@@ -1382,10 +1589,73 @@
 				'L’écriture d’achat sera passée au journal, datée du jour de la facture. Validée, la facture peut être payée ; pour la corriger ensuite, il faudra la repasser en brouillon.',
 			)}
 		</p>
+		<!-- Story 85-7b (AC-14, C-7b-9) — un refus dont l'écran lit les détails reste dans le dialogue :
+		     le message du serveur, puis les lignes en cause ; « Modifier la facture » mène à l'édition,
+		     qui re-propose les codes (aucune application en un clic : la fiche est en lecture seule).
+		     Aucun champ n'est ajouté au dialogue (règle d'interface du 2026-12-10). -->
+		{#if validateRefusal}
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+				data-testid="supplier-invoice-validate-refusal"
+			>
+				<p>{validateRefusal.message}</p>
+				{#if validateRefusal.missing.length > 0}
+					<ul class="mt-1 list-disc pl-5" data-testid="supplier-invoice-validate-missing-codes">
+						{#each validateRefusal.missing as m (m.position)}
+							{@const propose = libelleDuCodePropose(m.proposedVatCodeId)}
+							<li data-testid="supplier-invoice-validate-missing-code-{m.position}">
+								{propose
+									? i18nMsg('supplier-invoices-validate-missing-code-proposed', 'Ligne { $line } — { $description } : code proposé { $code }', {
+											line: m.position,
+											description: descriptionDeLaLigne(m.position),
+											code: propose,
+										})
+									: i18nMsg('supplier-invoices-validate-missing-code', 'Ligne { $line } — { $description } : aucun code proposé', {
+											line: m.position,
+											description: descriptionDeLaLigne(m.position),
+										})}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if validateRefusal.refusedLine !== null}
+					<p class="mt-1" data-testid="supplier-invoice-validate-refused-line">
+						{i18nMsg('supplier-invoices-validate-refused-line', 'Ligne { $line } — { $description }', {
+							line: validateRefusal.refusedLine,
+							description: descriptionDeLaLigne(validateRefusal.refusedLine),
+						})}
+					</p>
+				{/if}
+				{#if validateRefusal.rateLines.length > 0}
+					<ul class="mt-1 list-disc pl-5" data-testid="supplier-invoice-validate-rate-lines">
+						{#each validateRefusal.rateLines as position (position)}
+							{@const l = invoice?.lines.find((x) => x.position === position - 1)}
+							<li data-testid="supplier-invoice-validate-rate-line-{position}">
+								{i18nMsg('supplier-invoices-validate-rate-line', 'Ligne { $line } — { $description } : taux { $rate }', {
+									line: position,
+									description: descriptionDeLaLigne(position),
+									rate: l ? tauxAffiche(l.vatRate) : '—',
+								})}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (validateOpen = false)}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
+			{#if validateRefusal}
+				<Button
+					variant="outline"
+					data-testid="supplier-invoice-validate-edit"
+					onclick={() => goto(`/supplier-invoices/${id}/edit`)}
+				>
+					{i18nMsg('supplier-invoices-validate-edit', 'Modifier la facture')}
+				</Button>
+			{/if}
 			<Button data-testid="supplier-invoice-validate-confirm" disabled={validating} onclick={confirmValidate}>
 				{i18nMsg('supplier-invoices-validate', 'Valider')}
 			</Button>

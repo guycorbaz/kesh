@@ -8,6 +8,7 @@
 //! ou rien, sur l'état complet de la société : nombre de comptes, `parent_id`,
 //! `postable`, `version` et nombre d'entrées d'audit, identiques avant et après.
 
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::{
     Account, AccountType, AccountUpdate, CurrencyChange, GroupKind, GroupMember, GroupProposal,
     MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, NewAccount, OwnFxAccountsChange,
@@ -29,7 +30,7 @@ async fn compte_dans(
 ) -> i64 {
     accounts::create(
         pool,
-        user,
+        Acteur::utilisateur(user),
         NewAccount::new(company, numero, format!("Compte {numero}"), type_, parent),
     )
     .await
@@ -100,7 +101,13 @@ async fn appliquer(
     s: &SeededCompany,
     groups: &[GroupProposal],
 ) -> Result<kesh_db::entities::account::GroupsOutcome, GroupStepError> {
-    accounts::apply_groups(pool, s.company_id, s.admin_user_id, groups).await
+    accounts::apply_groups(
+        pool,
+        s.company_id,
+        Acteur::utilisateur(s.admin_user_id),
+        groups,
+    )
+    .await
 }
 
 /// Le motif d'un refus `ACCOUNT_GROUP_INVALID` : `(groupIndex, motif, compte)`.
@@ -213,7 +220,7 @@ async fn ranger(
         pool,
         id,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name,
             account_type: a.account_type,
@@ -223,6 +230,7 @@ async fn ranger(
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Under(parent),
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -333,7 +341,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
         &pool,
         a2,
         a.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         AccountUpdate {
             name: a.name,
             account_type: AccountType::Liability,
@@ -343,6 +351,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Unchanged,
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -364,7 +373,7 @@ async fn comptes_archives_membre_rattachement_reutilisation(pool: MySqlPool) {
     let a1 = compte(&pool, &s, "1031", None).await;
     let archive = compte(&pool, &s, "1039", None).await;
     let v = lire(&pool, archive).await.version;
-    accounts::archive(&pool, archive, v, s.admin_user_id)
+    accounts::archive(&pool, archive, v, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
 
@@ -428,7 +437,8 @@ async fn membre_deja_range_au_milieu_n_annule_rien(pool: MySqlPool) {
 }
 
 /// Réutilisation : le compte devient non imputable, garde son nom, son type et
-/// sa `version`, et figure dans `reused` ; sans entrée d'audit propre.
+/// sa `version`, et figure dans `reused` ; une seule entrée d'audit à son nom,
+/// la trace du parent qui reçoit un sous-compte (Story 111-2, #1432).
 #[sqlx::test(migrations = "./test-schema")]
 async fn reutiliser_un_compte_le_rend_non_imputable(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -445,7 +455,7 @@ async fn reutiliser_un_compte_le_rend_non_imputable(pool: MySqlPool) {
     assert!(!apres.postable && !out.reused[0].postable);
     assert_eq!((apres.name, apres.version), (avant.name, avant.version));
     assert_eq!(lire(&pool, c1).await.parent_id, Some(r));
-    assert_eq!(audits(&pool, "account.updated", r).await, 0);
+    assert_eq!(audits(&pool, "account.updated", r).await, 1);
 }
 
 /// Réutiliser un compte qui a reçu une écriture avant l'appel →
@@ -569,7 +579,7 @@ async fn numero_deja_porte(pool: MySqlPool) {
     let pris = compte(&pool, &s, "103", None).await;
     let archive = compte(&pool, &s, "107", None).await;
     let v = lire(&pool, archive).await.version;
-    accounts::archive(&pool, archive, v, s.admin_user_id)
+    accounts::archive(&pool, archive, v, Acteur::utilisateur(s.admin_user_id))
         .await
         .unwrap();
 
@@ -682,7 +692,7 @@ async fn parent_mouvemente_d_un_groupe_cree_est_refuse(pool: MySqlPool) {
     // #1431.
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "109",
@@ -1239,15 +1249,20 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         )
         .await;
         assert!(!lire(pool, g).await.postable, "groupe non imputable");
-        accounts::archive(pool, c, lire(pool, c).await.version, s.admin_user_id)
-            .await
-            .unwrap();
+        accounts::archive(
+            pool,
+            c,
+            lire(pool, c).await.version,
+            Acteur::utilisateur(s.admin_user_id),
+        )
+        .await
+        .unwrap();
         let a = lire(pool, g).await;
         accounts::update(
             pool,
             g,
             a.version,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             AccountUpdate {
                 name: a.name,
                 account_type: a.account_type,
@@ -1257,6 +1272,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Unchanged,
                 mirror: MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
             },
             false,
         )
@@ -1266,7 +1282,14 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
         (g, c)
     }
     async fn reactiver(pool: &MySqlPool, s: &SeededCompany, c: i64) -> Result<Account, DbError> {
-        accounts::reactivate(pool, c, lire(pool, c).await.version, s.admin_user_id, false).await
+        accounts::reactivate(
+            pool,
+            c,
+            lire(pool, c).await.version,
+            Acteur::utilisateur(s.admin_user_id),
+            false,
+        )
+        .await
     }
 
     // Compte du plan d'un compte bancaire.
@@ -1332,7 +1355,7 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
     let avant = etat(&pool, &s).await;
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "1021",
@@ -1355,7 +1378,7 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
     ligne(&pool, &s, mouvemente).await;
     let err = accounts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewAccount::new(
             s.company_id,
             "109",
@@ -1448,4 +1471,51 @@ async fn compte_miroir_ne_devient_pas_groupe(pool: MySqlPool) {
     assert_eq!(sources_de(&e.source), vec![source]);
     assert_eq!(etat(&pool, &s).await, avant, "tout ou rien");
     assert_eq!(lire(&pool, membre_passif).await.parent_id, None);
+}
+
+/// Story 111-2 (#1432) — les entrées `account.updated` au nom de `parent` qui
+/// portent une cause `child_added`.
+async fn traces_child_added(pool: &MySqlPool, parent: i64) -> Vec<serde_json::Value> {
+    let lignes: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'account.updated' AND entity_id = ? \
+         AND JSON_VALUE(details_json, '$.cause.kind') = 'child_added' ORDER BY id",
+    )
+    .bind(parent)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    lignes
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// Story 111-2 (#1432) — réutiliser un compte imputable comme groupe de
+/// plusieurs membres trace le parent **une seule fois** (`via = "moved"`, le
+/// premier membre rangé) ; rattacher à un groupe existant (déjà non
+/// imputable) n'écrit rien du groupe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn regroupement_trace_le_parent_une_fois(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let cible = compte(&pool, &s, "19", None).await;
+    let a = compte(&pool, &s, "1901", None).await;
+    let b = compte(&pool, &s, "1902", None).await;
+    let avant = lire(&pool, cible).await;
+    assert!(avant.postable);
+
+    let m = membres(&pool, &[a, b]).await;
+    appliquer(&pool, &s, &[reutiliser(cible, m)]).await.unwrap();
+    let traces = traces_child_added(&pool, cible).await;
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    assert_eq!(traces[0]["cause"]["via"], "moved");
+    assert_eq!(traces[0]["cause"]["childAccountId"], a.min(b));
+    assert_eq!(traces[0]["before"]["postable"], true);
+    assert_eq!(traces[0]["after"]["postable"], false);
+    assert_eq!(lire(&pool, cible).await.version, avant.version);
+
+    let c = compte(&pool, &s, "1903", None).await;
+    let m = membres(&pool, &[c]).await;
+    appliquer(&pool, &s, &[rattacher(cible, m)]).await.unwrap();
+    assert_eq!(traces_child_added(&pool, cible).await.len(), 1);
 }

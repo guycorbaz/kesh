@@ -718,7 +718,8 @@ where
 ///
 /// **Elles ne sont jamais proposées.** Leur seul lecteur, `get_proposals`, les
 /// note comme il notait les candidates avant la story et, si l'une porte un
-/// indice (référence liée à son numéro, contrepartie liée au nom de son
+/// indice (référence liée à la facture — sa référence QR ou son numéro,
+/// Story 72-0 —, contrepartie liée au nom de son
 /// client), **n'applique pas la règle d'affectation** à la transaction. Avant
 /// la story, cette facture était candidate et passait devant la règle ; sans
 /// ce garde, la règle deviendrait la proposition, et *Accepter* porterait en
@@ -1629,6 +1630,10 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            vat_rounding: Default::default(),
+            supply_country: None,
+            customer_vat_number: None,
+            reverse_charge: None,
             version: 1,
             created_at: at,
             updated_at: at,

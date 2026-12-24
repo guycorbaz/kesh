@@ -2,9 +2,32 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { notifyError, notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
+	import { PagePanel } from '$lib/components/ui/page-panel';
+	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
+	import { codesDeVente, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
+	import {
+		lectureDesCodes,
+		registrationOf,
+		vatDefaultShown,
+		type Lecture
+	} from '$lib/features/accounts/vat-default';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { texteDAvertissement } from '$lib/features/invoices/invoice-warnings';
+	import { typeDePrixAEnvoyer, unSeulTypeServi, type TypeDePrix } from '$lib/features/products/price-type';
+	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
+	import { tauxDuCodeDeLArticle, vatCodeIdAEnvoyer } from '$lib/features/products/product-vat-code';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -36,7 +59,6 @@
 	import {
 		classifyPriceInput,
 		formatPrice,
-		formatVatRate,
 		normalizePriceInput
 	} from '$lib/features/products/product-helpers';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
@@ -46,6 +68,12 @@
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
 
 	type VatOption = { value: string; labelKey: string; fallback: string };
+
+	// #2110 : les mutations de la page (création, modification, archivage) sont Comptable+ ;
+	// le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
 
 	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
 	// Le `label` retourné par l'API est déjà la clé i18n (`product-vat-normal`,
@@ -69,10 +97,13 @@
 				if (!cancelled) {
 					// Revue 64-1 (R1-1, L2-1) : une valeur n'est proposée qu'une fois (clé du
 					// `{#each}` unique) ; le taux libellé donne le libellé, quel que soit l'ordre.
+					// Story 85-4b (AC-18) : le gabarit porte le taux (`{ $rate } % — <nom>`), écrit
+					// par `formatSwissRate` à l'appel ; le repli (taux créé par l'utilisateur, sans
+					// clé au catalogue) suit le gabarit français.
 					vatOptions = distinctVatRates(rates).map((r) => ({
 						value: r.rate,
 						labelKey: r.label,
-						fallback: `${r.rate} % — ${r.label.replace('product-vat-', '')}`,
+						fallback: `{ $rate } % — ${r.label.replace('product-vat-', '')}`,
 					}));
 					vatLoadState = 'ready';
 				}
@@ -90,7 +121,9 @@
 	// --- State ---
 	let products = $state<ProductResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun produit » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
 
 	// Filters + pagination (sync with URL)
 	let search = $state('');
@@ -125,6 +158,57 @@
 	// Story 70-1b-1 (E6, E7) : région d'état du dialogue (conflit, prix changé) et article archivé.
 	let formStatus = $state('');
 	let editingArchived = $state(false);
+	/** Story 85-4b (AC-12) — le code TVA du formulaire, `null` sans code. */
+	let formVatCodeId = $state<number | null>(null);
+
+	// Story 85-4b (AC-3, AC-12) — le champ *Code TVA* de l'article : le patron de l'écran des
+	// comptes (81-5b) — codes par le chargeur daté au jour de Zurich (`chargerParDefaut`),
+	// inscription de toute période (`getVatSettings`), prédicat partagé `showVatCodeField`
+	// (`vatDefaultShown`). Les codes offerts sont ceux d'une vente (`codesDeVente`, AC-1).
+	const vatCodesLoader = new CodesALaDate();
+	let vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	let codesDeLaVente = $derived(vatCodesLoad.etat === 'loaded' ? codesDeVente(vatCodesLoad.value) : []);
+	/** Le champ du code est rendu (liste chargée, société inscrite ou code déjà porté). */
+	let vatCodeShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editing?.vatCodeId ?? null));
+	/** La colonne *Code TVA* de la liste : même prédicat, un article de la page portant un code. */
+	let vatCodeColumnShown = $derived(
+		vatCodesLoad.etat === 'loaded' &&
+			showVatCodeField({
+				carriesCode: products.some((p) => p.vatCodeId !== null),
+				hasActiveCode: vatCodesLoad.value.some((c) => c.active),
+				registration: registrationOf(vatSettingsLoad)
+			})
+	);
+	/** Le taux que le code posé impose (lecture), ou le champ libre. */
+	let tauxDuCode = $derived(
+		tauxDuCodeDeLArticle(vatCodeShown ? formVatCodeId : (editing?.vatCodeId ?? null), codesDeLaVente)
+	);
+	/** Le champ *Taux* est en lecture : son taux vient du code (AC-12). */
+	let tauxEnLecture = $derived(tauxDuCode.etat === 'du-code' || tauxDuCode.etat === 'inconnu');
+
+	async function loadVatSettings() {
+		try {
+			vatSettingsLoad = { etat: 'loaded', value: await getVatSettings() };
+		} catch {
+			vatSettingsLoad = { etat: 'failed' };
+		}
+	}
+
+	/**
+	 * Le type de prix des articles neufs, lu aux réglages de facturation (AC-12 ; revue P1, L5) :
+	 * un article créé le reçoit (`typeDePrixAEnvoyer` le ramène au premier type servi s'il ne
+	 * l'est pas). Lecture en échec : `null`, le premier type servi part.
+	 */
+	let typeDePrixParDefaut = $state<TypeDePrix | null>(null);
+	async function loadPriceTypeDefault() {
+		try {
+			typeDePrixParDefaut = (await getInvoiceSettings()).defaultProductPriceType ?? null;
+		} catch {
+			typeDePrixParDefaut = null;
+		}
+	}
+
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	// Story 89-8 (D1-bis) : vrai au PREMIER chargement réussi seulement. Tant qu'il est
@@ -133,6 +217,9 @@
 	let accountsLoaded = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
+	// Revue P1 (L-1) : en création ouverte avant la fin du chargement, le taux du formulaire
+	// est provisoire ; il est repointé sur le premier taux de la liste à son arrivée.
+	let tauxProvisoire = $state(false);
 	// Évite d'afficher une erreur « champ vide » avant toute interaction utilisateur.
 	let formTouched = $state(false);
 
@@ -207,6 +294,9 @@
 	onMount(() => {
 		void loadAccounts();
 		void loadProductTypes();
+		void loadVatSettings();
+		void loadPriceTypeDefault();
+		vatCodesLoader.chargerParDefaut();
 		const params = page.url.searchParams;
 		search = params.get('search') ?? '';
 		effectiveSearch = search;
@@ -249,6 +339,8 @@
 	}
 
 	async function loadProducts() {
+		// 105-2 (#2123) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture.
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		try {
@@ -268,11 +360,13 @@
 			total = result.total;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) {
-				notifyError(err.message);
-			} else {
-				notifyError(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés.")
+			);
+			products = [];
+			total = 0;
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -402,12 +496,14 @@
 		vatTouched = false;
 		rentNotice = false;
 		formStatus = '';
+		tauxProvisoire = vatOptions.length === 0;
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
 		// D-B2 interdit tout marqueur sur cette fiche —, si bien que l'article
 		// partirait avec un compte hérité, propagé à toutes ses factures.
 		formRevenueAccountId = null;
+		formVatCodeId = null;
 		formError = '';
 		formTouched = false;
 		formOpen = true;
@@ -425,10 +521,15 @@
 		formDescription = a.description ?? '';
 		formPrice = '';
 		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
-		// remplacement. Si ce taux n'est plus actif, le `$effect` ci-dessous vide le champ
-		// une fois les taux chargés, et l'avis demande un choix.
+		// remplacement. Si ce taux n'est plus dans la liste par défaut (taux actifs non échus,
+		// Story tva1-2b, #395 : échu ou désactivé), le `$effect` ci-dessous vide le champ une fois
+		// les taux chargés, et l'avis demande un choix. Fusion de la v0.25.0 : la présentation de
+		// la 89-7 (champ vidé, avis) remplace l'option « (hors vigueur) » de la tva1-2b ; les deux
+		// refusent d'enregistrer sans un taux de la liste.
 		formVatRate = a.vatRate;
+		tauxProvisoire = false;
 		formRevenueAccountId = a.defaultRevenueAccountId;
+		formVatCodeId = a.vatCodeId ?? null;
 		formType = a.productType;
 		typeTouched = false;
 		formError = '';
@@ -490,8 +591,13 @@
 	 * Ne se juge qu'une fois les taux actifs chargés (`'ready'`) : pendant le chargement ou après
 	 * un échec, rien n'est dérivé, et la garde de `submitForm` refuse l'envoi (patron #882).
 	 */
+	// Story 85-4b (AC-12) : la garde ne vaut que pour un champ saisissable — un taux en lecture
+	// vient du code, non d'un choix dans la liste.
 	let vatRateDisabled = $derived(
-		editing !== null && vatLoadState === 'ready' && notAnActiveRate(editing.vatRate)
+		editing !== null &&
+			!tauxEnLecture &&
+			vatLoadState === 'ready' &&
+			notAnActiveRate(editing.vatRate)
 	);
 
 	// Le champ se VIDE (jamais une option de remplacement) tant qu'il porte encore le taux
@@ -506,7 +612,7 @@
 
 	// En modification, les taux chargés, *Enregistrer* exige une valeur parmi les taux actifs.
 	let vatChoiceMissing = $derived(
-		editing !== null && vatLoadState === 'ready' && notAnActiveRate(formVatRate)
+		editing !== null && !tauxEnLecture && vatLoadState === 'ready' && notAnActiveRate(formVatRate)
 	);
 
 	/** Marque de la liste (AC7) : article ACTIF (un archivé ne se modifie plus) à taux désactivé. */
@@ -548,7 +654,18 @@
 		if (editing) return '';
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
-		return priceMessage;
+		if (priceMessage) return priceMessage;
+		return '';
+	});
+
+	// Story tva1-2b, revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux
+	// provisoire passe au premier taux reçu (jamais un taux hors de la liste que l'utilisateur
+	// n'a pas choisi).
+	$effect(() => {
+		if (tauxProvisoire && vatLoadState === 'ready') {
+			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
+			tauxProvisoire = false;
+		}
 	});
 
 	/**
@@ -671,6 +788,26 @@
 		formSubmitting = true;
 		formStatus = '';
 		try {
+			// Story 85-4b (AC-12) : les champs TVA communs à la création et à la modification.
+			const tva = {
+				// Un taux en lecture part au taux du code (le serveur le recalcule de même) ; un code
+				// hors de la liste, au taux de l'article.
+				vatRate:
+					tauxDuCode.etat === 'du-code'
+						? tauxDuCode.taux
+						: tauxDuCode.etat === 'inconnu'
+							? (editing?.vatRate ?? formVatRate)
+							: formVatRate,
+				// TOUJOURS envoyé, valeur ou `null`, jamais omis : le `PUT` est full-replace (D5 de
+				// 16-2a) et une clé absente EFFACERAIT le compte sans erreur.
+				defaultRevenueAccountId: formRevenueAccountId,
+				// De même pour le code — champ non rendu, la valeur enregistrée de l'article, jamais
+				// `null` par défaut.
+				vatCodeId: vatCodeIdAEnvoyer(vatCodeShown, formVatCodeId, editing?.vatCodeId ?? null),
+				// Un article relu garde son type de prix ; un article neuf reçoit celui des réglages (L5).
+				priceType: typeDePrixAEnvoyer(editing ? editing.priceType : typeDePrixParDefaut)
+			};
+			let saved: ProductResponse;
 			if (editing) {
 				const tenu = editing;
 				// Relecture minimale (E6, Q1) : si le prix en vigueur n'est plus celui que la fiche
@@ -696,31 +833,31 @@
 					formStatus = priceChangedMessage();
 					return;
 				}
-				await updateProduct(tenu.id, {
+				saved = await updateProduct(tenu.id, {
 					name: formName.trim(),
 					description: formDescription.trim() || null,
 					// Le prix tel que le serveur l'a rendu : égal au prix du jour, il n'écrit aucune entrée.
 					unitPrice: tenu.unitPrice,
-					vatRate: formVatRate,
-					// TOUJOURS envoyé, valeur ou `null`, jamais omis : le `PUT` est
-					// full-replace (D5 de 16-2a) et une clé absente EFFACERAIT le
-					// compte sans erreur.
-					defaultRevenueAccountId: formRevenueAccountId,
+					...tva,
 					// Absent = inchangé : jamais un code inconnu, jamais sans geste de l'utilisateur.
 					...(typeTouched && isKnownType(formType) ? { productType: formType } : {}),
 					version: tenu.version
 				});
 				notifySuccess(i18nMsg('product-updated-success', 'Produit modifié'));
 			} else {
-				await createProduct({
+				saved = await createProduct({
 					name: formName.trim(),
 					description: formDescription.trim() || null,
 					unitPrice: created as string,
-					vatRate: formVatRate,
-					defaultRevenueAccountId: formRevenueAccountId,
+					...tva,
 					productType: formType
 				});
 				notifySuccess(i18nMsg('product-created-success', 'Produit créé'));
+			}
+			// Story 85-4b (AC-12) : les avertissements de l'écriture (taux remplacé par celui du
+			// code, catégorie sans taux), par la table des avertissements (AC-8).
+			for (const w of saved?.warnings ?? []) {
+				notifyWarning(texteDAvertissement(w, { locale: i18nLocale(), codes: codesDeLaVente }));
 			}
 
 			formOpen = false;
@@ -802,6 +939,11 @@
 		await loadProducts();
 	}
 
+	/** Les colonnes de la liste : six (dont *Type*, 70-1b-1, et *Actions*, rendue pour tous les rôles
+	 *  depuis le bouton « Prix » ; Modifier et Archiver y restent réservés aux rôles qui écrivent, #2110),
+	 *  plus *Code TVA* quand elle est rendue (85-4b). */
+	let listColumns = $derived(6 + (vatCodeColumnShown ? 1 : 0));
+
 	let pageStart = $derived(total === 0 ? 0 : offset + 1);
 	let pageEnd = $derived(Math.min(offset + limit, total));
 	let canPrev = $derived(offset > 0);
@@ -822,12 +964,31 @@
 <div class="container mx-auto py-6">
 	<PageHeader title={i18nMsg('products-page-title', 'Catalogue produits/services')}>
 		{#snippet actions()}
+			<!-- #2110 : création réservée aux rôles qui écrivent. -->
+			{#if canWrite}
 			<Button onclick={openCreate} data-testid="product-list-new">
 				<Plus class="w-4 h-4 mr-2" />
 				{i18nMsg('product-list-new', 'Nouveau produit')}
 			</Button>
+			{/if}
 		{/snippet}
 	</PageHeader>
+
+	{#if formOpen}
+		<PagePanel
+			title={editing
+				? i18nMsg('product-form-edit-title', 'Modifier le produit')
+				: i18nMsg('product-form-create-title', 'Nouveau produit')}
+			testid="product-form-panel"
+			onclose={() => {
+				// Story 70-1b-1 (E6) : pendant la relecture et l'envoi, Échap ne ferme pas — un refus
+				// arrive toujours dans un formulaire ouvert (« Annuler » est inactif de même).
+				if (!formSubmitting) formOpen = false;
+			}}
+		>
+			{@render formulaireArticle()}
+		</PagePanel>
+	{/if}
 
 	<!-- Filtres -->
 	<div class="flex flex-wrap gap-3 mb-4 items-end">
@@ -858,6 +1019,22 @@
 		</Button>
 	</div>
 
+	{#if loadError}
+	<!-- Story 105-2 (#2123, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="product-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="product-list-retry"
+				onclick={() => loadProducts()}
+			>
+				{i18nMsg('product-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+	{:else}
 	<!-- Table -->
 	<div class="border rounded-md overflow-hidden">
 		<table class="w-full text-sm">
@@ -891,19 +1068,27 @@
 							{/if}
 						</button>
 					</th>
+					{#if vatCodeColumnShown}
+						<th class="text-left px-3 py-2">{i18nMsg('product-col-vat-code', 'Code TVA')}</th>
+					{/if}
+					<!-- #2110 : Modifier et Archiver pour Admin et Comptable seulement ; « Prix » (70-1b-1) pour
+					     tous les rôles, l'historique se lisant sans droit d'écriture (le dialogue n'offre
+					     l'ajout qu'à Admin et Comptable). -->
 					<th class="text-right px-3 py-2">{i18nMsg('product-col-actions', 'Actions')}</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#if loading}
-					<tr><td colspan="6" class="text-center py-8 text-muted-foreground">…</td></tr>
+					<tr><td colspan={listColumns} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if products.length === 0}
 					<tr>
-						<td colspan="6" class="text-center py-8 text-muted-foreground">
-							{i18nMsg(
-								'product-empty-list',
-								'Aucun produit. Créez votre premier produit avec le bouton « Nouveau produit ».'
-							)}
+						<td colspan={listColumns} class="text-center py-8 text-muted-foreground" data-testid="product-empty-row">
+							{canWrite
+								? i18nMsg(
+										'product-empty-list',
+										'Aucun produit. Créez votre premier produit avec le bouton « Nouveau produit ».'
+									)
+								: i18nMsg('common-empty', 'Aucun élément trouvé.')}
 						</td>
 					</tr>
 				{:else}
@@ -913,8 +1098,8 @@
 							<td class="px-3 py-2 text-muted-foreground">{p.description ?? ''}</td>
 							<td class="px-3 py-2" data-testid="product-list-type">{typeLabel(p.productType)}</td>
 							<td class="px-3 py-2 text-right font-mono"><Amount value={formatPrice(p.unitPrice)} /></td>
-							<td class="px-3 py-2 text-right font-mono">
-								{formatVatRate(p.vatRate)}
+							<td class="px-3 py-2 text-right font-mono" data-testid="product-list-vat-rate">
+								{libelleTaux(p.vatRate, i18nLocale())}
 								{#if rowVatRateDisabled(p)}
 									<StatusBadge
 										tone="warning"
@@ -923,17 +1108,24 @@
 									/>
 								{/if}
 							</td>
+							{#if vatCodeColumnShown}
+								<td class="px-3 py-2">
+									<VatCodeLabel codeId={p.vatCodeId ?? null} codes={codesDeLaVente} testid="product-list-vat-code" />
+								</td>
+							{/if}
 							<td class="px-3 py-2 text-right">
 								{#if p.active}
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openEdit(p)}
-										aria-label={i18nMsg('product-list-edit', 'Modifier')}
-										data-testid="product-list-edit"
-									>
-										<Pencil class="w-4 h-4" />
-									</Button>
+									{#if canWrite}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openEdit(p)}
+											aria-label={i18nMsg('product-list-edit', 'Modifier')}
+											data-testid="product-list-edit"
+										>
+											<Pencil class="w-4 h-4" />
+										</Button>
+									{/if}
 									<Button
 										variant="ghost"
 										size="sm"
@@ -943,14 +1135,17 @@
 									>
 										<Tag class="w-4 h-4" />
 									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openArchive(p)}
-										aria-label={i18nMsg('product-list-archive', 'Archiver')}
-									>
-										<Archive class="w-4 h-4" />
-									</Button>
+									{#if canWrite}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openArchive(p)}
+											aria-label={i18nMsg('product-list-archive', 'Archiver')}
+											data-testid="product-list-archive"
+										>
+											<Archive class="w-4 h-4" />
+										</Button>
+									{/if}
 								{/if}
 							</td>
 						</tr>
@@ -974,27 +1169,13 @@
 			</Button>
 		</div>
 	</div>
+	{/if}
 </div>
 
-<!-- Create/Edit dialog -->
-<Dialog.Root bind:open={formOpen}>
-	<!-- Story 70-1b-1 (E6) : pendant la relecture et l'envoi, ni Échap, ni clic extérieur, ni croix
-	     (garde dans `Dialog.Content`, patron de `DeleteBankImportAction` : le wrapper tient sa propre
-	     copie d'`open`) — un refus arrive toujours dans un dialogue ouvert. -->
-	<Dialog.Content
-		class="max-w-lg"
-		escapeKeydownBehavior={formSubmitting ? 'ignore' : 'close'}
-		interactOutsideBehavior={formSubmitting ? 'ignore' : 'close'}
-		showCloseButton={!formSubmitting}
-	>
-		<Dialog.Header>
-			<Dialog.Title>
-				{editing
-					? i18nMsg('product-form-edit-title', 'Modifier le produit')
-					: i18nMsg('product-form-create-title', 'Nouveau produit')}
-			</Dialog.Title>
-		</Dialog.Header>
-
+<!-- Story 85-4b (AC-19, C-4b-13) — le formulaire de l'article, rendu par le panneau de la page
+     (`PagePanel`, au-dessus de la liste) et non plus dans une fenêtre : mêmes champs, mêmes gardes,
+     même `<form>` et même bouton `type="submit"` (Entrée et refus d'envoi inchangés). -->
+{#snippet formulaireArticle()}
 		<form
 			class="space-y-3"
 			onsubmit={(e) => {
@@ -1088,8 +1269,48 @@
 				</div>
 			{/if}
 
+			{#if vatCodeShown}
+				<!-- Story 85-4b (AC-12, AC-1) — le code TVA de l'article : le sélecteur unique de 81-1d,
+				     les codes d'une vente seulement (`codesDeVente`), au jour de Zurich. Il propose le
+				     code des lignes de facture ; il ne s'y recopie pas. -->
+				<div>
+					<!-- Charte FO2 : le champ facultatif le dit à son libellé (revue P1, M3). -->
+					<label for="product-form-vat-code">{i18nMsg('product-form-vat-code', 'Code TVA (facultatif)')}</label>
+					<div class="mt-1">
+						<VatCodeSelect
+							bind:value={formVatCodeId}
+							stored={editing?.vatCodeId ?? null}
+							codes={codesDeLaVente}
+							accountType="Revenue"
+							jurisdiction={JURIDICTION_SUISSE}
+							idPrefix="product-form"
+							label={i18nMsg('product-form-vat-code', 'Code TVA (facultatif)')}
+						/>
+					</div>
+				</div>
+			{/if}
+
 			<div>
 				<label for="form-vat-rate">{i18nMsg('product-form-vat-rate', 'Taux TVA')} *</label>
+				{#if tauxEnLecture}
+					<!-- Story 85-4b (AC-12, C-4b-2) : le code décide du taux — en lecture, au taux du
+					     code au jour ; changer de taux, c'est changer de code. -->
+					<Input
+						id="form-vat-rate"
+						type="text"
+						readonly
+						value={libelleTaux(tauxDuCode.etat === 'du-code' ? tauxDuCode.taux : (editing?.vatRate ?? formVatRate), i18nLocale())}
+						aria-describedby="form-vat-rate-from-code"
+						data-testid="product-form-vat-rate-from-code"
+						class="bg-muted"
+					/>
+					<p id="form-vat-rate-from-code" class="mt-1 text-xs text-muted-foreground">
+						{i18nMsg(
+							'product-form-vat-rate-from-code',
+							'Le taux vient du code TVA, à la date du jour : pour changer de taux, changez de code.'
+						)}
+					</p>
+				{:else}
 				<select
 					id="form-vat-rate"
 					bind:value={formVatRate}
@@ -1106,7 +1327,9 @@
 						<option value="" disabled>{i18nMsg('product-form-vat-choose', 'Choisir un taux')}</option>
 					{/if}
 					{#each vatOptions as opt (opt.value)}
-						<option value={opt.value}>{i18nMsg(opt.labelKey, opt.fallback)}</option>
+						<option value={opt.value}>
+							{i18nMsg(opt.labelKey, opt.fallback, { rate: formatSwissRate(opt.value, i18nLocale()) })}
+						</option>
 					{/each}
 				</select>
 				{#if showVatNotice}
@@ -1117,8 +1340,8 @@
 					>
 						{i18nMsg(
 							'product-form-vat-disabled-help',
-							'Le taux de cet article ({ $rate }%) a été désactivé : choisissez-en un.',
-							{ rate: editing?.vatRate ?? '' }
+							'Le taux de cet article ({ $rate } %) a été désactivé : choisissez-en un.',
+							{ rate: editing ? formatSwissRate(editing.vatRate, i18nLocale()) : '' }
 						)}
 					</p>
 				{:else if showRentNotice}
@@ -1137,7 +1360,16 @@
 						{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
 					</p>
 				{/if}
+				{/if}
 			</div>
+
+			<!-- Story 85-4b (AC-12, C-4b-3) — le type de prix : tant qu'un seul type est servi
+			     (`TYPES_DE_PRIX_SERVIS`), une ligne de texte et non un sélecteur à une option. -->
+			{#if unSeulTypeServi()}
+				<p class="text-sm text-muted-foreground" data-testid="product-form-price-type">
+					{i18nMsg('products-price-type-net-only', 'Prix saisis hors taxe (HT)')}
+				</p>
+			{/if}
 
 			<div>
 				<!--
@@ -1210,8 +1442,7 @@
 				</Button>
 			</div>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
+{/snippet}
 
 <!-- Archive confirm dialog -->
 <Dialog.Root bind:open={archiveOpen}>

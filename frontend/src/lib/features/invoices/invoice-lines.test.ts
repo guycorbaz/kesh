@@ -88,8 +88,20 @@ describe('ligneDepuisReponse (D5)', () => {
 			unitPrice: '1200.00',
 			vatRate: '8.10',
 			revenueAccountId: 42,
+			vatCodeId: null,
+			priceType: 'net',
 			_uiKey: 'k1',
 		});
+	});
+
+	// Story 85-4b (AC-5) — le code et le type de la réponse sont relus ; un code relu est marqué
+	// `read` (aucune proposition ne le touche), sans article (`_productId` absent : limite écrite).
+	it('relit `vatCodeId` et `priceType` ; un code relu est « relu », sans article', () => {
+		const l = ligneDepuisReponse(reponse({ lineType: 'priced', vatCodeId: 7, priceType: 'net' }), 'k5');
+		expect(l.vatCodeId).toBe(7);
+		expect(l.priceType).toBe('net');
+		expect(l._codeSource).toBe('read');
+		expect(l._productId).toBeUndefined();
 	});
 
 	it('une ligne sans lineType (données d’avant la 0.20.0) devient priced', () => {
@@ -112,6 +124,8 @@ describe('ligneDepuisReponse (D5)', () => {
 			unitPrice: '',
 			vatRate: '',
 			revenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
 			_uiKey: 'k3',
 		});
 	});
@@ -131,11 +145,13 @@ describe('ligneAEnvoyer (D3, D5)', () => {
 		unitPrice: '1200.00',
 		vatRate: '8.10',
 		revenueAccountId: null,
+		vatCodeId: null,
+		priceType: 'net',
 		_uiKey: 'k',
 		_vatPlaceholder: false,
 	};
 
-	it('une ligne chiffrée : les champs d’avant la 0.20.0 plus lineType priced, sans clé d’interface', () => {
+	it('une ligne chiffrée : les champs d’avant la 0.20.0 plus lineType, code et type, sans clé d’interface', () => {
 		expect(ligneAEnvoyer(base)).toEqual({
 			lineType: 'priced',
 			description: 'Loyer',
@@ -143,7 +159,48 @@ describe('ligneAEnvoyer (D3, D5)', () => {
 			unitPrice: '1200.00',
 			vatRate: '8.10',
 			revenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
 		});
+	});
+
+	// Story 85-4b (AC-4, AC-14, C-4b-10) — ce qui part : `vatCodeId` (le code affiché), `priceType`,
+	// `productId` (l'article, transitoire) ; jamais `_productId`, `_pickedPrice`, `_provenance` ni
+	// aucune clé d'écran. Le test (m) de la 70-1b-2 (égalité stricte avec une ligne sans ces champs)
+	// se lit désormais : égale, au `productId` près.
+	it('envoie `vatCodeId`, `priceType`, `productId` ; jamais `_productId`, `_pickedPrice` ni `_provenance`', () => {
+		const ecran = {
+			...base,
+			vatCodeId: 4,
+			_productId: 9,
+			_pickedPrice: '1200.00',
+			_provenance: 'article' as const,
+			_codeSource: 'proposed' as const,
+			_propositionNonPosee: null,
+		};
+		const part = ligneAEnvoyer(ecran);
+		expect(part).toStrictEqual({
+			lineType: 'priced',
+			description: 'Loyer',
+			quantity: '1',
+			unitPrice: '1200.00',
+			vatRate: '8.10',
+			revenueAccountId: null,
+			vatCodeId: 4,
+			priceType: 'net',
+			productId: 9,
+		});
+		const sansArticle = ligneAEnvoyer({ ...ecran, _productId: undefined });
+		const attendu: Record<string, unknown> = { ...part };
+		delete attendu.productId;
+		expect(sansArticle).toStrictEqual(attendu);
+		expect('productId' in sansArticle).toBe(false);
+		for (const cle of Object.keys(part)) expect(cle.startsWith('_')).toBe(false);
+	});
+
+	it('une ligne de texte ne porte ni code, ni type, ni article', () => {
+		const t = ligneAEnvoyer({ ...base, lineType: 'comment', description: 'Merci', vatCodeId: 4, _productId: 9 });
+		expect(t).toStrictEqual({ lineType: 'comment', description: 'Merci' });
 	});
 
 	it('un commentaire : { lineType, description } exactement, même avec des champs de montant remplis', () => {

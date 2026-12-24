@@ -25,7 +25,8 @@ const LOCALES = ['fr-CH', 'de-CH', 'it-CH', 'en-CH'] as const;
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 
 /**
- * Les treize codes de modification et la clé de chacun (table littérale).
+ * Les quinze codes de modification (tva4b-6 : + `OWNED_BY_VAT_RETURN`) et la clé de chacun
+ * (table littérale).
  *
  * ⚠️ `Record<ModificationBlocker, string>` : le type est une union de chaînes, donc
  * sans existence à l'exécution — la seule liaison possible sans toucher la
@@ -35,6 +36,7 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
  */
 const CLES_MODIFICATION_PAR_CODE: Record<ModificationBlocker, string> = {
 	FISCAL_YEAR_CLOSED: 'journal-entries-modify-blocked-fiscal-year-closed',
+	ACCOUNT_FROZEN_FULL: 'journal-entries-modify-blocked-account-frozen-full',
 	LATER_FISCAL_YEAR_CLOSED: 'journal-entries-modify-blocked-later-fiscal-year-closed',
 	PERIOD_LOCKED: 'journal-entries-modify-blocked-period-locked',
 	DETACHED_SUPPLIER_SETTLEMENT: 'journal-entries-modify-blocked-detached-settlement',
@@ -46,10 +48,12 @@ const CLES_MODIFICATION_PAR_CODE: Record<ModificationBlocker, string> = {
 	OWNED_BY_CREDIT_NOTE: 'journal-entries-reverse-blocked-credit-note',
 	OWNED_BY_SUPPLIER_INVOICE: 'journal-entries-reverse-blocked-supplier-invoice',
 	OWNED_BY_SETTLEMENT: 'journal-entries-reverse-blocked-settlement',
+	// Story tva4b-6 (AC-10) — la clé posée par tva4b-1.
+	OWNED_BY_VAT_RETURN: 'journal-entries-reverse-blocked-vat-return',
 	MATCHED_BANK_TRANSACTION: 'journal-entries-reverse-blocked-bank-match'
 };
 
-/** Les huit codes de contre-passation et la clé de chacun (même liaison par le type). */
+/** Les neuf codes de contre-passation (tva4b-6 : + `OWNED_BY_VAT_RETURN`) et la clé de chacun (même liaison par le type). */
 const CLES_CONTREPASSATION_PAR_CODE: Record<ReversalBlocker, string> = {
 	IS_A_REVERSAL: 'journal-entries-reverse-blocked-is-a-reversal',
 	ALREADY_REVERSED: 'journal-entries-reverse-blocked-already-reversed',
@@ -57,6 +61,7 @@ const CLES_CONTREPASSATION_PAR_CODE: Record<ReversalBlocker, string> = {
 	OWNED_BY_CREDIT_NOTE: 'journal-entries-reverse-blocked-credit-note',
 	OWNED_BY_SUPPLIER_INVOICE: 'journal-entries-reverse-blocked-supplier-invoice',
 	OWNED_BY_SETTLEMENT: 'journal-entries-reverse-blocked-settlement',
+	OWNED_BY_VAT_RETURN: 'journal-entries-reverse-blocked-vat-return',
 	MATCHED_BANK_TRANSACTION: 'journal-entries-reverse-blocked-bank-match',
 	ACCOUNT_ARCHIVED: 'journal-entries-reverse-blocked-account-archived'
 };

@@ -14,7 +14,9 @@ export type DocumentType =
 	| 'creditNote'
 	| 'supplierInvoice'
 	| 'settlement'
-	| 'bankTransaction';
+	| 'bankTransaction'
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte : `id` = le décompte, `number` nul.
+	| 'vatReturn';
 
 /** La pièce qui possède l'écriture d'une ligne (`DocumentResponse`). */
 export interface DocumentRef {
@@ -115,7 +117,9 @@ export interface ProposalsResponse {
 export type ManualDissolutionBlocker =
 	| 'LETTERING_IS_DOCUMENT'
 	| 'LETTERING_LINE_OWNED_BY_DOCUMENT'
-	| 'LETTERING_ALL_LINES_IN_CLOSED_PERIODS';
+	| 'LETTERING_ALL_LINES_IN_CLOSED_PERIODS'
+	// Story 88-1b (AC-7) — une écriture du groupe est gelée complètement.
+	| 'ACCOUNT_FROZEN';
 
 /** Une ligne d'un groupe lu en détail (`LetteringDetailLineResponse`). */
 export interface LetteringDetailLine {

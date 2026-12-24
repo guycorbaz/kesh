@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
-use sqlx::Executor;
 use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+use sqlx::pool::PoolConnection;
+use sqlx::{Executor, MySql};
 
 use crate::errors::{DbError, map_db_error};
 
@@ -148,4 +149,126 @@ pub fn pool_lecture_seule(
         })
         .after_release(|_conn, _meta| Box::pin(async move { Ok(false) }))
         .connect_lazy_with((*depuis.connect_options()).clone())
+}
+
+/// Niveau d'isolation de la seule transaction suivante (protocole texte) —
+/// [`begin_read_committed`].
+const SET_READ_COMMITTED: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+
+/// Ouvre une transaction `READ COMMITTED` sur une connexion du pool — Story
+/// 82-3a, revue de code P1 (M-2).
+///
+/// **Pour quoi** : une transaction qui enchaîne plusieurs modifications
+/// indépendantes (un lot, un élément après l'autre) et dont chaque élément doit
+/// juger l'état **validé courant**, comme le ferait la même modification seule.
+/// Sous le `REPEATABLE READ` par défaut, la **première** lecture non
+/// verrouillante fige la vue de toute la transaction : un élément traité plus
+/// tard lit, hors de ses lectures verrouillantes, l'état d'avant le lot — p. ex.
+/// la normalisation de `postable` de
+/// [`crate::repositories::accounts::update_in_tx`], qui compte les sous-comptes
+/// actifs sans verrou, ne voyait pas un sous-compte créé pendant le lot et
+/// rendait imputable un compte de regroupement. Sous `READ COMMITTED`, chaque
+/// lecture non verrouillante voit le dernier état validé : chaque élément
+/// retrouve la garantie de la modification seule.
+///
+/// ⚠️ `READ COMMITTED` ne prend pas de verrous d'intervalle : une garde qui
+/// compterait sur eux (unicité vérifiée par une lecture verrouillante d'une
+/// ligne absente) n'est plus protégée. À n'employer que pour des
+/// modifications qui n'en dépendent pas. Avec la journalisation binaire, le
+/// format doit être `ROW` ou `MIXED` (`ROW` est celui du manuel
+/// d'administration) : en `STATEMENT`, MariaDB refuse les écritures d'une
+/// transaction `READ COMMITTED`.
+///
+/// `SET TRANSACTION` **sans** `SESSION` ne vaut que pour la transaction
+/// suivante. **La connexion est fermée à sa restitution, jamais rendue au
+/// pool** (revue de code P2, L-1) : entre le `SET` et le `BEGIN` — échec du
+/// `BEGIN`, ou annulation de la future (Axum l'abandonne quand le client se
+/// déconnecte) —, le niveau « pour la prochaine transaction » resterait posé,
+/// et la transaction suivante de la connexion, sur n'importe quelle route,
+/// s'ouvrirait en `READ COMMITTED`. Les instructions du crochet de restitution
+/// ([`avec_remise_a_zero_de_session`]) ne le consomment pas (constaté sur
+/// MariaDB 10.11 : niveau posé, puis `DO RELEASE_ALL_LOCKS()` et
+/// `SET SESSION foreign_key_checks = 1`, la transaction suivante lit encore en
+/// `READ COMMITTED`). Coût : une connexion rouverte par appel, sur une route
+/// rare (le lot des codes TVA par défaut).
+pub async fn begin_read_committed(
+    pool: &MySqlPool,
+) -> Result<sqlx::Transaction<'static, MySql>, DbError> {
+    let mut conn = pool.acquire().await.map_err(map_db_error)?;
+    conn.close_on_drop();
+    begin_avec_niveau(conn, SET_READ_COMMITTED, None).await
+}
+
+/// Pose le niveau d'isolation de la **seule transaction suivante**
+/// (`set_niveau`, un `SET TRANSACTION …` sans `SESSION`) sur `conn`, puis y
+/// ouvre la transaction (`debut`, ou le `BEGIN` de sqlx) — la séquence commune
+/// à [`begin_read_committed`] et à [`crate::snapshot::ReadSnapshot`] (revue de
+/// code P2, L-2).
+///
+/// Le `SET` part en protocole texte (`&str` passé à `Executor::execute`), comme
+/// le `BEGIN` de sqlx, non en requête préparée. Échec du `SET` : la connexion
+/// est marquée pour fermeture, elle ne revient pas au pool dans un état
+/// incertain. Échec du `BEGIN` (connexion déjà cédée à sqlx) ou annulation
+/// entre les deux : le niveau peut rester posé pour la transaction suivante de
+/// la connexion — à l'appelant de marquer la connexion pour fermeture s'il ne
+/// l'admet pas ([`begin_read_committed`] le fait ; l'instantané l'admet,
+/// C-28-3-19, C-28-3-30). ⛔ Jamais un `START TRANSACTION` brut par `execute` :
+/// sqlx ne saurait pas la connexion en transaction et la rendrait au pool
+/// ouverte. Dépendance à `sqlx::Transaction::begin` (`#[doc(hidden)]`)
+/// documentée dans [`crate::snapshot`].
+pub(crate) async fn begin_avec_niveau(
+    mut conn: PoolConnection<MySql>,
+    set_niveau: &'static str,
+    debut: Option<&'static str>,
+) -> Result<sqlx::Transaction<'static, MySql>, DbError> {
+    if let Err(e) = (&mut *conn).execute(set_niveau).await {
+        conn.close_on_drop();
+        return Err(map_db_error(e));
+    }
+    sqlx::Transaction::begin(conn, debut.map(Into::into))
+        .await
+        .map_err(map_db_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `CONNECTION_ID()` (`BIGINT UNSIGNED`, d'où le `CAST`).
+    async fn id_de_connexion(conn: &mut sqlx::MySqlConnection) -> i64 {
+        sqlx::query_scalar("SELECT CAST(CONNECTION_ID() AS SIGNED)")
+            .fetch_one(conn)
+            .await
+            .expect("CONNECTION_ID()")
+    }
+
+    /// Revue de code P2, L-1 : la connexion d'une transaction `READ COMMITTED`
+    /// n'est jamais rendue au pool — validée ou abandonnée, la connexion
+    /// réacquise sur un pool d'une seule connexion est une autre. Sans la
+    /// fermeture, elle revenait au pool et, sur une annulation entre le `SET`
+    /// et le `BEGIN`, y portait le niveau pour la transaction suivante.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn read_committed_ne_rend_jamais_sa_connexion(pool: MySqlPool) {
+        let p1 = MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect_with((*pool.connect_options()).clone())
+            .await
+            .expect("pool d'une connexion");
+        for valider in [true, false] {
+            let mut tx = begin_read_committed(&p1).await.expect("transaction");
+            let id_tx = id_de_connexion(&mut tx).await;
+            if valider {
+                tx.commit().await.expect("commit");
+            } else {
+                drop(tx);
+            }
+            let mut conn = p1.acquire().await.expect("réacquisition");
+            assert_ne!(
+                id_de_connexion(&mut conn).await,
+                id_tx,
+                "⛔ la connexion READ COMMITTED est revenue au pool (validée = {valider})"
+            );
+        }
+        p1.close().await;
+    }
 }
