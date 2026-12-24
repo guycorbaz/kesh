@@ -7137,7 +7137,10 @@ fn g37_premier_nombre(texte: &str) -> Option<usize> {
 #[test]
 fn g37_le_nombre_de_tables_de_l_export_global_suit_la_liste() {
     let attendu = kesh_api::exports::global::TABLES_EXPORTEES.len();
-    assert!(attendu > 30, "G37 : TABLES_EXPORTEES lue à vide ({attendu})");
+    assert!(
+        attendu > 30,
+        "G37 : TABLES_EXPORTEES lue à vide ({attendu})"
+    );
     let cle = "export-global-content-includes";
     let mut erreurs = Vec::new();
     for locale in ["fr-CH", "de-CH", "en-CH", "it-CH"] {
@@ -7146,7 +7149,9 @@ fn g37_le_nombre_de_tables_de_l_export_global_suit_la_liste() {
             .get(cle)
             .unwrap_or_else(|| panic!("G37 : clé {cle} absente du catalogue {locale}"));
         if g37_premier_nombre(valeur) != Some(attendu) {
-            erreurs.push(format!("{locale} : « {valeur} » n'annonce pas {attendu} tables"));
+            erreurs.push(format!(
+                "{locale} : « {valeur} » n'annonce pas {attendu} tables"
+            ));
         }
     }
     let ecran = lire("frontend/src/routes/(app)/export/+page.svelte");
@@ -7162,6 +7167,9 @@ fn g37_le_nombre_de_tables_de_l_export_global_suit_la_liste() {
 
 #[test]
 fn g37_premier_nombre_lit_le_nombre_de_tables() {
-    assert_eq!(g37_premier_nombre("L'export contient 41 tables : société"), Some(41));
+    assert_eq!(
+        g37_premier_nombre("L'export contient 41 tables : société"),
+        Some(41)
+    );
     assert_eq!(g37_premier_nombre("aucun nombre"), None);
 }
