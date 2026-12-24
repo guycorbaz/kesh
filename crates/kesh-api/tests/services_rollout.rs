@@ -186,7 +186,7 @@ struct Livres {
     brouillon_id: i64,
     /// Une facture validée portant un règlement partiel (50.00 sur 108.10).
     facture_reglee_id: i64,
-    /// Une facture fournisseur ouverte.
+    /// Une facture fournisseur validée.
     facture_fournisseur_id: i64,
 }
 
@@ -388,7 +388,7 @@ async fn poser_contact_fournisseur(pool: &MySqlPool, company_id: i64, nom: &str)
     .last_insert_id() as i64
 }
 
-/// Une facture fournisseur de 100.00 (TVA 0), ouverte, au patron de
+/// Une facture fournisseur de 100.00 (TVA 0), validée, au patron de
 /// `supplier_settlement_cancel_e2e.rs` (compte fournisseurs par défaut posé à
 /// 2000, que le seed ne désigne pas) ; rend son id.
 async fn poser_facture_fournisseur(

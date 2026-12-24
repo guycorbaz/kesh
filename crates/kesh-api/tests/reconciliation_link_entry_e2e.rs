@@ -521,7 +521,7 @@ impl Ctx {
         .await
     }
 
-    /// Une facture fournisseur ouverte de `montant` (sans TVA), IBAN du
+    /// Une facture fournisseur validée de `montant` (sans TVA), IBAN du
     /// créancier posé (exigé par un lot de paiement).
     async fn facture_fournisseur(&self, numero: &str, montant: &str) -> i64 {
         // Le seed ne pose pas de compte fournisseurs par défaut : montage de

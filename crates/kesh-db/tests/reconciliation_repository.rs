@@ -2417,7 +2417,7 @@ async fn supplier_candidates_apply_each_filter(pool: MySqlPool) {
 /// T-b8 (AC-b3) — une facture engagée dans un lot `generated` n'est jamais
 /// candidate ; la fonction du lot du compte la rend si le lot est **du
 /// compte** et le montant exact ; un lot d'un autre compte n'y figure pas ;
-/// un lot `confirmed` ou `cancelled` laisse la facture candidate (si ouverte).
+/// un lot `confirmed` ou `cancelled` laisse la facture candidate (si validée).
 #[sqlx::test(migrations = "./test-schema")]
 async fn supplier_candidates_and_the_payment_batch_of_the_account(pool: MySqlPool) {
     let (company_id, contact_id, bank, je_id) = seed_supplier_301b(&pool).await;
@@ -2620,7 +2620,7 @@ async fn supplier_candidates_are_limited_after_the_imputation_order(pool: MySqlP
     assert_eq!(&ids_of(&rows)[..2], &[early_a, early_b]);
 }
 
-/// T-b42 (AC-b3) et l'ordre de la liste masquante — 201 factures ouvertes à
+/// T-b42 (AC-b3) et l'ordre de la liste masquante — 201 factures validées à
 /// 0,05 près : la liste est pleine (200 rendues), le montant **exact** d'abord,
 /// puis l'ordre d'imputation, sans borne de dates.
 #[sqlx::test(migrations = "./test-schema")]

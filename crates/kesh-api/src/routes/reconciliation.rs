@@ -168,7 +168,7 @@ pub struct AlreadyBooked {
 
 /// Story 30-1b (#686, AC-b5) — l'avis d'une ligne qui ne propose rien. Un
 /// seul code : `supplier_invoice_in_payment_batch` — une facture fournisseur
-/// ouverte au montant **exact** du débit est engagée dans un lot de paiement
+/// validée (`open`) au montant **exact** du débit est engagée dans un lot de paiement
 /// en cours **sur ce compte** ; proposer une autre facture (ou une règle)
 /// risquerait de régler deux fois une même dépense.
 #[derive(Debug, Serialize)]
@@ -482,7 +482,7 @@ fn has_strong_invoice_match(matches: &[kesh_reconciliation::MatchProposal]) -> b
 /// 30-1b, #686, AC-b17) : la raison de `RECONCILIATION_RULE_MASKED`.
 #[derive(Debug, Clone, PartialEq)]
 enum RuleMask {
-    /// Débit — une facture fournisseur ouverte au montant exact est engagée
+    /// Débit — une facture fournisseur validée au montant exact est engagée
     /// dans un lot `generated` du compte (raison `payment_batch`).
     PaymentBatch {
         supplier_invoice_id: i64,
@@ -1155,7 +1155,7 @@ pub enum AcceptProposalInput {
         vat_code_id: Option<Option<i64>>,
     },
     /// Story 30-1b (#686, AC-b6) — le règlement d'une facture fournisseur
-    /// **ouverte** par un **débit** : `accept_one_supplier_invoice`.
+    /// **validée** (`open`) par un **débit** : `accept_one_supplier_invoice`.
     #[serde(rename = "supplier_invoice", rename_all = "camelCase")]
     SupplierInvoice {
         bank_transaction_id: i64,
@@ -4095,7 +4095,7 @@ async fn contact_for_score(
 
 /// Story 30-1b (#686, AC-b6) — traite UNE proposition `type='supplier_invoice'`
 /// dans son `SAVEPOINT` : le **débit** `bank_transaction_id` règle la facture
-/// fournisseur **ouverte** `supplier_invoice_id`.
+/// fournisseur **validée** (`open`) `supplier_invoice_id`.
 ///
 /// Le règlement a **une** définition, celle de la fiche et des lots
 /// ([`supplier_invoices::pay_in_tx_as`], appelé, jamais réécrit — C-30-1-10) ;

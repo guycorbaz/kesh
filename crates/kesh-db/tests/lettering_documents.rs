@@ -1696,7 +1696,7 @@ async fn locked_period_supplier_cancels_are_refused_until_unlocked(pool: MySqlPo
 }
 
 /// P2 (découverte par statut), AC6 (e) — une facture fournisseur ANNULÉE (son
-/// achat lettré `reversal`) et une facture OUVERTE : la synchronisation rend
+/// achat lettré `reversal`) et une facture VALIDÉE : la synchronisation rend
 /// `Unchanged`, sans écriture ni audit — jamais `Invariant`.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelled_supplier_invoice_sync_is_unchanged(pool: MySqlPool) {
