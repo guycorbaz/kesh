@@ -1,6 +1,6 @@
 # Story 114-1 : documentation du dépôt, manuels, fiches, CI (lot sans risque ; 12 issues fermes, #1670 sortie)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-24 (Opus 5.5), workflow `bmad-create-story` sans interaction, pour l'Epic 114 (`epic/114-nettoyage`, tête `12fb3148e`, partie de `main` après la v0.29.0). Le code se lit sur cette tête. Les treize issues listées par le fichier d'epic et leurs commentaires ont été relus (`gh issue view`, lecture seule) ; chaque prémisse a été cherchée au code d'aujourd'hui (fichier:ligne ci-dessous, relus le 2026-12-24, non recopiés des issues ni des notes de tri). Rien n'a été compilé ni exécuté (la station est occupée) : aucune sonde ni mutation ci-dessous n'a encore été vue rouge. Lot **sans risque** : aucune migration, aucun changement de règle métier ni du contrat de l'API ; guide de l'API, manuels, fiches, une fixture de test, des tests (gardes et commentaires, inventoriés au § *Fichiers touchés*), la feuille de style des manuels et quatre fichiers de workflow. S'y ajoutent trois phrases de documentation confiées par l'orchestrateur, au titre de deux issues de la 114-2 (#867, #2068 ; § 10), confirmées par la décision de Guy du 2026-12-24. Le Project Lead a répondu le 2026-12-24 aux questions Q1 à Q3 : plus aucune question n'est ouverte (§ *Décisions du Project Lead*).*
 
@@ -273,14 +273,64 @@ Dans la déclaration du fichier d'epic pour la 114-1 : `docs/api-external.md`, `
 
 ## Dev Agent Record
 
+*Développement (Opus 5.5), 2026-12-24, en deux temps : un premier agent, arrêté par l'orchestrateur pour libérer la station, a laissé tout le texte du lot non commité (guide, manuels, document des verrous, fiche 35-6, workflows, les deux gardes et les commentaires du test des contacts) sans qu'aucun contrôle n'ait tourné (son `rouge.log` ne portait que l'attente de `mem-guard`). La reprise a relu ce travail fichier par fichier contre la fiche et le code, l'a gardé tel quel (juste et complet), puis a vu les deux gardes rouges, posé les deux correctifs manquants (fixture, feuille de style) et joué les contrôles ci-dessous.*
+
 ### Étape 0
+
+Relevés rejoués avant tout correctif, sur l'arbre de `154b3e847` augmenté du travail non commité (base : `origin/epic/114-nettoyage` = `12fb3148e`, ancêtre de la branche ; aucun `git fetch` d'une autre branche) : `checkout@v4` 9, `codeql-action@v3` 2 ; `keshPrimaryLight` 8 lignes (`:87`, `:163`, `:227`, `:359`, `:366`, `:426`, `:519`, `:563`), la feuille seule (`grep -rln keshPrimaryLight docs website`) ; 38 `impl_validation_extractor!` dans `routes/` hors commentaire ; `grep -rn "ordre global" crates/` : les cinq sites de l'angle mort du § 3 et les deux classés à part (`company_invoice_settings.rs:1741`, `kesh-seed/src/pieges.rs:397`), les autres lignes portant sur les exercices ou les comptes bancaires ; `is_supplier` dans `kesh-db/src/repositories/contacts.rs` : filtre `:174-176`, insertion `:281`, comparaison `:509`, `UPDATE` `:621`, aucun refus. Limite d'axum : `axum-core-0.5.6/src/ext_traits/request.rs:319` (`DEFAULT_LIMIT = 2_097_152`), axum 0.8.9 au `Cargo.lock` ; la route (`lib.rs:1358`) sans `DefaultBodyLimit`, aucune couche globale (`RequestBodyLimit` absent) ; `reconciliation.rs:7023` lit un `axum::body::Bytes` natif. Période des rapports relue (`reports.rs:63-69`, `kesh-report/src/period.rs:35-71`, `balance_sheet.rs:5-14`, `:251-253`) ; champs de l'exemple relus dans `TrialBalance`, `TrialBalanceRow`, `ReportPeriod` (tous `camelCase`) et `AvecGroupes` (`#[serde(flatten)]`, `groupes.rs:979-988`). Aucun relevé n'a bougé : la fiche n'est pas corrigée.
+
+**Choix de la majeure de `actions/checkout` (#1699) : v7** (dernière, `v7.0.1` du 2026-07-20), notes de version de v5.0.0, v6.0.0, v7.0.0 et v7.0.1 lues (`gh api …/releases/tags/…`, lecture) : v5 passe à Node 24 (runner ≥ 2.327.1) ; v6 range les identifiants persistés dans un fichier séparé ; v7 refuse d'extraire la PR d'un fork sous `pull_request_target` et `workflow_run`. Aucun workflow ne s'en sert : ni `pull_request_target` ni `workflow_run` (`ci.yml` : `push` sur `main`, `pull_request`), ni `git push`, `git tag` ou `persist-credentials` après l'extraction (`grep -n` sur `.github/workflows/*.yml`, vide) ; seul paramètre employé, `fetch-depth: 0`, inchangé.
 
 ### Issues traitées, preuve de chacune (pour fermeture à la fusion)
 
+- **#1042** : `docs/api-external.md:1804`, phrase de la seule route d'annulation (2 Mio, `413` au corps texte) ; sonde `grep -n "2 Mio\|2 097 152" docs/api-external.md` 0 → 1.
+- **#1675** : ligne « Rapports » en fin du tableau du § 7 (`:259`) ; paragraphe « La période d'un rapport » (`:358-374`) avec l'exemple trimestriel (requête et champs, sans bloc JSON) ; deux lignes au tableau des codes (`REPORT_PERIOD_OUT_OF_FISCAL_YEAR`, `FISCAL_YEAR_NOT_FOUND`), sonde du § 10 0 → 2.
+- **#1201** : bloc de `docs/MULTI-TENANT-SCOPING-PATTERNS.md` (`4–5`, `6`), note des deux familles, `:323` et `:374` retouchées, renvoi de la ligne `finalize` ; sondes `5. bank_accounts` 1 → 0, `#1201` 1 → 0, `tenant data → tenant settings` 1 → 0.
+- **#1743** : `rapports-comptables.tex:164` ; `grep -rn "arrivée sur la page" docs` 1 → 0 ; `git diff -U0 origin/epic/114-nettoyage` : un seul bloc, `@@ -164 +164 @@` (D5).
+- **#1857** : `sauvegarde-et-restauration.tex:733` ; `grep -rn "rapatrier pour la restaurer" docs/manual --include=*.tex` 1 → 0 (le PDF garde l'ancienne phrase jusqu'à la release).
+- **#1068**, **#1145** : annotations datées de la fiche 35-6 (après `:132` ; après l'AC3), énoncés d'origine intacts.
+- **#1069** : fixture `:127` sans `serverAccepts` ; garde du test de parité **vue rouge** puis verte (ci-dessous) ; doc-comment, clauses (d) et (e) ; deux annotations de la fiche 35-6 (après le tableau de `:121`, après l'item D) ; `grep -n '"1,5e2".*serverAccepts'` 1 → 0.
+- **#1698**, **#1699** : `grep -rnE "actions/checkout@v4|codeql-action/(init|analyze)@v3" .github/workflows` 11 → 0 ; `bash scripts/tests/ci-seuls-artefacts.test.sh` vert.
+- **#2207** : `kesh-style.sty` `:163`, `:227`, `:426`, `:519` en `keshPrimary`, `:563` en `white` ; `grep -n keshPrimaryLight` 8 → 3 (`:87`, `:359`, `:366`), `grep -nF '\color{white}#3'` 0 → 1 ; garde `kesh_style_bleu_clair_reserve_aux_puces` **vue rouge** sur exactement les cinq lignes, puis verte ; tri éprouvé par `lignes_bleu_clair_hors_puces_trie_les_lignes`.
+- **#2106** : avertissement de `docs/api-external.md:910` (`isClient` et `isSupplier`, `200` et `409`), « (#2106) » retiré de `:1299` ; commentaires de `contacts_client_reste_client_e2e.rs` (AC 7) récrits, aucune assertion changée ; `grep -n "#2106\|issues/2106" docs/api-external.md` 2 → 0, `grep -n 2106` sur le test 2 → 0.
+- **#867** (phrases confiées, issue de la 114-2) : `docs/api-external.md:1700`, `:1739` disent « validée(s) (`open`) » ; sondes 1 → 0 chacune.
+
+**Rouges consignés** (`kesh-gate-logs/e114/114-1/rouge.log`, sur la fixture et la feuille d'avant le correctif, commit `8f79eef8e`) : `80 tests run: 78 passed, 2 failed` ; `solde_ouverture_parite_ecran_serveur` : `(e) "1,5e2" : serverAccepts hors de l'alphabet, non éprouvée` ; `kesh_style_bleu_clair_reserve_aux_puces` : `:163`, `:227`, `:426`, `:519`, `:563`, et elles seules.
+
 ### Laissé en attente (questions)
+
+- **#2068 (§ 10, phrase confiée) : non écrite.** Le correctif de `slugify_max` de la 114-2 n'est ni dans cette branche ni dans `origin/epic/114-nettoyage` (`util.rs:85-86` ne retire que le tiret final ; `story/114-2-rust-dette-et-tests` ne touche pas `util.rs` au relevé). Écrite aujourd'hui, la phrase promettrait ce que le code ne fait pas : elle entre avec ce correctif ou après lui (orchestrateur, à la fusion de la 114-2). Tâche 6 bis laissée ouverte pour cette seule phrase.
+- **Captures de #2207** : voir *Ce qui a tourné*.
+- Aucune question au Project Lead.
 
 ### Ce qui a tourné
 
+Tout sous `scripts/mem-guard.sh`, une commande lourde à la fois, `CARGO_TARGET_DIR=/mnt/…/kesh-cargo/114-1`, base `kesh_114_1` (déjà migrée, 112 migrations, et seedée ; non touchée).
+
+- **Rouge** (`rouge.log`) : `cargo nextest run -p kesh-api -E 'binary(textes_coherents) | test(solde_ouverture_parite_ecran_serveur)'` : 80 tests, 78 verts, 2 rouges (ci-dessus).
+- `cargo fmt --all -- --check` : vert (après `cargo fmt --all` sur les deux gardes).
+- **Vert** (`vert-rust.log`) : `cargo clippy --workspace --all-targets -- -D warnings` vert, puis `cargo nextest run -p kesh-api -E 'binary(textes_coherents) | test(solde_ouverture_parite_ecran_serveur) | binary(contacts_client_reste_client_e2e) | binary(reports_e2e)'` : **142 tests, 142 verts** (textes_coherents 79, reports_e2e 55, contacts_client_reste_client_e2e 7, test de parité 1).
+- **Frontend** (`frontend.log`) : `npm run check` 0 erreur (32 avertissements préexistants, 6 fichiers) ; `npm run lint-i18n-ownership` PASS ; `npm run test:unit` **609 fichiers, 10 915 tests verts** ; `npm run build` vert.
+- `bash scripts/tests/ci-seuls-artefacts.test.sh` : aucune assertion en échec.
+- **Non joués ici** (orchestrateur, serveur d'exécution) : gate complet, `gate-ci.sh`, E2E complet ; CI de la PR ; essai CodeQL (`gh workflow run codeql.yml --ref story/114-1-documentation-et-ci`, écriture sur GitHub).
+
 ### File List
 
+- `.github/workflows/ci.yml`, `codeql.yml`, `deploy-pages.yml`, `release.yml`
+- `_bmad-output/implementation-artifacts/35-6-solde-ouverture-saisie.md`
+- `_bmad-output/implementation-artifacts/114-1-documentation-et-ci.md`
+- `crates/kesh-api/src/routes/opening_balances.rs` (`mod tests` seulement)
+- `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs` (commentaires seuls)
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `docs/MULTI-TENANT-SCOPING-PATTERNS.md`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+- `docs/manual/shared/kesh-style.sty`
+- `frontend/src/lib/features/bank-accounts/opening-amount-cases.json`
+
+Aucun PDF, aucun `CHANGELOG.md`, aucun catalogue i18n, aucun `sprint-status.yaml` (AC11).
+
 ### Change Log (développement)
+
+- 2026-12-24 — Reprise après interruption (Opus 5.5). Travail non commité de l'agent précédent relu et gardé ; gardes vues rouges (`8f79eef8e`) ; fixture et feuille corrigées, contrôles verts (`94ac4e9fc`). **Propagation** (grep de la valeur, tout le dépôt) : `2097152|2 097 152|2 Mio|2 MiB` — seul autre site `email_test.rs:118` (commentaire, juste) ; `arrivée sur la page` 0 ; `rapatri` 0 dans les `.tex` et `website/` ; `items 5 and 6|#1201` 0 ; `2106` 0 hors codes PayPal sans rapport (`kesh-import/src/paypal_api.rs`, `T2106`) ; `1,5e2` : la fiche 35-6 (annotée ; `:227` dit déjà « `1,5e2` exclue par sa virgule »), `e35-choix-autonomes-e356.md:11` (historique : « 150 » y est donné pour la lecture de l'ancien écran, vrai à sa date, non touché) ; `U+202F` : aucun énoncé de fiche ou de test qui l'exige (les sites relevés sont des gardes qui l'interdisent ou des commentaires sur les blancs) ; `checkout@v4` hors workflows : `docs/manual/README.md:236`, « extrait conceptuel » d'un workflow futur, hors des fichiers déclarés, non touché, et les copies du cadre (`_bmad/`, `.claude/skills/`), hors lot ; `keshPrimaryLight` : la feuille seule ; `remplace tous ses champs|champ omis` : `carnet-d-adresses.tex:93` relu, vrai, non touché. Les documents de `docs/` touchés ne nomment aucun epic dans les lignes ajoutées (les « Story 15-7a2 », « Story 37-1 », « Story 15-7b2 » relevés sont du texte préexistant du document de développement `MULTI-TENANT-SCOPING-PATTERNS.md`, sur des lignes retouchées).
