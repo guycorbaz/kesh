@@ -11,7 +11,7 @@ avec le contributeur de la TVA, qui relira la fiche (domaine de la TVA, Epics 81
 
 En tant que **société qui n'est pas inscrite à la TVA**,
 je veux que **mes factures, rappels et avoirs ne parlent pas de TVA** — ni colonne « TVA », ni « 0 % » —, et que le
-formulaire propose 0 % sur une ligne neuve,
+formulaire propose 0 % sur une ligne neuve et sur un article neuf,
 afin que **mes documents ne laissent pas croire que je facture une taxe à 0 %**.
 
 ## La règle (décision du Project Lead, 2026-12-24)
@@ -31,9 +31,13 @@ afin que **mes documents ne laissent pas croire que je facture une taxe à 0 %**
    téléchargée ni envoyée, le PDF refigé, le rappel (produit à chaque envoi) et l'avoir (produit à chaque
    téléchargement). **L'export et l'API ne changent pas.**
 4. **À l'écran** : hors inscription à la date de la facture, une **ligne neuve** du formulaire prend **0 %** par
-   défaut (aujourd'hui 8,1 %) ; si le taux 0 n'est pas proposé à cette date (désactivé), elle garde 8,1 % (Q3) ; une
-   date changée après coup ne modifie pas les lignes déjà saisies (Q4). La fiche d'une facture cache la colonne
-   « TVA % » dans le même cas que le PDF (Q1, réponse du Project Lead du 2026-12-24).
+   défaut (aujourd'hui 8,1 %) ; si le taux 0 n'est pas proposé à cette date (désactivé), elle garde le défaut
+   actuel — 8,10 s'il est dans la liste de la date, sinon le premier taux de la liste (7,7 % avant 2024) — (Q3) ;
+   une date changée après coup ne modifie pas les lignes déjà saisies (Q4). La fiche d'une facture cache la colonne
+   « TVA % » dans le même cas que le PDF (Q1, réponse du Project Lead du 2026-12-24). **Un article neuf** prend lui
+   aussi 0 % par défaut quand la société n'a **aucune inscription, de quelque période que ce soit** (un article n'a
+   pas de date : prédicat non daté que la page des articles emploie déjà), avec le même repli si le taux 0 n'est pas
+   proposé (Q5, réponse du Project Lead du 2026-12-24).
 5. **Hors de cette story** : arrêter ou avertir une société hors inscription qui valide une ligne à taux positif
    (choix en attente, noté à l'issue #2218). Ici, une ligne à taux positif **garde** simplement la colonne.
 
@@ -118,6 +122,18 @@ afin que **mes documents ne laissent pas croire que je facture une taxe à 0 %**
     repli peut écraser ce choix tant que la marque reste.
   - Une ligne venue d'un article (`onProductSelect`) prend le taux de l'article : **hors de la règle** (ce n'est pas
     une ligne neuve « libre »), elle garde son taux.
+  - **Ordre des déclarations** : `lines = $state(initLines())` s'exécute à `:302`, alors que `vat` n'est déclaré
+    qu'à `:712` et `statusNow` à `:777`. Un `DEFAULT_VAT` qui lirait `statusNow` lèverait, lu par `initLines` à
+    `:302`, une `ReferenceError` (zone morte temporelle). Voir § *Dev Notes*.
+- **Page des articles** (`src/routes/(app)/products/+page.svelte`, domaine `products`) : un article neuf prend
+  `vatOptions[0]?.value ?? '8.10'` à l'ouverture de la création (`openCreate`, `:392`), ou, si la liste des taux
+  n'est pas encore reçue (`tauxProvisoire`, `:393`), le premier taux reçu par l'effet `:514-519` ; le `$state('8.10')`
+  initial (`:138`) est toujours écrasé par `openCreate`. La page lit déjà l'inscription, **non datée**
+  (`registrationOf(vatSettingsLoad)`, `src/lib/features/accounts/vat-default.ts:50-59` : une inscription de
+  n'importe quelle période suffit ; `loadVatSettings` lancé à `onMount`, `:255-257`) pour son champ de code (`:152`,
+  `:159`). La liste des taux de la page est celle des taux actifs non échus (`getVatRates`), sans date. Le sélecteur
+  (`:1023-1026`) est désactivé tant que la liste est vide ; aucune marque ne retient un choix de l'utilisateur
+  (`tauxProvisoire` ne vaut `true` que liste vide, sélecteur désactivé).
 - **Fiche** (`src/routes/(app)/invoices/[id]/+page.svelte`) : charge le statut à `invoice.date` (`:202-218`,
   `vat.registration`), affiche toujours la colonne « TVA % » (`:1833`, cellule `invoice-line-vat-rate-{index}`
   `:1867`), compte ses colonnes par `COLONNES_LIGNES = 6 + (showVatColumn ? 1 : 0)` (`:236`) et pose le pied commun
@@ -126,13 +142,8 @@ afin que **mes documents ne laissent pas croire que je facture une taxe à 0 %**
 ### Autres défauts de taux, hors de la règle
 
 Hors inscription, d'autres défauts restent à 8,1 % : une ligne qui en naît porte un taux positif, et la règle garde
-alors la colonne du document.
+alors la colonne du document. (L'article neuf n'en est plus : il entre dans la règle, Q5, point 4.)
 
-- **L'article neuf** (`src/routes/(app)/products/+page.svelte` : `formVatRate = $state('8.10')` `:138`, et
-  `vatOptions[0]?.value ?? '8.10'` à la remise à zéro `:392`). La page lit déjà l'inscription, **non datée**
-  (`registrationOf(vatSettingsLoad)`, `src/lib/features/accounts/vat-default.ts:50-59` : une inscription de
-  n'importe quelle période suffit) — un article n'a pas de date. Une ligne de facture venue d'un article prend son
-  taux. **Q5, ouverte** : option non retenue pour l'instant, rien n'y change dans cette story.
 - **Le bail** (Epic 80, non publié : `LeaseForm.svelte`, `initialCreateVat`) : la story 80-1c y remplace le taux par
   un code TVA facultatif. **Pas touché ici** (autre story).
 - **Le spécimen de l'e-mail d'essai** (`specimen.rs:33`, colonne forcée par ses lignes à 8,1 %) : sans effet sur une
@@ -144,14 +155,28 @@ alors la colonne du document.
   `git diff 11088b168...origin/epic/70-factures-recurrentes -- <fichier> | grep -c '^@@'` (de la ligne 15 à la
   ligne 1862 de `main`) : `addFreeLine` y prend `if (saisieGelee) return;` (`:564` de `main`). Le
   changement de cette story à `addFreeLine` (`:572`, `_vatPlaceholder`) est **à deux lignes** de ce hunk : conflit de
-  texte possible, trivial ; le second arrivé résout en gardant les deux. Aucun autre recoupement : aucun hunk ne
-  touche `DEFAULT_VAT` (`:109`), l'effet `:125-136`, `initLines` (`:163-165`) ni `statusNow` (`:777-790`).
+  texte possible, trivial ; le second arrivé résout en gardant les deux. Aucun hunk ne touche `DEFAULT_VAT`
+  (`:109`), l'effet `:125-136`, `initLines` (`:163-165`) ni `statusNow` (`:777-790`) ; mais si le développeur
+  remonte `trackInflight`, `vat` et `statusNow` (§ *Dev Notes*), il déplace des lignes voisines des hunks `-760,7`
+  et `-769,7`, et le retrait de la marque au sélecteur (`:1631`) est voisin du hunk `-1611,7` : conflits de texte
+  possibles, triviaux. L'Epic 70 change aussi `InvoiceForm.test.ts` (905 lignes ajoutées, 84 retirées, `git diff --numstat`), sous la même simulation
+  `not_registered` (`:64`) : à l'intégration, relire ses cas neufs qui attendent un taux par défaut (interaction
+  sans conflit de texte ; aucune attente `toBe('8.10')` sur une ligne neuve relevée par la validation, passe 2).
+- **Epic 70, page des articles** : la branche modifie `products/+page.svelte` en 25 hunks (recomptés comme
+  ci-dessus). Le hunk `-384,12` couvre `openCreate` (`:392`) : conflit de texte probable, trivial. Elle ajoute un
+  **type d'article** dont le changement propose un taux (`onTypeChange`, un loyer : `formVatRate = rate` sauf si
+  `vatTouched`) et une marque `vatTouched` posée par l'`onchange` du sélecteur. Interaction sans conflit de texte :
+  le taux proposé par le type, geste explicite postérieur à l'ouverture, l'emporte sur le défaut neuf ; à
+  l'intégration, l'effet du taux provisoire (`:665` de la branche) passe lui aussi par `tauxParDefautDeLigneNeuve`.
+  Le manuel : son hunk `-153,8` de `carnet-d-adresses.tex` réécrit l'item *Taux TVA* (`:157`), où va la phrase de
+  la tâche 6 : conflit de texte, le second arrivé garde les deux. `products-page.test.ts` y change (594 lignes ajoutées, 47 retirées) : à
+  relire sous la simulation `registrations: []` (`:136`), qui devient « hors inscription » pour le défaut.
 - **Epic 80** (`origin/epic/80-baux-loyers`) ne touche ni `InvoiceForm.svelte`, ni `kesh-qrbill`, ni
   `invoice_pdf_service.rs`, ni `credit_notes.rs`. **Une facture née d'un bail** est une facture ordinaire : son PDF
   passe par `render_document`, la règle s'y applique **sans code propre** (critère 6).
 - **Epics 86 et 87 du contributeur** : ajouts annoncés vers les lignes 1340 et 1361 de `InvoiceForm.svelte`
   (`fieldset` de la saisie, champs de tête). Cette story n'y touche pas ; elle reste sur `:109`, `:125-136`, `:165`,
-  `:572`.
+  `:572`, `:703-712` et `:777-779` (si `trackInflight`, `vat` et `statusNow` remontent) et `:1631` (sélecteur).
 
 ## Décision technique
 
@@ -207,7 +232,9 @@ pourvu que l'écriture du motif soit unique.)
     si la liste en a une ; sinon (taux 0 désactivé à la date, Q3) `'8.10'` s'il y est, sinon la première. Cette fonction **unifie** la règle double
     actuelle sur celle de l'effet : pour une société inscrite dont la liste ne commence pas par 8,10 mais le
     contient, `initLines` et `addFreeLine` prendront désormais 8,10 et non la première valeur (changement voulu,
-    à écrire au Dev Agent Record et testé).
+    à écrire au Dev Agent Record et testé). `pending` et `unknown` se traitent comme une société inscrite (défaut
+    actuel). La même fonction sert l'**article neuf** (Q5) : son JSDoc dit qu'elle donne le défaut d'une ligne
+    libre neuve et d'un article neuf, l'inscription étant datée pour l'une, non datée pour l'autre.
   Le miroir est déclaré comme tel dans son JSDoc (précédent : `proposeeParLeMiroir`, 85-6b2) : l'API ne change pas,
   la fiche ne peut lire que le statut.
 - **Formulaire** (`InvoiceForm.svelte`, changement minimal) : un `$derived` `statutEnAttente` (date stockable et
@@ -218,9 +245,21 @@ pourvu que l'écriture du motif soit unique.)
   **Un choix de l'utilisateur retire la marque** (`onchange` du sélecteur, `:1631` : `line._vatPlaceholder = false`) :
   attendre aussi le statut élargit la fenêtre où l'effet de repli écraserait ce choix, et un taux écrasé fausserait
   la TVA de la facture — cela se code. Le cas du statut relu après un échec (`statusState` resté `'error'`, donc
-  `statutEnAttente` faux et défaut 8,1 % sans marque) s'écrit aux cas rares. **Une date changée après coup ne
+  `statutEnAttente` faux et défaut actuel sans marque) s'écrit aux cas rares. **Une date changée après coup ne
   repointe aucune ligne déjà saisie** (Q4) : l'effet de repli ne touche que les lignes encore marquées provisoires,
   et aucun code neuf ne relit les taux au changement de date.
+- **Page des articles** (Q5, réponse du Project Lead du 2026-12-24 ; changement minimal) : aux deux sites du
+  défaut — `openCreate` (`:392`) et l'effet du taux provisoire (`:516`) —, `vatOptions[0]…` devient
+  `tauxParDefautDeLigneNeuve(vatOptions.map((o) => o.value), registrationOf(vatSettingsLoad))`. Le prédicat est
+  celui que la page emploie déjà pour son champ de code, **non daté** (aucune inscription, de quelque période que ce
+  soit → `not_registered`) ; aucune lecture de plus. **Variante la plus simple, sans attente** : la page n'attend
+  pas les réglages TVA (lus à `onMount`, bien avant l'ouverture du panneau) ; s'ils sont encore en vol (`pending`)
+  ou en échec (`unknown`), le défaut est celui d'une société inscrite — aucune marque neuve, aucun choix de
+  l'utilisateur ne peut être écrasé (le sélecteur reste désactivé tant que la liste manque, et l'effet ne joue
+  qu'une fois). Comme au formulaire, l'unification vaut aussi pour une société inscrite : une liste qui contient
+  8,10 sans commencer par lui donne 8,10, non plus la première valeur (changement voulu, testé, au Dev Agent
+  Record). Le `$state('8.10')` initial (`:138`) ne change pas (toujours écrasé par `openCreate`). Un article modifié
+  garde son taux (`openEdit`, `:406`, taux relu à `:425`) : rien ne change.
 - **Fiche** (variante A, retenue par le Project Lead le 2026-12-24 — Q1) : la colonne « TVA % » et sa cellule s'affichent si
   `colonneTauxVisible(vat.registration, taux des lignes chiffrées)` ; `COLONNES_LIGNES` en tient compte (le
   `colspan` des commentaires et de `DocumentFooter` suit). Aucun texte neuf. La fiche ne montre pas d'avoir : les
@@ -249,22 +288,31 @@ pourvu que l'écriture du motif soit unique.)
    l'identique (le test existant `un_pdf_fige_est_servi_tel_quel` reste vert). La facture validée jamais téléchargée
    ni envoyée et le PDF refigé passent par `render_document` et suivent la règle nouvelle, sans code propre (vérifié
    par lecture, consigné au Dev Agent Record).
-8. **Export et API inchangés** : aucun champ, route ni colonne d'export ne change ; `git diff` sur `crates/kesh-api/
-   src/exports/` et les types OpenAPI vide.
+8. **Export et API inchangés** : aucun champ, route ni colonne d'export ne change ; `git diff` vide sur
+   `crates/kesh-api/src/exports/`, `docs/api-external.md` et les types de réponse du frontend
+   (`frontend/src/lib/features/invoices/invoices.types.ts`). (Le dépôt ne suit aucun fichier OpenAPI :
+   `git ls-files | grep -ic openapi` rend 0.)
 9. **Formulaire** : hors inscription à la date de la facture, la première ligne d'une facture neuve et toute ligne
-   libre ajoutée prennent 0 % ; hors inscription sans taux 0 dans la liste de la date (désactivé), 8,1 % (Q3) ; une
-   société inscrite (ou d'année non réglée) garde 8,1 % ; statut en échec : 8,1 % (comportement actuel) ; une ligne
-   d'article garde le taux de l'article ; un taux choisi par l'utilisateur pendant l'attente de la liste ou du statut
-   n'est jamais écrasé ; une date changée après la saisie d'une ligne, de part et d'autre d'une inscription, ne
-   change pas le taux de cette ligne (Q4). Le défaut d'un article neuf ne change pas (Q5 ouverte, hors de cette
-   story).
+   libre ajoutée prennent 0 % ; hors inscription sans taux 0 dans la liste de la date (désactivé), le défaut actuel
+   — 8,10 s'il est dans la liste, sinon le premier taux (Q3) ; une société inscrite (ou d'année non réglée) garde ce
+   même défaut ; statut en échec (`unknown`) ou pas encore reçu après un échec : ce même défaut, sans marque ni
+   attente (comportement actuel) ; une ligne d'article garde le taux de l'article ; un taux choisi par
+   l'utilisateur pendant l'attente de la liste ou du statut n'est jamais écrasé ; une date changée après la saisie
+   d'une ligne, de part et d'autre d'une inscription, ne change pas le taux de cette ligne (Q4). L'article neuf :
+   critère 13.
 10. **Fiche** (variante A, retenue — Q1) : hors inscription à la date de la facture et sans taux positif, ni en-tête « TVA % » ni
     cellule de taux ; dès qu'une ligne a un taux positif, ou pour une société inscrite, la colonne revient ; le pied et
     les commentaires couvrent toujours toute la largeur.
 11. **Manuel** : la règle s'écrit **une fois** au manuel de l'utilisateur (tâche 6), renvoie à l'énumération
     existante des PDF figés et régénérés (`facturation.tex:748`) sans la répéter, et la phrase devenue fausse de
-    `facturation.tex:268` est corrigée.
+    `facturation.tex:268` est corrigée ; le défaut de l'article neuf s'écrit une fois, à l'item *Taux TVA* de
+    `carnet-d-adresses.tex:157`.
 12. **Aucune migration**, aucune clé i18n neuve.
+13. **Article neuf** (Q5) : société sans aucune inscription, de quelque période que ce soit, et liste des taux qui
+    contient 0 : le panneau de création d'un article propose 0 %, que la liste soit reçue avant ou après l'ouverture
+    du panneau ; sans taux 0 dans la liste, le défaut actuel (8,10 s'il y est, sinon le premier) ; société qui a au
+    moins une inscription (même passée ou future) : ce même défaut ; réglages TVA en vol ou en échec : ce même
+    défaut, sans attente ; un article modifié garde son taux ; le taux choisi par l'utilisateur part tel quel.
 
 ## Tests qui rougissent sans le correctif
 
@@ -299,8 +347,10 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
      (la retirer de la liste passée à `inscrire`, ou supprimer sa ligne d'année réglée ; plus simple que d'ouvrir un
      exercice 2028) : « 0 % » présent ; **mutation** « non
      assujetti tout court » : rouge ;
-  5. `rappel_hors_inscription_sans_colonne` — le rappel de la facture du test 1, rendu par l'envoi (sur le modèle de
-     `le_rappel_d_une_facture_cochee_porte_la_mention`) : aucun texte égal à « TVA » ni à « 0 % » ;
+  5. `rappel_hors_inscription_sans_colonne` — le rappel de la facture du test 1, rendu comme son modèle
+     `le_rappel_d_une_facture_cochee_porte_la_mention` (`:452-503`) : par un appel direct à `render_document(…,
+     PdfDocument::Reminder …)`, la fonction même que l'envoi appelle (`invoice_email.rs:604-612`), sans SMTP ni
+     route d'envoi : aucun texte égal à « TVA » ni à « 0 % » ;
   6. `avoir_lit_le_statut_a_la_date_de_la_facture` — inscription dès le 2026-04-01 ; facture du 2026-03-10 tout à
      0 % ; avoir du 2026-04-10 : **sans** colonne (aucun texte égal à « TVA » ni à « 0 % ») ; le N° TVA de la
      société (`NUMERO_SOCIETE`) y est **présent et attendu**, lu à la date de l'avoir (C3) ; **rouge sur `main`** ;
@@ -319,26 +369,49 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
   au montage, ou attente corrigée) et se liste au Dev Agent Record ; aucune référence d'empreinte ne se recapture.
 - **Frontend (vitest)** :
   - `vat-rate-column.test.ts` : la table de `colonneTauxVisible` (quatre états d'inscription × taux nuls / positifs /
-    illisibles) et de `tauxParDefautDeLigneNeuve` (hors inscription avec et sans option 0 ; inscrite ; liste vide) ;
+    illisibles) et de `tauxParDefautDeLigneNeuve` (hors inscription avec et sans option 0 ; inscrite ; `pending` ;
+    `unknown` ; liste vide ; liste d'avant 2024 sans 8,10 → première valeur) ;
   - `InvoiceForm.test.ts` (ou `.vat-codes.test.ts`) : statut `not_registered` → la première ligne et une ligne libre
     à 0 ; statut reçu **après** la liste → la ligne provisoire attend et prend 0 (rouge si l'effet ne garde pas le
     statut) ; `year_not_set` → 8.10 ; un taux choisi par l'utilisateur avant l'arrivée du statut n'est pas écrasé
     (rouge sans le retrait de la marque) ; une liste qui contient 8.10 sans commencer par lui → 8.10 (unification) ;
     `not_registered` et une liste sans option 0 → 8.10 (Q3) ; une ligne posée à 0 hors inscription, puis la date
     changée vers une date inscrite (statut `subject` reçu) → la ligne garde 0 (Q4 ; **mutation** « l'effet de repli
-    sans la garde de la marque » : rouge) ;
+    sans la garde de la marque » : rouge) ; statut en échec (`getVatStatus` rejeté) → la ligne neuve à 8.10, sans
+    marque ni attente (critère 9 ; **mutation** « `statutEnAttente` ignore l'échec » : la ligne reste provisoire,
+    rouge) ;
+  - **tests existants qui changent de valeur attendue** : `InvoiceForm.test.ts:64` et
+    `invoice-display-page.test.ts:156` simulent par défaut une société `not_registered` ; les tests de la #882 dont la
+    liste contient `0.00` (`InvoiceForm.test.ts:865-883`, `:1000-1016`, et ceux qui emploient `LISTE_2026` /
+    `LISTE_2023`, `:1029-1030`) attendraient désormais 0. Leur intention est le repli de la #882 : ils se résolvent
+    en posant un statut **inscrit** dans leur simulation (`getVatStatus` → `subject: true`), **jamais** en
+    réécrivant l'attente ; la liste exacte (y compris dans `invoice-display-page.test.ts`) au Dev Agent Record ;
+  - `products-page.test.ts` (Q5) : réglages `registrations: []` (simulation par défaut, `:136`) et liste
+    `8.10, 2.60, 0.00` → le panneau de création propose `0.00` (**rouge sur `main`**, qui prend la première
+    valeur) ; même liste reçue **après** l'ouverture (`tauxProvisoire`) → `0.00` ; liste sans `0.00` → `8.10`
+    (Q3) ; une inscription (passée) dans les réglages → `8.10` ; liste `2.60, 8.10, 0.00`, société inscrite →
+    `8.10` (unification) ; réglages en échec → défaut d'une société inscrite ; un article modifié garde son taux.
+    La simulation par défaut (`:131`, liste `8.10` seule) ne contient pas 0 : les tests existants gardent `8.10` ;
+    ceux qui posent une liste avec `0.00` et ouvrent la création se relisent à la tâche 0 (même résolution :
+    inscription posée, non attente réécrite) ;
   - `invoice-display-page.test.ts` : `not_registered`, lignes à 0 → pas de `invoice-line-vat-rate-0` ni d'en-tête
     « TVA % » ; une ligne à 8.10 → colonne présente ; `registered` à 0 → présente.
-- **E2E (Playwright)** : la société des montages E2E n'a **pas d'inscription** par défaut. Inventorier les specs qui
-  créent une ligne **par le formulaire sans choisir de taux** puis attendent un montant TTC à 8,1 %
-  (`grep -rn "add-free-line\|invoice-line-vat-rate" frontend/tests/e2e`) : chacune choisit son taux explicitement
-  ou pose une inscription ; liste au Dev Agent Record. Les specs qui créent leurs factures par l'API avec
-  `vatRate: '8.10'` ne changent pas.
+- **E2E (Playwright)** : la société des montages E2E n'a **pas d'inscription** par défaut. Inventorier, parti du
+  symptôme, les specs qui créent une ligne **par le formulaire sans choisir de taux** — y compris la **première**
+  ligne d'une facture neuve — puis attendent un montant TTC à 8,1 % : partir de `grep -rln "invoices/new"
+  frontend/tests/e2e --include='*.spec.ts'` (19 specs à `11088b168` ; le grep `add-free-line\|invoice-line-vat-rate`
+  n'en rend que 5, plus un journal `baseline-post-9-5-1b.log`, et ne voit pas une spec qui remplit la première
+  ligne sans toucher au taux) ; de même pour les articles créés par le panneau sans choisir de taux
+  (`grep -rln "products" frontend/tests/e2e --include='*.spec.ts'`, 14 specs, puis lecture). Chacune choisit son
+  taux explicitement ou pose une inscription ; liste au Dev Agent Record ; **l'E2E complet juge**. Les specs qui
+  créent leurs factures ou articles par l'API avec `vatRate: '8.10'` ne changent pas.
 
 ## Tâches
 
 - [ ] **0. Prémisses** : relire au code les lignes citées ci-dessus (elles datent de `11088b168`) ; lancer le grep
-      des sites `InvoicePdfData {` et des tests E2E/vitest concernés ; écrire l'inventaire au Dev Agent Record.
+      des sites `InvoicePdfData {`, des specs E2E (parti de `invoices/new` et du panneau des articles) et des
+      tests vitest nommés au § *Tests* (`InvoiceForm.test.ts`, `invoice-display-page.test.ts`,
+      `products-page.test.ts`) ; écrire l'inventaire au Dev Agent Record.
 - [ ] **1. kesh-core** : `hors_inscription`, `colonne_tva_imprimee`, doc-comments, tests (critères 1 à 4).
 - [ ] **2. kesh-qrbill** : champ `colonne_tva`, dessin conditionnel de l'en-tête et du taux ; mise à jour mécanique
       des littéraux (fixtures, tests, exemples : `true`) ; tests de `pdf.rs` (critère 1, pages de suite).
@@ -346,8 +419,11 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
       facture d'origine), `build_credit_note_pdf_data`, spécimen ; tests e2e 1 à 7 ; inventaire des tests existants
       (critères 1 à 8).
 - [ ] **4. Frontend, formulaire** : `vat-rate-column.ts` et ses tests ; `DEFAULT_VAT`, effet de repli,
-      `_vatPlaceholder`, retrait de la marque au choix de l'utilisateur ; tests de Q3 et de Q4 (critère 9). Le
-      défaut de l'article neuf (`products/+page.svelte`) n'est pas touché (Q5 ouverte).
+      `_vatPlaceholder`, retrait de la marque au choix de l'utilisateur ; ordre des déclarations (§ *Dev Notes*) ;
+      tests de Q3, de Q4 et du statut en échec ; tests existants résolus par un statut inscrit (critère 9).
+- [ ] **4b. Frontend, article neuf** (Q5) : **test rouge d'abord** (`products-page.test.ts`, liste avec `0.00`,
+      `registrations: []` → `0.00`, rouge sur `main`) ; puis `products/+page.svelte`, aux deux sites du défaut
+      (`:392`, `:516`), par `tauxParDefautDeLigneNeuve` et `registrationOf(vatSettingsLoad)` ; tests du critère 13.
 - [ ] **5. Frontend, fiche** (variante A, retenue — Q1) : colonne conditionnelle, `COLONNES_LIGNES` (critère 10).
 - [ ] **6. Manuel** (`docs/manual/fr/chapitres/utilisateur/facturation.tex`) — règles visibles, écrites **une fois**,
       dans § *Le pied et les mentions de TVA du PDF* (`\label{sec:pied-mentions-pdf}`, `:716-726`), un renvoi
@@ -361,10 +437,19 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
         envoyée, un PDF refigé, un rappel et un avoir, produits à la demande »), en étendant cette phrase à la colonne
         (« son pied, ses mentions et sa colonne TVA ») plutôt qu'en écrivant une seconde liste ; aucune phrase ne dit
         qu'un rappel se « télécharge » (il se produit à chaque envoi, `:806`, `:1152`) ;
-      - à l'écran : une ligne libre neuve prend 0 % hors inscription (8,1 % sinon, et 8,1 % aussi si le taux 0
-        n'est pas proposé à la date de la facture — Q3) ; un taux que vous choisissez n'est jamais remplacé ; changer
-        la date après coup ne modifie pas le taux des lignes déjà saisies (Q4) ; la fiche n'a pas de colonne *TVA %*
-        dans le même cas que le PDF (Q1) ; rien de neuf sur l'article (Q5 ouverte) ;
+      - à l'écran : une ligne libre neuve prend 0 % hors inscription ; sinon, ou si le taux 0 n'est pas proposé à la
+        date de la facture (Q3), le **taux normal de la date** (8,1 % aujourd'hui) — jamais « 8,1 % » en dur, faux
+        pour une facture d'avant 2024 ; un taux que vous choisissez n'est jamais remplacé ; changer la date après
+        coup ne modifie pas le taux des lignes déjà saisies (Q4) ; une ligne reprise d'un article garde le taux de
+        l'article, et un taux positif fait revenir la colonne (renvoi au défaut de l'article neuf, ci-dessous) ; la
+        fiche n'a pas de colonne *TVA %* dans le même cas que le PDF (Q1) ;
+      - à `:746` (« Un avoir lit l'assujettissement à sa propre date ») : préciser « pour ses mentions et le numéro
+        TVA de la société », avec un renvoi à la règle de la colonne (date de la facture créditée), pour que les deux
+        phrases ne se lisent pas comme une contradiction ;
+      - **article neuf** (Q5), une phrase, **une fois**, à l'item *Taux TVA* de
+        `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex:157` : pour un article neuf, le sélecteur
+        propose 0 % si la société n'a aucune inscription à la TVA, de quelque période que ce soit, et sinon le taux
+        normal (8,1 % aujourd'hui) ; le renvoi de `facturation.tex` y pointe ;
       - corriger `:268` (« rien ne change pour elle, sauf le pied ») par un renvoi à la règle ; à `:726` (« Au pied
         et dans la colonne *TVA* des lignes ») et à `:297`, un renvoi à la règle, sans la réécrire ;
       - aucun PDF commité (régénérés à la release) ; DE, IT, EN : manuels non traduits, rien à faire (contrôler par
@@ -374,7 +459,12 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
       avec une ligne à 8,1 % ; PDF d'une société inscrite à 0 % ; PDF d'un avoir d'une facture antérieure à
       l'inscription ; PDF d'un rappel hors inscription (rendu à l'envoi) ; un PDF de deux pages hors inscription (page de suite) ;
       formulaire d'une facture neuve hors inscription (ligne à 0 %) et d'une société inscrite (8,1 %) ; fiche hors
-      inscription sans colonne, et avec une ligne à 8,1 %.
+      inscription sans colonne, et avec une ligne à 8,1 % ; panneau de création d'un article, société sans
+      inscription (0 %) et société inscrite (8,1 %). Le rappel se produit à l'envoi : si la base de démonstration
+      n'a pas de SMTP, sa capture se prend sur le rendu du test 5, et le Dev Agent Record le dit. La société de
+      démonstration n'a pas d'inscription (`kesh-seed`) : contrôler à la release les captures du manuel qui montrent
+      une ligne neuve ou une fiche de facture (`facture-nouvelle.png`, `facturation.tex:95` ; `produit-nouveau.png`,
+      `carnet-d-adresses.tex:149`), sans les reprendre dans cette story.
 - [ ] **8. Gates** (§ *Test Locally First* du `CLAUDE.md`) : base remise à zéro ; gate complet backend
       (`scripts/test-fast.sh`, puis `scripts/gate-ci.sh` au push), frontend (`check`, `lint-i18n-ownership`,
       `test:unit`, `build`), **E2E complet** au dernier commit de code, jugé fichier par fichier contre
@@ -383,13 +473,14 @@ Chacun se voit **rouge sur `main`** (ou par mutation du correctif, consignée) a
 
 ## Modules de production (règle de splitting)
 
-Quatre modules dont le code de production change : **`kesh-core`** (prédicat), **`kesh-qrbill`** (champ et dessin),
-**`kesh-api`** (service du PDF, avoir, spécimen), **frontend, domaine des factures** (`src/lib/features/invoices/`
-pour le miroir ; `src/lib/components/invoices/InvoiceForm.svelte` et la route de la fiche, qui ne relèvent d'aucun
-autre domaine, comptés avec lui). Quatre ≤ cinq : **pas de découpage**. `kesh-db` n'est que lu. La variante A de la
-fiche (Q1, retenue) reste dans le domaine des factures : le compte reste quatre. La page des articles
-(`src/routes/(app)/products/+page.svelte`, domaine `products`) n'est pas touchée : Q5 reste ouverte, et son option
-n'est pas retenue pour l'instant.
+**Cinq modules** dont le code de production change : **`kesh-core`** (prédicat), **`kesh-qrbill`** (champ et
+dessin), **`kesh-api`** (service du PDF, avoir, spécimen), **frontend, domaine des factures**
+(`src/lib/features/invoices/` pour le miroir ; `src/lib/components/invoices/InvoiceForm.svelte` et la route de la
+fiche, qui ne relèvent d'aucun autre domaine, comptés avec lui ; la variante A de la fiche, Q1, y reste), et
+**frontend, domaine des articles** (`src/routes/(app)/products/+page.svelte`, Q5, réponse du Project Lead du
+2026-12-24). La règle de splitting découpe **au-delà** de cinq : cinq est la borne, **atteinte, non dépassée** —
+pas de découpage. `kesh-db` n'est que lu ; `src/lib/features/accounts/vat-default.ts` (`registrationOf`) n'est que
+lu. Aucun autre module ne peut entrer dans cette story sans la découper.
 
 ## Cas rares écrits, non codés
 
@@ -399,14 +490,23 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   défaut à la date d'alors ; changer ensuite la date de part et d'autre d'une inscription ne change pas le taux des
   lignes déjà là (manuel, une phrase ; test de garde au frontend).
 - **Taux 0 absent de la liste de la date** (désactivé par l'administrateur ; Q3, réponse du Project Lead du
-  2026-12-24) : la ligne neuve garde 8,1 % (manuel, une phrase).
-- **Avoir partiel** d'une facture hors inscription qui portait une ligne à taux positif : si l'avoir ne crédite que
-  des lignes à 0 %, il n'a pas de colonne alors que la facture en avait une (C5).
+  2026-12-24) : la ligne neuve garde le taux normal de la date (manuel, une phrase).
+- **Avoir partiel** : sans objet aujourd'hui — un avoir crédite toujours toute la facture, avec ses taux
+  (`CreateCreditNoteRequest` ne porte que `invoice_id` et `date`, `credit_notes.rs:192-195` ; « L'avoir est total,
+  et unique par facture », `facturation.tex:1304`).
+- **Écran de l'avoir** : le détail d'un avoir montre le taux de chaque ligne (`facturation.tex:1303`) et ne change
+  pas dans cette story. Hors inscription, sans taux positif, la fiche de la facture perd sa colonne *TVA %*, celle
+  de son avoir la garde (angle mort assumé ; C4).
+- **Article neuf, inscription non datée** (Q5) : une société dont l'inscription est passée ou future seulement
+  compte comme inscrite pour l'article neuf (8,1 %), alors qu'une ligne libre d'une facture datée hors inscription
+  prend 0 % : la page des articles n'a pas de date (manuel, dans la phrase de l'article).
+- **Article neuf, réglages TVA encore en vol** à l'ouverture du panneau (lus à `onMount`) ou en échec : le défaut
+  d'une société inscrite, sans attente (variante la plus simple ; angle mort assumé).
 - **Inscription saisie ou corrigée après coup** : un rappel envoyé ou un avoir téléchargé ensuite suit le nouveau
   statut ; une facture figée et présente ne change pas.
-- **Statut en échec** à l'écran : la colonne s'affiche et le défaut reste 8,1 % (comportement actuel). Il en va de
-  même pendant la relecture d'une nouvelle date après un échec (`statusState` reste `'error'`) : la ligne neuve prend
-  8,1 % sans attendre.
+- **Statut en échec** à l'écran : la colonne s'affiche et le défaut reste le défaut actuel — 8,10 s'il est dans la
+  liste, sinon le premier taux (comportement actuel ; testé, critère 9). Il en va de même pendant la relecture d'une
+  nouvelle date après un échec (`statusState` reste `'error'`) : la ligne neuve prend ce défaut sans attendre.
 - **Ligne de montant nul à taux positif** (par exemple 8,1 % à 0.00) : le prédicat lit les taux des lignes, le pied
   écarte les lignes de montant nul (`kesh-core/src/accounting/pied.rs:438`) ; la colonne reste, sous un total
   intitulé « Total ». Sens inoffensif (colonne en trop, jamais de TVA sans colonne) ; l'implication inverse est
@@ -449,10 +549,10 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   à la borne du splitting. **Variante la plus simple** : ne pas coder, écrire la limite au manuel (« un article neuf
   reste proposé à 8,1 % ; choisissez 0 % ») et aux Notes de version. Le bail n'est pas touché ici, dans aucune des
   deux variantes (autre story) ; le spécimen non plus (aucune pièce réelle).
-  **Question ouverte au 2026-12-24** (sans réponse du Project Lead). La fiche tient sans elle : l'option « article
-  neuf à 0 % hors inscription » **n'est pas retenue pour l'instant**, sans tâche ni test ; le périmètre reste à
-  quatre modules. Une réponse favorable ouvrirait une tâche de plus (cinquième module, à la borne du splitting) ; la
-  variante la plus simple ajouterait une phrase au manuel et aux Notes de version.
+  **Réponse du Project Lead, 2026-12-24 : oui** — hors inscription, le taux par défaut d'un article neuf passe aussi
+  à 0 %, dans cette story, par le prédicat non daté que la page emploie déjà (règle 4, décision technique,
+  critère 13, tâche 4b, tests, cas rares, manuel, Notes de version, recette visuelle ; cinquième module, borne de la
+  règle de splitting atteinte, non dépassée). Le bail et le spécimen ne se touchent pas.
 
 ## Questions pour le contributeur (domaine de la TVA)
 
@@ -468,8 +568,10 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   N° TVA de la société sans colonne ni taux ; l'avoir daté après la fin de l'inscription d'une facture inscrite
   portera la colonne et « 0 % » sans N° TVA de la société.
 - **C4 — La fiche** : le Project Lead a retenu la variante A (Q1, 2026-12-24) ; vous convient-elle comme
-  « alignement » ?
-- **C5 — Avoir partiel** (cas rare ci-dessus) : acceptable comme angle mort ?
+  « alignement » ? L'écran de l'avoir n'est pas aligné dans cette story : son détail garde le taux de chaque ligne
+  (cas rare ci-dessus).
+- **C5 — Avoir partiel** : sans objet aujourd'hui (un avoir est toujours total, `credit_notes.rs:192-195`) ;
+  question retirée.
 
 ## Notes de version
 
@@ -480,9 +582,10 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   chaque téléchargement, suivent la nouvelle présentation, comme une facture validée qui n'a encore été ni
   téléchargée ni envoyée. Il peut donc arriver qu'une facture déjà émise garde sa colonne « TVA » alors que son
   nouveau rappel ou son avoir n'en ont pas : c'est voulu. À l'écran, une ligne neuve d'une société non inscrite prend
-  0 % par défaut (8,1 % si le taux 0 n'est pas proposé à cette date) ; changer la date ensuite ne modifie pas les
-  lignes déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux dans le même cas que le PDF.
-  (#2218)
+  0 % par défaut (le taux normal de la date si le taux 0 n'est pas proposé à cette date) ; changer la date ensuite
+  ne modifie pas les lignes déjà saisies ; la fiche de la facture n'affiche plus la colonne du taux dans le même cas
+  que le PDF. Un article neuf d'une société qui n'a aucune inscription à la TVA enregistrée, de quelque période que ce soit, est proposé à 0 % ; les articles
+  existants gardent leur taux. (#2218)
 
 ## Dev Notes
 
@@ -493,8 +596,17 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
 - Les taux se comparent en valeur (`Decimal` côté Rust, `big.js` côté écran), jamais en chaîne (`8.1` = `8.10`).
 - Les lignes de commentaire et de titre portent un taux nul : elles ne comptent pas comme taux positif ; le prédicat
   peut lire toutes les lignes.
+- **Ordre des déclarations dans `InvoiceForm.svelte`** : `lines = $state(initLines())` (`:302`) lit `DEFAULT_VAT`
+  avant la déclaration de `vat` (`:712`) et de `statusNow` (`:777`). Si `DEFAULT_VAT` ou la marque de `initLines`
+  lisent le statut, remonter `trackInflight`, `vat` et `statusNow` au-dessus de `:302` ; ou, plus simple, ne pas
+  lire le statut à l'initialisation : au montage, il n'est jamais reçu, donc la première ligne naît provisoire
+  (`_vatPlaceholder: true`) et l'effet de repli la pointe quand liste et statut sont là. Le choix s'écrit au Dev
+  Agent Record ; un test de montage le garde (une `ReferenceError` casse tout le fichier de test).
+- **Page des articles** : `tauxParDefautDeLigneNeuve` reçoit des chaînes (`vatOptions.map((o) => o.value)`) ;
+  `registrationOf` existe déjà, ne pas en écrire un second.
 - Grep du symptôme après chaque remédiation : `invoice-pdf-vat`, `format_vat_rate`, `DEFAULT_VAT`, `8.10`,
-  `colonne_tva`, `hors_inscription`, dans le code, les tests, les quatre catalogues et le manuel.
+  `colonne_tva`, `hors_inscription`, `tauxParDefautDeLigneNeuve`, dans le code, les tests, les quatre catalogues et
+  les deux chapitres du manuel (`facturation.tex`, `carnet-d-adresses.tex`).
 
 ### Références
 
@@ -511,9 +623,11 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
 - `frontend/src/lib/components/invoices/InvoiceForm.svelte` (`:109`, `:125-136`, `:163-165`, `:570-572`,
   `:777-789`) ; `frontend/src/lib/features/vat-codes/vat-code-visibility.ts:74-81` ;
   `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (`:202-236`, `:1833`, `:1867`, `:1891`) ;
-  `frontend/src/routes/(app)/products/+page.svelte` (`:138`, `:392`, Q5) ;
+  `frontend/src/routes/(app)/products/+page.svelte` (`:138`, `:152-159`, `:255-257`, `:392`, `:406`, `:514-519`,
+  `:1023-1026`, Q5) ;
   `frontend/src/lib/features/accounts/vat-default.ts:50-59`.
-- `docs/manual/fr/chapitres/utilisateur/facturation.tex` (`:268`, `:297`, `:716-726`, `:748`, `:806`, `:1152`).
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex` (`:95`, `:268`, `:297`, `:716-726`, `:746`, `:748`, `:806`,
+  `:1152`, `:1303-1304`) ; `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex` (`:149`, `:157`).
 - Tests de référence : `crates/kesh-api/tests/pdf_pied_mentions_e2e.rs` (montage, `inscrire_du_au`, `avoir_de`,
   rappel).
 
@@ -568,3 +682,39 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
   ajoutés à `InvoiceForm.test.ts`. Le point 5 de la règle (arrêter ou avertir à la validation) reste en attente, hors
   de cette story. C1 à C5 au contributeur sans réponse. Ces réponses ne changent aucune règle métier déjà validée,
   mais touchent critères, tâches et tests : la passe 2 de validation, déjà due, les couvre.
+- 2026-12-24 — **Validation, passe 2 (Fable 5.2) ; contenu neuf décidé par le Project Lead (Q5), qui ouvre une
+  boucle neuve.** Rapport `kesh-gate-logs/fix-2218/validation-p2.md` : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 11 LOW**
+  (11 findings). Chaque prémisse relue au code du worktree (`11088b168`) ; **11 corrigés, 0 écarté**, en un lot
+  (fiche seule, aucun code) :
+  - **L1** confirmée — `lines = $state(initLines())` à `InvoiceForm.svelte:302`, `vat` à `:712`, `statusNow` à
+    `:777` : Dev Notes (remonter ou ne pas lire le statut à l'initialisation), état des lieux, recoupements (hunks
+    `-760,7`, `-769,7`, `-1611,7` de l'Epic 70 ; lignes `:703-712`, `:777-779`, `:1631`) ;
+  - **L2** confirmée — `InvoiceForm.test.ts:64` et `invoice-display-page.test.ts:156` simulent `not_registered` ;
+    sites `:865-883`, `:1000-1016`, `:1029-1030` nommés, résolus par un statut inscrit, jamais par l'attente ;
+  - **L3** confirmée — inventaire E2E reparti de `invoices/new` (19 specs ; l'ancien grep : 5 specs et un journal) ;
+  - **L4** confirmée — `CreateCreditNoteRequest` (`credit_notes.rs:192-195`), `facturation.tex:1304` : avoir partiel
+    sans objet, C5 retirée ;
+  - **L5** (`facturation.tex:746`), **L6** (« taux normal de la date », 7,7 % avant 2024 : règle 4, critère 9,
+    cas rares, manuel, Notes de version), **L7** (ligne d'article au manuel) : tâche 6 ;
+  - **L8** confirmée — `git ls-files | grep -ic openapi` = 0 : critère 8 vise `docs/api-external.md`, `exports/`,
+    `invoices.types.ts` ;
+  - **L9** : écran de l'avoir aux cas rares et à C4 ; **L10** : table de `tauxParDefautDeLigneNeuve` (`pending`,
+    `unknown`, avant 2024) et cas vitest du statut en échec ; **L11** : test 5 par `render_document(…,
+    PdfDocument::Reminder …)` comme son modèle (`pdf_pied_mentions_e2e.rs:481`) ; captures de la société de
+    démonstration sans inscription, à contrôler à la release (tâche 7).
+  - **Contenu neuf (Q5, réponse du Project Lead du 2026-12-24 : oui)** : hors inscription, l'article neuf prend
+    0 % par défaut, par `registrationOf(vatSettingsLoad)` (non daté) et `tauxParDefautDeLigneNeuve`, aux deux sites
+    `products/+page.svelte:392` et `:516` ; variante la plus simple, sans attente des réglages ni marque neuve.
+    Ajouts : règle 4, état des lieux, décision technique, critère 13, tâche 4b (test rouge d'abord), tests
+    `products-page.test.ts`, cas rares (inscription non datée, réglages en vol), phrase du manuel une fois
+    (`carnet-d-adresses.tex:157`), Notes de version, recette visuelle. Recoupement relu en lecture seule
+    (`git show`/`git diff` sur `origin/epic/70-factures-recurrentes`) : 25 hunks sur la page des articles, dont
+    `-384,12` sur `openCreate` ; type d'article et `vatTouched` (le taux proposé par le type l'emporte) ;
+    `carnet-d-adresses.tex` `-153,8` sur l'item *Taux TVA*. Le bail ne se touche pas. **Ce contenu neuf ouvre une
+    boucle neuve de validation**, déclarée ici au moment où elle s'ouvre.
+  - Décomptes recomptés : **5 modules** de production (borne de la règle de splitting atteinte, non dépassée : pas
+    de découpage) ; **1 issue** (#2218) ; **0 clé i18n neuve** ; **13 critères** ; tests e2e kesh-api **1 à 7**
+    inchangés ; vitest ajoutés à cette passe : **1 cas** à `InvoiceForm.test.ts` (statut en échec), **7 cas** à
+    `products-page.test.ts`, **3 lignes** de table à `vat-rate-column.test.ts` ; Epic 70 : **25 hunks** sur
+    `InvoiceForm.svelte`, **25** sur `products/+page.svelte`. Questions : Q1 à Q5 répondues ; C1 à C4 au
+    contributeur, C5 retirée.
