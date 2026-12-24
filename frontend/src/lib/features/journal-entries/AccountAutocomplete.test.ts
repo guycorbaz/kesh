@@ -16,7 +16,7 @@
 // devenu mort après le déplacement de l'import, et invisible parce que
 // `i18nMsg` retombe de toute façon sur son argument `fallback`.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import { tick, type ComponentProps } from 'svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -1232,5 +1232,127 @@ describe('AccountAutocomplete — mode dégradé (Story 89-8, #1938)', () => {
 		expect(focalisables).toEqual([input, bouton]);
 		input.focus();
 		expect(document.activeElement).toBe(input);
+	});
+});
+
+// ── Story 114-5 (#1168, #1238, #1186, #1170) ───────────────────────────────
+
+describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
+	const COMPTES = [
+		acc({ id: 1, number: '1000', name: 'Caisse' }),
+		acc({ id: 2, number: '1010', name: 'Poste' }),
+		acc({ id: 3, number: '1020', name: 'Banque' }),
+		acc({ id: 4, number: '1030', name: 'Banque 2' }),
+	];
+	type Props = ComponentProps<typeof AccountAutocomplete>;
+	function monter(props: Partial<Omit<Props, 'onSelect'>> = {}) {
+		const r = render(AccountAutocomplete, {
+			accounts: COMPTES,
+			value: null,
+			...props,
+			onSelect: () => {},
+		});
+		const input = r.getByRole('textbox') as HTMLInputElement;
+		return { ...r, input };
+	}
+	const taper = (input: HTMLElement, v: string) => fireEvent.input(input, { target: { value: v } });
+	const touche = (input: HTMLElement, key: string) => fireEvent.keyDown(input, { key });
+
+	describe('T2 (#1168) — aria-controls et aria-activedescendant sur le textbox', () => {
+		it('saisie puis flèche : les deux attributs désignent la liste et l’option présentes', async () => {
+			const { input, getByRole, container } = monter();
+			await fireEvent.focus(input);
+			// Focalisé, rien de désigné : pas d'option active.
+			expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+			await taper(input, '10');
+			await touche(input, 'ArrowDown');
+			const listbox = getByRole('listbox');
+			expect(listbox.id).not.toBe('');
+			expect(input.getAttribute('aria-controls')).toBe(listbox.id);
+			const designee = container.querySelector('[role="option"][aria-selected="true"]');
+			expect(designee).not.toBeNull();
+			// L'id se lit sur l'option, non sur l'attribut du champ.
+			expect(designee!.id).not.toBe('');
+			expect(input.getAttribute('aria-activedescendant')).toBe(designee!.id);
+			expect(listbox.querySelector(`#${CSS.escape(designee!.id)}`)).toBe(designee);
+			// Le rôle n'est pas posé (D3) : le champ reste un textbox.
+			expect(input.hasAttribute('role')).toBe(false);
+
+			await touche(input, 'Escape');
+			expect(container.querySelector('[role="listbox"]')).toBeNull();
+			expect(input.hasAttribute('aria-controls')).toBe(false);
+			expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+		});
+	});
+
+	describe('#1238 — l’option désignée défile dans la vue', () => {
+		let scrollSpy: ReturnType<typeof vi.fn>;
+		beforeEach(() => {
+			scrollSpy = vi.fn();
+			Element.prototype.scrollIntoView = scrollSpy as unknown as Element['scrollIntoView'];
+		});
+		afterEach(() => {
+			delete (Element.prototype as Partial<Element>).scrollIntoView;
+		});
+
+		it('trois flèches vers le bas : scrollIntoView({ block: nearest }) sur l’option désignée', async () => {
+			const { input, container } = monter();
+			await fireEvent.focus(input);
+			await touche(input, 'ArrowDown');
+			await touche(input, 'ArrowDown');
+			await touche(input, 'ArrowDown');
+			await tick();
+			const designee = container.querySelector('[role="option"][aria-selected="true"]');
+			expect(designee).not.toBeNull();
+			expect(scrollSpy).toHaveBeenLastCalledWith({ block: 'nearest' });
+			expect(scrollSpy.mock.contexts.at(-1)).toBe(designee);
+		});
+
+		it('focus sans désignation : aucun défilement (garde -1)', async () => {
+			const { input } = monter({ value: 1 });
+			await fireEvent.focus(input);
+			await tick();
+			expect(scrollSpy).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('#1186 — « aucun compte ne correspond » disparaît sans compte proposable', () => {
+		it('comptes retirés après le message : il disparaît', async () => {
+			const { input, queryByTestId, rerender } = monter();
+			await fireEvent.focus(input);
+			await taper(input, 'zzz');
+			await touche(input, 'Enter');
+			expect(queryByTestId('account-no-match')).not.toBeNull();
+			await rerender({ accounts: [] });
+			await tick();
+			expect(queryByTestId('account-no-match')).toBeNull();
+		});
+	});
+
+	describe('#1170 — « Chargement… » tant que la liste est vide', () => {
+		it('(1) valeur posée, liste vide : « Chargement… », puis le libellé avec la liste', async () => {
+			const { input, rerender } = monter({ value: 1, accounts: [] });
+			expect(input.placeholder).toBe('Chargement…');
+			expect(input.value).toBe('');
+			await rerender({ accounts: COMPTES });
+			await tick();
+			expect(input.value).toBe('1000 — Caisse');
+			expect(input.placeholder).toBe('Compte');
+		});
+
+		it('(2) la prop placeholder est éclipsée pendant le chargement', () => {
+			const { input } = monter({ value: 1, accounts: [], placeholder: 'X' });
+			expect(input.placeholder).toBe('Chargement…');
+		});
+
+		it('(3) sans valeur, liste vide : le placeholder par défaut', () => {
+			const { input } = monter({ value: null, accounts: [] });
+			expect(input.placeholder).toBe('Compte');
+		});
+
+		it('(4) en erreur de chargement : « Liste des comptes indisponible »', () => {
+			const { input } = monter({ value: 1, accounts: [], loadError: true });
+			expect(input.placeholder).toBe('Liste des comptes indisponible');
+		});
 	});
 });

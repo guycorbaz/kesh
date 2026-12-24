@@ -17,12 +17,13 @@ afterEach(() => cleanup());
 
 function rendre(total: number, offset: number, limit = 50, extra: Record<string, unknown> = {}) {
 	const onoffset = vi.fn();
-	const { container } = render(Pagination, {
+	const { container, rerender } = render(Pagination, {
 		props: { total, offset, limit, count: `${total} factures`, onoffset, ...extra },
 	});
 	const boutons = [...container.querySelectorAll('button')] as HTMLButtonElement[];
 	return {
 		container,
+		rerender,
 		onoffset,
 		nav: container.querySelector('nav'),
 		boutons,
@@ -159,5 +160,32 @@ describe('Pagination — data-testid déduits', () => {
 			'3 factures',
 		);
 		expect(r.container.querySelector('[data-testid="liste-prev"]')).toBeNull();
+	});
+});
+
+describe('Pagination — le focus ne se perd pas quand son bouton s’éteint (Story 114-5, #2063)', () => {
+	it('Suivant focalisé, dernière page atteinte : le focus passe sur Précédent', async () => {
+		const r = rendre(120, 50);
+		r.next!.focus();
+		expect(document.activeElement).toBe(r.next);
+		await r.rerender({ offset: 100 });
+		expect(r.next!.disabled).toBe(true);
+		expect(document.activeElement).toBe(r.prev);
+	});
+
+	it('Précédent focalisé, première page atteinte : le focus passe sur Suivant', async () => {
+		const r = rendre(120, 50);
+		r.prev!.focus();
+		await r.rerender({ offset: 0 });
+		expect(r.prev!.disabled).toBe(true);
+		expect(document.activeElement).toBe(r.next);
+	});
+
+	it('Suivant focalisé et toujours actif : le focus ne bouge pas', async () => {
+		const r = rendre(170, 0);
+		r.next!.focus();
+		await r.rerender({ offset: 50 });
+		expect(r.next!.disabled).toBe(false);
+		expect(document.activeElement).toBe(r.next);
 	});
 });
