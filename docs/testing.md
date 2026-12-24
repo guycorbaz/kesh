@@ -514,7 +514,7 @@ fois** lance le serveur (les deux specs ne tournent pas en parallèle sur le mê
 ## Les échecs attendus — la suite ne passe PAS au vert, et il faut le savoir
 
 ⚠️ **`npm run test:e2e` ne passe PAS au vert : le compte attendu est de 7 à 9 échecs, quelle que
-soit l'heure** (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
+soit l'heure**, plus zéro à deux de la KF-077 dans deux fichiers désignés (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
 Story 28-8 — cf. la note historique sous le tableau). Ces échecs sont ATTENDUS.
 Sans cette liste, la règle du `CLAUDE.md` — « la suite complète tourne en local avant tout
 `git push` » — est **invérifiable** : personne ne peut dire « c'est vert », et chacun doit
@@ -549,10 +549,24 @@ passent.
 | `onboarding.spec.ts:77` | KF-029 (#97) |
 | `onboarding.spec.ts:150` | KF-029 (#97) |
 | **un huitième, VARIABLE** | pollution d'état entre specs — voir ci-dessous |
+| `diminutions-codees.spec.ts`, **test VARIABLE** (vu : `:277`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
+| `supplier-invoice-vat-codes.spec.ts`, **test VARIABLE** (vus : `:239`, `:323`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
+
+[#2225]: https://github.com/guycorbaz/kesh/issues/2225
 
 *2026-10-13, Story 28-8 : malgré son intitulé, ce tableau est la liste **vivante** des échecs
 attendus — il a reçu des lignes après le 2026-08-26 ; les deux lignes KF-051 (#421, ex-KF-045)
-en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture.*
+en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent.*
+
+⚠️ **La KF-077 ([#2225]) — `page.goto('/login')` interrompu, intermittent, cause non établie.**
+Dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts`, le `page.goto('/login')`
+de la fonction `login` est par moments interrompu par une navigation vers
+`/login?reason=session_expired`. Environ un test sur quarante dans ces deux fichiers, et le test
+touché change d'un passage à l'autre (vus : `diminutions-codees.spec.ts:277`,
+`supplier-invoice-vat-codes.spec.ts:239` et `:323`). **Prouvée sur `main`** (`c76a11939`) le
+2026-12-24, par quatre rejeux isolés : un rouge, trois verts. **La cause n'est pas établie.** Un gate
+peut donc porter **zéro à deux échecs de plus, dans ces deux seuls fichiers**, sur ce message ; un
+rouge ailleurs, ou sur un autre message dans ces fichiers, n'est pas la KF-077.
 
 ⏰ **Note historique — la KF-051 (#421, ex-KF-045), corrigée.** Deux tests,
 `invoices.spec.ts` « historique des rappels affiché » et « axe-core sans violations sur la fiche »,
@@ -579,7 +593,7 @@ cause : sur ce test, elle donne deux réponses, et c'est le rejeu qui tranche.*
 ⏰ **Note historique — la KF-056 (#931), corrigée par la Story 36-5, le 2026-11-14.** `backup-restore-new-install.spec.ts:140` (l'assistant) et `:262` (*Administration → Restaurer / Importer*) rougissaient parfois sur le compte rendu de l'import : l'import invalide la session au serveur, un battement d'activité parti avant la réponse rendait 401, le renouvellement échouait, et le client effaçait la session et menait à `/login?reason=session_expired` — un défaut du produit, non de la spec. Elle ne figurait dans aucune liste d'échecs attendus ; qu'elle ait été comptée dans les « 0 à 2 de pollution » ci-dessous est une inférence, que rien au dépôt ne confirme. **La preuve** : un test déterministe à la fin du fichier (« KF-056 », `:381`) retient la réponse de l'import dans la page jusqu'à ce qu'un battement forcé ait reçu son 401 — rouge 3 sur 3 avant le correctif (page partie pour `/login?reason=session_expired`), vert 10 sur 10 après ; journaux `kesh-gate-logs/e36-5/repetition-avant-d5-r3.log` et `repetition-apres-d5-r2.log`. Ce test ne passe **pas** par `page.route` + `route.fetch()` : rejouée par Playwright, la requête multipart de l'import arrive au serveur illisible (400) — les deux premières versions du test rougissaient pour cette raison-là, et non pour la KF-056. ⚠️ **Ce qui n'est pas établi** : la répétition de `:140` et `:262`, 30 passages chacun, n'a donné **aucun** rouge **avant** le correctif (`repetition-avant.log`), ni après (`repetition-apres.log`) : elle ne prouve rien par elle-même, et zéro rouge en trente passages est compatible avec un défaut plus rare. Si l'un de ces tests rougit de nouveau sur le compte rendu, ce n'est donc pas forcément la KF-056.
 
 ⇒ **Le compte attendu est `7 + 0 à 2 de pollution`**, soit **7 à 9** *(7 à 10 jusqu'au 2026-11-07, avec la KF-052 ; relevé daté : ce qui suit ne change pas)* — la borne basse est 7 parce qu'un run sans aucune pollution est observé (registre de
-sprint, 28-4a : « E2E 273 + 7 KF-029 »).
+sprint, 28-4a : « E2E 273 + 7 KF-029 »). *Depuis le 2026-12-24, s'y ajoutent zéro à deux échecs de la KF-077 (#2225), dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts` seulement.*
 
 **Relevé du 2026-10-13** (Story 28-8, 22:33 UTC, après 12:00 UTC ; base `kesh_e2e_288` reconstruite) :
 **277 passés / 7 échoués / 19 ignorés** — les sept KF-029 seuls, ni KF-052 ni pollution ; `invoices.spec.ts`
