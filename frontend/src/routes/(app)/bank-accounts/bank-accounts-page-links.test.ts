@@ -307,11 +307,17 @@ describe('le compte archivé lié reste nommé quand la relecture échoue (Story
 			if (includeArchived) throw new Error('lecture impossible');
 			return accounts;
 		});
-		const appels = fetchAccountsMock.mock.calls.length;
+		// Signal observable de la relecture appliquée : la liste « archivés compris » porte un compte
+		// de plus. `reload` applique la liste des comptes et celle des libellés dans le même bloc
+		// synchrone : dès que ce compte paraît, le sort de `labelAccounts` est joué (revue P1, L2).
+		const TEMOIN = ba({ id: 10, bankName: 'Valiant', isPrimary: false, journalAccountId: 20 });
+		listBankAccountsMock.mockImplementation(async (a) =>
+			a ? [LIE, ARCHIVE_LIE, ABSENT, NON_CONFIGURE, TEMOIN] : [LIE, ARCHIVE_LIE, ABSENT, NON_CONFIGURE],
+		);
 		await fireEvent.click(r.getByTestId('toggle-archived'));
-		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBeGreaterThan(appels));
-		// La relecture s'applique après ses lectures simulées : quelques tours de boucle suffisent.
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect((await lienDe(r, 6)).textContent).toBe('1099 — Ancienne banque (archivé)');
+		expect((await lienDe(r, 10)).textContent).toBe('1020 — Banque');
+		expect(listBankAccountsMock).toHaveBeenCalledWith(true, false);
+		expect(fetchAccountsMock).toHaveBeenCalledWith(true);
+		expect(r.getByTestId('journal-account-link-6').textContent).toBe('1099 — Ancienne banque (archivé)');
 	});
 });
