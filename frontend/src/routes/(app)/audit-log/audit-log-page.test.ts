@@ -324,6 +324,18 @@ describe('revue P1', () => {
 		expect(exportMock).not.toHaveBeenCalled();
 	});
 
+	it("⛔ le refus d'export d'une plage inversée s'efface quand les dates sont corrigées (mutation : refus d'export gardé après les filtres)", async () => {
+		url.value = new URL('http://localhost/audit-log?dateFrom=2026-09-20&dateTo=2026-09-01');
+		exportMock.mockResolvedValue(undefined);
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('audit-log-export'));
+		await findByTestId('audit-log-export-error');
+		await fireEvent.change(getByTestId('audit-log-filter-date-to'), {
+			target: { value: '2026-09-30' },
+		});
+		await waitFor(() => expect(queryByTestId('audit-log-export-error')).toBeNull());
+	});
+
 	it('⛔ une page vide au-delà de la fin garde un « Précédent » (mutation : pagination absente de l’état vide)', async () => {
 		url.value = new URL('http://localhost/audit-log?offset=500');
 		listMock.mockResolvedValue({ items: [], total: 3, offset: 500, limit: 50 });

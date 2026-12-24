@@ -71,7 +71,8 @@
 		/**
 		 * #2203 — la liste où se lit le seul libellé du compte des frais : la liste
 		 * COMPLÈTE de la page, archivés compris, pour qu'un compte des frais archivé
-		 * s'affiche « numéro nom (archivé) ». Absente (`undefined`) : `accounts`. Elle ne
+		 * s'affiche « numéro nom (archivé) ». Le compte qu'elle ne porte pas (liste absente,
+		 * vide avant son chargement ou après un échec) se cherche dans `accounts`. Elle ne
 		 * sert à aucun filtre : les comptes proposés se calculent sur `accounts`.
 		 */
 		labelAccounts?: AccountResponse[];
@@ -426,7 +427,12 @@
 						'Dont { $fee } de frais de rappel, portés au compte { $account }.',
 						{
 							fee: formatExactAmount(feePart.toFixed(2)),
-							account: feeAccountLabel(labelAccounts ?? accounts, feeIncomeAccountId),
+							account: feeAccountLabel(
+								labelAccounts?.some((a) => a.id === feeIncomeAccountId)
+									? labelAccounts
+									: accounts,
+								feeIncomeAccountId,
+							),
 						},
 					)}
 				{:else}

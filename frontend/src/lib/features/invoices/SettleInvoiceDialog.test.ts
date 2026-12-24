@@ -500,6 +500,16 @@ describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () =>
 		expect(part).not.toContain('#77');
 	});
 
+	it('`labelAccounts` vide (liste complète non chargée) : le compte des frais actif se lit dans `accounts` (mutation : `labelAccounts ?? accounts`)', async () => {
+		const { input, findByTestId } = ouvrirFrais('100.00', '30.00', 77, {
+			labelAccounts: [],
+		});
+		await saisir(input(), '110.00');
+		const part = (await findByTestId('settle-fee-part')).textContent ?? '';
+		expect(part).toContain('3800 Frais de rappel');
+		expect(part).not.toContain('#77');
+	});
+
 	it('borne exacte : reste dû + frais passe, un centime de plus est refusé (mutation : borne au reste dû seul)', async () => {
 		const { input, queryByText, findByText, getByTestId, onConfirm } = ouvrirFrais(
 			'100.00',

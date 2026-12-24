@@ -162,6 +162,9 @@
 	/** Un filtre a changé : retour à la première page. */
 	function applyFilters() {
 		offset = 0;
+		// Un refus d'export portait sur les anciens filtres : il ne survit pas à leur
+		// changement (revue de code 114-3, L3).
+		exportError = '';
 		void loadList();
 	}
 

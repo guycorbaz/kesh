@@ -576,6 +576,17 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 		expect(valeur('it-CH', 'supplier-invoices-unvalidate-batch-warning-action')).toMatch(
 			/verificate/,
 		);
+		// La consigne elle-même, par un fragment positif dans chaque autre locale
+		// (revue de code 114-3, L2) : une valeur vidée de sa consigne ne passe plus.
+		for (const [loc, fragment] of [
+			['de-CH', 'wurde sie bereits bezahlt'],
+			['it-CH', 'è già stata pagata'],
+			['en-CH', 'it has already been paid'],
+		] as const) {
+			expect(valeur(loc, 'supplier-invoices-unvalidate-batch-warning-action'), loc).toContain(
+				fragment,
+			);
+		}
 		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
 			for (const cle of [
 				'supplier-invoices-unvalidate-batch-warning',
