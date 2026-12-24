@@ -12,6 +12,7 @@
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, UpdateVatRate};
 use kesh_db::errors::{DbError, VatRateBasis};
@@ -227,7 +228,7 @@ async fn poser_770_historique(pool: &MySqlPool, company_id: i64) -> i64 {
 async fn contact(pool: &MySqlPool, s: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: s.company_id,
@@ -263,7 +264,7 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, date: NaiveDate, taux: D
     let contact_id = contact(pool, s).await;
     let (inv, _) = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -764,9 +765,14 @@ async fn validation_d_un_brouillon_hors_date_refusee_sans_rien_ecrire(pool: MySq
     // Un brouillon à 7,70 daté de 2026, comme saisi avant la mise à jour.
     let id = brouillon(&pool, &s, d(2026, 4, 14), dec!(7.70)).await;
     let avant = etat(&pool, s.company_id, id).await;
-    let err = invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .expect_err("7,70 en 2026 refusé");
+    let err = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect_err("7,70 en 2026 refusé");
     attendu_refus(err, d(2026, 4, 14), &["7.70"], VatRateBasis::DocumentDate);
     assert_eq!(etat(&pool, s.company_id, id).await, avant, "rien d'écrit");
 }
@@ -777,14 +783,24 @@ async fn validation_a_la_date_du_document(pool: MySqlPool) {
     poser_770_historique(&pool, s.company_id).await;
     // 7,70 en 2023 : accepté.
     let id = brouillon(&pool, &s, d(2023, 6, 30), dec!(7.70)).await;
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .expect("7,70 au 2023-06-30");
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("7,70 au 2023-06-30");
     // 8,10 en 2023 : refusé.
     let id = brouillon(&pool, &s, d(2023, 6, 30), dec!(8.10)).await;
-    let err = invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .expect_err("8,10 en 2023");
+    let err = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect_err("8,10 en 2023");
     attendu_refus(err, d(2023, 6, 30), &["8.10"], VatRateBasis::DocumentDate);
 }
 
@@ -798,9 +814,14 @@ async fn validation_d_un_taux_desactive_depuis_le_brouillon(pool: MySqlPool) {
         .await
         .unwrap();
     let avant = etat(&pool, s.company_id, id).await;
-    let err = invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .expect_err("taux désactivé");
+    let err = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect_err("taux désactivé");
     attendu_refus(err, d(2026, 4, 14), &["2.60"], VatRateBasis::DocumentDate);
     assert_eq!(etat(&pool, s.company_id, id).await, avant, "rien d'écrit");
 }
@@ -814,9 +835,14 @@ async fn avoir_de_2024_sur_facture_de_2023_a_770_accepte(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     poser_770_historique(&pool, s.company_id).await;
     let id = brouillon(&pool, &s, d(2023, 6, 30), dec!(7.70)).await;
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .unwrap();
     credit_notes::create_credit_note(
         &pool,
         NewCreditNote {
@@ -824,7 +850,7 @@ async fn avoir_de_2024_sur_facture_de_2023_a_770_accepte(pool: MySqlPool) {
             invoice_id: id,
             date: d(2024, 3, 1),
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("avoir de 2024 au taux de la facture de 2023");
@@ -835,9 +861,14 @@ async fn avoir_d_une_facture_dont_le_taux_n_est_pas_valide_a_sa_date(pool: MySql
     let s = seed_accounting_company(&pool).await.unwrap();
     let rate_id = poser_770_historique(&pool, s.company_id).await;
     let id = brouillon(&pool, &s, d(2023, 6, 30), dec!(7.70)).await;
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .unwrap();
     // La société perd le taux daté (cas d'une facture validée avant cette story,
     // dans une société sans les taux 2018-2023).
     sqlx::query("DELETE FROM vat_rates WHERE id = ?")
@@ -853,7 +884,7 @@ async fn avoir_d_une_facture_dont_le_taux_n_est_pas_valide_a_sa_date(pool: MySql
             invoice_id: id,
             date: d(2026, 4, 14),
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect_err("taux hors date de la facture");
@@ -876,9 +907,14 @@ async fn avoir_d_une_facture_dont_le_taux_a_ete_desactive_puis_reactive(pool: My
     )
     .await;
     let id = brouillon(&pool, &s, d(2026, 4, 14), dec!(4.20)).await;
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_user_id)
-        .await
-        .expect("validée au taux valide");
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("validée au taux valide");
 
     // Désactivé après la validation.
     let mut tx = pool.begin().await.unwrap();
@@ -897,9 +933,10 @@ async fn avoir_d_une_facture_dont_le_taux_a_ete_desactive_puis_reactive(pool: My
         date: d(2026, 5, 1),
     };
     let avant = etat(&pool, s.company_id, id).await;
-    let err = credit_notes::create_credit_note(&pool, nouveau(), s.admin_user_id)
-        .await
-        .expect_err("taux désactivé depuis la validation");
+    let err =
+        credit_notes::create_credit_note(&pool, nouveau(), Acteur::utilisateur(s.admin_user_id))
+            .await
+            .expect_err("taux désactivé depuis la validation");
     attendu_refus(err, d(2026, 4, 14), &["4.20"], VatRateBasis::InvoiceDate);
     assert_eq!(etat(&pool, s.company_id, id).await, avant, "rien d'écrit");
 
@@ -932,7 +969,7 @@ async fn avoir_d_une_facture_dont_le_taux_a_ete_desactive_puis_reactive(pool: My
     assert_eq!(apres.valid_to, Some(d(2027, 1, 1)), "valid_to inchangée");
     assert!(apres.active);
 
-    credit_notes::create_credit_note(&pool, nouveau(), s.admin_user_id)
+    credit_notes::create_credit_note(&pool, nouveau(), Acteur::utilisateur(s.admin_user_id))
         .await
         .expect("accepté après la réactivation");
 }

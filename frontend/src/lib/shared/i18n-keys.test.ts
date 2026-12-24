@@ -1845,6 +1845,26 @@ const ATTENDU = {
 	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
 	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
 	// Remédiation M3 (lots de paiement, avis d'échec de changement de page) : deux sites de plus (`payment-batches-load-error`, `payment-batches-retry`), 5543 + 2 = **5545**, confirmé par la garde.
+	// Story 108-2 (#2109, #2110) : deux sites de plus (`common-empty` des listes vides des contacts et des articles au rôle Consultation), 5545 + 2 = **5547**, confirmé par la garde.
+	// Story 108-4 (#2115) : trois sites de moins (l'avis de refus des pages de saisie et de modification d'une facture fournisseur, deux appels de `supplier-invoices-new-forbidden`, et celui des rappels, `reminders-forbidden`), 5547 − 3 = **5544**, confirmé par la garde.
+	// Story 110-7 (lot Société et réglages) : quatorze sites de plus (5545 → 5559 sur sa base), 5544 + 14 = **5558** après la fusion de l'Epic 108 (somme, à confirmer par la garde au gate de l'epic).
+	// Story 110-8 (#1890) : un site de plus (`reports-total-liabilities-and-equity`), 5558 + 1 = **5559** (relevé par la garde).
+	// Story 110-4 (ligne à pastille bleue, SameAmountReceivedLine) : deux sites de plus, 5559 + 2 = **5561** après la fusion avec la 110-8, confirmé par la garde.
+	// Story 72-6a (#2083) : les deux clés de la phrase sous la case « Client » (`contact-form-is-client-locked-hint`, `…-one`) : 4315 + 2 = **4317**, relevé par la garde.
+	// Story 72-6b (#2083) : `invoice-validate-contact-marked-client` (seconde notification de la validation) : 4317 + 1 = **4318**, relevé par la garde.
+	// Fusion de l'Epic 72 dans la release du 2026-12-22 (72-6a, 72-6b : trois sites) : les deux côtés gardés, 5561 + 3 = **5564**, à confirmer par la garde.
+	// Story 111-4 (#2180) : `homepage-bank-balance-unavailable-readonly` : 5564 + 1 = **5565**, relevé par la garde.
+	// Story 111-6 (#1813) : `admin-backup-auto-retention-error`, fusionnée dans l'Epic 111 après la 111-4 : 5565 + 1 = **5566**, relevé par la garde.
+	// Story 111-8 (#1826) : deux sites neufs (`reminders-cancel-collected-by`, `…-row`), fusionnée dans l'Epic 111 après la 111-6 : 5566 + 2 = **5568**, recompté par la garde.
+	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card`, fusionnée dans l'Epic 111 après la 111-8 : 5568 + 1 = **5569**, relevé par la garde.
+	// Story 111-10 (#2198, #2199, #2200) : `reconciliation-rules-error-priority-invalid`, `bank-import-profile-errors-integer-required`, `vat-settings-year-invalid`, fusionnée dans l'Epic 111 après la 111-9 : 5569 + 3 = **5572**, relevé par la garde.
+	// Story 112-5a (#1775, #1222) : écrans de facture câblés (30 sites de plus, dont la ligne créanciers de l'assistant), 5564 + 30 = **5594**, relevé par la garde.
+	// Revue P1 de la 112-5a (R1-1) : 19 sites de plus (formulaire 6, fiche 5, ContactPicker 2, ProductPicker 6 et « TVA » ; relevé par la garde), 5594 + 19 = **5613**.
+	// Story 112-5b (#1925) : `dunning-fee-account-archived` (marque « (archivé) » du compte de frais de rappel) : 5564 + 1 = **5565**, relevé par la garde.
+	// Fusion de la 112-5b dans l'Epic 112 : 5613 + 1 = **5614**, relevé par la garde.
+	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
+	// Story 113-1 (#2072) : quatre sites de plus (l'écran neutre de l'assistant : titre, phrase, bouton de déconnexion ; la bannière du non-administrateur : 1), 5564 + 4 = **5568**, relevé par la garde (`expected 5568 to be 5564`).
+	// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés, 5622 + 4 (113-1) = **5626**, à confirmer par la garde.
 	// Reprise de `main` (v0.26.1 et suivantes, tête 81a90d2a5) dans epic/tva-5-documents
 	// (2026-12-12) : bloc de la branche gardé, `main` 4314 → 4315 (`demo-reset-not-enabled`) ;
 	// **5230**, confirmé par la garde après la fusion (Vitest complet, 508 fichiers, 8928 tests).
@@ -1869,7 +1889,8 @@ const ATTENDU = {
 	// d'autoliquidation du formulaire (libellé, note, lien), la ligne de la fiche (libellé, oui,
 	// oui (proposée), non), la case et l'aide du dialogue des codes, la ligne de la liste.
 	// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; **5655**, relevé par la garde (« expected 5655 to be 0 »).
-	sitesTotal: 5655,
+	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
+	sitesTotal: 5736,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2283,7 +2304,7 @@ const CARDINALITES: Record<string, number> = {
  * les lire depuis la production rendrait le test vert à vide si la table se vidait.
  */
 const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
-	// routes/(app)/+layout.svelte:154 — table `i18nKey` du menu principal
+	// table `navGroups` de routes/(app)/+layout.svelte (champ `i18nKey`) — menu principal
 	'nav-': [
 		'home', 'contacts', 'products', 'invoices', 'invoicing-due-dates', 'invoicing-reminders',
 		'credit-notes', 'supplier-invoices', 'supplier-invoices-import', 'payment-batches',

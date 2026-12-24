@@ -16,6 +16,9 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } },
+}));
 
 // Story 28-4b — le repli est interpolé (`{ $date }`, `{ $amount }`), comme le
 // ferait Fluent : le badge et l'avertissement de solde portent leur valeur.

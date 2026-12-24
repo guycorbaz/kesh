@@ -87,7 +87,7 @@ async fn seed_contacts(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         contacts::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewContact {
                 vat_number: None,
                 company_id,
@@ -122,7 +122,7 @@ async fn seed_products(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
     for i in 0..count {
         products::create(
             pool,
-            user_id,
+            Acteur::utilisateur(user_id),
             NewProduct {
                 vat_code_id: None,
                 price_type: Default::default(),
@@ -200,7 +200,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let asset = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "1000".into(),
@@ -221,7 +221,7 @@ async fn seed_fiscal_year_and_accounts(
 
     let expense = accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: "6000".into(),
@@ -492,7 +492,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     // retournerait les 2 factures.
     let contact_a = contacts::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewContact {
             vat_number: None,
             company_id: company_a,
@@ -523,7 +523,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .id;
     let contact_b = contacts::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewContact {
             vat_number: None,
             company_id: company_b,
@@ -567,7 +567,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
 
     let (inv_a, _) = invoices::create(
         &pool,
-        user_a,
+        Acteur::utilisateur(user_a),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -584,7 +584,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
     .unwrap();
     let (inv_b, _) = invoices::create(
         &pool,
-        user_b,
+        Acteur::utilisateur(user_b),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,

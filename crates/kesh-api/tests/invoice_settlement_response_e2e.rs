@@ -8,6 +8,7 @@
 //! structure, lue par `syn` : rien ne s'attend après l'écriture dans les trois
 //! handlers, ni après le commit dans les fonctions qui écrivent.
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -246,7 +247,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
     .unwrap();
     let invoice = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,

@@ -63,7 +63,7 @@ async fn validated_invoice(
 
     let inv = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -240,7 +240,7 @@ async fn une_facture_se_regle_en_especes_puis_en_banque(pool: MySqlPool) {
     // Story 34-5 : la version du second vient de la sortie du premier.
     let out2 = invoice_settlements_write::settle_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv_id,
         SettlementChoice::BankTransfer { bank_account_id },
@@ -347,7 +347,7 @@ async fn une_version_perimee_est_refusee_sans_rien_ecrire(pool: MySqlPool) {
     let ouverte = version_de(&pool, inv_id).await;
     let premier = invoice_settlements_write::settle_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv_id,
         SettlementChoice::InternalAccount { account_id: caisse },
@@ -366,7 +366,7 @@ async fn une_version_perimee_est_refusee_sans_rien_ecrire(pool: MySqlPool) {
 
     let err = invoice_settlements_write::settle_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv_id,
         SettlementChoice::InternalAccount { account_id: caisse },
@@ -405,7 +405,14 @@ async fn la_version_se_controle_apres_le_statut_et_avant_le_reste(pool: MySqlPoo
         let (user, company) = (seeded.admin_user_id, seeded.company_id);
         async move {
             invoice_settlements_write::settle_invoice(
-                &pool, user, company, inv_id, choice, amount, le, perimee,
+                &pool,
+                Acteur::utilisateur(user),
+                company,
+                inv_id,
+                choice,
+                amount,
+                le,
+                perimee,
             )
             .await
             .expect_err("refusé")
@@ -480,7 +487,14 @@ async fn la_version_est_une_egalite_et_ses_voisins_gardent_leur_ordre(pool: MySq
         let user = seeded.admin_user_id;
         async move {
             invoice_settlements_write::settle_invoice(
-                &pool, user, company, inv, par_caisse, amount, le, version,
+                &pool,
+                Acteur::utilisateur(user),
+                company,
+                inv,
+                par_caisse,
+                amount,
+                le,
+                version,
             )
             .await
             .expect_err("refusé")
@@ -1261,7 +1275,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
     if !motifs.contains(&SettlementCancelBlocker::NoOpenFiscalYearToday) {
         fiscal_years::create(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             kesh_db::entities::NewFiscalYear {
                 company_id: seeded.company_id,
                 name: "Courant".into(),
@@ -1301,7 +1315,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         poser_groupe_document(pool, seeded.accounts["1100"], &[vente, entry_id, reste]).await;
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             d - chrono::Duration::days(10),
             today,
@@ -1338,7 +1352,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
                 invoice_id: inv_id,
                 date: d - chrono::Duration::days(5),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .expect("avoir sur la facture détachée de son règlement");
@@ -1359,7 +1373,7 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
         // (même borne), ci-dessus.
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             d - chrono::Duration::days(10),
             today,
@@ -1383,14 +1397,19 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
             .fetch_one(pool)
             .await
             .unwrap();
-        accounts::archive(pool, caisse, version, seeded.admin_user_id)
-            .await
-            .expect("archivage de la caisse");
+        accounts::archive(
+            pool,
+            caisse,
+            version,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
+        .expect("archivage de la caisse");
     }
     if motifs.contains(&SettlementCancelBlocker::FiscalYearClosed) {
         fiscal_years::close(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             seeded.company_id,
             seeded.fiscal_year_id,
         )
@@ -2126,7 +2145,7 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
     // pas figé — la borne `D − 11` laisse le règlement ouvert.
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent - chrono::Duration::days(1),
         crate::jour::aujourd_hui_test(),
@@ -2142,7 +2161,7 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
     // (a) Verrou posé ENSUITE, à la date du règlement : tout le groupe est clos.
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),
@@ -2199,7 +2218,7 @@ async fn settlement_cancel_is_refused_under_a_frozen_lettering(pool: MySqlPool) 
     let (seeded, inv_id, sid, _, cle, le_plus_recent) = facture_lettree(&pool).await;
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),
@@ -2303,7 +2322,7 @@ async fn unreconcile_refuses_in_its_family_before_unlinking(pool: MySqlPool) {
         .expect("transaction rapprochée (montage)");
     companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         le_plus_recent,
         crate::jour::aujourd_hui_test(),
@@ -2565,7 +2584,7 @@ mod compte_bancaire_clos {
             .expect("raccourcir l'exercice");
         fiscal_years::create(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             kesh_db::entities::NewFiscalYear {
                 company_id: seeded.company_id,
                 name: "Courant".into(),
@@ -2704,7 +2723,7 @@ async fn la_sortie_du_reglement_porte_la_facture_relue(pool: MySqlPool) {
     // Story 34-5 : la version du second vient de la sortie du premier.
     let total = invoice_settlements_write::settle_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         choice,

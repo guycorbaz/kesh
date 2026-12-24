@@ -189,7 +189,7 @@ describe('apiClient', () => {
 
 		it("n'ajoute PAS Authorization sur /api/v1/auth/login", async () => {
 			mockFetch.mockResolvedValue(
-				mockResponse(200, { accessToken: VALID_TOKEN, refreshToken: 'r', expiresIn: 900 }),
+				mockResponse(200, { accessToken: VALID_TOKEN, expiresIn: 900 }),
 			);
 
 			await apiClient.post('/api/v1/auth/login', { username: 'u', password: 'p' });
@@ -219,7 +219,6 @@ describe('apiClient', () => {
 				.mockResolvedValueOnce(
 					mockResponse(200, {
 						accessToken: NEW_TOKEN,
-						refreshToken: 'new-refresh',
 						expiresIn: 900,
 					}),
 				)
@@ -314,7 +313,6 @@ describe('apiClient', () => {
 					return Promise.resolve(
 						mockResponse(200, {
 							accessToken: NEW_TOKEN,
-							refreshToken: 'new-refresh',
 							expiresIn: 900,
 						}),
 					);
@@ -363,7 +361,7 @@ describe('apiClient', () => {
 					mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: '' } }),
 				)
 				// Refresh retourne 200 mais sans expiresIn (body malformé).
-				.mockResolvedValueOnce(mockResponse(200, { accessToken: 'x', refreshToken: 'r' }));
+				.mockResolvedValueOnce(mockResponse(200, { accessToken: 'x' }));
 
 			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
 				code: 'UNAUTHENTICATED',
@@ -528,7 +526,6 @@ describe('apiClient', () => {
 				.mockResolvedValueOnce(
 					mockResponse(200, {
 						accessToken: NEW_TOKEN,
-						refreshToken: 'new-refresh',
 						expiresIn: 900,
 					}),
 				)
@@ -933,7 +930,7 @@ describe('apiClient', () => {
 		const unauth = () => mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: '' } });
 		const refreshRefused = () =>
 			mockResponse(401, { error: { code: 'INVALID_REFRESH_TOKEN', message: 'Session expirée' } });
-		const refreshOk = () => mockResponse(200, { accessToken: NEW_TOKEN, refreshToken: 'r', expiresIn: 900 });
+		const refreshOk = () => mockResponse(200, { accessToken: NEW_TOKEN, expiresIn: 900 });
 		const meOk = () => mockResponse(200, { userId: 1, username: 'test', role: 'Admin', expiresIn: 900 });
 
 		beforeEach(() => {

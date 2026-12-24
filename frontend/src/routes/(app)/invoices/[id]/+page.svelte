@@ -89,6 +89,7 @@
 	} from '$lib/shared/utils/settlement-cancel-blocked';
 	import {
 		notifyError,
+		notifyInfo,
 		notifyMissingFiscalYearOrFallback,
 		notifySuccess,
 		notifyWarning
@@ -381,6 +382,8 @@
 	let reminderCancelTarget = $state<ReminderResponse | null>(null);
 	let reminderCancelSubmitting = $state(false);
 	let reminderCancelError = $state('');
+	/** Code du refus de l'annulation (`null` hors refus de l'API) : le bloc des règlements ne se rattache qu'à `REMINDER_FEE_COLLECTED`. */
+	let reminderCancelErrorCode = $state<string | null>(null);
 
 	/**
 	 * Annule le rappel confirmé. Le refus du serveur (`REMINDER_FEE_COLLECTED`, 403,
@@ -392,12 +395,14 @@
 		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
 		reminderCancelSubmitting = true;
 		reminderCancelError = '';
+		reminderCancelErrorCode = null;
 		try {
 			await cancelReminder(invoice.id, reminderCancelTarget.id);
 			reminderCancelTarget = null;
 			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
 			await rereadAfterGesture();
 		} catch (err) {
+			reminderCancelErrorCode = isApiError(err) ? err.code : null;
 			reminderCancelError = isApiError(err)
 				? err.message
 				: i18nMsg('common-error', 'Erreur inattendue');
@@ -415,6 +420,12 @@
 	 * fiable, le récapitulatif ne peut pas séparer « Déjà réglé » de « Soldé ».
 	 */
 	let settlementsLoaded = $state(false);
+	/**
+	 * Story 111-8 (#1826) — les règlements qui ont encaissé des frais de rappel : ce sont
+	 * exactement ceux qui font refuser l'annulation d'un rappel. Comparaison décimale,
+	 * jamais de chaînes (l'échelle de la colonne pourrait changer).
+	 */
+	let settlementsWithFees = $derived(settlements.filter((s) => new Big(s.feeAmount).gt(0)));
 	let cancelTarget = $state<InvoiceSettlementResponse | null>(null);
 	/**
 	 * Story 25-4-d2b — la cible est-elle un solde ? FIGÉ à l'ouverture : quand
@@ -731,6 +742,16 @@
 						})
 					: i18nMsg('invoice-validate-success-no-number', 'Facture validée'),
 			);
+			// Story 72-6b (#2083) : lue sur la réponse de la validation (`updated`),
+			// jamais sur la facture relue par `getInvoice`, qui n'a pas le champ.
+			if (updated.contactMarkedClient === true) {
+				notifyInfo(
+					i18nMsg(
+						'invoice-validate-contact-marked-client',
+						"Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».",
+					),
+				);
+			}
 			validateOpen = false;
 		} catch (err) {
 			if (isApiError(err)) {
@@ -1322,7 +1343,7 @@
 </script>
 
 <svelte:head>
-	<title>Facture — Kesh</title>
+	<title>{i18nMsg('invoice-view-title', 'Facture')} — Kesh</title>
 </svelte:head>
 
 {#snippet pdfButtons()}
@@ -1374,7 +1395,7 @@
 <div class="mb-6 flex items-start justify-between gap-4">
 	<Button variant="ghost" onclick={() => goto('/invoices')}>
 		<ArrowLeft class="h-4 w-4" aria-hidden="true" />
-		Retour
+		{i18nMsg('common-back', 'Retour')}
 	</Button>
 	{#if invoice?.status === 'draft'}
 		<div class="flex gap-2">
@@ -1389,7 +1410,7 @@
 					data-testid="invoice-validate-button"
 				>
 					<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
-					Valider
+					{i18nMsg('invoice-validate-button', 'Valider')}
 				</Button>
 				<Button
 					variant="outline"
@@ -1397,7 +1418,7 @@
 					data-testid="invoice-edit-button"
 				>
 					<Pencil class="h-4 w-4" aria-hidden="true" />
-					Modifier
+					{i18nMsg('invoice-edit-button', 'Modifier')}
 				</Button>
 			{/if}
 			<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` qui enveloppe
@@ -1498,7 +1519,7 @@
 					onclick={() => goto(`/journal-entries/${invoice!.journalEntryId}`)}
 				>
 					<BookOpen class="h-4 w-4" aria-hidden="true" />
-					Voir l'écriture comptable
+					{i18nMsg('invoice-view-journal-entry-link', "Voir l'écriture comptable")}
 				</Button>
 			{/if}
 			<!-- Story 25-4-a (#456) — même règle que « Dévalider » ci-dessous : la
@@ -1685,15 +1706,15 @@
 {/if}
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
 	<p class="text-sm text-destructive">{errorMsg}</p>
 {:else if invoice}
 	<div class="space-y-6" data-testid="invoice-detail">
 		<div>
-			<h1 class="text-2xl font-semibold">Facture</h1>
+			<h1 class="text-2xl font-semibold">{i18nMsg('invoice-view-title', 'Facture')}</h1>
 			<p class="text-sm text-text-muted">
-				{invoice.invoiceNumber ?? 'Brouillon'} — {statusLabel(invoice.status)}
+				{invoice.invoiceNumber ?? i18nMsg('invoice-status-draft', 'Brouillon')} — {statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
 					<span class="ml-2">
 						<PaymentStatusBadge status={paymentStatus(invoice)} />
@@ -1709,18 +1730,18 @@
 
 		<div class="grid grid-cols-2 gap-4 text-sm">
 			<div>
-				<div class="text-text-muted">Date</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-date', 'Date')}</div>
 				<!-- Story v0171 (#879) : les dates de la fiche en forme suisse. -->
 				<div data-testid="invoice-detail-date">{formatSwissDate(invoice.date)}</div>
 			</div>
 			<div>
-				<div class="text-text-muted">Échéance</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-due-date', 'Échéance')}</div>
 				<div data-testid="invoice-detail-due">
 					{invoice.dueDate ? formatSwissDate(invoice.dueDate) : '—'}
 				</div>
 			</div>
 			<div>
-				<div class="text-text-muted">Conditions de paiement</div>
+				<div class="text-text-muted">{i18nMsg('invoice-form-payment-terms', 'Conditions de paiement')}</div>
 				<div>{invoice.paymentTerms ?? '—'}</div>
 			</div>
 			{#if projectLabel}
@@ -1803,22 +1824,15 @@
 		<table class="w-full border-collapse text-sm">
 			<thead>
 				<tr class="border-b border-border text-left">
-					<th class="py-2 pr-2">Description</th>
-					<th class="py-2 pr-2">Quantité</th>
-					<th class="py-2 pr-2">Prix unitaire</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-description', 'Description')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
 					{#if showVatColumn}
 						<th class="py-2 pr-2">{i18nMsg('invoice-detail-col-vat-code', 'Code TVA')}</th>
 					{/if}
-					<th class="py-2 pr-2">TVA %</th>
-					<!--
-						AC6-bis : la colonne suit la convention du fichier qu'elle modifie.
-						Les 5 en-têtes existants sont en français codé en dur ; les mettre
-						en i18n imposerait de les ajouter aux 4 catalogues, hors périmètre.
-						L'écran d'AVOIR, lui, utilise `i18nMsg` — et la colonne y suit
-						cette convention-là.
-					-->
-					<th class="py-2 pr-2">Compte de produit</th>
-					<th class="py-2 pr-2 text-right">Total</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
+					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -2061,6 +2075,30 @@
 				>
 					{reminderCancelError}
 				</div>
+				{#if reminderCancelErrorCode === 'REMINDER_FEE_COLLECTED' && settlementsLoaded && settlementsWithFees.length > 0}
+					<div
+						class="rounded-md border px-3 py-2 text-sm"
+						data-testid="reminder-cancel-collected-by"
+					>
+						<p>
+							{i18nMsg(
+								'reminders-cancel-collected-by',
+								'Ces frais ont été encaissés par ces règlements ; annulez-les d’abord :',
+							)}
+						</p>
+						<ul class="list-disc pl-5">
+							{#each settlementsWithFees as s (s.id)}
+								<li data-testid="reminder-cancel-collected-row">
+									{i18nMsg(
+										'reminders-cancel-collected-row',
+										'Règlement du { $date } : frais encaissés { $fee }',
+										{ date: formatSwissDate(s.settledOn), fee: formatExactAmount(s.feeAmount) },
+									)}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			{/if}
 			<Dialog.Footer>
 				<Button

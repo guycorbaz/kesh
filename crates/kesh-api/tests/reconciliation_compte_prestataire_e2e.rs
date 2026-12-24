@@ -139,7 +139,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -383,7 +383,7 @@ impl Ctx {
     async fn contact(&self, nom: &str) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
                 vat_number: None,
                 company_id: self.company_id(),

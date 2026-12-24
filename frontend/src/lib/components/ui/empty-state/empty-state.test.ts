@@ -25,7 +25,7 @@ describe('EmptyState — la forme et le texte (AC6)', () => {
 				'rounded-lg',
 				'border',
 				'border-dashed',
-				'border-border',
+				'border-input',
 				'bg-surface-alt',
 				'px-6',
 				'py-10',

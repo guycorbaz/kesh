@@ -49,6 +49,7 @@ mod vat_form_fixture;
 pub use account_summary::{AccountSummary, generate as generate_account_summary};
 pub use aged_receivables::{
     AgedBucket, AgedReceivables, AgedReceivablesRow, generate as generate_aged_receivables,
+    generate_for_contact as generate_aged_receivables_for_contact,
 };
 pub use balance_sheet::{
     AccountBalance, BalanceSheet, MirrorSource, generate as generate_balance_sheet,

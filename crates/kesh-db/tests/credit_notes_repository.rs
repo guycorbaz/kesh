@@ -14,6 +14,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::errors::DbError;
@@ -36,7 +37,7 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
             vat_number: None,
             company_id,
@@ -97,12 +98,17 @@ async fn create_and_validate(
             .collect(),
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     inv.id
 }
 
@@ -129,7 +135,7 @@ async fn credit_note_single_rate_reverses_invoice(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -216,7 +222,7 @@ async fn credit_note_multi_rate(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("create credit note");
@@ -247,7 +253,7 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
     let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -279,7 +285,7 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -308,7 +314,7 @@ async fn credit_note_refused_on_paid_invoice(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -342,7 +348,7 @@ async fn credit_note_refused_when_already_credited(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await;
     assert!(first.is_ok());
@@ -355,7 +361,7 @@ async fn credit_note_refused_when_already_credited(pool: MySqlPool) {
             invoice_id,
             date: d(2026, 7, 2),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap_err();
@@ -406,12 +412,17 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
             vat_rate: dec!(8.10),
         }],
     };
-    let (inv, _) = invoices::create(&pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create");
-    invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate");
 
     // Archiver le projet APRÈS la validation : l'avoir doit rester possible.
     sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
@@ -427,7 +438,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("l'avoir doit passer même si le projet est archivé (DC3)");
@@ -465,7 +476,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
 async fn settle(pool: &MySqlPool, seeded: &SeededCompany, invoice_id: i64, amount: Decimal) -> i64 {
     let out = invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice_id,
         SettlementChoice::InternalAccount {
@@ -496,7 +507,7 @@ async fn try_credit(
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
 }
@@ -652,7 +663,7 @@ async fn credit_note_waits_for_a_concurrent_settlement(pool: MySqlPool) {
                 invoice_id,
                 date: d(2026, 7, 1),
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
     });
@@ -702,7 +713,7 @@ async fn emit(
             invoice_id,
             date,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
 }
@@ -953,7 +964,7 @@ async fn credit_note_waits_for_a_concurrent_archive_of_the_sale_receivable(pool:
                 invoice_id,
                 date: d(2026, 7, 1),
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
     });
@@ -1213,7 +1224,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
         async move {
             let (inv, _) = invoices::create(
                 &pool,
-                admin,
+                Acteur::utilisateur(admin),
                 NewInvoice {
                     vat_rounding: Default::default(),
                     reverse_charge: None,
@@ -1228,7 +1239,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
             )
             .await
             .expect("create invoice");
-            invoices::validate_invoice(&pool, seeded_company, inv.id, admin)
+            invoices::validate_invoice(&pool, seeded_company, inv.id, Acteur::utilisateur(admin))
                 .await
                 .expect("validate invoice");
             credit_notes::create_credit_note(
@@ -1238,7 +1249,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
                     invoice_id: inv.id,
                     date: d(2026, 7, 1),
                 },
-                admin,
+                Acteur::utilisateur(admin),
             )
             .await
             .expect("create credit note")
@@ -1341,7 +1352,7 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
     .last_insert_id() as i64;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -1377,9 +1388,14 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
     )
     .await
     .expect("create invoice");
-    invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
         .bind(seeded.accounts["3000"])
         .execute(&pool)
@@ -1393,7 +1409,7 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("le compte par défaut, archivé et non posté, ne bloque pas l'avoir");

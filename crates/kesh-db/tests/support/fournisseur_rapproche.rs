@@ -28,6 +28,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::imported_supplier_invoice::NewImportedSupplierInvoice;
 use kesh_db::entities::{
@@ -71,7 +72,7 @@ pub async fn preparer(pool: &MySqlPool, seeded: &SeededCompany) -> Fournisseur {
     .expect("compte créanciers");
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -164,7 +165,7 @@ pub async fn facture_payee(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur");
@@ -176,7 +177,7 @@ pub async fn facture_payee(
             bank_account_id: f.bank_account_id,
         },
         jour,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("règlement par virement");
@@ -351,7 +352,7 @@ pub async fn facture_ouverte(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur ouverte");
@@ -430,7 +431,7 @@ pub async fn lot_genere(
             requested_execution_date: NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
             supplier_invoice_ids: factures,
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("création du lot");

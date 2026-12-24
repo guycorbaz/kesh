@@ -33,13 +33,13 @@ use crate::repositories::invoice_settlements::{
     ClaimSubject, FeeLine, GapAccountRole, PartDeSolde, PaymentAgainstDue,
 };
 use crate::repositories::journal_entries::{CancellationDating, ReversalAuthority};
-use crate::repositories::letterings::{self, Actor};
+use crate::repositories::letterings;
 use crate::repositories::settlement_cancellation::{
     SettlementCancelHit, settlement_entry_cancel_blocker,
 };
 use crate::repositories::{
     audit_log, company_dunning_settings, company_invoice_settings, fiscal_years, invoice_reminders,
-    invoice_settlements, invoices, journal_entries,
+    invoice_settlements, invoices, journal_entries, solde_tva,
 };
 
 /// Ce que rend un règlement enregistré : l'écriture créée, le résiduel après, et
@@ -121,7 +121,7 @@ async fn read_after_write_in_tx(
 #[allow(clippy::too_many_arguments)]
 pub async fn settle_invoice(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     invoice_id: i64,
     choice: SettlementChoice,
@@ -209,17 +209,16 @@ pub async fn settle_invoice(
             // Story 34-11a2 (#972, C-e341-41) — `account_kind` lu dans la même
             // instruction : une carte de crédit → `SettlementAccountIsCreditCard`,
             // après « clos » (un client ne paie pas sur la carte du titulaire).
-            // ⚠️ Angle mort assumé : l'acceptation d'une proposition « facture »
-            // par la réconciliation d'une transaction de carte ne passe pas ici
-            // (un remboursement reçu sur la carte peut solder une facture).
+            // La réconciliation applique la même règle (Story 111-9, #1033) :
+            // `accept_one_invoice` et `settle_invoices_in_tx` refusent une
+            // transaction de carte avec le même code.
             //
             // Story 38-11b (AC-3) — `provider` lu dans la même instruction : un
             // compte PayPal → `BankAccountIsProvider`, après « clos » et la carte.
             // L'acceptation d'une proposition « facture » ne passe pas ici, mais
             // elle est refusée en amont pour un compte de prestataire (Story
             // 74-1, #1468 : pré-vol de `post_accept` et rejugement sous verrou
-            // en fin de lot) ; l'angle mort ci-dessus ne vaut plus que pour la
-            // carte.
+            // en fin de lot).
             #[allow(clippy::type_complexity)]
             let row: Option<(
                 Option<i64>,
@@ -424,8 +423,7 @@ pub async fn settle_invoice(
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         NewJournalEntry {
             company_id,
             entry_date: settled_on,
@@ -506,17 +504,7 @@ pub async fn settle_invoice(
     //     de l'écriture de règlement, verrouillé en (5). ⛔ Un règlement n'est
     //     jamais refusé à cause du lettrage : la synchronisation s'abstient plutôt que
     //     de refuser (compte non lettrable, périodes closes).
-    letterings::sync_invoice_in_tx(
-        &mut tx,
-        company_id,
-        invoice_id,
-        fy.id,
-        Actor {
-            user_id,
-            api_key_id: None,
-        },
-    )
-    .await?;
+    letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur).await?;
 
     // (9) ⛔ L'audit, dans la MÊME transaction. Un règlement est un fait
     //     comptable : s'il s'enregistre sans laisser de trace, la piste d'audit
@@ -529,8 +517,8 @@ pub async fn settle_invoice(
     };
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             action,
             "invoice",
             invoice_id,
@@ -623,7 +611,7 @@ pub struct WriteOffOutcome {
 #[allow(clippy::too_many_arguments)]
 pub async fn write_off_invoice(
     pool: &MySqlPool,
-    user_id: i64,
+    acteur: Acteur,
     company_id: i64,
     invoice_id: i64,
     nature: SettlementWriteOffNature,
@@ -984,6 +972,63 @@ pub async fn write_off_invoice(
                 || lignes(codees.map_err(|()| not_found())?, &bases_codees),
             )
             .await?;
+            // Fusion de la release 0.29.0 (correctif #2167 dans l'Epic 85, règle
+            // décidée par le Project Lead le 2026-12-23) : un document **non
+            // codé** dont l'écriture de vente a été recodée reprend les codes de
+            // la vente, taux par taux ([`solde_tva::decider_codage_du_solde`]),
+            // **seulement si** l'année de la date du solde est servie ; on ne
+            // retire alors que l'avertissement `origin_not_coded`. Un document
+            // codé garde la décision de 85-5 ci-dessus.
+            let recodage: Option<Vec<crate::entities::LineVat>> =
+                match (&decision, &appariement_repli) {
+                    (diminutions_tva::DecisionDiminution::Coder(_), _) | (_, Err(())) => None,
+                    (_, Ok(parts_repli)) => {
+                        let servi = matches!(
+                            kesh_core::accounting::vat_lines::service_documents_codes(&statut),
+                            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi
+                        );
+                        if servi
+                            && !shares.is_empty()
+                            && !v.document_code
+                            && diminutions_tva::ecriture_de_vente_codee(&v.lignes_vente)
+                        {
+                            // Les taux attendus : la TVA du pied par taux (85-3),
+                            // taux croissants, sans taux ni TVA nuls.
+                            let attendus: Vec<(Decimal, Decimal)> =
+                                expected_vat.iter().map(|(r, a)| (*r, *a)).collect();
+                            solde_tva::decider_codage_du_solde(
+                                &mut tx,
+                                company_id,
+                                invoice_id,
+                                sale_entry_id,
+                                settled_on,
+                                &attendus,
+                                &shares,
+                                |attrs| lignes(parts_avec_attributs(parts_repli, attrs)?, &[]),
+                            )
+                            .await?
+                        } else {
+                            None
+                        }
+                    }
+                };
+            // La version recodée d'un repli : les parts du repli, chacune avec
+            // les attributs de la ligne de TVA de la vente de son taux ;
+            // `origin_not_coded` seul retiré des avertissements.
+            let recoder = |attrs: &[crate::entities::LineVat],
+                           avertissements: Vec<serde_json::Value>| {
+                let parts = parts_avec_attributs(
+                    appariement_repli.as_deref().map_err(|()| not_found())?,
+                    attrs,
+                )?;
+                let ecrites: Vec<vat::VatRateShare> =
+                    parts.iter().map(|p| p.share.clone()).collect();
+                let restants: Vec<serde_json::Value> = avertissements
+                    .into_iter()
+                    .filter(|a| a["details"]["reason"] != "origin_not_coded")
+                    .collect();
+                Ok::<_, DbError>((lignes(parts, &[])?, ecrites, restants))
+            };
             // `match` exhaustif, sans bras par défaut (C-5-15 : la variante de
             // 86-4a fait rougir ce site). `untaxed_part` ne s'ajoute jamais à un
             // repli (AC-7).
@@ -1000,16 +1045,24 @@ pub async fn write_off_invoice(
                         Vec::new()
                     },
                 ),
-                diminutions_tva::DecisionDiminution::ReplierSignale(avertissement) => (
-                    lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
-                    shares.clone(),
-                    vec![avertissement],
-                ),
-                diminutions_tva::DecisionDiminution::ReplierSansAvertissement => (
-                    lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
-                    shares.clone(),
-                    Vec::new(),
-                ),
+                diminutions_tva::DecisionDiminution::ReplierSignale(avertissement) => {
+                    match &recodage {
+                        Some(attrs) => recoder(attrs, vec![avertissement])?,
+                        None => (
+                            lignes_repli(appariement_repli.clone().map_err(|()| not_found())?)?,
+                            shares.clone(),
+                            vec![avertissement],
+                        ),
+                    }
+                }
+                diminutions_tva::DecisionDiminution::ReplierSansAvertissement => match &recodage {
+                    Some(attrs) => recoder(attrs, Vec::new())?,
+                    None => (
+                        lignes_repli(appariement_repli.clone().map_err(|()| not_found())?)?,
+                        shares.clone(),
+                        Vec::new(),
+                    ),
+                },
             }
         }
     };
@@ -1018,8 +1071,7 @@ pub async fn write_off_invoice(
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
-        // Story 35-8a2 (#431) : au nom de l'utilisateur (`AConvertir`, Epic 36).
-        Acteur::utilisateur(user_id),
+        acteur,
         NewJournalEntry {
             company_id,
             entry_date: settled_on,
@@ -1079,17 +1131,7 @@ pub async fn write_off_invoice(
     // (8 bis) Le lettrage de la pièce (Story 15-1a2-i, P4) : le solde éteint la
     //     facture, qui est lettrée `document` avec ses règlements et son solde.
     //     Exercice tenu : celui de l'écriture de solde, verrouillé en (6).
-    letterings::sync_invoice_in_tx(
-        &mut tx,
-        company_id,
-        invoice_id,
-        fy.id,
-        Actor {
-            user_id,
-            api_key_id: None,
-        },
-    )
-    .await?;
+    letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur).await?;
 
     // (9) L'audit, dans la même transaction.
     // Story 85-5 (AC-1) : les avertissements de la décision en `vatWarnings`
@@ -1106,8 +1148,8 @@ pub async fn write_off_invoice(
     crate::repositories::sale_documents_vat::avec_avertissements(&mut details, &warnings);
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::user(
-            user_id,
+        NewAuditLogEntry::par(
+            acteur,
             "invoice.written_off",
             "invoice",
             invoice_id,
@@ -1221,6 +1263,37 @@ fn tva_du_pied_par_code(
         }
     }
     m
+}
+
+/// Les parts du repli d'un solde (`apparier_par_taux`), chacune avec les
+/// attributs TVA de **sa** ligne de TVA de la vente (`attrs[i]` à la part `i`,
+/// [`solde_tva::attributs_des_parts`]) et le code de la vente
+/// (`VatRateShare::vat_code_id`) — la version recodée d'un document non codé
+/// dont l'écriture de vente a été recodée (correctif #2167, fusion de la release
+/// 0.29.0). Comptes, montants et ordre sont ceux du repli.
+///
+/// ⛔ `attrs` d'une autre longueur que `parts` → [`DbError::Invariant`].
+fn parts_avec_attributs(
+    parts: &[PartDeSolde],
+    attrs: &[crate::entities::LineVat],
+) -> Result<Vec<PartDeSolde>, DbError> {
+    if parts.len() != attrs.len() {
+        return Err(DbError::Invariant(format!(
+            "solde : {} attributs TVA pour {} parts",
+            attrs.len(),
+            parts.len()
+        )));
+    }
+    Ok(parts
+        .iter()
+        .zip(attrs)
+        .map(|(p, a)| {
+            let mut p = p.clone();
+            p.share.vat_code_id = Some(a.code_id);
+            p.vat = Some(a.clone());
+            p
+        })
+        .collect())
 }
 
 /// L'appariement du **repli** (Story 85-1) : chaque part par taux au compte de

@@ -137,4 +137,29 @@ test.describe('XSS token protection (Story 10-5)', () => {
 		expect(refreshCookie?.path).toBe('/api/v1/auth');
 		expect(refreshCookie?.secure).toBe(!inTestMode);
 	});
+
+	test("Story 113-2 (#2070) — la réponse de connexion ne porte pas le jeton de renouvellement", async ({
+		page,
+		context,
+	}) => {
+		await page.goto('/login');
+		await page.fill('#username', 'admin');
+		await page.fill('#password', 'admin123');
+		// Écoute posée avant le clic : la réponse du POST de connexion émis par l'écran.
+		const reponseLogin = page.waitForResponse(
+			(r) => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST',
+		);
+		await page.click('button[type="submit"]');
+		const reponse = await reponseLogin;
+		expect(reponse.status()).toBe(200);
+		const corps = await reponse.text();
+		expect(corps).not.toContain('refreshToken');
+		expect(corps).not.toContain('refresh_token');
+		await expect(page).toHaveURL('/');
+
+		// Le jeton reste dans le cookie HttpOnly.
+		const refreshCookie = (await context.cookies()).find((c) => c.name === 'kesh_refresh_token');
+		expect(refreshCookie).toBeDefined();
+		expect(refreshCookie?.httpOnly).toBe(true);
+	});
 });

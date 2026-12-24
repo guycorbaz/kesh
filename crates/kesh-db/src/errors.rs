@@ -2387,6 +2387,27 @@ pub enum DbError {
         line_total: rust_decimal::Decimal,
     },
 
+    /// Le produit `quantité × prix` d'une ligne de facture fournisseur dépasse ce
+    /// que `Decimal` représente (Story 111-1, #825) : refusé par
+    /// [`crate::repositories::supplier_invoices::purchase_lines_form`], jamais
+    /// paniqué. **Défense en profondeur** : la route plafonne la ligne bien avant
+    /// (`routes/limits.rs`), seul un appel direct y mène.
+    ///
+    /// Défaut de saisie → HTTP **400** `VALIDATION_ERROR`, « Ligne N : total de
+    /// ligne trop élevé ». `line` est le rang **1-based**.
+    #[error("La ligne {line} dépasse le total de ligne admis")]
+    SupplierLineOutOfRange { line: usize },
+
+    /// Le total (HT, TVA ou TTC) d'une facture fournisseur dépasse ce que
+    /// `Decimal` représente (Story 111-1, #825) : refusé par addition contrôlée
+    /// ([`kesh_core::accounting::purchase_invoice_totals`]), jamais paniqué.
+    /// Propagé par le brouillon et par la génération de l'écriture d'achat.
+    ///
+    /// Défaut de saisie → HTTP **400** `VALIDATION_ERROR`, « Total de la facture
+    /// trop élevé ».
+    #[error("Le total de la facture dépasse la valeur admise")]
+    SupplierInvoiceTotalOutOfRange,
+
     /// La date fournie ne tombe pas dans l'exercice courant de l'entité
     /// modifiée. Story 3.3 : empêche le déplacement d'une écriture vers
     /// un autre exercice via un simple changement de date.
@@ -3192,6 +3213,13 @@ pub enum DbError {
         journal_entry_id: i64,
     },
 
+    /// Story 72-6a (#2083) : le contact est client et a des factures émises
+    /// (validées, ou annulées par un avoir) ; décocher « Client » est refusé,
+    /// sans rien écrire. → `409 CONTACT_CLIENT_HAS_INVOICES`,
+    /// `details { invoiceCount }`.
+    #[error("Le contact est client et a {count} facture(s) émise(s) : il reste client")]
+    ContactClientHasInvoices { count: i64 },
+
     // --- Lettrage (Story 15-1a-i, #518) — refus de la primitive unique ---
     //
     // ⚠️ L'ordre des variantes ci-dessous suit les RANGS des refus de
@@ -3706,6 +3734,8 @@ impl DbError {
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
+            Self::SupplierLineOutOfRange { .. } => "VALIDATION_ERROR",
+            Self::SupplierInvoiceTotalOutOfRange => "VALIDATION_ERROR",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
             Self::AccountHasEntries { .. } => "ACCOUNT_HAS_ENTRIES",
             Self::AccountDesignatedInSettings { .. } => "ACCOUNT_DESIGNATED_IN_SETTINGS",
@@ -3784,6 +3814,7 @@ impl DbError {
             Self::ProjectReassignmentGroupedSettlement { .. } => {
                 "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT"
             }
+            Self::ContactClientHasInvoices { .. } => "CONTACT_CLIENT_HAS_INVOICES",
             Self::LetteringTooFewLines => "LETTERING_TOO_FEW_LINES",
             Self::LetteringTooManyLines { .. } => "LETTERING_TOO_MANY_LINES",
             Self::LetteringAccountsDiffer => "LETTERING_ACCOUNTS_DIFFER",

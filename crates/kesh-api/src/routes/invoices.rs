@@ -51,7 +51,8 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{
-    MAX_DECIMAL_SCALE, MAX_LINE_TOTAL, MAX_QUANTITY, MAX_UNIT_PRICE, line_scale_error, scale_within,
+    MAX_DECIMAL_SCALE, check_line_total_max, check_quantity_max, check_quantity_positive,
+    check_unit_price_max, check_unit_price_non_negative, line_scale_error, scale_within,
 };
 use crate::services::acces::ContexteAcces;
 use crate::services::factures::{self, DemandeEcheances, DemandeListeFactures, ReglementFacture};
@@ -427,6 +428,10 @@ pub struct InvoiceResponse {
     /// ailleurs (non calculé, même discipline que `amountDue`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpaid_reminder_fees: Option<Decimal>,
+    /// Story 72-6b (#2083) — rendu par `POST /invoices/{id}/validate` seulement :
+    /// `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_marked_client: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -447,6 +452,12 @@ impl InvoiceResponse {
     pub(crate) fn with_settlement(mut self, settled: Decimal, due: Decimal) -> Self {
         self.amount_settled = Some(settled);
         self.amount_due = Some(due);
+        self
+    }
+
+    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
+    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
+        self.contact_marked_client = Some(marked);
         self
     }
 
@@ -590,6 +601,7 @@ impl InvoiceResponse {
             amount_settled: None,
             amount_due: None,
             unpaid_reminder_fees: None,
+            contact_marked_client: None,
             version: invoice.version,
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
@@ -751,47 +763,25 @@ fn validate_line_shape(
     let unit_price = required(req.unit_price, "le prix unitaire")?;
     let vat_rate = required(req.vat_rate, "le taux de TVA")?;
 
-    if quantity <= Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : la quantité doit être strictement positive",
-            index + 1
-        )));
-    }
+    // Story 111-1 (#825) : planchers et plafonds sont les fonctions partagées de
+    // `limits.rs` (la facture fournisseur les appelle aussi) ; **l'ordre de leurs
+    // refus ne change pas** : plancher, échelle, plafond — la quantité, puis le
+    // prix, puis le total de ligne.
+    check_quantity_positive(index, quantity)?;
     if !scale_within(&quantity, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "la quantité"));
     }
-    if quantity > *MAX_QUANTITY {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : quantité trop élevée",
-            index + 1
-        )));
-    }
+    check_quantity_max(index, quantity)?;
 
-    if unit_price < Decimal::ZERO {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : le prix unitaire doit être positif ou nul",
-            index + 1
-        )));
-    }
+    check_unit_price_non_negative(index, unit_price)?;
     if !scale_within(&unit_price, MAX_DECIMAL_SCALE) {
         return Err(line_scale_error(index, "le prix unitaire"));
     }
-    if unit_price > *MAX_UNIT_PRICE {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : prix unitaire trop élevé",
-            index + 1
-        )));
-    }
+    check_unit_price_max(index, unit_price)?;
 
-    // Anti-overflow : `qty × unit_price` doit rester sous `MAX_LINE_TOTAL`
-    // pour garantir que `Σ line_total` sur MAX_LINES tient dans DECIMAL(19,4).
-    let line_total = quantity * unit_price;
-    if line_total > *MAX_LINE_TOTAL {
-        return Err(AppError::Validation(format!(
-            "Ligne {} : total de ligne trop élevé",
-            index + 1
-        )));
-    }
+    // Anti-overflow : `qty × unit_price` reste sous `MAX_LINE_TOTAL`. Le plafond
+    // du nombre de lignes de la facture client (`MAX_LINES`) borne la somme.
+    check_line_total_max(index, quantity, unit_price)?;
 
     Ok(NewInvoiceLine {
         description,
@@ -1136,7 +1126,7 @@ pub async fn create_invoice(
     let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::create", || {
         invoices::create_avec_avertissements(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             new.clone(),
             &prepare.avertissements,
         )
@@ -1265,7 +1255,7 @@ pub async fn update_invoice(
             company.id,
             id,
             req.version,
-            current_user.user_id,
+            current_user.acteur(),
             changes.clone(),
             &prepare.avertissements,
         )
@@ -1301,6 +1291,9 @@ pub async fn delete_invoice(
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e1, #536) par l'enveloppe
 /// `DbError` [`kesh_db::retry::retry_on_deadlock`].
 ///
+/// **Pose du rôle « client »** (Story 72-6b, #2083) : la validation coche la case
+/// « Client » du contact qui ne l'avait pas ; la réponse porte `contactMarkedClient`.
+///
 /// **Capacité du PDF** (Story 49-4a, #1364 ; fix-1374, #1374) : le PDF se rend sur
 /// autant de pages qu'il en faut ; un brouillon dont une ligne est plus haute qu'une
 /// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
@@ -1323,7 +1316,7 @@ pub async fn validate_invoice_handler(
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.user_id)
+        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
     })
     .await?;
     // Story 85-4a (AC-6) : les avertissements de la validation ; aucune
@@ -1334,7 +1327,8 @@ pub async fn validate_invoice_handler(
             validated.lines,
             state.horloge.aujourd_hui(),
         )?
-        .with_write_result(&[], validated.warnings),
+        .with_write_result(&[], validated.warnings)
+        .with_contact_marked_client(validated.client_role_added),
     ))
 }
 
@@ -1383,7 +1377,7 @@ pub async fn unvalidate_invoice_handler(
             &state.pool,
             company.id,
             id,
-            current_user.user_id,
+            current_user.acteur(),
             payload.version,
         )
     })
@@ -1666,7 +1660,7 @@ pub async fn settle_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::settle", || {
         kesh_db::repositories::invoice_settlements_write::settle_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             choice,
@@ -1784,7 +1778,7 @@ pub async fn write_off_invoice_handler(
     let outcome = kesh_db::retry::retry_on_deadlock("invoices::write_off", || {
         kesh_db::repositories::invoice_settlements_write::write_off_invoice(
             &state.pool,
-            current_user.user_id,
+            current_user.acteur(),
             company.id,
             id,
             nature,
@@ -1909,6 +1903,11 @@ pub struct InvoiceSettlementResponse {
     /// Story 25-4-d2a — la nature d'un solde (`discount`, `bank_fees`,
     /// `bad_debt`, `rounding`) ; `null` pour un règlement.
     pub write_off_nature: Option<String>,
+    /// Story 111-8 (#1826) — la part de **frais de rappel** encaissée par ce
+    /// règlement (échelle 2, `"0.00"` sans frais ni pour un solde). Elle
+    /// n'entre pas dans `amount` ; un règlement qui en porte une empêche
+    /// d'annuler le rappel (`REMINDER_FEE_COLLECTED`).
+    pub fee_amount: Decimal,
     pub cancellable: bool,
     /// Code du motif qui empêche l'annulation (`SettlementCancelBlocker::code`).
     pub cancel_blocked_by: Option<&'static str>,
@@ -1960,6 +1959,7 @@ pub async fn list_invoice_settlements_handler(
                 settled_on: s.settled_on,
                 settlement_type: s.settlement_type,
                 write_off_nature: s.write_off_nature,
+                fee_amount: s.fee_amount,
                 cancellable: hit.is_none(),
                 cancel_blocked_by: hit.as_ref().map(|h| h.0.code()),
                 cancel_blocked_label: hit.as_ref().and_then(|h| h.2.clone()),
@@ -2053,6 +2053,10 @@ const CSV_HEADER_FALLBACKS: [&str; 8] = [
 ///
 /// Format : UTF-8 + BOM, séparateur `;`, CRLF, montants suisses (1'234.56),
 /// dates dd.mm.yyyy. Limite dure 10'000 lignes (sinon 400).
+///
+/// Ordre : celui de la liste (`sortBy`, `sortDirection`, mêmes valeurs ; par
+/// défaut échéance croissante, NULL en dernier, égalités par identifiant
+/// décroissant), toutes pages comprises (#1929).
 pub async fn export_due_dates_csv_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -2375,6 +2379,54 @@ mod tests {
                 }));
             assert!(r.is_err(), "{t} doit être refusé à la désérialisation");
         }
+    }
+
+    /// Story 111-1 (AC5) — l'ordre des refus de la facture client est figé :
+    /// pour chaque champ, plancher, échelle, plafond ; la quantité avant le prix ;
+    /// le total de ligne en dernier. Une ligne qui cumule des défauts reçoit le
+    /// premier de cet ordre (les bornes sont partagées avec la facture
+    /// fournisseur, qui les groupe autrement : `to_new_supplier_invoice`).
+    #[test]
+    fn the_customer_invoice_refusals_keep_their_order() {
+        let refus = |q: Decimal, p: Decimal| {
+            message(validate_line(line("X", q, p, dec!(0)), 0).unwrap_err())
+        };
+        // Quantité au-delà du plafond ET prix négatif : la quantité d'abord.
+        assert_eq!(
+            refus(dec!(2000000), dec!(-1)),
+            "Ligne 1 : quantité trop élevée"
+        );
+        // Plancher de la quantité avant son échelle.
+        assert_eq!(
+            refus(dec!(-1.00001), dec!(1)),
+            "Ligne 1 : la quantité doit être strictement positive"
+        );
+        // Échelle de la quantité avant son plafond.
+        assert_eq!(
+            refus(dec!(2000000.00001), dec!(1)),
+            "Ligne 1 : la quantité doit avoir au plus 4 décimales"
+        );
+        // Plancher du prix avant son échelle, échelle avant plafond.
+        assert_eq!(
+            refus(dec!(1), dec!(-1.00001)),
+            "Ligne 1 : le prix unitaire doit être positif ou nul"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000.00001)),
+            "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales"
+        );
+        assert_eq!(
+            refus(dec!(1), dec!(2000000000)),
+            "Ligne 1 : prix unitaire trop élevé"
+        );
+        // Total de ligne en dernier.
+        assert_eq!(
+            refus(dec!(1000.01), dec!(1000000000)),
+            "Ligne 1 : total de ligne trop élevé"
+        );
+        // Un prix nul reste accepté, comme les trois valeurs limites.
+        assert!(validate_line(line("X", dec!(1), dec!(0), dec!(0)), 0).is_ok());
+        assert!(validate_line(line("X", dec!(1000), dec!(1000000000), dec!(0)), 0).is_ok());
     }
 
     /// Story 49-1a (AC11) : chaque montant manquant d'une ligne chiffrée est

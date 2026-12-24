@@ -364,8 +364,8 @@ const META_LINE_STEP: f32 = 4.5;
 /// Borne d'affichage du bloc métadonnées **de droite** (Story 16-3b, #151).
 ///
 /// Le bloc démarre à `meta_x = 120.0` et la page fait `PAGE_W = 210.0` avec une
-/// marge droite de 20 : **70 mm** disponibles — *moins* que les 100 mm du bloc
-/// gauche, d'où une constante distincte et non un réemploi d'`IDENTITY_MAX_CHARS`.
+/// marge droite de 20 : [`META_LARGEUR`] (**70 mm**) disponibles — *moins* que les 100 mm du
+/// bloc gauche, d'où une constante distincte et non un réemploi d'`IDENTITY_MAX_CHARS`.
 ///
 /// Calibrage par la méthode de cette dernière (table AFM Helvetica 9 pt,
 /// largeur moyenne des capitales 677/1000 em, 1 pt = 0,3528 mm) :
@@ -388,9 +388,32 @@ const META_LINE_STEP: f32 = 4.5;
 ///
 /// ⚠️ **Ce que le test de calibrage ne prouve PAS** : il montre la *cohérence*
 /// de la troncature (deux chaînes longues coupées à la même taille), jamais que
-/// la valeur *tient* dans la largeur disponible. Une constante trop généreuse y
-/// passerait sans être vue. La justesse repose sur le calcul ci-dessus.
+/// la valeur *tient* dans la largeur disponible. Le calcul ci-dessus repose sur la
+/// largeur **moyenne** des capitales : 32 caractères de capitales larges (`W`, `@`)
+/// mesurent ≈ 96 mm (`W`) à 103 mm (`@`) en corps 9 et dépassent [`META_LARGEUR`] (angle mort assumé de la
+/// 108-6, jumeau de #1229 : le texte reste dans la feuille et rien ne se perd).
 const META_MAX_CHARS: usize = 32;
+
+/// La largeur du bloc métadonnées de droite : de `META_X` à la marge droite de 20 mm,
+/// soit 70 mm (Story 108-6, #293). Une ligne « libellé: valeur » plus large se coupe en
+/// largeur sur plusieurs lignes ([`lignes_de_metadonnee`]).
+const META_LARGEUR: f32 = PAGE_W - 20.0 - META_X;
+
+/// Les lignes que le bloc de droite imprime pour une ligne « libellé: valeur » **non
+/// bornée** (numéro de pièce, date, référence d'origine, échéance), à 9 pt (Story 108-6,
+/// #293). **L'unique voie de coupe du bloc**, employée par [`build_meta_lines`] (page 1) et
+/// par [`dessiner_en_tete_court`] (pages de suite).
+///
+/// Une ligne qui tient dans [`META_LARGEUR`] est rendue **telle quelle**, à l'octet (les
+/// espaces multiples d'un numéro sont gardées) ; sinon [`couper_ligne_a`] la coupe entre deux
+/// mots, ou au dernier caractère qui tient pour un mot sans espace, sans rien perdre (les
+/// espaces multiples d'une ligne coupée se réduisent à une : angle mort assumé).
+fn lignes_de_metadonnee(ligne: &str) -> Vec<String> {
+    if largeur_mm(ligne, 9.0, false) <= META_LARGEUR {
+        return vec![ligne.to_string()];
+    }
+    couper_ligne_a(ligne, META_LARGEUR, 9.0)
+}
 
 /// Construit les lignes du bloc métadonnées (droite) : texte déjà formaté et
 /// tronqué, avec son ordonnée en mm. **Le titre reste hors extraction** — il est
@@ -409,26 +432,16 @@ const META_MAX_CHARS: usize = 32;
 /// suivante descend de `META_LINE_STEP`. Une ligne absente ne consomme aucun
 /// espace : c'est exactement l'invariant qu'AC6 vérifie.
 ///
-/// ⚠️ **La troncature ne s'applique qu'au numéro de client**, et le motif n'est
-/// PAS que les autres lignes seraient incapables de déborder.
+/// ⚠️ **La troncature à `META_MAX_CHARS` ne s'applique qu'au numéro de client**, et le motif
+/// n'est PAS que les autres lignes seraient incapables de déborder : une borne à
+/// `META_MAX_CHARS` **couperait du contenu existant** (« Réf. facture d'origine:
+/// FA-2026-0001 » fait 35 caractères et serait tronquée sur tout avoir français).
 ///
-/// Le motif est qu'une borne à `META_MAX_CHARS` **couperait du contenu
-/// existant** : « Réf. facture d'origine: FA-2026-0001 » fait 35 caractères et
-/// serait tronqué sur tout avoir français. La borne est donc réservée au champ
-/// que cette story introduit, et dont elle répond.
-///
-/// ⚠️ **Le débordement des autres lignes est un problème réel, distinct, et
-/// ANTÉRIEUR à cette story — suivi dans l'issue #293.** Le numéro de facture
-/// n'est pas « borné par le schéma de numérotation » : ce schéma est un champ
-/// libre de l'écran *Administration → Facturation*, et `invoice_format` le laisse
-/// rendre jusqu'à `MAX_RENDERED_LEN = 64` caractères — soit plus que les 50 du
-/// numéro de client. `origin_reference` est un numéro de facture, donc de même
-/// classe. Le traiter demande une borne PROPRE à ces lignes, plus haute, et un
-/// arbitrage sur ce qu'on coupe ; ce n'est pas le périmètre de la 16-3b.
-///
-/// *(La rédaction précédente affirmait que ces valeurs étaient « engendrées par
-/// le système, bornées par le schéma de numérotation ». Prémisse réfutée en
-/// passe 1 de `bmad-code-review`, `invoice_format.rs:25-27` à l'appui.)*
+/// Les autres lignes (numéro de la pièce, date, référence d'origine, échéance) sont **coupées
+/// en largeur** par [`lignes_de_metadonnee`] quand elles dépassent [`META_LARGEUR`] (108-6,
+/// #293) : une entrée par ligne rendue, chacune un pas de `META_LINE_STEP` plus bas, rien
+/// n'est perdu. Le numéro de client, borné, reste **une seule entrée** (angle mort assumé :
+/// des capitales larges peuvent dépasser [`META_LARGEUR`], voir [`META_MAX_CHARS`]).
 fn build_meta_lines(
     inv: &InvoicePdfData,
     i18n: &QrBillI18n,
@@ -441,21 +454,21 @@ fn build_meta_lines(
                 key: &'static str,
                 value: &str,
                 bounded: bool| {
-        if !out.is_empty() {
-            *y -= META_LINE_STEP;
-        }
         // ⚠️ La borne porte sur la LIGNE COMPLÈTE `"{libellé}: {valeur}"`, jamais
         // sur la seule valeur : les 32 caractères sont un budget de LARGEUR, et
         // couvrent donc nécessairement le libellé.
         let line = format!("{}: {}", i18n.get(key), value);
-        out.push((
-            if bounded {
-                truncate_display(&line, META_MAX_CHARS)
-            } else {
-                line
-            },
-            *y,
-        ));
+        let rendues = if bounded {
+            vec![truncate_display(&line, META_MAX_CHARS)]
+        } else {
+            lignes_de_metadonnee(&line)
+        };
+        for texte in rendues {
+            if !out.is_empty() {
+                *y -= META_LINE_STEP;
+            }
+            out.push((texte, *y));
+        }
     };
 
     push(
@@ -900,13 +913,17 @@ fn dessiner_en_tete_court(
         Mm(haut),
         helv_bold,
     );
-    layer.use_text(
-        format!("{}: {}", i18n.get("invoice-pdf-number"), inv.invoice_number),
-        9.0,
-        Mm(META_X),
-        Mm(bas),
-        helv,
-    );
+    // Le numéro se coupe en largeur comme à la page 1 (108-6, #293) : une seule voie.
+    let numero = format!("{}: {}", i18n.get("invoice-pdf-number"), inv.invoice_number);
+    for (i, texte) in lignes_de_metadonnee(&numero).into_iter().enumerate() {
+        layer.use_text(
+            texte,
+            9.0,
+            Mm(META_X),
+            Mm(bas - META_LINE_STEP * i as f32),
+            helv,
+        );
+    }
     layer.use_text(
         texte_imprime(&inv.debtor_name),
         9.0,
@@ -3194,8 +3211,11 @@ fn format_iban(iban: &str) -> String {
     out
 }
 
-/// Format QRR (27 digits) as groups — SIX: `XX XXXXX XXXXX XXXXX XXXXX XXXXX` (2+5×5).
-fn format_qrr(qrr: &str) -> String {
+/// Forme imprimée d'une QRR de 27 chiffres, en groupes séparés par une espace —
+/// SIX : `XX XXXXX XXXXX XXXXX XXXXX XXXXX` (2 + 5×5). Toute autre longueur est
+/// rendue telle quelle. Publique pour que les tests des autres crates lisent la
+/// forme que Kesh imprime vraiment, non une copie.
+pub fn format_qrr(qrr: &str) -> String {
     if qrr.len() != 27 {
         return qrr.to_string();
     }
@@ -5075,7 +5095,8 @@ mod tests {
         );
     }
 
-    /// **AC6-bis** — un numéro trop long est tronqué, jamais débordé, et la
+    /// **AC6-bis** — un numéro trop long est tronqué (en largeur moyenne ; capitales larges : angle
+    /// mort, voir `META_MAX_CHARS`), et la
     /// borne porte sur la **ligne complète**, libellé compris.
     ///
     /// C'est le piège le plus coûteux de la story : tronquer la seule valeur
@@ -5119,35 +5140,117 @@ mod tests {
         assert!(short.ends_with("CLI-1"), "« {short} »");
     }
 
-    /// Les autres lignes du bloc ne sont **pas** bornées à `META_MAX_CHARS`, et
-    /// c'est délibéré : borner à 32 couperait « Réf. facture d'origine:
-    /// F-2026-0042 » sur tout avoir français.
-    ///
-    /// ⚠️ Ce test fixe l'absence de borne **à 32**, pas l'absence de toute
-    /// borne. Le numéro de facture peut atteindre 64 caractères via un schéma
-    /// de numérotation configuré, et déborder de la page — problème antérieur à
-    /// cette story, suivi dans l'issue **#293**. Le jour où une borne propre aux
-    /// lignes système sera posée, ce test devra être ajusté, pas supprimé : ce
-    /// qu'il protège, c'est que la borne du numéro de client ne leur soit pas
-    /// appliquée telle quelle.
+    /// Les autres lignes du bloc ne sont **pas** bornées à `META_MAX_CHARS` (108-6, #293) :
+    /// borner à 32 couperait « Réf. facture d'origine: F-2026-0042 » sur tout avoir français.
+    /// Une référence d'origine qui déborde de `META_LARGEUR` se **coupe en largeur** sur
+    /// plusieurs lignes, sans rien perdre, et les lignes qui suivent descendent d'autant.
     #[test]
-    fn system_generated_meta_lines_are_not_truncated() {
+    fn la_reference_d_origine_longue_est_entiere_sur_plusieurs_lignes() {
         let (_, base, i18n) = invoice_fixture();
-        let origin = "Réf. facture d'origine très longue F-2026-0042";
-        let lines = build_meta_lines(
+        let origin = "FACTURE-CLIENT-2026-0001-RENOVATION-IMMEUBLE-RUE-DU-LAC-LOT-B-3";
+        let avec = build_meta_lines(
             &InvoicePdfData {
                 origin_reference: Some(origin.into()),
+                reminder: None,
+                ..base.clone()
+            },
+            &i18n,
+            100.0,
+        );
+        let sans = build_meta_lines(
+            &InvoicePdfData {
+                origin_reference: Some("F-2026-0042".into()),
                 reminder: None,
                 ..base
             },
             &i18n,
             100.0,
         );
-        let line = meta_line_text(&lines, i18n.get("invoice-pdf-origin-reference"));
-        assert!(
-            line.ends_with(origin),
-            "la référence d'origine ne doit pas être tronquée : « {line} »"
+        let label = i18n.get("invoice-pdf-origin-reference");
+        let debut = avec
+            .iter()
+            .position(|(t, _)| t.starts_with(label))
+            .expect("ligne de la référence d'origine");
+        let fin = avec
+            .iter()
+            .position(|(t, _)| t.starts_with(i18n.get("invoice-pdf-due-date")))
+            .expect("échéance");
+        let ligne_de_la_reference: String =
+            avec[debut..fin].iter().map(|(t, _)| t.as_str()).collect();
+        assert!(fin - debut >= 2, "{avec:?}");
+        assert_eq!(
+            ligne_de_la_reference.replace(' ', ""),
+            format!("{label}: {origin}").replace(' ', ""),
+            "rien ne se perd"
         );
+        for (t, _) in &avec[debut..fin] {
+            assert!(largeur_mm(t, 9.0, false) <= META_LARGEUR, "« {t} » déborde");
+        }
+        // L'échéance descend d'autant de pas que la référence a de lignes de plus.
+        let echeance = |v: &[(String, f32)]| v.last().unwrap().1;
+        let en_plus = (fin - debut) - 1;
+        assert!(
+            (echeance(&sans) - en_plus as f32 * META_LINE_STEP - echeance(&avec)).abs() < 0.001
+        );
+    }
+
+    /// **108-6** — la constante du bloc de droite : 70 mm, de `META_X` à la marge de 20 mm.
+    #[test]
+    fn meta_largeur_vaut_70() {
+        assert_eq!(META_LARGEUR, 70.0);
+    }
+
+    /// **108-6, D1** — une ligne qui tient est rendue **telle quelle**, espaces doubles
+    /// comprises (`couper_ligne_a` les réduirait à une).
+    #[test]
+    fn une_ligne_qui_tient_est_rendue_telle_quelle() {
+        let ligne = "Invoice number: F-2026  0042";
+        assert_eq!(lignes_de_metadonnee(ligne), vec![ligne.to_string()]);
+    }
+
+    /// **108-6, D1** — un mot sans espace trop large se coupe au dernier caractère qui tient,
+    /// sans trait d'union ; la jointure redonne l'entrée.
+    #[test]
+    fn un_mot_sans_espace_se_coupe_au_dernier_caractere_qui_tient() {
+        let numero = "W".repeat(40);
+        let ligne = format!("Invoice number: {numero}");
+        let lignes = lignes_de_metadonnee(&ligne);
+        assert_eq!(lignes.len(), 3, "{lignes:?}");
+        assert_eq!(lignes[0], "Invoice number:");
+        for l in &lignes {
+            assert!(largeur_mm(l, 9.0, false) <= META_LARGEUR, "« {l} »");
+        }
+        assert_eq!(lignes[1..].concat(), numero);
+        // Un caractère de plus ne tiendrait pas sur la ligne pleine.
+        assert!(largeur_mm(&format!("{}W", lignes[1]), 9.0, false) > META_LARGEUR);
+    }
+
+    /// **108-6, AC7, D3** — le numéro de client reste **une seule entrée**, tronquée à
+    /// `META_MAX_CHARS`, même si la ligne tronquée (capitales larges) dépasse `META_LARGEUR` :
+    /// elle ne passe pas par `lignes_de_metadonnee`.
+    #[test]
+    fn une_ligne_de_client_en_capitales_larges_reste_une_seule_entree() {
+        let (_, base, i18n) = invoice_fixture();
+        let lines = build_meta_lines(
+            &InvoicePdfData {
+                debtor_client_number: Some("W".repeat(40)),
+                ..base
+            },
+            &i18n,
+            100.0,
+        );
+        let label = i18n.get("invoice-pdf-client-number");
+        let clients: Vec<&(String, f32)> =
+            lines.iter().filter(|(t, _)| t.starts_with(label)).collect();
+        assert_eq!(clients.len(), 1, "{lines:?}");
+        assert_eq!(clients[0].0.chars().count(), META_MAX_CHARS);
+        assert!(clients[0].0.ends_with('…'));
+        assert!(largeur_mm(&clients[0].0, 9.0, false) > META_LARGEUR);
+        let suivante = lines
+            .iter()
+            .find(|(t, _)| t.starts_with(i18n.get("invoice-pdf-date")))
+            .unwrap();
+        assert!((clients[0].1 - META_LINE_STEP - suivante.1).abs() < 0.001);
     }
 
     /// Texte de la ligne dont le libellé est `label`.

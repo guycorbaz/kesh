@@ -141,9 +141,9 @@ Kesh prépare l'archive à votre demande, et votre navigateur la télécharge.
     \item Le nom de la société y est en minuscules, sans accents, coupé à 20 caractères. Les espaces et les signes deviennent un tiret~: «~Müller \& Fils SA~» donne \texttt{muller-fils-sa}.
     \item Quand le fichier est prêt, l'écran dit «~Export téléchargé.~» % R021
     \item En cas d'échec, l'écran dit «~Impossible de générer l'export global. Vérifiez votre connexion et réessayez.~» ou «~L'export global n'a pas pu être généré. Si le problème persiste, contactez le support.~» Relancez l'export.
-    \item Kesh lit les données l'une après l'autre. Une saisie faite pendant l'export peut n'y entrer qu'en partie, par exemple une ligne sans sa pièce. % R022
-    \item La sauvegarde complète lit toutes les données au même instant.
-    \item Chaque export s'inscrit au journal d'audit, sous «~Export global effectué~» (\S\ref{sec:tracabilite}). Deux exports des mêmes livres diffèrent donc par \texttt{audit\_log.csv}. % R023
+    \item L'export est une \textbf{photographie à un instant}. Kesh lit toutes les tables dans un seul instantané de la base, pris au début de l'export : les saisies, modifications et suppressions faites pendant sa préparation n'y figurent pas (l'export montre les livres tels qu'ils étaient alors), et une saisie ou une suppression faite pendant ce temps ne peut plus y laisser une ligne sans son en-tête (une ligne de facture sans sa facture), ni un en-tête privé de ses lignes (une écriture sans ses lignes). L'export ne bloque aucune saisie. La sauvegarde complète lit de la même façon (manuel d'administration, chapitre \emph{Sauvegarde et restauration}). % R022
+    \item Les données de la société (\texttt{company.csv}), lues un instant avant l'instantané, peuvent différer d'une modification (un renommage, une adresse) faite pendant le même export.
+    \item Chaque export s'inscrit au journal d'audit, sous «~Export global effectué~» (\S\ref{sec:tracabilite}), \emph{après} l'instantané : la ligne n'est donc pas dans le fichier qu'elle décrit. Deux exports des mêmes livres diffèrent par \texttt{audit\_log.csv}. % R023
 \end{itemize}
 
 %%── 5 ──

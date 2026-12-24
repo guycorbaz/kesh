@@ -248,6 +248,8 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	// plans livrés (1010 Poste, 1020 Banque) — G4-bis lit le catalogue, G13 tient le repli égal.
 	'bank-accounts-labels-page-subtitle',
 	'bank-accounts-tooltip-journal-account',
+	// Story 112-1 (#1915) : sous-titre de l'écran Réconciliation, un seul site (+page.svelte).
+	'reconciliation-page-subtitle',
 	// Story 15-1a2-0 (#518) — le rang 2 bis, un texte par famille d'annulation.
 	'settlement-cancel-blocked-lettering-closed',
 	'reconciliation-cancel-blocked-lettering-closed',
@@ -406,7 +408,7 @@ describe('les replis frontend à site unique suivent le catalogue fr-CH (G13)', 
  */
 const PREFIXES_REPLI_EGAL_AU_CATALOGUE: Readonly<Record<string, number>> = {
 	// 95 → 97 à la remédiation de la revue de code P1 de la 32-7 (`-settings-retry`, `-form-expires-invalid`).
-	'mcp-server-': 97,
+	'mcp-server-': 99,
 	'mcp-sends-': 50,
 	'mcp-prompts-': 94,
 };

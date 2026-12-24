@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use chrono::NaiveDate;
 use kesh_core::accounting::vat_lines::VatLineRole;
 use kesh_db::entities::contact::{ContactType, NewContact};
-use kesh_db::entities::{NewInvoice, NewInvoiceLine};
+use kesh_db::entities::{Acteur, NewInvoice, NewInvoiceLine};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::invoice_settlements::{
     SALE_VAT_LINE_ROLES, SaleVatLine, sale_vat_lines, sale_vat_lines_with_roles,
@@ -27,7 +27,7 @@ use sqlx::MySqlPool;
 async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
@@ -89,12 +89,17 @@ async fn validated(
         vat_rounding: Default::default(),
         reverse_charge: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("facture");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
     let (entry, rounding): (i64, Decimal) =
         sqlx::query_as("SELECT journal_entry_id, rounding_amount FROM invoices WHERE id = ?")
             .bind(inv.id)

@@ -31,6 +31,7 @@ import {
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { aucunElement } from './helpers/toasts';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -116,7 +117,7 @@ test('reports project-expenses tab generates end-to-end (Story 19-6a)', async ({
 		/^Dépenses par compte analytique/i,
 	);
 	await expect(page.getByTestId('project-expenses-empty')).toBeVisible();
-	await expect(page.getByRole('alert')).not.toBeVisible({ timeout: 1500 }).catch(() => {});
+	await aucunElement(page, page.getByRole('alert'), 'aucune alerte attendue');
 
 	await disposeContextSafe(api);
 });
@@ -148,7 +149,7 @@ test('reports project-return tab generates end-to-end (Story 19-6b)', async ({ p
 		/^Rendement par compte analytique/i,
 	);
 	await expect(page.getByTestId('project-return-empty')).toBeVisible();
-	await expect(page.getByRole('alert')).not.toBeVisible({ timeout: 1500 }).catch(() => {});
+	await aucunElement(page, page.getByRole('alert'), 'aucune alerte attendue');
 
 	await disposeContextSafe(api);
 });
@@ -177,10 +178,11 @@ test('reports page generates balance sheet end-to-end (AC #28, T12.1)', async ({
 	// Soit l'empty-state message s'affiche (cas sans écriture, attendu pour
 	// `with-company`), soit une réponse non-vide avec des montants suisses.
 	// On valide qu'AU MOINS un des deux a lieu (pas d'erreur backend rendue).
-	await expect(page.getByRole('alert')).not.toBeVisible({ timeout: 2000 }).catch(() => {});
 	const emptyMsg = page.getByText(/aucune écriture/i);
 	const totalActifs = page.getByText(/total actifs/i);
 	await expect(emptyMsg.or(totalActifs)).toBeVisible({ timeout: 5000 });
+	// Après la réponse (le bilan est rendu) : une lecture avant elle précéderait l'erreur éventuelle.
+	await aucunElement(page, page.getByRole('alert'), 'aucune alerte attendue');
 });
 
 test('reports page has zero axe a11y violations (empty state)', async ({ page }) => {

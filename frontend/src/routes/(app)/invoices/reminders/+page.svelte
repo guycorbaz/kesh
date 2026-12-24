@@ -344,9 +344,7 @@
 	</div>
 
 	{#if !canManage}
-		<p class="text-sm text-text-muted" data-testid="reminders-forbidden">
-			{i18nMsg('reminders-forbidden', 'Accès réservé aux comptables et administrateurs.')}
-		</p>
+		<!-- 108-4 : rien à dire — la garde de route renvoie à l'échéancier ; filet d'un rôle changé en session (le 403 règle). -->
 	{:else}
 		<!-- Barre d'action lot (105-4 : absente pendant le chargement et sous l'avis d'erreur) -->
 		{#if !loading && !loadError}

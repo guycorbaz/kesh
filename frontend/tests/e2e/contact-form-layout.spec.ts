@@ -62,7 +62,7 @@ const boitesEnsemble = (page: Page, sels: string[]) =>
 	}), sels);
 const fiche = (page: Page) => page.getByTestId('contact-form-panel');
 
-/** Repère d'un élément focalisé : son `id`, son `data-testid`, ou « annuler » pour le bouton du pied. */
+/** Repère d'un élément focalisé : son `id` ou son `data-testid`. */
 const reperer = (page: Page) =>
 	page.evaluate(() => {
 		const e = document.activeElement as HTMLElement | null;
@@ -70,7 +70,6 @@ const reperer = (page: Page) =>
 		if (e.id) return e.id;
 		const t = e.getAttribute('data-testid');
 		if (t) return t;
-		if (e.tagName === 'BUTTON' && e.getAttribute('type') === 'button' && e.closest('form')) return 'annuler';
 		return `${e.tagName.toLowerCase()}?`;
 	});
 
@@ -112,16 +111,22 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 
 	test('AC2 — à 1280 px : l’e-mail est à gauche de la rue ; IDE à gauche ; paiement à droite (M2, M3)', async ({ page }) => {
 		await ouvrirCreation(page, 1280);
-		const email = await boite(page, '#form-email');
-		const rue = await boite(page, '#form-street');
+		// Lues ensemble (un seul `evaluate`) : le panneau défile en douceur à l'ouverture, et deux
+		// lectures successives comparaient deux instants (66 à 72 px mesurés sur le serveur d'exécution).
+		const [email, rue, gauche, droite, ide, numero, jours, conditions] = await boitesEnsemble(page, [
+			'#form-email',
+			'#form-street',
+			'[data-testid="contact-form-col-identity"]',
+			'[data-testid="contact-form-col-address"]',
+			'#form-ide',
+			'#form-client-number',
+			'#form-payment-terms-days',
+			'#form-payment-terms',
+		]);
 		expect(email.x + email.width).toBeLessThanOrEqual(rue.x);
-		const gauche = await boite(page, '[data-testid="contact-form-col-identity"]');
-		const droite = await boite(page, '[data-testid="contact-form-col-address"]');
-		const ide = await boite(page, '#form-ide');
 		expect(ide.x).toBeGreaterThanOrEqual(gauche.x);
 		expect(ide.x + ide.width).toBeLessThanOrEqual(droite.x);
-		for (const id of ['form-client-number', 'form-payment-terms-days', 'form-payment-terms']) {
-			const b = await boite(page, `#${id}`);
+		for (const [id, b] of [['form-client-number', numero], ['form-payment-terms-days', jours], ['form-payment-terms', conditions]] as const) {
 			expect(b.x, id).toBeGreaterThanOrEqual(droite.x);
 		}
 		// La rue est en haut de la colonne de droite (sous la légende du bloc Adresse).
@@ -157,7 +162,7 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 	test('AC4 — ordre de tabulation d’une entreprise, à 1280 et à 600 px (M3, M4)', async ({ page }) => {
 		const attendu = [
 			'form-type', 'form-name', 'contact-form-is-client', 'contact-form-is-supplier', 'form-ide',
-			'form-vat-number', 'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'annuler', 'contact-form-submit',
+			'form-vat-number', 'form-email', 'form-phone', 'form-language', ...SUITE_DROITE, 'contact-form-cancel', 'contact-form-submit',
 		];
 		await ouvrirCreation(page, 1280);
 		expect(await parcours(page, { 'form-name': 'Atelier Essai Deux Colonnes' })).toEqual(attendu);

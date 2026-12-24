@@ -52,7 +52,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
     .expect("contact");
     let inv = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,

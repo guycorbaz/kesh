@@ -313,7 +313,7 @@ async fn reverse_permis_annulation_depuis_la_fiche_refusee(pool: MySqlPool) {
     let inv = facture_validee(&pool, &ctx, sous_la_borne()).await;
     let out = invoice_settlements_write::settle_invoice(
         &pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         ctx.s.company_id,
         inv,
         SettlementChoice::InternalAccount {
@@ -495,7 +495,7 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
     .unwrap();
     let inv = invoices::create(
         pool,
-        ctx.s.admin_user_id,
+        Acteur::utilisateur(ctx.s.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,

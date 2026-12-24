@@ -182,6 +182,11 @@ export interface InvoiceResponse {
 	 * Jamais recalculés côté client ; absents ou `null` valent zéro.
 	 */
 	unpaidReminderFees?: string | null;
+	/**
+	 * Story 72-6b — présent dans la **seule** réponse de `POST /invoices/{id}/validate` :
+	 * `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
+	 */
+	contactMarkedClient?: boolean;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
@@ -430,6 +435,11 @@ export interface InvoiceSettlementResponse {
 	settlementType: 'bank_transfer' | 'internal_account' | 'write_off';
 	/** La nature d'un solde ; `null` pour un règlement. */
 	writeOffNature: WriteOffNature | null;
+	/**
+	 * Story 111-8 (#1826) — la part de frais de rappel encaissée par ce règlement,
+	 * au centime (`"0.00"` sans frais). Un règlement > 0 empêche d'annuler le rappel.
+	 */
+	feeAmount: string;
 	cancellable: boolean;
 	cancelBlockedBy: InvoiceSettlementCancelCode | null;
 	/** Le numéro du compte archivé, quand c'est le motif. */

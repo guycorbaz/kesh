@@ -28,6 +28,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -139,7 +140,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -248,7 +249,7 @@ async fn requete(
 async fn contact(pool: &MySqlPool, ctx: &Contexte, nom: &str, fournisseur: bool) -> i64 {
     contacts::create(
         pool,
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: ctx.company_id(),
@@ -2396,7 +2397,7 @@ async fn payment_batch_creation_is_replayed_when_it_is_the_deadlock_victim(pool:
                 expense_account_id: ctx.compte("4000"),
             }],
         },
-        ctx.societe.admin_user_id,
+        Acteur::utilisateur(ctx.societe.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

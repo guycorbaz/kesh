@@ -281,7 +281,7 @@ pub enum AppError {
     /// groupes du plan (`POST /api/v1/accounts/groups`, Story 46-5a, décision
     /// du 2026-11-22, Q9), qui se fait à l'écran du plan, de même que la pose en
     /// lot des codes TVA par défaut (`POST /api/v1/accounts/vat-defaults`, Story
-    /// 82-3a : `update_in_tx` trace au nom de l'utilisateur seul) ; et le téléchargement
+    /// 82-3a : elle reste réservée à la session) ; et le téléchargement
     /// par l'API des transactions PayPal (`/api/v1/paypal-downloads*`, Epic 38)
     /// et des versements Stripe (`/api/v1/stripe-downloads*`, Epic 40), qui
     /// servent un secret de l'Administrateur à sa seule session. D'où un message
@@ -9164,6 +9164,35 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()
                 }
+                // Story 111-1 (#825) — défense en profondeur : un produit `quantité ×
+                // prix` que `Decimal` ne représente pas, atteint par un appel direct
+                // de `purchase_lines_form` (la route plafonne la ligne avant). Même
+                // texte que le plafond de la route (`limits::check_line_total_max`).
+                DbError::SupplierLineOutOfRange { line } => {
+                    let fallback = format!("Ligne {line} : total de ligne trop élevé");
+                    let mut args = FluentArgs::new();
+                    args.set("line", line.to_string());
+                    build_response(
+                        StatusCode::BAD_REQUEST,
+                        "VALIDATION_ERROR",
+                        &t_args(
+                            "supplier-invoices-errors-line-out-of-range",
+                            &fallback,
+                            &args,
+                        ),
+                    )
+                }
+                // Story 111-1 (#825) — le total d'une facture fournisseur dépasse ce
+                // que `Decimal` représente (addition contrôlée) : 400, jamais une
+                // panique. Même texte que le plafond de total de la route.
+                DbError::SupplierInvoiceTotalOutOfRange => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "VALIDATION_ERROR",
+                    &t(
+                        "supplier-invoices-errors-total-out-of-range",
+                        "Total de la facture trop élevé",
+                    ),
+                ),
                 // ⛔ Story 24-4c (#380) — le verrou de période. **400 et non 409** :
                 // ce qui est invalide, c'est la DATE PROPOSÉE, pas l'état de la
                 // ressource visée (asymétrie figée par la 24-4a et suivie par la
@@ -9317,6 +9346,22 @@ impl IntoResponse for AppError {
                                 "invoiceId": invoice_id,
                                 "journalEntryId": journal_entry_id,
                             },
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 72-6a (#2083) — un client qui a des factures émises le reste :
+                // refus d'état (409) ; le nombre voyage dans `details`, l'écran le
+                // dit sous la case.
+                DbError::ContactClientHasInvoices { count } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "CONTACT_CLIENT_HAS_INVOICES",
+                            "message": t(
+                                "error-contact-client-has-invoices",
+                                "Ce contact a des factures émises : il reste client.",
+                            ),
+                            "details": { "invoiceCount": count },
                         }
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
@@ -10562,6 +10607,23 @@ mod tests {
         );
         let message = json["error"]["message"].as_str().unwrap();
         assert!(!message.contains("concordance"), "{message}");
+    }
+
+    /// Story 72-6a (#2083, M11, M12) — le refus de décocher un client à factures
+    /// émises : 409, code constant, `details.invoiceCount`.
+    #[tokio::test]
+    async fn contact_client_has_invoices_rend_409_et_le_nombre() {
+        let resp =
+            AppError::Database(DbError::ContactClientHasInvoices { count: 3 }).into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "CONTACT_CLIENT_HAS_INVOICES");
+        assert_eq!(body["error"]["details"]["invoiceCount"], 3);
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|m| !m.is_empty())
+        );
     }
 
     /// Story 50-solde (#1492, AC-2) — le refus de doublon que la couche base

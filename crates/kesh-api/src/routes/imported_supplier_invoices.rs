@@ -194,7 +194,7 @@ async fn complete_import_once(
     ),
     AppError,
 > {
-    let user_id = current_user.user_id;
+    let acteur = current_user.acteur();
 
     let mut tx = pool
         .begin()
@@ -233,7 +233,7 @@ async fn complete_import_once(
         let (created, saisie) = supplier_invoices::create_draft_in_tx_with_options(
             &mut tx,
             new,
-            user_id,
+            acteur,
             req.duplicate_policy(),
             req.options_saisie(montant_du_qr),
         )
@@ -283,8 +283,10 @@ async fn complete_import_once(
 /// `NewSupplierInvoice` depuis le corps et la ligne du document, dans cet ordre
 /// de refus — devise (`CURRENCY_NOT_SUPPORTED`, document avec QR seulement),
 /// routage IBAN et cohérence QRR (`IBAN_REFERENCE_MISMATCH`), la conversion
-/// commune (échelle des lignes, échéance, coordonnées : `QR_FIELDS_FROM_DOCUMENT`
-/// si le corps en porte). Rend aussi le **montant du QR** (`None` sans QR) :
+/// commune (`to_new_supplier_invoice` : planchers, échelles, plafonds, taux de
+/// TVA de 0 à 100 et total de la facture — tous en `400 VALIDATION_ERROR` —, puis
+/// l'échéance et les coordonnées : `QR_FIELDS_FROM_DOCUMENT` si le corps en
+/// porte). Rend aussi le **montant du QR** (`None` sans QR) :
 /// depuis la Story 85-7a (C-7a-13), la forme des lignes puis `AMOUNT_MISMATCH`
 /// se jugent dans le dépôt, sur les lignes résolues (code, taux, forme,
 /// convention), après les refus de code et de taux.
@@ -372,7 +374,10 @@ pub(crate) fn new_from_document(
         //     l'écriture (`OptionsSaisie::montant_du_qr`), à l'égalité EXACTE
         //     (`total_amount` = montant du QR = `expected_payment_amount` par
         //     construction, F-OPUS-2). Un document sans QR (`amount` à `None`,
-        //     Story 30-2a) n'est pas comparé.
+        //     Story 30-2a) n'est pas comparé. Story 111-1 (#825) : la positivité,
+        //     le taux et le plafond du total se sont jugés plus haut
+        //     (`to_new_supplier_invoice`, 400) ; le dépôt contrôle encore les
+        //     sommes (débordement en 400, jamais une panique).
         Ok((new, staging.amount))
     }
 }

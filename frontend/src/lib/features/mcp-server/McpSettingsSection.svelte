@@ -215,6 +215,23 @@
 					{i18nMsg('mcp-server-state-off', 'Désactivé : /mcp répond comme une adresse qui n’existe pas.')}
 				{/if}
 			</p>
+			<!-- #804 : la phrase ci-dessus dit l'état enregistré ; cette ligne dit que la case cochée
+			     en diffère. Région vive présente dès l'ouverture, vide, comme l'avis de la société. -->
+			<p class="text-sm text-warning" role="status" data-testid="mcp-server-state-pending">
+				{#if actif !== lus.enabled}
+					{#if actif}
+						{i18nMsg(
+							'mcp-server-state-pending-on',
+							'Modification non enregistrée : le serveur sera activé à l’enregistrement.',
+						)}
+					{:else}
+						{i18nMsg(
+							'mcp-server-state-pending-off',
+							'Modification non enregistrée : le serveur sera désactivé à l’enregistrement.',
+						)}
+					{/if}
+				{/if}
+			</p>
 		</div>
 
 		<label class="flex items-center gap-2 text-sm font-medium">

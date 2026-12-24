@@ -868,7 +868,7 @@ async fn facture_validee(
 ) -> i64 {
     let (inv, _) = invoices::create(
         pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -998,7 +998,7 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
                         })
                         .collect(),
                 },
-                seeded.admin_user_id,
+                Acteur::utilisateur(seeded.admin_user_id),
             )
             .await
             .expect("facture fournisseur")

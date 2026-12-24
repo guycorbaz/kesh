@@ -979,7 +979,7 @@ async fn facture_validee(pool: &MySqlPool, c: &Ctx, date: NaiveDate) -> i64 {
     let (contact, _) = seed_contact_and_product(pool, c.cid()).await.unwrap();
     let (inv, _) = invoices::create(
         pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,

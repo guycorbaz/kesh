@@ -775,6 +775,26 @@ pub async fn sonde_verrou_nowait(pool: &MySqlPool, sql: &str, id: i64) -> bool {
     }
 }
 
+/// L'instant `NOW(3) + secondes` **lu à l'horloge de MariaDB**, rendu en
+/// `NaiveDateTime` (même fuseau que les colonnes `DATETIME`) — #1208.
+///
+/// Les dépôts jugent une échéance par `NOW(3)` (`refresh_tokens`,
+/// `password_reset_tokens`, `mcp_keys`) : c'est la base qui juge, pour tous les
+/// processus. Un test qui pose « il y a une heure » par l'horloge **de son
+/// processus** (`Utc::now()`) se trompe dès que les deux horloges divergent
+/// (recette `faketime`, `KESH_TEST_INSTANT` : le processus est en 2027, la base
+/// en 2026) : l'échéance n'est plus échue pour la base. On la pose donc par la
+/// base elle-même. `secondes` est négatif pour une échéance échue.
+pub async fn echeance_par_la_base(
+    pool: &MySqlPool,
+    secondes: i64,
+) -> Result<chrono::NaiveDateTime, sqlx::Error> {
+    sqlx::query_scalar("SELECT NOW(3) + INTERVAL ? SECOND")
+        .bind(secondes)
+        .fetch_one(pool)
+        .await
+}
+
 /// Une version de prompt telle que les tests la comparent : `(origin, state,
 /// nature, body)`.
 pub type VersionComparee = (String, String, String, Option<String>);
@@ -909,6 +929,52 @@ pub async fn seed_reminded_invoice(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Premier instant que l'exercice du décor (`2020-01-01` à `2030-12-31`) ne tient plus
+    /// sûrement : un montage suit le jour du test et pose ses pièces sur N-1 et N, donc il
+    /// reste juste jusqu'au **2029-12-31** (`docs/testing.md`, § *Les tests dans une autre
+    /// année*). On s'arrête un an avant l'échéance, pour ne pas la découvrir le jour même.
+    const FIN_DE_LA_GARDE_DU_DECOR: (i32, u32, u32) = (2029, 1, 1);
+
+    /// `Err(message)` si `instant` atteint [`FIN_DE_LA_GARDE_DU_DECOR`] — #1197.
+    fn exercice_du_decor_tient_encore(
+        instant: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), String> {
+        use chrono::TimeZone;
+        let (y, m, d) = FIN_DE_LA_GARDE_DU_DECOR;
+        let limite = chrono::Utc.with_ymd_and_hms(y, m, d, 0, 0, 0).unwrap();
+        if instant >= limite {
+            return Err(format!(
+                "#1197 : l'exercice du décor (2020-01-01 à 2030-12-31, `seed_accounting_company`) \
+                 est à moins d'un an de sa fin ({instant}). Élargir l'exercice du décor \
+                 (`test_fixtures.rs`, `scripts/seed-dev-db.sql`, les specs et tests qui citent \
+                 2020/2030) et mettre à jour `docs/testing.md` (§ *Les tests dans une autre année*)."
+            ));
+        }
+        Ok(())
+    }
+
+    /// #1197 — la garde : le jour **réel** (non `KESH_TEST_INSTANT`, que la recette de 2029 pose
+    /// à dessein) est antérieur au 2029-01-01. Rouge un an avant l'échéance de l'exercice du
+    /// décor, qui tombe sinon sans signe avant-coureur.
+    #[test]
+    fn l_exercice_du_decor_tient_encore_un_an() {
+        exercice_du_decor_tient_encore(chrono::Utc::now()).unwrap_or_else(|m| panic!("{m}"));
+    }
+
+    /// #1197 — sonde positive de la garde : sous un jour réel simulé du 2029-01-01 elle rougit,
+    /// la veille elle est verte ; sans cela, un « vert » ne prouverait rien.
+    #[test]
+    fn la_garde_du_decor_rougit_au_2029_01_01() {
+        use chrono::TimeZone;
+        let veille = chrono::Utc
+            .with_ymd_and_hms(2028, 12, 31, 23, 59, 59)
+            .unwrap();
+        let jour_j = chrono::Utc.with_ymd_and_hms(2029, 1, 1, 0, 0, 0).unwrap();
+        assert!(exercice_du_decor_tient_encore(veille).is_ok());
+        let err = exercice_du_decor_tient_encore(jour_j).unwrap_err();
+        assert!(err.contains("#1197"), "{err}");
+    }
 
     /// Teste que `seed_accounting_company` produit un état complet et
     /// cohérent. Utilise `sqlx::test` pour DB éphémère.

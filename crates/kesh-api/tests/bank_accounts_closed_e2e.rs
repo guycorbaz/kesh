@@ -23,6 +23,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -135,7 +136,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -410,7 +411,7 @@ impl Ctx {
     async fn contact(&self, nom: &str, fournisseur: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
                 vat_number: None,
                 company_id: self.company_id(),
@@ -470,7 +471,7 @@ impl Ctx {
                     expense_account_id: self.seeded.accounts["4000"],
                 }],
             },
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
         )
         .await
         .expect("facture fournisseur")
@@ -1742,7 +1743,7 @@ impl Annulation {
                 .map(|_| ())
             }
             Annulation::FactureFournisseur(f) => {
-                supplier_invoices::cancel_in_tx(tx, company_id, f, user_id)
+                supplier_invoices::cancel_in_tx(tx, company_id, f, Acteur::utilisateur(user_id))
                     .await
                     .map(|_| ())
             }

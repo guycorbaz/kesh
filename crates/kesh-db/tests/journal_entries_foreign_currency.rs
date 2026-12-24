@@ -988,7 +988,7 @@ async fn ac4_ouverture_a_deux_devises_exemptee(pool: MySqlPool) {
         &pool,
         dec.s.company_id,
         dec.s.fiscal_year_id,
-        dec.s.admin_user_id,
+        Acteur::utilisateur(dec.s.admin_user_id),
         corps(),
     )
     .await

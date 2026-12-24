@@ -7,6 +7,7 @@
  * règlement et la fenêtre du règlement groupé s'en servent.
  */
 
+import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import {
 	withoutForeignCurrency,
 	type AccountResponse,
@@ -27,11 +28,17 @@ export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountR
 
 /**
  * Le libellé « numéro nom » d'un compte, repli `#id` quand il n'est pas dans la
- * liste (même patron que `accountLabel` du règlement groupé).
+ * liste (même patron que `accountLabel` du règlement groupé). Un compte archivé
+ * (présent dans la liste complète) porte le marqueur « (archivé) », comme aux réglages de facturation.
+ * Le dialogue de règlement ne reçoit que les comptes actifs : un compte de frais archivé
+ * y apparaît en `#id`, angle mort assumé (les paiements qui portent des frais sont alors
+ * refusés, revue de la fusion de la 112-5b ; suivi par #2203).
  */
 export function feeAccountLabel(accounts: AccountResponse[], id: number): string {
 	const a = accounts.find((x) => x.id === id);
-	return a ? `${a.number} ${a.name}` : `#${id}`;
+	if (!a) return `#${id}`;
+	const base = `${a.number} ${a.name}`;
+	return a.active ? base : `${base} ${i18nMsg('dunning-fee-account-archived', '(archivé)')}`;
 }
 
 /**

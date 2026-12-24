@@ -24,6 +24,7 @@ mod common;
 #[path = "support/jour.rs"]
 mod jour;
 
+use kesh_db::entities::Acteur;
 use kesh_db::version::{
     DowngradeCheckOutcome, VersionError, check_downgrade_protection, record_boot_version,
 };
@@ -1648,25 +1649,42 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    supplier_invoices::pay_in_tx(&mut tx, company_id, d.paid_id, virement, day, user_id)
-        .await
-        .expect("payée (lettrage de pièce)");
-    supplier_invoices::cancel_in_tx(&mut tx, company_id, d.cancelled_id, user_id)
-        .await
-        .expect("annulée (contre-passation)");
+    supplier_invoices::pay_in_tx(
+        &mut tx,
+        company_id,
+        d.paid_id,
+        virement,
+        day,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("payée (lettrage de pièce)");
+    supplier_invoices::cancel_in_tx(
+        &mut tx,
+        company_id,
+        d.cancelled_id,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("annulée (contre-passation)");
     supplier_invoices::pay_in_tx(
         &mut tx,
         company_id,
         d.paid_cancelled_id,
         virement,
         day,
-        user_id,
+        Acteur::utilisateur(user_id),
     )
     .await
     .expect("payée");
-    supplier_invoices::cancel_in_tx(&mut tx, company_id, d.paid_cancelled_id, user_id)
-        .await
-        .expect("payée puis annulée (règlement détaché)");
+    supplier_invoices::cancel_in_tx(
+        &mut tx,
+        company_id,
+        d.paid_cancelled_id,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("payée puis annulée (règlement détaché)");
     tx.commit().await.unwrap();
     for (hash, invoice) in [("h-c", d.completed_id), ("h-j", d.attached_id)] {
         let id: i64 = sqlx::query_scalar(
@@ -1696,14 +1714,20 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
             requested_execution_date: day,
             supplier_invoice_ids: vec![batched],
         },
-        user_id,
+        Acteur::utilisateur(user_id),
     )
     .await
     .expect("lot");
     d.batch_id = outcome.batch.expect("lot créé").batch.id;
-    payment_batches::confirm_batch(&pool, company_id, d.batch_id, day, user_id)
-        .await
-        .expect("lot confirmé");
+    payment_batches::confirm_batch(
+        &pool,
+        company_id,
+        d.batch_id,
+        day,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("lot confirmé");
 
     sqlx::query("ALTER TABLE supplier_invoices DROP COLUMN internal_number")
         .execute(&pool)
@@ -1873,14 +1897,20 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
                     expense_account_id: d.expense,
                 }],
             },
-            user_id,
+            Acteur::utilisateur(user_id),
         )
         .await
         .expect("modifiée");
         assert_eq!(m.invoice.total_amount, dec!(99.95));
-        let r = supplier_invoices::validate(&pool, company_id, id, m.invoice.version, user_id)
-            .await
-            .expect("revalidée");
+        let r = supplier_invoices::validate(
+            &pool,
+            company_id,
+            id,
+            m.invoice.version,
+            Acteur::utilisateur(user_id),
+        )
+        .await
+        .expect("revalidée");
         assert_eq!(r.invoice.status, "open");
         assert!(r.invoice.purchase_journal_entry_id.is_some());
     }
@@ -3880,7 +3910,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
             invoice_id: f6,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("avoir sur une facture d'avant la montée");

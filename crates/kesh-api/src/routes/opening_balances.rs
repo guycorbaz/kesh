@@ -507,7 +507,7 @@ pub async fn generate_opening_balances(
             &state.pool,
             company.id,
             fiscal_year.id,
-            current_user.user_id,
+            current_user.acteur(),
             new.clone(),
         )
     })
@@ -685,6 +685,7 @@ pub async fn complete_opening_balances(
         .format(&locale, "opening-balances-complement-description", None);
     let today = state.horloge.aujourd_hui();
 
+    let acteur = current_user.acteur();
     let result = kesh_db::retry::retry_on_deadlock("opening_balances::complete", || {
         let pool = &state.pool;
         let lines = lines.clone();
@@ -693,7 +694,7 @@ pub async fn complete_opening_balances(
             opening_complement::create_opening_complement(
                 pool,
                 company.id,
-                current_user.user_id,
+                acteur,
                 &lines,
                 description,
                 today,
@@ -914,7 +915,7 @@ mod tests {
         }
         assert_eq!(
             (a, b, c, d, e),
-            (58, 1, 24, 13, 4),
+            (60, 1, 26, 14, 4),
             "lignes exercées (a, b, c, d, e)"
         );
     }

@@ -231,7 +231,7 @@ if [ -n "$APRES" ]; then
 fi
 
 # Valeurs factices : celles de `docs/testing.md`, littérales et sans portée.
-ADMIN_NOM=admin
+ADMIN_NOM='admin'
 ADMIN_MDP=e2e-admin-password-12chars
 JWT=dev-secret-at-least-32-bytes-long-for-testing
 SMTP_HOTE=smtp.invalid
@@ -810,6 +810,45 @@ done < "$L/pieces-ids"
 # Story 83-6 (AC-5, 2026-12-08) : la requête de l'ancien rapport par taux (D10) et son contrôle de
 # non-vacuité (AC8, « sans chiffre d'affaires ») sont retirés avec la route.
 
+# Release 0.28.0 : les décomptes de TVA, quand l'image de départ les connaît (tables nées à la 0.27.0). Sans
+# eux, `vat_returns` et `vat_return_settlement_cancellations` seraient vides à l'empreinte d'avant, donc
+# comparées à vide. Tout porte sur l'année PRÉCÉDENTE, seule inscrite au registre : son dernier trimestre est
+# clos quel que soit le jour de la recette, et les factures du jour ne changent pas. Une vente codée, un
+# décompte déposé, comptabilisé, puis sa comptabilisation annulée.
+if [ "$(table_presente vat_returns)" = 1 ]; then
+  AN=$((${JOUR%%-*} - 1))
+  compte_tva() { # $1 = numéro, $2 = rôle ; rend l'identifiant du compte créé
+    local r
+    r=$(peupler "compte $1" POST /api/v1/accounts -d "{\"number\":\"$1\",\"name\":\"Compte TVA de recette\",\"accountType\":\"Liability\",\"parentId\":null,\"role\":\"$2\"}") || exit $?
+    id_de 1 "compte $1" "$r"
+  }
+  TVA_DUE=$(compte_tva 2290 VatPayable) || exit $?
+  compte_tva 2291 VatSettlement >/dev/null || exit $?
+  peupler "jeu suisse de codes TVA" POST /api/v1/vat-codes/swiss-set -d '{}' >/dev/null || exit $?
+  R=$(peupler "lecture des codes TVA" GET /api/v1/vat-codes) || exit $?
+  CODE_TVA=$(printf '%s' "$R" | jq -r '[.[]|select(.code=="TVA")][0].id // empty')
+  [ -n "$CODE_TVA" ] || echec 1 "code TVA du jeu suisse introuvable"
+  peupler "inscription au registre" POST /api/v1/vat-settings/registrations -d "{\"registeredFrom\":\"$AN-01-01\",\"registeredTo\":\"$AN-12-31\",\"vatNumber\":\"CHE109322551\",\"reason\":\"Recette\"}" >/dev/null || exit $?
+  peupler "réglage TVA de $AN" PUT "/api/v1/vat-settings/years/$AN" -d '{"method":"effective","periodicity":"quarterly","consideration":"agreed","reason":"Recette"}' >/dev/null || exit $?
+  DEBITEURS=$(compte_numero 1100)
+  PRODUITS=$(printf '%s' "$COMPTES" | jq -r '[.[]|select(.accountType=="Revenue" and .active and .postable)][0].id // empty')
+  [ -n "$DEBITEURS" ] && [ -n "$PRODUITS" ] || echec 1 "comptes de la vente codée introuvables"
+  peupler "vente codée" POST /api/v1/journal-entries -d "{\"entryDate\":\"$AN-11-15\",\"journal\":\"OD\",\"description\":\"Vente codee de recette\",\"lines\":[{\"accountId\":$DEBITEURS,\"debit\":\"1081.00\",\"credit\":\"0\"},{\"accountId\":$PRODUITS,\"debit\":\"0\",\"credit\":\"1000.00\",\"vat\":{\"codeId\":$CODE_TVA,\"role\":\"base\",\"group\":1}},{\"accountId\":$TVA_DUE,\"debit\":\"0\",\"credit\":\"81.00\",\"vat\":{\"codeId\":$CODE_TVA,\"role\":\"tax\",\"group\":1}}]}" >/dev/null || exit $?
+  R=$(peupler "brouillon du décompte" POST /api/v1/vat-returns -d "{\"year\":$AN,\"period\":4}") || exit $?
+  DECOMPTE=$(id_de 1 "brouillon du décompte" "$R") || exit $?
+  version_decompte() { peupler "lecture du décompte" GET "/api/v1/vat-returns/$DECOMPTE" | jq -r .version; }
+  V=$(version_decompte) || exit $?
+  peupler "dépôt du décompte" POST "/api/v1/vat-returns/$DECOMPTE/file" -d "{\"version\":$V}" >/dev/null || exit $?
+  R=$(peupler "proposition de comptabilisation" GET "/api/v1/vat-returns/$DECOMPTE/settlement") || exit $?
+  R=$(printf '%s' "$R" | jq -c '{version, fingerprint: .proposal.fingerprint}') || echec 1 "proposition de comptabilisation illisible"
+  peupler "comptabilisation du décompte" POST "/api/v1/vat-returns/$DECOMPTE/settlement" -d "$R" >/dev/null || exit $?
+  V=$(version_decompte) || exit $?
+  peupler "annulation de la comptabilisation" DELETE "/api/v1/vat-returns/$DECOMPTE/settlement" -d "{\"version\":$V}" >/dev/null || exit $?
+  [ "$(SQL "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'")" = 1 ] || echec 1 "décompte de TVA : un dépôt attendu"
+  [ "$(SQL 'SELECT COUNT(*) FROM vat_return_settlement_cancellations')" = 1 ] \
+    || echec 1 "décompte de TVA : une comptabilisation annulée attendue"
+fi
+
 empreinte avant || echec 1 "empreinte avant"
 # Une table vide des deux côtés serait égale à vide (revue P2, B-P2-1) : chaque table de l'empreinte est peuplée.
 for t in $TABLES; do
@@ -880,7 +919,7 @@ jouer_crochet() { # $1 = phase
   (
     cd "$D/cwd" || exit 1
     HOME=$D/home
-    PHASE_APRES=$1
+    export PHASE_APRES=$1 # exportée : lue par le crochet sourcé
     set -e
     . "$D/apres.sh"
   ) > "$L/apres-phase$1.log" 2>&1

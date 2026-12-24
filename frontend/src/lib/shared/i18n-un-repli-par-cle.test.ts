@@ -348,6 +348,10 @@ const PREFIXES = [
 // Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
 // Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
 // Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
+// Story 108-4 (#2115) : la clé `supplier-invoices-new-forbidden` (avis retiré) sort du domaine : 545 − 1 = **544**, confirmé par la garde.
+// Story 112-5a (#1222) : la clé `onboarding-done-todo-payable` entre au domaine : 544 + 1 = **545**, relevé par la garde.
+// Story 113-1 (#2072) : les trois clés de l'écran neutre de l'assistant (`onboarding-admin-only-title`, `-text`, `-logout`) : 544 + 3 = **547**, relevé par la garde (« expected 547 to be 544 »).
+// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés ; 545 + 3 (113-1) = **548**, à confirmer par la garde.
 // Story 85-7b : **588**, relevé par la garde (« expected 588 to be 533 ») — ligne codée, bascule
 // HT / TTC, totaux du miroir, colonnes et refus de la fiche ; `-line-ht` et `-line-total` retirées.
 // Revue de code P3 de la Story 85-5 : 534, relevé par la garde (« expected 534 to be 533 ») —
@@ -355,7 +359,8 @@ const PREFIXES = [
 // Fusion de 85-5 dans l'epic : les deux côtés gardés, recompté par la garde : **589**
 // (« expected 589 to be 0 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 545 + (589 − 533) = **601**, relevé par la garde (« expected 601 to be 0 »).
-const CLES_RELEVEES = 601;
+// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 548 + (601 − 545) = **604**, relevé par la garde (« expected 604 to be 0 »).
+const CLES_RELEVEES = 604;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

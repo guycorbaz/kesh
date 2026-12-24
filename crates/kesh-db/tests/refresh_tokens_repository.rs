@@ -101,8 +101,10 @@ async fn find_active_by_token_returns_none_for_expired_token(pool: MySqlPool) {
     let company_id = create_test_company(&pool).await;
     let user_id = create_test_user(&pool, "bob", company_id).await;
     let token_value = make_token_uuid();
-    // Expiration dans le passé
-    let expired_at = (Utc::now() - ChronoDuration::hours(1)).naive_utc();
+    // Expiration dans le passé, posée par l'horloge de la base qui la juge (#1208).
+    let expired_at = kesh_db::test_fixtures::echeance_par_la_base(&pool, -3600)
+        .await
+        .unwrap();
 
     refresh_tokens::create(
         &pool,
@@ -249,7 +251,10 @@ async fn revoke_all_for_user_counting_live_counts_only_live_sessions(pool: MySql
     let user_id = create_test_user(&pool, "victor", company_id).await;
     let autre = create_test_user(&pool, "wanda", company_id).await;
     let futur = (Utc::now() + ChronoDuration::days(30)).naive_utc();
-    let passe = (Utc::now() - ChronoDuration::hours(1)).naive_utc();
+    // Échue **pour la base** (#1208) : c'est `NOW(3)` qui juge, non l'horloge du test.
+    let passe = kesh_db::test_fixtures::echeance_par_la_base(&pool, -3600)
+        .await
+        .unwrap();
 
     session(&pool, user_id, futur).await;
     session(&pool, user_id, futur).await;

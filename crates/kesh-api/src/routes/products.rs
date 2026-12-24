@@ -551,7 +551,7 @@ pub async fn create_product(
         price_type,
     };
 
-    let product = products::create(&state.pool, current_user.user_id, new).await?;
+    let product = products::create(&state.pool, current_user.acteur(), new).await?;
     Ok((
         StatusCode::CREATED,
         Json(ProductResponse::from(product).with_warnings(warnings)),
@@ -696,7 +696,7 @@ pub async fn update_product(
         company.id,
         id,
         req.version,
-        current_user.user_id,
+        current_user.acteur(),
         changes,
     )
     .await?;
@@ -715,7 +715,7 @@ pub async fn archive_product(
         company.id,
         id,
         req.version,
-        current_user.user_id,
+        current_user.acteur(),
     )
     .await?;
     Ok(Json(ProductResponse::from(product)))

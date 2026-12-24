@@ -15,7 +15,7 @@
 
 use chrono::NaiveDate;
 use kesh_core::accounting::{PriceType, VatRounding};
-use kesh_db::entities::{InvoiceUpdate, LineType, NewInvoice, NewInvoiceLine};
+use kesh_db::entities::{Acteur, InvoiceUpdate, LineType, NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::sale_documents_vat::{
     ClientDuDocument, LigneDuDocument, case_autoliquidation,
 };
@@ -116,14 +116,18 @@ async fn case_ecrite_par_create_et_update_et_comparee_par_le_no_op(pool: MySqlPo
         reverse_charge: rc,
         lines: vec![ligne(Some(dedie))],
     };
-    let (inv, _) = invoices::create(&pool, s.admin_user_id, nouvelle(None))
+    let (inv, _) = invoices::create(&pool, Acteur::utilisateur(s.admin_user_id), nouvelle(None))
         .await
         .unwrap();
     assert_eq!(inv.reverse_charge, None, "défaut : suivre la proposition");
     assert!(audit(&pool, "invoice.created", inv.id).await["reverseCharge"].is_null());
-    let (cochee, _) = invoices::create(&pool, s.admin_user_id, nouvelle(Some(true)))
-        .await
-        .unwrap();
+    let (cochee, _) = invoices::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        nouvelle(Some(true)),
+    )
+    .await
+    .unwrap();
     assert_eq!(cochee.reverse_charge, Some(true));
     assert_eq!(
         audit(&pool, "invoice.created", cochee.id).await["reverseCharge"],
@@ -145,7 +149,7 @@ async fn case_ecrite_par_create_et_update_et_comparee_par_le_no_op(pool: MySqlPo
         s.company_id,
         inv.id,
         inv.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         changes(None),
     )
     .await
@@ -157,7 +161,7 @@ async fn case_ecrite_par_create_et_update_et_comparee_par_le_no_op(pool: MySqlPo
         s.company_id,
         inv.id,
         inv.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         changes(Some(false)),
     )
     .await
@@ -238,7 +242,7 @@ async fn un_code_incoherent_n_empeche_pas_la_proposition(pool: MySqlPool) {
     let client = contact(&pool, s.company_id, "DE", Some("DE123456789")).await;
     let (inv, lignes) = invoices::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id: client,

@@ -13,6 +13,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -249,7 +250,7 @@ async fn brouillon_par_le_depot(
 ) -> i64 {
     invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -548,7 +549,7 @@ async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
                 company_id,
                 id,
                 version,
-                admin,
+                Acteur::utilisateur(admin),
                 InvoiceUpdate {
                     contact_id: contact,
                     date: d(2026, 4, 14),

@@ -105,7 +105,7 @@ fn la_table_de_vecteurs_est_tenue() {
         conventions.insert(pie);
         let lignes = lignes_du_vecteur(v);
         let achats: Vec<LigneAchat> = lignes.iter().map(|l| l.ligne).collect();
-        let t = purchase_invoice_totals(pie, &achats);
+        let t = purchase_invoice_totals(pie, &achats).expect("vecteur dans les bornes");
         assert_eq!(t.net, dec_de(&v["totals"]["net"]), "{nom} : Σ net");
         assert_eq!(t.tva, dec_de(&v["totals"]["vat"]), "{nom} : Σ TVA");
         assert_eq!(t.brut, dec_de(&v["totals"]["gross"]), "{nom} : Σ brut");

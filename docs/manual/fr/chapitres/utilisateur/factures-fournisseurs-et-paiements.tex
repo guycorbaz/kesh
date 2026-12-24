@@ -11,8 +11,10 @@ paiement à charger dans votre e-banking. Ces écrans sont dans le menu
 \label{sec:saisie-facture-fournisseur}
 
 \emph{Quotidien} → \emph{Factures fournisseurs} → \textbf{« Enregistrer une facture »}
-ouvre la page de saisie (réservée aux rôles qui peuvent créer~; les autres n'y voient
-rien à saisir). Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
+ouvre la page de saisie. Le rôle \emph{Consultation} ne voit pas le bouton. S'il ouvre
+l'adresse de saisie ou de modification d'une facture, Kesh le renvoie à la liste des
+factures fournisseurs. % R1754
+Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
 fournisseur} (facultatif~: celui qu'il a écrit sur sa facture ; Kesh attribue le sien à la validation,
 \S\ref{sec:numero-interne-fournisseur}), la date,
 l'échéance éventuelle, les coordonnées de paiement (IBAN ou QR-IBAN du créancier,
@@ -116,8 +118,16 @@ un taux à plus de deux décimales (\texttt{8.125}) est \textbf{refusé}, au lie
 silence, et le message nomme la ligne («~Ligne~1 : le taux de TVA doit avoir au plus 2
 décimales~»). L'écran, y compris celui de la complétion d'un document importé, propose les taux du
 catalogue~: ce refus ne se rencontre que par l'\textbf{API} (clé d'API comprise), jamais à l'écran.
-Un taux négatif ou supérieur à 100 est aussi refusé («~taux de TVA hors bornes (0-100)~»). Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
+Un taux négatif ou supérieur à 100 est aussi refusé, en nommant la ligne («~Ligne~1 : taux de TVA hors bornes (0-100)~»)~; ce refus se juge après les contrôles de décimales et avant celui du centime~: une ligne hors centime au taux 100,01 reçoit le refus du taux. Sur une ligne dont le taux ne vient pas d'un code TVA, un taux dans ces bornes doit encore être un taux suisse en vigueur à la date de la pièce~: 100~\% est refusé («~Taux de TVA hors vigueur~»). % R1875
+Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
 refusé pour un taux~: le taux ne se saisit qu'à la complétion.
+
+\paragraph{Les limites d'une facture fournisseur.} La quantité nulle ou négative, le prix négatif et les trois plafonds d'une ligne sont ceux de la facture client (\S\ref{sec:lignes-facture})~; le message du serveur s'affiche en tête du formulaire. La facture fournisseur refuse en plus un \textbf{prix nul}~: «~Transition d'état interdite~», au moment d'enregistrer. % R1872
+\begin{itemize}
+    \item Une facture fournisseur n'a \textbf{pas de limite du nombre de lignes}, à la différence de la facture client (200 lignes). % R1873
+    \item Son \textbf{total TTC} ne dépasse pas 100~000~000~000~000 (cent mille milliards)~; au-delà, Kesh la refuse sans rien enregistrer~: «~Total de la facture trop élevé~». La limite protège le grand livre d'une erreur de saisie~; aucune facture réelle n'en approche. Le total se juge sur les montants et les taux saisis, avant l'application des codes TVA~: tout près de la limite, une facture peut être refusée un peu avant ou acceptée un peu au-delà. % R1874
+    \item Un ancien brouillon (enregistré avant ces limites) dont une ligne dépasse un plafond (quantité, prix ou total de ligne) ou dont le total TTC dépasse 100~000~000~000~000 est refusé à sa prochaine modification~: corrigez-le. Sa validation reste possible. % R1876
+\end{itemize}
 
 Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau
 sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale les contacts
@@ -171,7 +181,7 @@ type d'origine), puis relancez la validation.
 
 \subsection{Le code TVA des lignes}\label{sec:code-tva-facture-fournisseur}
 
-\emph{Depuis la release de l'Epic~85.} Ce que dit la loi --- l'impôt préalable, l'impôt sur les
+Ce que dit la loi --- l'impôt préalable, l'impôt sur les
 acquisitions, la décision de taxation de l'importation --- et ce que la validation écrit sont au
 chapitre de la TVA (\S\ref{sec:factures-fournisseur-codees}). Cette section dit comment se
 remplit l'écran.
@@ -1018,6 +1028,7 @@ entre}, qu'il porte un \textbf{QR-facture} (Swiss QR Code) ou non~: une facture 
 un reçu, un document scanné sans QR (ou dont la QR-facture n'a pas pu être lue) trouvent
 leur place dans la même liste.
 L'import ne se déclenche pas tout seul~: vous le lancez depuis l'écran décrit ci-dessous.
+Le rôle \emph{Consultation} n'y a pas accès~: l'entrée du menu reste visible, mais Kesh le renvoie à la liste des factures fournisseurs. % R1755
 
 \emph{Quotidien} → \emph{Documents à traiter}, puis \textbf{« Importer le dossier »}.
 Kesh lit chaque fichier, cherche un QR côté serveur, archive le document et le place dans

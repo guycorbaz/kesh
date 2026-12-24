@@ -29,6 +29,7 @@
  * | valeur affichée sans aucun appel (`{data.company.orgType}`) | ❌ non | ni fonction ni littéral : le défaut est l'*absence* d'appel |
  * | littéraux dans un **tableau de données** (`navGroups`) | ❌ non | pas un corps de fonction, et **indiscernable** d'une table de replis légitime sans analyse de flot |
  * | **nœud de texte** de balisage (`<Dialog.Title>Valider la facture</Dialog.Title>`) | ❌ non | ni fonction, ni littéral JS |
+ * | texte réservé aux lecteurs d'écran (`class="sr-only"`) écrit en dur dans le balisage | ❌ non | nœud de texte de balisage, comme `<Dialog.Title>` : « Close » est resté en anglais dans tous les dialogues jusqu'à la v0.26.0 (#1727) ; au 2026-12-21, aucun des 37 éléments `sr-only` du frontend ne porte de texte littéral (valeurs liées par `{…}`, relevé de #1995) |
  *
  * ⚠️ **Ces trois formes ont été corrigées À LA MAIN par la story 23-3b** (sites 4, 6 et 8
  * de son tableau). **Ne pas élargir la garde pour les attraper** : l'élargissement « par le

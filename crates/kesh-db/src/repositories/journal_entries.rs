@@ -727,18 +727,14 @@ async fn create_in_tx_inner(
     // seulement si l'écriture porte une ligne codée — sans elle, aucun gel de
     // TVA ne refuse une création (montants permis par `VatPeriodFiled`) et
     // aucune de ses lignes n'entre dans un instantané : ni lecture ni verrou.
-    let faits_tva = if ligne_codee {
-        vat_gel_facts(
-            tx,
-            new.company_id,
-            None,
-            &[new.entry_date],
-            Lecture::Verrouillante,
-        )
-        .await?
-    } else {
-        GelFacts::default()
-    };
+    let faits_tva = faits_gel_tva_a_la_creation(
+        tx,
+        new.company_id,
+        new.entry_date,
+        ligne_codee,
+        Lecture::Verrouillante,
+    )
+    .await?;
 
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).
@@ -1353,7 +1349,7 @@ pub async fn create_opening_entry(
     pool: &MySqlPool,
     company_id: i64,
     fiscal_year_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     new: NewJournalEntry,
 ) -> Result<JournalEntryWithLines, DbError> {
     use super::fiscal_years::{
@@ -1447,18 +1443,8 @@ pub async fn create_opening_entry(
     }
 
     // Étape 5 : création atomique dans la même tx (re-lock ré-entrant).
-    // Story 35-8a2 (#431) : le bilan d'ouverture reste au nom de l'utilisateur
-    // (`AConvertir` de la garde des acteurs ; déploiement à l'Epic 36).
     // Story 37-3a (AC-4 rang 2 bis) : exemptée de la règle d'une devise.
-    match create_opening_in_tx(
-        &mut tx,
-        fiscal_year_id,
-        Acteur::utilisateur(user_id),
-        new,
-        true,
-    )
-    .await
-    {
+    match create_opening_in_tx(&mut tx, fiscal_year_id, acteur, new, true).await {
         Ok(result) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(result)
@@ -1989,19 +1975,28 @@ pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
     }
 }
 
-/// Story 85-5 (AC-1) — le **jugement du gel de TVA** d'une écriture à créer,
-/// tel que l'étape 1-tva de [`create_in_tx`] le fait : sans ligne codée, rien
-/// n'est lu (permis) ; sinon les décomptes déposés dont la période couvre `date`,
-/// lus **verrouillants**, et `VAT_PERIOD_FILED` si l'un la gèle. Seuls les faits
-/// de TVA sont jugés (l'exercice, le verrou de période et les bornes de compte
-/// restent ceux de `create_in_tx`). Appelé par la décision de codage d'une
-/// diminution ([`super::diminutions_tva::juger_gel_version_codee`]) pour que le
-/// repli ne contourne jamais le gel de la version codée.
+/// Le **jugement du gel de TVA** d'une écriture à créer, tel que l'étape 1-tva
+/// de [`create_in_tx`] le fait (Story 85-5, AC-1 ; correctif #2167) : sans ligne
+/// codée (`codee` faux), rien n'est lu (permis) ; sinon les décomptes déposés
+/// dont la période couvre `date` sont lus ([`faits_gel_tva_a_la_creation`], en
+/// `lecture`) et [`refuse_frozen`] rend `VAT_PERIOD_FILED` si l'un la gèle. Seuls
+/// les faits de TVA sont jugés : l'exercice, le verrou de période et les bornes
+/// de gel des comptes restent ceux de `create_in_tx`.
+///
+/// Appelée par la décision de codage d'une diminution
+/// ([`super::diminutions_tva::juger_gel_version_codee`]) et par celle du solde
+/// d'une facture ([`super::solde_tva::decider_codage_du_solde`], bras (c)), qui
+/// **lisent** ainsi le gel avant de choisir entre la version codée et le repli
+/// non codé : le repli ne contourne jamais le gel de la version codée.
 ///
 /// Story 85-5, revue de code P3 (M1) — **la même fonction** annonce, en lecture
 /// `Conseil`, le gel de la contre-passation d'une écriture codée qu'on annule
 /// (queue commune, [`super::settlement_cancellation::settlement_entry_cancel_blocker`],
 /// rang `VatPeriodFiled`) : `cancellable` lit le gel que le socle opposera au clic.
+///
+/// `account_ids` n'a d'effet que si les faits de gel portent des bornes de
+/// compte : [`faits_gel_tva_a_la_creation`] n'en lit aucune, si bien que la
+/// liste est aujourd'hui inerte ; seule la période de TVA déposée est jugée.
 pub(crate) async fn refuser_si_periode_tva_deposee(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2010,10 +2005,7 @@ pub(crate) async fn refuser_si_periode_tva_deposee(
     codee: bool,
     lecture: Lecture,
 ) -> Result<(), DbError> {
-    if !codee {
-        return Ok(());
-    }
-    let faits = vat_gel_facts(conn, company_id, None, &[date], lecture).await?;
+    let faits = faits_gel_tva_a_la_creation(conn, company_id, date, codee, lecture).await?;
     refuse_frozen(
         &faits,
         &[EtatEcriture {
@@ -2023,6 +2015,26 @@ pub(crate) async fn refuser_si_periode_tva_deposee(
         }],
         Gesture::Amounts,
     )
+}
+
+/// La **lecture** des faits de gel de TVA d'une écriture à créer, partagée par
+/// l'étape 1-tva de [`create_in_tx`] et par [`refuser_si_periode_tva_deposee`] :
+/// sans ligne codée (`codee` faux), rien n'est lu (aucun gel de TVA ne refuse
+/// alors une création) et les faits sont vides ; sinon les décomptes déposés
+/// dont la période couvre `date` sont lus par [`vat_gel_facts`], en `lecture`.
+/// Le jugement ([`refuse_frozen`]) reste à l'appelant, à son rang.
+async fn faits_gel_tva_a_la_creation(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+    codee: bool,
+    lecture: Lecture,
+) -> Result<GelFacts, DbError> {
+    if codee {
+        vat_gel_facts(conn, company_id, None, &[date], lecture).await
+    } else {
+        Ok(GelFacts::default())
+    }
 }
 
 /// Les faits de gel des décomptes de TVA (Story 84-2, AC-5) : la lecture
@@ -3451,17 +3463,20 @@ pub(crate) async fn delete_in_tx(
 /// N+1 sur 5 000+ écritures (spec §scope-tables).
 ///
 /// Tri stable `entry_date, id` (cohérent format d'export reproductible).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntry>, DbError> {
+) -> Result<Vec<JournalEntry>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntry>(&format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries \
          WHERE company_id = ? \
          ORDER BY entry_date, id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3475,10 +3490,13 @@ pub async fn list_all_by_company(
 ///
 /// Tri `entry_id, line_order` pour stabilité d'export (les lignes d'une même
 /// entry sont contiguës et ordonnées).
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<JournalEntryLine>, DbError> {
+) -> Result<Vec<JournalEntryLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, JournalEntryLine>(
         "SELECT jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
@@ -3492,7 +3510,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY jel.entry_id, jel.line_order",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -5531,7 +5549,9 @@ mod tests {
                 fy_id,
                 Acteur::utilisateur(admin_user_id),
                 new,
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_create_sequential_numbering`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -6528,9 +6548,14 @@ mod tests {
 
         // Clore l'exercice (Story 3.7 : signature audit-aware avec user_id +
         // company_id pour défense en profondeur multi-tenant — Code Review F2).
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let new = mk_entry(
             company_id,
@@ -6706,7 +6731,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_paginated_default`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -7198,7 +7225,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_pagination_offset_limit`, cinq écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -7278,7 +7307,9 @@ mod tests {
                         },
                     ],
                 ),
-                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                // Confirmed : la boucle de `test_list_sort_by_entry_number_asc`, trois écritures identiques (même date,
+                // mêmes lignes, même libellé) ; sous `Refuse` la deuxième serait refusée comme
+                // doublon probable (#1994).
                 DuplicatePolicy::Confirmed,
             )
             .await
@@ -7320,7 +7351,7 @@ mod tests {
         let suffixe = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
         let neuf = accounts::create(
             &pool,
-            admin_user_id,
+            crate::entities::Acteur::utilisateur(admin_user_id),
             crate::entities::account::NewAccount {
                 company_id,
                 number: format!("9{}", suffixe % 900_000 + 100_000),
@@ -8321,9 +8352,14 @@ mod tests {
         .await
         .unwrap();
 
-        fiscal_years::close(&pool, admin_user_id, company_id, fy_id)
-            .await
-            .unwrap();
+        fiscal_years::close(
+            &pool,
+            crate::entities::Acteur::utilisateur(admin_user_id),
+            company_id,
+            fy_id,
+        )
+        .await
+        .unwrap();
 
         let result = update(
             &pool,

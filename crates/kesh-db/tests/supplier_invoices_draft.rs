@@ -103,7 +103,7 @@ async fn brouillon(
     supplier_invoices::create_draft(
         pool,
         nouvelle(seeded, f, numero, jour(2026, 6, 15), &[(montant, dec!(0))]),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon")
@@ -119,7 +119,7 @@ async fn validee(
     supplier_invoices::create_validated(
         pool,
         nouvelle(seeded, f, numero, jour(2026, 6, 15), &[(montant, dec!(0))]),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture validée")
@@ -171,7 +171,7 @@ async fn a_draft_writes_no_entry_and_carries_the_ttc(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(100.05), dec!(8.1)), (dec!(10.00), dec!(2.6))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon");
@@ -209,7 +209,7 @@ async fn a_draft_outside_any_fiscal_year_is_accepted_then_refused_at_validation(
             jour(2035, 1, 10),
             &[(dec!(50), dec!(0))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon hors exercice");
@@ -219,7 +219,7 @@ async fn a_draft_outside_any_fiscal_year_is_accepted_then_refused_at_validation(
         seeded.company_id,
         d.invoice.id,
         d.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("aucun exercice ne couvre la date");
@@ -241,9 +241,10 @@ async fn a_draft_refuses_a_non_expense_account(pool: MySqlPool) {
         &[(dec!(10), dec!(0))],
     );
     new.lines[0].expense_account_id = seeded.accounts["1100"];
-    let err = supplier_invoices::create_draft(&pool, new, seeded.admin_user_id)
-        .await
-        .expect_err("compte d'actif");
+    let err =
+        supplier_invoices::create_draft(&pool, new, Acteur::utilisateur(seeded.admin_user_id))
+            .await
+            .expect_err("compte d'actif");
     assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
 }
 
@@ -269,7 +270,7 @@ async fn a_vat_draft_without_recoverable_account_needs_it_only_at_validation(poo
             jour(2026, 6, 15),
             &[(dec!(1000), dec!(8.1))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon à TVA");
@@ -279,7 +280,7 @@ async fn a_vat_draft_without_recoverable_account_needs_it_only_at_validation(poo
         seeded.company_id,
         d.invoice.id,
         d.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("compte de TVA récupérable requis");
@@ -312,7 +313,7 @@ async fn update_draft_replaces_everything_and_validation_follows(pool: MySqlPool
                 (dec!(30), dec!(0)),
             ],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -331,7 +332,7 @@ async fn update_draft_replaces_everything_and_validation_follows(pool: MySqlPool
         d.invoice.id,
         d.invoice.version,
         corrige,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("brouillon modifié");
@@ -361,7 +362,7 @@ async fn update_draft_replaces_everything_and_validation_follows(pool: MySqlPool
         seeded.company_id,
         d.invoice.id,
         u.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("validation");
@@ -393,7 +394,7 @@ async fn update_draft_refusals(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(11), dec!(0))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("validée");
@@ -415,7 +416,7 @@ async fn update_draft_refusals(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(11), dec!(0))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("version périmée");
@@ -433,7 +434,7 @@ async fn update_draft_refusals(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(11), dec!(0))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("autre société");
@@ -459,7 +460,7 @@ async fn validation_passes_the_rc1_purchase_entry(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(1000), dec!(8.1))],
         ),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -468,7 +469,7 @@ async fn validation_passes_the_rc1_purchase_entry(pool: MySqlPool) {
         seeded.company_id,
         d.invoice.id,
         d.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("validation");
@@ -522,7 +523,7 @@ async fn validation_refusals_write_nothing(pool: MySqlPool) {
         seeded.company_id,
         v.invoice.id,
         v.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("déjà validée");
@@ -535,7 +536,7 @@ async fn validation_refusals_write_nothing(pool: MySqlPool) {
         seeded.company_id,
         d.invoice.id,
         d.invoice.version + 1,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("version périmée");
@@ -570,7 +571,7 @@ async fn validation_refusee(
         seeded.company_id,
         d.invoice.id,
         d.invoice.version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("validation refusée");
@@ -637,9 +638,10 @@ async fn validation_rechecks_accounts_and_project_changed_since_the_draft(pool: 
         &[(dec!(10), dec!(0))],
     );
     nouveau.project_id = Some(p);
-    let d = supplier_invoices::create_draft(&pool, nouveau, seeded.admin_user_id)
-        .await
-        .expect("brouillon avec projet");
+    let d =
+        supplier_invoices::create_draft(&pool, nouveau, Acteur::utilisateur(seeded.admin_user_id))
+            .await
+            .expect("brouillon avec projet");
     sqlx::query("UPDATE projects SET archived = TRUE WHERE id = ?")
         .bind(p)
         .execute(&pool)
@@ -672,9 +674,10 @@ async fn concurrent_validations_the_loser_reads_validated_under_the_lock(pool: M
         &[(dec!(40), dec!(0))],
     );
     nouveau.project_id = Some(p);
-    let d = supplier_invoices::create_draft(&pool, nouveau, seeded.admin_user_id)
-        .await
-        .expect("brouillon avec projet");
+    let d =
+        supplier_invoices::create_draft(&pool, nouveau, Acteur::utilisateur(seeded.admin_user_id))
+            .await
+            .expect("brouillon avec projet");
     let (c, id, v, u) = (
         seeded.company_id,
         d.invoice.id,
@@ -682,11 +685,13 @@ async fn concurrent_validations_the_loser_reads_validated_under_the_lock(pool: M
         seeded.admin_user_id,
     );
     let mut a = pool.begin().await.unwrap();
-    supplier_invoices::validate_in_tx(&mut a, c, id, v, u)
+    supplier_invoices::validate_in_tx(&mut a, c, id, v, Acteur::utilisateur(u))
         .await
         .expect("A valide");
     let pool_b = pool.clone();
-    let b = tokio::spawn(async move { supplier_invoices::validate(&pool_b, c, id, v, u).await });
+    let b = tokio::spawn(async move {
+        supplier_invoices::validate(&pool_b, c, id, v, Acteur::utilisateur(u)).await
+    });
     let vu = attendre_une_requete_en_cours(&pool, &["FOR UPDATE"], || b.is_finished()).await;
     assert!(vu, "B devait attendre un verrou tenu par A");
     a.commit().await.unwrap();
@@ -843,7 +848,7 @@ async fn unvalidation_status_refusals(pool: MySqlPool) {
     assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
 
     let x = validee(&pool, &seeded, f, "FF-X", dec!(10)).await;
-    supplier_invoices::cancel(&pool, c, x.invoice.id, u)
+    supplier_invoices::cancel(&pool, c, x.invoice.id, Acteur::utilisateur(u))
         .await
         .unwrap();
     // Story v0172-annulees (AC-1) : version périmée → la version parle (le
@@ -874,7 +879,7 @@ async fn en_lot(pool: &MySqlPool, seeded: &SeededCompany, f: Fournisseur, id: i6
             requested_execution_date: jour(2026, 6, 25),
             supplier_invoice_ids: vec![id],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("lot");
@@ -1044,11 +1049,11 @@ async fn paid_then_settlement_cancelled_then_unvalidated(pool: MySqlPool) {
             jour(2026, 6, 15),
             &[(dec!(50), dec!(0))],
         ),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .expect("modifiée");
-    let r = supplier_invoices::validate(&pool, c, id, m.invoice.version, u)
+    let r = supplier_invoices::validate(&pool, c, id, m.invoice.version, Acteur::utilisateur(u))
         .await
         .expect("revalidée");
     assert_eq!(r.invoice.status, "open");
@@ -1193,7 +1198,7 @@ async fn deleting_refusals(pool: MySqlPool) {
     assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
 
     let x = validee(&pool, &seeded, f, "FF-X", dec!(9)).await;
-    supplier_invoices::cancel(&pool, c, x.invoice.id, u)
+    supplier_invoices::cancel(&pool, c, x.invoice.id, Acteur::utilisateur(u))
         .await
         .unwrap();
     let err = supplier_invoices::delete_draft(&pool, c, x.invoice.id, u)
@@ -1204,7 +1209,7 @@ async fn deleting_refusals(pool: MySqlPool) {
     // Validée, placée dans un lot, lot annulé, puis dévalidée (limite L8).
     let l = validee(&pool, &seeded, f, "FF-L8", dec!(7)).await;
     let lot = en_lot(&pool, &seeded, f, l.invoice.id).await;
-    payment_batches::cancel_batch(&pool, c, lot, u)
+    payment_batches::cancel_batch(&pool, c, lot, Acteur::utilisateur(u))
         .await
         .unwrap();
     let version: i32 = sqlx::query_scalar("SELECT version FROM supplier_invoices WHERE id = ?")
@@ -1333,10 +1338,14 @@ async fn a_draft_cannot_be_cancelled(pool: MySqlPool) {
     let (seeded, f) = decor(&pool).await;
     let d = brouillon(&pool, &seeded, f, "FF-NC", dec!(6)).await;
     let avant = nb_ecritures(&pool, seeded.company_id).await;
-    let err =
-        supplier_invoices::cancel(&pool, seeded.company_id, d.invoice.id, seeded.admin_user_id)
-            .await
-            .expect_err("brouillon");
+    let err = supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        d.invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect_err("brouillon");
     assert!(
         matches!(
             err,
@@ -1371,7 +1380,7 @@ async fn a_draft_cannot_be_paid(pool: MySqlPool) {
             bank_account_id: f.bank_account_id,
         },
         jour(2026, 6, 20),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("brouillon");
@@ -1483,9 +1492,14 @@ struct Annulee {
 }
 
 async fn annuler(pool: &MySqlPool, seeded: &SeededCompany, id: i64) -> Annulee {
-    let x = supplier_invoices::cancel(pool, seeded.company_id, id, seeded.admin_user_id)
-        .await
-        .expect("annulation");
+    let x = supplier_invoices::cancel(
+        pool,
+        seeded.company_id,
+        id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation");
     assert_eq!(x.invoice.status, "cancelled");
     let achat = x
         .invoice
@@ -1516,7 +1530,7 @@ async fn annulee(
     let v = supplier_invoices::create_validated(
         pool,
         nouvelle(seeded, f, numero, date, lignes),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture validée");
@@ -1872,11 +1886,11 @@ async fn a_cancelled_then_redrafted_invoice_is_edited_validated_then_deleted(poo
             jour(2026, 6, 15),
             &[(dec!(45), dec!(0))],
         ),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .expect("modifié");
-    let r = supplier_invoices::validate(&pool, c, a.id, m.invoice.version, u)
+    let r = supplier_invoices::validate(&pool, c, a.id, m.invoice.version, Acteur::utilisateur(u))
         .await
         .expect("revalidé");
     assert_eq!(r.invoice.status, "open");
@@ -2432,7 +2446,7 @@ async fn cancelled_redraft_examines_every_cancellation_trace(pool: MySqlPool) {
     .await
     .expect("premier paiement contre-passé");
     let d = repasser(&pool, &seeded, a).await.expect("premier cycle");
-    let v = supplier_invoices::validate(&pool, c, id, d.invoice.version, u)
+    let v = supplier_invoices::validate(&pool, c, id, d.invoice.version, Acteur::utilisateur(u))
         .await
         .expect("revalidée");
     let p = supplier_invoices::pay(
@@ -2443,7 +2457,7 @@ async fn cancelled_redraft_examines_every_cancellation_trace(pool: MySqlPool) {
             bank_account_id: f.bank_account_id,
         },
         jour(2026, 6, 18),
-        u,
+        Acteur::utilisateur(u),
     )
     .await
     .expect("payée de nouveau");
@@ -2655,7 +2669,7 @@ async fn a_redrafted_cancelled_invoice_keeps_its_batch_history(pool: MySqlPool) 
     let u = seeded.admin_user_id;
     let v = validee(&pool, &seeded, f, "FF-11", dec!(7)).await;
     let lot = en_lot(&pool, &seeded, f, v.invoice.id).await;
-    payment_batches::cancel_batch(&pool, c, lot, u)
+    payment_batches::cancel_batch(&pool, c, lot, Acteur::utilisateur(u))
         .await
         .unwrap();
     let a = annuler(&pool, &seeded, v.invoice.id).await;
@@ -2757,9 +2771,10 @@ async fn a_draft_refuses_a_foreign_currency_expense_account(pool: MySqlPool) {
         &[(dec!(10), dec!(0)), (dec!(20), dec!(0))],
     );
     new.lines[1].expense_account_id = usd;
-    let err = supplier_invoices::create_draft(&pool, new, seeded.admin_user_id)
-        .await
-        .expect_err("compte de charge en devise");
+    let err =
+        supplier_invoices::create_draft(&pool, new, Acteur::utilisateur(seeded.admin_user_id))
+            .await
+            .expect_err("compte de charge en devise");
     assert_compte_en_usd(err, usd);
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM supplier_invoices WHERE company_id = ?")
         .bind(seeded.company_id)
@@ -2784,7 +2799,7 @@ async fn a_draft_refuses_a_foreign_currency_expense_account(pool: MySqlPool) {
         d.invoice.id,
         d.invoice.version,
         corrige,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect_err("compte de charge en devise");

@@ -13,6 +13,7 @@
 //! `libpdfium.so` pour les fixtures PDF (aucune ici — fixtures PNG via rxing).
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -154,7 +155,7 @@ fn forge_jwt_role(user_id: i64, company_id: i64, role: &str) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -179,7 +180,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
     .unwrap();
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -2096,8 +2097,10 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
     assert_eq!(staging_status(&pool, s2).await, "to_complete");
 
     // (c) Story v017-3b (AC-6, validation P2, R2) — la complétion passe par la
-    // MÊME passe de forme que la saisie : un produit négatif et sous le centime
-    // y reçoit le refus de positivité, comme `POST /supplier-invoices`. Tue M13.
+    // MÊME passe de forme que la saisie : une quantité négative (produit négatif
+    // et sous le centime) y reçoit le refus de positivité, comme
+    // `POST /supplier-invoices`. Tue M13. Story 111-1 : le plancher est en tête
+    // de route, donc 400 `VALIDATION_ERROR` qui nomme la ligne (non plus 409).
     let s3 = seed_staging(
         &pool,
         ctx.seeded.company_id,
@@ -2124,9 +2127,13 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(r3.status(), 409);
+    assert_eq!(r3.status(), 400);
     let b3: Value = r3.json().await.unwrap();
-    assert_eq!(b3["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(b3["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        b3["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(staging_status(&pool, s3).await, "to_complete");
     assert_eq!(
         supplier_invoice_count(&pool, ctx.seeded.company_id).await,
@@ -2985,7 +2992,7 @@ async fn complete_with_qr_refuses_payment_fields_in_body(pool: MySqlPool) {
 async fn make_contact(pool: &MySqlPool, ctx: &Ctx, name: &str) -> i64 {
     contacts::create(
         pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: ctx.seeded.company_id,
@@ -3200,6 +3207,14 @@ async fn supplier_candidates_by_iban(pool: MySqlPool) {
         .map(|c| c["id"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, vec![a, g, b], "ordre, filtres et plafond : {body}");
+    // 72-6a (AC 8) : le décompte de factures émises n'existe que sur les contacts
+    // du carnet ; il est absent des candidats fournisseur.
+    for c in body["candidates"].as_array().unwrap() {
+        assert!(
+            c.get("clientInvoiceCount").is_none(),
+            "clientInvoiceCount absent des candidats : {body}"
+        );
+    }
     assert!(
         !body.to_string().contains("CH93") && !body.to_string().contains("ch93"),
         "l'IBAN ne sort pas dans la réponse : {body}"

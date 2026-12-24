@@ -486,7 +486,7 @@ pub async fn semer(
         .ok_or_else(|| DbError::Invariant("aucun exercice ne couvre aujourd'hui".into()))?;
     fiscal_years::update_name(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         company_id,
         exercice.id,
         seme(marque, "exercice"),
@@ -496,7 +496,7 @@ pub async fn semer(
     // K1 (Asset, lettrable) et K2 (Expense).
     let k1 = accounts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             seme(marque, "compte_k1_numero"),
@@ -508,7 +508,7 @@ pub async fn semer(
     .await?;
     let k2 = accounts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewAccount::new(
             company_id,
             seme(marque, "compte_k2_numero"),
@@ -561,10 +561,15 @@ pub async fn semer(
     .await?;
 
     // Le client (chaque champ piégé, 32-9b) et le fournisseur (son nom).
-    let client = contacts::create(pool, user_id, client_piege(company_id, marque)).await?;
+    let client = contacts::create(
+        pool,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+        client_piege(company_id, marque),
+    )
+    .await?;
     let fournisseur = contacts::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         contact(company_id, seme(marque, "fournisseur_nom"), false),
     )
     .await?;
@@ -572,7 +577,7 @@ pub async fn semer(
     // La facture : conditions et ligne piégées, validée, envoyée, suspendue.
     let (facture, _) = invoices::create(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         NewInvoice {
             // Story 85-3 (AC-9) : une création neuve, la règle des pièces neuves.
             vat_rounding: kesh_core::accounting::VatRounding::POUR_UNE_PIECE_NEUVE,
@@ -597,7 +602,13 @@ pub async fn semer(
         },
     )
     .await?;
-    invoices::validate_invoice(pool, company_id, facture.id, user_id).await?;
+    invoices::validate_invoice(
+        pool,
+        company_id,
+        facture.id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+    )
+    .await?;
     let envoyee = invoices::mark_emailed(
         pool,
         company_id,
@@ -610,7 +621,7 @@ pub async fn semer(
     .await?;
     invoices::set_dunning_pause(
         pool,
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
         facture.id,
         company_id,
         envoyee.version,
@@ -646,7 +657,7 @@ pub async fn semer(
                 expense_account_id: k2.id,
             }],
         },
-        user_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
     )
     .await?;
     // Story 33-1b (#926) — le numéro interne, qu'aucun dépôt ne laisse poser tel quel : un

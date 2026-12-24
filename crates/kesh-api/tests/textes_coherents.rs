@@ -30,7 +30,7 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) ; Story 85-6b2 : `GENRES_A_AUTOLIQUIDATION` et `CHIFFRES_A_AUTOLIQUIDATION` (catégorie interdite) égalent ce que `valider_code` admet avec l'attribut d'autoliquidation |
@@ -39,6 +39,7 @@
 //! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
+//! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -925,6 +926,7 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // Story 43-6 (#823, #1167) — le refus de la réimputation d'une
                 // facture réglée en groupe ; l'écran affiche ce message tel quel.
                 ("error-project-reassignment-grouped-settlement", 1, &[]),
+                ("error-contact-client-has-invoices", 1, &[]),
                 // Story 36-19 (#1200, AC11) — le bras de
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
@@ -1097,6 +1099,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $line }", "{line}"), ("{ $lineTotal }", "{line_total}")],
                 ),
+                // Story 111-1 (#825) — les deux refus de débordement de la facture
+                // fournisseur (appel direct) : même texte que les plafonds de la route.
+                (
+                    "supplier-invoices-errors-line-out-of-range",
+                    1,
+                    &[("{ $line }", "{line}")],
+                ),
+                ("supplier-invoices-errors-total-out-of-range", 1, &[]),
                 // Story 35-3 (#537) — le compte désigné retypé : la phrase par
                 // compte, la phrase d'action, et les huit libellés qu'elle insère
                 // (réglage, type), chacun avec son littéral de repli.
@@ -1861,6 +1871,10 @@ const MULTI_SOCIETE: &[&str] = &[
     r"(?i)ensemble des sociétés",
     r"(?i)entre (?:plusieurs )?(?:sociétés|dossiers)",
     r"(?i)(?:autre|seconde|deuxième) société",
+    // #2044 : « deux sociétés » promet autant qu'« une autre société ». Pas de forme
+    // anglaise : `\bcompanies\b` (plus bas) couvrirait « two companies », mais G18 ne lit
+    // aucun document anglais (`docs/manual/en/*.tex`, `website/en/` : angle mort assumé).
+    r"(?i)deux (?:sociétés|entreprises)",
     r"(?i)multi-soci\w*",
     // Revue de code P2 (E2-6) : formes équivalentes, aucun site au 2026-10-09.
     r"(?i)plusieurs (?:entreprises|mandants)",
@@ -1895,6 +1909,23 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
+    ),
+    // #2044 : deux contacts ou deux lignes à lettrer, de deux
+    // sociétés d'un même groupe, non une promesse de plusieurs sociétés dans Kesh
+    // (deux phrases, deux fragments distincts).
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux factures du même montant",
+    ),
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe, deux homonymes",
+    ),
+    // La proposition de fournisseur d'un paiement : deux contacts du même groupe, tous deux
+    // proposés.
+    (
+        "docs/manual/fr/user-manual.tex",
+        "deux sociétés d'un même groupe aux noms presque identiques",
     ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
@@ -1975,10 +2006,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
 /// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
 /// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
-/// soit 16 − 1 = 15).
+/// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
+/// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 15;
+const MULTI_SOCIETE_TOTAL: usize = 18;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2052,6 +2085,37 @@ fn une_installation_une_societe() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// **#2044** — sonde : « deux sociétés » est un motif de [`MULTI_SOCIETE`] (« deux sociétés de
+/// l'installation » rougit), et le site assumé ne l'est que par son fragment.
+#[test]
+fn sonde_deux_societes() {
+    let vu = |t: &str| {
+        MULTI_SOCIETE
+            .iter()
+            .any(|m| Regex::new(m).unwrap().is_match(t))
+    };
+    assert!(vu("Kesh tient deux sociétés de l'installation"));
+    assert!(vu("deux entreprises"));
+    assert!(!vu("deux sociétaires"));
+    // Chaque fragment assumé « deux sociétés » est un vrai site du motif : sans lui,
+    // l'exemption serait morte (ou le motif muet sur elle).
+    let motifs: Vec<Regex> = MULTI_SOCIETE
+        .iter()
+        .map(|m| Regex::new(m).unwrap())
+        .collect();
+    let assumes: Vec<_> = MULTI_SOCIETE_ASSUME
+        .iter()
+        .filter(|(_, f)| f.starts_with("deux sociétés"))
+        .collect();
+    assert_eq!(assumes.len(), 3, "{assumes:?}");
+    for (doc, fragment) in assumes {
+        assert!(
+            motifs.iter().any(|m| m.is_match(fragment)),
+            "{doc} : le fragment assumé n'est vu par aucun motif : « {fragment} »"
+        );
+    }
 }
 
 /// **G18-bis** (#127, revue de code P1 A-6) — le manuel utilisateur dit comment
@@ -2273,6 +2337,191 @@ fn les_url_raw_du_depot_pointent_sur_la_version_publiee() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// Les trois autres formes de version que porte le site (#1942) : le lien d'un fichier de
+/// release (`releases/download/vX.Y.Z/`), celui d'une page du dépôt (`guycorbaz/kesh/blob/vX.Y.Z/`)
+/// et l'image Docker (`gcorbaz/kesh:X.Y.Z`). Rend, pour chaque ligne et chaque occurrence, la
+/// version lue **sans** « v » ; le motif exige trois nombres, donc un gabarit `kesh:X.Y.Z`
+/// ou `kesh:latest` n'est pas une version et n'est pas lu.
+fn versions_du_site(texte: &str) -> Vec<(usize, &'static str, String)> {
+    let formes: [(&'static str, Regex); 4] = [
+        (
+            "fichier",
+            Regex::new(r"releases/download/v\d+\.\d+\.\d+/[^\s\x22'<>)]*?-(\d+\.\d+\.\d+)\.pdf")
+                .unwrap(),
+        ),
+        (
+            "releases/download",
+            Regex::new(r"releases/download/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "blob",
+            Regex::new(r"guycorbaz/kesh/blob/v(\d+\.\d+\.\d+)/").unwrap(),
+        ),
+        (
+            "image",
+            Regex::new(r"gcorbaz/kesh:(\d+\.\d+\.\d+)").unwrap(),
+        ),
+    ];
+    let mut out = Vec::new();
+    for (n, ligne) in texte.lines().enumerate() {
+        for (nom, re) in &formes {
+            for c in re.captures_iter(ligne) {
+                out.push((n + 1, *nom, c[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// **G19 (suite, #1942)** — les liens de fichiers de release, de pages du dépôt et l'image
+/// Docker du site (`website/`, `.html` et `.md`) et du `README.md` portent la version
+/// publiée, **nom de fichier PDF compris** (`…/v0.28.0/kesh-brochure-0.28.0.pdf`).
+/// Angle mort assumé : un lien vers un fichier qui ne finit pas par `-X.Y.Z.pdf` n'a que sa
+/// version de dossier contrôlée. Les manuels n'entrent pas : ils citent légitimement d'anciennes images
+/// (`mise-a-jour-de-kesh.tex`). Positifs : au moins 40 `releases/download`, 2 `blob` et
+/// 2 images lues, sinon la garde est muette.
+#[test]
+fn les_liens_de_version_du_site_pointent_sur_la_version_publiee() {
+    let attendue = version_des_manuels();
+    let mut sources = fichiers_sous("website", &|n| n.ends_with(".html") || n.ends_with(".md"));
+    sources.push(racine().join("README.md"));
+    let mut comptes = std::collections::BTreeMap::<&str, usize>::new();
+    let mut erreurs = Vec::new();
+    for chemin in &sources {
+        let texte = std::fs::read_to_string(chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        for (n, forme, version) in versions_du_site(&texte) {
+            *comptes.entry(forme).or_default() += 1;
+            if version != attendue {
+                erreurs.push(format!(
+                    "{}:{n} — {forme} en {version}, attendu {attendue}",
+                    chemin.display()
+                ));
+            }
+        }
+    }
+    for (forme, minimum) in [
+        ("releases/download", 40),
+        ("fichier", 40),
+        ("blob", 2),
+        ("image", 2),
+    ] {
+        let vues = comptes.get(forme).copied().unwrap_or(0);
+        assert!(
+            vues >= minimum,
+            "G19 — {forme} : {vues} lus, {minimum} attendus"
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G19 — {} lien(s) de version hors de {attendue} :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sondes de [`versions_du_site`] sur texte fabriqué : une version juste ne rougit pas,
+/// une périmée est lue avec sa ligne, un gabarit `X.Y.Z` ou `latest` n'est pas une version.
+#[test]
+fn sonde_des_liens_de_version_du_site() {
+    let texte = "ok https://github.com/guycorbaz/kesh/releases/download/v0.28.0/a.pdf\n\
+                 vieux https://github.com/guycorbaz/kesh/releases/download/v0.26.1/a.pdf\n\
+                 nom https://github.com/guycorbaz/kesh/releases/download/v0.28.0/kesh-brochure-0.27.0.pdf\n\
+                 page https://github.com/guycorbaz/kesh/blob/v0.25.0/x\n\
+                 image gcorbaz/kesh:0.24.0 et gcorbaz/kesh:X.Y.Z et gcorbaz/kesh:latest";
+    let lues = versions_du_site(texte);
+    let perimees: Vec<_> = lues.iter().filter(|(_, _, v)| v != "0.28.0").collect();
+    assert_eq!(lues.len(), 6, "{lues:?}");
+    assert_eq!(
+        perimees
+            .iter()
+            .map(|(n, f, v)| (*n, *f, v.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            (2, "releases/download", "0.26.1"),
+            (3, "fichier", "0.27.0"),
+            (4, "blob", "0.25.0"),
+            (5, "image", "0.24.0")
+        ]
+    );
+}
+
+/// Numéros de ligne (à partir de 1) des mentions de story de `texte` : « Story N-N » (sur une
+/// ligne ou coupée entre « Story » et le numéro) et le **numéro nu** `NN-Nx` (lettre minuscule
+/// obligatoire : `88-1b`, `84-3a`, `39-11a2`).
+///
+/// Faux positifs de la forme nue, **inventoriés** : une plage de classe `[0-9a-f]` (précédée de
+/// `[`), un numéro collé à un mot ou à un tiret (`ab88-1b`, `x-88-1b`), une date ISO suivie de `T`
+/// (majuscule : le motif est sensible à la casse). Les plages « 1-30, 31-60 » n'ont pas de lettre.
+fn mentions_de_story(texte: &str) -> Vec<usize> {
+    let mot = Regex::new(r"\bStor(?:y|ies)\s+\d+[-.]\d+").unwrap();
+    let nu = Regex::new(r"(?:^|[^\w\[-])(\d{1,3}-\d{1,2}[a-z]\d?)\b").unwrap();
+    let ligne = |pos: usize| texte[..pos].matches('\n').count() + 1;
+    let mut out: Vec<usize> = mot.find_iter(texte).map(|m| ligne(m.start())).collect();
+    out.extend(
+        nu.captures_iter(texte)
+            .map(|c| ligne(c.get(1).unwrap().start())),
+    );
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// **#1274** — le guide de l'API et les chapitres des manuels (hors commentaires `%`, qui ne
+/// vont pas au PDF) ne nomment aucune story : l'intégrateur et l'utilisateur lisent des
+/// numéros de release (règle du `CLAUDE.md`), qu'ils portent le mot « Story » ou soient nus
+/// (`88-1b`). Angle mort assumé : un numéro nu sans lettre (`83-4`) ou écrit « Epic 83 » ne se
+/// voit pas ; `README.md`, `website/` et `CHANGELOG.md` ne sont pas lus (R1-10, à l'orchestrateur).
+#[test]
+fn les_documents_de_lecteur_ne_nomment_aucune_story() {
+    let guide = lire("docs/api-external.md");
+    assert!(guide.lines().count() > 1000, "guide de l'API lu à vide");
+    let mut erreurs: Vec<String> = mentions_de_story(&guide)
+        .into_iter()
+        .map(|n| format!("docs/api-external.md:{n}"))
+        .collect();
+    let chapitres = fichiers_sous("docs/manual/fr", &|n| n.ends_with(".tex"));
+    assert!(chapitres.len() > 20, "chapitres lus : {}", chapitres.len());
+    for chemin in chapitres {
+        let brut = std::fs::read_to_string(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        let sans = manuel::sans_commentaires(&brut);
+        erreurs.extend(
+            mentions_de_story(&sans)
+                .into_iter()
+                .map(|n| format!("{}:{n} (hors commentaires)", chemin.display())),
+        );
+    }
+    assert!(
+        erreurs.is_empty(),
+        "#1274 — {} mention(s) de story :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Sonde de [`mentions_de_story`] : une mention, une mention coupée sur deux lignes et une
+/// mention au pluriel rougissent ; une phrase sans numéro, non.
+#[test]
+fn sonde_des_mentions_de_story() {
+    assert_eq!(
+        mentions_de_story("(*Story 81-1c*) puis\nStory\n83-4a"),
+        vec![1, 2, 3]
+    );
+    assert_eq!(mentions_de_story("Stories 5.4 et 5.5"), vec![1]);
+    assert!(mentions_de_story("depuis la v0.27.0, voir l'histoire du projet").is_empty());
+    // Le numéro nu (sans le mot « Story ») rougit, avec ou sans suffixe numérique.
+    assert_eq!(
+        mentions_de_story("depuis la 88-1b\net 39-11a2, écarts de 84-3a."),
+        vec![1, 2]
+    );
+    // Faux positifs inventoriés : classe de caractères, date, plage, tiret collé.
+    assert!(mentions_de_story("[0-9a-f] 2026-12-21T10:00 1-30, 31-60 ab88-1b x-88-1b").is_empty());
+    // Un commentaire LaTeX ne va pas au PDF : il ne compte pas.
+    let sans = manuel::sans_commentaires("texte % Story 81-1c\nsuite\n");
+    assert!(mentions_de_story(&sans).is_empty());
 }
 
 /// **G20** (#616, #617, #619 — Story 26-3) — le manuel ne fait plus chercher une case
@@ -4653,8 +4902,9 @@ fn g29_controler_maitre(
     erreurs
 }
 
-/// **Fonction pure de G29** — (c) et (h) sur un fichier de chapitre brut : non vide, un
-/// seul `\section` (`^\s*\\section\{`, hors commentaires), aucun marqueur de conflit.
+/// **Fonction pure de G29** — (c), (d ter) et (h) sur un fichier de chapitre brut : non vide, un
+/// seul `\section` (`^\s*\\section\{`, hors commentaires) qui porte un `\label{sec:…}` sur sa ligne
+/// ou la suivante, aucun marqueur de conflit.
 fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
     let mut erreurs = Vec::new();
     if texte.trim().is_empty() {
@@ -4668,6 +4918,25 @@ fn g29_controler_chapitre(nom: &str, texte: &str) -> Vec<String> {
         erreurs.push(format!(
             "(c) {nom} : {sections} \\section — un fichier de chapitre en porte un et un seul"
         ));
+    }
+    // (d ter) le premier `\section` porte un `\label{sec:…}` sur sa ligne ou sur la suivante.
+    let lignes: Vec<&str> = texte.lines().collect();
+    if let Some(i) = lignes
+        .iter()
+        .position(|l| !g29_commentaire_tex(l) && G29_SECTION.is_match(l))
+    {
+        let etiquette = |l: &str| {
+            !g29_commentaire_tex(l)
+                && regex::Regex::new(r"^[^%]*\\label\{sec:")
+                    .expect("regex valide")
+                    .is_match(l)
+        };
+        let suivante = lignes.get(i + 1).copied().unwrap_or("");
+        if !etiquette(lignes[i]) && !etiquette(suivante) {
+            erreurs.push(format!(
+                "(d ter) {nom} : le \\section n'a pas de \\label sur sa ligne ni sur la suivante"
+            ));
+        }
     }
     for (i, ligne) in texte.lines().enumerate() {
         if G29_CONFLIT.is_match(ligne) {
@@ -4939,7 +5208,7 @@ fn g29_temoins_sur_textes_fabriques() {
     rouge(inverse, &fich, "(i)");
 
     // (c) un seul `\section` par chapitre, indenté compris ; (h) dans un chapitre.
-    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "%%──\n\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
     let c = |t: &str, clause: &str| {
         let e = g29_controler_chapitre("c", t);
         assert!(e.iter().any(|x| x.starts_with(clause)), "{clause} : {e:?}");
@@ -4949,7 +5218,17 @@ fn g29_temoins_sur_textes_fabriques() {
     c("texte sans section\n", "(c)");
     c("", "(c)");
     c("\\section{Un}\n=======\n", "(h)");
-    assert!(g29_controler_chapitre("c", "\\section{Un}\n% \\section{Deux}\n").is_empty());
+    assert!(
+        g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\n% \\section{Deux}\n").is_empty()
+    );
+    // (d ter) le `\section` d'un chapitre porte un `\label` sur sa ligne ou sur la suivante.
+    assert!(g29_controler_chapitre("c", "\\section{Un}\\label{sec:un}\ntexte\n").is_empty());
+    assert!(g29_controler_chapitre("c", "\\section{Un}\n\\label{sec:un}\ntexte\n").is_empty());
+    c("\\section{Un}\ntexte\n", "(d ter)");
+    c("\\section{Un}\ntexte\n\\label{sec:loin}\n", "(d ter)");
+    c("\\section{Un}\n% \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un} % \\label{sec:un}\n", "(d ter)");
+    c("\\section{Un}\n\\label{fig:un}\n", "(d ter)");
 
     // (g) liste et fichiers.
     let fichiers: BTreeMap<String, BTreeSet<String>> = [
@@ -6720,4 +6999,64 @@ fn le_refus_d_arrondi_du_decompte_renvoie_a_l_administrateur() {
         source.contains(&fr),
         "repli Rust de decompte_ecriture.rs différent du catalogue fr-CH : {fr}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// G36 — le manuel ne dit plus que Kesh « ne comptabilise pas » les frais de rappel (#1921)
+// ---------------------------------------------------------------------------
+//
+// Kesh comptabilise les frais de rappel quand le client les paie (`facturation.tex`,
+// `sec:frais-de-rappel`). Cette garde est **négative** : elle cherche, dans tous les chapitres
+// des deux manuels, une ligne qui parle des frais de rappel (ou l'entrée de glossaire « Frais
+// de rappel ») et qui dit « ne (les) comptabilise pas ». Elle ne voit pas d'autre tournure
+// (angle mort assumé de la fiche 112-1).
+
+/// Les lignes (numéro, texte) d'un chapitre qui disent que Kesh ne comptabilise pas les frais
+/// de rappel.
+fn g36_lignes_fausses(texte: &str) -> Vec<usize> {
+    static NEGATION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bne (les )?comptabilise pas\b").unwrap());
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            let l = l.to_lowercase();
+            (l.contains("frais de rappel") || l.contains("frais de relance"))
+                && NEGATION.is_match(&l)
+        })
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+#[test]
+fn g36_la_sonde_voit_la_phrase_fausse_et_epargne_la_vraie() {
+    let faux = "\\keshterme{Frais de rappel}{Frais qu'un rappel réclame. Kesh ne les comptabilise pas.}{frais de relance}\n";
+    assert_eq!(g36_lignes_fausses(faux), vec![1]);
+    let faux2 = "Les frais de rappel : Kesh ne comptabilise pas ces frais.\n";
+    assert_eq!(g36_lignes_fausses(faux2), vec![1]);
+    let vrai = "\\keshterme{Frais de rappel}{Kesh les comptabilise quand le client les paie.}{frais de relance}\n";
+    assert!(g36_lignes_fausses(vrai).is_empty());
+    // Une autre notion qui n'est pas comptabilisée n'est pas visée.
+    let autre = "Kesh ne comptabilise pas les acomptes reçus avant l'envoi.\n";
+    assert!(g36_lignes_fausses(autre).is_empty());
+}
+
+#[test]
+fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises() {
+    let mut lus = 0;
+    let mut erreurs = Vec::new();
+    for (m, _) in manuel::MANUELS_COUPES {
+        for nom in manuel::chapitres_de(m) {
+            let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+            let texte = lire(&f);
+            lus += 1;
+            for n in g36_lignes_fausses(&texte) {
+                erreurs.push(format!(
+                    "{f}:{n} : « ne comptabilise pas » sur les frais de rappel"
+                ));
+            }
+        }
+    }
+    assert!(lus > 20, "G36 : seulement {lus} chapitres lus");
+    assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
 }

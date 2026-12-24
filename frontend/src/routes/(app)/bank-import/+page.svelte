@@ -13,9 +13,10 @@
 	import { Button } from '$lib/components/ui/button';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 
-	// Story v016-2b (#816, AC-19) — le lien de saisie, pour l'Admin et le Comptable
-	// seulement ; `/bank-import/manual` renvoie les autres rôles (`+page.ts`).
-	let canEnterManually = $derived(
+	// Story v016-2b (#816, AC-19) puis 111-5 (#2182) — l'écriture (zone de dépôt, lien de saisie), pour
+	// l'Admin et le Comptable seulement (critère de `require_comptable_role`) ; `/bank-import/manual`
+	// renvoie les autres rôles (`+page.ts`). Le Consultation garde la liste des imports.
+	let canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 
@@ -80,7 +81,7 @@
 
 	onMount(() => {
 		// Les deux lectures partent ensemble : aucune n'attend l'autre.
-		void loadCompany();
+		if (canWrite) void loadCompany();
 		void loadImports();
 	});
 
@@ -97,6 +98,7 @@
 	{i18nMsg('bank-import-labels-page-title', 'Import de relevés bancaires')}
 </h1>
 
+{#if canWrite}
 <div class="mt-6">
 	{#if companyLoading}
 		<p class="text-text-muted" data-testid="bank-import-company-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
@@ -113,8 +115,9 @@
 		<BankImportUpload {bankAccounts} {onSuccess} />
 	{/if}
 </div>
+{/if}
 
-{#if canEnterManually}
+{#if canWrite}
 	<p class="mt-4 text-sm">
 		<a href="/bank-import/manual" class="text-primary underline" data-testid="bank-import-manual-link">
 			{i18nMsg('bank-import-manual-link', 'Saisir un relevé à la main')}

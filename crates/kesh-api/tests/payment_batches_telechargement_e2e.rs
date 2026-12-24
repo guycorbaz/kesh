@@ -19,6 +19,7 @@ mod common {
     pub mod audit_traces;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -163,7 +164,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -221,7 +222,7 @@ async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -1741,7 +1742,7 @@ fn entrees_zip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         }
         let mut buf = Vec::new();
         e.read_to_end(&mut buf).unwrap();
-        out.insert(e.name().to_string(), buf);
+        out.insert(e.name().unwrap().to_string(), buf);
     }
     out
 }

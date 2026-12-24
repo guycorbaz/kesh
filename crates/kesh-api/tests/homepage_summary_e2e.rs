@@ -9,6 +9,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -171,7 +172,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -340,7 +341,7 @@ async fn new_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -363,7 +364,7 @@ async fn new_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -592,7 +593,7 @@ async fn no_open_year_in_three_cases(pool: MySqlPool) {
     let next_start = year_start().checked_add_months(Months::new(12)).unwrap();
     let next_end = last_day_before(next_start.checked_add_months(Months::new(12)).unwrap());
     new_fy(&pool, c.user_id, c.company_id, "N+1", next_start, next_end).await;
-    fiscal_years::close(&pool, c.user_id, c.company_id, c.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(c.user_id), c.company_id, c.fy_id)
         .await
         .unwrap();
     assert_no_open_year(&app.summary(&c.jwt).await);
@@ -1085,7 +1086,7 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1103,7 +1104,7 @@ async fn cancelled_supplier_invoice_disappears(pool: MySqlPool) {
         &pool,
         seeded.company_id,
         validated.invoice.id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -1126,7 +1127,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
     let (admin, company) = (seeded.admin_user_id, seeded.company_id);
     let contact = contacts::create(
         &pool,
-        admin,
+        Acteur::utilisateur(admin),
         NewContact {
             vat_number: None,
             company_id: company,
@@ -1163,7 +1164,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
         .unwrap();
     let (draft, _) = invoices::create(
         &pool,
-        admin,
+        Acteur::utilisateur(admin),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -1187,7 +1188,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, company, draft.id, admin)
+    invoices::validate_invoice(&pool, company, draft.id, Acteur::utilisateur(admin))
         .await
         .unwrap();
     let note = credit_notes::create_credit_note(
@@ -1197,7 +1198,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
             invoice_id: draft.id,
             date: today(),
         },
-        admin,
+        Acteur::utilisateur(admin),
     )
     .await
     .unwrap();
@@ -1266,7 +1267,9 @@ async fn closing_a_year_writes_no_entry_and_changes_nothing(pool: MySqlPool) {
         .unwrap();
     let before = count().await;
 
-    fiscal_years::close(&pool, u, co, prev).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev)
+        .await
+        .unwrap();
 
     const WHY: &str = "Une clôture écrit désormais : Guy a décidé d'écarter les écritures de \
                        clôture des graphiques (#918, C-e332-8), et cette synthèse ne sait pas les \
@@ -1423,7 +1426,7 @@ async fn archived_account_stays_a_post(pool: MySqlPool) {
     let c = setup(&pool, "archive").await;
     let archived = c.expense_account(&pool, "6100").await;
     c.charge(&pool, month_k(0), archived, dec!(90)).await;
-    accounts::archive(&pool, archived, 1, c.user_id)
+    accounts::archive(&pool, archived, 1, Acteur::utilisateur(c.user_id))
         .await
         .unwrap();
     let app = spawn_app(pool).await;
@@ -1515,7 +1518,7 @@ async fn mirror_leaves_the_homepage_on_real_balances(pool: MySqlPool) {
     let (u, f, co) = (c.user_id, c.fy_id, c.company_id);
     let mirror = accounts::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewAccount {
             company_id: co,
             number: "6100.1".into(),
@@ -1535,7 +1538,7 @@ async fn mirror_leaves_the_homepage_on_real_balances(pool: MySqlPool) {
     .id;
     let gains = accounts::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewAccount {
             company_id: co,
             number: "3100".into(),
@@ -1602,8 +1605,12 @@ async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
     .await;
     let past_date = year_start().checked_sub_months(Months::new(2)).unwrap();
     post(&pool, u, prev, co, past_date, c.expense, c.bank, dec!(15)).await;
-    fiscal_years::close(&pool, u, co, prev).await.unwrap();
-    fiscal_years::close(&pool, u, co, c.fy_id).await.unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, prev)
+        .await
+        .unwrap();
+    fiscal_years::close(&pool, Acteur::utilisateur(u), co, c.fy_id)
+        .await
+        .unwrap();
     let app = spawn_app(pool).await;
 
     // Clos, et celui du jour : ses chiffres égalent le compte de résultat.
@@ -1712,7 +1719,7 @@ async fn default_fiscal_year_in_the_five_cases(pool: MySqlPool) {
     // (b) L'exercice du jour est clos, le suivant ouvert : le clos s'affiche.
     let c = setup(&pool, "db").await;
     let next = next_year(&c, &pool).await;
-    fiscal_years::close(&pool, c.user_id, c.company_id, c.fy_id)
+    fiscal_years::close(&pool, Acteur::utilisateur(c.user_id), c.company_id, c.fy_id)
         .await
         .unwrap();
     let b = app.summary_ok(&c.jwt, q).await;

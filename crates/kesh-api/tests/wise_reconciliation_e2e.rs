@@ -117,7 +117,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -3851,4 +3851,142 @@ async fn s825a_paiement_par_carte_groupe_refus_par_proposition_et_null(pool: MyS
     for id in ids {
         assert_eq!(ctx.etat(id).await.1, None);
     }
+}
+
+// ============================================================
+// Story 110-4 (#1850) — la revue signale d'une ligne à pastille bleue un montant
+// identique déjà comptabilisé sur un autre compte bancaire
+// ============================================================
+
+/// La table `sameAmountReceived` de la revue : une liste d'objets (vide quand
+/// rien), jamais absente.
+fn bleus(revue: &Value) -> Vec<Value> {
+    revue["sameAmountReceived"]
+        .as_array()
+        .unwrap_or_else(|| panic!("`sameAmountReceived` doit être une liste : {revue}"))
+        .clone()
+}
+
+impl Ctx {
+    /// Une réception `+montant` CHF sur la banque, datée `le`, comptabilisée
+    /// `D banque / C ventes` et rapprochée de son écriture : (transaction,
+    /// écriture).
+    async fn reception_passee(&self, montant: &str, le: &str) -> (i64, i64) {
+        let e = self
+            .ecriture(
+                le,
+                "Encaissement",
+                self.banque,
+                self.seeded.accounts["3000"],
+                montant,
+            )
+            .await;
+        let t = self
+            .transaction_bancaire(self.ba_banque, le, montant, Some(e))
+            .await;
+        (t, e)
+    }
+}
+
+/// AC4, AC4b — une règle dont la contrepartie est la banque donne le bleu ; une
+/// règle vers une charge, une frais, une conversion et un rattachement n'en
+/// portent jamais, **même quand une réception de même montant existe**.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_bleu_regle_vers_une_banque_et_genres_sans_bleu(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // 80.00 le 18 février : la règle qui l'écrit débite la banque.
+    ctx.regle_vers(
+        "Association",
+        "counterparty_contains",
+        "Association Fictive",
+        None,
+        ctx.banque,
+    )
+    .await;
+    // 120.00 le 15 février : une règle vers une charge.
+    ctx.regle("Atelier", "iban_exact", "CH5604835012345678009", None)
+        .await;
+    let revue = ctx.revue().await;
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "rien avant : {revue}");
+    let virement = ctx.tx("TRANSFER-90000006", ctx.chf).await;
+    assert_eq!(proposition(&revue, virement)["type"], "rule", "{revue}");
+
+    // Une réception de même montant, à un jour, pour **chaque** montant CHF
+    // débité que la revue propose ; seul le genre `rule` vers la banque porte.
+    let mut deja = std::collections::BTreeSet::new();
+    let mut recues = Vec::new();
+    for p in revue["proposals"].as_array().unwrap() {
+        let t = &p["transaction"];
+        let montant: Decimal = t["amount"].as_str().unwrap().parse().unwrap();
+        if t["currency"] != "CHF" || montant >= Decimal::ZERO {
+            continue;
+        }
+        let abs = (-montant).to_string();
+        if !deja.insert(abs.clone()) {
+            continue;
+        }
+        let (r, _) = ctx
+            .reception_passee(&abs, t["date"].as_str().unwrap())
+            .await;
+        recues.push((abs, r));
+    }
+    assert!(recues.len() >= 3, "des montants variés : {recues:?}");
+    let revue = ctx.revue().await;
+    let genres: std::collections::BTreeSet<String> = revue["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["type"].as_str().unwrap().to_string())
+        .collect();
+    // La fixture ne propose pas de `link_entry` : seuls les genres présents se jugent.
+    for g in ["fee", "conversion", "rule"] {
+        assert!(genres.contains(g), "le genre {g} manque : {genres:?}");
+    }
+    for b in bleus(&revue) {
+        let id = b["proposedTransactionId"].as_i64().unwrap();
+        let p = proposition(&revue, id);
+        assert_eq!(p["type"], "rule", "seul `rule` porte : {p}");
+        assert_eq!(
+            p["counterpartyAccountId"], ctx.banque,
+            "la règle vers une charge ne porte pas : {p}"
+        );
+    }
+    let b = bleus(&revue)
+        .into_iter()
+        .find(|b| b["proposedTransactionId"] == virement)
+        .unwrap_or_else(|| panic!("le bleu de la règle manque : {revue}"));
+    assert_eq!(b["bankAccountLabel"], "Banque", "{b}");
+    assert_eq!(b["amount"], "80.00", "{b}");
+    assert_eq!(b["bookingDate"], "2020-02-18", "{b}");
+    assert_eq!(bleus(&revue).len(), 1, "un seul bleu : {revue}");
+    // Non bloquant.
+    let (s, b) = ctx.accepter(vec![proposition(&revue, virement)]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC4b — `card_group` : même quand sa contrepartie est la banque et qu'une
+/// réception du montant de sa ligne principale existe, aucun bleu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s110_4_card_group_sans_bleu(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let (chf, usd) = releves_partielle();
+    let (s, b) = ctx.importer(&[("chf.csv", &chf), ("usd.csv", &usd)]).await;
+    assert_eq!(s, 201, "import : {b}");
+    ctx.regle_vers(
+        "Boutique",
+        "counterparty_contains",
+        "Boutique Exemple",
+        Some("CARD"),
+        ctx.banque,
+    )
+    .await;
+    let revue = ctx.revue().await;
+    let p = &revue["proposals"][0];
+    assert_eq!(p["type"], "card_group", "{revue}");
+    // La ligne principale (-86.60 CHF) et le montant du marchand (97.95).
+    let date = p["transaction"]["date"].as_str().unwrap().to_string();
+    ctx.reception_passee("86.60", &date).await;
+    let revue = ctx.revue().await;
+    assert_eq!(revue["proposals"][0]["type"], "card_group", "{revue}");
+    assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
 }

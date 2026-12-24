@@ -96,7 +96,7 @@ error-onboarding-step-already-completed = Cette étape de configuration a déjà
 # Onboarding — wizard
 onboarding-choose-mode = Choisissez votre mode d'utilisation
 onboarding-mode-guided = Guidé
-onboarding-mode-guided-desc = Espacements généreux, aide contextuelle, confirmations avant actions
+onboarding-mode-guided-desc = Espacements généreux, indications sur la page d'accueil
 onboarding-mode-expert = Expert
 onboarding-mode-expert-desc = Interface compacte, raccourcis clavier, actions directes
 onboarding-choose-path = Comment souhaitez-vous commencer ?
@@ -167,6 +167,8 @@ onboarding-next = Continuer
 onboarding-stub-name-notice = Votre entreprise a un nom provisoire — complétez vos coordonnées
 incomplete-banner-text = Configuration incomplète : terminez-la avant d'utiliser Kesh.
 incomplete-banner-cta = Terminer la configuration
+# Story 113-1 (#2072) : la bannière vue par un non-administrateur (sans lien).
+incomplete-banner-text-non-admin = Configuration incomplète : l'administrateur doit la terminer.
 
 # Page d'accueil (Story 2.4)
 homepage-title = Tableau de bord
@@ -847,7 +849,13 @@ invoice-deleted-success = Facture supprimée
 invoice-delete-confirm-title = Supprimer la facture ?
 invoice-delete-confirm-body = Cette facture brouillon sera supprimée définitivement.
 invoice-conflict-title = Conflit de version
-invoice-conflict-body = Cette facture a été modifiée ailleurs. Voulez-vous recharger la version actuelle ?
+invoice-conflict-reload = Recharger
+invoice-conflict-form-body = Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues.
+invoice-form-lines-title = Lignes
+invoice-form-create-button = Créer la facture
+invoice-form-payment-terms-placeholder = ex: 30 jours net
+invoice-line-vat-rate-label = Taux TVA
+invoice-vat-short = TVA
 invoice-error-no-lines = Une facture doit contenir au moins une ligne
 invoice-error-contact-required = Veuillez sélectionner un contact
 invoice-error-contact-invalid = Contact introuvable
@@ -1850,6 +1858,7 @@ bank-import-profile-labels-confirm-delete = Supprimer ce profil ?
 bank-import-profile-labels-new-profile = Nouveau profil
 bank-import-profile-labels-no-profiles = Aucun profil bancaire configuré.
 bank-import-profile-errors-bank-name-required = Le nom de la banque est requis.
+bank-import-profile-errors-integer-required = Saisissez un nombre entier.
 bank-import-profile-errors-bank-name-duplicate = Un profil avec ce nom existe déjà.
 bank-import-profile-errors-column-mapping-xor-violation = Choisir `amount` OU `debit_credit_split`, pas les deux.
 bank-import-profile-errors-date-format-invalid = Format de date chrono invalide.
@@ -1858,7 +1867,7 @@ bank-import-profile-errors-separators-equal = Les séparateurs champs et décima
 
 # Story 8-4 (FR44) — Réconciliation bancaire automatique.
 reconciliation-page-title = Réconciliation
-reconciliation-page-subtitle = Propositions automatiques de matching transaction ↔ facture.
+reconciliation-page-subtitle = Propositions de rapprochement entre transactions et factures : rien n’est écrit tant que vous n’acceptez pas.
 reconciliation-labels-loading = Chargement des propositions…
 reconciliation-labels-empty = Aucune transaction en attente de réconciliation.
 reconciliation-labels-no-account = Aucun compte bancaire configuré.
@@ -1907,6 +1916,7 @@ reconciliation-failed-account-not-postable-generic = Un compte de contrepartie n
 reconciliation-failed-bank-account-not-configured = Le compte bancaire n’est lié à aucun compte comptable actif : liez-en un dans Administration → Comptes bancaires.
 reconciliation-failed-bank-account-not-found = Compte bancaire introuvable.
 reconciliation-failed-bank-account-closed = Le compte bancaire est clos : il est en lecture seule. Pour y enregistrer une opération, rouvrez d’abord le compte (Administration → Comptes bancaires).
+reconciliation-failed-settlement-account-is-credit-card = Une facture client ne se règle pas par une transaction de carte de crédit : rapprochez ce remboursement d’une écriture manuelle.
 reconciliation-failed-bank-transaction-not-found = Transaction introuvable : elle a été supprimée avec son import, ou n’appartient pas à ce compte bancaire.
 reconciliation-failed-already-rejected = Cette transaction a déjà été rejetée : elle n’est plus proposée. Son rejet s’annule depuis le détail de son import (Importer des relevés).
 reconciliation-failed-changed-during-batch = La transaction a été modifiée pendant le traitement — rapprochée, rejetée ou supprimée par une autre opération.
@@ -2030,7 +2040,7 @@ reconciliation-link-cancel = Annuler
 reconciliation-group-button-label = Régler des factures…
 reconciliation-group-modal-title = Régler des factures
 reconciliation-group-search-label = Rechercher une facture
-reconciliation-group-search-placeholder = Nom du tiers, numéro ou référence
+reconciliation-group-search-placeholder = Nom du tiers ou numéro de facture
 reconciliation-group-loading = Recherche…
 reconciliation-group-no-direction = Aucune facture à proposer pour cette transaction.
 reconciliation-group-results-empty = Aucune facture ne correspond à cette recherche.
@@ -2062,7 +2072,7 @@ reconciliation-group-block-gap-too-large = L’écart dépasse le plafond admis 
 reconciliation-group-not-reread = Facture { $number } : son reste dû n’a pas pu être relu, l’écart affiché peut être faux. Retirez-la puis ajoutez-la de nouveau pour le relire.
 reconciliation-group-reread-retry = Les restes dus ont été relus : vérifiez l’écart, puis enregistrez de nouveau.
 reconciliation-group-reread-blocked = Rien n’a été enregistré : voyez ce qui retient encore l’enregistrement.
-reconciliation-group-account-check-retry = Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.
+reconciliation-group-account-check-retry = Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.
 reconciliation-group-rounding-info = Arrondi de { $amount } passé au compte d’arrondi
 reconciliation-group-rounding-not-configured = Aucun compte de différences d’arrondi n’est désigné : demandez à l’administrateur de le régler.
 reconciliation-group-account-label = Compte de l’écart
@@ -2267,7 +2277,7 @@ bank-accounts-labels-is-primary = Compte principal
 bank-accounts-labels-primary-badge = Principal
 bank-accounts-labels-archived-badge = Archivé
 bank-accounts-confirm-archive = Confirmer l'archivage de ce compte bancaire ? Cette action est irréversible v0.1.
-bank-accounts-tooltip-journal-account = Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation automatique de créer les écritures vers le bon compte, et l'affichage du solde sur la page d'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 BCV CHF), pas au parent 1020.
+bank-accounts-tooltip-journal-account = Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation de proposer les écritures vers le bon compte, et l'affichage du solde sur la page d'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 Compte courant CHF), pas au parent 1020.
 bank-accounts-toast-create-success = Compte bancaire créé.
 bank-accounts-toast-update-success = Compte bancaire modifié.
 bank-accounts-toast-archive-success = Compte bancaire archivé.
@@ -2291,6 +2301,7 @@ bank-accounts-toast-reopen-success = Compte bancaire rouvert.
 # Story v014-1 — Homepage widget bank accounts (F14 Pass 1 code review)
 homepage-bank-total-partial = (comptes liés uniquement)
 homepage-bank-balance-unavailable = Solde non disponible — lier au plan comptable
+homepage-bank-balance-unavailable-readonly = Solde non disponible
 homepage-bank-last-transaction = Dernière transaction :
 homepage-entries-unavailable = Écritures indisponibles pour le moment.
 homepage-invoices-unavailable = Factures indisponibles pour le moment.
@@ -2371,6 +2382,7 @@ reconciliation-rules-error-label-required = Libellé requis
 reconciliation-rules-error-match-value-required = Valeur requise
 reconciliation-rules-error-counterparty-required = Compte de contrepartie requis
 reconciliation-rules-error-email-invalid = E-mail exact : saisissez une adresse de la forme nom@domaine, ou laissez le champ vide.
+reconciliation-rules-error-priority-invalid = Priorité : saisissez un nombre entier.
 reconciliation-rules-labels-filters = Filtres (facultatifs)
 reconciliation-rules-help-filters = La règle ne s’applique qu’aux transactions qui satisfont le critère et chaque filtre posé.
 reconciliation-rules-labels-provider-type = Type chez le prestataire (exact)
@@ -2443,6 +2455,8 @@ provider-select-all = Tout cocher
 provider-select-none = Tout décocher
 provider-accept = Accepter la sélection
 provider-accept-progress = Lot { $current } sur { $total }
+provider-review-same-amount-badge = Montant identique
+provider-review-same-amount-received = Un montant identique ({ $amount }), du { $date }, est déjà comptabilisé sur { $account } (écriture n° { $entry }). Vérifiez qu’il ne s’agit pas de cette opération avant de l’accepter.
 provider-col-date = Date
 provider-col-kind = Genre
 provider-col-amount = Montant
@@ -2568,6 +2582,7 @@ reports-section-expenses = Charges
 reports-total-assets = Total actifs
 reports-total-liabilities = Total passifs
 reports-total-equity = Total capitaux propres
+reports-total-liabilities-and-equity = Total passifs et capitaux propres
 reports-total-revenues = Total produits
 reports-total-expenses = Total charges
 reports-total-debit = Total débit
@@ -2693,6 +2708,7 @@ admin-backup-auto-none = Aucune
 admin-backup-auto-reload = Recharger
 admin-backup-auto-reminder = Ces sauvegardes sont écrites dans le dossier de sauvegarde de l'installation (./backup/auto avec les fichiers docker-compose fournis), sur le même disque que Kesh : copiez-les ailleurs, par exemple avec Hyper Backup. Elles contiennent des données sensibles. Chacune pèse à peu près la base plus le dossier des documents : le dossier auto en garde le nombre conservé plus une, et le dossier de sauvegarde y ajoute une sauvegarde par import, jamais purgée. Le réglage de la sauvegarde automatique ne voyage pas dans le fichier .keshbackup : il appartient à l'installation, comme le fichier .env.
 admin-backup-auto-retention = Nombre de sauvegardes conservées
+admin-backup-auto-retention-error = Le nombre de sauvegardes conservées doit être un nombre entier.
 admin-backup-auto-run = Sauvegarder maintenant
 admin-backup-auto-run-error = La sauvegarde n'a pas pu être lancée.
 admin-backup-auto-run-unknown = La réponse du serveur n'est pas parvenue : la sauvegarde a peut-être été écrite, ou s'écrit encore. L'écran relit l'état et la liste ci-dessous ; une sauvegarde encore en cours n'y paraît pas terminée : rechargez la page dans quelques minutes.
@@ -3280,7 +3296,6 @@ email-templates-level-label = Niveau
 
 # Story 21-6b — Page Rappels (envoi des rappels débiteurs)
 reminders-page-title = Rappels
-reminders-forbidden = Accès réservé aux comptables et administrateurs.
 reminders-empty = Aucune facture à rappeler.
 reminders-load-error = Les rappels n'ont pas pu être chargés.
 reminders-retry = Réessayer
@@ -3418,6 +3433,8 @@ settings-company-address-conflict-reload-failed = Conflit de version et recharge
 # Story 34-6 (#953) — l'avis d'un conflit de version, commun aux trois éditions de la société.
 settings-company-conflict-changed = Enregistré entre-temps : { $value }
 settings-company-conflict-merged = Repris de l’enregistrement entre-temps : { $value }
+settings-company-conflict-changed-named = { $field } — enregistré entre-temps : { $value }
+settings-company-conflict-merged-named = { $field } — repris de l’enregistrement entre-temps : { $value }
 settings-company-conflict-will-replace = Conflit de version : la société a été modifiée entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.
 settings-company-conflict-merged-notice = Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.
 settings-company-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
@@ -3700,7 +3717,6 @@ supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # `-target`) et `supplier-invoices-form-close` sont retirées avec lui ; celles qui servent encore
 # renaissent ici sous le préfixe du composant (`lint-i18n-ownership`).
 supplier-invoices-new-title = Nouvelle facture fournisseur
-supplier-invoices-new-forbidden = Votre rôle ne permet pas de saisir une facture fournisseur.
 supplier-invoices-new-load-error = La page n’a pas pu être chargée.
 supplier-invoices-back-to-list = Revenir aux factures fournisseurs
 supplier-invoices-back-to-documents = Revenir aux documents à traiter
@@ -3713,6 +3729,8 @@ supplier-invoices-subcentime = Le montant du QR ({$amount}) contient des sous-ce
 # Story v017-3b (#687) — une ligne de facture fournisseur naît au centime ; une facture
 # existante au total sous le centime est signalée sur sa fiche.
 supplier-invoices-errors-line-not-in-centimes = La ligne { $line } donne un montant de { $lineTotal }, qui n’est pas au centime. Saisissez la ligne au montant facturé par le fournisseur, au centime.
+supplier-invoices-errors-line-out-of-range = Ligne { $line } : total de ligne trop élevé
+supplier-invoices-errors-total-out-of-range = Total de la facture trop élevé
 supplier-invoices-line-not-in-centimes = Le montant de la ligne ({ $lineTotal }) n’est pas au centime. Saisissez la ligne au montant facturé par le fournisseur, au centime.
 supplier-invoices-err-line-not-in-centimes = Une ligne n’est pas au centime : saisissez-la au montant facturé par le fournisseur, au centime.
 supplier-invoices-err-line-unit-price-ambiguous = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.
@@ -3932,6 +3950,7 @@ onboarding-finalize-remedy-link = Ouvrir Administration → Facturation
 onboarding-done-summary-error = Le récapitulatif n'a pas pu être lu.
 onboarding-done-todo = Ce qui reste à faire
 onboarding-done-todo-vat = Si vous êtes assujetti à la TVA, désignez les comptes de TVA dans Administration → Facturation avant votre première facture avec TVA.
+onboarding-done-todo-payable = Avant votre première facture fournisseur, vérifiez le compte créanciers dans Administration → Facturation.
 onboarding-done-todo-bank = Ajoutez votre compte bancaire dans Administration → Comptes bancaires.
 onboarding-start = Commencer
 onboarding-demo-loading = Chargement des données de démonstration…
@@ -3939,6 +3958,10 @@ onboarding-demo-ready = Les données de démonstration sont prêtes.
 onboarding-demo-navigate-error = Kesh n'a pas pu s'ouvrir : cliquez sur Commencer.
 onboarding-fallback = État de l'assistant inattendu.
 onboarding-fallback-reload = Recharger la page
+# Story 113-1 (#2072) : l'écran neutre de l'assistant pour un non-administrateur.
+onboarding-admin-only-title = Configuration en attente
+onboarding-admin-only-text = La configuration n'est pas terminée. Seul un administrateur peut la terminer : adressez-vous à lui.
+onboarding-admin-only-logout = Se déconnecter
 payment-batches-cancel = Annuler le lot
 payment-batches-cancel-confirm = Annuler ce lot ? Son fichier n’a jamais été téléchargé : ses factures redeviennent réglables.
 payment-batches-col-date = Exécution
@@ -4518,6 +4541,8 @@ mcp-server-settings-title = Réglages du serveur
 mcp-server-settings-updated = Dernière modification : { $date }
 mcp-server-state-off = Désactivé : /mcp répond comme une adresse qui n’existe pas.
 mcp-server-state-on = Activé : le serveur répond aux clés MCP de cette société, depuis les adresses admises.
+mcp-server-state-pending-off = Modification non enregistrée : le serveur sera désactivé à l’enregistrement.
+mcp-server-state-pending-on = Modification non enregistrée : le serveur sera activé à l’enregistrement.
 mcp-server-title = Serveur MCP
 mcp-server-warning-filter-off = Filtre désactivé : toute adresse est admise.
 mcp-server-warning-network-any-v4 = { $entry } admet tout client IPv4 ; pour admettre les deux familles, il faut les deux entrées.
@@ -4862,6 +4887,8 @@ reconciliation-failed-fx-revaluation = L’écriture visée est une réévaluati
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Compte analytique de la facture changé
+# Story 110-3 (#1450) — la trace au nom de chaque écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Compte analytique de l'écriture changé
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changer le compte analytique modifierait une écriture d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
    *[other] Changer le compte analytique modifierait { $entryCount } écritures d'un exercice clos ou d'une période verrouillée. Confirmez pour continuer.
@@ -5526,6 +5553,7 @@ vat-settings-flat-rate-hint = Le taux forfaitaire n'est pas offert : la loi le r
 vat-settings-delete-confirm = Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.
 vat-settings-confirm = Confirmer et enregistrer
 vat-settings-reason-required = Saisissez le motif de cet écart.
+vat-settings-year-invalid = Année civile : saisissez un nombre entier.
 vat-settings-saved = Paramètres TVA enregistrés.
 vat-settings-number-display = { $number } TVA
 vat-method-effective = Méthode effective
@@ -5585,6 +5613,7 @@ dunning-fee-account-warning = Des niveaux portent des frais, mais aucun compte d
 dunning-fee-account-label = Compte
 dunning-fee-account-none = — Aucun compte désigné
 dunning-fee-account-saved = Compte des frais de rappel enregistré.
+dunning-fee-account-archived = (archivé)
 invoices-settle-unpaid-fees = Reste dû : { $amountDue } ; frais de rappel non encaissés : { $fees }. Un montant au-delà du reste dû, jusqu’à ces frais, va au produit des frais de rappel.
 invoices-settle-fee-part-account = Dont { $fee } de frais de rappel, portés au compte { $account }.
 invoices-settle-fee-part = Dont { $fee } de frais de rappel.
@@ -5599,6 +5628,8 @@ reminders-cancel-body = Annuler le rappel de niveau { $level } du { $date } ?
 reminders-cancel-effect = Aucune écriture comptable n’est passée ; l’annulation est tracée au journal d’audit. Le rappel précédent du même niveau, s’il en est, fait de nouveau foi, avec ses frais.
 reminders-cancel-back = Retour
 reminders-cancel-button = Annuler ce rappel
+reminders-cancel-collected-by = Ces frais ont été encaissés par ces règlements ; annulez-les d’abord :
+reminders-cancel-collected-row = Règlement du { $date } : frais encaissés { $fee }
 reminders-history-col-actions = Actions
 reminders-fee-required = Indiquez les frais de ce rappel (0 pour aucun).
 reminders-fee-over = Les frais de ce rappel vont de 0 aux frais du niveau, { $max }.
@@ -6830,3 +6861,11 @@ contacts-client-number-issues-reason-collision = En collision avec : { $others }
 contacts-client-number-issues-reason-overlong = Trop long : { $chars } caractères une fois normalisé (50 au plus)
 contacts-client-number-issues-empty = Aucun numéro de client à corriger.
 contacts-client-number-issues-error = Les numéros de client à corriger n’ont pas pu être lus.
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = Ce contact a des factures émises : il reste client.
+contact-form-is-client-locked-hint-one = Ce contact a 1 facture émise : il reste client.
+contact-form-is-client-locked-hint = Ce contact a { $count } factures émises : il reste client.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».

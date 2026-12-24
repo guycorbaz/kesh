@@ -1,5 +1,5 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Écritures comptables}
+\section{Écritures comptables}\label{sec:ecritures}
 
 \subsection{Saisie d'une écriture en partie double}\label{sec:champ-compte-indisponible}
 
@@ -306,7 +306,7 @@ des montants} d'un compte, l'écriture se modifie encore (journal, libellé, com
 analytiques) mais \textbf{ne se supprime pas}~; la fiche offre \emph{Modifier} sans
 \emph{Supprimer} (\S\ref{sec:ecriture-lecture-seule}).
 
-\textbf{La correction reste apparente.} Chaque modification est inscrite au journal
+\textbf{La correction reste apparente.} Chaque modification faite par \emph{Modifier} est inscrite au journal
 d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
 comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
@@ -316,8 +316,9 @@ que le gel laisse corrigeable --- comptes analytiques et libellé~; le code TVA 
 déclarée y sont figés (\S\ref{sec:ecriture-lecture-seule}) --- se corrige par \emph{Modifier
 les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
-journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
-(rôles Administrateur et Comptable).
+journal d'audit filtré sur elle (rôles Administrateur et Comptable). Il montre sa création,
+chacune de ses modifications et, pour un changement de compte analytique, l'ancien et le
+nouveau compte (\S\ref{sec:reimputation-analytique}).
 
 \begin{keshwarning}
 \textbf{Modifier une écriture change les rapports déjà tirés} sur sa période --- c'est le
@@ -705,6 +706,8 @@ l'opération est inscrite au journal d'audit --- exactement comme la réouvertur
 clôturé.
 \end{keshtip}
 
+Si vous verrouillez pendant qu'une modification de la société est relue après un refus, l'écran peut continuer d'afficher l'ancien verrou~; la borne est pourtant posée~: rechargez la page pour la voir.
+
 \begin{keshwarning}[title={\faExclamationTriangle\ Ce que le verrou n'empêche pas, et c'est voulu}]
 \textbf{Une écriture d'une période verrouillée reste corrigeable par contre-passation.} La
 contre-passation est datée du \textbf{jour}, donc après le verrou~: elle passe. \emph{Sauf la
@@ -715,7 +718,7 @@ ce qui \textbf{entre dans le passé}, jamais ce qui \textbf{corrige depuis le pr
 cette distinction qui empêche le verrou de rendre vos livres incorrigibles --- et c'est pourquoi
 Kesh refuse de poser une borne à la date du jour ou dans le futur. La date du jour est celle de
 Zurich (\S\ref{sec:date-du-jour})~: à minuit et demi, «~jusqu'à hier~» est accepté, et l'écran
-propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de votre poste.
+propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de votre poste, relevée quand vous entrez dans le champ.
 \textbf{Une exception}~: l'annulation d'un règlement (ou d'un paiement) dont le
 \textbf{lettrage} s'est figé avec la période est refusée --- elle défairait un lettrage de la
 période verrouillée~; le verrou doit reculer pour la permettre (ci-dessus).

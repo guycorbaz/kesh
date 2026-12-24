@@ -34,6 +34,7 @@ import {
 	wiredBankAccountViaApi,
 	type DesignatedAccounts,
 	type PlanAccount,
+	caisse,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
@@ -535,8 +536,7 @@ test.describe('56-3', () => {
 		const accRes = await ctx.post('/api/v1/accounts', { data: { number, name: `Passage 56-3 ${number}`, accountType: 'Asset' } });
 		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
 		const accountId = ((await accRes.json()) as { id: number }).id;
-		const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as Array<{ id: number; number: string }>;
-		const caisse = accounts.find((a) => a.number === '1000')!;
+		const caisseId = await caisse(ctx);
 		const ecrire = async (debit: number, credit: number, value: string, label: string) => {
 			const res = await ctx.post('/api/v1/journal-entries', {
 				data: {
@@ -553,10 +553,10 @@ test.describe('56-3', () => {
 			const e = (await res.json()) as { id: number; lines: Array<{ id: number; accountId: number }> };
 			return { entry: e.id, line: e.lines.find((l) => l.accountId === accountId)!.id };
 		};
-		const a = await ecrire(accountId, caisse.id, '563.10', `Avance ${number}`);
-		const b = await ecrire(caisse.id, accountId, '563.10', `Remboursement ${number}`);
+		const a = await ecrire(accountId, caisseId, '563.10', `Avance ${number}`);
+		const b = await ecrire(caisseId, accountId, '563.10', `Remboursement ${number}`);
 		// Des postes ouverts de plus, pour que la page défile.
-		for (let i = 0; i < 14; i++) await ecrire(accountId, caisse.id, `${10 + i}.00`, `Ouvert ${number} n° ${i + 1}`);
+		for (let i = 0; i < 14; i++) await ecrire(accountId, caisseId, `${10 + i}.00`, `Ouvert ${number} n° ${i + 1}`);
 		const lettered = await ctx.post('/api/v1/letterings', { data: { lineIds: [a.line, b.line] } });
 		expect(lettered.ok(), `lettrage : ${lettered.status()}`).toBeTruthy();
 		const code = ((await lettered.json()) as { code: string }).code;
@@ -775,8 +775,7 @@ async function compteEtEcritures(
 		});
 		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
 		const accountId = ((await accRes.json()) as { id: number }).id;
-		const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
-		const caisse = accounts.find((a) => a.number === '1000')!;
+		const caisseId = await caisse(ctx);
 		const lignes: Array<{ entryId: number; lineId: number }> = [];
 		for (let i = 0; i < n; i++) {
 			const montant = `${10 + i}.${String((Date.now() + i) % 97).padStart(2, '0')}`;
@@ -787,7 +786,7 @@ async function compteEtEcritures(
 					description: `E2E 56-5 ${number} n° ${i + 1}`,
 					lines: [
 						{ accountId, debit: montant, credit: '0.00', projectId },
-						{ accountId: caisse.id, debit: '0.00', credit: montant },
+						{ accountId: caisseId, debit: '0.00', credit: montant },
 					],
 				},
 			});
@@ -1069,8 +1068,7 @@ test.describe('56-4', () => {
 		let compte: PlanAccount;
 		try {
 			compte = await expenseAccount(ctx, 'E2E 56-4 charge', '68');
-			const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
-			const caisse = accounts.find((a) => a.number === '1000')!;
+			const caisseId = await caisse(ctx);
 			const res = await ctx.post('/api/v1/journal-entries', {
 				data: {
 					entryDate: todayInZurich(),
@@ -1078,7 +1076,7 @@ test.describe('56-4', () => {
 					description: `E2E 56-4 charge ${compte.number}`,
 					lines: [
 						{ accountId: compte.id, debit: '987654.00', credit: '0.00' },
-						{ accountId: caisse.id, debit: '0.00', credit: '987654.00' },
+						{ accountId: caisseId, debit: '0.00', credit: '987654.00' },
 					],
 				},
 			});

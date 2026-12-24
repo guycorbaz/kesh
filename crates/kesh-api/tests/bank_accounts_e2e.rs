@@ -12,6 +12,7 @@
 //! forgé directement avec le secret de test.
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -115,7 +116,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -192,7 +193,7 @@ async fn create_account(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -213,7 +214,7 @@ async fn create_account(
 }
 
 async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64) {
-    accounts::archive(pool, account_id, 1, user_id)
+    accounts::archive(pool, account_id, 1, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }

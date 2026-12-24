@@ -931,9 +931,11 @@ async fn frais_bancaires_et_arrondi_hors_portee(pool: MySqlPool) {
     assert_eq!(w["warnings"], json!([]), "M9 : {w}");
 }
 
-/// Solde d'une vente recodée (Epic 82) sur une facture d'avant 85-2 : repli et
-/// `origin_not_coded`, jamais un 409 ; société non assujettie à la date : aucun
-/// avertissement.
+/// Solde d'une vente recodée (Epic 82) sur une facture d'avant 85-2, année du
+/// solde servie : depuis la fusion de #2167 (règle de la release 0.29.0), le
+/// solde reprend les codes de la vente, sans `origin_not_coded` et jamais en
+/// 409 (le repli en année non servie est tenu par `vat_write_off_e2e::t7_quater`) ;
+/// société non assujettie à la date : aucun avertissement.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn solde_d_une_vente_recodee_et_date_non_assujettie(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -962,9 +964,13 @@ async fn solde_d_une_vente_recodee_et_date_non_assujettie(pool: MySqlPool) {
     regler(&m, id, "90", "2025-04-15").await;
     let (s, w) = solder(&m, id, "discount", "2025-04-16").await;
     assert_eq!(s, 200, "{w}");
-    assert_eq!(
-        w["warnings"],
-        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "origin_not_coded" } }])
+    assert_eq!(w["warnings"], json!([]), "{w}");
+    assert!(
+        lignes(&pool, je(&w))
+            .await
+            .iter()
+            .any(|l| l.3 == Some(m.codes.normal) && l.4.as_deref() == Some("tax")),
+        "le solde reprend le code de la vente : {w}"
     );
     // Non assujettie à la date du solde.
     let (id, _) =

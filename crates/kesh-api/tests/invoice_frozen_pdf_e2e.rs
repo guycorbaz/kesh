@@ -12,6 +12,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -181,7 +182,7 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
     .unwrap();
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -236,7 +237,7 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
 async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceLine>) -> i64 {
     let (invoice, _) = invoices::create(
         pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -251,9 +252,14 @@ async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceL
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, s.company_id, invoice.id, s.admin_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        s.company_id,
+        invoice.id,
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .expect("validation");
     invoice.id
 }
 
@@ -666,14 +672,20 @@ async fn devalider_detache_et_revalider_fige_un_nouveau_document(pool: MySqlPool
     let ancien = pdf_bytes(&app, &token, id).await;
     let inv = invoice(&pool, &s, id).await;
 
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, inv.version)
-        .await
-        .unwrap();
+    invoices::unvalidate(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_id),
+        inv.version,
+    )
+    .await
+    .unwrap();
     assert!(invoice(&pool, &s, id).await.pdf_storage_path.is_none());
     // Le fichier reste sur le disque.
     assert!(frozen_file(&app, &inv).exists());
 
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_id)
+    invoices::validate_invoice(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id))
         .await
         .unwrap();
     let nouveau = pdf_bytes(&app, &token, id).await;
@@ -699,7 +711,7 @@ async fn une_facture_annulee_garde_son_pdf_fige(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -719,7 +731,7 @@ async fn une_facture_annulee_jamais_rendue_n_a_pas_de_pdf(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -798,10 +810,16 @@ async fn un_rendu_perime_est_refuse_puis_refait(pool: MySqlPool) {
         actor_api_key_id: None,
     };
     let v_rendu = invoice(&pool, &s, id).await.version;
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, v_rendu)
-        .await
-        .unwrap();
-    invoices::validate_invoice(&pool, s.company_id, id, s.admin_id)
+    invoices::unvalidate(
+        &pool,
+        s.company_id,
+        id,
+        Acteur::utilisateur(s.admin_id),
+        v_rendu,
+    )
+    .await
+    .unwrap();
+    invoices::validate_invoice(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id))
         .await
         .unwrap();
 
@@ -838,7 +856,7 @@ async fn une_devalidation_intercalee_ne_laisse_rien_de_fige(pool: MySqlPool) {
         actor_api_key_id: None,
     };
     let v = invoice(&pool, &s, id).await.version;
-    invoices::unvalidate(&pool, s.company_id, id, s.admin_id, v)
+    invoices::unvalidate(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id), v)
         .await
         .unwrap();
 
@@ -984,7 +1002,7 @@ async fn refiger_une_facture_annulee_est_refuse(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1014,7 +1032,7 @@ async fn une_facture_annulee_figee_ne_s_envoie_pas(pool: MySqlPool) {
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1049,7 +1067,7 @@ async fn le_410_d_une_facture_annulee_ne_propose_pas_de_refiger(pool: MySqlPool)
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1096,7 +1114,7 @@ async fn le_service_refuse_l_envoi_d_une_facture_annulee_figee(pool: MySqlPool) 
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1175,7 +1193,7 @@ async fn un_envoi_n_adopte_pas_le_gel_d_une_facture_annulee_entre_temps(pool: My
             invoice_id: id,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();
@@ -1265,4 +1283,69 @@ async fn un_pdf_fige_est_servi_tel_quel_meme_si_le_rendu_aurait_change(pool: MyS
         kesh_qrbill::empreinte::empreinte(&regele),
         kesh_qrbill::empreinte::empreinte(&rendu)
     );
+}
+
+/// **108-6 (#293, AC6 et AC9)** — un numéro de facture qui déborde dans la langue du rendu
+/// (`FACTURE-CLIENT-2026-0001` en allemand, ≈ 73 mm) : le PDF figé par l'**ancien** rendu
+/// (`fixtures/avant-108-6/n5-de-ancien-rendu.pdf`, produit à l'étape 0 avant tout changement
+/// de `pdf.rs`) est servi octet pour octet à deux téléchargements ; fichier retiré → 410 ;
+/// *Refiger* produit un document neuf, qui diffère du fichier posé et porte le numéro coupé.
+///
+/// Garde de non-régression de `serve_frozen` (vraie avec ou sans la story pour la première
+/// moitié) : ce qui la prouve est le code, qui ne rend pas un PDF figé. L'envoi par courriel
+/// n'est pas testé : il passe par le même `get_or_freeze` (`invoice_email.rs`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_numero_long_fige_par_l_ancien_rendu_est_servi_tel_quel(pool: MySqlPool) {
+    const NUMERO: &str = "FACTURE-CLIENT-2026-0001";
+    let s = seed(&pool, Some(Language::De)).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    sqlx::query("UPDATE invoices SET invoice_number = ? WHERE id = ?")
+        .bind(NUMERO)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // AC9 : la facture au numéro long se télécharge (200) ; ce premier rendu la fige.
+    let rendu = pdf_bytes(&app, &token, id).await;
+    let inv = invoice(&pool, &s, id).await;
+
+    // Le fichier archivé de l'ancien rendu, posé par SQL sur les quatre colonnes.
+    let ancien = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/avant-108-6/n5-de-ancien-rendu.pdf"),
+    )
+    .unwrap();
+    std::fs::write(frozen_file(&app, &inv), &ancien).unwrap();
+    sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
+         pdf_frozen_at = '2026-11-02 10:00:00.000', pdf_language = 'DE' WHERE id = ?",
+    )
+    .bind(inv.pdf_storage_path.as_deref().unwrap())
+    .bind(sha256(&ancien))
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        assert_eq!(sha256(&pdf_bytes(&app, &token, id).await), sha256(&ancien));
+    }
+
+    // Fichier retiré : 410, puis le regel rend avec le code en fonction.
+    std::fs::remove_file(frozen_file(&app, &invoice(&pool, &s, id).await)).unwrap();
+    assert_eq!(get_pdf(&app, &token, id).await.status(), 410);
+    assert_eq!(refreeze(&app, &token, id).await.status(), 200);
+    let neuf = pdf_bytes(&app, &token, id).await;
+    assert_ne!(sha256(&neuf), sha256(&ancien));
+    for pdf in [&rendu, &neuf] {
+        let bloc: Vec<String> = kesh_qrbill::empreinte::textes(pdf)
+            .into_iter()
+            .filter(|(x, y, _)| (x - 120.0).abs() < 0.01 && *y < 275.0 && *y > 105.0)
+            .map(|(_, _, t)| t)
+            .collect();
+        assert!(bloc.iter().any(|t| t == "Rechnungsnummer:"), "{bloc:?}");
+        assert!(bloc.iter().any(|t| t == NUMERO), "{bloc:?}");
+    }
 }

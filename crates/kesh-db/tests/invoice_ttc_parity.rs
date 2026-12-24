@@ -23,7 +23,7 @@ use chrono::NaiveDate;
 use jour::aujourd_hui_test;
 use kesh_core::accounting::VatRounding;
 use kesh_core::accounting::pied::ArrondiPied;
-use kesh_db::entities::InvoiceLine;
+use kesh_db::entities::{Acteur, InvoiceLine};
 
 /// Voie 1 — le pied Rust (Story 85-3), règle `per_line` des fixtures d'avant
 /// 85-3, arrondi figé `arrondi` (ex-`invoice_total_ttc` / `_rounded`).
@@ -60,7 +60,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -122,7 +122,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
             })
             .collect(),
     };
-    let (inv, lines) = invoices::create(&pool, seeded.admin_user_id, new)
+    let (inv, lines) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
 
@@ -150,10 +150,14 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .expect("compte d'arrondi");
 
     // Voie 4 — débit créance de l'écriture (validation de la facture).
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-            .await
-            .expect("validate invoice");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     let receivable = seeded.accounts["1100"];
     let creance = validated
         .journal_entry
@@ -211,7 +215,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let contact_id = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -265,7 +269,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
                 vat_rate: rate,
             }],
         };
-        let (inv, lines) = invoices::create(&pool, seeded.admin_user_id, new)
+        let (inv, lines) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
             .await
             .expect("create invoice");
         assert_eq!(ttc_per_line(&lines, Decimal::ZERO), expected_ttc);
@@ -337,7 +341,7 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     ];
     let (inv, lignes) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -381,10 +385,14 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     kesh_db::test_fixtures::designate_rounding_account(&pool, seeded.company_id)
         .await
         .expect("compte d'arrondi");
-    let validated =
-        invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
-            .await
-            .expect("validate invoice");
+    let validated = invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     let rounded = ttc_per_line(&lignes, validated.invoice.rounding_amount);
     let creance = validated
         .journal_entry
@@ -451,7 +459,7 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
         let lignes = piece_aux_taux(&mut g, &taux);
         let (inv, lines) = invoices::create(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             NewInvoice {
                 vat_rounding: regle,
                 reverse_charge: None,
@@ -541,8 +549,13 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
 
     let mut validees = Vec::new();
     for (k, (id, regle)) in pieces.iter().enumerate() {
-        let Ok(v) =
-            invoices::validate_invoice(&pool, seeded.company_id, *id, seeded.admin_user_id).await
+        let Ok(v) = invoices::validate_invoice(
+            &pool,
+            seeded.company_id,
+            *id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
         else {
             continue; // pièce à zéro : refusée, hors parité
         };
@@ -574,7 +587,7 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
                 invoice_id: *id,
                 date: NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
             },
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
         )
         .await
         .unwrap_or_else(|e| panic!("avoir de la pièce {id} ({regle}) : {e:?}"));

@@ -18,6 +18,7 @@
   bon endroit.
 -->
 <script lang="ts">
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -90,19 +91,19 @@
 <Dialog.Root {open} {onOpenChange}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Sélectionner un produit</Dialog.Title>
+			<Dialog.Title>{i18nMsg('invoice-product-picker-title', 'Sélectionner un produit')}</Dialog.Title>
 		</Dialog.Header>
 		<Input
 			type="search"
-			placeholder="Rechercher un produit…"
+			placeholder={i18nMsg('invoice-product-picker-search', 'Rechercher un produit…')}
 			value={search}
 			oninput={onSearchInput}
 		/>
 		<div class="mt-3 max-h-80 overflow-auto rounded-md border border-border">
 			{#if loading}
-				<div class="px-3 py-2 text-sm text-text-muted">Chargement…</div>
+				<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</div>
 			{:else if items.length === 0}
-				<div class="px-3 py-2 text-sm text-text-muted">Aucun produit</div>
+				<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-product-picker-empty', 'Aucun produit')}</div>
 			{:else}
 				<ul>
 					{#each items as p (p.id)}
@@ -114,7 +115,7 @@
 							>
 								<div class="font-medium">{p.name}</div>
 								<div class="text-xs text-text-muted">
-									{formatInvoiceTotal(p.unitPrice)} CHF · TVA {libelleTaux(p.vatRate, i18nLocale())}
+									{formatInvoiceTotal(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
 								</div>
 							</button>
 						</li>
@@ -123,7 +124,7 @@
 			{/if}
 		</div>
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => onOpenChange(false)}>Fermer</Button>
+			<Button variant="outline" onclick={() => onOpenChange(false)}>{i18nMsg('common-close', 'Fermer')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

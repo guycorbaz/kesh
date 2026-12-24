@@ -27,6 +27,7 @@ mod common {
     pub mod jour;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -141,7 +142,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,
@@ -222,7 +223,7 @@ async fn open_invoice_of_au(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -425,7 +426,7 @@ async fn cancel_settlement_roles_and_refusals(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -475,7 +476,7 @@ async fn pay_then_cancel_the_invoice(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         NaiveDate::from_ymd_opt(2026, 6, 20).unwrap(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -550,9 +551,14 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    kesh_db::repositories::accounts::archive(&pool, charge, version, seeded.admin_user_id)
-        .await
-        .unwrap();
+    kesh_db::repositories::accounts::archive(
+        &pool,
+        charge,
+        version,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
     let v: Value = get(&app, &token, &format!("/api/v1/supplier-invoices/{id}"))
         .await
         .json()
@@ -575,7 +581,7 @@ async fn cancel_invoice_roles_and_refusals(pool: MySqlPool) {
         &pool,
         charge,
         version,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         false,
     )
     .await
@@ -846,7 +852,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
             account_id: seeded.accounts["1000"],
         },
         paid_on,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -865,7 +871,7 @@ async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     .await;
     kesh_db::repositories::companies::lock_books(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         paid_on,
         crate::common::jour::aujourd_hui_test(),
@@ -1102,7 +1108,8 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         .unwrap();
     assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{v}");
 
-    // Validation P2, R1 : le produit négatif sort en refus de positivité.
+    // Validation P2, R1 : la quantité négative sort en refus de positivité
+    // (story 111-1 : plancher en tête de route, 400 qui nomme la ligne).
     let resp = post(
         &app,
         &token,
@@ -1110,9 +1117,13 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         body_one_line(&seeded, supplier, "-1", "33.3333"),
     )
     .await;
-    assert_eq!(resp.status(), 409);
+    assert_eq!(resp.status(), 400);
     let v: Value = resp.json().await.unwrap();
-    assert_eq!(v["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(v["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        v["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(written(&pool, seeded.company_id).await, avant);
 
     // La saisie au centime, inchangée.

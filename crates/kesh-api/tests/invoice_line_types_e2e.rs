@@ -21,6 +21,7 @@
 //! facture validée et à l'avoir, sans changer l'écriture de vente ; une facture validée ne se
 //! réordonne pas (`409 ILLEGAL_STATE_TRANSITION`, rien d'écrit).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -121,7 +122,7 @@ async fn monter(pool: &MySqlPool) -> Monte {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     let contact_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             vat_number: None,
             company_id: seeded.company_id,

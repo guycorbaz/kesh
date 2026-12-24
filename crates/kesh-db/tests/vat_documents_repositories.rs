@@ -24,8 +24,8 @@ use kesh_core::accounting::{PriceDisplay, PriceType, VatRounding};
 use kesh_db::entities::contact::{ContactType, ContactUpdate, NewContact, Salutation};
 use kesh_db::entities::product::{NewProduct, ProductUpdate};
 use kesh_db::entities::{
-    CompanyInvoiceSettings, CompanyInvoiceSettingsUpdate, InvoiceUpdate, LineType, NewCreditNote,
-    NewInvoice, NewInvoiceLine, NewSupplierInvoice, NewSupplierInvoiceLine,
+    Acteur, CompanyInvoiceSettings, CompanyInvoiceSettingsUpdate, InvoiceUpdate, LineType,
+    NewCreditNote, NewInvoice, NewInvoiceLine, NewSupplierInvoice, NewSupplierInvoiceLine,
 };
 use kesh_db::repositories::{
     company_invoice_settings, contacts, credit_notes, invoices, products, supplier_invoices,
@@ -136,7 +136,7 @@ async fn articles_aller_retour(pool: MySqlPool) {
     let code = code_tva(&pool, s.company_id, "V81").await;
     let p = products::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewProduct {
             company_id: s.company_id,
             name: "Conseil".into(),
@@ -179,7 +179,7 @@ async fn articles_aller_retour(pool: MySqlPool) {
         s.company_id,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(Some(code), PriceType::Net),
     )
     .await
@@ -192,7 +192,7 @@ async fn articles_aller_retour(pool: MySqlPool) {
         s.company_id,
         p.id,
         apres.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         maj(None, PriceType::Net),
     )
     .await
@@ -212,7 +212,7 @@ async fn contacts_aller_retour(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let c = contacts::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         new_contact(&s, "Client UE", Some("DE123456789")),
     )
     .await
@@ -249,9 +249,15 @@ async fn contacts_aller_retour(pool: MySqlPool) {
         language: c.language,
         salutation: c.salutation,
     };
-    let apres = contacts::update(&pool, c.id, c.version, s.admin_user_id, maj)
-        .await
-        .unwrap();
+    let apres = contacts::update(
+        &pool,
+        c.id,
+        c.version,
+        Acteur::utilisateur(s.admin_user_id),
+        maj,
+    )
+    .await
+    .unwrap();
     assert_eq!(apres.version, c.version + 1, "numéro seul changé : écrit");
     assert_eq!(apres.vat_number.as_deref(), Some("FR12345678901"));
     let details = audit(&pool, "contact.updated", c.id).await;
@@ -279,10 +285,14 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    let contact = contacts::create(&pool, s.admin_user_id, new_contact(&s, "Client", None))
-        .await
-        .unwrap()
-        .id;
+    let contact = contacts::create(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        new_contact(&s, "Client", None),
+    )
+    .await
+    .unwrap()
+    .id;
     let lignes = vec![
         ligne(dec!(100), Some(code), PriceType::Gross),
         commentaire(),
@@ -290,7 +300,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     ];
     let (inv, lines) = invoices::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             company_id: s.company_id,
             contact_id: contact,
@@ -348,7 +358,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
         s.company_id,
         inv.id,
         inv.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         update(lignes.clone()),
     )
     .await
@@ -363,7 +373,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
         s.company_id,
         inv.id,
         inv.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         update(retypees.clone()),
     )
     .await
@@ -383,7 +393,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
         s.company_id,
         inv.id,
         apres.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         update(recodees.clone()),
     )
     .await
@@ -403,9 +413,14 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     // de l'Epic 88 n'est pas livrée — la validation la refuse sans rien écrire
     // (aucune route n'écrit encore `gross` ; le refus nommé viendra avec le champ
     // `priceType`, story 85-4a).
-    let refus = invoices::validate_invoice(&pool, s.company_id, inv.id, s.admin_user_id)
-        .await
-        .unwrap_err();
+    let refus = invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv.id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .unwrap_err();
     assert!(
         format!("{refus:?}").contains("8.3"),
         "ligne TTC non servie : {refus:?}"
@@ -425,16 +440,21 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
         s.company_id,
         inv.id,
         apres2.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         update(nettes),
     )
     .await
     .unwrap();
 
     // Validation puis avoir : copie d'identité.
-    invoices::validate_invoice(&pool, s.company_id, inv.id, s.admin_user_id)
-        .await
-        .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        s.company_id,
+        inv.id,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .unwrap();
     let (validee, _) = invoices::find_by_id_with_lines(&pool, s.company_id, inv.id)
         .await
         .unwrap()
@@ -451,7 +471,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
             invoice_id: inv.id,
             date: d(2026, 7, 1),
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .unwrap();
@@ -547,9 +567,13 @@ async fn factures_fournisseur_aller_retour(pool: MySqlPool) {
             },
         ],
     };
-    let cree = supplier_invoices::create_draft(&pool, nouvelle(true), s.admin_user_id)
-        .await
-        .unwrap();
+    let cree = supplier_invoices::create_draft(
+        &pool,
+        nouvelle(true),
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .unwrap();
     assert!(cree.invoice.prices_include_vat);
     assert_eq!(cree.lines[0].vat_code_id, Some(code));
     assert_eq!(cree.lines[0].vat_amount, Some(dec!(8.1)));
@@ -577,7 +601,7 @@ async fn factures_fournisseur_aller_retour(pool: MySqlPool) {
         cree.invoice.id,
         cree.invoice.version,
         nouvelle(false),
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .unwrap();

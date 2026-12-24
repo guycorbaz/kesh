@@ -253,7 +253,7 @@ async fn facture(
     .expect("contact");
     let inv = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
             vat_rounding: Default::default(),
             reverse_charge: None,
@@ -990,7 +990,7 @@ async fn a_concurrent_partial_settlement_is_refused_by_the_version(pool: MySqlPo
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -1234,7 +1234,7 @@ async fn a_grouped_entry_refuses_modification_and_keeps_its_line_keys(pool: MySq
         .unwrap();
     let nouveau = kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2011,12 +2011,18 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
     let bt = transaction(&pool, &m, dec!(300.00), en_2019(6, 15)).await;
     regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
     let (c, u) = (m.s.company_id, m.s.admin_user_id);
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("clôture de 2019");
-    kesh_db::repositories::fiscal_years::reopen(&pool, u, c, fy, "correction".into())
-        .await
-        .expect("réouverture de 2019");
+    kesh_db::repositories::fiscal_years::reopen(
+        &pool,
+        Acteur::utilisateur(u),
+        c,
+        fy,
+        "correction".into(),
+    )
+    .await
+    .expect("réouverture de 2019");
     let du_jour: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE fiscal_year_id = ?")
             .bind(m.s.fiscal_year_id)
@@ -2041,7 +2047,7 @@ async fn s536a_group_unreconciliation_reverses_in_a_reopened_year(pool: MySqlPoo
             .await
             .unwrap();
     assert_eq!(apres, du_jour, "rien dans l'exercice du jour");
-    kesh_db::repositories::fiscal_years::close(&pool, u, c, fy)
+    kesh_db::repositories::fiscal_years::close(&pool, Acteur::utilisateur(u), c, fy)
         .await
         .expect("2019 se clôture de nouveau");
 }
@@ -2082,7 +2088,7 @@ async fn a_grouped_invoice_refuses_a_credit_note_and_a_manual_unlettering(pool: 
             invoice_id: a,
             date: jour(11, 17),
         },
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
     )
     .await;
     assert!(
@@ -2134,6 +2140,60 @@ async fn refus_du_groupe(
         .expect_err("refusé");
     assert_eq!(empreinte(pool).await, avant, "rien d'écrit après {refus:?}");
     refus
+}
+
+/// Story 111-9 (#1033) — un compte bancaire de type carte de crédit ne règle
+/// aucune facture client : `SettlementAccountIsCreditCard`, **après** « non
+/// configuré » et « clos » (ordre des refus du compte bancaire, pas de
+/// réordonnancement des refus existants). Rien n'est écrit.
+///
+/// Les refus « clos » et « non configuré » sont jugés ici, sur la couche du
+/// dépôt : la route écarte un compte clos en amont (pré-vol de lot), ce qui
+/// rendrait l'ordre invisible par l'API.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_credit_card_refuses_a_client_group_after_not_configured_and_closed(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "C-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "C-2", dec!(200.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(300.00), jour(6, 15)).await;
+    // Le compte devient une carte (forme imposée par `chk_bank_accounts_card_shape`).
+    sqlx::query(
+        "UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL, qr_iban = NULL, \
+         is_primary = 0 WHERE id = ?",
+    )
+    .bind(m.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::SettlementAccountIsCreditCard
+    );
+    // Clos : « clos » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-11-01' WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountClosed
+    );
+    sqlx::query("UPDATE bank_accounts SET closed_on = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Non liée : « non configuré » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountNotConfigured
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -2254,7 +2314,7 @@ async fn each_invoice_and_bank_account_refusal_writes_nothing(pool: MySqlPool) {
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2480,7 +2540,7 @@ async fn three_invoices_one_partly_settled_and_a_five_franc_gap(pool: MySqlPool)
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         a,
         kesh_db::entities::SettlementChoice::InternalAccount {
@@ -2785,7 +2845,7 @@ async fn step_four_refuses_before_the_date_when_nothing_is_due_or_the_sale_is_ma
         .unwrap();
     kesh_db::repositories::invoice_settlements_write::settle_invoice(
         &pool,
-        m.s.admin_user_id,
+        Acteur::utilisateur(m.s.admin_user_id),
         m.s.company_id,
         c,
         kesh_db::entities::SettlementChoice::InternalAccount {

@@ -35,6 +35,7 @@ vi.mock("$lib/shared/utils/i18n.svelte", () => ({
 vi.mock("$lib/shared/utils/notify", () => ({
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
+  notifyInfo: vi.fn(),
   notifyWarning: vi.fn(),
   notifyMissingFiscalYearOrFallback: vi.fn(() => false),
 }));
@@ -82,7 +83,7 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 }));
 
 import Page from "./+page.svelte";
-import { notifyError } from "$lib/shared/utils/notify";
+import { notifyError, notifyInfo } from "$lib/shared/utils/notify";
 
 const MESSAGE =
   "Le compte 1100, désigné dans Administration → Facturation, n’est pas imputable (compte de regroupement, de résultat ou de clôture) : un administrateur doit y désigner à sa place un compte imputable.";
@@ -242,6 +243,50 @@ describe("fiche facture — validation refusée pour un taux hors de la date", (
     await waitFor(() => expect(notifyError).toHaveBeenCalledWith(MSG));
     await waitFor(() => expect(r.queryByTestId("invoice-validate-dialog")).toBeNull());
   });
+});
+
+// Story 72-6b (#2083, AC 6) — la validation qui coche la case « Client » du contact le dit,
+// par une seconde notification d'information, lue sur la RÉPONSE de la validation.
+describe("fiche facture — validation qui pose le rôle client", () => {
+  const PHRASE =
+    "Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».";
+  const validee = (extra: Record<string, unknown>) =>
+    ({ ...brouillon(), status: "validated", invoiceNumber: "F-1", ...extra }) as unknown as InvoiceResponse;
+  async function valider() {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
+  }
+
+  it("true sur la réponse de la validation : seconde notification (mutations : jamais affichée ; lue sur getInvoice, qui n'a pas le champ)", async () => {
+    validateInvoiceMock.mockResolvedValue(validee({ contactMarkedClient: true }));
+    getInvoiceMock.mockResolvedValueOnce(brouillon()).mockResolvedValue(validee({}));
+    await valider();
+    await waitFor(() => expect(notifyInfo).toHaveBeenCalledWith(PHRASE));
+    expect(notifyInfo).toHaveBeenCalledTimes(1);
+  });
+
+  for (const [nom, extra] of [
+    ["false", { contactMarkedClient: false }],
+    ["absent", {}],
+  ] as const) {
+    it(`${nom} : aucune seconde notification (mutation : affichée quand false ou absent)`, async () => {
+      validateInvoiceMock.mockResolvedValue(validee(extra));
+      // Même si la facture relue portait le champ, seul `updated` compte.
+      getInvoiceMock
+        .mockResolvedValueOnce(brouillon())
+        .mockResolvedValue(validee({ contactMarkedClient: true }));
+      await valider();
+      await waitFor(() => expect(r_closed()).toBe(true));
+      expect(notifyInfo).not.toHaveBeenCalled();
+    });
+  }
+  function r_closed() {
+    return document.querySelector('[data-testid="invoice-validate-dialog"]') === null;
+  }
 });
 
 // Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : le dialogue reste ouvert et liste les lignes

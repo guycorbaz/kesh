@@ -13,6 +13,10 @@ import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2109) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 
@@ -881,5 +885,47 @@ describe('AC14 — la création n’est pas touchée', () => {
 		expect(createContactMock.mock.calls[0][0]).not.toHaveProperty('version');
 		expect(getContactMock).not.toHaveBeenCalled();
 		expect(tid('contact-conflict-notice')).toBeNull();
+	});
+});
+
+describe('72-6a et conflit de version — une facture émise entre-temps grise la case « Client »', () => {
+	/** Ouvre la fiche, modifie le téléphone, rencontre un conflit dont la relecture rend `relu`. */
+	async function conflitVers(relu: Partial<ContactResponse>) {
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, ...relu });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+		await waitFor(() => expect(tid('contact-conflict-notice')).not.toBeNull());
+	}
+
+	it('pas encore client : la validation a coché la case → case cochée et grisée, phrase, saisie gardée', async () => {
+		liste({ ...A, isClient: false, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await conflitVers({ isClient: true, clientInvoiceCount: 1 });
+		await waitFor(() => expect(caseA('Client').disabled).toBe(true));
+		expect(caseA('Client').checked).toBe(true);
+		expect(texte('contact-form-is-client-locked-hint')).toContain('1 facture émise');
+		expect(champ('form-phone').value).toBe('021 999 99 99');
+	});
+
+	it('déjà client et case décochée dans la saisie : recochée et grisée, jamais grisée vide', async () => {
+		liste({ ...A, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await fireEvent.click(caseA('Client'));
+		await conflitVers({ clientInvoiceCount: 2 });
+		await waitFor(() => expect(caseA('Client').disabled).toBe(true));
+		expect(caseA('Client').checked).toBe(true);
+	});
+
+	it('toujours sans facture : la case reste active et garde la saisie', async () => {
+		liste({ ...A, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await fireEvent.click(caseA('Client'));
+		await conflitVers({ clientInvoiceCount: 0 });
+		expect(caseA('Client').disabled).toBe(false);
+		expect(caseA('Client').checked).toBe(false);
 	});
 });

@@ -83,13 +83,14 @@
 						<li>Envoi par e-mail depuis Kesh, dans la langue du client, une fois votre serveur d'envoi (SMTP) renseigné.</li>
 						<li>Suivi des échéances et rappels.</li>
 						<li>Une facture validée s'annule par un avoir, qui passe son écriture.</li>
+						<li>Un code TVA par ligne de facture et d'avoir, le numéro TVA du client, et l'autoliquidation pour un client de l'Union européenne.</li>
 					</ul>
 				</article>
 				<article class="card">
 					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></div>
 					<h3>Payer vos fournisseurs</h3>
 					<ul class="ticks">
-						<li>Factures reçues, avec leur compte de charge et leur TVA.</li>
+						<li>Factures reçues, avec leur compte de charge, le code de leur TVA et la part déductible.</li>
 						<li>Documents reçus en PDF ou en image : Kesh lit leur QR-facture quand il y en a une.</li>
 						<li>Un fichier pain.001 à importer dans votre e-banking.</li>
 					</ul>
@@ -108,7 +109,7 @@
 					<h3>Tenir les comptes</h3>
 					<ul class="ticks">
 						<li>Partie double, sur un plan comptable suisse : PME, indépendant ou association.</li>
-						<li>TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.</li>
+						<li>TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.</li>
 						<li>Comptes analytiques : un immeuble, un véhicule, une activité.</li>
 						<li>Plusieurs devises, si vous l'activez.</li>
 						<li>Un compte se gèle jusqu'à une date : plus aucune écriture ne le touche.</li>
@@ -195,7 +196,7 @@
 						<p>Sur une machine de votre réseau local où Docker est installé, cinq étapes suffisent ; un NAS Synology suit la procédure du manuel d'administration. N'exposez pas Kesh à Internet avant d'avoir suivi ce manuel. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="installer.html">Voir la procédure <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.27.0/kesh-manuel-administrateur-0.27.0.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
+							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.29.0/kesh-manuel-administrateur-0.29.0.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
 						</div>
 					</div>
 					<div>
@@ -249,8 +250,8 @@
 			<div>
 				<h3>Aide</h3>
 				<ul>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.27.0/kesh-manuel-utilisateur-0.27.0.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.27.0/kesh-manuel-administrateur-0.27.0.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.29.0/kesh-manuel-utilisateur-0.29.0.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.29.0/kesh-manuel-administrateur-0.29.0.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
 					<li><a href="issues.html">Signaler un problème</a></li>
 					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Poser une question</a></li>
 				</ul>

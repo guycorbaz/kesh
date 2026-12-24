@@ -11,6 +11,7 @@
 #[path = "common/jour.rs"]
 mod jour;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -118,7 +119,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -212,7 +213,7 @@ async fn create_account_with_type(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -238,7 +239,7 @@ async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64, _compa
         .fetch_one(pool)
         .await
         .unwrap();
-    accounts::archive(pool, account_id, version, user_id)
+    accounts::archive(pool, account_id, version, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }
@@ -306,7 +307,7 @@ async fn open_fiscal_year_2026(pool: &MySqlPool, company_id: i64, user_id: i64) 
     use kesh_db::repositories::fiscal_years;
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "2026".into(),
@@ -1941,7 +1942,7 @@ async fn cancelling_a_rule_reconciliation_reverses_its_entry(pool: MySqlPool) {
         let year = chrono::Datelike::year(&today);
         kesh_db::repositories::fiscal_years::create(
             &pool,
-            ctx.user_id,
+            Acteur::utilisateur(ctx.user_id),
             NewFiscalYear {
                 company_id: ctx.company_id,
                 name: format!("{year}"),

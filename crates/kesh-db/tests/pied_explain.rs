@@ -11,7 +11,7 @@
 
 use chrono::NaiveDate;
 use kesh_core::accounting::VatRounding;
-use kesh_db::entities::{NewInvoice, NewInvoiceLine};
+use kesh_db::entities::{Acteur, NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::invoice_settlements::{
     INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins, amount_due_scalar_sql,
 };
@@ -63,7 +63,7 @@ async fn explain_du_miroir_sql(pool: MySqlPool) {
     for k in 0..120 {
         invoices::create(
             &pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             NewInvoice {
                 vat_rounding: if k % 2 == 0 {
                     VatRounding::PerRate

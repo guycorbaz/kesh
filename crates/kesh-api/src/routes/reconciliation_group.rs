@@ -245,8 +245,9 @@ fn conclude(
 /// au classement de `lettering_error_to_failed_proposal`
 /// (`classify_db_error_to_failed_proposal`), même classement que l'unitaire —
 /// `INTERNAL_ERROR` (après `tracing::error!`) pour `Invariant`, `NotFound` et
-/// les refus de lettrage exclus par construction, `DATABASE_ERROR` avec
-/// `details.message` pour le reste (un interblocage est rejoué par le lot).
+/// les refus de lettrage exclus par construction, `DATABASE_ERROR` au
+/// `details.message` fixe pour le reste, le texte de l'erreur au journal
+/// (Story 108-1 ; un interblocage est rejoué par le lot).
 /// Le journal nomme le règlement groupé (revue P2, P2-6). Jamais une
 /// `AppError`.
 ///
@@ -432,6 +433,10 @@ pub(super) fn group_refusal_to_failed_proposal(
         GroupRefusal::BankAccountNotFound => fail("BANK_ACCOUNT_NOT_FOUND", None),
         GroupRefusal::BankAccountClosed => fail(
             "BANK_ACCOUNT_CLOSED",
+            Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+        ),
+        GroupRefusal::SettlementAccountIsCreditCard => fail(
+            "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
             Some(serde_json::json!({ "bankAccountId": bank_account_id })),
         ),
         GroupRefusal::ClaimAccount {
@@ -944,9 +949,8 @@ pub async fn get_group_candidates(
     // Story 74-1 (#1468, D5) — compte de prestataire : `409
     // BANK_ACCOUNT_IS_PROVIDER`, avant la lecture de la transaction (donc avant
     // « déjà rapprochée »).
-    link_preflight(&state.pool, company_id, bank_account_id)
-        .await?
-        .refuse_provider(bank_account_id)?;
+    let preflight = link_preflight(&state.pool, company_id, bank_account_id).await?;
+    preflight.refuse_provider(bank_account_id)?;
     let t = kesh_db::repositories::reconciliation::find_pending_by_id_for_account(
         &state.pool,
         company_id,
@@ -973,6 +977,13 @@ pub async fn get_group_candidates(
     let Some((family, latest_invoice_date)) = family_of(&t) else {
         return Ok(Json(response));
     };
+    // Story 111-9 (#1033) — une carte de crédit ne règle aucune facture client :
+    // la liste n'offre jamais ce que l'acceptation refuserait
+    // (`SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) ; réponse vide, sans erreur.
+    if family == CandidateFamily::Client && preflight.is_credit_card {
+        response.direction = Some(GroupDirection::Client);
+        return Ok(Json(response));
+    }
     if family == CandidateFamily::Supplier {
         // La garde (d) du règlement fournisseur, par la **même** fonction
         // (C-e432-20) : la liste n'offre jamais ce que le `POST` refuserait
@@ -1039,7 +1050,8 @@ mod tests {
     /// AC2, D2 (L3) — une erreur de base d'un groupe se classe comme dans
     /// l'unitaire : un refus de lettrage exclu par construction et un
     /// `Invariant` en `INTERNAL_ERROR` sans détail, une erreur SQL en
-    /// `DATABASE_ERROR` avec son message — jamais une `AppError`.
+    /// `DATABASE_ERROR` au `details.message` fixe, sans le texte de l'erreur
+    /// (Story 108-1, #936) — jamais une `AppError`.
     #[test]
     fn a_database_error_is_classified_like_the_unit_settlement() {
         let lettered = group_error_to_failed_proposal(
@@ -1054,7 +1066,16 @@ mod tests {
         assert_eq!(invariant.error_code, "INTERNAL_ERROR");
         let sql = group_error_to_failed_proposal(7, DbError::Sqlx(sqlx::Error::PoolTimedOut));
         assert_eq!(sql.error_code, "DATABASE_ERROR");
-        assert!(sql.details.unwrap()["message"].is_string());
+        assert_eq!(
+            sql.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        for err in crate::routes::reconciliation::database_error_tests::erreurs_internes() {
+            let f = group_error_to_failed_proposal(7, err);
+            crate::routes::reconciliation::database_error_tests::assert_panne_sans_fuite(&f, 7);
+        }
     }
 
     /// D2 (mutation a) — la conclusion d'un geste groupé rend une `DbError`
@@ -1094,8 +1115,9 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé.
-    const RANGS: usize = 30;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé ;
+    // Story 111-9 : 30 → 31, le refus d'une carte de crédit.
+    const RANGS: usize = 31;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1138,6 +1160,8 @@ mod tests {
             // Story 84-2 (AC-8).
             GroupRefusal::VatReturnFrozen { .. } => 28,
             GroupRefusal::VatPeriodFiled { .. } => 29,
+            // Story 111-9 (#1033).
+            GroupRefusal::SettlementAccountIsCreditCard => 30,
         }
     }
 
@@ -1277,6 +1301,11 @@ mod tests {
             (
                 GroupRefusal::BankAccountClosed,
                 "BANK_ACCOUNT_CLOSED",
+                Some(json!({ "bankAccountId": 2 })),
+            ),
+            (
+                GroupRefusal::SettlementAccountIsCreditCard,
+                "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
                 Some(json!({ "bankAccountId": 2 })),
             ),
             (

@@ -1357,22 +1357,22 @@
 			/>
 		</div>
 		<div>
-			<label class="mb-1 block text-sm font-medium" for="invoice-date">Date</label>
+			<label class="mb-1 block text-sm font-medium" for="invoice-date">{i18nMsg('invoice-form-date', 'Date')}</label>
 			<Input id="invoice-date" type="date" bind:value={date} />
 		</div>
 		<div>
-			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">Échéance</label>
+			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">{i18nMsg('invoice-form-due-date', 'Échéance')}</label>
 			<Input id="invoice-due-date" type="date" bind:value={dueDate} />
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-payment-terms">
-				Conditions de paiement
+				{i18nMsg('invoice-form-payment-terms', 'Conditions de paiement')}
 			</label>
 			<Input
 				id="invoice-payment-terms"
 				type="text"
 				bind:value={paymentTerms}
-				placeholder="ex: 30 jours net"
+				placeholder={i18nMsg('invoice-form-payment-terms-placeholder', 'ex: 30 jours net')}
 			/>
 		</div>
 		<!-- Story 85-6b2 (AC-1, C-6b2-3) — la case « autoliquidation par le preneur », à côté des
@@ -1442,7 +1442,7 @@
 	</div>
 
 	<div>
-		<h3 class="mb-2 text-lg font-semibold">Lignes</h3>
+		<h2 class="mb-2 text-lg font-semibold">{i18nMsg('invoice-form-lines-title', 'Lignes')}</h2>
 
 		{#if settingsError}
 			<!--
@@ -1544,23 +1544,17 @@
 		<table class="w-full border-collapse text-sm" data-testid="invoice-lines-table">
 			<thead>
 				<tr class="border-b border-border text-left">
-					<th class="py-2 pr-2">Description</th>
-					<th class="py-2 pr-2 w-24">Quantité</th>
-					<th class="py-2 pr-2 w-32">Prix unitaire</th>
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-description', 'Description')}</th>
+					<th class="py-2 pr-2 w-24">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
+					<th class="py-2 pr-2 w-32">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
 					{#if showVatColumn}
 						<th class="py-2 pr-2 w-64">{i18nMsg('invoice-line-col-vat-code', 'Code TVA')}</th>
 					{/if}
-					<th class="py-2 pr-2 w-28">TVA %</th>
-					<!--
-						AC11 : les chaînes NOUVELLES passent par `i18nMsg`. Les 5 en-têtes
-						existants restent en français codé en dur — les mettre en i18n
-						imposerait de les ajouter aux 4 catalogues, hors périmètre (même
-						arbitrage qu'AC6-bis côté écran de détail).
-					-->
+					<th class="py-2 pr-2 w-28">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
 					<th class="py-2 pr-2 w-56">
 						{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}
 					</th>
-					<th class="py-2 pr-2 w-32 text-right">Total</th>
+					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 					<th class="py-2 w-28"></th>
 				</tr>
 			</thead>
@@ -1637,7 +1631,7 @@
 							<select
 								bind:value={line.vatRate}
 								disabled={!listeChargee}
-								aria-label="Taux TVA"
+								aria-label={i18nMsg('invoice-line-vat-rate-label', 'Taux TVA')}
 								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
 									? `invoice-line-${i}-vat-hint`
 									: undefined}
@@ -1803,14 +1797,13 @@
 		<div class="mt-3 flex gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
-				Ligne libre
+				{i18nMsg('invoice-add-free-line', 'Ligne libre')}
 			</Button>
 			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
-				Depuis catalogue
+				{i18nMsg('invoice-add-from-catalog', 'Depuis catalogue')}
 			</Button>
-			<!-- Story 49-1c (D1) : le troisième geste d'ajout ; les deux libellés voisins
-			     restent en dur (AC9, même arbitrage qu'AC6-bis de la 16-1b). -->
+			<!-- Story 49-1c (D1) : le troisième geste d'ajout. -->
 			<Button
 				type="button"
 				variant="outline"
@@ -1852,14 +1845,14 @@
 	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
+		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>{i18nMsg('common-cancel', 'Annuler')}</Button>
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
 			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
-			{invoice ? 'Enregistrer' : 'Créer la facture'}
+			{invoice ? i18nMsg('common-save', 'Enregistrer') : i18nMsg('invoice-form-create-button', 'Créer la facture')}
 		</Button>
 		{/if}
 	</div>
@@ -1881,12 +1874,13 @@
 >
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Conflit de version</Dialog.Title>
+			<Dialog.Title>{i18nMsg('invoice-conflict-title', 'Conflit de version')}</Dialog.Title>
 		</Dialog.Header>
 		<p class="text-sm">
-			Cette facture a été modifiée ailleurs depuis votre ouverture.
-			Rechargez la version actuelle pour continuer — vos modifications locales non
-			enregistrées seront perdues.
+			{i18nMsg(
+				'invoice-conflict-form-body',
+				"Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues."
+			)}
 		</p>
 		{#if conflictError}
 			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -1901,9 +1895,9 @@
 					conflictError = '';
 				}}
 			>
-				Annuler
+				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={reloadFromServer} disabled={reloading}>Recharger</Button>
+			<Button onclick={reloadFromServer} disabled={reloading}>{i18nMsg('invoice-conflict-reload', 'Recharger')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

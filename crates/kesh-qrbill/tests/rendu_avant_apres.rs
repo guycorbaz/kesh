@@ -468,6 +468,10 @@ fn capturer_references_avant_0_20_0() {
 /// Le scénario dont la désignation dépasse 87 mm (106-2, #1363).
 const NOM_S7: &str = "S7-facture-description-longue";
 
+/// Le scénario dont le numéro de facture (66 caractères) dépasse 70 mm : il se coupe en trois
+/// lignes dans le bloc de droite depuis la 108-6 (#293).
+const NOM_S9: &str = "S9-facture-message-long";
+
 /// **T0-bis (Story 85-6)** — capture des références du rendu de la 85-6.
 #[test]
 #[ignore = "capture des références de la 85-6 : KESH_REFERENCES=ecrire|comparer"]
@@ -486,10 +490,14 @@ fn capturer_references_apres_85_11() {
 /// **AC-14 (Story 85-11, C-11-9)** — réécrit depuis `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`,
 /// qui comparait à un rendu d'une page : les neuf pièces chiffrées (S7 comprise, capturée avec
 /// ses deux rangées) se rendent comme à leur capture de la 85-11 — condensat des opérations,
-/// polices, ressources, `MediaBox`, pages et textes égaux à leur référence.
+/// polices, ressources, `MediaBox`, pages et textes égaux à leur référence. S9 en est retirée
+/// depuis la 108-6 (#293) : son numéro long se coupe en trois lignes ; elle a son test dédié
+/// (`s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge`), qui la compare à cette même capture.
 #[test]
 fn neuf_pieces_chiffrees_se_rendent_comme_apres_85_11() {
-    let ecarts = verifier(ModeReferences::Comparer, &dossier_apres_85_11(), |_| true);
+    let ecarts = verifier(ModeReferences::Comparer, &dossier_apres_85_11(), |nom| {
+        nom != NOM_S9
+    });
     assert!(
         ecarts.is_empty(),
         "le rendu d'une pièce chiffrée a changé depuis la 85-11 :\n{}",
@@ -513,12 +521,18 @@ fn textes_de(dossier: &Path, nom: &str) -> Vec<(f32, f32, String)> {
 /// la 85-6) **que par des écarts classés** : chaque texte s'apparie, un à un, selon la liste
 /// fermée des catégories de C-11-8 ; un texte non classé, ou décalé d'un Δy que les hauteurs
 /// connues n'expliquent pas, fait rougir. S7 se classe comme les autres (sa désignation en deux
-/// rangées est la catégorie 9) ; elle a en plus son test dédié. Le tableau des écarts admis
+/// rangées est la catégorie 9) ; elle a en plus son test dédié. S9 n'y est plus classée depuis
+/// la 108-6 (#293) : son numéro long se coupe dans le bloc de droite, écart que la liste de
+/// C-11-8 ne connaît pas ; `s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge` la compare à
+/// sa capture de la 85-11, elle-même classée ici avant la 108-6. Le tableau des écarts admis
 /// s'imprime (`--no-capture`) pour le compte rendu de la story.
 #[test]
 fn les_ecarts_aux_references_sont_ceux_de_l_epic_85() {
     let mut rouges = Vec::new();
     for (nom, pdf) in scenarios() {
+        if nom == NOM_S9 {
+            continue;
+        }
         let qr = !nom.contains("avoir");
         let pages = textes_par_page(&pdf);
         for dossier in [dossier_des_references(), dossier_apres_85_6()] {
@@ -646,7 +660,8 @@ fn sans_tva_le_texte_ne_change_qu_aux_taux() {
 /// `couper_ligne` touche sont inchangées : l'adresse (S8) et le message au palier P0 (S9).
 /// Chaque scénario se compare et se rapporte **séparément**. Story 85-11 (C-11-11) : la
 /// section de paiement (la dernière page, sous 105 mm) égale **exactement** celle de la 0.19.0,
-/// et le rendu entier sa référence `apres-85-11/`.
+/// et le rendu entier sa référence `apres-85-11/` — sauf S9, comparé **sous le séparateur**
+/// seulement (108-6) : le bloc de droite, au-dessus, change avec son numéro long.
 #[test]
 fn les_deux_coupes_de_la_qr_sont_inchangees() {
     let mut rouges = Vec::new();
@@ -672,6 +687,11 @@ fn les_deux_coupes_de_la_qr_sont_inchangees() {
                 "{scenario} ROUGE : la section diffère de la 0.19.0"
             ));
         }
+        // 108-6 (#293) : le numéro long de S9 change son bloc de droite ; il a son test
+        // dédié (`s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge`).
+        if scenario == NOM_S9 {
+            continue;
+        }
         let ecarts = verifier(ModeReferences::Comparer, &dossier_apres_85_11(), |nom| {
             nom == scenario
         });
@@ -680,6 +700,111 @@ fn les_deux_coupes_de_la_qr_sont_inchangees() {
         }
     }
     assert!(rouges.is_empty(), "{}", rouges.join("\n\n"));
+}
+
+/// Les ordonnées du séparateur de la section de paiement (SIX).
+const SEP_Y: f32 = 105.0;
+
+fn proche(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.01
+}
+
+fn pdf_du_scenario(nom: &str) -> Vec<u8> {
+    scenarios()
+        .into_iter()
+        .find(|(n, _)| *n == nom)
+        .map(|(_, pdf)| pdf)
+        .unwrap_or_else(|| panic!("scénario {nom}"))
+}
+
+/// La référence d'un scénario dans sa capture de la 85-11 (`apres-85-11/`), le rendu d'avant
+/// la 108-6 : la fusion de la release 0.29.0 a remplacé la référence de la 0.19.0, dont le
+/// rendu de l'Epic 85 diffère ailleurs que dans le bloc de droite.
+fn reference_de(nom: &str) -> Empreinte {
+    let texte = std::fs::read_to_string(dossier_apres_85_11().join(format!("{nom}.empreinte")))
+        .unwrap_or_else(|e| panic!("référence de {nom} : {e}"));
+    Empreinte::relire(&texte).expect("empreinte relue")
+}
+
+/// **108-6 (#293, AC1-bis)** — S9, dont le numéro (« Invoice number: F-2026-RENOVATION-… »,
+/// 66 caractères, plus large que 70 mm) se coupe en trois lignes, ne diffère de sa référence
+/// non régénérée (capture de la 85-11) que par le bloc de droite : mêmes pages, polices, ressources, `MediaBox` ;
+/// tout texte hors de `x = 120` (au-dessus du séparateur) identique ; à `x = 120` sous le
+/// titre, deux lignes de plus, la date et l'échéance décalées d'exactement deux pas de 4,5 mm.
+#[test]
+fn s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge() {
+    let obtenue = empreinte(&pdf_du_scenario(NOM_S9));
+    let reference = reference_de(NOM_S9);
+    assert_eq!(obtenue.pages, 1);
+    assert_eq!(obtenue.pages, reference.pages);
+    assert_eq!(obtenue.media_box, reference.media_box);
+    assert_eq!(obtenue.polices, reference.polices);
+    assert_eq!(obtenue.ressources, reference.ressources);
+
+    let dans_le_bloc = |t: &&(f32, f32, String)| proche(t.0, 120.0) && t.1 < 275.0 && t.1 > SEP_Y;
+    let tri = |a: &(f32, f32, String), b: &(f32, f32, String)| {
+        b.1.total_cmp(&a.1)
+            .then(a.0.total_cmp(&b.0))
+            .then(a.2.cmp(&b.2))
+    };
+    // Hors du bloc : identique.
+    let mut attendus: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    let mut obtenus: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    attendus.sort_by(tri);
+    obtenus.sort_by(tri);
+    assert_eq!(attendus.len(), obtenus.len());
+    for (a, o) in attendus.iter().zip(&obtenus) {
+        assert!(
+            proche(a.0, o.0) && proche(a.1, o.1) && a.2 == o.2,
+            "attendu {a:?}, obtenu {o:?}"
+        );
+    }
+    // Le bloc : trois lignes pour le numéro au lieu d'une, puis date et échéance décalées.
+    let mut avant: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    let mut apres: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    avant.sort_by(tri);
+    apres.sort_by(tri);
+    assert_eq!(avant.len(), 3, "{avant:?}");
+    assert_eq!(apres.len(), 5, "{apres:?}");
+    assert_eq!(apres[0].2, "Invoice number:");
+    assert!(proche(apres[0].1, avant[0].1));
+    let numero = format!("{}{}", apres[1].2, apres[2].2);
+    assert_eq!(
+        format!("Invoice number: {numero}"),
+        avant[0].2,
+        "le numéro entier"
+    );
+    for (_, _, t) in &apres {
+        assert!(
+            kesh_qrbill::largeur_mm(t, 9.0, false) <= 70.0 + 0.01,
+            "« {t} »"
+        );
+    }
+    for k in [1usize, 2] {
+        let (a, o) = (&avant[k], &apres[k + 2]);
+        assert_eq!(a.2, o.2);
+        assert!(proche(o.1, a.1 - 2.0 * 4.5), "{a:?} → {o:?}");
+    }
 }
 
 // ----- T1-bis : l'empreinte distingue un rendu d'un autre -----

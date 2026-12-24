@@ -97,7 +97,7 @@ async fn create_contact(
 ) -> i64 {
     contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
             company_id,
             vat_number: None,
@@ -290,7 +290,7 @@ async fn semer_factures(pool: &MySqlPool, user: i64, company: i64) -> (i64, i64)
     for terms in [Some("2 % escompte".to_string()), None] {
         let (inv, _) = invoices::create(
             pool,
-            user,
+            Acteur::utilisateur(user),
             NewInvoice {
                 company_id: company,
                 contact_id: client,
@@ -360,7 +360,7 @@ async fn articles_aucune_erreur(pool: MySqlPool) {
     let user = create_admin(&pool, company).await;
     products::create(
         &pool,
-        user,
+        Acteur::utilisateur(user),
         NewProduct {
             company_id: company,
             name: "Café Marie".into(),
@@ -418,7 +418,7 @@ async fn journal_aucune_erreur(pool: MySqlPool) {
         comptes.push(
             accounts::create(
                 &pool,
-                user,
+                Acteur::utilisateur(user),
                 NewAccount {
                     company_id: company,
                     number: number.into(),

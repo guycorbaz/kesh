@@ -17,7 +17,7 @@ mod reglement_version;
 use chrono::NaiveDate;
 use kesh_core::accounting::VatRounding;
 use kesh_db::entities::{
-    NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice, SettlementWriteOffNature,
+    Acteur, NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice, SettlementWriteOffNature,
 };
 use kesh_db::repositories::invoice_settlements::amount_due;
 use kesh_db::repositories::invoices::INVOICE_TTC_SUBQUERY_SQL;
@@ -77,7 +77,7 @@ async fn contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
 async fn facture_validee(pool: &MySqlPool, seeded: &SeededCompany, contact_id: i64) -> i64 {
     let (inv, _) = invoices::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
             vat_rounding: VatRounding::PerLine,
             reverse_charge: None,
@@ -104,16 +104,21 @@ async fn facture_validee(pool: &MySqlPool, seeded: &SeededCompany, contact_id: i
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
     inv.id
 }
 
 async fn regler(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, montant: Decimal) {
     invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         inv,
         SettlementChoice::InternalAccount {
@@ -212,7 +217,7 @@ async fn les_pieces_per_line_gardent_leurs_totaux_d_or(pool: MySqlPool) {
             invoice_id: cc,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir");
@@ -221,7 +226,7 @@ async fn les_pieces_per_line_gardent_leurs_totaux_d_or(pool: MySqlPool) {
     regler(&pool, &seeded, dd, dec!(20.00)).await;
     let solde = invoice_settlements_write::write_off_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         dd,
         SettlementWriteOffNature::Discount,
@@ -285,7 +290,7 @@ async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
     let piece = |pool: MySqlPool, seeded_company: i64, admin: i64| async move {
         let (inv, _) = invoices::create(
             &pool,
-            admin,
+            Acteur::utilisateur(admin),
             NewInvoice {
                 vat_rounding: VatRounding::PerRate,
                 reverse_charge: None,
@@ -311,9 +316,10 @@ async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
         )
         .await
         .expect("facture");
-        let v = invoices::validate_invoice(&pool, seeded_company, inv.id, admin)
-            .await
-            .expect("validation");
+        let v =
+            invoices::validate_invoice(&pool, seeded_company, inv.id, Acteur::utilisateur(admin))
+                .await
+                .expect("validation");
         (inv.id, v)
     };
 
@@ -334,7 +340,7 @@ async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
             invoice_id: a,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir d'une facture per_rate : aucun refus");
@@ -352,7 +358,7 @@ async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
     let (b, _) = piece(pool.clone(), seeded.company_id, seeded.admin_user_id).await;
     let solde = invoice_settlements_write::write_off_invoice(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         b,
         SettlementWriteOffNature::Discount,

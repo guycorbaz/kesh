@@ -215,7 +215,7 @@ pub fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -552,10 +552,14 @@ pub async fn valider_sans_codes(
     if methode.is_some() {
         changer("net_tax_rate").execute(pool).await.unwrap();
     }
-    let v =
-        kesh_db::repositories::invoices::validate_invoice(pool, company_id, invoice_id, user_id)
-            .await
-            .expect("validation sans codes");
+    let v = kesh_db::repositories::invoices::validate_invoice(
+        pool,
+        company_id,
+        invoice_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("validation sans codes");
     if let Some(m) = methode {
         changer(&m).execute(pool).await.unwrap();
     }

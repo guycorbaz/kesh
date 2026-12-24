@@ -71,12 +71,15 @@ pub const CLES_QUI_NE_SONT_PAS_DES_EMPLOIS: &[(&str, &str)] =
 /// Liste les codes d'une société, actifs seuls ou tous, triés par `id` (le
 /// handler ordonne pour l'affichage, en Rust : la collation de la base est
 /// insensible à la casse).
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     include_inactive: bool,
-) -> Result<Vec<VatCode>, DbError> {
-    list_by_company_with(pool, company_id, include_inactive).await
+) -> Result<Vec<VatCode>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    list_by_company_with(executor, company_id, include_inactive).await
 }
 
 /// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
@@ -113,11 +116,14 @@ where
 }
 
 /// Toutes les équivalences des codes d'une société, triées par `id`.
-pub async fn list_equivalences_by_company(
-    pool: &MySqlPool,
+pub async fn list_equivalences_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<VatCodeEquivalence>, DbError> {
-    list_equivalences_by_company_with(pool, company_id).await
+) -> Result<Vec<VatCodeEquivalence>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    list_equivalences_by_company_with(executor, company_id).await
 }
 
 /// [`list_equivalences_by_company`] dans la transaction de l'appelant (Story

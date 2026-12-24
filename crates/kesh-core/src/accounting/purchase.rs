@@ -23,7 +23,9 @@
 //! la même passe de forme (`purchase_lines_form`, `kesh-db`), et le formulaire
 //! de l'écran en porte le miroir (`supplier-invoice-form.ts`).
 //!
-//! Toute l'arithmétique est en [`rust_decimal::Decimal`] — jamais de `f64`.
+//! Toute l'arithmétique est en [`rust_decimal::Decimal`] — jamais de `f64` — et
+//! **contrôlée** : un produit ou une somme que `Decimal` ne représente pas est
+//! une erreur, jamais une panique (Story 111-1, #825).
 
 use rust_decimal::Decimal;
 
@@ -31,49 +33,66 @@ use super::vat_assistant::MotifCompteTva;
 use super::vat_lines::{
     LineVat, RaisonNonServi, ServiceDocumentsCodes, VatLineRole, groupes_des_codes, scinder_tva,
 };
+use crate::errors::CoreError;
 
-/// Refus d'une ligne dont `quantité × prix` n'est pas au centime.
-///
-/// `line_total` est le produit **normalisé** (`4.9995`, jamais `4.999500`) :
-/// c'est la valeur que le message montre à l'utilisateur.
+/// Refus d'une ligne de facture fournisseur par [`purchase_line_total`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("le montant de la ligne ({line_total}) n'est pas au centime")]
-pub struct LineNotInCentimes {
-    /// Le produit `quantité × prix`, normalisé.
-    pub line_total: Decimal,
+pub enum LineNotInCentimes {
+    /// `quantité × prix` n'est pas au centime.
+    ///
+    /// `line_total` est le produit **normalisé** (`4.9995`, jamais `4.999500`) :
+    /// c'est la valeur que le message montre à l'utilisateur.
+    #[error("le montant de la ligne ({line_total}) n'est pas au centime")]
+    NotInCentimes {
+        /// Le produit `quantité × prix`, normalisé.
+        line_total: Decimal,
+    },
+    /// `quantité × prix` dépasse ce que `Decimal` représente (Story 111-1, #825) :
+    /// refusé par `checked_mul`, jamais paniqué. La route le borne bien avant
+    /// (plafonds de ligne) ; ce refus protège l'appel direct.
+    #[error("le montant de la ligne dépasse la valeur admise")]
+    OutOfRange,
 }
 
 /// Le montant d'une ligne de facture fournisseur, s'il est au centime.
 ///
 /// Rend `quantity × unit_price` si ce produit, **après `normalize()`**, a au
-/// plus deux décimales ; sinon [`LineNotInCentimes`], qui porte le produit
-/// normalisé. La normalisation compte : `4 × 2.5000` vaut `10.0000` (échelle 4)
-/// et **est** au centime.
+/// plus deux décimales ; sinon [`LineNotInCentimes::NotInCentimes`], qui porte le
+/// produit normalisé. La normalisation compte : `4 × 2.5000` vaut `10.0000`
+/// (échelle 4) et **est** au centime. Un produit que `Decimal` ne représente pas
+/// rend [`LineNotInCentimes::OutOfRange`] (`checked_mul`), jamais une panique.
 ///
 /// ⚠️ Ne contrôle **ni le signe ni l'échelle des facteurs** : la positivité se
-/// juge avant (passe de forme de `kesh-db`), l'échelle des facteurs à la
-/// conversion de la requête (quatre décimales, `MAX_DECIMAL_SCALE`). Ne fait pas
-/// de multiplication contrôlée (`checked_mul`) : c'est #825.
+/// juge avant (la route la juge d'abord, puis la passe de forme de `kesh-db`),
+/// l'échelle des facteurs à la conversion de la requête (quatre décimales,
+/// `MAX_DECIMAL_SCALE`).
 ///
 /// # Exemples
 ///
 /// ```
+/// use rust_decimal::Decimal;
 /// use rust_decimal_macros::dec;
-/// use kesh_core::accounting::purchase_line_total;
+/// use kesh_core::accounting::{LineNotInCentimes, purchase_line_total};
 ///
 /// assert_eq!(purchase_line_total(dec!(2), dec!(0.125)), Ok(dec!(0.25)));
 /// assert!(purchase_line_total(dec!(3), dec!(33.3333)).is_err());
+/// assert_eq!(
+///     purchase_line_total(Decimal::MAX, Decimal::MAX),
+///     Err(LineNotInCentimes::OutOfRange)
+/// );
 /// ```
 pub fn purchase_line_total(
     quantity: Decimal,
     unit_price: Decimal,
 ) -> Result<Decimal, LineNotInCentimes> {
-    let line_total = quantity * unit_price;
+    let line_total = quantity
+        .checked_mul(unit_price)
+        .ok_or(LineNotInCentimes::OutOfRange)?;
     let normalized = line_total.normalize();
     if normalized.scale() <= 2 {
         Ok(line_total)
     } else {
-        Err(LineNotInCentimes {
+        Err(LineNotInCentimes::NotInCentimes {
             line_total: normalized,
         })
     }
@@ -147,25 +166,42 @@ pub fn tva_attendue_de_ligne(prices_include_vat: bool, montant: Decimal, taux: D
 /// - TVA seule : `(0, montant, montant)`, quelle que soit la convention ;
 /// - acquisition : `(montant, 0, montant)` — la dette envers le fournisseur est
 ///   le montant facturé.
+///
+/// Précondition (fusion de la Story 111-1, #825, dans l'Epic 85) : la ligne a
+/// passé [`purchase_invoice_totals`], qui refuse en
+/// [`CoreError::SupplierInvoiceTotalOutOfRange`] une ligne dont le net ou le
+/// brut déborde `Decimal` ; toute ligne enregistrée l'a passé (le brouillon en
+/// tire son total). Hors de cette précondition, l'appel panique.
+// À ARBITRER (2208) : la précondition plutôt qu'un `Result` (qui changerait
+// `parts_de_ligne` et ses appelants) ; voir `montants_de_ligne_controles`.
 pub fn montants_de_ligne(prices_include_vat: bool, l: &LigneAchat) -> MontantsLigne {
+    montants_de_ligne_controles(prices_include_vat, l)
+        .expect("ligne hors bornes : purchase_invoice_totals la refuse avant")
+}
+
+/// [`montants_de_ligne`] en arithmétique **contrôlée** (Story 111-1, #825) :
+/// `None` si le net ou le brut d'une ligne ordinaire déborde `Decimal`. Le
+/// produit `montant × taux` de la TVA attendue n'est pas contrôlé : l'appelant
+/// borne le taux (0 à 100) et le montant de ligne avant.
+fn montants_de_ligne_controles(prices_include_vat: bool, l: &LigneAchat) -> Option<MontantsLigne> {
     match l.forme {
-        FormeLigneAchat::TvaSeule => MontantsLigne {
+        FormeLigneAchat::TvaSeule => Some(MontantsLigne {
             net: Decimal::ZERO,
             tva: l.montant,
             brut: l.montant,
-        },
-        FormeLigneAchat::Acquisition => MontantsLigne {
+        }),
+        FormeLigneAchat::Acquisition => Some(MontantsLigne {
             net: l.montant,
             tva: Decimal::ZERO,
             brut: l.montant,
-        },
+        }),
         FormeLigneAchat::Ordinaire => {
             let tva = l
                 .tva_saisie
                 .unwrap_or_else(|| tva_attendue_de_ligne(prices_include_vat, l.montant, l.taux));
-            if prices_include_vat {
+            Some(if prices_include_vat {
                 MontantsLigne {
-                    net: l.montant - tva,
+                    net: l.montant.checked_sub(tva)?,
                     tva,
                     brut: l.montant,
                 }
@@ -173,9 +209,9 @@ pub fn montants_de_ligne(prices_include_vat: bool, l: &LigneAchat) -> MontantsLi
                 MontantsLigne {
                     net: l.montant,
                     tva,
-                    brut: l.montant + tva,
+                    brut: l.montant.checked_add(tva)?,
                 }
-            }
+            })
         }
     }
 }
@@ -187,12 +223,20 @@ pub fn montants_de_ligne(prices_include_vat: bool, l: &LigneAchat) -> MontantsLi
 /// **La seule définition** du total d'une facture fournisseur : le brouillon
 /// en tire `total_amount`, l'écriture d'achat ([`assembler_ecriture_achat`])
 /// son crédit aux créanciers, la complétion d'un document son contrôle
-/// `AMOUNT_MISMATCH`, l'écran 85-7b son miroir. Un brouillon enregistré porte
-/// donc déjà le montant que sa validation écrira.
+/// `AMOUNT_MISMATCH`, la route son plafond de total (Story 111-1), l'écran 85-7b
+/// son miroir. Un brouillon enregistré porte donc déjà le montant que sa
+/// validation écrira.
 ///
 /// La TVA se somme **par ligne** (facturée, jamais regroupée par taux : C-3-5 de
 /// 85-3, C-7a-7). Précondition, tenue par la passe de forme de `kesh-db` : en
 /// TTC, la TVA saisie d'une ligne ordinaire est inférieure à son brut.
+///
+/// Le net et le brut de chaque ligne, et les trois sommes, se font par
+/// `checked_add` / `checked_sub` (Story 111-1, #825) : un débordement de
+/// `Decimal` est [`CoreError::SupplierInvoiceTotalOutOfRange`], jamais une
+/// panique. Le produit `montant × taux` de la TVA attendue d'une ligne n'est
+/// **pas** contrôlé : l'appelant borne le taux (0 à 100) et le montant de ligne
+/// avant.
 ///
 /// # Exemples
 ///
@@ -201,21 +245,25 @@ pub fn montants_de_ligne(prices_include_vat: bool, l: &LigneAchat) -> MontantsLi
 /// use kesh_core::accounting::purchase::{FormeLigneAchat, LigneAchat, purchase_invoice_totals};
 ///
 /// let l = |montant, taux| LigneAchat { forme: FormeLigneAchat::Ordinaire, montant, taux, tva_saisie: None };
-/// let t = purchase_invoice_totals(false, &[l(dec!(100.05), dec!(8.1)), l(dec!(10), dec!(2.6))]);
+/// let t = purchase_invoice_totals(false, &[l(dec!(100.05), dec!(8.1)), l(dec!(10), dec!(2.6))]).unwrap();
 /// assert_eq!((t.net, t.tva, t.brut), (dec!(110.05), dec!(8.36), dec!(118.41)));
-/// let t = purchase_invoice_totals(true, &[l(dec!(108.10), dec!(8.1))]);
+/// let t = purchase_invoice_totals(true, &[l(dec!(108.10), dec!(8.1))]).unwrap();
 /// assert_eq!((t.net, t.tva, t.brut), (dec!(100.00), dec!(8.10), dec!(108.10)));
 /// ```
-pub fn purchase_invoice_totals(prices_include_vat: bool, lignes: &[LigneAchat]) -> TotauxAchat {
+pub fn purchase_invoice_totals(
+    prices_include_vat: bool,
+    lignes: &[LigneAchat],
+) -> Result<TotauxAchat, CoreError> {
+    let hors_bornes = || CoreError::SupplierInvoiceTotalOutOfRange;
     let mut t = TotauxAchat::default();
     for l in lignes {
-        let m = montants_de_ligne(prices_include_vat, l);
-        t.net += m.net;
-        t.tva += m.tva;
-        t.brut += m.brut;
+        let m = montants_de_ligne_controles(prices_include_vat, l).ok_or_else(hors_bornes)?;
+        t.net = t.net.checked_add(m.net).ok_or_else(hors_bornes)?;
+        t.tva = t.tva.checked_add(m.tva).ok_or_else(hors_bornes)?;
+        t.brut = t.brut.checked_add(m.brut).ok_or_else(hors_bornes)?;
         t.lignes.push(m);
     }
-    t
+    Ok(t)
 }
 
 // ---------------------------------------------------------------------------
@@ -358,6 +406,10 @@ pub enum RefusAchat {
     /// Écriture codée et ligne sans code : la validation l'a refusée avant
     /// (`VAT_CODE_REQUIRED`) — défaut structurel.
     LigneSansCode { position: usize },
+    /// Le net, le brut ou une somme déborde `Decimal` (Story 111-1, #825 :
+    /// `400 SUPPLIER_INVOICE_TOTAL_OUT_OF_RANGE`, jamais une panique). Le
+    /// brouillon l'a refusé avant (son total vient de [`purchase_invoice_totals`]).
+    TotalHorsBornes,
 }
 
 /// Le compte de TVA d'un réglage, ou le refus de l'AC-17. Absent →
@@ -513,7 +565,8 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
     use std::collections::{BTreeMap, BTreeSet};
 
     let lignes_achat: Vec<LigneAchat> = e.lignes.iter().map(|l| l.ligne).collect();
-    let totaux = purchase_invoice_totals(e.prices_include_vat, &lignes_achat);
+    let totaux = purchase_invoice_totals(e.prices_include_vat, &lignes_achat)
+        .map_err(|_| RefusAchat::TotalHorsBornes)?;
     let mut parts = Vec::with_capacity(e.lignes.len());
     for l in e.lignes {
         parts.push(parts_de_ligne(e.forme, e.prices_include_vat, l)?);
@@ -648,11 +701,12 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::CoreError;
     use rust_decimal_macros::dec;
 
     /// Les totaux d'avant la 85-7a : `(ht, tva, ttc)` de lignes ordinaires HT
-    /// sans TVA saisie.
-    fn ht(lines: &[(Decimal, Decimal)]) -> (Decimal, Decimal, Decimal) {
+    /// sans TVA saisie ; `Err` au débordement (Story 111-1, #825).
+    fn ht(lines: &[(Decimal, Decimal)]) -> Result<(Decimal, Decimal, Decimal), CoreError> {
         let lignes: Vec<LigneAchat> = lines
             .iter()
             .map(|(montant, taux)| LigneAchat {
@@ -662,8 +716,7 @@ mod tests {
                 tva_saisie: None,
             })
             .collect();
-        let t = purchase_invoice_totals(false, &lignes);
-        (t.net, t.tva, t.brut)
+        purchase_invoice_totals(false, &lignes).map(|t| (t.net, t.tva, t.brut))
     }
 
     /// AC-6 (c) — TVA nulle : TTC = HT, TVA zéro.
@@ -671,7 +724,7 @@ mod tests {
     fn totals_without_vat() {
         assert_eq!(
             ht(&[(dec!(100), dec!(0)), (dec!(0.05), dec!(0))]),
-            (dec!(100.05), dec!(0), dec!(100.05))
+            Ok((dec!(100.05), dec!(0), dec!(100.05)))
         );
     }
 
@@ -683,7 +736,8 @@ mod tests {
             (dec!(100.05), dec!(8.1)),
             (dec!(10.00), dec!(2.6)),
             (dec!(33.33), dec!(8.1)),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(ht, dec!(143.38));
         assert_eq!(tva, dec!(11.06));
         assert_eq!(ttc, dec!(154.44));
@@ -700,20 +754,22 @@ mod tests {
             (dec!(0.10), dec!(7.7)),
             (dec!(0.10), dec!(7.7)),
             (dec!(0.10), dec!(7.7)),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(tva, dec!(0.03));
     }
 
     /// Aucune ligne : tout à zéro (une facture sans ligne est refusée avant).
     #[test]
     fn totals_of_nothing() {
-        assert_eq!(ht(&[]), (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO));
+        assert_eq!(ht(&[]), Ok((Decimal::ZERO, Decimal::ZERO, Decimal::ZERO)));
     }
 
     fn refus(q: Decimal, p: Decimal) -> Decimal {
-        purchase_line_total(q, p)
-            .expect_err("la ligne doit être refusée")
-            .line_total
+        match purchase_line_total(q, p).expect_err("la ligne doit être refusée") {
+            LineNotInCentimes::NotInCentimes { line_total } => line_total,
+            autre => panic!("NotInCentimes attendu : {autre:?}"),
+        }
     }
 
     #[test]
@@ -754,5 +810,49 @@ mod tests {
     fn le_produit_refuse_est_normalise() {
         let total = refus(dec!(1.50), dec!(3.3330));
         assert_eq!(total.to_string(), "4.9995");
+    }
+
+    /// Story 111-1 (#825, AC3) — un produit non représentable est une erreur, non
+    /// une panique (mutation M3).
+    #[test]
+    fn un_produit_non_representable_est_refuse() {
+        assert_eq!(
+            purchase_line_total(Decimal::MAX, Decimal::MAX),
+            Err(LineNotInCentimes::OutOfRange)
+        );
+        assert_eq!(
+            purchase_line_total(Decimal::MAX, dec!(2)),
+            Err(LineNotInCentimes::OutOfRange)
+        );
+    }
+
+    /// Story 111-1 (AC7, M8) — `Σ HT` déborde alors que chaque ligne tient.
+    #[test]
+    fn le_total_ht_qui_deborde_est_une_erreur() {
+        let cinq = dec!(50000000000000000000000000000);
+        assert_eq!(
+            ht(&[(cinq, dec!(0)), (cinq, dec!(0))]),
+            Err(CoreError::SupplierInvoiceTotalOutOfRange)
+        );
+    }
+
+    /// Story 111-1 (AC7, M8bis) — `Σ TVA` déborde alors que `Σ HT` tient : mille
+    /// lignes de HT 10^22 au taux 10^6 (TVA 10^26 chacune, `Σ TVA` 10^29).
+    /// Test d'unité seulement : la route borne le taux à 100.
+    #[test]
+    fn le_total_tva_qui_deborde_est_une_erreur() {
+        let ligne = (dec!(10000000000000000000000), dec!(1000000));
+        let lignes = vec![ligne; 1000];
+        assert_eq!(ht(&lignes), Err(CoreError::SupplierInvoiceTotalOutOfRange));
+    }
+
+    /// Story 111-1 (AC7, M16) — HT et TVA tiennent chacun, leur somme déborde :
+    /// 7,9·10^28 + 7,9·10^26 > 7,9228·10^28. Test d'unité seulement.
+    #[test]
+    fn le_ttc_qui_deborde_alors_que_ht_et_tva_tiennent_est_une_erreur() {
+        assert_eq!(
+            ht(&[(dec!(79000000000000000000000000000), dec!(1))]),
+            Err(CoreError::SupplierInvoiceTotalOutOfRange)
+        );
     }
 }

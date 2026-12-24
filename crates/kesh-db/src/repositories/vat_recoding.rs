@@ -1285,6 +1285,8 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::InvoiceBelowMinimum { .. }
         | DbError::VatRatesNotValidAtDate { .. }
         | DbError::SupplierLineNotInCentimes { .. }
+        | DbError::SupplierLineOutOfRange { .. }
+        | DbError::SupplierInvoiceTotalOutOfRange
         | DbError::DateOutsideFiscalYear
         | DbError::AccountHasEntries { .. }
         | DbError::AccountDesignatedInSettings { .. }
@@ -1324,6 +1326,9 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // lot de paiement : aucun geste du recodage ne crée de lot.
         | DbError::PaymentBatchAccountNotSwiss { .. }
         | DbError::PaymentBatchAccountIsQrIban { .. }
+        // Epic 72 (fusion dans release/2026-12-22) — décocher « Client » : aucun
+        // geste du recodage ne modifie un contact.
+        | DbError::ContactClientHasInvoices { .. }
         | DbError::SupplierInvoiceNotUnvalidatable { .. }
         | DbError::SupplierInvoiceDuplicate { .. }
         | DbError::SupplierInvoiceProbableDuplicate { .. }

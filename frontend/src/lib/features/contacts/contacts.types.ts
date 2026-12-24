@@ -39,6 +39,8 @@ export interface ContactResponse {
 	firstName: string | null;
 	lastName: string | null;
 	isClient: boolean;
+	/** Nombre de factures émises (validées, ou annulées par un avoir) ; absent des candidats fournisseur (Story 72-6a). */
+	clientInvoiceCount?: number;
 	isSupplier: boolean;
 	/** Chaîne d'affichage dérivée (#213). */
 	address: string | null;

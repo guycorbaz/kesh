@@ -13,6 +13,7 @@ const auth = vi.hoisted(() => ({
 		currentUser: { role: 'Consultation', username: 'x' } as { role: string; username: string } | null,
 		isAuthenticated: true,
 		logout: () => Promise.resolve(),
+		logoutAndLeave: () => Promise.resolve(),
 	},
 }));
 

@@ -30,6 +30,7 @@ import {
 	createAndValidateInvoiceViaApi,
 	invoiceVersionViaApi,
 	todayInZurich,
+	caisse,
 } from './helpers/api-fixtures';
 
 test.beforeAll(async () => {
@@ -184,16 +185,11 @@ test('solder le reste en escompte depuis la fiche, puis annuler le solde', async
 		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
 		const ctx = await authedApiContext(page);
 		try {
-			const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
-				id: number;
-				number: string;
-			}[];
-			const caisse = accounts.find((a) => a.number === '1000');
-			expect(caisse, 'compte 1000 du seed').toBeTruthy();
+			const caisseId = await caisse(ctx);
 			const settled = await ctx.post(`/api/v1/invoices/${invoiceId}/settlements`, {
 				data: {
 					settlementType: 'internal_account',
-					accountId: caisse!.id,
+					accountId: caisseId,
 					amount: '500.00',
 					settledOn: todayInZurich(),
 					version: await invoiceVersionViaApi(ctx, invoiceId),
