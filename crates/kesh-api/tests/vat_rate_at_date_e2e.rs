@@ -630,6 +630,17 @@ async fn articles_non_echus_au_jour(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // Un article a toujours au moins une entrée d'historique de prix, comme en
+    // pose la création par l'API et la reprise de la migration `product_prices`.
+    // Date LITTÉRALE (garde `date_du_jour_garde.rs`), sans effet sur le prix.
+    sqlx::query(
+        "INSERT INTO product_prices (product_id, valid_from, unit_price) \
+         VALUES (?, '2024-01-01', 10.00)",
+    )
+    .bind(pid)
+    .execute(&pool)
+    .await
+    .unwrap();
     let version: i32 = sqlx::query_scalar("SELECT version FROM products WHERE id = ?")
         .bind(pid)
         .fetch_one(&pool)
