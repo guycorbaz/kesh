@@ -188,4 +188,29 @@ describe('Pagination — le focus ne se perd pas quand son bouton s’éteint (S
 		expect(r.next!.disabled).toBe(false);
 		expect(document.activeElement).toBe(r.next);
 	});
+
+	it('focus hors de la pagination (champ de filtre) : la dernière page atteinte ne le vole pas', async () => {
+		const r = rendre(120, 50);
+		const champ = document.createElement('input');
+		document.body.appendChild(champ);
+		try {
+			champ.focus();
+			expect(document.activeElement).toBe(champ);
+			await r.rerender({ offset: 100 });
+			expect(r.next!.disabled).toBe(true);
+			expect(document.activeElement).toBe(champ);
+		} finally {
+			champ.remove();
+		}
+	});
+
+	it('la liste repasse à une seule page : les boutons disparaissent, le focus ne va sur aucun', async () => {
+		// Les deux boutons éteints à la fois, c'est une seule page : ils ne sont plus rendus.
+		const r = rendre(120, 50);
+		r.next!.focus();
+		await r.rerender({ total: 30, offset: 0 });
+		expect(r.container.querySelectorAll('button')).toHaveLength(0);
+		expect(document.activeElement).not.toBe(r.prev);
+		expect(document.activeElement).not.toBe(r.next);
+	});
 });

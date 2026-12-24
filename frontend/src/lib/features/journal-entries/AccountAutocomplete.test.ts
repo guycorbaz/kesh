@@ -1284,6 +1284,19 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			expect(input.hasAttribute('aria-controls')).toBe(false);
 			expect(input.hasAttribute('aria-activedescendant')).toBe(false);
 		});
+
+		it('champ ouvert mais liste non rendue (aucun compte ne répond) : aucun aria-controls', async () => {
+			// La garde est `listeVisible`, non `open` : un aria-controls vers une liste absente
+			// désignerait un élément qui n'existe pas.
+			const { input, container } = monter();
+			await fireEvent.focus(input);
+			await taper(input, 'zzzz-aucun-compte');
+			await touche(input, 'ArrowDown');
+			expect(input.getAttribute('aria-expanded')).toBe('true');
+			expect(container.querySelector('[role="listbox"]')).toBeNull();
+			expect(input.hasAttribute('aria-controls')).toBe(false);
+			expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+		});
 	});
 
 	describe('#1238 — l’option désignée défile dans la vue', () => {

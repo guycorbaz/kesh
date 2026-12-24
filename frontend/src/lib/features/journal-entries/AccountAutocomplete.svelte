@@ -66,6 +66,8 @@
 		postableExemptAccountId?: number | null;
 		/**
 		 * Remplace le placeholder par défaut (« Compte »). `undefined` = inchangé.
+		 * Éclipsé par « Liste des comptes indisponible » (`loadError`) et par
+		 * « Chargement… » (`chargement`, #1170), qui passent avant lui.
 		 *
 		 * Story 16-1b D9 : le formulaire de facture y nomme le **compte par défaut
 		 * de la société**, parce que le sens de `null` est « suivre le défaut », pas

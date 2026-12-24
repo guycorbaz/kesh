@@ -254,9 +254,17 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 		const next = page.getByTestId('invoice-pagination-next');
 		await expect(next).toBeEnabled();
 		await next.focus();
+		// Les assertions ci-dessous ne dépendent que de l'état client : sans attendre la relecture
+		// offset=40, le test finirait avec une requête interceptée encore en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/invoices' && url.searchParams.get('offset') === '40';
+		});
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/offset=40/);
 		await expect(next).toBeDisabled();
+		await relue;
+		// Après la relecture : le focus tient sur « Précédent ».
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeFocused();
 	});
 
