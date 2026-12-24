@@ -26,6 +26,7 @@ use kesh_api::mail::MockMailer;
 use kesh_api::middleware::rate_limit::RateLimiter;
 use kesh_api::{AppState, build_router};
 use kesh_core::horloge::HorlogeFixe;
+use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::bank_account::NewBankAccount;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::invoice::{NewInvoice, NewInvoiceLine};
@@ -614,7 +615,7 @@ async fn facture_emise_et_brouillon_ne_changent_jamais(pool: MySqlPool) {
     .unwrap();
     let contact = contacts::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
@@ -632,6 +633,7 @@ async fn facture_emise_et_brouillon_ne_changent_jamais(pool: MySqlPool) {
             email: None,
             phone: None,
             ide_number: None,
+            vat_number: None,
             client_number: None,
             default_payment_terms: None,
             default_payment_terms_days: None,
@@ -662,18 +664,35 @@ async fn facture_emise_et_brouillon_ne_changent_jamais(pool: MySqlPool) {
             quantity: dec!(1),
             unit_price: dec!(100.00),
             vat_rate: dec!(8.10),
+            vat_code_id: None,
+            price_type: Default::default(),
         }],
         project_id: None,
+        vat_rounding: Default::default(),
+        reverse_charge: None,
     };
-    let (validated, _) = invoices::create(&pool, seeded.admin_user_id, new_invoice())
-        .await
-        .unwrap();
-    invoices::validate_invoice(&pool, seeded.company_id, validated.id, seeded.admin_user_id)
-        .await
-        .expect("validation");
-    let (draft, _) = invoices::create(&pool, seeded.admin_user_id, new_invoice())
-        .await
-        .unwrap();
+    let (validated, _) = invoices::create(
+        &pool,
+        Acteur::utilisateur(seeded.admin_user_id),
+        new_invoice(),
+    )
+    .await
+    .unwrap();
+    invoices::validate_invoice(
+        &pool,
+        seeded.company_id,
+        validated.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validation");
+    let (draft, _) = invoices::create(
+        &pool,
+        Acteur::utilisateur(seeded.admin_user_id),
+        new_invoice(),
+    )
+    .await
+    .unwrap();
 
     // Le PDF ne se fige qu'au PREMIER téléchargement : avant les prix datés.
     let pdf_avant = pdf_bytes(&app, validated.id).await;

@@ -22,6 +22,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -71,6 +72,8 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 	let retraitId = $state<number | null>(null);
 
 	let erreurDate = $state('');
+	/** Vrai quand le texte du champ de date n'est pas une date (`DateInput`, 98-6). */
+	let dateInvalide = $state(false);
 	let erreurMontant = $state('');
 	let erreurSection = $state('');
 	let avisConflit = $state('');
@@ -84,7 +87,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 	const prochain = $derived(prochainPrix(prix, priceDate));
 	const derniere = $derived(prix.length <= 1);
 
-	const dateStockable = $derived(estDateStockable(dateAjout));
+	const dateStockable = $derived(!dateInvalide && estDateStockable(dateAjout));
 	const classeMontant = $derived(classifyPriceInput(montantAjout));
 	// La date antérieure à la `priceDate` ne s'ajoute que par l'administrateur (DP18).
 	const datePasseeInterdite = $derived(
@@ -480,16 +483,15 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 							<label for="price-valid-from" class="text-xs">
 								{i18nMsg('products-prices-add-date', 'Valable à partir du')}
 							</label>
-							<!-- `<input type="date">` à la main : `DateInput` (98-6) n'est pas encore livré. -->
-							<input
+							<!-- `DateInput` (98-6, FO6) : saisie et affichage à la forme suisse, `value` en AAAA-MM-JJ. -->
+							<DateInput
 								id="price-valid-from"
-								type="date"
 								bind:value={dateAjout}
+								bind:invalide={dateInvalide}
 								disabled={archive}
 								oninput={() => (erreurDate = '')}
 								aria-invalid={!!messageDate}
 								aria-describedby={messageDate ? 'price-valid-from-error' : undefined}
-								class="h-9 rounded-md border border-input bg-background px-3 text-sm"
 							/>
 							{#if messageDate}
 								<p

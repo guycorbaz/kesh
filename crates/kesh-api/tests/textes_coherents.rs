@@ -6857,6 +6857,8 @@ fn g37_la_page_d_export_annonce_le_nombre_de_tables_exportees() {
         repli.contains(fr.as_str()),
         "le repli de la page n'est pas identique au texte fr-CH"
     );
+}
+
 /// **Story 102-2** (#1924) — les six refus « compte non désigné » (arrondi, escompte,
 /// frais bancaires, pertes sur créances) s'adressent à un Comptable, qui n'ouvre pas
 /// *Administration → Facturation* : chaque texte, dans les quatre locales, nomme

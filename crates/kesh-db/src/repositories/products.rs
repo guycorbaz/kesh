@@ -1930,7 +1930,9 @@ mod tests {
             crate::entities::Acteur::utilisateur(admin_user_id),
             new,
             today(),
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         assert_eq!(created.default_revenue_account_id, Some(account_id));
 
         let found = find_by_id(&pool, company_id, created.id)
@@ -2106,7 +2108,9 @@ mod tests {
             crate::entities::Acteur::utilisateur(admin_user_id),
             new,
             today(),
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
         let unchanged = update(
             &pool,
@@ -2252,9 +2256,14 @@ mod tests {
         let name = format!("TestPrix {suffixe}");
         cleanup_products_like(pool, company_id, &name).await;
         let admin = get_admin_user_id(pool).await;
-        create(pool, admin, new_product(company_id, &name), today())
-            .await
-            .unwrap()
+        create(
+            pool,
+            crate::entities::Acteur::utilisateur(admin),
+            new_product(company_id, &name),
+            today(),
+        )
+        .await
+        .unwrap()
     }
 
     async fn miroir(pool: &MySqlPool, id: i64) -> Decimal {
@@ -2278,7 +2287,7 @@ mod tests {
 
         let after = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2337,7 +2346,7 @@ mod tests {
 
         let p2 = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2373,7 +2382,7 @@ mod tests {
 
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2404,7 +2413,7 @@ mod tests {
         let p = prix_article(&pool, c, "MiroirFutur").await;
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2418,9 +2427,18 @@ mod tests {
 
         let mut changes = product_to_update(&p);
         changes.name = "TestPrix MiroirFutur bis".into();
-        let after = update(&pool, c, p.id, p.version, admin, changes, today(), true)
-            .await
-            .unwrap();
+        let after = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            crate::entities::Acteur::utilisateur(admin),
+            changes,
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
         assert_eq!(after.version, p.version + 1);
         assert_eq!(after.unit_price, dec!(100), "le prix du jour, inchangé");
         assert_eq!(
@@ -2448,7 +2466,7 @@ mod tests {
         let p = prix_article(&pool, c, "AuditJour").await;
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2462,9 +2480,18 @@ mod tests {
 
         let mut changes = product_to_update(&p);
         changes.unit_price = dec!(110);
-        let after = update(&pool, c, p.id, p.version, admin, changes, today(), true)
-            .await
-            .unwrap();
+        let after = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            crate::entities::Acteur::utilisateur(admin),
+            changes,
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
         assert_eq!(after.unit_price, dec!(110));
 
         let entries = audit_log::find_by_entity(&pool, "product", p.id, 10)
@@ -2507,11 +2534,18 @@ mod tests {
         ] {
             let mut new = new_product(c, name);
             new.unit_price = prix;
-            let p = create(&pool, admin, new, jour).await.unwrap();
+            let p = create(
+                &pool,
+                crate::entities::Acteur::utilisateur(admin),
+                new,
+                jour,
+            )
+            .await
+            .unwrap();
             if let Some(f) = futur {
                 add_price(
                     &pool,
-                    admin,
+                    crate::entities::Acteur::utilisateur(admin),
                     c,
                     p.id,
                     p.version,
@@ -2589,6 +2623,8 @@ mod tests {
             vat_rate: dec!(8.10),
             product_type: None,
             default_revenue_account_id: None,
+            vat_code_id: None,
+            price_type: Default::default(),
         }
     }
 
@@ -2625,7 +2661,7 @@ mod tests {
 
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2643,7 +2679,7 @@ mod tests {
         // Avec le droit : le rétroactif passe.
         let ok = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2678,7 +2714,7 @@ mod tests {
 
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2691,7 +2727,7 @@ mod tests {
         .expect("la date du jour n'est pas rétroactive (M2)");
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2706,7 +2742,7 @@ mod tests {
         // 2026-06-14 est déjà portée : le droit passe avant la contrainte.
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2721,7 +2757,7 @@ mod tests {
         // L'administrateur reçoit, lui, la contrainte.
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2751,7 +2787,7 @@ mod tests {
 
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version + 7,
@@ -2764,12 +2800,19 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
 
-        let archive_p = archive(&pool, c, p.id, p.version, admin, today())
-            .await
-            .unwrap();
+        let archive_p = archive(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            crate::entities::Acteur::utilisateur(admin),
+            today(),
+        )
+        .await
+        .unwrap();
         let err = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             archive_p.version,
@@ -2802,7 +2845,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix JourVerrou renommé", dec!(150)),
             today(),
             false,
@@ -2822,7 +2865,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix JourVerrou renommé", dec!(150)),
             today(),
             true,
@@ -2852,7 +2895,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix CreeAujourdhui", dec!(140)),
             today(),
             false,
@@ -2870,7 +2913,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix CreeFrontiere", dec!(141)),
             today(),
             false,
@@ -2886,7 +2929,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix CreeHier", dec!(142)),
             today(),
             false,
@@ -2915,7 +2958,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix MemePrix bis", dec!(100)),
             today(),
             false,
@@ -2928,7 +2971,7 @@ mod tests {
         let p = article_ancien(&pool, c, "FuturSeul").await;
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,
@@ -2953,7 +2996,7 @@ mod tests {
             c,
             p.id,
             p.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix FuturSeul", dec!(105)),
             today(),
             false,
@@ -2986,7 +3029,7 @@ mod tests {
             c,
             p.id,
             p.version + 3,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix OrdreMaj", dec!(150)),
             today(),
             false,
@@ -2995,15 +3038,22 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
 
-        let a = archive(&pool, c, p.id, p.version, admin, today())
-            .await
-            .unwrap();
+        let a = archive(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            crate::entities::Acteur::utilisateur(admin),
+            today(),
+        )
+        .await
+        .unwrap();
         let err = update(
             &pool,
             c,
             p.id,
             a.version,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             maj_prix("TestPrix OrdreMaj", dec!(150)),
             today(),
             false,
@@ -3025,7 +3075,7 @@ mod tests {
         let p = prix_article(&pool, c, "RetraitInchange").await;
         let p = add_price(
             &pool,
-            admin,
+            crate::entities::Acteur::utilisateur(admin),
             c,
             p.id,
             p.version,

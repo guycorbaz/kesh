@@ -92,8 +92,10 @@ async function ouvrir(role: 'Admin' | 'Comptable' | 'Consultation' = 'Admin', pr
 	return { onChanged, onArchived };
 }
 
+// `DateInput` (98-6) lit le texte à la sortie du champ : on tape, puis on quitte le champ.
 async function taperDate(v: string) {
 	await fireEvent.input(champDate(), { target: { value: v } });
+	await fireEvent.blur(champDate());
 	await settle();
 }
 async function taperMontant(v: string) {
@@ -180,7 +182,7 @@ describe('dialogue Prix — ajout (AC-8)', () => {
 	it('la date proposée est la priceDate lue (jamais l’horloge)', async () => {
 		getProductMock.mockResolvedValue(article({ priceDate: '2031-03-05' }));
 		await ouvrir();
-		expect(champDate().value).toBe('2031-03-05');
+		expect(champDate().value).toBe('05.03.2031');
 	});
 
 	it('date vide ou incomplète (0202) : Ajouter inactif, motif sous le champ, aucun appel', async () => {
@@ -382,7 +384,7 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		addPriceMock.mockReturnValue(refus('PRODUCT_PRICE_DATE_TAKEN', 409));
 		await ajouterValide();
 		expect(tid('price-date-error')?.textContent).toContain('msg PRODUCT_PRICE_DATE_TAKEN');
-		expect(champDate().value).toBe('2027-01-01');
+		expect(champDate().value).toBe('01.01.2027');
 		expect(champMontant().value).toBe('1200');
 		expect(getProductMock).toHaveBeenCalledTimes(1);
 		expect(notifyErrorMock).not.toHaveBeenCalled();
@@ -444,7 +446,7 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		await ajouterValide();
 		expect(tid('product-prices-dialog')).not.toBeNull();
 		expect(notifySuccessMock).not.toHaveBeenCalled();
-		expect(champDate().value).toBe('2026-12-11');
+		expect(champDate().value).toBe('11.12.2026');
 		expect(champMontant().value).toBe('');
 		expect(listPricesMock).toHaveBeenCalledTimes(2);
 		expect(tid('price-status')?.textContent).toContain('modifié entre-temps');
@@ -492,7 +494,7 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 			.mockResolvedValueOnce(article())
 			.mockRejectedValue({ code: 'UNKNOWN_ERROR', message: 'x', status: 500 });
 		await ajouterValide();
-		expect(champDate().value).toBe('2027-01-01');
+		expect(champDate().value).toBe('01.01.2027');
 		expect(tid('price-error')?.textContent).toContain('réessayez');
 		addPriceMock.mockResolvedValue(article({ version: 9 }));
 		await fireEvent.click(btn('price-add-submit')!);

@@ -3,6 +3,10 @@
  * les icônes *Modifier* et *Archiver*, ni la colonne *Actions* ; une liste vide dit « Aucun élément
  * trouvé. ». Admin et Comptable gardent tout.
  *
+ * Reprise de main (v0.29.0) dans l'Epic 70 : la colonne *Actions* reste au Consultation, pour le seul
+ * bouton *Prix* (lecture des prix datés, 70-1b-1) ; *Modifier* et *Archiver* y restent absents. La
+ * colonne *Type* (70-1b-1) s'ajoute : 6 colonnes à tous les rôles. À confirmer par le Project Lead.
+ *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. `authState` est modifiable par test (`vi.hoisted`).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -85,11 +89,11 @@ describe('articles — rôles (108-2, #2110)', () => {
 		expect(nombre('product-list-archive')).toBe(0);
 	});
 
-	it('colonnes : 4 au Consultation, 5 aux autres, en-têtes = cellules (M11, M13)', async () => {
+	it('colonnes : 6 à tous les rôles (Actions gardée au Consultation pour Prix), en-têtes = cellules (M11, M13)', async () => {
 		for (const [role, n] of [
-			['Consultation', 4],
-			['Comptable', 5],
-			['Admin', 5]
+			['Consultation', 6],
+			['Comptable', 6],
+			['Admin', 6]
 		] as const) {
 			await rendre(role, [p(1, 'Actif')]);
 			expect(document.querySelectorAll('thead th').length, role).toBe(n);
@@ -104,18 +108,18 @@ describe('articles — rôles (108-2, #2110)', () => {
 		await rendre('Consultation', []);
 		expect(nom('Aucun élément trouvé.')).toBe(true);
 		expect(nom('Nouveau produit »')).toBe(false);
-		expect(document.querySelector('tbody td')?.getAttribute('colspan')).toBe('4');
+		expect(document.querySelector('tbody td')?.getAttribute('colspan')).toBe('6');
 		cleanup();
 		await rendre('Comptable', []);
 		expect(nom('Aucun produit.')).toBe(true);
 		expect(nom('Aucun élément trouvé.')).toBe(false);
-		expect(document.querySelector('tbody td')?.getAttribute('colspan')).toBe('5');
+		expect(document.querySelector('tbody td')?.getAttribute('colspan')).toBe('6');
 	});
 
-	it('chargement : la ligne « … » couvre 4 colonnes au Consultation, 5 aux autres (M11)', async () => {
+	it('chargement : la ligne « … » couvre 6 colonnes à tous les rôles (M11)', async () => {
 		for (const [role, n] of [
-			['Consultation', '4'],
-			['Comptable', '5']
+			['Consultation', '6'],
+			['Comptable', '6']
 		] as const) {
 			auth.currentUser = { role, username: 'u', userId: '1' };
 			listProductsMock.mockReturnValue(new Promise(() => {}));

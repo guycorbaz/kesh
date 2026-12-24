@@ -1352,7 +1352,7 @@ async fn article_compte_refuse_avant_le_verrou_du_jour(pool: MySqlPool) {
     let jour = chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
     let p = products::create(
         &pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewProduct {
             company_id: c,
             name: "Article verrou".into(),
@@ -1361,6 +1361,8 @@ async fn article_compte_refuse_avant_le_verrou_du_jour(pool: MySqlPool) {
             vat_rate: Decimal::new(81, 1),
             product_type: "other".into(),
             default_revenue_account_id: Some(s.accounts["3000"]),
+            vat_code_id: None,
+            price_type: Default::default(),
         },
         jour,
     )
@@ -1377,7 +1379,7 @@ async fn article_compte_refuse_avant_le_verrou_du_jour(pool: MySqlPool) {
         c,
         p.id,
         p.version,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         ProductUpdate {
             name: "Article verrou".into(),
             description: None,
@@ -1385,6 +1387,8 @@ async fn article_compte_refuse_avant_le_verrou_du_jour(pool: MySqlPool) {
             vat_rate: Decimal::new(81, 1),
             product_type: None,
             default_revenue_account_id: Some(usd),
+            vat_code_id: None,
+            price_type: Default::default(),
         },
         jour,
         false,

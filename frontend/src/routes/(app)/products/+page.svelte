@@ -886,7 +886,7 @@
 			} else if (code === 'RESOURCE_CONFLICT') {
 				formError = i18nMsg('product-error-name-duplicate', 'Un produit avec ce nom existe déjà');
 			} else if (isApiError(err)) {
-				// Dialogue ouvert : le refus s'écrit dans le dialogue, pas par un toast (98-7).
+				// Dialogue ouvert : le refus s'écrit dans le dialogue, pas par un toast — règle 98-7.
 				formError = err.message;
 			} else {
 				formError = i18nMsg('error-unexpected', 'Erreur inattendue.');

@@ -674,7 +674,7 @@
 	 * description, ni quantité, ni taux, ni compte). Le formulaire est figé pendant la lecture
 	 * (`lectureCatalogue`, donc `saisieGelee`) : rien ne peut changer entre le clic et la réponse,
 	 * aucune réponse n'est jamais à écarter. L'échec s'écrit dans la zone `role="status"`, jamais
-	 * dans un toast (« Annuler » reste actif : l'échec peut arriver sur une autre page).
+	 * dans un toast ; « Annuler » reste actif : l'échec peut arriver sur une autre page.
 	 */
 	async function lirePrixCatalogue() {
 		if (prixCatalogueInactif) return;
