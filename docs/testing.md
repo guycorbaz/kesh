@@ -85,6 +85,42 @@ C'est aussi le geste qui répond à la § *« Un gate laisse la base piégée �
 
 **La production n'est pas concernée** : `docker-compose.yml` garde son volume persistant, sa durabilité par défaut, et ne monte pas `scripts/mariadb-init/`. *(`docker-compose.prod.yml`, lui, ne déclare aucun service MariaDB — il pointe une base externe.)*
 
+## Les places de gate — deux gates avec base en même temps
+
+Une **place** est un serveur MariaDB à elle, avec ses bases, sur lequel un seul gate tourne à la fois. Deux `cargo test` sur le même serveur se gênent : `#[sqlx::test]` nettoie au démarrage les bases éphémères `_sqlx_test%` qu'il croit orphelines, celles de l'autre run comprises, et les bases de gate partagent le même tmpfs. D'où un serveur par place (décision de Guy du 2026-11-24, en place depuis le 2026-12-24 sur le serveur d'exécution).
+
+**Sur le serveur d'exécution**, le script de gate (`~/bin/gate-branche.sh <branche> <test-fast|gate-ci|front|e2e|fronte2e|tout> <id>`, hors dépôt) a deux voies, et chaque voie a sa place :
+
+| Voie | Verrou (= verrou de place) | Place | Worktree, cible cargo | Port de l'E2E |
+|---|---|---|---|---|
+| 1 | `.gate.lock` | `kesh-mariadb-dev`, `127.0.0.1:3306` (le conteneur de `docker-compose.dev.yml`, que le script ne redémarre jamais) | `~/wt/courant`, `~/travail/cible` | 3000 |
+| 2 | `.gate2.lock` | `kesh-mariadb-place2`, `127.0.0.1:3307`, **redémarré — donc vidé — au début de chaque run de la voie 2** | `~/wt/courant2`, `~/travail/cible2` | 3001 |
+
+- **La place 2** est créée par `~/places/place2.sh` (même image `mariadb:10.11`, mêmes variables, tmpfs de 8 Go, mêmes options de `command:` que le service `mariadb` de `docker-compose.dev.yml`, droits rejoués à chaque démarrage depuis une copie de `scripts/mariadb-init/01-dev-grants.sql` prise hors du dépôt, dans `~/places/mariadb-init/`, pour ne pas dépendre de l'état du clone du serveur). `place2.sh` la crée si elle manque, la démarre si elle est arrêtée et attend `healthy` ; `place2.sh --recreer` la retire et la recrée (après une modification de `01-dev-grants.sql` sur `main`, recopier d'abord le fichier). Elle écoute sur `127.0.0.1` seulement.
+- **Tout ce qu'une voie fait sur une base passe par sa place** : remise à zéro de sa base (`kesh`, `kesh2`), `test-fast` (`DATABASE_URL` posé sur la place), `gate-ci`, base de l'E2E (`kesh_e2e`, `kesh_e2e2`) et veille du pool (`--conteneur` de la place). L'E2E d'une voie tourne donc pendant le gate-ci de l'autre, chacun sur sa base.
+- **`scripts/gate-ci.sh` n'a pas de paramètre de place** (conteneur `kesh-mariadb-dev`, port 3306 écrits en dur) : la voie 2 passe par ses deux injections. `KESH_DOCKER` désigne une enveloppe qui remplace le nom `kesh-mariadb-dev` par celui de la place ; `KESH_CARGO` désigne l'enveloppe `cargo-gate` du run, qui réécrit le port de `DATABASE_URL` vers celui de la place (précompilation comprise, pour que les empreintes de cargo restent les mêmes d'un run à l'autre) et **refuse (code 97) si l'URL ne désigne pas la place attendue**. Ces deux noms de variables sont donc un contrat entre `gate-ci.sh` et le serveur : les renommer casse la voie 2 (bruyamment, par le refus).
+- **Le verrou Rust (`.rust.lock`) ne couvre plus que la compilation** : la précompilation du gate-ci (`cargo test --workspace --no-run`, `-j1` à `-j4` selon la mémoire libre au moment où le verrou est pris) et `test-fast` entier. Les **tests** du gate-ci (`cargo test -j1 -- --test-threads=1`, la commande de la CI) de deux voies tournent en même temps. Le verrou reste tenu pendant les tests si la précompilation a échoué (cargo recompilerait hors verrou) ou si le run est lancé avec `TESTS_EN_PARALLELE=0`, qui rétablit l'ancien comportement.
+- **Contrat de run inchangé** : `~/travail/runs/<id>/` porte `run.log`, `gate-ci.log`, `tete.txt` et, à la fin, `code.txt` (aussi quand la place 2 est indisponible : code 12). La précédente version du script est gardée à côté (`gate-branche.sh.avant-places-20261224`).
+- **Pas de nextest séparé pendant un gate-ci** : `test-fast` prend le verrou Rust entier, il attend donc la fin de la précompilation de l'autre voie mais pas celle de ses tests ; il n'a de sens que pour une remédiation, le gate-ci faisant foi.
+
+**Mesures du 2026-12-24** (serveur de 8 cœurs et 15 Go, swap de 4 Go déjà plein avant l'essai ; mémoire `anon` des scopes `mem-guard` et `anon`+`shmem` des conteneurs, relevées toutes les 15 s, le cache de pages n'étant pas compté) :
+
+| Ce qui tournait | Mémoire |
+|---|---|
+| une phase de tests du gate-ci (`-j1`, un binaire à la fois) | 0,1 à 0,5 Go |
+| une précompilation complète à froid, `-j4` (21 min 48 s) | 5,2 Go au plus |
+| `kesh-mariadb-dev` pendant les tests | 0,8 Go + 0,7 Go de tmpfs |
+| `kesh-mariadb-place2` pendant les tests | 0,3 Go + 0,3 Go de tmpfs |
+| **deux phases de tests et une précompilation `-j4` ensemble** | **5,7 Go encore disponibles au plus bas** |
+
+**Essai de validation du 2026-12-24** : deux gate-ci de `main` (même tête) lancés à une minute d'écart, voie 1 et voie 2, cibles chaudes, pendant qu'une précompilation complète à froid tournait à côté pendant 22 min. Les deux sont **verts, 9946 passés, 0 échoué** chacun (le vert de référence, 9947, comptait aussi `recette_montee_script`, que le gate d'une branche ordinaire écarte), `code.txt` écrit pour chacun ; **1 h 42 et 1 h 44, soit 1 h 45 pour les deux**, contre 1 h 57 pour un seul gate-ci précompilation comprise, et près de 4 h pour deux à la suite sous l'ancien verrou. Les tests ralentissent à peine quand l'autre voie teste aussi : 1 h 40 à 1 h 42 de tests par voie, contre 1 h 36 pour le gate-ci seul de référence.
+
+**Limites.**
+- Deux voies, donc deux places : un troisième gate attend une voie. Une troisième place demanderait un troisième worktree et une troisième cible cargo (20 à 50 Go).
+- La place 1 reste le conteneur de dev partagé : le script ne le redémarre pas, et ses bases (et l'historique d'annulation d'InnoDB) s'y accumulent comme avant ; la place 2 repart vide à chaque run.
+- Deux précompilations à froid ne tournent jamais ensemble (verrou Rust) : quand les deux cibles sont froides, le second run attend la précompilation du premier (jusqu'à 35 min).
+- Le tmpfs de chaque place est plafonné à 8 Go de `shmem`, non recyclable ; un run massivement rouge peut le saturer (§ *Base de dev jetable*, point 4) ; la place 2 se vide au run suivant, la place 1 par un `restart` depuis le clone du serveur.
+
 ## Pattern Rust : `seed_accounting_company`
 
 Chaque test intégration backend démarre d'une DB éphémère (fournie par `#[sqlx::test(migrations = "../kesh-db/test-schema")]` — le **squash** du schéma, cf. Story 22-5 / issue #251 ; la graphie est `"./test-schema"` depuis `kesh-db` lui-même) puis seede l'état comptable via le helper :
