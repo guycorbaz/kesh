@@ -1274,7 +1274,8 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			// L'id se lit sur l'option, non sur l'attribut du champ.
 			expect(designee!.id).not.toBe('');
 			expect(input.getAttribute('aria-activedescendant')).toBe(designee!.id);
-			expect(listbox.querySelector(`#${CSS.escape(designee!.id)}`)).toBe(designee);
+			expect(document.getElementById(designee!.id)).toBe(designee);
+			expect(listbox.contains(designee)).toBe(true);
 			// Le rôle n'est pas posé (D3) : le champ reste un textbox.
 			expect(input.hasAttribute('role')).toBe(false);
 

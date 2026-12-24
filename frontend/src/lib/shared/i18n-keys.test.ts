@@ -1890,7 +1890,8 @@ const ATTENDU = {
 	// oui (proposée), non), la case et l'aide du dialogue des codes, la ligne de la liste.
 	// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; **5655**, relevé par la garde (« expected 5655 to be 0 »).
 	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
-	sitesTotal: 5736,
+	// Story 114-5 (#1170) : **5737** — « Chargement… » (`common-loading`) au placeholder du champ de compte dont la liste est vide.
+	sitesTotal: 5737,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
