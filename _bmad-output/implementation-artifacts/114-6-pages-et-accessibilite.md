@@ -1,6 +1,6 @@
 # Story 114-6 : pages et accessibilité — Paramètres, postes ouverts, fiche d'écriture, comptes bancaires, bannière de démonstration (lot sans risque)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-24 (Opus 5.5, `bmad-create-story`, sans interaction). Code lu dans le worktree `kesh-114-6`, branche `story/114-6-pages-et-accessibilite`, partie de `origin/epic/114-nettoyage` (tête `12fb3148e`, kickoff de l'epic, = `main` après la v0.29.0 pour tout le code). Sources : fichier d'epic `_bmad-output/planning-artifacts/epic-114-nettoyage.md` § 114-6 ; notes de tri `kesh-gate-logs/e114/verif-D.md`, `verif-E.md`, `verif-H.md` ; les sept issues (`gh issue view`, lecture seule). Chaque prémisse a été relue au code ; les numéros de ligne ci-dessous sont ceux d'aujourd'hui. **Rien n'a été compilé ni exécuté** : aucun test ci-dessous n'a encore été vu rouge, aucune capture prise. Lot **sans risque** : balisage, des libellés, une ligne supprimée, une navigation attendue ; **aucune règle métier, aucune migration, aucun contrat d'API**. La passe 1 de validation contestait ce classement pour #1848, qui change ce que fait l'écran : #1848 sort de la story (Q5). Release visée : v0.29.1. Le Project Lead a répondu le 2026-12-24 à Q1, Q2, Q3, Q5 et Q6 et confirmé Q4 (§ *Décisions et questions*) ; aucune question n'est ouverte.*
 
@@ -179,18 +179,18 @@ Contrôles visibles touchés : (a) retiré (#1848 sortie, Q5) ; (b) **section Or
 
 ## Tâches (tests d'abord)
 
-0. [ ] **Étape 0** : reprendre la tête de `epic/114-nettoyage` ; relire chaque ligne citée (les numéros bougent) ; vérifier le § 3 (état d'égalité atteint dans les deux tests E2E) ; relevé axe sans exclusion avant correctif sur les Paramètres et le pied des postes ouverts (§ 1, § 3 ; toute règle autre que `definition-list` signalée à l'orchestrateur) ; aucune question ouverte (Q1 à Q6 tranchées le 2026-12-24).
-1. [ ] Assistant `definition-list.test-helper.ts` + sonde positive ; tests rouges #1945, #1946 ; commit « tests rouges ».
-2. [ ] #1945 et #1946 : balisage ; exceptions E2E retirées (en attente de l'arbitrage si l'étape 0 relève une autre règle) ; commit.
-3. [ ] #2194 : test rouge, `aria-labelledby` / `aria-label` ; commit.
-4. [ ] #1778 : test rouge (`keysAsked` vidé, lecture seule, quatre en-têtes et cinq voisins), clés aux neuf sites (§ 5) ; `:1062` reste en dur (Q6) ; commit.
+0. [ ] **Étape 0** *(en partie : lignes relues au code et tests rouges écrits sur elles ; le relevé axe sans exclusion et le contrôle de l'état d'égalité dans les deux E2E n'ont **pas** tourné — ils demandent le montage E2E, laissé à l'orchestrateur)* : reprendre la tête de `epic/114-nettoyage` ; relire chaque ligne citée (les numéros bougent) ; vérifier le § 3 (état d'égalité atteint dans les deux tests E2E) ; relevé axe sans exclusion avant correctif sur les Paramètres et le pied des postes ouverts (§ 1, § 3 ; toute règle autre que `definition-list` signalée à l'orchestrateur) ; aucune question ouverte (Q1 à Q6 tranchées le 2026-12-24).
+1. [x] Assistant `definition-list.test-helper.ts` + sonde positive ; tests rouges #1945, #1946 ; commit « tests rouges ».
+2. [x] #1945 et #1946 : balisage ; exceptions E2E retirées (en attente de l'arbitrage si l'étape 0 relève une autre règle) ; commit.
+3. [x] #2194 : test rouge, `aria-labelledby` / `aria-label` ; commit.
+4. [x] #1778 : test rouge (`keysAsked` vidé, lecture seule, quatre en-têtes et cinq voisins), clés aux neuf sites (§ 5) ; `:1062` reste en dur (Q6) ; commit.
 5. [x] ~~#1848~~ — retirée : #1848 sort de la story (Q5).
-6. [ ] #1860 : test rouge, ligne supprimée, doc-comments ; lecture en double non touchée (Q3) ; commit.
-7. [ ] #1199 (variante A, Q4) : `goto` piloté et remis à zéro dans le `beforeEach`, `expect(goto).not.toHaveBeenCalled()` aux trois tests de refus, test du succès, `return` dans le `catch`, navigation attendue hors du `try` ; commit.
-8. [ ] `sitesTotal` relevé par la garde, ligne d'annotation ; commit.
-9. [ ] Manuel (§ *Tâche « manuel »*) et grep du symptôme ; commit.
-10. [ ] Recette visuelle.
-11. [ ] Gates (§ *Gates*) ; push de la seule branche `story/114-6-pages-et-accessibilite` à chaque étape.
+6. [x] #1860 : test rouge, ligne supprimée, doc-comments ; lecture en double non touchée (Q3) ; commit.
+7. [x] #1199 (variante A, Q4) : `goto` piloté et remis à zéro dans le `beforeEach`, `expect(goto).not.toHaveBeenCalled()` aux trois tests de refus, test du succès, `return` dans le `catch`, navigation attendue hors du `try` ; commit.
+8. [x] `sitesTotal` relevé par la garde, ligne d'annotation ; commit.
+9. [x] Manuel (§ *Tâche « manuel »*) et grep du symptôme ; commit.
+10. [ ] Recette visuelle. *(non faite : aucun montage de démonstration sans toucher au conteneur ; laissée à l'orchestrateur)*
+11. [ ] Gates *(contrôles frontend et `textes_coherents` joués, voir Dev Agent Record ; gate complet, gate-ci et E2E complet laissés à l'orchestrateur)* — (§ *Gates*) ; push de la seule branche `story/114-6-pages-et-accessibilite` à chaque étape.
 
 ## Notes de version (pour le CHANGELOG ; sans nom d'epic)
 
@@ -213,6 +213,51 @@ Contrôles visibles touchés : (a) retiré (#1848 sortie, Q5) ; (b) **section Or
 - **Ce que fait chaque fichier aujourd'hui, et ce qui doit rester** : Paramètres — édition champ par champ, conflits de version (`CompanyConflictNotice`, `describedBy`), garde des modifications non enregistrées (`beforeNavigate`) : rien de cela ne bouge, seuls balisage et attributs ARIA changent. Postes ouverts — `equal` (`OpenItemsTable.svelte:44`, `sameAmount`) et les montants « du côté naturel » inchangés. Fiche d'écriture — les deux dialogues (contre-passation, suppression), `reverseConfirm`, `nextYear`, fermeture à chaque `loadEntry` : inchangés (#1848 sortie, Q5) ; seuls neuf libellés passent par le catalogue (§ 5). Comptes bancaires — `reload()` et son numéro de séquence, `silent`, `accountLabel` : seule la branche d'échec non silencieuse de `labelAccounts` change. Bannière — les trois messages de refus (#1961, 25-1a) inchangés ; leur `catch` se termine désormais par `return` (§ 7).
 - **Leçons de l'Epic 112** (fiche 112-5b) : la clé d'une autre feature est refusée par `lint-i18n-ownership` **dans `src/lib/features`** seulement (la route `journal-entries/[id]` n'y est pas : réemploi permis) ; un « avant » de recette peut s'obtenir en remettant l'ancienne classe dans le DOM de la même page, sans écraser de fichier ; la pollution E2E pendant un autre gate se rejoue avant d'être classée.
 
+## Dev Agent Record
+
+### Agent Model Used
+
+Opus 5.5 (deux sessions : la première, arrêtée par l'orchestrateur pour libérer la station, a écrit les tests rouges, le correctif de #1945/#1946 et laissé non commités les correctifs de #2194, #1778, #1860, #1199 et la phrase du manuel ; la reprise les a relus fichier par fichier, gardés tels quels — complets et conformes aux § 2, 5, 6, 7 —, testés, commités).
+
+### Ce qui a tourné (2026-12-24, tous sous `scripts/mem-guard.sh`)
+
+- **Rouge** (avant correctif, commit `6c0d35756`) : Vitest sur les cinq fichiers de test de la story, **5 failed | 268 passed (273)** — #1945 (six `p` relevés en lecture), #2194 (`getByLabelText` échoue), #1946 (un `p` dans le pied), #1778 (`journal-entry-form-col-account` non demandée), #1860 (« (compte introuvable) ») ; sortie `kesh-gate-logs/e114/114-6/rouge.txt`. #1199 : gardes `not.toHaveBeenCalled()` et test du succès verts avant correctif, sans rouge discriminant possible (§ 7) — la preuve est la lecture du code et la garde du `return`.
+- **Vert ciblé** (correctifs appliqués, avant commit) : mêmes cinq fichiers, **5 passed, 273 passed (273)** (`vert-cible-1.txt`).
+- `i18n-keys.test.ts` : garde « expected 5747 to be 5736 » (+ 11, conforme au delta attendu), puis **11 passed (11)**.
+- `npm run check` : **0 erreur, 32 avertissements** dans 6 fichiers, aucun dans un fichier de la story.
+- `npm run lint-i18n-ownership` : PASS.
+- `npm run test:unit` complet : **609 fichiers, 10922 tests passés**.
+- `npm run build` : réussi.
+- `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` (cible `kesh-cargo/114-6`) : **77 tests, 77 passés**. Aucun code Rust touché : ni `cargo fmt` ni `clippy` joués.
+- **Non joués** (orchestrateur, serveur d'exécution) : gate complet Rust, `gate-ci.sh`, E2E complet (dont `account-links-k9`, `account-links` sans exclusion, `journal-entries`, `company-*`), relevé axe de l'étape 0, recette visuelle.
+
+### Completion Notes
+
+- Six issues traitées, conformes aux remèdes de la fiche : #1945, #1946 (balisage, exclusions axe retirées), #2194 (`aria-labelledby` ×3, `aria-label` ×2), #1778 (quatre en-têtes + cinq voisins, clés existantes ; « Total » `:1062` reste en dur, #2224), #1860 (branche `else if (!silent) labelAccounts = []` supprimée, doc-comments), #1199 (variante A : `return` dans le `catch`, `await goto` hors du `try`). Aucune sortie supplémentaire ; #1848 était déjà sortie (Q5).
+- Manuel : `comptes-bancaires.tex:17`, phrase de #1860, repère `% R1914` (dernier repère des branches `story/114-*` connues localement : R1913 ; références distantes non relues, la consigne interdisant de récupérer d'autres branches — à contrôler à la fusion dans l'epic).
+- Grep du symptôme : #1778 — les deux premiers greps du § 5 vides, le troisième rend `:1062` seule ; #1860 — `labelAccounts = []` vide ; #1945 — `dl.grid-cols-2` vide dans `frontend` ; #1946 — `open-items-footer` : le `data-testid` du cadre et son test, aucune exclusion ; #1199 — un seul `goto(` dans `shared/components`, attendu (`DemoBanner.svelte:54`) ; aucun nom d'epic ajouté aux documents.
+- § 3, contrôle de l'état d'égalité dans les deux E2E : non fait (aucune mention de `balance-equal` dans `account-links.spec.ts` au grep) ; si l'égalité n'y est pas atteinte, seul le test unitaire porte la preuve de #1946.
+- Issue restant à ouvrir par l'orchestrateur : les cinq sites sans clé de la fiche d'écriture (`:304`, `:326`, `:676`, `:812`, `:833`), Q2.
+
+### File List
+
+- `frontend/src/routes/(app)/settings/+page.svelte`
+- `frontend/src/lib/features/open-items/OpenItemsTable.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- `frontend/src/routes/(app)/bank-accounts/+page.svelte`
+- `frontend/src/lib/shared/components/DemoBanner.svelte`
+- `frontend/src/lib/shared/utils/definition-list.test-helper.ts` (neuf)
+- `frontend/src/routes/(app)/settings/settings-page.test.ts`
+- `frontend/src/lib/features/open-items/OpenItemsTable.test.ts`
+- `frontend/src/routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`
+- `frontend/src/routes/(app)/bank-accounts/bank-accounts-page-links.test.ts`
+- `frontend/src/lib/shared/components/DemoBanner.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/account-links-k9.spec.ts`
+- `frontend/tests/e2e/account-links.spec.ts`
+- `docs/manual/fr/chapitres/utilisateur/comptes-bancaires.tex`
+- `_bmad-output/implementation-artifacts/114-6-pages-et-accessibilite.md`
+
 ## Change Log
 
 - 2026-12-24 — Fiche créée (Opus 5.5, `bmad-create-story`, sans interaction). 7 issues retenues, toutes fermes, 0 sortie ; trois questions au Project Lead (Q1 fichiers hors liste, Q2 voisins de #1778, Q3 lecture en double de #1860). Validation à lancer.
@@ -221,3 +266,4 @@ Contrôles visibles touchés : (a) retiré (#1848 sortie, Q5) ; (b) **section Or
 - 2026-12-24 — **Validation, passe 2 (Opus 5.5)**, rapport `kesh-gate-logs/e114/validation-114-6-p2.md`, sur la tête `840904362`. **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW = 4** (passe 1 : 7 MEDIUM, 8 LOW). Remédiation en un lot (Opus 5.5), fiche seule ; chaque prémisse relue : **4 retenus, 0 écarté**. **M1** : le statut ne dit plus `ready-for-dev` (« drafted — en attente de Q5 (b) et Q6 ») ; **Q4 tranchée par l'orchestrateur** (variante A, règle des cas rares : sans message neuf, angle mort écrit) et reportée partout — la variante B est retirée du § 7, de AC7, des fichiers touchés, des catalogues partagés, de la tâche *manuel* (point 2 : rien à écrire), du grep du symptôme, des gates (plus de `cargo test -p kesh-i18n`), de la recette (f), des tâches 0 et 7, des notes de version et des angles morts ; Q5 (a) en découle (cinq modules, borne tenue, aucune dérogation) ; delta `sitesTotal` recompté : + 11 ferme, + 12 si Q6 garde `:1062` (était + 11 à + 13) ; `onboarding.tex` n'est plus touché. **L1** : `conseils-d-utilisation-au-quotidien.tex` inscrit au § *Partagés* sous condition de Q5 (b) (fiche 114-3, ligne 47, relue sur `origin/story/114-3-messages-et-fiche-de-facture` : `\item` après `:121`, blocs distincts) ; report au tableau du fichier d'epic signalé à l'orchestrateur. **L2** : « Stories de correction : aucune, sauf #1848 si Q5 (b) la sort ». **L3** : `DemoBanner.test.ts:23` (`goto: vi.fn()`) et `:34-38` (le `beforeEach` ne remet à zéro que trois mocks) relus ; `goto` passe au `vi.hoisted` et se remet à zéro dans le `beforeEach` (§ 7, tâche 7). Greps des symptômes dans la fiche (`ariante B`, `demo-reset-navigate`, `en attente de Q4`, `+ 13`, `ready-for-dev`, `onboarding.tex`) : ne restent que la mention écartée de Q4, le statut et les entrées historiques du Change Log. Décompte inchangé : 7 listées, 6 fermes + 1 conditionnelle (#1848, Q5 (b)), 0 sortie. **Questions encore ouvertes au Project Lead : Q5 (b) et Q6.** Passe 3 due (un MEDIUM corrigé).
 - 2026-12-24 — **Réponses du Project Lead (2026-12-24) à Q4, Q5 et Q6**, reportées dans la fiche (Opus 5.5, fiche seule, aucun code). **Q5** : #1848 sort de la story et de l'epic de nettoyage, vers une story de correction à part (défaut de comportement) ; retirés : § 4 (remplacé par un renvoi au brouillon du commit `079dc9070`), AC4, tâche 5, `journal-entries.spec.ts` et `theme-couleurs.spec.ts` des fichiers touchés, `conseils-d-utilisation-au-quotidien.tex` (manuel, recoupement avec la 114-3 levé), point 1 de la tâche *manuel*, grep du symptôme de #1848, recette (a), note de version, angle mort de #1848, note bits-ui ; story, tableau, sorties, stories de correction, hors périmètre et Dev Notes mis à jour. **Q6** : `:1062` reste hors lot, en dur ; clé neuve à décider dans une issue à part, ouverte par l'orchestrateur ; § 5 (critère, test sans `journal-entries-col-total`, grep `>Total<` rendant `:1062`), AC5, recette (d), tâche 4. **Q4** : variante A confirmée, déjà appliquée (§ 7, AC7, tâche 7, angles morts), vérifiée. Décomptes recomptés : 7 listées, **6 retenues, 1 sortie** (était 6 fermes + 1 conditionnelle) ; P3 1 + P4 5 = 6 ; `bug` 3 + `technical-debt` 3 = 6 ; modules de production : **cinq**, inchangés (la route `journal-entries/[id]` reste touchée par #1778) ; delta `sitesTotal` : **+ 11** (était + 11 ou + 12), onze clés existantes, aucune clé neuve. Greps de la fiche (`en attente`, `Q5 (b)`, `selon Q6`, `si Q6`, `conditionnel`, `theme-couleurs`, `+ 12`, `faite à la main`) : ne restent que les réponses, les renvois au retrait et les entrées historiques du Change Log. **Aucune question ouverte : statut `ready-for-dev`.**
 - 2026-12-24 — **Validation, passe 3 (Fable 5.2)**, rapport `kesh-gate-logs/e114/validation-114-6-p3.md`, sur la tête `c55f3097e` : **0 finding au-dessus de LOW** (0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW) ; tendance : passe 1 7 MEDIUM + 8 LOW, passe 2 1 MEDIUM + 3 LOW, passe 3 0 MEDIUM + 4 LOW ; modèles : Fable 5.2, Opus 5.5, Fable 5.2. **LOW corrigés** (texte seul, vérifiés par `grep`) : L1 — l'en-tête ne cite plus « un dialogue remplacé » ; L2 — le point d'insertion de la phrase de #1860 au manuel est « après la phrase qui se termine par « n'est pas un lien. » » ; L3 — l'issue de la cellule « Total » est **#2224**, citée en Q6, au § 5 et au hors-périmètre ; le contrôle de l'issue des cinq sites sans clé avant la fermeture de #1778, et L4 (fichier d'epic, `sprint-status.yaml`), restent des gestes de l'orchestrateur. **Boucle close.**
+- 2026-12-24 — **Développement (Opus 5.5, `bmad-dev-story`, deux sessions, la première interrompue par l'orchestrateur)**. Six issues traitées (#1945, #1946, #2194, #1778, #1860, #1199), aucune sortie de plus ; tests vus rouges (5 failed | 268 passed sur 273), puis verts ; `sitesTotal` 5736 → 5747 ; phrase de #1860 au manuel (R1914). Contrôles joués : voir Dev Agent Record. Restent à l'orchestrateur : relevé axe de l'étape 0, recette visuelle, gate complet, gate-ci, E2E complet, issue des cinq sites sans clé. Statut `review`.
