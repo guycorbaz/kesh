@@ -1362,6 +1362,9 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::PaymentBatchCancelled { .. }
         | DbError::PaymentBatchFilePartlyReleased { .. }
         | DbError::PaymentBatchItemNotReleasable { .. }
+        // Reprise de main (v0.29.0) dans l'Epic 80 : les refus de la fiche de bail
+        // (80-1a) ne naissent pas d'un recodage ni d'un appariement.
+        | DbError::Lease(_)
         | DbError::ConnectionUnavailable(_)
         | DbError::InvalidInput(_)
         | DbError::Invariant(_)

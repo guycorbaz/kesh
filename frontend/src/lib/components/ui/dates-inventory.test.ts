@@ -44,6 +44,8 @@ const DATES_NATIVES: Record<string, string> = {
 	'lib/features/invoices/WriteOffDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/ConversionAssistant.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,
+	// Story 80-1b (fiche de bail), écrite avant la charte, entrée à la reprise de main v0.29.0.
+	'lib/features/leases/LeaseForm.svelte': DEPLOIEMENT,
 	'lib/features/mcp-server/McpKeysSection.svelte': DEPLOIEMENT,
 	'lib/features/open-items/OpenItemsScreen.svelte': DEPLOIEMENT,
 	'lib/features/provider-download/ProviderDownloadDialog.svelte': DEPLOIEMENT,
@@ -241,5 +243,5 @@ describe('dates — sondes positives de l’extracteur', () => {
 	});
 });
 
-/** 31 fichiers : 26 au relevé du 2026-12-11, plus cinq écrans de TVA entrés par la release 0.27.0 (accounts : gel et dégel, vat-recoding, vat-returns, vat-settings). */
-const TOTAL_FICHIERS = 31;
+/** 31 fichiers : 26 au relevé du 2026-12-11, plus cinq écrans de TVA entrés par la release 0.27.0 (accounts : gel et dégel, vat-recoding, vat-returns, vat-settings) ; 32 à la reprise de main (v0.29.0) dans l'Epic 80 (`LeaseForm.svelte`, Story 80-1b). */
+const TOTAL_FICHIERS = 32;

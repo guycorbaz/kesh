@@ -104,7 +104,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     \item À la création, Kesh propose le compte de la fiche la plus récente, archivées comprises. Il ne le propose pas si ce compte est archivé. % R541
     \item À la création, Kesh propose la TVA à 0\,\%, libellée «~0,00 \% — Exonéré~». Son aide rappelle que le loyer de logement est exclu de la TVA (art.~21 LTVA). Sans taux à 0\,\% actif, le champ reste vide et vous choisissez. % R542
     \item Un loyer de logement est exclu de la TVA (art.~21 al.~2 ch.~21 LTVA). Une place de parc louée seule peut être imposable pour un bailleur assujetti. % R543
-    \item Un taux désactivé depuis l'enregistrement du bail n'est pas conservé : le champ s'ouvre vide, avec un avis, et Kesh exige un taux actif. La liste marque ce bail «~Taux désactivé~». % R544
+    \item Un taux désactivé ou échu (sa fin de validité passée) depuis l'enregistrement du bail n'est pas conservé : le champ s'ouvre vide, avec un avis, et Kesh exige un taux actif et non échu ; un taux futur est admis. La liste marque ce bail «~Taux désactivé~». % R544
     \item Kesh contrôle le taux à chaque modification, même inchangé. % R545
     \item Un compte désigné par un bail ne devient pas un compte de regroupement. Il ne devient pas non plus un compte en devise étrangère ni un compte de gains ou de pertes de change (\S\ref{sec:creer-groupes}, \S\ref{sec:multi-devises}). % R546
     \item Un compte de gains ou de pertes de change ne devient pas compte du loyer. % R547
@@ -116,7 +116,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     un compte introuvable, archivé, qui n'est pas un compte de produit ou qui est un compte de regroupement, par un message qui commence par «~Le compte du loyer~» & une facture de loyer doit alimenter un compte de produit où l'on peut écrire & choisissez un compte de produit actif et imputable \\ % R550
     un compte en devise étrangère, par «~un loyer se comptabilise en CHF~» & les loyers se comptent en francs suisses & choisissez un compte en CHF \\ % R551
     un compte de gains ou de pertes de change & un loyer n'est pas un gain de change & choisissez un autre compte de produit \\ % R552
-    un taux qui n'est pas un taux actif de la société, par «~Ce taux de TVA n'est pas un taux actif de la société.~» & une facture ne doit pas porter un taux qui n'existe plus & choisissez un taux actif dans la liste \\ % R553
+    un taux qui n'est pas un taux actif et non échu de la société, par «~Ce taux de TVA n'est pas un taux actif de la société.~» & une facture ne doit pas porter un taux qui n'existe plus & choisissez un taux actif dans la liste \\ % R553
 \end{keshrefus}
 
 %%── 4 ──

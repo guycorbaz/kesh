@@ -45,6 +45,8 @@ const EXEMPTES = ['lib/components/ui/native-select/native-select.svelte'];
 const DEPLOIEMENT = 'à la story de déploiement (98-5-d1 à d3, à nommer par le Project Lead)';
 const D4 = 'à la story de déploiement d4, après l’Epic 99 (contacts)';
 const TVA = 'TVA, epic du contributeur';
+/** Écran des baux (Story 80-1b), écrit avant la charte et entré à la reprise de main v0.29.0 : à migrer, story à planifier. */
+const BAUX = 'Epic 80, fiche de bail : à migrer, story à planifier par le Project Lead';
 
 /** Les `<select>` bruts encore écrits à la main : chaque fichier avec le motif de son maintien. */
 const SELECTS_BRUTS: Record<string, string> = {
@@ -62,6 +64,7 @@ const SELECTS_BRUTS: Record<string, string> = {
 	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,
 	'lib/features/journal-entries/LineAttributesDialog.svelte': TVA,
+	'lib/features/leases/LeaseForm.svelte': BAUX,
 	'lib/features/open-items/OpenItemsScreen.svelte': DEPLOIEMENT,
 	'lib/features/projects/ProjectReassignDialog.svelte': DEPLOIEMENT,
 	'lib/features/provider/ProviderReviewPage.svelte': DEPLOIEMENT,
@@ -252,9 +255,10 @@ describe('formulaires — (a) les <select> bruts sont un ensemble clos', () => {
 		for (const [r, motif] of Object.entries(SELECTS_BRUTS)) expect(motif.length, r).toBeGreaterThan(5);
 	});
 
-	it('le total : 47 lignes (48 fichiers à <select> brut au relevé, moins l’exempté)', () => {
-		expect(Object.keys(SELECTS_BRUTS).length).toBe(47);
-		expect(relevé.length).toBe(47);
+	// 48 à la reprise de main (v0.29.0) dans l'Epic 80 : + `LeaseForm.svelte` (Story 80-1b).
+	it('le total : 48 lignes (49 fichiers à <select> brut au relevé, moins l’exempté)', () => {
+		expect(Object.keys(SELECTS_BRUTS).length).toBe(48);
+		expect(relevé.length).toBe(48);
 	});
 
 	it('la page des Comptes analytiques et /design-system ne sont plus à la table', () => {

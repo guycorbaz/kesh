@@ -2495,7 +2495,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 | `LEASE_AMOUNT_INVALID` | `400` | loyer nul ou négatif, trop grand, à plus de deux décimales | `{ field: "rentAmount", rentIndex, validFrom }` |
 | `LEASE_DEPOSIT_INCONSISTENT` | `400` | garantie décochée avec montant, banque ou date | `{ field: "depositHeld" }` |
 | `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED` | `400` | `POST`, ou `PUT` qui change le locataire : locataire introuvable ou d'une autre société ; locataire archivé | `{ field: "contactId" }` |
-| `LEASE_VAT_RATE_INVALID` | `400` | taux qui n'est pas un taux actif de la société | `{ field: "vatRate" }` |
+| `LEASE_VAT_RATE_INVALID` | `400` | taux qui n'est pas un taux actif et non échu de la société (un taux futur est admis : la portée de `GET /vat-rates` sans `date`) | `{ field: "vatRate" }` |
 | `LEASE_ACCOUNT_INVALID` | `400` | compte du loyer refusé | `{ field: "rentAccountId", reason }` |
 | `LEASE_ARCHIVED` | `409` | `PUT` ou archivage d'une fiche archivée | `{}` |
 | `LEASE_NOT_ARCHIVED` | `409` | réactivation d'une fiche active | `{}` |

@@ -34,6 +34,10 @@ const SITES: Record<string, 'date' | 'sans-date'> = {
 	'src/routes/(app)/supplier-invoices/[id]/edit/+page.svelte': 'date',
 	// Articles : la liste par défaut (taux non échus), sans date (AC-4).
 	'src/routes/(app)/products/+page.svelte': 'sans-date',
+	// Fiches de bail (Story 80-1b, reprise de main v0.29.0) : la liste par défaut (taux non
+	// échus), sans date — la portée que le serveur contrôle (`LEASE_VAT_RATE_INVALID`).
+	'src/lib/features/leases/LeaseForm.svelte': 'sans-date',
+	'src/routes/(app)/leases/+page.svelte': 'sans-date',
 	// Écrans d'administration : l'historique complet (`listVatRates(true)`).
 	'src/routes/(app)/settings/vat-rates/+page.svelte': 'sans-date',
 	'src/routes/(app)/settings/vat-codes/+page.svelte': 'sans-date',

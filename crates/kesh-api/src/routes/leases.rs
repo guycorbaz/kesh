@@ -19,11 +19,13 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::leases::{self as rules, LeaseDraft, LeaseState, RentEntry};
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::lease::{LeaseFields, LeaseWithRents, NewLease, NewLeaseRent};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::leases::{self, LeaseListQuery};
+use kesh_db::repositories::vat_rates;
 
 use crate::AppState;
 use crate::contact_guard::{ContactRefusal, contact_of_company};
@@ -32,7 +34,6 @@ use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
-use crate::routes::vat;
 
 /// Limite maximale d'une page de la liste.
 const MAX_LIST_LIMIT: i64 = 100;
@@ -371,9 +372,23 @@ async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Res
     }
 }
 
-/// Le taux de TVA doit être un taux actif de la société.
+/// Le taux de TVA doit être un taux de la société **non échu au jour de Zurich**
+/// (actif, `valid_to` absente ou postérieure à aujourd'hui ; un taux futur est
+/// admis) — la portée de l'article et de la liste par défaut de `GET /vat-rates`
+/// (Story tva1-2a), donc ce que l'écran propose est ce que le serveur accepte.
+/// Reprise de main (v0.29.0) : `vat::validate_vat_rate` (actif, sans date ni
+/// juridiction) a disparu avec la Story tva1-2a ; le refus reste
+/// `LEASE_VAT_RATE_INVALID`.
 async fn check_vat_rate(state: &AppState, company_id: i64, rate: &Decimal) -> Result<(), AppError> {
-    if vat::validate_vat_rate(&state.pool, company_id, rate).await? {
+    let refuses = vat_rates::rates_not_valid(
+        &state.pool,
+        company_id,
+        Juridiction::CH,
+        vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
+        std::slice::from_ref(rate),
+    )
+    .await?;
+    if refuses.is_empty() {
         Ok(())
     } else {
         Err(AppError::Lease(LeaseError::VatRateInvalid))

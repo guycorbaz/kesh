@@ -4267,7 +4267,6 @@ fn la_garde_des_lectures_voit_chaque_manquement_injecte() {
     assert!(controle_lectures_de_l_export(&texte).is_err(), "délégant");
 }
 
-
 /// Story 80-1a (AC-6) — `leases.csv` et `lease_rents.csv` sont dans l'export,
 /// avec leur en-tête, et ne portent que les baux de la société exportée,
 /// l'historique compris (scopé par jointure sur `leases`, mutation M16).
