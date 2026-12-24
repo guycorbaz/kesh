@@ -403,12 +403,13 @@ pub(super) fn refus_de_fond_du_code(
 /// **L'activité** n'est jugée qu'en TDFN : aucun refus d'activité au taux
 /// forfaitaire.
 ///
-/// **`a_une_activite`** : `vat_codes.activity_id` posé. Avant l'Epic 86 aucune
-/// activité n'existe et l'appelant passe `false` ; le bras
-/// [`RaisonHorsMethode::ActiviteManquante`] ne se produit alors que pour un code
-/// de vente imposable dont l'utilisateur a étendu les méthodes à la TDFN (les
-/// codes imposables du jeu suisse ne valent que pour la méthode effective et
-/// tombent au rang 4) — le cas que l'Epic 86 refuse à la validation.
+/// **`a_une_activite`** : `vat_codes.activity_id` posé. **Tant que l'appelant
+/// n'est pas raccordé à l'Epic 86, il passe `true`** : les activités n'existent
+/// pas encore, et c'est le seul moyen d'empêcher
+/// [`RaisonHorsMethode::ActiviteManquante`] de sortir. Sinon, un code de vente
+/// imposable dont l'utilisateur a élargi les méthodes à la TDFN serait signalé
+/// sans qu'aucun geste puisse y remédier. Le raccord à l'Epic 86 lira la vraie
+/// valeur, `vat_codes.activity_id`.
 pub fn premier_refus_de_fond(
     c: &CodeLu,
     a_une_activite: bool,

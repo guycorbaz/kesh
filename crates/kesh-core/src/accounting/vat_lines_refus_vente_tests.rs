@@ -224,6 +224,34 @@ fn table_de_verite_de_premier_refus_de_fond() {
     }
 }
 
+/// Avant le raccord à l'Epic 86, l'appelant passe `a_une_activite = true` :
+/// aucun cas de la table, TDFN comprise, ne rend alors `ActiviteManquante`.
+#[test]
+fn avec_activite_vraie_aucune_activite_manquante() {
+    let mut en_tdfn = 0;
+    for active in [true, false] {
+        for (nom_st, st) in statuts() {
+            for forme in FORMES {
+                for (nom_m, methods) in METHODES {
+                    let rendu = premier_refus_de_fond(&code(forme, methods, active), true, &st);
+                    assert_ne!(
+                        rendu,
+                        Some(RefusDeCodeDeVente::HorsMethode(
+                            RaisonHorsMethode::ActiviteManquante
+                        )),
+                        "actif={active}, {nom_st}, {forme:?}, méthodes {nom_m}"
+                    );
+                    if nom_st.starts_with("TDFN") {
+                        en_tdfn += 1;
+                    }
+                }
+            }
+        }
+    }
+    // Anti-muet : la TDFN est bien parcourue (deux modes × 2 × 4 × 4).
+    assert_eq!(en_tdfn, 64);
+}
+
 /// Les cas nommés de la relecture C8, écrits en clair à côté de l'oracle.
 #[test]
 fn cas_nommes_de_l_option_et_de_l_activite() {
