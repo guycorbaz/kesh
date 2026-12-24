@@ -2274,6 +2274,69 @@ fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
     }
 }
 
+/// Lignes de `kesh-style.sty` qui emploient `keshPrimaryLight` hors des seuls emplois
+/// admis (#2207) : rend `(numéro de ligne, texte)` de chaque ligne fautive.
+///
+/// Admises : les puces (ligne qui commence, blancs retirés, par `label=`), la définition
+/// de la couleur (`\definecolor{keshPrimaryLight}`) et les lignes de commentaire (premier
+/// caractère non blanc `%`). Toute autre ligne qui la nomme est un texte en bleu clair
+/// (3,68:1 sur blanc, 2,37:1 sur la couverture), refusé.
+fn lignes_bleu_clair_hors_puces(texte: &str) -> Vec<(usize, String)> {
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, ligne)| ligne.contains("keshPrimaryLight"))
+        .filter(|(_, ligne)| {
+            let l = ligne.trim_start();
+            !(l.starts_with("label=")
+                || l.starts_with("\\definecolor{keshPrimaryLight}")
+                || l.starts_with('%'))
+        })
+        .map(|(i, ligne)| (i + 1, ligne.to_string()))
+        .collect()
+}
+
+/// La fonction de tri de #2207, éprouvée sur texte fabriqué.
+#[test]
+fn lignes_bleu_clair_hors_puces_trie_les_lignes() {
+    let texte = "{\\sffamily\\large\\bfseries\\color{keshPrimaryLight}}\n\
+                 urlcolor = keshPrimaryLight,\n\
+                 \x20   label=\\color{keshPrimaryLight}\\textbullet,\n\
+                 \\definecolor{keshPrimaryLight}{HTML}{3B82F6}\n\
+                 \x20 % keshPrimaryLight reste aux puces\n\
+                 \\color{keshPrimary}\n";
+    let fautives: Vec<usize> = lignes_bleu_clair_hors_puces(texte)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(fautives, vec![1, 2]);
+}
+
+/// **#2207** — dans la feuille de style des manuels, le bleu clair `keshPrimaryLight` ne
+/// sert plus qu'aux puces : titres `\paragraph`, liens, chemins `\keshpath` passent en
+/// `keshPrimary`, l'étiquette du type de manuel en couverture en blanc. Une ligne de
+/// texte qui reprendrait le bleu clair rougit, numéro et texte nommés.
+#[test]
+fn kesh_style_bleu_clair_reserve_aux_puces() {
+    let sty = lire("docs/manual/shared/kesh-style.sty");
+    // Positif : le fichier lu porte bien les deux puces en bleu clair.
+    let puces = sty
+        .lines()
+        .filter(|l| l.trim_start().starts_with("label=\\color{keshPrimaryLight}"))
+        .count();
+    assert_eq!(puces, 2, "kesh-style.sty : deux puces en keshPrimaryLight attendues");
+    let fautives = lignes_bleu_clair_hors_puces(&sty);
+    assert!(
+        fautives.is_empty(),
+        "kesh-style.sty : keshPrimaryLight hors des puces (#2207) :\n{}",
+        fautives
+            .iter()
+            .map(|(n, l)| format!("  :{n} {l}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
 /// Version publiée que portent les manuels : argument de `\providecommand{\keshVersion}`
 /// dans `docs/manual/shared/kesh-style.sty` (point 4-bis du `CLAUDE.md`).
 fn version_des_manuels() -> String {
