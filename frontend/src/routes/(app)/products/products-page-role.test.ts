@@ -5,7 +5,8 @@
  *
  * Reprise de main (v0.29.0) dans l'Epic 70 : la colonne *Actions* reste au Consultation, pour le seul
  * bouton *Prix* (lecture des prix datés, 70-1b-1) ; *Modifier* et *Archiver* y restent absents. La
- * colonne *Type* (70-1b-1) s'ajoute : 6 colonnes à tous les rôles. À confirmer par le Project Lead.
+ * colonne *Type* (70-1b-1) s'ajoute : 6 colonnes à tous les rôles. Décision du Project Lead du
+ * 2026-12-24 : le bouton *Prix* reste visible au rôle Consultation (lecture seule de l'historique).
  *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. `authState` est modifiable par test (`vi.hoisted`).
  */

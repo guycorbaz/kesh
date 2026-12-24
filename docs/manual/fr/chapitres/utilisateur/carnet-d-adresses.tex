@@ -216,7 +216,7 @@ Un produit a un historique de prix. Chaque entrée porte une date de début et u
     \item Pour corriger une entrée, ajoutez d'abord un prix à une autre date, puis retirez l'entrée fautive~: la dernière entrée ne se retire pas, et une date déjà portée par une entrée ne s'ajoute pas une seconde fois.
 \end{itemize}
 
-\paragraph{Droits dans la fenêtre.} Un utilisateur en lecture seule lit les prix. Il ne voit ni \emph{Ajouter} ni \emph{Retirer}. Un comptable voit \emph{Ajouter}, mais pas \emph{Retirer}. Un administrateur voit les deux.
+\paragraph{Droits dans la fenêtre.} Le rôle \emph{Consultation} voit le bouton \emph{Prix} et consulte l'historique des prix, sans pouvoir le modifier~: il ne voit ni \emph{Ajouter} ni \emph{Retirer}. Un comptable voit \emph{Ajouter}, mais pas \emph{Retirer}. Un administrateur voit les deux.
 
 \paragraph{Refus et échecs.}
 
@@ -243,7 +243,7 @@ Le jour de la création de l'article, le comptable ne peut pas corriger à l'éc
 
 \begin{itemize}
     \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
-    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} comme la liste des contacts, selon la même règle (\S\ref{sec:recherche-contacts}). % R1750
+    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} comme la liste des contacts, selon la même règle (\S\ref{sec:recherche-contacts})~; il y garde le bouton \emph{Prix}, en lecture seule. % R1750
 \end{itemize}
 
 Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1722

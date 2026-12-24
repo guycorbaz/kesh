@@ -1895,7 +1895,7 @@ const ATTENDU = {
 	// Story 70-1b-2 (#1832) : l'étiquette « prix au <date> » du sélecteur d'articles ; +1, lu à la garde : **4360**.
 	// Story 70-1b-3 (#1832) : le bouton « Prix du catalogue à cette date » (libellé, indicateur, `-one`, `-other`, `-none`,
 	// `-failed` : six appels `i18nMsg` à clé littérale) ; valeur posée à zéro, garde lancée, valeur lue : **4366**.
-	// Reprise de main (v0.29.0) dans epic/70-factures-recurrentes (2026-12-24) : les deux côtés gardés ; 5736 + (4366 − 4314) = **5788**, à confirmer par la garde.
+	// Reprise de main (v0.29.0) dans epic/70-factures-recurrentes (2026-12-24) : les deux côtés gardés ; recompté par la garde (valeur posée à zéro, garde lancée) : **5788** (« expected 5788 to be +0 »).
 	sitesTotal: 5788,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
