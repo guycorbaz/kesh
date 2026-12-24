@@ -1978,10 +1978,10 @@ development_status:
   epic-113-retrospective: optional
   # Epic 114 — Nettoyage : issues sans risque (kickoff le 2026-12-24, décision de Guy du 2026-12-24) ; parti de origin/main (ba0cf653e) ; v0.29.1 (échéance 2026-12-29), sans migration ni rupture de l'API ; fichier epic-114-nettoyage.md
   epic-114: in-progress  # 2026-12-24 kickoff ; 56 issues listées (44 fermes, 12 conditionnelles) ; objectif 44 fermées ; six stories parallélisables, sans story de solde (modèle de l'Epic 112)
-  114-1-documentation-et-ci: backlog  # 13 issues (10 fermes, 3 conditionnelles)
-  114-2-rust-dette-et-tests: backlog  # 10 issues (9 fermes, 1 conditionnelle)
-  114-3-messages-et-fiche-de-facture: backlog  # 10 issues (5 fermes, 5 conditionnelles)
-  114-4-libelles-en-dur: backlog  # 9 issues (8 fermes, 1 conditionnelle)
-  114-5-listes-de-choix: backlog  # 7 issues (5 fermes, 2 conditionnelles)
-  114-6-pages-et-accessibilite: backlog  # 7 issues (toutes fermes)
+  114-1-documentation-et-ci: review  # 2026-12-24 développée (12 issues traitées, #1670 sortie) ; revue de code passe 1 : 1 MEDIUM (rendu de la feuille de style), remédiation en cours
+  114-2-rust-dette-et-tests: review  # 2026-12-24 développée (10 issues traitées) ; revue de code passe 1 : 1 MEDIUM (capture), remédiation en cours
+  114-3-messages-et-fiche-de-facture: review  # 2026-12-25 développée (10 issues, dont 2 sans code) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
+  114-4-libelles-en-dur: review  # 2026-12-24 développée (9 issues traitées) ; revue de code passe 1 : 1 MEDIUM (captures), remédiation en cours
+  114-5-listes-de-choix: review  # 2026-12-25 développée (6 issues ; #1935 sortie du lot) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
+  114-6-pages-et-accessibilite: review  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
   epic-114-retrospective: optional
