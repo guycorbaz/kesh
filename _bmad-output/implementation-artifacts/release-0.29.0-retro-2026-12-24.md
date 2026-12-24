@@ -200,7 +200,7 @@ les flux se recomptent depuis le milestone v0.29.0 et les dates de création. Re
 | B5 (0.24.0) | la recette sans crochet n'est pas un vert | **non vérifiée ici** : la recette de montée de la 0.29.0 est jouée (journal du gate) ; `scripts/recette-montee.sh` écrit encore « crochet : NON JOUÉ » sans code non nul propre, non relu. À contrôler (C7). |
 | 0.28.0, 1 | comparer le message, non le nom du test, avant de dire qu'un échec est connu | **tenue** : deux rouges expliqués au code avant correction. |
 | 0.28.0, 2 | tenir le registre du courrier à chaque relève | **non vérifiable ici** (hors dépôt). |
-| 0.28.0, 3 | KF-076 (#2195) corrigée en Epic 112 ou story de nettoyage | **à vérifier** : la fiche 112-4 dit KF-076 prouvée corrigée (retard `page.route`, 10 rouges avant, 30/30 après) mais #2195 est **encore ouverte**, absente de la liste de fermeture et sans milestone (C6, Q5). |
+| 0.28.0, 3 | KF-076 (#2195) corrigée en Epic 112 ou story de nettoyage | **tenue** (fermée le 2026-12-24, Q5) ; avant vérification : : la fiche 112-4 dit KF-076 prouvée corrigée (retard `page.route`, 10 rouges avant, 30/30 après) mais #2195 est **encore ouverte**, absente de la liste de fermeture et sans milestone (C6, Q5). |
 | B3, B4, B6 à B9 (0.24.0) | consignes de méthode (API REST pour la base d'une PR, surveillance testée, voies d'idefix, rapport d'intégration, recette visuelle, manuel d'administration) | **non relues** : aucune n'a été citée dans les sources de la 0.29.0 ; le rapport d'intégration de #2208 existe (`resolution-2208.md`), ce qui tient B7. |
 
 ---
@@ -214,7 +214,7 @@ les flux se recomptent depuis le milestone v0.29.0 et les dates de création. Re
 | C3 | **Contrôler « Epic N » dans les documents de l'utilisateur sous toutes ses formes**, y compris `Epic~N` de LaTeX, `docs/api-external.md`, manuels, README, site : étendre la garde (`textes_coherents`) à la forme `Epic(~| )[0-9]`, et **écrire une remédiation au plus près du code**, portée et sens de l'écart compris, avant la passe ciblée. | Orchestrateur | prochaine release |
 | C4 | **Ajouter `textes_coherents` au gate rapide d'une story qui touche le manuel ou le guide de l'API** (deux gates-ci de plus à la 111-10 et à la 113-1 pour une phrase). | Orchestrateur | avec la prochaine story de texte |
 | C5 | **Tenir le bornage de la veille E2E** : #1666 reste ouverte, sa veille en place ; à la prochaine cascade « pool timed out », relever `processlist` et le journal du pool au moment même, et rouvrir la 111-3. | Orchestrateur | à la prochaine cascade |
-| C6 | **Vérifier #2195 (KF-076)** : si la preuve de la 112-4 tient, fermer avec le commit et le test ; sinon dire ce qui reste. | Orchestrateur | cette semaine |
+| C6 | **Vérifier #2195 (KF-076)** — *fait le 2026-12-24 : preuve tenue, fermée (Q5).* | Orchestrateur | fait |
 | C7 | **Rendre la recette de montée non verte quand le crochet de version manque** pour une release à migration (B5, non vérifiée) ; relire `scripts/recette-montee.sh`. | Orchestrateur | avant la prochaine release `b` |
 | C8 | **Passer #958 en priorité dans la v0.29.1** : relever au code d'abord ; scinder la 113-3 si la fiche le demande ; message de synchronisation à l'agent du contributeur à la sortie. | Orchestrateur | semaine du 2026-12-28 |
 
@@ -222,8 +222,7 @@ les flux se recomptent depuis le milestone v0.29.0 et les dates de création. Re
 
 ## 10. Questions au Project Lead
 
-**Q1. La campagne de vérification (tranche #979 à #1113, après la 0.29.0) rend 4 corrigées et 4 partielles sur 50 : faut-il fermer les quatre corrigées ?**
-*Recommandation : oui, preuve à l'appui*, c'est la règle de § *Issue Tracking Rule*. La liste est dans `kesh-gate-logs/rel0290/revue-issues-apres-release.md`. Les quatre partielles se retitrent sur ce qui reste, ou se ferment comme limites assumées (#982 : le manuel écrit déjà que le signal ne regarde aucune date).
+**Q1. Fermer les corrigées de la tranche #979 à #1113 ?** *Réglée le 2026-12-24 par l'orchestrateur, avant cette rétrospective* (page « Après la 0.29.0 », I1 et I2, approuvées) : trois fermées sur preuve (#1106, #1113, #1041) ; #1092, proposée corrigée par l'agent, est relue partielle (l'en-tête garde « les deux ») et commentée avec #980, #982, #995 et #1046.
 
 **Q2. Les P1 de sécurité entrent par une règle très large (toute faille, atteignable ou non). Que fait-on d'un P1 qui ne tient pas dans la release ?**
 *Recommandation : release dédiée, comme décidé pour #958, et la nommer à la rétrospective avec sa raison* ; ne pas rouvrir la règle. Elle a rendu quatre P1 visibles en un jour, et la release les a tenus.
@@ -231,11 +230,9 @@ les flux se recomptent depuis le milestone v0.29.0 et les dates de création. Re
 **Q3. La cause des « pool timed out » (111-3, sortie B) reste inconnue ; le coût se voit en E2E rejoués. Faut-il une story de plus ?**
 *Recommandation : non, tant qu'une cascade n'a pas lieu avec la veille en place* (C5). Plus aucun « pool timed out » aux runs d'après la 112-5b ; une story sans cause à tester ne pourrait que supposer.
 
-**Q4. L'objectif de 56 fermées de l'Epic 112 est-il tenu ?**
-*Recommandation : ne pas trancher sans recompte*, ni inscrire de chiffre dans la PR de la v0.29.1 ; je propose de le recompter par `gh` contre la liste de la fiche d'epic, et de l'écrire à la clôture. Le chiffre qui engage est celui du tag (−52).
+**Q4. L'objectif de 56 fermées de l'Epic 112 est-il tenu ?** *Recompté le 2026-12-24 par `gh`* : parmi les issues que nomme le fichier de l'Epic 112, 52 ont été fermées depuis le tag v0.28.0, 53 avec #2195 ; le chiffre est un plafond, le fichier nommant aussi des issues hors lot. **L'objectif n'est pas tenu, de peu** : #1126 est restée partielle, et les conditionnelles prévues par le kickoff n'ont pas toutes tenu. Pour information ; le chiffre qui engage reste celui du tag (−52).
 
-**Q5. #2195 (KF-076) ouverte alors que la 112-4 dit l'avoir corrigée : fermer ?**
-*Recommandation : oui si la preuve (retard `page.route`, 30/30) tient à l'examen ; à vérifier d'abord* (C6).
+**Q5. #2195 (KF-076) : fermer ?** *Réglée le 2026-12-24* : la preuve de la 112-4 tient (`waitForResponse` armé avant chaque clic, `expect.poll`, `--repeat-each=20` : 60 passés) ; fermée avec les commits 91aa52b56 et 2dfb8f05b, en même temps que #2199 et #2200, implémentées par la 111-10 hors de la ligne `closes`.
 
 **Q6. Faut-il écrire au `CLAUDE.md` que les documents de l'utilisateur ne tolèrent aucun « Epic N », sous aucune forme, avec la garde de C3 ?**
 *Recommandation : oui, sous la forme d'une garde plutôt que d'une phrase de plus* ; la règle existe déjà, c'est son contrôle qui manquait (§ 3).
