@@ -165,6 +165,22 @@ async function settle() {
 	await new Promise((r) => setTimeout(r, 50));
 }
 
+/** fix-2218 — la simulation par défaut du statut TVA : société non inscrite. */
+async function statutParDefaut() {
+	const { getVatStatus } = await import('$lib/features/vat-settings/vat-settings.api');
+	vi.mocked(getVatStatus).mockImplementation(
+		async () => ({ subject: false, reason: 'not_registered', setting: null }) as never,
+	);
+}
+
+/** fix-2218 — une société inscrite à la date (année réglée). */
+async function statutInscrit() {
+	const { getVatStatus } = await import('$lib/features/vat-settings/vat-settings.api');
+	vi.mocked(getVatStatus).mockImplementation(
+		async () => ({ subject: true, reason: null, setting: { method: 'effective' } }) as never,
+	);
+}
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	localeTest.value = 'fr-CH';
@@ -885,6 +901,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 	afterEach(async () => {
 		const { getVatRates } = await import('$lib/features/vat-rates/vat-rates.store.svelte');
 		vi.mocked(getVatRates).mockImplementation(async () => [{ rate: '8.10' }, { rate: '2.60' }] as never);
+		await statutParDefaut();
 	});
 
 	it('AC-B7 — un brouillon à 7.70 s’ouvre sur `7,7 % (non valide au …)` ; Enregistrer refuse en le disant (rouge avant correctif)', async () => {
@@ -1006,6 +1023,9 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 	});
 
 	it('AC-B8 — cas 8.10 : une ligne NEUVE créée avant la résolution des taux est repointée sur 2.60', async () => {
+		// fix-2218 : l'intention est le repli de la #882 (société inscrite) ; hors inscription,
+		// la ligne neuve prendrait 0 (bloc fix-2218).
+		await statutInscrit();
 		const { getVatRates } = await import('$lib/features/vat-rates/vat-rates.store.svelte');
 		let resolve: (v: unknown) => void = () => {};
 		vi.mocked(getVatRates).mockImplementation(
@@ -1018,6 +1038,112 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		const [s] = selects(container);
 		expect(s.value).toBe('2.60');
 		expect(optionLabels(s).some((l) => l.includes('(non valide au'))).toBe(false);
+	});
+});
+
+// Story fix-2218 (#2218) — hors inscription à la date de la facture, une ligne neuve prend 0 ;
+// le repli attend le statut de la date ; un choix de l'utilisateur n'est jamais écrasé ; une date
+// changée après coup ne repointe rien (Q4) ; statut en échec : défaut d'une société inscrite.
+describe('InvoiceForm — taux par défaut hors inscription (fix-2218)', () => {
+	const AVEC_ZERO = [{ rate: '8.10' }, { rate: '2.60' }, { rate: '0.00' }];
+	const select = (container: HTMLElement, i = 0) =>
+		container.querySelectorAll('[data-testid="invoice-line-vat-rate"]')[i] as HTMLSelectElement;
+	const champDate = (container: HTMLElement) => container.querySelector('#invoice-date') as HTMLInputElement;
+	async function taux(liste: { rate: string }[]) {
+		const { getVatRates } = await import('$lib/features/vat-rates/vat-rates.store.svelte');
+		vi.mocked(getVatRates).mockImplementation(async () => liste as never);
+	}
+	async function statut() {
+		return vi.mocked((await import('$lib/features/vat-settings/vat-settings.api')).getVatStatus);
+	}
+
+	beforeEach(async () => {
+		await taux(AVEC_ZERO);
+	});
+	afterEach(async () => {
+		await taux([{ rate: '8.10' }, { rate: '2.60' }]);
+		await statutParDefaut();
+	});
+
+	it('hors inscription : la première ligne et une ligne libre prennent 0 (rouge sur main)', async () => {
+		const { container, getByText } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('0.00');
+		await fireEvent.click(getByText('Ligne libre'));
+		await settle();
+		expect(select(container, 1).value).toBe('0.00');
+	});
+
+	it('statut reçu après la liste : la ligne provisoire attend et prend 0', async () => {
+		let resoudre: (v: unknown) => void = () => {};
+		(await statut()).mockImplementation(() => new Promise((r) => (resoudre = r)) as never);
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		resoudre({ subject: false, reason: 'not_registered', setting: null });
+		await settle();
+		expect(select(container).value).toBe('0.00');
+	});
+
+	it('année non réglée (société inscrite) : 8.10', async () => {
+		(await statut()).mockImplementation(
+			async () => ({ subject: false, reason: 'year_not_set', setting: null }) as never,
+		);
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('8.10');
+	});
+
+	it('un taux choisi pendant l’attente du statut n’est pas écrasé', async () => {
+		let resoudre: (v: unknown) => void = () => {};
+		(await statut()).mockImplementation(() => new Promise((r) => (resoudre = r)) as never);
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		await fireEvent.change(select(container), { target: { value: '2.60' } });
+		await settle();
+		resoudre({ subject: false, reason: 'not_registered', setting: null });
+		await settle();
+		expect(select(container).value).toBe('2.60');
+	});
+
+	it('société inscrite, liste qui contient 8.10 sans commencer par lui : 8.10 (unification)', async () => {
+		await statutInscrit();
+		await taux([{ rate: '2.60' }, { rate: '8.10' }, { rate: '0.00' }]);
+		const { container, getByText } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('8.10');
+		await fireEvent.click(getByText('Ligne libre'));
+		await settle();
+		expect(select(container, 1).value).toBe('8.10');
+	});
+
+	it('hors inscription sans taux 0 dans la liste (désactivé, Q3) : 8.10', async () => {
+		await taux([{ rate: '8.10' }, { rate: '2.60' }]);
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('8.10');
+	});
+
+	it('Q4 — une date changée vers une date inscrite ne change pas le taux de la ligne', async () => {
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('0.00');
+		await statutInscrit();
+		await fireEvent.input(champDate(container), { target: { value: '2026-09-15' } });
+		await settle();
+		expect(select(container).value).toBe('0.00');
+	});
+
+	it('statut en échec : 8.10 sans attente ni marque (une date changée ensuite ne repointe rien)', async () => {
+		(await statut()).mockImplementation(async () => {
+			throw new Error('panne');
+		});
+		const { container } = render(InvoiceForm, {});
+		await settle();
+		expect(select(container).value).toBe('8.10');
+		await statutParDefaut();
+		await fireEvent.input(champDate(container), { target: { value: '2026-09-15' } });
+		await settle();
+		expect(select(container).value).toBe('8.10');
 	});
 });
 

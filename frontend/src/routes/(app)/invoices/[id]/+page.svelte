@@ -116,6 +116,7 @@
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
 	import { codesDeVente, libelleOption } from '$lib/features/vat-codes/vat-code-select';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { colonneTauxVisible } from '$lib/features/invoices/vat-rate-column';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
@@ -231,10 +232,22 @@
 				})),
 	);
 	/**
-	 * Colonnes du tableau des lignes : six `<th>`, plus *Code* quand elle est rendue (85-4b, AC-10) ;
-	 * un commentaire les couvre toutes, et les lignes de pied (`- 1`) leur libellé.
+	 * Story fix-2218 (#2218, Q1) — la colonne *TVA %* : cachée dans le même cas que le PDF (société
+	 * hors inscription à la date de la facture, aucun taux positif), par le miroir
+	 * `colonneTauxVisible` ; statut en vol ou en échec : affichée.
 	 */
-	const COLONNES_LIGNES = $derived(6 + (showVatColumn ? 1 : 0));
+	const showRateColumn = $derived(
+		colonneTauxVisible(
+			vat.registration,
+			(invoice?.lines ?? []).filter((l) => !estLigneDeTexte(l.lineType)).map((l) => l.vatRate),
+		),
+	);
+	/**
+	 * Colonnes du tableau des lignes : cinq `<th>`, plus *Code* quand elle est rendue (85-4b, AC-10)
+	 * et *TVA %* quand elle l'est (fix-2218) ; un commentaire les couvre toutes, et les lignes de
+	 * pied (`- 1`) leur libellé.
+	 */
+	const COLONNES_LIGNES = $derived(5 + (showVatColumn ? 1 : 0) + (showRateColumn ? 1 : 0));
 
 	/** Les avertissements d'une écriture (enregistrement, validation), retenus par le geste (AC-8). */
 	let warnings = $state<DocumentWarning[]>([]);
@@ -1830,7 +1843,9 @@
 					{#if showVatColumn}
 						<th class="py-2 pr-2">{i18nMsg('invoice-detail-col-vat-code', 'Code TVA')}</th>
 					{/if}
-					<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
+					{#if showRateColumn}
+						<th class="py-2 pr-2">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
+					{/if}
 					<th class="py-2 pr-2">{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}</th>
 					<th class="py-2 pr-2 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 				</tr>
@@ -1864,7 +1879,9 @@
 							</td>
 						{/if}
 						<!-- Story 85-4b (AC-18) : le taux à la forme de la locale. -->
-						<td class="py-2 pr-2" data-testid="invoice-line-vat-rate-{index}">{libelleTaux(l.vatRate, i18nLocale())}</td>
+						{#if showRateColumn}
+							<td class="py-2 pr-2" data-testid="invoice-line-vat-rate-{index}">{libelleTaux(l.vatRate, i18nLocale())}</td>
+						{/if}
 						<td class="py-2 pr-2" data-testid="invoice-line-revenue-account">
 							<!-- Story 56-2 (F1, AC-2) — hors brouillon, l'écriture de la facture est surlignée ;
 							     « — » reste du texte (aucun compte). -->

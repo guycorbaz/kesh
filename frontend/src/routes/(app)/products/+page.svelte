@@ -25,6 +25,7 @@
 	} from '$lib/features/accounts/vat-default';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { texteDAvertissement } from '$lib/features/invoices/invoice-warnings';
+	import { tauxParDefautDeLigneNeuve } from '$lib/features/invoices/vat-rate-column';
 	import { typeDePrixAEnvoyer, unSeulTypeServi, type TypeDePrix } from '$lib/features/products/price-type';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { tauxDuCodeDeLArticle, vatCodeIdAEnvoyer } from '$lib/features/products/product-vat-code';
@@ -389,7 +390,13 @@
 		formName = '';
 		formDescription = '';
 		formPrice = '';
-		formVatRate = vatOptions[0]?.value ?? '8.10';
+		// Story fix-2218 (#2218, Q5) — 0 % si la société n'a aucune inscription, de quelque
+		// période que ce soit (prédicat non daté de la page) ; sinon 8.10 s'il est proposé,
+		// sinon le premier taux. Réglages en vol ou en échec : défaut d'une société inscrite.
+		formVatRate = tauxParDefautDeLigneNeuve(
+			vatOptions.map((o) => o.value),
+			registrationOf(vatSettingsLoad)
+		);
 		tauxProvisoire = vatOptions.length === 0;
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
@@ -509,11 +516,17 @@
 	});
 
 	// Story tva1-2b, revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux
-	// provisoire passe au premier taux reçu (jamais un taux hors de la liste que l'utilisateur
-	// n'a pas choisi).
+	// provisoire passe au taux par défaut de la liste reçue (fix-2218 : `tauxParDefautDeLigneNeuve`),
+	// jamais un taux hors de la liste que l'utilisateur n'a pas choisi.
 	$effect(() => {
 		if (tauxProvisoire && vatLoadState === 'ready') {
-			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
+			if (editing === null && vatOptions.length > 0) {
+				// fix-2218 (Q5) : même défaut qu'à l'ouverture (`tauxParDefautDeLigneNeuve`).
+				formVatRate = tauxParDefautDeLigneNeuve(
+					vatOptions.map((o) => o.value),
+					registrationOf(vatSettingsLoad)
+				);
+			}
 			tauxProvisoire = false;
 		}
 	});

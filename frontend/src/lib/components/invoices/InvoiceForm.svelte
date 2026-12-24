@@ -74,7 +74,12 @@
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
 	import { codesDeVente, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
-	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import {
+		registrationOfStatus,
+		showVatCodeField,
+		type VatRegistrationState,
+	} from '$lib/features/vat-codes/vat-code-visibility';
+	import { tauxParDefautDeLigneNeuve } from '$lib/features/invoices/vat-rate-column';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
@@ -106,7 +111,9 @@
 	const vatOptions = $derived(taux.valeurs);
 	/** Une liste a été reçue (éventuellement vide). */
 	const listeChargee = $derived(taux.etat === 'loaded');
-	const DEFAULT_VAT = $derived(vatOptions[0] ?? '8.10');
+	// Story fix-2218 (#2218) — le taux par défaut d'une ligne neuve passe par la seule
+	// `tauxParDefautDeLigneNeuve` (0 hors inscription à la date de la facture) ; il dépend du
+	// statut de la date, déclaré plus bas (`registrationDeLaDate`, `statutEnAttente`).
 
 	// Pass 1 remediation #8 : si une ligne NEUVE a été initialisée avec le fallback
 	// hardcodé `'8.10'` (avant resolve du store) et que `'8.10'` n'est pas dans
@@ -122,10 +129,15 @@
 	// repointe rien (aucun taux à proposer) ; la marque provisoire tombe, la ligne garde
 	// sa valeur, marquée — sans quoi elle serait repointée en silence au changement de date
 	// suivant (validation P4, L-3).
+	//
+	// Story fix-2218 (#2218) — le repli attend aussi le statut TVA de la date
+	// (`statutEnAttente`) et passe par `tauxParDefautDeLigneNeuve` : 0 hors inscription. Une
+	// date changée après coup ne repointe rien (Q4) : seules les lignes encore marquées
+	// provisoires sont touchées, et un choix de l'utilisateur retire la marque (sélecteur).
 	$effect(() => {
-		if (!listeChargee) return;
+		if (!listeChargee || statutEnAttente) return;
 		const fallback =
-			vatOptions.length === 0 ? null : vatOptions.includes('8.10') ? '8.10' : vatOptions[0];
+			vatOptions.length === 0 ? null : tauxParDefautDeLigneNeuve(vatOptions, registrationDeLaDate);
 		for (const l of lines) {
 			// Story 49-1c : jamais de taux sur une ligne de texte (elle n'en envoie aucun).
 			if (estChiffree(l) && l._vatPlaceholder) {
@@ -160,9 +172,12 @@
 				description: '',
 				quantity: '1',
 				unitPrice: '0.00',
-				vatRate: DEFAULT_VAT,
-				// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-				_vatPlaceholder: !listeChargee,
+				// Story fix-2218 : au montage, ni la liste ni le statut de la date ne sont reçus
+				// (le statut se lit dans un effet) : la première ligne naît provisoire, et le
+				// repli la pointe quand les deux sont là. Ne pas lire le statut ici : il est
+				// déclaré plus bas (zone morte temporelle à l'initialisation de `lines`).
+				vatRate: tauxParDefautDeLigneNeuve(vatOptions, 'pending'),
+				_vatPlaceholder: true,
 				// AC9-bis — site 5/5, celui de la facture NEUVE (aucune ligne
 				// serveur). Il manquait au décompte « 4 sites » de la passe
 				// d'implémentation : `undefined` se comporte comme `null` partout où
@@ -567,9 +582,10 @@
 			description: '',
 			quantity: '1',
 			unitPrice: '0.00',
-			vatRate: DEFAULT_VAT,
-			// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-			_vatPlaceholder: !listeChargee,
+			vatRate: tauxParDefautDeLigneNeuve(vatOptions, registrationDeLaDate),
+			// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus ;
+			// fix-2218 : ou si le statut TVA de la date ne l'est pas.
+			_vatPlaceholder: !listeChargee || statutEnAttente,
 			// AC9-bis — site 2/5. `null` = suivre le compte de produit par défaut
 			// de la société. Une ligne libre ne vient d'AUCUN article : elle reste
 			// à `null` par construction (décision D-B3 de la Story 16-2b).
@@ -776,6 +792,26 @@
 	/** Le statut de la date du champ, s'il est reçu (sinon celui d'une date d'avant : ignoré). */
 	const statusNow = $derived(
 		vat.statusState === 'ok' && vat.status !== null && vat.status.date === date ? vat.status : null,
+	);
+	/**
+	 * Story fix-2218 — l'inscription à la date de la facture, pour le taux par défaut d'une
+	 * ligne neuve : celle du statut reçu pour cette date ; après un échec, `unknown` ; sinon
+	 * `pending` (tous deux traités comme une société inscrite).
+	 */
+	const registrationDeLaDate = $derived<VatRegistrationState>(
+		statusNow !== null
+			? registrationOfStatus('ok', statusNow)
+			: vat.statusState === 'error'
+				? 'unknown'
+				: 'pending',
+	);
+	/**
+	 * Story fix-2218 — le statut de la date stockable n'est pas encore reçu (et la dernière
+	 * lecture n'a pas échoué) : une ligne neuve reste provisoire. Après un échec, on n'attend
+	 * pas (cas rare écrit : défaut d'une société inscrite).
+	 */
+	const statutEnAttente = $derived(
+		estDateStockable(date) && statusNow === null && vat.statusState !== 'error',
 	);
 	/** La méthode de l'année à la date, passée au sélecteur. */
 	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
@@ -1630,6 +1666,7 @@
 							{:else}
 							<select
 								bind:value={line.vatRate}
+								onchange={() => (line._vatPlaceholder = false)}
 								disabled={!listeChargee}
 								aria-label={i18nMsg('invoice-line-vat-rate-label', 'Taux TVA')}
 								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null

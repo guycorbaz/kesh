@@ -621,6 +621,54 @@ describe("fiche facture — documents codés (85-4b)", () => {
   });
 });
 
+// Story fix-2218 (#2218, Q1, critère 10) — la fiche cache la colonne *TVA %* dans le même cas que
+// le PDF : société hors inscription à la date de la facture et aucun taux positif.
+describe("fiche facture — colonne TVA % hors inscription (fix-2218)", () => {
+  const aZero = (id: number) => ({ ...ligne(id, "1.0000"), vatRate: "0.00" });
+  const PIED_SANS_TVA = { net: "20.0000", vatByRate: [], gross: "20.0000", rounding: "0", total: "20.0000" };
+  const enTeteTaux = (c: HTMLElement) =>
+    [...c.querySelectorAll("th")].some((th) => th.textContent?.trim() === "TVA %");
+
+  it("hors inscription, lignes à 0 : ni en-tête « TVA % » ni cellule de taux ; pied et commentaire sur toute la largeur", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({
+        lines: [aZero(1), aZero(2), { ...ligne(3, "0.0000"), lineType: "comment", description: "Merci", vatRate: "0.00" }],
+        footer: PIED_SANS_TVA,
+      } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    const total = await r.findByTestId("invoices-footer-total");
+    await waitFor(() => expect(r.queryByTestId("invoice-line-vat-rate-0")).toBeNull());
+    expect(r.queryByTestId("invoice-line-vat-rate-1")).toBeNull();
+    expect(enTeteTaux(r.container)).toBe(false);
+    // Cinq colonnes : le libellé du pied en couvre quatre, le commentaire cinq.
+    expect(total.querySelector("td")?.getAttribute("colspan")).toBe("4");
+    expect(r.getByTestId("invoice-line-comment").getAttribute("colspan")).toBe("5");
+    const chiffree = r.getAllByTestId("invoice-line-quantity")[0].parentElement!;
+    expect(chiffree.querySelectorAll(":scope > td")).toHaveLength(5);
+  });
+
+  it("hors inscription, une ligne à 8.10 : la colonne revient", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({ lines: [aZero(1), ligne(2, "1.0000")] } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    expect((await r.findByTestId("invoice-line-vat-rate-0")).textContent?.trim()).toBe("0 %");
+    expect(r.getByTestId("invoice-line-vat-rate-1").textContent?.trim()).toBe("8,1 %");
+    expect(enTeteTaux(r.container)).toBe(true);
+  });
+
+  it("société inscrite, lignes à 0 : la colonne reste", async () => {
+    getVatStatusMock.mockResolvedValue({ subject: true, reason: null, setting: { method: "effective" } });
+    getInvoiceMock.mockResolvedValue(
+      invoice({ lines: [aZero(1)], footer: PIED_SANS_TVA } as unknown as Partial<InvoiceResponse>),
+    );
+    const r = render(Page);
+    expect((await r.findByTestId("invoice-line-vat-rate-0")).textContent?.trim()).toBe("0 %");
+    expect(enTeteTaux(r.container)).toBe(true);
+  });
+});
+
 // Story 85-6b2 (AC-2, C-6b2-8, C-6b2-9, C-6b2-11) — la ligne « Autoliquidation par le preneur » de
 // la fiche : facture validée « oui » seulement ; brouillon « oui », « oui (proposée) », « non »
 // seulement si une proposition positive a été écartée ; aucune ligne sans proposition reçue ;

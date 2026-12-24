@@ -204,6 +204,11 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
     \item La liste des taux est celle de la date de la facture. Elle se recharge quand la date change, une fois la date complète~; pendant le rechargement, l'ancienne liste reste affichée. % R043
     \item Kesh ne change jamais le taux d'une ligne en silence. Une ligne dont le taux n'est pas en vigueur à la date de la liste le garde, suivi de \emph{(non valide au 15.06.2026)}, mention répétée en rouge sous le champ~; un taux désactivé n'est en vigueur à aucune date. % R043
+    \item Une ligne libre neuve prend 0~\% quand la société n'est pas inscrite à la TVA à la date de la facture. % R1914
+    \item Sinon, ou si le taux 0 n'est pas proposé à cette date, elle prend le taux normal de la date (8,1~\% aujourd'hui). Il en va de même si le statut TVA de la date ne se lit pas. % R1915
+    \item Un taux que vous choisissez n'est jamais remplacé. Changer la date ensuite ne modifie pas le taux des lignes déjà saisies. % R1916
+    \item Une ligne reprise d'un article garde le taux de l'article (\S\ref{sec:catalogue-produits}). Un taux supérieur à zéro fait revenir la colonne \emph{TVA} du PDF (\S\ref{sec:ce-que-pdf-imprime}). % R1917
+    \item La fiche de la facture n'a pas de colonne \emph{TVA~\%} dans le même cas que le PDF. Elle suit le statut TVA d'aujourd'hui, même quand le PDF figé garde sa colonne. % R1918
     \item Un brouillon enregistré avant ce contrôle peut porter un taux hors de sa date~: il s'ouvre marqué, et sa validation est refusée tant que la ligne n'est pas corrigée sur la page de modification.
     \item Les taux de 2018 à 2023 viennent du jeu suisse (\emph{Paramètres} → \emph{Codes TVA} → \emph{Installer le jeu suisse}, \S\ref{sec:codes-tva}), qu'une société créée avant cette version installe elle-même. Avant 2018, Kesh ne fournit aucun taux~: l'administrateur saisit des taux datés (\emph{Paramètres} → \emph{Taux de TVA}).
     \item L'écran \emph{Taux de TVA} n'offre \emph{Changer le taux} et \emph{Désactiver} que pour un taux actif~; il ne réactive pas. Désactiver un taux employé par des factures validées empêche donc leurs avoirs (\S\ref{sec:avoirs}). % R045
@@ -691,7 +696,7 @@ Corrigez le champ que nomme le message, par exemple la fiche du client, puis té
 \end{itemize}
 
 %%── 18 ──
-\subsection{Ce que le PDF imprime}
+\subsection{Ce que le PDF imprime}\label{sec:ce-que-pdf-imprime}
 
 \keshconcept
 
@@ -711,6 +716,12 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
     \item Dans les adresses du reçu et de la section de paiement, plusieurs espaces s'impriment comme une. Le code QR les garde. % R186
     \item Au nom et à l'adresse du corps, l'apostrophe typographique et le tiret cadratin s'impriment droits. % R187
     \item Limite connue~: aucun réglage ne rend à l'imprimé les lettres absentes de la police. % R188
+    \item Une société qui n'est pas inscrite à la TVA à la date de la facture n'a pas de colonne \emph{TVA}~: ni en-tête, ni taux des lignes, ni «~0~\%~». % R1919
+    \item Cela vaut pour la facture, son rappel et son avoir, tant qu'aucune ligne ne porte un taux supérieur à zéro. Une telle ligne fait revenir la colonne et le taux de chaque ligne. % R1920
+    \item Une société inscrite garde la colonne, 0~\% compris, même quand l'année de la facture n'est pas réglée. % R1921
+    \item Pour un avoir, c'est la date de la facture créditée qui compte. Ses mentions de TVA se lisent à la date de l'avoir (\S\ref{sec:pied-mentions-pdf}). % R1922
+    \item Ainsi, l'avoir d'une facture antérieure à l'inscription n'a pas de colonne, mais il imprime la mention d'un code exclu ou exonéré. % R1923
+    \item Un PDF figé garde sa colonne. Les pièces produites à la demande suivent cette règle (\S\ref{sec:pied-mentions-pdf})~: un rappel neuf peut ainsi perdre la colonne que sa facture figée garde. % R1924
 \end{itemize}
 
 \subsection{Le pied et les mentions de TVA du PDF}\label{sec:pied-mentions-pdf}

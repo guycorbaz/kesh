@@ -1108,3 +1108,129 @@ describe('fiche produit — code TVA et type de prix (85-4b, AC-12)', () => {
 		expect(document.querySelector('#form-price-type')).toBeNull();
 	});
 });
+
+// Story fix-2218 (#2218, Q5) — un article neuf d'une société qui n'a aucune inscription à la
+// TVA, de quelque période que ce soit, est proposé à 0 % ; sinon 8.10 s'il est dans la liste,
+// sinon le premier taux. Prédicat non daté de la page (`registrationOf`), sans attente.
+describe('fiche produit — taux par défaut d’un article neuf hors inscription (fix-2218)', () => {
+	beforeEach(() => cleanup());
+
+	const AVEC_ZERO = [
+		{ rate: '8.10', label: 'product-vat-normal' },
+		{ rate: '2.60', label: 'product-vat-reduced' },
+		{ rate: '0.00', label: 'product-vat-exempt' },
+	];
+	const INSCRIPTION_PASSEE = {
+		registrations: [{ id: 1, registeredFrom: '2020-01-01', registeredTo: '2022-12-31', vatNumber: null }],
+	};
+	const select = () => {
+		const s = document.querySelector<HTMLSelectElement>('#form-vat-rate');
+		if (!s) throw new Error('#form-vat-rate introuvable : dialogue non monté');
+		return s;
+	};
+
+	async function ouvrirCreation(): Promise<void> {
+		render(Page);
+		await settle();
+		const bouton = [...document.querySelectorAll('button')].find((b) =>
+			/Nouveau produit/.test(b.textContent ?? '')
+		);
+		if (!bouton) throw new Error('bouton « Nouveau produit » introuvable');
+		await fireEvent.click(bouton);
+		await settle();
+	}
+
+	// Rouge sur `main` : la page prenait la première valeur (8.10).
+	it('aucune inscription, liste avec 0.00 → le panneau de création propose 0.00', async () => {
+		getVatRatesMock.mockResolvedValue(AVEC_ZERO);
+		await ouvrirCreation();
+		expect(select().value).toBe('0.00');
+	});
+
+	it('liste reçue APRÈS l’ouverture (taux provisoire) → 0.00', async () => {
+		let resoudre!: (v: unknown) => void;
+		getVatRatesMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		await ouvrirCreation();
+		resoudre(AVEC_ZERO);
+		await settle();
+		expect(select().value).toBe('0.00');
+	});
+
+	it('aucune inscription, liste sans 0.00 (Q3) → 8.10', async () => {
+		getVatRatesMock.mockResolvedValue([
+			{ rate: '2.60', label: 'product-vat-reduced' },
+			{ rate: '8.10', label: 'product-vat-normal' },
+		]);
+		await ouvrirCreation();
+		expect(select().value).toBe('8.10');
+	});
+
+	it('une inscription, même passée → 8.10', async () => {
+		getVatSettingsMock.mockResolvedValue(INSCRIPTION_PASSEE);
+		getVatRatesMock.mockResolvedValue(AVEC_ZERO);
+		await ouvrirCreation();
+		expect(select().value).toBe('8.10');
+	});
+
+	it('société inscrite, liste 2.60, 8.10, 0.00 → 8.10 (unification)', async () => {
+		getVatSettingsMock.mockResolvedValue(INSCRIPTION_PASSEE);
+		getVatRatesMock.mockResolvedValue([
+			{ rate: '2.60', label: 'product-vat-reduced' },
+			{ rate: '8.10', label: 'product-vat-normal' },
+			{ rate: '0.00', label: 'product-vat-exempt' },
+		]);
+		await ouvrirCreation();
+		expect(select().value).toBe('8.10');
+	});
+
+	it('réglages TVA en échec → défaut d’une société inscrite (8.10)', async () => {
+		getVatSettingsMock.mockRejectedValue(new Error('réseau'));
+		getVatRatesMock.mockResolvedValue(AVEC_ZERO);
+		await ouvrirCreation();
+		expect(select().value).toBe('8.10');
+	});
+
+	it('un article modifié garde son taux', async () => {
+		getVatRatesMock.mockResolvedValue(AVEC_ZERO);
+		const article: ProductResponse = {
+			id: 5,
+			companyId: 1,
+			name: 'Article 5',
+			description: null,
+			unitPrice: '100.0000',
+			vatRate: '2.60',
+			defaultRevenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
+			active: true,
+			version: 1,
+			createdAt: '',
+			updatedAt: '',
+		};
+		listProductsMock.mockResolvedValue({ items: [article], total: 1, limit: 20, offset: 0 });
+		const { getAllByLabelText } = render(Page);
+		await settle();
+		await fireEvent.click(getAllByLabelText('Modifier')[0]);
+		await settle();
+		expect(select().value).toBe('2.60');
+	});
+
+	it('défaut 0.00, l’utilisateur choisit 8.10 et enregistre → 8.10 part tel quel', async () => {
+		getVatRatesMock.mockResolvedValue(AVEC_ZERO);
+		createProductMock.mockResolvedValue({ id: 9 });
+		await ouvrirCreation();
+		expect(select().value).toBe('0.00');
+		await fireEvent.input(document.querySelector<HTMLInputElement>('#form-name')!, {
+			target: { value: 'Conseil' },
+		});
+		await fireEvent.input(document.querySelector<HTMLInputElement>('#form-price')!, {
+			target: { value: '100' },
+		});
+		await fireEvent.change(select(), { target: { value: '8.10' } });
+		await settle();
+		await fireEvent.submit(select().form!);
+		await settle();
+		expect(createProductMock).toHaveBeenCalledTimes(1);
+		expect(createProductMock.mock.calls[0][0]).toMatchObject({ vatRate: '8.10' });
+	});
+});
