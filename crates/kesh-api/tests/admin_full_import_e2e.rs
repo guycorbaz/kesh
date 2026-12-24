@@ -6500,7 +6500,7 @@ async fn full_import_of_a_backup_without_product_prices_gives_each_product_one_p
     let report = backfill_report(&pool).await;
     let entree = report
         .iter()
-        .find(|e| e["version"] == 20261202000001_i64)
+        .find(|e| e["version"] == 20261224000001_i64)
         .expect("l'entrée de la 70-1a au rapport");
     assert_eq!(entree["outcome"], "REPLAYED_UNCONDITIONAL");
     assert_eq!(entree["rows_affected"], 0);

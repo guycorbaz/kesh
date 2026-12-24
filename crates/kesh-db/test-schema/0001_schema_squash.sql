@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 112 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 113 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1315,6 +1315,7 @@ CREATE TABLE `products` (
   `default_revenue_account_id` bigint(20) DEFAULT NULL,
   `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA proposé à la saisie (défaut suisse), jamais imposé',
   `price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type du prix de l''article : net (HT), gross (TTC)',
+  `product_type` varchar(32) NOT NULL DEFAULT 'other',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_products_company_name` (`company_id`,`name`),
   KEY `idx_products_company_active` (`company_id`,`active`),
@@ -1329,7 +1330,8 @@ CREATE TABLE `products` (
   CONSTRAINT `chk_products_price_non_negative` CHECK (`unit_price` >= 0),
   CONSTRAINT `chk_products_price_upper_bound` CHECK (`unit_price` <= 1000000000),
   CONSTRAINT `chk_products_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
-  CONSTRAINT `chk_products_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary)))
+  CONSTRAINT `chk_products_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary))),
+  CONSTRAINT `chk_products_product_type_not_empty` CHECK (char_length(trim(`product_type`)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `projects`;

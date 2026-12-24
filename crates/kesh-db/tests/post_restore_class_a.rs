@@ -79,7 +79,7 @@ const ZERO: &str = "0.0000";
 /// ⚠️ **`RETIRED_BACKFILLS` entre dans la source depuis la Story 24-2 (#371).**
 /// La création de `invoice_settlements` a refermé la fenêtre d'importabilité
 /// au-delà des deux entrées que portait `POST_RESTORE_BACKFILLS`, qui n'a plus porté
-/// de classe A jusqu'à la Story 70-1a (`20261202000001_product_prices`, la reprise
+/// de classe A jusqu'à la Story 70-1a (`20261224000001_product_prices`, la reprise
 /// de l'historique des prix des articles) — et ces deux tests, qui en dérivaient,
 /// auraient tourné à vide. Les
 /// entrées retirées restent des cas d'espèce parfaitement valides pour éprouver
@@ -346,7 +346,7 @@ async fn line_accounts(pool: &MySqlPool, invoice_id: i64) -> Vec<Option<i64>> {
 }
 
 /// Story 70-1a — deux articles **sans aucune entrée d'historique** (l'état d'avant
-/// la migration `20261202000001`), en SQL brut, à `created_at` explicite et ancien.
+/// la migration `20261224000001`), en SQL brut, à `created_at` explicite et ancien.
 /// Rend `(id, DATE(created_at), prix)`.
 async fn insert_products_without_history(
     pool: &MySqlPool,

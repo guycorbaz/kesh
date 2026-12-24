@@ -638,6 +638,12 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   `product_prices.csv` au manuel de l'utilisateur. LOW 4 noté pour l'intégration : substituts de numéro au tag, bases
   persistantes à recréer pour l'empreinte, recomptes après la reprise de `main`.
 
+- 2026-12-24 — **migration redatée** `20261202000001_product_prices.sql` → `20261224000001_product_prices.sql`
+  (décision du Project Lead du 2026-12-24 : non publiée, elle était antérieure à des migrations déjà publiées des
+  v0.27.0 à v0.29.0), contenu inchangé à l'octet, à la reprise de `main` (v0.29.0) dans l'epic. L'extrait de
+  rejeu (`post_restore/20261224000001_product_prices.sql`), le registre `POST_RESTORE_BACKFILLS`, les absences admises,
+  `migrations.sha384`, l'audit d'idempotence et les tests suivent. Les mentions de `20261202000001` plus haut sont
+  historiques. ⚠️ Le commentaire de retour en arrière de la migration (ligne 35) nomme encore l'ancienne version.
 ## Validation P1
 
 *2026-12-02 — passe complète, adversariale, en contexte frais ; modèle **Sonnet** (la rédaction était d'Opus).

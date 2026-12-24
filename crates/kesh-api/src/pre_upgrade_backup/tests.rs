@@ -56,7 +56,7 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 /// `vat_return_lines` et `vat_return_documents` de `20261211000001_vat_returns`
 /// (Story 84-1), et `vat_return_settlement_cancellations` de
 /// `20261215000001_vat_return_payment` (Story tva4b-1), et `product_prices` de
-/// `20261202000001_product_prices` (Story 70-1a).
+/// `20261224000001_product_prices` (Story 70-1a).
 const TABLES_EN_ATTENTE: &[&str] = &[
     "exchange_rates",
     "mcp_prompt_versions",

@@ -404,7 +404,7 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("invoices", "reverse_charge"),
         migration: 20261217000001,
-    // Story 70-1a (#1832) — `20261202000001_product_prices` : l'historique daté
+    // Story 70-1a (#1832) — `20261224000001_product_prices` : l'historique daté
     // des prix des articles. Une sauvegarde antérieure n'a pas la table : elle
     // reste vide au chargement, puis le rejeu de classe A
     // (`post_restore::POST_RESTORE_BACKFILLS`) donne à chaque article une entrée,
@@ -414,7 +414,7 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     // la règle générique tolère déjà son absence.
     AbsenceAdmise {
         absence: Absence::Table("product_prices"),
-        migration: 20261202000001,
+        migration: 20261224000001,
     },
 ];
 

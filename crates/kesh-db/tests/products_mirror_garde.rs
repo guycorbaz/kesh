@@ -37,7 +37,7 @@ const SITES_ADMIS: &[(&str, &str)] = &[
          ne lit pas le miroir.",
     ),
     (
-        "kesh-db/src/post_restore/20261202000001_product_prices.sql",
+        "kesh-db/src/post_restore/20261224000001_product_prices.sql",
         "La reprise de l'historique : un article SANS entrée reçoit son prix courant, \
          lu dans la colonne — la seule source avant que l'historique n'existe (F3).",
     ),

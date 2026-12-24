@@ -1,4 +1,4 @@
--- EXTRAIT de `crates/kesh-db/migrations/20261202000001_product_prices.sql`
+-- EXTRAIT de `crates/kesh-db/migrations/20261224000001_product_prices.sql`
 -- (Story 70-1a, #1832), rejoué après un restore d'installation.
 --
 -- POURQUOI UN EXTRAIT ET PAS LE FICHIER ENTIER : la migration source mêle DDL et

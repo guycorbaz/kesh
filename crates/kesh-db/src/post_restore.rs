@@ -215,7 +215,7 @@ pub const POST_RESTORE_BACKFILLS: &[PostRestoreBackfill] = &[
     // Les tests de la machinerie de rejeu de classe A gardent leur matière par
     // `post_restore_class_a.rs` (`.chain(RETIRED_BACKFILLS.iter())`) et par
     // `replay_retired` (`admin_full_import_e2e.rs`). Le registre porte de nouveau
-    // une entrée de classe A depuis la Story 70-1a (`20261202000001`, ci-dessous),
+    // une entrée de classe A depuis la Story 70-1a (`20261224000001`, ci-dessous),
     // éprouvée par les mêmes tests, qui bouclent sur chaque entrée de classe A.
     PostRestoreBackfill {
         version: 20261106000001,
@@ -232,8 +232,8 @@ pub const POST_RESTORE_BACKFILLS: &[PostRestoreBackfill] = &[
         sql: include_str!("post_restore/20261106000001_supplier_invoice_internal_number.sql"),
     },
     PostRestoreBackfill {
-        version: 20261202000001,
-        label: "20261202000001_product_prices.sql",
+        version: 20261224000001,
+        label: "20261224000001_product_prices.sql",
         // CLASSE A (Story 70-1a, #1832 ; remédiation P2-M7 de sa validation). La
         // justification tient à la DONNÉE écrite, jamais au texte : l'unique
         // instruction est un `INSERT` qui n'écrit que pour un article SANS AUCUNE
@@ -251,7 +251,7 @@ pub const POST_RESTORE_BACKFILLS: &[PostRestoreBackfill] = &[
         // Dans la fenêtre d'import parce que la table est inscrite aux absences
         // admises (`backup::ABSENCES_ADMISES_EPIC_37`).
         trigger: BackfillTrigger::Unconditional,
-        sql: include_str!("post_restore/20261202000001_product_prices.sql"),
+        sql: include_str!("post_restore/20261224000001_product_prices.sql"),
     },
 ];
 
