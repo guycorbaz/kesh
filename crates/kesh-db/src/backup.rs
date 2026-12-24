@@ -408,16 +408,16 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("invoices", "reverse_charge"),
         migration: 20261217000001,
     },
-    // Story 80-1a (#223) — `20261207000001_leases` : la fiche de bail et
+    // Story 80-1a (#223) — `20261224000002_leases` : la fiche de bail et
     // l'historique de son loyer. Une sauvegarde antérieure est sans bail : les
     // deux tables restent vides après l'import.
     AbsenceAdmise {
         absence: Absence::Table("leases"),
-        migration: 20261207000001,
+        migration: 20261224000002,
     },
     AbsenceAdmise {
         absence: Absence::Table("lease_rents"),
-        migration: 20261207000001,
+        migration: 20261224000002,
     },
 ];
 
