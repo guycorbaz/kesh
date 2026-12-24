@@ -704,8 +704,8 @@ async fn consultation_lit_l_historique(pool: MySqlPool) {
     assert_eq!(r.status(), 200);
 }
 
-/// F7 : les gestes permis écrivent leur audit (`actor_type = user`, même pour
-/// une clé : défaut connu #431, hors périmètre) ; un refus n'en écrit aucun
+/// F7 : les gestes permis écrivent leur audit (`actor_type = api_key` pour une
+/// clé depuis la 110-2 de main, `user` sinon) ; un refus n'en écrit aucun
 /// (déjà couvert par le snapshot de [`ligne`]).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn audit_des_gestes_permis(pool: MySqlPool) {
@@ -724,7 +724,12 @@ async fn audit_des_gestes_permis(pool: MySqlPool) {
         .await
         .unwrap();
         assert_eq!(n, 1, "{who:?} : un audit product.price_added");
-        assert_eq!(actor, "user", "{who:?} : actor_type (défaut connu #431)");
+        let attendu = if matches!(who, Who::CleComptable) {
+            "api_key"
+        } else {
+            "user"
+        };
+        assert_eq!(actor, attendu, "{who:?} : actor_type (110-2)");
     }
     // `product.updated` avec `priceEntry`, et `product.price_removed` (Admin).
     let (id, v) = article(&ctx, "audit put", Fixture::AncienSansEntreeDuJour).await;

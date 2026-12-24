@@ -779,7 +779,12 @@ async fn export_global_zip_product_prices_sont_scopes(pool: MySqlPool) {
     let mut lines = products.split("\r\n").filter(|l| !l.is_empty());
     let header: Vec<&str> = lines.next().unwrap().split(';').collect();
     assert_eq!(header.last(), Some(&"product_type"), "en dernière colonne");
-    assert_eq!(header[header.len() - 2], "updated_at", "rien de décalé");
+    // Reprise de main (v0.29.0) : les deux colonnes de la 85-4a précèdent `product_type`.
+    assert_eq!(
+        &header[header.len() - 4..header.len() - 1],
+        &["updated_at", "vat_code_id", "price_type"],
+        "rien de décalé"
+    );
     let row: Vec<&str> = lines.next().unwrap().split(';').collect();
     assert_eq!(row.last(), Some(&"rent"));
     let i = header.iter().position(|h| *h == "unit_price").unwrap();

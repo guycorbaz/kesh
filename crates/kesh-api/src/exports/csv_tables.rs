@@ -2775,7 +2775,8 @@ mod tests {
             (
                 "products",
                 entete(|b| serialize_products_csv(&[], b).unwrap()),
-                &["updated_at", "vat_code_id", "price_type"],
+                // Story 70-1a (reprise de main, v0.29.0) : `product_type` après les deux de la 85-4a.
+                &["updated_at", "vat_code_id", "price_type", "product_type"],
             ),
             (
                 "contacts",
