@@ -7060,3 +7060,99 @@ fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises()
     assert!(lus > 20, "G36 : seulement {lus} chapitres lus");
     assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
 }
+
+/// Les nombres « N tables » ou « N fichiers CSV » d'un texte (quatre langues), avec
+/// leur ligne : l'extracteur de [`g37_le_nombre_de_tables_de_l_export_suit_le_registre`].
+fn nombres_de_tables(texte: &str) -> Vec<(usize, usize)> {
+    static MOTIF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(\d+)\s+(tables?|tabellen|tabelle|fichiers\s+CSV|CSV-Dateien|file\s+CSV|CSV\s+files|CSV)\b",
+        )
+        .unwrap()
+    });
+    texte
+        .lines()
+        .enumerate()
+        .flat_map(|(i, ligne)| {
+            MOTIF
+                .captures_iter(ligne)
+                .map(move |c| (i + 1, c[1].parse::<usize>().unwrap()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// **G37** — le nombre de tables que l'écran, le catalogue ou le manuel annoncent pour
+/// l'export de souveraineté suit le registre [`TABLES_EXPORTEES`] du code. L'écran a dit
+/// « 35 tables » quand l'export en écrivait 39 : le nombre écrit à la main ne suit pas
+/// les fichiers qu'on ajoute. Les textes préfèrent donc ne pas écrire de nombre ; s'ils
+/// en écrivent un, c'est celui du registre.
+///
+/// Lus : les valeurs `export-global-*` des quatre catalogues, la page de l'export
+/// (replis et commentaires), le chapitre du manuel, le README et le site.
+///
+/// [`TABLES_EXPORTEES`]: kesh_api::exports::global::TABLES_EXPORTEES
+#[test]
+fn g37_le_nombre_de_tables_de_l_export_suit_le_registre() {
+    let attendu = kesh_api::exports::global::TABLES_EXPORTEES.len();
+    let mut textes: Vec<(String, String)> = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        let mut cles: Vec<_> = cat
+            .keys()
+            .filter(|k| k.starts_with("export-global"))
+            .collect();
+        cles.sort();
+        assert!(
+            cles.len() >= 3,
+            "G37 : catalogue {locale} sans clés export-global"
+        );
+        for cle in cles {
+            textes.push((format!("{locale}:{cle}"), cat[cle].clone()));
+        }
+    }
+    for relatif in [
+        "frontend/src/routes/(app)/export/+page.svelte",
+        "docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex",
+        "README.md",
+    ] {
+        textes.push((relatif.to_string(), lire(relatif)));
+    }
+    let site = fichiers_sous("website", &|n| n.ends_with(".html"));
+    assert!(site.len() > 2, "G37 : site lu à vide");
+    for chemin in site {
+        let texte = std::fs::read_to_string(&chemin).unwrap();
+        textes.push((chemin.display().to_string(), texte));
+    }
+    let ecarts: Vec<String> = textes
+        .iter()
+        .flat_map(|(nom, texte)| {
+            nombres_de_tables(texte)
+                .into_iter()
+                .filter(|&(_, n)| n != attendu)
+                .map(move |(ligne, n)| {
+                    format!("{nom}:{ligne} annonce {n}, le registre en porte {attendu}")
+                })
+        })
+        .collect();
+    assert!(ecarts.is_empty(), "G37 : {ecarts:#?}");
+}
+
+/// Sonde de [`nombres_de_tables`] : chaque forme des quatre langues est vue, et un
+/// nombre qui ne compte pas des tables ne l'est pas.
+#[test]
+fn sonde_des_nombres_de_tables() {
+    let vus = |t: &str| {
+        nombres_de_tables(t)
+            .into_iter()
+            .map(|(_, n)| n)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vus("L'export contient 35 tables : plan"), vec![35]);
+    assert_eq!(vus("Der Export enthält 35 Tabellen:"), vec![35]);
+    assert_eq!(vus("L'esportazione contiene 35 tabelle:"), vec![35]);
+    assert_eq!(vus("The export contains 35 tables:"), vec![35]);
+    assert_eq!(vus("(19 CSV + metadata.json)"), vec![19]);
+    assert_eq!(vus("39 fichiers CSV et 2 CSV files"), vec![39, 2]);
+    assert!(vus("un fichier CSV par sorte de données, 35 lignes").is_empty());
+}
