@@ -40,6 +40,7 @@
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
+//! | G37 | #223 | le nombre de tables que l'écran de l'export global annonce (`export-global-content-includes`, quatre catalogues et repli de `routes/(app)/export/+page.svelte`) égale `TABLES_EXPORTEES.len()` |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -7119,4 +7120,48 @@ fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises()
     }
     assert!(lus > 20, "G36 : seulement {lus} chapitres lus");
     assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
+}
+
+/// Le premier nombre entier d'un texte (le nombre de tables annoncé), s'il y en a un.
+fn g37_premier_nombre(texte: &str) -> Option<usize> {
+    Regex::new(r"\b(\d+)\b")
+        .unwrap()
+        .captures(texte)
+        .and_then(|c| c[1].parse().ok())
+}
+
+/// G37 — l'écran de l'export global dit combien de tables il exporte : ce nombre
+/// se dérive de [`kesh_api::exports::global::TABLES_EXPORTEES`], dans les quatre
+/// catalogues et dans le repli de l'écran. Il était resté à 35, puis 37, quand la
+/// liste comptait 39, puis 41 (revue de la reprise de `main` dans l'Epic 80).
+#[test]
+fn g37_le_nombre_de_tables_de_l_export_global_suit_la_liste() {
+    let attendu = kesh_api::exports::global::TABLES_EXPORTEES.len();
+    assert!(attendu > 30, "G37 : TABLES_EXPORTEES lue à vide ({attendu})");
+    let cle = "export-global-content-includes";
+    let mut erreurs = Vec::new();
+    for locale in ["fr-CH", "de-CH", "en-CH", "it-CH"] {
+        let cat = catalogue(locale);
+        let valeur = cat
+            .get(cle)
+            .unwrap_or_else(|| panic!("G37 : clé {cle} absente du catalogue {locale}"));
+        if g37_premier_nombre(valeur) != Some(attendu) {
+            erreurs.push(format!("{locale} : « {valeur} » n'annonce pas {attendu} tables"));
+        }
+    }
+    let ecran = lire("frontend/src/routes/(app)/export/+page.svelte");
+    let debut = ecran
+        .find(&format!("'{cle}'"))
+        .unwrap_or_else(|| panic!("G37 : l'écran ne cite plus la clé {cle}"));
+    let repli = &ecran[debut + cle.len() + 2..];
+    if g37_premier_nombre(repli) != Some(attendu) {
+        erreurs.push(format!("repli de l'écran : n'annonce pas {attendu} tables"));
+    }
+    assert!(erreurs.is_empty(), "G37 : {erreurs:#?}");
+}
+
+#[test]
+fn g37_premier_nombre_lit_le_nombre_de_tables() {
+    assert_eq!(g37_premier_nombre("L'export contient 41 tables : société"), Some(41));
+    assert_eq!(g37_premier_nombre("aucun nombre"), None);
 }
