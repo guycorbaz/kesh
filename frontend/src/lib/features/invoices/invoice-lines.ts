@@ -47,7 +47,11 @@ export type LigneFormulaire = {
 	priceType: TypeDePrix;
 	/** Identifiant d'interface stable ; jamais envoyé au serveur. */
 	_uiKey: string;
-	/** Taux provisoire posé avant la résolution des taux actifs (v0172, #882). */
+	/**
+	 * Taux provisoire, posé avant la réception des taux actifs (v0172, #882) ou du statut TVA de
+	 * la date (fix-2218) ; la ligne est repointée sur le taux par défaut une fois les deux reçus.
+	 * Un choix de l'utilisateur au sélecteur retire la marque.
+	 */
 	_vatPlaceholder?: boolean;
 	/**
 	 * Story 85-4b (AC-4) — l'article dont vient la ligne (le même champ que l'Epic 70, E2 de

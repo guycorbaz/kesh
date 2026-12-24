@@ -115,10 +115,10 @@
 	// `tauxParDefautDeLigneNeuve` (0 hors inscription à la date de la facture) ; il dépend du
 	// statut de la date, déclaré plus bas (`registrationDeLaDate`, `statutEnAttente`).
 
-	// Pass 1 remediation #8 : si une ligne NEUVE a été initialisée avec le fallback
-	// hardcodé `'8.10'` (avant resolve du store) et que `'8.10'` n'est pas dans
-	// la liste de la company courante, repointer la ligne sur le premier
-	// vatOption résolu.
+	// Pass 1 remediation #8 : une ligne NEUVE créée avant que la liste des taux (et, depuis
+	// fix-2218, le statut TVA de la date) soit reçue porte un taux provisoire, marqué
+	// `_vatPlaceholder` ; une fois liste et statut reçus, elle est repointée sur
+	// `tauxParDefautDeLigneNeuve`. Un choix de l'utilisateur au sélecteur retire la marque.
 	//
 	// v0172-correctifs (#882, C-v0172b-27) — le repli ne touche plus que les lignes
 	// marquées `_vatPlaceholder` (créées avant la PREMIÈRE liste reçue). Une ligne

@@ -307,6 +307,9 @@ pourvu que l'écriture du motif soit unique.)
     existante des PDF figés et régénérés (`facturation.tex:748`) sans la répéter, et la phrase devenue fausse de
     `facturation.tex:268` est corrigée ; le défaut de l'article neuf s'écrit une fois, à l'item *Taux TVA* de
     `carnet-d-adresses.tex:157`.
+    *Non coché (revue de code, passe 1, M1)* : les trois phrases des passages de TVA du contributeur
+    (`facturation.tex` vers `:273` « rien ne change pour elle, sauf le pied », `:757` R1908, `:759` R1910) restent
+    en l'état ; l'orchestrateur a écrit au contributeur pour savoir qui les corrige. Ce critère attend sa réponse.
 12. **Aucune migration**, aucune clé i18n neuve.
 13. **Article neuf** (Q5) : société sans aucune inscription, de quelque période que ce soit, et liste des taux qui
     contient 0 : le panneau de création d'un article propose 0 %, que la liste soit reçue avant ou après l'ouverture
@@ -497,6 +500,10 @@ Aucun ne fausse les comptes ni les données ; chacun s'écrit en une phrase au m
 - **Date changée après coup** (Q4, réponse du Project Lead du 2026-12-24) : une ligne neuve a pris son taux par
   défaut à la date d'alors ; changer ensuite la date de part et d'autre d'une inscription ne change pas le taux des
   lignes déjà là (manuel, une phrase ; test de garde au frontend).
+- **Ligne ajoutée pendant que la date est incomplète** (revue de code, passe 1, L5) : la date n'étant pas
+  stockable, le statut n'est pas lu et la ligne prend le taux normal, sans marque provisoire ; elle le garde une
+  fois la date complétée. Taux visible, rien de faux en silence (manuel, une phrase, § *Le prix et le taux de TVA
+  d'une ligne*).
 - **Taux 0 absent de la liste de la date** (désactivé par l'administrateur ; Q3, réponse du Project Lead du
   2026-12-24) : la ligne neuve garde le taux normal de la date (manuel, une phrase).
 - **Avoir partiel** : sans objet aujourd'hui — un avoir crédite toujours toute la facture, avec ses taux

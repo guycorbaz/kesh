@@ -756,11 +756,12 @@ mod tests {
         assert!(colonne_tva_imprimee(true, [dec!(0.01)]));
     }
 
-    /// Implication (cas rare de la ligne de montant nul) : là où la colonne ne
-    /// s'imprime pas, le pied n'a aucun groupe à taux positif — jamais de TVA
-    /// sans colonne.
+    /// Implication (cas rare de la ligne de montant nul), lue par sa contraposée : dès que
+    /// le pied a un groupe à taux positif, la colonne s'imprime — jamais de TVA sans
+    /// colonne. Les jeux couvrent les deux côtés (pied à taux positif, colonne absente),
+    /// compté à la fin, pour que le test ne soit pas vrai à vide.
     #[test]
-    fn sans_colonne_le_pied_n_a_aucun_taux_positif() {
+    fn un_taux_positif_au_pied_imprime_la_colonne() {
         use crate::accounting::pied::{ArrondiPied, LignePied, pied};
         use crate::accounting::vat_documents::VatRounding;
         use rust_decimal_macros::dec;
@@ -772,18 +773,33 @@ mod tests {
                 LignePied::net(dec!(-20), dec!(0)),
             ],
             vec![],
+            vec![LignePied::net(dec!(100), dec!(8.10))],
+            vec![
+                LignePied::net(dec!(100), dec!(0)),
+                LignePied::net(dec!(50), dec!(2.6)),
+            ],
+            vec![LignePied::net(dec!(100), dec!(0.5))],
+            // Montant nul à 8,10 : colonne, sans groupe positif au pied (sens inoffensif).
+            vec![
+                LignePied::net(dec!(100), dec!(0)),
+                LignePied::net(dec!(0), dec!(8.10)),
+            ],
+            vec![LignePied::net(dec!(100), dec!(0.004))],
         ];
-        for lignes in jeux {
-            if colonne_tva_imprimee(true, lignes.iter().map(|l| l.taux)) {
-                continue;
+        let (mut pieds_a_taux_positif, mut sans_colonne) = (0, 0);
+        for lignes in &jeux {
+            let colonne = colonne_tva_imprimee(true, lignes.iter().map(|l| l.taux));
+            if !colonne {
+                sans_colonne += 1;
             }
             for regle in [VatRounding::PerRate, VatRounding::PerLine] {
-                let p = pied(&lignes, regle, ArrondiPied::Calcule { actif: true }).unwrap();
-                assert!(
-                    p.par_taux.iter().all(|g| g.taux <= Decimal::ZERO),
-                    "{lignes:?}"
-                );
+                let p = pied(lignes, regle, ArrondiPied::Calcule { actif: true }).unwrap();
+                if p.par_taux.iter().any(|g| g.taux > Decimal::ZERO) {
+                    pieds_a_taux_positif += 1;
+                    assert!(colonne, "TVA au pied sans colonne : {lignes:?}");
+                }
             }
         }
+        assert!(pieds_a_taux_positif > 0 && sans_colonne > 0);
     }
 }

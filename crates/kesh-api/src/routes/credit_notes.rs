@@ -371,7 +371,7 @@ pub async fn get_credit_note_pdf(
     // Story 85-6b1 (AC-9, C-6b-5) : et sa case d'autoliquidation, figée (une facture
     // créditée ne se dévalide plus) ; `NULL` d'avant la story : décochée.
     // Story fix-2218 : et sa date, qui fait foi pour la colonne TVA de l'avoir.
-    let (origin_number, supply_country, customer_vat_number, case_autoliquidation, date_facture): LectureDeLaFactureCreditee = sqlx::query_as(
+    let facture_creditee: LectureDeLaFactureCreditee = sqlx::query_as(
         "SELECT invoice_number, supply_country, customer_vat_number, reverse_charge, date \
          FROM invoices WHERE id = ? AND company_id = ?",
     )
@@ -381,6 +381,8 @@ pub async fn get_credit_note_pdf(
     .await
     .map_err(|e| AppError::Database(kesh_db::errors::map_db_error(e)))?
     .unwrap_or_default();
+    let (origin_number, supply_country, customer_vat_number, case_autoliquidation, date_facture) =
+        facture_creditee;
 
     let pdf_lines: Vec<InvoiceLinePdf> = lines
         .iter()
