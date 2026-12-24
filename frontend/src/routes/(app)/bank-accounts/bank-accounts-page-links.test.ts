@@ -295,3 +295,23 @@ describe('La garde des modifications non enregistrées sur /bank-accounts (Story
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 });
+
+// Story 114-6 (#1860) — un échec de relecture des comptes archivés ne vide plus la liste des
+// libellés : le compte archivé lié garde son nom.
+describe('le compte archivé lié reste nommé quand la relecture échoue (Story 114-6, #1860)', () => {
+	it('bascule « archivés » avec `fetchAccounts(true)` en échec : « 1099 — Ancienne banque (archivé) » reste', async () => {
+		const r = render(Page);
+		const avant = await lienDe(r, 6);
+		expect(avant.textContent).toBe('1099 — Ancienne banque (archivé)');
+		fetchAccountsMock.mockImplementation(async (includeArchived) => {
+			if (includeArchived) throw new Error('lecture impossible');
+			return accounts;
+		});
+		const appels = fetchAccountsMock.mock.calls.length;
+		await fireEvent.click(r.getByTestId('toggle-archived'));
+		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBeGreaterThan(appels));
+		// La relecture s'applique après ses lectures simulées : quelques tours de boucle suffisent.
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect((await lienDe(r, 6)).textContent).toBe('1099 — Ancienne banque (archivé)');
+	});
+});
