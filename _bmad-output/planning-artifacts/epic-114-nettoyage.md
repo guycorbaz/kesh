@@ -75,7 +75,7 @@ Six stories, chacune sur ses propres fichiers, **développables en parallèle** 
 - #1092 (P4) En-tête d'`already-booked.ts` (commentaire)
 - #1128 (P4) `shared/utils/local-date-guard.test.ts` : commentaire de la borne
 - #1451 (P4) Commentaires de `GroupSettlementModal.svelte`
-- #2206 (P4) Aides du profil CSV : un nom de banque dans les quatre locales (en-CH comprise) — la seule correction des aides (décision de Guy du 2026-12-24, D2 de la fiche) ; la garde des noms de trois lettres sort vers une issue neuve, ouverte par l'orchestrateur
+- #2206 (P4) Aides du profil CSV : un nom de banque dans les quatre locales (en-CH comprise) — la seule correction des aides (décision de Guy du 2026-12-24, D2 de la fiche) ; la garde des noms de trois lettres sort vers #2222, ouverte par l'orchestrateur
 
 ### 114-5-listes-de-choix — Champ de compte, choix d'un contact, pagination (7 issues : 5 fermes, 2 conditionnelles)
 
