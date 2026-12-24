@@ -134,7 +134,7 @@ pub struct GlobalExportMeta {
 ///
 /// **Ordre des entrées** : exactement celui du `files: &[...]` passé par le
 /// caller. `build_global_export` injecte `metadata.json` en **dernier**
-/// (position 16) cohérent lecture humaine + Pass 1 ECH-LOW-02.
+/// (dernière position), cohérent lecture humaine + Pass 1 ECH-LOW-02.
 /// Les tables que l'export de souveraineté **porte** (Story 25-5-a, #386).
 ///
 /// ⛔ **Ce registre n'est pas une commodité : c'est un des deux membres de la
