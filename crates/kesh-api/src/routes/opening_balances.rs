@@ -852,7 +852,7 @@ mod tests {
     ///   est refusée par le serveur aussi ; une saisie non lisible **hors** de cet
     ///   alphabet, sans `serverAccepts` (`١٢٣`, `abc`), n'est pas éprouvée (voulu) ;
     /// - (e) les lignes `serverAccepts` (exposant, plus de 28 décimales), refusées à
-    ///   l'écran seulement, sont toutes dans l'alphabet du serveur (`[0-9._+-eE]`) et
+    ///   l'écran seulement, sont toutes dans l'alphabet du serveur (`[0-9._+eE-]`) et
     ///   acceptées par lui à la valeur **épinglée** : une montée de `rust_decimal` qui
     ///   changerait cette lecture rougit ; une ligne `serverAccepts` hors de cet alphabet
     ///   rougit au lieu d'être sautée (#1069 : `1,5e2`, que le serveur refuse).

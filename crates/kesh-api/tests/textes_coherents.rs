@@ -2274,13 +2274,21 @@ fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
     }
 }
 
+/// Les deux seules lignes de puce admises en `keshPrimaryLight` (#2207), comparées
+/// exactement, blancs de tête et de fin retirés : une autre ligne `label=` qui nomme le
+/// bleu clair (un texte, par exemple) est fautive.
+const PUCES_BLEU_CLAIR: [&str; 2] = [
+    "label=\\color{keshPrimaryLight}\\textbullet,",
+    "label=\\color{keshPrimaryLight}--,",
+];
+
 /// Lignes de `kesh-style.sty` qui emploient `keshPrimaryLight` hors des seuls emplois
 /// admis (#2207) : rend `(numéro de ligne, texte)` de chaque ligne fautive.
 ///
-/// Admises : les puces (ligne qui commence, blancs retirés, par `label=`), la définition
-/// de la couleur (`\definecolor{keshPrimaryLight}`) et les lignes de commentaire (premier
-/// caractère non blanc `%`). Toute autre ligne qui la nomme est un texte en bleu clair
-/// (3,68:1 sur blanc, 2,37:1 sur la couverture), refusé.
+/// Admises : les deux puces ([`PUCES_BLEU_CLAIR`]), la définition de la couleur
+/// (`\definecolor{keshPrimaryLight}`) et les lignes de commentaire (premier caractère non
+/// blanc `%`). Toute autre ligne qui la nomme est un texte en bleu clair (3,68:1 sur
+/// blanc, 2,37:1 sur la couverture), refusé.
 fn lignes_bleu_clair_hors_puces(texte: &str) -> Vec<(usize, String)> {
     texte
         .lines()
@@ -2288,7 +2296,7 @@ fn lignes_bleu_clair_hors_puces(texte: &str) -> Vec<(usize, String)> {
         .filter(|(_, ligne)| ligne.contains("keshPrimaryLight"))
         .filter(|(_, ligne)| {
             let l = ligne.trim_start();
-            !(l.starts_with("label=")
+            !(PUCES_BLEU_CLAIR.contains(&l.trim_end())
                 || l.starts_with("\\definecolor{keshPrimaryLight}")
                 || l.starts_with('%'))
         })
@@ -2324,10 +2332,7 @@ fn kesh_style_bleu_clair_reserve_aux_puces() {
     // Positif : le fichier lu porte bien les deux puces en bleu clair.
     let puces = sty
         .lines()
-        .filter(|l| {
-            l.trim_start()
-                .starts_with("label=\\color{keshPrimaryLight}")
-        })
+        .filter(|l| PUCES_BLEU_CLAIR.contains(&l.trim()))
         .count();
     assert_eq!(
         puces, 2,
