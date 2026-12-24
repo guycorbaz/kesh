@@ -1244,6 +1244,11 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // Story 84-2 — le refus d'un changement de taux : aucun geste du
         // recodage ne touche un taux.
         | DbError::VatRateFrozen { .. }
+        // Story 70-1a / 70-1c (reprise de main v0.29.0) — les refus des prix
+        // datés d'un article : aucun geste du recodage ne touche un article.
+        | DbError::ProductPriceLastEntry
+        | DbError::ProductPricePastForbidden
+        | DbError::ProductPriceTodayLocked
         | DbError::LaterFiscalYearMonoCurrency { .. }
         | DbError::FxAccountInvalid { .. }
         | DbError::MultiCurrencyIrreversible

@@ -404,6 +404,7 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("invoices", "reverse_charge"),
         migration: 20261217000001,
+    },
     // Story 70-1a (#1832) — `20261224000001_product_prices` : l'historique daté
     // des prix des articles. Une sauvegarde antérieure n'a pas la table : elle
     // reste vide au chargement, puis le rejeu de classe A

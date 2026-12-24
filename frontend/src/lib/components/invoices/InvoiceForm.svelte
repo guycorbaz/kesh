@@ -55,7 +55,6 @@
 	// Story tva1-2b (#395, AC-1) : le chargeur daté et le libellé d'option, par leur fichier
 	// (non par l'index, que les tests moquent sans ces exports).
 	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
-	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
@@ -81,7 +80,6 @@
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
-	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
 	import { piedDesLignes, REGLE_D_ARRONDI_PIECE_NEUVE } from '$lib/features/invoices/document-footer';

@@ -356,6 +356,8 @@ async fn factures_liste_echeancier_export(pool: MySqlPool) {
 /// autres termes ne lèvent pas d'erreur.
 #[sqlx::test(migrations = "./test-schema")]
 async fn articles_aucune_erreur(pool: MySqlPool) {
+    // Reprise de main (v0.29.0) dans l'Epic 70 : le jour des prix datés.
+    let jour = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
     let company = create_company(&pool).await;
     let user = create_admin(&pool, company).await;
     products::create(
@@ -367,10 +369,12 @@ async fn articles_aucune_erreur(pool: MySqlPool) {
             description: Some("Mélange de la maison".into()),
             unit_price: dec!(10.00),
             vat_rate: dec!(8.1),
+            product_type: "other".into(),
             default_revenue_account_id: None,
             vat_code_id: None,
             price_type: Default::default(),
         },
+        jour,
     )
     .await
     .unwrap();
@@ -385,6 +389,7 @@ async fn articles_aucune_erreur(pool: MySqlPool) {
                 limit: 100,
                 ..Default::default()
             },
+            jour,
         )
         .await
         .unwrap_or_else(|e| panic!("articles, terme {terme:?} : {e:?}"));

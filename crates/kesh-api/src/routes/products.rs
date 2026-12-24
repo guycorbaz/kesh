@@ -17,7 +17,7 @@ use kesh_core::accounting::PriceType;
 use kesh_core::listing::SortDirection;
 use kesh_core::products::ProductType;
 use kesh_db::entities::account::AccountType;
-use kesh_db::entities::product::{NewProduct, Product, ProductUpdate};
+use kesh_db::entities::product::{NewProduct, ProductUpdate};
 use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::errors::{DbError, RefusDocumentTva, RevenueAccountRejection, VatRateBasis};
 use kesh_db::repositories::products::{self, PricedProduct, ProductListQuery, ProductSortBy};

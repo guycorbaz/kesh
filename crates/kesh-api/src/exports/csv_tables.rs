@@ -3682,6 +3682,8 @@ mod tests {
             (
                 "vat_return_settlement_cancellations",
                 entete(|w| serialize_vat_return_settlement_cancellations_csv(&[], w)),
+            ),
+            // Story 70-1a (#1832).
             (
                 "product_prices",
                 entete(|w| serialize_product_prices_csv(&[], w)),

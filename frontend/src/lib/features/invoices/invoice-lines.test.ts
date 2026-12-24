@@ -294,16 +294,20 @@ describe('lien ligne → article et éligibilité (70-1b-3)', () => {
 		unitPrice: '1000.00',
 		vatRate: '8.10',
 		revenueAccountId: null,
+		vatCodeId: null,
+		priceType: 'net',
 		_uiKey: 'k',
 		_productId: 501,
 		_pickedPrice: '1000.00',
 	};
 
-	it('(m) _productId et _pickedPrice ne partent jamais au serveur (toStrictEqual)', () => {
+	// Reprise de main (v0.29.0) : depuis la 85-4b, l'article part en `productId` (transitoire,
+	// pour la proposition du code TVA) ; `_productId` et `_pickedPrice`, eux, ne partent jamais.
+	it('(m) _productId et _pickedPrice ne partent jamais au serveur (toStrictEqual, au productId près)', () => {
 		const { _productId, _pickedPrice, ...sans } = prise;
 		expect(_productId).toBe(501);
 		expect(_pickedPrice).toBe('1000.00');
-		expect(ligneAEnvoyer(prise)).toStrictEqual(ligneAEnvoyer(sans));
+		expect(ligneAEnvoyer(prise)).toStrictEqual({ ...ligneAEnvoyer(sans), productId: 501 });
 		expect(Object.keys(ligneAEnvoyer(prise))).not.toContain('_productId');
 		expect(Object.keys(ligneAEnvoyer(prise))).not.toContain('_pickedPrice');
 	});

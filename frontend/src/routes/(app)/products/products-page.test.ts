@@ -888,6 +888,8 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			defaultRevenueAccountId: null,
 			productType: 'other',
 			priceDate: '2026-12-10',
+			vatCodeId: null,
+			priceType: 'net',
 			active: true,
 			version: 1,
 			createdAt: '',

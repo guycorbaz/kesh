@@ -33,7 +33,6 @@
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { onMount } from 'svelte';
 
 	type Props = {

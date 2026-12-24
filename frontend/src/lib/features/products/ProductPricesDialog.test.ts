@@ -43,6 +43,8 @@ function article(partial: Partial<ProductResponse> = {}): ProductResponse {
 		defaultRevenueAccountId: null,
 		productType: 'rent',
 		priceDate: TODAY,
+		vatCodeId: null,
+		priceType: 'net',
 		active: true,
 		version: 4,
 		createdAt: '',

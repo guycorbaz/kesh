@@ -74,6 +74,7 @@ use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 use kesh_db::entities::audit_log::AuditLogEntry;
 use kesh_db::entities::contact_person::ContactPerson;
 use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
+use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::entities::vat_return::{
     VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord,
     VatReturnSettlementCancellationRecord,
@@ -397,6 +398,7 @@ struct LignesLues {
     journal_entry_lines_rows: Vec<JournalEntryLine>,
     contacts_rows: Vec<Contact>,
     products_rows: Vec<Product>,
+    product_prices_rows: Vec<ProductPrice>,
     invoices_rows: Vec<Invoice>,
     invoice_lines_rows: Vec<InvoiceLine>,
     bank_accounts_rows: Vec<BankAccount>,
@@ -668,6 +670,7 @@ async fn build_global_export_in(
         journal_entry_lines_rows,
         contacts_rows,
         products_rows,
+        product_prices_rows,
         invoices_rows,
         invoice_lines_rows,
         bank_accounts_rows,
@@ -719,6 +722,7 @@ fn assembler_le_zip(
         journal_entry_lines_rows,
         contacts_rows,
         products_rows,
+        product_prices_rows,
         invoices_rows,
         invoice_lines_rows,
         bank_accounts_rows,
@@ -931,6 +935,7 @@ fn assembler_le_zip(
         "vat_return_settlement_cancellations.csv",
         vat_return_settlement_cancellations_rows,
         serialize_vat_return_settlement_cancellations_csv
+    );
     push_csv!(
         "product_prices.csv",
         product_prices_rows,
