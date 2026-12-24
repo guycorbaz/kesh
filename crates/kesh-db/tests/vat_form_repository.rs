@@ -828,6 +828,7 @@ fn un_chiffre_fixe_inconvertible_est_un_invariant() {
         created_at: t,
         updated_at: t,
         jurisdiction: "CH".into(),
+        reverse_charge: false,
     };
     let lu = vat_lines::code_du_formulaire(&c).unwrap();
     assert_eq!((lu.id, lu.lu.form_box), (7, Some(220)));

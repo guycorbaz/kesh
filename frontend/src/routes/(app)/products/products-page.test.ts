@@ -38,12 +38,25 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/products')
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
 }));
 
 const notifyErrorMock = vi.fn();
+const notifyWarningMock = vi.fn();
 vi.mock('$lib/shared/utils/notify', () => ({
 	notifyError: (...args: unknown[]) => notifyErrorMock(...args),
+	notifyWarning: (...args: unknown[]) => notifyWarningMock(...args),
 	notifySuccess: vi.fn(),
+}));
+
+// Story 85-4b (AC-12) — les codes de la société (chargeur daté, jour de Zurich) et l'inscription.
+const listVatCodesMock = vi.fn();
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: (date?: string) => listVatCodesMock(date),
+}));
+const getVatSettingsMock = vi.fn();
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: () => getVatSettingsMock(),
 }));
 
 const listProductsMock = vi.fn();
@@ -56,6 +69,24 @@ vi.mock('$lib/features/products/products.api', () => ({
 	updateProduct: (...a: unknown[]) => updateProductMock(...a),
 	archiveProduct: vi.fn(),
 }));
+
+// Story 85-4b (revue P1, L5) — le type de prix des articles neufs, lu aux réglages, et le type
+// passé au choix de ce qui part (l'implémentation réelle, épiée).
+const getInvoiceSettingsMock = vi.fn();
+vi.mock('$lib/features/invoices/invoices.api', () => ({
+	getInvoiceSettings: () => getInvoiceSettingsMock(),
+}));
+const typeDePrixSpy = vi.fn();
+vi.mock('$lib/features/products/price-type', async (importOriginal) => {
+	const reel = await importOriginal<typeof import('$lib/features/products/price-type')>();
+	return {
+		...reel,
+		typeDePrixAEnvoyer: (c: Parameters<typeof reel.typeDePrixAEnvoyer>[0]) => {
+			typeDePrixSpy(c);
+			return reel.typeDePrixAEnvoyer(c);
+		},
+	};
+});
 
 const fetchAccountsMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
@@ -100,6 +131,9 @@ beforeEach(() => {
 	getVatRatesMock.mockResolvedValue([{ rate: '8.10', label: 'product-vat-normal' }]);
 	fetchAccountsMock.mockResolvedValue([SALES, ARCHIVED]);
 	listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+	// Par défaut : société non inscrite, aucun code — l'écran d'avant (AC-3).
+	listVatCodesMock.mockResolvedValue([]);
+	getVatSettingsMock.mockResolvedValue({ registrations: [] });
 });
 
 describe('fiche produit — chargement du plan comptable (Story 16-2b, AC-B2)', () => {
@@ -147,6 +181,8 @@ describe('fiche produit — Entrée dans le compte de produit (Story 36-1)', () 
 		unitPrice: '150.0000',
 		vatRate: '8.10',
 		defaultRevenueAccountId: SALES.id,
+		vatCodeId: null,
+		priceType: 'net',
 		active: true,
 		version: 1,
 		createdAt: '',
@@ -256,6 +292,8 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 			unitPrice,
 			vatRate: '8.10',
 			defaultRevenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
 			active: true,
 			version: 4,
 			createdAt: '',
@@ -339,6 +377,19 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		await entree();
 		expect(createProductMock).toHaveBeenCalledTimes(1);
 		expect(createProductMock.mock.calls[0][0]).toMatchObject({ unitPrice: '1250' });
+	});
+
+	// Story 85-4b (AC-12 ; revue P1, L5) — un article neuf reçoit le type des réglages.
+	it('création : le type de prix vient des réglages de facturation (`defaultProductPriceType`)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ defaultProductPriceType: 'net' });
+		createProductMock.mockResolvedValue(article('1250.0000'));
+		await ouvrirCreation();
+		await taper('1250');
+		typeDePrixSpy.mockClear();
+		await entree();
+		expect(getInvoiceSettingsMock).toHaveBeenCalled();
+		expect(typeDePrixSpy).toHaveBeenCalledWith('net');
+		expect(createProductMock.mock.calls[0][0]).toMatchObject({ priceType: 'net' });
 	});
 
 	// AC5 — rien de juste n'est refusé ; la charge part normalisée (M14 : « 1250 » bordé de blancs).
@@ -517,7 +568,8 @@ describe('fiche produit — taux de TVA de même valeur (revue 64-1, R1-1)', () 
 			await fireEvent.click(bouton);
 			await settle();
 			const select = document.querySelector<HTMLSelectElement>('#form-vat-rate')!;
-			expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['8.10 % — normal']);
+			// Story 85-4b (AC-18) : le gabarit `{ $rate } % — <nom>`, le taux par `formatSwissRate`.
+			expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['8,1 % — normal']);
 			cleanup();
 		}
 	});
@@ -546,6 +598,8 @@ describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => 
 			unitPrice: '100.0000',
 			vatRate,
 			defaultRevenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
 			active,
 			version: 3,
 			createdAt: '',
@@ -586,8 +640,9 @@ describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => 
 		expect(invite.disabled).toBe(true);
 		expect(invite.textContent?.trim()).toBe('Choisir un taux');
 		expect(select().textContent).not.toMatch(/désactivé/);
+		// Story 85-4b (AC-18) : le taux écrit par `formatSwissRate`, le « % » du gabarit.
 		expect(avis()?.textContent).toContain(
-			'Le taux de cet article (7.70%) a été désactivé : choisissez-en un.'
+			'Le taux de cet article (7,7 %) a été désactivé : choisissez-en un.'
 		);
 		expect(select().form!.textContent).not.toContain(AIDE);
 		expect((select().getAttribute('aria-describedby') ?? '').split(' ')).toContain(avis()!.id);
@@ -832,6 +887,8 @@ describe('fiche produit — liste par défaut des taux (tva1-2b, #395)', () => {
 		unitPrice: '150.0000',
 		vatRate: '8.10',
 		defaultRevenueAccountId: null,
+		vatCodeId: null,
+		priceType: 'net',
 		active: true,
 		version: 1,
 		createdAt: '',
@@ -876,7 +933,7 @@ describe('fiche produit — liste par défaut des taux (tva1-2b, #395)', () => {
 
 	it('refus du serveur `VAT_RATE_NOT_VALID_AT_DATE` : son message affiché', async () => {
 		const msg =
-			'Taux de TVA non valable : 8.10 % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.';
+			'Taux de TVA non valable : 8,1 % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.';
 		updateProductMock.mockRejectedValue({ code: 'VAT_RATE_NOT_VALID_AT_DATE', status: 400, message: msg });
 		listProductsMock.mockResolvedValue({ items: [ARTICLE], total: 1, limit: 20, offset: 0 });
 		const r = render(Page);
@@ -887,5 +944,167 @@ describe('fiche produit — liste par défaut des taux (tva1-2b, #395)', () => {
 		await settle();
 		expect(updateProductMock).toHaveBeenCalledTimes(1);
 		expect(document.querySelector('[data-testid="product-form-error"]')?.textContent).toBe(msg);
+	});
+});
+
+// Story 85-4b (AC-19, C-4b-13) — le formulaire de l'article dans un PANNEAU de la page, non dans
+// une fenêtre : aucun `Dialog.Content` monté, la liste reste montée, focus au premier champ,
+// *Annuler* et Échap ferment.
+describe('fiche produit — panneau de la page (85-4b, AC-19)', () => {
+	beforeEach(() => cleanup());
+
+	const nouveau = () =>
+		[...document.querySelectorAll('button')].find((b) => /Nouveau produit/.test(b.textContent ?? ''))!;
+	const panneau = () => document.querySelector('[data-testid="product-form-panel"]');
+
+	it('Nouveau : le panneau s’ouvre dans la page, sans fenêtre, la liste reste montée, focus au nom', async () => {
+		render(Page);
+		await settle();
+		await fireEvent.click(nouveau());
+		await settle();
+		expect(panneau()).not.toBeNull();
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		expect(document.querySelector('[data-dialog-content]')).toBeNull();
+		expect(document.querySelector('table')).not.toBeNull();
+		expect(document.activeElement?.id).toBe('form-name');
+		// Le bouton d'envoi du formulaire reste `type="submit"` (gardes d'Entrée inchangées).
+		expect(document.querySelector('[data-testid="product-form-submit"]')?.getAttribute('type')).toBe('submit');
+	});
+
+	it('Annuler ferme le panneau ; Échap aussi, sans rien envoyer', async () => {
+		render(Page);
+		await settle();
+		await fireEvent.click(nouveau());
+		await settle();
+		const annuler = [...panneau()!.querySelectorAll('button')].find((b) => /Annuler/.test(b.textContent ?? ''))!;
+		await fireEvent.click(annuler);
+		await settle();
+		expect(panneau()).toBeNull();
+		await fireEvent.click(nouveau());
+		await settle();
+		await fireEvent.keyDown(document.querySelector('#form-name')!, { key: 'Escape' });
+		await settle();
+		expect(panneau()).toBeNull();
+		expect(createProductMock).not.toHaveBeenCalled();
+	});
+
+	it('Modifier ouvre le même panneau, au titre de la modification', async () => {
+		listProductsMock.mockResolvedValue({
+			items: [
+				{
+					id: 9, companyId: 1, name: 'Conseil', description: null, unitPrice: '10.0000', vatRate: '8.10',
+					defaultRevenueAccountId: null, vatCodeId: null, priceType: 'net', active: true, version: 1,
+					createdAt: '', updatedAt: '',
+				},
+			],
+			total: 1, limit: 20, offset: 0,
+		});
+		const r = render(Page);
+		await settle();
+		await fireEvent.click(r.getByLabelText('Modifier'));
+		await settle();
+		expect(panneau()?.textContent).toContain('Modifier le produit');
+	});
+});
+
+// Story 85-4b (AC-12, AC-3, AC-18) — le code TVA de l'article, le taux du code en lecture, le type
+// de prix en texte seul, `vatCodeId` toujours envoyé.
+describe('fiche produit — code TVA et type de prix (85-4b, AC-12)', () => {
+	beforeEach(() => cleanup());
+
+	// Deux codes de vente et un code d'achat, à la date du jour (fixture : le serveur rend `atDate`).
+	const AT = { date: '2026-06-15', formBox: 303 };
+	const CODES = [
+		{ id: 1, code: 'TVA', label: 'Ventes au taux normal', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [], jurisdiction: 'CH', atDate: { ...AT, rate: '8.10' } },
+		{ id: 2, code: 'EXPORT', label: 'Exportation', kind: 'sale', formBox: 220, rateCategory: null, methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [], jurisdiction: 'CH', atDate: { ...AT, rate: null, formBox: 220 } },
+		{ id: 3, code: 'IPM', label: 'Impôt préalable', kind: 'purchase', formBox: 400, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [], jurisdiction: 'CH', atDate: { ...AT, rate: '8.10', formBox: 400 } },
+	];
+	const INSCRITE = { registrations: [{ registeredFrom: '2020-01-01', registeredTo: null }] };
+
+	function article(vatCodeId: number | null): ProductResponse {
+		return {
+			id: 5, companyId: 1, name: 'Conseil', description: null, unitPrice: '100.0000', vatRate: '8.10',
+			defaultRevenueAccountId: null, vatCodeId, priceType: 'net', active: true, version: 2,
+			createdAt: '', updatedAt: '',
+		};
+	}
+
+	async function ouvrir(a: ProductResponse) {
+		listProductsMock.mockResolvedValue({ items: [a], total: 1, limit: 20, offset: 0 });
+		const r = render(Page);
+		await settle();
+		await fireEvent.click(r.getByLabelText('Modifier'));
+		await settle();
+		return r;
+	}
+
+	it('société non inscrite, article sans code : ni champ ni colonne de code ; `vatCodeId: null` part', async () => {
+		listVatCodesMock.mockResolvedValue(CODES);
+		updateProductMock.mockResolvedValue(article(null));
+		await ouvrir(article(null));
+		expect(document.querySelector('[data-testid="product-form-vat-code"]')).toBeNull();
+		expect(document.querySelector('[data-testid="product-list-vat-code"]')).toBeNull();
+		await fireEvent.submit(document.querySelector<HTMLInputElement>('#form-name')!.form!);
+		await settle();
+		expect(updateProductMock.mock.calls[0][1]).toMatchObject({ vatCodeId: null, priceType: 'net' });
+	});
+
+	it('codes en échec : champ non rendu, `vatCodeId` part à la valeur ENREGISTRÉE, jamais `null`', async () => {
+		listVatCodesMock.mockRejectedValue(new Error('réseau'));
+		getVatSettingsMock.mockResolvedValue(INSCRITE);
+		updateProductMock.mockResolvedValue(article(1));
+		await ouvrir(article(1));
+		expect(document.querySelector('[data-testid="product-form-vat-code"]')).toBeNull();
+		await fireEvent.submit(document.querySelector<HTMLInputElement>('#form-name')!.form!);
+		await settle();
+		expect(updateProductMock.mock.calls[0][1].vatCodeId).toBe(1);
+	});
+
+	it('société inscrite : le champ offre les seuls codes de vente ; un code posé met le taux en lecture', async () => {
+		listVatCodesMock.mockResolvedValue(CODES);
+		getVatSettingsMock.mockResolvedValue(INSCRITE);
+		await ouvrir(article(1));
+		expect(document.querySelector('[data-testid="product-form-vat-code"]')).not.toBeNull();
+		// Charte FO2 (revue P1, M3) : le libellé dit le champ facultatif.
+		expect(document.querySelector('label[for="product-form-vat-code"]')?.textContent).toContain('(facultatif)');
+		const lecture = document.querySelector<HTMLInputElement>('[data-testid="product-form-vat-rate-from-code"]');
+		expect(lecture?.readOnly).toBe(true);
+		expect(lecture?.value).toBe('8,1 %');
+		// La liste montre le code de l'article et le taux à la forme de la locale.
+		expect(document.querySelector('[data-testid="product-list-vat-code"]')?.textContent).toContain('TVA');
+		expect(document.querySelector('[data-testid="product-list-vat-rate"]')?.textContent?.trim()).toBe('8,1 %');
+		// Le sélecteur n'offre pas le code d'achat.
+		const champ = document.querySelector<HTMLInputElement>('[data-testid="product-form-vat-code"]')!;
+		await fireEvent.click(champ);
+		await settle();
+		expect(document.querySelector('[data-testid="product-form-vat-code-option-IPM"]')).toBeNull();
+		expect(document.querySelector('[data-testid="product-form-vat-code-option-EXPORT"]')).not.toBeNull();
+	});
+
+	it('le taux du code part ; les avertissements de la réponse sont notifiés par la table', async () => {
+		listVatCodesMock.mockResolvedValue(CODES);
+		getVatSettingsMock.mockResolvedValue(INSCRITE);
+		updateProductMock.mockResolvedValue({
+			...article(2),
+			warnings: [{ code: 'VAT_RATE_FROM_CODE', details: { sent: 8.1, applied: 0, vatCodeId: 2 } }],
+		});
+		await ouvrir(article(2));
+		await fireEvent.submit(document.querySelector<HTMLInputElement>('#form-name')!.form!);
+		await settle();
+		expect(updateProductMock.mock.calls[0][1]).toMatchObject({ vatCodeId: 2, vatRate: '0.00', priceType: 'net' });
+		expect(notifyWarningMock).toHaveBeenCalledTimes(1);
+		expect(String(notifyWarningMock.mock.calls[0][0])).toContain('8,1 %');
+	});
+
+	it('type de prix : une ligne de texte, aucun sélecteur (un seul type servi)', async () => {
+		render(Page);
+		await settle();
+		const bouton = [...document.querySelectorAll('button')].find((b) => /Nouveau produit/.test(b.textContent ?? ''))!;
+		await fireEvent.click(bouton);
+		await settle();
+		expect(document.querySelector('[data-testid="product-form-price-type"]')?.textContent?.trim()).toBe(
+			'Prix saisis hors taxe (HT)',
+		);
+		expect(document.querySelector('#form-price-type')).toBeNull();
 	});
 });

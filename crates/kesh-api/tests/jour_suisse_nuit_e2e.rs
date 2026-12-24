@@ -376,6 +376,7 @@ impl Ctx {
             &self.pool,
             Acteur::utilisateur(self.s.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.s.company_id,
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -470,6 +471,7 @@ impl Ctx {
         supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.s.company_id,
                 contact_id: fournisseur,
                 supplier_invoice_number: Some("FF-NUIT".into()),
@@ -481,6 +483,9 @@ impl Ctx {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: dec!(100.00),

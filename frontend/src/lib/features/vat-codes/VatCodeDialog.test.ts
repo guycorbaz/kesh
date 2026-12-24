@@ -103,6 +103,8 @@ describe('dialogue — création', () => {
 			deductiblePct: '100',
 			active: true,
 			equivalences: [],
+			// Story 85-6b2 (AC-3) : l'attribut d'autoliquidation est toujours envoyé.
+			reverseCharge: false,
 		});
 		await waitFor(() => expect(onSaved).toHaveBeenCalled());
 	});
@@ -143,7 +145,8 @@ describe('dialogue — création', () => {
 		const options = Array.from(
 			(champ('vat-codes-field-form-box') as unknown as HTMLSelectElement).options,
 		).map((o) => o.value);
-		expect(options).toEqual(['400', '405']);
+		// Story 85-7a (C-0-17) : « aucun chiffre » pour l'achat sans impôt préalable.
+		expect(options).toEqual(['400', '405', '']);
 	});
 
 	// Story 83-4a (AC-12, AC-16) — une acquisition : 400 et 405 proposés (le chiffre de sa
@@ -311,5 +314,87 @@ describe('dialogue — code employé', () => {
 		const { onStale } = ouvrir({ code: code({}) });
 		await fireEvent.click(champ('vat-codes-save'));
 		await waitFor(() => expect(onStale).toHaveBeenCalledWith('introuvable'));
+	});
+});
+
+// Story 85-6b2 (AC-3) — la case « Autoliquidation par le preneur » du dialogue : toujours montrée,
+// active seulement pour une vente sans catégorie aux chiffres 220 et 221, décochée d'office quand
+// le genre ou le chiffre la rendent inadmissible, modifiable pour un code employé ; l'attribut est
+// toujours envoyé, à la création comme à la modification.
+describe('dialogue — autoliquidation par le preneur', () => {
+	const caseRc = () => champ('vat-codes-field-reverse-charge');
+	const aide = () => document.querySelector('[data-testid="vat-codes-reverse-charge-hint"]');
+	const chiffre = (v: string) =>
+		fireEvent.change(champ('vat-codes-field-form-box'), { target: { value: v } });
+
+	it('création : montrée, inactive pour une vente imposable, avec l’aide qui dit pourquoi', () => {
+		ouvrir({});
+		expect(caseRc()).not.toBeNull();
+		expect(caseRc().disabled).toBe(true);
+		expect(caseRc().checked).toBe(false);
+		expect(aide()?.textContent).toContain('220 et 221');
+	});
+
+	it('création à 221 : active, cochée puis envoyée `true`', async () => {
+		createMock.mockResolvedValue(code({ id: 9 }));
+		ouvrir({});
+		await chiffre('221');
+		expect(caseRc().disabled).toBe(false);
+		expect(aide()).toBeNull();
+		await fireEvent.click(caseRc());
+		await fireEvent.input(champ('vat-codes-field-code'), { target: { value: 'UE' } });
+		await fireEvent.input(champ('vat-codes-field-label'), { target: { value: 'Services UE' } });
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(createMock).toHaveBeenCalled());
+		expect(createMock.mock.calls[0][0]).toMatchObject({ formBox: 221, rateCategory: null, reverseCharge: true });
+	});
+
+	it('chiffre ou genre devenus inadmissibles : décochée d’office et inactive', async () => {
+		ouvrir({});
+		await chiffre('220');
+		await fireEvent.click(caseRc());
+		expect(caseRc().checked).toBe(true);
+		await chiffre('225');
+		expect(caseRc().checked).toBe(false);
+		expect(caseRc().disabled).toBe(true);
+		await chiffre('221');
+		await fireEvent.click(caseRc());
+		expect(caseRc().checked).toBe(true);
+		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'outside' } });
+		expect(caseRc().checked).toBe(false);
+		expect(caseRc().disabled).toBe(true);
+	});
+
+	it('modification : état lu à l’ouverture, décoché puis envoyé `false` au PUT', async () => {
+		const UE = code({ id: 4, code: 'UE', label: 'UE', formBox: 221, rateCategory: null, reverseCharge: true });
+		updateMock.mockResolvedValue(UE);
+		ouvrir({ code: UE });
+		expect(caseRc().checked).toBe(true);
+		await fireEvent.click(caseRc());
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock.mock.calls[0][1]).toMatchObject({ reverseCharge: false, version: 2 });
+	});
+
+	it('modification sans changer la case : l’attribut reçu repart tel quel', async () => {
+		const UE = code({ id: 4, code: 'UE', label: 'UE', formBox: 221, rateCategory: null, reverseCharge: true });
+		updateMock.mockResolvedValue(UE);
+		ouvrir({ code: UE });
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock.mock.calls[0][1]).toMatchObject({ reverseCharge: true });
+	});
+
+	it('code employé : genre et chiffre figés, la case reste modifiable', async () => {
+		const UE = code({ id: 4, code: 'UE', label: 'UE', formBox: 221, rateCategory: null, inUse: true, reverseCharge: true });
+		updateMock.mockResolvedValue(UE);
+		ouvrir({ code: UE });
+		expect(champ('vat-codes-field-form-box').disabled).toBe(true);
+		expect(caseRc().disabled).toBe(false);
+		expect(caseRc().checked).toBe(true);
+		await fireEvent.click(caseRc());
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock.mock.calls[0][1]).toMatchObject({ reverseCharge: false });
 	});
 });

@@ -94,6 +94,8 @@ pub async fn facture(
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -101,6 +103,8 @@ pub async fn facture(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: ht,
@@ -757,6 +761,7 @@ pub async fn facture_fournisseur(
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: achats.supplier_id,
             supplier_invoice_number: numero.map(String::from),
@@ -768,6 +773,9 @@ pub async fn facture_fournisseur(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price: ttc,

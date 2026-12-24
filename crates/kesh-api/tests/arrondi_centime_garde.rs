@@ -181,12 +181,18 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     ("kesh-report/src/pdf.rs", 5),
 ];
 
-/// Famille 2, la liste close : ni l'un ni l'autre n'affiche un montant.
+/// Famille 2, la liste close : les deux premières n'affichent aucun montant ; les deux de la
+/// Story 85-3 tronquent une part de TVA au centime **par règle** (plus fort reste, AC-4).
 const TRONCATURES_ADMISES: &[(&str, usize)] = &[
     // `n.abs().trunc() >= limit` : borne de la partie entière d'une saisie.
     ("kesh-core/src/bank_imports/manual.rs", 1),
     // `reseau.trunc()` : une adresse IP.
     ("kesh-api/src/routes/mcp_server_settings.rs", 1),
+    // Story 85-3 (AC-4) : la répartition au plus fort reste tronque chaque part exacte au
+    // centime (vers zéro) avant de distribuer l'écart — la troncature est la règle même.
+    ("kesh-core/src/accounting/pied.rs", 1),
+    // Story 85-3 : le test de la propriété de cette répartition recalcule la part tronquée.
+    ("kesh-core/src/accounting/pied_tests.rs", 1),
 ];
 
 /// Le balayage voit des fichiers : un chemin faux rendrait la garde verte à vide.
@@ -243,10 +249,12 @@ fn famille_1_precision_de_format() {
     assert_eq!(releve.len(), 8);
 }
 
-/// AC9 — famille 2 : deux troncatures, aucune sur un montant.
+/// AC9 — famille 2 : quatre troncatures ; deux n'affichent aucun montant, deux sont la
+/// répartition au plus fort reste de la Story 85-3 (une part tronquée au centime avant
+/// la distribution de l'écart, et son test).
 #[test]
 fn famille_2_troncature_explicite() {
     let releve = par_fichier(TRONCATURE, &sources());
     assert_liste_close("famille 2 (troncature)", &releve, TRONCATURES_ADMISES);
-    assert_eq!(releve.values().sum::<usize>(), 2);
+    assert_eq!(releve.values().sum::<usize>(), 4);
 }

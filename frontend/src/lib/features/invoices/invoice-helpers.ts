@@ -10,26 +10,23 @@ import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import type { InvoiceLineType } from './invoices.types';
 import { estChiffree } from './invoice-line-type';
 
-// Mode d'arrondi local, appliqué par appel à `.round(dp, mode)` plutôt que via
-// `Big.RM` global, pour ne pas affecter d'autres features (journal-entries,
-// products) qui peuvent dépendre du mode par défaut.
-//
-// ROUND_HALF_UP (1) arrondit 0.5 vers +∞. Pour les montants **positifs** uniquement
-// (Story 5.1 : `unit_price ≥ 0`, `quantity > 0`), ce mode est équivalent à
-// `rust_decimal::Decimal::round_dp` (MidpointAwayFromZero) côté backend.
-// Attention : ces modes divergent sur les valeurs négatives (Rust: -0.5 → -1,
-// big.js RHU: -0.5 → 0). Les avoirs/notes de crédit (Epic 10) devront revoir
-// cette équivalence si des lignes négatives sont introduites.
-const ROUND_HALF_UP = 1;
+// Arrondi du total de ligne : quatre décimales, **au pair** en cas d'égalité
+// exacte (`Big.roundHalfEven`, 2), comme `Decimal::round_dp` de `kesh-db`
+// (`compute_line_total`, `repositories/invoices.rs`, `MidpointNearestEven`).
+// Le total affiché pendant la saisie est ainsi celui que le serveur enregistre
+// (Story 111-7, #1443 ; table de cas partagée dans les tests des deux côtés).
+// Mode passé à chaque `.round(dp, mode)` plutôt que via `Big.RM` global, pour ne
+// pas affecter d'autres features qui dépendent du mode par défaut.
+const ROUND_HALF_EVEN = 2;
 
 /**
- * Calcule `line_total = quantity × unit_price`, arrondi à 4 décimales
- * (cohérent avec `DECIMAL(19,4)` côté DB).
+ * Calcule `line_total = quantity × unit_price`, arrondi à 4 décimales au pair
+ * (cohérent avec `DECIMAL(19,4)` côté DB et avec `compute_line_total`).
  * Retourne `"0.0000"` si l'un des inputs est invalide.
  */
 export function computeLineTotal(qty: string, unitPrice: string): string {
 	try {
-		return new Big(qty).times(unitPrice).round(4, ROUND_HALF_UP).toFixed(4);
+		return new Big(qty).times(unitPrice).round(4, ROUND_HALF_EVEN).toFixed(4);
 	} catch {
 		return '0.0000';
 	}
@@ -44,13 +41,13 @@ export function computeLineTotal(qty: string, unitPrice: string): string {
 export function computeInvoiceTotal(
 	lines: { lineType?: InvoiceLineType; quantity: string; unitPrice: string }[],
 ): string {
-	// Arrondit chaque line_total à 4 décimales avant sommation — miroir du
-	// backend (`compute_line_total` applique `.round_dp(4)` avant Σ).
+	// Arrondit chaque line_total à 4 décimales (au pair) avant sommation — miroir
+	// du backend (`compute_line_total` applique `.round_dp(4)` avant Σ).
 	return lines
 		.filter(estChiffree)
 		.reduce((acc, l) => {
 			try {
-				return acc.plus(new Big(l.quantity).times(l.unitPrice).round(4, ROUND_HALF_UP));
+				return acc.plus(new Big(l.quantity).times(l.unitPrice).round(4, ROUND_HALF_EVEN));
 			} catch {
 				return acc;
 			}

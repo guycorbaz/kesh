@@ -42,6 +42,7 @@ fn champs(code: &str) -> VatCodeFields {
         methods: MethodSet::EFFECTIVE,
         deductible_pct: dec!(100),
         active: true,
+        reverse_charge: false,
     }
 }
 
@@ -234,8 +235,9 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
     // Story 81-1c (AC-11) : société neuve → toutes installées, aucune ignorée
-    // (vingt-neuf depuis la Story 83-4a, AC-13) ; aucun code retiré (AC-14).
-    assert_eq!(r.codes_installed.len(), 29);
+    // (trente depuis la Story 85-7a, C-0-17 ; trente et un depuis la Story 85-6b1)
+    // ; aucun code retiré (AC-14).
+    assert_eq!(r.codes_installed.len(), 31);
     assert!(r.codes_skipped.is_empty());
     assert!(r.codes_retired.is_empty());
     assert_eq!(r.to_json(true)["codesRetired"], serde_json::json!([]));
@@ -252,7 +254,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     );
     assert!(r.rates_skipped.is_empty());
     assert!(r.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 29);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 31);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     let rows: Vec<(
         String,
@@ -304,7 +306,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
     let r2 = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
     assert!(r2.codes_installed.is_empty() && r2.rates_installed.is_empty());
-    assert_eq!(r2.codes_skipped.len(), 29);
+    assert_eq!(r2.codes_skipped.len(), 31);
     assert!(r2.codes_retired.is_empty());
     assert_eq!(r2.rates_skipped.len(), 4);
     assert!(
@@ -313,7 +315,7 @@ async fn installation_puis_second_appel(pool: MySqlPool) {
             .all(|(_, why)| *why == RateSkipReason::Exists)
     );
     assert!(!r2.installed_anything());
-    assert_eq!(compter(&pool, "vat_codes", a).await, 29);
+    assert_eq!(compter(&pool, "vat_codes", a).await, 31);
     assert_eq!(compter(&pool, "vat_rates", a).await, 8);
     // Compte rendu en JSON, sans identifiant.
     let j = r2.to_json(true);
@@ -354,9 +356,9 @@ async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
             .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(r.codes_skipped, vec!["TVA".to_string()]);
-        assert_eq!(r.codes_installed.len(), 28);
+        assert_eq!(r.codes_installed.len(), 30);
         let codes = vc::list_by_company(&pool, societe_id, true).await.unwrap();
-        assert_eq!(codes.len(), 29);
+        assert_eq!(codes.len(), 31);
         let tva: Vec<_> = codes
             .iter()
             .filter(|c| c.code.eq_ignore_ascii_case("tva"))
@@ -378,7 +380,7 @@ async fn codes_preexistants_ne_sont_pas_touches(pool: MySqlPool) {
 }
 
 /// Story 81-1c (AC-11) — une base qui porte l'ancien jeu de 81-1a (posé par SQL)
-/// reçoit les codes du jeu (vingt-neuf depuis la Story 83-4a) **à côté** des
+/// reçoit les codes du jeu (trente et un depuis la Story 85-6b1) **à côté** des
 /// anciens, intacts : rien n'est
 /// renommé, fusionné ni supprimé (C-0-11).
 #[sqlx::test(migrations = "./test-schema")]
@@ -408,12 +410,13 @@ async fn l_ancien_jeu_reste_intact_a_cote_du_jeu_definitif(pool: MySqlPool) {
     let mut tx = pool.begin().await.unwrap();
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(r.codes_installed.len(), 29);
+    assert_eq!(r.codes_installed.len(), 31);
     assert!(r.codes_skipped.is_empty());
     // Les anciens codes de 81-1a ne sont pas ceux de `CODES_RETIRES_DU_JEU`.
     assert!(r.codes_retired.is_empty());
     let apres = vc::list_by_company(&pool, a, true).await.unwrap();
-    assert_eq!(apres.len(), 33);
+    // Quatre anciens et les trente et un du jeu (Story 85-6b1).
+    assert_eq!(apres.len(), 35);
     for ancien in &avant {
         let l = apres.iter().find(|c| c.id == ancien.id).unwrap();
         assert_eq!(
@@ -577,7 +580,7 @@ async fn un_ancien_nom_d_une_autre_forme_reste_intact(pool: MySqlPool) {
     let r = vc::install_swiss_set_in_tx(&mut tx, a).await.unwrap();
     tx.commit().await.unwrap();
     assert!(r.codes_retired.is_empty());
-    assert_eq!(r.codes_installed.len(), 29);
+    assert_eq!(r.codes_installed.len(), 31);
     assert_eq!(
         (
             etat(&pool, avec_chiffre).await,

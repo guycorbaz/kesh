@@ -1,5 +1,5 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Écritures comptables}
+\section{Écritures comptables}\label{sec:ecritures}
 
 \subsection{Saisie d'une écriture en partie double}\label{sec:champ-compte-indisponible}
 
@@ -219,6 +219,13 @@ société non assujettie, code non valide pour la méthode de l'année (choisiss
 ligne de TVA en TDFN, ligne de TVA hors d'un compte de TVA ou sur un compte de TVA étrangère,
 ligne de base sur un compte de TVA (choisissez « Aucune »), code de vente au débit d'une charge,
 deux codes dans un même groupe, ligne de TVA sans base (saisissez la base déclarée).
+
+\textbf{Un code d'achat sur un compte de produit.} Kesh ne refuse pas une ligne de base d'un compte de
+produit codée d'un code d'achat ou d'acquisition (une diminution d'achat peut être rangée dans un compte de
+produit), mais il l'\textbf{avertit}, à l'enregistrement, dans l'assistant TVA, sur la fiche de l'écriture
+et au recodage, au débit comme au crédit~: ce montant n'est pas pris en compte au chiffre~200 du décompte, et
+un code d'acquisition modifie en outre la base des acquisitions (chiffres~382/383). Vérifiez le code~: une
+vente se code d'un code de vente.
 
 \subsection{Cycle de vie d'une écriture}
 
@@ -559,7 +566,9 @@ choisi.
           défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
     \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
           tête~; un code qui suppose l'assujettissement sera refusé~;
-    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
+    \item \textbf{défaut non valide pour la méthode de l'année}~: le défaut est désactivé, ne
+          s'emploie pas dans la méthode, ou n'y est pas proposé (le code sans impôt préalable, à
+          la dette fiscale nette ou au taux forfaitaire)~; choisissez le code à la main~;
     \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
           rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
           s'applique~;

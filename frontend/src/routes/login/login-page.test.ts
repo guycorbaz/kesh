@@ -86,7 +86,6 @@ describe('page de connexion — fin de session (Story v0172-session, AC-9)', () 
 		at('');
 		postMock.mockResolvedValue({
 			accessToken: 'a',
-			refreshToken: 'r',
 			expiresIn: 900,
 			userId: 3,
 			username: 'alice',
@@ -118,7 +117,6 @@ describe('page de connexion — fin de session (Story v0172-session, AC-9)', () 
 describe('page de connexion — case « Rester connecté sur cet appareil » (Story 2067b)', () => {
 	const REPONSE = {
 		accessToken: 'a',
-		refreshToken: 'r',
 		expiresIn: 900,
 		userId: 3,
 		username: 'alice',

@@ -298,6 +298,8 @@ async fn draft_invoice(
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -305,6 +307,8 @@ async fn draft_invoice(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: price,
@@ -356,6 +360,7 @@ async fn validate_new_supplier_invoice(
     let draft = supplier_invoices::create_draft(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id,
             supplier_invoice_number: Some(number.into()),
@@ -367,6 +372,9 @@ async fn validate_new_supplier_invoice(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),

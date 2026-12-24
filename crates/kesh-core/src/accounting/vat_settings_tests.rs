@@ -1527,3 +1527,69 @@ fn premiere_annee_la_premiere_reglee_non_couverte() {
         Some(2025)
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 85-4a (AC-11, C-4a-14) — numéro TVA d'un contact
+// ---------------------------------------------------------------------------
+
+#[test]
+fn numero_tva_d_un_contact_suisse_normalise_et_controle() {
+    for saisi in [
+        "CHE-109.322.551",
+        "che 109 322 551",
+        "CHE-109.322.551 MWST",
+        "CHE109322551TVA",
+        "CHE-109.322.551 IVA",
+    ] {
+        assert_eq!(
+            normaliser_numero_tva_contact(saisi).as_deref(),
+            Ok("CHE109322551"),
+            "{saisi}"
+        );
+    }
+    // Chiffre de contrôle faux, forme fausse.
+    for faux in ["CHE-109.322.552", "CHE-109.322", "CHEABC"] {
+        let e = normaliser_numero_tva_contact(faux).expect_err(faux);
+        assert_eq!(e, NumeroTvaContactInvalide::FormeSuisse, "{faux}");
+        assert_eq!(e.as_str(), "swiss_format");
+    }
+}
+
+#[test]
+fn numero_tva_d_un_contact_etranger_libre_de_2_a_20() {
+    assert_eq!(
+        normaliser_numero_tva_contact("fr 12.345-678 901").as_deref(),
+        Ok("FR12345678901")
+    );
+    assert_eq!(normaliser_numero_tva_contact("DE").as_deref(), Ok("DE"));
+    use NumeroTvaContactInvalide::{FormeEtrangere, FormeSuisse};
+    for (faux, attendu) in [
+        ("D", FormeEtrangere),
+        (&"A".repeat(21), FormeEtrangere),
+        ("ATU/123", FormeEtrangere),
+        // Le préfixe se lit après le nettoyage : « c h e » est un numéro suisse.
+        (" c h e ", FormeSuisse),
+    ] {
+        assert_eq!(normaliser_numero_tva_contact(faux), Err(attendu), "{faux}");
+    }
+    assert_eq!(
+        NumeroTvaContactInvalide::FormeEtrangere.as_str(),
+        "foreign_format"
+    );
+    assert_eq!(
+        normaliser_numero_tva_contact(&"A".repeat(20)).as_deref(),
+        Ok("AAAAAAAAAAAAAAAAAAAA")
+    );
+    assert!(normaliser_numero_tva_contact("ATU/123").is_err());
+}
+
+#[test]
+fn la_regle_etrangere_extraite_n_a_pas_change_pour_l_inscription() {
+    let de: Juridiction = "DE".parse().unwrap();
+    // Rognage et majuscules seulement : un espace interne reste refusé.
+    assert_eq!(
+        valider_champs_inscription(de, d(2024, 1, 1), None, " de123456789 ").as_deref(),
+        Ok("DE123456789")
+    );
+    assert!(valider_champs_inscription(de, d(2024, 1, 1), None, "DE 123").is_err());
+}

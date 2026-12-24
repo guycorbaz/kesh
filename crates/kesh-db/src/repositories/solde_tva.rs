@@ -275,9 +275,13 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
 /// **La décision** d'AC-1, dans la transaction du solde, après les verrous du
 /// flux (comptes, TVA due, exercice) et avant `journal_entries::create_in_tx` :
 /// rend les attributs TVA des parts (la version codée) ou `None` (le repli,
-/// tracé). `attendus` : [`taux_attendus`] de la facture ; `shares` : les parts
-/// du solde, non vides ; `version_codee` construit les lignes de l'écriture avec
-/// les attributs (`invoice_settlements::write_off_journal_lines_with_vat`).
+/// tracé). `attendus` : la TVA du pied de la facture par taux (taux croissants,
+/// sans taux ni TVA nuls), telle que l'appelant la tient de la ventilation du
+/// pied ; `shares` : les parts du solde, non vides ; `version_codee` construit
+/// les lignes de l'écriture avec les attributs
+/// (`invoice_settlements::write_off_journal_lines_with_vat`). Les appelants
+/// décident avant (année servie, document non codé dont la vente est recodée) ;
+/// cette fonction ne juge que l'appariement, les contrôles de fond et le gel.
 ///
 /// Ordre : (a) appariement, (b) contrôles de fond, (c) gel de la période de TVA.
 /// Le gel est **lu**, jamais opposé : `VAT_PERIOD_FILED` replie (AC-5).
@@ -315,6 +319,7 @@ where
         company_id,
         settled_on,
         &comptes,
+        true,
         Lecture::Verrouillante,
     )
     .await
@@ -331,9 +336,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repositories::invoice_settlements::{
-        write_off_journal_lines, write_off_journal_lines_with_vat,
-    };
+    use crate::repositories::invoice_settlements::{PartDeSolde, write_off_journal_lines};
     use rust_decimal_macros::dec;
 
     /// Une ligne de TVA de vente : crédit `credit`, code `code_id` de vente
@@ -359,6 +362,7 @@ mod tests {
             rate_percent: rate,
             base_ht: base,
             vat_amount: vat,
+            vat_code_id: None,
         }
     }
 
@@ -527,17 +531,35 @@ mod tests {
         ];
         // Reste exact à quatre décimales : une fraction de centime séparée.
         let amount = dec!(147.4449);
-        let repli =
-            write_off_journal_lines(nature, creance, Some(tva), Some(arrondi), amount, &parts)
-                .unwrap();
-        let codee = write_off_journal_lines_with_vat(
+        // Fusion de la release 0.29.0 : l'écrivain unique de la 85-5 prend des
+        // `PartDeSolde`, attributs compris ; la version codée y pose `vat`.
+        let parts_de = |vat: [Option<LineVat>; 2]| -> Vec<PartDeSolde> {
+            parts
+                .iter()
+                .zip(vat)
+                .map(|(p, v)| PartDeSolde {
+                    share: p.clone(),
+                    account_id: tva,
+                    vat: v,
+                })
+                .collect()
+        };
+        let repli = write_off_journal_lines(
             nature,
             creance,
-            Some(tva),
             Some(arrondi),
             amount,
-            &parts,
-            Some(&attrs),
+            &parts_de([None, None]),
+            &[],
+        )
+        .unwrap();
+        let codee = write_off_journal_lines(
+            nature,
+            creance,
+            Some(arrondi),
+            amount,
+            &parts_de([Some(attrs[0].clone()), Some(attrs[1].clone())]),
+            &[],
         )
         .unwrap();
         assert_eq!(codee.len(), 5, "nature, centime, deux TVA, créance");
@@ -558,40 +580,10 @@ mod tests {
         assert_eq!(codee[3].vat.as_ref(), Some(&attrs[1]));
         assert_eq!(codee[4].account_id, creance);
         assert_eq!(codee[4].vat, None, "créance sans code");
-        // L'enveloppe est la fonction sans attributs.
-        let forme = |v: &[NewJournalEntryLine]| -> Vec<(i64, Decimal, Decimal, Option<LineVat>)> {
-            v.iter()
-                .map(|l| (l.account_id, l.debit, l.credit, l.vat.clone()))
-                .collect()
-        };
-        assert_eq!(
-            forme(
-                &write_off_journal_lines_with_vat(
-                    nature,
-                    creance,
-                    Some(tva),
-                    Some(arrondi),
-                    amount,
-                    &parts,
-                    None
-                )
-                .unwrap()
-            ),
-            forme(&repli)
-        );
-        // Des attributs d'une autre longueur que les parts : invariant.
-        assert!(matches!(
-            write_off_journal_lines_with_vat(
-                nature,
-                creance,
-                Some(tva),
-                Some(arrondi),
-                amount,
-                &parts,
-                Some(&attrs[..1])
-            ),
-            Err(DbError::Invariant(_))
-        ));
+        // L'enveloppe sans attributs (`write_off_journal_lines_with_vat(.., None)`)
+        // et son refus d'attributs d'une autre longueur n'existent plus : la
+        // longueur se juge à la pose des attributs sur les parts
+        // (`invoice_settlements_write::parts_avec_attributs`).
     }
 
     /// U3 — le juge des refus : une assertion par variante de `CodeRefusTva`.

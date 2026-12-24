@@ -1110,6 +1110,7 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
     let v = kesh_db::repositories::supplier_invoices::create_validated(
         pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: c.seeded.company_id,
             contact_id: c.f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -1121,6 +1122,9 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -2185,6 +2189,10 @@ async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_post(pool: MySqlPo
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_put(pool: MySqlPool) {
     let c = setup(&pool).await;
+    // Story 85-7a (#396 a) : le taux se contrôle à la date ; 8,13 % est déclaré.
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, c.seeded.company_id, dec!(8.13))
+        .await
+        .unwrap();
     let (s, b) = post(
         &c,
         "/api/v1/supplier-invoices",
@@ -2257,4 +2265,488 @@ async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
         .unwrap();
     assert_eq!(resp.status().as_u16(), 422);
     assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
+}
+
+// ---------------------------------------------------------------------------
+// Story 111-1 (#825) — plafonds de ligne, planchers, taux et total de la facture
+// ---------------------------------------------------------------------------
+
+/// Une ligne de facture, chaînes décimales (`quantity`, `unitPrice`, `vatRate`).
+fn ligne(c: &Ctx, quantite: &str, prix: &str, taux: &str) -> Value {
+    json!({
+        "description": "Fourniture",
+        "quantity": quantite,
+        "unitPrice": prix,
+        "vatRate": taux,
+        "expenseAccountId": c.seeded.accounts["4000"],
+    })
+}
+
+/// Le corps de [`corps`] dont les lignes sont remplacées.
+fn corps_lignes(c: &Ctx, numero: &str, lignes: Vec<Value>) -> Value {
+    let mut b = corps(c, numero, "10.00");
+    b["lines"] = Value::Array(lignes);
+    b
+}
+
+/// Le corps de **chaque** chemin qui reçoit des lignes de l'extérieur (AC2) :
+/// `POST`, `PUT` d'un brouillon ordinaire, `PUT` d'un brouillon né de la
+/// complétion d'un document, et `POST …/complete` (document sans QR). Rend
+/// `(chemin, statut, corps)` et contrôle que rien n'est écrit par les refus :
+/// seuls les deux brouillons de départ existent à la fin.
+async fn quatre_chemins(
+    pool: &MySqlPool,
+    c: &Ctx,
+    tag: &str,
+    lignes: Vec<Value>,
+) -> Vec<(&'static str, u16, Value)> {
+    let mut rendu = Vec::new();
+    let mauvais = |numero: &str| corps_lignes(c, numero, lignes.clone());
+    let avant = nb_factures(pool, c.seeded.company_id).await;
+
+    let (s, b) = post(
+        c,
+        "/api/v1/supplier-invoices",
+        mauvais(&format!("{tag}-post")),
+    )
+    .await;
+    rendu.push(("POST", s, b));
+
+    // PUT d'un brouillon ordinaire.
+    let ordinaire = creer(c, &format!("{tag}-ord"), "10.00").await;
+    let mut p = mauvais(&format!("{tag}-ord"));
+    p["version"] = ordinaire["version"].clone();
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::PUT,
+        &format!("/api/v1/supplier-invoices/{}", ordinaire["id"]),
+        &c.admin,
+        Some(p),
+    )
+    .await;
+    rendu.push(("PUT", s, b));
+    // Le refus laisse le brouillon inchangé (AC7).
+    let (_, relu) = envoyer(
+        c,
+        reqwest::Method::GET,
+        &format!("/api/v1/supplier-invoices/{}", ordinaire["id"]),
+        &c.admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        relu["version"], ordinaire["version"],
+        "{tag} : PUT inchangé"
+    );
+    assert_eq!(
+        relu["totalAmount"], ordinaire["totalAmount"],
+        "{tag} : PUT inchangé"
+    );
+
+    // PUT d'un brouillon né de la complétion d'un document.
+    let doc1 = document(pool, c.seeded.company_id, &format!("{tag}-d1"), None).await;
+    let (s, ne) = post(
+        c,
+        &format!("/api/v1/imported-supplier-invoices/{doc1}/complete"),
+        corps(c, &format!("{tag}-comp"), "10.00"),
+    )
+    .await;
+    assert_eq!(s, 200, "{ne}");
+    let mut p = mauvais(&format!("{tag}-comp"));
+    p["version"] = ne["version"].clone();
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::PUT,
+        &format!("/api/v1/supplier-invoices/{}", ne["id"]),
+        &c.admin,
+        Some(p),
+    )
+    .await;
+    rendu.push(("PUT-completion", s, b));
+    let (_, relu) = envoyer(
+        c,
+        reqwest::Method::GET,
+        &format!("/api/v1/supplier-invoices/{}", ne["id"]),
+        &c.admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        relu["version"], ne["version"],
+        "{tag} : PUT-completion inchangé"
+    );
+    assert_eq!(
+        relu["totalAmount"], ne["totalAmount"],
+        "{tag} : PUT-completion inchangé"
+    );
+
+    // Complétion d'un document sans QR.
+    let doc2 = document(pool, c.seeded.company_id, &format!("{tag}-d2"), None).await;
+    let (s, b) = post(
+        c,
+        &format!("/api/v1/imported-supplier-invoices/{doc2}/complete"),
+        mauvais(&format!("{tag}-compl2")),
+    )
+    .await;
+    rendu.push(("complete", s, b));
+
+    // Rien d'écrit par les refus : seuls les deux brouillons de départ.
+    let apres = nb_factures(pool, c.seeded.company_id).await;
+    // Les deux brouillons de départ, plus ce que les chemins acceptés ont écrit
+    // (un `PUT` ne crée pas de facture, `POST` et `complete` oui).
+    let creations = rendu
+        .iter()
+        .filter(|(n, s, _)| (*n == "POST" || *n == "complete") && (*s == 200 || *s == 201))
+        .count() as i64;
+    assert_eq!(
+        apres,
+        avant + 2 + creations,
+        "{tag} : rien d'écrit par un refus"
+    );
+    rendu
+}
+
+/// Chaque chemin rend `400 VALIDATION_ERROR` portant exactement `message`.
+fn assert_refus_partout(rendu: &[(&'static str, u16, Value)], message: &str) {
+    assert_eq!(rendu.len(), 4);
+    for (chemin, s, e) in rendu {
+        assert_eq!((*s, code(e)), (400, "VALIDATION_ERROR"), "{chemin} : {e}");
+        assert_eq!(e["error"]["message"], message, "{chemin} : {e}");
+    }
+}
+
+/// AC1, AC2 — une quantité au-delà de 10^6 est refusée sur les quatre chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_quantity_above_the_cap_is_refused_everywhere(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(&pool, &c, "FQ", vec![ligne(&c, "1000000.01", "1", "0")]).await;
+    assert_refus_partout(&r, "Ligne 1 : quantité trop élevée");
+}
+
+/// AC1, AC2 — un prix unitaire au-delà de 10^9 est refusé sur les quatre chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_unit_price_above_the_cap_is_refused_everywhere(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(&pool, &c, "FP", vec![ligne(&c, "1", "1000000000.01", "0")]).await;
+    assert_refus_partout(&r, "Ligne 1 : prix unitaire trop élevé");
+}
+
+/// AC1, AC2 — un total de ligne au-delà de 10^12 est refusé sur les quatre chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_line_total_above_the_cap_is_refused_everywhere(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(
+        &pool,
+        &c,
+        "FL",
+        vec![ligne(&c, "1000.01", "1000000000", "0")],
+    )
+    .await;
+    assert_refus_partout(&r, "Ligne 1 : total de ligne trop élevé");
+}
+
+/// AC1 — les trois valeurs limites sont acceptées (10^6, 10^9, 10^12).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_exact_caps_are_accepted(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    for (i, (q, p)) in [
+        ("1000000", "1"),
+        ("1", "1000000000"),
+        ("1000", "1000000000"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (s, b) = post(
+            &c,
+            "/api/v1/supplier-invoices",
+            corps_lignes(&c, &format!("FE-{i}"), vec![ligne(&c, q, p, "0")]),
+        )
+        .await;
+        assert_eq!(s, 201, "{q} × {p} : {b}");
+    }
+}
+
+/// AC3 — le maximum de `Decimal` en quantité et en prix : 400, jamais un arrêt
+/// du processus (le serveur répond encore ensuite).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_decimal_maximum_never_panics(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let max = "79228162514264337593543950335";
+    let r = quatre_chemins(&pool, &c, "FM", vec![ligne(&c, max, max, "0")]).await;
+    assert_refus_partout(&r, "Ligne 1 : quantité trop élevée");
+    let (s, _) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps(&c, "FM-apres", "10.00"),
+    )
+    .await;
+    assert_eq!(s, 201, "le serveur répond encore");
+}
+
+/// AC4 — planchers : quantité nulle, quantité négative, prix négatif, sur les
+/// quatre chemins, avec les messages exacts de la facture client.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_floors_are_refused_with_the_customer_invoice_messages(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let qte = "Ligne 1 : la quantité doit être strictement positive";
+    let prix = "Ligne 1 : le prix unitaire doit être positif ou nul";
+    for (tag, q, p, message) in [
+        ("FZ0", "0", "10", qte),
+        ("FZ1", "-1", "10", qte),
+        ("FZ2", "1", "-0.01", prix),
+    ] {
+        let r = quatre_chemins(&pool, &c, tag, vec![ligne(&c, q, p, "0")]).await;
+        assert_refus_partout(&r, message);
+    }
+}
+
+/// AC4 — les planchers passent avant tout calcul : un prix de -10^27 au taux 100
+/// recevrait sinon une panique de la TVA ; une quantité de -10^27 de même.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_floor_is_judged_before_any_calculation(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let enorme = "-1000000000000000000000000000";
+    let r = quatre_chemins(&pool, &c, "FO1", vec![ligne(&c, "1", enorme, "100")]).await;
+    assert_refus_partout(&r, "Ligne 1 : le prix unitaire doit être positif ou nul");
+    let r = quatre_chemins(&pool, &c, "FO2", vec![ligne(&c, enorme, "1000000000", "0")]).await;
+    assert_refus_partout(&r, "Ligne 1 : la quantité doit être strictement positive");
+}
+
+/// AC4 — un plancher se juge avant l'échelle de la même ligne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_floor_is_judged_before_the_scale_of_the_same_line(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FS1", vec![ligne(&c, "-1.00001", "10", "0")]),
+    )
+    .await;
+    assert_eq!((s, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
+    assert_eq!(
+        e["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
+}
+
+/// AC4 — deux passes : une ligne 1 hors plafond et une ligne 2 hors échelle
+/// reçoivent le refus d'échelle de la ligne 2 (l'échelle se juge d'abord).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_scale_of_line_two_is_judged_before_the_cap_of_line_one(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(
+        &pool,
+        &c,
+        "FD",
+        vec![
+            ligne(&c, "2000000", "1", "0"),
+            ligne(&c, "1", "1.23456", "0"),
+        ],
+    )
+    .await;
+    assert_refus_partout(
+        &r,
+        "Ligne 2 : le prix unitaire doit avoir au plus 4 décimales",
+    );
+}
+
+/// AC4 — un prix nul : la route l'accepte, le dépôt le refuse (409, existant,
+/// non changé par la 111-1).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_zero_price_is_still_refused_by_the_repository(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FN", vec![ligne(&c, "1", "0", "0")]),
+    )
+    .await;
+    assert_eq!((s, code(&e)), (409, "ILLEGAL_STATE_TRANSITION"), "{e}");
+}
+
+/// AC4 — le centime se juge ligne par ligne : ligne 1 hors centime et ligne 2 à
+/// prix nul reçoivent le refus du centime (400), non le 409 du prix nul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_centime_is_judged_line_by_line(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(
+            &c,
+            "FC",
+            vec![ligne(&c, "1.5", "0.01", "0"), ligne(&c, "1", "0", "0")],
+        ),
+    )
+    .await;
+    assert_eq!(
+        (s, code(&e)),
+        (400, "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES"),
+        "{e}"
+    );
+}
+
+/// AC7 — un taux démesuré (10^20) sur une ligne valide : 400 qui nomme la ligne
+/// et le taux, sans panique, sur les quatre chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_huge_vat_rate_is_refused_everywhere(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(
+        &pool,
+        &c,
+        "FH",
+        vec![ligne(&c, "1000", "1000000000", "100000000000000000000")],
+    )
+    .await;
+    assert_refus_partout(&r, "Ligne 1 : taux de TVA hors bornes (0-100)");
+}
+
+/// AC7 — valeurs limites du taux : 0 et 100 exacts passent la borne, 100,01 et
+/// -0,01 sont refusés par elle.
+///
+/// Depuis la v0.29.0, un taux dans les bornes se contrôle ensuite contre la liste
+/// datée des taux suisses, à la date de la pièce : 100 % n'y figure pas et reçoit
+/// `VAT_RATE_NOT_VALID_AT_DATE`, qui prouve qu'il a passé la borne (contrôlée
+/// avant). 0 % est accepté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_vat_rate_bounds_are_zero_to_one_hundred(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FV-0", vec![ligne(&c, "1", "10", "0")]),
+    )
+    .await;
+    assert_eq!(s, 201, "taux 0 : {b}");
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FV-1", vec![ligne(&c, "1", "10", "100")]),
+    )
+    .await;
+    assert_eq!(
+        (s, code(&e)),
+        (400, "VAT_RATE_NOT_VALID_AT_DATE"),
+        "taux 100 : la borne passée, la liste datée refuse : {e}"
+    );
+    for (i, taux) in ["100.01", "-0.01"].into_iter().enumerate() {
+        let (s, e) = post(
+            &c,
+            "/api/v1/supplier-invoices",
+            corps_lignes(&c, &format!("FW-{i}"), vec![ligne(&c, "1", "10", taux)]),
+        )
+        .await;
+        assert_eq!(
+            (s, code(&e)),
+            (400, "VALIDATION_ERROR"),
+            "taux {taux} : {e}"
+        );
+        assert_eq!(
+            e["error"]["message"], "Ligne 1 : taux de TVA hors bornes (0-100)",
+            "{e}"
+        );
+    }
+}
+
+/// AC7 — le taux se juge avant le centime : une ligne au taux 100,01 et au
+/// montant 0,015 reçoit le refus du taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_vat_rate_is_judged_before_the_centime(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FX", vec![ligne(&c, "1.5", "0.01", "100.01")]),
+    )
+    .await;
+    assert_eq!((s, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
+    assert_eq!(
+        e["error"]["message"],
+        "Ligne 1 : taux de TVA hors bornes (0-100)"
+    );
+}
+
+/// Cent lignes de 10^12 (quantité 1000, prix 10^9) : TTC de 10^14, TVA nulle.
+fn cent_lignes_au_plafond(c: &Ctx, taux: &str, nombre: usize) -> Vec<Value> {
+    (0..nombre)
+        .map(|_| ligne(c, "1000", "1000000000", taux))
+        .collect()
+}
+
+/// AC7 — un TTC de 10^14 + 0,01 est refusé (« total de la facture trop élevé ») sur
+/// les quatre chemins, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_invoice_total_above_the_cap_is_refused_everywhere(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let mut lignes = cent_lignes_au_plafond(&c, "0", 100);
+    lignes.push(ligne(&c, "1", "0.01", "0"));
+    let r = quatre_chemins(&pool, &c, "FT", lignes).await;
+    assert_refus_partout(&r, "Total de la facture trop élevé");
+}
+
+/// AC7 — le plafond porte sur le TTC : 6·10^13 de HT à TVA 100 % (TTC 1,2·10^14)
+/// est refusé, sur les quatre chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_total_cap_is_on_the_ttc(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let r = quatre_chemins(&pool, &c, "FU", cent_lignes_au_plafond(&c, "100", 60)).await;
+    assert_refus_partout(&r, "Total de la facture trop élevé");
+}
+
+/// AC7 — valeur limite : un TTC exactement égal à 10^14 est accepté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_ttc_of_exactly_the_cap_is_accepted(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FY", cent_lignes_au_plafond(&c, "0", 100)),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(montant(&b["totalAmount"]), dec!(100000000000000));
+}
+
+/// AC7 — aucune limite du nombre de lignes : 201 et 1001 lignes à petits montants
+/// sont acceptées (pas de `MAX_LINES` fournisseur).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn there_is_no_cap_on_the_number_of_lines(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    for (i, n) in [201usize, 1001].into_iter().enumerate() {
+        let lignes = (0..n).map(|_| ligne(&c, "1", "1.00", "0")).collect();
+        let (s, b) = post(
+            &c,
+            "/api/v1/supplier-invoices",
+            corps_lignes(&c, &format!("FB-{i}"), lignes),
+        )
+        .await;
+        assert_eq!(s, 201, "{n} lignes : {b}");
+    }
+}
+
+/// AC7 — 501 lignes : `POST` puis validation acceptées ; l'écriture d'achat porte
+/// 503 lignes (501 charges, le créancier et la TVA : un taux non nul au moins).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn five_hundred_and_one_lines_are_posted_and_validated(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let mut lignes: Vec<Value> = (0..500).map(|_| ligne(&c, "1", "1.00", "0")).collect();
+    lignes.push(ligne(&c, "1", "10.00", "8.1"));
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_lignes(&c, "FK", lignes),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let v = valider(&c, &b).await;
+    let entree = v["purchaseJournalEntryId"]
+        .as_i64()
+        .expect("écriture d'achat");
+    let nb: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ?")
+        .bind(entree)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(nb, 503);
 }

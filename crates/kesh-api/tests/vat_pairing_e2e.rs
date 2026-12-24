@@ -870,6 +870,8 @@ async fn facture_validee(
         pool,
         Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c.cid(),
             contact_id: contact,
             date: d(2024, 6, 15),
@@ -879,6 +881,8 @@ async fn facture_validee(
             lines: lignes
                 .iter()
                 .map(|(prix, taux)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     revenue_account_id: None,
                     line_type: LineType::Priced,
                     description: "Prestation".into(),
@@ -891,17 +895,12 @@ async fn facture_validee(
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(
-        pool,
-        c.cid(),
-        inv.id,
-        Acteur::utilisateur(c.seeded.admin_user_id),
-    )
-    .await
-    .expect("validation")
-    .journal_entry
-    .entry
-    .id
+    // Story 85-4a : la vente non codée d'avant l'Epic 85, validée sans codes.
+    common::tva::valider_sans_codes(pool, c.cid(), inv.id, c.seeded.admin_user_id)
+        .await
+        .journal_entry
+        .entry
+        .id
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -961,9 +960,20 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
         let pool = pool.clone();
         let seeded = &c.seeded;
         async move {
-            supplier_invoices::create_validated(
+            // Story 85-7a : une facture fournisseur **non codée**, comme avant
+            // l'Epic 85 (patron de `common::tva::valider_sans_codes`) — l'année
+            // passe en TDFN le temps de la validation (écriture actuelle, sans
+            // ligne codée), puis reprend sa méthode.
+            let methode = |m: &'static str| {
+                sqlx::query("UPDATE vat_years SET method = ? WHERE company_id = ? AND year = 2024")
+                    .bind(m)
+                    .bind(seeded.company_id)
+            };
+            methode("net_tax_rate").execute(&pool).await.unwrap();
+            let validee = supplier_invoices::create_validated(
                 &pool,
                 NewSupplierInvoice {
+                    prices_include_vat: false,
                     company_id: seeded.company_id,
                     contact_id: f.supplier_id,
                     supplier_invoice_number: Some(numero.into()),
@@ -977,6 +987,9 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
                     lines: lignes
                         .into_iter()
                         .map(|(prix, taux)| NewSupplierInvoiceLine {
+                            vat_code_id: None,
+                            vat_amount: None,
+                            declared_base_amount: None,
                             description: "Fourniture".into(),
                             quantity: dec!(1),
                             unit_price: prix,
@@ -991,7 +1004,9 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
             .expect("facture fournisseur")
             .invoice
             .purchase_journal_entry_id
-            .expect("écriture d'achat")
+            .expect("écriture d'achat");
+            methode("effective").execute(&pool).await.unwrap();
+            validee
         }
     };
     let un = facture(
@@ -1708,4 +1723,46 @@ async fn interblocage_rejoue(pool: MySqlPool) {
     assert_eq!(reponse["failed"], json!([]), "{reponse}");
     assert_eq!(reponse["accepted"].as_array().unwrap().len(), 2);
     capture.exiger_un_rejeu("vat_recoding::apply_pairings");
+}
+
+/// Story 85-8a2 (AC-7 (f′)) — l'appariement, chemin distinct du recodage : une écriture
+/// d'achat d'une année en TDFN ou au forfait, dont le compte de charge a pour défaut le code
+/// d'achat « sans impôt préalable » et qui porte une ligne d'impôt préalable sans code, est
+/// rendue « à rattacher » pour la méthode (`NET_RATE_VAT_LINE`), sans paire. **Effet
+/// observable relu à l'étape 0 et figé ici** : `apparier` écarte toute écriture à ligne de
+/// TVA en TDFN ou au forfait **avant** de lire les propositions des bases
+/// (`raison_d_ecriture`, `kesh-core/src/accounting/vat_recoding.rs`), si bien que la
+/// proposition de ce code n'y a aucun effet visible, avant comme après la story.
+///
+/// Ce test **ne rougit pas** sans le correctif de la story : il garde l'**ordre du retour
+/// anticipé** `NET_RATE_VAT_LINE`, rendu avant toute proposition (renommé à la revue de code
+/// P1, LOW-2 ; ancien nom `le_code_sans_impot_prealable_hors_effective_reste_a_rattacher`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    inscrire(
+        &pool,
+        &c,
+        d(2021, 1, 1),
+        &[
+            (2024, VatMethod::NetTaxRate, VatConsideration::Agreed),
+            (2025, VatMethod::FlatRate, VatConsideration::Agreed),
+        ],
+    )
+    .await;
+    let sansip = code(&pool, &c, "SIP", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("4000"), Some(sansip)).await;
+    for date in ["2024-03-04", "2025-03-04"] {
+        let (id, _, l) = achat(&c, date, "100.00", "8.10").await;
+        let p = page(&c, date, date).await;
+        assert_eq!(
+            ecriture(&p, id)["pairing"],
+            json!({
+                "reason": "NET_RATE_VAT_LINE",
+                "pairs": [],
+                "toAttach": [{ "lineId": l[1], "reason": "NET_RATE_VAT_LINE" }]
+            }),
+            "{date}"
+        );
+    }
 }

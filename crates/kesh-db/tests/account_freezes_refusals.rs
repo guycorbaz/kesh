@@ -1190,6 +1190,8 @@ async fn facture_validee(
         pool,
         Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -1197,6 +1199,8 @@ async fn facture_validee(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,

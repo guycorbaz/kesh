@@ -111,7 +111,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -1435,6 +1435,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
         &ctx.pool,
         Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,
             name: "Client".into(),
@@ -1490,6 +1491,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
         &ctx.pool,
         Acteur::utilisateur(ctx.seeded.admin_user_id),
         kesh_db::entities::contact::NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: kesh_db::entities::contact::ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -1527,6 +1529,7 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
     let ff = kesh_db::repositories::supplier_invoices::create_validated(
         &ctx.pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.seeded.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some("FF-1".into()),
@@ -1538,6 +1541,9 @@ async fn les_autres_chemins_refusent_un_compte_wise(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -1644,8 +1650,10 @@ async fn import_refuse_un_releve_exporte_sans_les_frais_separes(pool: MySqlPool)
 // Story 39-11e — le zip de Wise tel que téléchargé
 // ============================================================
 
-/// Un zip fabriqué dans le test (aucun zip binaire commité) : (nom, octets),
-/// compressés.
+/// Un zip fabriqué dans le test (aucun zip binaire commité, **sauf** la
+/// fixture d'un outil tiers, `fixtures/wise-tiers-info-zip.zip`, versionnée
+/// exprès : les zips fabriqués ici sortent de la crate `zip`, qui les écrit
+/// comme elle les lit) : (nom, octets), compressés.
 fn zip_de(entrees: &[(&str, &[u8])]) -> Vec<u8> {
     use std::io::Write;
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -1763,6 +1771,34 @@ async fn import_a_part_puis_zip_et_meme_devise_deux_fois(pool: MySqlPool) {
     let (s, b) = ctx.importer(&[("wise.zip", &zip)]).await;
     assert_eq!((s, code(&b)), (422, "BANK_IMPORT_DUPLICATE_FILE"), "{b}");
     assert_eq!(ctx.ecrit().await, (3, 18, 4));
+}
+
+/// Story 113-4 (#790) — un zip **écrit par un outil tiers** (Info-ZIP `zip` 3.0,
+/// en ligne de commande) est lu avant et après la montée de la bibliothèque
+/// `zip` : un relevé CHF fictif à la structure d'exportation de Wise, et un
+/// PDF dont le nom porte des accents (octets UTF-8 **sans** drapeau UTF-8 ni
+/// champ Unicode Path, `zipinfo -v`). Le nom décodé de l'entrée ignorée dépend
+/// de la version de la bibliothèque (CP437 en 2.6.1, UTF-8 en 9.x) : cas rare
+/// qui ne fausse ni les comptes ni les données, il n'est pas asserté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_du_zip_d_un_outil_tiers(pool: MySqlPool) {
+    const ZIP_TIERS: &[u8] = include_bytes!("fixtures/wise-tiers-info-zip.zip");
+    let ctx = monter(&pool).await;
+    let chf = ctx.solde(ctx.chf, Some(ctx.frais_chf)).await;
+    let (s, b) = ctx.importer(&[("wise.zip", ZIP_TIERS)]).await;
+    assert_eq!(s, 201, "{b}");
+    let f = par_fichier(&b, Z_CHF);
+    assert_eq!(f["archive"], "wise.zip");
+    assert_eq!(f["bankAccountId"], chf["id"]);
+    assert_eq!(
+        (f["rows"].clone(), f["inserted"].clone()),
+        (json!(10), json!(10))
+    );
+    let ignorees = b["ignoredEntries"].as_array().unwrap();
+    assert_eq!(ignorees.len(), 1, "le PDF accentué est ignoré : {b}");
+    assert_eq!(ignorees[0]["archive"], "wise.zip");
+    eprintln!("nom décodé de l'entrée ignorée : {}", ignorees[0]["entry"]);
+    assert_eq!(ctx.ecrit().await, (1, 10, 2));
 }
 
 /// AC-2, AC-4 — refus : zip sans CSV (`NO_CSV`, son message), zip illisible,

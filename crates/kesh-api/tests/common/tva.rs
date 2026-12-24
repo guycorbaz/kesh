@@ -215,7 +215,7 @@ pub fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -517,4 +517,51 @@ pub async fn derniere_trace(pool: &MySqlPool) -> (String, String, Option<i64>, V
         cle,
         serde_json::from_slice(&details).unwrap(),
     )
+}
+
+/// Story 85-4a — valide une facture **comme avant l'Epic 85** : écriture sans
+/// ligne codée, pour les tests qui portent sur une vente non codée (recodage,
+/// appariement, concordance, formulaire). L'année de la facture passe le temps de
+/// la validation en méthode des taux de la dette fiscale nette (année non
+/// servie : l'ancien générateur), puis reprend sa méthode. Montage de test
+/// seulement ; la réponse porte l'avertissement `VAT_DOCUMENT_NOT_CODED`.
+pub async fn valider_sans_codes(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    user_id: i64,
+) -> kesh_db::repositories::invoices::ValidatedInvoice {
+    let annee: i32 = sqlx::query_scalar("SELECT YEAR(date) FROM invoices WHERE id = ?")
+        .bind(invoice_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let methode: Option<String> =
+        sqlx::query_scalar("SELECT method FROM vat_years WHERE company_id = ? AND year = ?")
+            .bind(company_id)
+            .bind(annee)
+            .fetch_optional(pool)
+            .await
+            .unwrap();
+    let changer = |m: &str| {
+        sqlx::query("UPDATE vat_years SET method = ? WHERE company_id = ? AND year = ?")
+            .bind(m.to_string())
+            .bind(company_id)
+            .bind(annee)
+    };
+    if methode.is_some() {
+        changer("net_tax_rate").execute(pool).await.unwrap();
+    }
+    let v = kesh_db::repositories::invoices::validate_invoice(
+        pool,
+        company_id,
+        invoice_id,
+        kesh_db::entities::Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("validation sans codes");
+    if let Some(m) = methode {
+        changer(&m).execute(pool).await.unwrap();
+    }
+    v
 }

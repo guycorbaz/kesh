@@ -95,7 +95,8 @@ test.describe('Numéro de client — fiche contact', () => {
 		await row.getByRole('button', { name: /Modifier/ }).click();
 		await page.fill('#form-phone', '021 555 00 11');
 		await page.getByRole('button', { name: 'Enregistrer' }).click();
-		await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
+		// Story 85-4b (AC-19) : le formulaire est un panneau de la page, non plus une fenêtre.
+		await expect(page.getByTestId('contact-form-panel')).toHaveCount(0, { timeout: 5000 });
 
 		await page.reload();
 		await expect(page).toHaveURL(/\/contacts/);

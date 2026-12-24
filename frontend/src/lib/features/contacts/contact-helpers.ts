@@ -21,6 +21,25 @@ export function formatIdeNumber(normalized: string | null | undefined): string {
 }
 
 /**
+ * Le suffixe d'un numéro TVA suisse, par langue de l'interface (le registre IDE admet les quatre :
+ * `TVA`, `MWST`, `IVA`, `VAT`).
+ */
+const SUFFIXE_TVA: Record<string, string> = { fr: 'TVA', de: 'MWST', it: 'IVA', en: 'VAT' };
+
+/**
+ * Story 85-4b (AC-11) — **la seule** écriture d'un numéro TVA de contact (champ du contact, fiche
+ * d'une facture validée) : la forme stockée suisse `CHE` + 9 chiffres s'affiche avec ses
+ * séparateurs (`formatIdeNumber`) et le suffixe de la langue (« CHE-109.322.551 TVA ») ; un numéro
+ * d'un autre pays s'affiche tel quel ; vide ou absent : `''`.
+ */
+export function formatVatNumber(stored: string | null | undefined, locale: string): string {
+	if (!stored) return '';
+	if (!/^CHE[0-9]{9}$/.test(stored)) return stored;
+	const suffixe = SUFFIXE_TVA[locale.slice(0, 2).toLowerCase()] ?? SUFFIXE_TVA.fr;
+	return `${formatIdeNumber(stored)} ${suffixe}`;
+}
+
+/**
  * Validation client-side du format normalisé uniquement (pas le checksum).
  * Accepte aussi la forme avec séparateurs pour l'UX temps réel.
  * Le backend valide le checksum définitivement via `CheNumber::new`.

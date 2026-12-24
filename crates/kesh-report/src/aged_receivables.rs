@@ -9,9 +9,10 @@
 //! Invariants :
 //! - **Reste dû dérivé** (`INVOICE_AMOUNT_DUE_DERIVED_SQL` sur
 //!   `amount_due_derived_joins`, Story 25-4-b1) : TTC − avoir émis − Σ
-//!   règlements, jamais le TTC seul ni `total_amount` (le HT). Le TTC y est
-//!   arrondi PAR LIGNE (DC7), asservi au helper Rust `invoice_total_ttc`
-//!   (`tests/aged_receivables.rs`) ; le reste dû joint, à `amount_due`
+//!   règlements, jamais le TTC seul ni `total_amount` (le HT). Le TTC y suit la
+//!   règle de chaque pièce (Story 85-3 : par ligne pour `per_line`, par taux pour
+//!   `per_rate`), asservi au pied Rust (`kesh_core::accounting::pied`,
+//!   `tests/aged_receivables.rs`) ; le reste dû joint, à `amount_due`
 //!   (`kesh-db/tests/invoice_amount_due_parity.rs`).
 //! - ⛔ **Concordance avec le grand livre** — le total égale le solde du compte
 //!   débiteurs **si et seulement si** ce compte n'est mouvementé que par les

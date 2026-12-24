@@ -14,19 +14,26 @@
 //! couplage route→service plutôt que route→route. Le PDF se rend sur autant de
 //! pages qu'il en faut (fix-1374, #1374) : aucun pré-filtre sur le nombre de lignes.
 
-use kesh_db::entities::{BankAccount, Company, Invoice, InvoiceLine, LineType, contact::Contact};
+use chrono::NaiveDate;
+use kesh_core::accounting::mentions_tva::{CodeDeMention, MentionTva, mentions_du_document};
+use kesh_core::accounting::vat_settings::StatutTva;
+use kesh_core::types::CheNumber;
+use kesh_db::entities::{
+    BankAccount, Company, Invoice, InvoiceLine, LineType, VatCode, contact::Contact,
+};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{
-    bank_accounts, contacts, invoice_reminders, invoice_settlements, invoices,
+    bank_accounts, contacts, invoice_reminders, invoice_settlements, invoices, vat_codes,
+    vat_settings,
 };
 use kesh_i18n::Locale;
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillError, QrBillI18n, Reference, ReminderPdf,
     validation::{build_qrr, normalize_iban},
 };
 use rust_decimal::Decimal;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::errors::AppError;
 
@@ -59,20 +66,100 @@ pub(crate) fn ligne_pdf(
     }
 }
 
-/// #151 : construit le récapitulatif TVA par taux pour le PDF à partir des
-/// paires `(line_total_ht, vat_rate)` d'un document (facture ou avoir).
-/// Délègue l'agrégation (arrondi par ligne DC7) à `kesh_core` — source unique,
-/// pas de logique comptable dupliquée ici ni dans `kesh-qrbill`.
-pub(crate) fn vat_lines_pdf(
-    pairs: impl IntoIterator<Item = (Decimal, Decimal)>,
-) -> Vec<InvoiceVatLinePdf> {
-    kesh_core::accounting::vat::vat_breakdown_by_rate(pairs)
+/// Story 85-6 (AC-10, AC-11) — un numéro TVA tel qu'il s'imprime : un numéro suisse (stocké
+/// normalisé, `CHE` + 9 chiffres) par `CheNumber::formatted`, suivi du suffixe de la langue du
+/// document (`suffixe` : la clé `invoice-pdf-vat`, *TVA*, *MWST*, *IVA*, *VAT*) ; tout autre
+/// numéro tel qu'il est stocké.
+pub(crate) fn numero_tva_imprime(numero: &str, suffixe: &str) -> String {
+    match CheNumber::new(numero) {
+        Ok(che) => format!("{} {suffixe}", che.formatted()),
+        Err(_) => numero.trim().to_string(),
+    }
+}
+
+/// Story 85-6 (AC-7) — un code TVA tel que les mentions le lisent : **son genre et son
+/// chiffre**, jamais son nom. Story 85-6b1 (AC-1) : par la seule conversion
+/// `VatCode → CodeLu` (`vat_lines::code_lu`), puis `CodeDeMention::from` — l'attribut
+/// d'autoliquidation compris. `None` pour une base incohérente (genre inconnu,
+/// juridiction mal formée, chiffre hors bornes : la mention est omise plutôt que le PDF
+/// refusé).
+pub(crate) fn code_de_mention(code: &VatCode) -> Option<CodeDeMention> {
+    kesh_db::repositories::vat_lines::code_lu(code)
+        .ok()
+        .map(|l| CodeDeMention::from(&l))
+}
+
+/// Story 85-6 (AC-7) — les codes des lignes d'un document, lus en une requête, scopés à la
+/// société (`vat_codes::find_by_ids_for_company`), sans doublon.
+pub(crate) async fn codes_de_mention(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+    code_ids: impl IntoIterator<Item = Option<i64>>,
+) -> Result<Vec<CodeDeMention>, AppError> {
+    let ids: Vec<i64> = code_ids
         .into_iter()
-        .map(|b| InvoiceVatLinePdf {
-            rate_percent: b.rate_percent,
-            amount: b.vat_amount,
+        .flatten()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let codes = vat_codes::find_by_ids_for_company(pool, company_id, &ids).await?;
+    Ok(codes
+        .iter()
+        .filter_map(|c| {
+            let lu = code_de_mention(c);
+            if lu.is_none() {
+                tracing::warn!("vat_codes {} : code incohérent, aucune mention", c.id);
+            }
+            lu
         })
-        .collect()
+        .collect())
+}
+
+/// Story 85-6 — ce qu'un document imprimé dit de la TVA, résolu **une fois** à sa date :
+/// les mentions (AC-7 à AC-9), le numéro de l'inscription de la société (AC-11, stocké
+/// normalisé, seulement à une date assujettie), le numéro TVA et le pays figés du client
+/// (AC-10).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct TvaDuDocument {
+    pub mentions: Vec<MentionTva>,
+    pub numero_societe: Option<String>,
+    pub numero_client: Option<String>,
+    pub pays: Option<String>,
+}
+
+impl TvaDuDocument {
+    /// Lit le statut TVA de la société à `date` par le seul lecteur existant
+    /// (`vat_settings::status_and_number_at`, filtre suisse, AC-8), puis résout les
+    /// mentions des `codes` (non assujetti : aucune, ni numéro de la société) et, Story
+    /// 85-6b1 (AC-10), l'autoliquidation si la case figée `autoliquidation` est cochée,
+    /// quel que soit l'assujettissement (C-6b-2).
+    pub(crate) async fn lire(
+        pool: &sqlx::MySqlPool,
+        company_id: i64,
+        date: NaiveDate,
+        codes: &[CodeDeMention],
+        pays: Option<String>,
+        numero_client: Option<String>,
+        autoliquidation: bool,
+    ) -> Result<Self, AppError> {
+        let (statut, numero_societe) =
+            vat_settings::status_and_number_at(pool, company_id, date).await?;
+        let assujetti = matches!(statut, StatutTva::Assujetti { .. });
+        Ok(Self {
+            mentions: mentions_du_document(codes, assujetti, autoliquidation),
+            numero_societe,
+            numero_client,
+            pays,
+        })
+    }
+
+    /// Le numéro TVA du client mis en forme pour le PDF, dans la langue de `suffixe` (celui
+    /// de la société passe par l'en-tête, [`entete_de_la_societe`]).
+    pub(crate) fn numero_client_imprime(&self, suffixe: &str) -> Option<String> {
+        self.numero_client
+            .as_deref()
+            .map(|n| numero_tva_imprime(n, suffixe))
+    }
 }
 
 /// Les lignes du PDF d'une facture, par [`ligne_pdf`] — pour le rendu et pour le contrôle
@@ -301,6 +388,23 @@ pub async fn render_document(
     // numéro ; les marques d'isolation de Fluent autour de N sont retirées (elles
     // entreraient dans la QR).
     let qr_message_prefix = qr_message_prefix_for(i18n, &locale, &document);
+    // Story 85-6 (AC-7 à AC-11) — la TVA du document, à la date de la facture : mentions,
+    // numéro de l'inscription, pays et numéro TVA figés du client. Le rappel reprend ceux
+    // de sa facture (AC-6) : même date, mêmes codes, même construction.
+    let codes = codes_de_mention(pool, company.id, lines.iter().map(|l| l.vat_code_id)).await?;
+    let tva = TvaDuDocument::lire(
+        pool,
+        company.id,
+        invoice.date,
+        &codes,
+        invoice.supply_country.clone(),
+        invoice.customer_vat_number.clone(),
+        // Story 85-6b1 (AC-10) : la case figée de la facture (`NULL` d'avant la
+        // story : décochée).
+        invoice.reverse_charge == Some(true),
+    )
+    .await?;
+    let qr_i18n = build_i18n(i18n, locale);
     let (qr_data, pdf_data) = build_qrbill_inputs(
         &invoice,
         &lines,
@@ -311,8 +415,9 @@ pub async fn render_document(
         &debtor_country,
         document,
         &qr_message_prefix,
+        &tva,
+        qr_i18n.get("invoice-pdf-vat"),
     )?;
-    let qr_i18n = build_i18n(i18n, locale);
 
     // Génération.
     let bytes = kesh_qrbill::generate_qr_bill_pdf(&qr_data, &pdf_data, &qr_i18n)
@@ -368,7 +473,9 @@ fn qr_unstructured_message(prefix: &str, number: &str) -> String {
 ///
 /// `qr_message_prefix` : le préfixe de la communication de la QR
 /// (« `<préfixe> <numéro>` »), résolu par l'appelant dans la langue du document
-/// (clé `invoice-qr-message-prefix`, Story 31-5, #504).
+/// (clé `invoice-qr-message-prefix`, Story 31-5, #504). `tva` : la TVA du document
+/// (Story 85-6), `suffixe_tva` : le suffixe des numéros TVA suisses dans la langue du
+/// document (clé `invoice-pdf-vat`).
 #[allow(clippy::too_many_arguments)]
 fn build_qrbill_inputs(
     invoice: &Invoice,
@@ -380,11 +487,13 @@ fn build_qrbill_inputs(
     debtor_country: &str,
     document: PdfDocument,
     qr_message_prefix: &str,
+    tva: &TvaDuDocument,
+    suffixe_tva: &str,
 ) -> Result<(QrBillData, InvoicePdfData), AppError> {
     // Story 66-1a (F6) — le créancier et l'en-tête de la société, partagés avec le
     // spécimen de l'e-mail d'essai (et, pour l'en-tête, avec l'avoir).
     let creditor = adresse_qr_du_creancier(company, creditor_country)?;
-    let entete = entete_de_la_societe(company);
+    let entete = entete_de_la_societe(company, tva.numero_societe.as_deref());
 
     // Adresse débiteur — STRUCTURÉE type S (#213). Requise et complète (NPA + localité).
     let Some(a) = contact.structured_address() else {
@@ -439,10 +548,10 @@ fn build_qrbill_inputs(
     // JAMAIS être présenté comme montant dû.
     //
     // Story 25-4-c4-a (#494) : arrondi à 5 centimes figé à la validation compris.
-    let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        invoice.rounding_amount,
-    );
+    // Story 85-3 (AC-8) : le total du PIED, selon la règle de la pièce — le même
+    // que l'écran, l'e-mail, le reste dû et l'écriture.
+    let pied = kesh_db::repositories::invoices::pied_de_facture(invoice, lines)?;
+    let total_ttc = pied.total;
 
     // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte les montants du texte et
     // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
@@ -487,10 +596,11 @@ fn build_qrbill_inputs(
     };
 
     let invoice_lines_pdf: Vec<InvoiceLinePdf> = lignes_pdf(lines);
-
-    // #151 : sous-total HT + ventilation TVA par taux (arrondi par ligne DC7).
-    let subtotal_ht: Decimal = lines.iter().map(|l| l.line_total).sum();
-    let vat_lines = vat_lines_pdf(lines.iter().map(|l| (l.line_total, l.vat_rate)));
+    let creditor_vat_number = entete
+        .vat_number
+        .as_deref()
+        .map(|n| numero_tva_imprime(n, suffixe_tva));
+    let debtor_vat_number = tva.numero_client_imprime(suffixe_tva);
 
     let pdf_data = InvoicePdfData {
         invoice_number: invoice
@@ -522,11 +632,13 @@ fn build_qrbill_inputs(
         // l'un des deux sites oubliait de renseigner le champ.
         debtor_client_number: contact.client_number.clone(),
         lines: invoice_lines_pdf,
-        subtotal_ht,
-        vat_lines,
-        // Story 25-4-c4-b : l'arrondi figé de la facture — un rappel montre aussi le sien.
-        rounding: invoice.rounding_amount,
-        total: total_ttc,
+        // Story 85-6 (AC-1) — le pied, construit une fois (règle de la pièce, arrondi figé :
+        // un rappel montre aussi le sien) ; le rendu le lit sans rien recalculer.
+        pied,
+        mentions: tva.mentions.clone(),
+        creditor_vat_number,
+        debtor_vat_number,
+        supply_country: tva.pays.clone(),
         currency: Currency::Chf,
         origin_reference: None,
         reminder,
@@ -545,14 +657,19 @@ pub(crate) struct EnteteSociete {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub website: Option<String>,
+    /// Story 85-6 (AC-11) — le numéro TVA de l'inscription qui couvre la date du document,
+    /// stocké normalisé (`CHE` + 9 chiffres), `None` à une date non assujettie.
+    pub vat_number: Option<String>,
 }
 
 /// Story 66-1a (#1771, F6) — **la seule** lecture des six champs d'en-tête de la société,
 /// **sans contrôle** : appelée par la facture ([`build_qrbill_inputs`]), l'avoir
 /// (`credit_notes::build_credit_note_pdf_data`) et le spécimen de l'e-mail d'essai. Une
 /// garde statique (`entete_lue_dans_la_seule_fonction_partagee`) exige que ces champs ne
-/// se lisent nulle part ailleurs dans ces trois modules.
-pub(crate) fn entete_de_la_societe(company: &Company) -> EnteteSociete {
+/// se lisent nulle part ailleurs dans ces trois modules. Pure et sans date : le numéro de
+/// l'inscription (`numero_tva`, Story 85-6) est lu **une fois** par l'appelant, à la date du
+/// document ([`TvaDuDocument::lire`]).
+pub(crate) fn entete_de_la_societe(company: &Company, numero_tva: Option<&str>) -> EnteteSociete {
     EnteteSociete {
         name: company.name.clone(),
         address_lines: split_lines(&company.address),
@@ -560,6 +677,7 @@ pub(crate) fn entete_de_la_societe(company: &Company) -> EnteteSociete {
         phone: company.phone.clone(),
         email: company.email.clone(),
         website: company.website.clone(),
+        vat_number: numero_tva.map(str::to_string),
     }
 }
 
@@ -610,7 +728,8 @@ pub(crate) fn build_i18n(bundle: &kesh_i18n::I18nBundle, locale: Locale) -> QrBi
         let value = bundle.format(&locale, key, None);
         entries.insert(key, value);
     }
-    QrBillI18n::new(entries)
+    // Story 85-6 (AC-13) — les taux du PDF s'écrivent dans la langue du document.
+    QrBillI18n::new(entries).avec_langue_taux(crate::helpers::langue_taux(locale))
 }
 
 /// Maps `QrBillError` to `AppError`. Business errors (invalid IBAN, field too
@@ -1188,7 +1307,7 @@ mod tests {
     #[test]
     fn l_entete_de_la_societe_porte_ses_six_champs() {
         assert_eq!(
-            entete_de_la_societe(&company_with_contact_details()),
+            entete_de_la_societe(&company_with_contact_details(), Some("CHE109322551")),
             EnteteSociete {
                 name: "Démo SA".into(),
                 address_lines: vec!["Rue du Lac 1".into(), "1000 Lausanne".into()],
@@ -1196,6 +1315,7 @@ mod tests {
                 phone: Some("+41 21 123 45 67".into()),
                 email: Some("contact@demo.ch".into()),
                 website: Some("https://demo.ch".into()),
+                vat_number: Some("CHE109322551".into()),
             }
         );
         let nue = kesh_db::entities::Company {
@@ -1205,10 +1325,86 @@ mod tests {
             website: None,
             ..company_with_contact_details()
         };
-        let e = entete_de_la_societe(&nue);
+        let e = entete_de_la_societe(&nue, None);
         assert_eq!(
-            (e.ide, e.phone, e.email, e.website),
-            (None, None, None, None)
+            (e.ide, e.phone, e.email, e.website, e.vat_number),
+            (None, None, None, None, None)
+        );
+    }
+
+    /// Story 85-6 (AC-10, AC-11) — un numéro suisse s'imprime mis en forme, suffixe de la
+    /// langue compris ; un autre numéro tel qu'il est stocké.
+    #[test]
+    fn un_numero_tva_s_imprime_mis_en_forme() {
+        assert_eq!(
+            numero_tva_imprime("CHE109322551", "TVA"),
+            "CHE-109.322.551 TVA"
+        );
+        assert_eq!(
+            numero_tva_imprime("CHE109322551", "MWST"),
+            "CHE-109.322.551 MWST"
+        );
+        assert_eq!(numero_tva_imprime("DE123456789", "TVA"), "DE123456789");
+        assert_eq!(
+            numero_tva_imprime("ABCDEFGHIJ1234567890", "IVA"),
+            "ABCDEFGHIJ1234567890"
+        );
+    }
+
+    /// Un code de vente fictif : nom, genre, chiffre.
+    fn code_fictif(nom: &str, genre: &str, chiffre: Option<i16>) -> VatCode {
+        VatCode {
+            id: 1,
+            company_id: 1,
+            code: nom.into(),
+            label: "Libellé fictif".into(),
+            kind: genre.into(),
+            form_box: chiffre,
+            rate_category: None,
+            valid_effective: true,
+            valid_net_tax_rate: true,
+            valid_flat_rate: true,
+            deductible_pct: Decimal::ONE_HUNDRED,
+            active: true,
+            version: 1,
+            created_at: chrono::NaiveDateTime::default(),
+            updated_at: chrono::NaiveDateTime::default(),
+            jurisdiction: "CH".into(),
+            reverse_charge: false,
+        }
+    }
+
+    /// **AC-7, M1** — la mention se lit par le genre et le chiffre, jamais par le nom :
+    /// renommer un code ne change pas sa mention, et un code au nom d'exportation sans le
+    /// chiffre 220 n'en appelle aucune.
+    #[test]
+    fn la_mention_se_lit_par_le_chiffre_et_non_par_le_nom() {
+        let mention = |c: &VatCode| {
+            mentions_du_document(&[code_de_mention(c).expect("genre connu")], true, false)
+        };
+        let exportation = code_fictif("EXPORT", "sale", Some(220));
+        let renomme = code_fictif("ZZZ-RENOMME", "sale", Some(220));
+        assert_eq!(mention(&exportation), vec![MentionTva::Exoneree]);
+        assert_eq!(mention(&renomme), vec![MentionTva::Exoneree]);
+        assert!(mention(&code_fictif("EXPORT", "sale", None)).is_empty());
+        assert!(mention(&code_fictif("EXPORT", "outside", Some(900))).is_empty());
+        assert_eq!(
+            code_de_mention(&code_fictif("X", "inconnu", Some(220))),
+            None
+        );
+        // Story 85-6b1 (AC-1) : une juridiction mal formée ou un chiffre hors bornes,
+        // que `code_lu` refuse, omettent aussi la mention.
+        let mut juridiction = code_fictif("X", "sale", Some(220));
+        juridiction.jurisdiction = "c".into();
+        assert_eq!(code_de_mention(&juridiction), None);
+        assert_eq!(code_de_mention(&code_fictif("X", "sale", Some(-1))), None);
+        // L'attribut passe par la conversion unique.
+        let mut dedie = code_fictif("PSETRUE", "sale", Some(221));
+        dedie.reverse_charge = true;
+        assert!(
+            code_de_mention(&dedie)
+                .expect("code cohérent")
+                .autoliquidation
         );
     }
 
@@ -1349,6 +1545,7 @@ mod tests {
             email: None,
             phone: None,
             ide_number: None,
+            vat_number: None,
             client_number: None,
             default_payment_terms: None,
             default_payment_terms_days: None,
@@ -1384,6 +1581,10 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            vat_rounding: Default::default(),
+            supply_country: None,
+            customer_vat_number: None,
+            reverse_charge: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
@@ -1452,9 +1653,11 @@ mod tests {
                 "CH",
                 doc,
                 "Facture",
+                &TvaDuDocument::default(),
+                "TVA",
             )
             .expect("montage exploitable");
-            assert_eq!(data.rounding, dec!(0.01));
+            assert_eq!(data.pied.arrondi, dec!(0.01));
         }
     }
 
@@ -1471,6 +1674,8 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         )
         .expect("le montage doit produire un PDF exploitable");
 
@@ -1520,6 +1725,8 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         )
         .expect("le montage doit produire un PDF exploitable");
 
@@ -1549,6 +1756,8 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         )
         .expect("le montage doit produire un PDF exploitable");
 
@@ -1572,10 +1781,58 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         )
         .expect("le montage doit produire un PDF exploitable");
 
         assert!(data.debtor_client_number.is_none());
+    }
+
+    /// Story 85-6 (AC-1, AC-10, AC-11) — la facture porte le pied, les mentions, les numéros
+    /// TVA mis en forme dans la langue du suffixe, et le pays figé ; sans TVA du document,
+    /// rien de tout cela.
+    #[test]
+    fn invoice_pdf_carries_the_vat_of_the_document() {
+        let tva = TvaDuDocument {
+            mentions: vec![MentionTva::ALetranger, MentionTva::Exclue],
+            numero_societe: Some("CHE109322551".into()),
+            numero_client: Some("DE123456789".into()),
+            pays: Some("DE".into()),
+        };
+        let (_qr, data) = build_qrbill_inputs(
+            &invoice(),
+            &lines_1081(),
+            &contact_with_structured_address(),
+            &company_with_contact_details(),
+            &primary_bank(),
+            "CH",
+            "CH",
+            PdfDocument::Invoice,
+            "Rechnung",
+            &tva,
+            "MWST",
+        )
+        .expect("montage exploitable");
+        assert_eq!(data.mentions, tva.mentions);
+        assert_eq!(
+            data.creditor_vat_number.as_deref(),
+            Some("CHE-109.322.551 MWST")
+        );
+        assert_eq!(data.debtor_vat_number.as_deref(), Some("DE123456789"));
+        assert_eq!(data.supply_country.as_deref(), Some("DE"));
+        assert_eq!(data.pied.net, dec!(1000.00));
+        assert_eq!(data.pied.total, dec!(1081.00));
+        let (_qr, nu) = inputs(&primary_bank(), PdfDocument::Invoice);
+        assert!(nu.mentions.is_empty());
+        assert_eq!(
+            (
+                nu.creditor_vat_number,
+                nu.debtor_vat_number,
+                nu.supply_country
+            ),
+            (None, None, None)
+        );
     }
 
     // ─── Story 25-4-b2 (#416) — le PDF de rappel ──────────────────────────
@@ -1593,6 +1850,8 @@ mod tests {
             line_total: dec!(1000.00),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             created_at: chrono::NaiveDateTime::default(),
         }]
     }
@@ -1618,6 +1877,8 @@ mod tests {
             "CH",
             document,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         )
         .expect("montage exploitable")
     }
@@ -1640,6 +1901,8 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Facture",
+            &TvaDuDocument::default(),
+            "TVA",
         );
         let err = res.err();
         assert!(matches!(err, Some(AppError::Internal(_))), "{err:?}");
@@ -1660,6 +1923,8 @@ mod tests {
             "CH",
             PdfDocument::Invoice,
             "Rechnung",
+            &TvaDuDocument::default(),
+            "MWST",
         )
         .expect("montage exploitable");
         assert_eq!(
@@ -1695,6 +1960,8 @@ mod tests {
                 "CH",
                 PdfDocument::Reminder(amounts),
                 "Rappel 2 de la facture",
+                &TvaDuDocument::default(),
+                "TVA",
             )
             .expect("montage exploitable");
 
@@ -1730,7 +1997,7 @@ mod tests {
             assert_eq!(r.amount_settled, dec!(900.00));
             assert_eq!(r.fees, dec!(20.00));
             assert_eq!(
-                rappel_pdf.total,
+                rappel_pdf.pied.total,
                 dec!(1081.00),
                 "le total imprimé reste le TTC"
             );
@@ -1773,6 +2040,8 @@ mod tests {
                 "CH",
                 PdfDocument::Reminder(nul),
                 "Facture",
+                &TvaDuDocument::default(),
+                "TVA",
             ),
             Err(AppError::ReminderNothingDue)
         ));

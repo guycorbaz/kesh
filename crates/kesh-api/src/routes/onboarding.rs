@@ -10,7 +10,14 @@
 //! - POST coordinates : step == 5
 //! - POST bank-account : step == 6
 //! - POST skip-bank : step == 6
+//! - POST finalize : step == 7
 //! - POST reset : aucun prérequis
+//!
+//! Droits (Story 113-1, #2072) : toutes les routes `POST` sont réservées à
+//! l'Administrateur en session (bloc `admin_routes` de `lib.rs` : `403 FORBIDDEN`
+//! au Comptable et au Consultation, `403 API_KEY_ADMIN_FORBIDDEN` à toute clé
+//! d'API) ; seule `GET state` est lue par tout rôle. Les gardes d'étape
+//! ci-dessus sont des états, la garde de groupe un droit.
 
 use axum::extract::State;
 use axum::{Extension, Json};

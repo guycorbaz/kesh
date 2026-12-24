@@ -47,6 +47,7 @@ Swiss accounting for self-employed people, small businesses and associations. Fr
 Swiss QR bill & SIX specification 2.2. Kesh generates the invoice as a PDF with receipt and payment part, and reads the QR code of supplier invoices. \\
 Bank statements & ISO 20022 camt.053, versions 001.04 and 001.08. CSV files in UTF-8 (with or without BOM) or ISO-8859-1/Windows-1252, detected automatically. Dedicated readers for Wise, PayPal and Stripe CSV files. \\
 Supplier payments & ISO 20022 pain.001.001.09 file, Swiss Payment Standards variant; debited account with a Swiss or Liechtenstein IBAN, no QR-IBAN. \\
+VAT codes & One code per line of invoice, credit note, product and supplier invoice (Swiss set of 31 codes), VAT number on contacts, VAT rounded per rate, reverse charge by the recipient with a notice on the PDF. \\
 VAT return & Federal Tax Administration form, effective method, drawn from the general ledger; eCH-0217 2.0.0 XML file to import into its portal, amended returns and annual reconciliation included. Filed return frozen and posted; payment proposed in bank reconciliation. \\
 Exports & Accounting data and audit log as a ZIP archive of CSV files, with SHA-256 fingerprints; attached documents and invoice PDFs are in the full backup. Reserved to the accountant and the administrator, closed to API keys. Reports as PDF or CSV. \\
 \end{tabular}
@@ -88,7 +89,7 @@ Licence & EUPL 1.2 (European Union Public Licence): free use, modification and r
 
 \fsection{Known limits}
 \begin{itemize}
-    \item Swiss VAT is not complete: only the return under the effective method (agreed consideration) is supported. Still to come: invoices coded as they are entered, the net tax rate and flat tax rate methods, and consideration received.
+    \item Swiss VAT is not complete: only the return under the effective method (agreed consideration) is supported. Still to come: the net tax rate and flat tax rate methods, and consideration received; documents of those years are written without a code, with a warning.
     \item Payroll is not handled in Kesh.
     \item The legal presentation of annual accounts is to be produced with your accountant.
     \item No fiscal year has been closed in Kesh yet.

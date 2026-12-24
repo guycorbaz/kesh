@@ -281,8 +281,11 @@ pub async fn resoudre_codage_in_tx(
             let lue = vat_lines::proposer_code_du_defaut(
                 tx,
                 company_id,
+                None,
+                None,
                 compte.default_vat_code_id,
                 date,
+                None,
             )
             .await?;
             codage.statut = Some(lue.statut);

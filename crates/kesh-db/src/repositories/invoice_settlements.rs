@@ -20,7 +20,7 @@ const COLUMNS: &str = "id, company_id, invoice_id, journal_entry_id, amount, fee
 
 use crate::entities::{InvoiceSettlement, NewInvoiceSettlement, NewJournalEntryLine};
 use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
-use crate::repositories::invoices::line_ttc_sql;
+use crate::repositories::invoices::line_ttc_selon_regle_sql;
 
 /// Forme **scalaire par facture** du total réglé — sous-requête corrélée.
 /// **Prérequis : alias `i` sur `invoices`.**
@@ -44,9 +44,10 @@ pub const INVOICE_SETTLED_DERIVED_JOIN_SQL: &str = "LEFT JOIN (SELECT invoice_id
 /// Forme **scalaire par facture** de l'avoir émis, **TTC** — `0` s'il n'y en
 /// a pas. **Prérequis : alias `i` sur `invoices`.**
 ///
-/// ⛔ **TTC, arrondi ligne par ligne** — la grandeur que l'écriture de l'avoir
-/// porte au crédit de la créance (`credit_notes::generate_credit_note_journal_lines` :
-/// `total_ht + total_vat`, TVA par [`kesh_core::accounting::vat::line_vat_amount`]).
+/// ⛔ **TTC, selon la règle de l'avoir** (par ligne pour `per_line`, par taux pour
+/// `per_rate`, Story 85-3) — la grandeur que l'écriture de l'avoir porte au crédit
+/// de la créance (`credit_notes::generate_credit_note_journal_lines` :
+/// `total_ht + total_vat`, la TVA contre-passée étant celle du pied de la facture).
 /// Le résiduel soustrait ce terme d'un TTC : il doit être dans la même unité.
 /// **Jamais `credit_notes.total_amount`**, qui est **HT** (miroir de
 /// `invoices.total_amount`) : le lire ici laissait la TVA d'une facture
@@ -62,9 +63,18 @@ pub const INVOICE_SETTLED_DERIVED_JOIN_SQL: &str = "LEFT JOIN (SELECT invoice_id
 /// recopie `rounding_amount` de sa facture, si bien qu'un avoir total éteint
 /// exactement le TTC arrondi. Le terme d'arrondi se somme sur `credit_notes`,
 /// **hors** de la somme des lignes — qui le compterait une fois par ligne.
+///
+/// Story 85-3 (AC-6, AC-13) : la TVA suit la règle de l'avoir (`cn.vat_rounding`,
+/// recopiée de sa facture), par [`line_ttc_selon_regle_sql!`].
 pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
     "((SELECT COALESCE(SUM(",
-    line_ttc_sql!("cl."),
+    line_ttc_selon_regle_sql!(
+        "cn.vat_rounding",
+        "credit_note_lines",
+        "cl",
+        "cl.",
+        "credit_note_id"
+    ),
     "), 0) FROM credit_note_lines cl \
      INNER JOIN credit_notes cn ON cn.id = cl.credit_note_id \
      WHERE cn.invoice_id = i.id AND cn.status = 'issued') \
@@ -81,12 +91,22 @@ pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
 /// Source unique de [`INVOICE_CREDITED_DERIVED_JOIN_SQL`] (avoir émis d'une
 /// facture) et de la projection `total_ttc` de `credit_notes::list` (liste des
 /// avoirs) : les deux formes ne peuvent pas diverger.
+///
+/// Story 85-3 (AC-6) : la dérivée joint l'en-tête de l'avoir (`hc`) pour lire sa
+/// règle ; `cl_ttc.ttc` est le TTC des lignes selon cette règle.
 macro_rules! credit_note_ttc_derived_sql {
     () => {
         concat!(
             "LEFT JOIN (SELECT cl.credit_note_id, SUM(",
-            line_ttc_sql!("cl."),
-            ") AS ttc FROM credit_note_lines cl GROUP BY cl.credit_note_id) cl_ttc \
+            $crate::repositories::invoices::line_ttc_selon_regle_sql!(
+                "hc.vat_rounding",
+                "credit_note_lines",
+                "cl",
+                "cl.",
+                "credit_note_id"
+            ),
+            ") AS ttc FROM credit_note_lines cl INNER JOIN credit_notes hc \
+             ON hc.id = cl.credit_note_id GROUP BY cl.credit_note_id) cl_ttc \
              ON cl_ttc.credit_note_id = cn.id"
         )
     };
@@ -376,8 +396,9 @@ pub fn settlement_journal_lines(
 }
 
 /// Les lignes de l'écriture d'un **solde** (Story 25-4-d2a, #384) : débit du
-/// compte de la nature `arrondi(amount) − Σ TVA`, débit de la TVA due par taux
-/// (une ligne par part, toutes sur `vat_account_id`), crédit de la créance
+/// compte de la nature `arrondi(amount) − Σ TVA`, débit de la TVA par taux
+/// (une ligne par part, chacune sur le compte de TVA **que la vente a crédité**
+/// pour ce taux, Story 85-1), crédit de la créance
 /// `amount` — le reste **exact**, qui peut porter quatre décimales.
 ///
 /// La **fraction de centime** (`amount − arrondi(amount)`, un demi-centime au
@@ -390,58 +411,32 @@ pub fn settlement_journal_lines(
 /// ⛔ Garde `Σ TVA < amount` → [`DbError::Invariant`] : le débit du compte de la
 /// nature doit rester strictement positif (`chk_jel_debit_credit_exclusive`).
 /// Inatteignable par le prorata ([`kesh_core::accounting::vat::write_off_vat_shares`]),
-/// elle protège la fonction de ce qu'on lui passe. Des parts sans compte de TVA
-/// sont de même une erreur de l'appelant.
+/// elle protège la fonction de ce qu'on lui passe. Chaque part porte son compte
+/// ([`PartDeSolde`]) : une part sans compte est irreprésentable.
 ///
-/// Toutes les lignes sont **sans code TVA** : c'est l'écriture d'un solde non
-/// codé (le **repli** du correctif #2167), enveloppe de
-/// [`write_off_journal_lines_with_vat`] sans attributs.
+/// Story 85-5 (AC-6) : une part **codée** porte ses attributs de TVA (code de la
+/// vente, rôle lu sur la ligne de TVA de la vente, groupe propre à l'écriture du
+/// solde, base déclarée = la base de la part) ; la ligne de la nature et la
+/// fraction de centime restent sans code (C-5-1). C'est aussi la forme du
+/// **repli recodé** du correctif #2167 (document non codé, vente recodée) : les
+/// parts du repli portent les attributs de la ligne de TVA de la vente de leur
+/// taux, comptes, montants et ordre inchangés.
+///
+/// Story 85-5, revue de code P1 (H1, C-5-21) : `bases_codees` — la base d'une
+/// part **sans TVA** (exportation, prestation à l'étranger, exclue), en **ligne
+/// de base codée au débit du compte de la nature**, prélevée sur son débit, pour
+/// que le formulaire réduise le chiffre de la vente. Vide pour le repli et pour
+/// une nature de type charge (l'appelant décide). Le reste du débit de la
+/// nature, s'il en reste, demeure une ligne sans code.
 pub fn write_off_journal_lines(
     nature_account_id: i64,
     receivable_account_id: i64,
-    vat_account_id: Option<i64>,
     rounding_account_id: Option<i64>,
     amount: Decimal,
-    vat_shares: &[kesh_core::accounting::vat::VatRateShare],
+    vat_shares: &[PartDeSolde],
+    bases_codees: &[BaseDeSolde],
 ) -> Result<Vec<NewJournalEntryLine>, DbError> {
-    write_off_journal_lines_with_vat(
-        nature_account_id,
-        receivable_account_id,
-        vat_account_id,
-        rounding_account_id,
-        amount,
-        vat_shares,
-        None,
-    )
-}
-
-/// Les lignes de l'écriture d'un solde ([`write_off_journal_lines`]), où
-/// **chaque ligne de TVA due d'une part** reçoit, si `share_vat` est donné, les
-/// attributs TVA de **sa** part (correctif #2167, C-2167-1) : `share_vat[i]` va
-/// à la ligne de `vat_shares[i]`. La ligne de la nature, la fraction de centime
-/// et la créance restent **sans code** ; comptes, montants, ordre et nombre des
-/// lignes sont ceux de `share_vat = None` — seuls les attributs diffèrent.
-///
-/// ⛔ `share_vat` d'une autre longueur que `vat_shares` → [`DbError::Invariant`].
-pub fn write_off_journal_lines_with_vat(
-    nature_account_id: i64,
-    receivable_account_id: i64,
-    vat_account_id: Option<i64>,
-    rounding_account_id: Option<i64>,
-    amount: Decimal,
-    vat_shares: &[kesh_core::accounting::vat::VatRateShare],
-    share_vat: Option<&[crate::entities::LineVat]>,
-) -> Result<Vec<NewJournalEntryLine>, DbError> {
-    if let Some(attrs) = share_vat
-        && attrs.len() != vat_shares.len()
-    {
-        return Err(DbError::Invariant(format!(
-            "solde : {} attributs TVA pour {} parts",
-            attrs.len(),
-            vat_shares.len()
-        )));
-    }
-    let total_vat: Decimal = vat_shares.iter().map(|s| s.vat_amount).sum();
+    let total_vat: Decimal = vat_shares.iter().map(|p| p.share.vat_amount).sum();
     if total_vat >= amount {
         return Err(DbError::Invariant(format!(
             "solde : la TVA corrigée ({total_vat}) atteint le montant soldé ({amount})"
@@ -466,11 +461,30 @@ pub fn write_off_journal_lines_with_vat(
             "solde : le débit du compte de la nature ({nature_debit}) n'est pas positif"
         )));
     }
+    // Les bases codées des parts sans TVA sont prélevées sur le débit de la
+    // nature ; elles ne peuvent pas le dépasser.
+    let total_bases: Decimal = bases_codees.iter().map(|b| b.montant).sum();
+    let reste_de_la_nature = nature_debit - total_bases;
+    if reste_de_la_nature < Decimal::ZERO || bases_codees.iter().any(|b| b.montant <= Decimal::ZERO)
+    {
+        return Err(DbError::Invariant(format!(
+            "solde : les bases codées ({total_bases}) dépassent le débit de la nature \
+             ({nature_debit}) ou ne sont pas positives"
+        )));
+    }
     let mut lines = Vec::new();
-    if !nature_debit.is_zero() {
+    lines.extend(bases_codees.iter().map(|b| NewJournalEntryLine {
+        account_id: nature_account_id,
+        debit: b.montant,
+        credit: Decimal::ZERO,
+        project_id: None,
+        foreign: None,
+        vat: Some(b.vat.clone()),
+    }));
+    if !reste_de_la_nature.is_zero() {
         lines.push(NewJournalEntryLine {
             account_id: nature_account_id,
-            debit: nature_debit,
+            debit: reste_de_la_nature,
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
@@ -500,24 +514,14 @@ pub fn write_off_journal_lines_with_vat(
             vat: None,
         });
     }
-    if !vat_shares.is_empty() {
-        let vat_account_id = vat_account_id.ok_or_else(|| {
-            DbError::Invariant("solde : des parts de TVA sans compte de TVA due".into())
-        })?;
-        lines.extend(
-            vat_shares
-                .iter()
-                .enumerate()
-                .map(|(i, share)| NewJournalEntryLine {
-                    account_id: vat_account_id,
-                    debit: share.vat_amount,
-                    credit: Decimal::ZERO,
-                    project_id: None,
-                    foreign: None,
-                    vat: share_vat.map(|attrs| attrs[i].clone()),
-                }),
-        );
-    }
+    lines.extend(vat_shares.iter().map(|p| NewJournalEntryLine {
+        account_id: p.account_id,
+        debit: p.share.vat_amount,
+        credit: Decimal::ZERO,
+        project_id: None,
+        foreign: None,
+        vat: p.vat.clone(),
+    }));
     lines.push(NewJournalEntryLine {
         account_id: receivable_account_id,
         debit: Decimal::ZERO,
@@ -529,8 +533,33 @@ pub fn write_off_journal_lines_with_vat(
     Ok(lines)
 }
 
+/// Une part de TVA d'un solde, avec le compte qu'elle débite (Story 85-1 : le
+/// compte de TVA de la vente) et, pour une part codée, ses attributs de TVA
+/// (Story 85-5, AC-6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartDeSolde {
+    /// La part (taux, base, TVA, code).
+    pub share: kesh_core::accounting::vat::VatRateShare,
+    /// Le compte de TVA débité.
+    pub account_id: i64,
+    /// Les attributs de la ligne de TVA, `None` pour une part non codée.
+    pub vat: Option<kesh_core::accounting::vat_lines::LineVat>,
+}
+
+/// La base d'une part **sans TVA** d'un solde codé, écrite en ligne de base
+/// codée au débit du compte de la nature (Story 85-5, revue de code P1, H1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseDeSolde {
+    /// La base de la part, au centime, strictement positive.
+    pub montant: Decimal,
+    /// Les attributs : code de la vente, rôle `base`, groupe propre à l'écriture.
+    pub vat: kesh_core::accounting::vat_lines::LineVat,
+}
+
 /// La ventilation figée d'un solde, telle que persistée en `write_off_vat` :
-/// `[{ratePercent, baseHt, vatAmount}]`, montants en chaînes décimales.
+/// `[{ratePercent, baseHt, vatAmount, vatCodeId?}]`, montants en chaînes
+/// décimales ; `vatCodeId` (nombre) seulement pour une part codée (Story 85-5,
+/// AC-8 : clé additive, la forme d'avant reste lisible par un lecteur ancien).
 pub fn write_off_vat_json(
     shares: &[kesh_core::accounting::vat::VatRateShare],
 ) -> serde_json::Value {
@@ -538,11 +567,15 @@ pub fn write_off_vat_json(
         shares
             .iter()
             .map(|s| {
-                serde_json::json!({
+                let mut v = serde_json::json!({
                     "ratePercent": s.rate_percent.to_string(),
                     "baseHt": s.base_ht.to_string(),
                     "vatAmount": s.vat_amount.to_string(),
-                })
+                });
+                if let (Some(code), Some(o)) = (s.vat_code_id, v.as_object_mut()) {
+                    o.insert("vatCodeId".into(), code.into());
+                }
+                v
             })
             .collect(),
     )
@@ -550,10 +583,13 @@ pub fn write_off_vat_json(
 
 /// Relit la ventilation figée d'un solde (`write_off_vat`), telle que l'écrit
 /// [`write_off_vat_json`] — la forme ne vit qu'ici (Story 25-4-d2c, #384).
+/// Lit l'ancienne forme (sans `vatCodeId`, part non codée) et la neuve (Story
+/// 85-5, AC-8).
 ///
-/// Une forme fausse — pas un tableau, clé absente, valeur non chaîne, décimal
-/// illisible — est une **erreur** (message décrivant le défaut), jamais un zéro :
-/// la syntaxe JSON, elle, est garantie par la contrainte `json_valid` de la base.
+/// Une forme fausse — pas un tableau, clé de montant absente, valeur non chaîne,
+/// décimal illisible, `vatCodeId` présent mais non entier — est une **erreur**
+/// (message décrivant le défaut), jamais un zéro : la syntaxe JSON, elle, est
+/// garantie par la contrainte `json_valid` de la base.
 pub fn parse_write_off_vat(
     value: &serde_json::Value,
 ) -> Result<Vec<kesh_core::accounting::vat::VatRateShare>, String> {
@@ -570,10 +606,17 @@ pub fn parse_write_off_vat(
                 raw.parse::<Decimal>()
                     .map_err(|e| format!("write_off_vat : « {key} » illisible ({raw}) : {e}"))
             };
+            let vat_code_id = match item.get("vatCodeId") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(v) => Some(v.as_i64().ok_or_else(|| {
+                    format!("write_off_vat : « vatCodeId » non entier dans {item}")
+                })?),
+            };
             Ok(kesh_core::accounting::vat::VatRateShare {
                 rate_percent: field("ratePercent")?,
                 base_ht: field("baseHt")?,
                 vat_amount: field("vatAmount")?,
+                vat_code_id,
             })
         })
         .collect()
@@ -671,8 +714,8 @@ pub fn amount_due_scalar_sql() -> String {
 
 /// Ce qui reste dû sur une facture : `TTC − avoir émis − Σ règlements`.
 ///
-/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir sont
-/// arrondis ligne par ligne par la même formule (`line_ttc_sql!`) ; les
+/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir suivent la
+/// règle de leur pièce par la même formule (`line_ttc_selon_regle_sql!`) ; les
 /// règlements sont des montants encaissés, donc TTC par nature.
 ///
 /// ⚠️ **Calculé, jamais stocké.** C'est la seule source de vérité du « combien
@@ -846,6 +889,304 @@ pub async fn sale_rounding_account(
 }
 
 // ---------------------------------------------------------------------------
+// Story 85-1 (#525, #1198) — la TVA d'une vente se lit sur son écriture
+// ---------------------------------------------------------------------------
+
+/// Les rôles de ligne que le lecteur [`sale_vat_lines`] reconnaît comme lignes de
+/// TVA d'une vente **codée** : **une seule constante** (Story 85-1, C-1-10). La
+/// requête du lecteur la reçoit comme liste de valeurs (chacune liée par
+/// `as_str()`) ; aucun rôle n'est écrit en dur dans la requête ni dans une
+/// comparaison. L'Epic 87 (87-1a) y ajoute le rôle de la TVA différée en une
+/// ligne ; le lecteur rend alors le rôle de chaque ligne, sans autre changement.
+pub const SALE_VAT_LINE_ROLES: [kesh_core::accounting::vat_lines::VatLineRole; 1] =
+    [kesh_core::accounting::vat_lines::VatLineRole::Tax];
+
+/// Une ligne de TVA de l'écriture de vente, telle que l'avoir et le solde la
+/// contre-passent (Story 85-1, AC-1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaleVatLine {
+    /// Le compte que la vente a crédité.
+    pub account_id: i64,
+    /// Le crédit de la ligne.
+    pub amount: Decimal,
+    /// Le taux de la ligne, en **forme positionnelle** seulement (la ligne y est
+    /// appariée à un taux de la TVA attendue) ; `None` en forme codée (une ligne
+    /// par code : pas de taux à lire, la ventilation par code est à la 85-5).
+    pub rate_percent: Option<Decimal>,
+    /// Le code TVA de la ligne, en forme codée.
+    pub vat_code_id: Option<i64>,
+    /// Le groupe de la ligne, en forme codée.
+    pub vat_group: Option<i16>,
+    /// Le rôle porté **par la ligne** en forme codée (jamais supposé d'après la
+    /// constante) ; `None` en forme positionnelle, même si la ligne porte un rôle
+    /// en base (recodage partiel : ce rôle n'a pas servi à la lecture).
+    pub vat_role: Option<kesh_core::accounting::vat_lines::VatLineRole>,
+}
+
+/// Les lignes de TVA de l'écriture de vente `sale_entry_id`, lues pour que
+/// l'avoir et le solde les contre-passent **sur leur compte** (Story 85-1) —
+/// [`sale_vat_lines_with_roles`] avec [`SALE_VAT_LINE_ROLES`].
+///
+/// `expected` : la TVA attendue par taux — la projection du pied de la facture
+/// **selon la règle de la facture** (`Pied::tva_attendue_par_taux`, Story 85-3 :
+/// montants > 0, taux croissants) ; `rounding_amount` :
+/// l'arrondi figé de la facture (sans lui, la dernière ligne d'une facture
+/// arrondie serait prise pour de la TVA).
+pub async fn sale_vat_lines(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    sale_entry_id: i64,
+    expected: &std::collections::BTreeMap<Decimal, Decimal>,
+    rounding_amount: Decimal,
+) -> Result<Vec<SaleVatLine>, DbError> {
+    sale_vat_lines_with_roles(
+        conn,
+        company_id,
+        sale_entry_id,
+        expected,
+        rounding_amount,
+        &SALE_VAT_LINE_ROLES,
+    )
+    .await
+}
+
+/// Le cœur de [`sale_vat_lines`], avec les rôles lus en paramètre (la constante
+/// [`SALE_VAT_LINE_ROLES`] en est l'unique source de production).
+///
+/// - **Facture sans TVA** (`expected` vide) : liste vide, **aucune lecture**.
+/// - **Forme codée** : l'écriture porte des lignes dont le rôle est l'un des
+///   `roles`, toutes au crédit, **dont la somme égale celle de `expected`** :
+///   ce sont ces lignes, telles quelles. La comparaison est une **somme**, non un
+///   taux par ligne : tant que la 85-5 n'a pas ventilé par code, ce que la forme
+///   codée peut garantir, c'est le total.
+/// - **Forme positionnelle** (toute écriture non codée, et toute écriture dont
+///   les lignes de rôle lu ne passent pas le test précédent — recodage partiel) :
+///   avec `n` lignes, `r = 1` si l'arrondi est non nul, `K` taux attendus, il faut
+///   `n ≥ 2 + K + r` ; les `K` lignes qui précèdent l'arrondi éventuel doivent
+///   avoir `debit = 0` et `credit` égal au montant du taux correspondant, par
+///   taux croissant. Même doctrine que [`sale_rounding_account`] : un lecteur
+///   positionnel **recoupe** ce qu'il lit.
+///
+/// Sinon : [`DbError::SaleVatNotFound`]. Portée par `je.company_id`. Aucun
+/// verrou : les lignes d'une écriture de vente sont gelées pour leurs comptes et
+/// leurs montants (leurs attributs de TVA, non : le recodage les pose en place,
+/// d'où la recoupe par la somme).
+///
+/// **Réservée aux tests** (`pub` parce que les tests d'intégration sont un autre
+/// crate) : aucun appelant de production ne passe d'autres rôles que
+/// [`SALE_VAT_LINE_ROLES`] ; le test `lecteur_roles_lus_par_une_seule_constante`
+/// le garde.
+#[doc(hidden)]
+pub async fn sale_vat_lines_with_roles(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    sale_entry_id: i64,
+    expected: &std::collections::BTreeMap<Decimal, Decimal>,
+    rounding_amount: Decimal,
+    roles: &[kesh_core::accounting::vat_lines::VatLineRole],
+) -> Result<Vec<SaleVatLine>, DbError> {
+    use kesh_core::accounting::vat_lines::VatLineRole;
+    if expected.is_empty() {
+        return Ok(Vec::new());
+    }
+    let not_found = || DbError::SaleVatNotFound {
+        sale_entry_id,
+        expected: expected.iter().map(|(r, a)| (*r, *a)).collect(),
+    };
+    let expected_sum: Decimal = expected.values().copied().sum();
+
+    // Forme codée : les lignes dont le rôle est l'un des rôles lus.
+    if !roles.is_empty() {
+        let mut qb: sqlx::QueryBuilder<sqlx::MySql> = sqlx::QueryBuilder::new(
+            "SELECT jel.account_id, jel.debit, jel.credit, jel.vat_code_id, jel.vat_role, \
+             jel.vat_group FROM journal_entry_lines jel \
+             JOIN journal_entries je ON je.id = jel.entry_id \
+             WHERE jel.entry_id = ",
+        );
+        qb.push_bind(sale_entry_id)
+            .push(" AND je.company_id = ")
+            .push_bind(company_id)
+            .push(" AND jel.vat_role IN (");
+        {
+            let mut sep = qb.separated(", ");
+            for role in roles {
+                sep.push_bind(role.as_str());
+            }
+        }
+        qb.push(") ORDER BY jel.id");
+        #[allow(clippy::type_complexity)]
+        let coded: Vec<(
+            i64,
+            Decimal,
+            Decimal,
+            Option<i64>,
+            Option<String>,
+            Option<i16>,
+        )> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        let credit_sum: Decimal = coded.iter().map(|l| l.2).sum();
+        if !coded.is_empty() && coded.iter().all(|l| l.1.is_zero()) && credit_sum == expected_sum {
+            return coded
+                .into_iter()
+                .map(|(account_id, _, credit, code, role, group)| {
+                    let vat_role = role
+                        .as_deref()
+                        .map(str::parse::<VatLineRole>)
+                        .transpose()
+                        .map_err(|e| DbError::Invariant(format!("écriture de vente : {e}")))?;
+                    Ok(SaleVatLine {
+                        account_id,
+                        amount: credit,
+                        rate_percent: None,
+                        vat_code_id: code,
+                        vat_group: group,
+                        vat_role,
+                    })
+                })
+                .collect();
+        }
+    }
+
+    // Forme positionnelle, recoupée.
+    let all: Vec<(i64, Decimal, Decimal)> = sqlx::query_as(
+        "SELECT jel.account_id, jel.debit, jel.credit FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         WHERE jel.entry_id = ? AND je.company_id = ? ORDER BY jel.id",
+    )
+    .bind(sale_entry_id)
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let n = all.len();
+    let r = usize::from(!rounding_amount.is_zero());
+    let k = expected.len();
+    if n < 2 + k + r {
+        return Err(not_found());
+    }
+    let window = &all[n - r - k..n - r];
+    let mut lines = Vec::with_capacity(k);
+    for ((rate, amount), (account_id, debit, credit)) in expected.iter().zip(window) {
+        if !debit.is_zero() || credit != amount {
+            return Err(not_found());
+        }
+        lines.push(SaleVatLine {
+            account_id: *account_id,
+            amount: *credit,
+            rate_percent: Some(*rate),
+            vat_code_id: None,
+            vat_group: None,
+            vat_role: None,
+        });
+    }
+    Ok(lines)
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-5 (refs #391) — les lignes de l'écriture de vente, telles quelles
+// ---------------------------------------------------------------------------
+
+/// Une ligne de l'écriture de vente, avec ses attributs de TVA (Story 85-5,
+/// AC-3) : ce que l'avoir d'une vente codée contre-passe ligne par ligne, et ce
+/// que la décision de codage d'une diminution lit (présence d'un attribut).
+///
+/// Le rôle est porté par `vat` sous le type [`kesh_core::accounting::vat_lines::VatLineRole`],
+/// **lu** sur la ligne et jamais supposé : 87-1a y lira les rôles différés sans
+/// changement de ce lecteur ni du miroir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaleEntryLine {
+    /// Le compte de la ligne.
+    pub account_id: i64,
+    /// Le débit.
+    pub debit: Decimal,
+    /// Le crédit.
+    pub credit: Decimal,
+    /// Les attributs de TVA (code, rôle, groupe, base déclarée), `None` pour une
+    /// ligne sans code.
+    pub vat: Option<kesh_core::accounting::vat_lines::LineVat>,
+}
+
+/// Sonde de comptage des lectures de [`sale_entry_lines`] (Story 85-5, test de
+/// la lecture unique de la décision, M10). **Réservée aux tests** : aucune
+/// logique ne la lit.
+#[doc(hidden)]
+pub static SALE_ENTRY_LINES_READS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// Les lignes de l'écriture de vente `sale_entry_id`, dans l'ordre de `jel.id`,
+/// avec leurs attributs de TVA (Story 85-5, AC-3) — **lecteur unique**, à côté
+/// de [`sale_vat_lines`] et mêmes conventions : portée par `je.company_id`
+/// (une écriture d'une autre société rend une liste vide), aucun verrou (les
+/// comptes et montants d'une écriture de vente sont gelés).
+///
+/// L'appelant (avoir, solde) le lit **une seule fois** et passe le résultat à la
+/// décision de codage ([`super::diminutions_tva`]) : aucune étape ne le relit.
+/// Un attribut de TVA incomplet (code sans rôle ou sans groupe, rôle inconnu)
+/// est un [`DbError::Invariant`] (les contraintes de la base l'excluent).
+pub async fn sale_entry_lines(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    sale_entry_id: i64,
+) -> Result<Vec<SaleEntryLine>, DbError> {
+    use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
+    SALE_ENTRY_LINES_READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(
+        i64,
+        Decimal,
+        Decimal,
+        Option<i64>,
+        Option<String>,
+        Option<i16>,
+        Option<Decimal>,
+    )> = sqlx::query_as(
+        "SELECT jel.account_id, jel.debit, jel.credit, jel.vat_code_id, jel.vat_role, \
+         jel.vat_group, jel.vat_base_amount FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         WHERE jel.entry_id = ? AND je.company_id = ? ORDER BY jel.id",
+    )
+    .bind(sale_entry_id)
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    rows.into_iter()
+        .map(|(account_id, debit, credit, code, role, group, base)| {
+            let vat = match code {
+                None => None,
+                Some(code_id) => {
+                    let invariant = |quoi: &str| {
+                        DbError::Invariant(format!(
+                            "écriture de vente {sale_entry_id} : ligne codée sans {quoi}"
+                        ))
+                    };
+                    let role = role
+                        .as_deref()
+                        .ok_or_else(|| invariant("rôle"))?
+                        .parse::<VatLineRole>()
+                        .map_err(|e| DbError::Invariant(format!("écriture de vente : {e}")))?;
+                    Some(LineVat {
+                        code_id,
+                        role,
+                        group: group.ok_or_else(|| invariant("groupe"))?,
+                        base_amount: base,
+                    })
+                }
+            };
+            Ok(SaleEntryLine {
+                account_id,
+                debit,
+                credit,
+                vat,
+            })
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
 // Story 15-6b (#474) — un règlement ne vise pas le compte qu'il solde
 // ---------------------------------------------------------------------------
 
@@ -872,8 +1213,6 @@ pub enum GapAccountRole {
     Rounding,
     /// Le compte d'une nature `discount`, `bank_fees` ou `bad_debt`.
     WriteOffNature,
-    /// `default_vat_payable_account_id` (solde du reste).
-    VatPayable,
     /// `company_dunning_settings.fee_income_account_id` : le compte de produit
     /// des frais de rappel encaissés (Story 67-1a, D2, M4).
     DunningFeeIncome,
@@ -908,7 +1247,6 @@ impl ClaimSubject {
             Self::Designated(GapAccountRole::WriteOffNature) => {
                 SettlementAccountRole::WriteOffNature
             }
-            Self::Designated(GapAccountRole::VatPayable) => SettlementAccountRole::VatPayable,
             Self::Designated(GapAccountRole::DunningFeeIncome) => {
                 SettlementAccountRole::DunningFeeIncome
             }
@@ -1385,18 +1723,33 @@ mod tests {
                 rate_percent: dec!(8.10),
                 base_ht: dec!(123.45),
                 vat_amount: dec!(10.00),
+                vat_code_id: None,
             },
             VatRateShare {
                 rate_percent: dec!(2.60),
                 base_ht: dec!(50.0000),
                 vat_amount: dec!(1.30),
+                vat_code_id: Some(42),
             },
         ];
-        assert_eq!(
-            parse_write_off_vat(&write_off_vat_json(&shares)),
-            Ok(shares)
-        );
+        let json = write_off_vat_json(&shares);
+        // Story 85-5 (AC-8) : clé additive, absente d'une part non codée.
+        assert!(json[0].get("vatCodeId").is_none(), "{json}");
+        assert_eq!(json[1]["vatCodeId"], serde_json::json!(42));
+        assert_eq!(parse_write_off_vat(&json), Ok(shares));
         assert_eq!(parse_write_off_vat(&serde_json::json!([])), Ok(vec![]));
+    }
+
+    /// Story 85-5 (AC-8) — l'ancienne forme (sans `vatCodeId`) se lit, part non
+    /// codée ; la neuve rend le code.
+    #[test]
+    fn la_ventilation_ancienne_et_neuve_se_lisent() {
+        let ancienne =
+            serde_json::json!([{"ratePercent": "8.10", "baseHt": "10.00", "vatAmount": "0.81"}]);
+        let neuve = serde_json::json!([{"ratePercent": "8.10", "baseHt": "10.00",
+            "vatAmount": "0.81", "vatCodeId": 7}]);
+        assert_eq!(parse_write_off_vat(&ancienne).unwrap()[0].vat_code_id, None);
+        assert_eq!(parse_write_off_vat(&neuve).unwrap()[0].vat_code_id, Some(7));
     }
 
     /// Story 25-4-d2c — chaque forme fausse est une erreur, jamais un zéro.
@@ -1411,6 +1764,8 @@ mod tests {
             serde_json::json!([{"ratePercent": 8.1, "baseHt": "1", "vatAmount": "0.08"}]),
             serde_json::json!([{"ratePercent": "8.1", "baseHt": "1", "vatAmount": "abc"}]),
             serde_json::json!(["8.1"]),
+            serde_json::json!([{"ratePercent": "8.1", "baseHt": "1", "vatAmount": "0.08",
+                "vatCodeId": "7"}]),
         ] {
             assert!(parse_write_off_vat(&bad).is_err(), "accepté : {bad}");
         }
@@ -1451,11 +1806,6 @@ mod tests {
                 ClaimSubject::Designated(GapAccountRole::WriteOffNature),
                 ClaimSide::Receivable,
                 SettlementAccountRole::WriteOffNature,
-            ),
-            (
-                ClaimSubject::Designated(GapAccountRole::VatPayable),
-                ClaimSide::Receivable,
-                SettlementAccountRole::VatPayable,
             ),
         ];
         for (subject, claim, role) in cases {

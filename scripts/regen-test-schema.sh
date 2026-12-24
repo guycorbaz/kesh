@@ -200,6 +200,7 @@ fi
 # en passe 2.)*
 # Les 61 fichiers se terminent tous par `;` — vérifié — donc la concaténation
 # forme des statements bien séparés.
+# shellcheck disable=SC2046 # noms de migrations sans espace ; le tri `LC_ALL=C` de `ls` est voulu
 LC_ALL=C cat $(LC_ALL=C ls -1 crates/kesh-db/migrations/*.sql) \
     | "$CLI_BIN" --defaults-extra-file="$CNF" "$SQUASH_DB"
 echo "  $MIGRATION_COUNT migrations appliquées (session unique)"

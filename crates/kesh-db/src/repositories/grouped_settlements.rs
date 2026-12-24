@@ -34,6 +34,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
+use crate::entities::bank_account::BankAccountKind;
 use crate::entities::{
     Invoice, NewInvoiceSettlement, NewJournalEntry, NewJournalEntryLine, SupplierInvoice,
 };
@@ -202,6 +203,9 @@ pub enum GroupRefusal {
     BankAccountNotFound,
     /// Le compte bancaire est clos.
     BankAccountClosed,
+    /// Le compte bancaire est une carte de crédit : une facture client ne s'y
+    /// règle pas (Story 111-9, #1033 ; même règle que le dialogue de règlement).
+    SettlementAccountIsCreditCard,
     /// Un compte que l'écriture écrirait coïncide avec un compte de tiers
     /// (`D X / C X`) — `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, avec les
     /// rôles réels de [`SettlementAccountRole`] : `Counterparty` (le compte de
@@ -762,18 +766,19 @@ async fn settle_client_inner(
 
     // (5) Le compte bancaire : lié, ouvert, non archivé ; le compte de banque
     //     n'est le compte de créance d'aucune facture.
-    let bank_row: Option<(Option<i64>, bool)> = sqlx::query_as(
-        "SELECT journal_account_id, archived FROM bank_accounts WHERE company_id = ? AND id = ?",
+    let bank_row: Option<(Option<i64>, bool, BankAccountKind)> = sqlx::query_as(
+        "SELECT journal_account_id, archived, account_kind FROM bank_accounts \
+         WHERE company_id = ? AND id = ?",
     )
     .bind(company_id)
     .bind(bank_account_id)
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let bank_ledger_account_id = match bank_row {
-        None | Some((_, true)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
-        Some((None, false)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
-        Some((Some(id), false)) => id,
+    let (bank_ledger_account_id, bank_kind) = match bank_row {
+        None | Some((_, true, _)) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
+        Some((None, false, _)) => return Ok(Err(GroupRefusal::BankAccountNotConfigured)),
+        Some((Some(id), false, kind)) => (id, kind),
     };
     match super::bank_accounts::ensure_open_in_tx(tx, company_id, bank_account_id).await {
         Ok(()) => {}
@@ -782,6 +787,12 @@ async fn settle_client_inner(
         }
         Err(DbError::NotFound) => return Ok(Err(GroupRefusal::BankAccountNotFound)),
         Err(e) => return Err(e),
+    }
+    // Story 111-9 (#1033) — un client ne paie pas sur la carte du titulaire
+    // (règle du dialogue de règlement, `SettlementAccountIsCreditCard`). Après
+    // « non configuré » et « clos », avant le refus du compte de créance.
+    if bank_kind == BankAccountKind::CreditCard {
+        return Ok(Err(GroupRefusal::SettlementAccountIsCreditCard));
     }
     let receivables: BTreeSet<i64> = members.iter().map(|m| m.receivable_account_id).collect();
     if let Some(m) = members
@@ -1491,13 +1502,32 @@ pub(crate) struct SupplierGroupMember {
     pub line_id: Option<i64>,
 }
 
+/// Le texte du filtre, écrit **une seule fois** : `SUPPLIER_MEMBERS_WHERE` et
+/// [`LOCKED_SUPPLIER_MEMBERS_SQL`] le portent sans recopie (`concat!` exige un littéral).
+macro_rules! supplier_members_where {
+    () => {
+        "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id"
+    };
+}
+
 /// Le filtre des membres fournisseur d'une écriture groupée : les factures
 /// `paid` qui la pointent — le prédicat du classement
 /// (`reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), par l'index de
 /// `settlement_journal_entry_id`. Une facture **détachée** (annulée, colonnes
 /// vidées, AC7) n'en est plus.
-const SUPPLIER_MEMBERS_WHERE: &str =
-    "WHERE company_id = ? AND settlement_journal_entry_id = ? AND status = 'paid' ORDER BY id";
+///
+/// `pub` pour les tests de son plan et de sa parité avec le classement
+/// (`tests/reconciliation_cancel.rs`, #1256) : le comportement est inchangé.
+pub const SUPPLIER_MEMBERS_WHERE: &str = supplier_members_where!();
+
+/// La requête **entière** de [`locked_supplier_members`] (lecture verrouillante), employée
+/// par la production et par l'`EXPLAIN` de `tests/reconciliation_cancel.rs` (#1256) : un
+/// `USE INDEX`, une colonne ou une jointure ajoutés ici sont vus par le test.
+pub const LOCKED_SUPPLIER_MEMBERS_SQL: &str = concat!(
+    "SELECT id, version, paid_at FROM supplier_invoices ",
+    supplier_members_where!(),
+    " FOR UPDATE"
+);
 
 /// Les factures fournisseur d'une écriture groupée, par identifiant croissant
 /// (Story 43-1b, AC6 bis) — lecture **ordinaire**, sous la même règle que
@@ -1541,14 +1571,12 @@ async fn locked_supplier_members(
     company_id: i64,
     entry_id: i64,
 ) -> Result<Vec<(i64, i64, Option<chrono::NaiveDateTime>)>, DbError> {
-    sqlx::query_as(&format!(
-        "SELECT id, version, paid_at FROM supplier_invoices {SUPPLIER_MEMBERS_WHERE} FOR UPDATE"
-    ))
-    .bind(company_id)
-    .bind(entry_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(map_db_error)
+    sqlx::query_as(LOCKED_SUPPLIER_MEMBERS_SQL)
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Les factures d'une écriture groupée, pour la vue (`get_view`, 43-2) : les

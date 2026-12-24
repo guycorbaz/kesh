@@ -270,13 +270,23 @@
 											{codeDescription(c)}
 										</span>
 									{/if}
+									<!-- Story 85-6b2 (AC-3) — l'attribut d'autoliquidation, en texte (l'écran n'a pas
+									     de pastille), au patron de la ligne « employé ». -->
+									{#if c.reverseCharge}
+										<span
+											class="block text-xs text-text-muted"
+											data-testid={`vat-codes-reverse-charge-${c.code}`}
+										>
+											{i18nMsg('vat-codes-reverse-charge', 'Autoliquidation par le preneur')}
+										</span>
+									{/if}
 								</td>
 								<td class="py-2 pr-2" data-testid={`vat-codes-form-box-${c.code}`}>
 									{formBoxDisplay(c)}
 								</td>
 								<td class="py-2 pr-2">{c.rateCategory ? vatCategoryLabel(c.rateCategory) : '—'}</td>
 								<td class="py-2 pr-2">{c.methods.map(vatMethodLabel).join(', ')}</td>
-								<td class="py-2 pr-2">{hasDeductible(c.kind) ? `${c.deductiblePct} %` : '—'}</td>
+								<td class="py-2 pr-2">{hasDeductible(c.kind, c.formBox) ? `${c.deductiblePct} %` : '—'}</td>
 								<td class="py-2 pr-2">
 									{#if c.active}
 										<span class="text-success">{i18nMsg('vat-codes-active', 'Actif')}</span>

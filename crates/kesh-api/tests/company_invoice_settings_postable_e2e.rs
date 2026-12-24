@@ -117,7 +117,7 @@ fn forge_admin_jwt(user_id: i64, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -481,6 +481,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -511,12 +512,16 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

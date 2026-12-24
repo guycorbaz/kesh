@@ -23,6 +23,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts')
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
 }));
 
 const notifyErrorMock = vi.hoisted(() => vi.fn());
@@ -197,6 +198,34 @@ describe('AC2 — la valeur enregistrée entre-temps est montrée sous le champ'
 		expect(champ('form-ide').value).toBe('CHE-109.322.551');
 		expect(texte('contact-conflict-notice')).toContain('remplacera');
 		expect(texte('contact-conflict-notice')).toContain('le contact');
+	});
+
+	// Story 85-11 (AC-15) — le numéro TVA de la 85-4b : signalé sous son champ, mis en forme
+	// suisse pour un numéro `CHE…`, et jamais écrasé par la saisie.
+	it('numéro TVA modifié des deux côtés : « Enregistré entre-temps », saisie conservée (85-11)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-vat-number', 'DE222222222');
+		getContactMock.mockResolvedValue({ ...A, version: 4, vatNumber: 'CHE109322551' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(tid('contact-conflict-changed-vat-number')).not.toBeNull());
+		expect(texte('contact-conflict-changed-vat-number')).toBe('Enregistré entre-temps : CHE-109.322.551 TVA');
+		expect(champ('form-vat-number').value).toBe('DE222222222');
+	});
+
+	it('numéro TVA changé ailleurs seulement : repris dans le champ et signalé (85-11)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, vatNumber: 'DE123456789' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(tid('contact-conflict-merged-vat-number')).not.toBeNull());
+		expect(texte('contact-conflict-merged-vat-number')).toBe('Repris de l’enregistrement entre-temps : DE123456789');
+		expect(champ('form-vat-number').value).toBe('DE123456789');
 	});
 
 	it('champ non touché mais changé ailleurs : repris ; non touché et inchangé : aucune ligne (M5)', async () => {

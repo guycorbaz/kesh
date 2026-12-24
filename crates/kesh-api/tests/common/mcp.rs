@@ -698,7 +698,8 @@ pub fn session(user_id: i64, role: Role, company_id: i64) -> String {
     jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes())
+            .expect("secret de test"),
     )
     .unwrap()
 }

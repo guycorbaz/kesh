@@ -1,3 +1,5 @@
+# last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
+# last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
 # last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
@@ -1365,9 +1367,9 @@ development_status:
   53-6b-detection-contre-passations-autre-exercice: backlog  # 2026-12-04 sortie de l'Epic 67 vers un epic ultérieur (décision du Project Lead du 2026-12-04). — 2026-11-28 → Epic 67 (réduction de l'Epic 53). — #1674 (suite) ; détection en lecture + panneau + procédure de correction ; dépend de la 53-6a ; fiche non validée ; sortie de l'Epic 53 proposée (borne de six)
   53-5-solde-dette-epic: done  # 2026-11-28 close (revue P1 Opus 0/0/2/3, P2 ciblée Haiku 0/0/0/4) ; 2026-11-28 développement terminé, gates locaux et E2E verts, revue de code P1 0/0/2/3 remédiée ; 2026-11-28 fiche validée en quatre passes (0/0/3/9, 0/0/1/3, 0/0/1/5, 0/0/0/5) ; 2026-11-28 lancée avant la release des corrections P1 (#1653, #1656, #1657 proposées). — story de solde ; plafond de trois issues (décision de Guy du 2026-11-23)
   epic-53-retrospective: optional
-  epic-54: backlog  # « Totaux du décompte de TVA » — après l'Epic 53 ; fichier epic-54-totaux-tva.md
-  54-1-avoirs-dans-le-decompte-tva: backlog  # #390, #391, #392 (P1)
-  54-2-solde-dette-epic: backlog  # story de solde ; plafond fixé au lancement
+  epic-54: superseded  # 2026-12-23 décision de Guy : ses issues sont fermées par les epics TVA, les avoirs codés étant livrés par la v0.29.0 ; « Totaux du décompte de TVA » — après l'Epic 53 ; fichier epic-54-totaux-tva.md
+  54-1-avoirs-dans-le-decompte-tva: superseded  # #390, #391, #392 (P1) ; 2026-12-23 epic superseded
+  54-2-solde-dette-epic: superseded  # story de solde ; plafond fixé au lancement ; 2026-12-23 epic superseded
   epic-54-retrospective: optional
 
   # 2026-11-27 — Epic 63 « Annulations datées de l'origine » : la story de correction de la v0.21.0 (décision du Project Lead du 2026-11-27) ; dépend de la 53-6a ; fichier epic-63-annulations-datees-origine.md
@@ -1589,16 +1591,7 @@ development_status:
   epic-72-retrospective: optional
 
   # Epic 105 (numéro retenu par Guy le 2026-12-12, Q3 ; esquisse au fichier de l'Epic 72 : plafond et blocage manuel en tête, envoi par e-mail en dernière story) : Relevé de compte et plafond de crédit — cadré le 2026-12-12 dans planning-artifacts/epic-72-comptes-clients.md ; deux migrations additives (plafond de crédit, tables du relevé), release b ; part après l'entrée de l'Epic 72 dans main ; ferme #1817
-  epic-105: backlog
-  105-1-releve-modele-et-emission: backlog  # migration (customer_statements, lignes, séquence), émission figée sans écriture, sauvegarde et export
-  105-2-releve-pdf-et-qr: backlog  # PDF sur plusieurs pages sans borne, QRR du relevé, mention d'imputation ; dépend de #1374 (pagination fix-1374) et de l'Epic 85
-  105-3-releve-ecran: backlog  # émettre depuis le compte client, liste, état à jour ou dépassé ; recette visuelle
-  105-4-paiement-du-releve: backlog  # rapprochement par la QRR du relevé, répartition proposée sur ses lignes ouvertes, hors fenêtre de 30 jours
-  105-5-plafond-credit-donnees: backlog  # migration minime (défaut de société dans company_dunning_settings, mode et montant par contact) ; encours (restes dus + frais − crédit, sans brouillons) ; alarme avec confirmation auditée à la validation et blocage manuel d'un client (Q10 tranchée le 2026-12-12, sans forçage par l'Administrateur) ; filtre des contacts ; peut partir en premier
-  105-6-plafond-credit-ecrans: backlog  # réglage du défaut (Administrateur), plafond sur la fiche du contact (Comptable), mention au compte client, avertissement à la validation, filtre du carnet ; recette visuelle
-  105-7-envoi-par-email: backlog  # envoi du relevé par e-mail, réemploie l'envoi des factures (Q7, précision de Guy du 2026-12-12) ; si le calendrier ne le permet pas, juste après l'epic
-  105-8-solde: backlog  # story de solde
-  epic-105-retrospective: optional
+  # Le numéro 105 est pris par l'epic des listes en erreur de chargement (plus bas, done) : ce plan du relevé et du plafond n'a plus de clé, il attend un nouveau numéro (clés 105-x retirées le 2026-12-23, doublons de clé). Stories : relevé-modele-et-emission (migration customer_statements, lignes, séquence ; émission figée sans écriture, sauvegarde et export) ; relevé-pdf-et-qr (PDF sur plusieurs pages sans borne, QRR du relevé, mention d'imputation ; dépend de #1374 et de l'Epic 85) ; relevé-ecran (émettre depuis le compte client, liste, état à jour ou dépassé ; recette visuelle) ; paiement-du-releve (rapprochement par la QRR du relevé, répartition proposée sur ses lignes ouvertes, hors fenêtre de 30 jours) ; plafond-credit-donnees (migration minime : défaut de société dans company_dunning_settings, mode et montant par contact ; encours restes dus + frais − crédit, sans brouillons ; alarme avec confirmation auditée à la validation et blocage manuel d'un client, Q10 tranchée le 2026-12-12 sans forçage par l'Administrateur ; filtre des contacts ; peut partir en premier) ; plafond-credit-ecrans (réglage du défaut par l'Administrateur, plafond sur la fiche du contact par le Comptable, mention au compte client, avertissement à la validation, filtre du carnet ; recette visuelle) ; envoi-par-email (réemploie l'envoi des factures, Q7, précision de Guy du 2026-12-12) ; solde.
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: done  # 2026-12-07 publié dans une release antérieure à la v0.25.0 ; 2026-12-03 fusionné dans release/2026-12-04 : gate d'epic non joué, décision du Project Lead du 2026-12-03 ; couvert par le gate de la release ; 2026-12-02 gate complet idefix vert sur 7dc1a6434 (gate-ci 7283, front, E2E 601 + les 7 KF-029, run 20261202-145551) ; 73-2a sortie vers un epic ultérieur (décision du Project Lead : campagne fin décembre) ; pas de story de solde (aucune dette ouverte : LOW tracés en issues)
   73-1-reponses-perdues: split  # 2026-12-01 DÉCOUPÉE en 73-1a, 73-1b et 73-1c (six modules > cinq, signal déclaré au Project Lead) ; fiche mère conservée pour l'historique ; #984, #986, #1356, #1404 (P2)
@@ -1732,6 +1725,30 @@ development_status:
   84-6b-pieces-ecran: done  # 2026-12-12 développée puis remédiée ; intégration de l'epic (fd775cc44) ; dernier commit de code 13815eb1e : nextest complète 8808/8808, Vitest 8918/8918, E2E partiel 8/8, mutations 10/10 ; revue de code P1 modèle B (0/0/0/6) → P2 ciblée modèle C (0/0/0/4) → P3 ciblée modèle B (0/0/0/3 : robustesse de deux assertions de test, sans suite) ; fusionnée dans epic/tva-4-depots (sitesTotal 5227) ; panneau des pièces dans la page (règle d'interface du 10.12) ; 2026-12-07 validations P1 (0/1/4/5), P2 (0/0/2/9), P3 harmonisation (0/0/1/1), P4 (0/0/1/0), P5 (0/0/0/1)
   84-7-solde: done  # 2026-12-12 développée (dernier commit de code b2525eb52 ; lot de LOW 0744ef1b5 sans production) : nextest complète 8818/8818, Vitest 8922/8922, E2E partiel 3/3, mutations M1-M6 rouges ; revue de code P1 modèle A (0/0/0/8, lot corrigé) → P2 ciblée modèle C (0/0/0/1, issue) ; fusionnée dans epic/tva-4-depots (8c19b1312) ; 2026-12-12 développement ; 2026-12-10 fiche créée (modèle A) ; validations P1 modèle B (0/0/3/7), P2 ciblée modèle A (0/0/1/5), P3 ciblée modèle C (0/0/1/0), P4 ciblée modèle B (0/0/1/0), P5 ciblée modèle A (0/0/0/1) ; dépend de 84-6a et 84-6b fusionnées
   epic-84-retrospective: optional
+  # Epic 85 — Les documents codés (TVA-5 de la conception) ; kickoff 2026-12-10 ; une migration DDL non breaking (85-2) ;
+  # release b ; fichier epic-85-documents-codes.md ; branche epic/tva-5-documents ; fiches seulement, développement après l'Epic 84.
+  epic-85: ready-for-release  # 2026-12-20 gates de fin d'epic verts sur 0fd2a4ada (fmt, clippy, nextest 9555/9555, front 10647, gate-ci 9577 passés 0 échoué, E2E complet fr_CH 863 passés — 7 KF-029 attendus, 3 échecs de pollution verts isolés 31/31) ; reprise de main v0.27.0 faite ; 2026-12-11 développement (base : tête de epic/tva-4-depots fusionnée, 93fd9ba10) ; 2026-12-10 kickoff (partie de epic/tva-4-depots 75f6a73c5) ; dix stories ; plafond du solde : 3 issues ; closes #525, #1198, #396
+  85-1-avoir-solde-compte-de-la-vente: done  # 2026-12-11 revue de code P1 (0/0/3/8), P2 (0/0/0/3), P3 (0/0/0/2) ; nextest 8842/8842 ; fusionnée ; #525, #1198
+  85-2-documents-codes-schema: done  # 2026-12-11 revue de code P1 (0/0/1/6), P2 ciblée (0/0/0/3) ; nextest complète 8835/8835 ; fusionnée ; migration 20261214000001_vat_documents ; 2026-12-18 renommée 20261216000001_vat_documents (C-0-18, avant publication)
+  85-3-pied-de-document-calcul: done  # 2026-12-11 recontrôle à l'étape 0 ; revue de code P1 (0/0/1/8), P2 ciblée (0/0/0/5) ; nextest d'intégration 8874/8874 ; fusionnée ; revue d'intégration 0/0/0/2
+  85-4a-articles-factures-codes-serveur: done  # 2026-12-12 revue de code P1 (0/1/2/6), P2 (0/0/2/4), P3 ciblée (0/0/0/4), P4 ciblée (0/0/0/0) ; nextest 8918/8918 ; fusionnée ; refs #396
+  85-4b-articles-factures-codes-ecran: done  # 2026-12-14 revue de code P1 (0/0/3/8), P2 (0/0/1/4), P3 ciblée (0/0/0/2) ; front 9151 ; fusionnée (catalogues i18n : deux blocs gardés) ; refs #396
+  85-5-diminutions-codees: done  # 2026-12-16 revue de code P1 (0/1/2/9, H1 comptable), P2 (0/0/2/2, partielle), P3 (0/0/2/8), P4 (0/0/3/4), P5 ciblée (0/0/1/4), P6 ciblée (0/0/0/5) ; nextest 9015, front 9168 ; fusionnée (117a9b1be) ; refs #391
+  85-6-factures-avoirs-imprimes: done  # 2026-12-16 revue de code P1 (0/0/4/6), P2 (0/0/1/3), P3 (0/0/1/5), P4 ciblée (0/0/0/3) ; mise en page compacte ; autoliquidation non déclenchée (85-6b) ; nextest 9011 ; fusionnée ; rappel (C-6-22) porté en 85-8
+  85-6b-mention-autoliquidation: split  # 2026-12-16 découpée en 85-6b1 (serveur, migration) et 85-6b2 (écran), splitting préventif
+  85-6b1-autoliquidation-serveur: done  # 2026-12-16 revue de code P1 (0/0/0/8), P2 ciblée (0/0/0/2) ; migration 20261217000001 ; nextest 9084 ; fusionnée
+  85-6b2-autoliquidation-ecran: done  # 2026-12-16 revue de code P1 (0/0/1/5, M1 renvoyé à la reprise de main avec la story 101-2), P2c (0/0/1/2), P3c (0/0/1/1), P4c (0/0/0/1) ; fusionnée 6f3e44b88 ; validation P1 (0/1/6/7), P2 (0/0/6/3), P3 (0/0/4/5), P4 (0/0/2/4), P5 (0/0/1/2), P6 ciblée (0/0/0/0) ; sans migration ; après 85-6b1
+  85-7a-factures-fournisseur-codees-serveur: done  # 2026-12-14 revue de code P1 (0/0/3/7), P2 (0/0/0/3), P3 (0/1/1/4, SANSIP), P4 (0/0/1/4), P5 ciblée (0/0/0/2) ; nextest 8969/8969 ; fusionnée ; #396
+  85-7b-factures-fournisseur-codees-ecran: done  # 2026-12-15 revue de code P1 (0/0/6/7), P2 (0/0/0/5), P3 ciblée (0/0/1/1, SANSIP en TDFN), P4 ciblée (0/0/0/2) ; nextest 8971, front 9244 ; fusionnée
+  85-8-solde: split  # 2026-12-16 découpée en 85-8a (puis 85-8a1 et 85-8a2) et 85-8b
+  85-8a-correctifs-code: split  # 2026-12-16 découpée en 85-8a1 (code d'achat sur une vente, correctif SANSIP de l'avoir et du solde) et 85-8a2 (rappel et règle de méthode)
+  85-8a1-code-achat-sur-vente: done  # 2026-12-16 revue de code P1 (0/0/0/2), P2c (0/0/1/3), P3c (0/0/0/3) ; fusionnée ee45441d6 ; validée (P1 à P4, 11b1de73c), développement lancé ; priorité (défaut comptable) ; avertissement VAT_PURCHASE_CODE_ON_REVENUE à la saisie, à l'audit et au décompte ; avoir et solde ne recopient plus un code d'achat ; sans migration
+  85-8a2-rappel-et-methode: done  # 2026-12-17 revue de code P1 (0/0/0/6, lot 952aba7b5), P2c (0/0/0/0, mutations) ; reprise de 85-8a1 (d99a7f8a5) ; fusionnée d90f04536 ; validée (P1 à P8, d4ebb64a1, close au plafond, recontrôle à l'étape 0) ; AC-9-bis (non-régression du rappel d'une pièce v0.26.1) ; repli du rappel (jamais refusé) et offert_a_la_methode pour tout genre ; sans écran, sans migration ; après 85-8a1
+  85-8b-solde: done  # 2026-12-17 revue de code P1 (0/0/1/7), P2c (0/0/1/2), P3c (0/0/1/1), P4c (0/0/0/2) ; fusionnée c5fc087b8 ; 2026-12-16 validée (P1 à P7, 3e63e4a33) ; tests de l'avoir et du solde (T-2, T-3) verts sans #[ignore] après 85-8a1
+  85-9-taux-espace-pourcent: done  # 2026-12-18 revue de code P1 (0/0/2/6), P2c (0/0/1/3), P3c (0/0/0/2) ; fusionnée d40e6344d ; 2026-12-17 correction de fin d'epic (coordinateur) : espace avant « % » dans les quatre langues, décision du mainteneur #2053, alignée sur l'Epic 104
+  85-10-periode-deposee-rapprochement: superseded  # 2026-12-17 arrêtée (décision du décideur TVA relayée par le coordinateur) : les refus des périodes déposées deviennent des avertissements non bloquants, epic de suite ; branche gardée pour son inventaire
+  85-11-pied-code-pagination: done  # 2026-12-19 revue de code P1 (0/0/0/3), P2c (0/0/0/1) ; fusionnée a6667c9fd ; 2026-12-19 validée (P1 à P5, 24d7488cf), développement lancé ; 2026-12-18 née de la reprise de main v0.27.0 (décisions du coordinateur) : pied codé dans la pagination de main, jamais sur la section de paiement ; validation P1 faite (0/0/6/3)
+  epic-85-retrospective: optional
 
   # 2026-12-10 — Epic 104 « Comptabiliser et payer le décompte de TVA » (#397), numéro à attribuer (clés provisoires
   # 104-…) ; branche epic/tva-4b-comptabiliser partie de epic/tva-4-depots (75f6a73c5) ; une migration (104-1) ;
@@ -1930,3 +1947,32 @@ development_status:
   110-9-outillage-et-documentation: done  # lot sans risque ; 2026-12-20 close, gate idefix vert (bd08d8a5d) ; #1907 sortie vers v0.29.0
   110-10-solde-dette-epic: done  # 2026-12-20 close, gate complet vert (KF-076 #2195 hors story) ; 2026-12-20 développée (Opus 5.5), refs #2192 ; fiche rédigée (Sonnet 5.5) : deux sujets (textes dont la devise de la pastille, test de volume de l export), validation close en 6 passes, revue de code P1 faite ; plafond : deux issues
   epic-110-retrospective: optional
+
+  epic-111: ready-for-release  # 2026-12-23 toutes ses stories done (111-10 close et fusionnée, 81ff5db63) ; gate d'epic couvert par le gate de la release (clôtures dans les 48 h de la coupure)  # 2026-12-21 stories 111-2, 111-4, 111-5, 111-6, 111-7, 111-8, 111-9 et 111-1 done, fusionnées  # 2026-12-20 kickoff ; corrections de bugs après la 0.28.0 ; dix stories, sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  111-1-facture-fournisseur-plafonds: done  # 2026-12-22 close (gate complet vert, runs 111-1b et 111-1d) ; 2026-12-21 validation terminée (planchers en tête, décision de Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée
+  111-2-compte-parent-non-imputable-trace: done  # 2026-12-21 clôture (gate complet vert), fusionnée ; 2026-12-21 développement ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-3-e2e-pool-timed-out: done  # 2026-12-22 close (gate complet vert, run 111-3, tête 55e5c19b4) ; 2026-12-22 trois passages joués, sortie B ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-4-accueil-tuile-comptes-consultation: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10336) ; revue close
+  111-5-import-bancaire-depot-consultation: done  # 2026-12-21 close (gate complet vert, run 111-5)
+  111-6-sauvegarde-auto-champ-vide: done  # 2026-12-21 gates verts (gate-ci 9560/0, E2E = KF-029, front 10339) ; revue close
+  111-7-total-de-ligne-arrondi-ecran: done  # 2026-12-21 close (gate complet vert, run 111-7-tout) ; développé ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée
+  111-8-reglements-part-frais-rappel: done  # 2026-12-21 close (gate complet vert, run 111-8) ; développement terminé ; validation terminée ; 2026-12-20 fiche rédigée
+  111-9-carte-de-credit-facture-client: done  # 2026-12-21 close (gate complet vert, run 111-9) ; 2026-12-21 développée, gate ciblé vert ; validation terminée ; 2026-12-20 fiche rédigée
+  111-10-solde-dette-epic: done  # 2026-12-23 close (gate 111-10 + 111-10-ci verts) ; développée ; validée (boucle 2, P1-P4 ; décisions de Guy du 2026-12-23) ; #2198 #2199 #2200
+  epic-111-retrospective: optional
+  epic-112: ready-for-release  # 2026-12-22 toutes les stories done et fusionnées (112-1 à 112-5b) ; epic terminé (clos dans les 48 h avant la coupure : le gate de la release le couvre)  # 2026-12-20 kickoff ; nettoyage, 66 issues listées (objectif 56 fermées, recompté le 2026-12-21) sans risque ; six stories (112-5 scindée en 5a et 5b), sans migration ; ouvert par Guy le 2026-12-20 ; développement depuis main après la 0.28.0
+  112-1-manuels-et-site: done  # 2026-12-22 close (gate complet vert, run 112-1, tête b953473db) ; 2026-12-21 développement terminé  # 2026-12-21 validation terminée (variante simple confirmée par Guy) ; 2026-12-21 validation en pause après P2 : premier recyclage, variante simple soumise à Guy ; 2026-12-20 fiche rédigée, à valider
+  112-2-documentation-et-gardes: done  # 2026-12-21 close (gate complet vert, run 112-2) ; 2026-12-21 développée, gate ciblé vert ; validation terminée le même jour
+  112-3-tests-rust: done  # 2026-12-21 close (gate complet vert, run 112-3) ; 2026-12-21 développée (13 issues traitées, #1257 et #989 hors lot) ; validation terminée le 2026-12-21
+  112-4-tests-e2e-et-recette: done  # 2026-12-22 close (gate complet vert, run 112-4) ; 2026-12-21 développée (#2058 sans objet depuis la 98-7, à arbitrer) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée, à valider
+  112-5a-frontend-textes-et-factures: done  # 2026-12-22 close (gate complet vert, runs 112-5a et 112-5a-e2e) ; 2026-12-21 développée (review) ; 2026-12-21 validation terminée ; 2026-12-20 fiche rédigée (scindée de la 112-5 le 2026-12-21, règle de splitting), à valider
+  112-5b-frontend-accessibilite: done  # 2026-12-22 close (gate complet vert, runs 112-5b et 112-5b-e2e)
+  epic-112-retrospective: optional
+  # Epic 113 — Sécurité (kickoff le 2026-12-21, décision de Guy) ; parti de origin/main (c9a3706ab) ; v0.29.0 (coupure 2026-12-23 midi), ce qui n'est pas prêt part par une release dédiée juste après ; sans migration ; ⚠️ contrat (113-2) ; fichier : planning-artifacts/epic-113-securite.md
+  epic-113: ready-for-release  # 2026-12-23 pour la v0.29.0 : 113-1, 113-2, 113-4, 113-5 done et fusionnées (113-1 : 3a021f566) ; 113-3 et 113-6 partent en v0.29.1 (décision de Guy du 2026-12-22), hors de cette release ; gate d'epic couvert par le gate de la release  # 2026-12-21 kickoff rédigé (Opus 5.5) ; branche epic/113-securite ; cinq P1 (#2072, #2070, #958, #790, #1383), une issue par story ; Q1 (étiquette de #1383, milestones), Q2 (libellé « vol de jeton »), Q3 (pas de story de solde) au Project Lead
+  113-1-assistant-garde-administrateur: done  # 2026-12-23 close (gate 113-1 + 113-1-ci verts) ; #2072 P1 ; développée le 2026-12-23 (Opus 5.5) : dix routes vers admin_routes (dont finalize), /state reste ouverte ; Q1 et Q2 oui (Guy, 2026-12-23) ; gate ciblé vert, gate complet et E2E au serveur d exécution
+  113-2-jeton-renouvellement-cookie-seul: done  # 2026-12-22 close (gate complet vert, run 113-2, tête 3296f7179 ; reminder-fees:208 rejoué seul, vert) ; validée 2026-12-22 (P1-P3) ; développée le 2026-12-22 ; #2070 P1 ; rupture du contrat : ⚠️ et b
+  113-3-mot-de-passe-et-vol-de-jeton: ready-for-dev  # 2026-12-22 validée (P1-P5, boucle neuve D3-D6) ; fiche réécrite (v0.29.1, accord de Guy) ; #958 P1 ; relevé au code d'abord, peut se scinder ; après la 113-2
+  113-4-zip-version-9: done  # 2026-12-21 close (gate complet vert, run 113-4) ; #790 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : zip 9.9, six exceptions deny.toml retirées, fixture de format 2 de la 0.28.0 figée avant la montée ; revue P1 (Opus) 0/0/1/5 remédiée le 2026-12-21, revue terminée
+  113-5-jsonwebtoken-version-12: done  # 2026-12-22 close (gate complet vert, run 113-5 tête 95aa2b122 ; E2E rejoué 113-5-rejeu tête e805a0909 : 7 KF-029) ; #1383 (étiquette P2, P1 par décision de Guy)
+  epic-113-retrospective: optional

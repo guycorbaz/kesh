@@ -13,12 +13,14 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use kesh_core::accounting::PriceType;
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::product::{NewProduct, Product, ProductUpdate};
-use kesh_db::errors::{DbError, RevenueAccountRejection, VatRateBasis};
+use kesh_db::errors::{DbError, RefusDocumentTva, RevenueAccountRejection, VatRateBasis};
 use kesh_db::repositories::products::{self, ProductListQuery, ProductSortBy};
-use kesh_db::repositories::{accounts, vat_rates};
+use kesh_db::repositories::vat_lines::{self, TauxDuCode};
+use kesh_db::repositories::{accounts, company_invoice_settings, sale_documents_vat, vat_rates};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -48,6 +50,83 @@ async fn controler_le_taux(
     )
     .await?;
     Ok(())
+}
+
+/// Story 85-4a (AC-1, AC-5) — le code et le taux d'un article à enregistrer.
+///
+/// - `controler` : le code se contrôle (société, actif, genre ; un helper
+///   unique, partagé avec la ligne de facture) — à la création, et au `PUT`
+///   seulement s'il change (patron D4) ;
+/// - un code posé rend le taux **instantané** recalculé par `taux_du_code` au
+///   jour de Zurich : `Taux(R)` ou `SansCategorie` remplacent un `vatRate`
+///   différent (`VAT_RATE_FROM_CODE`), `SansTaux` garde l'envoyé
+///   (`VAT_RATE_MISSING_AT_DATE`) ; le taux enregistré passe ensuite **toujours**
+///   par [`controler_le_taux`] (la règle de la 89-7 n'est pas assouplie).
+///
+/// Rend le taux à enregistrer et les avertissements.
+async fn code_et_taux_de_l_article(
+    state: &AppState,
+    company_id: i64,
+    vat_code_id: Option<i64>,
+    controler: bool,
+    vat_rate: Decimal,
+) -> Result<(Decimal, Vec<serde_json::Value>), AppError> {
+    let mut avertissements = Vec::new();
+    let mut taux = vat_rate;
+    if let Some(id) = vat_code_id {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+        let lu = if controler {
+            Some(vat_lines::controler_code_de_vente(&mut tx, company_id, id, None, true).await)
+        } else {
+            vat_lines::code_lu_de_la_societe(&mut tx, company_id, id)
+                .await
+                .transpose()
+        };
+        let lu = match lu {
+            Some(Ok(lu)) => Some(lu),
+            Some(Err(e)) => {
+                let _ = tx.rollback().await;
+                return Err(e.into());
+            }
+            None => None,
+        };
+        if let Some(lu) = lu {
+            let t = vat_lines::taux_du_code(&mut *tx, company_id, &lu, state.horloge.aujourd_hui())
+                .await;
+            let _ = tx.rollback().await;
+            match t? {
+                TauxDuCode::SansTaux => {
+                    if let Some(cat) = lu.rate_category.as_deref() {
+                        avertissements.push(serde_json::json!({
+                            "code": "VAT_RATE_MISSING_AT_DATE",
+                            "category": cat,
+                        }));
+                    }
+                }
+                t => {
+                    let applique = t.taux().unwrap_or(vat_rate);
+                    if applique != vat_rate {
+                        let mut a = sale_documents_vat::avertissement_taux_du_code(
+                            0, vat_rate, applique, id,
+                        );
+                        if let Some(o) = a.as_object_mut() {
+                            o.remove("line");
+                        }
+                        avertissements.push(a);
+                        taux = applique;
+                    }
+                }
+            }
+        } else {
+            let _ = tx.rollback().await;
+        }
+    }
+    controler_le_taux(state, company_id, taux).await?;
+    Ok((taux, avertissements))
 }
 
 // ---------------------------------------------------------------------------
@@ -107,6 +186,14 @@ pub struct CreateProductRequest {
     /// haut, repose sur ce même comportement.
     #[serde(default)]
     pub default_revenue_account_id: Option<i64>,
+    /// Story 85-4a (AC-1) — le code TVA proposé aux lignes de facture : vente ou
+    /// hors champ, suisse, non diminution, actif. Facultatif.
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Story 85-4a (AC-1) — le type du prix ; absent : `defaultProductPriceType`
+    /// des réglages. `gross` → `400 PRICE_TYPE_NOT_SERVED` (C-0-7).
+    #[serde(default)]
+    pub price_type: Option<PriceType>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +212,14 @@ pub struct UpdateProductRequest {
     /// **efface** le compte, sans erreur. C'est le CR #278, différé.
     #[serde(default)]
     pub default_revenue_account_id: Option<i64>,
+    /// Story 85-4a (AC-1) — remplacement complet (D5) : **omettre la clé efface
+    /// le code**, comme `defaultRevenueAccountId`. Contrôlé seulement s'il change
+    /// (patron D4 : un code déjà porté puis désactivé reste accepté).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Story 85-4a (AC-1) — absent : le type de l'article est **conservé**.
+    #[serde(default)]
+    pub price_type: Option<PriceType>,
     pub version: i32,
 }
 
@@ -147,6 +242,15 @@ pub struct ProductResponse {
     /// Toujours présent, `null` quand l'article n'impose aucun compte — le
     /// patron du fichier, aucun champ ne porte `skip_serializing_if`.
     pub default_revenue_account_id: Option<i64>,
+    /// Story 85-4a — le code TVA de l'article (`null` sans code).
+    pub vat_code_id: Option<i64>,
+    /// Story 85-4a — le type du prix (`net`).
+    pub price_type: PriceType,
+    /// Story 85-4a (AC-1, AC-5) — avertissements de l'enregistrement
+    /// (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`) : présents sur les
+    /// réponses de `POST` et `PUT`, absents des lectures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<serde_json::Value>>,
     pub active: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
@@ -163,6 +267,9 @@ impl From<Product> for ProductResponse {
             unit_price: p.unit_price,
             vat_rate: p.vat_rate,
             default_revenue_account_id: p.default_revenue_account_id,
+            vat_code_id: p.vat_code_id,
+            price_type: p.price_type,
+            warnings: None,
             active: p.active,
             version: p.version,
             created_at: p.created_at,
@@ -407,7 +514,26 @@ pub async fn create_product(
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
-    controler_le_taux(&state, current_user.company_id, v.vat_rate).await?;
+    // Story 85-4a (AC-1, AC-13) : un article neuf sans type prend le type par
+    // défaut des réglages ; `gross` n'est pas encore servi (C-0-7).
+    let price_type = match req.price_type {
+        Some(t) => t,
+        None => company_invoice_settings::find_by_company(&state.pool, company.id)
+            .await?
+            .map(|s| s.default_product_price_type)
+            .unwrap_or_default(),
+    };
+    refuser_le_type_non_servi(price_type)?;
+    // Story 85-4a (AC-1, AC-5) : code contrôlé, taux recalculé depuis le code,
+    // puis le contrôle du taux (tva1-2a, 89-7) sur la valeur enregistrée.
+    let (vat_rate, warnings) = code_et_taux_de_l_article(
+        &state,
+        current_user.company_id,
+        req.vat_code_id,
+        true,
+        v.vat_rate,
+    )
+    .await?;
 
     // D3 s'applique **inconditionnellement** à la création : il n'existe aucun
     // état antérieur auquel comparer, donc rien à exempter (D4 ne concerne que
@@ -419,12 +545,36 @@ pub async fn create_product(
         name: v.name,
         description: v.description,
         unit_price: v.unit_price,
-        vat_rate: v.vat_rate,
+        vat_rate,
         default_revenue_account_id: req.default_revenue_account_id,
+        vat_code_id: req.vat_code_id,
+        price_type,
     };
 
     let product = products::create(&state.pool, current_user.acteur(), new).await?;
-    Ok((StatusCode::CREATED, Json(ProductResponse::from(product))))
+    Ok((
+        StatusCode::CREATED,
+        Json(ProductResponse::from(product).with_warnings(warnings)),
+    ))
+}
+
+/// Story 85-4a (C-0-7) — `gross` refusé jusqu'à la story 8.3 de l'Epic 88.
+fn refuser_le_type_non_servi(t: PriceType) -> Result<(), AppError> {
+    match t {
+        PriceType::Net => Ok(()),
+        PriceType::Gross => Err(DbError::VatDocumentRefused(
+            RefusDocumentTva::PriceTypeNotServed { line: None },
+        )
+        .into()),
+    }
+}
+
+impl ProductResponse {
+    /// Story 85-4a — la réponse d'une écriture, avec ses avertissements.
+    fn with_warnings(mut self, warnings: Vec<serde_json::Value>) -> Self {
+        self.warnings = Some(warnings);
+        self
+    }
 }
 
 pub async fn update_product(
@@ -435,7 +585,14 @@ pub async fn update_product(
 ) -> Result<Json<ProductResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
-    controler_le_taux(&state, current_user.company_id, v.vat_rate).await?;
+    if let Some(t) = req.price_type {
+        refuser_le_type_non_servi(t)?;
+    }
+    // Sans code, l'ordre des refus d'avant la Story 85-4a ; avec un code, le
+    // taux se recalcule depuis lui après la lecture de l'article (AC-1).
+    if req.vat_code_id.is_none() {
+        controler_le_taux(&state, current_user.company_id, v.vat_rate).await?;
+    }
 
     // --- Décision D4 : la validation ne se déclenche QUE si le compte CHANGE.
     //
@@ -502,6 +659,23 @@ pub async fn update_product(
         return Err(DbError::OptimisticLockConflict.into());
     }
 
+    // Story 85-4a (AC-1) : le code, en remplacement complet (D5 : omis, il
+    // s'efface), contrôlé seulement s'il change (patron D4) ; le taux recalculé
+    // depuis le code posé, puis contrôlé.
+    let (vat_rate, warnings) = match req.vat_code_id {
+        Some(code) => {
+            code_et_taux_de_l_article(
+                &state,
+                current_user.company_id,
+                Some(code),
+                Some(code) != before.vat_code_id,
+                v.vat_rate,
+            )
+            .await?
+        }
+        None => (v.vat_rate, Vec::new()),
+    };
+
     if req.default_revenue_account_id != before.default_revenue_account_id {
         validate_revenue_account(&state, company.id, req.default_revenue_account_id).await?;
     }
@@ -510,8 +684,11 @@ pub async fn update_product(
         name: v.name,
         description: v.description,
         unit_price: v.unit_price,
-        vat_rate: v.vat_rate,
+        vat_rate,
         default_revenue_account_id: req.default_revenue_account_id,
+        vat_code_id: req.vat_code_id,
+        // Absent : le type de l'article est conservé (colonne `NOT NULL`).
+        price_type: req.price_type.unwrap_or(before.price_type),
     };
 
     let product = products::update(
@@ -523,7 +700,7 @@ pub async fn update_product(
         changes,
     )
     .await?;
-    Ok(Json(ProductResponse::from(product)))
+    Ok(Json(ProductResponse::from(product).with_warnings(warnings)))
 }
 
 pub async fn archive_product(

@@ -34,6 +34,7 @@ export type VatCodeRule = {
  * Le tableau de l'AC-4 de tva1-1a, une entrée par couple genre-chiffre admis. Story 81-1c
  * (AC-10, AC-13) : 235 pour les ventes (catégorie exigée), le 415 à catégorie exigée. Story
  * 83-4a (AC-12) : l'acquisition porte obligatoirement le chiffre de sa déduction, 400 ou 405.
+ * Story 85-7a (registre C-0-17) : l'achat sans impôt préalable, sans chiffre ni catégorie.
  */
 export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: null, category: 'required' },
@@ -46,6 +47,7 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: 280, category: 'forbidden' },
 	{ kind: 'purchase', formBox: 400, category: 'required' },
 	{ kind: 'purchase', formBox: 405, category: 'required' },
+	{ kind: 'purchase', formBox: null, category: 'forbidden' },
 	{ kind: 'acquisition', formBox: 400, category: 'required' },
 	{ kind: 'acquisition', formBox: 405, category: 'required' },
 	{ kind: 'outside', formBox: 900, category: 'forbidden' },
@@ -57,6 +59,14 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 
 /** Les genres qui portent une part déductible autre que 100 (`valider_code`). */
 export const GENRES_A_PART_DEDUCTIBLE: readonly VatCodeKind[] = ['purchase', 'acquisition'];
+
+/**
+ * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation (`reverseCharge`, 85-6b1 AC-1) :
+ * admis sur un code d'un de ces genres, à un de ces chiffres, sans catégorie de taux
+ * (`autoliquidationAdmise`). Listes sur une ligne, égalées à `valider_code` par G31.
+ */
+export const GENRES_A_AUTOLIQUIDATION: readonly VatCodeKind[] = ['sale'];
+export const CHIFFRES_A_AUTOLIQUIDATION: readonly number[] = [220, 221];
 
 /** La règle d'un couple genre-chiffre, ou `undefined` s'il n'est pas admis. */
 export function ruleOf(kind: VatCodeKind, formBox: number | null): VatCodeRule | undefined {
@@ -83,7 +93,27 @@ export function proposedFormBoxes(kind: VatCodeKind, current?: number | null): (
 	return proposes;
 }
 
-/** Le genre porte-t-il une part déductible ? */
-export function hasDeductible(kind: VatCodeKind | ''): boolean {
-	return kind !== '' && GENRES_A_PART_DEDUCTIBLE.includes(kind);
+/**
+ * Le genre porte-t-il une part déductible ? Avec le chiffre (Story 85-7a, revue de code P3,
+ * LOW-4 ; G31 contrôle la table des règles par chiffre, non le corps de cette fonction, que Vitest couvre) : un code dont la catégorie est interdite — l'achat sans impôt préalable — n'a pas de
+ * TVA à scinder, sa part reste 100 (`valider_code` refuse autre chose).
+ */
+export function hasDeductible(kind: VatCodeKind | '', formBox?: number | null): boolean {
+	if (kind === '' || !GENRES_A_PART_DEDUCTIBLE.includes(kind)) return false;
+	return formBox === undefined || categoryRule(kind, formBox) !== 'forbidden';
+}
+
+/**
+ * Story 85-6b2 (AC-3) — l'attribut d'autoliquidation est-il admis pour ce genre et ce chiffre ?
+ * Genre et chiffre des listes, et catégorie de taux interdite (une vente sans TVA suisse) :
+ * le miroir de la condition de `valider_code`, que G31 contrôle par les deux listes.
+ */
+export function autoliquidationAdmise(kind: VatCodeKind | '', formBox: number | null): boolean {
+	return (
+		kind !== '' &&
+		GENRES_A_AUTOLIQUIDATION.includes(kind) &&
+		formBox !== null &&
+		CHIFFRES_A_AUTOLIQUIDATION.includes(formBox) &&
+		categoryRule(kind, formBox) === 'forbidden'
+	);
 }

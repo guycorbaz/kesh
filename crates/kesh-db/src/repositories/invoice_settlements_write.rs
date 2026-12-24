@@ -13,6 +13,8 @@
 //! pas son *enregistrement*.
 
 use chrono::NaiveDate;
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::vat;
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlPool, Transaction};
 
@@ -26,8 +28,9 @@ use crate::entities::{
 use crate::errors::{
     ClaimSide, DbError, NonPostableAccount, SettlementCancelBlocker, map_db_error,
 };
+use crate::repositories::diminutions_tva;
 use crate::repositories::invoice_settlements::{
-    ClaimSubject, FeeLine, GapAccountRole, PaymentAgainstDue,
+    ClaimSubject, FeeLine, GapAccountRole, PartDeSolde, PaymentAgainstDue,
 };
 use crate::repositories::journal_entries::{CancellationDating, ReversalAuthority};
 use crate::repositories::letterings;
@@ -206,17 +209,16 @@ pub async fn settle_invoice(
             // Story 34-11a2 (#972, C-e341-41) — `account_kind` lu dans la même
             // instruction : une carte de crédit → `SettlementAccountIsCreditCard`,
             // après « clos » (un client ne paie pas sur la carte du titulaire).
-            // ⚠️ Angle mort assumé : l'acceptation d'une proposition « facture »
-            // par la réconciliation d'une transaction de carte ne passe pas ici
-            // (un remboursement reçu sur la carte peut solder une facture).
+            // La réconciliation applique la même règle (Story 111-9, #1033) :
+            // `accept_one_invoice` et `settle_invoices_in_tx` refusent une
+            // transaction de carte avec le même code.
             //
             // Story 38-11b (AC-3) — `provider` lu dans la même instruction : un
             // compte PayPal → `BankAccountIsProvider`, après « clos » et la carte.
             // L'acceptation d'une proposition « facture » ne passe pas ici, mais
             // elle est refusée en amont pour un compte de prestataire (Story
             // 74-1, #1468 : pré-vol de `post_accept` et rejugement sous verrou
-            // en fin de lot) ; l'angle mort ci-dessus ne vaut plus que pour la
-            // carte.
+            // en fin de lot).
             #[allow(clippy::type_complexity)]
             let row: Option<(
                 Option<i64>,
@@ -568,6 +570,9 @@ pub struct WriteOffOutcome {
     pub lines: Vec<InvoiceLine>,
     pub amount_settled: Decimal,
     pub amount_due: Decimal,
+    /// Les avertissements de document du solde (Story 85-5, AC-1, AC-7 :
+    /// `VAT_DOCUMENT_NOT_CODED`), vides si rien.
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Solde **tout** le reste dû d'une facture validée, en l'imputant au compte de
@@ -577,32 +582,32 @@ pub struct WriteOffOutcome {
 ///   la créance tombe à zéro. La garde contre un écran périmé ou une tentative
 ///   rejouée est `expected_version` — la facture verrouillée doit la porter.
 /// - Escompte et perte corrigent la TVA au prorata des taux de la facture
-///   (`write_off_vat_shares`), débitée sur le compte de TVA due **courant**
-///   (comme l'avoir) ; frais bancaires et reste d'arrondi, non.
+///   (`write_off_vat_shares`), débitée sur le compte de TVA **que la vente a
+///   crédité** pour chaque taux (lu sur l'écriture de vente, Story 85-1, #1198 :
+///   comme l'avoir, jamais le réglage du moment) ; frais bancaires et reste
+///   d'arrondi, non.
 /// - ⛔ **Tant qu'un solde existe, la facture est payée** : il éteint tout le
 ///   reste, et aucun autre règlement ne s'annule avant lui
 ///   (`SettlementCancelBlocker::WriteOffExists`).
 /// - ⛔ **Aucun compte d'écart n'est la créance** (Story 15-6b, #474, AC3 bis) :
-///   le compte de la nature, celui du reste d'arrondi et celui de TVA due sont
-///   comparés par **identifiant** à la créance lue sur la vente — le contrôle de
-///   type des comptes désignés ne suffit pas (un compte qui porte des écritures
-///   change de type avec confirmation, et une créance retypée en passif passe
-///   le type de la TVA due). Chaque comparaison suit la lecture de son compte
+///   le compte de la nature et celui du reste d'arrondi sont comparés par
+///   **identifiant** à la créance lue sur la vente — le contrôle de type des
+///   comptes désignés ne suffit pas (un compte qui porte des écritures change de
+///   type avec confirmation). Chaque comparaison suit la lecture de son compte
 ///   et celle de la créance ; l'ordre des refus est donc celui des lectures :
 ///   **nature** (`role: write_off_nature`, ou `rounding` pour la nature
-///   `rounding`), **reste d'arrondi** (`role: rounding` — même colonne de
-///   réglage), **TVA due** (`role: vat_payable`). Le premier égal est nommé ;
-///   une nature égale à la créance précède les refus de configuration du reste
-///   d'arrondi et de la TVA due, et le refus de type de celle-ci.
-/// - ⛔ **La TVA due doit rester un passif** (Story 36-9, #1044) : son accesseur
-///   ([`company_invoice_settings::vat_payable_account_for_write`]) refuse, sous
-///   son verrou, un compte retypé depuis sa désignation —
-///   `DesignatedAccountsWrongType`, le refus de la validation d'une facture
-///   (Story 35-3) —, après l'absent ou l'archivé et avant le non imputable
-///   (tous deux `ConfigurationRequired`). Ce refus précède la comparaison de la
-///   TVA due à la créance : une TVA due désignée sur la créance qui n'est pas un
-///   passif (restée un actif, ou retypée en charge ou en produit) est nommée par
-///   son type.
+///   `rounding`), puis **reste d'arrondi** (`role: rounding` — même colonne de
+///   réglage). Une ligne de TVA **de la vente** sur la créance n'est pas une
+///   ligne de TVA (écriture retouchée) : `SALE_VAT_NOT_FOUND`.
+/// - ⛔ **Les comptes de TVA se lisent sur la vente, pas dans les réglages**
+///   (Story 85-1, #1198) : si une part de TVA est à corriger, les lignes de TVA
+///   de l'écriture de vente sont lues par
+///   [`invoice_settlements::sale_vat_lines`] (recoupées avec la TVA attendue et
+///   l'arrondi figé), chaque part allant au compte de la ligne de **son** taux.
+///   Ces comptes se verrouillent en partage, par identifiant ; un compte archivé
+///   ou absent refuse `InactiveOrInvalidAccounts`. Le **type** du compte
+///   n'est plus contrôlé (le refus `DesignatedAccountsWrongType` de la Story
+///   36-9 est levé) : « mêmes comptes que l'origine, seule l'inactivité bloque ».
 #[allow(clippy::too_many_arguments)]
 pub async fn write_off_invoice(
     pool: &MySqlPool,
@@ -626,6 +631,7 @@ pub async fn write_off_invoice(
         paid_at,
         version,
         rounding_amount,
+        vat_rounding,
     ): (
         String,
         Option<i64>,
@@ -635,9 +641,10 @@ pub async fn write_off_invoice(
         Option<chrono::NaiveDateTime>,
         i32,
         Decimal,
+        String,
     ) = sqlx::query_as(
         "SELECT status, journal_entry_id, project_id, invoice_number, date, paid_at, version, \
-                rounding_amount \
+                rounding_amount, vat_rounding \
          FROM invoices WHERE id = ? AND company_id = ? FOR UPDATE",
     )
     .bind(invoice_id)
@@ -705,39 +712,106 @@ pub async fn write_off_invoice(
     )
     .await?;
 
-    // (5) La TVA corrigée, au prorata des taux (escompte, perte), et les taux
-    //     attendus de la facture — la suite des lignes de TVA due de son
-    //     écriture de vente, que la décision de codage apparie (correctif #2167).
-    let (shares, attendus) = if nature.corrects_vat() {
+    // (5) La TVA corrigée, au prorata du pied (escompte, perte).
+    //
+    // Story 85-5 (AC-1, AC-5) : si la nature corrige la TVA et qu'une entrée au
+    // moins a une base non nulle au prorata, le solde passe par la décision de
+    // codage (étape 4, après l'exercice (6)) ; les lignes de l'écriture de vente
+    // sont lues ici, UNE fois. Deux ventilations par la même fonction : par code
+    // (version codée, écriture de vente ET document codés) et par taux (le repli,
+    // lignes d'avant).
+    let mut expected_vat = std::collections::BTreeMap::new();
+    let mut ventilation: Option<VentilationDuSolde> = None;
+    let shares = if nature.corrects_vat() {
         // Story 49-1a (AC10 c) : les lignes chiffrées seules. Une ligne neutre
-        // ne changerait rien (`vat_breakdown_by_rate` écarte le taux 0) ; le
-        // filtre dit l'intention.
-        let lines: Vec<(Decimal, Decimal)> = sqlx::query_as(
-            "SELECT line_total, vat_rate FROM invoice_lines \
-             WHERE invoice_id = ? AND line_type = 'priced'",
-        )
+        // ne changerait rien (le prorata écarte le taux 0) ; le filtre dit
+        // l'intention.
+        let lines: Vec<InvoiceLine> = sqlx::query_as(&format!(
+            "SELECT {} FROM invoice_lines WHERE invoice_id = ? AND line_type = 'priced'",
+            crate::repositories::invoices::LINE_COLUMNS
+        ))
         .bind(invoice_id)
         .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
-        let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-            lines.iter().copied(),
-            rounding_amount,
-        );
-        let attendus = solde_tva::taux_attendus(&lines);
-        (
-            kesh_core::accounting::vat::write_off_vat_shares(lines, total_ttc, amount),
-            attendus,
-        )
+        // Story 85-3 (AC-8, AC-11) : le pied de la facture, selon SA règle,
+        // arrondi figé compris — le total du prorata et la TVA attendue.
+        let regle = VatRounding::try_from(vat_rounding)
+            .map_err(|e| DbError::Invariant(format!("règle d'arrondi de la facture : {e}")))?;
+        let pied = crate::repositories::invoices::pied_des_lignes(
+            &lines
+                .iter()
+                .map(crate::repositories::invoices::ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            regle,
+            kesh_core::accounting::pied::ArrondiPied::Fige(rounding_amount),
+        )?;
+        // La TVA que l'écriture de vente a écrite (Story 85-1, projection du
+        // pied par 85-3) : le lecteur recoupe les lignes de TVA de la vente avec elle.
+        expected_vat = pied.tva_attendue_par_taux();
+        let par_taux = vat::entrees_par_taux(&pied.par_taux);
+        // Portée de la décision (AC-1) : une base non nulle au prorata (les
+        // bases sont les mêmes par taux et par code).
+        if vat::une_base_non_nulle(&par_taux, pied.total, amount) {
+            let lignes_vente =
+                invoice_settlements::sale_entry_lines(&mut tx, company_id, sale_entry_id).await?;
+            // Document codé (définitions) : chaque ligne chiffrée porte un code.
+            let chiffrees: Vec<&InvoiceLine> = lines
+                .iter()
+                .filter(|l| crate::repositories::sale_documents_vat::est_chiffree(l))
+                .collect();
+            let document_code =
+                !chiffrees.is_empty() && chiffrees.iter().all(|l| l.vat_code_id.is_some());
+            let par_code = (document_code
+                && diminutions_tva::ecriture_de_vente_codee(&lignes_vente))
+            .then(|| vat::entrees_par_code(&pied.par_taux));
+            let (parts_codees, sans_tva) = match &par_code {
+                Some(e) => (
+                    vat::write_off_vat_shares(e, pied.total, amount),
+                    vat::parts_sans_tva(e, pied.total, amount),
+                ),
+                None => (Vec::new(), Vec::new()),
+            };
+            // Revue de code P1 (H1, C-5-21) : la base d'une part sans TVA s'écrit
+            // en ligne de base codée au débit du compte de la nature, sauf si
+            // celui-ci est une charge (un code de vente au débit d'une charge est
+            // refusé, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`) : alors l'avertissement
+            // `untaxed_part`. Type lu sous le verrou de l'étape (4).
+            let nature_est_une_charge = if sans_tva.is_empty() {
+                false
+            } else {
+                crate::repositories::accounts::roles_types_by_ids(
+                    &mut tx,
+                    company_id,
+                    &[nature_account_id],
+                    crate::repositories::journal_entries::Lecture::Verrouillante,
+                )
+                .await?
+                .first()
+                .is_some_and(|(_, _, typ)| typ == "Expense")
+            };
+            ventilation = Some(VentilationDuSolde {
+                lignes_vente,
+                document_code,
+                tva_par_code: par_code
+                    .as_deref()
+                    .map(tva_du_pied_par_code)
+                    .unwrap_or_default(),
+                parts_codees,
+                sans_tva,
+                nature_est_une_charge,
+            });
+        }
+        vat::write_off_vat_shares(&par_taux, pied.total, amount)
     } else {
-        (Vec::new(), Vec::new())
+        Vec::new()
     };
     // (5 bis) La fraction de centime d'un reste exact à quatre décimales va au
     //         compte de différences d'arrondi (convention du règlement au centime) ;
     //         la nature `rounding` l'y impute déjà tout entière.
     //         Ordre des verrous de ce flux (Story 15-5e1) : compte de la nature
-    //         (étape 4), puis compte d'arrondi (ici), puis compte de TVA due, puis
-    //         exercice (étape 6) — l'ordre « arrondi, puis TVA » suit celui de la
+    //         (étape 4), puis compte d'arrondi (ici), puis comptes de TVA de la
+    //         vente (Story 85-1), puis exercice (étape 6) — l'ordre « arrondi, puis TVA » suit celui de la
     //         validation d'une facture arrondie. Ce n'est PAS une absence de cycle :
     //         le règlement client par compte interne verrouille `FOR UPDATE` le
     //         compte qu'on lui désigne, TVA due comprise, et l'insertion des lignes
@@ -772,65 +846,228 @@ pub async fn write_off_invoice(
         None
     };
 
-    let vat_account_id = if shares.is_empty() {
-        None
-    } else {
-        let vat =
-            company_invoice_settings::vat_payable_account_for_write(&mut tx, company_id).await?;
-        // Story 15-6b — la TVA due n'est pas la créance. Depuis la Story 36-9
-        // (#1044), l'accesseur refuse une TVA due qui n'est plus un passif ; mais
-        // une créance retypée en passif puis désignée TVA due passe ce contrôle :
-        // cette comparaison reste la garde contre `D 1100 / C 1100`.
-        invoice_settlements::refuse_if_claim_account(
-            &mut tx,
-            company_id,
-            vat,
-            receivable_account_id,
-            ClaimSubject::Designated(GapAccountRole::VatPayable),
-        )
-        .await?;
-        Some(vat)
+    // (5 ter) Story 85-1 (#1198) — les comptes de TVA de la VENTE, lus sur son
+    //         écriture : seulement s'il y a une part de TVA à corriger (C-1-9 :
+    //         un solde sans TVA, ou dont la part arrondit à zéro, ne lit pas la
+    //         vente). Chaque part va au compte de la ligne de son taux — la
+    //         vente est écrite par taux croissant, les parts par taux
+    //         décroissant, d'où l'appariement par taux et non par position.
+    //
+    //         Story 85-5 (AC-5) : deux appariements, celui du repli (par taux,
+    //         ci-dessus) et celui de la version codée (chaque part à la ligne de
+    //         TVA de la vente de SON code, ce qui lève la limite « un seul compte
+    //         de TVA » de 85-1). La vente est lue une fois ; un défaut de
+    //         recoupement (`SALE_VAT_NOT_FOUND`) ne remonte que pour le chemin que
+    //         la décision retient. Les comptes des deux appariements se
+    //         verrouillent ensemble, avant l'exercice.
+    let parts_codees: &[vat::VatRateShare] = ventilation
+        .as_ref()
+        .map_or(&[], |v| v.parts_codees.as_slice());
+    let vat_lines: Option<Vec<invoice_settlements::SaleVatLine>> =
+        if shares.is_empty() && parts_codees.is_empty() {
+            None
+        } else {
+            match invoice_settlements::sale_vat_lines(
+                &mut tx,
+                company_id,
+                sale_entry_id,
+                &expected_vat,
+                rounding_amount,
+            )
+            .await
+            {
+                Ok(l) => Some(l),
+                Err(DbError::SaleVatNotFound { .. }) => None,
+                Err(e) => return Err(e),
+            }
+        };
+    let not_found = || DbError::SaleVatNotFound {
+        sale_entry_id,
+        expected: expected_vat.iter().map(|(r, a)| (*r, *a)).collect(),
     };
+    let appariement_repli: Result<Vec<PartDeSolde>, ()> =
+        apparier_par_taux(&shares, vat_lines.as_deref(), receivable_account_id);
+    // Les groupes de l'écriture du solde : un par code écrit (parts taxées, et
+    // bases des parts sans TVA quand elles s'écrivent), codes croissants.
+    let groupes: Vec<(i64, bool)> = match &ventilation {
+        Some(v) => v.groupes(),
+        None => Vec::new(),
+    };
+    let appariement_code: Result<Vec<PartDeSolde>, ()> = match &ventilation {
+        Some(v) if !v.parts_codees.is_empty() => apparier_par_code(
+            &v.parts_codees,
+            &v.tva_par_code,
+            vat_lines.as_deref(),
+            receivable_account_id,
+            &groupes,
+        ),
+        Some(_) | None => Ok(Vec::new()),
+    };
+    let bases_codees: Vec<invoice_settlements::BaseDeSolde> = match &ventilation {
+        Some(v) => v.bases_codees(&groupes)?,
+        None => Vec::new(),
+    };
+    // Verrou partagé, par identifiant croissant (patron de l'avoir) ; un compte
+    // archivé ou absent refuse comme `create_in_tx` une créance archivée.
+    let mut ids: Vec<i64> = appariement_repli
+        .iter()
+        .chain(appariement_code.iter())
+        .flatten()
+        .map(|p| p.account_id)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if !ids.is_empty() {
+        let locked =
+            company_invoice_settings::lock_designated_accounts_in_tx(&mut tx, company_id, &ids)
+                .await?;
+        if locked.accounts().len() != ids.len() || locked.accounts().iter().any(|a| !a.active) {
+            return Err(DbError::InactiveOrInvalidAccounts);
+        }
+    }
 
     // (6) Exercice ouvert, puis l'écriture au journal OD.
     let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, settled_on)
         .await?
         .ok_or(DbError::FiscalYearInvalid)?;
-    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
-    // (6 bis) Correctif #2167 — la décision de codage (AC-1), après les verrous
-    //         du flux (comptes, TVA due, exercice) et avant `create_in_tx` :
-    //         version codée si l'écriture de vente est codée taux par taux, que
-    //         les contrôles de fond ne la refusent pas et que la date n'est pas
-    //         dans une période de TVA déposée ; sinon le repli, l'écriture de la
-    //         0.27.0. Les frais bancaires, le reste d'arrondi et un escompte dont
-    //         toutes les parts s'arrondissent à zéro (`shares` vide) ne lisent
-    //         rien de plus. Aucun verrou exclusif : comptes et `vat_returns` en
-    //         partagé, dans l'ordre de `create_in_tx` (module `solde_tva`).
-    let share_vat = if shares.is_empty() {
-        None
-    } else {
-        solde_tva::decider_codage_du_solde(
-            &mut tx,
-            company_id,
-            invoice_id,
-            sale_entry_id,
-            settled_on,
-            &attendus,
-            &shares,
-            |attrs| {
-                invoice_settlements::write_off_journal_lines_with_vat(
-                    nature_account_id,
-                    receivable_account_id,
-                    vat_account_id,
-                    rounding_account_id,
-                    amount,
-                    &shares,
-                    Some(attrs),
-                )
-            },
+
+    // (6 bis) Story 85-5 (AC-1) — la DÉCISION de codage, à la position de
+    //         l'étape 4 : après l'exercice, juste avant l'écriture. Seulement
+    //         dans la portée (escompte, perte, base non nulle) ; sinon
+    //         l'écriture d'avant, sans avertissement (frais bancaires, reste
+    //         d'arrondi, M9).
+    let lignes = |parts: Vec<PartDeSolde>, bases: &[invoice_settlements::BaseDeSolde]| {
+        invoice_settlements::write_off_journal_lines(
+            nature_account_id,
+            receivable_account_id,
+            rounding_account_id,
+            amount,
+            &parts,
+            bases,
         )
-        .await?
     };
+    let lignes_repli = |parts: Vec<PartDeSolde>| lignes(parts, &[]);
+    let (entry_lines, parts_ecrites, warnings) = match &ventilation {
+        None => (
+            lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
+            shares.clone(),
+            Vec::new(),
+        ),
+        Some(v) => {
+            let statut =
+                crate::repositories::vat_settings::status_at_on(&mut tx, company_id, settled_on)
+                    .await?;
+            let contexte = diminutions_tva::ContexteDecision {
+                lignes_vente: &v.lignes_vente,
+                document_code: v.document_code,
+                statut: &statut,
+            };
+            let codees = appariement_code.clone();
+            let decision = diminutions_tva::decider_codage_diminution(
+                &mut tx,
+                company_id,
+                settled_on,
+                &contexte,
+                &diminutions_tva::ETAPES,
+                || lignes(codees.map_err(|()| not_found())?, &bases_codees),
+            )
+            .await?;
+            // Fusion de la release 0.29.0 (correctif #2167 dans l'Epic 85, règle
+            // décidée par le Project Lead le 2026-12-23) : un document **non
+            // codé** dont l'écriture de vente a été recodée reprend les codes de
+            // la vente, taux par taux ([`solde_tva::decider_codage_du_solde`]),
+            // **seulement si** l'année de la date du solde est servie ; on ne
+            // retire alors que l'avertissement `origin_not_coded`. Un document
+            // codé garde la décision de 85-5 ci-dessus.
+            let recodage: Option<Vec<crate::entities::LineVat>> =
+                match (&decision, &appariement_repli) {
+                    (diminutions_tva::DecisionDiminution::Coder(_), _) | (_, Err(())) => None,
+                    (_, Ok(parts_repli)) => {
+                        let servi = matches!(
+                            kesh_core::accounting::vat_lines::service_documents_codes(&statut),
+                            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi
+                        );
+                        if servi
+                            && !shares.is_empty()
+                            && !v.document_code
+                            && diminutions_tva::ecriture_de_vente_codee(&v.lignes_vente)
+                        {
+                            // Les taux attendus : la TVA du pied par taux (85-3),
+                            // taux croissants, sans taux ni TVA nuls.
+                            let attendus: Vec<(Decimal, Decimal)> =
+                                expected_vat.iter().map(|(r, a)| (*r, *a)).collect();
+                            solde_tva::decider_codage_du_solde(
+                                &mut tx,
+                                company_id,
+                                invoice_id,
+                                sale_entry_id,
+                                settled_on,
+                                &attendus,
+                                &shares,
+                                |attrs| lignes(parts_avec_attributs(parts_repli, attrs)?, &[]),
+                            )
+                            .await?
+                        } else {
+                            None
+                        }
+                    }
+                };
+            // La version recodée d'un repli : les parts du repli, chacune avec
+            // les attributs de la ligne de TVA de la vente de son taux ;
+            // `origin_not_coded` seul retiré des avertissements.
+            let recoder = |attrs: &[crate::entities::LineVat],
+                           avertissements: Vec<serde_json::Value>| {
+                let parts = parts_avec_attributs(
+                    appariement_repli.as_deref().map_err(|()| not_found())?,
+                    attrs,
+                )?;
+                let ecrites: Vec<vat::VatRateShare> =
+                    parts.iter().map(|p| p.share.clone()).collect();
+                let restants: Vec<serde_json::Value> = avertissements
+                    .into_iter()
+                    .filter(|a| a["details"]["reason"] != "origin_not_coded")
+                    .collect();
+                Ok::<_, DbError>((lignes(parts, &[])?, ecrites, restants))
+            };
+            // `match` exhaustif, sans bras par défaut (C-5-15 : la variante de
+            // 86-4a fait rougir ce site). `untaxed_part` ne s'ajoute jamais à un
+            // repli (AC-7).
+            match decision {
+                diminutions_tva::DecisionDiminution::Coder(ecrites) => (
+                    ecrites,
+                    v.parts_codees.clone(),
+                    // `untaxed_part` : la nature est une charge, la base des parts
+                    // sans TVA n'a pas pu s'écrire codée (C-5-21).
+                    if v.nature_est_une_charge && !v.sans_tva.is_empty() {
+                        let codes: Vec<i64> = v.sans_tva.iter().map(|(c, _)| *c).collect();
+                        vec![diminutions_tva::avertissement_part_sans_tva(&codes)]
+                    } else {
+                        Vec::new()
+                    },
+                ),
+                diminutions_tva::DecisionDiminution::ReplierSignale(avertissement) => {
+                    match &recodage {
+                        Some(attrs) => recoder(attrs, vec![avertissement])?,
+                        None => (
+                            lignes_repli(appariement_repli.clone().map_err(|()| not_found())?)?,
+                            shares.clone(),
+                            vec![avertissement],
+                        ),
+                    }
+                }
+                diminutions_tva::DecisionDiminution::ReplierSansAvertissement => match &recodage {
+                    Some(attrs) => recoder(attrs, Vec::new())?,
+                    None => (
+                        lignes_repli(appariement_repli.clone().map_err(|()| not_found())?)?,
+                        shares.clone(),
+                        Vec::new(),
+                    ),
+                },
+            }
+        }
+    };
+
+    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
     let je = journal_entries::create_in_tx(
         &mut tx,
         fy.id,
@@ -841,15 +1078,7 @@ pub async fn write_off_invoice(
             journal: Journal::OD,
             description: format!("Solde facture {label} — {}", nature.entry_label()),
             project_id,
-            lines: invoice_settlements::write_off_journal_lines_with_vat(
-                nature_account_id,
-                receivable_account_id,
-                vat_account_id,
-                rounding_account_id,
-                amount,
-                &shares,
-                share_vat.as_deref(),
-            )?,
+            lines: entry_lines,
         },
         // Flux automatique : garde de postabilité désactivée (14-3b, D-A0) ; le
         // compte de la nature a été revérifié imputable en (4).
@@ -858,6 +1087,8 @@ pub async fn write_off_invoice(
     .await?;
 
     // (7) La ligne de solde, par le même `create_in_tx` que les règlements.
+    // Story 85-5 (AC-8) : la ventilation écrite (par code si codée).
+    let shares = parts_ecrites;
     let vat_json = invoice_settlements::write_off_vat_json(&shares);
     invoice_settlements::create_in_tx(
         &mut tx,
@@ -903,7 +1134,18 @@ pub async fn write_off_invoice(
     letterings::sync_invoice_in_tx(&mut tx, company_id, invoice_id, fy.id, acteur).await?;
 
     // (9) L'audit, dans la même transaction.
+    // Story 85-5 (AC-1) : les avertissements de la décision en `vatWarnings`
+    // (principe 5), non ceux, base × taux, de l'écriture (C-5-8).
     let vat_corrected: Decimal = shares.iter().map(|s| s.vat_amount).sum();
+    let mut details = serde_json::json!({
+        "write_off_nature": nature.as_str(),
+        "written_off_amount": amount,
+        "vat_corrected": vat_corrected,
+        "write_off_vat": vat_json,
+        "settlement_journal_entry_id": je.entry.id,
+        "settled_on": settled_on,
+    });
+    crate::repositories::sale_documents_vat::avec_avertissements(&mut details, &warnings);
     audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::par(
@@ -911,14 +1153,7 @@ pub async fn write_off_invoice(
             "invoice.written_off",
             "invoice",
             invoice_id,
-            Some(serde_json::json!({
-                "write_off_nature": nature.as_str(),
-                "written_off_amount": amount,
-                "vat_corrected": vat_corrected,
-                "write_off_vat": vat_json,
-                "settlement_journal_entry_id": je.entry.id,
-                "settled_on": settled_on,
-            })),
+            Some(details),
         ),
     )
     .await?;
@@ -934,7 +1169,230 @@ pub async fn write_off_invoice(
         lines,
         amount_settled,
         amount_due,
+        warnings,
     })
+}
+
+/// Story 85-5 — ce que la ventilation d'un solde dans la portée de la décision
+/// (AC-1) emporte jusqu'à l'étape 4 : les lignes de la vente (lues une fois), le
+/// caractère codé du document, la ventilation par code et ses parts sans TVA.
+struct VentilationDuSolde {
+    lignes_vente: Vec<invoice_settlements::SaleEntryLine>,
+    document_code: bool,
+    /// La TVA du pied par code (somme des entrées du code), pour le recoupement
+    /// avec les lignes de TVA de la vente de ce code (AC-5).
+    tva_par_code: std::collections::BTreeMap<i64, Decimal>,
+    /// Les parts codées (TVA non nulle), vides si la vente ou le document n'est
+    /// pas codé.
+    parts_codees: Vec<vat::VatRateShare>,
+    /// Les parts sans TVA à base non nulle, `(code, base)` (AC-7 ; revue de code
+    /// P1, H1).
+    sans_tva: Vec<(i64, Decimal)>,
+    /// Le compte de la nature est une charge : la base des parts sans TVA ne
+    /// s'écrit pas codée (refus du rang 8), `untaxed_part` le dit (C-5-21).
+    nature_est_une_charge: bool,
+}
+
+impl VentilationDuSolde {
+    /// Les groupes de la version codée : `(code, base)` — `base = false` pour la
+    /// ligne de TVA d'une part taxée, `true` pour la ligne de base d'une part sans
+    /// TVA (si la nature n'est pas une charge) —, codes croissants, la TVA avant la
+    /// base d'un même code. Le rang (1-based) est le groupe dans l'écriture du
+    /// solde. Revue de code P2 (L-2) : un code à la fois taxé et sans TVA a **deux**
+    /// groupes, pour que la base déclarée de sa ligne de TVA compte au formulaire
+    /// (elle ne compte que dans un groupe sans ligne de base, C-1-20 de l'Epic 83).
+    fn groupes(&self) -> Vec<(i64, bool)> {
+        let mut groupes: Vec<(i64, bool)> = self
+            .parts_codees
+            .iter()
+            .filter_map(|p| p.vat_code_id.map(|c| (c, false)))
+            .collect();
+        if !self.nature_est_une_charge {
+            groupes.extend(self.sans_tva.iter().map(|(c, _)| (*c, true)));
+        }
+        groupes.sort_unstable();
+        groupes.dedup();
+        groupes
+    }
+
+    /// Les lignes de base codées des parts sans TVA (revue de code P1, H1) :
+    /// rôle `base`, code de la vente, groupe `(code, base)` ; vides pour une
+    /// nature de type charge.
+    fn bases_codees(
+        &self,
+        groupes: &[(i64, bool)],
+    ) -> Result<Vec<invoice_settlements::BaseDeSolde>, DbError> {
+        use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
+        if self.nature_est_une_charge {
+            return Ok(Vec::new());
+        }
+        self.sans_tva
+            .iter()
+            .map(|(code, base)| {
+                let rang = groupes
+                    .iter()
+                    .position(|g| *g == (*code, true))
+                    .ok_or_else(|| {
+                        DbError::Invariant(format!("solde : code {code} sans groupe"))
+                    })?;
+                let group = i16::try_from(rang + 1)
+                    .map_err(|_| DbError::Invariant("solde : groupe hors bornes".into()))?;
+                Ok(invoice_settlements::BaseDeSolde {
+                    montant: *base,
+                    vat: LineVat {
+                        code_id: *code,
+                        role: VatLineRole::Base,
+                        group,
+                        base_amount: None,
+                    },
+                })
+            })
+            .collect()
+    }
+}
+
+/// La TVA du pied par code (Story 85-5, AC-5) : somme des entrées d'un même
+/// code ; les entrées non codées sont ignorées.
+fn tva_du_pied_par_code(
+    entrees: &[vat::EntreeVentilation],
+) -> std::collections::BTreeMap<i64, Decimal> {
+    let mut m = std::collections::BTreeMap::new();
+    for e in entrees {
+        if let Some(c) = e.code_id {
+            *m.entry(c).or_insert(Decimal::ZERO) += e.tva;
+        }
+    }
+    m
+}
+
+/// Les parts du repli d'un solde (`apparier_par_taux`), chacune avec les
+/// attributs TVA de **sa** ligne de TVA de la vente (`attrs[i]` à la part `i`,
+/// [`solde_tva::attributs_des_parts`]) et le code de la vente
+/// (`VatRateShare::vat_code_id`) — la version recodée d'un document non codé
+/// dont l'écriture de vente a été recodée (correctif #2167, fusion de la release
+/// 0.29.0). Comptes, montants et ordre sont ceux du repli.
+///
+/// ⛔ `attrs` d'une autre longueur que `parts` → [`DbError::Invariant`].
+fn parts_avec_attributs(
+    parts: &[PartDeSolde],
+    attrs: &[crate::entities::LineVat],
+) -> Result<Vec<PartDeSolde>, DbError> {
+    if parts.len() != attrs.len() {
+        return Err(DbError::Invariant(format!(
+            "solde : {} attributs TVA pour {} parts",
+            attrs.len(),
+            parts.len()
+        )));
+    }
+    Ok(parts
+        .iter()
+        .zip(attrs)
+        .map(|(p, a)| {
+            let mut p = p.clone();
+            p.share.vat_code_id = Some(a.code_id);
+            p.vat = Some(a.clone());
+            p
+        })
+        .collect())
+}
+
+/// L'appariement du **repli** (Story 85-1) : chaque part par taux au compte de
+/// la ligne de TVA de la vente de son taux (vente non codée), ou au compte
+/// unique d'une vente codée. `Err(())` : la vente ne se retrouve pas
+/// (`SALE_VAT_NOT_FOUND` chez l'appelant). Aucune part : `Ok(vide)`, sans lecture.
+fn apparier_par_taux(
+    shares: &[vat::VatRateShare],
+    vat_lines: Option<&[invoice_settlements::SaleVatLine]>,
+    receivable_account_id: i64,
+) -> Result<Vec<PartDeSolde>, ()> {
+    if shares.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vat_lines = vat_lines.ok_or(())?;
+    // Une ligne de TVA sur la créance n'est pas une ligne de TVA de la vente.
+    if vat_lines
+        .iter()
+        .any(|l| l.account_id == receivable_account_id)
+    {
+        return Err(());
+    }
+    let mut paired = Vec::with_capacity(shares.len());
+    for share in shares {
+        let account_id = if vat_lines.iter().all(|l| l.rate_percent.is_none()) {
+            // Vente codée en repli : un seul compte, toutes les parts y vont
+            // (limite de 85-1, levée par la version codée).
+            let first = vat_lines.first().ok_or(())?.account_id;
+            if vat_lines.iter().any(|l| l.account_id != first) {
+                return Err(());
+            }
+            first
+        } else {
+            vat_lines
+                .iter()
+                .find(|l| l.rate_percent == Some(share.rate_percent))
+                .ok_or(())?
+                .account_id
+        };
+        paired.push(PartDeSolde {
+            share: share.clone(),
+            account_id,
+            vat: None,
+        });
+    }
+    Ok(paired)
+}
+
+/// L'appariement de la **version codée** (Story 85-5, AC-5, AC-6) : chaque part
+/// à la ligne de TVA de la vente de **son code** (forme codée de
+/// `sale_vat_lines`), dont elle reprend le compte et le rôle (lu, jamais écrit en
+/// littéral) ; la TVA du pied par code doit se retrouver au centime sur les
+/// lignes de ce code, toutes sur un même compte. Groupe : le rang de `(code,
+/// false)` parmi les groupes de l'écriture du solde ([`VentilationDuSolde::groupes`]) ;
+/// base déclarée : la base de la part (strictement positive). `Err(())` sinon.
+fn apparier_par_code(
+    parts: &[vat::VatRateShare],
+    tva_par_code: &std::collections::BTreeMap<i64, Decimal>,
+    vat_lines: Option<&[invoice_settlements::SaleVatLine]>,
+    receivable_account_id: i64,
+    groupes: &[(i64, bool)],
+) -> Result<Vec<PartDeSolde>, ()> {
+    use kesh_core::accounting::vat_lines::LineVat;
+    let vat_lines = vat_lines.ok_or(())?;
+    if vat_lines
+        .iter()
+        .any(|l| l.account_id == receivable_account_id || l.vat_code_id.is_none())
+    {
+        return Err(());
+    }
+    let mut sortie = Vec::with_capacity(parts.len());
+    for part in parts {
+        let code = part.vat_code_id.ok_or(())?;
+        let du_code: Vec<&invoice_settlements::SaleVatLine> = vat_lines
+            .iter()
+            .filter(|l| l.vat_code_id == Some(code))
+            .collect();
+        let premiere = du_code.first().ok_or(())?;
+        let total: Decimal = du_code.iter().map(|l| l.amount).sum();
+        if Some(&total) != tva_par_code.get(&code)
+            || du_code.iter().any(|l| l.account_id != premiere.account_id)
+            || part.base_ht <= Decimal::ZERO
+        {
+            return Err(());
+        }
+        let role = premiere.vat_role.ok_or(())?;
+        let groupe = groupes.iter().position(|g| *g == (code, false)).ok_or(())? + 1;
+        sortie.push(PartDeSolde {
+            share: part.clone(),
+            account_id: premiere.account_id,
+            vat: Some(LineVat {
+                code_id: code,
+                role,
+                group: i16::try_from(groupe).map_err(|_| ())?,
+                base_amount: Some(part.base_ht),
+            }),
+        });
+    }
+    Ok(sortie)
 }
 
 // ---------------------------------------------------------------------------
@@ -1382,5 +1840,57 @@ pub async fn cancel_settlement(
             let _ = tx.rollback().await;
             Err(e)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn ventilation(
+        parts: &[(i64, Decimal)],
+        sans_tva: &[(i64, Decimal)],
+        charge: bool,
+    ) -> VentilationDuSolde {
+        VentilationDuSolde {
+            lignes_vente: Vec::new(),
+            document_code: true,
+            tva_par_code: std::collections::BTreeMap::new(),
+            parts_codees: parts
+                .iter()
+                .map(|(c, v)| vat::VatRateShare {
+                    rate_percent: dec!(8.10),
+                    base_ht: dec!(10),
+                    vat_amount: *v,
+                    vat_code_id: Some(*c),
+                })
+                .collect(),
+            sans_tva: sans_tva.to_vec(),
+            nature_est_une_charge: charge,
+        }
+    }
+
+    /// Revue de code P2 (L-2) — un code à la fois taxé et sans TVA (deux taux du
+    /// même code, inatteignable par une facture d'aujourd'hui : le taux vient du
+    /// code à la date) : sa ligne de TVA et sa ligne de base ont **deux** groupes,
+    /// la TVA d'abord ; sinon la base déclarée de la ligne de TVA ne compterait pas
+    /// au formulaire (groupe à ligne de base, C-1-20 de l'Epic 83).
+    #[test]
+    fn un_code_taxe_et_sans_tva_a_deux_groupes() {
+        let v = ventilation(
+            &[(7, dec!(1.00)), (9, dec!(0.50))],
+            &[(7, dec!(5)), (8, dec!(3))],
+            false,
+        );
+        let groupes = v.groupes();
+        assert_eq!(groupes, vec![(7, false), (7, true), (8, true), (9, false)]);
+        let bases = v.bases_codees(&groupes).unwrap();
+        let rangs: Vec<(i64, i16)> = bases.iter().map(|b| (b.vat.code_id, b.vat.group)).collect();
+        assert_eq!(rangs, vec![(7, 2), (8, 3)]);
+        // Nature de charge : aucune base écrite, groupes des seules parts taxées.
+        let v = ventilation(&[(7, dec!(1.00))], &[(7, dec!(5))], true);
+        assert_eq!(v.groupes(), vec![(7, false)]);
+        assert!(v.bases_codees(&[(7, false)]).unwrap().is_empty());
     }
 }

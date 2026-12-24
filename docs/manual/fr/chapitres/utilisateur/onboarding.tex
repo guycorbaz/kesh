@@ -30,9 +30,10 @@ Pour restaurer une sauvegarde au lieu de choisir un parcours, cliquez sur \emph{
     \item Les lignes des tableaux suivent le mode~: 48~pixels de haut en mode \emph{Guidé}, 36 en mode \emph{Expert}. C'est le cas des listes des factures et des factures fournisseurs, des utilisateurs et des exercices. Une ligne dont le texte passe à la ligne est plus haute.
     \item En mode \emph{Expert}, une fois l'assistant passé, \keshkey{Ctrl+N} ouvre la page des écritures. Sur cette page, \keshkey{Ctrl+N} ouvre la saisie d'une écriture, quel que soit le mode.
     \item Selon le navigateur, \keshkey{Ctrl+N} ouvre une nouvelle fenêtre au lieu d'agir dans Kesh. Cliquez alors sur \emph{Nouvelle écriture}, dans la page des écritures.
-    \item Le mode n'ouvre aucun droit. Malgré la description du mode \emph{Guidé} à l'écran, Kesh ne demande pas plus de confirmations en mode \emph{Guidé}.
+    \item Le mode n'ouvre aucun droit et ne change pas les confirmations~: Kesh demande les mêmes dans les deux modes.
     \item Le lien \emph{Restaurer une sauvegarde} n'apparaît qu'à l'administrateur. Il reste affiché jusqu'au choix du parcours. % R010
     \item La restauration remplace toute l'installation (manuel d'administration, \emph{Sauvegarde et restauration}).
+    \item Seul un administrateur mène l'assistant. Un autre utilisateur qui se connecte avant la fin de la configuration voit l'écran «~Configuration en attente~»~: «~La configuration n'est pas terminée. Seul un administrateur peut la terminer~: adressez-vous à lui.~» Il ne peut que se déconnecter. % R1862
 \end{itemize}
 
 %%── 2 ──
@@ -159,8 +160,9 @@ Tant qu'une date ne convient pas, les boutons \emph{Enregistrer} et \emph{Config
 \begin{itemize}
     \item Kesh désigne les comptes de facturation par défaut de votre plan. Il ne remplace pas un choix que vous avez déjà fait. % R016
     \item Le compte débiteurs et le compte de produit par défaut sont obligatoires. Si Kesh ne peut pas les désigner, il refuse de terminer.
-    \item Les comptes créanciers, d'arrondi, d'escompte, de frais bancaires et de pertes sont facultatifs. Kesh laisse vide un compte facultatif inutilisable. Désignez-le ensuite dans \emph{Administration} → \emph{Facturation}.
-    \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers.
+    \item Les comptes créanciers, d'arrondi, d'escompte, de frais bancaires et de pertes sont facultatifs. Kesh laisse vide un compte facultatif inutilisable. Désignez-le ensuite dans \emph{Administration} → \emph{Facturation}. L'écran de fin de l'assistant rappelle toujours de vérifier le compte créanciers avant la première facture fournisseur.
+    \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers. Quand un compte obligatoire --- le compte débiteurs ou le compte de produit par défaut --- est dans ce cas, la finalisation est refusée. Pour un compte débiteurs lié à un compte bancaire, deux remèdes existent~: délier ce compte dans \emph{Administration} → \emph{Comptes bancaires} (s'il est clos, le rouvrir d'abord), ou en désigner un autre dans \emph{Facturation}. L'écran n'offre que le lien vers \emph{Facturation}.
+    \item La finalisation est aussi refusée quand le réglage d'un compte obligatoire est vide et qu'aucun compte actif du plan ne porte son rôle, ou quand le compte déjà désigné est archivé ou n'appartient pas à la société. Le message nomme le réglage, la cause et le remède.
     \item Si vous avez déjà modifié et enregistré les réglages de facturation, Kesh ne complète que les deux comptes obligatoires, s'ils sont vides.
     \item Il ne règle ni les comptes de change ni ceux de TVA. L'exercice est créé en francs suisses seulement (\S\ref{sec:multi-devises}).
     \item Un assujetti à la TVA désigne les comptes de TVA dans \emph{Administration} → \emph{Facturation} avant sa première facture avec TVA. Sinon Kesh refuse la validation~: «~Configuration incomplète : configurez les paramètres de facturation avant de valider.~» La TVA suisse n'est pas encore complète dans Kesh~: seul le décompte selon la méthode effective est servi (\S\ref{sec:ce-que-fait-kesh}).
@@ -170,6 +172,7 @@ Tant qu'une date ne convient pas, les boutons \emph{Enregistrer} et \emph{Config
     \item Si la mise en place échoue, Kesh garde le motif affiché. Il peut être en français, quelle que soit la langue. Les dates du premier exercice restent modifiables.
     \item Si un réglage de facturation est en cause, le motif nomme ce réglage et le geste qui le corrige. Le lien \emph{Ouvrir Administration → Facturation} y mène. Corrigez d'abord, puis cliquez sur \emph{Réessayer}~: sans correction, le refus se répète.
     \item Si la mise en place s'interrompt, une bannière affiche «~Configuration incomplète : terminez-la avant d'utiliser Kesh.~» \emph{Terminer la configuration} la reprend avec les dates affichées, que vous pouvez encore changer. Kesh ne la reprend jamais seul.
+    \item Le lien \emph{Terminer la configuration} n'apparaît qu'à l'administrateur~; un autre utilisateur lit «~Configuration incomplète : l'administrateur doit la terminer.~» % R1863
     \item Kesh garde ces dates pour l'onglet seulement. Dans un autre onglet, ou si le navigateur ne garde rien, Kesh propose l'année civile en cours~: vérifiez les dates.
 \end{itemize}
 

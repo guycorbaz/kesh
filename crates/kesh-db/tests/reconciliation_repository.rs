@@ -89,6 +89,7 @@ async fn create_test_contact(pool: &MySqlPool, company_id: i64, user_id: i64, na
         pool,
         Acteur::utilisateur(user_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),

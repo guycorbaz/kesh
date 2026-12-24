@@ -592,6 +592,8 @@ async fn invoice_legacy_due_date_pair_unchanged_editable(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(user_id),
         kesh_db::entities::invoice::NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
@@ -599,6 +601,8 @@ async fn invoice_legacy_due_date_pair_unchanged_editable(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![kesh_db::entities::invoice::NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Legacy".into(),

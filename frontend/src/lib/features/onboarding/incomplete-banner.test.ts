@@ -44,10 +44,26 @@ describe('showIncompleteBanner (#1187, D5)', () => {
 
 describe('IncompleteBanner — le texte neuf (#1187, AC6)', () => {
 	it('dit de terminer avant d’utiliser Kesh ; le lien mène à /onboarding', () => {
-		const { unmount } = render(IncompleteBanner);
+		const { unmount } = render(IncompleteBanner, { props: { canFinish: true } });
 		const banniere = screen.getByTestId('incomplete-config-banner');
 		expect(banniere.textContent).toContain("Configuration incomplète : terminez-la avant d'utiliser Kesh.");
 		expect(banniere.querySelector('a')?.getAttribute('href')).toBe('/onboarding');
+		unmount();
+	});
+});
+
+/**
+ * Story 113-1 (#2072, AC6) — au non-administrateur, pas de lien et un texte qui ne
+ * l'adresse pas à qui ne peut agir. Mutation : rendre le lien quel que soit `canFinish`
+ * fait rougir ce cas.
+ */
+describe('IncompleteBanner — le non-administrateur (113-1)', () => {
+	it('pas de lien ; le texte dit que l’administrateur doit terminer', () => {
+		const { unmount } = render(IncompleteBanner, { props: { canFinish: false } });
+		const banniere = screen.getByTestId('incomplete-config-banner');
+		expect(banniere.textContent).toContain("Configuration incomplète : l'administrateur doit la terminer.");
+		expect(banniere.textContent).not.toContain('terminez-la');
+		expect(banniere.querySelector('a')).toBeNull();
 		unmount();
 	});
 });

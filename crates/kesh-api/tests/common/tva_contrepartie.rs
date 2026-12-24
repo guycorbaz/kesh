@@ -148,6 +148,22 @@ pub async fn code_du_jeu(
     .unwrap_or_else(|| panic!("aucun code {kind} {categorie:?} {effective} {tdfn} dans le jeu"))
 }
 
+/// Story 85-8a2 — le code d'achat **sans impôt préalable** du jeu suisse, retrouvé par ses
+/// attributs (genre `purchase`, suisse, ni catégorie de taux ni chiffre du formulaire :
+/// `est_sans_impot_prealable`), jamais par son nom.
+pub async fn code_sans_impot_prealable(pool: &MySqlPool, company_id: i64) -> i64 {
+    sqlx::query_scalar(
+        "SELECT id FROM vat_codes WHERE company_id = ? AND kind = 'purchase' \
+         AND rate_category IS NULL AND form_box IS NULL AND jurisdiction = 'CH' \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(company_id)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+    .expect("le jeu porte un code d'achat sans impôt préalable")
+}
+
 /// Un code créé ici (méthode effective seule) : genre, catégorie, part
 /// déductible, actif.
 pub async fn code_propre(

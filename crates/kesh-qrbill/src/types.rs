@@ -4,6 +4,9 @@
 //! Callers convert their domain entities into these types at the boundary.
 
 use chrono::NaiveDate;
+pub use kesh_core::accounting::mentions_tva::MentionTva;
+pub use kesh_core::accounting::pied::Pied;
+pub use kesh_core::accounting::vat_lines::LangueTaux;
 use rust_decimal::Decimal;
 use std::collections::HashMap;
 use thiserror::Error;
@@ -143,21 +146,32 @@ pub struct InvoicePdfData {
     /// la facture : un changement doit se refléter sur les PDF régénérés.
     pub debtor_client_number: Option<String>,
     pub lines: Vec<InvoiceLinePdf>,
-    /// Sous-total HT (= Σ des `line_total` HT). Affiché dans le récap TVA (#151).
-    pub subtotal_ht: Decimal,
-    /// Récapitulatif TVA par taux (#151), calculé par le service via
-    /// `kesh_core::accounting::vat::vat_breakdown_by_rate` (arrondi par ligne
-    /// DC7). **Vide** = aucune ligne taxée → pas de bloc TVA (0 % / hors champ),
-    /// on n'affiche alors que le total (rétro-compatible).
-    pub vat_lines: Vec<InvoiceVatLinePdf>,
-    /// Écart d'arrondi à 5 centimes du total (Story 25-4-c4-b, #494) — figé sur la
-    /// pièce à la validation (25-4-c4-a). `0` = pas de ligne « Arrondi ». Non nul,
-    /// il fait aussi apparaître le sous-total, même sans TVA : le total doit
-    /// s'expliquer ligne par ligne.
-    pub rounding: Decimal,
-    /// TTC total, from DB (Decimal(19,4)). Rounded to 2 decimals for display.
-    /// Arrondi à 5 centimes compris.
-    pub total: Decimal,
+    /// Story 85-6 (AC-1) — **le pied** du document (`kesh_core::accounting::pied`,
+    /// Story 85-3), construit **une fois** par l'appelant selon la règle de la
+    /// pièce, arrondi figé : net, TVA par taux avec sa base, brut. Le rendu le
+    /// lit sans rien recalculer ni agréger ; seuls ses taux strictement positifs
+    /// s'impriment ([`Pied::taux_positifs`]). Ses codes (`par_code`) disent si la
+    /// pièce est codée (format du pied, AC-5).
+    pub pied: Pied,
+    /// Story 85-6 (AC-7 à AC-9) — les mentions de TVA, **déjà résolues** par
+    /// l'appelant (`kesh_core::accounting::mentions_tva::mentions_du_document` :
+    /// statut à la date du document, codes des lignes, pays et numéro figés),
+    /// ordonnées, autoliquidation comprise. Vide : aucune mention.
+    pub mentions: Vec<MentionTva>,
+    /// Story 85-6 (AC-11) — le numéro TVA de la société, **déjà mis en forme**
+    /// avec le suffixe de la langue (`CHE-123.456.789 TVA`), `Some` seulement à
+    /// une date assujettie. Remplace la ligne *IDE* si l'émetteur en a une, va
+    /// sinon dans le bloc de droite.
+    pub creditor_vat_number: Option<String>,
+    /// Story 85-6 (AC-10) — le numéro TVA figé du client, **déjà mis en forme**
+    /// (numéro suisse : `CHE-…` et suffixe ; autre : tel qu'il est stocké).
+    pub debtor_vat_number: Option<String>,
+    /// Story 85-6 (AC-10) — le pays figé du client (code ISO), imprimé dans le
+    /// bloc de droite s'il est connu et hors du territoire suisse.
+    pub supply_country: Option<String>,
+    // Story 85-6 (C-6-16) : l'arrondi aux 5 centimes et le total ne sont plus des champs
+    // à part — ils se lisent sur le pied (`pied.arrondi`, figé à la validation ; non nul,
+    // il fait apparaître le pied même sans TVA ; `pied.total`, arrondi compris).
     pub currency: Currency,
     /// Référence à la facture d'origine, affichée uniquement sur les avoirs
     /// (Story 12.1). `None` pour une facture normale (pas de régression).
@@ -218,30 +232,41 @@ pub struct InvoiceLinePdf {
     pub line_total: Decimal,
 }
 
-/// Une ligne du récapitulatif TVA du PDF (#151) : un taux + le montant de TVA
-/// cumulé à ce taux. Purement présentationnel — l'agrégation (arrondi par ligne
-/// DC7) est faite en amont par `kesh_core::accounting::vat`.
-#[derive(Debug, Clone)]
-pub struct InvoiceVatLinePdf {
-    /// Taux en pourcent (ex. `8.10` pour 8.1 %).
-    pub rate_percent: Decimal,
-    /// Montant de TVA cumulé à ce taux.
-    pub amount: Decimal,
-}
-
 /// Injected translations — the crate has no direct dependency on `kesh-i18n`.
 ///
 /// The API caller fills this HashMap with already-translated strings keyed by
 /// stable identifiers (see [`I18N_KEYS`] below). Missing keys fall back to their
 /// English default (best-effort, tests should never hit fallback).
-#[derive(Debug, Clone, Default)]
+///
+/// Story 85-6 (AC-13) — porte aussi la **langue des taux** ([`LangueTaux`]),
+/// remplie par l'appelant depuis sa `Locale` (`kesh-api`, `langue_taux`) : tout
+/// taux du PDF s'écrit par `format_vat_rate` dans cette langue. Par défaut
+/// l'anglais, langue des replis de [`DEFAULT_EN`].
+#[derive(Debug, Clone)]
 pub struct QrBillI18n {
     pub entries: HashMap<&'static str, String>,
+    pub langue_taux: LangueTaux,
+}
+
+impl Default for QrBillI18n {
+    fn default() -> Self {
+        Self::new(HashMap::new())
+    }
 }
 
 impl QrBillI18n {
+    /// Des libellés, taux écrits en anglais (la langue des replis).
     pub fn new(entries: HashMap<&'static str, String>) -> Self {
-        Self { entries }
+        Self {
+            entries,
+            langue_taux: LangueTaux::En,
+        }
+    }
+
+    /// Le même jeu de libellés, taux écrits dans `langue` (Story 85-6).
+    pub fn avec_langue_taux(mut self, langue: LangueTaux) -> Self {
+        self.langue_taux = langue;
+        self
     }
 
     /// Les libellés du PDF tirés du texte d'un `messages.ftl` de `kesh-i18n` : chaque ligne
@@ -292,7 +317,6 @@ pub const I18N_KEYS: &[&str] = &[
     "invoice-pdf-unit-price",
     "invoice-pdf-vat",
     "invoice-pdf-line-total",
-    "invoice-pdf-subtotal",
     "invoice-pdf-total",
     "invoice-pdf-total-ttc",
     "invoice-pdf-payment-terms",
@@ -331,6 +355,20 @@ pub const I18N_KEYS: &[&str] = &[
     "invoice-pdf-reminder-fees-note",
     // Story 25-4-c4-b (#494) — la ligne d'arrondi à 5 centimes. EN FIN.
     "invoice-pdf-rounding",
+    // Story 85-6 — le pied, les numéros TVA, le pays et les mentions. Insérées
+    // AVANT `invoice-pdf-specimen`, qui reste la dernière (tests/specimen.rs),
+    // aux MÊMES POSITIONS que dans `DEFAULT_EN`.
+    "invoice-pdf-net",
+    "invoice-pdf-gross",
+    "invoice-pdf-vat-on",
+    "invoice-pdf-company-vat-number",
+    "invoice-pdf-customer-vat-number",
+    "invoice-pdf-country",
+    "invoice-pdf-mention-exempt",
+    "invoice-pdf-mention-abroad",
+    "invoice-pdf-mention-reverse-charge",
+    "invoice-pdf-mention-reporting-procedure",
+    "invoice-pdf-mention-excluded",
     // Story 66-1a (#1771) — le filigrane du spécimen de l'e-mail d'essai. EN FIN.
     "invoice-pdf-specimen",
     // fix-1374 (#1374, D7, D8) — numéro de page et report du sous-total. EN FIN.
@@ -373,7 +411,6 @@ const DEFAULT_EN: &[&str] = &[
     "Unit price",
     "VAT",
     "Total",
-    "Subtotal",
     "Total",
     "Total (incl. VAT)",
     "Payment terms",
@@ -406,6 +443,18 @@ const DEFAULT_EN: &[&str] = &[
     // une référence gelée qui la contient ; la changer demande une nouvelle capture.
     "Reminder fees are not included in the payment slip.",
     "Rounding",
+    // Story 85-6 — MÊMES POSITIONS que les onze clés de `I18N_KEYS`.
+    "Net",
+    "Gross",
+    "on",
+    "VAT No.",
+    "Customer VAT No.",
+    "Country",
+    "Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)",
+    "Supply made abroad, not subject to Swiss VAT",
+    "Reverse charge",
+    "Transfer under the notification procedure (art. 38 VAT Act)",
+    "Supply excluded from the scope of VAT (art. 21 VAT Act)",
     // Story 66-1a (#1771) — MÊME POSITION que la dernière de `I18N_KEYS`.
     "SPECIMEN",
     // fix-1374 (#1374) — MÊMES POSITIONS que les trois dernières de `I18N_KEYS`.

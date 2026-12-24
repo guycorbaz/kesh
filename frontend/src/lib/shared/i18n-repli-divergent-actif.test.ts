@@ -248,6 +248,8 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	// plans livrés (1010 Poste, 1020 Banque) — G4-bis lit le catalogue, G13 tient le repli égal.
 	'bank-accounts-labels-page-subtitle',
 	'bank-accounts-tooltip-journal-account',
+	// Story 112-1 (#1915) : sous-titre de l'écran Réconciliation, un seul site (+page.svelte).
+	'reconciliation-page-subtitle',
 	// Story 15-1a2-0 (#518) — le rang 2 bis, un texte par famille d'annulation.
 	'settlement-cancel-blocked-lettering-closed',
 	'reconciliation-cancel-blocked-lettering-closed',

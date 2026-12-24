@@ -853,7 +853,7 @@ scenario() { # $1 = titre, $2 = code attendu, $3 = texte attendu, reste = conf�
   if [ "$RC" -eq "$attendu" ] && { [ -z "$texte" ] || sortie_dit "$texte"; }; then ok "$titre (code $RC)"
   else fail "$titre : code $RC au lieu de $attendu ; $(/usr/bin/grep -m1 'ÉCHEC\|refus' "$FX/sortie" || tail -1 "$FX/sortie")"; fi
 }
-RELEASE=(--diff-attendu migrations,invoice_lines,credit_note_lines,api)
+RELEASE=(--diff-attendu 'migrations,invoice_lines,credit_note_lines,api')
 
 # === Partie 2 : les données, avant et après ===========================================
 if partie 2; then

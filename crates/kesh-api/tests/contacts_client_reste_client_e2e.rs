@@ -120,7 +120,7 @@ fn admin_jwt(s: &SeededCompany) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -171,6 +171,7 @@ async fn contact(pool: &MySqlPool, s: &SeededCompany, nom: &str, is_client: bool
             default_payment_terms_days: None,
             language: None,
             salutation: Salutation::Neutre,
+            vat_number: None,
         },
     )
     .await
@@ -189,7 +190,11 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact_id: i64) -> i64 
             due_date: None,
             payment_terms: None,
             project_id: None,
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

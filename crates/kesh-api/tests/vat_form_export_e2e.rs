@@ -786,7 +786,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -1053,4 +1053,55 @@ async fn captures_de_la_recette_visuelle(pool: MySqlPool) {
     let r = export(&provisoire, &format!("{CHEMIN_T2}?format=pdf")).await;
     assert_eq!(r.status, 200);
     std::fs::write(dossier.join("provisoire-avertie-fr.pdf"), &r.corps).unwrap();
+}
+
+/// Story 85-8a1 (AC-6, M-C4) — une vente codée d'un code d'achat sur un compte
+/// de produit : le formulaire JSON la signale par ligne
+/// (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`, non bloquant), le PDF en porte le titre
+/// et le CSV le code.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale_au_decompte(pool: MySqlPool) {
+    let c = setup(&pool, APRES_2025).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1)).await;
+    let achat = code(&pool, cid, ("AF", "CH"), "purchase", None, None).await;
+    let a = &c.seeded.accounts;
+    let id = saisir(
+        &c,
+        json!({ "entryDate": "2025-05-02", "journal": "OD", "description": "vente codée d'achat",
+            "lines": [
+                { "accountId": a["1100"], "debit": "40.00", "credit": "0" },
+                { "accountId": a["3000"], "debit": "0", "credit": "40.00", "vat": vat(achat, "base", 1) } ] }),
+    )
+    .await;
+    let f = json_de(&export(&c, "/api/v1/vat-periods/2025/2/form").await);
+    let ligne: i64 = sqlx::query_scalar(
+        "SELECT id FROM journal_entry_lines WHERE entry_id = ? AND vat_code_id IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        f["warnings"],
+        json!([{ "code": "VAT_FORM_PURCHASE_CODE_ON_REVENUE", "lineId": ligne,
+            "blocking": false }]),
+        "{f}"
+    );
+    let pdf = export(&c, &format!("{CHEMIN_T2}?format=pdf")).await;
+    assert_eq!(pdf.status, 200);
+    let texte = lignes(&pdf.corps).join(" ");
+    let texte = texte.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        texte.contains("Une ligne de produit porte un code"),
+        "titre au PDF : {texte}"
+    );
+    let csv = export(&c, &format!("{CHEMIN_T2}?format=csv")).await;
+    assert_eq!(csv.status, 200);
+    assert!(
+        enregistrements(&csv.corps)
+            .iter()
+            .any(|r| r[16].contains("VAT_FORM_PURCHASE_CODE_ON_REVENUE")),
+        "CSV"
+    );
 }

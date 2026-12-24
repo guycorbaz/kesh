@@ -1,7 +1,8 @@
 //! Test de parité 4-voies du TTC canonique (#246, Story 21-2a).
 //!
 //! Le TTC d'une facture a QUATRE définitions qui DOIVENT coïncider au centime :
-//!   1. le helper Rust `kesh_core::accounting::vat::invoice_total_ttc` ;
+//!   1. le pied Rust (`kesh_core::accounting::pied`, Story 85-3 ; avant elle,
+//!      `invoice_total_ttc`), selon la règle de la pièce ;
 //!   2. la forme SQL **scalaire** (`INVOICE_TTC_SUBQUERY_SQL`, sous-requête
 //!      corrélée — 1er usage de `ROUND` SQL du projet) ;
 //!   3. la forme SQL **agrégat** (`INVOICE_TTC_DERIVED_JOIN_SQL`, via
@@ -20,8 +21,24 @@ mod jour;
 
 use chrono::NaiveDate;
 use jour::aujourd_hui_test;
-use kesh_core::accounting::vat::{invoice_total_ttc, invoice_total_ttc_rounded};
-use kesh_db::entities::Acteur;
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::ArrondiPied;
+use kesh_db::entities::{Acteur, InvoiceLine};
+
+/// Voie 1 — le pied Rust (Story 85-3), règle `per_line` des fixtures d'avant
+/// 85-3, arrondi figé `arrondi` (ex-`invoice_total_ttc` / `_rounded`).
+fn ttc_per_line(lines: &[InvoiceLine], arrondi: Decimal) -> Decimal {
+    invoices::pied_des_lignes(
+        &lines
+            .iter()
+            .map(invoices::ligne_pied_de_facture)
+            .collect::<Vec<_>>(),
+        VatRounding::PerLine,
+        ArrondiPied::Fige(arrondi),
+    )
+    .expect("pied")
+    .total
+}
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::invoices::{
@@ -45,6 +62,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Parité TTC".into(),
@@ -82,6 +100,8 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         (dec!(8.10), dec!(0.05)),     //  les arrondis PAR LIGNE s'additionnent)
     ];
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -91,6 +111,8 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         lines: line_specs
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne parité".into(),
@@ -105,7 +127,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .expect("create invoice");
 
     // Voie 1 — helper Rust canonique.
-    let rust_ttc = invoice_total_ttc(lines.iter().map(|l| (l.line_total, l.vat_rate)));
+    let rust_ttc = ttc_per_line(&lines, Decimal::ZERO);
 
     // Voie 2 — forme SQL scalaire (sous-requête corrélée, alias `i` requis).
     let sql_scalar_ttc: Decimal = sqlx::query_scalar(&format!(
@@ -145,8 +167,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         .expect("ligne créance");
     let rounding = validated.invoice.rounding_amount;
     assert_eq!(rounding, dec!(-0.01), "arrondi figé à la validation");
-    let rust_ttc_rounded =
-        invoice_total_ttc_rounded(lines.iter().map(|l| (l.line_total, l.vat_rate)), rounding);
+    let rust_ttc_rounded = ttc_per_line(&lines, rounding);
     assert_eq!(
         creance.debit, rust_ttc_rounded,
         "débit créance ≠ helper Rust arrondi (équivalence par associativité violée ?)"
@@ -196,6 +217,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Liste TTC".into(),
@@ -228,6 +250,8 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
         (dec!(0.00), dec!(1234.56), dec!(1234.56)), // taux 0 → TTC = HT
     ] {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -235,6 +259,8 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -246,10 +272,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
         let (inv, lines) = invoices::create(&pool, Acteur::utilisateur(seeded.admin_user_id), new)
             .await
             .expect("create invoice");
-        assert_eq!(
-            invoice_total_ttc(lines.iter().map(|l| (l.line_total, l.vat_rate))),
-            expected_ttc
-        );
+        assert_eq!(ttc_per_line(&lines, Decimal::ZERO), expected_ttc);
 
         // NB : `InvoiceListQuery::default()` (derive) a `limit: 0` → LIMIT 0.
         let result = invoices::list_by_company_paginated(
@@ -296,6 +319,8 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     .unwrap()
     .last_insert_id() as i64;
     let ligne = |lt: LineType, rate: Decimal, price: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: "Ligne".into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -318,6 +343,8 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
         &pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -331,12 +358,14 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     .expect("create invoice");
 
     // Voie 1 — Rust, toutes lignes, et sur les seules lignes chiffrées.
-    let rust_ttc = invoice_total_ttc(lignes.iter().map(|l| (l.line_total, l.vat_rate)));
-    let chiffrees = invoice_total_ttc(
-        lignes
+    let rust_ttc = ttc_per_line(&lignes, Decimal::ZERO);
+    let chiffrees = ttc_per_line(
+        &lignes
             .iter()
             .filter(|l| l.line_type == LineType::Priced)
-            .map(|l| (l.line_total, l.vat_rate)),
+            .cloned()
+            .collect::<Vec<_>>(),
+        Decimal::ZERO,
     );
     assert_eq!(rust_ttc, chiffrees);
     // 100 + 8.10 ; 12345.50 + 123.46 ; 50 + 1.30.
@@ -364,10 +393,7 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     )
     .await
     .expect("validate invoice");
-    let rounded = invoice_total_ttc_rounded(
-        lignes.iter().map(|l| (l.line_total, l.vat_rate)),
-        validated.invoice.rounding_amount,
-    );
+    let rounded = ttc_per_line(&lignes, validated.invoice.rounding_amount);
     let creance = validated
         .journal_entry
         .lines
@@ -385,4 +411,261 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     .expect("summary");
     assert_eq!(summary.unpaid_total, rounded);
     assert_eq!(rounded, dec!(12628.35));
+}
+
+/// Story 85-3 (AC-6, AC-11, AC-13) — la parité des **deux règles**, factures
+/// **et avoirs**, sur des pièces du générateur d'AC-2 (`pied_generateur`, graine
+/// fixe) : pour chaque pièce, `per_line` et `per_rate` en alternance, le pied Rust
+/// égale la forme scalaire et la forme jointe du TTC ; validée, il égale encore
+/// le débit créance de l'écriture (quatrième voie) ; créditée, le TTC de l'avoir
+/// (formes scalaire et jointe, liste) égale le pied de l'avoir et le reste dû
+/// tombe à zéro ; le reste dû scalaire égale le reste dû joint.
+#[sqlx::test(migrations = "./test-schema")]
+async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
+    use kesh_core::accounting::pied_generateur::{GRAINE, Lcg, piece_aux_taux};
+    use kesh_db::entities::NewCreditNote;
+    use kesh_db::repositories::credit_notes;
+    use kesh_db::repositories::invoice_settlements::{
+        INVOICE_AMOUNT_DUE_DERIVED_SQL, INVOICE_CREDITED_DERIVED_JOIN_SQL,
+        INVOICE_CREDITED_SUBQUERY_SQL, amount_due, amount_due_derived_joins,
+    };
+    use kesh_db::repositories::invoices::{INVOICE_TTC_DERIVED_JOIN_SQL, INVOICE_TTC_DERIVED_SQL};
+
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    kesh_db::test_fixtures::designate_rounding_account(&pool, seeded.company_id)
+        .await
+        .expect("compte d'arrondi");
+    let contact_id: i64 = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
+         VALUES (?, 'Entreprise', 'Client Parité 85-3', TRUE)",
+    )
+    .bind(seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+
+    // Les taux en vigueur à la date des pièces (la validation les contrôle).
+    let taux = [dec!(8.10), dec!(2.60), dec!(3.80), dec!(0)];
+    let mut g = Lcg(GRAINE);
+    let mut pieces: Vec<(i64, VatRounding)> = Vec::new();
+    let mut regles_differentes = 0;
+    for i in 0..48 {
+        let regle = if i % 2 == 0 {
+            VatRounding::PerRate
+        } else {
+            VatRounding::PerLine
+        };
+        let lignes = piece_aux_taux(&mut g, &taux);
+        let (inv, lines) = invoices::create(
+            &pool,
+            Acteur::utilisateur(seeded.admin_user_id),
+            NewInvoice {
+                vat_rounding: regle,
+                reverse_charge: None,
+                company_id: seeded.company_id,
+                contact_id,
+                date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
+                due_date: None,
+                payment_terms: None,
+                project_id: None,
+                lines: lignes
+                    .iter()
+                    .map(|l| NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
+                        revenue_account_id: None,
+                        line_type: kesh_db::entities::LineType::Priced,
+                        description: "Ligne générée".into(),
+                        quantity: dec!(1),
+                        unit_price: l.montant,
+                        vat_rate: l.taux,
+                    })
+                    .collect(),
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("graine {GRAINE:#x}, pièce {i} : {e:?}"));
+        assert_eq!(inv.vat_rounding, regle, "la règle est écrite à la création");
+        let pied_de = |r: VatRounding| {
+            invoices::pied_des_lignes(
+                &lines
+                    .iter()
+                    .map(invoices::ligne_pied_de_facture)
+                    .collect::<Vec<_>>(),
+                r,
+                ArrondiPied::Fige(Decimal::ZERO),
+            )
+            .unwrap()
+            .total
+        };
+        if pied_de(VatRounding::PerRate) != pied_de(VatRounding::PerLine) {
+            regles_differentes += 1;
+        }
+        pieces.push((inv.id, regle));
+    }
+    assert!(
+        regles_differentes >= 3,
+        "le générateur doit produire des pièces où les deux règles diffèrent ({regles_differentes})"
+    );
+
+    // Les trois voies SQL et Rust, brouillons puis pièces validées.
+    async fn verifier(pool: &MySqlPool, company_id: i64, id: i64, quoi: &str) -> Decimal {
+        let (facture, lignes) = invoices::find_by_id_with_lines(pool, company_id, id)
+            .await
+            .unwrap()
+            .unwrap();
+        let rust = invoices::pied_de_facture(&facture, &lignes).unwrap().total;
+        let scalaire: Decimal = sqlx::query_scalar(&format!(
+            "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
+        ))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let jointe: Decimal = sqlx::query_scalar(&format!(
+            "SELECT {INVOICE_TTC_DERIVED_SQL} FROM invoices i {INVOICE_TTC_DERIVED_JOIN_SQL} \
+             WHERE i.id = ?"
+        ))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            scalaire, rust,
+            "{quoi} {id} ({}) : scalaire",
+            facture.vat_rounding
+        );
+        assert_eq!(
+            jointe, rust,
+            "{quoi} {id} ({}) : jointe",
+            facture.vat_rounding
+        );
+        rust
+    }
+    for (id, _) in &pieces {
+        verifier(&pool, seeded.company_id, *id, "brouillon").await;
+    }
+
+    let mut validees = Vec::new();
+    for (k, (id, regle)) in pieces.iter().enumerate() {
+        let Ok(v) = invoices::validate_invoice(
+            &pool,
+            seeded.company_id,
+            *id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
+        else {
+            continue; // pièce à zéro : refusée, hors parité
+        };
+        let total = verifier(&pool, seeded.company_id, *id, "validée").await;
+        let creance = v
+            .journal_entry
+            .lines
+            .iter()
+            .find(|l| l.account_id == seeded.accounts["1100"])
+            .expect("créance");
+        assert_eq!(
+            creance.debit, total,
+            "pièce {id} ({regle}) : débit créance = total du pied"
+        );
+        validees.push((k, *id, *regle));
+    }
+    assert!(validees.len() >= 40, "pièces validées : {}", validees.len());
+
+    // Un avoir total sur une pièce validée sur deux.
+    let mut creditees = 0;
+    for (k, id, regle) in &validees {
+        if k % 2 != 0 {
+            continue;
+        }
+        let avoir = credit_notes::create_credit_note(
+            &pool,
+            NewCreditNote {
+                company_id: seeded.company_id,
+                invoice_id: *id,
+                date: NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
+            },
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("avoir de la pièce {id} ({regle}) : {e:?}"));
+        creditees += 1;
+        assert_eq!(
+            avoir.credit_note.vat_rounding, *regle,
+            "l'avoir prend la règle de la facture"
+        );
+        let pied_avoir = invoices::pied_d_avoir(&avoir.credit_note, &avoir.lines)
+            .unwrap()
+            .total;
+        let scalaire: Decimal = sqlx::query_scalar(&format!(
+            "SELECT {INVOICE_CREDITED_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
+        ))
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let jointe: Decimal = sqlx::query_scalar(&format!(
+            "SELECT COALESCE(cnt.credited, 0) FROM invoices i {INVOICE_CREDITED_DERIVED_JOIN_SQL} \
+             WHERE i.id = ?"
+        ))
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(scalaire, pied_avoir, "avoir de {id} ({regle}) : scalaire");
+        assert_eq!(jointe, pied_avoir, "avoir de {id} ({regle}) : jointe");
+        // L'avoir éteint exactement le total de sa facture (AC-13).
+        assert_eq!(
+            amount_due(&pool, *id).await.unwrap(),
+            Decimal::ZERO,
+            "reste dû de {id}"
+        );
+        // Le crédit de créance de la contre-passation égale le pied de l'avoir.
+        let credit_creance: Decimal = avoir
+            .journal_entry
+            .lines
+            .iter()
+            .filter(|l| l.account_id == seeded.accounts["1100"])
+            .map(|l| l.credit)
+            .sum();
+        assert_eq!(
+            credit_creance, pied_avoir,
+            "avoir de {id} : crédit de créance"
+        );
+    }
+    assert!(creditees >= 20);
+    let (liste, _) = credit_notes::list(&pool, seeded.company_id, 500, 0)
+        .await
+        .unwrap();
+    for item in &liste {
+        let (cn, lignes) = credit_notes::get(&pool, seeded.company_id, item.credit_note.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            item.total_ttc,
+            invoices::pied_d_avoir(&cn, &lignes).unwrap().total,
+            "liste des avoirs"
+        );
+    }
+
+    // Reste dû : scalaire = joint, pour toutes les pièces.
+    let joints: Vec<(i64, Decimal)> = sqlx::query_as(&format!(
+        "SELECT i.id, {INVOICE_AMOUNT_DUE_DERIVED_SQL} FROM invoices i {} WHERE i.company_id = ?",
+        amount_due_derived_joins()
+    ))
+    .bind(seeded.company_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(joints.len(), pieces.len());
+    for (id, joint) in joints {
+        assert_eq!(
+            amount_due(&pool, id).await.unwrap(),
+            joint,
+            "reste dû de {id}"
+        );
+    }
 }

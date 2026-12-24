@@ -16,7 +16,8 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/products') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_k: string, fallback: string) => fallback
+	i18nMsg: (_k: string, fallback: string) => fallback,
+	i18nLocale: () => 'fr-CH'
 }));
 
 const notifyErrorMock = vi.hoisted(() => vi.fn());
@@ -42,6 +43,9 @@ function c(id: number, name: string): ProductResponse {
 		id,
 		name,
 		companyId: 1,
+		// Reprise de `main` dans l'Epic 85 : la colonne du taux passe par `libelleTaux` (big.js), qui
+		// refuse un taux absent ; un produit de l'API porte toujours son taux.
+		vatRate: '8.10',
 		active: true,
 		version: 1
 	} as unknown as ProductResponse;

@@ -1,5 +1,5 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Carnet d'adresses}
+\section{Carnet d'adresses}\label{sec:carnet-adresses}
 
 \subsection{Contacts}
 
@@ -7,14 +7,15 @@
 
 \subsubsection{Création d'un contact}
 
-\keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) avec IDE et conditions de paiement.}
+\keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) dans le panneau de la page, avec IDE et numéro TVA.}
 
-\emph{Nouveau contact}. Renseigner :
+\emph{Nouveau contact} ouvre le formulaire dans un \textbf{panneau} au-dessus de la liste, qui reste affichée~; \emph{Annuler} ou la touche \emph{Échap} le ferment sans rien enregistrer. \emph{Modifier}, sur une ligne, ouvre le même panneau. Renseigner :
 
 \begin{itemize}
     \item \textbf{Type} : \textbf{Entreprise} (raison sociale) ou \textbf{Personne} (prénom + nom séparés).
     \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
     \item \textbf{IDE} (si société suisse soumise à inscription au RC).
+    \item \textbf{Numéro TVA} (facultatif) : le numéro TVA d'un client ou d'un fournisseur d'un autre pays, tel qu'il l'écrit, ou un numéro TVA suisse complet (\texttt{CHE-123.456.789 TVA}). Kesh retire espaces, points et tirets~; un numéro suisse se contrôle (forme et chiffre de contrôle) et s'affiche ensuite avec ses séparateurs et son suffixe. Un numéro mal formé est refusé, et le message s'affiche sous le champ. La validation d'une facture fige le numéro TVA du client sur la facture~: le changer ensuite ne touche plus les factures validées.
     \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
     \item \textbf{Client} et \textbf{Fournisseur} : deux cases \emph{indépendantes}~; un contact peut être l'un, l'autre, les deux ou aucun. \emph{Fournisseur} détermine les contacts proposés à la saisie d'une facture fournisseur. \emph{Client} n'est pas exigée pour créer une facture (le sélecteur de la facture client propose tous les contacts), mais elle décide du rôle du contact au carnet~: voir «~Un client qui a des factures émises le reste~» ci-dessous.
     \item \textbf{Langue de correspondance} (optionnelle)~: celle de la société tant que vous la laissez \emph{héritée}.
@@ -23,11 +24,11 @@
     \item \textbf{Délai de paiement} (en jours) et \textbf{conditions de paiement}~: par exemple « 30 jours net ». Avec un délai, Kesh écrit lui-même le libellé des conditions.
 \end{itemize}
 
-La fiche s'ouvre dans une fenêtre à \textbf{deux colonnes}. À gauche~: l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, e-mail, téléphone, langue). À droite~: l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). % R493
+La fiche s'affiche dans le panneau sur \textbf{deux colonnes}. À gauche~: l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, numéro TVA, e-mail, téléphone, langue). À droite~: l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). % R493
 Sur un écran étroit, la fiche passe sur \textbf{une colonne}, dans le même ordre~: la colonne de gauche, puis celle de droite. % R494
 
 La touche \emph{Tab} suit cet ordre~: toute la colonne de gauche, puis celle de droite, puis les personnes de contact, puis les boutons. % R495
-Sur un écran peu haut, la fenêtre défile~: le bouton d'enregistrement et \emph{Annuler} restent atteignables. % R497
+Sur un écran peu haut, la page défile~: le bouton d'enregistrement et \emph{Annuler} restent atteignables. % R497
 
 Tant que le bouton d'enregistrement reste grisé, la ligne au-dessus de lui, ou le champ en cause, dit pourquoi~: nom manquant, adresse partielle, pays seul, numéro IDE mal formé. Une raison sociale de plus de 255 caractères et un délai de paiement hors bornes ne s'affichent que sous leur champ.
 
@@ -105,7 +106,8 @@ Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une
     \item Un contact \textbf{archivé} entre-temps ne se modifie plus. Le formulaire reste ouvert et affiche «~Transition d'état interdite~». % R484
     \item À l'\textbf{archivage}, un conflit de version affiche un avis qui propose \emph{Recharger}. \emph{Recharger} relit la liste. % R485
     \item Quand le conflit ne nomme aucun champ, l'avis dit seulement que le contact a été relu. Enregistrez de nouveau. % R486
-    \item Le numéro IDE s'affiche avec ses points. La civilité et la langue s'affichent par leur libellé, les cases par «~oui~» ou «~non~», le délai par «~N jours~». % R487
+    \item Le numéro TVA du contact suit la même règle que les autres champs~: changé ailleurs, il est repris et signalé~; changé des deux côtés, la valeur enregistrée entre-temps s'affiche sous le champ, et votre saisie n'est pas écrasée. Il se compare comme Kesh le range~: un numéro suisse saisi avec ses points, ses tirets ou son suffixe (\texttt{CHE-123.456.789 TVA}) égale le même numéro enregistré~; un numéro étranger se compare en majuscules, sans espaces, points ni tirets.
+    \item Le numéro IDE s'affiche avec ses points, le numéro TVA comme dans le formulaire (\texttt{CHE-123.456.789 TVA}, un numéro étranger tel quel). La civilité et la langue s'affichent par leur libellé, les cases par «~oui~» ou «~non~», le délai par «~N jours~». % R487
     \item Si le type du contact (entreprise ou personne) a changé entre-temps, Kesh ne fusionne rien. Votre saisie reste à l'écran et l'avis demande de recharger la page. % R488
     \item Le délai de paiement et le texte des conditions comptent pour un seul champ. Si vous avez tapé un texte et qu'un autre a posé un délai, l'avis s'affiche sous \emph{Délai}. L'envoi suivant écrit votre texte et retire le délai. % R489
     \item Deux enregistrements presque simultanés se jugent par la version~: le second reçoit ce conflit. % R490
@@ -138,15 +140,15 @@ dans la recherche. La forme imprimée sur les documents officiels,
 
 Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1721
 
-\subsection{Catalogue produits}
+\subsection{Catalogue produits}\label{sec:catalogue-produits}
 
-\emph{Catalogue}. Les produits sont les biens ou services que vous vendez régulièrement et que vous voulez réutiliser dans vos factures.
+\emph{Catalogue}. Les produits sont les biens ou services que vous vendez régulièrement et que vous voulez réutiliser dans vos factures. La liste montre le taux de chaque article à la forme de la langue (\emph{8,1~\%}) et, dans une société assujettie, sa colonne \emph{Code TVA} (\emph{---} sans code).
 
 \subsubsection{Création d'un produit}
 
-\keshscreenshot{produit-nouveau.png}{Création d'un produit/service du catalogue avec prix unitaire et compte produit par défaut.}  % TODO capture: form nouveau produit
+\keshscreenshot{produit-nouveau.png}{Création d'un article dans le panneau de la page, avec son code TVA~: le taux vient du code.}
 
-\emph{Nouveau produit}. Renseigner :
+\emph{Nouveau produit} ouvre le formulaire dans un \textbf{panneau} au-dessus de la liste, qui reste affichée~; \emph{Annuler} ou la touche \emph{Échap} le ferment sans rien enregistrer. Renseigner :
 
 \begin{itemize}
     \item \textbf{Nom} : libellé qui apparaîtra sur les factures, 255~caractères au plus. Kesh refuse un nom déjà pris par un autre article de la société, même archivé.
@@ -154,15 +156,17 @@ Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % 
     \item \textbf{Prix unitaire}. Il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés.
     \item \textbf{Taux TVA} : le sélecteur propose les taux actifs \textbf{non échus} de la société, ceux de l'écran \emph{Paramètres} → \emph{Taux de TVA} en vigueur aujourd'hui ou plus tard. À la création de la société, Kesh y pose les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024 (0~\%, 2,6~\%, 3,8~\%, 8,1~\%)~; l'assujettissement et la méthode de chaque année se règlent à part (\S\ref{sec:parametres-tva})~; les codes TVA, qui disent ce qu'est chaque opération pour le décompte, sont décrits au \S\ref{sec:codes-tva}.
     \item \textbf{Compte de produit} (facultatif) : le compte du plan comptable sur lequel le chiffre d'affaires de cet article sera crédité — par exemple 3200 \emph{Prestations de services} pour du conseil, ou un sous-compte 3200.1 \emph{Maintenance}, à créer d'abord dans le plan, pour un abonnement. Quand vous montez une facture depuis le catalogue, la ligne créée reprend ce compte automatiquement ; vous pouvez encore le changer sur la ligne. \textbf{Laissé vide}, l'article n'impose rien : la ligne suit alors le compte de produit par défaut de la société. Si la liste des comptes ne se charge pas, ce champ se bloque (il dit «~Liste des comptes indisponible~») et \textbf{Kesh refuse d'enregistrer l'article}, \emph{Entrée} comprise, tant qu'elle manque ou se charge~; le bouton d'enregistrement reste grisé pendant ce temps~; \emph{Réessayer} relance le chargement sans perdre la saisie (voir \S\ref{sec:champ-compte-indisponible}, chapitre \emph{Écritures comptables}).
+    \item \textbf{Code TVA} (facultatif, dans une société assujettie) : le code que Kesh \textbf{propose} aux lignes de facture ajoutées depuis cet article (\S\ref{sec:code-tva-ligne})~; il ne s'y recopie pas. La liste n'offre que les codes qu'une vente peut porter. Quand un code est posé, le champ \emph{Taux TVA} passe en lecture et montre le taux du code au jour~: pour changer de taux, changez de code. Si la catégorie du code n'a aucun taux actif ce jour, le taux reste à choisir. Changer le code d'un article ne touche aucune facture. Une société non inscrite à la TVA ne voit pas ce champ.
+    \item \textbf{Type de prix} : la fiche dit «~Prix saisis hors taxe (HT)~»~: pour l'instant, le prix d'un article est hors taxe. Les prix TTC viendront.
 \end{itemize}
 
 \subsubsection{Modification d'un produit}
 
-Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{Modifier le produit}, avec les mêmes champs et les mêmes règles. Un article archivé ne se modifie plus~: sa ligne n'a pas de bouton \emph{Modifier}.
+Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre le panneau \emph{Modifier le produit}, avec les mêmes champs et les mêmes règles. Si Kesh remplace le taux envoyé par celui du code, ou si la catégorie du code n'a pas de taux ce jour, une notification le dit. Un article archivé ne se modifie plus~: sa ligne n'a pas de bouton \emph{Modifier}.
 
 \begin{itemize}
-    \item Si le taux d'un article a été désactivé depuis (il figure alors comme \emph{Inactif} sur l'écran \emph{Taux de TVA}, et aucun autre taux actif ne porte la même valeur~: Kesh juge un taux désactivé par sa valeur), ou s'il est échu (sa date de fin est passée), la fiche s'ouvre avec le champ \emph{Taux TVA} \textbf{vide} et un avis qui nomme ce taux. Kesh ne choisit pas un autre taux à votre place~: choisissez un taux actif, sans quoi la fiche ne s'enregistre pas. Kesh refuse un taux désactivé, même inchangé. Une facture n'accepte pas non plus de ligne à ce taux (\S~\ref{sec:prix-taux-ligne}).
-    \item Dans le \emph{Catalogue}, un article actif dont le taux est désactivé (ou échu) porte la marque \emph{Taux désactivé}~: ouvrez sa fiche par le bouton \emph{Modifier} et choisissez un taux actif. Un article archivé ne porte pas la marque~: il ne se modifie plus.
+    \item Si le taux d'un article a été désactivé depuis (il figure alors comme \emph{Inactif} sur l'écran \emph{Taux de TVA}, et aucun autre taux actif ne porte la même valeur~: Kesh juge un taux désactivé par sa valeur), ou s'il est échu (sa date de fin est passée), le panneau s'ouvre avec le champ \emph{Taux TVA} \textbf{vide} et un avis qui nomme ce taux (un article sans code TVA, dont le taux se choisit). Kesh ne choisit pas un autre taux à votre place~: choisissez un taux actif, sans quoi l'article ne s'enregistre pas. Kesh refuse un taux désactivé, même inchangé. Une facture n'accepte pas non plus de ligne à ce taux (\S~\ref{sec:prix-taux-ligne}).
+    \item Dans le \emph{Catalogue}, un article actif dont le taux est désactivé (ou échu) porte la marque \emph{Taux désactivé}~: ouvrez-le par le bouton \emph{Modifier} et choisissez un taux actif. Un article archivé ne porte pas la marque~: il ne se modifie plus.
 \end{itemize}
 
 \subsubsection{Recherche dans le catalogue}

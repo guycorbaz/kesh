@@ -255,6 +255,8 @@ async fn facture(
         pool,
         Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -262,6 +264,8 @@ async fn facture(
             payment_terms: None,
             project_id,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -1574,6 +1578,8 @@ async fn the_ceiling_set_through_the_settings_is_read_by_the_gesture(pool: MySql
         s.version,
         m.s.admin_user_id,
         CompanyInvoiceSettingsUpdate {
+            default_product_price_type: Default::default(),
+            price_display: Default::default(),
             invoice_number_format: s.invoice_number_format.clone(),
             default_receivable_account_id: s.default_receivable_account_id,
             default_revenue_account_id: s.default_revenue_account_id,
@@ -2134,6 +2140,60 @@ async fn refus_du_groupe(
         .expect_err("refusé");
     assert_eq!(empreinte(pool).await, avant, "rien d'écrit après {refus:?}");
     refus
+}
+
+/// Story 111-9 (#1033) — un compte bancaire de type carte de crédit ne règle
+/// aucune facture client : `SettlementAccountIsCreditCard`, **après** « non
+/// configuré » et « clos » (ordre des refus du compte bancaire, pas de
+/// réordonnancement des refus existants). Rien n'est écrit.
+///
+/// Les refus « clos » et « non configuré » sont jugés ici, sur la couche du
+/// dépôt : la route écarte un compte clos en amont (pré-vol de lot), ce qui
+/// rendrait l'ordre invisible par l'API.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_credit_card_refuses_a_client_group_after_not_configured_and_closed(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "C-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "C-2", dec!(200.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(300.00), jour(6, 15)).await;
+    // Le compte devient une carte (forme imposée par `chk_bank_accounts_card_shape`).
+    sqlx::query(
+        "UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL, qr_iban = NULL, \
+         is_primary = 0 WHERE id = ?",
+    )
+    .bind(m.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::SettlementAccountIsCreditCard
+    );
+    // Clos : « clos » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-11-01' WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountClosed
+    );
+    sqlx::query("UPDATE bank_accounts SET closed_on = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Non liée : « non configuré » passe avant « carte ».
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = NULL WHERE id = ?")
+        .bind(m.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refus_du_groupe(&pool, &m, bt, &[a, b], None).await,
+        GroupRefusal::BankAccountNotConfigured
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]

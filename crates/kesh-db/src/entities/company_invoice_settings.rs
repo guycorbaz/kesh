@@ -10,6 +10,7 @@
 //! `CONFIGURATION_REQUIRED`) si l'un des deux est NULL.
 
 use chrono::NaiveDateTime;
+use kesh_core::accounting::{PriceDisplay, PriceType};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +73,17 @@ pub struct CompanyInvoiceSettings {
     /// [`crate::repositories::company_invoice_settings::group_settlement_max_difference`] ;
     /// écrit par la Story 43-7 (`PUT /company/invoice-settings`).
     pub group_settlement_max_difference: Decimal,
+    /// Type de prix par défaut des articles neufs (Story 85-2, plan point 13) ;
+    /// `net` par défaut. Exposé par 85-4a.
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub default_product_price_type: PriceType,
+    /// Affichage des prix hors taxe ou taxe comprise (Story 85-2, colonne de la
+    /// story 8.3 de l'Epic 88, C-2-9) ; `net` par défaut, aucun comportement
+    /// avant l'Epic 88.
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub price_display: PriceDisplay,
     /// **Seuil du compte d'arrondi** (Story 101-9a, #2050) : jusqu'à ce montant,
     /// l'écran de règlement par le relevé propose le compte de différences
     /// d'arrondi pour l'écart ; au-delà, un autre traitement ou aucun compte
@@ -129,6 +141,14 @@ pub struct CompanyInvoiceSettingsUpdate {
     /// Story 43-7 (#823) — le plafond de l'écart d'un règlement groupé : la valeur
     /// **résolue** (la route préserve l'absent). Entre 0 et 100, au centime.
     pub group_settlement_max_difference: Decimal,
+    /// Story 85-2 — la valeur résolue : la route passe la valeur lue tant
+    /// qu'elle ne l'expose pas (85-4a).
+    #[serde(default)]
+    pub default_product_price_type: PriceType,
+    /// Story 85-2 (C-2-9) — la valeur résolue : la route passe la valeur lue
+    /// tant qu'elle ne l'expose pas (Epic 88, story 8.3).
+    #[serde(default)]
+    pub price_display: PriceDisplay,
     /// Story 101-9a (#2050) — le seuil du compte d'arrondi : la valeur **résolue**
     /// (la route préserve l'absent). Entre 0 et 1, au centime. Jamais lu par le
     /// serveur (invariant au champ de [`CompanyInvoiceSettings`]).

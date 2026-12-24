@@ -15,7 +15,7 @@ import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
  * La société du préréglage `with-company` ne porte pas le jeu suisse (C-1-18 de tva1-1a)
  * et ses quatre taux sont ceux de 2024 : la spec l'installe d'abord par l'écran.
  *
- * Story 81-1c (AC-17) : le jeu définitif de codes lisibles (vingt-neuf depuis la Story 83-4a),
+ * Story 81-1c (AC-17) : le jeu définitif de codes lisibles (trente et un depuis la Story 85-6b1),
  * rangés dans l'ordre du serveur (genre, puis code octet par octet : les ventes s'ouvrent sur
  * `DIMCP`) ; la ligne `TVA` porte le chiffre « déduit du taux (303 aujourd'hui) » et sa
  * description ; une acquisition montre sa dette du jour et sa déduction (« 383 aujourd'hui,
@@ -93,7 +93,7 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-new')).toBeVisible();
 
 		await installer(page);
-		expect(await nombre(page, 'vat-codes-report-codes-installed')).toBe(29);
+		expect(await nombre(page, 'vat-codes-report-codes-installed')).toBe(31);
 		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(0);
 		expect(await nombre(page, 'vat-codes-report-rates-installed')).toBe(4);
 		expect(await nombre(page, 'vat-codes-report-rates-skipped')).toBe(0);
@@ -101,7 +101,7 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await page.getByTestId('vat-codes-report-close').click();
 
 		const lignes = page.locator('[data-testid^="vat-codes-row-"]');
-		await expect(lignes).toHaveCount(29);
+		await expect(lignes).toHaveCount(31);
 		// L'ordre du serveur : genre, puis code octet par octet (les ventes sur `DIMCP`).
 		const ordre = await page
 			.getByTestId('vat-codes-group-sale')
@@ -292,8 +292,8 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-report-codes-installed').locator('dd')).toHaveText(
 			'TVA',
 		);
-		// Les vingt-huit autres codes du jeu (vingt-neuf depuis la Story 83-4a).
-		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(28);
+		// Les trente autres codes du jeu (trente et un depuis la Story 85-6b1).
+		expect(await nombre(page, 'vat-codes-report-codes-skipped')).toBe(30);
 		expect(await nombre(page, 'vat-codes-report-rates-installed')).toBe(0);
 		expect(await nombre(page, 'vat-codes-report-rates-skipped')).toBe(4);
 		await expect(page.getByTestId('vat-codes-report-skip-exists')).toHaveCount(4);

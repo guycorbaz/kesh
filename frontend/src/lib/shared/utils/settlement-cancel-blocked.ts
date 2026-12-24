@@ -36,6 +36,9 @@ export type SettlementCancelTailCode =
   | "ACCOUNT_ARCHIVED"
   // Story 63-1 — l'écriture est sous la borne du verrou de période.
   | "PERIOD_LOCKED"
+  // Story 85-5 (revue de code P3, M1) — l'écriture porte de la TVA codée dans une période de
+  // TVA déposée : la contre-passation, qui la recopie, serait refusée.
+  | "VAT_PERIOD_FILED"
   // Inatteignable depuis la fiche depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID";
 
@@ -55,6 +58,23 @@ export function periodLockedThrough(base: string, label: string | null): string 
     { date: formatSwissDate(label) },
   );
   return `${base} ${through}`;
+}
+
+/**
+ * Story 85-5 (revue de code P3, M1) — la phrase qui nomme la **période de TVA déposée**
+ * (`AAAA-MM-JJ/AAAA-MM-JJ`, l'étiquette du motif `VAT_PERIOD_FILED`), en dates suisses,
+ * ajoutée au texte du motif. Partagée par la queue des règlements, l'annulation d'une facture
+ * fournisseur et le dé-rapprochement.
+ */
+export function vatPeriodFiledPeriod(base: string, label: string | null): string {
+  const [from, till] = (label ?? "").split("/");
+  if (!from || !till) return base;
+  const periode = i18nMsg(
+    "settlement-cancel-blocked-vat-period-filed-period",
+    "Période déposée : du { $from } au { $till }.",
+    { from: formatSwissDate(from), till: formatSwissDate(till) },
+  );
+  return `${base} ${periode}`;
 }
 
 /**
@@ -113,6 +133,14 @@ export function settlementCancelTailMessage(
         i18nMsg(
           "settlement-cancel-blocked-period-locked",
           "Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        label,
+      );
+    case "VAT_PERIOD_FILED":
+      return vatPeriodFiledPeriod(
+        i18nMsg(
+          "settlement-cancel-blocked-vat-period-filed",
+          "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         label,
       );

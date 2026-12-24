@@ -11,6 +11,7 @@
   avant qu'*Entrée* ne désigne), pas d'effacement (la facture exige un client).
 -->
 <script lang="ts">
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import { Input } from '$lib/components/ui/input';
@@ -346,9 +347,9 @@
 			onmousedown={(e) => e.preventDefault()}
 		>
 			{#if searching}
-				<li class="px-3 py-2 text-sm text-text-muted">Chargement…</li>
+				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
 			{:else if results.length === 0}
-				<li class="px-3 py-2 text-sm text-text-muted">Aucun contact</li>
+				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
 			{:else}
 				{#each results as c, i (c.id)}
 					<li

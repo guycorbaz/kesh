@@ -380,10 +380,7 @@
 					<!-- Déconnexion -->
 					<DropdownMenu.Item
 						data-testid="user-menu-logout"
-						onclick={async () => {
-							await authState.logout();
-							window.location.replace('/login');
-						}}
+						onclick={() => authState.logoutAndLeave()}
 					>
 						<LogOut class="mr-2 h-4 w-4" aria-hidden="true" />
 						{i18nMsg('layout-logout', 'Se déconnecter')}
@@ -398,7 +395,7 @@
 		<DemoBanner />
 	{:else if showIncompleteBanner(onboardingState)}
 		<!-- Story 36-17 (#1187, D5) : étapes 6 ET 7 (finalisation non faite). -->
-		<IncompleteBanner />
+		<IncompleteBanner canFinish={isAdmin} />
 	{/if}
 	<!-- Story 31-1c — indépendant des précédentes ; s'affiche seul pour un Admin. -->
 	<BackupScheduleBanner />

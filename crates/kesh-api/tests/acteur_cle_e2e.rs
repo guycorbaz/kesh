@@ -385,6 +385,41 @@ async fn cle_reactive_un_compte(pool: MySqlPool) {
         .await;
 }
 
+/// Story 111-2 (#1432, AC4) — un sous-compte créé par la clé sous un parent
+/// imputable : la trace du parent (`account.updated`) est, elle aussi, à la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_sous_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (parent, _) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::POST,
+        "/api/v1/accounts",
+        json!({ "number": "6501", "name": "Sous-compte", "accountType": "Expense", "parentId": parent }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["account.created", "account.updated"])
+        .await;
+}
+
+/// Story 111-2 (#1432, AC4) — le témoin de session de [`cle_cree_un_sous_compte`].
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_sous_compte(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (parent, _) = ctx.compte(&ctx.admin, "6500").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.admin,
+        Method::POST,
+        "/api/v1/accounts",
+        json!({ "number": "6501", "name": "Sous-compte", "accountType": "Expense", "parentId": parent }),
+    )
+    .await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["account.created", "account.updated"])
+        .await;
+}
+
 // ---------------------------------------------------------------------------
 // `bank_profiles`
 // ---------------------------------------------------------------------------
@@ -1613,9 +1648,18 @@ async fn session_complete_un_document_fournisseur(pool: MySqlPool) {
     assert_toutes_a_l_utilisateur(&traces, ctx.seeded.admin_user_id, ACTIONS_COMPLETION);
 }
 
-/// La finalisation de l'installation par une clé : l'exercice créé porte la clé.
+/// La finalisation de l'installation en session d'Administrateur : chaque entrée
+/// du journal porte l'utilisateur, aucune clé.
+///
+/// Story 113-1 (#2072, décision de Guy du 2026-12-23) : ce test menait
+/// `finalize` par une clé et prouvait que l'exercice créé la portait. Les étapes
+/// de l'assistant sont désormais fermées à toute clé d'API
+/// (`API_KEY_ADMIN_FORBIDDEN`, prouvé une fois dans la boucle de
+/// `admin_pat_denied_e2e`) : l'attribution à une clé est devenue inatteignable,
+/// le test se remonte en session et garde l'objet qu'aucun autre n'assertit — la
+/// suite des entrées et leur acteur.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn cle_finalise_l_installation(pool: MySqlPool) {
+async fn session_finalise_l_installation(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     sqlx::query("DELETE FROM fiscal_years WHERE company_id = ?")
         .bind(ctx.seeded.company_id)
@@ -1631,14 +1675,14 @@ async fn cle_finalise_l_installation(pool: MySqlPool) {
         .unwrap();
     let avant = max_audit_id(&pool).await;
     ctx.ok(
-        &ctx.cle,
+        &ctx.admin,
         Method::POST,
         "/api/v1/onboarding/finalize",
         json!({}),
     )
     .await;
     let traces = audit_depuis(&pool, avant).await;
-    assert_toutes_a_la_cle(&traces, ctx.cle_id, ctx.createur, ACTIONS_FINALISATION);
+    assert_toutes_a_l_utilisateur(&traces, ctx.seeded.admin_user_id, ACTIONS_FINALISATION);
 }
 
 /// L'export CSV du journal (session d'administrateur, la route est fermée aux

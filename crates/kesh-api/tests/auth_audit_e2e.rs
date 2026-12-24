@@ -51,11 +51,10 @@ impl App {
     async fn session(&self, username: &str) -> (String, String) {
         let r = self.login(username, MDP).await;
         assert_eq!(r.status(), 200, "connexion");
+        // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+        let rt = common::refresh_cookie(&r);
         let b: Value = r.json().await.unwrap();
-        (
-            b["accessToken"].as_str().unwrap().to_string(),
-            b["refreshToken"].as_str().unwrap().to_string(),
-        )
+        (b["accessToken"].as_str().unwrap().to_string(), rt)
     }
 
     async fn refresh(&self, jeton: &str) -> reqwest::Response {
@@ -416,8 +415,7 @@ async fn sans_session_vivante_aucune_entree(pool: MySqlPool) {
     let (_, rt) = app.session("nina").await;
     let r = app.refresh(&rt).await;
     assert_eq!(r.status(), 200, "rotation");
-    let b: Value = r.json().await.unwrap();
-    let neuf = b["refreshToken"].as_str().unwrap().to_string();
+    let neuf = common::refresh_cookie(&r);
     reculer_rotation(&pool, &rt).await;
     faire_echoir(&pool, &neuf).await;
     assert_eq!(
@@ -566,9 +564,9 @@ async fn les_gestes_de_session_ne_se_tracent_pas(pool: MySqlPool) {
     let (_, rt) = app.session("ines").await;
     let r = app.refresh(&rt).await;
     assert_eq!(r.status(), 200, "renouvellement ordinaire");
+    let rt2 = common::refresh_cookie(&r);
     let b: Value = r.json().await.unwrap();
     let acces = b["accessToken"].as_str().unwrap().to_string();
-    let rt2 = b["refreshToken"].as_str().unwrap().to_string();
     let r = app
         .client
         .post(app.url("/api/v1/auth/activity"))

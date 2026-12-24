@@ -17,6 +17,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -125,6 +126,14 @@ function invoice(): InvoiceResponse {
     vatBreakdown: [{ ratePercent: "8.1", vatAmount: "8.10", baseHt: "100.00" }],
     roundingAmount: "0.02",
     roundingIsPreview: false,
+    // Story 85-4b (AC-6) : le pied lit `footer` (net, TVA par taux, brut, arrondi, total).
+    footer: {
+      net: "100.0000",
+      vatByRate: [{ rate: "8.10", net: "100.0000", vat: "8.10", gross: "108.1000" }],
+      gross: "108.1000",
+      rounding: "0.02",
+      total: "108.1200",
+    },
     journalEntryId: 9,
     paidAt: null,
     emailedAt: null,
@@ -169,9 +178,11 @@ describe("fiche facture — le pied aligné sur la colonne Total (#1553)", () =>
     const r = render(Page);
     await waitFor(() => r.getByTestId("invoice-total-claimed"));
     const montants = Array.from(
-      r.container.querySelectorAll<HTMLElement>("tfoot td.font-mono"),
+      // Le pied commun rend ses montants par `Amount`, sans `font-mono` (revue P1, M3) : ses
+      // cellules se reconnaissent à leur `data-testid` en `-amount`.
+      r.container.querySelectorAll<HTMLElement>('tfoot td.font-mono, tfoot td[data-testid$="-amount"]'),
     );
-    // sous-total, TVA, arrondi, total TTC, reste dû, frais, total réclamé : 7 au moins.
+    // Story 85-4b (AC-6) : net, TVA, brut, arrondi, total à payer, reste dû, frais, total réclamé.
     expect(montants.length).toBeGreaterThanOrEqual(7);
     const sans = montants.filter((td) => !td.classList.contains("pr-2"));
     expect(sans.map((td) => td.textContent?.trim())).toEqual([]);

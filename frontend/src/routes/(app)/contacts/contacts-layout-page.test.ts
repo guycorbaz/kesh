@@ -21,6 +21,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts')
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
 
@@ -79,12 +80,18 @@ const PERSONNE = c({
 	salutation: 'Madame',
 });
 
-const LARGE = 'sm:max-w-[min(48rem,calc(100%-2rem))]';
+// Reprise de `main` dans l'Epic 85 : la fiche n'est plus une fenêtre mais le panneau de la page
+// (`PagePanel`, Story 85-4b, AC-19), borné à 48 rem comme la fenêtre élargie de la 99-2
+// (`max-w-3xl` = 48 rem) : l'intention de M1 (fiche de 48 rem, plus `max-w-lg`) se vérifie sur le
+// panneau, qui ne doit plus être dans une fenêtre.
+const LARGE = 'max-w-3xl';
+/** La classe de la fenêtre élargie de la 99-2, que plus aucune fenêtre ne doit porter. */
+const LARGE_FENETRE = 'sm:max-w-[min(48rem,calc(100%-2rem))]';
 const tid = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const gauche = () => tid('contact-form-col-identity');
 const droite = () => tid('contact-form-col-address');
 const form = () => document.querySelector<HTMLFormElement>('form')!;
-const fiche = () => form().closest<HTMLElement>('[data-slot="dialog-content"]')!;
+const fiche = () => form().closest<HTMLElement>('[data-testid="contact-form-panel"]')!;
 
 const mount = () => render(Page);
 
@@ -122,11 +129,14 @@ describe('AC1 — la fenêtre est élargie (M1)', () => {
 	it('la fiche porte la classe élargie et plus `max-w-lg` (M1)', async () => {
 		mount();
 		await ouvrirEdition();
+		expect(fiche()).not.toBeNull();
+		// Le formulaire n'est plus dans une fenêtre (85-4b) : aucune borne de fenêtre ne s'y applique.
+		expect(form().closest('[data-slot="dialog-content"]')).toBeNull();
 		const classes = (fiche().getAttribute('class') ?? '').split(/\s+/);
 		expect(classes).toContain(LARGE);
 		expect(classes).not.toContain('max-w-lg');
-		// Garde : tant que `sm:max-w-sm` reste dans la base, une classe non préfixée ne gagne jamais.
-		expect(classes.filter((k) => /^max-w-/.test(k) && k !== 'max-w-[calc(100%-2rem)]')).toEqual([]);
+		// Une seule borne de largeur, celle de 48 rem.
+		expect(classes.filter((k) => /^(\w+:)?max-w-/.test(k))).toEqual([LARGE]);
 	});
 });
 
@@ -259,5 +269,6 @@ describe('AC9 — les autres dialogues restent étroits', () => {
 		const k = (archive.getAttribute('class') ?? '').split(/\s+/);
 		expect(k).toContain('max-w-sm');
 		expect(k).not.toContain(LARGE);
+		expect(k).not.toContain(LARGE_FENETRE);
 	});
 });

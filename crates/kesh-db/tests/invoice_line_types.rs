@@ -30,6 +30,7 @@ async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Types".into(),
@@ -60,6 +61,8 @@ async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
 
 fn priced(desc: &str, qty: Decimal, price: Decimal, rate: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: qty,
         unit_price: price,
@@ -71,6 +74,8 @@ fn priced(desc: &str, qty: Decimal, price: Decimal, rate: Decimal) -> NewInvoice
 
 fn unpriced(desc: &str, line_type: LineType) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: Decimal::ZERO,
         unit_price: Decimal::ZERO,
@@ -82,6 +87,8 @@ fn unpriced(desc: &str, line_type: LineType) -> NewInvoiceLine {
 
 fn new_invoice(seeded: &SeededCompany, contact_id: i64, lines: Vec<NewInvoiceLine>) -> NewInvoice {
     NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -400,6 +407,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: inv.payment_terms.clone(),
         project_id: None,
+        reverse_charge: None,
         lines,
     };
 

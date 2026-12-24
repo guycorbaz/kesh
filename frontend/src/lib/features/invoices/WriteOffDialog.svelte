@@ -24,6 +24,7 @@
 		WRITE_OFF_NATURES,
 		isNatureOffered,
 		missingAccount,
+		natureCorrigeLaTva,
 		writeOffNatureHelp,
 		writeOffNatureLabel,
 	} from './write-off';
@@ -175,6 +176,17 @@
 				</label>
 			{/each}
 		</fieldset>
+
+		{#if nature !== null && natureCorrigeLaTva(nature)}
+			<!-- Story 85-5 (AC-11 b, C-5-5) : une phrase, aucun calcul ; la TVA corrigée se lit au
+			     détail du solde. Escompte et perte seulement (86-4b la remplace ici, à l'identique). -->
+			<p class="text-xs text-text-muted" data-testid="write-off-vat-note">
+				{i18nMsg(
+					'invoices-write-off-vat-note',
+					'La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.',
+				)}
+			</p>
+		{/if}
 
 		{#if missing === 'nature'}
 			<div

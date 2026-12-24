@@ -34,9 +34,18 @@ export function writeOffNatureLabel(nature: WriteOffNature): string {
 	}
 }
 
+/**
+ * La nature corrige-t-elle la TVA ? Escompte et perte, oui ; frais bancaires et reste d'arrondi,
+ * non — miroir de `SettlementWriteOffNature::corrects_vat` du serveur. Lue par l'aide de chaque
+ * nature et par la phrase du dialogue sur le code TVA (Story 85-5, AC-11 b).
+ */
+export function natureCorrigeLaTva(nature: WriteOffNature): boolean {
+	return nature === 'discount' || nature === 'bad_debt';
+}
+
 /** La phrase d'aide d'une nature : corrige-t-elle la TVA ? */
 export function writeOffNatureHelp(nature: WriteOffNature): string {
-	return nature === 'discount' || nature === 'bad_debt'
+	return natureCorrigeLaTva(nature)
 		? i18nMsg(
 				'invoices-write-off-help-vat',
 				'La TVA due est corrigée au prorata des taux de la facture.',

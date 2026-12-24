@@ -144,6 +144,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         pool,
         Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -200,6 +201,7 @@ async fn open_invoice_of_au(
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: supplier,
             supplier_invoice_number: Some(number.into()),
@@ -211,6 +213,9 @@ async fn open_invoice_of_au(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -1103,7 +1108,8 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         .unwrap();
     assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{v}");
 
-    // Validation P2, R1 : le produit négatif sort en refus de positivité.
+    // Validation P2, R1 : la quantité négative sort en refus de positivité
+    // (story 111-1 : plancher en tête de route, 400 qui nomme la ligne).
     let resp = post(
         &app,
         &token,
@@ -1111,9 +1117,13 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
         body_one_line(&seeded, supplier, "-1", "33.3333"),
     )
     .await;
-    assert_eq!(resp.status(), 409);
+    assert_eq!(resp.status(), 400);
     let v: Value = resp.json().await.unwrap();
-    assert_eq!(v["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(v["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        v["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(written(&pool, seeded.company_id).await, avant);
 
     // La saisie au centime, inchangée.

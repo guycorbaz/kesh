@@ -3,15 +3,15 @@
  *
  * - `formatPrice(d)` : string décimal (ex: `"1500.0000"`) → `"1’500.00"`
  *   (apostrophe typographique U+2019, norme Swiss SN01 / BFS).
- * - `formatVatRate(d)` : `"8.10"` → `"8.10%"`.
  *
- * Arithmétique et formatage via `big.js` (pattern `journal-entries/balance.ts`).
+ * Un taux de TVA ne s'écrit pas ici (Story 85-4b, AC-18) : le nombre par `formatSwissRate`, le
+ * « % » par le gabarit `common-vat-rate` (`libelleTaux`, `features/vat-rates`).
+ *
  * **Ne pas** utiliser `Intl.NumberFormat('de-CH', ...)` : il passe par `parseFloat()`
  * et perd la précision au-delà de `Number.MAX_SAFE_INTEGER` — incompatible avec
  * une appli comptable.
  */
 
-import Big from 'big.js';
 import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import {
 	amountEntryPayload,
@@ -29,19 +29,6 @@ import {
  */
 export function formatPrice(d: string | null | undefined): string {
 	return formatAmountOr(d, d ?? '');
-}
-
-/**
- * Formate un taux TVA (string décimal, ex: `"8.10"`) en `"8.10%"`.
- * Retourne `""` si input vide ou invalide.
- */
-export function formatVatRate(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return `${new Big(d).toFixed(2)}%`;
-	} catch {
-		return String(d);
-	}
 }
 
 /**

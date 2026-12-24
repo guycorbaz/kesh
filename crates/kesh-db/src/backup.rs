@@ -312,6 +312,89 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Table("vat_return_settlement_cancellations"),
         migration: 20261215000001,
     },
+    // Story 85-2 — les documents codés (`20261216000001_vat_documents`) : une
+    // sauvegarde antérieure se réimporte sans ces colonnes, chacune à son
+    // défaut (`net`, `per_line`, 0, NULL) — le comportement des pièces
+    // existantes (C-0-6).
+    AbsenceAdmise {
+        absence: Absence::Colonne("products", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("products", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_note_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_note_lines", "price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "vat_rounding"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "supply_country"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "customer_vat_number"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("credit_notes", "vat_rounding"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoices", "prices_include_vat"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "vat_code_id"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "vat_amount"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("supplier_invoice_lines", "declared_base_amount"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("contacts", "vat_number"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("company_invoice_settings", "default_product_price_type"),
+        migration: 20261216000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("company_invoice_settings", "price_display"),
+        migration: 20261216000001,
+    },
+    // Story 85-6b1 — la case d'autoliquidation (`20261217000001_invoice_reverse_charge`) :
+    // une sauvegarde antérieure se réimporte, l'attribut des codes à `FALSE`, la case
+    // des factures à `NULL` (lue comme décochée : ce que la facture imprimait).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "reverse_charge"),
+        migration: 20261217000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "reverse_charge"),
+        migration: 20261217000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
@@ -2741,6 +2824,7 @@ mod tests {
             pool,
             crate::entities::Acteur::utilisateur(seeded.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: seeded.company_id,
                 contact_type: ContactType::Personne,
                 name: "Client Fictif".into(),
@@ -2772,12 +2856,16 @@ mod tests {
                 pool,
                 crate::entities::Acteur::utilisateur(seeded.admin_user_id),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: seeded.company_id,
                     contact_id: contact.id,
                     date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).expect("date"),
                     due_date: None,
                     payment_terms: None,
                     lines: vec![NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
                         revenue_account_id: None,
                         line_type: crate::entities::LineType::Priced,
                         description: "Prestation".into(),

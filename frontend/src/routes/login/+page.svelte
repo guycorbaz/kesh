@@ -59,7 +59,6 @@
 			// sans décoder le JWT côté JS.
 			const data = await apiClient.post<{
 				accessToken: string;
-				refreshToken: string;
 				expiresIn: number;
 				userId: number;
 				username: string;

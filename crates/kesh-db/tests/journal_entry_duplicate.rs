@@ -580,3 +580,91 @@ async fn une_saisie_concurrente_attend_l_exercice_puis_voit_l_ecriture(pool: MyS
         "rien d'écrit par B"
     );
 }
+
+/// AC-7 (variante, #1651, M1) — **avec un projet sur chaque ligne**. L'étape 0
+/// de `create_in_tx_inner` (`validate_taggable_in_tx`) prend alors le verrou
+/// sentinelle de la société puis le `FOR UPDATE` des projets **avant** celui de
+/// l'exercice : B attend **là**, non sur l'exercice, et son instantané
+/// `REPEATABLE READ` doit naître après cette attente.
+///
+/// A crée E par un `create_in_tx` réel, projets posés, sans valider ; B
+/// (`Refuse`, identique, mêmes projets) part dans une tâche et attend le verrou
+/// sentinelle `companies … FOR UPDATE` (la requête qui attend, lue au code :
+/// `acquire_company_sentinel_lock`, `bank_accounts.rs`) ; A valide ; B est
+/// refusée citant E ; une seule écriture.
+///
+/// ⛔ **Tue** (M1) « une lecture ordinaire ajoutée en tête de
+/// `validate_taggable_in_tx`, avant le verrou sentinelle » : l'instantané de B
+/// naîtrait avant le `COMMIT` de A, la comparaison ne verrait pas E, et B
+/// écrirait un doublon. C'est aussi la mesure que #1651 réclamait : le cas des
+/// projets est porté par ce test, non par un document à part.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_saisie_concurrente_avec_projets_attend_puis_voit_l_ecriture(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+
+    let mut projets = Vec::new();
+    for code in ["P1", "P2"] {
+        let mut tx = pool.begin().await.unwrap();
+        let p = kesh_db::repositories::projects::create_for_company(
+            &mut tx,
+            &kesh_db::entities::project::NewProject {
+                company_id: s.company_id,
+                parent_id: None,
+                code: code.into(),
+                name: format!("Projet {code}"),
+                description: None,
+                start_date: None,
+                end_date: None,
+            },
+        )
+        .await
+        .expect("projet de décor");
+        tx.commit().await.unwrap();
+        projets.push(p.id);
+    }
+    let avec_projets = |s: &SeededCompany| {
+        let mut new = corps(s);
+        for (ligne, projet) in new.lines.iter_mut().zip(&projets) {
+            ligne.project_id = Some(*projet);
+        }
+        new
+    };
+
+    let mut a = pool.begin().await.unwrap();
+    let e =
+        journal_entries::create_in_tx(&mut a, s.fiscal_year_id, acteur(&s), avec_projets(&s), true)
+            .await
+            .expect("écriture de A, non validée");
+
+    let b = {
+        let pool = pool.clone();
+        let (fy, uid, new) = (s.fiscal_year_id, s.admin_user_id, avec_projets(&s));
+        tokio::spawn(async move {
+            journal_entries::create_with_policy(
+                &pool,
+                fy,
+                Acteur::utilisateur(uid),
+                new,
+                DuplicatePolicy::Refuse,
+            )
+            .await
+        })
+    };
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["companies", "FOR UPDATE"], || b.is_finished())
+            .await,
+        "B doit attendre le verrou sentinelle de la société, pris par A à l'étape 0"
+    );
+    a.commit().await.unwrap();
+
+    let r = b.await.unwrap();
+    assert!(
+        est_doublon_de(&r, e.entry.id),
+        "B doit voir l'écriture de A après avoir attendu, obtenu {r:?}"
+    );
+    assert_eq!(
+        compter(&pool, "journal_entries").await,
+        1,
+        "rien d'écrit par B"
+    );
+}
