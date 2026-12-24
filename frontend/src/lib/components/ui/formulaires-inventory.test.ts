@@ -46,7 +46,7 @@ const DEPLOIEMENT = 'à la story de déploiement (98-5-d1 à d3, à nommer par l
 const D4 = 'à la story de déploiement d4, après l’Epic 99 (contacts)';
 const TVA = 'TVA, epic du contributeur';
 /** Écran des baux (Story 80-1b), écrit avant la charte et entré à la reprise de main v0.29.0 : à migrer, story à planifier. */
-const BAUX = 'Epic 80, fiche de bail : à migrer, story à planifier par le Project Lead';
+const BAUX = 'à migrer vers les composants de la charte, story à planifier dans l’Epic 80';
 
 /** Les `<select>` bruts encore écrits à la main : chaque fichier avec le motif de son maintien. */
 const SELECTS_BRUTS: Record<string, string> = {

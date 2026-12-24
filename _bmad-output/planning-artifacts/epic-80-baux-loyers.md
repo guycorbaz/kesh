@@ -160,7 +160,9 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
 
 ### Release visée
 
-**v0.27.0** (numéro provisoire jusqu'au tag ; la v0.26.0 est publiée depuis le 2026-12-09), au plus tard le **30 décembre 2026** dans `main`.
+**v0.30.0** (numéro provisoire jusqu'au tag ; la v0.29.0 est publiée depuis le 2026-12-24), au plus tard le **30 décembre 2026** dans `main`.
+
+*2026-12-24* : release visée portée de v0.27.0 à v0.30.0 (décision de Guy du 2026-12-22 : 0.30.0 pour les loyers, Epics 70 et 80) ; à la reprise de `main` v0.29.0, la migration de la fiche de bail est redatée `20261224000002_leases.sql` (ex-`20261207000001`, décision du Project Lead du 2026-12-24), non publiée.
 
 ### Dépendances
 
