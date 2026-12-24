@@ -2304,12 +2304,14 @@ fn lignes_bleu_clair_hors_puces_trie_les_lignes() {
                  \x20   label=\\color{keshPrimaryLight}\\textbullet,\n\
                  \\definecolor{keshPrimaryLight}{HTML}{3B82F6}\n\
                  \x20 % keshPrimaryLight reste aux puces\n\
-                 \\color{keshPrimary}\n";
+                 \\color{keshPrimary}\n\
+                 \x20   label=\\color{keshPrimaryLight}Texte en bleu clair,\n\
+                 \x20   label=\\color{keshPrimaryLight}--,\n";
     let fautives: Vec<usize> = lignes_bleu_clair_hors_puces(texte)
         .into_iter()
         .map(|(n, _)| n)
         .collect();
-    assert_eq!(fautives, vec![1, 2]);
+    assert_eq!(fautives, vec![1, 2, 7]);
 }
 
 /// **#2207** — dans la feuille de style des manuels, le bleu clair `keshPrimaryLight` ne
