@@ -136,3 +136,7 @@ lire (connexion fermée et remplacée, rien à faire). Marqueur de règle à tir
   `cargo clippy --workspace --all-targets -- -D warnings` vert ;
   `cargo nextest run -p kesh-db -E 'binary(pool_requete_abandonnee) | binary(pool_session_reset)'` : 8 tests, 8
   passés (4 + 4). Gate complet et E2E : voir § *Contrôles*.
+- Revue de code, passe 3 (Sonnet, ciblée sur le lot de la passe 2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW de texte,
+  laissés sans changement : la ligne à compléter du § *Contrôles* attend le gate (voulu) ; la phrase du manuel est
+  exacte, sa tournure reste. Aucune ligne exécutable de production changée par le lot. **Boucle de revue terminée** :
+  tendance 1 MEDIUM, puis 0, puis 0 ; modèles Opus, Fable, Sonnet ; aucun reclassement.
