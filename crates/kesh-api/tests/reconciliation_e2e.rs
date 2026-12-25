@@ -10601,7 +10601,7 @@ async fn tx_301b(
     .await
 }
 
-/// Une facture fournisseur ouverte du fournisseur du décor ; rend son id.
+/// Une facture fournisseur validée du fournisseur du décor ; rend son id.
 async fn supplier_invoice_301b(
     pool: &MySqlPool,
     c: &Ctx301b,
@@ -10923,7 +10923,7 @@ async fn a_nearly_exact_supplier_invoice_with_a_hint_masks_the_rule(pool: MySqlP
     assert_eq!(candidates[0]["ruleId"], rule["id"]);
 }
 
-/// T-b35 (AC-b5, première ligne) — une facture ouverte au montant **exact**,
+/// T-b35 (AC-b5, première ligne) — une facture validée au montant **exact**,
 /// engagée dans un lot `generated` **du compte**, efface la ligne : ni
 /// candidate ni règle, même sans indice et sans règle active ; la `notice` dit
 /// la facture et le lot.
@@ -11035,7 +11035,7 @@ async fn monthly_invoices_and_a_batch_of_the_account(pool: MySqlPool) {
 /// fournisseur » sur le solde d'un prestataire (PayPal) est refusée en
 /// `FailedProposal` **nommé** `BANK_ACCOUNT_IS_PROVIDER`
 /// (`details.bankAccountId`), non en `DATABASE_ERROR` ; la facture reste
-/// ouverte, la transaction en attente. Depuis la Story 74-1 (#1468, D2), c'est
+/// validée, la transaction en attente. Depuis la Story 74-1 (#1468, D2), c'est
 /// le pré-vol de `post_accept` qui refuse, avant `pay_in_tx_as` (dont le
 /// refus n'est plus qu'un bras défensif du mapper).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -11070,7 +11070,7 @@ async fn accepting_a_supplier_invoice_on_a_provider_account_is_refused_by_name(p
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(status, "open", "facture restée ouverte");
+    assert_eq!(status, "open", "facture restée validée");
     let (reconciled,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM bank_transactions WHERE id = ? AND status = 'pending'",
     )
@@ -11999,7 +11999,7 @@ async fn accepting_a_rule_replays_the_masking_on_a_credit(pool: MySqlPool) {
 
 /// T-b47 (AC-b17) — **l'acceptation d'une règle rejoue le masquage**, débit :
 /// une facture fournisseur au montant exact en lot `generated` du compte →
-/// `payment_batch` ; une facture fournisseur ouverte **candidate**, saisie
+/// `payment_batch` ; une facture fournisseur validée **candidate**, saisie
 /// après le chargement de la proposition → `invoice_candidate` ; rien
 /// d'écrit ; sans facture, la règle passe.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -12064,7 +12064,7 @@ async fn accepting_a_rule_replays_the_masking_on_a_debit(pool: MySqlPool) {
 
 /// Le parcours de la recette, côté serveur (AC-b12) : une facture acceptée par
 /// la réconciliation est **défaite** par *Annuler le rapprochement* — la vue
-/// dit `supplier_settlement`, la facture redevient ouverte, la transaction à
+/// dit `supplier_settlement`, la facture redevient validée, la transaction à
 /// rapprocher, et la ligne revient aux propositions. L'état n'est plus posé en
 /// SQL (30-1a) : il est produit par l'acceptation.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -12105,7 +12105,7 @@ async fn an_accepted_supplier_invoice_is_undone_by_cancelling_the_reconciliation
 }
 
 /// T-b42 par la route (AC-b3, AC-b5) — **la liste masquante pleine masque la
-/// règle**, par prudence : 200 factures fournisseur ouvertes à 3 centimes du
+/// règle**, par prudence : 200 factures fournisseur validées à 3 centimes du
 /// débit, sans indice (ni référence ni fournisseur commun), et la règle n'est
 /// pas proposée ; 199, et elle l'est. Factures insérées en SQL brut (le
 /// pipeline d'achat n'est pas l'objet ; une écriture d'achat factice suffit à
