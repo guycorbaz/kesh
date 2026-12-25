@@ -74,15 +74,44 @@ pub async fn create_pool(
 /// différence du pool du MCP ([`pool_lecture_seule`]) : le pool de l'API
 /// rouvrirait une connexion par requête. Coût : deux instructions par
 /// restitution. `RELEASE_ALL_LOCKS` existe depuis MariaDB 10.5.
+///
+/// **Le crochet est borné à [`DELAI_REMISE_A_ZERO`]** (#1666). sqlx ne borne
+/// pas `after_release`, et la connexion n'est ni rendue ni fermée tant qu'il
+/// n'a pas fini. Or une requête abandonnée **pendant la préparation de son
+/// instruction** (sqlx-mysql 0.8.6, `prepare_statement` : `COM_STMT_PREPARE`
+/// envoyé, réponse pas encore lue en entier) laisse cette réponse dans le
+/// flux sans que sqlx le sache : la première instruction du crochet la prend
+/// pour la sienne, puis attend une suite qui ne vient jamais. Sans la borne,
+/// chaque abandon de ce genre retirait pour de bon une connexion au pool de
+/// cinq, jusqu'à la cascade de « pool timed out ». Passé le délai, le crochet
+/// rend une erreur : sqlx la journalise (`error from after_release`) et ferme
+/// la connexion, que le pool remplace. Le même délai ferme aussi la connexion
+/// d'une requête abandonnée dont l'instruction court encore sur le serveur
+/// plus longtemps que lui (le crochet commence par en attendre la fin).
 pub fn avec_remise_a_zero_de_session(options: MySqlPoolOptions) -> MySqlPoolOptions {
     options.after_release(|conn, _meta| {
         Box::pin(async move {
-            conn.execute("DO RELEASE_ALL_LOCKS()").await?;
-            conn.execute("SET SESSION foreign_key_checks = 1").await?;
-            Ok(true)
+            let remise = async {
+                conn.execute("DO RELEASE_ALL_LOCKS()").await?;
+                conn.execute("SET SESSION foreign_key_checks = 1").await?;
+                Ok(true)
+            };
+            match tokio::time::timeout(DELAI_REMISE_A_ZERO, remise).await {
+                Ok(resultat) => resultat,
+                Err(_) => Err(sqlx::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "remise à zéro de la session non terminée dans le délai : connexion fermée",
+                ))),
+            }
         })
     })
 }
+
+/// Durée maximale du crochet de restitution
+/// ([`avec_remise_a_zero_de_session`]) ; au-delà, la connexion est fermée au
+/// lieu d'être rendue. Ses deux instructions ne prennent aucun verrou : sur
+/// une connexion saine, elles répondent en moins d'une milliseconde.
+pub const DELAI_REMISE_A_ZERO: Duration = Duration::from_secs(5);
 
 /// Le pool **en lecture seule** des outils du serveur MCP — Story 32-6a
 /// (AC-a25, C-32-6-9, C-32-6-35 ; Q11, tranchée le 2026-10-24).

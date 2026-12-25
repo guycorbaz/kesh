@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use kesh_db::pool::avec_remise_a_zero_de_session;
+use kesh_db::pool::{DELAI_REMISE_A_ZERO, avec_remise_a_zero_de_session};
 use sqlx::MySqlPool;
 use sqlx::mysql::MySqlPoolOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -143,7 +143,8 @@ async fn abandon_pendant_la_preparation(
 #[sqlx::test(migrations = "./test-schema")]
 async fn requete_abandonnee_pendant_sa_preparation_la_connexion_est_remplacee(pool: MySqlPool) {
     let (abandonnee, reprise) =
-        abandon_pendant_la_preparation(&pool, true, Duration::from_secs(8)).await;
+        abandon_pendant_la_preparation(&pool, true, DELAI_REMISE_A_ZERO + Duration::from_secs(3))
+            .await;
     let reprise = reprise.expect(
         "⛔ fuite : la connexion d'une requête abandonnée pendant sa préparation n'est ni \
          rendue ni fermée, le pool ne sert plus",
