@@ -7,10 +7,11 @@
  * - (a) `proposedRentAccountId` — le compte proposé (F7) ;
  * - (b) `findDuplicateLease` — l'avertissement de doublon (F16) ;
  * - (c) `syncFirstRent` — la première ligne suit l'entrée (M15, Q-2) ;
- * - (d) `refusalPlace` — la table « refus du serveur → place à l'écran » (M4), contre les seize
- *   codes `LEASE_*` de la 80-1a ;
- * - (e) la règle du taux de TVA désactivé (H1, variante (b) de la 89-7) ;
- * - (f) `leaseStateTone` (`lease-status-tone.ts`) et la marque « Taux désactivé » (`rowRateDisabled`).
+ * - (d) `refusalPlace` — la table « refus du serveur → place à l'écran » (M4), contre les quinze
+ *   codes `LEASE_*` du guide et les trois refus du code TVA ;
+ * - (e) le code TVA du bail (Story 80-1c) : proposition, affichage du champ, valeur envoyée,
+ *   texte des avertissements, loyer TVA comprise ;
+ * - (f) `leaseStateTone` (`lease-status-tone.ts`).
  */
 
 import Big from 'big.js';
@@ -19,11 +20,16 @@ import { integerOf } from '$lib/shared/utils/number-input';
 // Couplage transverse assumé (fiche 80-1b) : la grammaire d'un montant saisi est celle de
 // l'article (48-10, `classifyPriceInput`), importée telle quelle, jamais recopiée.
 import { classifyPriceInput, normalizePriceInput } from '$lib/features/products/product-helpers';
+import { vatDefaultShown, type Lecture } from '$lib/features/accounts/vat-default';
+import { JURIDICTION_SUISSE, codesDeVente, juridictionDe } from '$lib/features/vat-codes/vat-code-select';
+import type { VatCodeResponse, VatMethod } from '$lib/features/vat-codes/vat-codes.types';
+import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 import type {
 	LeaseListItem,
 	LeaseRent,
 	LeaseRequestBody,
-	LeaseResponse
+	LeaseResponse,
+	LeaseVatCodeIssue
 } from './leases.types';
 
 // ---------------------------------------------------------------------------------------------
@@ -136,79 +142,150 @@ export function syncFirstRent<T extends { validFrom: string }>(rents: T[], start
 }
 
 // ---------------------------------------------------------------------------------------------
-// (e) Taux de TVA désactivé — H1
+// (e) Code TVA du bail — Story 80-1c
 // ---------------------------------------------------------------------------------------------
 
-/** Chargement des taux actifs : `loading`, `ready` ou `error`. */
-export type VatLoadState = 'loading' | 'ready' | 'error';
+/** Le chiffre du décompte d'un loyer exclu de la TVA (art. 21 LTVA) : le code « exclu » du jeu. */
+export const CHIFFRE_LOYER_EXCLU = 230;
+/** Le chiffre du décompte d'un loyer imposé par option (art. 22 LTVA). */
+export const CHIFFRE_LOYER_OPTION = 205;
 
-/** Égalité par valeur (« 8.1 » = « 8.10 ») : les deux côtés viennent de colonnes `DECIMAL`. */
-export function sameRate(a: string, b: string): boolean {
-	try {
-		return new Big(a).eq(new Big(b));
-	} catch {
-		return a === b;
+/**
+ * Le code proposé à la création : l'**unique** code actif de genre `sale` (non `outside`), suisse,
+ * au chiffre 230, valable pour la méthode de l'année (`method` nul : toute méthode). Lu par le
+ * genre et le chiffre, jamais par le nom. Aucun ou plusieurs : rien, le champ reste vide.
+ */
+export function proposedLeaseVatCode(
+	codes: readonly VatCodeResponse[],
+	method: VatMethod | null
+): number | null {
+	const candidats = codes.filter(
+		(c) =>
+			c.active &&
+			c.kind === 'sale' &&
+			juridictionDe(c) === JURIDICTION_SUISSE &&
+			c.formBox === CHIFFRE_LOYER_EXCLU &&
+			(method === null || c.methods.includes(method))
+	);
+	return candidats.length === 1 ? candidats[0].id : null;
+}
+
+/**
+ * Le champ *Code TVA* s'affiche-t-il ? Le prédicat des comptes et de l'article
+ * (`vatDefaultShown`), appelé sur les seuls codes **de vente** : « au moins un code actif »
+ * s'entend d'un code que le bail peut porter. Codes en vol ou en échec : jamais.
+ */
+export function leaseVatCodeShown(
+	codes: Lecture<readonly VatCodeResponse[]>,
+	settings: Lecture<Pick<VatSettingsResponse, 'registrations'>>,
+	stored: number | null
+): boolean {
+	const deVente: Lecture<readonly VatCodeResponse[]> =
+		codes.etat === 'loaded' ? { etat: 'loaded', value: codesDeVente(codes.value) } : codes;
+	return vatDefaultShown(deVente, settings, stored);
+}
+
+/**
+ * Le `vatCodeId` du corps envoyé. Champ affiché : le choix en cours (« aucun » compris). Champ
+ * masqué — société sans inscription, codes en vol ou illisibles — : **le code relu**, jamais
+ * `null` à sa place (le `PUT` remplace la fiche : `null` effacerait le code du bail).
+ */
+export function vatCodeIdToSend(o: {
+	shown: boolean;
+	chosen: number | null;
+	stored: number | null;
+}): number | null {
+	return o.shown ? o.chosen : o.stored;
+}
+
+/** Le texte d'un avertissement du code TVA (avis de la fiche, infobulle de la liste). */
+export function vatCodeIssueText(issue: LeaseVatCodeIssue): string {
+	switch (issue) {
+		case 'inactive':
+			return i18nMsg(
+				'leases-vat-issue-inactive',
+				'Le code TVA de ce bail est désactivé. Choisissez-en un autre : sinon, Kesh ne préparera pas la facture de ce loyer.'
+			);
+		case 'not_registered':
+			return i18nMsg(
+				'leases-vat-issue-not-registered',
+				'Ce code TVA impose la TVA, mais la société ne sera pas inscrite à la TVA à la date du prochain loyer. Avec ce code, Kesh ne préparera pas la facture. Pour un bailleur non inscrit, choisissez le code des loyers exclus, ou aucun code.'
+			);
+		case 'year_not_set':
+			return i18nMsg(
+				'leases-vat-issue-year-not-set',
+				'Ce code TVA impose la TVA, mais l’année TVA du prochain loyer n’est pas réglée. Réglez-la dans Paramètres TVA : sinon, Kesh ne préparera pas la facture de ce loyer.'
+			);
+		case 'not_valid_for_method':
+			return i18nMsg(
+				'leases-vat-issue-not-valid-for-method',
+				'Ce code TVA ne vaut pas pour la méthode de décompte de l’année du prochain loyer. Choisissez un code valide pour cette méthode : sinon, Kesh ne préparera pas la facture de ce loyer.'
+			);
+		case 'code_required':
+			return i18nMsg(
+				'leases-vat-issue-code-required',
+				'Ce bail n’a pas de code TVA, et le compte du loyer n’a pas de code par défaut utilisable : la facture de ce loyer serait refusée à la validation. Choisissez un code TVA (pour un logement, le code des loyers exclus).'
+			);
+		default: {
+			const _exhaustif: never = issue;
+			return _exhaustif;
+		}
 	}
 }
 
-function hasRate(options: string[], rate: string): boolean {
-	return options.some((o) => sameRate(o, rate));
+/**
+ * Le loyer TVA comprise, à titre indicatif : `rent × (1 + rate / 100)`, arrondi au centime, le
+ * demi-centime vers le haut (arrondi commercial, celui de `kesh-core`). `null` sans loyer, sans
+ * taux, à taux zéro, sous un avertissement (aucune facture ne porterait ce montant) ou si une
+ * valeur est illisible.
+ */
+export function rentWithVat(
+	rent: string | null,
+	rate: string | null,
+	issue: LeaseVatCodeIssue | null
+): string | null {
+	if (rent === null || rate === null || issue !== null) return null;
+	try {
+		const taux = new Big(rate);
+		if (taux.eq(0)) return null;
+		return new Big(rent).times(taux.div(100).plus(1)).round(2, Big.roundHalfUp).toFixed(2);
+	} catch {
+		return null;
+	}
 }
 
 /**
- * Le taux enregistré n'est plus actif. Ne se juge qu'une fois les taux actifs chargés
- * (`ready`) : pendant le chargement ou après un échec, rien n'est décidé (patron #882).
+ * L'aide sous le champ, selon le **chiffre** du code choisi (jamais son nom) : loyer exclu
+ * (230), option (205) ; rien pour un autre code, sans code, ou pour un code absent de la liste.
  */
-export function isRateDisabled(rate: string, options: string[], state: VatLoadState): boolean {
-	return state === 'ready' && !hasRate(options, rate);
+export function leaseVatCodeHelp(
+	codeId: number | null,
+	codes: readonly VatCodeResponse[]
+): string | undefined {
+	if (codeId === null) return undefined;
+	const code = codes.find((c) => c.id === codeId);
+	if (code === undefined || code.kind !== 'sale') return undefined;
+	if (code.formBox === CHIFFRE_LOYER_EXCLU) {
+		return i18nMsg(
+			'leases-vat-code-excluded-help',
+			'Loyer exclu de la TVA (art. 21 LTVA) : la facture ne porte pas de TVA.'
+		);
+	}
+	if (code.formBox === CHIFFRE_LOYER_OPTION) {
+		return i18nMsg(
+			'leases-vat-code-option-help',
+			'Option (art. 22 LTVA) : exclue pour ce que le locataire affecte exclusivement à l’habitation. Kesh ne le vérifie pas.'
+		);
+	}
+	return undefined;
 }
 
 /**
- * La valeur que montre le champ : **vide** tant qu'il porte encore le taux désactivé enregistré —
- * jamais une option de remplacement (la première option ne se choisit pas à la place de
- * l'utilisateur).
+ * Faut-il un avis pour des codes TVA illisibles ? En écriture seulement : en lecture seule, le
+ * champ n'est pas modifiable. L'enregistrement n'est pas bloqué (`vatCodeIdToSend`).
  */
-export function fieldVatValue(
-	current: string,
-	saved: string | null,
-	options: string[],
-	state: VatLoadState
-): string {
-	if (saved !== null && isRateDisabled(saved, options, state) && sameRate(current, saved)) return '';
-	return current;
-}
-
-/** L'avis « Le taux de ce bail (X %) a été désactivé : choisissez-en un. », tant que le champ est vide. */
-export function showVatNotice(
-	saved: string | null,
-	shown: string,
-	options: string[],
-	state: VatLoadState
-): boolean {
-	return saved !== null && isRateDisabled(saved, options, state) && shown === '';
-}
-
-/** *Enregistrer* exige une valeur parmi les taux actifs (une fois les taux chargés). */
-export function vatChoiceMissing(current: string, options: string[], state: VatLoadState): boolean {
-	return state === 'ready' && !hasRate(options, current);
-}
-
-/**
- * Taux proposé à la création : 0,00 s'il est actif. **Rien ne retombe sur 8,10** : sans taux 0,00
- * actif, le champ reste vide et le choix est exigé.
- */
-export function initialCreateVat(options: string[], state: VatLoadState): string {
-	if (state !== 'ready') return '';
-	return options.find((o) => sameRate(o, '0')) ?? '';
-}
-
-/** Marque « Taux désactivé » de la liste : bail ACTIF (un archivé ne se modifie plus) à taux désactivé. */
-export function rowRateDisabled(
-	lease: Pick<LeaseListItem, 'active' | 'vatRate'>,
-	options: string[],
-	state: VatLoadState
-): boolean {
-	return lease.active && isRateDisabled(lease.vatRate, options, state);
+export function shouldNotifyVatCodesError(etat: Lecture<unknown>['etat'], readonly: boolean): boolean {
+	return etat === 'failed' && !readonly;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -257,8 +334,8 @@ function rentPlace(name: 'rentAmount' | 'validFrom', details?: Record<string, un
 }
 
 /**
- * Table close des refus : les seize codes `LEASE_*` de la 80-1a, plus `NOT_FOUND`,
- * `OPTIMISTIC_LOCK_CONFLICT` et le repli. Un code ou un `field` absent retombe sur le message
+ * Table close des refus : les quinze codes `LEASE_*` du guide, les trois refus du code TVA
+ * (Story 80-1c), plus `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT` et le repli. Un code ou un `field` absent retombe sur le message
  * général.
  */
 export function refusalPlace(code: string, details?: Record<string, unknown>): RefusalPlace {
@@ -283,8 +360,11 @@ export function refusalPlace(code: string, details?: Record<string, unknown>): R
 			const f = details?.field;
 			return typeof f === 'string' && FIELD_INVALID_FIELDS.includes(f) ? field(f) : { kind: 'general' };
 		}
-		case 'LEASE_VAT_RATE_INVALID':
-			return field('vatRate');
+		// Le champ du code est rendu par `VatCodeSelect` : son `id` est `lease-f-vat-code`.
+		case 'VAT_CODE_NOT_FOUND':
+		case 'VAT_CODE_INACTIVE':
+		case 'VAT_SALE_CODE_EXPECTED':
+			return field('vat-code');
 		case 'LEASE_TENANT_INVALID':
 		case 'LEASE_TENANT_ARCHIVED':
 			return field('contactId');
@@ -324,7 +404,8 @@ export interface LeaseFormValues {
 	depositDate: string;
 	remark: string;
 	rentAccountId: number | null;
-	vatRate: string;
+	/** Le code TVA choisi ; `null` : aucun. */
+	vatCodeId: number | null;
 	rents: LeaseRent[];
 }
 
@@ -349,7 +430,7 @@ export function emptyFormValues(): LeaseFormValues {
 		depositDate: '',
 		remark: '',
 		rentAccountId: null,
-		vatRate: '',
+		vatCodeId: null,
 		rents: [{ validFrom: '', rentAmount: '' }]
 	};
 }
@@ -375,7 +456,7 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 		depositDate: l.depositDate ?? '',
 		remark: l.remark ?? '',
 		rentAccountId: l.rentAccountId,
-		vatRate: l.vatRate,
+		vatCodeId: l.vatCodeId,
 		rents: sortRents(l.rents).map((r) => ({ ...r }))
 	};
 }
@@ -387,9 +468,7 @@ export type ClientError =
 	| 'invalid'
 	| 'negative'
 	| 'negative-deposit'
-	| 'invalid-notice'
-	| 'choose-rate'
-	| 'vat-unavailable';
+	| 'invalid-notice';
 
 function amountError(raw: string): ClientError | null {
 	switch (classifyPriceInput(raw)) {
@@ -407,41 +486,18 @@ function amountError(raw: string): ClientError | null {
 }
 
 /**
- * Faut-il un avis pour des taux de TVA illisibles ? Non en lecture seule (le champ n'est pas
- * modifiable) ; non quand la liste a elle-même échoué (son avis suffit, un rechargement répare
- * les deux) ; et seulement une fois la liste connue.
- */
-export function shouldNotifyVatError(o: {
-	vatState: VatLoadState;
-	listLoading?: boolean;
-	listFailed?: boolean;
-	readonly?: boolean;
-}): boolean {
-	return (
-		o.vatState === 'error' && !o.readonly && !(o.listLoading ?? false) && !(o.listFailed ?? false)
-	);
-}
-
-/**
  * Les contrôles de l'écran, **avant** l'envoi : obligatoires, montant ambigu (« 1.250 ») ou
- * illisible, taux à choisir. Les clés sont celles des `id` des champs (`lease-f-<clé>`).
+ * illisible. Le code TVA est facultatif : rien n'est exigé de lui. Les clés sont celles des `id` des champs (`lease-f-<clé>`).
  *
  * **Ne contrôle PAS** « fin avant l'entrée » ni « durée fixe sans fin » (L7) : le refus est celui
  * du serveur, que l'écran montre près du champ.
  */
-export function validateLeaseForm(
-	v: LeaseFormValues,
-	vatOptions: string[],
-	vatState: VatLoadState
-): Record<string, ClientError> {
+export function validateLeaseForm(v: LeaseFormValues): Record<string, ClientError> {
 	const e: Record<string, ClientError> = {};
 	if (v.contactId === null) e.contactId = 'required';
 	if (v.objectLabel.trim() === '') e.objectLabel = 'required';
 	if (v.startDate === '') e.startDate = 'required';
 	if (v.rentAccountId === null) e.rentAccountId = 'required';
-	// Taux illisibles : le refus le dit (et non « Choisissez un taux », sur un champ qu'on ne peut pas ouvrir).
-	if (vatState === 'error') e.vatRate = 'vat-unavailable';
-	else if (vatState !== 'ready' || vatChoiceMissing(v.vatRate, vatOptions, vatState)) e.vatRate = 'choose-rate';
 	v.rents.forEach((r, i) => {
 		// La première ligne prend la date d'entrée (M15) : sa date n'est jamais saisie.
 		if (i > 0 && r.validFrom === '') e[`rent-${i}-validFrom`] = 'required';
@@ -484,7 +540,8 @@ function amountOrNull(s: string): string | null {
  * Le corps du `POST`/`PUT`. La plus ancienne ligne d'historique reprend la date d'entrée (M15) ;
  * les lignes partent **dans l'ordre affiché** (`rentIndex` du serveur en dépend) ; décocher la
  * garantie vide ses trois champs, qui ne sont pas envoyés (sinon `LEASE_DEPOSIT_INCONSISTENT` sur
- * des champs invisibles). `contactId` doit être choisi (contrôlé avant l'appel).
+ * des champs invisibles). `contactId` doit être choisi (contrôlé avant l'appel). `vatCodeId` part
+ * toujours : l'appelant y a mis la valeur de `vatCodeIdToSend`.
  */
 export function buildLeaseBody(v: LeaseFormValues, version?: number): LeaseRequestBody {
 	const rents = syncFirstRent(v.rents, v.startDate).map((r) => ({
@@ -513,7 +570,7 @@ export function buildLeaseBody(v: LeaseFormValues, version?: number): LeaseReque
 		depositDate: v.depositHeld ? dateOrNull(v.depositDate) : null,
 		remark: textOrNull(v.remark),
 		rentAccountId: v.rentAccountId as number,
-		vatRate: v.vatRate,
+		vatCodeId: v.vatCodeId,
 		rents
 	};
 	if (version !== undefined) body.version = version;

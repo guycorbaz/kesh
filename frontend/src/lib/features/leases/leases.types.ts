@@ -2,7 +2,7 @@
  * Types TS miroir des DTOs de la fiche de bail (Story 80-1b).
  *
  * Noms JSON figés par la 80-1a (`docs/api-external.md` § *Fiches de bail*, serde
- * `rename_all = "camelCase"`). Les montants et le taux de TVA voyagent en **chaînes** décimales.
+ * `rename_all = "camelCase"`). Les montants voyagent en **chaînes** décimales ; le code TVA est un identifiant (Story 80-1c).
  */
 
 // `ListResponse<T>` (`items`, `total`, `limit`, `offset`) vient du domaine des contacts, que
@@ -16,6 +16,17 @@ export type LeaseState = 'upcoming' | 'current' | 'ended' | 'archived';
 
 /** Les quatre états, dans l'ordre de la vie d'un bail. */
 export const LEASE_STATES: readonly LeaseState[] = ['upcoming', 'current', 'ended', 'archived'];
+
+/**
+ * L'avertissement du code TVA d'un bail (Story 80-1c), jugé par le serveur à la date du prochain
+ * loyer ; `null` quand rien n'est à revoir (et toujours pour un bail archivé ou terminé).
+ */
+export type LeaseVatCodeIssue =
+	| 'inactive'
+	| 'not_registered'
+	| 'year_not_set'
+	| 'not_valid_for_method'
+	| 'code_required';
 
 /** Le locataire tel que la fiche le désigne (`contact`, au lieu de `contactId`). */
 export interface LeaseContactRef {
@@ -39,10 +50,12 @@ export interface LeaseListItem {
 	startDate: string;
 	endDate: string | null;
 	state: LeaseState;
-	/** Le loyer en vigueur ; `null` avant l'entrée seulement. */
+	/** Le loyer en vigueur, hors taxe ; `null` avant l'entrée seulement. */
 	currentRent: string | null;
 	rentAccountId: number;
-	vatRate: string;
+	/** Le code TVA de la fiche ; `null` sans code. */
+	vatCodeId: number | null;
+	vatCodeIssue: LeaseVatCodeIssue | null;
 	createdAt: string;
 	active: boolean;
 	version: number;
@@ -69,7 +82,9 @@ export interface LeaseResponse {
 	depositDate: string | null;
 	remark: string | null;
 	rentAccountId: number;
-	vatRate: string;
+	/** Le code TVA de la fiche ; `null` sans code. */
+	vatCodeId: number | null;
+	vatCodeIssue: LeaseVatCodeIssue | null;
 	rents: LeaseRent[];
 	state: LeaseState;
 	currentRent: string | null;
@@ -99,7 +114,8 @@ export interface LeaseRequestBody {
 	depositDate: string | null;
 	remark: string | null;
 	rentAccountId: number;
-	vatRate: string;
+	/** Toujours envoyé : absent ou `null` au `PUT`, le code s'efface (remplacement complet). */
+	vatCodeId: number | null;
 	rents: LeaseRent[];
 	/** Obligatoire au `PUT`, absent au `POST`. */
 	version?: number;

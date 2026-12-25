@@ -10,29 +10,33 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import {
+	CHIFFRE_LOYER_EXCLU,
+	CHIFFRE_LOYER_OPTION,
 	LEASE_LOOKUP_LIMIT,
 	LEASE_PAGE_SIZE,
 	buildLeaseBody,
 	emptyFormValues,
-	fieldVatValue,
 	findDuplicateLease,
 	formValuesFromLease,
-	initialCreateVat,
-	isRateDisabled,
 	lastPageOffset,
+	leaseVatCodeHelp,
+	leaseVatCodeShown,
+	proposedLeaseVatCode,
 	proposedRentAccountId,
 	refusalPlace,
-	rowRateDisabled,
-	showVatNotice,
+	rentWithVat,
+	shouldNotifyVatCodesError,
 	sortRents,
 	syncFirstRent,
 	validateLeaseForm,
-	shouldNotifyVatError,
-	vatChoiceMissing,
-	type VatLoadState
+	vatCodeIdToSend,
+	vatCodeIssueText
 } from './lease-helpers';
 import { leaseStateTone } from './lease-status-tone';
-import { LEASE_STATES, type LeaseResponse } from './leases.types';
+import { LEASE_STATES, type LeaseResponse, type LeaseVatCodeIssue } from './leases.types';
+import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+import type { Lecture } from '$lib/features/accounts/vat-default';
+import type { VatRegistration } from '$lib/features/vat-settings/vat-settings.types';
 
 const DOC = readFileSync('../docs/api-external.md', 'utf-8');
 const SECTION = DOC.slice(DOC.indexOf('### Fiches de bail'), DOC.indexOf('### Notes du tableau des ressources'));
@@ -51,8 +55,18 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 	const codesDuGuide = [...SECTION.matchAll(/`(LEASE_[A-Z_]+)`/g)].map((m) => m[1]);
 	const codes = [...new Set(codesDuGuide)];
 
-	it('le guide de l’API nomme seize codes LEASE_*', () => {
-		expect(codes.length).toBe(16);
+	it('le guide de l’API nomme quinze codes LEASE_* (80-1c : le refus du taux a disparu)', () => {
+		expect(codes.length).toBe(15);
+		expect(codes).not.toContain('LEASE_VAT_RATE_INVALID');
+	});
+
+	it('80-1c : les trois refus du code TVA, nommés par le guide, vont sous le champ `vat-code`', () => {
+		for (const c of ['VAT_CODE_NOT_FOUND', 'VAT_CODE_INACTIVE', 'VAT_SALE_CODE_EXPECTED']) {
+			expect(SECTION).toContain('`' + c + '`');
+			expect(refusalPlace(c, { field: 'vatCodeId', vatCodeId: 7 })).toEqual({ kind: 'field', key: 'vat-code' });
+		}
+		// L'ancien code de refus n'a plus de place.
+		expect(refusalPlace('LEASE_VAT_RATE_INVALID', { field: 'vatRate' }).kind).toBe('general');
 	});
 
 	it('chaque code du guide a une place, jamais le repli par défaut', () => {
@@ -82,7 +96,6 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 		expect(refusalPlace('LEASE_FIXED_TERM_WITHOUT_END', { field: 'endDate' })).toEqual({ kind: 'field', key: 'endDate' });
 		expect(refusalPlace('LEASE_DEPOSIT_INCONSISTENT', { field: 'depositHeld' })).toEqual({ kind: 'field', key: 'depositHeld' });
 		expect(refusalPlace('LEASE_ACCOUNT_INVALID', { field: 'rentAccountId', reason: 'INACTIVE' })).toEqual({ kind: 'field', key: 'rentAccountId' });
-		expect(refusalPlace('LEASE_VAT_RATE_INVALID', { field: 'vatRate' })).toEqual({ kind: 'field', key: 'vatRate' });
 		expect(refusalPlace('LEASE_TENANT_INVALID', { field: 'contactId' })).toEqual({ kind: 'field', key: 'contactId' });
 		expect(refusalPlace('LEASE_TENANT_ARCHIVED', { field: 'contactId' })).toEqual({ kind: 'field', key: 'contactId' });
 		expect(refusalPlace('LEASE_RENTS_EMPTY', { field: 'rents' })).toEqual({ kind: 'field', key: 'rents' });
@@ -173,7 +186,6 @@ describe('première ligne de l’historique — M15 (Q-2)', () => {
 		v.contactId = 1;
 		v.objectLabel = 'Studio';
 		v.rentAccountId = 3;
-		v.vatRate = '0.00';
 		v.startDate = '2026-02-01';
 		v.rents = [{ validFrom: '2026-01-01', rentAmount: '900.00' }];
 		const body = buildLeaseBody(v);
@@ -188,45 +200,162 @@ describe('première ligne de l’historique — M15 (Q-2)', () => {
 	});
 });
 
-describe('taux de TVA désactivé — H1 (variante (b) de la 89-7)', () => {
-	const actifs = ['0.00', '2.60', '8.10'];
-	const prets: VatLoadState = 'ready';
+describe('code TVA du bail — Story 80-1c', () => {
+	/** Un code de vente du jeu : actif, suisse, valable pour les trois méthodes. */
+	function code(id: number, over: Partial<VatCodeResponse> = {}): VatCodeResponse {
+		return {
+			id,
+			code: `C${id}`,
+			label: `Code ${id}`,
+			kind: 'sale',
+			formBox: CHIFFRE_LOYER_EXCLU,
+			rateCategory: null,
+			methods: ['effective', 'net_tax_rate', 'flat_rate'],
+			deductiblePct: '100.00',
+			active: true,
+			version: 1,
+			inUse: false,
+			equivalences: [],
+			jurisdiction: 'CH',
+			...over
+		};
+	}
+	const charges = (codes: VatCodeResponse[]): Lecture<VatCodeResponse[]> => ({ etat: 'loaded', value: codes });
+	const inscription: VatRegistration = {
+		id: 1,
+		registeredFrom: '2020-01-01',
+		registeredTo: null,
+		vatNumber: 'CHE123456789',
+		vatNumberFormatted: 'CHE-123.456.789',
+		version: 0
+	};
+	const inscrite: Lecture<{ registrations: VatRegistration[] }> = {
+		etat: 'loaded',
+		value: { registrations: [inscription] }
+	};
+	const sansInscription: Lecture<{ registrations: VatRegistration[] }> = {
+		etat: 'loaded',
+		value: { registrations: [] }
+	};
 
-	it('taux désactivé enregistré : le champ s’ouvre VIDE, jamais la première option', () => {
-		expect(isRateDisabled('5.55', actifs, prets)).toBe(true);
-		expect(fieldVatValue('5.55', '5.55', actifs, prets)).toBe('');
-		expect(showVatNotice('5.55', '', actifs, prets)).toBe(true);
+	it('les chiffres du loyer exclu et de l’option', () => {
+		expect([CHIFFRE_LOYER_EXCLU, CHIFFRE_LOYER_OPTION]).toEqual([230, 205]);
 	});
-	it('taux actif enregistré : conservé (comparaison par valeur, 8.1 = 8.10)', () => {
-		expect(isRateDisabled('8.1', actifs, prets)).toBe(false);
-		expect(fieldVatValue('8.1', '8.1', actifs, prets)).toBe('8.1');
+
+	describe('proposedLeaseVatCode', () => {
+		it('un seul code de vente actif au chiffre 230 : son identifiant', () => {
+			expect(proposedLeaseVatCode([code(1, { formBox: 205, rateCategory: 'normal' }), code(2)], 'effective')).toBe(2);
+		});
+		it('deux codes au chiffre 230 : rien (M-proposition)', () => {
+			expect(proposedLeaseVatCode([code(1), code(2)], 'effective')).toBeNull();
+		});
+		it('aucun code au chiffre 230, ou liste vide : rien', () => {
+			expect(proposedLeaseVatCode([code(1, { formBox: 205 })], 'effective')).toBeNull();
+			expect(proposedLeaseVatCode([], null)).toBeNull();
+		});
+		it('un code 230 désactivé, d’achat, hors champ ou étranger est ignoré', () => {
+			expect(proposedLeaseVatCode([code(1, { active: false })], null)).toBeNull();
+			expect(proposedLeaseVatCode([code(1, { kind: 'purchase' })], null)).toBeNull();
+			expect(proposedLeaseVatCode([code(1, { kind: 'outside' })], null)).toBeNull();
+			expect(proposedLeaseVatCode([code(1, { jurisdiction: 'DE' })], null)).toBeNull();
+			// Les ignorés ne comptent pas : l'unique code admis est proposé.
+			expect(proposedLeaseVatCode([code(1, { active: false }), code(2)], null)).toBe(2);
+		});
+		it('la méthode de l’année : un code qui ne la couvre pas est ignoré ; sans méthode, il est retenu (C3)', () => {
+			const effectifSeul = code(1, { methods: ['effective'] });
+			expect(proposedLeaseVatCode([effectifSeul], 'net_tax_rate')).toBeNull();
+			expect(proposedLeaseVatCode([effectifSeul], 'effective')).toBe(1);
+			expect(proposedLeaseVatCode([effectifSeul], null)).toBe(1);
+		});
 	});
-	it('pendant le chargement ou après un échec : aucun avis, aucune décision', () => {
-		for (const etat of ['loading', 'error'] as VatLoadState[]) {
-			expect(isRateDisabled('5.55', actifs, etat)).toBe(false);
-			expect(showVatNotice('5.55', '', actifs, etat)).toBe(false);
-			expect(fieldVatValue('5.55', '5.55', actifs, etat)).toBe('5.55');
-		}
+
+	describe('vatCodeIdToSend (M4)', () => {
+		it('champ affiché : le choix en cours, « aucun » compris', () => {
+			expect(vatCodeIdToSend({ shown: true, chosen: 5, stored: 3 })).toBe(5);
+			expect(vatCodeIdToSend({ shown: true, chosen: null, stored: 3 })).toBeNull();
+		});
+		it('champ masqué (codes en vol, illisibles, société sans inscription) : le code relu, jamais null à sa place (M-relu)', () => {
+			expect(vatCodeIdToSend({ shown: false, chosen: null, stored: 3 })).toBe(3);
+			expect(vatCodeIdToSend({ shown: false, chosen: 9, stored: 3 })).toBe(3);
+		});
+		it('création, champ masqué : null (rien n’est relu)', () => {
+			expect(vatCodeIdToSend({ shown: false, chosen: null, stored: null })).toBeNull();
+		});
 	});
-	it('l’avis disparaît dès qu’un taux actif est choisi', () => {
-		expect(showVatNotice('5.55', '2.60', actifs, prets)).toBe(false);
+
+	describe('leaseVatCodeShown (M-affichage)', () => {
+		it('société sans inscription, bail sans code : masqué', () => {
+			expect(leaseVatCodeShown(charges([code(1)]), sansInscription, null)).toBe(false);
+		});
+		it('même société, bail codé : affiché', () => {
+			expect(leaseVatCodeShown(charges([code(1)]), sansInscription, 1)).toBe(true);
+		});
+		it('société qui a une inscription (passée comprise) : affiché', () => {
+			expect(leaseVatCodeShown(charges([code(1)]), inscrite, null)).toBe(true);
+		});
+		it('société inscrite qui n’a que des codes d’achat actifs : masqué', () => {
+			expect(leaseVatCodeShown(charges([code(1, { kind: 'purchase' })]), inscrite, null)).toBe(false);
+		});
+		it('codes en vol ou en échec : masqué, même pour un bail codé', () => {
+			expect(leaseVatCodeShown({ etat: 'pending' }, inscrite, 1)).toBe(false);
+			expect(leaseVatCodeShown({ etat: 'failed' }, inscrite, 1)).toBe(false);
+		});
 	});
-	it('le choix d’un taux actif est exigé (taux chargés)', () => {
-		expect(vatChoiceMissing('', actifs, prets)).toBe(true);
-		expect(vatChoiceMissing('5.55', actifs, prets)).toBe(true);
-		expect(vatChoiceMissing('8.10', actifs, prets)).toBe(false);
-		expect(vatChoiceMissing('', actifs, 'loading')).toBe(false);
+
+	describe('vatCodeIssueText', () => {
+		it('un texte propre à chacun des cinq avertissements', () => {
+			const valeurs: LeaseVatCodeIssue[] = [
+				'inactive',
+				'not_registered',
+				'year_not_set',
+				'not_valid_for_method',
+				'code_required'
+			];
+			const textes = valeurs.map((v) => vatCodeIssueText(v));
+			expect(new Set(textes).size).toBe(5);
+			expect(textes[0]).toContain('désactivé');
+			expect(textes[1]).toContain('ne sera pas inscrite');
+			expect(textes[2]).toContain('Paramètres TVA');
+			expect(textes[3]).toContain('méthode de décompte');
+			expect(textes[4]).toContain('n’a pas de code TVA');
+		});
 	});
-	it('création : 0,00 proposé s’il est actif, sinon rien ne retombe sur 8,10', () => {
-		expect(initialCreateVat(actifs, prets)).toBe('0.00');
-		expect(initialCreateVat(['2.60', '8.10'], prets)).toBe('');
-		expect(initialCreateVat(actifs, 'loading')).toBe('');
+
+	describe('rentWithVat (Q-N7)', () => {
+		it('le loyer TVA comprise, au centime', () => {
+			expect(rentWithVat('1000.00', '8.1', null)).toBe('1081.00');
+		});
+		it('le demi-centime monte (arrondi commercial)', () => {
+			// 1005 × 1.081 = 1086.405
+			expect(rentWithVat('1005.00', '8.10', null)).toBe('1086.41');
+		});
+		it('sans taux, à taux zéro, sans loyer ou sous un avertissement : rien', () => {
+			expect(rentWithVat('1000.00', null, null)).toBeNull();
+			expect(rentWithVat('1000.00', '0.00', null)).toBeNull();
+			expect(rentWithVat(null, '8.10', null)).toBeNull();
+			expect(rentWithVat('1000.00', '8.10', 'not_registered')).toBeNull();
+		});
+		it('une valeur illisible ne lève pas', () => {
+			expect(rentWithVat('abc', '8.10', null)).toBeNull();
+		});
 	});
-	it('la marque de la liste : bail ACTIF à taux désactivé, taux chargés seulement', () => {
-		expect(rowRateDisabled({ active: true, vatRate: '5.55' }, actifs, prets)).toBe(true);
-		expect(rowRateDisabled({ active: false, vatRate: '5.55' }, actifs, prets)).toBe(false);
-		expect(rowRateDisabled({ active: true, vatRate: '8.10' }, actifs, prets)).toBe(false);
-		expect(rowRateDisabled({ active: true, vatRate: '5.55' }, actifs, 'error')).toBe(false);
+
+	describe('leaseVatCodeHelp', () => {
+		it('l’aide suit le chiffre du code choisi, jamais son nom', () => {
+			const codes = [code(1), code(2, { formBox: 205, rateCategory: 'normal' }), code(3, { formBox: null, rateCategory: 'normal' })];
+			expect(leaseVatCodeHelp(1, codes)).toContain('art. 21 LTVA');
+			expect(leaseVatCodeHelp(2, codes)).toContain('art. 22 LTVA');
+			expect(leaseVatCodeHelp(3, codes)).toBeUndefined();
+			expect(leaseVatCodeHelp(null, codes)).toBeUndefined();
+			expect(leaseVatCodeHelp(99, codes)).toBeUndefined();
+		});
+	});
+
+	it('avis des codes illisibles : en écriture seulement', () => {
+		expect(shouldNotifyVatCodesError('failed', false)).toBe(true);
+		expect(shouldNotifyVatCodesError('failed', true)).toBe(false);
+		expect(shouldNotifyVatCodesError('pending', false)).toBe(false);
+		expect(shouldNotifyVatCodesError('loaded', false)).toBe(false);
 	});
 });
 
@@ -237,7 +366,6 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		v.objectLabel = '  Appartement  ';
 		v.startDate = '2026-01-01';
 		v.rentAccountId = 9;
-		v.vatRate = '0.00';
 		v.rents = [{ validFrom: '2026-01-01', rentAmount: "1'250.50" }];
 		return v;
 	}
@@ -261,21 +389,29 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		expect(b.version).toBe(3);
 		expect(buildLeaseBody(valide()).version).toBeUndefined();
 	});
-	it('validateLeaseForm : valeurs complètes, aucune erreur', () => {
-		expect(validateLeaseForm(valide(), ['0.00'], 'ready')).toEqual({});
+	it('validateLeaseForm : valeurs complètes, aucune erreur — le code TVA est facultatif', () => {
+		expect(valide().vatCodeId).toBeNull();
+		expect(validateLeaseForm(valide())).toEqual({});
 	});
-	it('validateLeaseForm : obligatoires, montant ambigu ou illisible, taux à choisir', () => {
+	it('le corps porte toujours vatCodeId, null compris (un PUT sans lui effacerait le code)', () => {
+		expect(buildLeaseBody(valide())).toHaveProperty('vatCodeId', null);
+		const v = valide();
+		v.vatCodeId = 12;
+		expect(buildLeaseBody(v).vatCodeId).toBe(12);
+		expect(buildLeaseBody(v)).not.toHaveProperty('vatRate');
+	});
+	it('validateLeaseForm : obligatoires, montant ambigu ou illisible', () => {
 		const v = emptyFormValues();
 		v.rents = [
 			{ validFrom: '2026-01-01', rentAmount: '1.250' },
 			{ validFrom: '', rentAmount: 'abc' }
 		];
-		const e = validateLeaseForm(v, ['0.00'], 'ready');
+		const e = validateLeaseForm(v);
 		expect(e.contactId).toBe('required');
 		expect(e.objectLabel).toBe('required');
 		expect(e.startDate).toBe('required');
 		expect(e.rentAccountId).toBe('required');
-		expect(e.vatRate).toBe('choose-rate');
+		expect(Object.keys(e).filter((k) => k.toLowerCase().includes('vat'))).toEqual([]);
 		expect(e['rent-0-rentAmount']).toBe('ambiguous');
 		expect(e['rent-1-validFrom']).toBe('required');
 		expect(e['rent-1-rentAmount']).toBe('invalid');
@@ -283,50 +419,36 @@ describe('corps envoyé et contrôles de l’écran', () => {
 	it('« fin avant l’entrée » n’est PAS contrôlé avant l’envoi (L7) : le refus est celui du serveur', () => {
 		const v = valide();
 		v.endDate = '2025-01-01';
-		expect(validateLeaseForm(v, ['0.00'], 'ready')).toEqual({});
-	});
-	it('envoi refusé tant que les taux ne sont pas chargés', () => {
-		expect(validateLeaseForm(valide(), [], 'loading').vatRate).toBe('choose-rate');
-		expect(validateLeaseForm(valide(), [], 'error').vatRate).toBe('vat-unavailable');
+		expect(validateLeaseForm(v)).toEqual({});
 	});
 	it('préavis (M-2) : un texte qui n’est pas un entier est refusé, jamais effacé en silence', () => {
 		for (const raw of ['3 mois', '2,5', 'trois', '2.5']) {
 			const v = valide();
 			v.noticeMonths = raw;
-			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBe('invalid-notice');
+			expect(validateLeaseForm(v).noticeMonths, raw).toBe('invalid-notice');
 		}
 		// L-1 : la borne 0 à 24 annoncée par le message est contrôlée par l'écran.
 		for (const raw of ['25', '-1', '100', '99999999999999999999']) {
 			const v = valide();
 			v.noticeMonths = raw;
-			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBe('invalid-notice');
+			expect(validateLeaseForm(v).noticeMonths, raw).toBe('invalid-notice');
 		}
 		for (const raw of ['', '  ', '0', '3', ' 24 ']) {
 			const v = valide();
 			v.noticeMonths = raw;
-			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBeUndefined();
+			expect(validateLeaseForm(v).noticeMonths, raw).toBeUndefined();
 		}
 		const v = valide();
 		v.noticeMonths = ' 3 ';
 		expect(buildLeaseBody(v).noticeMonths).toBe(3);
 	});
-	it('avis des taux illisibles (L-2) : un seul, jamais en lecture seule', () => {
-		const e = { vatState: 'error' as const };
-		expect(shouldNotifyVatError({ ...e, listLoading: false, listFailed: false })).toBe(true);
-		expect(shouldNotifyVatError({ ...e })).toBe(true); // fiche : pas de liste
-		expect(shouldNotifyVatError({ ...e, listFailed: true })).toBe(false);
-		expect(shouldNotifyVatError({ ...e, listLoading: true })).toBe(false);
-		expect(shouldNotifyVatError({ ...e, readonly: true })).toBe(false);
-		expect(shouldNotifyVatError({ vatState: 'ready' })).toBe(false);
-		expect(shouldNotifyVatError({ vatState: 'loading' })).toBe(false);
-	});
 	it('garantie négative (L-11) : message propre, zéro admis', () => {
 		const v = valide();
 		v.depositHeld = true;
 		v.depositAmount = '-5';
-		expect(validateLeaseForm(v, ['0.00'], 'ready').depositAmount).toBe('negative-deposit');
+		expect(validateLeaseForm(v).depositAmount).toBe('negative-deposit');
 		v.depositAmount = '0';
-		expect(validateLeaseForm(v, ['0.00'], 'ready').depositAmount).toBeUndefined();
+		expect(validateLeaseForm(v).depositAmount).toBeUndefined();
 	});
 });
 
@@ -351,7 +473,8 @@ describe('formValuesFromLease', () => {
 		depositDate: null,
 		remark: null,
 		rentAccountId: 9,
-		vatRate: '0.00',
+		vatCodeId: 7,
+		vatCodeIssue: null,
 		rents: [
 			{ validFrom: '2026-06-01', rentAmount: '1100.00' },
 			{ validFrom: '2026-01-01', rentAmount: '1000.00' }
@@ -368,6 +491,7 @@ describe('formValuesFromLease', () => {
 		expect(v.rents.map((r) => r.rentAmount)).toEqual(['1000.00', '1100.00']);
 		expect(v.noticeMonths).toBe('3');
 		expect(v.contactId).toBe(4);
+		expect(v.vatCodeId).toBe(7);
 	});
 });
 

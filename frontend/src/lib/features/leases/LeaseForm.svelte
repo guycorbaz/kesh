@@ -3,8 +3,11 @@
 
   - Huit sections : locataire et objet, durée, loyer (historique daté), échéance, comptabilisation,
     résiliation et adaptation, garantie de loyer, remarque.
-  - Les fonctions pures (contrôles, corps envoyé, place d'un refus, règle du taux désactivé) sont
-    dans `lease-helpers.ts` ; ici, le balisage et les appels.
+  - Les fonctions pures (contrôles, corps envoyé, place d'un refus, code TVA) sont dans
+    `lease-helpers.ts` ; ici, le balisage et les appels.
+  - Le code TVA (Story 80-1c) : le sélecteur unique `VatCodeSelect`, employé tel quel, sur les
+    codes de vente au jour de Zurich. Il n'a ni `aria-describedby` ni `aria-invalid` pour l'avis et
+    le refus rendus sous lui (écart assumé de la fiche) : le refus s'annonce par son `role="alert"`.
   - Composants du socle absents de la branche (déclarés à leurs stories de l'Epic 100) : `FormField`
     et `NativeSelect` (98-5), `DateInput` (98-6). Le libellé, le message de refus et le focus sont
     donc écrits ICI, de façon à ce que le passage à `FormField` ne change que le balisage ; les
@@ -25,32 +28,42 @@
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
-	import { getVatRates } from '$lib/features/vat-rates';
-	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
+	import { JURIDICTION_SUISSE, codesDeVente } from '$lib/features/vat-codes/vat-code-select';
+	import { lectureDesCodes, type Lecture } from '$lib/features/accounts/vat-default';
+	import { getVatSettings, getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
+	import type { VatMethod } from '$lib/features/vat-codes/vat-codes.types';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { formatAmountOr } from '$lib/shared/utils/amount-format';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { createLease, listLeases, updateLease } from './leases.api';
 	import type { LeaseListItem, LeaseResponse } from './leases.types';
 	import {
 		LEASE_LOOKUP_LIMIT,
 		buildLeaseBody,
 		emptyFormValues,
-		fieldVatValue,
 		findDuplicateLease,
 		formValuesFromLease,
-		initialCreateVat,
+		leaseVatCodeHelp,
+		leaseVatCodeShown,
+		proposedLeaseVatCode,
 		proposedRentAccountId,
 		refusalPlace,
-		sameRate,
-		showVatNotice,
-		shouldNotifyVatError,
+		rentWithVat,
+		shouldNotifyVatCodesError,
 		validateLeaseForm,
+		vatCodeIdToSend,
+		vatCodeIssueText,
 		type ClientError,
 		type LeaseFormValues,
-		type ReloadMode,
-		type VatLoadState
+		type ReloadMode
 	} from './lease-helpers';
 
 	/** Ce que la fiche rend à la page quand l'enregistrement échoue hors d'un champ. */
@@ -82,55 +95,54 @@
 	let errors = $state<Record<string, string>>({});
 	let submitting = $state(false);
 
-	// --- Taux de TVA (patron de l'article, 7.2 / 89-7) -------------------------------------------
-	type VatOption = { value: string; labelKey: string; fallback: string };
-	let vatOptionDefs = $state<VatOption[]>([]);
-	let vatLoadState = $state<VatLoadState>('loading');
-	const vatValues = $derived(vatOptionDefs.map((o) => o.value));
-	const savedRate = $derived(lease?.vatRate ?? null);
-	// Le champ montre le taux enregistré tant qu'il est actif ; désactivé, il est VIDE.
-	const shownVat = $derived(fieldVatValue(form.vatRate, savedRate, vatValues, vatLoadState));
-	const vatNotice = $derived(showVatNotice(savedRate, shownVat, vatValues, vatLoadState));
-	const vatExempt = $derived(shownVat !== '' && sameRate(shownVat, '0'));
-
-	$effect(() => {
-		let cancelled = false;
-		(async () => {
-			try {
-				const rates = await getVatRates();
-				if (!cancelled) {
-					vatOptionDefs = distinctVatRates(rates).map((r) => ({
-						value: r.rate,
-						labelKey: r.label,
-						fallback: `${r.rate} % — ${r.label.replace('product-vat-', '')}`
-					}));
-					vatLoadState = 'ready';
-				}
-			} catch {
-				if (!cancelled) {
-					vatLoadState = 'error';
-					if (shouldNotifyVatError({ vatState: 'error', readonly })) {
-						notifyError(
-							i18nMsg(
-								'leases-vat-load-error',
-								'Impossible de charger les taux de TVA : rechargez la page.'
-							)
-						);
-					}
-				}
-			}
-		})();
-		return () => {
-			cancelled = true;
+	// --- Code TVA (Story 80-1c ; patron de l'article, 85-4b) ----------------------------------------
+	// Les codes au jour de Zurich (`chargerParDefaut`), l'inscription de toute période
+	// (`getVatSettings`) pour l'affichage du champ, et la méthode de l'année au jour de Zurich
+	// (`getVatStatus`) pour le filtre du sélecteur et la proposition.
+	const vatCodesLoader = new CodesALaDate();
+	const vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	/** La méthode de l'année ; `null` : société non assujettie au jour même, ou lecture en échec. */
+	let vatMethod = $state<VatMethod | null>(null);
+	let vatMethodRead = $state(false);
+	const saleCodes = $derived(vatCodesLoad.etat === 'loaded' ? codesDeVente(vatCodesLoad.value) : []);
+	const storedVatCodeId = $derived(lease?.vatCodeId ?? null);
+	const vatCodeShown = $derived(leaseVatCodeShown(vatCodesLoad, vatSettingsLoad, storedVatCodeId));
+	const vatCodeHelp = $derived(leaseVatCodeHelp(form.vatCodeId, saleCodes));
+	/** L'avis suit la valeur relue du serveur, non le choix en cours. */
+	const vatIssue = $derived(lease?.vatCodeIssue ?? null);
+	/** Le loyer en vigueur TVA comprise : le code RELU, son taux au jour de Zurich. */
+	const rentWithVatLine = $derived.by(() => {
+		if (lease === null || storedVatCodeId === null) return null;
+		const atDate = saleCodes.find((c) => c.id === storedVatCodeId)?.atDate;
+		if (atDate === undefined || atDate.rate === null) return null;
+		const amount = rentWithVat(lease.currentRent, atDate.rate, lease.vatCodeIssue);
+		if (amount === null) return null;
+		return {
+			// La mise en forme des montants de l'écran (`1'081.00`), importée telle quelle.
+			amount: formatAmountOr(amount, amount),
+			rate: libelleTaux(atDate.rate, i18nLocale()),
+			date: formatSwissDate(atDate.date)
 		};
 	});
 
-	// À la création : 0,00 proposé s'il est actif, une seule fois ; rien ne retombe sur 8,10.
-	let vatProposed = false;
+	let vatCodesErrorNotified = false;
 	$effect(() => {
-		if (lease === null && !vatProposed && vatLoadState === 'ready') {
-			vatProposed = true;
-			if (form.vatRate === '') form.vatRate = initialCreateVat(vatValues, vatLoadState);
+		if (!vatCodesErrorNotified && shouldNotifyVatCodesError(vatCodesLoad.etat, readonly)) {
+			vatCodesErrorNotified = true;
+			notifyError(
+				i18nMsg('leases-vat-codes-load-error', 'Impossible de charger les codes TVA : rechargez la page.')
+			);
+		}
+	});
+
+	// À la création seulement : le code des loyers exclus est proposé une fois, quand le champ
+	// s'affiche et que la méthode est lue, si rien n'est choisi.
+	let vatCodeProposed = false;
+	$effect(() => {
+		if (lease === null && !vatCodeProposed && vatCodeShown && vatMethodRead) {
+			vatCodeProposed = true;
+			if (form.vatCodeId === null) form.vatCodeId = proposedLeaseVatCode(saleCodes, vatMethod);
 		}
 	});
 
@@ -167,6 +179,18 @@
 
 	onMount(() => {
 		void loadAccounts();
+		vatCodesLoader.chargerParDefaut();
+		getVatSettings().then(
+			(value) => (vatSettingsLoad = { etat: 'loaded', value }),
+			() => (vatSettingsLoad = { etat: 'failed' })
+		);
+		getVatStatus().then(
+			(st) => {
+				vatMethod = st.subject ? (st.setting?.method ?? null) : null;
+				vatMethodRead = true;
+			},
+			() => (vatMethodRead = true)
+		);
 		if (lease === null) {
 			(async () => {
 				try {
@@ -208,13 +232,6 @@
 				return i18nMsg('leases-err-deposit-negative', 'La garantie ne peut pas être négative.');
 			case 'invalid-notice':
 				return i18nMsg('leases-err-notice-months', 'Écrivez un nombre entier de mois, de 0 à 24.');
-			case 'choose-rate':
-				return i18nMsg('leases-err-choose-rate', 'Choisissez un taux de TVA actif.');
-			case 'vat-unavailable':
-				return i18nMsg(
-					'leases-err-vat-unavailable',
-					'Les taux de TVA n’ont pas pu être chargés : rechargez la page, puis enregistrez de nouveau.'
-				);
 			default:
 				return i18nMsg('leases-err-invalid', 'Valeur illisible.');
 		}
@@ -272,8 +289,12 @@
 		e.preventDefault();
 		if (readonly || submitting) return;
 		errors = {};
-		const values: LeaseFormValues = { ...form, vatRate: shownVat };
-		const local = validateLeaseForm(values, vatValues, vatLoadState);
+		// Champ masqué (société sans inscription, codes en vol ou illisibles) : le code relu part tel quel.
+		const values: LeaseFormValues = {
+			...form,
+			vatCodeId: vatCodeIdToSend({ shown: vatCodeShown, chosen: form.vatCodeId, stored: storedVatCodeId })
+		};
+		const local = validateLeaseForm(values);
 		const keys = Object.keys(local);
 		if (keys.length > 0) {
 			errors = Object.fromEntries(keys.map((k) => [k, clientMessage(local[k])]));
@@ -422,7 +443,7 @@
 			<p id="lease-rent-help" class="text-xs text-text-muted">
 				{i18nMsg(
 					'leases-rent-help',
-					'Le loyer en vigueur est celui de la ligne la plus récente. La première ligne prend la date d’entrée. Pour un bail ancien, saisissez la date d’entrée réelle avec le loyer actuel.'
+					'Le loyer en vigueur est celui de la ligne la plus récente. La première ligne prend la date d’entrée. Pour un bail ancien, saisissez la date d’entrée réelle avec le loyer actuel. Saisissez le loyer hors taxe : quand le code TVA du bail impose la TVA, la facture l’ajoute.'
 				)}
 			</p>
 			<p class="text-xs text-text-muted">
@@ -435,7 +456,7 @@
 				<Table.Header>
 					<Table.Row>
 						<Table.Head>{i18nMsg('leases-rent-valid-from', 'Dès le')}</Table.Head>
-						<Table.Head>{i18nMsg('leases-rent-amount', 'Loyer (CHF)')}</Table.Head>
+						<Table.Head>{i18nMsg('leases-rent-amount', 'Loyer hors taxe (CHF)')}</Table.Head>
 						<Table.Head class="text-right">
 							<span class="sr-only">{i18nMsg('leases-rent-actions', 'Actions')}</span>
 						</Table.Head>
@@ -472,7 +493,7 @@
 									id="lease-f-rent-{i}-rentAmount"
 									inputmode="decimal"
 									bind:value={rent.rentAmount}
-									aria-label={i18nMsg('leases-rent-amount-aria', 'Loyer, ligne { $n }', { n: i + 1 })}
+									aria-label={i18nMsg('leases-rent-amount-aria', 'Loyer hors taxe, ligne { $n }', { n: i + 1 })}
 									aria-invalid={inv(`rent-${i}-rentAmount`)}
 									aria-describedby={desc(`rent-${i}-rentAmount`)}
 								/>
@@ -498,6 +519,19 @@
 				</Table.Body>
 			</Table.Root>
 			{@render fieldError('rents')}
+			{#if rentWithVatLine}
+				<p class="text-sm text-text-muted" data-testid="lease-rent-with-vat">
+					{i18nMsg(
+						'leases-rent-with-vat',
+						'Loyer en vigueur TVA comprise : CHF { $amount } (TVA { $rate } au { $date }), à titre indicatif.',
+						{
+							amount: rentWithVatLine.amount,
+							rate: rentWithVatLine.rate,
+							date: rentWithVatLine.date
+						}
+					)}
+				</p>
+			{/if}
 			{#if !readonly}
 				<Button
 					id="lease-f-rents"
@@ -577,45 +611,43 @@
 				</p>
 				{@render fieldError('rentAccountId')}
 			</div>
-			<div>
-				<label for="lease-f-vatRate" class="text-sm font-medium">
-					{i18nMsg('leases-field-vat-rate', 'Taux de TVA')} *
-				</label>
-				<select
-					id="lease-f-vatRate"
-					value={shownVat}
-					onchange={(e) => (form.vatRate = e.currentTarget.value)}
-					disabled={vatOptionDefs.length === 0}
-					aria-invalid={inv('vatRate')}
-					aria-describedby={desc('vatRate', vatNotice ? 'lease-vat-notice' : vatExempt ? 'lease-vat-exempt-help' : undefined)}
-					class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					{#if shownVat === ''}
-						<option value="" disabled>{i18nMsg('leases-vat-choose', 'Choisir un taux')}</option>
+			{#if vatCodeShown}
+				<div>
+					<label for="lease-f-vat-code" class="text-sm font-medium">
+						{i18nMsg('leases-field-vat-code', 'Code TVA (facultatif)')}
+					</label>
+					{#if readonly}
+						<!-- Lecture seule (Consultation, fiche archivée) : le libellé du code, pas de sélecteur désactivé. -->
+						<p id="lease-f-vat-code" class="mt-1 text-sm">
+							<VatCodeLabel codeId={storedVatCodeId} codes={saleCodes} testid="lease-vat-code-label" />
+						</p>
+					{:else}
+						<div class="mt-1">
+							<VatCodeSelect
+								bind:value={form.vatCodeId}
+								stored={storedVatCodeId}
+								codes={saleCodes}
+								method={vatMethod}
+								accountType="Revenue"
+								jurisdiction={JURIDICTION_SUISSE}
+								idPrefix="lease-f"
+								label={i18nMsg('leases-field-vat-code', 'Code TVA (facultatif)')}
+								hint={vatCodeHelp}
+								onchoose={() => clearError('vat-code')}
+							/>
+						</div>
 					{/if}
-					{#each vatOptionDefs as opt (opt.value)}
-						<option value={opt.value}>{i18nMsg(opt.labelKey, opt.fallback)}</option>
-					{/each}
-				</select>
-				{#if vatNotice}
-					<p id="lease-vat-notice" class="mt-1 rounded bg-badge-warning px-2 py-1 text-xs text-badge-warning-text" data-testid="lease-vat-disabled-notice">
-						{i18nMsg(
-							'leases-vat-disabled-notice',
-							'Le taux de ce bail ({ $rate } %) a été désactivé : choisissez-en un.',
-							{ rate: savedRate ?? '' }
-						)}
-					</p>
-				{/if}
-				{#if vatExempt}
-					<p id="lease-vat-exempt-help" class="mt-1 text-xs text-text-muted" data-testid="lease-vat-exempt-help">
-						{i18nMsg(
-							'leases-vat-exempt-help',
-							'Un loyer de logement est exclu de la TVA (art. 21 LTVA).'
-						)}
-					</p>
-				{/if}
-				{@render fieldError('vatRate')}
-			</div>
+					{@render fieldError('vat-code')}
+				</div>
+			{/if}
+			{#if vatIssue !== null && lease?.active}
+				<p
+					class="rounded bg-badge-warning px-2 py-1 text-xs text-badge-warning-text"
+					data-testid="lease-vat-code-issue"
+				>
+					{vatCodeIssueText(vatIssue)}
+				</p>
+			{/if}
 		</section>
 
 		<!-- Résiliation et adaptation -->
