@@ -1541,6 +1541,18 @@ coupure.**
     réactiver un code de vente ».
   - Aucun contrôle rejoué pour ces trois textes (ni code ni test changés) ; une passe ciblée de plus suit (Haiku).
 
+  **Passe 5 (Haiku 5.5), ciblée** sur le seul commit `dd3891289` : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** (rapport
+  `kesh-gate-logs/e80/revue-80-1c-p5-ciblee.md`) ; R1950 vérifiée vraie sur quatre cas contre
+  `prochain_loyer_facturable`. **Boucle de revue terminée.** Tendance des cinq passes (au-dessus de LOW) :
+  1 MEDIUM, 1 MEDIUM, 0, 1 MEDIUM (né du lot de la passe 3), 0 ; modèles Opus 5.5, Fable 5.2, Opus 5.5, Sonnet 5.5,
+  Haiku 5.5. Les deux LOW de la passe 5, sans changement :
+  - L1 (R1950 ne dit pas qu'un bail terminé avant le prochain loyer n'est pas jugé) : déjà écrit à R1953
+    (`grep -n "terminé avant le prochain 1er" docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`,
+    l. 130) ; une règle ne s'écrit qu'une fois.
+  - L2 (« Passe 4 (Sonnet 5.5) » contre le co-auteur du commit) : faux positif — la passe 4 a tourné sur Sonnet, sa
+    remédiation est de l'orchestrateur (Fable 5.2).
+  Reste avant `done` : gate complet et E2E complet sur `dd3891289` (run `80-1c-final` du serveur d'exécution).
+
 ## Dev Agent Record
 
 ### Agent Model Used
