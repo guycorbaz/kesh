@@ -538,10 +538,11 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
     - avis `year_not_set` : « Ce code TVA impose la TVA, mais l'année TVA du prochain loyer n'est pas réglée. Réglez-la
       dans *Paramètres TVA* : sinon, Kesh ne préparera pas la facture de ce loyer. » (chemin du menu relevé au T0 ;
       titre de la page `vat-settings-title` = « Paramètres TVA »)
-    - avis `not_valid_for_method` : « Ce code TVA ne vaut pas pour la méthode de décompte de l'année du prochain loyer.
-      L'option n'est admise qu'en méthode effective. Choisissez un autre code, par exemple celui des loyers exclus :
-      sinon, Kesh ne préparera pas la facture de ce loyer. » (texte revu à la revue de code, passe 1, L1 : l'ancien
-      « Choisissez un code valide pour cette méthode » égarait quand c'est l'option qui est refusée)
+    - avis `not_valid_for_method` : « Ce code TVA n'est pas admis pour la méthode de décompte de l'année du prochain
+      loyer. Choisissez un autre code : sinon, Kesh ne préparera pas la facture de ce loyer. » (texte revu à la revue
+      de code : passe 1, L1, l'ancien « Choisissez un code valide pour cette méthode » égarait quand c'est l'option
+      qui est refusée ; passe 2, L1, le texte de la passe 1, qui parlait de l'option et conseillait le code exclu,
+      égarait pour un code restreint à une autre méthode : variante simple, vraie dans les deux cas)
     - avis `code_required` : « Ce bail n'a pas de code TVA, et le compte du loyer n'a pas de code par défaut
       utilisable : la facture de ce loyer serait refusée à la validation. Choisissez un code TVA (pour un logement, le
       code des loyers exclus). »
@@ -1467,6 +1468,37 @@ coupure.**
   - **L7** : condition écrite aux *Notes de version*.
   - Contrôles de la remédiation : voir le Dev Agent Record (`Debug Log References`).
 
+  **Passe 2 (Fable)**, complète, contexte frais, sur `40c44dad5` : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW** (rapport
+  `kesh-gate-logs/e80/revue-80-1c-p2.md`). Tendance : 1 MEDIUM + 7 LOW → 1 MEDIUM + 5 LOW ; modèles Opus 5.5 puis
+  Fable. Remédiation en un lot (Opus 5.5), chaque prémisse relue au code ; **aucun faux positif** :
+  - **M1, corrigé (test seul, aucun code de production)** : prémisse lue `routes/leases.rs` l. 444-446
+    (`prochain_loyer_facturable(l.lease.start_date, …)`) et l. 490 (`statuts.get(jour)`). Test neuf
+    `leases_e2e::bail_a_venir_juge_au_premier_du_mois_de_l_entree` : société inscrite, 2026 et 2027 réglées, 2028 non
+    réglée, vu le 24.12.2026 ; un bail en cours et un bail entrant le 15.03.2028, au code de l'option, lus dans une
+    même liste (`null` et `year_not_set`) puis par `GET /leases/{id}`. Mutation S1 (l. 445, `start_date` → `today`) :
+    1 rouge, ce test, l. 2321 (`left: Null`, `right: "year_not_set"`) ; mutation S2 (l. 490,
+    `statuts.values().next()`) : 1 rouge, ce test, même ligne ; chacune restaurée (`git checkout` + `touch`), puis
+    41 verts (`kesh-gate-logs/e80/80-1c/revue-p2-mutations.md`).
+  - **L1, corrigé — défaut né du correctif de la passe 1** : le texte de `not_valid_for_method` parlait de l'option et
+    conseillait le code exclu, faux pour un code restreint à une autre méthode (prémisse lue
+    `kesh-core/src/leases/mod.rs`, les deux causes `OptionNonAdmise` et `MethodesDuCode`). **Variante simple**
+    (consigne de l'orchestrateur, § *Simplifier dès le recyclage*) : ni phrase conditionnelle, ni mention de
+    l'option, ni conseil d'un code précis — « Ce code TVA n'est pas admis pour la méthode de décompte de l'année du
+    prochain loyer. Choisissez un autre code : sinon, Kesh ne préparera pas la facture de ce loyer. » Quatre locales
+    et repli de `lease-helpers.ts` (égal au français à l'octet) ; `lease-helpers.test.ts` : égalité exacte au texte et
+    trois assertions négatives (`valide pour cette méthode`, `option`, `loyers exclus`). AC du § *Textes* mise à jour.
+    Manuel relu : l'`\item` vers la l. 128 de `factures-recurrentes.tex` dit déjà que le code de l'option ne vaut ni
+    en TDFN ni au taux forfaitaire ; inchangé.
+  - **L2, corrigé** : captures `captures-t7/13a` et `13b` reprises avec le texte neuf (anciennes rangées dans
+    `captures-t7/remplacees-p2/`), regardées ; capture de contrôle de la lecture seule après le passage du titre en
+    `<span>` : `captures-p2/12d` ; inventaire de `t7-captures-et-controles.md` mis à jour.
+  - **L3, corrigé** : `leases.spec.ts` joué seul (port 3182, base jetable) : **14 passés**, dont le test « code TVA
+    (80-1c) … » qui porte l'assertion de la lecture seule (l. 761-767).
+  - **L4** : rien dans la branche ; inscrit aux restes de l'orchestrateur (Completion Notes).
+  - **L5, corrigé** : prémisse vraie (`vat-default.ts` l. 66-77, `hasActiveCode` sur les seuls codes de vente,
+    `registrationOf` rend `registered` dès qu'une inscription existe ; `showVatCodeField` l. 36-39). R1947 complétée :
+    « Il en va de même d'une société qui a une inscription, mais aucun code de vente actif. »
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -1488,6 +1520,17 @@ captures), `captures-essai-1/` (premier essai, écarté). **T7** : `t7-rouges-et
 `npm run test:unit` 610 fichiers, 10967 tests verts ; `npm run build` vert. **Non joués** : E2E (l'assertion neuve de
 `leases.spec.ts` n'a pas tourné), gate complet, `gate-ci.sh` — à l'orchestrateur. Aucune garde à compteur déplacée
 (aucune clé i18n ajoutée ni retirée).
+
+**Remédiation de la revue de code, passe 2** (sous `scripts/mem-guard.sh`, cible `kesh-cargo/80-1c`) :
+`cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+`cargo nextest run -p kesh-api --test leases_e2e -E 'binary(leases_e2e)'` **41/41** (après les mutations S1 et S2,
+chacune 1 rouge sur `bail_a_venir_juge_au_premier_du_mois_de_l_entree`, `revue-p2-mutations.md`) ;
+`cargo nextest run -p kesh-i18n` 45/45 ; `cargo nextest run -p kesh-api --test textes_coherents -E
+'binary(textes_coherents)'` 79/79 ; `npm run check` 0 erreur (32 avertissements, 6 fichiers, aucun de la story) ;
+`npm run lint-i18n-ownership` vert ; `npm run test:unit` 610 fichiers, 10967 tests verts ; `npm run build` vert ;
+Playwright `tests/e2e/leases.spec.ts` seul, port 3182 : **14 passés** ; captures `13a`, `13b` reprises
+(`t7-captures-et-controles.md`, § *Revue de code, passe 2*). **Non joués** : gate complet, `gate-ci.sh`, E2E
+complet — à l'orchestrateur. Aucune clé i18n ajoutée ni retirée.
 
 ### Completion Notes List
 
@@ -1542,6 +1585,7 @@ captures), `captures-essai-1/` (premier essai, écarté). **T7** : `t7-rouges-et
   Rust n'a changé ; les contrôles du frontend et l'E2E ont tourné sur l'arbre de `221f06a98`.
 - **Ce qui n'a pas tourné au T7** : `kesh-db` (non touché), le gate complet du workspace, `scripts/gate-ci.sh`, la
   suite E2E complète, `make fr`. Ils reviennent à l'orchestrateur (T6).
+- **À l'orchestrateur, avant la fusion dans l'epic** (revue de code, passe 2, L4) : poser le marqueur R de l'`\item` « Un code ne vaut pas pour la méthode de l'année… » de `factures-recurrentes.tex` (l. 128), toujours sans marqueur dans la branche.
 - **À l'orchestrateur, en plus** : attribuer un marqueur R à l'`\item` neuf de `factures-recurrentes.tex` (l. 128) ;
   juger les deux points signalés au Change Log (texte de l'avis `not_valid_for_method` pour l'option, suffixe
   « (inactif) » au rôle Consultation).
