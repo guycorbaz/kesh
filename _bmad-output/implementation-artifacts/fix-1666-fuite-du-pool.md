@@ -82,10 +82,16 @@ que le relais a vu partir ses octets vers le serveur, et non au bout d'un délai
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo nextest run -p kesh-db -E 'binary(pool_requete_abandonnee) | binary(pool_session_reset)'` (décompte au
   Change Log).
-- Gate complet et E2E complet : en file sur le serveur d'exécution, non rendus à ce commit. À compléter par
-  l'orchestrateur :
-
-  
+- Gate complet et E2E complet, joués sur le serveur d'exécution à la tête 057c90826 (dernier commit de code :
+  ebf1d3082 ; les commits suivants ne touchent que cette fiche) :
+  - `gate-ci.sh` : 9952 passés, 0 échoué, 43 ignorés ;
+  - frontend : 10 915 tests unitaires passés, `svelte-check` 0 erreur ;
+  - E2E complet : 884 passés, 8 échecs, tous attendus — les sept de la KF-029 et un de la KF-077
+    (`diminutions-codees.spec.ts:193`, message `page.goto` interrompu par `session_expired` lu au journal) ;
+  - aucun `pool timed out` au journal du backend ; le crochet a fermé deux connexions sur sa borne pendant
+    l'E2E (deux lignes `error from after_release … non terminée dans le délai`), sans qu'aucun test en pâtisse ;
+    aucune session en `Sleep` de plus de 600 s au relevé de veille.
+  Un seul run ne prouve pas que ce mécanisme est le seul (§ *Angles morts assumés*).
 
 ## Angles morts assumés
 
