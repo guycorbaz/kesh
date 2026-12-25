@@ -233,7 +233,7 @@ jobs:
   build-manuals:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get install texlive-xetex texlive-latex-extra fonts-inter fonts-jetbrains-mono
       - run: cd docs/manual && make all-langs
       - uses: softprops/action-gh-release@v2
