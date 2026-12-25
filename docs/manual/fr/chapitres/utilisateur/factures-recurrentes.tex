@@ -8,7 +8,7 @@
 
 \keshconcept
 
-Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte et la TVA. Elle sert à préparer les factures de loyer du mois. Un nouveau locataire demande une nouvelle fiche.
+Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte du loyer et le code TVA. Elle sert à préparer les factures de loyer du mois. Un nouveau locataire demande une nouvelle fiche.
 
 \keshmiseenoeuvre
 
@@ -17,7 +17,7 @@ Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son 
     \item Cliquez sur \emph{Nouveau bail}.
     \item Choisissez le \emph{Locataire}, puis saisissez l'\emph{Objet loué}.
     \item Saisissez la \emph{Date d'entrée} et le loyer de la première ligne.
-    \item Choisissez le \emph{Compte du loyer} et le \emph{Taux de TVA}.
+    \item Choisissez le \emph{Compte du loyer} et, s'il s'affiche, le \emph{Code TVA}.
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -53,7 +53,7 @@ Le loyer d'un bail change dans le temps. Chaque ligne de l'historique porte une 
     \item Saisissez le loyer de la première ligne.
     \item Pour un changement de loyer, cliquez sur \emph{Ajouter une ligne}.
     \item Saisissez la date d'effet dans \emph{Dès le}.
-    \item Saisissez le nouveau montant dans \emph{Loyer (CHF)}.
+    \item Saisissez le nouveau montant dans \emph{Loyer hors taxe (CHF)}.
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -70,6 +70,9 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
     \item Pour un mois offert, ne mettez pas un loyer nul : corrigez le brouillon de la facture avant de le valider. % R532
     \item L'historique compte 120 lignes au plus. % R533
     \item Le loyer est supérieur à zéro et vaut au plus 1\,000\,000\,000, avec deux décimales au plus. % R534
+    \item Saisissez le loyer hors taxe. Quand le code TVA du bail impose la TVA, la facture l'ajoute au loyer : une ligne de facture est toujours hors taxe. Le loyer en vigueur de la liste est hors taxe lui aussi. % R1940
+    \item La fiche affiche, à titre indicatif, le loyer en vigueur TVA comprise, au taux du code au jour même. Elle ne l'affiche ni sans code, ni pour un code sans taux, ni sous un avertissement (\S\ref{sec:bail-compte-tva}). % R1941
+    \item Ce montant est arrondi au centime. La facture, elle, arrondit son total à 5~centimes quand ce réglage est actif (\S\ref{sec:facturation}, «~Le total arrondi à 5~centimes~»). % R1942
 \end{itemize}
 
 \begin{keshrefus}
@@ -82,17 +85,17 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
 \end{keshrefus}
 
 %%── 3 ──
-\subsection{Choisir le compte du loyer et la TVA}\label{sec:bail-compte-tva}
+\subsection{Choisir le compte du loyer et le code TVA}\label{sec:bail-compte-tva}
 
 \keshconcept
 
-Le compte du loyer reçoit le produit de chaque facture de loyer. Le taux de TVA s'applique à ces factures. Kesh ne crée aucun compte à votre place.
+Le compte du loyer reçoit le produit de chaque facture de loyer. Le code TVA dit comment ces factures traitent la TVA. Kesh ne crée aucun compte à votre place. Les codes TVA sont décrits au chapitre de la TVA (\S\ref{sec:codes-tva}, \S\ref{sec:selecteur-code-tva}).
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
     \item Choisissez un compte dans \emph{Compte du loyer}.
-    \item Choisissez un taux dans \emph{Taux de TVA}.
+    \item S'il s'affiche, choisissez un code dans \emph{Code TVA (facultatif)}.
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -102,10 +105,35 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
 
 \begin{itemize}
     \item À la création, Kesh propose le compte de la fiche la plus récente, archivées comprises. Il ne le propose pas si ce compte est archivé. % R541
-    \item À la création, Kesh propose la TVA à 0\,\%, libellée «~0,00 \% — Exonéré~». Son aide rappelle que le loyer de logement est exclu de la TVA (art.~21 LTVA). Sans taux à 0\,\% actif, le champ reste vide et vous choisissez. % R542
-    \item Un loyer de logement est exclu de la TVA (art.~21 al.~2 ch.~21 LTVA). Une place de parc louée seule peut être imposable pour un bailleur assujetti. % R543
-    \item Un taux désactivé ou échu (sa fin de validité passée) depuis l'enregistrement du bail n'est pas conservé : le champ s'ouvre vide, avec un avis, et Kesh exige un taux actif et non échu ; un taux futur est admis. La liste marque ce bail «~Taux désactivé~». % R544
-    \item Kesh contrôle le taux à chaque modification, même inchangé. % R545
+    \item Un loyer de logement est exclu de la TVA (art.~21 al.~2 ch.~21 LTVA), comme toute location exclue. Il prend le code de vente au chiffre~230, «~EXCLU~» dans le jeu suisse. Ce code va aux chiffres 200 et 230 du décompte. % R1943
+    \item Un loyer imposé par option (art.~22 LTVA), chez un bailleur inscrit, prend le code au chiffre~205, «~OPTION~» dans le jeu suisse. Ce code va aux chiffres 200 et 205 du décompte, et au chiffre de son taux. % R1944
+    \item L'option est exclue pour ce que le locataire affecte exclusivement à l'habitation. Kesh ne le vérifie pas. % R1945
+    \item Une place de parc louée seule est imposable pour un bailleur inscrit. Elle prend le code imposable ordinaire, non le code de l'option. % R543
+    \item Un objet en partie exclu et en partie imposé par option se tient en deux fiches de bail. Chacune porte son code et sa part du loyer, et donne sa facture du mois. % R1946
+    \item Le \emph{Code TVA} est facultatif. Une société sans aucune inscription à la TVA, passée, en cours ou future, ne voit le champ que si le bail porte déjà un code. % R1947
+    \item Un bailleur non inscrit au prochain loyer, mais qui a une inscription passée ou future, voit le champ. Il pose le code au chiffre~230, ou aucun code. Dans les deux cas, ses factures de loyer ne portent pas de montant de TVA. % R1948
+    \item Un brouillon de facture sans code reçoit le code par défaut du compte du loyer, s'il convient à la ligne. En méthode effective et contre-prestations convenues, une facture ne se valide pas tant qu'une ligne reste sans code. % R1949
+    \item À la création, Kesh propose le code de vente actif au chiffre~230, valable pour la méthode de l'année, s'il est le seul. Sinon, le champ reste vide. % R542
+    \item Un code désactivé depuis l'enregistrement reste sur la fiche, avec un avertissement. Kesh ne contrôle le code que s'il change (\S\ref{sec:bail-modifier}). La réactivation d'un bail ne le recontrôle pas. % R544
+    \item Le code du bail n'est pas daté : un lot relancé pour un mois passé prend le code actuel de la fiche. % R545
+    \item Kesh juge le code à la date du prochain loyer : le prochain 1er du mois à facturer. S'il y trouve un défaut, la liste marque le bail «~Code TVA à revoir~» et la fiche affiche un avis. Rien ne bloque l'enregistrement. % R1950
+    \item Kesh avertit dans cinq cas : % R1951
+    \begin{itemize}
+        \item le code est désactivé~;
+        \item le code impose la TVA, et la société ne sera pas inscrite à la TVA à cette date~;
+        \item le code impose la TVA, et l'année TVA de cette date n'est pas réglée~;
+        \item le code ne vaut pas pour la méthode de décompte de cette année~;
+        \item le bail n'a pas de code, en méthode effective et contre-prestations convenues, et le compte du loyer n'a pas de code par défaut utilisable.
+    \end{itemize}
+    \item Un code par défaut est utilisable s'il est actif, de vente et sans taux. % R1952
+    \item Ce qui change après le prochain loyer ne se voit qu'au lot du mois concerné. Un bail archivé, ou terminé avant le prochain 1er, ne porte pas d'avertissement. % R1953
+    \item Réglez l'année TVA avant de préparer le lot de son premier mois : en décembre, réglez l'année suivante. % R1954
+    \item Pour une date couverte par l'inscription de la société, le lot exige une année TVA réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail. Le compte rendu du lot demande de régler l'année sous \emph{Paramètres} → \emph{TVA}, puis de relancer le lot. % R1955
+    \item Le taux de la facture vient du code, à la date du loyer. Un code exclu suppose un taux de 0\,\% actif à cette date. % R1956
+    \item Un bail dont le code est refusé à la date du loyer n'a pas de brouillon : le compte rendu du lot dit pourquoi. Un brouillon déjà préparé ne suit pas un changement de code de la fiche. % R1957
+    \item Un code porté par une fiche de bail, archivée comprise, est un code employé (\S\ref{sec:codes-tva}, «~Les codes employés~»). % R1958
+    \item Les rôles \emph{Comptable} et \emph{Administrateur} choisissent le code. Le rôle \emph{Consultation} voit le code, l'avertissement et le loyer TVA comprise. Seul un administrateur installe le jeu suisse (\S\ref{sec:codes-tva}). % R1959
+    \item Kesh ne calcule pas la correction de l'impôt préalable au début ou à la fin d'une option. % R1960
     \item Un compte désigné par un bail ne devient pas un compte de regroupement. Il ne devient pas non plus un compte en devise étrangère ni un compte de gains ou de pertes de change (\S\ref{sec:creer-groupes}, \S\ref{sec:multi-devises}). % R546
     \item Un compte de gains ou de pertes de change ne devient pas compte du loyer. % R547
     \item Pour libérer le compte d'un bail archivé, réactivez la fiche, changez son compte, puis archivez-la de nouveau. % R548
@@ -116,7 +144,9 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     un compte introuvable, archivé, qui n'est pas un compte de produit ou qui est un compte de regroupement, par un message qui commence par «~Le compte du loyer~» & une facture de loyer doit alimenter un compte de produit où l'on peut écrire & choisissez un compte de produit actif et imputable \\ % R550
     un compte en devise étrangère, par «~un loyer se comptabilise en CHF~» & les loyers se comptent en francs suisses & choisissez un compte en CHF \\ % R551
     un compte de gains ou de pertes de change & un loyer n'est pas un gain de change & choisissez un autre compte de produit \\ % R552
-    un taux qui n'est pas un taux actif et non échu de la société, par «~Ce taux de TVA n'est pas un taux actif de la société.~» & une facture ne doit pas porter un taux qui n'existe plus & choisissez un taux actif dans la liste \\ % R553
+    un code inconnu, par «~Ce code TVA est inconnu dans la société.~» & le code a été supprimé, ou n'est pas à la société & rechargez la page, puis choisissez un code de la liste \\ % R553
+    un code désactivé, par «~Ce code TVA est désactivé : choisissez un code actif.~» & un code désactivé ne se pose plus sur une fiche & choisissez un code actif \\ % R1961
+    un code qui n'est pas un code de vente, par «~Ce code TVA n'est pas un code de vente : un bail porte un code de vente ou hors champ.~» & un loyer est une vente & choisissez un code de vente \\ % R1962
 \end{keshrefus}
 
 %%── 4 ──
@@ -195,7 +225,7 @@ Tout se modifie dans une fiche active, le locataire compris : un couple se sépa
     \item Un bail a quatre états : à venir, en cours, terminé, archivé. L'état archivé prime. % R572
     \item L'archivage demande une confirmation, qui dit : «~Le lot du mois ignorera ce bail.~» La réactivation n'en demande pas. % R573
     \item Une fiche archivée ne se modifie pas : elle s'affiche en lecture seule, avec le seul bouton \emph{Réactiver}. On ne recrée pas une fiche archivée, on la réactive. % R574
-    \item Kesh contrôle le locataire et le compte seulement s'ils changent. Un locataire archivé depuis, laissé tel quel, n'empêche pas la modification. % R575
+    \item Kesh contrôle le locataire, le compte et le code TVA seulement s'ils changent. Un locataire archivé depuis, laissé tel quel, n'empêche pas la modification. % R575
     \item Si quelqu'un d'autre a modifié la fiche entre-temps, un bandeau propose \emph{Recharger}. Kesh ne recharge qu'au clic, sans perdre votre saisie avant. % R576
     \item Si la fiche a été archivée ou réactivée entre-temps, Kesh la recharge seul et le dit dans un bandeau. % R577
     \item Une fiche introuvable affiche «~Fiche introuvable~», avec un lien vers la liste. % R578
@@ -221,6 +251,7 @@ Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
 
 \begin{itemize}
     \item Les acomptes de charges ne figurent pas sur la fiche. Facturez-les à part, par des factures séparées. % R581
+    \item Sur ces factures, donnez aux charges et aux frais accessoires le même code TVA qu'au loyer. % R1963
     \item Une fiche a un seul locataire, celui de la QR-facture. Pour des colocataires solidaires, créez un contact «~A et B~». Kesh ne répartit pas le loyer. % R582
     \item Kesh ne calcule pas un mois partiel. Corrigez le brouillon du premier ou du dernier mois avant de le valider. % R583
     \item Les rappels suivent les règles de la facturation (\S\ref{sec:relances-user}). Réclamez des frais de rappel au locataire seulement si le bail les prévoit. Un administrateur règle ces frais sous \emph{Paramètres} → \emph{Rappels débiteurs}. % R584
