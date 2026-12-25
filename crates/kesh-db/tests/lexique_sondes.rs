@@ -547,6 +547,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         // Story 85-4a : les tests des documents de vente codés, à part.
         (
             "kesh-core/src/accounting/vat_lines_documents.rs",
+            "mod refus_vente_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines_documents.rs",
             "mod tests",
             FormeItem::ModSansCorps,
         ),
