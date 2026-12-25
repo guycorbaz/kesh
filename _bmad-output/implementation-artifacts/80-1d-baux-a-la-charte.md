@@ -1,6 +1,6 @@
 # Story 80-1d : les baux à la charte d'interface
 
-Status: ready-for-dev
+Status: review
 
 *Rédigée le 2026-12-24 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `da46e30cb` (reprise de
 `main` v0.29.0 faite). Story décidée par le Project Lead le 2026-12-24 (issue #2219). Validation à ouvrir (P1) avant le
@@ -119,10 +119,10 @@ et la *Remarque* jointe à E-9 (même cause : `FormField` n'a pas de libellé ma
 | E-3 | FO12 | Ctrl+S n'enregistre pas la fiche | `FormFooter` (à créer) ; BO1 est appliqué à la main en attendant (F-7) | à ouvrir par l'orchestrateur : « Fiche d'un bail : Ctrl+S n'enregistre pas (charte FO12 ; attend `FormFooter`) » |
 | E-4 | TA5, Q6 | liste vide sans bouton de création (le texte nomme le bouton de l'en-tête) | `EmptyState` (action à ajouter) | à ouvrir par l'orchestrateur : « Liste des baux vide : pas de bouton de création (charte TA5, Q6 ; action d'`EmptyState` à ajouter) » |
 | E-5 | NA9 | adresses `/leases`, `/leases/{id}`, et non `/<domaine>/<objet>` | menu par domaine (tranche 2 de C2) ; aucune route de Kesh n'a encore son domaine | à ouvrir par l'orchestrateur : « Baux : adresses `/leases` et `/leases/{id}` hors de la forme `/<domaine>/<objet>` (charte NA9 ; menu par domaine) » |
-| E-6 | CO5 | fiche en lecture seule rendue par un `<fieldset disabled>` (aspect « désactivé », non « lecture seule ») | `Input`, `FormField` (état lecture seule à définir) | à ouvrir par l'orchestrateur : « Fiche d'un bail archivé : la lecture seule s'affiche comme des champs désactivés (charte CO5 ; état lecture seule d'`Input` et `FormField` à définir) » |
+| E-6 | CO5 | fiche en lecture seule rendue par un `<fieldset disabled>` (aspect « désactivé », non « lecture seule ») ; « (facultatif) » reste affiché en lecture seule (comportement de `FormField`, composant partagé ; revue de code, passe 1, L3) | `Input`, `FormField` (état lecture seule à définir) | à ouvrir par l'orchestrateur : « Fiche d'un bail archivé : la lecture seule s'affiche comme des champs désactivés (charte CO5 ; état lecture seule d'`Input` et `FormField` à définir) » |
 | E-7 | ME4 | avis d'attention (doublon, l. 788-795 ; avis du code TVA de la 80-1c) en `bg-badge-warning` écrit à la main | `Notice` : seul le ton `erreur` existe | à ouvrir par l'orchestrateur : « Fiche d'un bail : avis d'attention (doublon, code TVA) en couleur écrite à la main (charte ME4 ; `Notice` sans ton attention) » |
 | E-8 | ME1 | toasts « Fiche de bail enregistrée. » / « créée. » sans nommer le bail | — (cas rare, sans effet sur les comptes) | à ouvrir par l'orchestrateur : « Fiche d'un bail : les toasts « enregistrée » et « créée » ne nomment pas le bail (charte ME1) » |
-| E-9 | AC3, FO2 | les champs des lignes du loyer (date, montant) n'ont pas de libellé visible (`aria-label`, l. 455, 462, 475) ; la *Remarque* a un libellé masqué (`sr-only`, l. 773) sous le titre de section « Remarque » (l. 768-770) : `FormField` ne s'emploie pas pour ces trois champs (il afficherait « Remarque » deux fois, `form-field.svelte:82`), leur erreur reste reliée à la main, et la *Remarque* ne porte pas « (facultatif) » | `FormField` (pas de variante sans libellé visible) | à ouvrir par l'orchestrateur : « Fiche d'un bail : lignes du loyer et remarque sans libellé visible, erreur reliée à la main, remarque non marquée facultative (charte AC3, FO2 ; `FormField` sans variante sans libellé) » |
+| E-9 | AC3, FO2 | les champs des lignes du loyer (date, montant) n'ont pas de libellé visible (`aria-label`, l. 455, 462, 475) ; la *Remarque* a un libellé masqué (`sr-only`, l. 773) sous le titre de section « Remarque » (l. 768-770) : `FormField` ne s'emploie pas pour ces trois champs (il afficherait « Remarque » deux fois, `form-field.svelte:82`), leur erreur reste reliée à la main, et la *Remarque* ne porte pas « (facultatif) » ; l'erreur d'une ligne du loyer (snippet `fieldError`) n'a ni l'icône ni la taille (`text-xs` contre `text-sm`) des erreurs de `FormField` (revue de code, passe 1, L2) | `FormField` (pas de variante sans libellé visible) | à ouvrir par l'orchestrateur : « Fiche d'un bail : lignes du loyer et remarque sans libellé visible, erreur reliée à la main, remarque non marquée facultative (charte AC3, FO2 ; `FormField` sans variante sans libellé) » |
 | E-10 | AC3 | `ContactPicker` (locataire) ne reçoit que `id` : ni `aria-describedby` ni `aria-invalid` (`lib/components/invoices/ContactPicker.svelte:45-56`) ; son erreur s'affiche sous le champ sans lui être reliée | composant partagé, hors du domaine des baux | à ouvrir par l'orchestrateur : « `ContactPicker` : ni `aria-describedby` ni `aria-invalid`, l'erreur du champ ne lui est pas reliée (charte AC3) » |
 | E-11 | AC3, FO1, FO2 | le champ du code TVA (80-1c) reste hors de `FormField` : `VatCodeSelect` pose seul son `id` (`${idPrefix}-vat-code`, l. 89 ; `idPrefix="lease-f"` → `lease-f-vat-code`, fiche 80-1c AC-13) et son `aria-describedby` (l. 260, 317 : aide et « aucun résultat » seulement) ; son erreur (snippet `fieldError('vat-code')`, `lease-e-vat-code`) n'est pas reliée au champ ; « (facultatif) » est écrit dans la valeur du libellé (`leases-field-vat-code`), non par `FormField optional` | `VatCodeSelect` (composant du contributeur de la TVA, `features/vat-codes`) : props `describedBy` et `invalid` à ajouter, avec son accord | à ouvrir par l'orchestrateur : « `VatCodeSelect` : ni `aria-invalid` ni liaison de l'erreur, champ inutilisable dans `FormField` (charte AC3, FO1) » |
 | E-12 | AC3, FO1 | `AccountAutocomplete` (compte du loyer) sous `FormField` ne reçoit que `id`, `describedBy` et `ariaLabel` (AC 6) : `aria-invalid` n'y suit que `markInvalid` (compte inutilisable, `AccountAutocomplete.svelte:294-296, 596`), non l'erreur du formulaire, et l'`aria-required` de `FormField` n'est pas rendu | composant partagé (`features/journal-entries`), hors du domaine des baux | à ouvrir par l'orchestrateur : « `AccountAutocomplete` : ni `aria-invalid` pour une erreur de formulaire ni `aria-required`, liaisons de `FormField` perdues (charte AC3, FO1) » |
@@ -205,7 +205,10 @@ et la *Remarque* jointe à E-9 (même cause : `FormField` n'a pas de libellé ma
     (noms de l'API, patron de `invoices/+page.svelte:107-197` : lecture au montage, écriture par
     `goto(…, { replaceState: true, keepFocus: true, noScroll: true })`, valeurs par défaut omises). Une valeur illisible
     retombe sur le défaut. Le repli « page vidée → dernière page » (l. 57-61) réécrit l'adresse. *Retour* depuis une
-    fiche ramène la même vue.
+    fiche ramène la même vue. **Angles morts assumés** (revue de code, passe 1 ; cas rares, sans effet sur les comptes ni
+    les données, non codés) : pendant le repli, « Aucun bail » peut paraître un instant avant la relecture de la
+    dernière page (arrivée directe sur une page hors borne seulement) ; un `offset` qui n'est pas un multiple de 50,
+    saisi à la main dans l'adresse, est pris tel quel (la liste part de cette ligne, *Précédent* aussi).
 13. Au changement de page ou de case, le tableau déjà affiché reste, atténué, avec `aria-busy="true"` jusqu'à la réponse ;
     « Chargement… » ne paraît qu'à la première lecture.
 14. Une ligne archivée a son texte atténué (`text-text-muted`, contraste ≥ 4,5:1 tenu par le jeton) et garde sa pastille.
@@ -257,8 +260,9 @@ serveur ni `docs/api-external.md:2480` (« 20 par défaut » reste vrai du serve
 ## Tâches
 
 - [x] **T0 — Préalable** : partir de la branche d'epic **après** la fusion de la 80-1c ; vérifier que `SELECTS_BRUTS`
-      ne porte plus `LeaseForm.svelte` ni la constante `BAUX` (sinon AC 5 ici) ; vérifier que les douze issues des écarts
-      assumés sont ouvertes et leurs numéros écrits au tableau (§ *Écarts assumés*). **Relever à nouveau, sur la branche
+      ne porte plus `LeaseForm.svelte` ni la constante `BAUX` (sinon AC 5 ici) ; les douze issues des écarts assumés
+      (E-1 à E-12) **restent à ouvrir par l'orchestrateur**, leurs numéros à écrire alors au tableau (§ *Écarts
+      assumés*) : non ouvertes au développement (aucune écriture GitHub permise au sous-agent). **Relever à nouveau, sur la branche
       fusionnée**, ce que la 80-1c a déplacé : les `fichier:ligne` de cette fiche (pris à `da46e30cb` : `LeaseForm.svelte`,
       section (e) de `lease-helpers.ts` et `validateLeaseForm`, la liste), les sélecteurs de `leases.spec.ts`, les `% R###`
       du chapitre, l'`id` réel du champ du code TVA et la clé où `refusalPlace` place ses trois refus (attendus : `lease-f-vat-code` et
@@ -713,3 +717,19 @@ Manuel :
   5846 → 5848. Onze mutations vues rouges. Contrôles joués : voir *Completion Notes*. Neuf `\item` neufs du manuel sans
   marqueur R. Écarts : apostrophe typographique en fr-CH ; douze issues des écarts assumés non ouvertes (aucune
   écriture GitHub permise au sous-agent).
+- 2026-12-25 — Revue de code (`bmad-code-review`), entrée vivante. **Passe 1** (Fable 5.2, complète, contexte frais),
+  rapport `kesh-gate-logs/e80/revue-80-1d-p1.md` : CRITICAL 0, HIGH 0, MEDIUM 3, LOW 8 (11 findings). Prémisses relues
+  au code de `228a62898` (`+page.svelte:72-76, 81, 156, 237`, `LeaseForm.svelte:400`, `lease-detail-page.test.ts`,
+  `invoices/+page.svelte:259-267` pour le patron sans toast) : **toutes confirmées, aucune écartée**. Remédiation
+  (sous-agent Opus 5.5, décisions de l'orchestrateur), finding par finding :
+  M1 test du repli « page vidée → dernière page » (`?offset=100`, 51 fiches → `goto('/leases?offset=50')`) ;
+  M2 test de la case des archivés gardée par *Suivant* et par *Réessayer* ; M3 `role="alert"` et `text-error` du
+  snippet `fieldError` (`LeaseForm.test.ts`) — tous trois prouvés par les mutations A, B, B', D, D'
+  (`kesh-gate-logs/e80/80-1d/revue-p1-mutations.md`), aucun code de production ; L1 toast d'erreur de la liste retiré
+  (`+page.svelte`, patron des factures), Vitest `notifyError` non appelé, E2E `aucunToast` prouvé par mutation, aucune
+  clé i18n retirée ; L2 et L3 ajoutés aux écarts E-9 et E-6 ; L4 le test lit le texte de la bulle ; L5 et L6 angles
+  morts assumés à l'AC 12 ; L7 capture `15b-fiche-code-tva.png` (société inscrite) et note de la capture 11a à
+  l'inventaire ; L8 T0 dit que les douze issues restent à ouvrir par l'orchestrateur, `Status: review`. Commits
+  `3e6ded717`, `bcaaebb38`, `ba52c2431` et celui de cette entrée. Contrôles joués : `npm run check` 0 erreur,
+  `lint-i18n-ownership` PASS, `test:unit` 11006/11006, `build` vert, `leases.spec.ts` seul 16 passed ; aucun catalogue
+  changé (Rust non rejoué). Restent : passe 2 (modèle différent), gate complet et E2E complet (T11).
