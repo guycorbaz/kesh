@@ -301,6 +301,10 @@ describe('LeaseForm — dates illisibles (80-1d, AC 3)', () => {
 		await fireEvent.click(r.getByTestId('lease-save'));
 		const erreur = await r.findByTestId('lease-error-rent-1-validFrom');
 		expect(erreur.textContent).toContain(DATE_FORMAT);
+		// Le snippet `fieldError` (champs hors `FormField`, AC 6) s'annonce seul — c'est le seul canal du
+		// refus du code TVA, non relié à son champ (E-11) — et porte le jeton de la charte (CO4).
+		expect(erreur.getAttribute('role')).toBe('alert');
+		expect(erreur.classList.contains('text-error')).toBe(true);
 		expect(champ(r, 'rent-1-validFrom').getAttribute('aria-describedby')).toContain('lease-e-rent-1-validFrom');
 		expect(champ(r, 'rent-1-validFrom').value).toBe('1.13.2026');
 		expect(api.updateLease).not.toHaveBeenCalled();

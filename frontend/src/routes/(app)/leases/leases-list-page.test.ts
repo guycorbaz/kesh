@@ -94,6 +94,44 @@ describe('liste des baux à la charte (80-1d)', () => {
 		await waitFor(() => expect(listMock.mock.calls.at(-1)?.[0]).toMatchObject({ offset: 50 }));
 	});
 
+	it('page vidée (signet ?offset=100, 51 fiches) : retour à la dernière page, écrite dans l’adresse (AC 12)', async () => {
+		pageState.url = new URL('http://localhost/leases?offset=100');
+		listMock.mockImplementation(async (q: { offset?: number }) =>
+			(q.offset ?? 0) >= 51
+				? page([], 51, q.offset)
+				: page([item(51)], 51, q.offset ?? 0)
+		);
+		const r = render(Page);
+		await waitFor(() => expect(goto).toHaveBeenCalled());
+		const [cible, options] = vi.mocked(goto).mock.calls[0];
+		expect(cible).toBe('/leases?offset=50');
+		expect(options).toMatchObject({ replaceState: true });
+		await waitFor(() => expect(listMock.mock.calls.at(-1)?.[0]).toMatchObject({ offset: 50 }));
+		await r.findByTestId('lease-row-51');
+		expect(r.queryByTestId('leases-empty')).toBeNull();
+	});
+
+	it('archivés affichés : *Suivant* garde la case dans l’adresse ; *Réessayer* relit la même vue (AC 11, 12)', async () => {
+		pageState.url = new URL('http://localhost/leases?includeArchived=true');
+		const r = render(Page);
+		await r.findByTestId('leases-table');
+		await fireEvent.click(r.getByTestId('leases-pagination-next'));
+		await waitFor(() => expect(goto).toHaveBeenCalled());
+		expect(vi.mocked(goto).mock.calls[0][0]).toBe('/leases?includeArchived=true&offset=50');
+		await waitFor(() =>
+			expect(listMock.mock.calls.at(-1)?.[0]).toMatchObject({ includeArchived: true, offset: 50 })
+		);
+		// Une lecture en échec sur cette vue : *Réessayer* relit la même page, archivés compris.
+		listMock.mockRejectedValueOnce(new Error('panne'));
+		await fireEvent.click(r.getByTestId('leases-pagination-prev'));
+		await r.findByTestId('leases-load-error');
+		const appels = listMock.mock.calls.length;
+		await fireEvent.click(r.getByTestId('leases-list-retry'));
+		await r.findByTestId('leases-table');
+		expect(listMock.mock.calls.length).toBe(appels + 1);
+		expect(listMock.mock.calls.at(-1)?.[0]).toMatchObject({ includeArchived: true, offset: 0 });
+	});
+
 	it('cocher les archives écrit l’adresse et revient à la première page (AC 12)', async () => {
 		pageState.url = new URL('http://localhost/leases?offset=50');
 		const r = render(Page);

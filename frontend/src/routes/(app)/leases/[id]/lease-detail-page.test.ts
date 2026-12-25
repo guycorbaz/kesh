@@ -7,6 +7,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { LeaseResponse } from '$lib/features/leases/leases.types';
 
+// La bulle de `bits-ui` est montée pour de bon ; jsdom n'a pas de `ResizeObserver` (patron d'`icon-link.test.ts`).
+vi.stubGlobal(
+	'ResizeObserver',
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+);
+
 vi.mock('$app/state', () => ({ page: { params: { id: '1' }, url: new URL('http://localhost/leases/1') } }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
@@ -139,7 +149,16 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 			expect(b.disabled).toBe(true);
 			return b;
 		});
-		expect(r.getByTestId('lease-archive-dirty-wrapper').contains(archiver)).toBe(true);
+		const enveloppe = r.getByTestId('lease-archive-dirty-wrapper');
+		expect(enveloppe.contains(archiver)).toBe(true);
+		// La bulle s'ouvre sur l'enveloppe (le bouton désactivé ne reçoit ni survol ni focus) et dit
+		// pourquoi *Archiver* est indisponible.
+		await fireEvent.focus(enveloppe);
+		await waitFor(() =>
+			expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain(
+				'Enregistrez ou annulez vos modifications avant d’archiver.'
+			)
+		);
 		await fireEvent.click(archiver);
 		expect(api.archiveLease).not.toHaveBeenCalled();
 		// Remise à sa valeur : *Archiver* revient.
