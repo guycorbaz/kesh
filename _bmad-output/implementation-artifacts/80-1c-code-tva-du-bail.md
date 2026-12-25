@@ -1,6 +1,6 @@
 # Story 80-1c : le code TVA du bail
 
-Status: ready-for-dev
+Status: in-progress
 
 *Rédigée le 2026-12-24 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `da46e30cb` (reprise de
 `main` v0.29.0 faite). Source : la proposition `kesh-gate-logs/e80/proposition-tva-baux.md` (variante simple, § 2.1) et
@@ -777,7 +777,7 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 
 ## Tâches
 
-- [ ] **T0** : relevés : numéros de ligne de l'état des lieux ; plus grand `% R###` du manuel sur toutes les branches
+- [x] **T0** : relevés : numéros de ligne de l'état des lieux ; plus grand `% R###` du manuel sur toutes les branches
   distantes connues et plages réservées par les fiches ouvertes (fix-2218 dès R1914 ; AC-16) ; `409 VAT_CODE_IN_USE` au
   `DELETE` d'un code employé (confirmé) ; `deny_unknown_fields` absent de `LeaseRequest` ; aides de test d'inscription
   et d'année (`crates/kesh-api/tests/common/`) ; le jeu suisse **et** l'inscription de la société dans la base de l'E2E
@@ -796,31 +796,31 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
 il est demandé. Les T0 à T6 se font **sans** la fonction commune du contributeur ; tout ce qui en dépend est regroupé
 dans le **T7**, tâche finale. Les tests suivent la règle de l'AC-17 (écrits avant le code, dans la tâche du code).
 
-- [ ] **T1** — **Serveur : données et contrat** (AC-1 à AC-7, AC-10 ; AC-11 hors `vatCodeIssue`) : migration,
+- [x] **T1** — **Serveur : données et contrat** (AC-1 à AC-7, AC-10 ; AC-11 hors `vatCodeIssue`) : migration,
   `migrations.sha384`, squash, audit d'idempotence, P6 consigné ; entité, dépôt, `EMPLOIS`, `backup.rs` ; **et, dans
   la même tâche**, ce que le retrait de `Lease.vat_rate` casse dans `kesh-api` : corps `vatCodeId`, contrôle du code
   (`LeaseError::VatCode`), retrait de `check_vat_rate` et de `LEASE_VAT_RATE_INVALID`, export `vat_code_id`, guide
   (sauf `vatCodeIssue`), `textes_coherents.rs` et les trois clés `error-lease-vat-code-*` (×4) dont la garde a
   besoin — sans quoi le workspace ne compile pas. Tests de `kesh-db`, de l'import, de l'export et de `leases_e2e.rs`
   qui ne lisent pas `vatCodeIssue`. **Gate complet** (exception `kesh-db`), commit(s).
-- [ ] **T2** — **Avertissement, sans la dépendance** (AC-8, AC-9 partie « bail sans code », AC-11 `vatCodeIssue`) :
+- [x] **T2** — **Avertissement, sans la dépendance** (AC-8, AC-9 partie « bail sans code », AC-11 `vatCodeIssue`) :
   `prochain_loyer_facturable` et `lease_vat_code_issue` dans `kesh-core` — bail non facturable, bras « bail sans
   code » (`code_required`, `defaut_utilisable` dans la fonction) ; **le bras « bail codé » rend `None`
   provisoirement**, commentaire qui renvoie au T7 ; lecture du `default_vat_code_id` du compte du loyer par la
   jointure du dépôt ; champ `vatCodeIssue` aux réponses ; tests `code_required`, archivé/réactivé et terminé sur un
   bail sans code (AC-17). Gate complet, commit(s).
-- [ ] **T3** — **Écran et textes** (AC-12 à AC-15) : types, helpers (dont `vatCodeIssueText` pour les cinq valeurs
+- [x] **T3** — **Écran et textes** (AC-12 à AC-15) : types, helpers (dont `vatCodeIssueText` pour les cinq valeurs
   et `rentWithVat`), `LeaseForm`, liste, quatre locales, replis Svelte ; ligne `LeaseForm.svelte` retirée de
   `formulaires-inventory.test.ts` et total recompté (47) ; `leases.spec.ts` réécrit hors scénario **[T7]** ; grep de
   la valeur du libellé renommé (AC-16) côté écran et catalogues. Frontend (`check`, `lint-i18n-ownership`,
   `test:unit`, `build`), commit(s).
-- [ ] **T4** — **Manuel** (AC-16, tous ses sites dont l. 20, 56, 89, 95 et R575), grep de propagation de l'AC-16 et
+- [x] **T4** — **Manuel** (AC-16, tous ses sites dont l. 20, 56, 89, 95 et R575), grep de propagation de l'AC-16 et
   grep de la valeur du libellé renommé consignés, liste de contrôle des règles au Change Log, commit. Les phrases de
   l'année TVA non réglée (Q-N6), du loyer hors taxe et de l'arrondi (Q-N7, M1) s'écrivent ; celles du lot sont
   recontrôlées contre la ligne de la 80-2a du fichier d'epic (Dev Notes, L9). **N'est pas écrite ici** : la phrase
   de l'option en TDFN et au taux forfaitaire (T7). Celle du code des acomptes de charges (C9) s'écrit : le
   contributeur a répondu le 2026-12-25 (les charges suivent le code du loyer, AC-16).
-- [ ] **T5** — **Mutations et recette sans la dépendance** : les huit mutations de l'AC-18, M-jour comprise (sur
+- [x] **T5** — **Mutations et recette sans la dépendance** : les huit mutations de l'AC-18, M-jour comprise (sur
   le test du T2) ; captures de l'AC-19
   sauf celles marquées **[T7]**.
 - [ ] **T6** — **Point d'attente** : gates complets sur l'arbre sans la dépendance, base remise à zéro avant
@@ -1286,12 +1286,140 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
   (`grep -c '^    - \*\*M-'`), **0** au T7 (M-jour au T5) ; questions au contributeur **9**, **0 ouverte** ; questions
   au Project Lead **8**, **1 ouverte** (Q-N8) ; issue **#223**.
 
+- 2026-12-25 — **Développement, T0 à T5 (Fable 5.2, `bmad-dev-story`, sans interaction)**. Commits `c131865ff` (T1),
+  `2bca39c08` (T2), `9d0a9e958` (T3), `66b406c4d` (T4), puis le commit du T5 et de la fiche. **T7 non développée**
+  (consigne de l'orchestrateur, décision du Project Lead du 2026-12-24) : le bras « bail codé » de
+  `lease_vat_code_issue` rend `None`, avec son commentaire ; **T6 non cochée** : ses gates complets, `gate-ci.sh` et
+  l'E2E complet reviennent à l'orchestrateur.
+  - **Rouges vus avant les correctifs** : T1 — `toute_cle_vers_vat_codes_est_triee` (`vat_codes_repository.rs:81`) et
+    `le_code_d_un_bail_archive_est_employe` (12 tests, 2 échecs) ; T2 — 18 erreurs de compilation des tests de
+    `kesh-core`, puis six tests de `leases_e2e` par assertion (32 tests, 6 échecs : `left: Null`,
+    `right: "code_required"`, et la clé `vatCodeIssue` absente des noms figés). Sorties :
+    `kesh-gate-logs/e80/80-1c/t1-rouges-et-verts.md`, `t2-rouges-et-verts.md`.
+  - **Défaut trouvé dans la story, corrigé** : le test de l'export porte **deux** compteurs de colonnes `DECIMAL`
+    (`(52, 33, 16, 3)` et `verifiees`) ; la fiche n'en nommait qu'un. Le second est passé de 53 à 52
+    (`exports_global_e2e.rs`, rouge `left: 52, right: 53`).
+  - **Mutations (AC-18)** : huit mutations, neuf jeux (M-affichage en deux temps), toutes vues rouges puis restaurées
+    (`git checkout`, `touch`) : M-emploi (2 tests de `kesh-db`), M-jour (5 tests de `leases_e2e`, dont
+    `avertissement_juge_au_prochain_loyer`), M-défaut (`matrice_du_bail_sans_code` et
+    `bail_sans_code_avertit_selon_le_defaut_du_compte`), M-change (`code_desactive_depuis_se_garde_au_put`),
+    M-archivé (`bail_archive_sans_avertissement_puis_reactive`), M-relu, M-proposition, M-affichage (1 : 3 tests ;
+    2 : 1 test) sur `lease-helpers.test.ts`. Commandes et tests : `t5-mutations.md`.
+  - **Gardes recomptées par elles-mêmes** : `sitesTotal` 5845 → **5846**, `sitesNonResolus` 34 → **33**, libellés
+    candidats 263 → **264** (`conforme` 237 → **238**), selects bruts 48 → **47** ; clés i18n par locale : **10
+    retirées** (9 de l'écran, 1 refus), **14 ajoutées** (11 de l'écran, 3 refus), 3 valeurs changées ; clés
+    `leases-*` par locale : 95 (`grep -c '^leases-'`).
+  - **Greps de propagation (AC-16)**, sur `crates`, `frontend/src`, `frontend/tests`, `docs`, `website`, `README.md` :
+    `leases?[._-]vat[._-]?rate|LEASE_VAT_RATE|vat-rate-invalid|leases-vat-(disabled|choose|exempt|load-error)|leases-field-vat-rate|leases-err-(choose-rate|vat-unavailable)`
+    → restent 2 commentaires du compteur de l'export et 2 assertions négatives de `lease-helpers.test.ts` ; valeurs
+    anciennes du libellé (`Loyer (CHF)`, `Mietzins (CHF)`, `Pigione (CHF)`, `Rent (CHF)`, `Loyer, ligne`,
+    `Mietzins, Zeile`, `Pigione, riga`, `Rent, line`, `grep -F`) → **0** ; `Taux désactivé`, `Choisir un taux` → ne
+    restent que les sites de l'article et des taux ; `(bail|baux|loyer)…taux de TVA` dans les manuels, le site et le
+    README → **0**.
+  - **Manuel — liste de contrôle des règles (AC-16)**, `factures-recurrentes.tex`, marqueurs **R1940 à R1963** (24 ;
+    plus grand marqueur relevé sur les branches distantes : R1913, et R1925 sur `story/fix-2218-pdf-hors-inscription`) :
+    loyer hors taxe (R1940), montant TVA comprise indicatif et ses absences (R1941), arrondi (R1942), code du loyer
+    exclu (R1943), de l'option (R1944), option exclue pour l'habitation, non vérifiée (R1945), place de parc (R543),
+    objet mixte en deux fiches (R1946), champ facultatif et masqué (R1947), bailleur non inscrit (R1948), brouillon
+    sans code et code par défaut (R1949), proposition à la création (R542), code désactivé gardé, contrôle au seul
+    changement (R544, R575), code non daté (R545), jugement à la date du prochain loyer (R1950), cinq cas (R1951),
+    défaut utilisable (R1952), ce qui ne se voit pas, bail archivé ou terminé (R1953), année à régler d'avance
+    (R1954), lot et année non réglée (R1955), taux de la facture (R1956), bail refusé au lot (R1957), code employé
+    (R1958, renvoi), rôles (R1959), correction de l'impôt préalable non calculée (R1960), trois refus (R553, R1961,
+    R1962), charges au code du loyer (R1963). **Non écrite** : la phrase de l'option en TDFN et au taux forfaitaire
+    (T7). `langage-clair.py` : `structure` 0 erreur (92 marqueurs), `glossaire` 0 terme à éviter, `mesure` : seule
+    une phrase antérieure à la story dépasse (33 mots). Aucun PDF régénéré.
+  - **Promesses à surveiller jusqu'au T7** : le manuel (R544, R1951) et le guide de l'API décrivent les quatre
+    avertissements d'un bail codé, que le serveur ne rend pas encore ; les phrases du lot (R1955 à R1957, textes
+    « Kesh ne préparera pas la facture ») décrivent la 80-2a, comme la fiche le demande (Dev Notes, L9).
+  - **Recette visuelle (AC-19)** : 17 captures dans `kesh-gate-logs/e80/80-1c/captures/`, regardées ; inventaire
+    dans `t5-captures-et-controles.md`. Non prises : les quatre avis **[T7]**.
+  - **Décomptes recomptés** : fichiers modifiés depuis `348638729` : **35** (`git diff --name-status`), hors la
+    fiche ; migrations **113** (inchangé, migration modifiée en place) ; tests neufs de `leases_e2e` au T2 : 7 ;
+    `leases_e2e` : 32 tests ; `lease-helpers.test.ts` : 52 tests ; `leases.spec.ts` : 14 tests.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Fable 5.2 (`claude-fable-5-2`), compétence `bmad-dev-story`, sans interaction, le 2026-12-25.
+
 ### Debug Log References
+
+Hors dépôt, `kesh-gate-logs/e80/80-1c/` : `t1-rouges-et-verts.md`, `t2-rouges-et-verts.md`, `t5-mutations.md`,
+`t5-captures-et-controles.md`, `captures/` (17 fichiers), `captures-80-1c.spec.ts.txt` (le spec jetable des
+captures), `captures-essai-1/` (premier essai, écarté).
 
 ### Completion Notes List
 
+- **T0 (relevés)** : `premier_refus_de_fond` absent de la branche (`grep -rn premier_refus_de_fond crates` vide) ;
+  la migration `20261224000002_leases.sql` absente de `origin/main` ; `deny_unknown_fields` absent de
+  `LeaseRequest` ; une violation de la clé `vat_code_id` rend `400 FOREIGN_KEY_VIOLATION` ; `sameRate` des baux sans
+  autre usage (un homonyme vit dans `exchange-rates-grid.ts`) ; `seedTestState('with-company')` ne pose ni jeu
+  suisse ni inscription ; chemin du menu : *Paramètres* → *TVA* (titre « Paramètres TVA ») ; P6 :
+  `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` relu, aucun site positionnel touché (aucune
+  migration ajoutée) ; P7 : la migration reste du DDL seul, hors registre et hors exemptions ; P5 : ligne de l'audit
+  d'idempotence réécrite, total 113 inchangé.
+- **T1** : `leases.vat_rate` remplacé par `vat_code_id BIGINT NULL` (`fk_leases_vat_code`, `ON DELETE RESTRICT`,
+  `idx_leases_vat_code`) dans la migration non publiée ; `migrations.sha384` et squash de test régénérés ;
+  `("leases", "vat_code_id")` à `EMPLOIS` ; contrat `vatCodeId` ; `LeaseError::VatCode` (codes d'erreur de TVA
+  existants, messages `error-lease-vat-code-*`) ; contrôle à la création et au seul changement ; export
+  `vat_code_id` ; guide de l'API.
+- **T2** : `prochain_loyer_facturable` et `lease_vat_code_issue` (`kesh-core/src/leases/`) ; le dépôt lit le code par
+  défaut du compte du loyer par une sous-requête scalaire (pas de verrou sur le compte en `FOR UPDATE`) ; la route
+  calcule `vatCodeIssue` aux six réponses, sans lecture quand aucune fiche n'a de date de jugement. **Le bras
+  « bail codé » rend `None`** (commentaire « PROVISOIRE … T7 »).
+- **T3** : `VatCodeSelect` non modifié ; helpers `proposedLeaseVatCode`, `leaseVatCodeShown`, `vatCodeIdToSend`,
+  `vatCodeIssueText`, `rentWithVat`, `leaseVatCodeHelp`, `shouldNotifyVatCodesError` ; la liste ne lit plus les taux.
+  Ajout au spec E2E, au-delà de la liste de l'AC-17 : la marque de la liste et l'avis de la fiche pour un bail sans
+  code (`code_required`), puis leur disparition après le choix d'un code — seul contrôle E2E de ces deux éléments
+  visibles avant le T7.
+- **T4** : voir la liste de contrôle au Change Log.
+- **T5** : mutations et captures, voir le Change Log et les journaux.
+- **Ce qui a tourné (agent de développement)**, sous `scripts/mem-guard.sh`, cible
+  `kesh-cargo/80-1c`, base `kesh_80_1c` : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace
+  --all-targets -- -D warnings` vert ; `cargo nextest run --no-fail-fast -p kesh-core -p kesh-i18n -p kesh-db` :
+  **3710 passés, 3 sautés** ; `cargo nextest run --no-fail-fast -p kesh-api -E 'binary(leases_e2e) |
+  binary(exports_global_e2e) | binary(admin_full_import_e2e) | binary(textes_coherents) | binary(vat_codes_e2e) |
+  kind(lib)'` : **1357 passés, 7 sautés** ; `npm run check` : 0 erreur ; `npm run lint-i18n-ownership` vert ;
+  `npm run test:unit` : **610 fichiers, 10967 tests passés** ; `npm run build` vert ; Playwright,
+  `tests/e2e/leases.spec.ts` seul, port 3180 : **14 passés**. Ces contrôles Rust ont tourné sur l'arbre du T2 avec les
+  catalogues du T3 ; depuis, aucun fichier Rust n'a changé (`git diff --stat 2bca39c08 HEAD -- crates` : les quatre
+  catalogues seuls).
+- **Ce qui n'a pas tourné** : gate complet du workspace (`cargo build --workspace --all-targets`, nextest ou
+  `cargo test` de tout le workspace), `scripts/gate-ci.sh`, la suite E2E complète, `make fr`. Ils reviennent à
+  l'orchestrateur (T6).
+- **Ce qui attend le T7** : le bras « bail codé », ses tests et ses captures, la phrase du manuel sur l'option en
+  TDFN et au taux forfaitaire, le recontrôle des captures 02, 03, 09a et 11c (code `OPTION`). **Q-N8** reste ouverte.
+- **À l'orchestrateur** (hors des fichiers que la story peut toucher) : ajouter le bail à la liste des emplois d'un
+  code dans `rapports-comptables.tex` (« Les codes employés ») et au § des codes employés du guide de l'API ; ouvrir
+  l'issue de l'écart d'accessibilité **E-11** (AC-13) ; lignes « dépend de » du fichier d'epic.
+- **Observation hors story** : après une connexion sans rechargement, les libellés des codes du jeu s'affichent en
+  clés (`vat-code-std-exclu`) dans tout sélecteur de code — le catalogue n'est chargé qu'au montage de la page
+  (issue **#647**, ouverte). Vu au premier essai des captures.
+
 ### File List
+
+Modifiés (35, `git diff --name-status 348638729 HEAD`) :
+
+- `crates/kesh-core/src/leases/mod.rs`, `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations/20261224000002_leases.sql`, `crates/kesh-db/migrations.sha384`,
+  `crates/kesh-db/test-schema/0001_schema_squash.sql`, `crates/kesh-db/src/backup.rs`,
+  `crates/kesh-db/src/entities/lease.rs`, `crates/kesh-db/src/repositories/leases.rs`,
+  `crates/kesh-db/src/repositories/vat_codes.rs`, `crates/kesh-db/tests/leases_repository.rs`
+- `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/exports/csv_tables.rs`,
+  `crates/kesh-api/src/routes/leases.rs`, `crates/kesh-api/tests/admin_full_import_e2e.rs`,
+  `crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-api/tests/leases_e2e.rs`,
+  `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/leases/LeaseForm.svelte`, `lease-helpers.ts`, `lease-helpers.test.ts`,
+  `leases.types.ts` ; `frontend/src/routes/(app)/leases/+page.svelte` ; `frontend/tests/e2e/leases.spec.ts`
+- gardes : `frontend/src/lib/components/ui/formulaires-inventory.test.ts`,
+  `frontend/src/lib/features/vat-rates/vat-rates-appels.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`,
+  `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
+  `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`,
+  `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- `_bmad-output/implementation-artifacts/80-1c-code-tva-du-bail.md` (cette fiche)
+
+Aucun fichier ajouté ni supprimé.

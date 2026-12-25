@@ -665,7 +665,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		await page.getByTestId(`lease-link-${idOption}`).click();
 		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(option.code));
 		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 22');
-		await expect(page.getByTestId('lease-rent-with-vat')).toContainText("1'081.00");
+		await expect(page.getByTestId('lease-rent-with-vat')).toContainText('1’081.00');
 		await expect(page.getByTestId('lease-vat-code-issue')).toHaveCount(0);
 
 		// --- Bail sans code, compte du loyer sans code par défaut : la marque de la liste, l'avis
