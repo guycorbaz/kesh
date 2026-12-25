@@ -1,4 +1,4 @@
-# Correctif : une requête abandonnée ne fait plus perdre ni salir une connexion du pool (#1666)
+# Correctif : une requête abandonnée ne fait plus perdre ni salir une connexion du pool (#1666, #2248)
 
 Status: review
 
@@ -140,3 +140,5 @@ lire (connexion fermée et remplacée, rien à faire). Marqueur de règle à tir
   laissés sans changement : la ligne à compléter du § *Contrôles* attend le gate (voulu) ; la phrase du manuel est
   exacte, sa tournure reste. Aucune ligne exécutable de production changée par le lot. **Boucle de revue terminée** :
   tendance 1 MEDIUM, puis 0, puis 0 ; modèles Opus, Fable, Sonnet ; aucun reclassement.
+- 2026-12-25 : le second mécanisme (`BEGIN` abandonné, perte possible d'une écriture hors transaction) a son issue,
+  #2248 (P1, décision du Project Lead) ; la PR de cette branche traite #1666 et #2248.
