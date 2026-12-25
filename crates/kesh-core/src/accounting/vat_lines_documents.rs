@@ -237,8 +237,9 @@ pub enum RaisonHorsMethode {
     /// (art. 97 al. 3 OTVA), où l'option n'est pas possible.
     OptionNonAdmise,
     /// « 3 bis » : une vente imposable (genre `sale`, sans chiffre) sans code
-    /// d'activité en TDFN ou au taux forfaitaire, comme dans l'Epic 86. Sans
-    /// effet avant le raccord à l'Epic 86 : voir [`premier_refus_de_fond`].
+    /// d'activité en TDFN ou au taux forfaitaire, en contre-prestations
+    /// convenues, comme dans l'Epic 86. Sans effet avant le raccord à l'Epic 86 :
+    /// voir [`premier_refus_de_fond`].
     ActiviteManquante,
 }
 
@@ -319,7 +320,7 @@ pub(super) fn refus_de_fond_du_code(
     if !c.active && !inactif_admis {
         return Some(RefusDeCodeDeVente::Inactif);
     }
-    let methode = match statut {
+    let reglage = match statut {
         // Rang 3 ; un code qui n'exige pas l'assujettissement passe, sans
         // méthode à juger.
         StatutTva::NonAssujetti { motif } => {
@@ -327,28 +328,36 @@ pub(super) fn refus_de_fond_du_code(
                 .exige_l_assujettissement()
                 .then_some(RefusDeCodeDeVente::NonAssujetti(*motif));
         }
-        StatutTva::Assujetti { reglage, .. } => reglage.method,
+        StatutTva::Assujetti { reglage, .. } => reglage,
     };
+    let methode = reglage.method;
     // Rang 4.
     if !c.methods.contains(methode) {
         return Some(RefusDeCodeDeVente::HorsMethode(
             RaisonHorsMethode::MethodesDuCode,
         ));
     }
-    // « 3 bis », pour un code de vente seulement. `match` exhaustif sur la
-    // méthode : (activité exigée, option interdite).
+    // « 3 bis », pour un code de vente seulement. `match` exhaustifs sur la
+    // méthode (TDFN ou forfait) et sur le mode.
     let a_une_activite = match portee {
         PorteeDuControle::Ligne { .. } => return None,
         PorteeDuControle::Vente { a_une_activite } => a_une_activite,
     };
-    let (activite_exigee, option_interdite) = match methode {
-        // Art. 77 al. 3 OTVA.
-        VatMethod::NetTaxRate => (true, true),
-        // Art. 97 al. 3 OTVA ; l'activité aussi, comme le fait l'Epic 86
-        // (`ServiParTdfn` couvre le forfait convenu).
-        VatMethod::FlatRate => (true, true),
-        VatMethod::Effective => (false, false),
+    let tdfn_ou_forfait = match methode {
+        VatMethod::NetTaxRate | VatMethod::FlatRate => true,
+        VatMethod::Effective => false,
     };
+    // L'activité, en contre-prestations convenues seulement, comme
+    // `vente_sans_activite_en_tdfn` de l'Epic 86 (`ServiParTdfn`) : en reçu, la
+    // facture s'écrit sans code et l'exigence n'a pas d'objet.
+    let convenu = match reglage.consideration {
+        VatConsideration::Agreed => true,
+        VatConsideration::Received => false,
+    };
+    let activite_exigee = tdfn_ou_forfait && convenu;
+    // L'option, dans les deux modes : art. 77 al. 3 OTVA (TDFN), art. 97 al. 3
+    // OTVA (forfait).
+    let option_interdite = tdfn_ou_forfait;
     // Même ordre que la validation d'une facture de l'Epic 86 (activité, puis
     // option) ; les deux conditions sont disjointes (sans chiffre / chiffre 205).
     // La condition « vente imposable » est celle de `vat_codes::vente_imposable`
@@ -381,11 +390,13 @@ pub(super) fn refus_de_fond_du_code(
 /// 3. rang 4 — méthode de l'année absente des méthodes du code
 ///    ([`RaisonHorsMethode::MethodesDuCode`]) ;
 /// 4. « 3 bis », en **TDFN** et au **taux forfaitaire** : vente imposable sans
-///    activité ([`RaisonHorsMethode::ActiviteManquante`]), puis vente à option,
-///    chiffre 205 ([`RaisonHorsMethode::OptionNonAdmise`]).
+///    activité, en contre-prestations convenues seulement
+///    ([`RaisonHorsMethode::ActiviteManquante`]), puis vente à option, chiffre
+///    205, dans les deux modes ([`RaisonHorsMethode::OptionNonAdmise`]).
 ///
 /// Les rangs 2 à 4 sont ceux de [`super::controler_lignes`], écrits une seule
-/// fois (`refus_de_fond_du_code`, privée au module) ; le « 3 bis » est propre à cette fonction.
+/// fois (`refus_de_fond_du_code`, privée au module) ; le « 3 bis » est propre
+/// à cette fonction.
 ///
 /// **Laissé à l'appelant** : le rang 1 (code inconnu ou d'une autre société),
 /// le genre ([`code_de_vente_admis`]), le taux à la date, et la question « un
@@ -401,24 +412,26 @@ pub(super) fn refus_de_fond_du_code(
 /// prestations de l'art. 21 al. 2 LTVA, ch. 1 à 24 et 27 à 31 en TDFN, ch. 1 à
 /// 24, 27 et 29 à 31 au forfait ; les ch. 25 et 26, et le ch. 28 au forfait,
 /// n'y sont pas. Kesh ne connaissant pas le chiffre de l'art. 21 d'une vente, le
-/// refus au chiffre 205 est un peu plus large que la loi. Aujourd'hui, **aucun
+/// refus au chiffre 205 est un peu plus large que la loi. En contre-prestations
+/// reçues, l'option est refusée ici, alors que `option_en_tdfn` de l'Epic 86 ne
+/// la refuse qu'en convenu. Aujourd'hui, **aucun
 /// chemin de validation de document ne l'appelle** : le comportement des
 /// factures est inchangé.
 ///
-/// **L'activité** vaut en TDFN et au taux forfaitaire, comme dans l'Epic 86
-/// (`vente_sans_activite_en_tdfn` y refuse sur `ServiParTdfn`, que
-/// `service_documents_codes` rend aussi au forfait convenu) : le bail suit
-/// l'Epic 86 sans être modifié. Elle vaut ici dans les deux modes, convenu et
-/// reçu.
+/// **L'activité** est exigée en TDFN et au taux forfaitaire, en
+/// contre-prestations **convenues** seulement, comme dans l'Epic 86 :
+/// `vente_sans_activite_en_tdfn` y refuse sur `ServiParTdfn`, que
+/// `service_documents_codes` rend en convenu pour ces deux méthodes. En reçu, la
+/// facture s'écrit sans code et l'exigence n'a pas d'objet. Le bail suit ainsi
+/// l'Epic 86 sans être modifié.
 ///
 /// **`a_une_activite`** : `vat_codes.activity_id` posé. **Tant que l'appelant
 /// n'est pas raccordé à l'Epic 86, il passe `true`** : les activités n'existent
 /// pas encore, et c'est le seul moyen d'empêcher
 /// [`RaisonHorsMethode::ActiviteManquante`] de sortir. Sinon, un code de vente
 /// imposable dont l'utilisateur a élargi les méthodes à la TDFN ou au forfait
-/// serait signalé
-/// sans qu'aucun geste puisse y remédier. Le raccord à l'Epic 86 lira la vraie
-/// valeur, `vat_codes.activity_id`.
+/// serait signalé sans qu'aucun geste puisse y remédier. Le raccord à l'Epic 86
+/// lira la vraie valeur, `vat_codes.activity_id`.
 pub fn premier_refus_de_fond(
     c: &CodeLu,
     a_une_activite: bool,

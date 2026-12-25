@@ -156,7 +156,7 @@ fn attendu(
         return Some(X::Inactif);
     }
     let imposable = matches!(forme, Forme::Imposable | Forme::Option);
-    let (method, _consideration) = match st {
+    let (method, consideration) = match st {
         StatutTva::NonAssujetti { motif } => {
             return imposable.then_some(X::NonAssujetti(*motif));
         }
@@ -167,8 +167,10 @@ fn attendu(
     }
     let en_tdfn = method == VatMethod::NetTaxRate;
     let au_forfait = method == VatMethod::FlatRate;
-    // Activité : en TDFN et au forfait, comme dans l'Epic 86.
-    if (en_tdfn || au_forfait) && forme == Forme::Imposable && !activite {
+    // Activité : en TDFN et au forfait, en contre-prestations convenues
+    // seulement, comme dans l'Epic 86.
+    let convenu = consideration == VatConsideration::Agreed;
+    if (en_tdfn || au_forfait) && convenu && forme == Forme::Imposable && !activite {
         return Some(X::HorsMethode(R::ActiviteManquante));
     }
     // Option : art. 77 al. 3 OTVA (TDFN) et art. 97 al. 3 OTVA (forfait).
@@ -253,7 +255,8 @@ fn avec_activite_vraie_aucune_activite_manquante() {
             }
         }
     }
-    // Anti-muet : la TDFN est bien parcourue (deux modes × 2 × 4 × 4).
+    // Anti-muet : la TDFN et le forfait sont bien parcourus (chacun deux modes
+    // × 2 × 4 × 4).
     assert_eq!(en_tdfn, 64);
     assert_eq!(au_forfait, 64);
 }
@@ -296,7 +299,7 @@ fn cas_nommes_de_l_option_et_de_l_activite() {
         hors(RaisonHorsMethode::MethodesDuCode)
     );
     // Une vente imposable élargie à la TDFN ou au forfait : refusée sans
-    // activité seulement, dans les deux modes, comme dans l'Epic 86.
+    // activité, en convenu seulement, comme dans l'Epic 86 ; en reçu, rien.
     let imposable = code(Forme::Imposable, MethodSet::ALL, true);
     assert_eq!(
         premier_refus_de_fond(&imposable, false, &tdfn),
@@ -309,8 +312,9 @@ fn cas_nommes_de_l_option_et_de_l_activite() {
     );
     assert_eq!(
         premier_refus_de_fond(&imposable, false, &forfait_recu),
-        hors(RaisonHorsMethode::ActiviteManquante)
+        None
     );
+    assert_eq!(premier_refus_de_fond(&imposable, false, &tdfn_recue), None);
     assert_eq!(premier_refus_de_fond(&imposable, true, &forfait), None);
     // La prestation exclue (230) passe partout où ses méthodes le permettent.
     let exclue = code(Forme::Exclue, MethodSet::ALL, true);
