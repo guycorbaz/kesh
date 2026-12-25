@@ -21,6 +21,11 @@ import { retirerInscriptions } from './helpers/vat-settings';
  * est masqué. Le dernier test du fichier installe le jeu suisse, inscrit la société et règle ses
  * années par l'API (patron de `journal-entry-line-attributes.spec.ts`), puis retire l'inscription.
  * Il reste en fin de fichier : les tests qui le précèdent comptent sur la société sans inscription.
+ *
+ * Story 80-1d — les écrans à la charte : les champs dans `FormField` (l'erreur d'un champ a l'`id`
+ * `lease-f-<champ>-error`), les dates par `DateInput` (forme suisse, lue à la sortie du champ ou à
+ * Entrée), 50 baux par page et la vue dans l'adresse, l'archivage direct, les avis par `Notice`,
+ * la garde de sortie d'une fiche modifiée.
  */
 
 test.beforeAll(async () => {
@@ -102,11 +107,15 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page.locator('#lease-f-vat-code')).toHaveCount(0);
 		await pickContact(page, name);
 		await page.locator('#lease-f-objectLabel').fill('Appartement 3 pièces');
-		await page.locator('#lease-f-startDate').fill('2026-01-01');
+		// Dates à la forme suisse (80-1d, `DateInput`) : relues et réécrites à la sortie du champ.
+		await page.locator('#lease-f-startDate').fill('1.1.2026');
 		await page.locator('#lease-f-rent-0-rentAmount').fill('1500.00');
+		await expect(page.locator('#lease-f-startDate')).toHaveValue('01.01.2026');
+		await expect(page.locator('#lease-f-rent-0-validFrom')).toHaveValue('01.01.2026');
 		await page.getByTestId('lease-rent-add').click();
-		await page.locator('#lease-f-rent-1-validFrom').fill('2026-07-01');
+		await page.locator('#lease-f-rent-1-validFrom').fill('01.07.2026');
 		await page.locator('#lease-f-rent-1-rentAmount').fill('1550.00');
+		await expect(page.locator('#lease-f-rent-1-validFrom')).toHaveValue('01.07.2026');
 		await page.locator('#lease-f-dueTerms').fill('payable d’avance le 1er du mois');
 		await pickAccount(page, account.number);
 		await page.locator('#lease-f-depositHeld').check();
@@ -119,6 +128,8 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		const id = Number(page.url().split('/').pop());
 		const got = await (await ctx.get(`/api/v1/leases/${id}`)).json();
 		expect(got.rents.map((r: { rentAmount: string }) => r.rentAmount)).toEqual(['1500.00', '1550.00']);
+		expect(got.rents.map((r: { validFrom: string }) => r.validFrom)).toEqual(['2026-01-01', '2026-07-01']);
+		await expect(page.locator('#lease-f-rent-1-validFrom')).toHaveValue('01.07.2026');
 		expect(got.depositHeld).toBe(true);
 		expect(got.dueTerms).toBe('payable d’avance le 1er du mois');
 		expect(got.rentAccountId).toBe(account.id);
@@ -134,11 +145,10 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).rents.length)
 			.toBe(3);
 
-		// 5. Archiver (avec confirmation), la fiche passe en lecture seule.
+		// 5. Archiver, sans fenêtre (80-1d, Q1) : la fiche passe en lecture seule.
 		await page.getByTestId('lease-archive').click();
-		await expect(page.getByTestId('lease-archive-dialog')).toBeVisible();
-		await page.getByTestId('lease-archive-confirm').click();
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByTestId('lease-save')).toHaveCount(0);
 		await expect(page.locator('#lease-f-objectLabel')).toBeDisabled();
 
@@ -205,78 +215,149 @@ test('fin avant l’entrée : refus du serveur près du champ ; enregistrer verr
 		});
 		await page.getByTestId('lease-save').click();
 		await expect(page.getByTestId('lease-save')).toBeDisabled();
-		const erreur = page.getByTestId('lease-error-endDate');
+		// `FormField` (80-1d) : l'erreur sous le champ porte l'`id` `<champ>-error`, reliée au champ.
+		const erreur = page.locator('#lease-f-endDate-error');
 		await expect(erreur).toBeVisible();
-		await expect(erreur).toHaveAttribute('role', 'alert');
 		await expect(page.locator('#lease-f-endDate')).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.locator('#lease-f-endDate')).toHaveAttribute('aria-describedby', /lease-f-endDate-error/);
 		await expect(page.getByTestId('lease-save')).toBeEnabled();
 		// L'erreur s'efface dès que la valeur du champ change.
-		await page.locator('#lease-f-endDate').fill('2026-12-31');
+		// `DateInput` lit la date à la sortie du champ ou à Entrée (80-1d).
+		await page.locator('#lease-f-endDate').fill('31.12.2026');
+		await page.locator('#lease-f-endDate').press('Enter');
+		await expect(page.locator('#lease-f-endDate')).toHaveValue('31.12.2026');
 		await expect(erreur).toHaveCount(0);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
 });
 
-test('le dialogue d’archivage se verrouille pendant l’envoi ; l’erreur d’archivage reste dans le dialogue', async ({
+test('archivage direct (80-1d) : verrouillé pendant l’envoi ; un refus s’affiche dans l’avis de la fiche ; désactivé tant que la fiche est modifiée', async ({
 	page,
 }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
 	try {
-		const name = `Locataire dialogue ${uniq()}`;
+		const name = `Locataire archivage ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
-		const account = await revenueAccount(ctx, 'Loyers dialogue');
+		const account = await revenueAccount(ctx, 'Loyers archivage');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Local', rentAccountId: account.id });
 		await page.getByTestId('nav-link-leases').click();
 		await page.getByTestId(`lease-link-${id}`).click();
 
-		// Erreur (500 simulé) : dans le dialogue, qui reste ouvert.
+		// Fiche modifiée : *Archiver* est désactivé ; remise à sa valeur, il revient.
+		const objet = page.locator('#lease-f-objectLabel');
+		await objet.fill('Local modifié');
+		await expect(page.getByTestId('lease-archive')).toBeDisabled();
+		await expect(page.getByTestId('lease-archive-dirty-wrapper')).toBeVisible();
+		await objet.fill('Local');
+		await expect(page.getByTestId('lease-archive')).toBeEnabled();
+
+		// Erreur (500 simulé) : aucune fenêtre ; le bouton se verrouille, puis l'avis de la fiche.
 		let fail = true;
 		await page.route(`**/api/v1/leases/${id}/archive`, async (route) => {
+			await new Promise((r) => setTimeout(r, 800));
 			if (fail) {
-				await new Promise((r) => setTimeout(r, 800));
 				await route.fulfill({
 					status: 500,
 					contentType: 'application/json',
 					body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
 				});
 			} else {
-				await new Promise((r) => setTimeout(r, 800));
 				await route.continue();
 			}
 		});
 		await page.getByTestId('lease-archive').click();
-		const dialog = page.getByTestId('lease-archive-dialog');
-		await expect(dialog).toBeVisible();
-		await page.getByTestId('lease-archive-confirm').click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.getByTestId('lease-archive')).toBeDisabled();
+		const banner = page.getByTestId('lease-banner');
+		await expect(banner).toBeVisible();
+		await expect(banner).toHaveAttribute('role', 'alert');
+		await expect(page.getByTestId('lease-archive')).toBeEnabled();
+		await expect(page.getByTestId('lease-reactivate')).toHaveCount(0);
 
-		// Pendant l'envoi : Échap et clic extérieur sans effet, croix absente, « Annuler » désactivé.
-		await expect(page.getByTestId('lease-archive-cancel')).toBeDisabled();
-		await expect(page.getByTestId('lease-archive-confirm')).toBeDisabled();
-		await expect(dialog.locator('[data-slot="dialog-close"]')).toHaveCount(0);
-		await page.keyboard.press('Escape');
-		await expect(dialog).toBeVisible();
-		await page.mouse.click(4, 4);
-		await expect(dialog).toBeVisible();
-
-		const err = dialog.getByTestId('lease-archive-error');
-		await expect(err).toBeVisible();
-		await expect(err).toHaveAttribute('role', 'alert');
-		await expect(dialog).toBeVisible();
-
-		// Une fois l'envoi terminé, le dialogue se ferme à nouveau (Échap).
-		await page.keyboard.press('Escape');
-		await expect(dialog).toHaveCount(0);
-
-		// Réussite : le dialogue se ferme et la fiche passe en lecture seule.
+		// Réussite : la fiche passe en lecture seule.
 		fail = false;
 		await page.getByTestId('lease-archive').click();
-		await page.getByTestId('lease-archive-confirm').click();
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
+		await expect(objet).toBeDisabled();
 	} finally {
 		await disposeContextSafe(ctx);
 	}
+});
+
+test('garde de sortie (80-1d) : une fiche modifiée retient Annuler ; Rester garde la saisie, Quitter sans enregistrer revient à la liste', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const name = `Locataire garde ${uniq()}`;
+		const contactId = await createContactWithAddressViaApi(page, name);
+		const account = await revenueAccount(ctx, 'Loyers garde');
+		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Atelier', rentAccountId: account.id });
+		await page.getByTestId('nav-link-leases').click();
+		await page.getByTestId(`lease-link-${id}`).click();
+
+		// Ouverte sans rien changer : *Annuler* part sans confirmation.
+		await page.getByTestId('lease-cancel').click();
+		await expect(page).toHaveURL(/\/leases$/);
+		await expect(page.getByTestId('unsaved-changes-dialog')).toHaveCount(0);
+
+		await page.getByTestId(`lease-link-${id}`).click();
+		const objet = page.locator('#lease-f-objectLabel');
+		await objet.fill('Atelier agrandi');
+		const confirmation = page.getByTestId('unsaved-changes-dialog');
+		await page.getByTestId('lease-cancel').click();
+		await expect(confirmation).toBeVisible();
+		await expect(page).toHaveURL(new RegExp(`/leases/${id}$`));
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(confirmation).toHaveCount(0);
+		await expect(objet).toHaveValue('Atelier agrandi');
+
+		await page.getByTestId('lease-cancel').click();
+		await page.getByTestId('unsaved-changes-leave').click();
+		await expect(page).toHaveURL(/\/leases$/);
+		const got = await (await ctx.get(`/api/v1/leases/${id}`)).json();
+		expect(got.objectLabel).toBe('Atelier');
+
+		// Enregistrée : plus rien ne retient.
+		await page.getByTestId(`lease-link-${id}`).click();
+		await objet.fill('Atelier rénové');
+		await page.getByTestId('lease-save').click();
+		await expect
+			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).objectLabel)
+			.toBe('Atelier rénové');
+		await page.getByTestId('lease-cancel').click();
+		await expect(page).toHaveURL(/\/leases$/);
+		await expect(confirmation).toHaveCount(0);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('date illisible (80-1d) : refusée sous le champ, rien n’est envoyé ; corrigée, le refus s’efface', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	await page.goto('/leases/new');
+	let posts = 0;
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && /\/api\/v1\/leases$/.test(req.url())) posts += 1;
+	});
+	await page.locator('#lease-f-objectLabel').fill('Cave');
+	await page.locator('#lease-f-startDate').fill('31.04.2026');
+	// Clic direct sur le bouton : la date tapée est lue à l'envoi.
+	await page.getByTestId('lease-save').click();
+	const erreur = page.locator('#lease-f-startDate-error');
+	await expect(erreur).toBeVisible();
+	await expect(page.locator('#lease-f-startDate')).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.locator('#lease-f-startDate')).toHaveValue('31.04.2026');
+	expect(posts).toBe(0);
+	await page.locator('#lease-f-startDate').fill('30.04.2026');
+	await page.locator('#lease-f-startDate').press('Enter');
+	await expect(page.locator('#lease-f-startDate')).toHaveValue('30.04.2026');
+	await expect(erreur).toHaveCount(0);
 });
 
 test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou non (500)', async ({
@@ -503,7 +584,7 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await expect(page).toHaveURL(/\/leases$/);
 });
 
-test('pagination de la liste : vingt par page, Précédent et Suivant, éteints aux extrémités (Q-5)', async ({
+test('pagination de la liste (80-1d) : cinquante par page, la page dans l’adresse, gardée au Retour depuis une fiche ; Précédent et Suivant éteints aux extrémités', async ({
 	page,
 }) => {
 	await loginAdmin(page);
@@ -512,36 +593,57 @@ test('pagination de la liste : vingt par page, Précédent et Suivant, éteints 
 		const name = `Locataire pages ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers pages');
-		// Au moins 21 fiches actives : deux pages.
+		// Au moins 51 fiches actives : deux pages.
 		let total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
-		for (let i = 0; total + i < 21; i += 1) {
+		for (let i = 0; total + i < 51; i += 1) {
 			await leaseViaApi(ctx, { contactId, objectLabel: `Objet page ${i}`, rentAccountId: account.id });
 		}
 		total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
-		expect(total).toBeGreaterThan(20);
-		const lastCount = total - Math.floor((total - 1) / 20) * 20;
+		expect(total).toBeGreaterThan(50);
+		const lastOffset = Math.floor((total - 1) / 50) * 50;
+		const lastCount = total - lastOffset;
 
 		await page.getByTestId('nav-link-leases').click();
 		const rows = page.locator('[data-testid^="lease-row-"]');
-		await expect(rows).toHaveCount(20);
+		await expect(rows).toHaveCount(50);
+		await expect(page).toHaveURL(/\/leases$/);
 		// Première page : Précédent éteint, Suivant actif.
 		await expect(page.getByTestId('leases-pagination-prev')).toBeDisabled();
 		await expect(page.getByTestId('leases-pagination-next')).toBeEnabled();
+
+		// Page suivante : l'adresse porte la page.
+		await page.getByTestId('leases-pagination-next').click();
+		await expect(page).toHaveURL(/\/leases\?offset=50$/);
+		await expect(page.getByTestId('leases-pagination-prev')).toBeEnabled();
+
+		// Une fiche, puis Retour : la même page.
+		const firstOnPage2 = await rows.first().getAttribute('data-testid');
+		await rows.first().locator('a').first().click();
+		await expect(page).toHaveURL(/\/leases\/\d+$/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/leases\?offset=50$/);
+		await expect(rows.first()).toHaveAttribute('data-testid', firstOnPage2 as string);
 
 		// Jusqu'à la dernière page.
 		while (await page.getByTestId('leases-pagination-next').isEnabled()) {
 			await page.getByTestId('leases-pagination-next').click();
 			await expect(page.getByTestId('leases-pagination-prev')).toBeEnabled();
 		}
+		await expect(page).toHaveURL(new RegExp(`offset=${lastOffset}$`));
 		await expect(rows).toHaveCount(lastCount);
 		await expect(page.getByTestId('leases-pagination-next')).toBeDisabled();
 
-		// Retour à la première page.
+		// Retour à la première page : l'adresse perd la page.
 		while (await page.getByTestId('leases-pagination-prev').isEnabled()) {
 			await page.getByTestId('leases-pagination-prev').click();
 		}
-		await expect(rows).toHaveCount(20);
+		await expect(rows).toHaveCount(50);
+		await expect(page).toHaveURL(/\/leases$/);
 		await expect(page.getByTestId('leases-pagination-prev')).toBeDisabled();
+
+		// La case des archivés vit aussi dans l'adresse, et ramène à la première page.
+		await page.getByTestId('leases-include-archived').check();
+		await expect(page).toHaveURL(/\/leases\?includeArchived=true$/);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -566,30 +668,43 @@ test('codes TVA illisibles : un avis, le champ masqué ; préavis non entier ref
 
 	await page.locator('#lease-f-noticeMonths').fill('3 mois');
 	await page.getByTestId('lease-save').click();
-	await expect(page.getByTestId('lease-error-noticeMonths')).toBeVisible();
+	await expect(page.locator('#lease-f-noticeMonths-error')).toBeVisible();
 	// Le code TVA est facultatif : son échec de lecture ne fait refuser aucun champ.
 	await expect(page.getByTestId('lease-error-vat-code')).toHaveCount(0);
 	// Une saisie corrigée efface son refus.
 	await page.locator('#lease-f-noticeMonths').fill('3');
-	await expect(page.getByTestId('lease-error-noticeMonths')).toHaveCount(0);
+	await expect(page.locator('#lease-f-noticeMonths-error')).toHaveCount(0);
 });
 
-test('lecture de la liste en échec : un avis, jamais « Aucun bail » (L-6) ; /leases/abc : fiche introuvable (L-9)', async ({
+test('lecture de la liste en échec : un avis avec Réessayer, jamais « Aucun bail » (L-6) ; /leases/abc : fiche introuvable (L-9)', async ({
 	page,
 }) => {
 	await loginAdmin(page);
-	await page.route('**/api/v1/leases?**', (route) =>
-		route.fulfill({
+	let fail = true;
+	let reads = 0;
+	await page.route('**/api/v1/leases?**', (route) => {
+		reads += 1;
+		if (!fail) return route.continue();
+		return route.fulfill({
 			status: 500,
 			contentType: 'application/json',
 			body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
-		}),
-	);
+		});
+	});
 	await page.goto('/leases');
-	await expect(page.getByTestId('leases-load-error')).toBeVisible();
+	const avis = page.getByTestId('leases-load-error');
+	await expect(avis).toBeVisible();
+	await expect(avis).toHaveAttribute('role', 'alert');
 	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
 	// Un seul avis : la liste ne lit plus que `GET /leases` (80-1c).
 	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
+	// *Réessayer* relit la liste (80-1d) ; réussie, l'avis disparaît.
+	const avant = reads;
+	fail = false;
+	await page.getByTestId('leases-list-retry').click();
+	await expect(avis).toHaveCount(0);
+	expect(reads).toBeGreaterThan(avant);
+	await expect(page.getByTestId('leases-results')).toBeVisible();
 
 	await page.goto('/leases/abc');
 	await expect(page.getByTestId('lease-notfound')).toBeVisible();
