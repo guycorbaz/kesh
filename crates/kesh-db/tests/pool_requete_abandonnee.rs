@@ -62,6 +62,25 @@ async fn relais_gelable(pool: &MySqlPool, gel: Arc<AtomicBool>) -> u16 {
     port
 }
 
+/// Pool `options` vers le serveur de `pool`, à travers un relais gelable par
+/// `gel`.
+async fn pool_par_le_relais(
+    pool: &MySqlPool,
+    gel: Arc<AtomicBool>,
+    options: MySqlPoolOptions,
+) -> MySqlPool {
+    let port = relais_gelable(pool, gel).await;
+    options
+        .connect_with(
+            (*pool.connect_options())
+                .clone()
+                .host("127.0.0.1")
+                .port(port),
+        )
+        .await
+        .expect("pool à travers le relais")
+}
+
 async fn id_de_connexion(conn: &mut sqlx::MySqlConnection) -> u64 {
     sqlx::query_scalar("SELECT CONNECTION_ID()")
         .fetch_one(conn)
@@ -91,22 +110,13 @@ async fn abandon_pendant_la_preparation(
     attente: Duration,
 ) -> (u64, Option<u64>) {
     let gel = Arc::new(AtomicBool::new(false));
-    let port = relais_gelable(pool, gel.clone()).await;
     let options = MySqlPoolOptions::new().max_connections(1);
     let options = if avec_crochet {
         avec_remise_a_zero_de_session(options)
     } else {
         options
     };
-    let p1 = options
-        .connect_with(
-            (*pool.connect_options())
-                .clone()
-                .host("127.0.0.1")
-                .port(port),
-        )
-        .await
-        .expect("pool d'une connexion");
+    let p1 = pool_par_le_relais(pool, gel.clone(), options).await;
 
     let mut conn = p1.acquire().await.expect("acquisition");
     let abandonnee = id_de_connexion(&mut conn).await;
@@ -156,6 +166,114 @@ async fn requete_abandonnee_pendant_sa_preparation_la_connexion_est_remplacee(po
     assert!(
         !session_ouverte(&pool, abandonnee).await,
         "la session abandonnée est fermée sur le serveur"
+    );
+}
+
+/// Un `BEGIN` abandonné entre son envoi et la lecture de sa réponse
+/// (sqlx-mysql 0.8.6, `transaction.rs` : `transaction_depth` n'est augmenté
+/// qu'**après** `conn.execute("BEGIN").await?`) : aucun `Transaction` n'existe,
+/// sqlx ne met donc aucun `ROLLBACK` en file, alors que le serveur a ouvert la
+/// transaction. La connexion ne doit pas revenir au pool avec cette
+/// transaction : une écriture faite ensuite hors transaction y entrerait,
+/// invisible des autres connexions, et serait perdue à la fermeture de la
+/// connexion.
+///
+/// Rend ce que l'on constate ensuite : `@@in_transaction` au ré-emprunt, puis
+/// le nombre de lignes qu'une **autre** connexion voit d'une écriture faite
+/// hors transaction sur le pool, avant et après la fermeture de celui-ci.
+///
+/// `test_before_acquire(false)` : le `ping` d'acquisition serait gelé lui
+/// aussi, et l'abandon tomberait sur lui au lieu du `BEGIN`. Pour la même
+/// raison, le gel n'est posé qu'une fois la connexion revenue au pool
+/// (restitution finie).
+async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64) {
+    sqlx::query("CREATE TABLE sonde_1666 (v INT NOT NULL) ENGINE=InnoDB")
+        .execute(pool)
+        .await
+        .expect("table de sonde");
+    let gel = Arc::new(AtomicBool::new(false));
+    let options = MySqlPoolOptions::new()
+        .max_connections(1)
+        .test_before_acquire(false);
+    let options = if avec_crochet {
+        avec_remise_a_zero_de_session(options)
+    } else {
+        options
+    };
+    let p1 = pool_par_le_relais(pool, gel.clone(), options).await;
+    drop(p1.acquire().await.expect("acquisition"));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while p1.num_idle() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("montage : la connexion devait revenir au pool");
+
+    gel.store(true, Ordering::SeqCst);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), p1.begin())
+            .await
+            .is_err(),
+        "montage : le BEGIN devait attendre la réponse gelée"
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    gel.store(false, Ordering::SeqCst);
+
+    let mut conn = tokio::time::timeout(DELAI_REMISE_A_ZERO + Duration::from_secs(3), p1.acquire())
+        .await
+        .expect("le pool sert de nouveau")
+        .expect("acquisition");
+    let en_transaction: i64 = sqlx::query_scalar("SELECT CAST(@@in_transaction AS SIGNED)")
+        .fetch_one(&mut *conn)
+        .await
+        .expect("@@in_transaction");
+    drop(conn);
+
+    // Une écriture hors transaction, comme en font les routes (`execute(&pool)`).
+    sqlx::query("INSERT INTO sonde_1666 (v) VALUES (1)")
+        .execute(&p1)
+        .await
+        .expect("écriture hors transaction");
+    // Lue d'une autre connexion, une fois la connexion de l'écriture rendue.
+    drop(p1.acquire().await.expect("restitution terminée"));
+    let visibles: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sonde_1666")
+        .fetch_one(pool)
+        .await
+        .expect("lecture de la sonde");
+    p1.close().await;
+    let apres_fermeture: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sonde_1666")
+        .fetch_one(pool)
+        .await
+        .expect("lecture de la sonde");
+    (en_transaction, visibles, apres_fermeture)
+}
+
+/// Avec le crochet du pool de l'API : la connexion d'un `BEGIN` abandonné ne
+/// revient pas au pool en transaction, et l'écriture suivante est validée.
+#[sqlx::test(migrations = "./test-schema")]
+async fn begin_abandonne_la_connexion_ne_revient_pas_en_transaction(pool: MySqlPool) {
+    assert_eq!(
+        begin_abandonne(&pool, true).await,
+        (0, 1, 1),
+        "⛔ (@@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
+         fermeture du pool) : la connexion d'un BEGIN abandonné est revenue au pool avec sa \
+         transaction ouverte, et l'écriture suivante, annoncée réussie, est perdue"
+    );
+}
+
+/// Témoin du montage — sans crochet, la transaction du `BEGIN` abandonné reste
+/// ouverte (le `ping` de restitution de sqlx ne la voit pas) : l'abandon tombe
+/// donc bien entre l'envoi du `BEGIN` et la lecture de sa réponse. Si ce test
+/// rougit après une montée de sqlx, c'est que sqlx traite désormais le cas :
+/// relire `sqlx-mysql`, `transaction.rs`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn temoin_sans_crochet_le_begin_abandonne_reste_ouvert(pool: MySqlPool) {
+    assert_eq!(
+        begin_abandonne(&pool, false).await,
+        (1, 0, 0),
+        "(@@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
+         fermeture du pool)"
     );
 }
 
