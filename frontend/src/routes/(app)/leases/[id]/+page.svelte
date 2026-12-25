@@ -1,7 +1,16 @@
 <script lang="ts">
+	/**
+	 * La fiche d'un bail (Story 80-1b), à la charte d'interface (Story 80-1d) : le refus général est
+	 * un `Notice` (avec *Recharger* après une modification concurrente) ; *Archiver* est un bouton
+	 * contour qui archive aussitôt, sans fenêtre (geste réversible par *Réactiver*, charte ME5), et
+	 * reste désactivé, avec sa bulle, tant que la fiche porte des modifications non enregistrées :
+	 * l'archivage relit la fiche et remonte le formulaire, la saisie serait perdue sans un mot.
+	 */
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { isApiError } from '$lib/shared/utils/api-client';
@@ -13,9 +22,7 @@
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import LeaseForm, { type LeaseFailure } from '$lib/features/leases/LeaseForm.svelte';
-	import LeaseBanner from '$lib/features/leases/LeaseBanner.svelte';
-	import LeaseArchiveDialog from '$lib/features/leases/LeaseArchiveDialog.svelte';
-	import { getLease, reactivateLease } from '$lib/features/leases/leases.api';
+	import { archiveLease, getLease, reactivateLease } from '$lib/features/leases/leases.api';
 	import { refusalPlace } from '$lib/features/leases/lease-helpers';
 	import type { LeaseResponse } from '$lib/features/leases/leases.types';
 
@@ -26,8 +33,9 @@
 	let loading = $state(true);
 	let notFound = $state(false);
 	let banner = $state<LeaseFailure | null>(null);
-	let archiveOpen = $state(false);
 	let busy = $state(false);
+	/** La fiche porte des modifications non enregistrées (rendu par `LeaseForm`). */
+	let formDirty = $state(false);
 	// Remonte le formulaire après chaque lecture : ses valeurs repartent de la fiche lue.
 	let loadCount = $state(0);
 
@@ -87,20 +95,20 @@
 		await apply(saved);
 	}
 
-	async function onArchived(archived: LeaseResponse) {
-		banner = null;
-		notifySuccess(i18nMsg('leases-archived-done', 'Fiche de bail archivée.'));
-		await apply(archived);
-	}
-
-	/** Réactiver : aucun dialogue ; l'erreur va au bandeau de la fiche. */
-	async function reactivate() {
-		if (!lease || busy) return;
+	/** Archiver ou réactiver : aucune fenêtre ; réussite par un toast, refus à l'avis de la fiche. */
+	async function toggleArchive(archive: boolean) {
+		if (!lease || busy || (archive && formDirty)) return;
 		busy = true;
 		banner = null;
 		try {
-			const res = await reactivateLease(lease.id, lease.version);
-			notifySuccess(i18nMsg('leases-reactivated-done', 'Fiche de bail réactivée.'));
+			const res = archive
+				? await archiveLease(lease.id, lease.version)
+				: await reactivateLease(lease.id, lease.version);
+			notifySuccess(
+				archive
+					? i18nMsg('leases-archived-done', 'Fiche de bail archivée.')
+					: i18nMsg('leases-reactivated-done', 'Fiche de bail réactivée.')
+			);
 			await apply(res);
 		} catch (err) {
 			const message = errorMessageOf(err);
@@ -115,6 +123,12 @@
 		}
 	}
 </script>
+
+{#snippet reloadAction()}
+	<Button variant="outline" size="sm" onclick={reloadNow} data-testid="lease-banner-reload">
+		{i18nMsg('leases-banner-reload', 'Recharger')}
+	</Button>
+{/snippet}
 
 <svelte:head>
 	<title>{i18nMsg('leases-detail-title', 'Fiche de bail')} — Kesh</title>
@@ -138,12 +152,37 @@
 	>
 		{#snippet actions()}
 			{#if canWrite}
-				{#if lease?.active}
-					<Button onclick={() => (archiveOpen = true)} data-testid="lease-archive">
+				{#if lease?.active && formDirty}
+					<!-- Un <button disabled> ne reçoit pas le survol : le déclencheur de la bulle est un
+					     <span> qui l'enveloppe (snippet `child`, patron d'`invoices/[id]`). -->
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<span {...props} data-testid="lease-archive-dirty-wrapper">
+									<Button variant="outline" disabled data-testid="lease-archive">
+										{i18nMsg('leases-archive', 'Archiver')}
+									</Button>
+								</span>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content class="max-w-xs">
+							{i18nMsg(
+								'leases-archive-dirty-hint',
+								'Enregistrez ou annulez vos modifications avant d’archiver.'
+							)}
+						</Tooltip.Content>
+					</Tooltip.Root>
+				{:else if lease?.active}
+					<Button
+						variant="outline"
+						onclick={() => toggleArchive(true)}
+						disabled={busy}
+						data-testid="lease-archive"
+					>
 						{i18nMsg('leases-archive', 'Archiver')}
 					</Button>
 				{:else}
-					<Button onclick={reactivate} disabled={busy} data-testid="lease-reactivate">
+					<Button onclick={() => toggleArchive(false)} disabled={busy} data-testid="lease-reactivate">
 						{i18nMsg('leases-reactivate', 'Réactiver')}
 					</Button>
 				{/if}
@@ -152,11 +191,16 @@
 	</PageHeader>
 
 	{#if banner}
-		<LeaseBanner
-			message={banner.message}
-			showReload={banner.reload === 'invite'}
-			onReload={reloadNow}
-		/>
+		<!-- *Recharger* après une modification concurrente seulement ; la fiche n'est relue qu'au clic. -->
+		<div class="mb-4">
+			<Notice
+				tone="erreur"
+				data-testid="lease-banner"
+				action={banner.reload === 'invite' ? reloadAction : undefined}
+			>
+				{banner.message}
+			</Notice>
+		</div>
 	{/if}
 
 	{#if !lease.active}
@@ -176,10 +220,7 @@
 			{onSaved}
 			{onFailure}
 			onSubmitStart={() => (banner = null)}
+			bind:dirty={formDirty}
 		/>
 	{/key}
-
-	{#if canWrite && lease.active}
-		<LeaseArchiveDialog bind:open={archiveOpen} {lease} {onArchived} {onFailure} />
-	{/if}
 {/if}
