@@ -105,7 +105,8 @@ pub struct NewLease {
 }
 
 /// Une fiche lue avec ses lignes (triées par date croissante), le nom de son
-/// locataire et le code court de son code TVA (`None` sans code).
+/// locataire, le code court de son code TVA (`None` sans code) et le code par
+/// défaut de son compte du loyer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeaseWithRents {
     pub lease: Lease,
@@ -113,5 +114,9 @@ pub struct LeaseWithRents {
     /// Le code court (`vat_codes.code`) du code TVA porté, lu par la jointure
     /// de lecture, pour l'audit.
     pub vat_code: Option<String>,
+    /// Le code TVA par défaut du compte du loyer (`accounts.default_vat_code_id`),
+    /// lu avec la fiche pour l'avertissement `vatCodeIssue` d'un bail sans code
+    /// (Story 80-1c) ; `None` si le compte n'en porte pas.
+    pub rent_account_default_vat_code_id: Option<i64>,
     pub rents: Vec<LeaseRent>,
 }

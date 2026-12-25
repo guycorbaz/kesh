@@ -15,6 +15,8 @@
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use std::collections::HashMap;
+
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -24,7 +26,7 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::lease::{LeaseFields, LeaseWithRents, NewLease, NewLeaseRent};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::leases::{self, LeaseListQuery};
-use kesh_db::repositories::vat_lines;
+use kesh_db::repositories::{vat_codes, vat_lines, vat_settings};
 
 use crate::AppState;
 use crate::contact_guard::{ContactRefusal, contact_of_company};
@@ -166,6 +168,9 @@ pub struct LeaseListItem {
     pub rent_account_id: i64,
     /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
     pub vat_code_id: Option<i64>,
+    /// Ce que le code a de défectueux à la date du prochain loyer
+    /// ([`vat_code_issues`]) ; `null` sans avertissement.
+    pub vat_code_issue: Option<&'static str>,
     pub created_at: NaiveDateTime,
     pub active: bool,
     pub version: i32,
@@ -196,6 +201,9 @@ pub struct LeaseResponse {
     pub rent_account_id: i64,
     /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
     pub vat_code_id: Option<i64>,
+    /// Ce que le code a de défectueux à la date du prochain loyer
+    /// ([`vat_code_issues`]) ; `null` sans avertissement.
+    pub vat_code_issue: Option<&'static str>,
     /// Triées par date croissante.
     pub rents: Vec<RentResponse>,
     pub state: &'static str,
@@ -228,7 +236,7 @@ fn state_and_rent(l: &LeaseWithRents, today: NaiveDate) -> (&'static str, Option
 }
 
 impl LeaseListItem {
-    fn new(l: LeaseWithRents, today: NaiveDate) -> Self {
+    fn new(l: LeaseWithRents, today: NaiveDate, vat_code_issue: Option<&'static str>) -> Self {
         let (state, current_rent) = state_and_rent(&l, today);
         Self {
             id: l.lease.id,
@@ -243,6 +251,7 @@ impl LeaseListItem {
             current_rent,
             rent_account_id: l.lease.rent_account_id,
             vat_code_id: l.lease.vat_code_id,
+            vat_code_issue,
             created_at: l.lease.created_at,
             active: l.lease.active,
             version: l.lease.version,
@@ -251,7 +260,7 @@ impl LeaseListItem {
 }
 
 impl LeaseResponse {
-    fn new(l: LeaseWithRents, today: NaiveDate) -> Self {
+    fn new(l: LeaseWithRents, today: NaiveDate, vat_code_issue: Option<&'static str>) -> Self {
         let (state, current_rent) = state_and_rent(&l, today);
         let f = l.lease;
         Self {
@@ -278,6 +287,7 @@ impl LeaseResponse {
             remark: f.remark,
             rent_account_id: f.rent_account_id,
             vat_code_id: f.vat_code_id,
+            vat_code_issue,
             rents: l
                 .rents
                 .into_iter()
@@ -408,6 +418,93 @@ async fn check_vat_code(
     }
 }
 
+/// L'avertissement `vatCodeIssue` de chaque fiche de `fiches`, dans leur ordre
+/// (Story 80-1c, AC-8). La règle est dans `kesh-core`
+/// ([`rules::lease_vat_code_issue`]) ; ici, seulement les lectures :
+///
+/// - la date de jugement de chaque fiche est celle de son **prochain loyer**
+///   ([`rules::prochain_loyer_facturable`]) ; une fiche archivée, ou sans loyer
+///   à venir, n'a pas de date et ne porte aucun avertissement ;
+/// - si aucune fiche n'a de date, rien n'est lu ;
+/// - sinon **une** lecture des codes de la société, et **une** lecture du
+///   statut TVA par date distincte (une page de baux en a une ou deux : le
+///   prochain 1er, et le mois d'entrée des baux à venir).
+///
+/// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
+/// passer pour un « bail sans code ».
+async fn vat_code_issues(
+    state: &AppState,
+    company_id: i64,
+    fiches: &[&LeaseWithRents],
+    today: NaiveDate,
+) -> Result<Vec<Option<&'static str>>, AppError> {
+    let jours: Vec<Option<NaiveDate>> = fiches
+        .iter()
+        .map(|l| {
+            if l.lease.active {
+                rules::prochain_loyer_facturable(l.lease.start_date, l.lease.end_date, today)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if jours.iter().all(Option::is_none) {
+        return Ok(vec![None; fiches.len()]);
+    }
+    let codes: HashMap<i64, _> = vat_codes::list_by_company(&state.pool, company_id, true)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect();
+    let mut statuts = HashMap::new();
+    for jour in jours.iter().flatten() {
+        if !statuts.contains_key(jour) {
+            let statut = vat_settings::status_at(&state.pool, company_id, *jour).await?;
+            statuts.insert(*jour, statut);
+        }
+    }
+    let mut issues = Vec::with_capacity(fiches.len());
+    for (l, jour) in fiches.iter().zip(&jours) {
+        let Some(jour) = jour else {
+            issues.push(None);
+            continue;
+        };
+        let code = match l.lease.vat_code_id {
+            None => None,
+            Some(id) => match codes.get(&id) {
+                Some(c) => Some(vat_lines::code_lu(c)?),
+                None => {
+                    issues.push(None);
+                    continue;
+                }
+            },
+        };
+        let defaut = match l
+            .rent_account_default_vat_code_id
+            .and_then(|id| codes.get(&id))
+        {
+            Some(c) => Some(vat_lines::code_lu(c)?),
+            None => None,
+        };
+        issues.push(
+            rules::lease_vat_code_issue(code.as_ref(), statuts.get(jour), defaut.as_ref())
+                .map(rules::LeaseVatCodeIssue::as_str),
+        );
+    }
+    Ok(issues)
+}
+
+/// La réponse d'une fiche entière, son avertissement calculé.
+async fn lease_response(
+    state: &AppState,
+    company_id: i64,
+    lease: LeaseWithRents,
+) -> Result<LeaseResponse, AppError> {
+    let today = state.horloge.aujourd_hui();
+    let issue = vat_code_issues(state, company_id, &[&lease], today).await?[0];
+    Ok(LeaseResponse::new(lease, today, issue))
+}
+
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
@@ -450,11 +547,19 @@ pub async fn list_leases(
     )
     .await?;
     let today = state.horloge.aujourd_hui();
+    let issues = vat_code_issues(
+        &state,
+        company.id,
+        &result.items.iter().collect::<Vec<_>>(),
+        today,
+    )
+    .await?;
     Ok(Json(ListResponse {
         items: result
             .items
             .into_iter()
-            .map(|l| LeaseListItem::new(l, today))
+            .zip(issues)
+            .map(|(l, issue)| LeaseListItem::new(l, today, issue))
             .collect(),
         total: result.total,
         limit: result.limit,
@@ -472,7 +577,7 @@ pub async fn get_lease(
     let lease = leases::find_by_id(&state.pool, company.id, id)
         .await?
         .ok_or(DbError::NotFound)?;
-    Ok(Json(LeaseResponse::new(lease, state.horloge.aujourd_hui())))
+    Ok(Json(lease_response(&state, company.id, lease).await?))
 }
 
 /// `POST /api/v1/leases` — crée une fiche. Ordre : règles de `kesh-core`,
@@ -504,7 +609,7 @@ pub async fn create_lease(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(LeaseResponse::new(created, state.horloge.aujourd_hui())),
+        Json(lease_response(&state, company.id, created).await?),
     ))
 }
 
@@ -560,10 +665,7 @@ pub async fn update_lease(
         fields,
     )
     .await?;
-    Ok(Json(LeaseResponse::new(
-        updated,
-        state.horloge.aujourd_hui(),
-    )))
+    Ok(Json(lease_response(&state, company.id, updated).await?))
 }
 
 /// `PUT /api/v1/leases/{id}/archive` — archive une fiche active.
@@ -582,7 +684,7 @@ pub async fn archive_lease(
         Acteur::from(&current_user),
     )
     .await?;
-    Ok(Json(LeaseResponse::new(lease, state.horloge.aujourd_hui())))
+    Ok(Json(lease_response(&state, company.id, lease).await?))
 }
 
 /// `PUT /api/v1/leases/{id}/reactivate` — réactive une fiche archivée, sans
@@ -602,5 +704,5 @@ pub async fn reactivate_lease(
         Acteur::from(&current_user),
     )
     .await?;
-    Ok(Json(LeaseResponse::new(lease, state.horloge.aujourd_hui())))
+    Ok(Json(lease_response(&state, company.id, lease).await?))
 }

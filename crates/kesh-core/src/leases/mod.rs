@@ -1,8 +1,8 @@
 //! Fiche de bail — la part **pure** (Story 80-1a, #223).
 //!
 //! Une fiche de bail lie un locataire (un contact) et un objet loué ; elle porte
-//! le loyer avec son **historique daté**, le compte du loyer, le taux de TVA et,
-//! pour information seulement, les autres éléments du bail (préavis, termes de
+//! le loyer avec son **historique daté**, le compte du loyer, un code TVA
+//! facultatif (Story 80-1c) et, pour information seulement, les autres éléments du bail (préavis, termes de
 //! résiliation, taux de référence, IPC, garantie, remarque, échéance notée).
 //!
 //! Ce module rassemble ce qui se décide **sans base** :
@@ -12,13 +12,21 @@
 //! - [`rent_at`] : le loyer en vigueur à une date — la ligne la plus récente dont
 //!   la date est antérieure ou égale à cette date ; aucun avant l'entrée ;
 //! - [`lease_state`] : l'état affiché (à venir, en cours, terminé), calculé et
-//!   jamais stocké ; « archivé » prime et se décide chez l'appelant.
+//!   jamais stocké ; « archivé » prime et se décide chez l'appelant ;
+//! - [`prochain_loyer_facturable`] et [`lease_vat_code_issue`] (Story 80-1c) :
+//!   la date du prochain loyer, et l'avertissement du code TVA jugé à cette date.
 //!
 //! Kesh ne calcule rien d'autre : ni adaptation du loyer, ni délai de
 //! résiliation, ni écriture pour la garantie.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
+
+use crate::accounting::vat_lines::{
+    CodeLu, ServiceDocumentsCodes, code_de_vente_admis, service_documents_codes,
+};
+use crate::accounting::vat_settings::StatutTva;
+use crate::exchange_rates::{first_of_month, next_month};
 
 /// Longueur maximale (en caractères) du libellé de l'objet loué.
 pub const MAX_OBJECT_LABEL_LEN: usize = 255;
@@ -370,6 +378,112 @@ pub fn lease_state(start: NaiveDate, end: Option<NaiveDate>, today: NaiveDate) -
         LeaseState::Ended
     } else {
         LeaseState::Current
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-1c — le code TVA du bail
+// ---------------------------------------------------------------------------
+
+/// La date du **prochain loyer facturable** d'un bail, `None` s'il n'y en a
+/// plus (Story 80-1c, AC-8). Les factures de loyer sont datées du 1er du mois :
+///
+/// - le jour même s'il est un 1er, sinon le 1er du mois suivant ;
+/// - pour un bail à venir, le 1er du mois de l'entrée, s'il est plus tard ;
+/// - aucun si la fin du bail précède cette date (bail terminé, ou qui le sera
+///   avant le prochain 1er).
+///
+/// « Archivé » se décide chez l'appelant, comme pour [`lease_state`].
+pub fn prochain_loyer_facturable(
+    debut: NaiveDate,
+    fin: Option<NaiveDate>,
+    aujourd_hui: NaiveDate,
+) -> Option<NaiveDate> {
+    let prochain_premier = if aujourd_hui.day() == 1 {
+        aujourd_hui
+    } else {
+        next_month(aujourd_hui)
+    };
+    let jour = prochain_premier.max(first_of_month(debut));
+    if fin.is_some_and(|fin| fin < jour) {
+        None
+    } else {
+        Some(jour)
+    }
+}
+
+/// Ce que le code TVA d'un bail a de défectueux à la date du prochain loyer
+/// (`vatCodeIssue` de l'API).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseVatCodeIssue {
+    /// Le code est désactivé.
+    Inactive,
+    /// Le code impose la TVA, la société n'est pas inscrite à cette date.
+    NotRegistered,
+    /// Le code impose la TVA, l'année TVA de cette date n'est pas réglée.
+    YearNotSet,
+    /// Le code ne vaut pas pour la méthode de décompte de l'année.
+    NotValidForMethod,
+    /// Bail sans code, alors que la facture exigera un code sur chaque ligne et
+    /// que le compte du loyer n'a pas de code par défaut utilisable.
+    CodeRequired,
+}
+
+impl LeaseVatCodeIssue {
+    /// Représentation JSON.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::NotRegistered => "not_registered",
+            Self::YearNotSet => "year_not_set",
+            Self::NotValidForMethod => "not_valid_for_method",
+            Self::CodeRequired => "code_required",
+        }
+    }
+}
+
+/// L'avertissement du code TVA d'un bail (Story 80-1c, AC-8), **seule écriture
+/// de la règle** :
+///
+/// - `code` : le code du bail ; `None` signifie **bail sans code**, rien
+///   d'autre (un code porté mais introuvable se traite chez l'appelant, qui
+///   n'appelle pas cette fonction) ;
+/// - `statut` : le statut TVA de la société à la date du prochain loyer
+///   ([`prochain_loyer_facturable`]) ; `None` pour un bail **non facturable**
+///   (archivé, terminé), qui ne porte aucun avertissement ;
+/// - `defaut` : le code par défaut du compte du loyer, `None` s'il n'en porte
+///   pas.
+///
+/// **Bail sans code** : `CodeRequired` si et seulement si les documents de la
+/// date s'écrivent codés ([`service_documents_codes`] rend `Servi` : méthode
+/// effective, contre-prestations convenues) et que le défaut n'est pas
+/// utilisable. Un défaut est **utilisable** s'il est actif, de vente admis
+/// ([`code_de_vente_admis`]) et sans catégorie de taux : la ligne d'un bail sans
+/// code est à 0 %, et la proposition n'est posée que si son taux concorde.
+/// Limite assumée : les équivalences et le filtre de méthode de la proposition
+/// ne sont pas reproduits ici (la validation de la facture reste juge).
+///
+/// **Bail codé** : provisoirement aucun avertissement — voir le commentaire du
+/// bras.
+pub fn lease_vat_code_issue(
+    code: Option<&CodeLu>,
+    statut: Option<&StatutTva>,
+    defaut: Option<&CodeLu>,
+) -> Option<LeaseVatCodeIssue> {
+    let statut = statut?;
+    match code {
+        // PROVISOIRE (Story 80-1c, tâche T7) : le jugement d'un bail codé
+        // (`Inactive`, `NotRegistered`, `YearNotSet`, `NotValidForMethod`) attend
+        // la fonction commune `premier_refus_de_fond` de `vat_lines`,
+        // qui porte seule l'ordre des refus de fond d'un code. D'ici là, un bail
+        // codé ne porte aucun avertissement ; la story ne se clôt pas avec ce bras.
+        Some(_) => None,
+        None => {
+            let defaut_utilisable = defaut
+                .is_some_and(|d| d.active && code_de_vente_admis(d) && d.rate_category.is_none());
+            (service_documents_codes(statut) == ServiceDocumentsCodes::Servi && !defaut_utilisable)
+                .then_some(LeaseVatCodeIssue::CodeRequired)
+        }
     }
 }
 

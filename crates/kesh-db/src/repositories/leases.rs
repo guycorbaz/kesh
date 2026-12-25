@@ -38,22 +38,26 @@ const COLUMNS: &str = "l.id, l.company_id, l.contact_id, l.object_label, l.objec
 /// Colonnes de `lease_rents`, préfixées par l'alias `r`.
 const RENT_COLUMNS: &str = "r.id, r.lease_id, r.valid_from, r.rent_amount, r.created_at";
 
-/// Une ligne lue : la fiche, le nom de son locataire et le code court de son
-/// code TVA.
+/// Une ligne lue : la fiche, le nom de son locataire, le code court de son
+/// code TVA et le code par défaut de son compte du loyer.
 #[derive(sqlx::FromRow)]
 struct LeaseRow {
     #[sqlx(flatten)]
     lease: Lease,
     contact_name: String,
     vat_code: Option<String>,
+    rent_account_default_vat_code_id: Option<i64>,
 }
 
-/// Les colonnes lues à côté de la fiche. Le code court vient d'une
-/// sous-requête scalaire, non d'une jointure : une lecture `FOR UPDATE` de la
-/// fiche ne verrouille pas la ligne de `vat_codes` (un verrou de lecture de la
-/// requête externe ne s'étend pas à une sous-requête).
+/// Les colonnes lues à côté de la fiche. Le code court et le code par défaut
+/// du compte du loyer viennent de sous-requêtes scalaires, non de jointures :
+/// une lecture `FOR UPDATE` de la fiche ne verrouille ni la ligne de
+/// `vat_codes` ni celle du compte (un verrou de lecture de la requête externe
+/// ne s'étend pas à une sous-requête).
 const JOINED_COLUMNS: &str = "c.name AS contact_name, \
-    (SELECT v.code FROM vat_codes v WHERE v.id = l.vat_code_id) AS vat_code";
+    (SELECT v.code FROM vat_codes v WHERE v.id = l.vat_code_id) AS vat_code, \
+    (SELECT a.default_vat_code_id FROM accounts a WHERE a.id = l.rent_account_id) \
+        AS rent_account_default_vat_code_id";
 const JOINS: &str = "JOIN contacts c ON c.id = l.contact_id";
 
 /// Snapshot JSON d'une fiche **et** de ses lignes pour l'audit (montants en
@@ -190,6 +194,7 @@ async fn read_in_tx(
         lease: row.lease,
         contact_name: row.contact_name,
         vat_code: row.vat_code,
+        rent_account_default_vat_code_id: row.rent_account_default_vat_code_id,
         rents,
     }))
 }
@@ -421,6 +426,7 @@ pub async fn list_by_company(
                 lease: row.lease,
                 contact_name: row.contact_name,
                 vat_code: row.vat_code,
+                rent_account_default_vat_code_id: row.rent_account_default_vat_code_id,
                 rents: lease_rents,
             }
         })

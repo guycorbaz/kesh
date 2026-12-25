@@ -52,7 +52,9 @@ fn test_config() -> Config {
     )
 }
 
-async fn spawn_app(pool: MySqlPool) -> TestApp {
+/// Le serveur de test, l'horloge arrêtée sur `instant` s'il est donné (Story
+/// 80-1c : `vatCodeIssue` se juge à la date du prochain loyer).
+async fn spawn_app_a(pool: MySqlPool, instant: Option<chrono::DateTime<Utc>>) -> TestApp {
     let config = test_config();
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -67,6 +69,10 @@ async fn spawn_app(pool: MySqlPool) -> TestApp {
     );
     kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
     let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
+    let state = match instant {
+        Some(instant) => common::horloge::avec_horloge(state, instant),
+        None => state,
+    };
     let app = build_router(state, "nonexistent-static-dir".to_string());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
@@ -138,8 +144,13 @@ async fn contact(pool: &MySqlPool, company_id: i64, nom: &str) -> i64 {
 }
 
 async fn monter(pool: &MySqlPool) -> Ctx {
+    monter_a(pool, None).await
+}
+
+/// [`monter`], l'horloge du serveur arrêtée sur `instant` s'il est donné.
+async fn monter_a(pool: &MySqlPool, instant: Option<chrono::DateTime<Utc>>) -> Ctx {
     let s = seed_accounting_company(pool).await.unwrap();
-    let app = spawn_app(pool.clone()).await;
+    let app = spawn_app_a(pool.clone(), instant).await;
     let jwt = forge_jwt(s.admin_user_id, "Admin", s.company_id);
     let contact = contact(pool, s.company_id, "Jean Exemple").await;
     let loyers = compte(pool, s.company_id, "3400", "Revenue").await;
@@ -331,6 +342,7 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
         "remark",
         "rentAccountId",
         "vatCodeId",
+        "vatCodeIssue",
         "rents",
         "state",
         "currentRent",
@@ -439,6 +451,7 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
         "currentRent",
         "rentAccountId",
         "vatCodeId",
+        "vatCodeIssue",
         "createdAt",
         "active",
         "version",
@@ -1738,4 +1751,279 @@ async fn le_code_d_un_bail_est_employe(pool: MySqlPool) {
     )
     .await;
     assert_eq!((st, code(&e)), (409, "VAT_CODE_IN_USE"), "{e}");
+}
+
+// ============================================================
+// Story 80-1c — `vatCodeIssue`, jugé à la date du prochain loyer (T2 : bail
+// sans code ; le bail codé attend la tâche T7)
+// ============================================================
+
+use kesh_core::accounting::vat_codes::VatMethod;
+use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
+
+/// Le 24 décembre 2026, 11 h à Zurich : le prochain loyer est celui du
+/// 1er janvier 2027.
+fn le_24_decembre_2026() -> chrono::DateTime<Utc> {
+    common::tva::instant("2026-12-24T10:00:00Z")
+}
+
+/// Méthode effective, contre-prestations convenues : la seule situation où un
+/// bail sans code peut porter `code_required`.
+fn effective_convenue(year: i32) -> common::tva::Annee {
+    (
+        year,
+        VatMethod::Effective,
+        VatPeriodicity::Quarterly,
+        VatConsideration::Agreed,
+    )
+}
+
+/// Un montage au 24 décembre 2026, la société inscrite dès 2020 avec les
+/// années données.
+async fn monter_inscrite(pool: &MySqlPool, annees: &[common::tva::Annee]) -> Ctx {
+    let ctx = monter_a(pool, Some(le_24_decembre_2026())).await;
+    common::tva::inscrire(pool, ctx.s.company_id, common::tva::d(2020, 1, 1), annees).await;
+    ctx
+}
+
+async fn lire(ctx: &Ctx, id: i64) -> Value {
+    let (st, b) = envoyer(
+        ctx,
+        reqwest::Method::GET,
+        &format!("/api/v1/leases/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{b}");
+    b
+}
+
+/// L'élément de la liste (archivées comprises) pour la fiche `id`.
+async fn dans_la_liste(ctx: &Ctx, id: i64) -> Value {
+    let (st, l) = envoyer(
+        ctx,
+        reqwest::Method::GET,
+        "/api/v1/leases?includeArchived=true",
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{l}");
+    l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == json!(id))
+        .expect("la fiche dans la liste")
+        .clone()
+}
+
+/// AC-8 — bail sans code d'une société en méthode effective et
+/// contre-prestations convenues : `code_required` tant que le compte du loyer
+/// n'a pas de code par défaut **utilisable** (actif, de vente, sans catégorie
+/// de taux). La liste porte le même avertissement que la fiche. Mutation
+/// M-défaut.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_sans_code_avertit_selon_le_defaut_du_compte(pool: MySqlPool) {
+    let ctx = monter_inscrite(&pool, &[effective_convenue(2026), effective_convenue(2027)]).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+
+    // Compte du loyer sans code par défaut.
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    assert_eq!(b["vatCodeId"], Value::Null);
+    assert_eq!(b["vatCodeIssue"], "code_required", "réponse du POST : {b}");
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "code_required");
+    assert_eq!(
+        dans_la_liste(&ctx, id).await["vatCodeIssue"],
+        "code_required"
+    );
+
+    // Défaut au code des loyers exclus, actif : plus d'avertissement.
+    let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
+    common::tva_contrepartie::defaut_du_compte(&pool, ctx.loyers, Some(exclu)).await;
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], Value::Null);
+    assert_eq!(dans_la_liste(&ctx, id).await["vatCodeIssue"], Value::Null);
+
+    // Défaut à un code d'une catégorie de taux : la ligne d'un bail sans code
+    // est à 0 %, la proposition ne serait pas posée.
+    let a_taux = common::tva::code(
+        &pool,
+        ctx.s.company_id,
+        ("VENTE-TAUX", "CH"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    common::tva_contrepartie::defaut_du_compte(&pool, ctx.loyers, Some(a_taux)).await;
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "code_required");
+
+    // Défaut désactivé.
+    common::tva_contrepartie::defaut_du_compte(&pool, ctx.loyers, Some(exclu)).await;
+    desactiver_code(&pool, exclu).await;
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "code_required");
+
+    // Les écritures rendent le champ, elles aussi.
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("autre remarque");
+    let (st, apres) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{apres}");
+    assert_eq!(apres["vatCodeIssue"], "code_required");
+}
+
+/// Le `vatCodeIssue` d'un bail sans code (compte sans code par défaut), au
+/// 24 décembre 2026, pour une société aux années données.
+async fn issue_du_bail_sans_code(pool: &MySqlPool, annees: &[common::tva::Annee]) -> Value {
+    let ctx = monter_inscrite(pool, annees).await;
+    let b = creer_ok(&ctx).await;
+    lire(&ctx, b["id"].as_i64().unwrap()).await["vatCodeIssue"].clone()
+}
+
+/// AC-8 — hors « effective et convenues », un bail sans code ne porte aucun
+/// avertissement : TDFN.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_sans_code_sans_avertissement_en_tdfn(pool: MySqlPool) {
+    let tdfn = (
+        2027,
+        VatMethod::NetTaxRate,
+        VatPeriodicity::HalfYearly,
+        VatConsideration::Agreed,
+    );
+    assert_eq!(
+        issue_du_bail_sans_code(&pool, &[effective_convenue(2026), tdfn]).await,
+        Value::Null
+    );
+}
+
+/// AC-8 — contre-prestations reçues.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_sans_code_sans_avertissement_en_contre_prestations_recues(pool: MySqlPool) {
+    let recues = (
+        2027,
+        VatMethod::Effective,
+        VatPeriodicity::Quarterly,
+        VatConsideration::Received,
+    );
+    assert_eq!(
+        issue_du_bail_sans_code(&pool, &[effective_convenue(2026), recues]).await,
+        Value::Null
+    );
+}
+
+/// AC-8, angle mort (iii) — l'année du prochain loyer (2027) non réglée :
+/// aucun avertissement, alors que l'année du jour (2026) l'est.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_sans_code_sans_avertissement_si_l_annee_du_loyer_n_est_pas_reglee(pool: MySqlPool) {
+    assert_eq!(
+        issue_du_bail_sans_code(&pool, &[effective_convenue(2026)]).await,
+        Value::Null
+    );
+}
+
+/// AC-8, Q-N5 — un bail archivé ne porte aucun avertissement ; réactivé, il le
+/// retrouve. Mutation M-archivé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_archive_sans_avertissement_puis_reactive(pool: MySqlPool) {
+    let ctx = monter_inscrite(&pool, &[effective_convenue(2026), effective_convenue(2027)]).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    assert_eq!(b["vatCodeIssue"], "code_required");
+
+    let (st, archive) = geste(&ctx, id, "archive", &b["version"]).await;
+    assert_eq!(st, 200, "{archive}");
+    assert_eq!(
+        archive["vatCodeIssue"],
+        Value::Null,
+        "réponse de l'archivage"
+    );
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], Value::Null);
+    assert_eq!(dans_la_liste(&ctx, id).await["vatCodeIssue"], Value::Null);
+
+    let (st, reactive) = geste(&ctx, id, "reactivate", &archive["version"]).await;
+    assert_eq!(st, 200, "{reactive}");
+    assert_eq!(reactive["vatCodeIssue"], "code_required");
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "code_required");
+}
+
+/// AC-8, Q-N5 — un bail terminé, ou qui le sera avant le prochain 1er, ne
+/// porte aucun avertissement ; une fin le jour même du prochain loyer, si.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_termine_sans_avertissement(pool: MySqlPool) {
+    let ctx = monter_inscrite(&pool, &[effective_convenue(2026), effective_convenue(2027)]).await;
+    for (objet, fin, attendu) in [
+        ("Terminé", "2025-12-31", Value::Null),
+        ("Finit avant le 1er", "2026-12-31", Value::Null),
+        ("Finit le 1er", "2027-01-01", json!("code_required")),
+    ] {
+        let mut c = corps(&ctx);
+        c["objectLabel"] = json!(objet);
+        c["endDate"] = json!(fin);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!(st, 201, "{b}");
+        assert_eq!(b["vatCodeIssue"], attendu, "fin au {fin}");
+        assert_eq!(
+            dans_la_liste(&ctx, b["id"].as_i64().unwrap()).await["vatCodeIssue"],
+            attendu,
+            "fin au {fin}, dans la liste"
+        );
+    }
+}
+
+/// AC-8, point 5 — l'avertissement se juge **à la date du prochain loyer**,
+/// non au jour même : une société en méthode effective et contre-prestations
+/// convenues dont l'inscription finit le 31 décembre 2026, années 2026 et 2027
+/// réglées. Le 24 décembre, le prochain loyer (1er janvier) tombe hors
+/// inscription : aucun avertissement — au jour même, le bail porterait
+/// `code_required`, ce que montre le témoin du 24 novembre (prochain loyer le
+/// 1er décembre, encore inscrit). Mutation M-jour.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avertissement_juge_au_prochain_loyer(pool: MySqlPool) {
+    let ctx = monter_a(&pool, Some(le_24_decembre_2026())).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_settings::create_registration_in_tx(
+        &mut tx,
+        ctx.s.company_id,
+        &kesh_db::entities::VatRegistrationFields {
+            registered_from: common::tva::d(2020, 1, 1),
+            registered_to: Some(common::tva::d(2026, 12, 31)),
+            vat_number: "CHE123456789".into(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    for year in [2026, 2027] {
+        sqlx::query(
+            "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+             VALUES (?, ?, 'effective', 'quarterly', 'agreed')",
+        )
+        .bind(ctx.s.company_id)
+        .bind(year)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    assert_eq!(
+        b["vatCodeIssue"],
+        Value::Null,
+        "le 24 décembre, le loyer du 1er janvier est hors inscription : {b}"
+    );
+    assert_eq!(dans_la_liste(&ctx, id).await["vatCodeIssue"], Value::Null);
+
+    // Témoin : le même bail, vu le 24 novembre (prochain loyer le 1er décembre).
+    let novembre = Ctx {
+        app: spawn_app_a(
+            pool.clone(),
+            Some(common::tva::instant("2026-11-24T10:00:00Z")),
+        )
+        .await,
+        jwt: ctx.jwt.clone(),
+        s: ctx.s.clone(),
+        contact: ctx.contact,
+        loyers: ctx.loyers,
+    };
+    assert_eq!(lire(&novembre, id).await["vatCodeIssue"], "code_required");
 }
