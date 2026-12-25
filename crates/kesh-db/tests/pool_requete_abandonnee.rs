@@ -14,6 +14,10 @@
 //! crochet (témoin), le `ping` de sqlx échoue sur ces paquets et la connexion
 //! est fermée puis remplacée.
 //!
+//! Second mécanisme, même montage : un `BEGIN` abandonné entre son envoi et
+//! la lecture de sa réponse laisse une transaction ouverte sur le serveur à
+//! l'insu de sqlx ; le crochet l'annule (`ROLLBACK` en tête).
+//!
 //! Le montage gèle la réponse du serveur par un relais TCP, pour abandonner la
 //! requête à coup sûr dans cette fenêtre.
 
@@ -163,10 +167,16 @@ async fn requete_abandonnee_pendant_sa_preparation_la_connexion_est_remplacee(po
         reprise, abandonnee,
         "une connexion au flux désynchronisé ne revient pas au pool"
     );
-    assert!(
-        !session_ouverte(&pool, abandonnee).await,
-        "la session abandonnée est fermée sur le serveur"
-    );
+    // Le relais et le serveur ferment la session pendant que le pool rouvre
+    // déjà une connexion : on lui laisse le temps de disparaître.
+    let fermee = tokio::time::timeout(Duration::from_secs(5), async {
+        while session_ouverte(&pool, abandonnee).await {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .is_ok();
+    assert!(fermee, "la session abandonnée est fermée sur le serveur");
 }
 
 /// Un `BEGIN` abandonné entre son envoi et la lecture de sa réponse
