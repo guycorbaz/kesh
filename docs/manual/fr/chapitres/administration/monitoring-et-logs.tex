@@ -41,6 +41,7 @@ sudo tail -n 100 ./log/kesh.$(date -u +%F).log
     \item Le fichier est sans couleurs, au format \texttt{pretty} par défaut. Avec \texttt{KESH\_LOG\_FILE\_FORMAT=json}, chaque évènement tient sur une ligne JSON. % R007
     \item La sortie standard porte des codes couleur, qui coupent une recherche sur \texttt{champ=valeur}. Cherchez dans le fichier. % R008
     \item \keshpath{docker-compose.yml} ne borne pas le journal que Docker garde lui-même. Le fichier prévu pour un NAS Synology le borne à cinq fichiers de 10~Mo. % R009
+    \item Un avertissement «~remise à zéro de la session non terminée dans le délai~» dit que Kesh a fermé une connexion à la base restée occupée plus de cinq secondes, par exemple après une requête interrompue, et l'a remplacée. Rien de ce que Kesh a annoncé enregistré n'est perdu, et vous n'avez rien à faire. % R1914
 \end{itemize}
 
 %%── 2 ──

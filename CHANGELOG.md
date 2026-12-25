@@ -67,7 +67,10 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ### Sécurité
 
-- Corrections de sécurité ; le détail sera publié après la mise à jour des installations.
+- **Jeton de renouvellement** ([#2070](https://github.com/guycorbaz/kesh/issues/2070)) : il n'est plus rendu dans le corps des réponses d'authentification et ne voyage que par le cookie `kesh_refresh_token` (voir ⚠️ ci-dessus). La demande de renouvellement ou de déconnexion accepte toujours le jeton par le cookie ou par le corps de la requête.
+- **Assistant de configuration** ([#2072](https://github.com/guycorbaz/kesh/issues/2072)) : ses étapes sont réservées à l'Administrateur ; un autre utilisateur qui se connecte avant la fin de la configuration est invité à s'adresser à l'administrateur. `POST /api/v1/onboarding/*` répond `403 FORBIDDEN` au Comptable et au Consultation, `403 API_KEY_ADMIN_FORBIDDEN` à toute clé ; `GET /api/v1/onboarding/state` reste lue par tout rôle.
+- **Bibliothèque d'archives en version 9** ([#790](https://github.com/guycorbaz/kesh/issues/790)) : les sauvegardes écrites par les versions précédentes s'importent comme avant.
+- **Bibliothèque des jetons de session en version 12** ([#1383](https://github.com/guycorbaz/kesh/issues/1383)) : après la mise à jour, une reconnexion peut être demandée une fois.
 
 ---
 

@@ -68,21 +68,106 @@ pub async fn create_pool(
 /// vie maximale) ; une restauration interrompue rendait sa connexion avec
 /// `FOREIGN_KEY_CHECKS = 0`.
 ///
+/// **Ce que fait le crochet, dans l'ordre** (protocole texte, sous une seule
+/// borne) :
+///
+/// 1. `ROLLBACK` (#1666) — annule une transaction que le serveur tient ouverte
+///    **à l'insu de sqlx**. Un `BEGIN` abandonné entre son envoi et la lecture
+///    de sa réponse (sqlx-mysql 0.8.6, `transaction.rs` : la profondeur de
+///    transaction n'est augmentée qu'après `conn.execute("BEGIN").await?`) ne
+///    construit aucun `Transaction` : sqlx ne met donc aucun `ROLLBACK` en
+///    file, et la connexion revenait au pool en transaction. L'emprunteur
+///    suivant qui écrivait hors transaction (`execute(&pool)`) écrivait dans
+///    celle-ci : rien de visible des autres connexions, puis tout perdu à la
+///    fermeture de la connexion (ou validé par le `BEGIN` suivant, qui valide
+///    implicitement). Aucune transaction voulue n'est ouverte à la
+///    restitution : une `Transaction` possède ou emprunte la connexion, elle
+///    est donc lâchée avant elle, et son `Drop` a déjà mis son `ROLLBACK` en
+///    file ; aucun code de production n'ouvre de transaction en SQL brut
+///    ([`begin_avec_niveau`]). Sans transaction ouverte, `ROLLBACK` n'annule
+///    rien, mais il consomme le niveau d'isolation qu'un `SET TRANSACTION`
+///    sans `SESSION` aurait posé pour la transaction suivante (constaté sur
+///    MariaDB 10.11, voir [`begin_read_committed`]) : sur ce pool, un tel
+///    niveau ne survit pas à la restitution. Il vient en tête parce qu'il est
+///    ce qui protège les données.
+/// 2. `DO RELEASE_ALL_LOCKS()` — les verrous nommés sont de session, le
+///    `ROLLBACK` ne les rend pas.
+/// 3. `SET SESSION foreign_key_checks = 1`.
+///
 /// Le crochet rend `Ok(true)` (la connexion reste au pool). Une erreur le fait
 /// échouer : sqlx ferme alors la connexion (`close_hard`), et la fin de session
 /// libère tout. La connexion n'est **pas** fermée à chaque restitution, à la
 /// différence du pool du MCP ([`pool_lecture_seule`]) : le pool de l'API
-/// rouvrirait une connexion par requête. Coût : deux instructions par
-/// restitution. `RELEASE_ALL_LOCKS` existe depuis MariaDB 10.5.
+/// rouvrirait une connexion par requête. Coût : trois instructions par
+/// restitution. Le `ROLLBACK` à vide coûte comme un `DO 1` (mesuré au client
+/// `mariadb` sur la base de dev : 20 000 `ROLLBACK` en 0,24 s, 20 000 `DO 1`
+/// en 0,22 s, soit une douzaine de microsecondes chacun), plus un
+/// aller-retour avec le serveur. `RELEASE_ALL_LOCKS` existe depuis MariaDB
+/// 10.5.
+///
+/// **Le crochet est borné à [`DELAI_REMISE_A_ZERO`]** (#1666). sqlx ne borne
+/// pas `after_release`, et la connexion n'est ni rendue ni fermée tant qu'il
+/// n'a pas fini. Or une requête abandonnée **pendant la préparation de son
+/// instruction** (sqlx-mysql 0.8.6, `prepare_statement` : `COM_STMT_PREPARE`
+/// envoyé, réponse pas encore lue en entier) laisse cette réponse dans le
+/// flux sans que sqlx le sache : la première instruction du crochet la prend
+/// pour la sienne, puis attend une suite qui ne vient jamais. Sans la borne,
+/// chaque abandon de ce genre retirait pour de bon une connexion au pool de
+/// cinq ; c'est un mécanisme qui mène à des « pool timed out » en cascade
+/// (qu'il soit celui des cascades relevées n'est pas prouvé par rejeu). Passé
+/// le délai, le crochet rend une erreur : sqlx ferme la connexion, que le pool
+/// remplace, et journalise un avertissement dont le message est, mot pour mot
+/// (sqlx-core 0.8.6, `pool/connection.rs`, `return_to_pool`),
+/// ``error from `after_release` `` — accents graves compris — suivi du champ
+/// `error`, qui porte le texte de Kesh « remise à zéro de la session non
+/// terminée dans le délai : connexion fermée ». Pour le trouver :
+/// ``grep -F 'error from `after_release`' <journal>``, ou
+/// `grep -F 'remise à zéro de la session'`. Le même délai ferme aussi la
+/// connexion d'une requête abandonnée dont l'instruction court encore sur le
+/// serveur plus longtemps que lui (le crochet commence par en attendre la
+/// fin).
+///
+/// **Angle mort assumé** : un `Executor::prepare` (ou `prepare_with`,
+/// `describe`) abandonné. Hors d'une requête, sqlx ne compte pas la réponse
+/// attendue : sur une instruction sans paramètre ni colonne, chaque
+/// instruction du crochet lirait la réponse de la précédente, et la connexion
+/// reviendrait au pool décalée d'une réponse. Aucun code de production ne
+/// les appelle (`grep -rnE "\.prepare(_with)?\(|\.describe\(" crates/*/src`
+/// ne rend rien) : ⛔ ne jamais les appeler sur une connexion de ce pool.
 pub fn avec_remise_a_zero_de_session(options: MySqlPoolOptions) -> MySqlPoolOptions {
     options.after_release(|conn, _meta| {
         Box::pin(async move {
-            conn.execute("DO RELEASE_ALL_LOCKS()").await?;
-            conn.execute("SET SESSION foreign_key_checks = 1").await?;
-            Ok(true)
+            let remise = async {
+                conn.execute("ROLLBACK").await?;
+                conn.execute("DO RELEASE_ALL_LOCKS()").await?;
+                conn.execute("SET SESSION foreign_key_checks = 1").await?;
+                Ok(true)
+            };
+            match tokio::time::timeout(DELAI_REMISE_A_ZERO, remise).await {
+                Ok(resultat) => resultat,
+                Err(_) => Err(sqlx::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "remise à zéro de la session non terminée dans le délai : connexion fermée",
+                ))),
+            }
         })
     })
 }
+
+/// Durée maximale du crochet de restitution
+/// ([`avec_remise_a_zero_de_session`]) ; au-delà, la connexion est fermée au
+/// lieu d'être rendue. Ses trois instructions ne prennent aucun verrou : sur
+/// une connexion saine et hors transaction, elles répondent en moins d'une
+/// milliseconde.
+///
+/// Le délai couvre aussi ce que le crochet attend **avant** ses propres
+/// instructions : la fin de l'instruction d'une requête abandonnée, et le
+/// `ROLLBACK` que `Transaction::drop` met en file sur tout chemin d'erreur,
+/// abandon ou non. L'annulation d'une grosse transaction (un import, une
+/// saisie par lot) qui dépasse le délai ferme donc la connexion, avec le même
+/// avertissement au journal, **sans perte** : le `ROLLBACK` est déjà parti,
+/// et la fin de session annule de toute façon.
+pub const DELAI_REMISE_A_ZERO: Duration = Duration::from_secs(5);
 
 /// Le pool **en lecture seule** des outils du serveur MCP — Story 32-6a
 /// (AC-a25, C-32-6-9, C-32-6-35 ; Q11, tranchée le 2026-10-24).
@@ -185,12 +270,16 @@ const SET_READ_COMMITTED: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED
 /// `BEGIN`, ou annulation de la future (Axum l'abandonne quand le client se
 /// déconnecte) —, le niveau « pour la prochaine transaction » resterait posé,
 /// et la transaction suivante de la connexion, sur n'importe quelle route,
-/// s'ouvrirait en `READ COMMITTED`. Les instructions du crochet de restitution
-/// ([`avec_remise_a_zero_de_session`]) ne le consomment pas (constaté sur
-/// MariaDB 10.11 : niveau posé, puis `DO RELEASE_ALL_LOCKS()` et
+/// s'ouvrirait en `READ COMMITTED`. Deux des instructions du crochet de
+/// restitution ([`avec_remise_a_zero_de_session`]) ne le consomment pas
+/// (constaté sur MariaDB 10.11 : niveau posé, puis `DO RELEASE_ALL_LOCKS()` et
 /// `SET SESSION foreign_key_checks = 1`, la transaction suivante lit encore en
-/// `READ COMMITTED`). Coût : une connexion rouverte par appel, sur une route
-/// rare (le lot des codes TVA par défaut).
+/// `READ COMMITTED`). Le `ROLLBACK` que le crochet porte en tête depuis #1666
+/// le consomme, lui (constaté au client `mariadb` sur 10.11 : niveau posé,
+/// `ROLLBACK`, la transaction suivante lit en `REPEATABLE READ`) ; la
+/// fermeture reste, parce qu'elle ne dépend d'aucun crochet (un pool de test
+/// n'en a pas). Coût : une connexion rouverte par appel, sur une route rare
+/// (le lot des codes TVA par défaut).
 pub async fn begin_read_committed(
     pool: &MySqlPool,
 ) -> Result<sqlx::Transaction<'static, MySql>, DbError> {
@@ -209,10 +298,14 @@ pub async fn begin_read_committed(
 /// le `BEGIN` de sqlx, non en requête préparée. Échec du `SET` : la connexion
 /// est marquée pour fermeture, elle ne revient pas au pool dans un état
 /// incertain. Échec du `BEGIN` (connexion déjà cédée à sqlx) ou annulation
-/// entre les deux : le niveau peut rester posé pour la transaction suivante de
-/// la connexion — à l'appelant de marquer la connexion pour fermeture s'il ne
-/// l'admet pas ([`begin_read_committed`] le fait ; l'instantané l'admet,
-/// C-28-3-19, C-28-3-30). ⛔ Jamais un `START TRANSACTION` brut par `execute` :
+/// entre les deux : la connexion revient au pool avec le niveau posé pour la
+/// transaction suivante. Sur un pool qui porte le crochet de restitution
+/// ([`avec_remise_a_zero_de_session`], le pool de l'API), le `ROLLBACK` en
+/// tête du crochet le consomme ; sur un pool sans crochet (tests), il reste
+/// posé. À l'appelant de marquer la connexion pour fermeture s'il ne veut
+/// dépendre d'aucun crochet ([`begin_read_committed`] le fait ; l'instantané
+/// s'en passe, son niveau étant celui de session par défaut, C-28-3-19,
+/// C-28-3-30). ⛔ Jamais un `START TRANSACTION` brut par `execute` :
 /// sqlx ne saurait pas la connexion en transaction et la rendrait au pool
 /// ouverte. Dépendance à `sqlx::Transaction::begin` (`#[doc(hidden)]`)
 /// documentée dans [`crate::snapshot`].
