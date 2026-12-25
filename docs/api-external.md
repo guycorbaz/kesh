@@ -2515,10 +2515,10 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 | `inactive` | le code de la fiche est désactivé |
 | `not_registered` | le code impose la TVA, aucune inscription de la société ne couvre la date |
 | `year_not_set` | le code impose la TVA, l'année TVA de la date n'est pas réglée |
-| `not_valid_for_method` | le code ne vaut pas pour la méthode de décompte de l'année (un loyer imposé par option, hors méthode effective) |
+| `not_valid_for_method` | le code ne vaut pas pour la méthode de décompte de l'année : la méthode n'est pas parmi les méthodes du code (`methods`) ; ou le code est un code de vente au chiffre 205 (loyer imposé par option) et l'année est en méthode des taux de la dette fiscale nette ou au taux forfaitaire, même si `methods` les comprend (art. 77 al. 3 et 97 al. 3 OTVA) |
 | `code_required` | fiche **sans code**, société en méthode effective et contre-prestations convenues, et le compte du loyer n'a pas de code par défaut utilisable (actif, de vente, sans taux) : la facture exigerait un code |
 
-Seul le prochain loyer est jugé : un changement plus lointain (fin d'inscription, méthode, année non réglée) ne se voit pas encore. Une fiche sans code, ou au code sans taux, ne porte aucun avertissement quand l'année de la date n'est pas réglée.
+Un seul avertissement est rendu, le premier dans l'ordre du tableau. Seul le prochain loyer est jugé : un changement plus lointain (fin d'inscription, méthode, année non réglée) ne se voit pas encore. Une fiche sans code, ou à un code actif sans taux, ne porte aucun avertissement quand l'année de la date n'est pas réglée, ni quand aucune inscription ne couvre la date. Pour le chiffre 205, l'avertissement est **plus strict que la validation d'une facture**, qui ne connaît pas encore cette règle et ne juge que `methods`.
 
 **Le compte du loyer est protégé par le plan comptable**, fiche archivée comprise : il ne devient pas compte de regroupement (`409 ACCOUNT_PARENT_DESIGNATED`, `designation: "lease"`), ne reçoit pas de devise (`409 ACCOUNT_CURRENCY_IN_USE`, `site: "lease"`) et n'est désigné ni compte de gains ni compte de pertes de change (`400 FX_ACCOUNT_INVALID`, `revenueAccount`). Pour libérer un compte que retient une fiche archivée : la réactiver, changer son compte, l'archiver de nouveau.
 
