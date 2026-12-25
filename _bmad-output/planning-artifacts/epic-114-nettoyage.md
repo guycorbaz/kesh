@@ -65,7 +65,7 @@ Six stories, chacune sur ses propres fichiers, **développables en parallèle** 
 - #1965 (P4, c) Journal d'audit, export d'une période inversée (`audit-log/+page.svelte`) — condition : le contrôle côté écran avant l'envoi, sans changer le refus du serveur
 - #1223 (P3, c) Assistant : motif d'échec en français — le manuel le dit déjà (`onboarding.tex:172`) ; condition : Guy accepte de fermer sur ce texte (traduire le motif est hors lot)
 
-### 114-4-libelles-en-dur — Libellés en dur et commentaires du frontend (9 issues : 8 fermes, 1 conditionnelle)
+### 114-4-libelles-en-dur — Libellés en dur et commentaires du frontend (9 issues fermes)
 
 - #1776 (P4) `BankProfileForm.svelte` : libellés en dur (dix sites)
 - #2210 (P4) Profil d'import bancaire : légendes des colonnes en dur (même fichier, avec #1776)
@@ -75,7 +75,7 @@ Six stories, chacune sur ses propres fichiers, **développables en parallèle** 
 - #1092 (P4) En-tête d'`already-booked.ts` (commentaire)
 - #1128 (P4) `shared/utils/local-date-guard.test.ts` : commentaire de la borne
 - #1451 (P4) Commentaires de `GroupSettlementModal.svelte`
-- #2206 (P4, c) Aides du profil CSV : un nom de banque dans les quatre locales (en-CH comprise) — condition : abaisser le plancher `LONGUEUR_MIN_D_UN_NOM` de `textes_coherents.rs` sans faux positif, sinon la seule correction des catalogues
+- #2206 (P4) Aides du profil CSV : un nom de banque dans les quatre locales (en-CH comprise) — la seule correction des aides (décision de Guy du 2026-12-24, D2 de la fiche) ; la garde des noms de trois lettres sort vers #2222, ouverte par l'orchestrateur
 
 ### 114-5-listes-de-choix — Champ de compte, choix d'un contact, pagination (7 issues : 5 fermes, 2 conditionnelles)
 
@@ -104,7 +104,7 @@ Six stories, chacune sur ses propres fichiers, **développables en parallèle** 
 | 114-1 | documentation, manuels FR, CI | `docs/api-external.md`, `docs/MULTI-TENANT-SCOPING-PATTERNS.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`, `docs/manual/shared/kesh-style.sty` (c), fiche 35-6, `opening-amount-cases.json`, `.github/workflows/{ci,codeql,release,deploy-pages}.yml`, `scripts/ci-seuls-artefacts.sh` et `docs/ci.md` (c) | `textes_coherents` ; front `test:unit` et test de parité de kesh-api (#1069) ; CI de la PR |
 | 114-2 | kesh-api (routes, tests), kesh-db, kesh-report | `routes/{reconciliation,supplier_invoices,bank_imports,reconciliation_rules}.rs` (commentaires et normalisation), `kesh-api/src/{util,document_storage}.rs`, `kesh-db/src/repositories/{bank_transactions,reconciliation_link}.rs`, `kesh-db/src/errors.rs` (`mod tests`), `kesh-report/src/pdf.rs`, `kesh-api/tests/audit_acteur_garde.rs`, tests de course (c) | Rust complet (kesh-db touché) ; E2E complet |
 | 114-3 | kesh-api (refus), i18n, écran des factures | `routes/onboarding.rs`, `kesh-api/src/errors.rs`, catalogues (quatre locales), `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, `SettleInvoiceDialog.svelte` (c), `DegradedBanner.svelte` (c), `audit-log/+page.svelte` (c), `facturation.tex`, `factures-fournisseurs-et-paiements.tex` | Rust, front, E2E, `textes_coherents` ; recette visuelle (#2201, #1845) |
-| 114-4 | frontend (bank-import, users, contacts, reconciliation, shared) | `BankProfileForm.svelte`, `routes/(app)/users/+page.svelte`, `routes/(app)/contacts/+page.svelte`, `already-booked.ts`, `local-date-guard.test.ts`, `GroupSettlementModal.svelte`, catalogues, `i18n-keys.test.ts` | front, E2E ; `textes_coherents` (c) ; recette visuelle |
+| 114-4 | frontend (bank-import, users, contacts, reconciliation, shared) | `BankProfileForm.svelte`, `routes/(app)/users/+page.svelte`, `routes/(app)/contacts/+page.svelte`, `already-booked.ts`, `local-date-guard.test.ts`, `GroupSettlementModal.svelte` et son test, catalogues, `i18n-keys.test.ts` ; tests retouchés `users-roles-page.test.ts`, `company-name-header.spec.ts` ; manuel `premier-demarrage.tex` | front, E2E ; `textes_coherents` ; recette visuelle |
 | 114-5 | frontend (listes de choix, pagination) | `features/journal-entries/AccountAutocomplete.svelte`, `components/invoices/ContactPicker.svelte`, `components/ui/pagination/pagination.svelte` (c), `products-vat-disabled.spec.ts` | front, E2E complet (composants partagés) ; recette visuelle |
 | 114-6 | frontend (paramètres, postes ouverts, écritures, comptes bancaires, bannière) | `routes/(app)/settings/+page.svelte`, `features/open-items/OpenItemsTable.svelte`, `routes/(app)/journal-entries/[id]/+page.svelte`, `routes/(app)/bank-accounts/+page.svelte`, `shared/components/DemoBanner.svelte`, `account-links-k9.spec.ts`, `account-links.spec.ts`, catalogues | front, E2E ; recette visuelle |
 

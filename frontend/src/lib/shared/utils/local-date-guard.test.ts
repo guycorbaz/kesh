@@ -94,7 +94,7 @@ interface Entree {
 /**
  * Les sites conformes (fiche v0174-correctifs-3, § 5 et § 6) : sept entrées. La borne du
  * verrou de période (`settings/+page.svelte`, site 13) en est sortie à la Story 35-5a
- * (#907) : elle prend la veille de `todayLocal`, le serveur jugeant au jour de Zurich.
+ * (#907) : elle prend `dayBefore(todayInZurich())`, le serveur jugeant au jour de Zurich.
  */
 const ALLOWLIST: Entree[] = [
 	{

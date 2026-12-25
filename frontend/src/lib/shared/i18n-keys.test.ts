@@ -1891,7 +1891,11 @@ const ATTENDU = {
 	// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; **5655**, relevé par la garde (« expected 5655 to be 0 »).
 	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
 	// Story 114-3 (#1845) : **5738**, relevé par la garde (« expected 5738 to be 5736 ») — les deux textes du refus de dévalidation sous un exercice clôturé.
-	sitesTotal: 5738,
+	// Story 114-4 : **5824**, relevé par la garde (« expected 5824 to be 5736 ») — profil bancaire CSV
+	// (séparateurs, encodage, légendes des colonnes, erreur), page Utilisateurs (balisage et messages
+	// du script, ternaires en deux appels), page Carnet d'adresses (filtres, onglet, pagination).
+	// Fusion de 114-4 dans l'Epic 114 (114-3 déjà présente) : les deux côtés gardés ; **5826**, relevé par la garde (« expected 5826 to be 0 »).
+	sitesTotal: 5826,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

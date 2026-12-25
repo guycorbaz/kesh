@@ -1029,7 +1029,7 @@
 </script>
 
 <svelte:head>
-	<title>Contacts — Kesh</title>
+	<title>{i18nMsg('contacts-page-title', "Carnet d'adresses")} — Kesh</title>
 </svelte:head>
 
 <div class="container mx-auto py-6">
@@ -1107,7 +1107,7 @@
 			>
 				<option value="">—</option>
 				<option value="true">{i18nMsg('contact-form-is-client', 'Client')}</option>
-				<option value="false">Non</option>
+				<option value="false">{i18nMsg('contact-filter-no', 'Non')}</option>
 			</select>
 		</div>
 
@@ -1121,7 +1121,7 @@
 			>
 				<option value="">—</option>
 				<option value="true">{i18nMsg('contact-form-is-supplier', 'Fournisseur')}</option>
-				<option value="false">Non</option>
+				<option value="false">{i18nMsg('contact-filter-no', 'Non')}</option>
 			</select>
 		</div>
 
@@ -1135,7 +1135,7 @@
 			{i18nMsg('contact-filter-archived', 'Inclure archivés')}
 		</label>
 
-		<Button variant="outline" size="sm" onclick={resetFilters}>Réinitialiser</Button>
+		<Button variant="outline" size="sm" onclick={resetFilters}>{i18nMsg('contact-filter-reset', 'Réinitialiser')}</Button>
 	</div>
 
 	{#if loadError}
@@ -1262,11 +1262,11 @@
 	<!-- Pagination -->
 	<div class="flex items-center justify-between mt-4 text-sm">
 		<div class="text-muted-foreground">
-			{pageStart}-{pageEnd} sur {total}
+			{i18nMsg('common-pagination-range', '{ $from }–{ $to } sur { $total }', { from: pageStart, to: pageEnd, total })}
 		</div>
 		<div class="flex gap-2">
-			<Button variant="outline" size="sm" disabled={!canPrev} onclick={prevPage}>Précédent</Button>
-			<Button variant="outline" size="sm" disabled={!canNext} onclick={nextPage}>Suivant</Button>
+			<Button variant="outline" size="sm" disabled={!canPrev} onclick={prevPage}>{i18nMsg('common-previous', 'Précédent')}</Button>
+			<Button variant="outline" size="sm" disabled={!canNext} onclick={nextPage}>{i18nMsg('common-next', 'Suivant')}</Button>
 		</div>
 	</div>
 	{/if}
