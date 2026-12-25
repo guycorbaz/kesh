@@ -8,6 +8,7 @@ import {
 } from './helpers/test-state';
 import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { retirerInscriptions } from './helpers/vat-settings';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — Story 80-1b : l'écran de la fiche de bail (`/leases`, `/leases/new`, `/leases/{id}`).
@@ -696,8 +697,9 @@ test('lecture de la liste en échec : un avis avec Réessayer, jamais « Aucun b
 	await expect(avis).toBeVisible();
 	await expect(avis).toHaveAttribute('role', 'alert');
 	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
-	// Un seul message : l'avis de la liste, sans toast d'erreur (80-1d, patron de la liste des factures).
-	await expect(page.locator(ERROR_TOAST)).toHaveCount(0);
+	// Un seul message : l'avis de la liste, sans toast d'erreur (80-1d, patron de la liste des factures) ;
+	// lu une fois, après l'avis (docs/testing.md, « Prouver qu'un message n'a pas paru »).
+	await aucunToast(page, { type: 'error' });
 	// *Réessayer* relit la liste (80-1d) ; réussie, l'avis disparaît.
 	const avant = reads;
 	fail = false;
