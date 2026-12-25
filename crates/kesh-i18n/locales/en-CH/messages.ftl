@@ -88,7 +88,7 @@ error-email-template-unknown-variables = The template contains unknown variables
 # System errors
 error-internal = Internal error
 error-service-unavailable = Service temporarily unavailable
-db-unavailable-banner = Database temporarily unavailable — retrying automatically
+db-unavailable-banner = Database temporarily unavailable. Check the status of your last operation before trying again.
 
 # Onboarding errors (Story 2.2)
 error-onboarding-step-already-completed = This configuration step has already been completed
@@ -440,7 +440,7 @@ error-designated-account-not-postable = { $count ->
 }
 # Story 35-3 (#537) — a designated account whose type changed after it was designated: one sentence per account, then the action sentence. The article lives in the type labels (a/an).
 error-designated-account-wrong-type = Account { $account }, designated as the { $setting } in Administration → Invoicing, is { $actual }; this setting requires { $expected }.
-error-designated-account-wrong-type-action = Nothing has been saved. An administrator must correct the setting concerned — designate an account of the right type, or give the account back its original type — and the operation can then be run again as it is.
+error-designated-account-wrong-type-action = Nothing has been saved. An administrator must designate an account of the right type in the setting concerned — or, if the account has changed type since it was designated, give it back its original type — and the operation can then be run again as it is.
 error-designated-account-setting-receivable = trade receivables account
 error-designated-account-setting-vat-payable = VAT payable account
 error-designated-account-setting-payable = trade payables account
@@ -1169,7 +1169,7 @@ invoice-pdf-error-too-long-other = A QR-bill field exceeds { $max } characters (
 invoice-pdf-error-iban-invalid = The IBAN of the primary bank account is not valid for the QR-bill. Correct it in Administration → Bank accounts.
 invoice-pdf-error-qr-iban-invalid = The QR-IBAN of the primary bank account is not valid for the QR-bill. Correct it in Administration → Bank accounts.
 invoice-pdf-error-internal = The QR-bill could not be built (internal error, not correctable from the screen). Contact your administrator.
-invoice-pdf-error-amount-invalid = The amount due is outside the limits allowed by the QR-bill (0.01 to 999 999 999.99).
+invoice-pdf-error-amount-invalid = The amount due is outside the limits allowed by the QR-bill (0.01 to 999’999’999.99).
 invoice-pdf-error-currency-invalid = The currency is not allowed by the QR-bill (CHF or EUR).
 invoice-pdf-error-country-invalid = The country code “{ $code }” is not a valid ISO code.
 invoice-pdf-error-country-invalid-company = The company country (“{ $code }”) is not a valid ISO code. Correct it in Settings → Organisation.
@@ -3663,7 +3663,7 @@ supplier-invoices-err-invoice-date = Enter the invoice date, as printed on the d
 supplier-invoices-err-stale = This invoice has been changed in the meantime: reload the page, then redo your correction.
 supplier-invoices-unvalidate-batch-warning = This invoice is part of payment batch no. { $batch }, confirmed on { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = This invoice is part of confirmed payment batch no. { $batch }.
-supplier-invoices-unvalidate-batch-warning-action = If the bank executed the payment of this invoice, it may already have been paid: check the bank statement before changing its amount.
+supplier-invoices-unvalidate-batch-warning-action = If the bank executed the payment of this invoice, it has already been paid: check the bank statement before changing its amount.
 supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later fiscal year “{ $name }” is closed (the nearest): to return this invoice to draft, an administrator must reopen the later closed fiscal years, starting with the most recent.
 supplier-invoices-err-invoice-date-plain = Enter the invoice date.
 # Story 30-2b (#685) — the invoice is created next to the document (cf. fr-CH).
@@ -4290,6 +4290,8 @@ invoice-unvalidate-confirm-body = Its journal entry will be deleted and the invo
 invoice-unvalidate-keeps-number = Number kept:
 invoice-unvalidated-success = Invoice returned to draft
 invoice-unvalidate-error = Could not unvalidate the invoice
+invoice-unvalidate-error-fiscal-year-closed = This invoice belongs to a closed fiscal year: it can no longer go back to draft. Correct it with a credit note.
+invoice-unvalidate-error-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed and its balance sheet carries this invoice: it can no longer go back to draft. Correct it with a credit note, or ask an administrator to reopen the later closed fiscal years, starting with the most recent.
 invoice-delete-numbered-warning = This invoice already carries number { $number }: deleting it will leave a permanent gap in the sequence, as the counter does not go back.
 invoice-delete-confirm-body-context = Confirm deletion of the invoice dated { $date } for { $contact }?
 invoice-validate-success-no-number = Invoice validated

@@ -1113,7 +1113,7 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
         ),
         C::MontantInvalide => sans_argument(
             "invoice-pdf-error-amount-invalid",
-            "Le montant à payer est hors des bornes admises par la QR-facture (de 0.01 à 999 999 999.99).",
+            "Le montant à payer est hors des bornes admises par la QR-facture (de 0.01 à 999’999’999.99).",
         ),
         C::DeviseInvalide => sans_argument(
             "invoice-pdf-error-currency-invalid",
@@ -2288,6 +2288,22 @@ mod tests {
             cas.push((cause, cle.to_string(), args, None));
         }
         cas
+    }
+
+    /// #1104 — la borne haute du montant s'écrit au format suisse (apostrophe des
+    /// milliers) dans les quatre langues et dans le repli. Un **fragment** seulement :
+    /// G9 compte les littéraux de la phrase entière dans ce fichier.
+    #[test]
+    fn la_borne_du_montant_est_au_format_suisse() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
+        let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
+        let r = refus_pdf(&CauseRefusPdf::MontantInvalide);
+        assert!(r.repli.contains("999’999’999.99"), "repli : {}", r.repli);
+        for locale in [Locale::FrCh, Locale::DeCh, Locale::ItCh, Locale::EnCh] {
+            let texte = bundle.format(&locale, r.cle, None);
+            assert!(texte.contains("999’999’999.99"), "{locale:?} : {texte}");
+            assert!(!texte.contains("999 999"), "{locale:?} : {texte}");
+        }
     }
 
     /// **AC2** (D3, D4, D5, AC8) — la table complète du refus, par la fonction pure

@@ -88,7 +88,7 @@ error-email-template-unknown-variables = Die Vorlage enthält unbekannte Variabl
 # Systemfehler
 error-internal = Interner Fehler
 error-service-unavailable = Dienst vorübergehend nicht verfügbar
-db-unavailable-banner = Datenbank vorübergehend nicht verfügbar — automatischer Wiederholungsversuch läuft
+db-unavailable-banner = Datenbank vorübergehend nicht verfügbar. Prüfen Sie den Stand Ihres letzten Vorgangs, bevor Sie es erneut versuchen.
 
 # Onboarding-Fehler (Story 2.2)
 error-onboarding-step-already-completed = Dieser Konfigurationsschritt wurde bereits abgeschlossen
@@ -440,7 +440,7 @@ error-designated-account-not-postable = { $count ->
 }
 # Story 35-3 (#537) — ein seit seiner Festlegung umtypisiertes Konto: ein Satz pro Konto, dann der Handlungssatz.
 error-designated-account-wrong-type = Das Konto { $account }, unter Administration → Fakturierung als { $setting } festgelegt, ist ein { $actual }; diese Einstellung verlangt ein { $expected }.
-error-designated-account-wrong-type-action = Es wurde nichts gespeichert. Eine Administratorin oder ein Administrator muss die betreffende Einstellung korrigieren – ein Konto des richtigen Typs festlegen oder dem Konto seinen ursprünglichen Typ zurückgeben –, danach kann der Vorgang unverändert erneut ausgeführt werden.
+error-designated-account-wrong-type-action = Es wurde nichts gespeichert. Eine Administratorin oder ein Administrator muss in der betreffenden Einstellung ein Konto des richtigen Typs festlegen – oder, falls das Konto seit seiner Festlegung den Typ gewechselt hat, ihm seinen ursprünglichen Typ zurückgeben –, danach kann der Vorgang unverändert erneut ausgeführt werden.
 error-designated-account-setting-receivable = Konto Forderungen aus Lieferungen und Leistungen
 error-designated-account-setting-vat-payable = Konto geschuldete MWST
 error-designated-account-setting-payable = Konto Verbindlichkeiten aus Lieferungen und Leistungen
@@ -1169,7 +1169,7 @@ invoice-pdf-error-too-long-other = Ein Feld der QR-Rechnung überschreitet { $ma
 invoice-pdf-error-iban-invalid = Die IBAN des Hauptbankkontos ist für die QR-Rechnung nicht gültig. Korrigieren Sie sie unter Administration → Bankkonten.
 invoice-pdf-error-qr-iban-invalid = Die QR-IBAN des Hauptbankkontos ist für die QR-Rechnung nicht gültig. Korrigieren Sie sie unter Administration → Bankkonten.
 invoice-pdf-error-internal = Die QR-Rechnung konnte nicht erstellt werden (interner Fehler, am Bildschirm nicht korrigierbar). Wenden Sie sich an die Administration.
-invoice-pdf-error-amount-invalid = Der zu zahlende Betrag liegt ausserhalb der Grenzen der QR-Rechnung (0.01 bis 999 999 999.99).
+invoice-pdf-error-amount-invalid = Der zu zahlende Betrag liegt ausserhalb der Grenzen der QR-Rechnung (0.01 bis 999’999’999.99).
 invoice-pdf-error-currency-invalid = Die Währung ist für die QR-Rechnung nicht zulässig (CHF oder EUR).
 invoice-pdf-error-country-invalid = Der Ländercode «{ $code }» ist kein gültiger ISO-Code.
 invoice-pdf-error-country-invalid-company = Das Land des Unternehmens («{ $code }») ist kein gültiger ISO-Code. Korrigieren Sie es unter Einstellungen → Organisation.
@@ -3657,7 +3657,7 @@ supplier-invoices-err-invoice-date = Geben Sie das Rechnungsdatum ein, wie es au
 supplier-invoices-err-stale = Diese Rechnung wurde inzwischen geändert: Laden Sie die Seite neu und nehmen Sie Ihre Korrektur erneut vor.
 supplier-invoices-unvalidate-batch-warning = Diese Rechnung ist im Zahlungsstapel Nr. { $batch } enthalten, bestätigt am { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Diese Rechnung ist im bestätigten Zahlungsstapel Nr. { $batch } enthalten.
-supplier-invoices-unvalidate-batch-warning-action = Hat die Bank die Zahlung dieser Rechnung ausgeführt, wurde sie vielleicht bereits bezahlt: Prüfen Sie den Kontoauszug, bevor Sie ihren Betrag ändern.
+supplier-invoices-unvalidate-batch-warning-action = Hat die Bank die Zahlung dieser Rechnung ausgeführt, wurde sie bereits bezahlt: Prüfen Sie den Kontoauszug, bevor Sie ihren Betrag ändern.
 supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = Das spätere Geschäftsjahr «{ $name }» ist abgeschlossen (das nächstgelegene): Damit diese Rechnung in den Entwurf zurückgesetzt werden kann, muss ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder eröffnen, beginnend mit dem neuesten.
 supplier-invoices-err-invoice-date-plain = Geben Sie das Rechnungsdatum ein.
 # Story 30-2b (#685) — die Rechnung wird neben dem Dokument erfasst (cf. fr-CH).
@@ -4284,6 +4284,8 @@ invoice-unvalidate-confirm-body = Ihre Buchung wird gelöscht und die Rechnung w
 invoice-unvalidate-keeps-number = Beibehaltene Nummer:
 invoice-unvalidated-success = Rechnung wieder im Entwurfsstatus
 invoice-unvalidate-error = Fehler beim Aufheben der Freigabe
+invoice-unvalidate-error-fiscal-year-closed = Diese Rechnung gehört zu einem abgeschlossenen Geschäftsjahr: Sie kann nicht mehr in den Entwurf zurückgesetzt werden. Korrigieren Sie sie mit einer Gutschrift.
+invoice-unvalidate-error-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen, und seine Bilanz übernimmt diese Rechnung: Sie kann nicht mehr in den Entwurf zurückgesetzt werden. Korrigieren Sie sie mit einer Gutschrift, oder bitten Sie eine Administratorin oder einen Administrator, die späteren abgeschlossenen Geschäftsjahre wieder zu öffnen, beginnend mit dem neuesten.
 invoice-delete-numbered-warning = Diese Rechnung trägt bereits die Nummer { $number }: durch das Löschen entsteht eine endgültige Lücke in der Nummernfolge, da der Zähler nicht zurückgesetzt wird.
 invoice-delete-confirm-body-context = Löschung der Rechnung vom { $date } für { $contact } bestätigen?
 invoice-validate-success-no-number = Rechnung validiert

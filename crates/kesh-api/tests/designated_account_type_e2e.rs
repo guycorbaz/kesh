@@ -27,7 +27,8 @@ const SETTINGS: &str = "/api/v1/company/invoice-settings";
 
 /// La phrase d'action, dernière du message (D2) — neutre depuis la Story 36-9
 /// (#1044, D4) : le même refus vient aussi du solde du reste, « l'opération ».
-const ACTION: &str = "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.";
+/// La voie générale d'abord, celle d'un compte retypé ensuite (#1065).
+const ACTION: &str = "Rien n’a été enregistré. Un administrateur doit désigner, dans le réglage concerné, un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine —, puis l’opération pourra être relancée telle quelle.";
 
 struct TestApp {
     base_url: String,
