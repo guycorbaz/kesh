@@ -2269,3 +2269,61 @@ async fn borne_annee_du_prochain_loyer_non_reglee(pool: MySqlPool) {
         "year_not_set"
     );
 }
+
+/// AC-8, T2 (revue de code, passe 2, M1) — un bail à venir se juge au 1er du
+/// mois de son entrée, non au prochain 1er. Société inscrite, 2026 et 2027
+/// réglées, 2028 non réglée ; vu le 24 décembre 2026, deux baux au code de
+/// l'option dans **la même liste** : l'un en cours (jugé au 1er janvier 2027 :
+/// aucun avertissement), l'autre entrant le 15 mars 2028 (jugé au
+/// 1er mars 2028 : `year_not_set`). Juger le second à la date du jour, ou
+/// prendre pour l'un le statut de l'autre date, change l'une des deux valeurs.
+/// Mutations S1 (`start_date` → `today`) et S2 (statut pris sans sa date) de
+/// `routes/leases.rs::vat_code_issues`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_a_venir_juge_au_premier_du_mois_de_l_entree(pool: MySqlPool) {
+    let ctx = monter_inscrite(&pool, &[effective_convenue(2026), effective_convenue(2027)]).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let option = code_au_chiffre(&pool, ctx.s.company_id, 205).await;
+
+    let en_cours = creer_au_code(&ctx, "Local opté", option).await;
+    let mut c = corps(&ctx);
+    c["objectLabel"] = json!("Local opté, à venir");
+    c["vatCodeId"] = json!(option);
+    c["startDate"] = json!("2028-03-15");
+    c["lastAdjustmentDate"] = Value::Null;
+    c["depositHeld"] = json!(false);
+    c["depositAmount"] = Value::Null;
+    c["depositBank"] = Value::Null;
+    c["depositDate"] = Value::Null;
+    c["rents"] = json!([{ "validFrom": "2028-03-15", "rentAmount": "1800.00" }]);
+    let (st, a_venir) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{a_venir}");
+
+    // Une seule lecture de la liste : les deux dates de jugement y coexistent.
+    let (st, l) = envoyer(
+        &ctx,
+        reqwest::Method::GET,
+        "/api/v1/leases?includeArchived=true",
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{l}");
+    let issue_de = |fiche: &Value| {
+        l["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == fiche["id"])
+            .expect("la fiche dans la liste")["vatCodeIssue"]
+            .clone()
+    };
+    assert_eq!(issue_de(&en_cours), Value::Null, "bail en cours, liste");
+    assert_eq!(issue_de(&a_venir), "year_not_set", "bail à venir, liste");
+
+    // La fiche relue et la réponse de la création disent de même.
+    assert_eq!(a_venir["vatCodeIssue"], "year_not_set", "réponse du POST");
+    let id = a_venir["id"].as_i64().unwrap();
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "year_not_set");
+    let id = en_cours["id"].as_i64().unwrap();
+    assert_eq!(lire(&ctx, id).await["vatCodeIssue"], Value::Null);
+}
