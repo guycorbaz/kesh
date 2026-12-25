@@ -110,13 +110,13 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     \item L'option est exclue pour ce que le locataire affecte exclusivement à l'habitation. Kesh ne le vérifie pas. % R1945
     \item Une place de parc louée seule est imposable pour un bailleur inscrit. Elle prend le code imposable ordinaire, non le code de l'option. % R543
     \item Un objet en partie exclu et en partie imposé par option se tient en deux fiches de bail. Chacune porte son code et sa part du loyer, et donne sa facture du mois. % R1946
-    \item Le \emph{Code TVA} est facultatif. Une société sans aucune inscription à la TVA, passée, en cours ou future, ne voit le champ que si le bail porte déjà un code. Il en va de même d'une société qui a une inscription, mais aucun code de vente actif. % R1947
+    \item Le \emph{Code TVA} est facultatif. Une société sans aucune inscription à la TVA, passée, en cours ou future, ne voit le champ que si le bail porte déjà un code. Il en va de même d'une société qui a une inscription, mais aucun code de vente actif~: si la fiche lui demande pourtant de choisir un code, il faut d'abord installer le jeu suisse, ou créer ou réactiver un code de vente (\emph{Paramètres} → \emph{Codes TVA}, \S\ref{sec:codes-tva}), puis revenir au bail. % R1947
     \item Un bailleur non inscrit au prochain loyer, mais qui a une inscription passée ou future, voit le champ. Il pose le code au chiffre~230, ou aucun code. Dans les deux cas, ses factures de loyer ne portent pas de montant de TVA. % R1948
     \item Un brouillon de facture sans code reçoit le code par défaut du compte du loyer, s'il convient à la ligne. En méthode effective et contre-prestations convenues, une facture ne se valide pas tant qu'une ligne reste sans code. % R1949
     \item À la création, Kesh propose le code de vente actif au chiffre~230, valable pour la méthode de l'année, s'il est le seul. Sinon, le champ reste vide. % R542
     \item Un code désactivé depuis l'enregistrement reste sur la fiche, avec un avertissement. Kesh ne contrôle le code que s'il change (\S\ref{sec:bail-modifier}). La réactivation d'un bail ne le recontrôle pas. % R544
     \item Le code du bail n'est pas daté : un lot relancé pour un mois passé prend le code actuel de la fiche. % R545
-    \item Kesh juge le code à la date du prochain loyer : le prochain 1er du mois à facturer. S'il y trouve un défaut, la liste marque le bail «~Code TVA à revoir~» et la fiche affiche un avis. Rien ne bloque l'enregistrement. % R1950
+    \item Kesh juge le code à la date du prochain loyer : le prochain 1er du mois à facturer, et pour un bail qui n'a pas encore commencé, le 1er du mois de son entrée, même si elle tombe en cours de mois. S'il y trouve un défaut, la liste marque le bail «~Code TVA à revoir~» et la fiche affiche un avis. Rien ne bloque l'enregistrement. % R1950
     \item Kesh avertit dans cinq cas : % R1951
     \begin{itemize}
         \item le code est désactivé~;

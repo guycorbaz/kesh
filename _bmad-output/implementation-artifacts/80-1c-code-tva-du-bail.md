@@ -1099,7 +1099,7 @@ décrivent au présent le lot de loyers de la story 80-2a, écrits en avance à 
 même release que cette story, ces phrases se retirent du manuel, du guide de l'API et des quatre catalogues avant la
 coupure.**
 
-## Angles morts assumés (revue de code, passe 1)
+## Angles morts assumés (revue de code)
 
 - **L2** — Au rôle *Consultation* (lecture seule), un code désactivé s'affiche sans le suffixe « (inactif) » : la fiche
   emploie le composant d'affichage partagé `VatCodeLabel` (sans suffixe, comme la fiche d'une facture et la liste des
@@ -1108,6 +1108,11 @@ coupure.**
 - **L5** — Une lecture qui échoue **après** une écriture réussie du bail (`lease_response` → `vat_code_issues`, après
   le commit du `POST`, du `PUT`, de l'archivage ou de la réactivation) rend 500 alors que la fiche est enregistrée :
   cas rare, sans effet sur les comptes ; un rechargement de la page montre la fiche à jour.
+- **L2 (revue de code, passe 3)** — Une société inscrite, en méthode effective et contre-prestations convenues, sans
+  aucun code de vente actif (jeu suisse non installé) : le champ du code est masqué (R1947), mais l'avis
+  `code_required` demande de choisir un code. Cas rare, sans effet sur les comptes ni les données (la validation de
+  toute facture refuserait déjà). Pas de code ; R1947 dit quoi faire : installer le jeu suisse, ou créer ou réactiver
+  un code de vente (*Paramètres* → *Codes TVA*), puis revenir au bail.
 
 ## Change Log
 
@@ -1499,6 +1504,31 @@ coupure.**
     `registrationOf` rend `registered` dès qu'une inscription existe ; `showVatCodeField` l. 36-39). R1947 complétée :
     « Il en va de même d'une société qui a une inscription, mais aucun code de vente actif. »
 
+  **Passe 3 (Opus 5.5)**, complète, contexte frais, sur `c3ee67c58` : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW** (rapport
+  `kesh-gate-logs/e80/revue-80-1c-p3.md`). Tendance : 1 MEDIUM + 7 LOW → 1 MEDIUM + 5 LOW → 0 MEDIUM + 6 LOW ; modèles
+  Opus 5.5, Fable, Opus 5.5. LOW corrigés en un lot (Opus 5.5), chaque prémisse relue au code ; **aucun faux positif** :
+  - **L1, corrigé (test seul)** : prémisse lue `routes/leases.rs` l. 646-657 (`check_tenant` si le locataire change,
+    puis `check_vat_code` si le code change ; le compte dans `leases::update`) : l'ordre réel est celui du guide de
+    l'API, qui ne change pas. Test neuf `leases_e2e::ordre_des_refus_au_put_locataire_code_compte`, au patron du test
+    du `POST`. Mutation (les deux contrôles inversés dans `update_lease`) : 1 rouge, ce test, l. 1633
+    (`left: (400, "VAT_CODE_NOT_FOUND")`, `right: (400, "LEASE_TENANT_INVALID")`) ; restaurée (`git checkout` +
+    `touch`), puis vert.
+  - **L2** : angle mort assumé (§ *Angles morts assumés*), pas de code. R1947 ne disait pas quoi faire : complétée
+    (installer le jeu suisse, ou créer ou réactiver un code de vente, *Paramètres* → *Codes TVA*, puis revenir au bail).
+  - **L3, corrigé** : prémisse lue `kesh-core/src/leases/mod.rs` l. 403-408 (`prochain_premier.max(first_of_month(debut))`).
+    R1950 complétée : « et pour un bail qui n'a pas encore commencé, le 1er du mois de son entrée, même si elle tombe en
+    cours de mois ». R531 (lignes de loyer datées un 15) n'est pas contredite : elle porte sur les lignes, non sur
+    l'entrée.
+  - **L4** : rien dans le code ; écrit aux Completion Notes (pour la 80-2a) et à la ligne de la 80-2a du fichier d'epic
+    (`premier_refus_de_fond`, le « 3 bis » compris).
+  - **L5, corrigé (commentaire seul)** : doc-comment de `vat_code_issues` — « d'ordinaire une, celle du prochain 1er ;
+    une de plus par mois d'entrée distinct des baux à venir de la page ».
+  - **L6, corrigé (texte allemand seul)** : `leases-vat-issue-not-registered` et `leases-vat-issue-year-not-set` —
+    « belastet die MWST » → « ist steuerbar » (« steuerbare Codes », l. 5672-5673) ; « nicht im MWST-Register
+    eingetragen » → « nicht MWST-pflichtig » (l. 5266, 5306). La clé `vat-recoding-refusal-code-not-registered`
+    (l. 5923), hors des baux, garde sa tournure.
+  - Contrôles du lot : voir le Dev Agent Record. **Gate complet et E2E à venir** (orchestrateur).
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -1531,6 +1561,13 @@ chacune 1 rouge sur `bail_a_venir_juge_au_premier_du_mois_de_l_entree`, `revue-p
 Playwright `tests/e2e/leases.spec.ts` seul, port 3182 : **14 passés** ; captures `13a`, `13b` reprises
 (`t7-captures-et-controles.md`, § *Revue de code, passe 2*). **Non joués** : gate complet, `gate-ci.sh`, E2E
 complet — à l'orchestrateur. Aucune clé i18n ajoutée ni retirée.
+
+**Remédiation de la revue de code, passe 3** (sous `scripts/mem-guard.sh`, cible `kesh-cargo/80-1c`) :
+`cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+`cargo nextest run -p kesh-api --test leases_e2e` **42/42** (après la mutation de l'ordre des refus au `PUT`, 1 rouge
+sur le test neuf) ; `cargo nextest run -p kesh-i18n` 45/45 ; `cargo nextest run -p kesh-api --test textes_coherents`
+79/79 ; `npm run test:unit` 610 fichiers, 10967 tests verts. **Non joués** : gate complet, `gate-ci.sh`, E2E, `npm run check`, build — à
+l'orchestrateur. Aucune clé i18n ajoutée ni retirée.
 
 ### Completion Notes List
 
@@ -1586,6 +1623,7 @@ complet — à l'orchestrateur. Aucune clé i18n ajoutée ni retirée.
 - **Ce qui n'a pas tourné au T7** : `kesh-db` (non touché), le gate complet du workspace, `scripts/gate-ci.sh`, la
   suite E2E complète, `make fr`. Ils reviennent à l'orchestrateur (T6).
 - **À l'orchestrateur, avant la fusion dans l'epic** (revue de code, passe 2, L4) : poser le marqueur R de l'`\item` « Un code ne vaut pas pour la méthode de l'année… » de `factures-recurrentes.tex` (l. 128), toujours sans marqueur dans la branche.
+- **Pour la story 80-2a** (revue de code, passe 3, L4) : le lot doit juger le code du bail par `premier_refus_de_fond`, le « 3 bis » compris, et non par la seule pré-passe (`vat_lines::pre_passe_par_positions`, qui passe par `PorteeDuControle::Ligne` et ne refuse pas le code de l'option en dette fiscale nette ou au taux forfaitaire). Sinon, l'avis `not_valid_for_method` (« Kesh ne préparera pas la facture de ce loyer ») serait faux pour l'option en dette fiscale nette et au forfait. Écrit aussi à la ligne de la 80-2a du fichier d'epic.
 - **À l'orchestrateur, en plus** : attribuer un marqueur R à l'`\item` neuf de `factures-recurrentes.tex` (l. 128) ;
   juger les deux points signalés au Change Log (texte de l'avis `not_valid_for_method` pour l'option, suffixe
   « (inactif) » au rôle Consultation).

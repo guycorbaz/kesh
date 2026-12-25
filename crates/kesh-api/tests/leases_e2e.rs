@@ -1618,6 +1618,27 @@ async fn ordre_des_refus_locataire_code_compte(pool: MySqlPool) {
     assert_eq!((st, code(&b)), (400, "LEASE_ACCOUNT_INVALID"), "{b}");
 }
 
+/// AC-7 — ordre des refus au `PUT`, celui du guide de l'API : le locataire
+/// s'il change, puis le code s'il change, puis le compte du loyer s'il change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ordre_des_refus_au_put_locataire_code_compte(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let fiche = creer_ok(&ctx).await;
+    let id = fiche["id"].as_i64().unwrap();
+    let mut c = corps_put(&ctx, &fiche);
+    c["contactId"] = json!(987_654_321_i64);
+    c["vatCodeId"] = json!(987_654_321_i64);
+    c["rentAccountId"] = json!(987_654_321_i64);
+    let (st, b) = modifier(&ctx, id, c.clone()).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_TENANT_INVALID"), "{b}");
+    c["contactId"] = json!(ctx.contact);
+    let (st, b) = modifier(&ctx, id, c.clone()).await;
+    assert_eq!((st, code(&b)), (400, "VAT_CODE_NOT_FOUND"), "{b}");
+    c["vatCodeId"] = Value::Null;
+    let (st, b) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_ACCOUNT_INVALID"), "{b}");
+}
+
 /// AC-6, Q-N2 — le code ne se contrôle que s'il change : un code désactivé
 /// **après** l'enregistrement se garde (`200`) ; passer à un autre code
 /// désactivé est refusé. Mutation M-change.
