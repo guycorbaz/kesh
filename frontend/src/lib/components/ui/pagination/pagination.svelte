@@ -9,7 +9,9 @@ quatre textes fixes : « Précédent », « Suivant », le nom de la navigation 
 pour qu'aucune liste ne les réécrive.
 
 **Une seule page** (`offset` 0 et `total` au plus `limit`) : le nombre d'éléments seul, ni plage ni
-boutons. Au-delà : la plage et la navigation, boutons éteints (attribut `disabled`) aux extrémités.
+boutons. Au-delà : la plage et la navigation, boutons éteints (attribut `disabled`) aux extrémités ;
+quand le bouton qui a le focus s'éteint, le focus passe sur l'autre bouton (Story 114-5, #2063), ce qui
+ne tient que si la page garde la pagination montée pendant le chargement.
 La plage se masque aussi quand elle serait fausse (`total` 0, ou `offset` au-delà du total) ; les
 boutons restent alors, pour revenir. Les deux pages pilotes ne montrent la pagination que sous une liste
 non vide : le cas ne s'y présente pas aujourd'hui.
@@ -48,6 +50,33 @@ non vide : le cas ne s'y présente pas aujourd'hui.
 	const avecPlage = $derived(total > 0 && offset < total);
 	const from = $derived(offset + 1);
 	const to = $derived(Math.min(offset + limit, total));
+
+	// #2063 — le bouton focalisé qui s'éteint (`disabled`) perd le focus, qui retombe
+	// sur la page. Motif d'`AccountAutocomplete` (bouton « Réessayer ») : un
+	// `$effect.pre` note, DOM encore d'avant la mise à jour, quel bouton avait le
+	// focus ; le `$effect` le passe à l'autre si celui-là est éteint et l'autre non.
+	// Un `onclick` ne suffit pas : une page qui change d'`offset` par la navigation
+	// le fait plus tard.
+	let prevEl = $state<HTMLButtonElement | null>(null);
+	let nextEl = $state<HTMLButtonElement | null>(null);
+	let focusAvant: HTMLButtonElement | null = null;
+	$effect.pre(() => {
+		void offset;
+		void total;
+		void limit;
+		const actif = document.activeElement;
+		focusAvant = actif === prevEl || actif === nextEl ? (actif as HTMLButtonElement) : null;
+	});
+	$effect(() => {
+		void offset;
+		void total;
+		void limit;
+		const avant = focusAvant;
+		focusAvant = null;
+		if (!avant || !avant.disabled) return;
+		const autre = avant === prevEl ? nextEl : prevEl;
+		if (autre && !autre.disabled) autre.focus();
+	});
 </script>
 
 <div class="mt-4 flex items-center justify-between gap-4 text-sm text-text-muted">
@@ -63,6 +92,7 @@ non vide : le cas ne s'y présente pas aujourd'hui.
 				variant="outline"
 				size="sm"
 				data-testid={id ? `${id}-prev` : undefined}
+				bind:ref={prevEl}
 				disabled={offset === 0}
 				onclick={() => onoffset(Math.max(0, offset - limit))}
 			>
@@ -72,6 +102,7 @@ non vide : le cas ne s'y présente pas aujourd'hui.
 				variant="outline"
 				size="sm"
 				data-testid={id ? `${id}-next` : undefined}
+				bind:ref={nextEl}
 				disabled={offset + limit >= total}
 				onclick={() => onoffset(offset + limit)}
 			>

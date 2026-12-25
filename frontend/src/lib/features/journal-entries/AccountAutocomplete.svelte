@@ -66,6 +66,8 @@
 		postableExemptAccountId?: number | null;
 		/**
 		 * Remplace le placeholder par défaut (« Compte »). `undefined` = inchangé.
+		 * Éclipsé par « Liste des comptes indisponible » (`loadError`) et par
+		 * « Chargement… » (`chargement`, #1170), qui passent avant lui.
 		 *
 		 * Story 16-1b D9 : le formulaire de facture y nomme le **compte par défaut
 		 * de la société**, parce que le sens de `null` est « suivre le défaut », pas
@@ -150,6 +152,9 @@
 	const noMatchMsgId = `account-no-match-${uid}`;
 	/** Région `role="status"` du motif du mode dégradé (89-8). */
 	const loadFailedMsgId = `account-load-failed-${uid}`;
+	/** Liste des propositions et ses options, désignées par `aria-controls` et `aria-activedescendant` (#1168). */
+	const listboxId = `account-listbox-${uid}`;
+	const optionId = (accountId: number) => `account-opt-${uid}-${accountId}`;
 
 	// ── LE TEXTE AFFICHÉ EST DÉRIVÉ DE LA VALEUR, PLUS UN ÉTAT MUTABLE ────────
 	//
@@ -373,8 +378,45 @@
 	const showNoMatch = $derived(
 		// `!loadError` (revue P1, B1) : en mode dégradé il n'y a plus de liste où
 		// « choisir un compte », et `filtered` y est vide par construction.
-		!loadError && noMatchDraft !== null && draft === noMatchDraft && filtered.length === 0
+		// `active.length > 0` (#1186) : sans aucun compte proposable (liste vidée
+		// après le refus), « choisissez un compte dans la liste » deviendrait faux.
+		!loadError &&
+			active.length > 0 &&
+			noMatchDraft !== null &&
+			draft === noMatchDraft &&
+			filtered.length === 0
 	);
+
+	/**
+	 * La liste des propositions est rendue (#1168) : source unique de la condition
+	 * du `{#if}` de la liste et des gardes d'`aria-controls` et
+	 * d'`aria-activedescendant`, pour qu'aucun des deux ne désigne un élément absent.
+	 */
+	const listeVisible = $derived(open && !loadError && filtered.length > 0);
+
+	/** L'option désignée au clavier, si la liste est rendue. */
+	const optionDesignee = $derived(
+		listeVisible && highlightIndex >= 0 ? filtered[highlightIndex] : undefined
+	);
+
+	// #1238 — l'option désignée reste visible dans la liste bornée (`max-h-60`).
+	// Rien quand rien n'est désigné : le rendu d'un champ ne fait défiler aucune
+	// page (`journal-entry-page.test.ts` compte les appels). `?.` sur la méthode :
+	// jsdom n'a pas `scrollIntoView`.
+	$effect(() => {
+		if (!optionDesignee) return;
+		document.getElementById(optionId(optionDesignee.id))?.scrollIntoView?.({ block: 'nearest' });
+	});
+
+	/**
+	 * #1170 (décision du 2026-12-24) — la liste des comptes est VIDE alors qu'une
+	 * valeur est posée : le champ dit « Chargement… » au lieu de paraître vide.
+	 * La condition est « liste vide », non « chargement en cours » : le composant
+	 * n'a pas de prop de chargement, et le texte reste après un échec muet ou sur
+	 * une liste filtrée vide par le parent (limites connues, écrites au manuel
+	 * comme « tant que sa liste de comptes est vide »).
+	 */
+	const chargement = $derived(value !== null && accounts.length === 0 && !loadError);
 
 	function handleInput(e: Event) {
 		// Mode dégradé (89-8, #1938) : le champ est en lecture seule. Aucune saisie ne
@@ -498,8 +540,8 @@
 			// le brouillon bloquerait Entrée sans rien dire : le brouillon est
 			// résolu comme au `blur`, le champ réaffiche la valeur, et l'Entrée
 			// suivante envoie ce qu'il montre — sauf pendant le chargement si une
-			// valeur est posée : le champ paraît vide alors que la valeur persistée
-			// part (exception préexistante d'E2, #1170).
+			// valeur est posée : le champ dit alors « Chargement… » (#1170) et la
+			// valeur persistée part (exception préexistante d'E2).
 			commitDraft();
 			open = false;
 			highlightIndex = -1;
@@ -570,6 +612,12 @@
 		d'invalidité) — constaté aux captures de la story.
 	-->
 	<div class="relative">
+		<!--
+			Story 114-5 (#1168) : le champ reste un `textbox` (aucun `role` posé : les
+			tests de la TVA le visent comme tel). `aria-controls` le lie à la liste, qui
+			lui est voisine (hors de ce conteneur), et `aria-activedescendant` nomme
+			l'option désignée au clavier ; tous deux gardés par `listeVisible`.
+		-->
 		<Input
 			{id}
 			bind:ref={inputEl}
@@ -589,10 +637,14 @@
 			{disabled}
 			placeholder={loadError
 				? i18nMsg('account-autocomplete-unavailable', 'Liste des comptes indisponible')
-				: (placeholder ?? i18nMsg('journal-entry-form-col-account', 'Compte'))}
+				: chargement
+					? i18nMsg('common-loading', 'Chargement…')
+					: (placeholder ?? i18nMsg('journal-entry-form-col-account', 'Compte'))}
 			aria-label={ariaLabel ?? i18nMsg('journal-entry-form-col-account', 'Compte')}
 			aria-autocomplete="list"
 			aria-expanded={open}
+			aria-controls={listeVisible ? listboxId : undefined}
+			aria-activedescendant={optionDesignee ? optionId(optionDesignee.id) : undefined}
 			aria-invalid={isInvalid ? 'true' : undefined}
 			aria-describedby={[
 				describedBy,
@@ -700,8 +752,9 @@
 		</button>
 	{/if}
 
-	{#if open && !loadError && filtered.length > 0}
+	{#if listeVisible}
 		<ul
+			id={listboxId}
 			class={CLASSE_LISTE}
 			role="listbox"
 		>
@@ -717,6 +770,7 @@
 						e.preventDefault();
 						handleSelect(acc);
 					}}
+					id={optionId(acc.id)}
 					role="option"
 					aria-selected={i === highlightIndex}
 				>

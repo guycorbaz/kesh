@@ -1895,7 +1895,9 @@ const ATTENDU = {
 	// (séparateurs, encodage, légendes des colonnes, erreur), page Utilisateurs (balisage et messages
 	// du script, ternaires en deux appels), page Carnet d'adresses (filtres, onglet, pagination).
 	// Fusion de 114-4 dans l'Epic 114 (114-3 déjà présente) : les deux côtés gardés ; **5826**, relevé par la garde (« expected 5826 to be 0 »).
-	sitesTotal: 5826,
+	// Story 114-5 (#1170) : **5737** — « Chargement… » (`common-loading`) au placeholder du champ de compte dont la liste est vide.
+	// Fusion de 114-5 dans l'Epic 114 (114-3 et 114-4 déjà présentes) : les deux côtés gardés ; **5827**, relevé par la garde (« expected 5827 to be 0 »).
+	sitesTotal: 5827,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
