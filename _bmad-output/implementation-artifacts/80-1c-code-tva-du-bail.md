@@ -332,14 +332,22 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
      Q-N5 (réponse du 2026-12-24), élargie par le point 5 ; un bail à venir (`upcoming`) reste facturable. Un archivé
      réactivé retrouve son avertissement ;
    - **bail codé** : `premier_refus_de_fond(code, a_une_activite, statut à J)` (**dépendance**, fonction commune du
-     contributeur, `kesh-core` `vat_lines_documents`, § *Ce qui attend le contributeur* ; `a_une_activite` : la valeur
-     que passe la facture, `false` d'ici l'Epic 86) ; `Inactif` → `inactive` ; `NonAssujetti(HorsInscription)` →
+     contributeur, `kesh-core` `vat_lines_documents`, § *Ce qui attend le contributeur* ; **`a_une_activite` : `true`**
+     — aligné au T7 sur la fonction réelle, dont la documentation demande `true` à tout appelant qui n'est pas raccordé
+     aux activités des codes, lesquelles n'existent pas encore ; la fiche disait « la valeur que passe la facture,
+     `false` ») ; `Inactif` → `inactive` ; `NonAssujetti(HorsInscription)` →
      `not_registered`, `NonAssujetti(AnneeNonReglee)` → `year_not_set` (Q-N3) ; `HorsMethode(_)` → `not_valid_for_method`
      (dont l'option, chiffre 205, en TDFN et au taux forfaitaire : art. 77 al. 3 et 97 al. 3 OTVA, relecture du
-     contributeur, C1) ; `None` → `null`. L'ordre des refus est celui de la fonction commune : le bail ne le réécrit pas.
+     contributeur, C1) ; `None` → `null`. **Écart relevé au T7** : `RaisonHorsMethode` a trois raisons,
+     `MethodesDuCode`, `OptionNonAdmise` et **`ActiviteManquante`** (vente imposable sans activité en TDFN ou au
+     forfait, contre-prestations convenues), que la fiche ne connaissait pas. Le bail passant `true`, cette raison
+     **ne sort jamais du bail** ; le `match` du bail la nomme quand même (bras exhaustif, sans `unreachable!()`,
+     rendu `not_valid_for_method`), pour qu'une raison neuve oblige à décider. Aucun autre traitement.
+     L'ordre des refus est celui de la fonction commune : le bail ne le réécrit pas.
      Code inconnu et genre restent à l'appelant (contrat de la fonction) : un code introuvable dans la société rend
-     `null` (ci-dessous). **Ce bras attend la dépendance** : jusqu'à la tâche finale (T7), il rend `None`
-     provisoirement, marqué d'un commentaire qui renvoie au T7, et la story ne se clôt pas avec lui ;
+     `null` (ci-dessous). **L'option est jugée plus strictement que par la validation d'une facture** de la dernière
+     release, qui ne juge que les méthodes du code : écart assumé, dit au manuel et au guide de l'API en une phrase.
+     *(Jusqu'au T7, ce bras rendait `None` provisoirement ; il appelle la fonction commune depuis `b634ae024`.)* ;
    - **bail sans code** → `code_required` si et seulement si `service_documents_codes(statut à J)` rend `Servi`
      (assujettie, méthode effective, contre-prestations convenues) **et** `!defaut_utilisable` ; sinon `null`.
      **`defaut_utilisable`** (prédicat lu au code, § *État des lieux*, *Quand `VAT_CODE_REQUIRED` est levé*, dans sa
@@ -382,6 +390,10 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
    branche du contributeur, que `refus_de_ligne` appelle bien `premier_refus_de_fond` : alors l'ancien test de
    concordance contre `controler_lignes` tombe (ses deux côtés sortiraient de la même fonction, vrai par
    construction) ; sinon la règle existe deux fois, le test de concordance se garde, et le T7 le dit au Change Log.
+   **Relevé du T7 (2026-12-25, `8119203e7`)** : `refus_de_ligne` (`vat_lines.rs` l. 595) et `premier_refus_de_fond`
+   (`vat_lines_documents.rs` l. 435) passent tous deux par `refus_de_fond_du_code` (l. 310, appelée l. 618 de
+   `vat_lines.rs`) : la règle n'est écrite qu'une fois. **Le bail n'écrit donc aucun test de concordance** ; la
+   matrice « bail codé » (`matrice_du_bail_code`), aux attendus littéraux, porte seule la preuve.
 10. **Export de souveraineté.** `leases.csv` : la colonne `vat_rate` devient `vat_code_id` (à la même place ; entier, vide
     pour `null`) ; tests d'`exports_global_e2e.rs` (l. 3535-3539, 3595, 4296-4328) et de `csv_tables.rs` (l. 3546)
     adaptés. Le nombre de fichiers et de tables de l'export ne change pas. Le compteur des colonnes `DECIMAL` exportées
@@ -828,7 +840,7 @@ dans le **T7**, tâche finale. Les tests suivent la règle de l'AC-17 (écrits a
   complet** sous `LANG=fr_CH.UTF-8` sur une SPA reconstruite ; push de la seule branche
   `story/80-1c-code-tva-du-bail`. Le Dev Agent Record dit ce qui a tourné et ce qui attend le T7. **Q-N8** (si la
   fonction commune tarde) est une question **ouverte** du Project Lead : la story ne la tranche pas.
-- [ ] **T7** — **Tâche finale : ATTEND LA BRANCHE DU CONTRIBUTEUR** (`premier_refus_de_fond` fusionnée dans
+- [x] **T7** — **Tâche finale : ATTEND LA BRANCHE DU CONTRIBUTEUR** (`premier_refus_de_fond` fusionnée dans
   `epic/80-baux-loyers`, revue indépendante de la fusion faite ; § *Ce qui attend le contributeur*) :
   signature réelle relevée, AC-8 aligné si elle diffère ; relevé que `refus_de_ligne` appelle `premier_refus_de_fond`
   (AC-9 : sinon le test de concordance se garde) ; bras « bail codé » de `lease_vat_code_issue` (le `None`
@@ -841,6 +853,9 @@ dans le **T7**, tâche finale. Les tests suivent la règle de l'AC-17 (écrits a
   forfaitaire (AC-16) ; gates complets et **E2E complet** comme au T6, base remise à zéro avant ; Dev Agent Record ;
   push de la seule branche `story/80-1c-code-tva-du-bail`. La story ne se clôt pas sans le T7 (sauf réponse
   contraire du Project Lead à Q-N8).
+  *Cochée le 2026-12-25 pour le développement (Change Log, « T7 ») : les gates complets et l'E2E complet n'ont pas
+  tourné dans cette tâche, ils restent à l'orchestrateur avec le T6 ; seuls les contrôles ciblés du Dev Agent Record
+  ont tourné.*
 
 ## Dev Notes
 
@@ -1012,6 +1027,15 @@ Relevé au 2026-12-24 au soir (Q-N7 est tranchée : plus rien ne l'attend), ordr
   question ouverte.
 - **C9** : **répondue le 2026-12-25** (réponse du contributeur, transmise par l'orchestrateur) — les charges et frais
   accessoires du bail suivent le code TVA du loyer ; une phrase au manuel (AC-16, T4). Plus rien n'attend.
+- **Reçue le 2026-12-25** (fusion `8119203e7`), relevée au code à l'étape 0 du T7 :
+  `premier_refus_de_fond(c: &CodeLu, a_une_activite: bool, statut: &StatutTva) -> Option<RefusDeCodeDeVente>`
+  (`crates/kesh-core/src/accounting/vat_lines_documents.rs` l. 435) — la signature annoncée. `RefusDeCodeDeVente`
+  (l. 261) : `Inactif`, `NonAssujetti(MotifNonAssujetti)`, `HorsMethode(RaisonHorsMethode)`, méthodes `code()`
+  (l. 275) et `motif_non_assujetti()` (l. 284). `MotifNonAssujetti` (`vat_settings.rs` l. 533) : `HorsInscription`
+  (« not_registered »), `AnneeNonReglee` (« year_not_set »). `RaisonHorsMethode` (l. 232) : `MethodesDuCode` (sans
+  `reason`), `OptionNonAdmise` (« option_not_allowed »), `ActiviteManquante` (« activity_missing ») ; `reason()`
+  (l. 249). **Deux écarts avec la fiche**, écrits à l'AC-8 : la raison `ActiviteManquante`, et la valeur de
+  `a_une_activite` (`true`, demandée par la documentation de la fonction). Plus rien n'attend le contributeur.
 
 ## Questions à faire relire par l'agent du contributeur
 
@@ -1064,8 +1088,8 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
   code désactivé, code qui impose la TVA alors que la société ne sera pas inscrite, année TVA non réglée, code non
   valable pour la méthode de décompte (dont l'option en méthode des taux de la dette fiscale nette ou au taux
   forfaitaire), ou bail sans code dont la facture serait refusée faute de code ; un bail archivé ou terminé n'en porte
-  pas. *(La mention de l'option en TDFN et au forfait se retire si la dépendance du contributeur n'est pas livrée,
-  Q-N8.)*
+  pas. Pour l'option, cet avertissement est plus strict que la validation d'une facture, qui ne connaît pas encore
+  cette règle.
 
 ## Change Log
 
@@ -1338,6 +1362,64 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
     fiche ; migrations **113** (inchangé, migration modifiée en place) ; tests neufs de `leases_e2e` au T2 : 7 ;
     `leases_e2e` : 32 tests ; `lease-helpers.test.ts` : 52 tests ; `leases.spec.ts` : 14 tests.
 
+- **2026-12-25 — T7 développée (agent de développement, Claude Fable 5.2), de `8119203e7` à `221f06a98`, puis le
+  commit de cette fiche.** Entrée vivante du T7 ; les entrées plus haut gardent leur état à leur date.
+  - **Étape 0, relevés au code (`8119203e7`)** : `premier_refus_de_fond(c: &CodeLu, a_une_activite: bool, statut:
+    &StatutTva) -> Option<RefusDeCodeDeVente>` (`kesh-core/src/accounting/vat_lines_documents.rs` l. 435) ;
+    `RefusDeCodeDeVente` (l. 261) : `Inactif`, `NonAssujetti(MotifNonAssujetti)`, `HorsMethode(RaisonHorsMethode)` ;
+    `RaisonHorsMethode` (l. 232) : `MethodesDuCode`, `OptionNonAdmise`, `ActiviteManquante` ; `refus_de_ligne`
+    (`vat_lines.rs` l. 595) et `premier_refus_de_fond` passent tous deux par `refus_de_fond_du_code` (l. 310, appel
+    l. 618). **La règle n'est donc écrite qu'une fois : aucun test de concordance** (AC-9) ; `matrice_du_bail_code`
+    porte la preuve du bail.
+  - **Écarts à l'AC-8, alignés dans la fiche** : le bail passe `a_une_activite = true` (la documentation de la
+    fonction le demande à tout appelant non raccordé aux activités des codes) ; la raison `ActiviteManquante` ne sort
+    donc jamais du bail, et son bras rend `not_valid_for_method` sans `unreachable!()`. Pour l'option (chiffre 205),
+    l'avertissement du bail est **plus strict que la validation d'une facture**, qui ne juge que `methods` : Q-N8
+    devient sans objet, le manuel, le guide de l'API et les Notes de version le disent en une phrase.
+  - **Rouges d'abord (`8d9f68607`)** : `matrice_du_bail_code` (kesh-core, 8 statuts × 5 codes, attendus littéraux) —
+    `cargo nextest run -p kesh-core -E 'test(/leases::/)'` : 50 tests, 1 échec ; `leases_e2e` : 40 tests, **8 échecs**
+    (`code_desactive_depuis_se_garde_au_put`, `option_sans_inscription_avertit_not_registered`,
+    `option_annee_non_reglee_avertit_year_not_set`, `option_en_methode_effective_sans_avertissement`,
+    `code_hors_methode_avertit_not_valid_for_method`, `option_en_tdfn_et_au_forfait_avertit_not_valid_for_method`,
+    `borne_inscription_finie_la_veille_du_prochain_loyer`, `borne_annee_du_prochain_loyer_non_reglee`).
+    `borne_inscription_qui_finit_le_jour_du_prochain_loyer` passe avant comme après (témoin de borne : `null`).
+  - **Vert (`b634ae024`)** : le bras « bail codé » appelle `premier_refus_de_fond` ; le `None` provisoire et son
+    commentaire disparaissent. Seul fichier de production touché : `crates/kesh-core/src/leases/mod.rs`. La route
+    `vat_code_issues` n'a pas changé. Aucune migration touchée, aucune clé i18n ajoutée (aucun compteur à recompter).
+  - **Mutations (4, `t7-mutations.md`)**, chacune vue rouge puis restaurée (`git checkout`, `touch`, témoin vert) :
+    **M-bras** (le bras rend `None` : c'est le commit rouge, 1 + 8 échecs) ; **M-activité** (`true` → `false` :
+    `matrice_du_bail_code` et `option_en_tdfn_et_au_forfait_…` rouges) ; **M-motif** (`AnneeNonReglee` →
+    `NotRegistered` : `matrice_du_bail_code` rouge) ; **M-méthode** (`HorsMethode` → `Inactive` :
+    `matrice_du_bail_code` rouge). En plus, pour le scénario E2E : bras rendu muet sur un binaire reconstruit, le test
+    « code TVA (80-1c) … » rouge (marque `lease-vat-issue-<id>` introuvable), puis 14 passés après restauration.
+  - **E2E (`221f06a98`)** : le dernier test de `leases.spec.ts` est étendu (pas de test neuf, **14 tests**) : un code
+    propre au test, posé sur un bail puis désactivé par l'API → marque « Code TVA à revoir » dans la liste, avis
+    « est désactivé » sur la fiche, ligne TVA comprise absente, enregistrement d'une remarque qui garde le code
+    (`vatCodeIssue: 'inactive'`), puis choix d'un autre code : l'avis et la marque disparaissent.
+  - **Manuel** : un `\item` neuf **sans marqueur R** dans `factures-recurrentes.tex` (l. 128, avant R1952) : un code
+    ne vaut pas pour la méthode quand elle n'est pas parmi ses méthodes ; l'option ne vaut ni en TDFN ni au taux
+    forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA) ; l'avertissement du bail est plus strict que la validation d'une
+    facture. Le marqueur est à attribuer par l'orchestrateur. R544 et R1951 relus contre le code : vrais, inchangés.
+    `langage-clair.py` : `structure` 0 erreur (92 marqueurs), `glossaire` 0 terme à éviter, `mesure` : seule la
+    phrase antérieure de 33 mots dépasse. Aucun PDF régénéré.
+  - **Guide de l'API (§ *Fiches de bail* seul), deux promesses corrigées** : la ligne `not_valid_for_method` disait
+    l'option refusée « hors méthode effective » ; elle dit maintenant les deux cas (méthode hors `methods` ; chiffre
+    205 en TDFN ou au forfait, même si `methods` les comprend). La phrase « au code sans taux » était fausse pour un
+    code désactivé (qui avertit `inactive` même sans inscription) : elle dit « à un code actif sans taux ». L'ordre
+    des avertissements (le premier du tableau) est écrit.
+  - **Recette visuelle (AC-19)** : 8 captures neuves dans `kesh-gate-logs/e80/80-1c/captures-t7/` (12a à 12d
+    `inactive` : fiche, liste, infobulle, rôle Consultation ; 13a et 13b `not_valid_for_method` : code restreint,
+    option en TDFN ; 14 `year_not_set` ; 15 `not_registered`), regardées. **Recontrôle des captures du T5 au code
+    `OPTION`** (02, 03, 09a, 11c), rejouées : 02 et 03 identiques à l'octet, 09a et 11c identiques à l'œil — société
+    inscrite en méthode effective, année réglée : aucun avis, ligne TVA comprise affichée. **Aucune n'est à
+    reprendre.** Inventaire : `t7-captures-et-controles.md`.
+  - **Signalé, non corrigé (hors du périmètre du T7)** : le texte de l'avis `not_valid_for_method` dit « Choisissez
+    un code valide pour cette méthode », alors qu'aucun code d'option ne vaut en TDFN ni au forfait (capture 13b) ;
+    au rôle Consultation, un code désactivé s'affiche sans le suffixe « (inactif) » du sélecteur (capture 12d).
+  - **Décomptes recomptés** : `leases_e2e` **40** tests (32 au T5, + 8) ; `kesh-core` **1122** tests ;
+    `leases.spec.ts` **14** tests (inchangé) ; fichiers touchés par le T7, de `8119203e7` à `221f06a98`
+    (`git diff --name-only`) : **6**, plus cette fiche, tous déjà à la File List ; migrations inchangées.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -1348,7 +1430,9 @@ Claude Fable 5.2 (`claude-fable-5-2`), compétence `bmad-dev-story`, sans intera
 
 Hors dépôt, `kesh-gate-logs/e80/80-1c/` : `t1-rouges-et-verts.md`, `t2-rouges-et-verts.md`, `t5-mutations.md`,
 `t5-captures-et-controles.md`, `captures/` (17 fichiers), `captures-80-1c.spec.ts.txt` (le spec jetable des
-captures), `captures-essai-1/` (premier essai, écarté).
+captures), `captures-essai-1/` (premier essai, écarté). **T7** : `t7-rouges-et-verts.md`, `t7-mutations.md`,
+`t7-captures-et-controles.md`, `captures-t7/` (12 fichiers : 8 neufs, 4 recontrôles),
+`captures-80-1c-t7.spec.ts.txt` (le spec jetable).
 
 ### Completion Notes List
 
@@ -1389,8 +1473,23 @@ captures), `captures-essai-1/` (premier essai, écarté).
 - **Ce qui n'a pas tourné** : gate complet du workspace (`cargo build --workspace --all-targets`, nextest ou
   `cargo test` de tout le workspace), `scripts/gate-ci.sh`, la suite E2E complète, `make fr`. Ils reviennent à
   l'orchestrateur (T6).
-- **Ce qui attend le T7** : le bras « bail codé », ses tests et ses captures, la phrase du manuel sur l'option en
-  TDFN et au taux forfaitaire, le recontrôle des captures 02, 03, 09a et 11c (code `OPTION`). **Q-N8** reste ouverte.
+- **Ce qui attendait le T7** (état au T5) : le bras « bail codé », ses tests et ses captures, la phrase du manuel
+  sur l'option en TDFN et au taux forfaitaire, le recontrôle des captures 02, 03, 09a et 11c (code `OPTION`).
+- **T7 (2026-12-25)** : fait, voir l'entrée « T7 développée » du Change Log. Le bras « bail codé » ne rend plus
+  `None` ; **Q-N8 est sans objet** (la fonction du contributeur est arrivée).
+- **Ce qui a tourné au T7**, sous `scripts/mem-guard.sh`, cible `kesh-cargo/80-1c`, base `kesh_80_1c` :
+  `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (sur
+  `b634ae024`) ; `cargo nextest run --no-fail-fast -p kesh-core` : **1122 passés, 0 sauté** ;
+  `cargo nextest run --no-fail-fast -p kesh-api -E 'binary(leases_e2e) | binary(textes_coherents) | kind(lib)'` :
+  **1188 passés, 6 sautés** ; `npm run check` : 0 erreur (32 avertissements, aucun de la story) ;
+  `npm run lint-i18n-ownership` vert ; `npm run test:unit` : **610 fichiers, 10967 tests passés** ; `npm run build`
+  vert ; Playwright, `tests/e2e/leases.spec.ts` seul, port 3181 : **14 passés**. Depuis `b634ae024`, aucun fichier
+  Rust n'a changé ; les contrôles du frontend et l'E2E ont tourné sur l'arbre de `221f06a98`.
+- **Ce qui n'a pas tourné au T7** : `kesh-db` (non touché), le gate complet du workspace, `scripts/gate-ci.sh`, la
+  suite E2E complète, `make fr`. Ils reviennent à l'orchestrateur (T6).
+- **À l'orchestrateur, en plus** : attribuer un marqueur R à l'`\item` neuf de `factures-recurrentes.tex` (l. 128) ;
+  juger les deux points signalés au Change Log (texte de l'avis `not_valid_for_method` pour l'option, suffixe
+  « (inactif) » au rôle Consultation).
 - **À l'orchestrateur** (hors des fichiers que la story peut toucher) : ajouter le bail à la liste des emplois d'un
   code dans `rapports-comptables.tex` (« Les codes employés ») et au § des codes employés du guide de l'API ; ouvrir
   l'issue de l'écart d'accessibilité **E-11** (AC-13) ; lignes « dépend de » du fichier d'epic.
@@ -1422,4 +1521,8 @@ Modifiés (35, `git diff --name-status 348638729 HEAD`) :
   `docs/manual/fr/chapitres/utilisateur/annexes.tex`
 - `_bmad-output/implementation-artifacts/80-1c-code-tva-du-bail.md` (cette fiche)
 
-Aucun fichier ajouté ni supprimé.
+Aucun fichier ajouté ni supprimé par la story. Le T7 a touché six de ces fichiers (`kesh-core/src/leases/mod.rs` et
+`tests.rs`, `kesh-api/tests/leases_e2e.rs`, `frontend/tests/e2e/leases.spec.ts`, `docs/api-external.md`,
+`factures-recurrentes.tex`) et cette fiche. Depuis la fusion `8119203e7`, `git diff --name-status 348638729 HEAD`
+compte aussi les fichiers de la branche du contributeur (40 lignes, dont un ajout,
+`vat_lines_refus_vente_tests.rs`) : ils ne sont pas de cette story.
