@@ -610,22 +610,19 @@ fn refus_de_ligne(
     let Some(c) = codes.get(&v.code_id) else {
         return refus(CodeRefusTva::CodeNotFound, None);
     };
-    if !c.active && !codes_avant.contains(&v.code_id) {
-        return refus(CodeRefusTva::CodeInactive, None);
+    // Rangs 2 à 4 : la même écriture de l'ordre que `premier_refus_de_fond`,
+    // avec l'exception du code déjà porté (C-4-15) et sans « 3 bis ».
+    let portee = documents::PorteeDuControle::Ligne {
+        code_deja_porte: codes_avant.contains(&v.code_id),
+    };
+    if let Some(r) = documents::refus_de_fond_du_code(c, statut, portee) {
+        return refus(r.code(), r.motif_non_assujetti());
     }
     let methode = match statut {
-        StatutTva::NonAssujetti { motif } => {
-            if c.exige_l_assujettissement() {
-                return refus(CodeRefusTva::NotRegistered, Some(*motif));
-            }
-            None
-        }
+        StatutTva::NonAssujetti { .. } => None,
         StatutTva::Assujetti { reglage, .. } => Some(reglage.method),
     };
     if let Some(m) = methode {
-        if !c.methods.contains(m) {
-            return refus(CodeRefusTva::NotValidForMethod, None);
-        }
         // Rang 5 pour un code `CH` seulement (Story 81-1c, AC-7.4) : en TDFN ou
         // en taux forfaitaire, la ligne de TVA d'un code étranger est admise
         // (note sur la TVA étrangère, § 5.3).
