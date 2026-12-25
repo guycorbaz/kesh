@@ -317,11 +317,15 @@ describe('code TVA du bail — Story 80-1c', () => {
 			expect(textes[1]).toContain('ne sera pas inscrite');
 			expect(textes[2]).toContain('Paramètres TVA');
 			expect(textes[3]).toContain('méthode de décompte');
-			// L1 (revue, passe 1) : vrai aussi pour l'option refusée hors méthode effective, il ne promet
-			// pas un code « valide pour cette méthode » et renvoie au code des loyers exclus.
-			expect(textes[3]).toContain('L’option n’est admise qu’en méthode effective');
-			expect(textes[3]).toContain('loyers exclus');
+			// L1 (revue, passes 1 et 2) : un texte vrai dans les deux cas qu'il couvre (option hors
+			// méthode effective, code restreint à une autre méthode) : ni promesse d'un code « valide
+			// pour cette méthode », ni mention de l'option, ni conseil d'un code précis.
+			expect(textes[3]).toBe(
+				'Ce code TVA n’est pas admis pour la méthode de décompte de l’année du prochain loyer. Choisissez un autre code : sinon, Kesh ne préparera pas la facture de ce loyer.'
+			);
 			expect(textes[3]).not.toContain('valide pour cette méthode');
+			expect(textes[3]).not.toContain('option');
+			expect(textes[3]).not.toContain('loyers exclus');
 			expect(textes[4]).toContain('n’a pas de code TVA');
 		});
 	});
