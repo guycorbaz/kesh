@@ -84,8 +84,12 @@ pub async fn create_pool(
 ///    restitution : une `Transaction` possède ou emprunte la connexion, elle
 ///    est donc lâchée avant elle, et son `Drop` a déjà mis son `ROLLBACK` en
 ///    file ; aucun code de production n'ouvre de transaction en SQL brut
-///    ([`begin_avec_niveau`]). Sans transaction ouverte, `ROLLBACK` ne fait
-///    rien. Il vient en tête parce qu'il est ce qui protège les données.
+///    ([`begin_avec_niveau`]). Sans transaction ouverte, `ROLLBACK` n'annule
+///    rien, mais il consomme le niveau d'isolation qu'un `SET TRANSACTION`
+///    sans `SESSION` aurait posé pour la transaction suivante (constaté sur
+///    MariaDB 10.11, voir [`begin_read_committed`]) : sur ce pool, un tel
+///    niveau ne survit pas à la restitution. Il vient en tête parce qu'il est
+///    ce qui protège les données.
 /// 2. `DO RELEASE_ALL_LOCKS()` — les verrous nommés sont de session, le
 ///    `ROLLBACK` ne les rend pas.
 /// 3. `SET SESSION foreign_key_checks = 1`.
@@ -294,10 +298,14 @@ pub async fn begin_read_committed(
 /// le `BEGIN` de sqlx, non en requête préparée. Échec du `SET` : la connexion
 /// est marquée pour fermeture, elle ne revient pas au pool dans un état
 /// incertain. Échec du `BEGIN` (connexion déjà cédée à sqlx) ou annulation
-/// entre les deux : le niveau peut rester posé pour la transaction suivante de
-/// la connexion — à l'appelant de marquer la connexion pour fermeture s'il ne
-/// l'admet pas ([`begin_read_committed`] le fait ; l'instantané l'admet,
-/// C-28-3-19, C-28-3-30). ⛔ Jamais un `START TRANSACTION` brut par `execute` :
+/// entre les deux : la connexion revient au pool avec le niveau posé pour la
+/// transaction suivante. Sur un pool qui porte le crochet de restitution
+/// ([`avec_remise_a_zero_de_session`], le pool de l'API), le `ROLLBACK` en
+/// tête du crochet le consomme ; sur un pool sans crochet (tests), il reste
+/// posé. À l'appelant de marquer la connexion pour fermeture s'il ne veut
+/// dépendre d'aucun crochet ([`begin_read_committed`] le fait ; l'instantané
+/// s'en passe, son niveau étant celui de session par défaut, C-28-3-19,
+/// C-28-3-30). ⛔ Jamais un `START TRANSACTION` brut par `execute` :
 /// sqlx ne saurait pas la connexion en transaction et la rendrait au pool
 /// ouverte. Dépendance à `sqlx::Transaction::begin` (`#[doc(hidden)]`)
 /// documentée dans [`crate::snapshot`].

@@ -19,10 +19,14 @@
 //! l'insu de sqlx ; le crochet l'annule (`ROLLBACK` en tête).
 //!
 //! Le montage gèle la réponse du serveur par un relais TCP, pour abandonner la
-//! requête à coup sûr dans cette fenêtre.
+//! requête à coup sûr dans cette fenêtre. La requête n'est lâchée qu'une fois
+//! que le relais a vu partir ses octets vers le serveur
+//! ([`abandonner_une_fois_envoyee`]) : l'abandon ne dépend d'aucun délai fixe,
+//! et une machine chargée ne le fait pas tomber avant l'envoi.
 
+use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use kesh_db::pool::{DELAI_REMISE_A_ZERO, avec_remise_a_zero_de_session};
@@ -31,9 +35,18 @@ use sqlx::mysql::MySqlPoolOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-/// Relais TCP vers le serveur de `pool` : tant que `gel` est vrai, les octets
-/// du serveur ne sont pas remis au client. Rend le port d'écoute.
-async fn relais_gelable(pool: &MySqlPool, gel: Arc<AtomicBool>) -> u16 {
+/// Le relais d'un test : `gel` retient les octets du serveur ; `envoyes`
+/// compte ceux que le client a transmis au serveur.
+#[derive(Clone, Default)]
+struct Relais {
+    gel: Arc<AtomicBool>,
+    envoyes: Arc<AtomicUsize>,
+}
+
+/// Relais TCP vers le serveur de `pool` : tant que `relais.gel` est vrai, les
+/// octets du serveur ne sont pas remis au client ; ceux du client passent
+/// toujours, comptés dans `relais.envoyes`. Rend le port d'écoute.
+async fn relais_gelable(pool: &MySqlPool, relais: Relais) -> u16 {
     let options = pool.connect_options();
     let cible = format!("{}:{}", options.get_host(), options.get_port());
     let ecoute = TcpListener::bind("127.0.0.1:0").await.expect("écoute");
@@ -43,10 +56,17 @@ async fn relais_gelable(pool: &MySqlPool, gel: Arc<AtomicBool>) -> u16 {
             let serveur = TcpStream::connect(&cible).await.expect("serveur");
             let (mut lecture_client, mut ecriture_client) = client.into_split();
             let (mut lecture_serveur, mut ecriture_serveur) = serveur.into_split();
+            let envoyes = relais.envoyes.clone();
             tokio::spawn(async move {
-                let _ = tokio::io::copy(&mut lecture_client, &mut ecriture_serveur).await;
+                let mut tampon = [0u8; 16384];
+                while let Ok(n) = lecture_client.read(&mut tampon).await {
+                    if n == 0 || ecriture_serveur.write_all(&tampon[..n]).await.is_err() {
+                        break;
+                    }
+                    envoyes.fetch_add(n, Ordering::SeqCst);
+                }
             });
-            let gel = gel.clone();
+            let gel = relais.gel.clone();
             tokio::spawn(async move {
                 let mut tampon = [0u8; 16384];
                 while let Ok(n) = lecture_serveur.read(&mut tampon).await {
@@ -66,14 +86,13 @@ async fn relais_gelable(pool: &MySqlPool, gel: Arc<AtomicBool>) -> u16 {
     port
 }
 
-/// Pool `options` vers le serveur de `pool`, à travers un relais gelable par
-/// `gel`.
+/// Pool `options` vers le serveur de `pool`, à travers `relais`.
 async fn pool_par_le_relais(
     pool: &MySqlPool,
-    gel: Arc<AtomicBool>,
+    relais: Relais,
     options: MySqlPoolOptions,
 ) -> MySqlPool {
-    let port = relais_gelable(pool, gel).await;
+    let port = relais_gelable(pool, relais).await;
     options
         .connect_with(
             (*pool.connect_options())
@@ -83,6 +102,28 @@ async fn pool_par_le_relais(
         )
         .await
         .expect("pool à travers le relais")
+}
+
+/// Pilote `requete`, la réponse du serveur étant gelée, jusqu'à ce que le
+/// relais ait transmis au serveur de nouveaux octets — la commande est partie
+/// —, puis la lâche. Attend un état observable plutôt qu'un délai fixe : une
+/// machine chargée retarde l'abandon sans le faire tomber avant l'envoi.
+/// L'envoi est attendu au plus 5 s ; au-delà, ou si la requête aboutit malgré
+/// le gel, c'est le montage qui est en cause, et le message le dit.
+async fn abandonner_une_fois_envoyee(requete: impl Future, relais: &Relais, quoi: &str) {
+    let avant = relais.envoyes.load(Ordering::SeqCst);
+    let envoi = async {
+        while relais.envoyes.load(Ordering::SeqCst) == avant {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    tokio::pin!(requete);
+    tokio::select! {
+        _ = &mut requete => panic!("montage : {quoi} devait attendre la réponse gelée"),
+        envoye = tokio::time::timeout(Duration::from_secs(5), envoi) => envoye.unwrap_or_else(|_| {
+            panic!("montage : {quoi} n'a rien envoyé au serveur en 5 s (machine saturée ?)")
+        }),
+    }
 }
 
 async fn id_de_connexion(conn: &mut sqlx::MySqlConnection) -> u64 {
@@ -113,34 +154,31 @@ async fn abandon_pendant_la_preparation(
     avec_crochet: bool,
     attente: Duration,
 ) -> (u64, Option<u64>) {
-    let gel = Arc::new(AtomicBool::new(false));
+    let relais = Relais::default();
     let options = MySqlPoolOptions::new().max_connections(1);
     let options = if avec_crochet {
         avec_remise_a_zero_de_session(options)
     } else {
         options
     };
-    let p1 = pool_par_le_relais(pool, gel.clone(), options).await;
+    let p1 = pool_par_le_relais(pool, relais.clone(), options).await;
 
     let mut conn = p1.acquire().await.expect("acquisition");
     let abandonnee = id_de_connexion(&mut conn).await;
-    gel.store(true, Ordering::SeqCst);
-    {
-        // Jamais vue de cette connexion : `COM_STMT_PREPARE` part, sa réponse
-        // est gelée, la future est lâchée.
-        let requete = sqlx::query("SELECT ? AS a, 2 AS b, 3 AS c, 4 AS d")
+    relais.gel.store(true, Ordering::SeqCst);
+    // Jamais vue de cette connexion : `COM_STMT_PREPARE` part, sa réponse est
+    // gelée, la future est lâchée.
+    abandonner_une_fois_envoyee(
+        sqlx::query("SELECT ? AS a, 2 AS b, 3 AS c, 4 AS d")
             .bind(1i64)
-            .fetch_all(&mut *conn);
-        assert!(
-            tokio::time::timeout(Duration::from_millis(100), requete)
-                .await
-                .is_err(),
-            "montage : la requête devait attendre la réponse gelée"
-        );
-    }
+            .fetch_all(&mut *conn),
+        &relais,
+        "la requête",
+    )
+    .await;
     drop(conn);
     tokio::time::sleep(Duration::from_millis(50)).await;
-    gel.store(false, Ordering::SeqCst);
+    relais.gel.store(false, Ordering::SeqCst);
 
     let reprise = match tokio::time::timeout(attente, p1.acquire()).await {
         Ok(Ok(mut conn)) => Some(id_de_connexion(&mut conn).await),
@@ -188,20 +226,21 @@ async fn requete_abandonnee_pendant_sa_preparation_la_connexion_est_remplacee(po
 /// invisible des autres connexions, et serait perdue à la fermeture de la
 /// connexion.
 ///
-/// Rend ce que l'on constate ensuite : `@@in_transaction` au ré-emprunt, puis
-/// le nombre de lignes qu'une **autre** connexion voit d'une écriture faite
+/// Rend ce que l'on constate ensuite : si la connexion réempruntée est la
+/// même (`CONNECTION_ID()` avant et après), `@@in_transaction` au ré-emprunt,
+/// puis le nombre de lignes qu'une **autre** connexion voit d'une écriture faite
 /// hors transaction sur le pool, avant et après la fermeture de celui-ci.
 ///
 /// `test_before_acquire(false)` : le `ping` d'acquisition serait gelé lui
 /// aussi, et l'abandon tomberait sur lui au lieu du `BEGIN`. Pour la même
 /// raison, le gel n'est posé qu'une fois la connexion revenue au pool
 /// (restitution finie).
-async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64) {
+async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (bool, i64, i64, i64) {
     sqlx::query("CREATE TABLE sonde_1666 (v INT NOT NULL) ENGINE=InnoDB")
         .execute(pool)
         .await
         .expect("table de sonde");
-    let gel = Arc::new(AtomicBool::new(false));
+    let relais = Relais::default();
     let options = MySqlPoolOptions::new()
         .max_connections(1)
         .test_before_acquire(false);
@@ -210,8 +249,10 @@ async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64
     } else {
         options
     };
-    let p1 = pool_par_le_relais(pool, gel.clone(), options).await;
-    drop(p1.acquire().await.expect("acquisition"));
+    let p1 = pool_par_le_relais(pool, relais.clone(), options).await;
+    let mut conn = p1.acquire().await.expect("acquisition");
+    let avant = id_de_connexion(&mut conn).await;
+    drop(conn);
     tokio::time::timeout(Duration::from_secs(5), async {
         while p1.num_idle() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -220,20 +261,16 @@ async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64
     .await
     .expect("montage : la connexion devait revenir au pool");
 
-    gel.store(true, Ordering::SeqCst);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(100), p1.begin())
-            .await
-            .is_err(),
-        "montage : le BEGIN devait attendre la réponse gelée"
-    );
+    relais.gel.store(true, Ordering::SeqCst);
+    abandonner_une_fois_envoyee(p1.begin(), &relais, "le BEGIN").await;
     tokio::time::sleep(Duration::from_millis(50)).await;
-    gel.store(false, Ordering::SeqCst);
+    relais.gel.store(false, Ordering::SeqCst);
 
     let mut conn = tokio::time::timeout(DELAI_REMISE_A_ZERO + Duration::from_secs(3), p1.acquire())
         .await
         .expect("le pool sert de nouveau")
         .expect("acquisition");
+    let meme_connexion = id_de_connexion(&mut conn).await == avant;
     let en_transaction: i64 = sqlx::query_scalar("SELECT CAST(@@in_transaction AS SIGNED)")
         .fetch_one(&mut *conn)
         .await
@@ -256,7 +293,7 @@ async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64
         .fetch_one(pool)
         .await
         .expect("lecture de la sonde");
-    (en_transaction, visibles, apres_fermeture)
+    (meme_connexion, en_transaction, visibles, apres_fermeture)
 }
 
 /// Avec le crochet du pool de l'API : la connexion d'un `BEGIN` abandonné ne
@@ -265,8 +302,8 @@ async fn begin_abandonne(pool: &MySqlPool, avec_crochet: bool) -> (i64, i64, i64
 async fn begin_abandonne_la_connexion_ne_revient_pas_en_transaction(pool: MySqlPool) {
     assert_eq!(
         begin_abandonne(&pool, true).await,
-        (0, 1, 1),
-        "⛔ (@@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
+        (true, 0, 1, 1),
+        "⛔ (même connexion, @@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
          fermeture du pool) : la connexion d'un BEGIN abandonné est revenue au pool avec sa \
          transaction ouverte, et l'écriture suivante, annoncée réussie, est perdue"
     );
@@ -281,8 +318,8 @@ async fn begin_abandonne_la_connexion_ne_revient_pas_en_transaction(pool: MySqlP
 async fn temoin_sans_crochet_le_begin_abandonne_reste_ouvert(pool: MySqlPool) {
     assert_eq!(
         begin_abandonne(&pool, false).await,
-        (1, 0, 0),
-        "(@@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
+        (true, 1, 0, 0),
+        "(même connexion, @@in_transaction au ré-emprunt, lignes vues d'une autre connexion, lignes après \
          fermeture du pool)"
     );
 }

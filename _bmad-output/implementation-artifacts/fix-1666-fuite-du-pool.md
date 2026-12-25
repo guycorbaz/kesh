@@ -56,18 +56,36 @@ d'un aller-retour avec le serveur.
   `kesh-api/src/inbox_import.rs` tient le sien sur une connexion dédiée marquée `close_on_drop()`, hors
   transaction ; un `ROLLBACK` ne rend pas un verrou nommé, c'est `RELEASE_ALL_LOCKS` qui le fait ;
 - `kesh-seed/src/lib.rs` (`reset_attempt`) : connexion `close_on_drop()`, transaction par `Connection::begin` ;
-- les `SAVEPOINT` écrits en SQL (`accounts.rs`, `vat_recoding.rs`, `grouped_settlements.rs`, `companies.rs`) vivent
-  dans une `Transaction`.
+- les six `SAVEPOINT` écrits en SQL vivent dans une `Transaction` (`grep -rn "SAVEPOINT" crates/*/src`, sites qui
+  posent le point lus un à un) : `kesh-api/src/routes/accounts.rs:1481`, `kesh-api/src/routes/reconciliation.rs:2619`,
+  `kesh-api/src/routes/provider_accept.rs:1285`, `kesh-db/src/repositories/vat_recoding.rs:1421`,
+  `kesh-db/src/repositories/grouped_settlements.rs:480`, `kesh-db/src/repositories/companies.rs:594` (par
+  `savepoint_statement`, appelé ligne 615).
 
 **Effet de bord constaté** (client `mariadb`, 10.11) : un `ROLLBACK` consomme le niveau d'isolation posé par un
-`SET TRANSACTION` sans `SESSION` pour la transaction suivante. Le doc-comment de `begin_read_committed` le dit ; la
-fermeture de sa connexion reste.
+`SET TRANSACTION` sans `SESSION` pour la transaction suivante. Les doc-comments de `avec_remise_a_zero_de_session`,
+`begin_read_committed`, `begin_avec_niveau` et `ReadSnapshot::begin_on` le disent ; la fermeture de la connexion de
+`begin_read_committed` reste, parce qu'elle ne dépend d'aucun crochet.
 
 ## Tests
 
 `crates/kesh-db/tests/pool_requete_abandonnee.rs`, quatre tests, par un relais TCP qui gèle la réponse du serveur :
 les deux mécanismes avec le crochet, et un témoin sans crochet pour chacun (le premier prouve que sqlx ferme seul la
-connexion désynchronisée ; le second que l'abandon tombe bien sur le `BEGIN`).
+connexion désynchronisée ; le second que l'abandon tombe bien sur le `BEGIN`). La requête n'est lâchée qu'une fois
+que le relais a vu partir ses octets vers le serveur, et non au bout d'un délai fixe. Le test du `BEGIN` compare
+`CONNECTION_ID()` avant et après : la connexion réempruntée est la même, la transaction a donc été annulée par le
+`ROLLBACK` du crochet, et non par une fermeture suivie d'un remplacement.
+
+## Contrôles
+
+- Gate ciblé, à la remédiation de la passe 2 : `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo nextest run -p kesh-db -E 'binary(pool_requete_abandonnee) | binary(pool_session_reset)'` (décompte au
+  Change Log).
+- Gate complet et E2E complet : en file sur le serveur d'exécution, non rendus à ce commit. À compléter par
+  l'orchestrateur :
+
+  
 
 ## Angles morts assumés
 
@@ -107,3 +125,14 @@ lire (connexion fermée et remplacée, rien à faire). Marqueur de règle à tir
   `docs/testing.md` et au doc-comment ; avertissement au manuel d'administration et notes de version ci-dessus.
   Contrôles joués après la remédiation : gate ciblé et tout le crate `kesh-db` ; gate complet et E2E au serveur
   d'exécution, par l'orchestrateur.
+- Revue de code, passe 2 (Fable, complète) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW, tous de texte, de fiche ou de test.
+  Traités en un lot : doc-comments de `avec_remise_a_zero_de_session`, `begin_avec_niveau` et
+  `ReadSnapshot::begin_on` réécrits (le `ROLLBACK` du crochet consomme le niveau posé par un `SET TRANSACTION` sans
+  `SESSION`) ; le test du `BEGIN` compare `CONNECTION_ID()` avant et après — observé : même connexion avec le crochet
+  comme dans le témoin, `(true, 0, 1, 1)` et `(true, 1, 0, 0)` ; l'abandon attend que le relais ait vu partir la
+  commande au lieu d'un délai de 100 ms ; « Rien de ce que Kesh a annoncé enregistré n'est perdu » au manuel ; six
+  `SAVEPOINT` inventoriés, non quatre ; § *Contrôles* ci-dessus et lentilles des deux passes dans
+  `fix-1666-prompts-de-revue.md`. Contrôles joués sur ce lot : `cargo fmt --all -- --check` vert ;
+  `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+  `cargo nextest run -p kesh-db -E 'binary(pool_requete_abandonnee) | binary(pool_session_reset)'` : 8 tests, 8
+  passés (4 + 4). Gate complet et E2E : voir § *Contrôles*.
