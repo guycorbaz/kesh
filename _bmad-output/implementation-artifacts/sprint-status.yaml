@@ -1979,10 +1979,10 @@ development_status:
   epic-113-retrospective: optional
   # Epic 114 — Nettoyage : issues sans risque (kickoff le 2026-12-24, décision de Guy du 2026-12-24) ; parti de origin/main (ba0cf653e) ; v0.29.1 (échéance 2026-12-29), sans migration ni rupture de l'API ; fichier epic-114-nettoyage.md
   epic-114: in-progress  # 2026-12-24 kickoff ; 56 issues listées (44 fermes, 12 conditionnelles) ; objectif 44 fermées ; six stories parallélisables, sans story de solde (modèle de l'Epic 112)
-  114-1-documentation-et-ci: review  # 2026-12-24 développée (12 issues traitées, #1670 sortie) ; revue de code passe 1 : 1 MEDIUM (rendu de la feuille de style), remédiation en cours
-  114-2-rust-dette-et-tests: review  # 2026-12-24 développée (10 issues traitées) ; revue de code passe 1 : 1 MEDIUM (capture), remédiation en cours
-  114-3-messages-et-fiche-de-facture: review  # 2026-12-25 développée (10 issues, dont 2 sans code) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
-  114-4-libelles-en-dur: review  # 2026-12-24 développée (9 issues traitées) ; revue de code passe 1 : 1 MEDIUM (captures), remédiation en cours
-  114-5-listes-de-choix: review  # 2026-12-25 développée (6 issues ; #1935 sortie du lot) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
-  114-6-pages-et-accessibilite: review  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; boucle de revue de code close (passes 1 et 2) ; gate complet à jouer
+  114-1-documentation-et-ci: done  # 2026-12-24 développée (12 issues traitées, #1670 sortie) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 9ad5078bd
+  114-2-rust-dette-et-tests: done  # 2026-12-24 développée (10 issues traitées) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête e05e067b6
+  114-3-messages-et-fiche-de-facture: done  # 2026-12-25 développée (10 issues, dont 2 sans code) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 0d142f3ea
+  114-4-libelles-en-dur: done  # 2026-12-24 développée (9 issues traitées) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête d002d3ca6
+  114-5-listes-de-choix: done  # 2026-12-25 développée (6 issues ; #1935 sortie du lot) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête d8a921fe6
+  114-6-pages-et-accessibilite: done  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 4e39bd26d
   epic-114-retrospective: optional
