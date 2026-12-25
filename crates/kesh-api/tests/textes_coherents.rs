@@ -7170,7 +7170,10 @@ fn sonde_des_nombres_de_tables() {
     assert_eq!(vus("Der Export enthält 35 CSV-Dateien"), vec![35]);
     assert_eq!(vus("contiene 35 file CSV"), vec![35]);
     assert_eq!(vus("l'export contient\n35\ntables"), vec![35]);
-    assert_eq!(vus("35~tables et 36&nbsp;CSV et 37\u{a0}Tabellen"), vec![35, 36, 37]);
+    assert_eq!(
+        vus("35~tables et 36&nbsp;CSV et 37\u{a0}Tabellen"),
+        vec![35, 36, 37]
+    );
     assert_eq!(nombres_de_tables("a\nb\n35 tables"), vec![(3, 35)]);
     assert!(vus("un fichier CSV par sorte de données, 35 lignes").is_empty());
 }
