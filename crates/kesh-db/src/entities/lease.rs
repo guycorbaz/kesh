@@ -4,7 +4,8 @@
 //!
 //! - montants en `DECIMAL(19,2)` → `rust_decimal::Decimal`, sérialisés en
 //!   chaînes (feature `serde-str`) ;
-//! - `reference_rate` en `DECIMAL(4,2)`, `vat_rate` en `DECIMAL(5,2)` ;
+//! - `reference_rate` en `DECIMAL(4,2)` ;
+//! - `vat_code_id` : le code TVA du loyer, facultatif (Story 80-1c) ;
 //! - `notice_months` en `SMALLINT`.
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -38,7 +39,8 @@ pub struct Lease {
     pub remark: Option<String>,
     /// Le compte du loyer, seul compte de la fiche (F5).
     pub rent_account_id: i64,
-    pub vat_rate: Decimal,
+    /// Le code TVA du loyer (Story 80-1c) : facultatif, clé vers `vat_codes`.
+    pub vat_code_id: Option<i64>,
     pub active: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
@@ -88,7 +90,9 @@ pub struct LeaseFields {
     pub deposit_date: Option<NaiveDate>,
     pub remark: Option<String>,
     pub rent_account_id: i64,
-    pub vat_rate: Decimal,
+    /// Le code TVA du loyer ; `None` : la fiche n'en porte pas (au `PUT`, il
+    /// s'efface).
+    pub vat_code_id: Option<i64>,
     pub rents: Vec<NewLeaseRent>,
 }
 
@@ -100,11 +104,14 @@ pub struct NewLease {
     pub fields: LeaseFields,
 }
 
-/// Une fiche lue avec ses lignes (triées par date croissante) et le nom de
-/// son locataire.
+/// Une fiche lue avec ses lignes (triées par date croissante), le nom de son
+/// locataire et le code court de son code TVA (`None` sans code).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeaseWithRents {
     pub lease: Lease,
     pub contact_name: String,
+    /// Le code court (`vat_codes.code`) du code TVA porté, lu par la jointure
+    /// de lecture, pour l'audit.
+    pub vat_code: Option<String>,
     pub rents: Vec<LeaseRent>,
 }

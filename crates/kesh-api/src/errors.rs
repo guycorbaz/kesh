@@ -3283,11 +3283,47 @@ pub enum LeaseError {
     TenantInvalid,
     /// Locataire archivé (`POST`, ou `PUT` qui le change).
     TenantArchived,
-    /// Taux de TVA qui n'est pas un taux actif de la société.
-    VatRateInvalid,
+    /// Le code TVA de la fiche refusé à la saisie (Story 80-1c) : les codes
+    /// d'erreur de TVA existants, avec les messages propres au bail.
+    VatCode {
+        refusal: LeaseVatCodeRefusal,
+        vat_code_id: i64,
+    },
     /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
     /// loyer refusé).
     Refused(kesh_db::errors::LeaseRefusal),
+}
+
+/// Les trois refus du code TVA d'une fiche de bail (Story 80-1c, AC-6) : ceux du
+/// contrôle commun d'un code de vente (`vat_lines::controler_code_de_vente`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseVatCodeRefusal {
+    /// Code inconnu ou d'une autre société (`VAT_CODE_NOT_FOUND`).
+    NotFound,
+    /// Code désactivé (`VAT_CODE_INACTIVE`).
+    Inactive,
+    /// Code qui n'est pas un code de vente (`VAT_SALE_CODE_EXPECTED`).
+    SaleExpected,
+}
+
+impl LeaseError {
+    /// Le refus du code TVA d'un bail tiré d'un refus de `kesh-db` ; `None` pour
+    /// tout autre refus, que l'appelant propage tel quel.
+    pub fn du_code_tva(refus: &kesh_db::errors::RefusDocumentTva) -> Option<Self> {
+        use kesh_db::errors::RefusDocumentTva as R;
+        let (refusal, vat_code_id) = match refus {
+            R::CodeNotFound { vat_code_id, .. } => (LeaseVatCodeRefusal::NotFound, *vat_code_id),
+            R::CodeInactive { vat_code_id, .. } => (LeaseVatCodeRefusal::Inactive, *vat_code_id),
+            R::SaleCodeExpected { vat_code_id, .. } => {
+                (LeaseVatCodeRefusal::SaleExpected, *vat_code_id)
+            }
+            _ => return None,
+        };
+        Some(Self::VatCode {
+            refusal,
+            vat_code_id,
+        })
+    }
 }
 
 /// `{ field, rentIndex, validFrom }` d'un refus de ligne d'historique.
@@ -3413,15 +3449,40 @@ fn lease_error_response(error: &LeaseError) -> Response {
             ),
             field("contactId"),
         ),
-        LeaseError::VatRateInvalid => (
-            StatusCode::BAD_REQUEST,
-            "LEASE_VAT_RATE_INVALID",
-            t(
-                "error-lease-vat-rate-invalid",
-                "Ce taux de TVA n’est pas un taux actif de la société.",
-            ),
-            field("vatRate"),
-        ),
+        LeaseError::VatCode {
+            refusal,
+            vat_code_id,
+        } => {
+            let (code, message) = match refusal {
+                LeaseVatCodeRefusal::NotFound => (
+                    "VAT_CODE_NOT_FOUND",
+                    t(
+                        "error-lease-vat-code-not-found",
+                        "Ce code TVA est inconnu dans la société.",
+                    ),
+                ),
+                LeaseVatCodeRefusal::Inactive => (
+                    "VAT_CODE_INACTIVE",
+                    t(
+                        "error-lease-vat-code-inactive",
+                        "Ce code TVA est désactivé : choisissez un code actif.",
+                    ),
+                ),
+                LeaseVatCodeRefusal::SaleExpected => (
+                    "VAT_SALE_CODE_EXPECTED",
+                    t(
+                        "error-lease-vat-code-sale-expected",
+                        "Ce code TVA n’est pas un code de vente : un bail porte un code de vente ou hors champ.",
+                    ),
+                ),
+            };
+            (
+                StatusCode::BAD_REQUEST,
+                code,
+                message,
+                serde_json::json!({ "field": "vatCodeId", "vatCodeId": vat_code_id }),
+            )
+        }
         LeaseError::Refused(F::Archived) => (
             StatusCode::CONFLICT,
             "LEASE_ARCHIVED",

@@ -9433,25 +9433,48 @@ async fn poser_baux(pool: &MySqlPool, biz: &Business) {
     .await
     .unwrap()
     .last_insert_id() as i64;
+    // Story 80-1c (AC-4) : un bail au code « exclu » (chiffre 230), un bail sans
+    // code.
+    let mut tx = pool.begin().await.unwrap();
+    let exclu = kesh_db::repositories::vat_codes::create_in_tx(
+        &mut tx,
+        c,
+        &kesh_db::entities::VatCodeFields {
+            code: "EXCLU-BAIL".into(),
+            label: "Loyers exclus".into(),
+            kind: kesh_core::accounting::vat_codes::VatCodeKind::Sale,
+            form_box: Some(230),
+            rate_category: None,
+            methods: kesh_core::accounting::vat_codes::MethodSet::EFFECTIVE,
+            deductible_pct: rust_decimal::Decimal::ONE_HUNDRED,
+            active: true,
+            reverse_charge: false,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    tx.commit().await.unwrap();
     let pleine: i64 = sqlx::query(
         "INSERT INTO leases (company_id, contact_id, object_label, object_address, start_date, \
          fixed_term, end_date, due_terms, notice_months, termination_terms, reference_rate, \
          cpi_at_signature, last_adjustment_date, deposit_held, deposit_amount, deposit_bank, \
-         deposit_date, remark, rent_account_id, vat_rate, active) \
+         deposit_date, remark, rent_account_id, vat_code_id, active) \
          VALUES (?, ?, 'Appartement 3 pièces', 'Rue du Lac 4', '2024-04-01', TRUE, '2027-03-31', \
          'payable d''avance', 3, 'fin de mois', 1.75, '107.1', '2025-04-01', TRUE, 4500.00, \
-         'Banque cantonale', '2024-03-15', 'Clés remises', ?, 0.00, TRUE)",
+         'Banque cantonale', '2024-03-15', 'Clés remises', ?, ?, TRUE)",
     )
     .bind(c)
     .bind(biz.contact_id)
     .bind(compte)
+    .bind(exclu)
     .execute(pool)
     .await
     .unwrap()
     .last_insert_id() as i64;
     let place: i64 = sqlx::query(
         "INSERT INTO leases (company_id, contact_id, object_label, start_date, rent_account_id, \
-         vat_rate, active) VALUES (?, ?, 'Place de parc', '2025-01-01', ?, 8.10, FALSE)",
+         active) VALUES (?, ?, 'Place de parc', '2025-01-01', ?, FALSE)",
     )
     .bind(c)
     .bind(biz.contact_id)
@@ -9486,7 +9509,7 @@ async fn baux_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
          'last_adjustment_date', last_adjustment_date, 'deposit_held', deposit_held, \
          'deposit_amount', deposit_amount, 'deposit_bank', deposit_bank, \
          'deposit_date', deposit_date, 'remark', remark, 'rent_account_id', rent_account_id, \
-         'vat_rate', vat_rate, 'active', active, 'version', version) AS CHAR) \
+         'vat_code_id', vat_code_id, 'active', active, 'version', version) AS CHAR) \
          FROM leases ORDER BY id",
     )
     .fetch_all(pool)
@@ -9557,7 +9580,13 @@ async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE leases SET remark = 'changée', version = version + 1")
+    assert!(
+        avant.0.iter().any(|b| !b.contains("\"vat_code_id\": null"))
+            && avant.0.iter().any(|b| b.contains("\"vat_code_id\": null")),
+        "montage : un bail codé et un bail sans code : {avant:?}"
+    );
+    // Story 80-1c : le code du bail est effacé avant l'import, qui le rétablit.
+    sqlx::query("UPDATE leases SET remark = 'changée', vat_code_id = NULL, version = version + 1")
         .execute(&pool)
         .await
         .unwrap();

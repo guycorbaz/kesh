@@ -242,7 +242,6 @@ fn corps(ctx: &Ctx) -> Value {
         "depositDate": "2020-03-15",
         "remark": "Clés remises le 31 mars",
         "rentAccountId": ctx.loyers,
-        "vatRate": "0.00",
         "rents": [
             { "validFrom": "2021-04-01", "rentAmount": "1550.00" },
             { "validFrom": "2020-04-01", "rentAmount": "1500.00" }
@@ -331,7 +330,7 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
         "depositDate",
         "remark",
         "rentAccountId",
-        "vatRate",
+        "vatCodeId",
         "rents",
         "state",
         "currentRent",
@@ -439,17 +438,14 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
         "state",
         "currentRent",
         "rentAccountId",
-        "vatRate",
+        "vatCodeId",
         "createdAt",
         "active",
         "version",
     ];
     attendus.sort();
     assert_eq!(cles(item), attendus);
-    assert_eq!(
-        item["vatRate"], "0.00",
-        "le taux de la fiche, pour la marque « taux désactivé »"
-    );
+    assert_eq!(item["vatCodeId"], Value::Null, "bail sans code");
     assert_eq!(item["state"], "ended");
     assert_eq!(
         item["currentRent"], "1550.00",
@@ -675,18 +671,6 @@ async fn locataire_controle_a_la_creation(pool: MySqlPool) {
     creer_ok(&ctx).await;
 }
 
-/// AC-9 — un taux qui n'est pas un taux actif de la société → 400
-/// `LEASE_VAT_RATE_INVALID`, `details.field = vatRate`.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn taux_de_tva_inconnu_refuse(pool: MySqlPool) {
-    let ctx = monter(&pool).await;
-    let mut c = corps(&ctx);
-    c["vatRate"] = json!("7.70");
-    let (st, b) = creer(&ctx, c).await;
-    assert_eq!((st, code(&b)), (400, "LEASE_VAT_RATE_INVALID"), "{b}");
-    assert_eq!(b["error"]["details"], json!({ "field": "vatRate" }));
-}
-
 /// Pose le multi-devises par SQL : `(gain, perte, conversion)`.
 async fn multi(pool: &MySqlPool, ctx: &Ctx) -> (i64, i64, i64) {
     let c = ctx.s.company_id;
@@ -849,38 +833,12 @@ async fn put_ne_recontrole_que_ce_qui_change(pool: MySqlPool) {
     assert_eq!(e["error"]["details"]["reason"], "FX_DIFFERENCE_ACCOUNT");
     assert_eq!(e["error"]["details"]["designation"], "gain");
 
-    // Un taux changé vers un inconnu : refusé.
+    // Un code TVA changé vers un inconnu : refusé (Story 80-1c).
     let mut c = corps_put(&ctx, &apres);
     c["endDate"] = json!("2026-03-31");
-    c["vatRate"] = json!("7.70");
+    c["vatCodeId"] = json!(987_654_321_i64);
     let (st, e) = modifier(&ctx, id, c).await;
-    assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
-}
-
-/// Décision de Guy du 2026-12-06 — le taux de TVA se contrôle à chaque `PUT`,
-/// même **inchangé** : un taux désactivé depuis la création est refusé
-/// (`LEASE_VAT_RATE_INVALID`), et la fiche ne s'enregistre qu'avec un taux
-/// actif.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn taux_desactive_refuse_meme_inchange(pool: MySqlPool) {
-    let ctx = monter(&pool).await;
-    let b = creer_ok(&ctx).await;
-    let id = b["id"].as_i64().unwrap();
-    sqlx::query("UPDATE vat_rates SET active = FALSE WHERE company_id = ? AND rate = 0")
-        .bind(ctx.s.company_id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let mut c = corps_put(&ctx, &b);
-    c["remark"] = json!("autre remarque");
-    let (st, e) = modifier(&ctx, id, c).await;
-    assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
-    assert_eq!(e["error"]["details"], json!({ "field": "vatRate" }));
-    let mut c = corps_put(&ctx, &b);
-    c["remark"] = json!("autre remarque");
-    c["vatRate"] = json!("8.10");
-    let (st, ok) = modifier(&ctx, id, c).await;
-    assert_eq!(st, 200, "{ok}");
+    assert_eq!((st, code(&e)), (400, "VAT_CODE_NOT_FOUND"), "{e}");
 }
 
 /// F14 — le compte du loyer **inchangé**, devenu compte de change depuis, ne
@@ -1475,4 +1433,309 @@ async fn locataire_se_change_au_put_et_n_est_controle_que_s_il_change(pool: MySq
     let (st, v3) = modifier(&ctx, id, c).await;
     assert_eq!(st, 200, "{v3}");
     assert_eq!(v3["version"], 3);
+}
+
+// ============================================================
+// Story 80-1c — le code TVA du bail (contrat et contrôle du code)
+// ============================================================
+
+/// Installe le jeu suisse dans la société du montage.
+async fn jeu_suisse(pool: &MySqlPool, company_id: i64) {
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, company_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Le code de vente du jeu au chiffre `chiffre` (230 : loyers exclus ; 205 :
+/// option), retrouvé par son genre et son chiffre, jamais par son nom.
+async fn code_au_chiffre(pool: &MySqlPool, company_id: i64, chiffre: i16) -> i64 {
+    sqlx::query_scalar(
+        "SELECT id FROM vat_codes WHERE company_id = ? AND kind = 'sale' AND form_box = ? \
+         AND jurisdiction = 'CH'",
+    )
+    .bind(company_id)
+    .bind(chiffre)
+    .fetch_one(pool)
+    .await
+    .expect("un seul code de vente à ce chiffre dans le jeu")
+}
+
+async fn desactiver_code(pool: &MySqlPool, code: i64) {
+    sqlx::query("UPDATE vat_codes SET active = FALSE WHERE id = ?")
+        .bind(code)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn dernier_audit(pool: &MySqlPool, id: i64) -> (String, Value) {
+    sqlx::query_as(
+        "SELECT action, details_json FROM audit_log \
+         WHERE entity_type = 'lease' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC-5 — sans code : `201`, `vatCodeId` `null` ; avec le code « exclu » :
+/// `201`, le code rendu, et l'audit porte `vatCodeId` et le code court.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn creation_sans_code_puis_avec_le_code_exclu(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let sans = creer_ok(&ctx).await;
+    assert_eq!(sans["vatCodeId"], Value::Null);
+
+    let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
+    let mut c = corps(&ctx);
+    c["objectLabel"] = json!("Local commercial");
+    c["vatCodeId"] = json!(exclu);
+    let (st, avec) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{avec}");
+    assert_eq!(avec["vatCodeId"], json!(exclu));
+    let (action, details) = dernier_audit(&pool, avec["id"].as_i64().unwrap()).await;
+    assert_eq!(action, "lease.created");
+    assert_eq!(details["vatCodeId"], json!(exclu));
+    let court: String = sqlx::query_scalar("SELECT code FROM vat_codes WHERE id = ?")
+        .bind(exclu)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(details["vatCode"], json!(court));
+
+    // La liste porte le même code que la fiche.
+    let (st, l) = envoyer(&ctx, reqwest::Method::GET, "/api/v1/leases", None).await;
+    assert_eq!(st, 200, "{l}");
+    let item = l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == avec["id"])
+        .expect("le bail codé dans la liste");
+    assert_eq!(item["vatCodeId"], json!(exclu));
+}
+
+/// AC-6 — les trois refus du code, aux codes d'erreur de TVA existants, avec
+/// `details { field: "vatCodeId", vatCodeId }` et les messages du bail ; rien
+/// n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refus_du_code_tva_a_la_creation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let achat = common::tva::code(
+        &pool,
+        ctx.s.company_id,
+        ("ACHAT-BAIL", "CH"),
+        "purchase",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let inactif = common::tva::code(
+        &pool,
+        ctx.s.company_id,
+        ("VENTE-OFF", "CH"),
+        "sale",
+        None,
+        None,
+    )
+    .await;
+    desactiver_code(&pool, inactif).await;
+    let autre = autre_societe(&pool).await;
+    let ailleurs = common::tva::code(
+        &pool,
+        autre.company_id,
+        ("VENTE-AUTRE", "CH"),
+        "sale",
+        None,
+        None,
+    )
+    .await;
+
+    for (id, attendu, message) in [
+        (
+            achat,
+            "VAT_SALE_CODE_EXPECTED",
+            "Ce code TVA n’est pas un code de vente : un bail porte un code de vente ou hors champ.",
+        ),
+        (
+            inactif,
+            "VAT_CODE_INACTIVE",
+            "Ce code TVA est désactivé : choisissez un code actif.",
+        ),
+        (
+            ailleurs,
+            "VAT_CODE_NOT_FOUND",
+            "Ce code TVA est inconnu dans la société.",
+        ),
+    ] {
+        let mut c = corps(&ctx);
+        c["vatCodeId"] = json!(id);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!((st, code(&b)), (400, attendu), "{b}");
+        assert_eq!(
+            b["error"]["details"],
+            json!({ "field": "vatCodeId", "vatCodeId": id })
+        );
+        assert_eq!(b["error"]["message"], message, "message propre au bail");
+    }
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+}
+
+/// AC-7 — ordre des refus au `POST` : le locataire avant le code, le code avant
+/// le compte du loyer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ordre_des_refus_locataire_code_compte(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut c = corps(&ctx);
+    c["contactId"] = json!(987_654_321_i64);
+    c["vatCodeId"] = json!(987_654_321_i64);
+    c["rentAccountId"] = json!(987_654_321_i64);
+    let (st, b) = creer(&ctx, c.clone()).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_TENANT_INVALID"), "{b}");
+    c["contactId"] = json!(ctx.contact);
+    let (st, b) = creer(&ctx, c.clone()).await;
+    assert_eq!((st, code(&b)), (400, "VAT_CODE_NOT_FOUND"), "{b}");
+    c["vatCodeId"] = Value::Null;
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_ACCOUNT_INVALID"), "{b}");
+}
+
+/// AC-6, Q-N2 — le code ne se contrôle que s'il change : un code désactivé
+/// **après** l'enregistrement se garde (`200`) ; passer à un autre code
+/// désactivé est refusé. Mutation M-change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn code_desactive_depuis_se_garde_au_put(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
+    let mut c = corps(&ctx);
+    c["vatCodeId"] = json!(exclu);
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    desactiver_code(&pool, exclu).await;
+
+    let mut c = corps_put(&ctx, &b);
+    c["vatCodeId"] = json!(exclu);
+    c["remark"] = json!("autre remarque");
+    let (st, garde) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "le code inchangé n'est pas recontrôlé : {garde}");
+    assert_eq!(garde["vatCodeId"], json!(exclu));
+
+    let autre = common::tva::code(
+        &pool,
+        ctx.s.company_id,
+        ("VENTE-OFF", "CH"),
+        "sale",
+        None,
+        None,
+    )
+    .await;
+    desactiver_code(&pool, autre).await;
+    let mut c = corps_put(&ctx, &garde);
+    c["vatCodeId"] = json!(autre);
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "VAT_CODE_INACTIVE"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "field": "vatCodeId", "vatCodeId": autre })
+    );
+}
+
+/// AC-5, M4 — `PUT` sans `vatCodeId`, puis avec `vatCodeId: null`, sur un bail
+/// codé : `200`, le code s'efface, `version` + 1 et audit `before`/`after`.
+/// Un corps qui porte encore `vatRate` n'a pas d'effet.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_sans_code_ou_a_null_efface_le_code(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
+    for nul_explicite in [false, true] {
+        let mut c = corps(&ctx);
+        c["objectLabel"] = json!(format!("Objet {nul_explicite}"));
+        c["vatCodeId"] = json!(exclu);
+        // Un ancien client : `vatRate` est ignoré, sans refus.
+        c["vatRate"] = json!("7.70");
+        let (st, b) = creer(&ctx, c.clone()).await;
+        assert_eq!(st, 201, "{b}");
+        assert!(b.get("vatRate").is_none(), "{b}");
+        let id = b["id"].as_i64().unwrap();
+
+        c["version"] = b["version"].clone();
+        if nul_explicite {
+            c["vatCodeId"] = Value::Null;
+        } else {
+            c.as_object_mut().unwrap().remove("vatCodeId");
+        }
+        let (st, apres) = modifier(&ctx, id, c).await;
+        assert_eq!(st, 200, "{apres}");
+        assert_eq!(apres["vatCodeId"], Value::Null, "le code s'efface");
+        assert_eq!(apres["version"], 2);
+        let (action, details) = dernier_audit(&pool, id).await;
+        assert_eq!(action, "lease.updated");
+        assert_eq!(details["before"]["vatCodeId"], json!(exclu));
+        assert_eq!(details["after"]["vatCodeId"], Value::Null);
+    }
+}
+
+/// AC-3 — le code porté par un bail, **archivé compris**, est employé : `inUse`
+/// vaut `true` dans la liste des codes, et sa suppression est refusée
+/// (`409 VAT_CODE_IN_USE`). Mutation M-emploi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_code_d_un_bail_est_employe(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    kesh_db::test_fixtures::mark_onboarding_complete(&pool)
+        .await
+        .unwrap();
+    let propre = common::tva::code(
+        &pool,
+        ctx.s.company_id,
+        ("LOYER-X", "CH"),
+        "sale",
+        None,
+        None,
+    )
+    .await;
+    let en_usage = |l: &Value| -> bool {
+        l.as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == json!(propre))
+            .expect("le code dans la liste")["inUse"]
+            .as_bool()
+            .unwrap()
+    };
+    let (st, l) = envoyer(&ctx, reqwest::Method::GET, "/api/v1/vat-codes", None).await;
+    assert_eq!(st, 200, "{l}");
+    assert!(!en_usage(&l), "aucun emploi avant le bail");
+
+    let mut c = corps(&ctx);
+    c["vatCodeId"] = json!(propre);
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{b}");
+    let (st, _) = geste(&ctx, b["id"].as_i64().unwrap(), "archive", &b["version"]).await;
+    assert_eq!(st, 200);
+
+    let (_, l) = envoyer(&ctx, reqwest::Method::GET, "/api/v1/vat-codes", None).await;
+    assert!(en_usage(&l), "le code d'un bail archivé est employé");
+    let version = l
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(propre))
+        .unwrap()["version"]
+        .clone();
+    let (st, e) = envoyer(
+        &ctx,
+        reqwest::Method::DELETE,
+        &format!("/api/v1/vat-codes/{propre}"),
+        Some(json!({ "version": version })),
+    )
+    .await;
+    assert_eq!((st, code(&e)), (409, "VAT_CODE_IN_USE"), "{e}");
 }

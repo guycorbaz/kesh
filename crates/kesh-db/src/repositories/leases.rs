@@ -32,19 +32,29 @@ use crate::util::search::escape_like;
 const COLUMNS: &str = "l.id, l.company_id, l.contact_id, l.object_label, l.object_address, \
     l.start_date, l.fixed_term, l.end_date, l.due_terms, l.notice_months, l.termination_terms, \
     l.reference_rate, l.cpi_at_signature, l.last_adjustment_date, l.deposit_held, \
-    l.deposit_amount, l.deposit_bank, l.deposit_date, l.remark, l.rent_account_id, l.vat_rate, \
+    l.deposit_amount, l.deposit_bank, l.deposit_date, l.remark, l.rent_account_id, l.vat_code_id, \
     l.active, l.version, l.created_at, l.updated_at";
 
 /// Colonnes de `lease_rents`, préfixées par l'alias `r`.
 const RENT_COLUMNS: &str = "r.id, r.lease_id, r.valid_from, r.rent_amount, r.created_at";
 
-/// Une ligne de liste : la fiche et le nom de son locataire.
+/// Une ligne lue : la fiche, le nom de son locataire et le code court de son
+/// code TVA.
 #[derive(sqlx::FromRow)]
 struct LeaseRow {
     #[sqlx(flatten)]
     lease: Lease,
     contact_name: String,
+    vat_code: Option<String>,
 }
+
+/// Les colonnes lues à côté de la fiche. Le code court vient d'une
+/// sous-requête scalaire, non d'une jointure : une lecture `FOR UPDATE` de la
+/// fiche ne verrouille pas la ligne de `vat_codes` (un verrou de lecture de la
+/// requête externe ne s'étend pas à une sous-requête).
+const JOINED_COLUMNS: &str = "c.name AS contact_name, \
+    (SELECT v.code FROM vat_codes v WHERE v.id = l.vat_code_id) AS vat_code";
+const JOINS: &str = "JOIN contacts c ON c.id = l.contact_id";
 
 /// Snapshot JSON d'une fiche **et** de ses lignes pour l'audit (montants en
 /// chaînes décimales).
@@ -82,7 +92,8 @@ fn snapshot_json(l: &LeaseWithRents) -> serde_json::Value {
         "depositDate": f.deposit_date,
         "remark": f.remark,
         "rentAccountId": f.rent_account_id,
-        "vatRate": f.vat_rate.to_string(),
+        "vatCodeId": f.vat_code_id,
+        "vatCode": l.vat_code,
         "active": f.active,
         "version": f.version,
         "rents": rents,
@@ -155,8 +166,7 @@ async fn read_in_tx(
     for_update: bool,
 ) -> Result<Option<LeaseWithRents>, DbError> {
     let sql = format!(
-        "SELECT {COLUMNS}, c.name AS contact_name FROM leases l \
-         JOIN contacts c ON c.id = l.contact_id \
+        "SELECT {COLUMNS}, {JOINED_COLUMNS} FROM leases l {JOINS} \
          WHERE l.id = ? AND l.company_id = ?{}",
         if for_update { " FOR UPDATE" } else { "" }
     );
@@ -179,6 +189,7 @@ async fn read_in_tx(
     Ok(Some(LeaseWithRents {
         lease: row.lease,
         contact_name: row.contact_name,
+        vat_code: row.vat_code,
         rents,
     }))
 }
@@ -229,8 +240,8 @@ async fn audit_in_tx(
 /// `lease.created` (snapshot de la fiche et des lignes).
 ///
 /// Le compte du loyer passe [`guard_rent_account_in_tx`] avant l'`INSERT` :
-/// refus → [`LeaseRefusal::AccountInvalid`]. Le locataire et le taux de TVA
-/// se contrôlent à la route, avant la transaction.
+/// refus → [`LeaseRefusal::AccountInvalid`]. Le locataire et le code TVA se
+/// contrôlent à la route, avant la transaction.
 pub async fn create(
     pool: &MySqlPool,
     acteur: Acteur,
@@ -250,7 +261,7 @@ pub async fn create(
         "INSERT INTO leases (company_id, contact_id, object_label, object_address, start_date, \
          fixed_term, end_date, due_terms, notice_months, termination_terms, reference_rate, \
          cpi_at_signature, last_adjustment_date, deposit_held, deposit_amount, deposit_bank, \
-         deposit_date, remark, rent_account_id, vat_rate) \
+         deposit_date, remark, rent_account_id, vat_code_id) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
@@ -272,7 +283,7 @@ pub async fn create(
     .bind(f.deposit_date)
     .bind(&f.remark)
     .bind(f.rent_account_id)
-    .bind(f.vat_rate)
+    .bind(f.vat_code_id)
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -368,8 +379,7 @@ pub async fn list_by_company(
         .map_err(map_db_error)?;
 
     let mut items_qb: QueryBuilder<MySql> = QueryBuilder::new(format!(
-        "SELECT {COLUMNS}, c.name AS contact_name FROM leases l \
-         JOIN contacts c ON c.id = l.contact_id"
+        "SELECT {COLUMNS}, {JOINED_COLUMNS} FROM leases l {JOINS}"
     ));
     push_where(&mut items_qb, company_id, &query);
     items_qb.push(" ORDER BY c.name ASC, l.object_label ASC, l.id ASC LIMIT ");
@@ -410,6 +420,7 @@ pub async fn list_by_company(
             LeaseWithRents {
                 lease: row.lease,
                 contact_name: row.contact_name,
+                vat_code: row.vat_code,
                 rents: lease_rents,
             }
         })
@@ -455,7 +466,7 @@ fn is_no_op_change(before: &LeaseWithRents, contact_id: i64, fields: &LeaseField
         && b.deposit_date == fields.deposit_date
         && b.remark == fields.remark
         && b.rent_account_id == fields.rent_account_id
-        && b.vat_rate == fields.vat_rate
+        && b.vat_code_id == fields.vat_code_id
         && current == wanted
 }
 
@@ -520,7 +531,7 @@ pub async fn update(
          end_date = ?, due_terms = ?, notice_months = ?, termination_terms = ?, \
          reference_rate = ?, cpi_at_signature = ?, last_adjustment_date = ?, deposit_held = ?, \
          deposit_amount = ?, deposit_bank = ?, deposit_date = ?, remark = ?, \
-         rent_account_id = ?, vat_rate = ?, version = version + 1 \
+         rent_account_id = ?, vat_code_id = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
     .bind(contact_id)
@@ -541,7 +552,7 @@ pub async fn update(
     .bind(f.deposit_date)
     .bind(&f.remark)
     .bind(f.rent_account_id)
-    .bind(f.vat_rate)
+    .bind(f.vat_code_id)
     .bind(id)
     .bind(company_id)
     .bind(version)
@@ -648,7 +659,7 @@ pub async fn archive(
 }
 
 /// Réactive une fiche archivée (F11), sans recontrôler ni le locataire, ni le
-/// compte du loyer, ni le taux. Active → [`LeaseRefusal::NotArchived`].
+/// compte du loyer, ni le code TVA. Active → [`LeaseRefusal::NotArchived`].
 pub async fn reactivate(
     pool: &MySqlPool,
     company_id: i64,

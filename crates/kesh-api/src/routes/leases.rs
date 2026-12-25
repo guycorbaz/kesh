@@ -19,13 +19,12 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::leases::{self as rules, LeaseDraft, LeaseState, RentEntry};
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::lease::{LeaseFields, LeaseWithRents, NewLease, NewLeaseRent};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::leases::{self, LeaseListQuery};
-use kesh_db::repositories::vat_rates;
+use kesh_db::repositories::vat_lines;
 
 use crate::AppState;
 use crate::contact_guard::{ContactRefusal, contact_of_company};
@@ -111,7 +110,11 @@ pub struct LeaseRequest {
     #[serde(default)]
     pub remark: Option<String>,
     pub rent_account_id: i64,
-    pub vat_rate: Decimal,
+    /// Le code TVA du loyer (Story 80-1c), facultatif. Absent ou `null` au
+    /// `PUT` : il s'efface (remplacement complet, comme l'article). Un ancien
+    /// `vatRate` est ignoré (aucun `deny_unknown_fields`).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
     pub rents: Vec<RentRequest>,
     #[serde(default)]
     pub version: Option<i32>,
@@ -120,7 +123,7 @@ pub struct LeaseRequest {
 impl_validation_extractor!(
     LeaseBody,
     LeaseRequest,
-    "objectLabel, startDate, rentAccountId, vatRate, rents ; montants en chaînes"
+    "objectLabel, startDate, rentAccountId, rents ; vatCodeId facultatif ; montants en chaînes"
 );
 
 /// Le corps d'un archivage ou d'une réactivation.
@@ -161,8 +164,8 @@ pub struct LeaseListItem {
     /// Le loyer en vigueur au jour de Zurich ; `null` avant l'entrée seulement.
     pub current_rent: Option<Decimal>,
     pub rent_account_id: i64,
-    /// Le taux de la fiche : l'écran marque les baux dont le taux est désactivé.
-    pub vat_rate: Decimal,
+    /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
+    pub vat_code_id: Option<i64>,
     pub created_at: NaiveDateTime,
     pub active: bool,
     pub version: i32,
@@ -191,7 +194,8 @@ pub struct LeaseResponse {
     pub deposit_date: Option<NaiveDate>,
     pub remark: Option<String>,
     pub rent_account_id: i64,
-    pub vat_rate: Decimal,
+    /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
+    pub vat_code_id: Option<i64>,
     /// Triées par date croissante.
     pub rents: Vec<RentResponse>,
     pub state: &'static str,
@@ -238,7 +242,7 @@ impl LeaseListItem {
             state,
             current_rent,
             rent_account_id: l.lease.rent_account_id,
-            vat_rate: l.lease.vat_rate,
+            vat_code_id: l.lease.vat_code_id,
             created_at: l.lease.created_at,
             active: l.lease.active,
             version: l.lease.version,
@@ -273,7 +277,7 @@ impl LeaseResponse {
             deposit_date: f.deposit_date,
             remark: f.remark,
             rent_account_id: f.rent_account_id,
-            vat_rate: f.vat_rate,
+            vat_code_id: f.vat_code_id,
             rents: l
                 .rents
                 .into_iter()
@@ -350,7 +354,7 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
         deposit_date: draft.deposit_date,
         remark: draft.remark,
         rent_account_id: req.rent_account_id,
-        vat_rate: req.vat_rate,
+        vat_code_id: req.vat_code_id,
         rents: draft
             .rents
             .iter()
@@ -372,26 +376,35 @@ async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Res
     }
 }
 
-/// Le taux de TVA doit être un taux de la société **non échu au jour de Zurich**
-/// (actif, `valid_to` absente ou postérieure à aujourd'hui ; un taux futur est
-/// admis) — la portée de l'article et de la liste par défaut de `GET /vat-rates`
-/// (Story tva1-2a), donc ce que l'écran propose est ce que le serveur accepte.
-/// Reprise de main (v0.29.0) : l'ancien contrôle du module `vat` (actif, sans
-/// date ni juridiction) a disparu avec la Story tva1-2a ; le refus reste
-/// `LEASE_VAT_RATE_INVALID`.
-async fn check_vat_rate(state: &AppState, company_id: i64, rate: &Decimal) -> Result<(), AppError> {
-    let refuses = vat_rates::rates_not_valid(
-        &state.pool,
-        company_id,
-        Juridiction::CH,
-        vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
-        std::slice::from_ref(rate),
-    )
-    .await?;
-    if refuses.is_empty() {
-        Ok(())
-    } else {
-        Err(AppError::Lease(LeaseError::VatRateInvalid))
+/// Le code TVA de la fiche (Story 80-1c, AC-6) : un code de la société, actif,
+/// de vente — **le** contrôle de l'article et de la ligne de facture
+/// (`vat_lines::controler_code_de_vente`), dans une transaction courte. Appelé à
+/// la création si un code est posé, et au `PUT` seulement si le code change vers
+/// une valeur non nulle (décision du Project Lead du 2026-12-24). Ni
+/// l'inscription ni la méthode ne se jugent à la saisie : elles font
+/// l'avertissement `vatCodeIssue`.
+///
+/// Les trois refus gardent les codes d'erreur de TVA existants, avec les
+/// messages propres au bail ([`LeaseError::VatCode`]).
+async fn check_vat_code(
+    state: &AppState,
+    company_id: i64,
+    vat_code_id: i64,
+) -> Result<(), AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let lu = vat_lines::controler_code_de_vente(&mut tx, company_id, vat_code_id, None, true).await;
+    let _ = tx.rollback().await;
+    match lu {
+        Ok(_) => Ok(()),
+        Err(DbError::VatDocumentRefused(refus)) => match LeaseError::du_code_tva(&refus) {
+            Some(e) => Err(AppError::Lease(e)),
+            None => Err(DbError::VatDocumentRefused(refus).into()),
+        },
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -463,8 +476,8 @@ pub async fn get_lease(
 }
 
 /// `POST /api/v1/leases` — crée une fiche. Ordre : règles de `kesh-core`,
-/// locataire, taux de TVA, puis le compte du loyer dans la transaction du
-/// dépôt.
+/// locataire, code TVA (s'il est posé), puis le compte du loyer dans la
+/// transaction du dépôt.
 pub async fn create_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -476,7 +489,9 @@ pub async fn create_lease(
     };
     let fields = fields_of(req)?;
     check_tenant(&state, company.id, contact_id).await?;
-    check_vat_rate(&state, company.id, &fields.vat_rate).await?;
+    if let Some(code) = fields.vat_code_id {
+        check_vat_code(&state, company.id, code).await?;
+    }
     let created = leases::create(
         &state.pool,
         Acteur::from(&current_user),
@@ -497,9 +512,10 @@ pub async fn create_lease(
 /// contrôles (AC-9) : fiche lue hors transaction ; archivée → 409
 /// `LEASE_ARCHIVED` ; `version` périmée → 409 (même pour un corps identique) ;
 /// règles de `kesh-core` ; locataire s'il change (`contactId` absent : il
-/// reste — décision de Guy du 2026-12-05, le locataire se modifie) ; taux de
-/// TVA **toujours**, contre les taux actifs (décision de Guy du 2026-12-06) ;
-/// le compte du loyer, s'il change, dans la transaction du dépôt (F14).
+/// reste — décision de Guy du 2026-12-05, le locataire se modifie) ; code TVA
+/// **seulement s'il change** vers une valeur non nulle (Story 80-1c ; absent ou
+/// `null`, il s'efface) ; le compte du loyer, s'il change, dans la transaction
+/// du dépôt (F14).
 pub async fn update_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -526,9 +542,14 @@ pub async fn update_lease(
     if contact_id != before.lease.contact_id {
         check_tenant(&state, company.id, contact_id).await?;
     }
-    // Décision de Guy du 2026-12-06 : le taux se contrôle à chaque `PUT`, même
-    // inchangé — un taux désactivé n'est plus accepté.
-    check_vat_rate(&state, company.id, &fields.vat_rate).await?;
+    // Le code ne se contrôle que s'il change (décision du Project Lead du
+    // 2026-12-24) : un code désactivé depuis reste sur la fiche, et
+    // l'avertissement `vatCodeIssue` le signale.
+    if let Some(code) = fields.vat_code_id
+        && fields.vat_code_id != before.lease.vat_code_id
+    {
+        check_vat_code(&state, company.id, code).await?;
+    }
     let updated = leases::update(
         &state.pool,
         company.id,
@@ -565,7 +586,7 @@ pub async fn archive_lease(
 }
 
 /// `PUT /api/v1/leases/{id}/reactivate` — réactive une fiche archivée, sans
-/// recontrôler ni le locataire, ni le compte du loyer, ni le taux (F11).
+/// recontrôler ni le locataire, ni le compte du loyer, ni le code TVA (F11).
 pub async fn reactivate_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
