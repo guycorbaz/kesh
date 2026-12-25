@@ -428,7 +428,8 @@ async fn check_vat_code(
 /// - si aucune fiche n'a de date, rien n'est lu ;
 /// - sinon **une** lecture des codes de la société, et **une** lecture du
 ///   statut TVA par date distincte : d'ordinaire une, celle du prochain 1er ;
-///   une de plus par mois d'entrée distinct des baux à venir de la page.
+///   au plus une de plus par mois d'entrée distinct des baux à venir de la
+///   page (aucune si ce mois ne vient pas après le prochain 1er).
 ///
 /// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
 /// passer pour un « bail sans code ».

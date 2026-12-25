@@ -1529,6 +1529,18 @@ coupure.**
     (l. 5923), hors des baux, garde sa tournure.
   - Contrôles du lot : voir le Dev Agent Record. **Gate complet et E2E à venir** (orchestrateur).
 
+  **Passe 4 (Sonnet 5.5), ciblée** sur le seul commit `65696180d` : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW** (rapport
+  `kesh-gate-logs/e80/revue-80-1c-p4-ciblee.md`). Remédiation de l'orchestrateur, textes seuls, prémisse lue
+  `kesh-core/src/leases/mod.rs` l. 403-408 (`prochain_premier.max(first_of_month(debut))`) :
+  - **M1, corrigé (manuel)** : la phrase ajoutée à R1950 par le lot précédent était fausse quand l'entrée tombe plus
+    tard dans le mois en cours (jugement au prochain 1er, non au 1er du mois de l'entrée). R1950 dit maintenant :
+    « ou, pour un bail qui n'a pas encore commencé, le 1er du mois de son entrée s'il vient plus tard ».
+  - **L1, corrigé (commentaire seul)** : doc-comment de `vat_code_issues` — « au plus une de plus par mois d'entrée
+    distinct […] (aucune si ce mois ne vient pas après le prochain 1er) ».
+  - **L2, corrigé (manuel)** : R1947 dit « un administrateur doit d'abord installer le jeu suisse, ou créer ou
+    réactiver un code de vente ».
+  - Aucun contrôle rejoué pour ces trois textes (ni code ni test changés) ; une passe ciblée de plus suit (Haiku).
+
 ## Dev Agent Record
 
 ### Agent Model Used
