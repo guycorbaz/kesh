@@ -1,3 +1,4 @@
+# last_updated: 2026-12-25 (Epic 80 : fiche 80-2a rédigée, ready-for-dev ; refs #223)
 # last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
@@ -1711,7 +1712,7 @@ development_status:
   80-1b-fiche-de-bail-ecran: done  # 2026-12-11 close : gate complet vert (gate-ci 7653/0, E2E 703 + 7 KF-029, tête 533ea54a2) ; développée le 2026-12-10, gate complet et E2E complet à faire ; validation close le 2026-12-10 (P1 à P3) ; fiche de bail, écran (liste, fiche, menu) et chapitre « Factures récurrentes », recette visuelle, E2E ; dépend de 80-1a ; refs #223
   80-1c-code-tva-du-bail: done  # 2026-12-25 close : gate complet vert (run 80-1c-final, tête 895fd1108 : gate-ci 10061/0, front 10967, E2E 898 passés, 7 KF-029 + 1 échec de pollution `vat-return-correction.spec.ts:113`, vert rejoué seul, run 80-1c-vrc) ; revue en 5 passes
   80-1d-baux-a-la-charte: done  # 2026-12-25 close : gate complet vert (run 80-1d, tête b36ae6fdc : gate-ci 10061/0, front 11006, E2E 900 passés, 7 KF-029 + 1 KF-077 `supplier-invoice-vat-codes.spec.ts:323`) ; revue en 2 passes ; écarts assumés en issues #2236 à #2247
-  80-2a-lot-du-mois-serveur: backlog  # brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
+  80-2a-lot-du-mois-serveur: ready-for-dev  # 2026-12-25 fiche rédigée (Opus 5.5), validation à lancer ; 4 modules, une migration, 8 questions au Project Lead ; brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
   80-2b-lot-du-mois-ecran: backlog  # écran du lot, aperçu, compte rendu, PDF du lot ; refs #223
   80-2c-prorata-entree-sortie: backlog  # prorata du loyer du mois d'entrée et du mois de sortie (décision de Guy du 2026-12-05 : « à ajouter rapidement ») ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
