@@ -413,10 +413,10 @@ pub(super) fn refus_de_fond_du_code(
 /// 24, 27 et 29 à 31 au forfait ; les ch. 25 et 26, et le ch. 28 au forfait,
 /// n'y sont pas. Kesh ne connaissant pas le chiffre de l'art. 21 d'une vente, le
 /// refus au chiffre 205 est un peu plus large que la loi. En contre-prestations
-/// reçues, l'option est refusée ici, alors que `option_en_tdfn` de l'Epic 86 ne
-/// la refuse qu'en convenu. Aujourd'hui, **aucun
-/// chemin de validation de document ne l'appelle** : le comportement des
-/// factures est inchangé.
+/// reçues, l'option est refusée ici comme par `option_en_tdfn` de l'Epic 86
+/// depuis la story 86-9 ; avant elle, celle-ci ne la refusait qu'en convenu.
+/// Aujourd'hui, **aucun chemin de validation de document ne l'appelle** : le
+/// comportement des factures est inchangé.
 ///
 /// **L'activité** est exigée en TDFN et au taux forfaitaire, en
 /// contre-prestations **convenues** seulement, comme dans l'Epic 86 :
