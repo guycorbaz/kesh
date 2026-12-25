@@ -85,6 +85,42 @@ C'est aussi le geste qui répond à la § *« Un gate laisse la base piégée �
 
 **La production n'est pas concernée** : `docker-compose.yml` garde son volume persistant, sa durabilité par défaut, et ne monte pas `scripts/mariadb-init/`. *(`docker-compose.prod.yml`, lui, ne déclare aucun service MariaDB — il pointe une base externe.)*
 
+## Les places de gate — deux gates avec base en même temps
+
+Une **place** est un serveur MariaDB à elle, avec ses bases, sur lequel un seul gate tourne à la fois. Deux `cargo test` sur le même serveur se gênent : `#[sqlx::test]` nettoie au démarrage les bases éphémères `_sqlx_test%` qu'il croit orphelines, celles de l'autre run comprises, et les bases de gate partagent le même tmpfs. D'où un serveur par place (décision de Guy du 2026-11-24, en place depuis le 2026-12-24 sur le serveur d'exécution).
+
+**Sur le serveur d'exécution**, le script de gate (`~/bin/gate-branche.sh <branche> <test-fast|gate-ci|front|e2e|fronte2e|tout> <id>`, hors dépôt) a deux voies, et chaque voie a sa place :
+
+| Voie | Verrou (= verrou de place) | Place | Worktree, cible cargo | Port de l'E2E |
+|---|---|---|---|---|
+| 1 | `.gate.lock` | `kesh-mariadb-dev`, `127.0.0.1:3306` (le conteneur de `docker-compose.dev.yml`, que le script ne redémarre jamais) | `~/wt/courant`, `~/travail/cible` | 3000 |
+| 2 | `.gate2.lock` | `kesh-mariadb-place2`, `127.0.0.1:3307`, **redémarré — donc vidé — au début de chaque run de la voie 2** | `~/wt/courant2`, `~/travail/cible2` | 3001 |
+
+- **La place 2** est créée par `~/places/place2.sh` (même image `mariadb:10.11`, mêmes variables, tmpfs de 8 Go, mêmes options de `command:` que le service `mariadb` de `docker-compose.dev.yml`, droits rejoués à chaque démarrage depuis une copie de `scripts/mariadb-init/01-dev-grants.sql` prise hors du dépôt, dans `~/places/mariadb-init/`, pour ne pas dépendre de l'état du clone du serveur). `place2.sh` la crée si elle manque, la démarre si elle est arrêtée et attend `healthy` ; `place2.sh --recreer` la retire et la recrée (après une modification de `01-dev-grants.sql` sur `main`, recopier d'abord le fichier). Elle écoute sur `127.0.0.1` seulement.
+- **Tout ce qu'une voie fait sur une base passe par sa place** : remise à zéro de sa base (`kesh`, `kesh2`), `test-fast` (`DATABASE_URL` posé sur la place), `gate-ci`, base de l'E2E (`kesh_e2e`, `kesh_e2e2`) et veille du pool (`--conteneur` de la place). L'E2E d'une voie tourne donc pendant le gate-ci de l'autre, chacun sur sa base.
+- **`scripts/gate-ci.sh` n'a pas de paramètre de place** (conteneur `kesh-mariadb-dev`, port 3306 écrits en dur) : la voie 2 passe par ses deux injections. `KESH_DOCKER` désigne une enveloppe qui remplace le nom `kesh-mariadb-dev` par celui de la place ; `KESH_CARGO` désigne l'enveloppe `cargo-gate` du run, qui réécrit le port de `DATABASE_URL` vers celui de la place (précompilation comprise, pour que les empreintes de cargo restent les mêmes d'un run à l'autre) et **refuse (code 97) si l'URL ne désigne pas la place attendue**. Ces deux noms de variables sont donc un contrat entre `gate-ci.sh` et le serveur : les renommer casse la voie 2 (bruyamment, par le refus).
+- **Le verrou Rust (`.rust.lock`) ne couvre plus que la compilation** : la précompilation du gate-ci (`cargo test --workspace --no-run`, `-j1` à `-j4` selon la mémoire libre au moment où le verrou est pris) et `test-fast` entier. Les **tests** du gate-ci (`cargo test -j1 -- --test-threads=1`, la commande de la CI) de deux voies tournent en même temps. Le verrou reste tenu pendant les tests si la précompilation a échoué (cargo recompilerait hors verrou) ou si le run est lancé avec `TESTS_EN_PARALLELE=0`, qui rétablit l'ancien comportement.
+- **Contrat de run inchangé** : `~/travail/runs/<id>/` porte `run.log`, `gate-ci.log`, `tete.txt` et, à la fin, `code.txt` (aussi quand la place 2 est indisponible : code 12). La précédente version du script est gardée à côté (`gate-branche.sh.avant-places-20261224`).
+- **Pas de nextest séparé pendant un gate-ci** : `test-fast` prend le verrou Rust entier, il attend donc la fin de la précompilation de l'autre voie mais pas celle de ses tests ; il n'a de sens que pour une remédiation, le gate-ci faisant foi.
+
+**Mesures du 2026-12-24** (serveur de 8 cœurs et 15 Go, swap de 4 Go déjà plein avant l'essai ; mémoire `anon` des scopes `mem-guard` et `anon`+`shmem` des conteneurs, relevées toutes les 15 s, le cache de pages n'étant pas compté) :
+
+| Ce qui tournait | Mémoire |
+|---|---|
+| une phase de tests du gate-ci (`-j1`, un binaire à la fois) | 0,1 à 0,5 Go |
+| une précompilation complète à froid, `-j4` (21 min 48 s) | 5,2 Go au plus |
+| `kesh-mariadb-dev` pendant les tests | 0,8 Go + 0,7 Go de tmpfs |
+| `kesh-mariadb-place2` pendant les tests | 0,3 Go + 0,3 Go de tmpfs |
+| **deux phases de tests et une précompilation `-j4` ensemble** | **5,7 Go encore disponibles au plus bas** |
+
+**Essai de validation du 2026-12-24** : deux gate-ci de `main` (même tête) lancés à une minute d'écart, voie 1 et voie 2, cibles chaudes, pendant qu'une précompilation complète à froid tournait à côté pendant 22 min. Les deux sont **verts, 9946 passés, 0 échoué** chacun (le vert de référence, 9947, comptait aussi `recette_montee_script`, que le gate d'une branche ordinaire écarte), `code.txt` écrit pour chacun ; **1 h 42 et 1 h 44, soit 1 h 45 pour les deux**, contre 1 h 57 pour un seul gate-ci précompilation comprise, et près de 4 h pour deux à la suite sous l'ancien verrou. Les tests ralentissent à peine quand l'autre voie teste aussi : 1 h 40 à 1 h 42 de tests par voie, contre 1 h 36 pour le gate-ci seul de référence.
+
+**Limites.**
+- Deux voies, donc deux places : un troisième gate attend une voie. Une troisième place demanderait un troisième worktree et une troisième cible cargo (20 à 50 Go).
+- La place 1 reste le conteneur de dev partagé : le script ne le redémarre pas, et ses bases (et l'historique d'annulation d'InnoDB) s'y accumulent comme avant ; la place 2 repart vide à chaque run.
+- Deux précompilations à froid ne tournent jamais ensemble (verrou Rust) : quand les deux cibles sont froides, le second run attend la précompilation du premier (jusqu'à 35 min).
+- Le tmpfs de chaque place est plafonné à 8 Go de `shmem`, non recyclable ; un run massivement rouge peut le saturer (§ *Base de dev jetable*, point 4) ; la place 2 se vide au run suivant, la place 1 par un `restart` depuis le clone du serveur.
+
 ## Pattern Rust : `seed_accounting_company`
 
 Chaque test intégration backend démarre d'une DB éphémère (fournie par `#[sqlx::test(migrations = "../kesh-db/test-schema")]` — le **squash** du schéma, cf. Story 22-5 / issue #251 ; la graphie est `"./test-schema"` depuis `kesh-db` lui-même) puis seede l'état comptable via le helper :
@@ -478,7 +514,7 @@ fois** lance le serveur (les deux specs ne tournent pas en parallèle sur le mê
 ## Les échecs attendus — la suite ne passe PAS au vert, et il faut le savoir
 
 ⚠️ **`npm run test:e2e` ne passe PAS au vert : le compte attendu est de 7 à 9 échecs, quelle que
-soit l'heure** (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
+soit l'heure**, plus zéro à deux de la KF-077 dans deux fichiers désignés (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
 Story 28-8 — cf. la note historique sous le tableau). Ces échecs sont ATTENDUS.
 Sans cette liste, la règle du `CLAUDE.md` — « la suite complète tourne en local avant tout
 `git push` » — est **invérifiable** : personne ne peut dire « c'est vert », et chacun doit
@@ -513,10 +549,26 @@ passent.
 | `onboarding.spec.ts:77` | KF-029 (#97) |
 | `onboarding.spec.ts:150` | KF-029 (#97) |
 | **un huitième, VARIABLE** | pollution d'état entre specs — voir ci-dessous |
+| `diminutions-codees.spec.ts`, **test VARIABLE** (vu : `:277`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
+| `supplier-invoice-vat-codes.spec.ts`, **test VARIABLE** (vus : `:239`, `:323`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
+
+[#2225]: https://github.com/guycorbaz/kesh/issues/2225
 
 *2026-10-13, Story 28-8 : malgré son intitulé, ce tableau est la liste **vivante** des échecs
 attendus — il a reçu des lignes après le 2026-08-26 ; les deux lignes KF-051 (#421, ex-KF-045)
-en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture.*
+en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent.*
+
+⚠️ **La KF-077 ([#2225]) — `page.goto('/login')` interrompu, intermittent, cause non établie.**
+Dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts`, le `page.goto('/login')`
+de la fonction `login` est par moments interrompu par une navigation vers
+`/login?reason=session_expired`. Environ un test sur quarante dans ces deux fichiers, et le test
+touché change d'un passage à l'autre (vus : `diminutions-codees.spec.ts:277`,
+`supplier-invoice-vat-codes.spec.ts:239` et `:323`). **Prouvée sur `main`** (`c76a11939`) le
+2026-12-24, par quatre rejeux isolés sur le serveur d'exécution : `main-rejeu-2specs`,
+`main-rejeu-s1` et `main-rejeu-s2` verts, `main-rejeu-s3` rouge (`:323`) ; leurs journaux sont
+hors du dépôt. **La cause n'est pas établie.** Un gate
+peut donc porter **zéro à deux échecs de plus, dans ces deux seuls fichiers**, sur ce message ; un
+rouge ailleurs, ou sur un autre message dans ces fichiers, n'est pas la KF-077.
 
 ⏰ **Note historique — la KF-051 (#421, ex-KF-045), corrigée.** Deux tests,
 `invoices.spec.ts` « historique des rappels affiché » et « axe-core sans violations sur la fiche »,
@@ -543,7 +595,7 @@ cause : sur ce test, elle donne deux réponses, et c'est le rejeu qui tranche.*
 ⏰ **Note historique — la KF-056 (#931), corrigée par la Story 36-5, le 2026-11-14.** `backup-restore-new-install.spec.ts:140` (l'assistant) et `:262` (*Administration → Restaurer / Importer*) rougissaient parfois sur le compte rendu de l'import : l'import invalide la session au serveur, un battement d'activité parti avant la réponse rendait 401, le renouvellement échouait, et le client effaçait la session et menait à `/login?reason=session_expired` — un défaut du produit, non de la spec. Elle ne figurait dans aucune liste d'échecs attendus ; qu'elle ait été comptée dans les « 0 à 2 de pollution » ci-dessous est une inférence, que rien au dépôt ne confirme. **La preuve** : un test déterministe à la fin du fichier (« KF-056 », `:381`) retient la réponse de l'import dans la page jusqu'à ce qu'un battement forcé ait reçu son 401 — rouge 3 sur 3 avant le correctif (page partie pour `/login?reason=session_expired`), vert 10 sur 10 après ; journaux `kesh-gate-logs/e36-5/repetition-avant-d5-r3.log` et `repetition-apres-d5-r2.log`. Ce test ne passe **pas** par `page.route` + `route.fetch()` : rejouée par Playwright, la requête multipart de l'import arrive au serveur illisible (400) — les deux premières versions du test rougissaient pour cette raison-là, et non pour la KF-056. ⚠️ **Ce qui n'est pas établi** : la répétition de `:140` et `:262`, 30 passages chacun, n'a donné **aucun** rouge **avant** le correctif (`repetition-avant.log`), ni après (`repetition-apres.log`) : elle ne prouve rien par elle-même, et zéro rouge en trente passages est compatible avec un défaut plus rare. Si l'un de ces tests rougit de nouveau sur le compte rendu, ce n'est donc pas forcément la KF-056.
 
 ⇒ **Le compte attendu est `7 + 0 à 2 de pollution`**, soit **7 à 9** *(7 à 10 jusqu'au 2026-11-07, avec la KF-052 ; relevé daté : ce qui suit ne change pas)* — la borne basse est 7 parce qu'un run sans aucune pollution est observé (registre de
-sprint, 28-4a : « E2E 273 + 7 KF-029 »).
+sprint, 28-4a : « E2E 273 + 7 KF-029 »). *Depuis le 2026-12-24, s'y ajoutent zéro à deux échecs de la KF-077 (#2225), dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts` seulement.*
 
 **Relevé du 2026-10-13** (Story 28-8, 22:33 UTC, après 12:00 UTC ; base `kesh_e2e_288` reconstruite) :
 **277 passés / 7 échoués / 19 ignorés** — les sept KF-029 seuls, ni KF-052 ni pollution ; `invoices.spec.ts`
@@ -631,7 +683,7 @@ une décision distincte, à prendre en rétrospective.)*
 
 ### Une cascade de « pool timed out » — la reconnaître, la relever, ne pas la classer sans rejeu (#1666)
 
-⚠️ **Ce paragraphe décrit un symptôme et la veille qui le relève ; il n'affirme aucune cause.** Le rapport de l'enquête (story 111-3) est écrit dans la fiche de la story : la cause n'est pas établie (#1666 reste ouverte), reprise à la prochaine cascade.
+⚠️ **Ce paragraphe décrit un symptôme et la veille qui le relève.** Un mécanisme qui produit ce symptôme est établi et corrigé (#1666) : une requête abandonnée pendant la préparation de son instruction (le navigateur coupe la requête en vol, Axum lâche la future) laissait la réponse du serveur dans le flux ; le crochet de restitution du pool la lisait comme la sienne et n'en finissait plus, et la connexion n'était ni rendue ni fermée. Le crochet est borné (`kesh_db::pool::DELAI_REMISE_A_ZERO`) : la connexion est fermée puis remplacée, et le journal du backend porte alors un avertissement dont le message est, mot pour mot (sqlx-core 0.8.6, `pool/connection.rs`), ``error from `after_release` `` — accents graves compris —, suivi du texte de Kesh « remise à zéro de la session non terminée dans le délai : connexion fermée ». Pour le trouver : ``grep -F 'error from `after_release`' backend-e2e.log``, ou `grep -F 'remise à zéro de la session' backend-e2e.log`. Test : `crates/kesh-db/tests/pool_requete_abandonnee.rs`. **Que ce mécanisme soit la cause des cascades relevées, et a fortiori la seule, n'est pas prouvé par rejeu** : une cascade qui reviendrait se relève comme ci-dessous.
 
 - **La reconnaître.** Une suite qui tombait presque entièrement au vert rougit d'un coup, par paquets, sur des specs sans rapport entre elles, et **rejouées seules elles passent**. Le **premier échec** est presque toujours un `page.click` ou une attente de formulaire au délai de 30 s, ou une remise à zéro d'état (`seedTestState`) en erreur 500 ; le premier rouge relevé tient dans le journal du backend **dix à onze secondes après la dernière ligne `login success`** (le délai d'acquisition du pool est de 10 s). Le journal du backend porte alors des `pool timed out while waiting for an open connection` **sous deux formes** : `sqlx: pool timed out…` (niveau ERROR, une route de production) et `db connection unavailable: pool timed out…` (niveau WARN, la même cause rendue en 503) ; une troisième forme, `test_fixtures truncate_all: … pool timed out`, dit que c'est la remise à zéro de l'état qui n'a pas trouvé de connexion. Comptage : `grep -c "pool timed out" backend-e2e.log`. Plusieurs specs de la KF-029 (`mode-expert`, `onboarding*`) ont été vues comme premiers échecs d'une telle cascade : **dans un run en cascade, même leur rouge ne se compte pas comme attendu** ; c'est le run entier qui se rejoue (dernier point ci-dessous). Hors cascade, la table des échecs attendus s'applique telle quelle.
 - **Ce qu'il faut relever, pendant la suite et non après.** `scripts/e2e-veille-pool.sh` relève chaque seconde, dans un fichier au nom choisi par l'appelant (`--sortie`, jamais écrasé), `information_schema.processlist` (les sessions de l'utilisateur de la base de l'E2E ; colonnes : horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO), `information_schema.innodb_trx` et `Threads_connected`. Le mot de passe se pose dans `MYSQL_PWD` (jamais en argument). `innodb_trx` exige le privilège PROCESS, que `kesh` n'a pas : la veille se connecte en `root` de la base de dev (`--utilisateur root`, `--utilisateur-session kesh` pour les sessions à relever) ; ses requêtes sont des `SELECT`, mais le compte, lui, n'est pas en lecture seule. Lancement : en arrière-plan **avant** le runner Playwright (`MYSQL_PWD=… scripts/e2e-veille-pool.sh --sortie veille.tsv --conteneur kesh-mariadb-dev --utilisateur root --utilisateur-session kesh &`, avec le conteneur de la place de gate employée), puis arrêt par `kill -TERM` du PID de la veille une fois le runner fini ; ou, si l'on connaît le PID du runner, `--pid PID` : la veille s'arrête avec lui. Chaque appel du client SQL est borné à 10 s (`timeout`) : un client bloqué est consigné en `ERREUR` ; le tour en cours finit avant l'arrêt, qui peut donc attendre jusqu'à 30 s si le serveur ne répond plus. Seul `SIGTERM` est garanti (lancée par `&` depuis un shell non interactif, la veille hérite de `SIGINT` ignoré). Pour une enquête, lancer le backend de l'E2E avec `RUST_LOG=info,sqlx::pool=debug` (le harnais ne pose pas cette valeur de lui-même) : le niveau `info` garde les lignes `login success` et les avertissements de `kesh_api`, `sqlx::pool=debug` nomme les acquisitions lentes (une valeur sans niveau par défaut, comme `sqlx=debug,sqlx::pool=debug`, éteindrait le reste du journal). Au premier `pool timed out`, relever dans le fichier de veille, à la seconde du message : les cinq sessions du pool (`INFO`, `TIME`), une transaction ouverte, un `TRUNCATE` en attente de verrou de métadonnées (visible dans le `STATE` du `processlist` : `metadata lock`). Une session en `Sleep` ne suffit pas à elle seule : des `Sleep` de 30 à 50 minutes ont été relevés sans aucune cascade. Le `processlist` est filtré par utilisateur, non par base ; les colonnes `DB` et `HOST` servent à séparer les sessions de deux voies qui partagent le même compte sur un même serveur MariaDB.

@@ -135,7 +135,7 @@ pub struct GlobalExportMeta {
 ///
 /// **Ordre des entrées** : exactement celui du `files: &[...]` passé par le
 /// caller. `build_global_export` injecte `metadata.json` en **dernier**
-/// (position 16) cohérent lecture humaine + Pass 1 ECH-LOW-02.
+/// (dernière position), cohérent lecture humaine + Pass 1 ECH-LOW-02.
 /// Les tables que l'export de souveraineté **porte** (Story 25-5-a, #386).
 ///
 /// ⛔ **Ce registre n'est pas une commodité : c'est un des deux membres de la
@@ -196,7 +196,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // civile — un autre logiciel en a besoin pour relire les décomptes.
     "vat_registrations",
     "vat_years",
-    // Story 84-1 (C-1-15) : les décomptes de TVA déposés, leurs lignes comptées
+    // Story 84-1 (C-1-15) : les décomptes de TVA (tous statuts), leurs lignes comptées
     // et la liste de leurs pièces — conservation (art. 70 LTVA) ; les fichiers
     // des pièces restent dans la seule sauvegarde.
     "vat_returns",

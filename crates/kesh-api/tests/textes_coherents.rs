@@ -40,7 +40,7 @@
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
-//! | G37 | #223 | le nombre de tables que l'écran de l'export global annonce (`export-global-content-includes`, quatre catalogues et repli de `routes/(app)/export/+page.svelte`) égale `TABLES_EXPORTEES.len()` |
+//! | G37 | — | le nombre de tables que l'écran, les catalogues, le manuel, le README et le site annoncent pour l'export de souveraineté : aucun, ou `TABLES_EXPORTEES.len()` |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -7125,54 +7125,118 @@ fn g36_aucun_chapitre_ne_dit_que_les_frais_de_rappel_ne_sont_pas_comptabilises()
     assert!(erreurs.is_empty(), "G36 : {erreurs:#?}");
 }
 
-/// Le premier nombre entier d'un texte (le nombre de tables annoncé), s'il y en a un.
-fn g37_premier_nombre(texte: &str) -> Option<usize> {
-    Regex::new(r"\b(\d+)\b")
+/// Les nombres « N tables » ou « N fichiers CSV » d'un texte (quatre langues), avec
+/// leur ligne : l'extracteur de [`g37_le_nombre_de_tables_de_l_export_suit_le_registre`].
+///
+/// Le nombre et son mot peuvent être séparés par tout blanc (retour à la ligne et
+/// espaces insécables compris), un tilde (LaTeX) ou `&nbsp;` (HTML). **Angles morts
+/// assumés** : un nombre écrit en toutes lettres, et « N fichiers », « N Dateien »,
+/// « N file », « N files » sans le mot « CSV » (trop courants hors de l'export pour être
+/// lus partout sans fausse alerte).
+fn nombres_de_tables(texte: &str) -> Vec<(usize, usize)> {
+    static MOTIF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(\d+)(?:\s|~|&nbsp;)+(tables?|tabellen|tabelle|fichiers(?:\s|~|&nbsp;)+CSV|CSV-Dateien|file(?:\s|~|&nbsp;)+CSV|CSV(?:\s|~|&nbsp;)+files|CSV)\b",
+        )
         .unwrap()
-        .captures(texte)
-        .and_then(|c| c[1].parse().ok())
+    });
+    MOTIF
+        .captures_iter(texte)
+        .map(|c| {
+            let debut = c.get(0).unwrap().start();
+            let ligne = texte[..debut].matches('\n').count() + 1;
+            (ligne, c[1].parse::<usize>().unwrap())
+        })
+        .collect()
 }
 
-/// G37 — l'écran de l'export global dit combien de tables il exporte : ce nombre
-/// se dérive de [`kesh_api::exports::global::TABLES_EXPORTEES`], dans les quatre
-/// catalogues et dans le repli de l'écran. Il était resté à 35, puis 37, quand la
-/// liste comptait 39, puis 41 (revue de la reprise de `main` dans l'Epic 80).
+/// **G37** — le nombre de tables que l'écran, le catalogue ou le manuel annoncent pour
+/// l'export de souveraineté suit le registre [`TABLES_EXPORTEES`] du code. L'écran a dit
+/// « 35 tables » quand l'export en écrivait 39 : le nombre écrit à la main ne suit pas
+/// les fichiers qu'on ajoute. **Convention** : un texte sans nombre est admis, et c'est
+/// la forme préférée ; un nombre écrit doit suivre le registre, et la garde le refuse
+/// dès qu'il en diffère.
+///
+/// Lus : les valeurs `export-global-*` des quatre catalogues, la page de l'export
+/// (replis et commentaires), le chapitre du manuel, le README et le site. **Limite
+/// assumée** : le README et le site sont lus en entier, sans se borner aux phrases qui
+/// parlent de l'export ; un « N tables » ou « N CSV » qui y parlerait d'autre chose
+/// rougirait la garde, et se reformule alors (ou se reborne ici).
+///
+/// [`TABLES_EXPORTEES`]: kesh_api::exports::global::TABLES_EXPORTEES
 #[test]
-fn g37_le_nombre_de_tables_de_l_export_global_suit_la_liste() {
+fn g37_le_nombre_de_tables_de_l_export_suit_le_registre() {
     let attendu = kesh_api::exports::global::TABLES_EXPORTEES.len();
-    assert!(
-        attendu > 30,
-        "G37 : TABLES_EXPORTEES lue à vide ({attendu})"
-    );
-    let cle = "export-global-content-includes";
-    let mut erreurs = Vec::new();
-    for locale in ["fr-CH", "de-CH", "en-CH", "it-CH"] {
+    let mut textes: Vec<(String, String)> = Vec::new();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
         let cat = catalogue(locale);
-        let valeur = cat
-            .get(cle)
-            .unwrap_or_else(|| panic!("G37 : clé {cle} absente du catalogue {locale}"));
-        if g37_premier_nombre(valeur) != Some(attendu) {
-            erreurs.push(format!(
-                "{locale} : « {valeur} » n'annonce pas {attendu} tables"
-            ));
+        let mut cles: Vec<_> = cat
+            .keys()
+            .filter(|k| k.starts_with("export-global"))
+            .collect();
+        cles.sort();
+        assert!(
+            cles.len() >= 3,
+            "G37 : catalogue {locale} sans clés export-global"
+        );
+        for cle in cles {
+            textes.push((format!("{locale}:{cle}"), cat[cle].clone()));
         }
     }
-    let ecran = lire("frontend/src/routes/(app)/export/+page.svelte");
-    let debut = ecran
-        .find(&format!("'{cle}'"))
-        .unwrap_or_else(|| panic!("G37 : l'écran ne cite plus la clé {cle}"));
-    let repli = &ecran[debut + cle.len() + 2..];
-    if g37_premier_nombre(repli) != Some(attendu) {
-        erreurs.push(format!("repli de l'écran : n'annonce pas {attendu} tables"));
+    for relatif in [
+        "frontend/src/routes/(app)/export/+page.svelte",
+        "docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex",
+        "README.md",
+    ] {
+        textes.push((relatif.to_string(), lire(relatif)));
     }
-    assert!(erreurs.is_empty(), "G37 : {erreurs:#?}");
+    let site = fichiers_sous("website", &|n| n.ends_with(".html"));
+    assert!(site.len() > 2, "G37 : site lu à vide");
+    for chemin in site {
+        let texte = std::fs::read_to_string(&chemin).unwrap();
+        textes.push((chemin.display().to_string(), texte));
+    }
+    let ecarts: Vec<String> = textes
+        .iter()
+        .flat_map(|(nom, texte)| {
+            nombres_de_tables(texte)
+                .into_iter()
+                .filter(|&(_, n)| n != attendu)
+                .map(move |(ligne, n)| {
+                    format!(
+                        "{nom}:{ligne} annonce {n}, le registre en porte {attendu} \
+                         (README et site lus en entier : si la phrase ne parle pas de l'export, \
+                         la reformuler)"
+                    )
+                })
+        })
+        .collect();
+    assert!(ecarts.is_empty(), "G37 : {ecarts:#?}");
 }
 
+/// Sonde de [`nombres_de_tables`] : chaque forme des quatre langues est vue, et un
+/// nombre qui ne compte pas des tables ne l'est pas.
 #[test]
-fn g37_premier_nombre_lit_le_nombre_de_tables() {
+fn sonde_des_nombres_de_tables() {
+    let vus = |t: &str| {
+        nombres_de_tables(t)
+            .into_iter()
+            .map(|(_, n)| n)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vus("L'export contient 35 tables : plan"), vec![35]);
+    assert_eq!(vus("Der Export enthält 35 Tabellen:"), vec![35]);
+    assert_eq!(vus("L'esportazione contiene 35 tabelle:"), vec![35]);
+    assert_eq!(vus("The export contains 35 tables:"), vec![35]);
+    assert_eq!(vus("(19 CSV + metadata.json)"), vec![19]);
+    assert_eq!(vus("39 fichiers CSV et 2 CSV files"), vec![39, 2]);
+    assert_eq!(vus("Der Export enthält 35 CSV-Dateien"), vec![35]);
+    assert_eq!(vus("contiene 35 file CSV"), vec![35]);
+    assert_eq!(vus("l'export contient\n35\ntables"), vec![35]);
     assert_eq!(
-        g37_premier_nombre("L'export contient 41 tables : société"),
-        Some(41)
+        vus("35~tables et 36&nbsp;CSV et 37\u{a0}Tabellen"),
+        vec![35, 36, 37]
     );
-    assert_eq!(g37_premier_nombre("aucun nombre"), None);
+    assert_eq!(nombres_de_tables("a\nb\n35 tables"), vec![(3, 35)]);
+    assert!(vus("un fichier CSV par sorte de données, 35 lignes").is_empty());
 }
