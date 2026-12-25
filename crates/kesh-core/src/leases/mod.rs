@@ -23,9 +23,10 @@ use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::accounting::vat_lines::{
-    CodeLu, ServiceDocumentsCodes, code_de_vente_admis, service_documents_codes,
+    CodeLu, RaisonHorsMethode, RefusDeCodeDeVente, ServiceDocumentsCodes, code_de_vente_admis,
+    premier_refus_de_fond, service_documents_codes,
 };
-use crate::accounting::vat_settings::StatutTva;
+use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::exchange_rates::{first_of_month, next_month};
 
 /// Longueur maximale (en caractères) du libellé de l'objet loué.
@@ -463,8 +464,16 @@ impl LeaseVatCodeIssue {
 /// Limite assumée : les équivalences et le filtre de méthode de la proposition
 /// ne sont pas reproduits ici (la validation de la facture reste juge).
 ///
-/// **Bail codé** : provisoirement aucun avertissement — voir le commentaire du
-/// bras.
+/// **Bail codé** : le premier refus de fond du code à cette date, rendu par la
+/// fonction commune [`premier_refus_de_fond`], qui porte seule l'ordre des
+/// refus (le bail ne le réécrit pas) : code désactivé → `Inactive` ; code qui
+/// impose la TVA à une date non assujettie → `NotRegistered` (hors
+/// inscription) ou `YearNotSet` (année non réglée) ; code hors méthode →
+/// `NotValidForMethod`, dont l'option (chiffre 205) en TDFN et au taux
+/// forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA). L'option y est jugée plus
+/// strictement que par la validation actuelle des factures (voir la fonction
+/// commune). Le défaut du compte ne compte pas pour un bail codé. Code inconnu
+/// et genre restent à l'appelant.
 pub fn lease_vat_code_issue(
     code: Option<&CodeLu>,
     statut: Option<&StatutTva>,
@@ -472,12 +481,28 @@ pub fn lease_vat_code_issue(
 ) -> Option<LeaseVatCodeIssue> {
     let statut = statut?;
     match code {
-        // PROVISOIRE (Story 80-1c, tâche T7) : le jugement d'un bail codé
-        // (`Inactive`, `NotRegistered`, `YearNotSet`, `NotValidForMethod`) attend
-        // la fonction commune `premier_refus_de_fond` de `vat_lines`,
-        // qui porte seule l'ordre des refus de fond d'un code. D'ici là, un bail
-        // codé ne porte aucun avertissement ; la story ne se clôt pas avec ce bras.
-        Some(_) => None,
+        Some(code) => {
+            // `a_une_activite = true` : les activités des codes n'existent pas
+            // encore, et la fonction commune demande à l'appelant de passer
+            // `true` tant qu'il n'y est pas raccordé. La raison
+            // `ActiviteManquante` ne sort donc jamais du bail.
+            premier_refus_de_fond(code, true, statut).map(|refus| match refus {
+                RefusDeCodeDeVente::Inactif => LeaseVatCodeIssue::Inactive,
+                RefusDeCodeDeVente::NonAssujetti(MotifNonAssujetti::HorsInscription) => {
+                    LeaseVatCodeIssue::NotRegistered
+                }
+                RefusDeCodeDeVente::NonAssujetti(MotifNonAssujetti::AnneeNonReglee) => {
+                    LeaseVatCodeIssue::YearNotSet
+                }
+                // Bras exhaustif sur la raison : une raison neuve de la fonction
+                // commune oblige à décider ici de son avertissement.
+                RefusDeCodeDeVente::HorsMethode(
+                    RaisonHorsMethode::MethodesDuCode
+                    | RaisonHorsMethode::OptionNonAdmise
+                    | RaisonHorsMethode::ActiviteManquante,
+                ) => LeaseVatCodeIssue::NotValidForMethod,
+            })
+        }
         None => {
             let defaut_utilisable = defaut
                 .is_some_and(|d| d.active && code_de_vente_admis(d) && d.rate_category.is_none());
