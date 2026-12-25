@@ -733,3 +733,9 @@ Manuel :
   `3e6ded717`, `bcaaebb38`, `ba52c2431` et celui de cette entrée. Contrôles joués : `npm run check` 0 erreur,
   `lint-i18n-ownership` PASS, `test:unit` 11006/11006, `build` vert, `leases.spec.ts` seul 16 passed ; aucun catalogue
   changé (Rust non rejoué). Restent : passe 2 (modèle différent), gate complet et E2E complet (T11).
+
+  **Passe 2 (Sonnet 5.5), ciblée** sur la seule remédiation `228a62898..74d6bc227` : **0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  1 LOW** (rapport `kesh-gate-logs/e80/revue-80-1d-p2-ciblee.md`) ; le LOW (taille `text-xs` de l'erreur d'une ligne
+  de loyer, non figée par un test) est déjà déclaré à l'écart E-9, sans changement. **Boucle de revue terminée** :
+  3 MEDIUM + 8 LOW → 0 MEDIUM + 1 LOW ; modèles Fable 5.2, Sonnet 5.5. Reste avant `done` : gate complet et E2E
+  complet (T11, run `80-1d` du serveur d'exécution), les douze issues des écarts, les marqueurs R à la fusion.
