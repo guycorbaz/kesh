@@ -696,8 +696,8 @@ test('lecture de la liste en échec : un avis avec Réessayer, jamais « Aucun b
 	await expect(avis).toBeVisible();
 	await expect(avis).toHaveAttribute('role', 'alert');
 	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
-	// Un seul avis : la liste ne lit plus que `GET /leases` (80-1c).
-	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
+	// Un seul message : l'avis de la liste, sans toast d'erreur (80-1d, patron de la liste des factures).
+	await expect(page.locator(ERROR_TOAST)).toHaveCount(0);
 	// *Réessayer* relit la liste (80-1d) ; réussie, l'avis disparaît.
 	const avant = reads;
 	fail = false;

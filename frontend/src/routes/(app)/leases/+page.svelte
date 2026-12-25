@@ -21,8 +21,6 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
-	import { notifyError } from '$lib/shared/utils/notify';
-	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatAmountOr } from '$lib/shared/utils/amount-format';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -76,9 +74,10 @@
 			}
 			items = res.items;
 			total = res.total;
-		} catch (err) {
+		} catch {
 			if (seq !== loadSeq) return;
-			notifyError(errorMessageOf(err));
+			// L'avis de la liste et son *Réessayer* disent seuls l'échec (patron d'`invoices/+page.svelte`) :
+			// pas de toast, qui doublerait l'avis et lui survivrait après une relecture réussie.
 			loadError = true;
 			items = [];
 			total = 0;

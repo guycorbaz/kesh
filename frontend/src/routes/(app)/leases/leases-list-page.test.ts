@@ -22,6 +22,7 @@ vi.mock('$app/navigation', () => ({
 }));
 import { pageState } from './page-state.test-helper.svelte';
 import { goto } from '$app/navigation';
+import { notifyError } from '$lib/shared/utils/notify';
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
@@ -61,6 +62,7 @@ const page = (items: LeaseListItem[], total: number, offset = 0) => ({ items, to
 beforeEach(() => {
 	pageState.url = new URL('http://localhost/leases');
 	vi.mocked(goto).mockClear();
+	vi.mocked(notifyError).mockClear();
 	listMock.mockReset();
 	listMock.mockImplementation(async (q: { offset?: number }) =>
 		page(Array.from({ length: 50 }, (_, i) => item((q.offset ?? 0) + i + 1)), 51, q.offset ?? 0)
@@ -148,6 +150,8 @@ describe('liste des baux à la charte (80-1d)', () => {
 		expect(avis.getAttribute('role')).toBe('alert');
 		expect(avis.textContent).toContain('Les baux n’ont pas pu être chargés.');
 		expect(r.queryByTestId('leases-empty')).toBeNull();
+		// Un seul message : l'avis, sans toast qui le doublerait (revue p1, L1).
+		expect(notifyError).not.toHaveBeenCalled();
 		await fireEvent.click(r.getByTestId('leases-list-retry'));
 		await r.findByTestId('leases-table');
 		expect(listMock).toHaveBeenCalledTimes(2);
