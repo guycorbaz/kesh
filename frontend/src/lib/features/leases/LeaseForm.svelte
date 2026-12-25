@@ -5,23 +5,33 @@
     résiliation et adaptation, garantie de loyer, remarque.
   - Les fonctions pures (contrôles, corps envoyé, place d'un refus, code TVA) sont dans
     `lease-helpers.ts` ; ici, le balisage et les appels.
-  - Le code TVA (Story 80-1c) : le sélecteur unique `VatCodeSelect`, employé tel quel, sur les
-    codes de vente au jour de Zurich. Il n'a ni `aria-describedby` ni `aria-invalid` pour l'avis et
-    le refus rendus sous lui (écart assumé de la fiche) : le refus s'annonce par son `role="alert"`.
-  - Composants du socle absents de la branche (déclarés à leurs stories de l'Epic 100) : `FormField`
-    et `NativeSelect` (98-5), `DateInput` (98-6). Le libellé, le message de refus et le focus sont
-    donc écrits ICI, de façon à ce que le passage à `FormField` ne change que le balisage ; les
-    cinq dates sont des `<Input type="date">` (valeur ISO).
-  - Un refus de champ se place sous son champ (`id="lease-e-<clé>"`, `aria-invalid`,
-    `aria-describedby`) et porte le focus ; il s'efface dès que la valeur du champ change. Un refus
-    général (bandeau, rechargement) est rendu à la page par `onFailure`.
+  - À la charte d'interface (Story 80-1d) : chaque champ à libellé visible passe par `FormField`
+    (libellé, « (facultatif) », aide, erreur sous le champ) ; les six dates sont des `DateInput`
+    (forme suisse, valeur ISO liée) ; le pied porte *Annuler* puis l'action (« Créer le bail » ou
+    « Enregistrer ») ; quitter une fiche modifiée demande confirmation (`guardUnsavedChanges`), et
+    l'état « modifié » est rendu à la page (`dirty`, lié) pour désactiver *Archiver*.
+  - Restent hors `FormField`, l'erreur reliée à la main par le snippet `fieldError`
+    (`id="lease-e-<clé>"`, `role="alert"`) : les lignes du loyer et la remarque, sans libellé
+    visible (écart E-9 de la fiche) ; la case de la garantie (une case à cocher) ; le code TVA,
+    rendu par `VatCodeSelect` (Story 80-1c), qui pose seul son `id` et n'a ni `aria-describedby`
+    ni `aria-invalid` pour son refus (écart E-11) : ce refus s'annonce par le `role="alert"`.
+  - Autres écarts assumés de la fiche : `ContactPicker` ne reçoit que l'`id` (E-10) ;
+    `AccountAutocomplete` reçoit `id`, `describedBy` et son libellé, sans `aria-invalid` ni
+    `aria-required` (E-12) ; la lecture seule est un `<fieldset disabled>` (E-6).
+  - Une date dont le texte est illisible bloque l'envoi : à chaque envoi, les drapeaux sont vidés
+    puis chaque `DateInput` monté relit son texte (`commit()`), avant `validateLeaseForm`.
+  - Un refus de champ se place sous son champ et porte le focus ; il s'efface dès que la valeur du
+    champ change. Un refus général (avis, rechargement) est rendu à la page par `onFailure`.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { FormField } from '$lib/components/ui/form-field';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import * as Table from '$lib/components/ui/table';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import ContactPicker from '$lib/components/invoices/ContactPicker.svelte';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
@@ -82,14 +92,47 @@
 		readonly?: boolean;
 		onSaved: (lease: LeaseResponse) => void;
 		onFailure: (failure: LeaseFailure) => void;
-		/** Appelé au début de chaque envoi : la page efface le bandeau d'un échec précédent. */
+		/** Appelé au début de chaque envoi : la page efface l'avis d'un échec précédent. */
 		onSubmitStart?: () => void;
+		/** Vrai tant que la fiche porte des modifications non enregistrées (lié, lu par la page). */
+		dirty?: boolean;
 	};
-	let { lease = null, tenant = null, readonly = false, onSaved, onFailure, onSubmitStart }: Props = $props();
+	let {
+		lease = null,
+		tenant = null,
+		readonly = false,
+		onSaved,
+		onFailure,
+		onSubmitStart,
+		dirty = $bindable(false)
+	}: Props = $props();
 
 	// La fiche ne change pas sous le formulaire : la page le remonte (`{#key}`) après un rechargement.
 	// svelte-ignore state_referenced_locally
 	let form = $state<LeaseFormValues>(lease ? formValuesFromLease(lease) : emptyFormValues());
+
+	// --- Modifications non enregistrées (charte FO11, Story 80-1d AC 18) -------------------------
+	// L'instantané de l'état initial RÉEL : la fiche relue, ou la fiche vide plus les valeurs que le
+	// formulaire propose seul (compte du loyer, code TVA), écrites aussi ici. Recalé avant `onSaved`.
+	// Angle mort assumé : une date tapée et pas encore lue, ou un texte de date illisible, laisse la
+	// valeur intacte : le départ n'est pas retenu.
+	let initial = $state.raw<LeaseFormValues>($state.snapshot(form));
+	const isDirty = $derived(!readonly && JSON.stringify(form) !== JSON.stringify(initial));
+	$effect(() => {
+		dirty = isDirty;
+	});
+	guardUnsavedChanges({ isDirty: () => isDirty });
+
+	// --- Dates (charte FO6, Story 80-1d AC 3) ----------------------------------------------------
+	/** Le texte d'une date est-il illisible ? Par clé (`startDate`, `rent-2-validFrom`…), lié à `DateInput`. */
+	let dateInvalid = $state<Record<string, boolean>>({
+		startDate: false,
+		endDate: false,
+		lastAdjustmentDate: false,
+		depositDate: false
+	});
+	/** Les `DateInput` montés, par clé ; `null` une fois démontés (garantie décochée, ligne retirée). */
+	const dateRefs: Record<string, { commit: () => void } | null | undefined> = {};
 	// svelte-ignore state_referenced_locally
 	let selectedContact = $state<ContactResponse | null>(tenant);
 	let errors = $state<Record<string, string>>({});
@@ -142,7 +185,12 @@
 	$effect(() => {
 		if (lease === null && !vatCodeProposed && vatCodeShown && vatMethodRead) {
 			vatCodeProposed = true;
-			if (form.vatCodeId === null) form.vatCodeId = proposedLeaseVatCode(saleCodes, vatMethod);
+			if (form.vatCodeId === null) {
+				const proposed = proposedLeaseVatCode(saleCodes, vatMethod);
+				form.vatCodeId = proposed;
+				// Une proposition n'est pas une saisie : l'instantané la prend aussi (AC 18).
+				initial = { ...initial, vatCodeId: proposed };
+			}
 		}
 	});
 
@@ -208,7 +256,11 @@
 	$effect(() => {
 		if (lease === null && !accountProposed && lookupLoaded && accountsLoaded) {
 			accountProposed = true;
-			if (form.rentAccountId === null) form.rentAccountId = proposedRentAccountId(lookup, accounts);
+			if (form.rentAccountId === null) {
+				const proposed = proposedRentAccountId(lookup, accounts);
+				form.rentAccountId = proposed;
+				initial = { ...initial, rentAccountId: proposed };
+			}
 		}
 	});
 
@@ -232,8 +284,12 @@
 				return i18nMsg('leases-err-deposit-negative', 'La garantie ne peut pas être négative.');
 			case 'invalid-notice':
 				return i18nMsg('leases-err-notice-months', 'Écrivez un nombre entier de mois, de 0 à 24.');
-			default:
-				return i18nMsg('leases-err-invalid', 'Valeur illisible.');
+			case 'amount-format':
+				return i18nMsg('leases-err-amount-format', "Saisissez un montant en francs, par exemple 1'250.00.");
+			case 'rate-format':
+				return i18nMsg('leases-err-rate-format', 'Saisissez un taux en pour cent, par exemple 1.75.');
+			case 'date-format':
+				return i18nMsg('common-err-date-format', 'Saisissez une date au format 04.12.2026.');
 		}
 	}
 
@@ -289,12 +345,18 @@
 		e.preventDefault();
 		if (readonly || submitting) return;
 		errors = {};
+		// AC 3 : l'ensemble des dates illisibles se recalcule ici, et seulement ici. Drapeaux vidés,
+		// puis chaque `DateInput` MONTÉ relit son texte : il lève le drapeau d'un texte illisible et
+		// pose la valeur d'une date tapée sans sortie du champ. Un champ masqué ou retiré n'y est pas.
+		for (const k of Object.keys(dateInvalid)) dateInvalid[k] = false;
+		for (const ref of Object.values(dateRefs)) ref?.commit();
+		const invalidDates = new Set(Object.keys(dateInvalid).filter((k) => dateInvalid[k]));
 		// Champ masqué (société sans inscription, codes en vol ou illisibles) : le code relu part tel quel.
 		const values: LeaseFormValues = {
 			...form,
 			vatCodeId: vatCodeIdToSend({ shown: vatCodeShown, chosen: form.vatCodeId, stored: storedVatCodeId })
 		};
-		const local = validateLeaseForm(values);
+		const local = validateLeaseForm(values, invalidDates);
 		const keys = Object.keys(local);
 		if (keys.length > 0) {
 			errors = Object.fromEntries(keys.map((k) => [k, clientMessage(local[k])]));
@@ -311,6 +373,8 @@
 					? i18nMsg('leases-saved', 'Fiche de bail enregistrée.')
 					: i18nMsg('leases-created', 'Fiche de bail créée.')
 			);
+			// Recalé AVANT `onSaved` : la redirection vers la fiche créée ne doit pas être retenue.
+			initial = $state.snapshot(form);
 			onSaved(saved);
 		} catch (err) {
 			const message = errorMessageOf(err);
@@ -333,7 +397,7 @@
 
 {#snippet fieldError(key: string)}
 	{#if errors[key]}
-		<p id="lease-e-{key}" role="alert" class="mt-1 text-xs text-destructive" data-testid="lease-error-{key}">
+		<p id="lease-e-{key}" role="alert" class="mt-1 text-xs text-error" data-testid="lease-error-{key}">
 			{errors[key]}
 		</p>
 	{/if}
@@ -346,48 +410,46 @@
 			<h2 id="lease-sec-tenant" class="text-lg font-semibold text-text">
 				{i18nMsg('leases-section-tenant', 'Locataire et objet')}
 			</h2>
-			<div>
-				<label for="lease-f-contactId" class="text-sm font-medium">
-					{i18nMsg('leases-field-tenant', 'Locataire')} *
-				</label>
-				<ContactPicker
-					id="lease-f-contactId"
-					selected={selectedContact}
-					onSelect={(c) => {
-						selectedContact = c;
-						form.contactId = c.id;
-						clearError('contactId');
-					}}
-					placeholder={i18nMsg('leases-tenant-placeholder', 'Rechercher un contact…')}
-				/>
-				{@render fieldError('contactId')}
-			</div>
-			<div>
-				<label for="lease-f-objectLabel" class="text-sm font-medium">
-					{i18nMsg('leases-field-object-label', 'Objet loué')} *
-				</label>
-				<Input
-					id="lease-f-objectLabel"
-					bind:value={form.objectLabel}
-					maxlength={255}
-					aria-invalid={inv('objectLabel')}
-					aria-describedby={desc('objectLabel')}
-				/>
-				{@render fieldError('objectLabel')}
-			</div>
-			<div>
-				<label for="lease-f-objectAddress" class="text-sm font-medium">
-					{i18nMsg('leases-field-object-address', 'Adresse de l’objet')}
-				</label>
-				<Input
-					id="lease-f-objectAddress"
-					bind:value={form.objectAddress}
-					maxlength={500}
-					aria-invalid={inv('objectAddress')}
-					aria-describedby={desc('objectAddress')}
-				/>
-				{@render fieldError('objectAddress')}
-			</div>
+			<!-- `ContactPicker` ne reçoit que l'`id` (écart E-10) : son erreur s'affiche sous lui sans lui être reliée. -->
+			<FormField
+				id="lease-f-contactId"
+				label={i18nMsg('leases-field-tenant', 'Locataire')}
+				required
+				error={errors.contactId}
+			>
+				{#snippet children(control)}
+					<ContactPicker
+						id={control.id}
+						selected={selectedContact}
+						onSelect={(c) => {
+							selectedContact = c;
+							form.contactId = c.id;
+							clearError('contactId');
+						}}
+						placeholder={i18nMsg('leases-tenant-placeholder', 'Rechercher un contact…')}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-objectLabel"
+				label={i18nMsg('leases-field-object-label', 'Objet loué')}
+				required
+				error={errors.objectLabel}
+			>
+				{#snippet children(control)}
+					<Input bind:value={form.objectLabel} maxlength={255} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-objectAddress"
+				label={i18nMsg('leases-field-object-address', 'Adresse de l’objet')}
+				optional
+				error={errors.objectAddress}
+			>
+				{#snippet children(control)}
+					<Input bind:value={form.objectAddress} maxlength={500} {...control} />
+				{/snippet}
+			</FormField>
 		</section>
 
 		<!-- Durée -->
@@ -395,44 +457,48 @@
 			<h2 id="lease-sec-duration" class="text-lg font-semibold text-text">
 				{i18nMsg('leases-section-duration', 'Durée')}
 			</h2>
-			<div>
-				<label for="lease-f-startDate" class="text-sm font-medium">
-					{i18nMsg('leases-field-start-date', 'Date d’entrée')} *
-				</label>
-				<Input
-					id="lease-f-startDate"
-					type="date"
-					bind:value={form.startDate}
-					aria-invalid={inv('startDate')}
-					aria-describedby={desc('startDate')}
-				/>
-				{@render fieldError('startDate')}
-			</div>
+			<FormField
+				id="lease-f-startDate"
+				label={i18nMsg('leases-field-start-date', 'Date d’entrée')}
+				required
+				error={errors.startDate}
+			>
+				{#snippet children(control)}
+					<DateInput
+						bind:value={form.startDate}
+						bind:invalide={dateInvalid.startDate}
+						bind:this={dateRefs.startDate}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
 			<div class="flex items-center gap-2">
 				<input id="lease-f-fixedTerm" type="checkbox" bind:checked={form.fixedTerm} />
 				<label for="lease-f-fixedTerm" class="text-sm">
 					{i18nMsg('leases-field-fixed-term', 'Durée fixe')}
 				</label>
 			</div>
-			<div>
-				<label for="lease-f-endDate" class="text-sm font-medium">
-					{i18nMsg('leases-field-end-date', 'Fin du bail')}
-				</label>
-				<Input
-					id="lease-f-endDate"
-					type="date"
-					bind:value={form.endDate}
-					aria-invalid={inv('endDate')}
-					aria-describedby={desc('endDate', 'lease-end-help')}
-				/>
-				<p id="lease-end-help" class="mt-1 text-xs text-text-muted">
-					{i18nMsg(
-						'leases-end-help',
-						'Obligatoire pour une durée fixe. Une date de fin ne résilie pas le bail.'
-					)}
-				</p>
-				{@render fieldError('endDate')}
-			</div>
+			<!-- La fin suit la durée : obligatoire en durée fixe (le serveur refuse une durée fixe sans fin). -->
+			<FormField
+				id="lease-f-endDate"
+				label={i18nMsg('leases-field-end-date', 'Fin du bail')}
+				optional={!form.fixedTerm}
+				required={form.fixedTerm}
+				help={i18nMsg(
+					'leases-end-help',
+					'Obligatoire pour une durée fixe. Une date de fin ne résilie pas le bail.'
+				)}
+				error={errors.endDate}
+			>
+				{#snippet children(control)}
+					<DateInput
+						bind:value={form.endDate}
+						bind:invalide={dateInvalid.endDate}
+						bind:this={dateRefs.endDate}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
 		</section>
 
 		<!-- Loyer -->
@@ -468,18 +534,22 @@
 							<Table.Cell>
 								{#if i === 0}
 									<!-- La plus ancienne ligne suit toujours la date d'entrée (Q-2). -->
-									<Input
+									<!-- Miroir désactivé : il montre la date d'entrée, toujours lisible (pas de `commit()`). -->
+									<DateInput
 										id="lease-f-rent-0-validFrom"
-										type="date"
 										value={form.startDate}
 										disabled
 										aria-label={i18nMsg('leases-rent-date-aria', 'Date, ligne { $n }', { n: 1 })}
 									/>
 								{:else}
-									<Input
+									<DateInput
 										id="lease-f-rent-{i}-validFrom"
-										type="date"
 										bind:value={rent.validFrom}
+										bind:invalide={
+											() => dateInvalid[`rent-${i}-validFrom`] ?? false,
+											(v) => (dateInvalid[`rent-${i}-validFrom`] = v)
+										}
+										bind:this={dateRefs[`rent-${i}-validFrom`]}
 										aria-label={i18nMsg('leases-rent-date-aria', 'Date, ligne { $n }', { n: i + 1 })}
 										aria-invalid={inv(`rent-${i}-validFrom`)}
 										aria-describedby={desc(`rent-${i}-validFrom`)}
@@ -553,26 +623,25 @@
 			<h2 id="lease-sec-due" class="text-lg font-semibold text-text">
 				{i18nMsg('leases-section-due', 'Échéance')}
 			</h2>
-			<div>
-				<label for="lease-f-dueTerms" class="text-sm font-medium">
-					{i18nMsg('leases-field-due-terms', 'Échéance du loyer')}
-				</label>
-				<Input
-					id="lease-f-dueTerms"
-					bind:value={form.dueTerms}
-					maxlength={255}
-					placeholder={i18nMsg('leases-due-placeholder', 'payable d’avance le 1er du mois')}
-					aria-invalid={inv('dueTerms')}
-					aria-describedby={desc('dueTerms', 'lease-due-help')}
-				/>
-				<p id="lease-due-help" class="mt-1 text-xs text-text-muted">
-					{i18nMsg(
-						'leases-due-help',
-						'Information seulement : Kesh date les factures du lot du 1er du mois, quoi que dise ce champ.'
-					)}
-				</p>
-				{@render fieldError('dueTerms')}
-			</div>
+			<FormField
+				id="lease-f-dueTerms"
+				label={i18nMsg('leases-field-due-terms', 'Échéance du loyer')}
+				optional
+				help={i18nMsg(
+					'leases-due-help',
+					'Information seulement : Kesh date les factures du lot du 1er du mois, quoi que dise ce champ.'
+				)}
+				error={errors.dueTerms}
+			>
+				{#snippet children(control)}
+					<Input
+						bind:value={form.dueTerms}
+						maxlength={255}
+						placeholder={i18nMsg('leases-due-placeholder', 'payable d’avance le 1er du mois')}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
 		</section>
 
 		<!-- Comptabilisation -->
@@ -580,37 +649,41 @@
 			<h2 id="lease-sec-accounting" class="text-lg font-semibold text-text">
 				{i18nMsg('leases-section-accounting', 'Comptabilisation')}
 			</h2>
-			<div>
-				<label for="lease-f-rentAccountId" class="text-sm font-medium">
-					{i18nMsg('leases-field-account', 'Compte du loyer')} *
-				</label>
-				<div class="flex items-center gap-2">
-					<div class="min-w-0 flex-1">
-						<AccountAutocomplete
-							id="lease-f-rentAccountId"
-							describedBy={desc('rentAccountId', 'lease-account-help')}
-							{accounts}
-							value={form.rentAccountId}
-							loadError={accountsLoadError}
-							onRetry={() => void loadAccounts()}
-							disabled={readonly}
-							requiredAccountType="Revenue"
-							onSelect={(id) => {
-								form.rentAccountId = id;
-								clearError('rentAccountId');
-							}}
-						/>
+			<!-- `AccountAutocomplete` reçoit `id`, `describedBy` et son libellé comme nom accessible ;
+			     ni `aria-invalid` pour une erreur du formulaire ni `aria-required` (écart E-12). -->
+			<FormField
+				id="lease-f-rentAccountId"
+				label={i18nMsg('leases-field-account', 'Compte du loyer')}
+				required
+				help={i18nMsg(
+					'leases-account-help',
+					'Un compte de produit imputable, en CHF. Kesh ne crée aucun compte : au besoin, créez un compte « Produits des loyers » au plan comptable.'
+				)}
+				error={errors.rentAccountId}
+			>
+				{#snippet children(control)}
+					<div class="flex items-center gap-2">
+						<div class="min-w-0 flex-1">
+							<AccountAutocomplete
+								id={control.id}
+								describedBy={control['aria-describedby']}
+								ariaLabel={i18nMsg('leases-field-account', 'Compte du loyer')}
+								{accounts}
+								value={form.rentAccountId}
+								loadError={accountsLoadError}
+								onRetry={() => void loadAccounts()}
+								disabled={readonly}
+								requiredAccountType="Revenue"
+								onSelect={(id) => {
+									form.rentAccountId = id;
+									clearError('rentAccountId');
+								}}
+							/>
+						</div>
+						<AccountInfo accountId={form.rentAccountId} newTab testId="lease-account-info" />
 					</div>
-					<AccountInfo accountId={form.rentAccountId} newTab testId="lease-account-info" />
-				</div>
-				<p id="lease-account-help" class="mt-1 text-xs text-text-muted" data-testid="lease-account-help">
-					{i18nMsg(
-						'leases-account-help',
-						'Un compte de produit imputable, en CHF. Kesh ne crée aucun compte : au besoin, créez un compte « Produits des loyers » au plan comptable.'
-					)}
-				</p>
-				{@render fieldError('rentAccountId')}
-			</div>
+				{/snippet}
+			</FormField>
 			{#if vatCodeShown}
 				<div>
 					<!-- En lecture seule, aucun champ à nommer : le titre n'est pas un `<label>` (un
@@ -668,71 +741,61 @@
 					'Information seulement : Kesh ne calcule ni l’adaptation du loyer ni les délais de résiliation.'
 				)}
 			</p>
-			<div>
-				<label for="lease-f-noticeMonths" class="text-sm font-medium">
-					{i18nMsg('leases-field-notice-months', 'Préavis (mois)')}
-				</label>
-				<Input
-					id="lease-f-noticeMonths"
-					inputmode="numeric"
-					bind:value={form.noticeMonths}
-					aria-invalid={inv('noticeMonths')}
-					aria-describedby={desc('noticeMonths')}
-				/>
-				{@render fieldError('noticeMonths')}
-			</div>
-			<div>
-				<label for="lease-f-terminationTerms" class="text-sm font-medium">
-					{i18nMsg('leases-field-termination-terms', 'Termes de résiliation')}
-				</label>
-				<Input
-					id="lease-f-terminationTerms"
-					bind:value={form.terminationTerms}
-					maxlength={255}
-					aria-invalid={inv('terminationTerms')}
-					aria-describedby={desc('terminationTerms')}
-				/>
-				{@render fieldError('terminationTerms')}
-			</div>
-			<div>
-				<label for="lease-f-referenceRate" class="text-sm font-medium">
-					{i18nMsg('leases-field-reference-rate', 'Taux de référence (%)')}
-				</label>
-				<Input
-					id="lease-f-referenceRate"
-					inputmode="decimal"
-					bind:value={form.referenceRate}
-					aria-invalid={inv('referenceRate')}
-					aria-describedby={desc('referenceRate')}
-				/>
-				{@render fieldError('referenceRate')}
-			</div>
-			<div>
-				<label for="lease-f-cpiAtSignature" class="text-sm font-medium">
-					{i18nMsg('leases-field-cpi', 'Indice des prix (IPC) à la signature')}
-				</label>
-				<Input
-					id="lease-f-cpiAtSignature"
-					bind:value={form.cpiAtSignature}
-					maxlength={64}
-					aria-invalid={inv('cpiAtSignature')}
-					aria-describedby={desc('cpiAtSignature')}
-				/>
-				{@render fieldError('cpiAtSignature')}
-			</div>
-			<div>
-				<label for="lease-f-lastAdjustmentDate" class="text-sm font-medium">
-					{i18nMsg('leases-field-last-adjustment', 'Dernière adaptation du loyer')}
-				</label>
-				<Input
-					id="lease-f-lastAdjustmentDate"
-					type="date"
-					bind:value={form.lastAdjustmentDate}
-					aria-invalid={inv('lastAdjustmentDate')}
-					aria-describedby={desc('lastAdjustmentDate')}
-				/>
-				{@render fieldError('lastAdjustmentDate')}
-			</div>
+			<FormField
+				id="lease-f-noticeMonths"
+				label={i18nMsg('leases-field-notice-months', 'Préavis (mois)')}
+				optional
+				error={errors.noticeMonths}
+			>
+				{#snippet children(control)}
+					<Input inputmode="numeric" bind:value={form.noticeMonths} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-terminationTerms"
+				label={i18nMsg('leases-field-termination-terms', 'Termes de résiliation')}
+				optional
+				error={errors.terminationTerms}
+			>
+				{#snippet children(control)}
+					<Input bind:value={form.terminationTerms} maxlength={255} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-referenceRate"
+				label={i18nMsg('leases-field-reference-rate', 'Taux de référence (%)')}
+				optional
+				error={errors.referenceRate}
+			>
+				{#snippet children(control)}
+					<Input inputmode="decimal" bind:value={form.referenceRate} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-cpiAtSignature"
+				label={i18nMsg('leases-field-cpi', 'Indice des prix (IPC) à la signature')}
+				optional
+				error={errors.cpiAtSignature}
+			>
+				{#snippet children(control)}
+					<Input bind:value={form.cpiAtSignature} maxlength={64} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="lease-f-lastAdjustmentDate"
+				label={i18nMsg('leases-field-last-adjustment', 'Dernière adaptation du loyer')}
+				optional
+				error={errors.lastAdjustmentDate}
+			>
+				{#snippet children(control)}
+					<DateInput
+						bind:value={form.lastAdjustmentDate}
+						bind:invalide={dateInvalid.lastAdjustmentDate}
+						bind:this={dateRefs.lastAdjustmentDate}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
 		</section>
 
 		<!-- Garantie de loyer -->
@@ -761,45 +824,41 @@
 			</p>
 			{@render fieldError('depositHeld')}
 			{#if form.depositHeld}
-				<div>
-					<label for="lease-f-depositAmount" class="text-sm font-medium">
-						{i18nMsg('leases-field-deposit-amount', 'Montant de la garantie (CHF)')}
-					</label>
-					<Input
-						id="lease-f-depositAmount"
-						inputmode="decimal"
-						bind:value={form.depositAmount}
-						aria-invalid={inv('depositAmount')}
-						aria-describedby={desc('depositAmount')}
-					/>
-					{@render fieldError('depositAmount')}
-				</div>
-				<div>
-					<label for="lease-f-depositBank" class="text-sm font-medium">
-						{i18nMsg('leases-field-deposit-bank', 'Banque')}
-					</label>
-					<Input
-						id="lease-f-depositBank"
-						bind:value={form.depositBank}
-						maxlength={255}
-						aria-invalid={inv('depositBank')}
-						aria-describedby={desc('depositBank')}
-					/>
-					{@render fieldError('depositBank')}
-				</div>
-				<div>
-					<label for="lease-f-depositDate" class="text-sm font-medium">
-						{i18nMsg('leases-field-deposit-date', 'Date de la garantie')}
-					</label>
-					<Input
-						id="lease-f-depositDate"
-						type="date"
-						bind:value={form.depositDate}
-						aria-invalid={inv('depositDate')}
-						aria-describedby={desc('depositDate')}
-					/>
-					{@render fieldError('depositDate')}
-				</div>
+				<FormField
+					id="lease-f-depositAmount"
+					label={i18nMsg('leases-field-deposit-amount', 'Montant de la garantie (CHF)')}
+					optional
+					error={errors.depositAmount}
+				>
+					{#snippet children(control)}
+						<Input inputmode="decimal" bind:value={form.depositAmount} {...control} />
+					{/snippet}
+				</FormField>
+				<FormField
+					id="lease-f-depositBank"
+					label={i18nMsg('leases-field-deposit-bank', 'Banque')}
+					optional
+					error={errors.depositBank}
+				>
+					{#snippet children(control)}
+						<Input bind:value={form.depositBank} maxlength={255} {...control} />
+					{/snippet}
+				</FormField>
+				<FormField
+					id="lease-f-depositDate"
+					label={i18nMsg('leases-field-deposit-date', 'Date de la garantie')}
+					optional
+					error={errors.depositDate}
+				>
+					{#snippet children(control)}
+						<DateInput
+							bind:value={form.depositDate}
+							bind:invalide={dateInvalid.depositDate}
+							bind:this={dateRefs.depositDate}
+							{...control}
+						/>
+					{/snippet}
+				</FormField>
 			{/if}
 		</section>
 
@@ -834,12 +893,19 @@
 	{/if}
 
 	{#if !readonly}
-		<div class="flex gap-2">
-			<Button type="submit" disabled={submitting} data-testid="lease-save">
-				{submitting ? i18nMsg('common-saving', 'Enregistrement…') : i18nMsg('common-save', 'Enregistrer')}
-			</Button>
+		<!-- Charte BO1 : « Annuler » puis l'action, à droite ; VO2 : « Créer » enregistre une création. -->
+		<div class="flex justify-end gap-2">
 			<Button variant="outline" href="/leases" data-testid="lease-cancel">
 				{i18nMsg('common-cancel', 'Annuler')}
+			</Button>
+			<Button type="submit" disabled={submitting} data-testid="lease-save">
+				{#if submitting}
+					{i18nMsg('common-saving', 'Enregistrement…')}
+				{:else if lease}
+					{i18nMsg('common-save', 'Enregistrer')}
+				{:else}
+					{i18nMsg('leases-create-submit', 'Créer le bail')}
+				{/if}
 			</Button>
 		</div>
 	{/if}
