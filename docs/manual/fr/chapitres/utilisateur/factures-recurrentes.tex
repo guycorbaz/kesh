@@ -28,8 +28,8 @@ Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son 
 \begin{itemize}
     \item Le locataire est un contact de votre carnet d'adresses. Il n'a pas à être marqué client. La liste de choix présente les contacts actifs, par nom. % R518
     \item Le \emph{Locataire}, l'\emph{Objet loué}, la \emph{Date d'entrée} et le \emph{Compte du loyer} sont obligatoires. Les autres champs portent «~(facultatif)~» dans leur nom~: un champ sans cette mention est obligatoire. La \emph{Fin du bail} devient obligatoire pour une durée fixe (voir les refus ci-dessous). % R519
-    \item À la création, le bouton s'appelle \emph{Créer le bail}~; sur une fiche existante, \emph{Enregistrer}. \emph{Annuler}, à sa gauche, revient à la liste sans rien enregistrer.
-    \item Les dates de la fiche se saisissent et s'affichent à la forme suisse, \texttt{04.12.2026}, quelle que soit la langue du navigateur, selon les règles de saisie des dates des comptes analytiques (\S\ref{sec:analytique-creer}). Une date illisible bloque l'enregistrement~: le message s'affiche sous le champ, et s'efface dès que vous corrigez la date.
+    \item À la création, le bouton s'appelle \emph{Créer le bail}~; sur une fiche existante, \emph{Enregistrer}. \emph{Annuler}, à sa gauche, revient à la liste sans rien enregistrer. % R1965
+    \item Les dates de la fiche se saisissent et s'affichent à la forme suisse, \texttt{04.12.2026}, quelle que soit la langue du navigateur, selon les règles de saisie des dates des comptes analytiques (\S\ref{sec:analytique-creer}). Une date illisible bloque l'enregistrement~: le message s'affiche sous le champ, et s'efface dès que vous corrigez la date. % R1966
     \item Le PDF d'une facture de loyer imprime l'adresse du locataire. Complétez-la dans le carnet d'adresses avant de facturer (\S\ref{sec:carnet-adresses}). % R520
     \item Si le locataire a déjà une fiche active pour le même objet, Kesh l'avertit. L'avertissement ne bloque pas l'enregistrement. Il ne s'affiche qu'à la création. % R521
     \item L'avertissement lit au plus les 100 premières fiches. Au-delà, il peut ne pas voir un doublon. Cela ne change aucun compte. % R522
@@ -40,7 +40,7 @@ Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son 
     une \emph{Fin du bail} avant la \emph{Date d'entrée}, par «~La date de fin du bail précède sa date d'entrée.~» & le bail finirait avant de commencer & corrigez l'une des deux dates \\ % R524
     une \emph{Durée fixe} sans \emph{Fin du bail}, par «~Un bail de durée fixe doit avoir une date de fin.~» & un bail à durée fixe se termine à une date connue & saisissez la \emph{Fin du bail} \\ % R525
     un locataire archivé ou introuvable, par «~Le locataire est un contact archivé~» ou «~Le locataire est introuvable.~» & la facture irait à un contact que le carnet ne propose plus & réactivez le contact, ou choisissez-en un autre \\ % R526
-    un texte illisible dans une date de la fiche, par «~Saisissez une date au format 04.12.2026.~» & Kesh ne devine pas une date & corrigez la date sous laquelle le message s'affiche \\
+    un texte illisible dans une date de la fiche, par «~Saisissez une date au format 04.12.2026.~» & Kesh ne devine pas une date & corrigez la date sous laquelle le message s'affiche \\ % R1967
 \end{keshrefus}
 
 %%── 2 ──
@@ -81,7 +81,7 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
 \begin{keshrefus}
     un loyer nul, négatif, trop grand ou à plus de deux décimales, par «~Un loyer doit être supérieur à zéro et d'au plus 1~000~000~000, avec deux décimales au plus.~» & une facture de loyer ne peut pas être nulle & corrigez le montant de la ligne que Kesh signale \\ % R535
     un montant ambigu, comme «~1.250~», par un message qui propose «~1'250~» ou «~1.25~» & un point suivi de trois chiffres peut séparer les milliers & écrivez le montant sans ambiguïté \\ % R536
-    un loyer, ou un montant de garantie, illisible, par «~Saisissez un montant en francs, par exemple 1'250.00.~» & Kesh ne lit pas un montant dans ce texte & saisissez le montant en chiffres, sous le champ signalé \\
+    un loyer, ou un montant de garantie, illisible, par «~Saisissez un montant en francs, par exemple 1'250.00.~» & Kesh ne lit pas un montant dans ce texte & saisissez le montant en chiffres, sous le champ signalé \\ % R1968
     deux lignes à la même date, par «~Deux lignes de l'historique du loyer portent la même date.~» & Kesh ne saurait pas quel loyer retenir & changez l'une des deux dates \\ % R537
     une ligne avant l'entrée, par «~La ligne la plus ancienne de l'historique du loyer doit être datée de l'entrée, et aucune ligne ne peut la précéder.~» & le bail n'existe pas avant son entrée & datez la ligne à partir de l'entrée \\ % R538
     une ligne après la fin du bail, par «~Une ligne de l'historique du loyer est datée après la fin du bail.~» & elle ne s'appliquerait jamais & retirez la ligne, ou corrigez la fin du bail \\ % R539
@@ -198,7 +198,7 @@ La fiche garde des informations à titre de rappel : l'échéance, le préavis, 
 \begin{keshrefus}
     un champ trop long, un préavis, un taux de référence ou un montant de garantie hors de ses bornes, par «~Un champ de la fiche de bail sort de ses bornes~» & une valeur hors bornes ne se retrouverait pas à l'impression & corrigez le champ que Kesh signale sous lui \\ % R563
     une garantie décochée qui garde un montant, une banque ou une date, par «~Sans garantie, le montant, la banque et la date de la garantie restent vides.~» & la fiche se contredirait & cochez la case, ou videz les champs \\ % R564
-    un taux de référence illisible, comme «~1,7x~», par «~Saisissez un taux en pour cent, par exemple 1.75.~» & Kesh ne lit pas un taux dans ce texte & saisissez le taux en chiffres, sans le signe \% \\
+    un taux de référence illisible, comme «~1,7x~», par «~Saisissez un taux en pour cent, par exemple 1.75.~» & Kesh ne lit pas un taux dans ce texte & saisissez le taux en chiffres, sans le signe \% \\ % R1969
 \end{keshrefus}
 
 %%── 5 ──
@@ -226,14 +226,14 @@ Tout se modifie dans une fiche active, le locataire compris : un couple se sépa
     \item La liste n'affiche que les baux actifs. La case \emph{Afficher les baux archivés} ajoute les autres. % R567
     \item La liste se trie par locataire, puis par objet. Elle n'a ni recherche ni tri au clic. % R568
     \item La liste montre 50 baux par page. Les boutons \emph{Précédent} et \emph{Suivant} changent de page. Ils sont éteints à la première et à la dernière page. % R569
-    \item La page et la case \emph{Afficher les baux archivés} restent dans l'adresse de la liste~: le \emph{Retour} du navigateur, depuis une fiche, ramène la vue quittée, et un signet la garde. \emph{Annuler}, sur la fiche, ramène à la première page de la liste, baux archivés masqués.
-    \item Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}.
+    \item La page et la case \emph{Afficher les baux archivés} restent dans l'adresse de la liste~: le \emph{Retour} du navigateur, depuis une fiche, ramène la vue quittée, et un signet la garde. \emph{Annuler}, sur la fiche, ramène à la première page de la liste, baux archivés masqués. % R1970
+    \item Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1971
     \item Le nom du locataire est un lien : il s'ouvre au clavier avec Tab, puis Entrée. % R570
     \item Le bouton \emph{Nouveau bail} est à droite du titre. Une liste vide l'explique. % R571
     \item Un bail a quatre états : à venir, en cours, terminé, archivé. L'état archivé prime. % R572
     \item Un clic sur \emph{Archiver} archive la fiche aussitôt, sans confirmation~: \emph{Réactiver} le défait. La réactivation ne demande pas de confirmation non plus. % R573
-    \item Tant que la fiche porte des modifications non enregistrées, \emph{Archiver} est désactivé, avec la bulle «~Enregistrez ou annulez vos modifications avant d'archiver.~»
-    \item Si vous quittez une fiche modifiée sans l'enregistrer (\emph{Annuler}, un lien, le menu, le \emph{Retour} du navigateur), Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une fiche ouverte sans rien changer, ou remise à ses valeurs, ne retient rien. Une date tapée et pas encore lue, ou une date illisible, ne compte pas comme une modification. Une déconnexion n'est jamais retenue~: la saisie est perdue.
+    \item Tant que la fiche porte des modifications non enregistrées, \emph{Archiver} est désactivé, avec la bulle «~Enregistrez ou annulez vos modifications avant d'archiver.~» % R1972
+    \item Si vous quittez une fiche modifiée sans l'enregistrer (\emph{Annuler}, un lien, le menu, le \emph{Retour} du navigateur), Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une fiche ouverte sans rien changer, ou remise à ses valeurs, ne retient rien. Une date tapée et pas encore lue, ou une date illisible, ne compte pas comme une modification. Une déconnexion n'est jamais retenue~: la saisie est perdue. % R1973
     \item Une fiche archivée ne se modifie pas : elle s'affiche en lecture seule, avec le seul bouton \emph{Réactiver}. On ne recrée pas une fiche archivée, on la réactive. % R574
     \item Kesh contrôle le locataire, le compte et le code TVA seulement s'ils changent. Un locataire archivé depuis, laissé tel quel, n'empêche pas la modification. % R575
     \item Si quelqu'un d'autre a modifié la fiche entre-temps, un avis d'erreur propose \emph{Recharger}. Kesh ne recharge qu'au clic, sans perdre votre saisie avant. % R576
