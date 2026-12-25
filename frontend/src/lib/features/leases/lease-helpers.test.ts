@@ -19,6 +19,8 @@ import {
 	findDuplicateLease,
 	formValuesFromLease,
 	lastPageOffset,
+	leaseListSearch,
+	leaseListStateFromUrl,
 	leaseVatCodeHelp,
 	leaseVatCodeShown,
 	proposedLeaseVatCode,
@@ -423,7 +425,40 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		expect(Object.keys(e).filter((k) => k.toLowerCase().includes('vat'))).toEqual([]);
 		expect(e['rent-0-rentAmount']).toBe('ambiguous');
 		expect(e['rent-1-validFrom']).toBe('required');
-		expect(e['rent-1-rentAmount']).toBe('invalid');
+		expect(e['rent-1-rentAmount']).toBe('amount-format');
+	});
+	it('montant illisible (80-1d, AC 8) : « amount-format » au loyer et à la garantie', () => {
+		const v = valide();
+		v.rents = [{ validFrom: '2026-01-01', rentAmount: 'abc' }];
+		v.depositHeld = true;
+		v.depositAmount = 'abc';
+		const e = validateLeaseForm(v);
+		expect(e['rent-0-rentAmount']).toBe('amount-format');
+		expect(e.depositAmount).toBe('amount-format');
+	});
+	it('taux de référence illisible (80-1d, AC 8) : « rate-format »', () => {
+		const v = valide();
+		v.referenceRate = '1,7x';
+		expect(validateLeaseForm(v).referenceRate).toBe('rate-format');
+		v.referenceRate = '1,75';
+		expect(validateLeaseForm(v).referenceRate).toBeUndefined();
+	});
+	it('date illisible (80-1d, AC 3) : « date-format » pour chaque clé reçue, prioritaire sur « required »', () => {
+		const v = valide();
+		v.startDate = '';
+		v.rents = [
+			{ validFrom: '2026-01-01', rentAmount: '1000' },
+			{ validFrom: '', rentAmount: '1100' }
+		];
+		const sans = validateLeaseForm(v);
+		expect(sans.startDate).toBe('required');
+		expect(sans['rent-1-validFrom']).toBe('required');
+		const e = validateLeaseForm(v, new Set(['startDate', 'rent-1-validFrom', 'lastAdjustmentDate']));
+		expect(e.startDate).toBe('date-format');
+		expect(e['rent-1-validFrom']).toBe('date-format');
+		expect(e.lastAdjustmentDate).toBe('date-format');
+		// Une valeur lisible ailleurs ne rend aucun refus de format.
+		expect(validateLeaseForm(valide(), new Set())).toEqual({});
 	});
 	it('« fin avant l’entrée » n’est PAS contrôlé avant l’envoi (L7) : le refus est celui du serveur', () => {
 		const v = valide();
@@ -504,18 +539,39 @@ describe('formValuesFromLease', () => {
 	});
 });
 
-describe('pagination de la liste — Q-5 (décision de Guy du 2026-12-10)', () => {
-	it('vingt fiches par page', () => {
-		expect(LEASE_PAGE_SIZE).toBe(20);
+describe('pagination de la liste — Q-5 (décision de Guy du 2026-12-10), 50 par page (80-1d, charte TA4)', () => {
+	it('cinquante fiches par page', () => {
+		expect(LEASE_PAGE_SIZE).toBe(50);
 	});
 	it('lastPageOffset : l’offset de la dernière page non vide, jamais négatif', () => {
-		expect(lastPageOffset(0, 20)).toBe(0);
-		expect(lastPageOffset(20, 20)).toBe(0);
-		expect(lastPageOffset(21, 20)).toBe(20);
-		expect(lastPageOffset(40, 20)).toBe(20);
-		expect(lastPageOffset(41, 20)).toBe(40);
+		expect(lastPageOffset(0, 50)).toBe(0);
+		expect(lastPageOffset(50, 50)).toBe(0);
+		expect(lastPageOffset(51, 50)).toBe(50);
+		expect(lastPageOffset(100, 50)).toBe(50);
+		expect(lastPageOffset(101, 50)).toBe(100);
 	});
 	it('la lecture de F7 et F16 reste bornée à 100 fiches (angle mort écrit)', () => {
 		expect(LEASE_LOOKUP_LIMIT).toBe(100);
+	});
+});
+
+describe('la vue de la liste dans l’adresse (80-1d, AC 12, charte TA10)', () => {
+	const lire = (s: string) => leaseListStateFromUrl(new URLSearchParams(s));
+	it('défauts : archives masquées, première page', () => {
+		expect(lire('')).toEqual({ includeArchived: false, offset: 0 });
+	});
+	it('lit les noms de l’API', () => {
+		expect(lire('includeArchived=true&offset=50')).toEqual({ includeArchived: true, offset: 50 });
+	});
+	it('une valeur illisible retombe sur le défaut ; un offset négatif sur 0', () => {
+		expect(lire('includeArchived=oui&offset=abc')).toEqual({ includeArchived: false, offset: 0 });
+		expect(lire('offset=-50')).toEqual({ includeArchived: false, offset: 0 });
+		expect(lire('offset=12.5')).toEqual({ includeArchived: false, offset: 0 });
+	});
+	it('écrit l’adresse sans les valeurs par défaut', () => {
+		expect(leaseListSearch({ includeArchived: false, offset: 0 })).toBe('');
+		expect(leaseListSearch({ includeArchived: true, offset: 0 })).toBe('?includeArchived=true');
+		expect(leaseListSearch({ includeArchived: false, offset: 50 })).toBe('?offset=50');
+		expect(leaseListSearch({ includeArchived: true, offset: 100 })).toBe('?includeArchived=true&offset=100');
 	});
 });

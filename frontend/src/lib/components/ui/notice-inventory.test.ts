@@ -40,6 +40,11 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
+	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
+	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
+	'routes/(app)/leases/+page.svelte': 1,
+	'routes/(app)/leases/[id]/+page.svelte': 1,
+	'routes/(app)/leases/new/+page.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

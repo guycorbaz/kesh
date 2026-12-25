@@ -1894,7 +1894,8 @@ const ATTENDU = {
 	// Story 80-1b, remédiation de la revue P1 (2026-12-10) : **4417 → 4423** (+6 sites : les refus « préavis non entier », « garantie négative » et « taux illisibles », l'avis des taux de TVA de la fiche et de la liste, l'avis de la liste), relevés par la garde (« expected 4423 to be 4417 »).
 	// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 5736 + (4423 − 4314) = **5845**, relevé par la garde (Vitest vert le 2026-12-24).
 	// Story 80-1c (code TVA du bail) : **5845 → 5846** (+1 : le taux, son sélecteur, ses avis et ses refus sortent ; le champ du code, ses deux aides, les cinq avertissements, la ligne « TVA comprise » et la marque de la liste entrent), relevé par la garde (« expected 5846 to be 5845 »). `sitesNonResolus` **34 → 33** : la clé dynamique du libellé du taux de `LeaseForm.svelte` disparaît avec le sélecteur.
-	sitesTotal: 5846,
+	// Story 80-1d (baux à la charte, 2026-12-25) : **5846 → 5848** (+2 : sortent la fenêtre d'archivage (titre, texte, Annuler, Enregistrement…, Archiver), le bouton du bandeau et « Valeur illisible » ; entrent les messages de format (montant, taux, date), « Créer le bail », *Réessayer* de la liste, la bulle d'*Archiver* désactivé, ce second *Archiver*, *Recharger* de l'avis et le libellé du compte du loyer passé en nom accessible), relevé par la garde (« expected 5848 to be 5846 »).
+	sitesTotal: 5848,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

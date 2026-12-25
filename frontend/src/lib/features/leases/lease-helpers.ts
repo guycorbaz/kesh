@@ -36,8 +36,40 @@ import type {
 // Liste : pagination (Q-5, décision de Guy du 2026-12-10)
 // ---------------------------------------------------------------------------------------------
 
-/** Fiches par page de la liste (le défaut de la route) ; navigation par « Précédent » / « Suivant ». */
-export const LEASE_PAGE_SIZE = 20;
+/**
+ * Fiches par page de la liste (charte TA4, Q8 : 50 lignes par page, baux compris ; Story 80-1d) ;
+ * navigation par « Précédent » / « Suivant ». La route en accepte 1 à 100 (défaut 20) : la liste
+ * envoie toujours `limit`.
+ */
+export const LEASE_PAGE_SIZE = 50;
+
+/** La vue de la liste que porte l'adresse (charte TA10, Story 80-1d) : noms de l'API. */
+export interface LeaseListState {
+	includeArchived: boolean;
+	offset: number;
+}
+
+/**
+ * Lit la vue de la liste dans l'adresse : `includeArchived=true` affiche les archives, `offset` un
+ * entier positif ou nul. Une valeur illisible retombe sur le défaut (archives masquées, page 1).
+ */
+export function leaseListStateFromUrl(params: URLSearchParams): LeaseListState {
+	const brut = params.get('offset') ?? '';
+	const offset = /^\d+$/.test(brut) ? Number(brut) : 0;
+	return {
+		includeArchived: params.get('includeArchived') === 'true',
+		offset: Number.isSafeInteger(offset) ? offset : 0
+	};
+}
+
+/** La partie `?…` de l'adresse d'une vue ; les valeurs par défaut ne s'écrivent pas (`''` sinon). */
+export function leaseListSearch(s: LeaseListState): string {
+	const p = new URLSearchParams();
+	if (s.includeArchived) p.set('includeArchived', 'true');
+	if (s.offset > 0) p.set('offset', String(s.offset));
+	const q = p.toString();
+	return q === '' ? '' : `?${q}`;
+}
 
 /**
  * Lecture du formulaire pour F7 (compte proposé) et F16 (doublon) : la route donne au plus 100
@@ -465,7 +497,9 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 export type ClientError =
 	| 'required'
 	| 'ambiguous'
-	| 'invalid'
+	| 'amount-format'
+	| 'rate-format'
+	| 'date-format'
 	| 'negative'
 	| 'negative-deposit'
 	| 'invalid-notice';
@@ -481,18 +515,27 @@ function amountError(raw: string): ClientError | null {
 		case 'negative':
 			return 'negative';
 		default:
-			return 'invalid';
+			return 'amount-format';
 	}
 }
 
 /**
  * Les contrôles de l'écran, **avant** l'envoi : obligatoires, montant ambigu (« 1.250 ») ou
- * illisible. Le code TVA est facultatif : rien n'est exigé de lui. Les clés sont celles des `id` des champs (`lease-f-<clé>`).
+ * illisible, taux de référence illisible, date illisible. Le code TVA est facultatif : rien n'est
+ * exigé de lui. Les clés sont celles des `id` des champs (`lease-f-<clé>`).
+ *
+ * `invalidDates` : les clés des dates dont le TEXTE affiché est illisible (Story 80-1d, AC 3). Un
+ * texte illisible laisse la valeur ISO telle quelle (`DateInput`) : sans cet ensemble, la fiche
+ * partirait avec l'ancienne date. L'écran le recalcule à chaque envoi, sur les seuls champs montés ;
+ * chacune de ces clés reçoit `'date-format'`, qui l'emporte sur `'required'`.
  *
  * **Ne contrôle PAS** « fin avant l'entrée » ni « durée fixe sans fin » (L7) : le refus est celui
  * du serveur, que l'écran montre près du champ.
  */
-export function validateLeaseForm(v: LeaseFormValues): Record<string, ClientError> {
+export function validateLeaseForm(
+	v: LeaseFormValues,
+	invalidDates: ReadonlySet<string> = new Set()
+): Record<string, ClientError> {
 	const e: Record<string, ClientError> = {};
 	if (v.contactId === null) e.contactId = 'required';
 	if (v.objectLabel.trim() === '') e.objectLabel = 'required';
@@ -516,8 +559,9 @@ export function validateLeaseForm(v: LeaseFormValues): Record<string, ClientErro
 		if (n === null || n < 0 || n > 24) e.noticeMonths = 'invalid-notice';
 	}
 	if (v.referenceRate.trim() !== '' && !/^\d+([.,]\d+)?$/.test(v.referenceRate.trim())) {
-		e.referenceRate = 'invalid';
+		e.referenceRate = 'rate-format';
 	}
+	for (const key of invalidDates) e[key] = 'date-format';
 	return e;
 }
 
