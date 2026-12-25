@@ -74,7 +74,7 @@ fn champs(m: &Monte) -> LeaseFields {
         deposit_date: None,
         remark: None,
         rent_account_id: m.loyers,
-        vat_rate: dec!(0.00),
+        vat_code_id: None,
         rents: vec![
             NewLeaseRent {
                 valid_from: d(2025, 4, 1),
@@ -368,4 +368,171 @@ async fn liste_recherche_et_archivees(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(r.total, 0, "le joker est échappé");
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-1c — le code TVA du bail
+// ---------------------------------------------------------------------------
+
+/// Un code de vente de la société, posé par le dépôt des codes.
+async fn code_de_vente(pool: &MySqlPool, company_id: i64, code: &str) -> i64 {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind};
+    let mut tx = pool.begin().await.unwrap();
+    let c = kesh_db::repositories::vat_codes::create_in_tx(
+        &mut tx,
+        company_id,
+        &kesh_db::entities::VatCodeFields {
+            code: code.into(),
+            label: "Loyers".into(),
+            kind: VatCodeKind::Sale,
+            form_box: Some(230),
+            rate_category: None,
+            methods: MethodSet::EFFECTIVE,
+            deductible_pct: dec!(100),
+            active: true,
+            reverse_charge: false,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    c.id
+}
+
+async fn dernier_audit(pool: &MySqlPool, id: i64) -> (String, serde_json::Value) {
+    sqlx::query_as(
+        "SELECT action, details_json FROM audit_log \
+         WHERE entity_type = 'lease' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC-2 — la fiche se crée avec ou sans code ; l'instantané d'audit porte
+/// `vatCodeId` et le code court `vatCode`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn creation_avec_et_sans_code(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let sans = creer(&pool, &m).await;
+    assert_eq!(
+        (sans.lease.vat_code_id, sans.vat_code.clone()),
+        (None, None)
+    );
+    let (action, details) = dernier_audit(&pool, sans.lease.id).await;
+    assert_eq!(action, "lease.created");
+    assert_eq!(details["vatCodeId"], serde_json::Value::Null);
+    assert_eq!(details["vatCode"], serde_json::Value::Null);
+    assert!(details.get("vatRate").is_none(), "{details}");
+
+    let code = code_de_vente(&pool, m.company_id, "EXCLU").await;
+    let mut f = champs(&m);
+    f.object_label = "Local commercial".into();
+    f.vat_code_id = Some(code);
+    let avec = leases::create(
+        &pool,
+        m.acteur,
+        NewLease {
+            company_id: m.company_id,
+            contact_id: m.contact,
+            fields: f,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(avec.lease.vat_code_id, Some(code));
+    assert_eq!(avec.vat_code.as_deref(), Some("EXCLU"));
+    let (_, details) = dernier_audit(&pool, avec.lease.id).await;
+    assert_eq!(details["vatCodeId"], serde_json::json!(code));
+    assert_eq!(details["vatCode"], "EXCLU");
+    let relue = leases::find_by_id(&pool, m.company_id, avec.lease.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(relue, avec);
+}
+
+/// AC-2 — un `PUT` qui ne change que le code n'est pas un no-op : `version`
+/// + 1 et audit `before`/`after` ; le code posé, puis effacé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn update_du_seul_code_n_est_pas_un_no_op(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let l = creer(&pool, &m).await;
+    let code = code_de_vente(&pool, m.company_id, "EXCLU").await;
+    let mut f = champs(&m);
+    f.vat_code_id = Some(code);
+    let pose = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
+        .await
+        .unwrap();
+    assert_eq!(
+        (pose.lease.version, pose.lease.vat_code_id),
+        (2, Some(code))
+    );
+    assert_eq!(nombre_d_audits(&pool, l.lease.id).await, 2);
+    let (action, details) = dernier_audit(&pool, l.lease.id).await;
+    assert_eq!(action, "lease.updated");
+    assert_eq!(details["before"]["vatCodeId"], serde_json::Value::Null);
+    assert_eq!(details["after"]["vatCodeId"], serde_json::json!(code));
+    assert_eq!(details["after"]["vatCode"], "EXCLU");
+
+    let efface = leases::update(
+        &pool,
+        m.company_id,
+        l.lease.id,
+        2,
+        m.acteur,
+        m.contact,
+        champs(&m),
+    )
+    .await
+    .unwrap();
+    assert_eq!((efface.lease.version, efface.lease.vat_code_id), (3, None));
+    let (_, details) = dernier_audit(&pool, l.lease.id).await;
+    assert_eq!(details["before"]["vatCode"], "EXCLU");
+    assert_eq!(details["after"]["vatCodeId"], serde_json::Value::Null);
+}
+
+/// AC-3 — le bail est un emploi du code, archivé compris : `in_use_ids` le
+/// rend, et la clé étrangère refuse sa suppression.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_code_d_un_bail_archive_est_employe(pool: MySqlPool) {
+    use kesh_db::repositories::vat_codes;
+    let m = monter(&pool).await;
+    let code = code_de_vente(&pool, m.company_id, "EXCLU").await;
+    assert!(
+        !vat_codes::in_use_ids(&pool, m.company_id)
+            .await
+            .unwrap()
+            .contains(&code),
+        "aucun emploi avant le bail"
+    );
+    let mut f = champs(&m);
+    f.vat_code_id = Some(code);
+    let l = leases::create(
+        &pool,
+        m.acteur,
+        NewLease {
+            company_id: m.company_id,
+            contact_id: m.contact,
+            fields: f,
+        },
+    )
+    .await
+    .unwrap();
+    leases::archive(&pool, m.company_id, l.lease.id, 1, m.acteur)
+        .await
+        .unwrap();
+    assert!(
+        vat_codes::in_use_ids(&pool, m.company_id)
+            .await
+            .unwrap()
+            .contains(&code),
+        "le code d'un bail archivé reste employé"
+    );
+    let refus = sqlx::query("DELETE FROM vat_codes WHERE id = ?")
+        .bind(code)
+        .execute(&pool)
+        .await;
+    assert!(refus.is_err(), "la clé RESTRICT refuse la suppression");
 }

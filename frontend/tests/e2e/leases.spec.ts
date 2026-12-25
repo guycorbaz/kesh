@@ -6,7 +6,8 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
-import { createContactWithAddressViaApi, createUser, USER_PASSWORD } from './helpers/api-fixtures';
+import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
+import { retirerInscriptions } from './helpers/vat-settings';
 
 /**
  * Tests E2E — Story 80-1b : l'écran de la fiche de bail (`/leases`, `/leases/new`, `/leases/{id}`).
@@ -15,11 +16,11 @@ import { createContactWithAddressViaApi, createUser, USER_PASSWORD } from './hel
  * (`e2e-selecteurs-traduits.test.ts`). Le premier test s'exécute sur une liste VIDE : il reste en
  * tête du fichier (un seul worker, ordre du fichier).
  *
- * Le test du taux désactivé crée son propre taux (4,44) : il ne touche à aucun taux semé, pour ne
- * pas faire rougir les autres specs qui partagent la société (patron de
- * `products-vat-disabled.spec.ts`, qui prend 5,55). Il passe par le menu et par l'écran
- * *Taux de TVA* : le cache de session des taux n'est rempli que par un composant qui appelle
- * `getVatRates()` (#1933).
+ * Story 80-1c — le code TVA du bail. `seedTestState('with-company')` ne pose ni le jeu suisse ni
+ * inscription : jusqu'au dernier test, la société est **sans inscription** et le champ *Code TVA*
+ * est masqué. Le dernier test du fichier installe le jeu suisse, inscrit la société et règle ses
+ * années par l'API (patron de `journal-entry-line-attributes.spec.ts`), puis retire l'inscription.
+ * Il reste en fin de fichier : les tests qui le précèdent comptent sur la société sans inscription.
  */
 
 test.beforeAll(async () => {
@@ -57,7 +58,6 @@ async function leaseViaApi(
 	const res = await ctx.post('/api/v1/leases', {
 		data: {
 			startDate: '2026-01-01',
-			vatRate: '0.00',
 			rents: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }],
 			...data,
 		},
@@ -95,11 +95,11 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page).toHaveURL(/\/leases$/);
 		await expect(page.getByTestId('leases-empty')).toBeVisible();
 
-		// 2. Nouvelle fiche : TVA à 0 % proposée ; champs saisis.
+		// 2. Nouvelle fiche ; société sans inscription : le champ du code TVA est masqué (80-1c).
 		await page.getByTestId('leases-new-button').click();
 		await expect(page).toHaveURL(/\/leases\/new$/);
-		await expect(page.locator('#lease-f-vatRate')).toHaveValue('0.00');
-		await expect(page.getByTestId('lease-vat-exempt-help')).toBeVisible();
+		await expect(page.locator('#lease-f-rent-0-rentAmount')).toBeVisible();
+		await expect(page.locator('#lease-f-vat-code')).toHaveCount(0);
 		await pickContact(page, name);
 		await page.locator('#lease-f-objectLabel').fill('Appartement 3 pièces');
 		await page.locator('#lease-f-startDate').fill('2026-01-01');
@@ -386,7 +386,7 @@ test('modification concurrente : le bandeau propose de recharger, rien n’est r
 	}
 });
 
-test('seconde fiche : le compte de la première est repris (F7), le doublon signalé (F16), la TVA à 0 % proposée', async ({
+test('seconde fiche : le compte de la première est repris (F7), le doublon signalé (F16)', async ({
 	page,
 }) => {
 	await loginAdmin(page);
@@ -400,7 +400,6 @@ test('seconde fiche : le compte de la première est repris (F7), le doublon sign
 		await page.getByTestId('nav-link-leases').click();
 		await page.getByTestId('leases-new-button').click();
 		await expect(page.locator('#lease-f-rentAccountId')).toHaveValue(new RegExp(account.number));
-		await expect(page.locator('#lease-f-vatRate')).toHaveValue('0.00');
 		await pickContact(page, name);
 		await expect(page.getByTestId('lease-duplicate-warning')).toHaveCount(0);
 		await page.locator('#lease-f-objectLabel').fill('  appartement d ');
@@ -436,66 +435,6 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 		await expect
 			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).remark)
 			.toBe('contact archivé depuis');
-	} finally {
-		await disposeContextSafe(ctx);
-	}
-});
-
-test('taux de TVA désactivé : marque dans la liste, champ vide et avis, choix obligatoire (H1)', async ({
-	page,
-}) => {
-	await loginAdmin(page);
-	const RATE = '4.44';
-	const ctx = await authedApiContext(page);
-	try {
-		const rateResp = await ctx.post('/api/v1/vat-rates', {
-			data: { category: 'e2e-80-1b', label: 'e2e-80-1b', rate: RATE, validFrom: '2024-01-01' },
-		});
-		expect(rateResp.ok(), `création du taux : ${rateResp.status()}`).toBe(true);
-		const name = `Locataire taux ${uniq()}`;
-		const contactId = await createContactWithAddressViaApi(page, name);
-		const account = await revenueAccount(ctx, 'Loyers taux');
-		const { id } = await leaseViaApi(ctx, {
-			contactId,
-			objectLabel: 'Local taux',
-			rentAccountId: account.id,
-			vatRate: RATE,
-		});
-
-		// La liste par le menu : le cache des taux se remplit, 4.44 compris.
-		await page.getByTestId('nav-link-leases').click();
-		await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
-		await expect(page.getByTestId(`lease-vat-disabled-${id}`)).toHaveCount(0);
-
-		// Désactiver le taux par l'écran Taux de TVA.
-		await page.getByTestId('nav-group-administration-toggle').click();
-		await page.getByTestId('nav-link-settings').click();
-		await page.getByTestId('settings-vat-rates-manage-link').click();
-		const rateRow = page.getByTestId('vat-rate-row').filter({ hasText: `${RATE} %` });
-		await rateRow.getByTestId('vat-rate-deactivate').click();
-		await page.getByTestId('vat-deactivate-confirm').click();
-		await expect(rateRow.getByTestId('vat-rate-deactivate')).toHaveCount(0);
-
-		// Retour à la liste, sans rechargement : la marque.
-		await page.getByTestId('nav-group-quotidien-toggle').click();
-		await page.getByTestId('nav-link-leases').click();
-		await expect(page.getByTestId(`lease-vat-disabled-${id}`)).toContainText('Taux désactivé');
-
-		// La fiche s'ouvre avec le champ vide, l'avis ; l'enregistrement exige un choix.
-		await page.getByTestId(`lease-link-${id}`).click();
-		const select = page.locator('#lease-f-vatRate');
-		await expect(select).toHaveValue('');
-		await expect(page.getByTestId('lease-vat-disabled-notice')).toContainText(RATE);
-		await expect(select.locator(`option[value="${RATE}"]`)).toHaveCount(0);
-		await page.getByTestId('lease-save').click();
-		await expect(page.getByTestId('lease-error-vatRate')).toBeVisible();
-
-		await select.selectOption('2.60');
-		await expect(page.getByTestId('lease-vat-disabled-notice')).toHaveCount(0);
-		await page.getByTestId('lease-save').click();
-		await expect
-			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).vatRate)
-			.toBe('2.60');
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -610,11 +549,11 @@ test('pagination de la liste : vingt par page, Précédent et Suivant, éteints 
 
 const ERROR_TOAST = '[data-sonner-toast][data-type="error"]';
 
-test('taux de TVA illisibles : un avis, un refus qui le dit ; préavis non entier refusé près du champ (M-2, M-3)', async ({
+test('codes TVA illisibles : un avis, le champ masqué ; préavis non entier refusé près du champ (M-2)', async ({
 	page,
 }) => {
 	await loginAdmin(page);
-	await page.route('**/api/v1/vat-rates**', (route) =>
+	await page.route('**/api/v1/vat-codes**', (route) =>
 		route.fulfill({
 			status: 500,
 			contentType: 'application/json',
@@ -623,29 +562,22 @@ test('taux de TVA illisibles : un avis, un refus qui le dit ; préavis non entie
 	);
 	await page.goto('/leases/new');
 	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
-	await expect(page.locator('#lease-f-vatRate')).toBeDisabled();
+	await expect(page.locator('#lease-f-vat-code')).toHaveCount(0);
 
 	await page.locator('#lease-f-noticeMonths').fill('3 mois');
 	await page.getByTestId('lease-save').click();
 	await expect(page.getByTestId('lease-error-noticeMonths')).toBeVisible();
-	await expect(page.getByTestId('lease-error-vatRate')).toBeVisible();
-	await expect(page.getByTestId('lease-error-vatRate')).not.toContainText('Choisissez');
+	// Le code TVA est facultatif : son échec de lecture ne fait refuser aucun champ.
+	await expect(page.getByTestId('lease-error-vat-code')).toHaveCount(0);
 	// Une saisie corrigée efface son refus.
 	await page.locator('#lease-f-noticeMonths').fill('3');
 	await expect(page.getByTestId('lease-error-noticeMonths')).toHaveCount(0);
 });
 
-test('lecture de la liste ou des taux en échec : un avis, jamais « Aucun bail » (L-6) ; /leases/abc : fiche introuvable (L-9)', async ({
+test('lecture de la liste en échec : un avis, jamais « Aucun bail » (L-6) ; /leases/abc : fiche introuvable (L-9)', async ({
 	page,
 }) => {
 	await loginAdmin(page);
-	await page.route('**/api/v1/vat-rates**', (route) =>
-		route.fulfill({
-			status: 500,
-			contentType: 'application/json',
-			body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
-		}),
-	);
 	await page.route('**/api/v1/leases?**', (route) =>
 		route.fulfill({
 			status: 500,
@@ -656,9 +588,185 @@ test('lecture de la liste ou des taux en échec : un avis, jamais « Aucun bail 
 	await page.goto('/leases');
 	await expect(page.getByTestId('leases-load-error')).toBeVisible();
 	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
-	// Un seul avis quand la liste et les taux échouent ensemble (L-2).
+	// Un seul avis : la liste ne lit plus que `GET /leases` (80-1c).
 	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
 
 	await page.goto('/leases/abc');
 	await expect(page.getByTestId('lease-notfound')).toBeVisible();
+});
+
+// ⚠️ Dernier test du fichier : il inscrit la société (voir l'en-tête).
+test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loyer TVA comprise au code de l’option, absent au code exclu ; bail sans code à revoir ; code désactivé : marque, avis, enregistrement, puis autre code', async ({
+	page,
+}) => {
+	test.setTimeout(180_000);
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		// --- Montage : jeu suisse, inscription, années réglées (celle du jour et la suivante, où
+		// tombe le prochain loyer en décembre).
+		const jeu = await ctx.post('/api/v1/vat-codes/swiss-set');
+		expect(jeu.ok(), `jeu suisse : ${jeu.status()}`).toBeTruthy();
+		const annee = Number(todayInZurich().slice(0, 4));
+		const inscription = await ctx.post('/api/v1/vat-settings/registrations', {
+			data: { registeredFrom: `${annee - 1}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
+		});
+		expect(inscription.ok(), `inscription : ${inscription.status()} ${await inscription.text()}`).toBeTruthy();
+		for (const y of [annee, annee + 1]) {
+			const reglage = await ctx.put(`/api/v1/vat-settings/years/${y}`, {
+				data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed' },
+			});
+			expect(reglage.ok(), `année ${y} : ${reglage.status()} ${await reglage.text()}`).toBeTruthy();
+		}
+		type Code = { id: number; kind: string; formBox: number | null; active: boolean; code: string };
+		const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as Code[];
+		const auChiffre = (n: number) => {
+			const trouves = codes.filter((c) => c.kind === 'sale' && c.formBox === n && c.active);
+			expect(trouves.length, `un seul code de vente actif au chiffre ${n}`).toBe(1);
+			return trouves[0];
+		};
+		const exclu = auChiffre(230);
+		const option = auChiffre(205);
+
+		const name = `Locataire code ${uniq()}`;
+		const contactId = await createContactWithAddressViaApi(page, name);
+		const account = await revenueAccount(ctx, 'Loyers code TVA');
+
+		// --- Création : le champ s'affiche, le code des loyers exclus est proposé avec son aide.
+		await page.getByTestId('nav-link-leases').click();
+		await page.getByTestId('leases-new-button').click();
+		const champ = page.locator('#lease-f-vat-code');
+		await expect(champ).toBeVisible();
+		await expect(champ).toHaveValue(new RegExp(exclu.code));
+		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 21');
+		await pickContact(page, name);
+		await page.locator('#lease-f-objectLabel').fill('Appartement code');
+		await page.locator('#lease-f-startDate').fill('2026-01-01');
+		await page.locator('#lease-f-rent-0-rentAmount').fill('1000.00');
+		await pickAccount(page, account.number);
+		await page.getByTestId('lease-save').click();
+		await expect(page).toHaveURL(/\/leases\/\d+$/);
+		const idExclu = Number(page.url().split('/').pop());
+		const lu = await (await ctx.get(`/api/v1/leases/${idExclu}`)).json();
+		expect(lu.vatCodeId).toBe(exclu.id);
+		expect(lu.vatCodeIssue).toBeNull();
+		// Code exclu : pas de loyer TVA comprise.
+		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(exclu.code));
+		await expect(page.getByTestId('lease-rent-with-vat')).toHaveCount(0);
+
+		// --- Bail au code de l'option : la ligne du loyer TVA comprise (1000.00 à 8,1 %).
+		const { id: idOption } = await leaseViaApi(ctx, {
+			contactId,
+			objectLabel: 'Local commercial code',
+			rentAccountId: account.id,
+			vatCodeId: option.id,
+		});
+		await page.getByTestId('nav-link-leases').click();
+		await page.getByTestId(`lease-link-${idOption}`).click();
+		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(option.code));
+		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 22');
+		await expect(page.getByTestId('lease-rent-with-vat')).toContainText('1’081.00');
+		await expect(page.getByTestId('lease-vat-code-issue')).toHaveCount(0);
+
+		// --- Bail sans code, compte du loyer sans code par défaut : la marque de la liste, l'avis
+		// de la fiche ; un code choisi et enregistré, l'avis disparaît.
+		const { id: idSansCode } = await leaseViaApi(ctx, {
+			contactId,
+			objectLabel: 'Dépôt sans code',
+			rentAccountId: account.id,
+		});
+		await page.getByTestId('nav-link-leases').click();
+		await expect(page.getByTestId(`lease-vat-issue-${idSansCode}`)).toHaveText('Code TVA à revoir');
+		await expect(page.getByTestId(`lease-vat-issue-${idOption}`)).toHaveCount(0);
+		await page.getByTestId(`lease-link-${idSansCode}`).click();
+		await expect(page.getByTestId('lease-vat-code-issue')).toContainText('Ce bail n’a pas de code TVA');
+		await page.locator('#lease-f-vat-code').click();
+		await page.getByTestId(`lease-f-vat-code-option-${exclu.code}`).click();
+		await page.getByTestId('lease-save').click();
+		await expect(page.getByTestId('lease-vat-code-issue')).toHaveCount(0);
+		const relu = await (await ctx.get(`/api/v1/leases/${idSansCode}`)).json();
+		expect(relu.vatCodeId).toBe(exclu.id);
+		expect(relu.vatCodeIssue).toBeNull();
+
+		// --- Bail codé dont le code est désactivé après coup (T7). Le test crée et désactive son
+		// propre code, qui ne porte pas le chiffre 230 : aucun code semé n'est touché, et la
+		// proposition du code des loyers exclus reste unique.
+		const corpsDuCode = {
+			code: `LOY${uniq().slice(-6)}`,
+			label: 'Loyer commercial imposable',
+			kind: 'sale',
+			formBox: null,
+			rateCategory: 'normal',
+			methods: ['effective'],
+			deductiblePct: null,
+			active: true,
+			equivalences: [],
+		};
+		const cree = await ctx.post('/api/v1/vat-codes', { data: corpsDuCode });
+		expect(cree.ok(), `code propre : ${cree.status()} ${await cree.text()}`).toBeTruthy();
+		const propre = (await cree.json()) as { id: number; version: number };
+		const { id: idPropre } = await leaseViaApi(ctx, {
+			contactId,
+			objectLabel: 'Atelier au code désactivé',
+			rentAccountId: account.id,
+			vatCodeId: propre.id,
+		});
+		// Code actif : ni marque, ni avis ; le loyer TVA comprise s'affiche.
+		await page.getByTestId('nav-link-leases').click();
+		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
+		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
+		await page.getByTestId(`lease-link-${idPropre}`).click();
+		await expect(page.getByTestId('lease-rent-with-vat')).toContainText('1’081.00');
+		await expect(page.getByTestId('lease-vat-code-issue')).toHaveCount(0);
+
+		const off = await ctx.put(`/api/v1/vat-codes/${propre.id}`, {
+			data: { ...corpsDuCode, active: false, version: propre.version },
+		});
+		expect(off.ok(), `désactivation : ${off.status()} ${await off.text()}`).toBeTruthy();
+
+		// La marque dans la liste ; sur la fiche, l'avis, et plus de loyer TVA comprise.
+		await page.getByTestId('nav-link-leases').click();
+		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveText('Code TVA à revoir');
+		await page.getByTestId(`lease-link-${idPropre}`).click();
+		await expect(page.getByTestId('lease-vat-code-issue')).toContainText('est désactivé');
+		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(corpsDuCode.code));
+		await expect(page.getByTestId('lease-rent-with-vat')).toHaveCount(0);
+
+		// L'enregistrement reste possible avec le code désactivé (il n'est contrôlé que s'il
+		// change) : la remarque est enregistrée, le code gardé, l'avis toujours là.
+		await page.locator('#lease-f-remark').fill('Remarque enregistrée avec un code désactivé');
+		await page.getByTestId('lease-save').click();
+		await expect
+			.poll(async () => (await (await ctx.get(`/api/v1/leases/${idPropre}`)).json()).remark)
+			.toBe('Remarque enregistrée avec un code désactivé');
+		const garde = await (await ctx.get(`/api/v1/leases/${idPropre}`)).json();
+		expect(garde.vatCodeId).toBe(propre.id);
+		expect(garde.vatCodeIssue).toBe('inactive');
+		await expect(page.getByTestId('lease-vat-code-issue')).toContainText('est désactivé');
+
+		// Un autre code choisi et enregistré : l'avis disparaît.
+		await page.locator('#lease-f-vat-code').click();
+		await page.locator('#lease-f-vat-code').fill(exclu.code);
+		await page.getByTestId(`lease-f-vat-code-option-${exclu.code}`).click();
+		await page.getByTestId('lease-save').click();
+		await expect(page.getByTestId('lease-vat-code-issue')).toHaveCount(0);
+		const change = await (await ctx.get(`/api/v1/leases/${idPropre}`)).json();
+		expect(change.vatCodeId).toBe(exclu.id);
+		expect(change.vatCodeIssue).toBeNull();
+		await page.getByTestId('nav-link-leases').click();
+		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
+		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
+
+		// Fiche archivée, en lecture seule : le libellé du code, sous un titre qui n'est pas un
+		// `<label>` (aucun champ à nommer).
+		const archive = await ctx.put(`/api/v1/leases/${idPropre}/archive`, { data: { version: change.version } });
+		expect(archive.ok(), `archivage : ${archive.status()} ${await archive.text()}`).toBeTruthy();
+		await page.goto(`/leases/${idPropre}`);
+		await expect(page.getByTestId('lease-vat-code-label')).toContainText(exclu.code);
+		await expect(page.getByTestId('lease-vat-code-title')).toHaveJSProperty('tagName', 'SPAN');
+		await expect(page.locator('label[for="lease-f-vat-code"]')).toHaveCount(0);
+	} finally {
+		await retirerInscriptions(ctx);
+		await disposeContextSafe(ctx);
+	}
 });
