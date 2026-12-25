@@ -539,7 +539,9 @@ l'avertissement dans `routes/leases.rs` ; écartée, la règle métier vivant da
       dans *Paramètres TVA* : sinon, Kesh ne préparera pas la facture de ce loyer. » (chemin du menu relevé au T0 ;
       titre de la page `vat-settings-title` = « Paramètres TVA »)
     - avis `not_valid_for_method` : « Ce code TVA ne vaut pas pour la méthode de décompte de l'année du prochain loyer.
-      Choisissez un code valide pour cette méthode : sinon, Kesh ne préparera pas la facture de ce loyer. »
+      L'option n'est admise qu'en méthode effective. Choisissez un autre code, par exemple celui des loyers exclus :
+      sinon, Kesh ne préparera pas la facture de ce loyer. » (texte revu à la revue de code, passe 1, L1 : l'ancien
+      « Choisissez un code valide pour cette méthode » égarait quand c'est l'option qui est refusée)
     - avis `code_required` : « Ce bail n'a pas de code TVA, et le compte du loyer n'a pas de code par défaut
       utilisable : la facture de ce loyer serait refusée à la validation. Choisissez un code TVA (pour un logement, le
       code des loyers exclus). »
@@ -1091,6 +1093,21 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
   pas. Pour l'option, cet avertissement est plus strict que la validation d'une facture, qui ne connaît pas encore
   cette règle.
 
+**Condition (revue de code, passe 1, L7).** R545, R1948, R1955 à R1957 et les avis « Kesh ne préparera pas la facture »
+décrivent au présent le lot de loyers de la story 80-2a, écrits en avance à dessein. **Si la 80-2a ne part pas dans la
+même release que cette story, ces phrases se retirent du manuel, du guide de l'API et des quatre catalogues avant la
+coupure.**
+
+## Angles morts assumés (revue de code, passe 1)
+
+- **L2** — Au rôle *Consultation* (lecture seule), un code désactivé s'affiche sans le suffixe « (inactif) » : la fiche
+  emploie le composant d'affichage partagé `VatCodeLabel` (sans suffixe, comme la fiche d'une facture et la liste des
+  articles), qui n'est pas un module de cette story. L'avis placé juste dessous dit déjà « est désactivé » (capture
+  `captures-t7/12d`). Pas de code.
+- **L5** — Une lecture qui échoue **après** une écriture réussie du bail (`lease_response` → `vat_code_issues`, après
+  le commit du `POST`, du `PUT`, de l'archivage ou de la réactivation) rend 500 alors que la fiche est enregistrée :
+  cas rare, sans effet sur les comptes ; un rechargement de la page montre la fiche à jour.
+
 ## Change Log
 
 - 2026-12-24 — Fiche rédigée par `bmad-create-story` (Opus 5.5), sans interaction, sur `da46e30cb`. Décisions du Project
@@ -1419,6 +1436,36 @@ même ; Q-N6 → refus seulement sous inscription (Q-N6, précision) ; Q-N7 → 
   - **Décomptes recomptés** : `leases_e2e` **40** tests (32 au T5, + 8) ; `kesh-core` **1122** tests ;
     `leases.spec.ts` **14** tests (inchangé) ; fichiers touchés par le T7, de `8119203e7` à `221f06a98`
     (`git diff --name-only`) : **6**, plus cette fiche, tous déjà à la File List ; migrations inchangées.
+- 2026-12-25 — **Revue de code (entrée vivante).** **Passe 1 (Opus 5.5)**, complète, contexte frais, sur `36b593087` :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW** (rapport `kesh-gate-logs/e80/revue-80-1c-p1.md`). Remédiation en un lot
+  (Opus 5.5), chaque prémisse relue au code ; **aucun faux positif** :
+  - **M1, corrigé** (consigne de l'orchestrateur après la réponse du contributeur : nous portons les deux phrases) :
+    prémisse lue `crates/kesh-db/src/repositories/vat_codes.rs` l. 64-65 (`("leases", "vat_code_id")` dans `EMPLOIS`,
+    sans filtre sur `active`) et `crates/kesh-db/tests/leases_repository.rs` l. 499 (`le_code_d_un_bail_archive_est_employe` :
+    bail archivé, `in_use_ids` contient le code). Ajout minimal à la liste, sans autre retouche :
+    `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` l. 892 (« ou qu'une fiche de bail, même archivée, le
+    porte ») et `docs/api-external.md` l. 2807-2808 (« Il l'est aussi s'il est posé sur une fiche de bail, même archivée
+    (`leases.vat_code_id`) », phrase à part pour ne pas ranger le bail sous la version du membre précédent). R1958 garde
+    son renvoi, désormais vrai (le paragraphe cité nomme le bail) ; aucune section de dette ouverte.
+  - **L1, corrigé** : `leases-vat-issue-not-valid-for-method` (clé propre aux baux, aucun autre écran) réécrite dans les
+    quatre locales et au repli de `lease-helpers.ts` (identique au français) : plus de promesse d'un code « valide pour
+    cette méthode » ; la phrase dit que l'option n'est admise qu'en méthode effective et invite à choisir un autre code,
+    par exemple celui des loyers exclus. Test `lease-helpers.test.ts` (`vatCodeIssueText`) : trois assertions de plus
+    (`L'option n'est admise…`, `loyers exclus`, absence de `valide pour cette méthode`). AC du § *Textes* mise à jour.
+    Le manuel ne cite pas ce texte (R1951 l'énumère sans le citer).
+  - **L2** : angle mort assumé (§ *Angles morts assumés*). Pas de code.
+  - **L3** : rien (marqueur R attribué par l'orchestrateur à la fusion) ; aucun marqueur posé.
+  - **L4, corrigé** : `LeaseForm.svelte` — le titre du champ est un `<svelte:element>` : `<label for="lease-f-vat-code">`
+    en saisie, `<span>` en lecture seule (aucun champ à nommer) ; le `<p>` du libellé perd son `id`. `data-testid`
+    `lease-vat-code-title` neuf. Aucun test ne couvrait la lecture seule du code : assertion ajoutée à la fin du test
+    « code TVA » de `frontend/tests/e2e/leases.spec.ts` (bail archivé par l'API, libellé du code affiché, titre `SPAN`,
+    aucun `label[for="lease-f-vat-code"]`). **E2E non rejoué par la remédiation** (à l'orchestrateur).
+  - **L5** : angle mort assumé (§ *Angles morts assumés*).
+  - **L6, corrigé** : prémisse lue `routes/leases.rs` l. 218-235 (`current_rent` = `rent_at(…, today)`, `None` avant
+    l'entrée) et `LeaseForm.svelte` (`rentWithVat(lease.currentRent, …)` → `null` sans loyer). R1941 complétée : « Elle
+    ne l'affiche pas non plus avant l'entrée, tant que le bail n'a pas de loyer en vigueur. »
+  - **L7** : condition écrite aux *Notes de version*.
+  - Contrôles de la remédiation : voir le Dev Agent Record (`Debug Log References`).
 
 ## Dev Agent Record
 
@@ -1433,6 +1480,14 @@ Hors dépôt, `kesh-gate-logs/e80/80-1c/` : `t1-rouges-et-verts.md`, `t2-rouges-
 captures), `captures-essai-1/` (premier essai, écarté). **T7** : `t7-rouges-et-verts.md`, `t7-mutations.md`,
 `t7-captures-et-controles.md`, `captures-t7/` (12 fichiers : 8 neufs, 4 recontrôles),
 `captures-80-1c-t7.spec.ts.txt` (le spec jetable).
+
+**Remédiation de la revue de code, passe 1** (contrôles joués sur l'arbre remédié, sous `scripts/mem-guard.sh`) :
+`cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+`cargo nextest run -p kesh-i18n` 45/45 ; `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` 79/79 ;
+`npm run check` 0 erreur (32 avertissements, aucun dans `features/leases/`) ; `npm run lint-i18n-ownership` vert ;
+`npm run test:unit` 610 fichiers, 10967 tests verts ; `npm run build` vert. **Non joués** : E2E (l'assertion neuve de
+`leases.spec.ts` n'a pas tourné), gate complet, `gate-ci.sh` — à l'orchestrateur. Aucune garde à compteur déplacée
+(aucune clé i18n ajoutée ni retirée).
 
 ### Completion Notes List
 
@@ -1519,6 +1574,8 @@ Modifiés (35, `git diff --name-status 348638729 HEAD`) :
 - `docs/api-external.md`, `docs/migrations-idempotence-audit.md`,
   `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`,
   `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- remédiation de la revue de code, passe 1 : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (ajout du
+  bail à la liste des emplois d'un code, l. 892, seul changement de ce fichier)
 - `_bmad-output/implementation-artifacts/80-1c-code-tva-du-bail.md` (cette fiche)
 
 Aucun fichier ajouté ni supprimé par la story. Le T7 a touché six de ces fichiers (`kesh-core/src/leases/mod.rs` et

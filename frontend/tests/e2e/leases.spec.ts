@@ -756,6 +756,15 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		await page.getByTestId('nav-link-leases').click();
 		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
+
+		// Fiche archivée, en lecture seule : le libellé du code, sous un titre qui n'est pas un
+		// `<label>` (aucun champ à nommer).
+		const archive = await ctx.put(`/api/v1/leases/${idPropre}/archive`, { data: { version: change.version } });
+		expect(archive.ok(), `archivage : ${archive.status()} ${await archive.text()}`).toBeTruthy();
+		await page.goto(`/leases/${idPropre}`);
+		await expect(page.getByTestId('lease-vat-code-label')).toContainText(exclu.code);
+		await expect(page.getByTestId('lease-vat-code-title')).toHaveJSProperty('tagName', 'SPAN');
+		await expect(page.locator('label[for="lease-f-vat-code"]')).toHaveCount(0);
 	} finally {
 		await retirerInscriptions(ctx);
 		await disposeContextSafe(ctx);

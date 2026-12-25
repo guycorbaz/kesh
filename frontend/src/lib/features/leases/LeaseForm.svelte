@@ -613,12 +613,19 @@
 			</div>
 			{#if vatCodeShown}
 				<div>
-					<label for="lease-f-vat-code" class="text-sm font-medium">
+					<!-- En lecture seule, aucun champ à nommer : le titre n'est pas un `<label>` (un
+					     `<label for>` ne nomme pas un `<p>`). -->
+					<svelte:element
+						this={readonly ? 'span' : 'label'}
+						for={readonly ? undefined : 'lease-f-vat-code'}
+						class="text-sm font-medium"
+						data-testid="lease-vat-code-title"
+					>
 						{i18nMsg('leases-field-vat-code', 'Code TVA (facultatif)')}
-					</label>
+					</svelte:element>
 					{#if readonly}
 						<!-- Lecture seule (Consultation, fiche archivée) : le libellé du code, pas de sélecteur désactivé. -->
-						<p id="lease-f-vat-code" class="mt-1 text-sm">
+						<p class="mt-1 text-sm">
 							<VatCodeLabel codeId={storedVatCodeId} codes={saleCodes} testid="lease-vat-code-label" />
 						</p>
 					{:else}

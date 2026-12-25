@@ -317,6 +317,11 @@ describe('code TVA du bail — Story 80-1c', () => {
 			expect(textes[1]).toContain('ne sera pas inscrite');
 			expect(textes[2]).toContain('Paramètres TVA');
 			expect(textes[3]).toContain('méthode de décompte');
+			// L1 (revue, passe 1) : vrai aussi pour l'option refusée hors méthode effective, il ne promet
+			// pas un code « valide pour cette méthode » et renvoie au code des loyers exclus.
+			expect(textes[3]).toContain('L’option n’est admise qu’en méthode effective');
+			expect(textes[3]).toContain('loyers exclus');
+			expect(textes[3]).not.toContain('valide pour cette méthode');
 			expect(textes[4]).toContain('n’a pas de code TVA');
 		});
 	});

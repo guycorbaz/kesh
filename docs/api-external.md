@@ -2804,7 +2804,8 @@ ou `false` (autre valeur : `400 VALIDATION_ERROR`).
 l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture (`vat.codeId`)
 ou s'il est le code par défaut d'un compte (`defaultVatCodeId`) ; *depuis la v0.29.0*,
 aussi s'il est posé sur un article ou sur une ligne de facture, d'avoir ou de facture
-fournisseur (colonnes `vat_code_id`). Un `DELETE` qui
+fournisseur (colonnes `vat_code_id`). Il l'est aussi s'il est posé sur une fiche
+de bail, même archivée (`leases.vat_code_id`). Un `DELETE` qui
 rencontre un emploi posé entre son décompte et la suppression rend aussi
 `409 VAT_CODE_IN_USE` (`details.id`) ; un interblocage avec une écriture qui le
 modifie est rejoué par le serveur. Une ligne ou un compte qui vise un code

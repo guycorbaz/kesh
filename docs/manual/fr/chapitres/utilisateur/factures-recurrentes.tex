@@ -71,7 +71,7 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
     \item L'historique compte 120 lignes au plus. % R533
     \item Le loyer est supérieur à zéro et vaut au plus 1\,000\,000\,000, avec deux décimales au plus. % R534
     \item Saisissez le loyer hors taxe. Quand le code TVA du bail impose la TVA, la facture l'ajoute au loyer : une ligne de facture est toujours hors taxe. Le loyer en vigueur de la liste est hors taxe lui aussi. % R1940
-    \item La fiche affiche, à titre indicatif, le loyer en vigueur TVA comprise, au taux du code au jour même. Elle ne l'affiche ni sans code, ni pour un code sans taux, ni sous un avertissement (\S\ref{sec:bail-compte-tva}). % R1941
+    \item La fiche affiche, à titre indicatif, le loyer en vigueur TVA comprise, au taux du code au jour même. Elle ne l'affiche ni sans code, ni pour un code sans taux, ni sous un avertissement (\S\ref{sec:bail-compte-tva}). Elle ne l'affiche pas non plus avant l'entrée, tant que le bail n'a pas de loyer en vigueur. % R1941
     \item Ce montant est arrondi au centime. La facture, elle, arrondit son total à 5~centimes quand ce réglage est actif (\S\ref{sec:facturation}, «~Le total arrondi à 5~centimes~»). % R1942
 \end{itemize}
 
