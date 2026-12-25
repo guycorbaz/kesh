@@ -256,36 +256,36 @@ serveur ni `docs/api-external.md:2480` (« 20 par défaut » reste vrai du serve
 
 ## Tâches
 
-- [ ] **T0 — Préalable** : partir de la branche d'epic **après** la fusion de la 80-1c ; vérifier que `SELECTS_BRUTS`
+- [x] **T0 — Préalable** : partir de la branche d'epic **après** la fusion de la 80-1c ; vérifier que `SELECTS_BRUTS`
       ne porte plus `LeaseForm.svelte` ni la constante `BAUX` (sinon AC 5 ici) ; vérifier que les douze issues des écarts
       assumés sont ouvertes et leurs numéros écrits au tableau (§ *Écarts assumés*). **Relever à nouveau, sur la branche
       fusionnée**, ce que la 80-1c a déplacé : les `fichier:ligne` de cette fiche (pris à `da46e30cb` : `LeaseForm.svelte`,
       section (e) de `lease-helpers.ts` et `validateLeaseForm`, la liste), les sélecteurs de `leases.spec.ts`, les `% R###`
       du chapitre, l'`id` réel du champ du code TVA et la clé où `refusalPlace` place ses trois refus (attendus : `lease-f-vat-code` et
       `vat-code`, fiche 80-1c à `5d71f7cc0`, AC-12, AC-13).
-- [ ] **T1 — Tests rouges d'abord** (AC 2, 3, 4, 5, 7, 8, 10-14, 16, 17, 18) — voir § *Tests qui rougissent sans le
+- [x] **T1 — Tests rouges d'abord** (AC 2, 3, 4, 5, 7, 8, 10-14, 16, 17, 18) — voir § *Tests qui rougissent sans le
       correctif* ; commit.
-- [ ] **T2 — `lease-helpers.ts`** : `LEASE_PAGE_SIZE = 50` ; `ClientError` (`'date-format'`, `'amount-format'`,
+- [x] **T2 — `lease-helpers.ts`** : `LEASE_PAGE_SIZE = 50` ; `ClientError` (`'date-format'`, `'amount-format'`,
       `'rate-format'`) ; `validateLeaseForm(values, …, invalidDates: ReadonlySet<string>)` ; lecture et écriture des
       paramètres d'adresse de la liste en fonctions pures (`leaseListStateFromUrl`, `leaseListSearch`), testées.
-- [ ] **T3 — `LeaseForm.svelte`** : `FormField` (quinze champs), `DateInput` (six, `bind:invalide` et `bind:this` par
+- [x] **T3 — `LeaseForm.svelte`** : `FormField` (quinze champs), `DateInput` (six, `bind:invalide` et `bind:this` par
       clé ; à l'envoi, ensemble vidé puis `commit()` de chaque `DateInput` monté, avant `validateLeaseForm` ; aucune
       purge dans `toggleDeposit` ni `removeRent`, AC 3), astérisques retirés, `optional`/`required` (fin du bail selon la
       durée), `clientMessage` (trois cas), snippet `fieldError` en `text-error`, pied (AC 9), garde de sortie avec
       instantané recalé par les propositions (AC 18), état « modifié » rendu à la page, en-tête (AC 20).
-- [ ] **T4 — Liste** (`+page.svelte`) : AC 10 à 14.
-- [ ] **T5 — Fiche** : `Notice` à la place de `LeaseBanner` (supprimer le fichier) ; *Archiver* en contour ;
+- [x] **T4 — Liste** (`+page.svelte`) : AC 10 à 14.
+- [x] **T5 — Fiche** : `Notice` à la place de `LeaseBanner` (supprimer le fichier) ; *Archiver* en contour ;
       archivage sans fenêtre (AC 17) : supprimer `LeaseArchiveDialog.svelte` ; *Archiver* désactivé avec sa bulle tant
       que la fiche est modifiée.
-- [ ] **T6 — Gardes** : `dates-inventory.test.ts` (32 → 31), `formulaires-inventory.test.ts` (47, `BAUX` retiré),
+- [x] **T6 — Gardes** : `dates-inventory.test.ts` (32 → 31), `formulaires-inventory.test.ts` (47, `BAUX` retiré),
       `notice-inventory.test.ts` (`EMPLOIS` : `routes/(app)/leases/+page.svelte: 1`, `routes/(app)/leases/[id]/+page.svelte: 1`,
       `routes/(app)/leases/new/+page.svelte: 1`) —
       entrées justifiées par cette story (la liste « ne grandit qu'avec un déploiement voulu »).
-- [ ] **T7 — Textes (quatre locales)** — § *Textes* ; replis Svelte égaux à la valeur fr-CH ; compteurs des gardes i18n
+- [x] **T7 — Textes (quatre locales)** — § *Textes* ; replis Svelte égaux à la valeur fr-CH ; compteurs des gardes i18n
       (`sitesTotal` de `i18n-keys.test.ts` et suivants) recomptés **par la garde**, entrée datée « 80-1d ».
-- [ ] **T8 — E2E** `leases.spec.ts` — § *Inventaire des tests*.
-- [ ] **T9 — Manuel** — § *Manuel*.
-- [ ] **T10 — Recette visuelle** — § *Recette visuelle*.
+- [x] **T8 — E2E** `leases.spec.ts` — § *Inventaire des tests*.
+- [x] **T9 — Manuel** — § *Manuel*.
+- [x] **T10 — Recette visuelle** — § *Recette visuelle*.
 - [ ] **T11 — Gates** — § *Gates* ; puis grep du symptôme (§ *Propagation*).
 
 ## Textes (quatre locales)
@@ -550,11 +550,106 @@ purge au fil des gestes. Premier recyclage de la fiche (le défaut naissait du c
 
 ### Agent Model Used
 
+Opus 5.5 (sous-agent de l'orchestrateur), 2026-12-24 et 2026-12-25.
+
 ### Debug Log References
+
+- Notes hors dépôt : `kesh-gate-logs/e80/80-1d/captures-et-controles.md` (captures, contrôles),
+  `kesh-gate-logs/e80/80-1d/mutations.md` (onze mutations), images sous `kesh-gate-logs/e80/80-1d/captures/`.
+- Erreur rencontrée puis levée : `props_invalid_value` de Svelte (`bind:invalide={undefined}` sur un `DateInput` dont
+  la prop a un repli) — les quatre clés fixes de `dateInvalid` sont initialisées à `false`, les lignes du loyer passent
+  par un binding de fonction.
 
 ### Completion Notes List
 
+**T0 — état relevé sur la branche (tête de départ `4a4e308f1`, 80-1c comprise)** :
+- `dates-inventory.test.ts:247` `TOTAL_FICHIERS = 32`, `LeaseForm.svelte` dans `DATES_NATIVES` (l. 47-48) : conforme
+  à la fiche (32 → 31).
+- `formulaires-inventory.test.ts:255-260` : déjà **47** (« 47 depuis la Story 80-1c »), `BAUX` et la ligne
+  `LeaseForm` déjà retirés : **l'AC 5 était fait par la 80-1c**, rien à faire ici.
+- `notice-inventory.test.ts` : 17 entrées `EMPLOIS` avant la story, 20 après.
+- `leases.spec.ts` : 772 lignes et 14 tests au départ (la fiche disait 664 lignes, relevé à `da46e30cb`) ; 16 tests
+  après.
+- `LeaseForm.svelte` : 846 lignes au départ (la fiche disait 807), 912 après.
+- Code TVA : `id` réel `lease-f-vat-code` (`VatCodeSelect.svelte:89`), clé de `refusalPlace` `vat-code`
+  (`lease-helpers.ts:363-367`) : conformes aux attendus.
+- `leases_e2e.rs` : 42 `#[sqlx::test]` (route inchangée, non rejoué).
+- Les douze issues des écarts assumés (E-1 à E-12) **ne sont pas ouvertes** : recherche `gh` faite, seule #2219 trouvée ;
+  laissé à l'orchestrateur (aucune écriture GitHub permise ici). `sprint-status.yaml` n'a pas de clé `80-1d`.
+
+**T1** : 36 tests rouges sur 104 dans six fichiers avant le correctif. Verts dès avant le correctif, par construction
+(gardes de régression) : garantie décochée, ligne retirée, « modification : Enregistrer », et les trois tests de garde
+« non retenue » (passent faute de garde) — ces trois-là sont prouvés par les mutations M6, M7-M8 et M9.
+
+**T2-T6** : tests des baux 78/78, liste 7/7, fiche 4/4, inventaires verts après chaque étape.
+
+**T7** : 5 clés ajoutées, 1 valeur changée, 3 retirées, dans les quatre catalogues ; `sitesTotal` 5846 → **5848**,
+relevé par la garde (« expected 5848 to be 5846 »), entrée datée « 80-1d ». Replis Svelte relus contre fr-CH à
+l'octet. `textes_coherents.rs` ne cite aucune de ces clés. Écart : en fr-CH, l'apostrophe typographique ’ (« d’archiver »,
+« n’ont ») là où le tableau du § Textes écrit ', pour suivre le catalogue ; les replis suivent.
+
+**T8** : `leases.spec.ts` seul, sur un serveur à moi (port 3190, base `kesh_e2e_80_1d`) : **16 passed**. Changements :
+dates à la forme suisse (`1.1.2026` relu `01.01.2026`, `01.07.2026`, `31.12.2026` à Entrée), date illisible (nouveau
+test), `#lease-f-endDate-error` et `#lease-f-noticeMonths-error`, archivage direct (test réécrit : verrou pendant
+l'envoi, refus dans `lease-banner`, désactivé si modifiée), garde de sortie (nouveau test), pagination à 51 fiches
+avec `?offset=50`, Retour depuis une fiche et `?includeArchived=true`, *Réessayer* qui relit. L'assertion de la 80-1c
+sur le titre du code TVA est gardée.
+
+**T9** : manuel français, `\item` neufs **sans marqueur R** (à numéroter par l'orchestrateur) :
+`factures-recurrentes.tex:31` (bouton *Créer le bail*, *Annuler*), `:32` (dates à la forme suisse, renvoi à
+`sec:analytique-creer`), `:43` (refus : date illisible), `:84` (refus : montant illisible), `:201` (refus : taux
+illisible), `:229` (vue dans l'adresse, *Annuler* → page 1), `:230` (renvoi à `sec:liste-non-chargee`), `:235`
+(*Archiver* désactivé si modifiée), `:236` (garde de sortie). Réécrits : R519, R569 (50), R573 (sans confirmation),
+R576 et R577 (« avis d'erreur » au lieu de « bandeau »), l. 21 et l. 217 ; R068 et R1702 nomment la fiche de bail ;
+R1720 ajoute « des baux ». Aucun PDF régénéré.
+
+**T10** : seize captures (les quatorze états, 11 et 12 en deux images), base jetable `kesh_80_1d` (port 3191, 52
+fiches, une archivée), toutes regardées ; inventaire dans `captures-et-controles.md`. Serveurs arrêtés par PID.
+
+**Mutations** : onze, toutes vues rouges puis restaurées (`mutations.md`) : pagination à 50, `date-format`,
+`amount-format`, `rate-format`, `commit()` à l'envoi, instantané recalé après enregistrement, propositions dans
+l'instantané (code TVA, compte), lecture seule, *Archiver* désactivé si modifiée, `offset` lu dans l'adresse.
+
+**Contrôles joués ici** (sous `scripts/mem-guard.sh`) : `npm run check` 0 erreur (32 avertissements, aucun des baux) ;
+`lint-i18n-ownership` PASS ; `npm run test:unit` 613 fichiers, 11004/11004 ; `npm run build` vert ; `cargo fmt`
+vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; `cargo nextest run -p kesh-i18n` 45/45 ;
+`cargo nextest run -p kesh-api --test textes_coherents` 79/79 ; E2E `leases.spec.ts` seul 16/16.
+**Non joués** (T11, orchestrateur) : gate complet, `gate-ci.sh`, E2E complet ; T11 non coché.
+
+**Propagation** (grep du § Propagation, fait le 2026-12-25) : `type="date"` et `<select` vides dans le domaine ;
+`LeaseBanner`, `LeaseArchiveDialog`, `lease-archive-dialog`/`-confirm`, `leases-archive-title`/`-body`,
+`leases-err-invalid` : aucun site ; `lease-error-` : ne reste que le snippet des champs hors `FormField` (AC 6), un test
+Vitest de ligne de loyer et `lease-error-vat-code` (E2E, compte 0) ; `\b20\b` : seul le commentaire de la route
+(« défaut 20 » de l'API, juste) ; « confirmez » absent du chapitre ; `text-destructive` absent du domaine ; « champ de
+date de leur navigateur » reste aux deux phrases réécrites, pour les autres écrans (juste).
+
 ### File List
+
+Production :
+- `frontend/src/lib/features/leases/lease-helpers.ts`
+- `frontend/src/lib/features/leases/LeaseForm.svelte`
+- `frontend/src/lib/features/leases/LeaseBanner.svelte` (supprimé)
+- `frontend/src/lib/features/leases/LeaseArchiveDialog.svelte` (supprimé)
+- `frontend/src/routes/(app)/leases/+page.svelte`
+- `frontend/src/routes/(app)/leases/[id]/+page.svelte`
+- `frontend/src/routes/(app)/leases/new/+page.svelte`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+
+Tests :
+- `frontend/src/lib/features/leases/lease-helpers.test.ts`
+- `frontend/src/lib/features/leases/LeaseForm.test.ts` (nouveau)
+- `frontend/src/routes/(app)/leases/page-state.test-helper.svelte.ts` (nouveau)
+- `frontend/src/routes/(app)/leases/leases-list-page.test.ts` (nouveau)
+- `frontend/src/routes/(app)/leases/[id]/lease-detail-page.test.ts` (nouveau)
+- `frontend/src/lib/components/ui/` : `dates-inventory.test.ts`, `notice-inventory.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/leases.spec.ts`
+
+Manuel :
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/manual/fr/chapitres/utilisateur/comptabilite-analytique.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex`
 
 ## Change Log
 
@@ -611,3 +706,10 @@ purge au fil des gestes. Premier recyclage de la fiche (le défaut naissait du c
   assumés 12 (E-1 à E-12 au tableau) ; issues 1 traitée, 12 à ouvrir ; clés 5 ajoutées, 1 changée, 3 retirées
   (inchangé) ; champs à `FormField` 15 (11 + 4) sur 17 (inchangé) ; modules 2 (inchangé, `AccountAutocomplete` non
   modifié).
+- 2026-12-25 — Développement (`bmad-dev-story`, Opus 5.5, sous-agent) : T0 à T10 faits, T11 laissé à l'orchestrateur.
+  Commits `aa8c02dda` (T1, rouges) à `52fafa5b0` (T8), puis ce compte rendu. Nombres réalignés au T0 : `leases.spec.ts`
+  664 → 772 lignes au départ (16 tests à l'arrivée), `LeaseForm.svelte` 807 → 846 au départ, `formulaires-inventory`
+  déjà à 47 (AC 5 fait par la 80-1c) ; `TOTAL_FICHIERS` 32 → 31 ; `EMPLOIS` de `Notice` 17 → 20 ; `sitesTotal`
+  5846 → 5848. Onze mutations vues rouges. Contrôles joués : voir *Completion Notes*. Neuf `\item` neufs du manuel sans
+  marqueur R. Écarts : apostrophe typographique en fr-CH ; douze issues des écarts assumés non ouvertes (aucune
+  écriture GitHub permise au sous-agent).
