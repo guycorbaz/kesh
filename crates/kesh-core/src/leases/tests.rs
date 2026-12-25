@@ -630,3 +630,300 @@ fn valeurs_de_l_etat() {
     assert_eq!(LeaseState::Ended.as_str(), "ended");
     assert_eq!(LeaseState::Archived.as_str(), "archived");
 }
+
+// ============================================================
+// Story 80-1c — le prochain loyer facturable et l'avertissement du code TVA
+// ============================================================
+
+use crate::accounting::juridiction::Juridiction;
+use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
+use crate::accounting::vat_lines::CodeLu;
+use crate::accounting::vat_settings::{
+    Inscription, MotifNonAssujetti, ReglageAnnee, StatutTva, VatConsideration, VatPeriodicity,
+};
+
+#[test]
+fn prochain_loyer_un_premier_du_mois_est_lui_meme() {
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 12, 1)),
+        Some(d(2026, 12, 1))
+    );
+}
+
+#[test]
+fn prochain_loyer_en_cours_de_mois_est_le_premier_du_mois_suivant() {
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 12, 24)),
+        Some(d(2027, 1, 1))
+    );
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 1, 31)),
+        Some(d(2026, 2, 1))
+    );
+}
+
+#[test]
+fn prochain_loyer_d_un_bail_a_venir_est_le_premier_du_mois_de_l_entree() {
+    // Entrée le 15 mars, aujourd'hui en janvier : le 1er mars.
+    assert_eq!(
+        prochain_loyer_facturable(d(2026, 3, 15), None, d(2026, 1, 10)),
+        Some(d(2026, 3, 1))
+    );
+}
+
+#[test]
+fn prochain_loyer_aucun_si_la_fin_le_precede() {
+    // Fin le 31 décembre, aujourd'hui le 24 : le bail sera terminé au 1er janvier.
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2026, 12, 31)), d(2026, 12, 24)),
+        None
+    );
+    // Bail terminé depuis longtemps.
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2025, 3, 31)), d(2026, 12, 24)),
+        None
+    );
+}
+
+#[test]
+fn prochain_loyer_si_la_fin_le_suit_ou_tombe_ce_jour() {
+    // Fin le 15 janvier, aujourd'hui le 24 décembre : le 1er janvier se facture.
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2027, 1, 15)), d(2026, 12, 24)),
+        Some(d(2027, 1, 1))
+    );
+    // Fin le jour même du prochain loyer.
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2027, 1, 1)), d(2026, 12, 24)),
+        Some(d(2027, 1, 1))
+    );
+}
+
+fn code_lu(kind: VatCodeKind, categorie: Option<&str>, active: bool) -> CodeLu {
+    CodeLu {
+        kind,
+        jurisdiction: Juridiction::CH,
+        rate_category: categorie.map(str::to_string),
+        methods: MethodSet::ALL,
+        active,
+        deductible_pct: dec!(100),
+        form_box: None,
+        reverse_charge: false,
+    }
+}
+
+fn assujetti(method: VatMethod, consideration: VatConsideration) -> StatutTva {
+    StatutTva::Assujetti {
+        inscription: Inscription {
+            id: Some(1),
+            du: d(2020, 1, 1),
+            au: None,
+        },
+        reglage: ReglageAnnee {
+            year: 2027,
+            method,
+            periodicity: VatPeriodicity::Yearly,
+            consideration,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    }
+}
+
+#[test]
+fn valeurs_de_l_avertissement() {
+    assert_eq!(LeaseVatCodeIssue::Inactive.as_str(), "inactive");
+    assert_eq!(LeaseVatCodeIssue::NotRegistered.as_str(), "not_registered");
+    assert_eq!(LeaseVatCodeIssue::YearNotSet.as_str(), "year_not_set");
+    assert_eq!(
+        LeaseVatCodeIssue::NotValidForMethod.as_str(),
+        "not_valid_for_method"
+    );
+    assert_eq!(LeaseVatCodeIssue::CodeRequired.as_str(), "code_required");
+}
+
+/// AC-9 — la matrice « bail sans code » : sept statuts × cinq défauts, chaque
+/// case à son attendu **littéral** (jamais calculé par `service_documents_codes`).
+/// Seul « assujettie, effective, convenues » avec un défaut non utilisable rend
+/// `code_required`.
+#[test]
+fn matrice_du_bail_sans_code() {
+    use VatConsideration::{Agreed, Received};
+    use VatMethod::{Effective, FlatRate, NetTaxRate};
+    let requis = Some(LeaseVatCodeIssue::CodeRequired);
+
+    let statuts: [(&str, StatutTva); 8] = [
+        (
+            "hors inscription",
+            StatutTva::NonAssujetti {
+                motif: MotifNonAssujetti::HorsInscription,
+            },
+        ),
+        (
+            "année non réglée",
+            StatutTva::NonAssujetti {
+                motif: MotifNonAssujetti::AnneeNonReglee,
+            },
+        ),
+        ("effective, convenues", assujetti(Effective, Agreed)),
+        ("effective, reçues", assujetti(Effective, Received)),
+        ("TDFN, convenues", assujetti(NetTaxRate, Agreed)),
+        ("TDFN, reçues", assujetti(NetTaxRate, Received)),
+        ("forfaitaire, convenues", assujetti(FlatRate, Agreed)),
+        ("forfaitaire, reçues", assujetti(FlatRate, Received)),
+    ];
+    let sans_categorie = code_lu(VatCodeKind::Sale, None, true);
+    let desactive = code_lu(VatCodeKind::Sale, None, false);
+    let a_taux = code_lu(VatCodeKind::Sale, Some("normal"), true);
+    let achat = code_lu(VatCodeKind::Purchase, None, true);
+    let defauts: [(&str, Option<&CodeLu>); 5] = [
+        ("absent", None),
+        ("actif sans catégorie", Some(&sans_categorie)),
+        ("désactivé", Some(&desactive)),
+        ("d'une catégorie de taux", Some(&a_taux)),
+        ("d'achat", Some(&achat)),
+    ];
+    // Une ligne par statut, une colonne par défaut, dans l'ordre ci-dessus.
+    let attendus: [[Option<LeaseVatCodeIssue>; 5]; 8] = [
+        [None, None, None, None, None],
+        [None, None, None, None, None],
+        [requis, None, requis, requis, requis],
+        [None, None, None, None, None],
+        [None, None, None, None, None],
+        [None, None, None, None, None],
+        [None, None, None, None, None],
+        [None, None, None, None, None],
+    ];
+    for (i, (nom_statut, statut)) in statuts.iter().enumerate() {
+        for (j, (nom_defaut, defaut)) in defauts.iter().enumerate() {
+            assert_eq!(
+                lease_vat_code_issue(None, Some(statut), *defaut),
+                attendus[i][j],
+                "statut « {nom_statut} », défaut « {nom_defaut} »"
+            );
+        }
+    }
+}
+
+/// Un bail non facturable (archivé, terminé : aucun statut à juger) ne porte
+/// aucun avertissement, quel que soit le défaut.
+#[test]
+fn bail_non_facturable_sans_avertissement() {
+    assert_eq!(lease_vat_code_issue(None, None, None), None);
+    let a_taux = code_lu(VatCodeKind::Sale, Some("normal"), true);
+    assert_eq!(lease_vat_code_issue(Some(&a_taux), None, None), None);
+}
+
+// ------------------------------------------------------------
+// Story 80-1c, T7 — le bail codé
+// ------------------------------------------------------------
+
+/// Un code de vente suisse à la catégorie, au chiffre, aux méthodes et à l'état
+/// donnés.
+fn code_de_vente(
+    categorie: Option<&str>,
+    form_box: Option<u16>,
+    methods: MethodSet,
+    active: bool,
+) -> CodeLu {
+    CodeLu {
+        form_box,
+        methods,
+        ..code_lu(VatCodeKind::Sale, categorie, active)
+    }
+}
+
+/// AC-9 — la matrice « bail codé » : huit statuts × cinq codes, chaque case à
+/// son attendu **littéral** (jamais calculé par `premier_refus_de_fond`).
+///
+/// - un code désactivé rend `inactive` partout (premier rang) ;
+/// - un code qui impose la TVA rend `not_registered` hors inscription et
+///   `year_not_set` quand l'année n'est pas réglée ; le code des loyers exclus
+///   (sans catégorie) ne rend rien ;
+/// - un code dont les méthodes n'admettent pas celle de l'année rend
+///   `not_valid_for_method` ; de même l'option (chiffre 205) en TDFN et au taux
+///   forfaitaire, quelles que soient ses méthodes ;
+/// - le code imposable ordinaire, valide pour les trois méthodes, ne rend rien
+///   en TDFN ni au forfait : le bail ne juge pas l'activité du code (la raison
+///   « activité manquante » de la fonction commune ne sort pas du bail).
+#[test]
+fn matrice_du_bail_code() {
+    use LeaseVatCodeIssue::{Inactive, NotRegistered, NotValidForMethod, YearNotSet};
+    use VatConsideration::{Agreed, Received};
+    use VatMethod::{Effective, FlatRate, NetTaxRate};
+
+    let statuts: [(&str, StatutTva); 8] = [
+        (
+            "hors inscription",
+            StatutTva::NonAssujetti {
+                motif: MotifNonAssujetti::HorsInscription,
+            },
+        ),
+        (
+            "année non réglée",
+            StatutTva::NonAssujetti {
+                motif: MotifNonAssujetti::AnneeNonReglee,
+            },
+        ),
+        ("effective, convenues", assujetti(Effective, Agreed)),
+        ("effective, reçues", assujetti(Effective, Received)),
+        ("TDFN, convenues", assujetti(NetTaxRate, Agreed)),
+        ("TDFN, reçues", assujetti(NetTaxRate, Received)),
+        ("forfaitaire, convenues", assujetti(FlatRate, Agreed)),
+        ("forfaitaire, reçues", assujetti(FlatRate, Received)),
+    ];
+    let codes: [(&str, CodeLu); 5] = [
+        (
+            "exclu (230)",
+            code_de_vente(None, Some(230), MethodSet::ALL, true),
+        ),
+        (
+            "option (205)",
+            code_de_vente(Some("normal"), Some(205), MethodSet::ALL, true),
+        ),
+        (
+            "imposable ordinaire",
+            code_de_vente(Some("normal"), None, MethodSet::ALL, true),
+        ),
+        (
+            "imposable, méthode effective seule",
+            code_de_vente(Some("normal"), None, MethodSet::EFFECTIVE, true),
+        ),
+        (
+            "option désactivée",
+            code_de_vente(Some("normal"), Some(205), MethodSet::ALL, false),
+        ),
+    ];
+    let inactif = Some(Inactive);
+    let non_inscrit = Some(NotRegistered);
+    let annee = Some(YearNotSet);
+    let methode = Some(NotValidForMethod);
+    // Une ligne par statut, une colonne par code, dans l'ordre ci-dessus.
+    let attendus: [[Option<LeaseVatCodeIssue>; 5]; 8] = [
+        [None, non_inscrit, non_inscrit, non_inscrit, inactif],
+        [None, annee, annee, annee, inactif],
+        [None, None, None, None, inactif],
+        [None, None, None, None, inactif],
+        [None, methode, None, methode, inactif],
+        [None, methode, None, methode, inactif],
+        [None, methode, None, methode, inactif],
+        [None, methode, None, methode, inactif],
+    ];
+    // Le défaut du compte du loyer ne compte pas pour un bail codé.
+    let defaut = code_lu(VatCodeKind::Sale, None, true);
+    for (i, (nom_statut, statut)) in statuts.iter().enumerate() {
+        for (j, (nom_code, code)) in codes.iter().enumerate() {
+            for (nom_defaut, d) in [("sans défaut", None), ("avec défaut", Some(&defaut))] {
+                assert_eq!(
+                    lease_vat_code_issue(Some(code), Some(statut), d),
+                    attendus[i][j],
+                    "statut « {nom_statut} », code « {nom_code} », {nom_defaut}"
+                );
+            }
+        }
+    }
+    // Bail non facturable (aucun statut à juger) : rien, même au code désactivé.
+    assert_eq!(lease_vat_code_issue(Some(&codes[4].1), None, None), None);
+}

@@ -1261,8 +1261,8 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     ARCHIVEES,
                 ),
-                // Story 80-1a (AC-9, AC-13) — les 22 clés des refus de la fiche de
-                // bail (15 simples, 7 de raison du compte du loyer), et les deux
+                // Story 80-1a (AC-9, AC-13) — les 24 clés des refus de la fiche de
+                // bail (17 simples, 7 de raison du compte du loyer), et les deux
                 // refus du regroupement d'un compte du loyer (F18).
                 ("error-lease-field-invalid", 1, &[]),
                 ("error-lease-end-before-start", 1, &[]),
@@ -1277,7 +1277,10 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-lease-deposit-inconsistent", 1, &[]),
                 ("error-lease-tenant-invalid", 1, &[]),
                 ("error-lease-tenant-archived", 1, &[]),
-                ("error-lease-vat-rate-invalid", 1, &[]),
+                // Story 80-1c : les trois refus du code TVA du bail.
+                ("error-lease-vat-code-not-found", 1, &[]),
+                ("error-lease-vat-code-inactive", 1, &[]),
+                ("error-lease-vat-code-sale-expected", 1, &[]),
                 ("error-lease-archived", 1, &[]),
                 ("error-lease-not-archived", 1, &[]),
                 (

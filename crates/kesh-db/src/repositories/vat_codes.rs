@@ -61,6 +61,8 @@ pub const EMPLOIS: &[(&str, &str)] = &[
     ("invoice_lines", "vat_code_id"),
     ("credit_note_lines", "vat_code_id"),
     ("supplier_invoice_lines", "vat_code_id"),
+    // Story 80-1c : le code TVA d'une fiche de bail, archivée comprise.
+    ("leases", "vat_code_id"),
 ];
 
 /// Les clés étrangères vers `vat_codes(id)` qui ne sont **pas** des emplois :

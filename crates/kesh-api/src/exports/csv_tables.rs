@@ -1452,7 +1452,7 @@ pub fn serialize_leases_csv<W: Write>(
         "deposit_date",
         "remark",
         "rent_account_id",
-        "vat_rate",
+        "vat_code_id",
         "active",
         "version",
         "created_at",
@@ -1481,7 +1481,7 @@ pub fn serialize_leases_csv<W: Write>(
             fmt_opt_date(l.deposit_date),
             fmt_opt_str(&l.remark),
             l.rent_account_id.to_string(),
-            fmt_decimal_scale(l.vat_rate, DEC_5_2),
+            fmt_opt_i64(l.vat_code_id),
             fmt_bool(l.active),
             l.version.to_string(),
             fmt_dt(l.created_at),
@@ -3543,7 +3543,7 @@ mod tests {
             deposit_date: None,
             remark: None,
             rent_account_id: 1,
-            vat_rate: Decimal::ZERO,
+            vat_code_id: Some(7),
             active: true,
             version: 1,
             created_at: dt,
@@ -3556,6 +3556,7 @@ mod tests {
         let cellules: Vec<&str> = ligne.split(';').collect();
         assert_eq!(cellules[3], "'=1+1", "`object_label` neutralisé : {ligne}");
         assert_eq!(cellules[11], "1.75", "taux de référence : {ligne}");
+        assert_eq!(cellules[20], "7", "code TVA, entier : {ligne}");
         assert_eq!(
             cellules[15], "4500.00",
             "garantie à deux décimales : {ligne}"

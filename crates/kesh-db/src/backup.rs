@@ -77,8 +77,9 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // (RESTRICT), sans enfant propre ; vidé avant sa fiche. Absence admise
     // (`ABSENCES_ADMISES_EPIC_37`) : une sauvegarde antérieure s'importe sans.
     "lease_rents",
-    // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts et
-    // accounts (RESTRICT) → avant eux ; **après `invoices`**, que la 80-2a
+    // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
+    // accounts et vat_codes (RESTRICT ; code TVA du loyer, Story 80-1c) → avant
+    // eux ; **après `invoices`**, que la 80-2a
     // reliera à `leases` (`invoices.lease_id`). Vidée à la remise à zéro
     // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
     // `lease_rents`.
@@ -140,7 +141,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "contacts",
     "fiscal_years",
     "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
-    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a), et par leases (Story 80-1c).
     "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.

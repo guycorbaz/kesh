@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { Plus } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Amount } from '$lib/components/ui/amount';
@@ -16,7 +15,6 @@
 	import { formatAmountOr } from '$lib/shared/utils/amount-format';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { getVatRates } from '$lib/features/vat-rates';
 	import { listLeases } from '$lib/features/leases/leases.api';
 	import type { LeaseListItem } from '$lib/features/leases/leases.types';
 	import { leaseStateTone } from '$lib/features/leases/lease-status-tone';
@@ -24,9 +22,7 @@
 		LEASE_PAGE_SIZE,
 		lastPageOffset,
 		leaseStateLabel,
-		rowRateDisabled,
-		shouldNotifyVatError,
-		type VatLoadState
+		vatCodeIssueText
 	} from '$lib/features/leases/lease-helpers';
 
 	let items = $state<LeaseListItem[]>([]);
@@ -38,10 +34,6 @@
 	let offset = $state(0);
 	// Seule la réponse la plus récente écrit (changements rapides de page ou de case).
 	let loadSeq = 0;
-
-	// Taux actifs, pour la marque « Taux désactivé » (jugée seulement une fois chargés).
-	let activeRates = $state<string[]>([]);
-	let vatLoadState = $state<VatLoadState>('loading');
 
 	const canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
@@ -71,31 +63,6 @@
 			if (seq === loadSeq) loading = false;
 		}
 	}
-
-	onMount(() => {
-		void (async () => {
-			try {
-				activeRates = (await getVatRates()).map((r) => r.rate);
-				vatLoadState = 'ready';
-			} catch {
-				vatLoadState = 'error';
-			}
-		})();
-	});
-
-	// Un seul avis : celui de la liste suffit quand elle a échoué aussi (L-2).
-	let vatErrorNotified = false;
-	$effect(() => {
-		if (
-			!vatErrorNotified &&
-			shouldNotifyVatError({ vatState: vatLoadState, listLoading: loading, listFailed: loadError })
-		) {
-			vatErrorNotified = true;
-			notifyError(
-				i18nMsg('leases-vat-load-error', 'Impossible de charger les taux de TVA : rechargez la page.')
-			);
-		}
-	});
 
 	// Relit à chaque changement de page ou de case.
 	$effect(() => {
@@ -196,17 +163,19 @@
 									data-testid="lease-state-{l.id}"
 									data-state={l.state}
 								/>
-								{#if rowRateDisabled(l, activeRates, vatLoadState)}
+								<!-- Story 80-1c : l'avertissement du code TVA, jugé par le serveur au prochain loyer
+								     (`null` pour un bail archivé ou terminé). -->
+								{#if l.vatCodeIssue !== null}
 									<Tooltip.Root>
 										<Tooltip.Trigger>
 											<StatusBadge
 												tone="warning"
-												label={i18nMsg('leases-vat-disabled-badge', 'Taux désactivé')}
-												data-testid="lease-vat-disabled-{l.id}"
+												label={i18nMsg('leases-vat-issue-badge', 'Code TVA à revoir')}
+												data-testid="lease-vat-issue-{l.id}"
 											/>
 										</Tooltip.Trigger>
 										<Tooltip.Content class="max-w-xs">
-											{i18nMsg('leases-vat-disabled-tooltip', 'Choisissez-en un nouveau dans la fiche.')}
+											{vatCodeIssueText(l.vatCodeIssue)}
 										</Tooltip.Content>
 									</Tooltip.Root>
 								{/if}
