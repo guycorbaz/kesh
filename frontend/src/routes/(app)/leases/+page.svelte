@@ -1,6 +1,17 @@
 <script lang="ts">
+	/**
+	 * La liste des baux (Story 80-1b), à la charte d'interface (Story 80-1d) : 50 lignes par page
+	 * (TA4) ; la case des archivés et la page vivent dans l'adresse (`?includeArchived=true`,
+	 * `?offset=<n>`, noms de l'API ; TA10), lues par des `$derived` sur `page.url` et écrites par
+	 * `goto(…, { replaceState })` : *Retour* depuis une fiche ramène la même vue ; une relecture garde
+	 * le tableau, atténué, sous `aria-busy` (TA6) ; une lecture en échec est un `Notice` avec
+	 * *Réessayer* (TA7) ; une ligne archivée est atténuée et garde sa pastille (TA12).
+	 */
 	import { Plus } from '@lucide/svelte';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
@@ -21,8 +32,11 @@
 	import {
 		LEASE_PAGE_SIZE,
 		lastPageOffset,
+		leaseListSearch,
+		leaseListStateFromUrl,
 		leaseStateLabel,
-		vatCodeIssueText
+		vatCodeIssueText,
+		type LeaseListState
 	} from '$lib/features/leases/lease-helpers';
 
 	let items = $state<LeaseListItem[]>([]);
@@ -30,8 +44,10 @@
 	let loading = $state(true);
 	// La lecture a échoué : la liste ne dit pas « Aucun bail », qui serait faux.
 	let loadError = $state(false);
-	let includeArchived = $state(false);
-	let offset = $state(0);
+	// La vue vient de l'adresse ; une valeur illisible y retombe sur le défaut.
+	const view = $derived(leaseListStateFromUrl(page.url.searchParams));
+	const includeArchived = $derived(view.includeArchived);
+	const offset = $derived(view.offset);
 	// Seule la réponse la plus récente écrit (changements rapides de page ou de case).
 	let loadSeq = 0;
 
@@ -39,16 +55,23 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	async function load() {
+	/** Écrit la vue dans l'adresse, sans entrée d'historique ; la relecture suit `page.url`. */
+	function navigate(next: LeaseListState) {
+		void goto(`/leases${leaseListSearch(next)}`, { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
+	async function load(v: LeaseListState) {
 		const seq = ++loadSeq;
 		loading = true;
 		loadError = false;
 		try {
-			const res = await listLeases({ includeArchived, limit: LEASE_PAGE_SIZE, offset });
+			const res = await listLeases({ includeArchived: v.includeArchived, limit: LEASE_PAGE_SIZE, offset: v.offset });
 			if (seq !== loadSeq) return;
-			// La page courante s'est vidée (fiches archivées entre-temps) : retour à la dernière page.
-			if (res.items.length === 0 && res.total > 0 && lastPageOffset(res.total, LEASE_PAGE_SIZE) < offset) {
-				offset = lastPageOffset(res.total, LEASE_PAGE_SIZE);
+			// La page courante s'est vidée (fiches archivées entre-temps) : retour à la dernière page,
+			// écrite dans l'adresse.
+			const last = lastPageOffset(res.total, LEASE_PAGE_SIZE);
+			if (res.items.length === 0 && res.total > 0 && last < v.offset) {
+				navigate({ ...v, offset: last });
 				return;
 			}
 			items = res.items;
@@ -64,15 +87,13 @@
 		}
 	}
 
-	// Relit à chaque changement de page ou de case.
+	// Relit à chaque changement de page ou de case (de l'adresse).
 	$effect(() => {
-		includeArchived;
-		offset;
-		void load();
+		void load({ includeArchived, offset });
 	});
 
-	function onToggleArchived() {
-		offset = 0;
+	function onToggleArchived(e: Event) {
+		navigate({ includeArchived: (e.currentTarget as HTMLInputElement).checked, offset: 0 });
 	}
 
 	const countLabel = $derived(
@@ -112,7 +133,7 @@
 		<input
 			id="leases-include-archived"
 			type="checkbox"
-			bind:checked={includeArchived}
+			checked={includeArchived}
 			onchange={onToggleArchived}
 			data-testid="leases-include-archived"
 		/>
@@ -124,9 +145,20 @@
 	{#if loading && items.length === 0}
 		<p class="text-sm text-text-muted" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if loadError}
-		<p class="text-sm text-destructive" role="alert" data-testid="leases-load-error">
-			{i18nMsg('leases-list-load-error', 'Impossible de charger les baux : rechargez la page.')}
-		</p>
+		<!-- Charte TA7 : une erreur de chargement n'est jamais une liste vide. -->
+		<Notice tone="erreur" data-testid="leases-load-error">
+			{i18nMsg('leases-list-load-error', 'Les baux n’ont pas pu être chargés.')}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="leases-list-retry"
+					onclick={() => void load({ includeArchived, offset })}
+				>
+					{i18nMsg('leases-list-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
 	{:else if items.length === 0}
 		<EmptyState data-testid="leases-empty">
 			{i18nMsg(
@@ -135,6 +167,12 @@
 			)}
 		</EmptyState>
 	{:else}
+		<!-- Charte TA6 : pendant une relecture, l'ancien contenu reste, atténué, sous `aria-busy`. -->
+		<div
+			data-testid="leases-results"
+			aria-busy={loading ? 'true' : undefined}
+			class={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}
+		>
 		<Table.Root data-testid="leases-table">
 			<Table.Header>
 				<Table.Row>
@@ -148,7 +186,8 @@
 			</Table.Header>
 			<Table.Body>
 				{#each items as l (l.id)}
-					<Table.Row data-testid="lease-row-{l.id}">
+					<!-- Charte TA12 : une fiche archivée reste lisible, atténuée, avec sa pastille. -->
+					<Table.Row data-testid="lease-row-{l.id}" class={l.active ? undefined : 'text-text-muted'}>
 						<Table.Cell>
 							<a href="/leases/{l.id}" class={LINK_CLASS} data-testid="lease-link-{l.id}">{l.contact.name}</a>
 						</Table.Cell>
@@ -195,8 +234,9 @@
 			{offset}
 			limit={LEASE_PAGE_SIZE}
 			count={countLabel}
-			onoffset={(o) => (offset = o)}
+			onoffset={(o) => navigate({ includeArchived, offset: o })}
 			data-testid="leases-pagination"
 		/>
+		</div>
 	{/if}
 </section>
