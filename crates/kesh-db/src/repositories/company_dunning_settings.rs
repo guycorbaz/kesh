@@ -14,8 +14,11 @@ use sqlx::{MySql, MySqlPool, Transaction};
 const COLUMNS: &str = "company_id, grace_period_days, fee_income_account_id, seeded_at, version, \
      created_at, updated_at";
 
-// La grâce par défaut (5 jours) est le DEFAULT DB de `company_dunning_settings.grace_period_days`
-// (migration 20260714000001) — le seed ne la réécrit jamais (H1 code-review).
+/// La grâce d'une société **sans ligne de réglages** (Story 118-8, #2272) : celle que la ligne aurait
+/// si elle était créée. C'est le `DEFAULT` de `company_dunning_settings.grace_period_days`
+/// (migration 20260714000001), que le seed ne réécrit jamais (H1 code-review) ; le test
+/// `default_grace_is_the_column_default` tient les deux ensemble.
+pub const DEFAULT_GRACE_PERIOD_DAYS: i32 = 5;
 
 fn settings_snapshot_json(s: &CompanyDunningSettings) -> serde_json::Value {
     serde_json::json!({

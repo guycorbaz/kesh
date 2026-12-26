@@ -26,7 +26,8 @@ use kesh_db::entities::email_template::EmailTemplateType;
 use kesh_db::entities::{Company, Language};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{
-    contacts, dunning_levels, email_templates, invoice_reminders, invoices,
+    company_dunning_settings, contacts, dunning_eligibility, dunning_levels, email_templates,
+    invoice_reminders, invoices,
 };
 use kesh_i18n::{format_date, format_money};
 
@@ -1182,6 +1183,10 @@ pub struct SendReminderBatchResponse {
 
 /// `POST /api/v1/dunning/reminders/send-batch` — Comptable+ (Story 21-5b).
 /// Envoie le **prochain niveau** à une liste de factures. Succès partiel = HTTP 200.
+///
+/// Story 118-8 (#2272) : une facture dont ce niveau n'est pas encore dû est refusée dans `failed[]`,
+/// `REMINDER_NOT_DUE_YET`, par la règle de la liste ([`dunning_eligibility::next_reminder_due_on`]).
+/// L'envoi unitaire et le rappel manuel ne l'imposent pas (D6).
 pub async fn send_reminder_batch(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1227,10 +1232,16 @@ pub async fn send_reminder_batch(
     }
 
     let levels = dunning_levels::list_all_by_company(&state.pool, company.id).await?;
-    // Story 35-5b (D1, remédiation P1 B4) : la date du jour de Zurich, lue UNE
-    // fois pour tout le lot — un lot qui franchit minuit ne compte pas « 9 » puis
-    // « 10 » jours de retard selon la facture.
-    let aujourd_hui = state.horloge.aujourd_hui();
+    let regles = ReglesDuLot {
+        levels: &levels,
+        // Lecture seule (D5) : sans ligne, la grâce que la liste emploierait en la créant.
+        grace_period_days: company_dunning_settings::find_by_company(&state.pool, company.id)
+            .await?
+            .map_or(company_dunning_settings::DEFAULT_GRACE_PERIOD_DAYS, |s| {
+                s.grace_period_days
+            }),
+        aujourd_hui: state.horloge.aujourd_hui(),
+    };
 
     // Story 71-1a (D3) : le budget du lot court depuis le début de la boucle ; une échéance
     // de Kesh déjà rendue dans le lot (un seul drapeau) arrête aussi les tentatives.
@@ -1242,16 +1253,8 @@ pub async fn send_reminder_batch(
     let mut accepted = Vec::new();
     let mut failed = Vec::new();
     for invoice_id in ids {
-        match send_one_batch_reminder(
-            &state,
-            &current_user,
-            &company,
-            invoice_id,
-            &levels,
-            aujourd_hui,
-            arret,
-        )
-        .await
+        match send_one_batch_reminder(&state, &current_user, &company, invoice_id, regles, arret)
+            .await
         {
             Ok(acc) => accepted.push(acc),
             Err(item) => {
@@ -1288,20 +1291,37 @@ impl ArretDuLot {
     }
 }
 
+/// Ce qui juge le rappel de chaque facture d'un lot, lu UNE fois avant la boucle.
+#[derive(Clone, Copy)]
+struct ReglesDuLot<'a> {
+    levels: &'a [kesh_db::entities::DunningLevel],
+    grace_period_days: i32,
+    /// Story 35-5b (D1, remédiation P1 B4) : la date du jour de Zurich, la même pour tout le
+    /// lot — un lot qui franchit minuit ne compte pas « 9 » puis « 10 » jours de retard selon
+    /// la facture.
+    aujourd_hui: chrono::NaiveDate,
+}
+
 /// Envoie le prochain niveau à UNE facture d'un lot.
 ///
 /// `Err(_)` = `FailedProposal` → `failed[]` + HTTP 200, jamais d'escalade globale
 /// (cf. doc de [`BatchItemError`]). Gardes pré-SMTP sous verrou → SMTP → enregistrement.
-/// `aujourd_hui` : la date du jour du lot, lue une fois par la route (D1).
+///
+/// Story 118-8 (#2272) : le délai se juge sous le même verrou que le niveau, avant le rendu, le
+/// quota et l'envoi. Facture refusée : rien n'est envoyé ni consommé.
 async fn send_one_batch_reminder(
     state: &AppState,
     current_user: &CurrentUser,
     company: &Company,
     invoice_id: i64,
-    levels: &[kesh_db::entities::DunningLevel],
-    aujourd_hui: chrono::NaiveDate,
+    regles: ReglesDuLot<'_>,
     arret: ArretDuLot,
 ) -> Result<AcceptedReminder, BatchItemError> {
+    let ReglesDuLot {
+        levels,
+        grace_period_days,
+        aujourd_hui,
+    } = regles;
     // Story 71-1a (D3, M1 de la P6) : une facture commencée après le budget ou après une
     // échéance est écartée **avant** tout travail — ni verrou `FOR UPDATE`, ni rendu du PDF,
     // ni jeton. Le contrôle après le rendu reste : une facture admise ici peut franchir le
@@ -1336,9 +1356,10 @@ async fn send_one_batch_reminder(
         if invoice.dunning_paused_at.is_some() {
             return Err(BatchItemError::failed("DUNNING_PAUSED"));
         }
-        let current = invoice_reminders::current_level_in_tx(&mut tx, company.id, invoice_id)
-            .await
-            .map_err(|e| BatchItemError::infra("current level", invoice_id, e))?;
+        let (current, last_reminder_at) =
+            invoice_reminders::current_level_and_last_in_tx(&mut tx, company.id, invoice_id)
+                .await
+                .map_err(|e| BatchItemError::infra("current level", invoice_id, e))?;
         let next = match next_reminder_level(levels, current) {
             Some(n) => n,
             // Dernier niveau atteint / dunning désactivé.
@@ -1349,6 +1370,19 @@ async fn send_one_batch_reminder(
                 ));
             }
         };
+        let due_on = dunning_eligibility::next_reminder_due_on(
+            invoice.due_date,
+            grace_period_days,
+            levels,
+            current,
+            last_reminder_at,
+        );
+        if !due_on.is_some_and(|date| aujourd_hui >= date) {
+            return Err(BatchItemError::failed_with(
+                "REMINDER_NOT_DUE_YET",
+                serde_json::json!({ "nextLevel": next, "dueOn": due_on }),
+            ));
+        }
         tx.commit()
             .await
             .map_err(|e| BatchItemError::infra("commit tx", invoice_id, e))?;

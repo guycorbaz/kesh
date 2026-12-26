@@ -353,6 +353,26 @@ pub async fn current_level_in_tx(
     Ok(max.unwrap_or(0))
 }
 
+/// Le niveau courant d'une facture (`0` sans rappel) et l'instant de son dernier rappel, sous tx : les
+/// rappels **non annulés**, tous canaux ; l'instant est celui du plus récent, quel que soit son niveau
+/// (Story 118-8, #2272 : ce qu'il faut au lot pour juger comme la liste).
+pub async fn current_level_and_last_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<(i16, Option<chrono::NaiveDateTime>), DbError> {
+    let (niveau, dernier): (Option<i16>, Option<chrono::NaiveDateTime>) = sqlx::query_as(
+        "SELECT MAX(level_number), MAX(sent_at) FROM invoice_reminders \
+         WHERE company_id = ? AND invoice_id = ? AND cancelled_at IS NULL",
+    )
+    .bind(company_id)
+    .bind(invoice_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok((niveau.unwrap_or(0), dernier))
+}
+
 /// Variante pool (lecture hors tx) — utile aux tests et lectures simples.
 pub async fn current_level(
     pool: &MySqlPool,

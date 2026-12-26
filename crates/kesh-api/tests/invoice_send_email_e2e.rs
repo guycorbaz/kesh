@@ -315,6 +315,17 @@ async fn seed_validated_invoice_lines(
     invoice.id
 }
 
+/// Date l'échéance de toutes les factures à 30 jours avant le jour du test : le premier rappel d'un
+/// lot est alors dû (grâce 5, délai du niveau 1 de 10 jours), quel que soit le jour où l'on
+/// teste (Story 118-8, #2272).
+async fn echues_il_y_a_30_jours(pool: &MySqlPool) {
+    sqlx::query("UPDATE invoices SET due_date = ?")
+        .bind(common::jour::jours_avant(30))
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// Seed complet PDF-ready + envoi-ready : contact avec e-mail, banque
 /// primary, facture validée. Retourne (admin_id, company_id, invoice_id).
 async fn seed_sendable(pool: &MySqlPool) -> (i64, i64, i64) {
@@ -1661,6 +1672,7 @@ async fn send_reminder_smtp_not_configured_returns_412(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), false, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -1726,6 +1738,7 @@ async fn send_reminder_cross_tenant_is_invisible(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin2", "password-admin2-e2e").await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Unitaire → 404.
     let resp = app
@@ -1782,6 +1795,7 @@ async fn send_reminder_consultation_role_returns_403(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), MockMailer::new(), true, 20).await;
     let token = login(&app, "consult", "password-consult-e2e").await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let preview = app
         .client
@@ -1895,6 +1909,7 @@ async fn send_reminder_batch_smtp_failure_is_per_invoice(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), MockMailer::failing(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -1948,6 +1963,7 @@ async fn send_reminder_batch_oversized_template_rejected_before_smtp(pool: MySql
 
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2000,6 +2016,7 @@ async fn send_reminder_batch_over_send_quota_returns_422(pool: MySqlPool) {
     // Quota d'envoi = 2, lot de 3 → impossible par construction, fenêtre vierge.
     let app = spawn_app(pool.clone(), mock.clone(), true, 2).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2074,6 +2091,7 @@ async fn send_reminder_archived_contact_reports_archived_not_missing_email(pool:
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Unitaire → 400 CONTACT_ARCHIVED (variante partagée Epic 20).
     let unit = app
@@ -2138,6 +2156,7 @@ async fn send_reminder_batch_capacity_precheck_returns_429(pool: MySqlPool) {
     // Seuil 2 : un envoi unitaire consomme 1 slot → il en reste 1, insuffisant pour un lot de 2.
     let app = spawn_app(pool.clone(), mock.clone(), true, 2).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let warmup = app
         .client
@@ -2218,6 +2237,7 @@ async fn send_reminder_batch_partial_success(pool: MySqlPool) {
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2395,6 +2415,7 @@ async fn reminder_with_nothing_due_is_refused_by_name(pool: MySqlPool) {
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let preview = app
         .client
@@ -2627,6 +2648,7 @@ async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2705,6 +2727,7 @@ async fn send_reminder_batch_entete_qui_deborde_porte_le_message(pool: MySqlPool
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2754,6 +2777,7 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2902,6 +2926,7 @@ async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlP
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 3).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let debut = std::time::Instant::now();
     let body = lot(&app, &token, &ids).await;
@@ -2963,6 +2988,7 @@ async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: 
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let body = lot(&app, &token, &ids).await;
     let acceptees = body["accepted"].as_array().unwrap().len();
@@ -3008,6 +3034,7 @@ async fn lot_les_factures_ecartees_ne_sont_ni_verrouillees_ni_rendues(pool: MySq
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Le test tient le verrou de ligne des deux factures qui seront écartées.
     let mut verrou = pool.begin().await.unwrap();
@@ -3049,6 +3076,7 @@ async fn lot_sain_inchange_avec_un_vrai_smtp(pool: MySqlPool) {
     let mailer = smtp_mailer_de_test(serveur.port(), Default::default());
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let body = lot(&app, &token, &ids).await;
     assert_eq!(body["accepted"].as_array().unwrap().len(), 3, "{body}");
@@ -3195,6 +3223,7 @@ async fn s671_reminders_write_nothing_and_snapshot_their_fees(pool: MySqlPool) {
     let batch_invoice = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
     let ecritures = journal_count(&pool).await;
 
     // Aperçu : frais saisis, bornes servies par le serveur.
@@ -3341,6 +3370,7 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Le niveau 1 (frais 0) d'abord : l'envoi unitaire n'admet pas de saut.
     let (s, r) = post_manual(
@@ -3417,6 +3447,14 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     );
 
     // De nouveau 10, puis le lot : il envoie le niveau 3 et laisse le niveau 2 à 10.
+    // Délai du niveau 3 à zéro : le lot suit aussitôt le rappel du niveau 2 (Story 118-8, #2272).
+    sqlx::query(
+        "UPDATE dunning_levels SET delay_days = 0 WHERE company_id = ? AND level_number = 3",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let (s, _) = post_manual(
         &app,
         &token,

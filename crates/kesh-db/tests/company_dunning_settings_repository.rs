@@ -250,3 +250,17 @@ async fn seed_preserves_grace_customized_before_seeding(pool: MySqlPool) {
         3
     );
 }
+
+/// Story 118-8 (#2272) — la grâce d'une société sans ligne de réglages
+/// (`DEFAULT_GRACE_PERIOD_DAYS`) est celle que la ligne prend à sa création : le `DEFAULT` de la colonne.
+#[sqlx::test(migrations = "./test-schema")]
+async fn default_grace_is_the_column_default(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "Grace Co").await;
+    let s = company_dunning_settings::get_or_create_default(&pool, company_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        s.grace_period_days,
+        company_dunning_settings::DEFAULT_GRACE_PERIOD_DAYS
+    );
+}
