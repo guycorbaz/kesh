@@ -78,7 +78,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | prête (`ready-for-dev`) |
 | **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | prête (`ready-for-dev`) |
 | **118-8-lot-de-rappels-delai** | #2272 | P2 | Lot de rappels : le serveur contrôle le délai du niveau | prête (`ready-for-dev`) |
-| **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | en validation (`drafted`), trois passes remédiées ; deux lots |
+| **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | `ready-for-dev`, validation terminée en quatre passes ; deux lots |
 
 **Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif et part de l'epic après leur fusion. **La 118-8 passe après la 118-5**, au moins après son commit #2052, dont ses tests ont besoin. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
@@ -189,3 +189,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Passe 1 de la 118-6 (Sonnet 5.6) : 0/1/5/6, remédiée.** Objectif : 15 → 14 sûres, net 8 → 6 (#731, et #2288 ouverte). Réponses du Project Lead portées (#1670, #2221, plafond du solde) ; plus aucune question ouverte.
 - **2026-12-26 — Passe 2 de la 118-6 (Opus 5.6) : 0/0/4/7, remédiée en simplifiant.** #731 sort de la story. Objectif inchangé : 14 sûres, net 6.
 - **2026-12-26 — Passe 3 de la 118-6 (Sonnet 5.6, ciblée) : 0/0/1/4, remédiée.** Décomptes inchangés.
+- **2026-12-26 — Passe 4 de la 118-6 (Haiku, ciblée) : 0/0/0/3. Validation terminée ;** les sept fiches sont prêtes.

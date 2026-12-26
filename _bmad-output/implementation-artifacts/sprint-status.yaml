@@ -1995,5 +1995,5 @@ development_status:
   118-5-tests-et-dette: ready-for-dev  # 2026-12-26 validation terminée, trois passes ; onze issues ; n'attend pas la TVA
   118-7-facture-email-reponse-perdue: ready-for-dev  # #2271 P2 ; après les 118-1 et 118-2 ; validation terminée le 2026-12-26 (P1 Fable 0/0/0/4, remédiée)
   118-8-lot-de-rappels-delai: ready-for-dev  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
-  118-6-documentation-ci-et-solde: drafted  # 2026-12-26 validation P1 (Sonnet 0/1/5/6), P2 (Opus 0/0/4/7) et P3 ciblée (Sonnet 0/0/1/4) remédiées, P4 à lancer ; sept issues et le solde (plafond de quatre, décision de Guy du 2026-12-26) ; #731 sortie ; lot A sans attente, lot B : #2006 après la TVA dans main, solde après les autres stories
+  118-6-documentation-ci-et-solde: ready-for-dev  # 2026-12-26 validation P1 (Sonnet 0/1/5/6), P2 (Opus 0/0/4/7) et P3 ciblée (Sonnet 0/0/1/4) remédiées, P4 ciblée (Haiku 0/0/0/3), validation terminée ; sept issues et le solde (plafond de quatre, décision de Guy du 2026-12-26) ; #731 sortie ; lot A sans attente, lot B : #2006 après la TVA dans main, solde après les autres stories
   epic-118-retrospective: optional

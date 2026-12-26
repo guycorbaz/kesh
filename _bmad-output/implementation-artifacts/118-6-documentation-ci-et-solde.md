@@ -1,6 +1,6 @@
 # Story 118-6 : documentation, CI et solde de l'epic (deux lots)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-6, la dernière ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code. Rien n'a été compilé ni rejoué ; seule la mesure de l'annexe a lu les PDF publiés.*
 
@@ -86,7 +86,7 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
   3. `:824`, début de la phrase suivante, dont la fin ne change pas :
      > Quand une release change la bibliothèque d'archives (`zip`) ou le format de sauvegarde, ou porte une migration, on le joue à la main, […]
   4. `:832`, première phrase, la suite du paragraphe ne change pas :
-     > **Release à migration** : l'archive de l'étape 4 porte le schéma neuf ; la version de départ peut la refuser, et ce refus est normal. On l'y importe en dernier, après l'archive de `backup/pre-upgrade/`, et l'on note la réponse.
+     > **Release à migration** : l'archive de l'étape 4 porte le schéma neuf ; la version de départ peut la refuser, et ce refus est normal. L'étape 5 importe d'abord l'archive de `backup/pre-upgrade/` ; on y importe ensuite celle de l'étape 4, et l'on note la réponse.
   5. `:834` :
      > Le script de la Story 113-4 (`kesh-gate-logs/s113-4/sens-inverse.sh`, hors dépôt) l'enchaîne. Un refus de l'archive que le manuel promet de restaurer est un P1 : la phrase du manuel serait une promesse fausse.
 
@@ -109,7 +109,7 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 
 Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 
-**Signalés, mais antérieurs à l'epic : pas dans le solde.** Chacun a son issue, ouverte ou à ouvrir (§ *Gestes de l'orchestrateur*) :
+**Signalés, mais antérieurs à l'epic : pas dans le solde.** Chacun a son issue, ouverte ou à ouvrir (§ *Gestes de l'orchestrateur*), le niveau de rappel compris, dont le défaut est confirmé (reproduit le 2026-12-26, fiche 118-8) :
 
 - Renouvellement de session sans délai (`doRefresh`) : #2288, ouverte.
 - La fenêtre du rappel manuel n'est pas bornée en hauteur. *(118-2.)* À ouvrir.
@@ -199,11 +199,11 @@ Aucune question ouverte.
 - **Tout de suite** :
   - poser le milestone v0.31.0 sur les sept issues retenues : #2006, #2234, #2064, #1943, #2221, #1822, #1447 ;
   - fermer #1670 (décision du 2026-12-26) et #1744 (preuve au tri) ;
-  - ouvrir quatre issues : la condition écrite trois fois ; la fenêtre du rappel manuel non bornée ; ses champs modifiables pendant l'enregistrement ; l'identifiant interne au compte-rendu du lot.
+  - ouvrir cinq issues : le niveau de rappel créé par l'API avant le semis des trois niveaux ; la condition écrite trois fois ; la fenêtre du rappel manuel non bornée ; ses champs modifiables pendant l'enregistrement ; l'identifiant interne au compte-rendu du lot.
 - **À l'ouverture du lot B** : figer le solde.
 - **Si le lot B part sans la TVA** : #2006 reste ouverte et passe à « Plus tard » ; le ton des avis s'ouvre en issue.
 - **À la release** : commiter les deux PDF anglais, aligner le point 4-bis du `CLAUDE.md`, fermer #1943.
-- **À la première release à migration** : ajouter l'étape de D6 au script hors dépôt, noter la réponse, fermer #1447.
+- **À la première release à migration après la fusion, la v0.31.0 elle-même (les loyers en portent une ; l'epic 118, aucune)** : ajouter l'étape de D6 au script hors dépôt, noter la réponse, fermer #1447.
 
 ## Annexe — #731, pour l'epic de nettoyage suivant
 
@@ -245,6 +245,7 @@ for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
   - **L2** : formes neuves semées, site français lu par G18. **L5** : commentaire de `types.rs`. **L6** : 118-7 non close. **L7** : liste des gestes ; #2006 garde sa priorité.
   - Décomptes : 13 = 7 retenues (cinq sûres, deux conditionnelles) + 6 sorties ; mutations : 6 → 7.
 - **2026-12-26 — Passe 3 (Sonnet 5.6, ciblée, sur `7caa86aae`) : 0/0/1/4, remédiée en un lot.** Tendance : 0/1/5/6 → 0/0/4/7 → 0/0/1/4. Aucun finding réfuté.
+- **2026-12-26 — Passe 4 (Haiku, ciblée, sur `e9c32ca8b`) : 0/0/0/3. Validation terminée.** Tendance : 0/1/5/6 → 0/0/4/7 → 0/0/1/4 → 0/0/0/3. L-A (ordre des deux imports) et L-C (issue du niveau de rappel) corrigés. L-B écarté : la v0.31.0 porte la migration des loyers (`20261224000002_leases.sql`), #1447 peut donc s'y fermer.
   - **M1** : cinquième phrase (promesse du manuel, `:824`) ; D6 donne les cinq textes finaux. Ajout au remède : « ni nouveau format », car une version refuse un format plus récent que le sien.
   - **L1** : milestones, et sort du lot B sans la TVA. **L2** : M7 ne vise que le premier cas. **L3** : état au fichier d'epic. **L4** : chaque point signalé a son issue.
   - Aucun décompte ne change : 7 retenues, 6 sorties, 7 mutations. Passe 4, ciblée, à lancer.
