@@ -147,3 +147,13 @@ lancement.
 | L'Epic 70 n'est pas dans `main` au lancement. | B-2a attend ; B-1 et B-3 n'en dépendent pas. |
 | Une rubrique aux relevés et une date d'effet en cours de période demandent un relevé à cette date. | L'aperçu du chantier C le demande ; le manuel le dit. |
 | Trois migrations dans une release. | Leur ordre se contrôle sur une base peuplée par la dernière version publiée. |
+
+## Matière TVA reçue du contributeur (2026-12-26), à reprendre au kickoff
+
+Rien n'est décidé ici ; ce qui change le comportement se soumet au Project Lead.
+
+- **Acompte de charges sur un passif** : il suit le bail, soumis à la TVA si le loyer l'est, exclu sinon. Seule la facture refuse aujourd'hui un compte qui n'est pas de produit : une exception bornée au compte de passif désigné suffit. L'imputation finale reste sans TVA ; attention au code par défaut du compte de produit, qui la compterait deux fois. Seul un complément facturé porte de la TVA.
+- **Acomptes supérieurs à la part due** : note de crédit de décompte qui cite les factures d'acompte, au taux d'origine (art. 27 al. 4 et 41 LTVA ; Info TVA 16, ch. 2.5.1), remboursée ou déduite des loyers suivants. Kesh n'a pas ce document : l'avoir est total, et refusé sur une facture réglée. Story à prévoir. Pas de facture fournisseur au nom du locataire : la correction deviendrait de l'impôt préalable.
+- **Électricité au compteur du locataire** : livraison imposable au taux normal, même si le loyer est exclu (Info secteur 17, ch. 6.3.2.2 et 8.4.3). La ligne doit pouvoir porter un autre code que le bail : un code par rubrique, celui du bail par défaut. L'électricité des locaux communs suit le bail.
+- **Facture de plusieurs mois avec un code imposable** : admise si le taux est le même à la date de la facture et pour tous les mois couverts, refusée sinon avec la raison. Ouvre la porte levée par le repli de la 80-5a (AC-10), quand la TVA de la v0.30.0 sera dans `main`.
+- **Loyer payé avant la date de sa facture** : l'avance d'un mois reste réservée aux loyers sans taxe, jugés sur le code de la ligne et non sur le montant.
