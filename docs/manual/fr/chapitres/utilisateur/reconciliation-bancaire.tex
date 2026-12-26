@@ -31,7 +31,7 @@ Une facture candidate reçoit un score, somme de trois critères (le paiement d'
 % R2060
 \begin{itemize}
     \item Si l'un des deux noms contient l'autre tel quel, accents compris, le client est \textbf{reconnu}~: «~Peter Muster~» dans «~Herr Peter Muster~». % R2061
-    \item Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents~; «~ü~», «~ue~» et «~u~» se valent. Si les deux noms ont exactement les mêmes mots, le client est \textbf{reconnu}~: «~Müller Anna~» pour «~Anna Müller~». % R2062
+    \item Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents~; un «~e~» placé juste après un «~a~», un «~o~» ou un «~u~» ne compte pas, et «~ß~» vaut «~ss~». Ainsi «~ü~», «~ue~» et «~u~» se valent, de même «~ä~», «~ae~» et «~a~», ou «~ö~», «~oe~» et «~o~»~; «~Michael~» et «~Michal~» sont donc le même mot. Si les deux noms ont exactement les mêmes mots, le client est \textbf{reconnu}~: «~Müller Anna~» pour «~Anna Müller~». % R2062
     \item Si tous les mots du nom le plus court se retrouvent, en mots entiers, dans l'autre, et qu'il en compte au moins deux, le nom est \textbf{douteux}~: Kesh montre les deux noms et vous demande de confirmer (\S\ref{sec:ligne-en-attente}). Ainsi «~Muller Anna~» pour «~Anna Maria Müller~». % R2063
     \item Dans les autres cas, le nom ne compte pas~: «~Muller~» seul pour «~Anna Müller~». % R2064
 \end{itemize}
@@ -144,14 +144,14 @@ Pour imputer une transaction autrement qu'à la candidate affichée, utilisez le
 
 \begin{itemize}
     \item \textbf{le nom est douteux}~: la ligne montre le nom qu'écrit la banque et celui du client. Cochez \emph{C'est bien ce client}, ou prenez une autre facture par \emph{Choisir une autre facture}, si la ligne a d'autres factures candidates~; % R2068
-    \item \textbf{le nom correspond à plusieurs clients} qui ont chacun une facture candidate~: la ligne ne propose aucune facture. \emph{Choisir la facture} ouvre la liste de toutes les factures client candidates~; pour des clients de même nom, leur numéro de client et leur localité, s'ils sont saisis, suivent le nom. Cochez-en une, puis \emph{Choisir la facture}~; \emph{Annuler} ou la touche Échap ne change rien. Kesh demande de choisir même si un seul des montants est exact. % R2069
+    \item \textbf{le nom correspond à plusieurs clients} qui ont chacun une facture candidate, et la facture au meilleur score est celle de l'un d'eux~: la ligne ne propose aucune facture. \emph{Choisir la facture} ouvre la liste de toutes les factures client candidates~; pour des clients de même nom, leur numéro de client et leur localité, s'ils sont saisis, suivent le nom. Cochez-en une, puis \emph{Choisir la facture}~; \emph{Annuler} ou la touche Échap ne change rien. Kesh demande de choisir même si un seul des montants est exact. % R2069
 \end{itemize}
 
 Kesh ne demande rien quand la \textbf{référence QR} ou le \textbf{numéro complet} de la facture désigne la facture proposée~: le paiement dit alors laquelle il règle. % R2070
 
 Une ligne cochée qui attend votre réponse retient tout le lot~: \emph{Accepter} reste grisé et la page dit pourquoi. Répondez, ou décochez la ligne. \emph{Rejeter}, \emph{Écriture manuelle} et \emph{Régler des factures…} restent offerts. % R2071
 
-Votre réponse se modifie jusqu'à l'acceptation. Elle tient quand la liste est relue, tant que la facture, son reste dû et ses frais de rappel ne changent pas~; sinon, la ligne dit que votre réponse n'est plus valable, et il faut la vérifier. Elle se perd si vous quittez la page. % R2072
+Votre réponse se modifie jusqu'à l'acceptation. Elle tient quand la liste est relue, tant que la facture, son reste dû et ses frais de rappel ne changent pas~; sinon, la ligne dit que votre réponse n'est plus valable, et il faut la vérifier~; ce message s'efface à votre nouvelle réponse ou, si la ligne n'en demande plus, quand vous la cochez. Elle se perd si vous quittez la page. % R2072
 
 La confirmation revient à chaque paiement, tant que la fiche du client n'écrit pas le nom comme la banque. Complétez la fiche --- ce nom s'imprime sur la facture ---, ou demandez au client d'indiquer le numéro de la facture, qui suffit. % R2073
 
