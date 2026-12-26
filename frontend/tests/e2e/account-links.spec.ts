@@ -807,7 +807,10 @@ test.describe('56-5', () => {
 	});
 
 	test('Journaux : le numéro d’une écriture basse ouvre l’écriture ; Retour rend le rapport, sans Générer, à sa hauteur', async ({ page }) => {
-		test.setTimeout(120_000);
+		// Le rapport Journaux de tout l'exercice et `axe` sur ses lignes occupent le navigateur 70 à 80 s
+		// au calme, et plus de 120 s quand la machine est chargée (rejoué sur `main` : 2,0 min, puis deux
+		// dépassements). Le plafond laisse cette marge ; il ne masque aucune attente du serveur.
+		test.setTimeout(240_000);
 		const fy = await exerciceDuJour(page);
 		const { lignes } = await compteEtEcritures(page, 'J', 12);
 		const derniere = lignes[11].entryId;
@@ -821,7 +824,7 @@ test.describe('56-5', () => {
 		await axeSansViolation(page);
 		const rapport = page.url();
 		await page.getByTestId(testId).dispatchEvent('click');
-		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`));
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`), { timeout: 15000 });
 		// Toujours la vue (D13) : le bouton « Modifier » d'un administrateur, aucun formulaire.
 		await expect(page.getByTestId('edit-entry')).toBeVisible({ timeout: 15000 });
 		await page.goBack();
