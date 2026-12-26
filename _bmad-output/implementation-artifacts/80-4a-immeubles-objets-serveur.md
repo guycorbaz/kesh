@@ -287,6 +287,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   refusent, sous un message qui ne parle que des majuscules et des accents ; un nom qui contient un caractère invisible ou
   de contrôle **parmi des caractères visibles** (« Lac⟨saut de ligne⟩4 ») est admis ; une adresse ou une description faite
   de seuls caractères invisibles aussi.
+- **Angle mort assumé, revue de code P2** : `is_invisible` ne couvre pas tous les signes sans dessin (U+202E, U+2066,
+  U+FE0F, U+034F, U+3164) ; un nom fait de ces seuls signes est admis et paraît vide. Aucun clavier ne les produit seuls ;
+  sans effet sur les comptes.
 - **Périmètre exclu** : `leases` et sa fiche (80-4b) ; les écrans (80-4c) ; les colonnes de charges de l'immeuble ; la
   répartition ; les données de démonstration.
 
@@ -357,6 +360,9 @@ Aucune question ouverte.
   la population du test de remise à zéro ; L5, trois règles au manuel. Dans le même lot, hors findings : « supprimer » et
   non « effacer » dans les textes français visibles (charte, VO2). Migration inchangée. Reste une passe ciblée sur ce
   commit.
+- **2026-12-26 — Revue de code, passe 2 (Sonnet 5.6, ciblée, sur `fe821e3e8`)** : 0/0/0/1. L1, signes sans dessin hors
+  de `is_invisible` : écrit aux angles morts, non codé. **Revue terminée**, deux passes (Fable, Sonnet), tendance 0/0/0/5 →
+  0/0/0/1. Restent le gate complet et l'E2E complet.
 
 ## Dev Agent Record
 
