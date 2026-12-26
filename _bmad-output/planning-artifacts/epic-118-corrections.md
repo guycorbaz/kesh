@@ -1,0 +1,139 @@
+# Epic 118 — Corrections : rappels, contact en double, trois lots sans risque
+
+*Kickoff du 2026-12-26 (Opus 5.6).* Branche : `epic/118-corrections`, partie de `main` (`d739ad788`).
+
+**Release visée** : v0.31.0 (les loyers, seconde moitié de janvier ; échéance du milestone : 2027-01-25 ; numéro provisoire), après la v0.30.0, celle de la TVA. **Ni migration, ni changement du contrat de l'API.** L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+
+## Objectif
+
+Corriger trois défauts que l'utilisateur rencontre quand le réseau ou le serveur d'envoi hésite :
+
+- un rappel parti est annoncé comme non parti, et un second e-mail peut partir ;
+- un envoi de rappel refusé ne se voit pas si la fenêtre a été fermée entre-temps ;
+- un contact est créé en double après une coupure.
+
+Le reste de l'epic solde des issues sans risque : textes, accessibilité, tests, dette, documentation.
+
+## Décisions du Project Lead (2026-12-26)
+
+- **Un epic de correction, six stories au plus** : deux ou trois défauts de comportement, une issue par story, puis trois lots sans risque.
+- **Il n'attend pas la release et ne la retarde pas.** Une story non close à la coupure sort vers un epic ultérieur, avec ses issues.
+- **Release 0.31.0**, celle des loyers, après la 0.30.0 de TVA.
+- **#2155 et #1358 passent de P3 à P2.** Étiquettes et milestone v0.31.0 posés par l'orchestrateur le même jour, relus sur GitHub.
+
+Reste au Project Lead, non tranché : le reclassement de #2006, qui lui est soumis depuis le 2026-12-20. Elle garde ici sa priorité actuelle, P3.
+
+## Liste soumise au contributeur : réponse attendue
+
+La liste des issues ci-dessous est soumise à l'agent du contributeur (règle du 2026-12-04). **Sa réponse est attendue.** D'ici là :
+
+- les fiches 118-3 à 118-6 ne s'écrivent pas ;
+- la liste des lots peut changer ; le décompte se refait alors.
+
+Les fiches 118-1 et 118-2 ne touchent aucun fichier de la TVA ni des prestataires, hors catalogues, manuel et compteur de clés.
+
+## Décompte au kickoff
+
+Relevé le 2026-12-26 par les commandes du `CLAUDE.md` :
+
+| Mesure | Valeur |
+|---|---|
+| Issues ouvertes | **785** |
+| Bugs ouverts (`bug` ou `known-failure`) | **256** |
+| P1 / P2 / P3 / P4 | 4 / 65 / 356 / 300 (après le reclassement de #2155 et #1358) |
+
+Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. Le décompte du tag précédent (v0.30.0) n'existe pas encore : il s'ajoute ici au tag.
+
+**Les quatre P1 ne sont pas pris ici** : #2252, #2253 et #2266 relèvent de la TVA (contributeur), #958 de la story 113-3 (v0.29.1).
+
+## Objectif de fermeture
+
+**23 issues sûres**, dont 10 bugs. Un objectif, non une barrière.
+
+| Partie | Sûres | Regroupent plusieurs points | Conditionnelles |
+|---|---|---|---|
+| 118-1 à 118-3 | 3 | — | — |
+| 118-4 | 9 | — | 5 |
+| 118-5 | 6 | 5 | 6 |
+| 118-6 | 5 | — | 7 |
+| **Total** | **23** | **5** | **18** |
+
+- Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
+- Une conditionnelle qui tient s'ajoute aussi. Celle qui ne tient pas reste ouverte, et la clôture le dit.
+
+## Stories
+
+| Story | Issue | Priorité | Objet | État |
+|---|---|---|---|---|
+| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | fiche rédigée, à valider |
+| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | fiche rédigée, à valider |
+| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue | fiche plus tard |
+| **118-4-ecrans-et-textes** | lot | P3, P4 | Écrans partagés et textes d'interface | fiche plus tard |
+| **118-5-tests-et-dette** | lot | P3, P4 | Tests, dette Rust, téléchargement des rapports (#2006) | fiche plus tard |
+| **118-6-documentation-et-ci** | lot | P3, P4 | Documentation, manuels, CI | fiche plus tard |
+
+**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les autres sont indépendantes. Pas de story de solde : la borne de six est atteinte ; la dette de l'epic se corrige dans ses stories, sinon va en issue.
+
+### Les trois lots, tels que triés
+
+« (c) » : conditionnelle. « (g) » : regroupe plusieurs points. « (TVA) » : touche un fichier de la TVA, attend l'entrée des Epics 86 et 87 dans `main`.
+
+**118-4** — 9 sûres, 5 conditionnelles :
+
+- sûres : #2230, #2247, #2245, #2224 (TVA), #2231 (TVA), #2227 (TVA), #2229, #2096, #1790 ;
+- (c) : #1931, #1185, #1202, #1005, #1340 (elles changent un lien, une correspondance ou une borne de saisie).
+
+**118-5** — 11 classées fermes au tri (#2006 comprise), 6 conditionnelles :
+
+- sûres : #2006 (TVA pour `vat_periods.rs`), #2032, #2052, #2233, #1514, #1283 ;
+- (g) : #834, #864, #865, #806, #770 ;
+- (c) : #1278, #994, #1654, #862, #788, #761 ; quatre au plus, pour tenir la borne de quinze issues par lot.
+
+**118-6** — 5 sûres, 7 conditionnelles :
+
+- sûres : #2234, #2064, #1943, #2221, #731 ;
+- (c) : #2164 (à borner, avec l'Epic 77), #1670 (accord du Project Lead), #1744, #1822, #2220 (TVA), #1447, #1498.
+
+**#2006** : `span.enter()` est tenu à travers des `.await`, à cinq endroits de `routes/reports.rs` et deux de `routes/vat_periods.rs`. Le modèle du remède est dans `routes/exports.rs` (`.instrument`). Si la fiche établit que le défaut change ce que l'utilisateur voit (téléchargement qui échoue par intermittence), elle le dit au Project Lead avant le développement.
+
+**Une issue qui révèle un vrai défaut de comportement sort de son lot** et suit son propre chemin.
+
+## Modules et fichiers touchés
+
+| Story | Modules | Fichiers principaux |
+|---|---|---|
+| 118-1 | frontend (rappels) | `routes/(app)/invoices/reminders/+page.svelte`, `shared/utils/unknown-outcome.ts` (commentaire), catalogues (une clé), `facturation.tex` |
+| 118-2 | frontend (rappels) | `features/reminders/{ReminderSendDialog,ManualReminderDialog}.svelte`, `routes/(app)/invoices/reminders/+page.svelte` (commentaires), `facturation.tex` |
+| 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/supplier-invoices/SupplierCreatePanel.svelte` |
+| 118-4 | frontend (domaines à arrêter à la fiche), i18n | champ de compte, choix d'un contact, fiches d'écriture et d'avoir, lots de paiement, modèles d'e-mail, catalogues |
+| 118-5 | kesh-api, kesh-core, kesh-db, tests E2E | `routes/reports.rs`, `routes/vat_periods.rs`, `letterings.rs`, `bank-import.spec.ts` |
+| 118-6 | documentation, manuels, CI | à arrêter à la fiche |
+
+La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot.
+
+## Dépendances
+
+- **118-1, 118-2** : aucune. **118-2 suit 118-1.**
+- **118-3** : aucune dépendance ; recoupement avec l'Epic 72 (ci-dessous).
+- **118-4, 118-5, 118-6** : les issues marquées (TVA) attendent l'entrée des Epics 86 et 87 dans `main` (v0.30.0). Le reste du lot n'attend pas.
+- **Ne bloque rien.**
+
+## Recoupements
+
+Relevés le 2026-12-26 par comparaison des branches avec `main` :
+
+- **Epic 72** (comptes clients) : `contacts/+page.svelte` ↔ 118-3.
+- **Epics 86 et 87** (TVA, contributeur) : `journal-entries/[id]` ↔ #2224, #2231 ; `credit-notes/[id]` ↔ #2227 ; `vat_periods.rs` ↔ #2006 ; `kesh-report/src/pdf.rs` ↔ #2220.
+- **#2233 n'attend pas** : le tri donnait `letterings.rs` changé par la branche de la TVA. La comparaison ne montre que son test, `letterings_lexical.rs`.
+- **Epics 70, 72, 80, 116 et TVA** : les quatre catalogues, `i18n-keys.test.ts` et `facturation.tex` ↔ 118-1 (118-2 pour le manuel seul). Chaque story garde son bloc ; le compteur `sitesTotal` se recompte après chaque fusion.
+- **Aucune de ces branches ne touche** la page des rappels ni ses fenêtres.
+
+## Critères de fin
+
+1. Chaque story retenue est `done`, ou sortie vers un epic ultérieur avec ses issues, et la clôture le dit.
+2. Gate complet et E2E complet verts à la clôture de chaque story ; `textes_coherents` pour toute story qui touche manuel ou catalogues.
+3. Recette visuelle pour 118-1, 118-2, 118-3 et 118-4, captures hors du dépôt.
+4. Gate complet et E2E complet verts sur la tête de l'epic, sauf clôture dans les 48 h avant la coupure.
+5. Nombre d'issues et de bugs recompté sur GitHub, avec l'écart à l'objectif et sa cause.
+6. Aucune migration, aucune route ni champ d'API changé (`git diff` de `crates/kesh-db/migrations/` et de `docs/api-external.md` vérifié).
+7. L'epic passe alors à `ready-for-release`.
