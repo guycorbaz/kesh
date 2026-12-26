@@ -4154,14 +4154,27 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		expect(accepter(view).disabled).toBe(false);
 	});
 
-	it('Consultation : les deux noms, ou la phrase seule ; ni case, ni bouton', async () => {
-		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
-		const view = await monter([homonymes(1), douteux(2)]);
-		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toContain('plusieurs clients');
-		expect(texte(view.getAllByTestId('reconciliation-row')[0])).not.toMatch(/F-2\d|Marc Rossi/);
-		expect(texte(rangee(view, 2).getByTestId('proposal-review-reason'))).toContain('Client : Marc Antonio Rossi.');
-		for (const t of ['proposal-review-choose', 'proposal-review-other', 'proposal-review-confirm']) {
-			expect(view.queryAllByTestId(t), t).toHaveLength(0);
+	it('la facture partie, plus aucune candidate : la ligne le dit ; la cocher lève la phrase', async () => {
+		const view = await repondrePuisRelire([ligne(1, null, []), ligne(2, null, [[22, 'Anna Müller']])]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-lost')), `${tx}`).toContain('votre réponse n’est plus valable');
+		}
+		// Plus aucun choix ni confirmation n'est demandé : cocher la ligne vaut geste, et d'elle seule.
+		await cocher(view, 1);
+		expect(rangee(view, 1).queryByTestId('proposal-review-lost')).toBeNull();
+		expect(rangee(view, 2).getByTestId('proposal-review-lost')).toBeTruthy();
+		await cocher(view, 2);
+		expect(rangee(view, 2).queryByTestId('proposal-review-lost')).toBeNull();
+	});
+
+	it('la phrase tient à la coche tant que la ligne attend une réponse', async () => {
+		const view = await repondrePuisRelire([
+			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [23, 'Marc Rossini']]),
+			ligne(2, CONFIRM, [[22, 'Anna Maria Müller']]),
+		]);
+		for (const tx of [1, 2]) {
+			await cocher(view, tx);
+			expect(rangee(view, tx).getByTestId('proposal-review-lost'), `${tx}`).toBeTruthy();
 		}
 	});
 });
