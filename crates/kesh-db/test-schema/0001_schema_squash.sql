@@ -1102,19 +1102,23 @@ CREATE TABLE `journal_entry_number_sequences` (
   CONSTRAINT `chk_jens_next_positive` CHECK (`next_number` >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `lease_rents`;
+DROP TABLE IF EXISTS `lease_amounts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `lease_rents` (
+CREATE TABLE `lease_amounts` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `lease_id` bigint(20) NOT NULL,
   `valid_from` date NOT NULL,
   `rent_amount` decimal(19,2) NOT NULL,
+  `charges_regime` varchar(16) NOT NULL DEFAULT 'included',
+  `charges_amount` decimal(19,2) DEFAULT NULL,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_lease_rents_lease_date` (`lease_id`,`valid_from`),
-  CONSTRAINT `fk_lease_rents_lease` FOREIGN KEY (`lease_id`) REFERENCES `leases` (`id`),
-  CONSTRAINT `chk_lease_rents_rent` CHECK (`rent_amount` > 0 and `rent_amount` <= 1000000000)
+  UNIQUE KEY `uq_lease_amounts_lease_date` (`lease_id`,`valid_from`),
+  CONSTRAINT `fk_lease_amounts_lease` FOREIGN KEY (`lease_id`) REFERENCES `leases` (`id`),
+  CONSTRAINT `chk_lease_amounts_rent` CHECK (`rent_amount` > 0 and `rent_amount` <= 1000000000),
+  CONSTRAINT `chk_lease_amounts_regime` CHECK (cast(`charges_regime` as char charset binary) in ('included','flat','advance','statement')),
+  CONSTRAINT `chk_lease_amounts_charges` CHECK (cast(`charges_regime` as char charset binary) in ('flat','advance') and `charges_amount` is not null and `charges_amount` > 0 or cast(`charges_regime` as char charset binary) in ('included','statement') and `charges_amount` is null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `leases`;
@@ -1124,8 +1128,7 @@ CREATE TABLE `leases` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
   `contact_id` bigint(20) NOT NULL,
-  `object_label` varchar(255) NOT NULL,
-  `object_address` varchar(500) DEFAULT NULL,
+  `unit_id` bigint(20) NOT NULL,
   `start_date` date NOT NULL,
   `fixed_term` tinyint(1) NOT NULL DEFAULT 0,
   `end_date` date DEFAULT NULL,
@@ -1140,6 +1143,9 @@ CREATE TABLE `leases` (
   `deposit_bank` varchar(255) DEFAULT NULL,
   `deposit_date` date DEFAULT NULL,
   `remark` text DEFAULT NULL,
+  `billing_months` tinyint(4) NOT NULL DEFAULT 1,
+  `billing_anchor_month` tinyint(4) NOT NULL DEFAULT 1,
+  `standing_order` tinyint(1) NOT NULL DEFAULT 0,
   `rent_account_id` bigint(20) NOT NULL,
   `vat_code_id` bigint(20) DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT 1,
@@ -1149,13 +1155,16 @@ CREATE TABLE `leases` (
   PRIMARY KEY (`id`),
   KEY `idx_leases_company_active` (`company_id`,`active`),
   KEY `idx_leases_contact` (`contact_id`),
+  KEY `idx_leases_unit` (`unit_id`,`active`),
   KEY `idx_leases_rent_account` (`rent_account_id`),
   KEY `idx_leases_vat_code` (`vat_code_id`),
   CONSTRAINT `fk_leases_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `fk_leases_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`),
   CONSTRAINT `fk_leases_rent_account` FOREIGN KEY (`rent_account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `fk_leases_unit` FOREIGN KEY (`unit_id`) REFERENCES `building_units` (`id`),
   CONSTRAINT `fk_leases_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
-  CONSTRAINT `chk_leases_object_label_not_empty` CHECK (char_length(trim(`object_label`)) > 0),
+  CONSTRAINT `chk_leases_billing_months` CHECK (`billing_months` in (1,3,6,12)),
+  CONSTRAINT `chk_leases_billing_anchor_month` CHECK (`billing_anchor_month` >= 1 and `billing_anchor_month` <= 12),
   CONSTRAINT `chk_leases_end_after_start` CHECK (`end_date` is null or `end_date` >= `start_date`),
   CONSTRAINT `chk_leases_fixed_term_end` CHECK (`fixed_term` = 0 or `end_date` is not null),
   CONSTRAINT `chk_leases_notice_months` CHECK (`notice_months` is null or `notice_months` >= 0 and `notice_months` <= 24),

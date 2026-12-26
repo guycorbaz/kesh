@@ -1,7 +1,6 @@
 -- Story 80-1a (#223) — la fiche de bail : `leases` (une fiche = un locataire et
--- un objet loué) et `lease_rents` (l'historique daté du loyer, « dès le <date> :
--- loyer X »). Les acomptes de charges ne figurent pas sur la fiche (décision de
--- Guy du 2026-12-05) : aucune colonne d'acompte.
+-- un objet d'un immeuble) et `lease_amounts` (l'historique daté du loyer et du
+-- régime de ses charges, « dès le <date> : loyer X, charges comprises »).
 --
 -- Story 80-1c : la fiche porte un code TVA facultatif (`vat_code_id`, clé vers
 -- `vat_codes`, `RESTRICT`) au lieu d'un taux. Cette migration, non publiée, a
@@ -9,8 +8,12 @@
 --
 -- Story 80-4a : récrite sur place le 2026-12-26 (toujours non publiée : ni dans
 -- `main`, ni dans aucun tag). Elle crée aussi, avant `leases`, `buildings` (les
--- immeubles) et `building_units` (leurs objets, loués ou non). `leases` et
--- `lease_rents` ne changent pas.
+-- immeubles) et `building_units` (leurs objets, loués ou non).
+--
+-- Story 80-4b : récrite sur place le 2026-12-26, une seconde et dernière fois
+-- (toujours non publiée). `leases` désigne un objet (`unit_id`) au lieu d'un
+-- texte libre, porte la périodicité de la facturation et l'ordre permanent ;
+-- `lease_amounts` remplace `lease_rents`.
 --
 -- NON BREAKING (P1, P3 de la Migration breaking policy du CLAUDE.md) : quatre
 -- `CREATE TABLE`, aucune table existante touchée. `kesh_version_min_required`
@@ -21,7 +24,7 @@
 -- une sauvegarde qui porte ces tables. Le retour en arrière passe par la
 -- sauvegarde d'avant la mise à jour, ou par le SQL qui la défait :
 --
---   DROP TABLE lease_rents;
+--   DROP TABLE lease_amounts;
 --   DROP TABLE leases;
 --   DROP TABLE building_units;
 --   DROP TABLE buildings;
@@ -38,6 +41,14 @@
 -- nomme ce champ `usage`. L'unicité du nom d'un immeuble (par société) et du
 -- libellé d'un objet (par immeuble) vaut archivés compris ; elle suit la
 -- collation `utf8mb4_unicode_ci`, qui ne distingue ni la casse ni les accents.
+--
+-- `leases.billing_anchor_month` : un mois où une période de facturation commence ;
+-- sans effet pour un bail mensuel. `lease_amounts.charges_regime` : la base
+-- connaît quatre régimes, le serveur n'en admet que deux pour l'instant
+-- (`included`, `statement`) ; la liste se compare en `BINARY`, casse comprise.
+--
+-- Index `idx_leases_unit` : le refus de deux baux qui se chevauchent, et celui
+-- d'effacer un objet que cite un bail, cherchent les baux d'un objet.
 --
 -- Index `idx_leases_rent_account` : les gardes du plan comptable (compte du
 -- loyer rendu compte de regroupement, mis en devise, désigné compte de gains ou
@@ -86,8 +97,7 @@ CREATE TABLE leases (
     id BIGINT NOT NULL AUTO_INCREMENT,
     company_id BIGINT NOT NULL,
     contact_id BIGINT NOT NULL,
-    object_label VARCHAR(255) NOT NULL,
-    object_address VARCHAR(500) NULL,
+    unit_id BIGINT NOT NULL,
     start_date DATE NOT NULL,
     fixed_term BOOLEAN NOT NULL DEFAULT FALSE,
     end_date DATE NULL,
@@ -102,6 +112,9 @@ CREATE TABLE leases (
     deposit_bank VARCHAR(255) NULL,
     deposit_date DATE NULL,
     remark TEXT NULL,
+    billing_months TINYINT NOT NULL DEFAULT 1,
+    billing_anchor_month TINYINT NOT NULL DEFAULT 1,
+    standing_order BOOLEAN NOT NULL DEFAULT FALSE,
     rent_account_id BIGINT NOT NULL,
     vat_code_id BIGINT NULL,
     active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -113,11 +126,14 @@ CREATE TABLE leases (
         FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT,
     CONSTRAINT fk_leases_contact
         FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_leases_unit
+        FOREIGN KEY (unit_id) REFERENCES building_units(id) ON DELETE RESTRICT,
     CONSTRAINT fk_leases_rent_account
         FOREIGN KEY (rent_account_id) REFERENCES accounts(id) ON DELETE RESTRICT,
     CONSTRAINT fk_leases_vat_code
         FOREIGN KEY (vat_code_id) REFERENCES vat_codes(id) ON DELETE RESTRICT,
-    CONSTRAINT chk_leases_object_label_not_empty CHECK (CHAR_LENGTH(TRIM(object_label)) > 0),
+    CONSTRAINT chk_leases_billing_months CHECK (billing_months IN (1, 3, 6, 12)),
+    CONSTRAINT chk_leases_billing_anchor_month CHECK (billing_anchor_month >= 1 AND billing_anchor_month <= 12),
     CONSTRAINT chk_leases_end_after_start CHECK (end_date IS NULL OR end_date >= start_date),
     CONSTRAINT chk_leases_fixed_term_end CHECK (fixed_term = FALSE OR end_date IS NOT NULL),
     CONSTRAINT chk_leases_notice_months CHECK (notice_months IS NULL OR (notice_months >= 0 AND notice_months <= 24)),
@@ -126,19 +142,28 @@ CREATE TABLE leases (
     CONSTRAINT chk_leases_deposit_amount CHECK (deposit_amount IS NULL OR (deposit_amount >= 0 AND deposit_amount <= 1000000000)),
     INDEX idx_leases_company_active (company_id, active),
     INDEX idx_leases_contact (contact_id),
+    INDEX idx_leases_unit (unit_id, active),
     INDEX idx_leases_rent_account (rent_account_id),
     INDEX idx_leases_vat_code (vat_code_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE lease_rents (
+CREATE TABLE lease_amounts (
     id BIGINT NOT NULL AUTO_INCREMENT,
     lease_id BIGINT NOT NULL,
     valid_from DATE NOT NULL,
     rent_amount DECIMAL(19,2) NOT NULL,
+    charges_regime VARCHAR(16) NOT NULL DEFAULT 'included',
+    charges_amount DECIMAL(19,2) NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (id),
-    CONSTRAINT fk_lease_rents_lease
+    CONSTRAINT fk_lease_amounts_lease
         FOREIGN KEY (lease_id) REFERENCES leases(id) ON DELETE RESTRICT,
-    CONSTRAINT uq_lease_rents_lease_date UNIQUE (lease_id, valid_from),
-    CONSTRAINT chk_lease_rents_rent CHECK (rent_amount > 0 AND rent_amount <= 1000000000)
+    CONSTRAINT uq_lease_amounts_lease_date UNIQUE (lease_id, valid_from),
+    CONSTRAINT chk_lease_amounts_rent CHECK (rent_amount > 0 AND rent_amount <= 1000000000),
+    CONSTRAINT chk_lease_amounts_regime
+        CHECK (BINARY charges_regime IN ('included', 'flat', 'advance', 'statement')),
+    CONSTRAINT chk_lease_amounts_charges CHECK (
+        (BINARY charges_regime IN ('flat', 'advance') AND charges_amount IS NOT NULL AND charges_amount > 0)
+        OR (BINARY charges_regime IN ('included', 'statement') AND charges_amount IS NULL)
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
