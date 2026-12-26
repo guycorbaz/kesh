@@ -107,7 +107,8 @@ impl ChargesRegime {
 pub struct AmountEntry {
     /// Date dès laquelle la ligne vaut.
     pub valid_from: NaiveDate,
-    /// Montant du loyer (CHF, deux décimales au plus).
+    /// Loyer d'**un mois**, quelle que soit la périodicité du bail (CHF, deux
+    /// décimales au plus).
     pub rent_amount: Decimal,
     /// Régime des charges.
     pub charges_regime: ChargesRegime,
