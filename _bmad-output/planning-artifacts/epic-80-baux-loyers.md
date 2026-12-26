@@ -117,7 +117,8 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   dans son immeuble ; surface et volume sont facultatifs et positifs ; un immeuble ou un objet cité par un bail ne
   s'efface pas, il s'archive ; qui peut créer, modifier, archiver ; l'export et la sauvegarde portent les deux tables.
 - **Reprend.** Les patrons de la 80-1a : entité et dépôt, audit, sites de sauvegarde et d'export, liste des tests à
-  tenir à jour (compte des tables de l'export, registre des routes, absences admises de l'import).
+  tenir à jour (liste des 41 tables exportées, compte des 55 tables de la sauvegarde, registre des routes, absences
+  admises de l'import).
 - **Dépend de.** Rien.
 
 #### 80-4b — Fiche de bail reprise, serveur
@@ -226,8 +227,8 @@ l'adresse de l'objet, avec `unit_id`, la périodicité et l'ordre permanent), `l
 - Les **données de démonstration** et les **jeux de l'E2E** qui créent un bail créent d'abord un immeuble et un objet.
 - Une **sauvegarde** produite par la branche avant la récriture porte `lease_rents` : elle ne s'importe plus. Ce ne
   sont que des pièces d'essai, à jeter.
-- Les sites qui nomment les tables se reprennent : absences admises de l'import, tables exportées et leur compte
-  dans les tests, registre d'audit.
+- Les sites qui nomment les tables se reprennent : absences admises de l'import, tables exportées (41 avant la
+  80-4a, 43 après) et tables de la sauvegarde (55, puis 57), registre d'audit.
 - La **recette de montée** n'est pas touchée : elle part de la dernière image publiée, qui ne porte pas cette
   migration.
 - **Vérifié le 2026-12-26** : la migration n'est ni dans `main` ni dans aucun tag, et la production tourne en 0.29.0 ;
@@ -272,7 +273,8 @@ lot par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
 **Recoupements à surveiller.**
 
-- `crates/kesh-db/src/backup.rs`, `tests/migrations_upgrade_path.rs`, le compte des tables de l'export et les compteurs
+- `crates/kesh-db/src/backup.rs`, `tests/migrations_upgrade_path.rs`, la liste des tables exportées, le compte des
+  tables de la sauvegarde et les compteurs
   de `docs/migrations-idempotence-audit.md` : toute branche qui porte une migration (Epic 70, epics de la TVA du
   contributeur) ; ils se recomptent après la fusion.
 - `crates/kesh-api/src/routes/invoice_pdf_service.rs` : aussi touché hors de l'epic par la story de l'issue #2218.

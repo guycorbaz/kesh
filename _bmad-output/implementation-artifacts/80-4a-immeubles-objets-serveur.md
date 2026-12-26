@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: draft (passe 2 de validation remédiée ; passe suivante à lancer)
+Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
@@ -62,7 +62,8 @@ afin que mes baux, puis mes décomptes de charges, désignent toujours le même 
   `ABSENCES_ADMISES_EPIC_37` (dernières entrées : les deux tables des baux), garde
   `absences_admises_epic_37_sont_gardees`.
 - `crates/kesh-api/src/exports/global.rs` : `TABLES_EXPORTEES`, `lire!`, `push_csv!`, garde
-  `export_couvre_toutes_les_tables` ; `exports/csv_tables.rs` : `serialize_leases_csv` (patron).
+  `export_couvre_toutes_les_tables` (elle cherche les tables orphelines, elle ne compte rien) ; `exports/csv_tables.rs`
+  : `serialize_leases_csv` (patron).
 - Tests qui énumèrent les tables : `kesh-api/src/pre_upgrade_backup/tests.rs` (`TABLES_EN_ATTENTE`),
   `kesh-api/tests/admin_full_export_e2e.rs` (55 fichiers `ndjson`), `admin_full_import_e2e.rs`, `exports_global_e2e.rs`,
   `onboarding_audit_e2e.rs` (`EMPTY_BEFORE_RESET`), `textes_coherents.rs`. La garde des décimales
@@ -126,7 +127,9 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
    jointure sur `buildings.company_id`. Une fonction du dépôt porte cette jointure une seule fois. Un immeuble ou un objet
    d'une autre société rend `404` sur toutes les routes. La jointure se lit **sans verrou** ; seule la ligne de l'objet,
    ou celle de l'immeuble, se verrouille ensuite par son identifiant — jamais par une jointure verrouillante, qui
-   prendrait les deux dans l'ordre du plan.
+   prendrait les deux dans l'ordre du plan. À la modification et à la réactivation d'un objet, `active` de l'immeuble se
+   lit lui aussi **sans verrou** : un archivage de l'immeuble au même instant peut passer entre les deux, course bénigne
+   et assumée ; le prendre après l'objet s'interbloquerait avec l'effacement de l'immeuble.
 9. **AC-9 — Version.** Verrou optimiste comme les baux : version périmée → `409 OPTIMISTIC_LOCK_CONFLICT`, même à corps
    identique ; un `PUT` sans changement n'écrit rien, ni version ni audit.
 10. **AC-10 — Archiver et réactiver.** Un élément archivé ne se modifie pas : `409 BUILDING_ARCHIVED` ou
@@ -158,8 +161,8 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
     *Corps* : immeuble `{ name, address }` ; objet `{ label, usage, description, floorArea, volume }` (`usage` :
     `dwelling` par défaut) ; `version` en plus au `PUT`, seule à l'archivage et à la réactivation. *Réponses* : immeuble
     `{ id, name, address, active, unitCount, version, createdAt, updatedAt }`, `unitCount` comptant **tous** les objets,
-    archivés compris ; objet `{ id, building: { id, name, active }, label, usage, description, floorArea, volume, active,
-    version, createdAt, updatedAt }`. La liste des immeubles n'a que les actifs, sauf `includeArchived=true`.
+    archivés compris ; la fiche d'un immeuble (`GET …/{id}`) y ajoute `units: [objet…]` ; objet
+    `{ id, building: { id, name, active }, label, usage, description, floorArea, volume, active, version, createdAt, updatedAt }`. La liste des immeubles n'a que les actifs, sauf `includeArchived=true`.
 
     Listes non paginées : une société a quelques dizaines d'objets (angle mort assumé). Consultation : `403` sur les
     écritures ; clé d'API de lecture : `403 API_KEY_READ_ONLY` ; clé d'écriture : comme un comptable. L'immeuble d'un
@@ -175,11 +178,13 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 14. **AC-14 — Sauvegarde et import.** `building_units`, puis `buildings`, dans `TABLES_TO_TRUNCATE`, **après `leases`** et
     avant `companies` ; deux `Absence::Table` à `ABSENCES_ADMISES_EPIC_37`, migration `20261224000002`. Une sauvegarde de
     la dernière version publiée s'importe, les quatre tables vides ; une sauvegarde qui porte un immeuble et un objet
-    revient à l'identique (aller-retour) ; la remise à zéro d'une installation vide les deux tables.
+    revient à l'identique (aller-retour) ; la remise à zéro d'une installation vide les deux tables. `TABLES_TO_TRUNCATE`
+    et les fichiers `ndjson` de la sauvegarde passent de 55 à **57**.
 15. **AC-15 — Export.** `buildings.csv` et `building_units.csv` (toutes les colonnes, sous leur nom et dans l'ordre de la
     table : l'en-tête dit `unit_usage`, seul le JSON de l'API dit `usage`), archivés compris, **bornés à la société**, les
-    objets par jointure sur `buildings`, textes libres échappés comme les autres. `TABLES_EXPORTEES` passe de 55 à **57**,
-    recompté par la garde ; `export-global-content-includes` nomme les immeubles et les objets, quatre locales et repli.
+    objets par jointure sur `buildings`, les quatre textes libres (`name`, `address`, `label`,
+    `description`) neutralisés par `txt` ou `fmt_opt_str`, chacun prouvé par un test. `TABLES_EXPORTEES` passe de 41 à
+    **43** ; `export-global-content-includes` nomme les immeubles et les objets, quatre locales et repli.
 
 ### Textes et documents
 
@@ -210,7 +215,9 @@ Tests rouges d'abord. Noms proposés :
 - Sauvegarde et export : `full_import_of_a_backup_without_buildings_leaves_them_empty`,
   `full_import_round_trip_keeps_buildings_and_units` (`admin_full_import_e2e.rs`) ;
   `export_global_immeubles_et_objets_scopes_par_societe` (`exports_global_e2e.rs`, deux sociétés, un objet chacune, patron
-  `export_global_baux_et_loyers_scopes_par_societe`) ; et les énumérations de l'état des lieux.
+  `export_global_baux_et_loyers_scopes_par_societe`) ; à côté de `serialize_leases_csv_neutralise_le_libelle_de_l_objet`
+  (`exports/csv_tables.rs`), `serialize_buildings_csv_neutralise_nom_et_adresse` et
+  `serialize_building_units_csv_neutralise_libelle_et_description` ; et les énumérations de l'état des lieux.
 
 Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
@@ -224,6 +231,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M6 | contrôle de l'immeuble archivé retiré, un geste après l'autre (création, modification, réactivation d'un objet) | `objet_dans_un_immeuble_archive_refuse` |
 | M7 | jointure sur `buildings.company_id` retirée de la lecture d'export des objets | `export_global_immeubles_et_objets_scopes_par_societe` |
 | M8 | lecture partagée de l'immeuble rendue simple à la création d'un objet | `creer_un_objet_attend_l_effacement_de_l_immeuble` |
+| M9 | neutralisation retirée d'un texte libre des deux CSV, un après l'autre | `serialize_buildings_csv_neutralise_nom_et_adresse`, `serialize_building_units_csv_neutralise_libelle_et_description` |
 
 ## Tâches
 
@@ -255,11 +263,13 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
     lisent ;
   - tableau `keshrefus` de la sous-section : nom ou libellé pris, champ hors bornes, immeuble qui a des objets, élément
     archivé, élément actif à réactiver ;
-  - l'export et la sauvegarde portent les deux tables : `exports-de-souverainete.tex` (deux fichiers, liste « Baux ») ;
+  - l'export et la sauvegarde portent les deux tables : `exports-de-souverainete.tex` (deux fichiers, liste « Baux » ;
+    immeubles et objets à la phrase R004 des éléments archivés ; surface et volume à celle des colonnes à deux
+    décimales) ;
   - administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« crée deux tables » → quatre, et les routes
     neuves au paragraphe des intégrations) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (« ajoute deux
     tables » → quatre) ; `securite.tex` : compte du registre, et immeubles et objets aux rôles Comptable et Consultation.
-- [ ] **T8 — Mutations** M1 à M8 consignées ; commit.
+- [ ] **T8 — Mutations** M1 à M9 consignées ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet, contrôles du frontend (un catalogue et un repli changent), E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -323,6 +333,14 @@ Aucune question ouverte.
   corrigés : décompte des objets verrouillant ; test et mutation M6 étendus aux trois gestes ; liste des usages comparée
   en binaire. L1 naît du correctif de la passe 1. Tendance, L communs compris : passe 1, 3 MEDIUM et 7 LOW ; passe 2, 0
   MEDIUM et 3 LOW. Après la passe : 18 critères, 10 tâches, 8 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 1 (M1), LOW 3 (L1 à L3), plus L4, commun à la 80-4b. Tous
+  d'origine, aucun né de la passe 2, aucun réfuté. **Corrigés** : neutralisation des textes libres des deux CSV prouvée
+  (deux tests, M9) ; `units` nommé dans la fiche d'un immeuble ; lecture sans verrou de l'immeuble à la modification et à
+  la réactivation d'un objet ; deux phrases de l'export au manuel ; comptes recomptés à la source (41 tables exportées, 55
+  à la sauvegarde). Tendance, LOW communs compris : passe 1, 3 MEDIUM et 7 LOW ; passe 2, 0 et 3 ; passe 3, 1 et 4. Après
+  la passe : 18 critères, 10 tâches, 9 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 

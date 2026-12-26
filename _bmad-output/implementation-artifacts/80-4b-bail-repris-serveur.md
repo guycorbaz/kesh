@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: draft (passe 2 de validation remédiée ; passe suivante à lancer)
+Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -103,7 +103,8 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
    ou `advance` → `400 LEASE_CHARGES_REGIME_NOT_AVAILABLE`, `details { field: "chargesRegime", rentIndex, regime }` ;
    régime inconnu → `LEASE_FIELD_INVALID` ; un montant de charges sous `included` ou `statement` → `LEASE_FIELD_INVALID`,
    `details { field: "chargesAmount", rentIndex }`. Le refus des deux régimes tient en **une seule fonction**, que
-   l'Epic 117 retire.
+   l'Epic 117 retire. Les refus de l'historique qui nommaient `rents` disent `details { field: "amounts" }`, nom JSON
+   du champ neuf ; `rentIndex` reste.
 5. **AC-5 — Périodicité.** `billingMonths` hors de 1, 3, 6, 12, ou `billingAnchorMonth` hors de 1 à 12 →
    `LEASE_FIELD_INVALID` avec son champ. Pour un bail mensuel, l'ancrage est sans effet ; il s'enregistre tel quel.
 6. **AC-6 — La grille des périodes**, fonction pure : `periode_de_la_grille(mois, billing_months, anchor) -> (début, fin)`
@@ -129,10 +130,15 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
    (AC-11) ; (c) verrou de la ligne de l'objet, par son identifiant, où `active` se relit ; (d) lecture **verrouillante**
    des baux de l'objet. C'est le verrou de l'objet qui sérialise. Mais la pré-lecture (b) a ouvert l'instantané de la
    transaction (`REPEATABLE READ`, première lecture non verrouillante) : une lecture simple en (d) manquerait un bail
-   validé pendant l'attente. Les écritures passent sous `retry_on_deadlock`.
+   validé pendant l'attente. Les écritures passent sous `retry_on_deadlock`. **`JOINS` ne change pas** : `read_in_tx`
+   lit la fiche par une jointure `FOR UPDATE`, qui verrouillerait aussi l'objet et l'immeuble ; leur libellé, leur nom et
+   l'adresse viennent de sous-requêtes scalaires ou d'une seconde lecture.
 10. **AC-10 — Objet disponible.** À la création : objet introuvable ou d'une autre société → `400 LEASE_UNIT_INVALID` ;
     objet ou immeuble archivé → `400 LEASE_UNIT_ARCHIVED` ; `details { field: "unitId" }`. Contrôle dans la
-    transaction (AC-9, b et c). À la réactivation : objet ou immeuble archivé → même refus. Au `PUT` : pas de
+    transaction (AC-9, b et c) ; objet effacé pendant l'attente du verrou → `LEASE_UNIT_INVALID`. À la réactivation, objet
+    ou immeuble archivé → **`409`** `LEASE_UNIT_ARCHIVED`, `details { unitId }` : le corps ne porte pas ce champ, c'est
+    l'état qui refuse, comme `ACCOUNT_PARENT_ARCHIVED` à la réactivation d'un compte et `BUILDING_ARCHIVED` à celle d'un
+    objet. Le guide de l'API dit les deux statuts. Au `PUT` : pas de
     recontrôle, un objet archivé depuis n'empêche pas de modifier la fiche.
 11. **AC-11 — Ni le locataire ni l'objet ne changent.** Un `PUT` dont `contactId` ou `unitId`, présent, diffère de la
     fiche → `409 LEASE_TENANT_IMMUTABLE` ou `409 LEASE_UNIT_IMMUTABLE`, `details { field }`. Absent ou égal : admis.
@@ -160,9 +166,11 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     vient d'une seconde lecture, simple, de `building_units` et `buildings`. `objectLabel` devient « immeuble, objet » :
     deux immeubles peuvent avoir un « Logement 1 ».
 16. **AC-16 — Sauvegarde, import, export.** `lease_amounts` remplace `lease_rents` dans `TABLES_TO_TRUNCATE`, les absences
-    admises, `TABLES_EXPORTEES` (57, inchangé) ; `lease_amounts.csv` remplace `lease_rents.csv` ; `leases.csv` suit la
-    table. Ordre de vidage : `lease_amounts`, `leases`, `building_units`, `buildings`. Aller-retour prouvé avec un bail
-    trimestriel, un régime `statement` et un ordre permanent.
+    admises, `TABLES_EXPORTEES` (43, inchangé ; 57 à la sauvegarde, inchangé aussi) ; `lease_amounts.csv` remplace
+    `lease_rents.csv` ; `leases.csv` suit la table. Ordre de vidage : `lease_amounts`, `leases`, `building_units`,
+    `buildings`. Aller-retour prouvé avec un bail trimestriel, un régime `statement` et un ordre permanent.
+    `serialize_leases_csv_neutralise_le_libelle_de_l_objet` perd son champ : il se reporte sur `remark`, sous un nom qui
+    le dit ; il ne se supprime pas.
 17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues et dans `textes_coherents.rs` ;
     `docs/api-external.md`, § « Fiches de bail » récrit (corps, refus, « Ce qui se contrôle au `PUT` », colonnes des
     CSV, date du prochain loyer).
@@ -193,8 +201,9 @@ Tests rouges d'abord. Noms proposés :
   première, on exige le refus.
 - `kesh-api`, `tests/leases_e2e.rs` : reprise des tests existants au contrat neuf ; `locataire_ne_se_change_pas` (remplace
   `locataire_se_change_au_put_et_n_est_controle_que_s_il_change`), `objet_ne_se_change_pas`,
-  `objet_archive_refuse_a_la_creation`, `objet_d_une_autre_societe_refuse`, `objet_loue_ne_s_efface_pas`, chaque refus
-  avec ses `details`, filtres et recherche de la liste.
+  `objet_ou_immeuble_archive_refuse_a_la_creation`, `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive`,
+  `put_d_un_bail_dont_l_objet_est_archive_admis`, `objet_d_une_autre_societe_refuse`, `objet_loue_ne_s_efface_pas`,
+  chaque refus avec ses `details`, filtres et recherche de la liste.
 
 Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
@@ -209,6 +218,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M7 | refus du locataire changé retiré | `locataire_ne_se_change_pas` |
 | M8 | filtre de société retiré du contrôle de l'objet | `objet_d_une_autre_societe_refuse` |
 | M9 | périodicité ignorée par `prochain_loyer_facturable` | `prochain_loyer_trimestriel_saute_au_trimestre` |
+| M10 | contrôle de l'objet et de l'immeuble archivés retiré de la réactivation | `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive` |
 
 Le verrou de l'objet retiré **seul** ne fait pas rougir ce test : la lecture verrouillante attend déjà le bail non validé
 de l'autre transaction. La mutation survit, on le consigne ; le verrou se justifie par l'ordre unique et par l'effacement
@@ -258,7 +268,7 @@ de l'objet (AC-12).
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
   tables de la 80-4a inchangé. La 80-5a complète la phrase sur le bail archivé (Q5).
-- [ ] **T9 — Mutations** M1 à M9 consignées ; commit.
+- [ ] **T9 — Mutations** M1 à M10 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -270,7 +280,7 @@ de l'objet (AC-12).
   (Q5), qui vient à la **80-5a** (AC-15), et la limite de période d'un changement de périodicité, à la **80-5a-bis**
   (AC-3).
 - **Cas rares, écrits et non codés** : le compte d'une fiche fausse, archivée puis remplacée, ne se libère plus par une
-  réactivation ; une remise des clés en cours de mois donne deux baux qui se suivent dans le même
+  réactivation, son code TVA non plus ; une remise des clés en cours de mois donne deux baux qui se suivent dans le même
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
@@ -290,8 +300,9 @@ de l'objet (AC-12).
 
 ## Questions au Project Lead
 
-**Ouvertes** : Q1 et Q3, non encore posées au Project Lead ; la fiche suit la recommandation en attendant. **Tranchées par
-lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
+**Ouvertes** : Q1 et Q3, transmises au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
+développement peut commencer sans elles ; **la réponse à Q3 est due avant le T8** (phrase R1946 du manuel). **Tranchées
+par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
 
 - **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
   80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
@@ -340,6 +351,14 @@ lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
   libérer un bail archivé sans fin ; phrases du manuel et du guide que la réactivation contrôlée rend fausses ; avis
   d'année non réglée d'un bail annuel ; liste des régimes en binaire. Tendance, L communs compris : passe 1, 3 MEDIUM et
   9 LOW ; passe 2, 0 MEDIUM et 5 LOW. Après la passe : 18 critères, 11 tâches, 9 mutations, 2 questions ouvertes (Q1, Q3).
+
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 7 (L5 à L11), plus L4, commun à la 80-4a. Tous d'origine,
+  aucun réfuté. **Corrigés** : échéance de Q3 (L5) ; objet et immeuble archivés prouvés à la création, à la réactivation
+  et au `PUT`, mutation M10 (L6) ; `JOINS` inchangé (L7) ; objet effacé pendant l'attente (L8) ; `field: "amounts"` (L9) ;
+  test de neutralisation reporté sur `remark` (L10) ; `409` et non `400` à la réactivation, d'après la convention du
+  dépôt (L11). Tendance, LOW communs compris : passe 1, 3 MEDIUM et 9 LOW ; passe 2, 0 et 5 ; passe 3, 0 et 8. Après la
+  passe : 18 critères, 11 tâches, 10 mutations, 2 questions ouvertes (Q1, Q3).
 
 ## Dev Agent Record
 
