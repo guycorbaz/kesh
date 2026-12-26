@@ -27,9 +27,9 @@ Relevé par `gh issue list` le 2026-12-27 : **803** issues ouvertes (798 au tag 
 
 Le tri du 2026-12-27 a relu au code 253 des 268 bugs, en cinq lots (`kesh-gate-logs/e119/tri-1.md` à `tri-5.md`) : 89 fermes, 39 conditionnelles, 9 déjà corrigées, 66 qui demandent un vrai travail, 49 réservées, 1 doublon (#1399).
 
-**Objectif de la vague 1 : 52 bugs fermés** : les 44 fermes, cinq conditionnelles que Guy a levées le 2026-12-27 (#1416, #1344, #942, #999, #1714), et trois que l'agent du contributeur a rendues libres le même jour (#1816, #1831, #1487). **55 issues listées**, avec trois autres hors de l'objectif : #2290 (P2) et #1006, levées au code, et #1400, dont une part reste ouverte (voir la 119-1).
+**Objectif de la vague 1 : 53 bugs fermés** : les 44 fermes, cinq conditionnelles que Guy a levées le 2026-12-27 (#1416, #1344, #942, #999, #1714), et trois que l'agent du contributeur a rendues libres le même jour (#1816, #1831, #1487), et une issue neuve sur le fichier pain.001, trouvée par la validation. **56 issues listées**, avec trois autres hors de l'objectif : #2290 (P2) et #1006, levées au code, et #1400, dont une part reste ouverte (voir la 119-1).
 
-**Bilan net attendu : 30 à 40 bugs de moins du fait de l'epic**, non 52 (estimation). Ce qui le fausse :
+**Bilan net attendu : 30 à 40 bugs de moins du fait de l'epic**, non 53 (estimation). Ce qui le fausse :
 
 - **les bugs que l'epic fera ouvrir** : la préparation de l'Epic 118 en a ouvert huit pour quatorze issues retenues ; à ce rythme ou un peu moins, dix à vingt ici ;
 - **les bugs neufs venus d'ailleurs** : du 13 au 26 décembre, 95 bugs ouverts et 141 fermés ; 57 des 92 issues `bug` ouvertes dans ces deux semaines le sont encore (seize portent sur la TVA). **À ce rythme, la vague 1 seule ne fait pas baisser le stock** : la baisse vient de la somme des epics ;
@@ -53,9 +53,9 @@ Développables en parallèle : **aucun fichier de code n'est nommé par deux sto
 
 Chemins : `R` = `frontend/src/routes/(app)`, `F` = `frontend/src/lib/features`, `A` = `crates/kesh-api/src`.
 
-### 119-1-doublons-contacts-pdf-serveur (11 : 7 fermes, 1 levée, 3 G)
+### 119-1-doublons-contacts-pdf-serveur (11 : 6 fermes, 1 levée, 3 G, 1 neuve)
 
-Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-report.
+Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-payment.
 
 | Issue | Prio | Prémisse relue | Geste |
 |---|---|---|---|
@@ -69,10 +69,11 @@ Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-report.
 | #1229 | P4 | `pdf.rs:354` et `:804` : 46 caractères ; un texte en capitales larges déborde | Couper à la largeur |
 | #942 (G) | P3 | `kesh-qrbill/src/validation.rs:332` : seuls U+2019 et U+2014 s'ajoutent au § 4.1.1 ; `texte.rs:27`, `texte_code`, ne replie qu'eux | Admettre et replier aussi U+2018, « “ », « ” », U+2013, U+2026 et les traits de #1400 ; composer les formes décomposées à l'émission |
 | #1400 (G) | P3 | `texte.rs:62` : `repli` ignore U+2212, U+2010 et U+2011, retirés à l'encodage | Les imprimer « - », lignes chiffrées et commentaires compris |
-| #1442 | P4 | `kesh-report/src/project_report.rs:438` : `round_dp(2)`, au pair | `MidpointAwayFromZero`, test au demi |
+| *neuve, numéro à venir* | P2 | `kesh-payment/src/pain001/mod.rs:111` : `leaf()` écrit les noms tels quels ; une apostrophe typographique rend le fichier non conforme au schéma de SIX (prouvé par `xmllint`) | Composer et replier à l'écriture du fichier, avant le contrôle des longueurs |
 
 - **#2290, condition levée** : l'issue laisse la fiche dire si les niveaux manquants se complètent. Proposition : **ne pas compléter**. S'il existe déjà un niveau, Kesh n'en ajoute aucun et note le semis comme fait : il n'invente pas de rappels que l'utilisateur n'a pas voulus.
 - **#1416** : le contrôle des doublons **refuse** ; la règle s'écrit au manuel, exposants compris.
+- **#942 et l'issue neuve sortent ou partent ensemble** : #942 seule laisserait entrer plus de noms fautifs dans le pain.001. Les caractères qu'on ne sait pas remplacer (grec, cyrillique) : question ouverte à Guy (Q1 de la fiche).
 - **#942** : « … » deviendrait trois points, donc un texte plus long : il reste refusé, et le manuel le dit (tranché le 2026-12-27). Elle change aussi des fichiers de tests communs avec la TVA, l'Epic 41, l'Epic 115 et la 118-8 (liste à la fiche). Composer à l'émission couvre les contacts comme l'assistant, sans toucher `onboarding.rs` (119-2).
 - **#1400** : le grec et le cyrillique disparaissent toujours. Ouvrir une issue pour cette part avant de fermer #1400 : solde nul, d'où sa place hors de l'objectif.
 - **#942 et #1400** : les empreintes ne doivent pas bouger. Aucun des signes repliés n'y est saisi, relevé sur `main` et sur la TVA ; seul « … » y paraît, celui que Kesh ajoute en coupant un texte trop long (`rendu_avant_apres.rs:966`) : **ne pas replier celui-là**. Le rendu des factures non figées change, ce que Guy accepte.
@@ -143,9 +144,9 @@ Modules : lots de paiement, factures fournisseur (liste et import), rapprochemen
 
 - **Contrainte** : `ReconciliationProposals.svelte` est changé par la TVA et par l'Epic 116. Le geste reste dans les trois fenêtres ; la « relecture différée » que proposent les issues est écartée. Même motif que la 118-2.
 
-### 119-5-rapports-et-controle-des-milestones (7 : 6 fermes, 1 G ; et un outil)
+### 119-5-rapports-et-controle-des-milestones (8 : 7 fermes, 1 G ; et un outil)
 
-Modules : `R/reports/+page.svelte` et ses tests ; connexion ; `scripts/` et la CI ; kesh-db et kesh-api pour #1487. Quatre travaux sans fichier commun, chacun dans ses commits.
+Modules : `R/reports/+page.svelte` et ses tests ; connexion ; `scripts/` et la CI ; kesh-db et kesh-api pour #1487 ; kesh-report pour #1442, venue de la 119-1. Cinq travaux sans fichier commun, chacun dans ses commits.
 
 | Issue | Prio | Prémisse relue | Geste |
 |---|---|---|---|
@@ -156,6 +157,7 @@ Modules : `R/reports/+page.svelte` et ses tests ; connexion ; `scripts/` et la C
 | #1721 | P4 | `ledgerPeriodInvalid` n'est pas recalculé par `selectTab` | Le recalculer à l'entrée sur l'onglet ; invite si la période est incomplète |
 | #1714 (G) | P3 | `R/+layout.ts:11` : renvoi à `/login` sans l'adresse demandée ; `routes/login/+page.svelte:88` : `goto('/')` | Passer l'adresse demandée et y revenir après la connexion |
 | #1487 | P4 | `kesh-db/src/repositories/fx_revaluation.rs:597-615` : `revaluation_label` écrit toujours « (non réalisé) » | « (réalisé) » quand le solde en devise du compte est nul (`devise_net`) ; voir ci-dessous |
+| #1442 | P4 | `kesh-report/src/project_report.rs:438` : `round_dp(2)`, au pair | `MidpointAwayFromZero`, test au demi |
 
 Page délicate : #1716, #1720 et #1723, qui touchent son historique et ses gestes du pointeur, attendent la vague 2.
 
@@ -413,3 +415,4 @@ Les 66 « pas simples » du tri. #1399, soixante-septième à l'origine, passe �
 - **2026-12-27** — Epic composé. Prémisses des 46 premières issues de la vague 1 relues au code. Aucune prémisse fausse parmi elles ; deux corrections au tri : #1703 se fait sans toucher `accounts.rs`, et #1412 reste dans sa fenêtre. Décisions de Guy du même jour portées : un epic de bugs par release, v0.32.0 consacrée aux bugs, contrôle des milestones (outil à la 119-5), #2092 en vague 2.
 - **2026-12-27, réponses de Guy** — Six issues entrent en vague 1 (#1416, #1344, #942, #1400, #999, #1714), cinq en vague 2 (#1423, #1399, #859, #1213, #1765). Objectif : 44 → 49. Recoupements corrigés : 116-5 et 116-6 (tests de trois fenêtres) et 118-7 (`bank_accounts.rs`), que la première version disait sans fichier commun.
 - **2026-12-27, réponse de l'agent du contributeur** — Les 52 issues sont confirmées ; #1816, #1831 (119-2) et #1487 (119-5) entrent en vague 1, #1888 en vague 2, prémisses relues au code. Objectif : 49 → 52, 55 issues listées. #1416 et #942 alignées sur la fiche 119-1. Recoupements : Epic 115 et 41-7 ajoutés, 80-5a corrigée.
+- **2026-12-27, validation P1 des 119-1 et 119-2** — Une issue neuve (pain.001 et signes typographiques, P2, numéro à venir) entre à la 119-1, liée à #942 ; #1442 passe à la 119-5. Objectif : 52 → 53, 56 issues listées.

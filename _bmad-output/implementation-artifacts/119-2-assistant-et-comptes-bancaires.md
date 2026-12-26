@@ -28,7 +28,7 @@ Chemins : `A` = `crates/kesh-api/src/routes` ; `P` = `frontend/src/routes/(app)/
 | 4 | #1345 | P4 | `A/onboarding.rs` |
 | 5 | #1831 | P4 | `A/bank_accounts.rs`, quatre catalogues |
 | 6 | #1344 | P3 | `O`, quatre catalogues |
-| 7 | #1004 | P3 | `O` |
+| 7 | #1004 | P3 | `O`, quatre catalogues |
 | 8 | #1006 | P4 | `O`, quatre catalogues |
 | 9 | #2183 | P3 | `P` |
 | 10 | #1361 | P3 | `P`, `frontend/src/lib/features/bank-accounts/BankAccountJournalLinkForm.svelte`, quatre catalogues |
@@ -81,6 +81,8 @@ Corriger les deux commentaires qui décrivent la limite (`A/bank_accounts.rs`, a
 2. s'il n'y a pas de compte principal ou si le lien change, appeler `refuse_if_not_postable_in_tx` (§ 1).
 
 **Test rouge.** Étape franchie avec le lien 1020, remise à 6 par le montage, 1020 rendu non imputable en base : renvoyer le même lien avec un autre nom de banque → 200, lien gardé (400 aujourd'hui). Contre-preuve : un lien **changé** vers un groupe → `400 ACCOUNT_NOT_POSTABLE`. `bank_step_validates_like_the_creation` reste vert, non modifié.
+
+**Manuel.** `onboarding.tex`, étape du compte bancaire : « Un compte lié devenu groupe reste accepté si vous ne le changez pas ; un nouveau choix doit être un compte imputable. »
 
 **Si § 1 sort**, son aide se fait ici ; **si § 2 sort**, sa relecture aussi.
 
@@ -139,7 +141,7 @@ Ce seul ordre donne le point 4. Phrases visibles sous le côté grisé, citées 
 - un lien absent des options proposées, mais présent dans le plan lu, y est ajouté par `withCurrentAccount`, comme à la page des comptes ;
 - un lien introuvable dans le plan lu (compte archivé, ou liste en échec) : tant que l'utilisateur ne touche pas au sélecteur, **ne pas envoyer** `journalAccountId`. Absent veut dire inchangé pour le serveur. Le champ devient facultatif dans `BankAccountStepPayload`, son commentaire suit.
 
-Pendant cette lecture, les champs de texte sont inactifs et l'envoi est retenu. **Si elle échoue**, l'envoi reste retenu, avec le motif et un bouton *Réessayer* : envoyer à l'aveugle écraserait. « Configurer plus tard » reste actif. L'échec de la seule liste du plan garde son comportement.
+Pendant cette lecture, les champs de texte sont inactifs et l'envoi est retenu. **Si elle échoue**, l'envoi reste retenu, avec le motif et un bouton *Réessayer* (clés neuves, quatre locales) : envoyer à l'aveugle écraserait. « Configurer plus tard » reste actif. L'échec de la seule liste du plan garde son comportement.
 
 **Test rouge.** Fichier neuf `frontend/src/routes/onboarding/onboarding-bank-prefill.test.ts` : compte existant, envoi sans rien toucher → les cinq valeurs repartent à l'identique ; lien vide → `null`, pas 1020 ; aucun compte → 1020 ; compte archivé lié → champ absent du corps ; lecture en échec → rien ne part, *Réessayer* relit. `onboarding-bank-step.test.ts` ne simule pas `fetchCompanyCurrent` : lui donner une réponse sans compte, sans changer ses attentes.
 
@@ -171,14 +173,15 @@ Pendant cette lecture, les champs de texte sont inactifs et l'envoi est retenu. 
 
 **Correctif.** Une prop `onConflict`, que la page branche sur `refreshAfterVersionConflict(err, true)` (elle couvre aussi le compte clos ou archivé). Dans les deux `catch`, une seule fonction :
 
-- sur `OPTIMISTIC_LOCK_CONFLICT`, le message devient « Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire. » ; sinon, celui du serveur ;
-- puis `await onConflict?.(err)`. **Ne plus lire de prop après** : la page a pu fermer le formulaire.
+- `refreshAfterVersionConflict` rend désormais un booléen, celui de `reload()` (`false` si elle n'a rien relu) ; ses appelants actuels l'ignorent. `onConflict` le transmet ;
+- sur `OPTIMISTIC_LOCK_CONFLICT` **et relecture réussie**, le message devient « Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire. » ; sinon, celui du serveur : ne jamais dire « relu » quand la relecture a échoué ;
+- donc `const relu = await onConflict?.(err)` d'abord, le message ensuite. **Ne plus lire de prop après** : la page a pu fermer le formulaire.
 
 Rien d'autre : la page rend un nouvel objet `bankAccount`, l'effet existant remet la sélection sur le lien relu, et l'envoi suivant lit la nouvelle version. Le test ci-dessous le prouve ; s'il dément l'effet, remettre la sélection depuis la page.
 
 La clé existante `bank-accounts-conflict-reloaded` (« enregistrez de nouveau ») ne convient pas : après la remise au lien relu, le bouton est inactif.
 
-**Test rouge.** Dans `bank-accounts-conflict-page.test.ts` : 409 à *Lier*, compte relu en version 2 avec un autre lien → le sélecteur le montre, le message aussi, le clic suivant part avec la version 2. Deuxième cas : seul le nom a changé, lien identique → le choix non enregistré revient au lien enregistré. Troisième : *Délier*. Quatrième : compte relu clos → formulaire fermé, avis.
+**Test rouge.** Dans `bank-accounts-conflict-page.test.ts` : 409 à *Lier*, compte relu en version 2 avec un autre lien → le sélecteur le montre, le message aussi, le clic suivant part avec la version 2. Deuxième cas : seul le nom a changé, lien identique → le choix non enregistré revient au lien enregistré. Troisième : *Délier*. Quatrième : compte relu clos → formulaire fermé, avis. Cinquième : la relecture échoue → le message du serveur, pas « relu ».
 
 **Manuel.** `comptes-bancaires.tex:214`, dernière phrase (« ne relisent pas encore… rechargez la page ») : la remplacer par la règle.
 
@@ -186,7 +189,7 @@ La clé existante `bank-accounts-conflict-reloaded` (« enregistrez de nouveau �
 
 **Constat (question de l'issue).** Aucune unicité de l'IBAN, en base ni au serveur : **un second envoi sans solde d'ouverture crée un second compte bancaire**.
 
-**Avec un solde d'ouverture, non : ce n'est pas un P1.** Lu au code :
+**Avec un solde d'ouverture non nul, non** (un solde « 0 » ne passe aucune écriture, `A/bank_accounts.rs:1163` : il vaut « sans solde », et l'avis le couvre). **Ce n'est pas un P1.** Lu au code :
 
 - `create_once` prend d'abord la ligne de la société (`acquire_company_sentinel_lock`) : deux envois se suivent, ils ne se croisent pas ;
 - l'écriture d'ouverture passe **avant** l'`INSERT` du compte, dans la même transaction ;
@@ -257,6 +260,7 @@ Lu sur `origin/story/118-7-facture-email-reponse-perdue` (`a3d09fdaf`), branche 
 
 - § 2 et § 3 : l'étape bancaire n'est pas rejouée sur interblocage, comme avant ; l'utilisateur renvoie.
 - § 6 : un appel direct à l'API avec les trois champs garde la règle d'avant (prénom et nom priment).
+- § 7 : un compte principal **clos** n'est pas rendu par `/companies/current` (`companies.rs:752`) mais serait écrasé par l'étape ; quasi inatteignable pendant l'assistant.
 - § 7 : un lien vers un compte archivé se lit « Non configuré » à l'étape ; il est gardé si l'on n'y touche pas, et se voit à la page *Comptes bancaires*.
 - § 11 : rien n'empêche un second compte au même IBAN si l'utilisateur renvoie malgré l'avis.
 
@@ -267,6 +271,7 @@ Aucune.
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1359 emploie la règle large d'issue inconnue ; #1004 préremplit aussi l'IBAN et le QR-IBAN, que l'envoi effaçait ; #1002 suit le `PUT` à la lettre (un compte archivé reste refusé). #1359 n'est pas un P1 (§ 11). #1816 et #1831 ajoutées le même jour, sur réponse de l'agent du contributeur.
+- 2026-12-27 : validation P1 (Sonnet), 0/0/0/5 ; L1 à L5 corrigés : § 10 (« relu » seulement si la relecture a réussi), § 3 (phrase au manuel), § 7 (catalogues, angle mort du compte clos), § 11 (solde nul). #1359 confirmé.
 
 ## Dev Agent Record
 

@@ -15,7 +15,7 @@ afin de ne pas payer deux fois ni envoyer un document abîmé.
 - **Une section par issue, indépendante des autres** : retirer une section ne change rien aux autres, sauf mention contraire.
 - **Un commit par issue** (`refs #N`, aucun mot-clé de fermeture), son test d'abord rouge, puis vert.
 - **Une issue moins simple que prévu sort du lot** : règle à décider, code d'erreur neuf, module inattendu, défaut né du correctif. On l'écrit au Change Log, on ne l'enrichit pas.
-- Ordre de développement : celui des sections. **#1400 puis #942 viennent en dernier et sortent les premières** si la story tarde.
+- Ordre de développement : celui des sections. **#1400 puis #942 viennent en dernier et sortent les premières** si la story tarde. § 9 passe avant § 11 ; si § 9 sort, § 11 sort aussi.
 
 | Issue | Prio | Fichier de production | Verdict |
 |---|---|---|---|
@@ -27,23 +27,23 @@ afin de ne pas payer deux fois ni envoyer un document abîmé.
 | #1411 | P4 | `kesh-api/src/helpers.rs`, `address_input.rs` | retenue, à reproduire d'abord |
 | #2178 | P4 | `kesh-qrbill/src/pdf.rs` | retenue |
 | #1229 | P4 | même fichier | retenue |
-| #1442 | P4 | `kesh-report/src/project_report.rs` | retenue |
+| *numéro à venir* | P2 | `kesh-payment/src/pain001/mod.rs` | ajoutée par la validation P1 ; **#942 ne part pas sans elle** |
 | #1400 | P3 | `kesh-qrbill/src/pdf.rs` | retenue **en partie** : le grec et le cyrillique restent ; hors de l'objectif |
 | #942 | P3 | `kesh-qrbill/src/texte.rs`, `validation.rs` | retenue **sauf « … »**, qui reste refusé ; la moins simple du lot |
 
-Cinq modules de production : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-qrbill`, `kesh-report`.
+Cinq modules de production : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-qrbill`, `kesh-payment`. **#1442 (`kesh-report`) est passée à la 119-5**, pour tenir cette borne.
 
 ## § 1 — #1415 : un caractère invisible cache un doublon
 
-**Défaut.** `normalize_supplier_invoice_number` (`crates/kesh-core/src/payment_text.rs:44-47`) ne retire que les blancs de `is_payment_blank` (`:24-26`). Un numéro collé qui porte U+00AD, U+2060, U+200C ou U+200D n'est pas reconnu comme le même.
+**Défaut.** `normalize_supplier_invoice_number` (`crates/kesh-core/src/payment_text.rs:44-47`) ne retire que les blancs de `is_payment_blank` (`:24-26`). Un numéro collé qui porte U+00AD, U+2060, U+200C ou U+200D n'est pas reconnu comme le même. Les marques de direction (U+202A à U+202E, U+2066 à U+2069) et les invisibles U+180E, U+034F et U+3164 non plus.
 
 **Voulu.** Ces caractères ne distinguent pas deux numéros. Un numéro qui n'est fait que d'eux vaut « sans numéro ».
 
-**Correctif.** Dans cette fonction seule, filtrer par `crate::text::is_invisible` (`text.rs:40-45`), qui contient les sept blancs et ces quatre signes, au lieu de passer par `normalize_payment_field`. `is_payment_blank` et `normalize_payment_field` **ne changent pas** : l'écran les tient à l'identique (IBAN). Mettre à jour l'en-tête du module, qui dit que la comparaison emploie l'ensemble des blancs.
+**Correctif.** Dans cette fonction seule, retirer tout caractère pour lequel `is_invisible(c) || is_hidden_format(c)` (`crate::text`, `text.rs:40-45` et `:86`), au lieu de passer par `normalize_payment_field`. Le premier contient les sept blancs et les quatre premiers signes ; le second, les autres. C'est le couple du § 5. `is_payment_blank` et `normalize_payment_field` **ne changent pas** : l'écran les tient à l'identique (IBAN). Mettre à jour l'en-tête du module, qui dit que la comparaison emploie l'ensemble des blancs.
 
 Le numéro enregistré ne change pas. Les factures déjà saisies sont couvertes : `find_duplicate` normalise les deux côtés (`crates/kesh-db/src/repositories/supplier_invoices.rs:721-745`), la modification d'un brouillon aussi (`:1528-1530`).
 
-**Test rouge.** `payment_text.rs` : « FA{c}2026-1 » a la forme `fa2026-1` pour chacun des quatre signes ; un numéro fait du seul U+00AD rend `None`. `hors_de_l_ensemble_rien_n_est_retire` et `les_sept_blancs_de_l_ensemble_ecrit` restent verts, non modifiés.
+**Test rouge.** `payment_text.rs` : « FA{c}2026-1 » a la forme `fa2026-1` pour chacun des quatre signes, puis pour un signe de chaque autre famille (U+202A, U+202E, U+2066, U+2069, U+180E, U+034F, U+3164) ; un numéro fait du seul U+00AD rend `None`. `hors_de_l_ensemble_rien_n_est_retire` et `les_sept_blancs_de_l_ensemble_ecrit` restent verts, non modifiés.
 
 ## § 2 — #1416 : tirets, chiffres pleine chasse et accents composés
 
@@ -64,7 +64,7 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Si § 1 sort**, § 2 garde l'étape `normalize_payment_field` à la place de l'étape 1.
 
-**Manuel (§ 1 et § 2).** `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex:45-47` : « les espaces, les majuscules et les caractères invisibles ne comptent pas ; un tiret long et un tiret court, un chiffre pleine chasse et un chiffre ordinaire, un accent composé ou décomposé sont les mêmes signes. Un exposant reste distinct : « A² » n'est pas « A2 ». »
+**Manuel (§ 1 et § 2).** `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex:45-47` : « les espaces, les majuscules et les caractères invisibles ne comptent pas ; un tiret long et un tiret court, un chiffre pleine chasse et un chiffre ordinaire, un accent composé ou décomposé sont les mêmes signes. Un exposant reste distinct : « A² » n'est pas « A2 ». Deux factures déjà saisies qui ne différaient que par un tel signe sont désormais des doublons : Kesh refuse de repasser l'une en brouillon ou d'en garder le numéro à la modification. »
 
 ## § 3 — #946 : MariaDB trop ancien, rien ne le dit au démarrage
 
@@ -76,7 +76,7 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Test rouge.** Unitaire sur la fonction pure : `10.6.18-MariaDB` et `10.3.39-MariaDB-log` sont trop anciennes ; `10.7.0`, `10.11.6-MariaDB-ubu2204`, `11.4.2-MariaDB` non ; chaîne vide ou « abc » : `None`. `10.11` tue la comparaison de texte. Un `#[sqlx::test]` lit la version du serveur de test : pas trop ancienne.
 
-**Manuel.** `docs/manual/fr/chapitres/administration/prerequis-systeme.tex:49`, une phrase : « Sous MariaDB 10.7, Kesh démarre mais l'écrit au journal : la liste des factures fournisseur triée par numéro interne échoue. » Ne pas toucher `mise-a-jour-de-kesh.tex`, que la TVA et l'Epic 41 modifient.
+**Manuel.** le plancher est déjà écrit à `mise-a-jour-de-kesh.tex:432` (« MariaDB 10.7 au minimum »), que la TVA et l'Epic 41 modifient : ne pas y toucher, ne pas répéter la règle. À `docs/manual/fr/chapitres/administration/prerequis-systeme.tex:49`, une phrase qui y renvoie : « Sous une version trop ancienne (\S…), Kesh démarre, l'écrit au journal, et la liste des factures fournisseur triée par numéro interne échoue. » Si ce paragraphe n'a pas d'étiquette à citer, renvoyer au chapitre.
 
 ## § 4 — #2290 : un niveau créé par l'API bloque la liste des rappels
 
@@ -112,7 +112,7 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Voulu.** Nom et adresse sont enregistrés composés. **Le numéro de client ne change pas** : il porte une règle d'unicité (`normalize_optional`, `contacts.rs:335`, reste intact). Un contact déjà enregistré se corrige à son prochain enregistrement.
 
-**Correctif.** Composer en NFC le texte rendu par `optional_visible`, et les quatre champs de `StructuredAddressInput` **avant** le contrôle de longueur (`check_lengths`, `:61-66`) comme à la construction (`build`, `:88-96`), par une petite fonction commune « rogner et composer ». L'assistant et l'adresse de la société en profitent sans que `onboarding.rs` ni `companies.rs` changent.
+**Correctif.** Composer en NFC le texte rendu par `optional_visible`, et les quatre champs de `StructuredAddressInput` **avant** le contrôle de longueur (`check_lengths`, `:61-66`) comme à la construction (`build`, `:88-96`), par une petite fonction commune « rogner et composer ». Les adresses de l'assistant et de la société en profitent, comme le prénom et le nom de l'assistant. **La raison sociale, non** : elle ne passe pas par `optional_visible` (`onboarding.rs:551`, `body.name.trim()` ; `companies.rs`). Ses accents décomposés sont composés à l'émission, par les § 9 et 11 ; `onboarding.rs` appartient à la 119-2 et ne change pas ici.
 
 **Test rouge.** `crates/kesh-api/tests/contact_field_lengths_e2e.rs` ou un fichier neuf : créer un contact « Rene\u{0301} », localité « Neucha\u{0302}tel » ; la réponse porte les formes composées. Unitaire dans `address_input.rs` : une localité de 35 lettres visibles dont une décomposée est acceptée. Contre-preuve : le numéro de client décomposé est rendu tel que saisi.
 
@@ -138,15 +138,51 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Manuel (§ 7 et § 8).** `facturation.tex`, § *Ce que le PDF imprime* : « Le numéro de client et les coordonnées de l'entreprise trop larges pour leur colonne s'impriment coupés, suivis de « … » ; les fiches gardent la valeur entière. »
 
-## § 9 — #1442 : le rendement s'arrondit au pair
+## § 9 — issue neuve (numéro à venir) : un signe typographique rend le fichier pain.001 non conforme
 
-**Défaut.** `rendement_pct` (`crates/kesh-report/src/project_report.rs:438`) emploie `round_dp(2)`, arrondi au pair : 12,345 donne 12,34.
+*Bug P2, trouvé par la validation P1. L'orchestrateur ouvre l'issue ; le commit la cite. **§ 11 (#942) ne part jamais sans cette section** : elle laisserait entrer plus de noms fautifs dans le fichier.*
 
-**Correctif.** `round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)`, comme `homepage_summary.rs:466`.
+**Défaut, déjà présent.** `leaf()` (`crates/kesh-payment/src/pain001/mod.rs:111`) écrit les textes tels quels. Le schéma de SIX n'admet que le latin de base, Latin-1, le latin étendu A et « €ȘșȚț », sans aucun caractère de contrôle ni invisible (`SPSText`, `pain.001.001.09.ch.03.xsd:1553-1557`). Joué à `xmllint` sur la fixture du dépôt, au nom du fournisseur :
 
-**Test rouge.** Unitaire : revenus 123.45, coût 1000 → 12.35 (12.34 aujourd'hui) ; revenus −123.45 → −12.35.
+- refusés : U+2018, U+2019, « “ », « ” », « „ », « – », « — », « − », « … », U+202F, U+00AD, tabulation, accent décomposé, grec, cyrillique, emoji ;
+- admis : U+00A0, « Œ ».
 
-**Manuel.** `comptabilite-analytique.tex`, puce R047 : « à deux décimales, le demi arrondi vers le haut ». Si l'on veut être exact pour un négatif : « arrondi commercial ».
+« L’Atelier », avec l'apostrophe d'un traitement de texte, suffit donc. La banque peut rejeter le lot entier. Ni montant ni compte faux.
+
+**Voulu.** Le fichier écrit le signe ordinaire à la place du signe typographique. Les noms déjà enregistrés sont couverts ; les fiches ne changent pas.
+
+**Correctif, à l'écriture du fichier.** Dans `pain001/mod.rs`, une fonction privée `texte_du_fichier(s)`, dans cet ordre :
+
+1. remplacer ou retirer, caractère par caractère :
+
+| Signe | Devient |
+|---|---|
+| U+2018, U+2019, U+201A, U+2039, U+203A | `'` |
+| U+201C, U+201D, U+201E | `"` |
+| U+2010 à U+2015, U+2212 | `-` |
+| U+2026 | `...` |
+| tout autre blanc hors du jeu (tabulation, saut de ligne, U+202F…) | une espace |
+| autres contrôles, U+00AD, U+200B à U+200F, U+202A à U+202E, U+2060 à U+2064, U+2066 à U+2069, U+FEFF | retiré |
+
+2. composer en NFC ;
+3. rogner les blancs de bord.
+
+`generate_pain001` l'applique **avant `check_len`** aux quatre textes libres : `initiating_party`, `debtor_name`, `creditor_name` et la communication (`PaymentReference::Unstructured`). La longueur se juge donc sur le texte écrit, « ... » compris. Une communication devenue vide n'écrit pas de `RmtInf`. Les identifiants, les IBAN et la référence QRR ne passent pas par là. Kesh n'écrit aucune adresse dans ce fichier.
+
+**La table n'est pas partagée avec `texte_code` (§ 11).** `kesh-payment` est une crate publiable sans dépendance interne (`architecture.md`, § *Validation*) : y ajouter `kesh-core` romprait cette règle. Les deux tables diffèrent d'ailleurs : la QR-facture refuse « … » et les guillemets bas, le fichier ne refuse rien. Forme la plus simple : une petite table ici, et `unicode-normalization` (déjà au `Cargo.lock`) en dépendance de `kesh-payment`. Un commentaire dans chacune nomme l'autre.
+
+**Tests.** Rouges d'abord :
+
+- `crates/kesh-payment/tests/pain001_xsd.rs`, par `xmllint` (`assert_valid`) : un lot dont les noms et la communication portent **chaque signe de la table** ; dont, nommés, les sept signes neufs du § 11 et un accent décomposé ;
+- unitaires : `texte_du_fichier` par paires littérales ; 68 lettres et « … » → `TooLong` à 71 ; 67 lettres et « … » → accepté, 70.
+
+`pain001_special_chars.rs` et `golden_file_matches` restent verts, non modifiés : aucun de ces signes n'y figure.
+
+**Un fichier déjà téléchargé est gardé et rendu tel quel** (`payment_batches.rs`, `pain001_xml`) : seuls les premiers téléchargements changent.
+
+**Ce que la section ne règle pas : les caractères qu'on ne sait pas remplacer** (grec, cyrillique, emoji). Aujourd'hui, Kesh les écrit tels quels, le fichier n'est pas conforme et rien ne le dit. La section garde ce comportement : voir la question au Project Lead.
+
+**Manuel.** `factures-fournisseurs-et-paiements.tex`, § *Paiements par fichier pain.001* : « Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, « … » trois points ; les caractères invisibles disparaissent. Vos fiches ne changent pas. » Et, tant que la question n'est pas tranchée : « Un nom en alphabet grec ou cyrillique y reste tel quel : votre banque peut refuser le fichier. »
 
 ## § 10 — #1400 : « Remise −50 » s'imprime « Remise 50 »
 
@@ -191,7 +227,7 @@ Les longueurs se jugent comme aujourd'hui, sur la valeur saisie : le texte repli
 **Le caractère « – » sert d'exemple de refus dans d'autres tests.** Le remplacer par « → » (U+2192), toujours refusé :
 
 - `validation.rs:868-869` ; `invoice_pdf_service.rs:2753` (module de tests) ;
-- `kesh-api/tests/invoice_pdf_e2e.rs:993-1000` et `:1065-1070` ; `invoice_frozen_pdf_e2e.rs:1227`, `:1239` ; `invoice_send_email_e2e.rs:2466-2497` ;
+- `kesh-api/tests/invoice_pdf_e2e.rs:993-1000` et `:1065-1070` ; `invoice_frozen_pdf_e2e.rs:1227`, `:1239` ; `invoice_send_email_e2e.rs:2466-2497` et `:2621` ;
 - `frontend/tests/e2e/invoice-qr-caracteres.spec.ts:84-92` et `reminder-batch-refus-pdf.spec.ts:5`, `:50`, `:64`.
 
 Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_service.rs:2428`, tests unitaires du frontend) ne changent pas.
@@ -211,12 +247,13 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - [ ] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
 - [ ] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
 - [ ] 14. Gate Rust complet et E2E complet à la clôture ; `textes_coherents` lancé, non modifié.
-- [ ] 15. PDF avant et après (désignation « −50 », numéro de client en capitales, coordonnées larges, nom entre guillemets courbes), hors du dépôt, données inventées.
+- [ ] 15. PDF avant et après (désignation « −50 », numéro de client en capitales, coordonnées larges, nom entre guillemets courbes), et un pain.001 au nom « L’Atelier », validé par `xmllint`, hors du dépôt, données inventées.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Une facture fournisseur dont le numéro porte un caractère invisible, un tiret typographique ou des chiffres pleine chasse est reconnue comme doublon.
 - Sur le PDF, le signe moins et les tirets insécables s'impriment ; le numéro de client et les coordonnées ne débordent plus.
+- Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela.
 - La QR-facture accepte les guillemets courbes, l'apostrophe ouvrante et le tiret demi-cadratin.
 - Un niveau de rappel créé par l'API avant la première ouverture ne bloque plus la liste des rappels.
 - Kesh signale au journal une version de MariaDB trop ancienne.
@@ -224,18 +261,24 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 ## Angles morts assumés
 
 - § 2 : ligatures, exposants, indices et chiffres encerclés restent distincts.
+- § 1 : U+00AD peut tenir la place d'un vrai trait d'union dans un PDF : « FA\u{AD}12 » égale « FA12 », non « FA-12 ».
+- § 1 et § 2 : des paires déjà saisies deviennent des doublons (dit au manuel) ; aucune donnée n'est réécrite.
+- § 4 : un niveau créé par l'API puis supprimé avant toute lecture laisse semer les trois niveaux.
+- § 9 : un nom fait des seuls caractères retirés donnerait un `Nm` vide, refusé par le schéma ; § 5 empêche d'en saisir de nouveaux.
+- § 9 : un nom que « ... » porte au-delà de 70 caractères bloque le téléchargement, comme tout nom de fournisseur de plus de 70 caractères aujourd'hui (défaut à part, signalé à l'orchestrateur).
 - § 7 et § 8 : une valeur coupée perd sa fin à l'imprimé ; la fiche la garde.
 - § 10 : hors des commentaires et des désignations (téléphone, conditions de paiement, unité), ces signes disparaissent toujours.
 - § 11 : les guillemets allemands bas (U+201E, U+201A) et les guillemets simples U+2039, U+203A restent refusés, avec un message qui nomme le signe.
 
 ## Question au Project Lead
 
-Aucune. « … » en un seul signe reste refusé et se dit au manuel (§ 11, tranché le 2026-12-27).
+**Q1 (§ 9) — un nom en grec ou en cyrillique dans un fichier pain.001.** Aujourd'hui, Kesh l'écrit tel quel ; le fichier n'est pas conforme et la banque peut le rejeter, sans que Kesh ait prévenu. Trois voies : (a) garder ce comportement et le dire au manuel ; (b) écarter la facture à la création du lot, avec un motif ; (c) remplacer le caractère. La section ne tranche pas et part sans attendre la réponse ; (b) demande un code d'erreur neuf, donc une issue à part.
 
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1416 sans NFKC (exposants distincts) ; #942 sans « … » et avec des fichiers de tests communs ; #1400 hors de la table `repli` ; NFC de #1411 posé dans `optional_visible` et `address_input.rs`, non dans `contacts.rs`.
 - 2026-12-27 : « … » tranché, reste refusé et dit au manuel ; ce n'est plus une question. Aucun autre changement.
+- 2026-12-27 : validation P1 (Sonnet), 0/1/1/5, remédiée. H1 : le fichier pain.001 est déjà non conforme avec un signe typographique ; § 9 neuf, dans `kesh-payment`, lié à #942. #1442 passe à la 119-5 pour tenir cinq modules. M1 : § 1 retire aussi les caractères cachés. L1 à L5 : textes seulement. Phrase fausse du § 6 corrigée (raison sociale). Q1 ouverte.
 
 ## Dev Agent Record
 
