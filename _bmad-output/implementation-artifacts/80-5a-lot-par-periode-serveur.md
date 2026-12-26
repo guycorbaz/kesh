@@ -11,7 +11,7 @@ modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.2, § 5.4), 
 80-4a et 80-4b fusionnées.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
-après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
+après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-5a-lot-par-periode-serveur`, partie de `epic/80-baux-loyers` après la 80-4b. **Une migration
 neuve**, `<horodatage>_invoice_lease_link.sql`, non breaking. Dépend de : 80-4b, et de la réponse du contributeur de la
 TVA sur la facture de plusieurs mois (un repli est écrit : AC-10). Bloque : 80-5a-bis, 116-1, 116-2.
@@ -53,6 +53,8 @@ Les renvois « 80-2a, Q… » désignent les questions de l'ancienne fiche ; « 
   du mois d'entrée à la fin du trimestre ; de même à la sortie (Project Lead, 2026-12-26).
 - **D15 — Un code TVA manquant peut s'ajouter** sur une ligne d'un brouillon du lot (Project Lead, 2026-12-26).
 - **D16 — Un loyer déjà facturé à la main donne un avertissement, jamais un refus** (Project Lead, 2026-12-26).
+- **D17 — La désignation d'une ligne nomme l'immeuble, puis l'objet** (« immeuble, objet »), après la période (Project
+  Lead, 2026-12-26 ; AC-12 le disait déjà).
 
 ## Story
 
@@ -112,7 +114,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 ### Base
 
 1. **AC-1 — Migration `<horodatage>_invoice_lease_link.sql`**, horodatage fixé au T0, postérieur à `20261224000002` et à
-   toute migration de `main` et des branches ouvertes. Ajouts seuls :
+   toute migration de `main` et des branches ouvertes ; celle du lot B de la 80-6 (`…_company_manages_leases.sql`) prend un
+   horodatage **postérieur** à celui-ci. Ajouts seuls :
    - `invoices` : `lease_id BIGINT NULL` (`fk_invoices_lease`, `RESTRICT`) ; `lease_kind VARCHAR(16) NULL`
      (`chk_invoices_lease_kind` : `rent`, `statement`, comparés en binaire comme `chk_invoice_lines_line_type`) ;
      `lease_period_start DATE NULL`, `lease_period_end DATE NULL` ; `lease_rent_key DATE` engendrée, virtuelle :
@@ -128,8 +131,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    puis colonnes, puis ligne de `_sqlx_migrations`. Ce retour se joue **avant** celui des baux : **ce seul en-tête**
    le dit, avec le manuel d'administration. La story **ne touche pas** `20261224000002_leases.sql`, dont l'empreinte ne
    change plus après la 80-4b.
-2. **AC-2 — Suites** : ligne d'audit (P5, 114 migrations), P6 (`migrations_upgrade_path.rs` : `total` 114, fenêtre
-   `total - 80`, et chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+2. **AC-2 — Suites** : ligne d'audit (P5), P6 (`migrations_upgrade_path.rs` : `total`, fenêtre, frontière 34 inchangée, et
+   chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+   **Le total suit l'ordre de fusion** : 114 si cette story entre avant le lot B de la 80-6 (fenêtre `total - 80`), 115
+   sinon, et davantage si la branche a repris les Epics 86 et 87 ; il se recompte depuis `ls crates/kesh-db/migrations`.
 3. **AC-3 — Sauvegarde, import, export** : cinq `Absence::Colonne` (quatre de `invoices`, une d'`invoice_lines`) ; la
    colonne engendrée n'est ni exportée ni attendue. Une sauvegarde de la dernière version publiée s'importe, colonnes à
    `NULL`. Une facture trimestrielle liée revient à l'identique, nature des lignes comprise. `invoices.csv` et
@@ -179,7 +184,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    `{ leaseId, nextPeriodStart }` (`null` s'il n'y en a plus). Un bail sans rapport avec le mois n'apparaît pas. Un bail
    dont l'objet ou l'immeuble est **archivé** se facture comme les autres (80-4b, D8) : la jointure vers ces deux tables
    ne filtre pas sur `active`. Chaque bail a sa propre transaction.
-10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`, `{ leaseId, errorCode, details }` :
+10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`,
+    `{ leaseId, errorCode, message, details }` :
 
     | Rang | Contrôle | Code |
     |---|---|---|
@@ -200,9 +206,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     mois » se compte sur la période réelle : un trimestre réduit à un mois par la fin du bail passe. Les rangs 7 à 10 se
     jugent à la date de la facture ; si la réponse demande un taux par mois, ces rangs se rejouent par ligne et la date de
     chaque ligne se tire d'AC-5.
-11. **AC-11 — Erreur → `(code, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
+11. **AC-11 — Erreur → `(code, message, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
     `fx_revaluation.rs` : toute erreur 4xx **déjà connue de l'API** (TVA, verrou optimiste, régime non servi, locataire
-    archivé) donne son code et ses détails par sa réponse HTTP existante, sans seconde table des codes. Les quatre refus
+    archivé) donne son code, son **message déjà traduit** et ses détails par sa réponse HTTP existante, sans seconde table
+    des codes ; `failed[]` porte ce `message`, nul pour les quatre refus neufs qui suivent. Les quatre refus
     **neufs** du lot (`LEASE_PERIOD_ALREADY_INVOICED`, `LEASE_PERIOD_OVERLAP`, `LEASE_VAT_YEAR_NOT_SET`,
     `LEASE_VAT_MULTI_MONTH_UNSUPPORTED`) n'existent que dans `failed[]` : ils ne passent ni par `AppError` ni par
     `lease_error_response`. Une énumération typée les porte, qu'une seule fonction au `match` exhaustif traduit en
@@ -348,7 +355,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 ## Tâches
 
 - [ ] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
-  ouvertes, horodatage ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
+  ouvertes, horodatage, annoncé au lot B de la 80-6 ; code des Epics 86 et 87 relu s'il est dans `main` ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
   comparer le schéma. Le SQL de l'en-tête est celui qui a tourné.
 - [ ] **T1 — Tests rouges** ; commit.
 - [ ] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
@@ -399,7 +406,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   d'un tel bail. La validation d'une facture, même préparée par le lot, ne la connaît pas encore. », à recontrôler si
   l'Epic 86 raccorde cette règle à la validation.
 
-  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« une migration » → le compte réel ; colonnes ;
+  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
 - [ ] **T8 — Mutations** M1 à M21, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
@@ -519,6 +526,17 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Validation, passe 4** (ciblée sur `94bc29ab2`, contexte frais, Sonnet 5.6 ; rapport hors dépôt).
   CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1 (C1, texte du manuel à T7 : règlement à annuler avant l'avoir, brouillon à zéro à
   effacer), corrigé par l'orchestrateur. **Validation terminée.** Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6.
+
+- 2026-12-26 — **Décision du Project Lead** : la convention « immeuble, objet » de la désignation est confirmée (D17). AC-12
+  la portait depuis la passe 3 : aucun critère, test ni mutation ne change, et la validation reste terminée. 19 critères,
+  10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Remédiation de la passe 1 de la 80-5a-bis** (Opus 5.6, finding A2), une phrase d'AC-11 et la forme de
+  `failed[]` à l'AC-10 : le helper partagé rend aussi le `message`, que `blocker_de` lit déjà, et `failed[]` le porte ; des causes distinctes partagent un code, que
+  l'écran ne saurait dire autrement. 19 critères, 10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Conséquences
+  portées : le code des Epics 86 et 87 sera dans `main` avant la fin des baux (T0) ; ordre des migrations avec le lot B de la
+  80-6 et total selon l'ordre de fusion (AC-1, AC-2). Aucune règle ne change. 19 critères, 10 tâches, 21 mutations,
+  1 question ouverte (Q5).
 
 ## Dev Agent Record
 

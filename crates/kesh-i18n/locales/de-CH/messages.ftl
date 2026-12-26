@@ -6859,13 +6859,13 @@ contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte 
 invoice-validate-contact-marked-client = Der Kontakt dieser Rechnung war kein Kunde: Kesh hat sein Kästchen « Kunde » angekreuzt.
 
 # Mietverträge — Bildschirm (Story 80-1b)
-nav-recurring-invoices = Wiederkehrende Rechnungen
-leases-page-title = Wiederkehrende Rechnungen
+nav-loyers-baux = Mietzinse und Mietverträge
+nav-leases = Mietverträge
+leases-page-title = Mietverträge
 leases-page-description = Die Mietvertragsblätter bereiten die Mietrechnungen des Monats vor.
 leases-new-title = Neuer Mietvertrag
 leases-detail-title = Mietvertragsblatt
 leases-detail-description = { $tenant } — { $object }
-leases-section-leases = Mietverträge
 leases-new-button = Neuer Mietvertrag
 leases-include-archived = Archivierte Mietverträge anzeigen
 leases-empty = Kein Mietvertrag. Ein Mietvertragsblatt hält für einen Mieter und ein Mietobjekt den Mietzins mit Verlauf, das Konto und die MWST fest: Legen Sie das erste mit der Schaltfläche «Neuer Mietvertrag» an.

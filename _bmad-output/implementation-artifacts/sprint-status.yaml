@@ -1714,13 +1714,19 @@ development_status:
   # 2026-12-26 — refonte de l'epic (planning-artifacts/epic-80-baux-loyers.md) : clés 80-2a, 80-2b et 80-2c retirées,
   # non réemployées — 80-2a-lot-du-mois-serveur (→ 80-5a ; sa fiche reste, marquée « remplacée »),
   # 80-2b-lot-du-mois-ecran (→ 80-5b), 80-2c-prorata-entree-sortie (→ 117-2, Epic 117). Ordre : 80-4a, 80-4b, 80-5a,
-  # 80-5a-bis, 80-5b ; 80-4c en parallèle des 80-5a et 80-5a-bis ; 80-3 en dernier.
+  # 80-5a-bis, 80-5b ; 80-4c dès la 80-4a, 80-4c-bis après les 80-4b et 80-4c, en parallèle des 80-5a et 80-5a-bis ;
+  # 80-3 en dernier. Treize stories (décisions de Guy du 2026-12-26 : coupe de la 80-4c, puis menu « Loyers et baux »).
+  # 80-6 : lot A (menu) tout de suite et avant la 80-4c ; lot B (case, migration neuve) après la 80-4b.
+  # Release visée : 0.31.0, avec les Epics 116 et 70 (décision de Guy du 2026-12-26) ; la 0.30.0 devient une release de TVA
+  # seule (Epics 86 et 87), dont le code sera dans main avant la fin des baux : la branche d'epic le reprend alors.
   80-4a-immeubles-objets-serveur: ready-for-dev  # 2026-12-26 validation terminée ; immeubles et objets, serveur ; migration des baux récrite sur place (1re fois) ; refs #223
-  80-4b-bail-repris-serveur: ready-for-dev  # 2026-12-26 validation terminée ; réponse à Q3 due avant le T4 ; objet, périodicité, régime des charges, refus de chevauchement ; migration des baux récrite sur place (2e fois) ; dépend de 80-4a ; refs #223
-  80-4c-immeubles-objets-bail-ecrans: backlog  # écrans des immeubles, des objets et de la fiche de bail reprise ; dépend de 80-4a et 80-4b ; refs #223
+  80-4b-bail-repris-serveur: ready-for-dev  # 2026-12-26 validation terminée ; aucune question ouverte (Q3 tranchée : deux objets, deux baux) ; objet, périodicité, régime des charges, refus de chevauchement ; migration des baux récrite sur place (2e fois) ; dépend de 80-4a ; refs #223
+  80-4c-immeubles-objets-bail-ecrans: backlog  # 2026-12-26 passe 2 de validation remédiée, passe 3 à lancer ; écrans des immeubles et des objets, entrée « Immeubles » du menu ; dépend de 80-4a et de 80-6 (lot A) ; refs #223
+  80-4c-bis-fiche-liste-bail-ecrans: backlog  # 2026-12-26 passe 2 de validation remédiée, passe 3 à lancer ; aucune question ouverte (Q1 et Q2 tranchées) ; écrans de la fiche et de la liste de bail, leases.spec.ts rétabli ; dépend de 80-4b et 80-4c, donc de 80-6 (lot A) ; refs #223
   80-5a-lot-par-periode-serveur: ready-for-dev  # 2026-12-26 fiche rédigée, passe 3 de validation remédiée, passe ciblée faite, validation terminée ; coupée (décision de Guy) ; remplace la 80-2a ; préparation du lot, verrou du brouillon, bail archivé et facturé ; migration neuve invoice_lease_link ; non publiable sans 80-5a-bis ; dépend de 80-4b et de la réponse sur la TVA d'une facture de plusieurs mois ; refs #223
-  80-5a-bis-etat-validation-en-lot-serveur: ready-for-dev  # 2026-12-26 née de la coupe de la 80-5a (décision de Guy : onze stories, dépassement accepté), passe 3 de validation remédiée (boucle héritée de la 80-5a), passe ciblée faite, validation terminée ; état du mois, validation en lot, périodicité, période dans la QR ; aucune migration ; dépend de 80-5a ; refs #223
-  80-5b-lot-ecran-pdf: backlog  # écran du lot, compte rendu, PDF du lot ; dépend de 80-5a-bis et 80-4c ; refs #223
+  80-5a-bis-etat-validation-en-lot-serveur: backlog  # 2026-12-26 passe 1 de validation remédiée, passe 2 en cours ; née de la coupe de la 80-5a ; état du mois avec ses montants, validation en lot par version vue, périodicité, période dans la QR ; aucune migration ; dépend de 80-5a ; refs #223
+  80-5b-lot-ecran-pdf: backlog  # 2026-12-26 passe 1 de validation remédiée, passe 2 en cours ; écran du lot, compte rendu, PDF du lot (son serveur peut avancer dès la 80-5a-bis) ; dépend de 80-5a-bis et 80-4c-bis ; refs #223
+  80-6-menu-loyers-et-baux: in-progress  # 2026-12-26 lot A en revue, lot B à développer (décision de Guy : menu « Loyers et baux » et réglage de la société) ; une seule story, deux lots fusionnés séparément : A, le menu, sans migration, avant la 80-4c ; B, la case, migration neuve company_manages_leases, après la 80-4b ; la release peut partir sans B ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;

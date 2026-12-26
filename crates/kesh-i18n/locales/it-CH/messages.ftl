@@ -6860,13 +6860,13 @@ contact-form-is-client-locked-hint = Questo contatto ha { $count } fatture emess
 invoice-validate-contact-marked-client = Il contatto di questa fattura non era cliente: Kesh ha spuntato la sua casella « Cliente ».
 
 # Contratti di locazione — schermata (Story 80-1b)
-nav-recurring-invoices = Fatture ricorrenti
-leases-page-title = Fatture ricorrenti
+nav-loyers-baux = Pigioni e contratti di locazione
+nav-leases = Contratti di locazione
+leases-page-title = Contratti di locazione
 leases-page-description = Le schede di locazione preparano le fatture di pigione del mese.
 leases-new-title = Nuovo contratto
 leases-detail-title = Scheda di locazione
 leases-detail-description = { $tenant } — { $object }
-leases-section-leases = Contratti
 leases-new-button = Nuovo contratto
 leases-include-archived = Mostra i contratti archiviati
 leases-empty = Nessun contratto. Una scheda di locazione tiene, per un inquilino e un oggetto locato, la pigione con il suo storico, il conto e l’IVA: createne una con il pulsante «Nuovo contratto».
