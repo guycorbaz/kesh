@@ -1,9 +1,11 @@
 //! #1666 — une requête **abandonnée pendant la préparation de son
 //! instruction** ne doit pas faire perdre sa connexion au pool.
 //!
-//! Le mécanisme (sqlx-mysql 0.8.6, `connection/executor.rs`) : une requête à
-//! paramètres envoie `COM_STMT_PREPARE` la première fois qu'une connexion la
-//! voit, puis lit la réponse (`prepare_statement`). `run()` inscrit l'attente
+//! Le mécanisme (sqlx-mysql 0.8.6, `connection/executor.rs`) : toute requête
+//! `sqlx::query…`, même sans paramètre (la préparation dépend de la présence
+//! d'arguments, non de leur nombre ; seul `execute(&str)` part en texte),
+//! envoie `COM_STMT_PREPARE` la première fois qu'une connexion la voit, puis
+//! lit la réponse (`prepare_statement`). `run()` inscrit l'attente
 //! d'un résultat (`Waiting::Result`) **avant** l'envoi ; si la future est
 //! lâchée entre l'envoi et la fin de la lecture — Axum lâche la future du
 //! gestionnaire quand le client se déconnecte —, l'attente reste inscrite et la
@@ -27,8 +29,17 @@
 //! - **à 0** : l'attente est dépilée, et l'instruction suivante lit la suite de
 //!   la réponse du `COM_STMT_PREPARE` comme la sienne. Sans crochet, le `ping`
 //!   de restitution échoue dessus, sqlx ferme la connexion et le pool en rouvre
-//!   une ; avec le crochet, sa première instruction reste en attente jusqu'à
-//!   l'échéance de la borne ;
+//!   une. Avec le crochet, sa première instruction (`ROLLBACK`) part, puis
+//!   prend le paquet suivant de la réponse du `COM_STMT_PREPARE` (la
+//!   définition du paramètre, qui commence par `0x03`) pour l'en-tête d'un jeu
+//!   de résultats à trois colonnes, et attend jusqu'à l'échéance de la borne
+//!   une fin de jeu de résultats (paquet `0xFE`) qui ne vient pas (mesuré :
+//!   reprise vers 5,3 s). C'est la forme que jouent les tests : un paramètre,
+//!   quatre colonnes ; elle vaut pour toute réponse qui porte au moins un
+//!   paquet après PREPARE-OK. Pour une instruction sans paramètre ni colonne, le
+//!   PREPARE-OK est le seul paquet : `wait_until_ready` le consomme, le flux
+//!   est réaligné et le crochet aboutit sans attendre (lu dans sqlx, non joué
+//!   ici) ;
 //! - **à 1** : sqlx croit qu'un autre résultat suit, prend la définition du
 //!   paramètre pour l'en-tête d'un jeu de résultats, puis attend pour toujours
 //!   un paquet qui ne viendra pas. Sans crochet, la restitution ne finit
@@ -140,10 +151,10 @@ fn paquets_complets(tampon: &mut Vec<u8>) -> Vec<Vec<u8>> {
 /// Pour reconnaître les réponses au `COM_STMT_PREPARE`, le relais tient, par
 /// connexion, la file des commandes envoyées (paquets du client de séquence 0,
 /// hors commandes sans réponse), chacune marquée si elle est partie pendant le
-/// gel ; chaque paquet du serveur de séquence 1
-/// ouvre la réponse à la commande en tête de file. Limite assumée : la
-/// séquence revient à 1 au 256ᵉ paquet d'une même réponse, ce qu'aucune
-/// réponse de ces tests n'atteint.
+/// gel ; chaque paquet du serveur de séquence 1 ouvre la réponse à la
+/// commande en tête de file. Limite assumée : une réponse commence à la
+/// séquence 1, son 256ᵉ paquet porte 0 et son 257ᵉ de nouveau 1, ce
+/// qu'aucune réponse de ces tests n'atteint.
 async fn relais_gelable(pool: &MySqlPool, relais: Relais) -> u16 {
     let options = pool.connect_options();
     let cible = format!("{}:{}", options.get_host(), options.get_port());
@@ -402,6 +413,12 @@ async fn avec_crochet_la_connexion_est_remplacee(pool: &MySqlPool, bit19: bool) 
 /// Avec le crochet, bit 19 à 0 : la connexion est remplacée. Avant le
 /// correctif, la première instruction du crochet attendait une suite qui ne
 /// venait pas, et la restitution ne finissait jamais.
+///
+/// Ce test ne distingue pas le crochet de sqlx seul : crochet retiré, il
+/// reste vert (sqlx ferme alors la connexion de lui-même, voir le témoin bit
+/// à 0). Il ne rougirait que si le crochet perdait sa **borne** — mutation du
+/// code de production, non jouée par ce fichier. Le cas qui exige le crochet
+/// est le test « bit 19 à 1 ».
 #[sqlx::test(migrations = "./test-schema")]
 async fn avec_crochet_bit19_a_zero_la_connexion_est_remplacee(pool: MySqlPool) {
     avec_crochet_la_connexion_est_remplacee(&pool, false).await;
@@ -451,6 +468,18 @@ async fn temoin_sans_crochet_bit19_a_un_le_pool_ne_ressert_plus(pool: MySqlPool)
         abandon.reprise, None,
         "sans crochet, bit 19 à 1, la restitution de sqlx devait rester bloquée"
     );
+    // Une absence de reprise ne suffit pas : un remplacement simplement lent
+    // la donnerait aussi. Bloquée, la connexion n'est pas fermée : sa session
+    // reste ouverte sur le serveur, vue d'une autre connexion, pendant une
+    // seconde encore.
+    for _ in 0..10 {
+        assert!(
+            session_ouverte(&pool, abandon.abandonnee).await,
+            "sans crochet, bit 19 à 1, la session abandonnée devait rester ouverte : la \
+             connexion a été fermée, non bloquée"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// Un `BEGIN` abandonné entre son envoi et la lecture de sa réponse
