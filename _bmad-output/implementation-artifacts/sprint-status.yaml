@@ -1715,7 +1715,7 @@ development_status:
   # non réemployées — 80-2a-lot-du-mois-serveur (→ 80-5a ; sa fiche reste, marquée « remplacée »),
   # 80-2b-lot-du-mois-ecran (→ 80-5b), 80-2c-prorata-entree-sortie (→ 117-2, Epic 117). Ordre : 80-4a, 80-4b, 80-5a,
   # 80-5a-bis, 80-5b ; 80-4c en parallèle des 80-5a et 80-5a-bis ; 80-3 en dernier.
-  80-4a-immeubles-objets-serveur: backlog  # 2026-12-26 fiche rédigée, passe 3 de validation remédiée, passe ciblée à lancer ; immeubles et objets, serveur ; migration des baux récrite sur place (1re fois) ; refs #223
+  80-4a-immeubles-objets-serveur: in-progress  # 2026-12-26 validée (quatre passes), en développement ; immeubles et objets, serveur ; migration des baux récrite sur place (1re fois) ; refs #223
   80-4b-bail-repris-serveur: backlog  # 2026-12-26 fiche rédigée, passe 3 de validation remédiée, passe ciblée à lancer ; objet, périodicité, régime des charges, refus de chevauchement ; migration des baux récrite sur place (2e fois) ; dépend de 80-4a ; refs #223
   80-4c-immeubles-objets-bail-ecrans: backlog  # écrans des immeubles, des objets et de la fiche de bail reprise ; dépend de 80-4a et 80-4b ; refs #223
   80-5a-lot-par-periode-serveur: backlog  # 2026-12-26 fiche rédigée, passe 2 de validation remédiée, passe suivante à lancer ; coupée (décision de Guy) ; remplace la 80-2a ; préparation du lot, verrou du brouillon, bail archivé et facturé ; migration neuve invoice_lease_link ; non publiable sans 80-5a-bis ; dépend de 80-4b et de la réponse sur la TVA d'une facture de plusieurs mois ; refs #223

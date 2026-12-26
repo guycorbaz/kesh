@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
+Status: in-progress
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
@@ -346,7 +346,23 @@ Aucune question ouverte.
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
+
 ### Debug Log References
+
+**T0 — étape 0 (2026-12-26, branche à `e5b6d607f`, `origin/main` à `ad0e13c10`).**
+
+- **AC-1, Q1 rejouée** : `git tag --contains 41c49b803` → sortie vide ; `git ls-tree origin/main
+  crates/kesh-db/migrations/20261224000002_leases.sql` → sortie vide. La migration se récrit.
+- **Lignes citées relues, aucune n'a bougé** : 113 fichiers de migration ; `migrations_upgrade_path.rs` l. 204-206
+  (`total, 113`) et l. 337 (`total - 79`) ; `TABLES_EXPORTEES` : 41 ; `admin_full_export_e2e.rs` (`data_count, 55`) ;
+  `exports_global_e2e.rs` (`(52, 33, 16, 3)`, `verifiees, 52`) ; `securite.tex` l. 156 (« 191 des 199 routes », « 191 + 3
+  + 5 = 199 ») ; `audit_route_registry.rs` (`traced, 191`, 199 routes) ; `backup.rs` (`"lease_rents"`, `"leases"` après
+  `"invoices"` ; deux `Absence::Table`) ; `EMPTY_BEFORE_RESET`, `TABLES_EN_ATTENTE`, `SITES_INDIRECTS` : conformes.
+- **SQL de retour joué** (AC-3), extrait de l'en-tête même de la migration : base `kesh_80_4a_ret` montée par les 113
+  migrations, puis défaite ; `mariadb-dump --no-data` **identique** à celui de `kesh_80_4a_ref`, arrêtée à la 112e
+  (1817 lignes, 59 tables, 112 lignes de `_sqlx_migrations` des deux côtés). Migration rejouée : schéma identique à la
+  première montée. MariaDB 10.11.19.
 
 ### Completion Notes List
 
