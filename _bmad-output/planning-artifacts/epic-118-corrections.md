@@ -149,7 +149,7 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **Epic 72** (comptes clients) : `contacts/+page.svelte` et `carnet-d-adresses.tex` ↔ 118-3 ; `invoices/[id]/+page.svelte` ↔ 118-7 ; `invoice_reminders.rs` ↔ 118-8.
 - **Page de la facture, `invoices/[id]/+page.svelte` ↔ 118-7** : partagée avec l'Epic 115 du contributeur (à venir), notre 80-5b (non développée), la branche de la TVA et l'Epic 72. La 118-7 n'y touche que l'envoi par e-mail.
 - **TVA** : `factures-fournisseurs-et-paiements.tex` et `contacts-page.test.ts` ↔ 118-3.
-- **`docs/api-external.md` ↔ 118-8** : changé par toutes les branches ouvertes ; la 118-8 n'y ajoute qu'une ligne de tableau.
+- **`docs/api-external.md` ↔ 118-8** : changé par toutes les branches ouvertes ; la 118-8 n'y ajoute qu'une puce, au § « Frais de rappel ».
 - **Epics 86 et 87** (TVA, contributeur) : `vat_periods.rs` ↔ #2006 ; `journal_entries.rs` et `invoice_pdf_service.rs` ↔ #2032, hors des blocs modifiés ; `kesh-report/src/pdf.rs` ↔ #2220.
 - **Epic 70** : `routes/products.rs` ↔ #2032 ; `carnet-d-adresses.tex` ↔ 118-3. **Epics 72 et 113** : `inbox_import_e2e.rs` ↔ #864. **Epic 113** : `routes/setup.rs`, que #2032 laisse tel quel.
 - **Epics 80 et 116** : ils ajoutent un `begin tx` en ligne (`routes/leases.rs:408`), que #2032 ne verra pas. Aucun test n'en rougit : le passer par `routes::tx` à l'intégration est **facultatif**. La commande qui trouve ces sites se joue une fois, à la clôture de la 118-5, où elle ne doit rien rendre (elle ne voit pas `setup.rs`, dont le texte diffère) :
