@@ -61,6 +61,8 @@ Décisions du Project Lead des 5, 24, 25 et 26 décembre 2026 qui commandent cet
 - **Prorata** d'un mois partiel sur un mois de trente jours.
 - **Ordre permanent** : la facture existe dans les livres, elle n'est pas envoyée au locataire.
 - **Paiements** reçus du 25 du mois précédent au 5. Pas de référence structurée de paiement.
+- **Paiement qui convient à plusieurs loyers ouverts du même montant, payeur non reconnu** : Kesh le signale et montre le
+  locataire et la période de chacun, sans en mettre un en avant (story 116-2).
 - **Un loyer payé en moins** laisse un reste dû ; il n'est jamais proposé en perte.
 - **Chevauchement de deux baux sur un objet** : refus. Un bail archivé y compte encore dès qu'il a une facture de loyer
   non annulée, brouillon compris. Le cas d'un accord entre l'ancien et le nouveau locataire n'est
@@ -328,7 +330,7 @@ Même release que l'Epic 80. Le fichier d'epic s'écrit à son lancement, sur ce
 | Story | Objet | Modules | Migration |
 |---|---|---|---|
 | 116-1 fenêtre de règlement | une facture de loyer validée admet un règlement daté jusqu'à un mois avant elle ; le rapprochement propose ces factures | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` si un texte d'écran change | **oui** : `CHECK` du règlement remplacé |
-| 116-2 paiement partiel par défaut | un loyer payé en moins est proposé en paiement partiel, le reste demeure dû ; la perte n'est jamais la proposition par défaut pour une facture de loyer | `kesh-reconciliation`, `kesh-api`, `frontend/…/reconciliation`, `kesh-i18n` | non |
+| 116-2 paiement partiel par défaut, loyers ambigus | un loyer payé en moins est proposé en paiement partiel, le reste demeure dû ; la perte n'est jamais la proposition par défaut pour une facture de loyer ; plusieurs loyers ouverts du même montant et payeur non reconnu : signalés, aucun mis en avant | `kesh-reconciliation`, `kesh-api`, `frontend/…/reconciliation`, `kesh-i18n` | non |
 | 116-3 personnes du bail | cotitulaires, conjoint, garant ; deux aide-mémoire (logement de la famille, solidarité) | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
 | 116-4 solde | dette de l'epic, plafond à fixer au lancement | selon la dette | non |
 
@@ -336,6 +338,25 @@ Même release que l'Epic 80. Le fichier d'epic s'écrit à son lancement, sur ce
   reprise par la 80-4b. Les fiches s'écrivent sans attendre ; le développement part d'une branche issue de
   `epic/80-baux-loyers`.
 - Les règles visibles de chaque story s'écrivent au manuel, dans sa propre tâche.
+
+**116-2, loyers ambigus** (décision du Project Lead du 2026-12-26).
+
+- **La règle.** Quand plusieurs factures de loyer ouvertes du même montant conviennent à un paiement et que rien n'y
+  désigne le payeur (ni référence, ni numéro, ni nom de contact), Kesh **le signale** et montre, pour chacune, le
+  **locataire et la période**, sans en mettre une en avant. L'utilisateur choisit ; rien ne s'accepte d'un clic avant ce
+  choix.
+- **Pourquoi.** `propose_matches` (`crates/kesh-reconciliation/src/matching.rs`) range, à score égal, la facture échue la
+  première en tête (art. 87 CO, #668). Cette règle départage les dettes d'un **même** débiteur ; entre deux locataires,
+  elle met en avant le loyer impayé de l'ancien, et le paiement du nouveau s'y imputerait.
+- **Ce qui ne change pas.** Cet ordre reste pour les factures ordinaires, et pour les loyers d'un locataire reconnu.
+- **À savoir pour la fiche.** L'écran ne montre aujourd'hui que la première candidate (`candidates[0]`,
+  `ReconciliationProposals.svelte`, #76) : il faut y montrer plusieurs loyers, et y griser *Accepter* tant que rien n'est
+  choisi. La période se lit dans les colonnes posées par la 80-5a. La fiche dit aussi ce que devient une facture
+  ordinaire à égalité avec un loyer.
+- **Cas d'usage, à couvrir par un test et par le manuel.** Un locataire part en laissant un loyer impayé ; le nouveau
+  entre le lendemain, au même loyer ; son premier paiement arrive sans référence et sous un nom que Kesh ne reconnaît
+  pas. Kesh montre les deux loyers, ancien et nouveau locataire, chacun avec sa période, et ne propose ni l'un ni
+  l'autre d'office. Le manuel complète la section « À score égal, la facture échue la première ».
 
 ## Epic 117 — acomptes, puis suite des baux (numéro provisoire) : proposition
 
@@ -367,6 +388,7 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 | Modifier un brouillon né du lot ? | Montant et désignation seulement. |
 | Epic pas prêt à la coupure ? | La coupure se repousse. |
 | Première période écourtée ; objet d'un bail immuable ; immeuble ou objet loué archivable ; effacement par Comptable et Administrateur ; code TVA ajouté sur un brouillon ; rien de figé dans les montants ; avertissement pour un loyer facturé à la main ? | **Oui** à chaque recommandation. |
+| Plusieurs loyers ouverts du même montant, payeur non reconnu ? | Kesh le signale et montre le locataire et la période de chacun, sans en mettre un en avant (116-2). |
 | Un bail archivé libère-t-il son objet ? | Non, dès qu'il a une facture de loyer non annulée, brouillon compris. |
 | Couper la 80-5a ? | **Oui** ; onze stories, dépassement accepté. |
 | Release commune avec la TVA (Epics 86 et 87) ? | **Oui, une seule release.** |
