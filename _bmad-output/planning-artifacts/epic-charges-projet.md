@@ -157,3 +157,10 @@ Rien n'est décidé ici ; ce qui change le comportement se soumet au Project Lea
 - **Électricité au compteur du locataire** : livraison imposable au taux normal, même si le loyer est exclu (Info secteur 17, ch. 6.3.2.2 et 8.4.3). La ligne doit pouvoir porter un autre code que le bail : un code par rubrique, celui du bail par défaut. L'électricité des locaux communs suit le bail.
 - **Facture de plusieurs mois avec un code imposable** : admise si le taux est le même à la date de la facture et pour tous les mois couverts, refusée sinon avec la raison. Ouvre la porte levée par le repli de la 80-5a (AC-10), quand la TVA de la v0.30.0 sera dans `main`.
 - **Loyer payé avant la date de sa facture** : l'avance d'un mois reste réservée aux loyers sans taxe, jugés sur le code de la ligne et non sur le montant.
+
+## Complément TVA du 2026-12-27 : facture de plusieurs mois (contributeur chargé de la TVA)
+
+- **Bail avec un code TVA** : une facture de plusieurs mois est admise si toute la période tient dans **une même année civile**, et si le taux du code est **le même au premier et au dernier jour** de la période. Sinon, refus avec la raison ; une période qui passe un 1er janvier demande une facture par année.
+- **Code sans taux** (loyer exclu) : admis.
+- **Assujettissement ou option en cours de période** : deux factures ; une phrase au manuel suffit, aucun contrôle.
+- **Mise en œuvre** : après l'entrée de la TVA (Epics 86 et 87) dans `main`, avant la v0.31.0. D'ici là, le repli de l'AC-10 de la 80-5a reste : plusieurs mois pour les baux sans code TVA seulement, écrit en un seul endroit.
