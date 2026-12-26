@@ -30,8 +30,8 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
   désigner la dette qu'il paie (art. 86 CO). Vaut aussi pour un locataire reconnu.
 - **L'ordre d'imputation** reste seul juge entre factures ordinaires, homonymes et noms proches à part.
 - **Le numéro complet d'une facture client dans la communication du virement** la désigne (116-5).
-- **Le nom du payeur** se compare mot à mot, sans ordre ni accents. Reconnu par cette seule voie, il est **douteux** : la
-  ligne montre les deux noms et attend une confirmation. Un nom qui correspond à plusieurs clients
+- **Le nom du payeur** se compare mot à mot, sans ordre ni accents. Exactement les mêmes mots : il est ferme. Un mot en plus ou
+  en moins : il est **douteux**, la ligne montre les deux noms et attend une confirmation. Un nom qui correspond à plusieurs clients
   (homonymes, « Martin » et « Martin Dupont ») : toujours un choix (116-6).
 - **Un fragment de numéro dans la référence** ne vaut plus la note pleine, pour aucune facture client (116-5).
 - **La borne de 30 jours après l'échéance est levée pour les loyers** : un loyer reste proposé tant qu'il n'est pas soldé
@@ -177,6 +177,17 @@ Les fiches emploient ces numéros.
 | Q9 (116-2b) | Lever, pour les loyers, la borne de 30 jours après l'échéance ? | **Oui**, sans limite d'ancienneté. |
 | Q10 (116-5) | Un fragment de numéro dans la référence ne vaut plus que la demi-note ? | **Oui**, pour toutes les factures client. |
 | Q11 (116-5) | Couper la 116-5 ? | **Oui** : 116-5 (numéro) et 116-6 (nom, doute, ligne en attente). |
+
+### Choix de l'orchestrateur, dits au Project Lead
+
+Ils valent tant que le Project Lead ne les défait pas.
+
+| Story | Choix |
+|---|---|
+| 116-6, O1 | Un nom aux mêmes mots, dans un autre ordre, est ferme ; un mot en plus ou en moins le rend douteux. |
+| 116-2b, O1 | Un seul client au nom douteux : une confirmation, non un choix parmi tous les loyers égaux. |
+| 116-2b, O2 | Un locataire reconnu dont un loyer et une autre facture sont à égalité : choix obligatoire. |
+| 116-2b, O3 | Un loyer échu depuis plus de 30 jours, au payeur inconnu, se confirme même seul. Il reste proposé à tout crédit inconnu du même montant, et retient la règle d'affectation, tant qu'il est impayé. |
 
 ### Ouvertes
 

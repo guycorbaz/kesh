@@ -299,7 +299,7 @@ lot par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
 ### Release visée
 
-**0.30.0**, numéro provisoire jusqu'au tag, estimée entre le 15 et le 18 janvier 2027, commune avec l'Epic 116, l'Epic
+**0.31.0**, numéro provisoire jusqu'au tag, avec l'Epic 116 ; la v0.30.0 porte la TVA. Décision du Project Lead du 2026-12-26, qui remplace celle d'une 0.30.0 commune avec l'Epic 116, l'Epic
 70 et les Epics 86 et 87 de la TVA (décision du Project Lead du 2026-12-26 : une seule release). La coupure se fixe
 quand les Epics 80 et 116 sont prêts.
 
