@@ -132,7 +132,7 @@ Modules : lots de paiement, factures fournisseur (liste et import), rapprochemen
 |---|---|---|---|
 | #2139 | P4 | `R/payment-batches/+page.svelte:294` : `void load(0).catch(() => {})` | Dire l'échec de la relecture à côté de l'avis, avec *Relire* |
 | #2229 | P3 | `:503` : `loading \|\| pageLoading` démonte la pagination | La garder montée pendant la lecture |
-| #916 | P4 | `:168-180` : `fetchOpenInvoices` ne compare pas le total d'une page à l'autre | Relancer la lecture si `total` change, un nombre borné de fois |
+| #916 | P4 | `:168-180` : `fetchOpenInvoices` ne compare pas le total d'une page à l'autre | Cas rare sans effet sur les comptes : une phrase au manuel, pas de code |
 | #947 | P4 | `R/supplier-invoices/+page.svelte:115-128` : un blanc seul est effacé par la synchronisation | Ne pas l'effacer. Les deux autres points de l'issue durent quelques millisecondes : angles morts à écrire |
 | #1012 | P4 | `R/supplier-invoices/import/+page.svelte:290` : `discardedHere = []` au `finally` | Le vider au début de `runImport` |
 | #1412 | P4 | `F/reconciliation/LinkSettlementModal.svelte:183` : `if (!open) onSuccess()` | Fenêtre non fermable pendant l'envoi |

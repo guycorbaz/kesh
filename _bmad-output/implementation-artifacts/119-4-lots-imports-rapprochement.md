@@ -1,0 +1,179 @@
+# Story 119-4 : lots de paiement, imports et rapprochement (lot de 10 bugs simples)
+
+Status: draft
+
+*Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`) et à `origin/story/116-6-nom-du-payeur` (`8dbace3cd`) pour le rapprochement. Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-4*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
+
+## Story
+
+En tant que comptable qui paie, importe et rapproche,
+je veux que l'écran dise quand sa liste est périmée et ne perde ni ma saisie ni mon curseur,
+afin de ne pas refaire un geste déjà fait.
+
+## Base de développement
+
+- **§ 1 à § 7** : la branche `epic/119-bugs-simples`, sans attendre.
+- **§ 8 à § 10** (#1412, #1417, #1418) : en dernier, **après la 116-6**, sauf décision contraire (Q1).
+
+Ce que la 116-6 change, lu à `8dbace3cd` :
+
+- `ReconciliationProposals.svelte` (panneau de choix, réponses gardées à la relecture) et `matching.rs` : cette fiche n'y touche pas ;
+- les trois fenêtres (`LinkSettlementModal`, `ManualMatchModal`, `TransactionSplitModal`) : **inchangées**. Leurs trois `.test.ts` gagnent une ligne, `details: ''`, devenue obligatoire dans `transaction` ;
+- cette branche porte aussi les Epics 70, 72 et 80 : elle entre dans `main` avec les loyers, en v0.31.0.
+
+## Comment lire cette fiche
+
+- **Une section par issue, indépendante**, sauf § 1 et § 2 (même page).
+- **Un commit par issue** (`refs #N`, aucun mot-clé de fermeture), test d'abord rouge, puis vert.
+- **Une issue moins simple que prévu sort du lot**, avec une ligne au Change Log.
+
+Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.svelte` ; `F` = `frontend/src/lib/features`.
+
+| § | Issue | Prio | Fichier de production |
+|---|---|---|---|
+| 1 | #2139 | P4 | `L`, quatre catalogues |
+| 2 | #2229 | P3 | `L` |
+| 3 | #916 | P4 | aucun : manuel |
+| 4 | #947 | P4 | `R/supplier-invoices/+page.svelte` |
+| 5 | #1012 | P4 | `R/supplier-invoices/import/+page.svelte` |
+| 6 | #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte` |
+| 7 | #999 | P4 | `F/reconciliation/` : `reconciliation-counterparties.ts`, `CounterpartyClaimNotice.svelte`, les deux fenêtres qui l'emploient |
+| 8 | #1412 | P4 | `F/reconciliation/LinkSettlementModal.svelte` |
+| 9 | #1417 | P4 | `F/reconciliation/ManualMatchModal.svelte` |
+| 10 | #1418 | P4 | `F/reconciliation/TransactionSplitModal.svelte` |
+
+## § 1 — #2139 : la relecture après une réponse perdue échoue sans un mot
+
+**Défaut.** `L`, `submit()` : `void load(0).catch(() => {})`. L'avis dit que le lot, s'il existe, est dans la liste ; si la relecture a échoué, la liste est périmée et rien ne le dit.
+
+**Ce n'est pas un P1** : une facture déjà dans un lot créé est refusée à l'envoi (`payment_batches.rs:640`, `ALREADY_IN_GENERATED_BATCH`). Un second lot ne la paie pas deux fois.
+
+**Correctif.** Dans ce `catch`, poser l'avis de page existant : `pageErrorOffset = 0` et `pageError` = « La liste des lots n'a pas pu être relue : un lot créé peut ne pas y figurer. » (clé neuve `payment-batches-reread-error`, quatre catalogues). Son bouton *Réessayer* appelle déjà `goToPage(0)`, permis quand l'écran est figé : seule la pagination est bloquée. Récrire le commentaire qui assume le silence.
+
+**Test rouge** (`payment-batches-pagination.test.ts`, montage de « réponse perdue ») : création sans réponse, relecture rejetée. Attendu : l'avis d'issue inconnue **et** l'avis de liste ; *Réessayer* relit la page 1 et le lève ; le formulaire reste figé.
+
+**Manuel** (`factures-fournisseurs-et-paiements.tex:968-976`, *Réponse perdue*) : « Si cette relecture échoue, un avis le dit et propose *Réessayer*. »
+
+## § 2 — #2229 : le focus se perd à chaque changement de page
+
+**Défaut.** `L:503` : `{#if loading || pageLoading}` démonte la liste et sa pagination. Le bouton qui avait le focus quitte la page.
+
+**Correctif.** `{#if loading || (pageLoading && batches.length === 0)}` : la page précédente reste affichée pendant la lecture, comme aux factures. `aria-busy={pageLoading}` sur le tableau. `Pagination` gère déjà le bouton qui s'éteint.
+
+**Test rouge** : focus sur *Suivant*, clic, réponse. Attendu : `document.activeElement` est un bouton de la pagination, jamais `body`. **À adapter** : `payment-batches-pagination.test.ts`, cas « (i) réponse perdue : load(0) avant load(50) », qui attend « Chargement… » à l'écran ; attendre `aria-busy` à la place.
+
+**Manuel** : rien.
+
+## § 3 — #916 : une facture validée ailleurs pendant la lecture peut manquer
+
+**Défaut.** `fetchOpenInvoices` (`L:168-180`) lit par pages de 200. Une autre session qui paie ou annule entre deux pages décale la suite.
+
+**Décision de la fiche : manuel, pas de code.** Il faut plus de deux cents factures à payer **et** un autre utilisateur au même instant ; rien n'est faux dans les comptes, et recharger la page suffit. C'est la règle des cas rares du 2026-12-04. Le fichier d'epic proposait une relecture bornée : elle ne verrait pas une facture sortie et une autre entrée, le total étant le même.
+
+**Manuel** (même fichier, création d'un lot) : « Si un collègue valide, paie ou annule des factures pendant que vous ouvrez cette page, une facture peut manquer à la liste : rechargez la page. »
+
+## § 4 — #947 : une espace tapée dans la recherche disparaît
+
+**Défaut.** `R/supplier-invoices/+page.svelte:115-118` : un blanc seul retire `q` de l'adresse, l'effet recopie l'adresse vide dans le champ, et l'espace s'efface sous le doigt.
+
+**Correctif.** L'effet ne recopie que si les deux textes diffèrent **une fois rognés**. Lire `searchInput` par `untrack`, sans quoi l'effet dépend de la frappe.
+
+**Test rouge** : taper une espace, laisser passer le délai : le champ garde l'espace, aucune recherche filtrée. Témoin : *Retour* du navigateur vers `?q=acme` remplit toujours le champ.
+
+**Manuel** : rien. Les deux autres points de l'issue durent quelques millisecondes : angles morts.
+
+## § 5 — #1012 : un document retiré pendant un import se dit mal
+
+**Défaut.** `R/supplier-invoices/import/+page.svelte:290` : `discardedHere = []` à la **fin** de `runImport` oublie un retrait fait pendant l'import. Le rapport dit alors « n'est plus dans la liste » au lieu de « retiré ».
+
+**Correctif.** Déplacer la ligne au début de `runImport`, avec `report = null`.
+
+**Test rouge** : import retenu, retrait d'un document, réponse qui le donne en doublon : la ligne dit « retiré ». Témoin : un second import repart de zéro.
+
+**Manuel** : rien.
+
+## § 6 — #2230 : le premier Échap ne fait rien
+
+**Défaut.** `AccountAutocomplete.svelte:467-476` : Échap est absorbé dès que `open` est vrai. Or un champ qui porte déjà un compte prend le focus avec `open` vrai et une liste **vide** : rien n'est affiché, et il faut appuyer deux fois pour fermer le panneau.
+
+**Correctif.** Tester `listeVisible` (`:395`, déjà là) au lieu de `open`. Le reste de la branche ne change pas.
+
+**Test rouge** : champ avec un compte retenu, focus, Échap : l'événement passe. Témoins gardés : `AccountAutocomplete.test.ts:84-118` (liste affichée : absorbé). **À corriger** : `GapTreatmentPanel.test.ts:159-172` écrit le défaut (« un second Échap ferme le panneau » sur une liste vide) ; le même test, liste affichée après une frappe, garde son sens. La 116-6 change une autre ligne de ce fichier.
+
+**Manuel** : `rapports-comptables.tex:885` reste juste.
+
+## § 7 — #999 : l'avis « débiteurs » s'affiche sur un remboursement
+
+**Défaut.** `CounterpartyClaimNotice` suit le seul rôle du compte. Un remboursement à un client reçoit le conseil d'un paiement de client.
+
+**Voulu** (levé par Guy le 2026-12-27). Aucun avis pour une **sortie** sur les débiteurs, ni pour une **entrée** sur les créanciers.
+
+**Correctif.** Une seule règle, dans `reconciliation-counterparties.ts` : `claimNoticeRole(accounts, accountId, montantTransaction)`, qui rend le rôle ou `null`. Le sens est celui de la **transaction**, non de la ligne d'un éclatement. Trois appelants : le composant, *Écriture manuelle* (`:198`), et **la rangée d'*Éclater*** (`TransactionSplitModal.svelte:463`), qui teste aujourd'hui `claimRoleOfId` : sans elle, une rangée vide resterait.
+
+**Test rouge** (fichier neuf `claim-notice-sens.test.ts`) : quatre cas (débiteurs et créanciers, entrée et sortie), et *Éclater* sans rangée vide pour un remboursement.
+
+**Manuel** (`reconciliation-bancaire.tex:172-178`) : « L'avis ne s'affiche pas pour un remboursement : une sortie sur le compte débiteurs, une entrée sur le compte créanciers. »
+
+## § 8 à § 10 — #1412, #1417, #1418 : fermer une fenêtre pendant l'envoi
+
+Un commit par fenêtre.
+
+**Défaut.** Pendant l'envoi, *Annuler* est grisé mais Échap, la croix et un clic à côté ferment la fenêtre. On en rouvre une autre : la fin du premier envoi la ferme et relit la liste (*Écriture manuelle*, *Éclater*), ou laisse la liste périmée (*Rattacher*, `LinkSettlementModal.svelte:178-185`). Aucune écriture n'est faussée.
+
+**Correctif, la variante la plus simple** : la fenêtre **ne se ferme pas pendant l'envoi**. Le motif existe (`AccountFreezeDialog.svelte:66-68`), sur `Dialog.Content` :
+
+```svelte
+escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+showCloseButton={!submitting}
+```
+
+L'envoi est borné à 30 secondes : personne n'est enfermé. La « relecture différée » des issues est écartée. La garde de session de `LinkSettlementModal` et ses tests restent : ils couvrent la fermeture par la page.
+
+**Test rouge** (un fichier neuf par fenêtre, `<fenêtre>-close-while-sending.test.ts`) : envoi retenu, Échap : `onOpenChange` n'est pas appelé, pas de croix ; envoi terminé en erreur : Échap ferme de nouveau. Données de test : `details: ''` si la 116-6 est dans la base.
+
+**Manuel** (`reconciliation-bancaire.tex`, une fois pour les trois) : « Pendant l'enregistrement, ces fenêtres ne se ferment pas : attendez la réponse. »
+
+## Recoupements
+
+| Branche | Fichier commun | Suite |
+|---|---|---|
+| 116-6 | trois `.test.ts` de fenêtres, `GapTreatmentPanel.test.ts` | tests neufs dans des fichiers neufs ; § 6 : autre ligne |
+| TVA | aucun fichier de production ; `VatCodeSelect.svelte` porte le même défaut que § 6 | ne pas y toucher ; à relever |
+| **Epic 115** (contributeur, en cours) | `matching.rs`, `InvoiceForm.svelte`, page d'une facture | **aucun touché ici ; le second arrivé adapte**, à recontrôler à la clôture |
+| TVA, Epics 41, 80, 116 | chapitres du manuel, catalogues | chacun son bloc |
+
+## Tâches
+
+- [ ] 0. Rejouer les prémisses et les lignes citées ; appliquer Q1.
+- [ ] 1 à 10. Une par section : test rouge, correctif, manuel, commit.
+- [ ] 11. Greper chaque symptôme : autre `.catch(() => {})` après une réponse perdue, autre fenêtre à `submitting` sans blocage d'Échap. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [ ] 12. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
+- [ ] 13. Recette visuelle, base de démonstration, captures hors du dépôt : les deux avis ensemble (§ 1), page de lots en cours de lecture (§ 2), « retiré » (§ 5), remboursement sans avis (§ 7), chaque fenêtre pendant l'envoi (§ 8 à § 10).
+- [ ] 14. Gate frontend et E2E complets à la clôture ; `textes_coherents` lancé, non modifié.
+
+## Notes de version (à reprendre au CHANGELOG)
+
+- Lots de paiement : si la liste ne peut pas être relue après une réponse perdue, un avis le dit.
+- Lots de paiement : le clavier garde sa place d'une page à l'autre.
+- Documents à traiter : un document retiré pendant un import est dit « retiré ».
+- Champ de compte : Échap ferme le panneau dès le premier appui quand aucune liste n'est affichée.
+- Réconciliation : l'avis sur les comptes débiteurs et créanciers ne s'affiche plus pour un remboursement.
+- Réconciliation : une fenêtre ne se ferme plus pendant l'enregistrement.
+
+## Angles morts assumés
+
+- § 4 : un tri lancé dans les millisecondes où la recherche part peut être écrasé ; « Aucune facture » peut paraître un instant.
+- § 6 : avec un texte qui ne correspond à aucun compte, Échap ferme désormais le panneau du premier coup.
+
+## Question
+
+- **Q1, à l'orchestrateur** : faut-il vraiment attendre la 116-6 pour § 8 à § 10 ? Elle sort en v0.31.0, cet epic en v0.30.0 : attendre retire trois bugs de l'objectif. Elle ne change aucune des trois fenêtres, et nos tests vont dans des fichiers neufs. **Recommandation : développer les dix sections sur la branche d'epic** ; les loyers ajouteront `details: ''` à nos trois tests en reprenant `main`.
+
+## Change Log
+
+- 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #916 au manuel seulement (cas rare) ; #1412, #1417 et #1418 par le blocage de la fermeture, sans jeton de session neuf.
+
+## Dev Agent Record
+
+*(à remplir au développement)*
