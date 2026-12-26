@@ -68,17 +68,19 @@ afin que le reste demeure dû, au lieu de passer en perte ou de m'obliger à che
 ## Écarts laissés (charte d'interface, § 14)
 
 La story ne met pas l'écran du rapprochement en entier sur la charte. Règles exercées : ME1 (le succès nomme la facture), ME6,
-VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Lignes de `charte-interface-ecarts.md` laissées, à relire au T0 :
+VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichiers modifiés, **relus au code** le 2026-12-26 :
 
-| Fichier | Règles | Issue |
-|---|---|---|
-| `ReconciliationProposals.svelte` | NA4, BO7 (le code a déjà `canWrite` : sans doute résolu) | aucune au registre |
-| idem, `ScoreBadge.svelte` | CO1, CO3 | aucune au registre |
-| `ReconciliationProposals.svelte` | BO5, TA9 | aucune au registre |
-| idem | TA4, TA5 | aucune au registre |
-| `GroupSettlementModal.svelte` | TE5 | aucune au registre |
-| idem | ME2 | #1893 (fermée) |
-| `/reconciliation`, l'en-tête | VO3 | #1915 (fermée) |
+| Fichier | Règle | Écart | Issue |
+|---|---|---|---|
+| `ReconciliationProposals.svelte` | TA1, TA3 | tableau à la main, sans `scope` | à tracer |
+| idem | TA4 | bouton « jusqu'à 500 » au lieu de la pagination | #695 (ouverte) |
+| idem | TA5 | liste vide en simple paragraphe | à tracer |
+| idem | TA7 | erreur de chargement des propositions sans bandeau ni « Réessayer » | à tracer |
+| idem | BO5, TA9 | jusqu'à quatre boutons texte par ligne | à tracer |
+| idem, `ScoreBadge.svelte` | CO1, CO3 | couleurs brutes, badges faits main | à tracer |
+| `GroupSettlementModal.svelte` | TE5, TA1 | fenêtre à lignes multiples, deux tableaux à la main | à tracer |
+| idem | FO1 | champs sans `FormField` | à tracer |
+| `GapTreatmentPanel.svelte` | BO1, FO1 | « Confirmer » avant « Annuler », à gauche, boutons à la main ; champ sans `FormField` | à tracer |
 
 ## Modules touchés (règle de splitting préventif)
 
@@ -344,6 +346,8 @@ renvois `R251`, `R1231`, `R1232` et `R1700`.
   la passe 2 dans un autre fichier, à sévérité égale. Variante simple proposée au Project Lead : Q12, non portée. Reprise de la
   116-6 : `dueDate` et `contactId` déjà livrés ; phrase du manuel des 116-5 et 116-6.
   Après la passe : 9 critères, 7 tâches (T0 à T6), 14 mutations.
+- 2026-12-26 — **Contrôle de la section « Écarts laissés »**, sur le M1 de la passe 4 de la 116-1, né de la même source : relue au
+  code, lignes périmées retirées (droits du rôle Consultation, erreurs en toast, en-tête). Aucune règle ne change. 9 critères, 7 tâches (T0 à T6), 14 mutations.
 
 ## Dev Agent Record
 
