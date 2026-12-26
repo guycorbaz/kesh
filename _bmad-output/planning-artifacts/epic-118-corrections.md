@@ -61,14 +61,15 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | **Total** | **23** | **5** | **18** |
 
 - Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
+- **Bilan net** : la préparation de l'epic a fait ouvrir cinq issues, toutes des bugs : #2271, #2272, #2273 (P2), #2274, #2275 (P3). L'objectif de 23 fermetures donne donc 18 en net. Ce sont des défauts antérieurs, non nés des stories : elles n'entrent pas dans le solde. Milestone « Plus tard ».
 - Une conditionnelle qui tient s'ajoute aussi. Celle qui ne tient pas reste ouverte, et la clôture le dit.
 
 ## Stories
 
 | Story | Issue | Priorité | Objet | État |
 |---|---|---|---|---|
-| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | fiche rédigée, à valider |
-| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | fiche rédigée, à valider |
+| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | prête (`ready-for-dev`) |
+| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | prête (`ready-for-dev`) |
 | **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue | fiche plus tard |
 | **118-4-ecrans-et-textes** | lot | P3, P4 | Écrans partagés et textes d'interface | fiche plus tard |
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests, dette Rust, téléchargement des rapports (#2006) | fiche plus tard |
@@ -77,6 +78,8 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 **Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les 118-3 à 118-5 sont indépendantes. **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas en ajouter une septième (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
 **Question ouverte au Project Lead — plafond du solde.** Proposition : **quatre issues**. À confirmer.
+
+**Question ouverte au Project Lead — échange au sein de l'epic.** L'orchestrateur propose de prendre #2271 (facture par e-mail) et #2272 (délai du niveau dans un lot) à la place de #1358 et d'un lot sans risque. Sans réponse à ce jour : **la composition ne change pas**, et la table ci-dessus fait foi. #2272 demande du code serveur.
 
 ### Les trois lots, tels que triés
 
@@ -107,7 +110,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 | Story | Modules | Fichiers principaux |
 |---|---|---|
-| 118-1 | frontend (rappels) | `routes/(app)/invoices/reminders/+page.svelte`, `shared/utils/unknown-outcome.ts` (commentaire), catalogues (une clé), `facturation.tex` |
+| 118-1 | frontend (rappels) | `routes/(app)/invoices/reminders/+page.svelte`, `shared/utils/unknown-outcome.ts` (commentaire), `components/ui/notice-inventory.test.ts`, catalogues (une clé), `facturation.tex` |
 | 118-2 | frontend (rappels) | `features/reminders/{ReminderSendDialog,ManualReminderDialog}.svelte`, `routes/(app)/invoices/reminders/+page.svelte` (commentaires), `facturation.tex` |
 | 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/supplier-invoices/SupplierCreatePanel.svelte` |
 | 118-4 | frontend (domaines à arrêter à la fiche), i18n | champ de compte, choix d'un contact, fiches d'écriture et d'avoir, lots de paiement, modèles d'e-mail, catalogues |
@@ -131,6 +134,7 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **Epics 86 et 87** (TVA, contributeur) : `journal-entries/[id]` ↔ #2224, #2231 ; `credit-notes/[id]` ↔ #2227 ; `vat_periods.rs` ↔ #2006 ; `kesh-report/src/pdf.rs` ↔ #2220.
 - **#2233 n'attend pas** : le tri donnait `letterings.rs` changé par la branche de la TVA. La comparaison ne montre que son test, `letterings_lexical.rs`.
 - **Epics 70, 72, 80, 116 et TVA** : les quatre catalogues, `i18n-keys.test.ts` et `facturation.tex` ↔ 118-1 (118-2 pour le manuel seul). Chaque story garde son bloc ; le compteur `sitesTotal` se recompte après chaque fusion.
+- **Epics 80, 116 et TVA** : `components/ui/notice-inventory.test.ts` ↔ 118-1 (une entrée passe de 1 à 2). Les deux côtés se gardent. La TVA ajoute aussi le ton `attention` à `notice.svelte` : la 118-1 le reprend ou non après la v0.30.0.
 - **Aucune de ces branches ne touche** la page des rappels ni ses fenêtres.
 
 ## Critères de fin
@@ -147,3 +151,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 
 - **2026-12-26** — Kickoff rédigé (Opus 5.6).
 - **2026-12-26 — Passe 1 (Fable 5.2, sur `a6a96d030`) : 0/0/1/3, remédiée.** M1 : la 118-6 porte le solde, plafond soumis au Project Lead. L1 : milestones écrits. L2 : décompte de la v0.29.0. L3 : modules de la 118-5. Aucun finding réfuté. Décomptes relus sur GitHub le même jour : une issue P2 de plus, étiquetée bug, depuis le kickoff (786 et 257) ; les valeurs du kickoff restent.
+- **2026-12-26 — Passe 2 (Opus 5.6, sur `3816d5c6e`) : 0/0/0/2, corrigés en un lot.** L1 : issues ouvertes par l'epic et bilan net. L2 : `notice-inventory.test.ts` aux recoupements. Ajout : l'échange proposé, en question ouverte. Tendance : 0/0/1/3 → 0/0/0/2. Aucun finding réfuté.

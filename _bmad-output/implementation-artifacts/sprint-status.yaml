@@ -1,4 +1,4 @@
-# last_updated: 2026-12-26 (Epic 118 : kickoff ; 118-1 et 118-2 rédigées, drafted, validation à lancer ; refs #2270 #2155)
+# last_updated: 2026-12-26 (Epic 118 : kickoff ; 118-1 et 118-2 validées, ready-for-dev ; refs #2270 #2155)
 # last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
@@ -1989,8 +1989,8 @@ development_status:
   epic-114-retrospective: optional
   # Epic 118 — Corrections : rappels, contact en double, trois lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration ni changement de l'API ; fichier epic-118-corrections.md
   epic-118: in-progress  # 2026-12-26 kickoff ; six stories ; objectif 23 issues fermées ; liste soumise à l'agent du contributeur, réponse attendue ; une story non close à la coupure sort
-  118-1-rappel-reponse-perdue: drafted  # 2026-12-26 passe 1 (Fable) 0/0/2/9 remédiée, passe 2 à lancer ; 2026-12-26 fiche rédigée (Opus 5.6), validation à lancer ; #2270 P2
-  118-2-rappel-fermeture-pendant-envoi: drafted  # 2026-12-26 passe 1 (Fable) 0/0/0/5 remédiée ; 2026-12-26 fiche rédigée (Opus 5.6), validation à lancer ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
+  118-1-rappel-reponse-perdue: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
+  118-2-rappel-fermeture-pendant-envoi: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
   118-3-contact-en-double: backlog  # #1358 P2 (reclassée le 2026-12-26) ; fiche après la réponse de l'agent du contributeur
   118-4-ecrans-et-textes: backlog  # lot sans risque ; fiche après la réponse ; #2224, #2231, #2227 attendent les Epics 86 et 87 dans main
   118-5-tests-et-dette: backlog  # lot sans risque, #2006 comprise ; fiche après la réponse ; vat_periods.rs (#2006) attend les Epics 86 et 87 dans main
