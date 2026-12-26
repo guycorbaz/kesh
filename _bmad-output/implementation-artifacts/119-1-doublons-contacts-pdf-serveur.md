@@ -29,7 +29,7 @@ afin de ne pas payer deux fois ni envoyer un document abîmé.
 | #1229 | P4 | même fichier | retenue |
 | #1442 | P4 | `kesh-report/src/project_report.rs` | retenue |
 | #1400 | P3 | `kesh-qrbill/src/pdf.rs` | retenue **en partie** : le grec et le cyrillique restent ; hors de l'objectif |
-| #942 | P3 | `kesh-qrbill/src/texte.rs`, `validation.rs` | retenue **sauf « … »** (question Q1) ; la moins simple du lot |
+| #942 | P3 | `kesh-qrbill/src/texte.rs`, `validation.rs` | retenue **sauf « … »**, qui reste refusé ; la moins simple du lot |
 
 Cinq modules de production : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-qrbill`, `kesh-report`.
 
@@ -175,7 +175,7 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 | U+2013, U+2010, U+2011, U+2212 | `-` |
 | lettre et accent décomposés | lettre composée (NFC) |
 
-**« … » (U+2026) reste refusé**, sous réserve de Q1 : trois points allongent le texte. Une valeur acceptée à 70 caractères en ferait 72 au code, et la saisie du nom de la société (`companies.rs:523`) l'accepterait pour que la facture la refuse. `texte_code` garde ainsi sa promesse de ne jamais allonger.
+**« … » (U+2026) reste refusé, et le manuel le dit** (tranché le 2026-12-27) : trois points allongent le texte. Une valeur acceptée à 70 caractères en ferait 72 au code, et la saisie du nom de la société (`companies.rs:523`) l'accepterait pour que la facture la refuse. `texte_code` garde ainsi sa promesse de ne jamais allonger.
 
 **Correctif.**
 
@@ -230,11 +230,12 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Question au Project Lead
 
-- **Q1 (#942)** — Un nom qui contient « … » en un seul signe reste refusé par la QR-facture, avec un message clair. L'accepter obligerait à compter autrement les longueurs dans trois endroits. **Recommandation : le laisser refusé et l'écrire au manuel**, le cas étant rare dans un nom ou une adresse.
+Aucune. « … » en un seul signe reste refusé et se dit au manuel (§ 11, tranché le 2026-12-27).
 
 ## Change Log
 
-- 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1416 sans NFKC (exposants distincts) ; #942 sans « … » (Q1) et avec des fichiers de tests communs ; #1400 hors de la table `repli` ; NFC de #1411 posé dans `optional_visible` et `address_input.rs`, non dans `contacts.rs`.
+- 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1416 sans NFKC (exposants distincts) ; #942 sans « … » et avec des fichiers de tests communs ; #1400 hors de la table `repli` ; NFC de #1411 posé dans `optional_visible` et `address_input.rs`, non dans `contacts.rs`.
+- 2026-12-27 : « … » tranché, reste refusé et dit au manuel ; ce n'est plus une question. Aucun autre changement.
 
 ## Dev Agent Record
 

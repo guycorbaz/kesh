@@ -73,7 +73,7 @@ Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-report.
 
 - **#2290, condition levée** : l'issue laisse la fiche dire si les niveaux manquants se complètent. Proposition : **ne pas compléter**. S'il existe déjà un niveau, Kesh n'en ajoute aucun et note le semis comme fait : il n'invente pas de rappels que l'utilisateur n'a pas voulus.
 - **#1416** : le contrôle des doublons **refuse** ; la règle s'écrit au manuel, exposants compris.
-- **#942** : « … » deviendrait trois points, donc un texte plus long : la fiche propose de le laisser refusé (question Q1). Elle change aussi des fichiers de tests communs avec la TVA, l'Epic 41, l'Epic 115 et la 118-8 (liste à la fiche). Composer à l'émission couvre les contacts comme l'assistant, sans toucher `onboarding.rs` (119-2).
+- **#942** : « … » deviendrait trois points, donc un texte plus long : il reste refusé, et le manuel le dit (tranché le 2026-12-27). Elle change aussi des fichiers de tests communs avec la TVA, l'Epic 41, l'Epic 115 et la 118-8 (liste à la fiche). Composer à l'émission couvre les contacts comme l'assistant, sans toucher `onboarding.rs` (119-2).
 - **#1400** : le grec et le cyrillique disparaissent toujours. Ouvrir une issue pour cette part avant de fermer #1400 : solde nul, d'où sa place hors de l'objectif.
 - **#942 et #1400** : les empreintes ne doivent pas bouger. Aucun des signes repliés n'y est saisi, relevé sur `main` et sur la TVA ; seul « … » y paraît, celui que Kesh ajoute en coupant un texte trop long (`rendu_avant_apres.rs:966`) : **ne pas replier celui-là**. Le rendu des factures non figées change, ce que Guy accepte.
 - **C'est la plus grosse story.** Si elle tarde, #1400 et #942 sortent les premières.
