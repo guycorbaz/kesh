@@ -63,7 +63,7 @@ afin que les tests prouvent ce qu'ils disent.
 - [x] **T2 — #2032**, commit séparé, mécanique, en-tête de `tx.rs` compris.
 - [x] **T3 — Tests seuls** : #834, #864, #865, #770, #761. **T4 — E2E** : #1283.
 - [x] **T5 — Commentaires et manuel** : #2233, #806, R022.
-- [x] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` ; complet et E2E complet au dernier commit de code. Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet. Contrôle de #2032, joué une fois, **47 lignes avant le geste, 0 après** :
+- [ ] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` (faits) ; complet et E2E complet au dernier commit de code (**à passer**, par l'orchestrateur). Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet. Contrôle de #2032, joué une fois, **47 lignes avant le geste, 0 après** :
 
   ```sh
   git grep -nE '"(begin|commit) tx: \{' -- crates/kesh-api/src/routes
@@ -149,3 +149,4 @@ Aucune question ouverte.
 **Fichiers.** `kesh-api/src/routes/` (seize, dont `tx.rs`), `qr_decode.rs`, `qr_decode_synthetique.rs` ; `kesh-api/tests/` : `invoice_send_email_e2e`, `mcp_contrat`, `mcp_journal_e2e`, `mcp_reseau_e2e`, `inbox_import_e2e`, `services_motif` ; `kesh-db` : `letterings.rs` (commentaire), `tests/supplier_invoices_draft.rs` ; `kesh-import/tests/` : `camt053_golden`, `camt053_hostile` ; `frontend/tests/e2e/bank-import.spec.ts` ; `docs/testing.md` ; `monitoring-et-logs.tex`. Ni migration, ni catalogue, ni `docs/api-external.md` (AC4).
 
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Contrôles ciblés verts ; gate complet et E2E complet à lancer.
+- **2026-12-26 — Revue de code, passe 1 (Sonnet 5.6, complète, contexte frais, sur `e05e91b19`) : 0/0/0/3. Revue terminée.** Rapport hors dépôt, `kesh-gate-logs/e118/`. L1 : `docs/testing.md` renomme le test que #2052 a corrigé. L2 : T6 décochée, les gates complets restant à passer. L3, non retenu : la forme `tx::begin(&state)` reste une limite déclarée de l'inventaire AC12 (iii), aucun site n'y échappe. Les 47 sites de #2032 relus un par un, `vat_assistant` compris. Corrections de texte contrôlées par `grep`, sans passe de plus.
