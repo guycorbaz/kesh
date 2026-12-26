@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26 ; après la 80-4a)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -132,7 +132,9 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
    transaction (`REPEATABLE READ`, première lecture non verrouillante) : une lecture simple en (d) manquerait un bail
    validé pendant l'attente. Les écritures passent sous `retry_on_deadlock`. **`JOINS` ne change pas** : `read_in_tx`
    lit la fiche par une jointure `FOR UPDATE`, qui verrouillerait aussi l'objet et l'immeuble ; leur libellé, leur nom et
-   l'adresse viennent de sous-requêtes scalaires ou d'une seconde lecture.
+   l'adresse viennent de sous-requêtes scalaires ou d'une seconde lecture. La **liste et son compte**
+   (`list_by_company`), qui ne verrouillent rien, ajoutent leurs propres jointures pour trier et chercher par immeuble et
+   objet (AC-14).
 10. **AC-10 — Objet disponible.** À la création : objet introuvable ou d'une autre société → `400 LEASE_UNIT_INVALID` ;
     objet ou immeuble archivé → `400 LEASE_UNIT_ARCHIVED` ; `details { field: "unitId" }`. Contrôle dans la
     transaction (AC-9, b et c) ; objet effacé pendant l'attente du verrou → `LEASE_UNIT_INVALID`. À la réactivation, objet
@@ -198,7 +200,9 @@ Tests rouges d'abord. Noms proposés :
   l'autre rend `LEASE_UNIT_OVERLAP`. Montage **déterministe**, patron
   `criteres_du_compte_lus_sous_verrou` : une première transaction tient l'objet `FOR UPDATE` et a inséré son bail sans
   valider ; la seconde création est lancée, on constate qu'elle attend (elle a donc fait sa pré-lecture), on valide la
-  première, on exige le refus.
+  première, on exige le refus. `creer_un_bail_attend_l_effacement_de_l_objet`, même montage : une première transaction a
+  effacé l'objet sans valider ; la création est lancée, on constate qu'elle attend, on valide l'effacement, on exige
+  `LEASE_UNIT_INVALID`.
 - `kesh-api`, `tests/leases_e2e.rs` : reprise des tests existants au contrat neuf ; `locataire_ne_se_change_pas` (remplace
   `locataire_se_change_au_put_et_n_est_controle_que_s_il_change`), `objet_ne_se_change_pas`,
   `objet_ou_immeuble_archive_refuse_a_la_creation`, `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive`,
@@ -301,8 +305,8 @@ de l'objet (AC-12).
 ## Questions au Project Lead
 
 **Ouvertes** : Q1 et Q3, transmises au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
-développement peut commencer sans elles ; **la réponse à Q3 est due avant le T8** (phrase R1946 du manuel). **Tranchées
-par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
+développement peut commencer sans elles ; **la réponse à Q3 est due avant le T4** : sa variante changerait le refus de
+chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
 
 - **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
   80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
@@ -359,6 +363,14 @@ par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7)
   test de neutralisation reporté sur `remark` (L10) ; `409` et non `400` à la réactivation, d'après la convention du
   dépôt (L11). Tendance, LOW communs compris : passe 1, 3 MEDIUM et 9 LOW ; passe 2, 0 et 5 ; passe 3, 0 et 8. Après la
   passe : 18 critères, 11 tâches, 10 mutations, 2 questions ouvertes (Q1, Q3).
+
+- 2026-12-26 — **Validation, passe 4** (ciblée sur la remédiation de la passe 3, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, tous de cette fiche et de texte, tous corrigés :
+  test déterministe de l'objet effacé pendant l'attente (P4-L1) ; échéance de Q3 avancée au T4 (P4-L2) ; jointures propres
+  à la liste et à son compte (P4-L3). Contrôle par `grep`, sans passe de plus. Tendance, LOW communs compris : passe 1,
+  3 MEDIUM et 9 LOW ; passe 2, 0 et 5 ; passe 3, 0 et 8 ; passe 4, 0 et 3. Modèles des passes 2 à 4 : Opus 5.6,
+  Fable 5.2, Sonnet 5.6 (celui de la passe 1 n'est pas noté dans son rapport). 18 critères, 11 tâches, 10 mutations, 2 questions ouvertes (Q1, Q3). **Validation
+  terminée.**
 
 ## Dev Agent Record
 

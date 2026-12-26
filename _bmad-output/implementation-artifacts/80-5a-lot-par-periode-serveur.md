@@ -1,6 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: draft (passe 2 de validation remédiée ; passe suivante à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -23,23 +23,25 @@ l'embarque sans l'autre.
 
 ## Ce qui est déjà décidé
 
+Les renvois « 80-2a, Q… » désignent les questions de l'ancienne fiche ; « Q… » seul, celles de cette fiche.
+
 - **D1 — Une facture de loyer par bail et par période**, en **brouillon** : rien n'entre dans les livres sans la
   validation. Un bail n'est facturé que le mois où sa période commence.
-- **D2 — Mois admis** (Q1) : tout mois passé, le mois courant, au plus le suivant, au jour de Zurich.
-- **D3 — Une ligne par mois** ; date et échéance au premier jour de la période ; conditions de paiement vides (Q4).
-- **D4 — Baux pris** (Q11) : ceux en vigueur ce mois-là d'après leurs dates, même terminés depuis ; un bail archivé
-  n'est jamais pris. Loyer du mois d'entrée : celui du jour de l'entrée (Q3).
-- **D5 — Mois d'entrée et de sortie facturés entiers** (Q7) ; le prorata vient avec l'Epic 117.
+- **D2 — Mois admis** (80-2a, Q1) : tout mois passé, le mois courant, au plus le suivant, au jour de Zurich.
+- **D3 — Une ligne par mois** ; date et échéance au premier jour de la période ; conditions de paiement vides (80-2a, Q4).
+- **D4 — Baux pris** (80-2a, Q11) : ceux en vigueur ce mois-là d'après leurs dates, même terminés depuis ; un bail archivé
+  n'est jamais pris. Loyer du mois d'entrée : celui du jour de l'entrée (80-2a, Q3).
+- **D5 — Mois d'entrée et de sortie facturés entiers** (80-2a, Q7) ; le prorata vient avec l'Epic 117.
 - **D6 — Le code TVA du bail se juge à la date du loyer, à la préparation**, par les fonctions existantes. Code refusé :
-  aucun brouillon. Année TVA non réglée sous une inscription : aucun brouillon, quel que soit le code (Q8,
-  `LEASE_VAT_YEAR_NOT_SET`). Loyer hors taxe, type de prix `net`.
+  aucun brouillon. Année TVA non réglée sous une inscription : aucun brouillon, quel que soit le code
+  (80-2a, Q8, `LEASE_VAT_YEAR_NOT_SET`). Loyer hors taxe, type de prix `net`.
 - **D7 — Compte rendu bail par bail** : `{ accepted, failed }`, statut 200. Une période déjà facturée revient à chaque
-  relance, sous son code (Q10). `VAT_DOCUMENT_NOT_CODED` est un avertissement, `VAT_CODE_REQUIRED` un refus de la seule
-  facture (Q5).
-- **D8 — Adresse du locataire incomplète** (Q9) : brouillon préparé, avec un avertissement ; **une fois l'adresse
+  relance, sous son code (80-2a, Q10). `VAT_DOCUMENT_NOT_CODED` est un avertissement, `VAT_CODE_REQUIRED` un refus de la
+  seule facture (80-2a, Q5).
+- **D8 — Adresse du locataire incomplète** (80-2a, Q9) : brouillon préparé, avec un avertissement ; **une fois l'adresse
   corrigée, la facture porte la bonne adresse** (exigence du Project Lead : critère et test).
 - **D9 — Une période annulée par un avoir reste facturée** ; on la refait à la main.
-- **D10 — Validation en lot et état du mois** (Q6 et Q2) : à la 80-5a-bis.
+- **D10 — Validation en lot et état du mois** (80-2a, Q6 et Q2) : à la 80-5a-bis.
 - **D11 — Sur un brouillon né du lot, le montant et la désignation se modifient ; aucune ligne ne s'ajoute ni ne se
   retire** (Project Lead, 2026-12-26).
 - **D12 — Rien n'est figé dans les montants datés** (Project Lead, 2026-12-26) : une ligne de loyer se change, s'ajoute ou
@@ -174,8 +176,9 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    d'API d'écriture comprise. Mois illisible → `400` ; hors de `ANNEE_MIN`-01 … mois suivant → `400
    LEASE_MONTH_NOT_ALLOWED`, `details { month, lastMonth }`. Réponse `200` : `{ month, accepted, failed, notDue }`, par
    identifiant de bail croissant. `notDue` : les baux en vigueur dont aucune période ne commence ce mois-là,
-   `{ leaseId, nextPeriodStart }` (`null` s'il n'y en a plus). Un bail sans rapport avec le mois n'apparaît pas. Chaque
-   bail a sa propre transaction.
+   `{ leaseId, nextPeriodStart }` (`null` s'il n'y en a plus). Un bail sans rapport avec le mois n'apparaît pas. Un bail
+   dont l'objet ou l'immeuble est **archivé** se facture comme les autres (80-4b, D8) : la jointure vers ces deux tables
+   ne filtre pas sur `active`. Chaque bail a sa propre transaction.
 10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`, `{ leaseId, errorCode, details }` :
 
     | Rang | Contrôle | Code |
@@ -198,15 +201,21 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     jugent à la date de la facture ; si la réponse demande un taux par mois, ces rangs se rejouent par ligne et la date de
     chaque ligne se tire d'AC-5.
 11. **AC-11 — Erreur → `(code, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
-    `fx_revaluation.rs` : toute erreur 4xx propre au bail donne son code et ses détails par la réponse HTTP existante,
-    sans seconde table des codes. `ConnectionUnavailable` et les autres 5xx restent **globaux** ; une erreur de base
-    propre à un bail (`Sqlx`, `Invariant`) devient `DATABASE_ERROR` par un constructeur commun extrait de
-    `database_error_failed_proposal` (texte neutre, `#[track_caller]`, identifiant au journal). Le fichier des routes du
-    lot s'ajoute à `FICHIERS` de la garde. Aucun `unreachable!()`.
+    `fx_revaluation.rs` : toute erreur 4xx **déjà connue de l'API** (TVA, verrou optimiste, régime non servi, locataire
+    archivé) donne son code et ses détails par sa réponse HTTP existante, sans seconde table des codes. Les quatre refus
+    **neufs** du lot (`LEASE_PERIOD_ALREADY_INVOICED`, `LEASE_PERIOD_OVERLAP`, `LEASE_VAT_YEAR_NOT_SET`,
+    `LEASE_VAT_MULTI_MONTH_UNSUPPORTED`) n'existent que dans `failed[]` : ils ne passent ni par `AppError` ni par
+    `lease_error_response`. Une énumération typée les porte, qu'une seule fonction au `match` exhaustif traduit en
+    `(code, détails)`, codes constants, sans message : l'usage du dépôt (`group_refusal_to_failed_proposal`,
+    `routes/reconciliation_group.rs` ; l'écran traduit le code). `ConnectionUnavailable` et les autres 5xx restent
+    **globaux** ; une erreur de base propre à un bail (`Sqlx`, `Invariant`) devient `DATABASE_ERROR` par un constructeur
+    commun extrait de `database_error_failed_proposal` (texte neutre, `#[track_caller]`, identifiant au journal). Le
+    fichier des routes du lot s'ajoute à `FICHIERS` de la garde. Aucun `unreachable!()`.
 12. **AC-12 — Le brouillon.** Contact du bail ; date et échéance = premier jour de la période ; conditions de paiement
     vides ; sans projet ; `VatRounding::POUR_UNE_PIECE_NEUVE` ; autoliquidation `None`. Chaque ligne : quantité 1, loyer
-    du mois, `net`, compte du loyer, code du bail ou aucun ; désignation « Loyer du 01.02.2027 au 28.02.2027 — <objet> »,
-    **le mois de la ligne**, dans la langue du document, sans U+2068 ni U+2069.
+    du mois, `net`, compte du loyer, code du bail ou aucun (le taux est alors 0 %) ; désignation « Loyer du 01.02.2027
+    au 28.02.2027 — <objet> », où `<objet>` est « immeuble, objet » comme à la 80-4b (AC-15), avec **le mois de la
+    ligne**, dans la langue du document, sans U+2068 ni U+2069.
 13. **AC-13 — `accepted[]`** : `{ leaseId, invoiceId, periodStart, periodEnd, totalNet, standingOrder, warnings }`.
     `warnings` reprend ceux de la préparation et ajoute `LEASE_TENANT_ADDRESS_INCOMPLETE` `{ contactId }`, jugé par
     `adresse_complete` (rendue `pub(crate)`), non recopiée. **L'adresse complétée ensuite dans le carnet d'adresses
@@ -233,9 +242,11 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 15. **AC-15 — Bail archivé, montants, dates.**
     - *Bail archivé* (D13) : au contrôle de chevauchement de la 80-4b (création, `PUT`, réactivation), un bail archivé
       compte encore dès qu'il a une facture `rent` **non annulée** (`status <> 'cancelled'`), brouillon compris. Ses
-      factures se lisent sous verrou, après les baux de l'objet. Le refus reste `409 LEASE_UNIT_OVERLAP` ; ses `details`
-      gagnent `archived` (booléen) et `invoiceId` (la facture qui bloque, `null` si le bail n'est pas archivé). La classe
-      est close : un bail archivé ne reçoit plus de facture (D4), et une facture annulée ne redevient jamais valide.
+      factures se lisent par une lecture **verrouillante**, après les baux de l'objet : la pré-lecture de l'objet a ouvert
+      l'instantané (80-4b, AC-9), et une lecture simple manquerait un brouillon validé en base pendant l'attente. Le refus
+      reste `409 LEASE_UNIT_OVERLAP`, toujours pour le premier bail en conflit par date d'entrée, archivé ou non ; ses
+      `details` gagnent `archived` (booléen) et `invoiceId` (du bail archivé, la facture non annulée dont la période
+      commence le plus tôt ; `null` si le bail n'est pas archivé). La classe est close : un bail archivé ne reçoit plus de facture (D4), et une facture annulée ne redevient jamais valide.
     - *Montants* (D12) : **rien n'est figé**. Changer, ajouter ou retirer une ligne reste admis par les règles de la
       80-4b ; aucune facture n'en change, puisque ses montants y sont copiés. L'audit `lease.updated` porte l'avant et
       l'après.
@@ -250,8 +261,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     préparation, codes, `details` (dont ceux de `LEASE_UNIT_OVERLAP`), champs, CSV, reprise par relance.
 18. **AC-18 — Textes** : la clé lue par le serveur `lease-invoice-line-rent` et les messages des refus **globaux** neufs
     (mois, champ verrouillé), quatre locales, et `textes_coherents.rs`. Le message de `LEASE_UNIT_OVERLAP` dit aussi le
-    cas du bail archivé. Les codes de `failed[]` et de `warnings` n'ont pas de message ici : ils vont à la 80-5b, qui les
-    affiche. Aucune chaîne en dur.
+    cas du bail archivé. Les quatre codes neufs de `failed[]` (AC-11) et ceux de `warnings` n'ont pas de message au
+    serveur : leurs libellés viennent avec l'écran, à la 80-5b. Aucune chaîne en dur.
 19. **AC-19 — Manuel** : tâche T7 ; chaque phrase déjà écrite sur la **préparation** du lot est vraie à la livraison,
     preuve citée au Dev Agent Record ; celles qui parlent de la validation en lot reviennent à la 80-5a-bis. Exception
     déclarée : « le compte rendu demande de régler l'année » (R1955) n'est vraie qu'avec l'écran de la 80-5b.
@@ -276,8 +287,8 @@ Tests rouges d'abord. Noms proposés :
   `trois_lignes_loyer_change_au_deuxieme_mois`, `loyer_du_jour_de_l_entree`, `plusieurs_mois_avec_code_refuse`,
   `trimestre_reduit_a_un_mois_admis`.
 - `kesh-db`, `tests/lease_invoices_repository.rs` : `deux_creations_successives_de_la_meme_periode` (déterministe, sans
-  lecture préalable), `periode_qui_en_chevauche_une_autre_refusee` (février facturé, puis le trimestre de janvier à mars
-  : jamais le premier mois, sinon c'est « déjà facturée » qui répond ; le bail passe au trimestre en SQL direct),
+  lecture préalable), `periode_qui_en_chevauche_une_autre_refusee` (février facturé, puis le trimestre de janvier à mars :
+  jamais le premier mois, sinon c'est « déjà facturée » qui répond ; le bail passe au trimestre en SQL direct),
   `la_base_refuse_deux_loyers_au_meme_debut` (SQL direct : c'est la contrainte seule),
   `la_base_admet_un_loyer_et_un_decompte_au_meme_debut`, `quatre_colonnes_ou_aucune`, `nature_sur_un_commentaire_refusee`,
   `bail_d_une_autre_societe_refuse`, `fiche_changee_depuis_le_calcul_refusee`, `periode_annulee_reste_facturee` (exige
@@ -285,17 +296,23 @@ Tests rouges d'abord. Noms proposés :
   `brouillon_efface_libere_la_periode`, `natures_gardees_apres_modification`,
   `montant_change_ne_touche_pas_la_facture`, `bail_archive_et_facture_bloque_son_objet`,
   `bail_archive_avec_brouillon_bloque_son_objet` (exige `archived` et `invoiceId`), `brouillon_efface_libere_l_objet`,
-  `bail_archive_libere_par_l_avoir`.
+  `bail_archive_libere_par_l_avoir`. `bail_archive_et_facture_bloque_son_objet` joue les **trois** gestes : création,
+  `PUT` qui déplace les dates, réactivation d'un autre bail du même objet.
 - **Concurrence**, `kesh-db`, déterministe : `deux_preparations_simultanees` (une première transaction tient le bail et a
   inséré ; la seconde attend, puis rend le refus typé) ; `changement_de_periodicite_pendant_une_preparation` (une
   transaction a changé la fiche, `version` comprise, sans valider ; `create_for_lease`, lancé avec l'ancienne `version`,
-  doit **attendre**, puis rendre `OPTIMISTIC_LOCK_CONFLICT`). Et une fumée par l'API : deux `prepare` en parallèle, une
-  facture par bail.
+  doit **attendre**, puis rendre `OPTIMISTIC_LOCK_CONFLICT`) ; `brouillon_du_bail_archive_vu_apres_l_attente` (montage
+  de la 80-4b : le bail A est archivé, sans facture ; une première transaction tient l'objet `FOR UPDATE` et insère en
+  SQL direct un brouillon `rent` de A, sans valider ; la création de B est lancée, on constate qu'elle attend, donc que
+  sa pré-lecture est faite ; on valide la première, on exige `LEASE_UNIT_OVERLAP` avec `archived` et `invoiceId`). Et
+  une fumée par l'API : deux `prepare` en parallèle, une facture par bail.
 - `kesh-api`, `tests/lease_invoices_e2e.rs` : chaque rang d'AC-10, dont `option_en_tdfn_refusee`,
-  `annee_non_reglee_sans_code_refusee`, `trimestre_avec_code_refuse` ; `bail_archive_absent_du_lot` ; `notDue` d'un
-  trimestre ; mois hors bornes ; relance ; désignation relue en base dans les quatre langues, sans marque d'isolation ;
-  `adresse_corrigee_apres_la_preparation` (facture validée ; le PDF, refusé d'abord, porte ensuite la nouvelle adresse)
-  ; `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` et ses
+  `annee_non_reglee_sans_code_refusee`, `trimestre_avec_code_refuse` ; `bail_archive_absent_du_lot` ;
+  `objet_archive_bail_encore_facture` (l'objet archivé seul, puis l'immeuble seul : le brouillon est préparé) ; `notDue`
+  d'un trimestre ; mois hors bornes ; relance ; désignation relue en base dans les quatre langues, sans marque
+  d'isolation ; `adresse_corrigee_apres_la_preparation` (facture validée ; le PDF, refusé d'abord, porte ensuite la
+  nouvelle adresse) ;
+  `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` et ses
   trois négatifs (autre compte, autre contact, date hors de la période) ; chaque champ verrouillé d'AC-14, dont
   `date_d_un_brouillon_lie_verrouillee` ;
   `code_pose_sur_une_ligne_sans_code` ; droits et clés ; **isolation par société**, dont
@@ -325,6 +342,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M17 | égalité du compte retirée de `LEASE_OTHER_INVOICE_IN_PERIOD` | négatif « autre compte » de `facture_a_la_main_dans_la_periode_avertit` |
 | M18 | exception du bail archivé et facturé retirée | `bail_archive_et_facture_bloque_son_objet` |
 | M19 | condition ramenée de « non annulée » à « validée » | `bail_archive_avec_brouillon_bloque_son_objet` |
+| M20 | lecture des factures du bail archivé rendue simple | `brouillon_du_bail_archive_vu_apres_l_attente` |
+| M21 | filtre `active` posé sur l'objet, puis sur l'immeuble, à la lecture des baux du mois | `objet_archive_bail_encore_facture` |
 
 ## Tâches
 
@@ -354,18 +373,25 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
     libérée ; facture dévalidée : non ;
   - ce qui se modifie sur le brouillon, et ce qui ne se modifie pas ; il ne suit pas la fiche (renvoi à R1957) ;
   - une ligne de loyer changée ou ajoutée ne modifie aucune facture, le complément se facture à la main (complète
-    R529) ; entrée avancée ou fin repoussée après la première facture : les mois manquants se facturent à la main ; fin
-    posée avant la fin d'une période facturée : la facture se corrige à la main ;
+    R529) ; entrée avancée ou fin repoussée après la première facture : les mois manquants se facturent à la main ;
+  - **fin posée avant la fin d'une période déjà facturée** : « Kesh ne corrige pas la facture déjà faite. Si un nouveau
+    bail du même objet commence avant la fin de cette période, les mois communs sont facturés aux deux locataires :
+    baissez le montant du brouillon de l'ancien bail ou, si sa facture est validée, annulez-la par un avoir et
+    refaites-la à la main pour les seuls mois dus. Si l'ancien bail ne doit aucun mois de ce brouillon, faites-le
+    effacer par un administrateur : un brouillon à zéro ne se valide pas. Un règlement déjà enregistré sur la facture
+    s'annule avant l'avoir. » (renvoi à la FAQ, `faq-et-depannage-utilisateur.tex`) ;
   - mois offert, sous R532 : une facture au total nul ne se valide pas, elle reste en brouillon ;
   - une facture de plusieurs mois à cheval sur deux exercices est comptabilisée en entier à sa date ; un résultat exact
     demande une écriture de fin d'année à la main ;
   - un bail archivé qui a une facture de loyer non annulée, même en brouillon, occupe encore son objet. **Pour refaire une
     fiche fausse** : effacer d'abord son brouillon — seul l'**administrateur** le peut (renvoi à R474), jamais une clé
-    d'API —, ou annuler sa facture validée par un avoir ; puis archiver la fiche fausse et créer la neuve. Un bail
+    d'API —, ou annuler sa facture validée par un avoir (un règlement s'annule d'abord, même renvoi) ; puis archiver la fiche fausse et créer la neuve. Un bail
     juste, archivé sans date de fin : le réactiver, poser la fin, l'archiver de nouveau ;
   - refus et avertissements du compte rendu, au tableau `keshrefus`, dont la **facture de plusieurs mois d'un bail avec
-    code TVA** (phrase du repli), la fiche changée pendant la préparation (on relance le lot) et l'adresse incomplète,
-    dont la correction s'imprime tant que le PDF n'est pas émis ;
+    code TVA** (phrase du repli, et sa suite : si l'on pose soi-même un code sur un brouillon de plusieurs mois, le taux
+    est celui de la date de la facture pour toutes les lignes ; à contrôler si un taux change dans la période), la fiche
+    changée pendant la préparation (on relance le lot) et l'adresse incomplète, dont la correction s'imprime tant que le
+    PDF n'est pas émis ;
   - période sur la ligne ; droits : Comptable et Administrateur préparent.
 
   *Phrases à reprendre* : R531 ; R532 et R583 (vraies : le montant se modifie) ; R554 ; R1946 (« sa facture du
@@ -376,8 +402,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
-- [ ] **T8 — Mutations** M1 à M19, et recette du PDF (facture d'un mois, d'un trimestre, facture ordinaire ; captures sur
-  données inventées, hors du dépôt) ; commit.
+- [ ] **T8 — Mutations** M1 à M21, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
+  trimestre ; le message de la QR est à la 80-5a-bis) ; captures sur données inventées, hors du dépôt ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -399,7 +425,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   sans facture, on les facture à la main. Un complément de loyer au milieu d'un trimestre validé se facture à la main.
 - **Angles morts assumés** : une panne au milieu du lot rend une erreur globale après des brouillons créés, la relance
   complète sans doublon ; pas de plafond du nombre de baux ; pour un bail sans code,
-  `preparer_brouillon` pose le code par défaut du compte même sans taux à la date, comme pour toute facture.
+  `preparer_brouillon` pose le code par défaut du compte même sans taux à la date, comme pour toute facture ; un code
+  imposable posé **à la main** sur les lignes d'un brouillon de plusieurs mois (D15) contourne le rang 6, et son taux est
+  celui de la date de la facture : faux seulement si un taux change dans la période, comme pour toute facture ordinaire de
+  plusieurs mois ; joint à Q5.
 - **Périmètre exclu** : état du mois, validation en lot, changement de périodicité, message de la QR-facture
   (80-5a-bis) ; écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
   changement de locataire (Epic 117) ; facture de décompte, dont seul le genre est posé ; envoi par e-mail.
@@ -432,6 +461,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - **Q5 — Facture de plusieurs mois et TVA** (posée au contributeur). Repli écrit : bail **sans code** seulement.
   *Recommandation à lui soumettre* : admettre aussi un **code sans taux** (loyer exclu), où aucun changement de taux ne
   peut survenir ; ne garder le refus que pour un code imposable. Ce second point n'a pas été posé au Project Lead.
+  *Cas joint* : un code imposable posé à la main sur les lignes d'un brouillon de plusieurs mois (D15) prend le taux de la
+  date de la facture ; est-ce admis, ou faut-il le refuser comme à la préparation ?
 
 ## Notes de version
 
@@ -474,6 +505,20 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   phrases du manuel à leur moitié (L11, par la coupe) ; entrée avancée (L12) ; codes du rang 11 (L13) ; panne au milieu
   de la validation en lot (L14, à la 80-5a-bis). Tendance : passe 1, 4 MEDIUM et 15 LOW ; passe 2, 1 MEDIUM et 7 LOW.
   Après la passe : 19 critères, 10 tâches, 19 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 6 (A1 à A6), aucun réfuté, tous corrigés en un lot. Sans changement de règle : lecture
+  verrouillante des factures du bail archivé, test déterministe et M20 (A1) ; bail d'un objet ou d'un immeuble archivé
+  encore facturé, test et M21 (A2) ; restes de la coupe (A5). Écrit, non codé : code posé à la main sur plusieurs mois,
+  joint à Q5 et au manuel (A3). **Précisions** : quatre refus neufs sans message au serveur, selon l'usage du dépôt (A4) ;
+  désignation « immeuble, objet », bail et facture que nomme le refus, trois gestes testés (A6). La phrase du manuel sur
+  la fin posée avant la fin d'une période facturée dit le double loyer et le geste. Tendance : passe 1, 4 MEDIUM et
+  15 LOW ; passe 2, 1 et 7 (fiche d'avant la coupe) ; passe 3, 0 et 6 (et 7 à la 80-5a-bis). Après la passe : 19 critères,
+  10 tâches, 21 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Validation, passe 4** (ciblée sur `94bc29ab2`, contexte frais, Sonnet 5.6 ; rapport hors dépôt).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1 (C1, texte du manuel à T7 : règlement à annuler avant l'avoir, brouillon à zéro à
+  effacer), corrigé par l'orchestrateur. **Validation terminée.** Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6.
 
 ## Dev Agent Record
 

@@ -173,10 +173,10 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   pourquoi ; locataire sans adresse complète : brouillon préparé, avec un avertissement ; mois d'entrée et de sortie
   facturés entiers, à corriger à la main ; ce qu'on peut modifier sur un brouillon né du lot.
 - **Reprend de la fiche 80-2a.** Le jugement du code TVA à la date du loyer, par les fonctions existantes ; le compte
-  rendu bail par bail ; le patron des lots (`FailedProposal`) ; le message de la QR-facture ; les décisions du Project
-  Lead sur ses questions Q1 à Q11. **Tombent** : une seule ligne par facture, la période d'un mois, l'unicité
-  `(lease_id, lease_period_start)` seule, les trois colonnes sans genre de facture. Les deux passes de validation de
-  la fiche 80-2a ne valent plus : fiche neuve, boucle neuve.
+  rendu bail par bail ; le patron des lots (`FailedProposal`) ; les décisions du Project
+  Lead sur ses questions Q1 à Q11 ; le message de la QR-facture va à la 80-5a-bis. **Tombent** : une seule ligne par
+  facture, la période d'un mois, l'unicité `(lease_id, lease_period_start)` seule, les trois colonnes sans genre de
+  facture. Les deux passes de validation de la fiche 80-2a ne valent plus : fiche neuve, boucle neuve.
 - **Tranché** (Project Lead, 2026-12-26). Sur un brouillon né du lot, le montant et la désignation se modifient ; aucune
   ligne ne s'ajoute ni ne se retire.
 - **Ne se publie pas sans la 80-5a-bis.** Elle se fusionne seule dans la branche d'epic.
@@ -399,7 +399,8 @@ Les passages de TVA lui appartiennent ; cet epic ne les redessine pas.
 
 1. **Facture de plusieurs mois** (80-5a). Une facture datée du premier jour d'un trimestre porte une ligne par
    mois. Le taux d'une ligne se juge-t-il à la date de la facture, ou au mois de la ligne ? Que se passe-t-il si un
-   taux change en cours de trimestre ?
+   taux change en cours de trimestre ? Et si l'utilisateur pose lui-même un code imposable sur les lignes d'un tel
+   brouillon : l'admettre, au taux de la date de la facture, ou le refuser ?
 2. **Acompte sur un compte de passif** (117-1a). Une ligne de facture codée qui crédite un compte de passif
    entre-t-elle dans la base du décompte de TVA tiré du grand livre ? La TVA de l'acompte se déclare-t-elle bien avec
    sa facture, et l'écriture d'imputation du décompte reste-t-elle sans TVA ?
