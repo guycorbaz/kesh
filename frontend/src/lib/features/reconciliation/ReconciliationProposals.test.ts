@@ -3887,3 +3887,281 @@ describe('ReconciliationProposals — la communication du virement (Story 116-5)
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 	});
 });
+
+// Story 116-6 (#223) — la ligne en attente d'un geste : choisir une facture, confirmer un client.
+describe('ReconciliationProposals — la ligne en attente d’un geste (Story 116-6)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const CHOOSE = { kind: 'choose', reason: 'several_customers' } as const;
+	const CONFIRM = { kind: 'confirm', reason: 'doubtful_name' } as const;
+
+	/** Une ligne de `amount`, payée par « Rossi Marc », aux factures `[id, client, reste dû]`. */
+	function ligne(
+		tx: number,
+		review: P['review'],
+		factures: [number, string, string?][],
+		amount = '100.00',
+	): P {
+		const p = makeProposalWithCandidate(tx, 0, 0.6);
+		return {
+			...p,
+			transaction: { ...p.transaction, amount, counterpartyName: 'Rossi Marc' },
+			review,
+			candidates: factures.map(([id, contactName, due = '100.00']) => ({
+				...p.candidates[0],
+				invoiceId: id,
+				invoiceNumber: `F-${id}`,
+				invoiceAmount: due,
+				contactName,
+				contactId: id,
+				dueDate: id === 21 ? '2026-06-09' : null,
+			})),
+		};
+	}
+
+	const homonymes = (tx = 1) => ligne(tx, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi'], [23, 'Marc Rossini']]);
+	const douteux = (tx = 1) => ligne(tx, CONFIRM, [[21, 'Marc Antonio Rossi'], [22, 'Anna Müller']]);
+
+	async function monter(proposals: P[], suite?: P[]) {
+		mockApi.getProposals
+			.mockResolvedValueOnce({ proposals, hasMore: false })
+			.mockResolvedValue({ proposals: suite ?? proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+
+	function rangee(view: V, tx: number) {
+		return within(
+			view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement,
+		);
+	}
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	/** Les textes que désigne `aria-describedby`, tous présents à l'écran. */
+	function decrit(el: Element): string[] {
+		return (el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.filter(Boolean)
+			.map((id) => {
+				const cible = document.getElementById(id);
+				if (!cible) throw new Error(`description absente : ${id}`);
+				return texte(cible);
+			});
+	}
+	async function choisir(view: V, tx: number, bouton: string, invoiceId: number) {
+		await fireEvent.click(rangee(view, tx).getByTestId(bouton));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		await fireEvent.click(panneau.getAllByRole('radio').find((r) => (r as HTMLInputElement).value === String(invoiceId))!);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-confirm'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => cleanup());
+
+	it('nom douteux : les deux noms ; Accepter grisé, sa raison visible et reliée, puis actif', async () => {
+		const view = await monter([douteux()]);
+		const phrase = 'Le nom du payeur ne correspond pas exactement. Banque : Rossi Marc. Client : Marc Antonio Rossi.';
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(phrase);
+		expect(rangee(view, 1).getByTestId('candidate-top-1')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(decrit(accepter(view))).toEqual([
+			'Des lignes cochées attendent votre choix ou votre confirmation : répondez, ou décochez-les, avant d’accepter.',
+			phrase,
+		]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(false);
+		expect(accepter(view).getAttribute('aria-describedby')).toBeNull();
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+			]),
+		);
+	});
+
+	it('la confirmation se retire ; un nom absent du relevé se dit', async () => {
+		const p = douteux();
+		p.transaction.counterpartyName = null;
+		const view = await monter([p]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toContain('Banque : non indiqué.');
+		await cocher(view, 1);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(true);
+	});
+
+	it('lot mixte : la ligne en attente retient le lot, même par un clic forcé ; décochée, elle ne retient plus', async () => {
+		const view = await monter([homonymes(1), ligne(2, null, [[31, 'Zoé Favre']])]);
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		// `onAccept` a sa propre garde : le bouton dégrisé de force ne fait rien partir (M5).
+		accepter(view).disabled = false;
+		await fireEvent.click(accepter(view));
+		await Promise.resolve();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		// *Rejeter*, *Régler des factures…* et l'écriture manuelle restent offerts.
+		expect((view.getByTestId('reconciliation-reject-btn') as HTMLButtonElement).disabled).toBe(false);
+		for (const t of ['group-settlement-button', 'manual-match-button']) {
+			expect((rangee(view, 1).getByTestId(t) as HTMLButtonElement).disabled, t).toBe(false);
+		}
+		await cocher(view, 1);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 2, invoiceId: 31 },
+			]),
+		);
+	});
+
+	it('avant le choix, ni facture, ni score, ni écart ; après, ceux de la facture choisie', async () => {
+		const view = await monter([ligne(1, CHOOSE, [[21, 'Marc Rossi', '100.05'], [22, 'Marc Rossi', '100.10']])]);
+		const sans = ['candidate-top-1', 'score-badge', 'proposal-gap-mark', 'proposal-gap-notice'];
+		for (const t of sans) expect(rangee(view, 1).queryByTestId(t), t).toBeNull();
+		expect(texte(view.getAllByTestId('reconciliation-row')[0])).not.toMatch(/F-2\d|100\.05|Marc Rossi/);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Le nom du payeur correspond à plusieurs clients. Choisissez la bonne facture.',
+		);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		for (const t of sans) expect(rangee(view, 1).getByTestId(t), t).toBeTruthy();
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('F-22');
+		expect(texte(rangee(view, 1).getByTestId('proposal-gap-notice'))).toContain('100.10');
+		// Le choix reste modifiable, et l'écart de la facture choisie attend à son tour.
+		expect(rangee(view, 1).getByTestId('proposal-review-other')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(view.getByTestId('reconciliation-gap-accept-blocked')).toBeTruthy();
+		expect(view.queryByTestId('reconciliation-review-missing')).toBeNull();
+	});
+
+	it('le panneau : rien de coché, bouton grisé et sa raison reliée ; cocher ne ferme rien ; le choix rend le focus à la ligne', async () => {
+		const view = await monter([homonymes()]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-choose'));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		const radios = panneau.getAllByRole('radio') as HTMLInputElement[];
+		expect(radios.map((r) => r.checked)).toEqual([false, false, false]);
+		expect(document.activeElement).toBe(radios[0]);
+		expect(texte(radios[0].closest('label'))).toBe('Marc Rossi, facture F-21 du 10.05.2026, 100.00 dû, échéance 09.06.2026');
+		expect(texte(radios[1].closest('label'))).toContain('échéance —');
+		const bouton = panneau.getByTestId('invoice-choice-confirm') as HTMLButtonElement;
+		expect(bouton.disabled).toBe(true);
+		expect(decrit(bouton)).toEqual(['Choisissez la facture que ce paiement règle.']);
+		// Annuler, puis l'action (BO1).
+		expect(panneau.getAllByRole('button').map((b) => texte(b))).toEqual(['Annuler', 'Choisir la facture']);
+		await fireEvent.click(radios[2]);
+		expect(view.getByTestId('invoice-choice-panel')).toBeTruthy();
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		expect(bouton.disabled).toBe(false);
+		await fireEvent.click(bouton);
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('23');
+		await waitFor(() => expect(document.activeElement).toBe(view.getByTestId('reconciliation-row')));
+		// Rouvert, il montre la facture en cours.
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-other'));
+		await view.findByTestId('invoice-choice-panel');
+		const encore = within(view.getByTestId('invoice-choice-panel')).getAllByRole('radio') as HTMLInputElement[];
+		expect(encore.map((r) => r.checked)).toEqual([false, false, true]);
+	});
+
+	it.each(['Échap', 'Annuler'])('%s : rien ne change, le focus revient au bouton d’ouverture', async (geste) => {
+		const view = await monter([douteux()]);
+		const ouvrir = rangee(view, 1).getByTestId('proposal-review-other');
+		await fireEvent.click(ouvrir);
+		const panneau = await view.findByTestId('invoice-choice-panel');
+		const radios = within(panneau).getAllByRole('radio') as HTMLInputElement[];
+		// Rien n'est coché sans choix, même la facture en cours.
+		expect(radios.some((r) => r.checked)).toBe(false);
+		await fireEvent.click(radios[0]);
+		if (geste === 'Échap') await fireEvent.keyDown(radios[0], { key: 'Escape' });
+		else await fireEvent.click(within(panneau).getByTestId('invoice-choice-cancel'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(ouvrir));
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('21');
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+	});
+
+	it('un choix vaut confirmation ; « Choisir une autre facture » seulement s’il y en a une autre', async () => {
+		const view = await monter([douteux(1), ligne(2, CONFIRM, [[31, 'Marc Antonio Rossi']])]);
+		expect(rangee(view, 2).queryByTestId('proposal-review-other')).toBeNull();
+		await choisir(view, 1, 'proposal-review-other', 22);
+		expect(rangee(view, 1).queryByTestId('proposal-review-confirm')).toBeNull();
+		await cocher(view, 1);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 22 },
+			]),
+		);
+	});
+
+	it('un seul panneau ouvert à la fois, choix ou écart', async () => {
+		const view = await monter([homonymes(1), ligne(2, null, [[31, 'Zoé Favre', '100.05']])]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-choose'));
+		await view.findByTestId('invoice-choice-panel');
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-gap-treat'));
+		await view.findByTestId('gap-panel');
+		expect(view.queryByTestId('invoice-choice-panel')).toBeNull();
+	});
+
+	/** Répond aux deux premières lignes, puis accepte la troisième : la liste se relit. */
+	async function repondrePuisRelire(suite: P[]) {
+		const view = await monter([homonymes(1), douteux(2), ligne(3, null, [[31, 'Zoé Favre']])], suite);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-review-confirm'));
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(2));
+		return view;
+	}
+
+	it('après rechargement, le geste est gardé', async () => {
+		const view = await repondrePuisRelire([homonymes(1), douteux(2)]);
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('22');
+		expect((rangee(view, 2).getByTestId('proposal-review-confirm') as HTMLInputElement).checked).toBe(true);
+		expect(view.queryAllByTestId('proposal-review-lost')).toHaveLength(0);
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('après rechargement, le geste tombe si le reste dû a changé, et la ligne le dit jusqu’au suivant', async () => {
+		const view = await repondrePuisRelire([
+			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi', '60.00']]),
+			ligne(2, CONFIRM, [[21, 'Marc Antonio Rossi', '60.00']], '60.00'),
+		]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-lost'))).toBe(
+				'La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
+			);
+		}
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		await choisir(view, 1, 'proposal-review-choose', 21);
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-review-confirm'));
+		expect(view.queryAllByTestId('proposal-review-lost')).toHaveLength(0);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('Consultation : les deux noms, ou la phrase seule ; ni case, ni bouton', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
+		const view = await monter([homonymes(1), douteux(2)]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toContain('plusieurs clients');
+		expect(texte(view.getAllByTestId('reconciliation-row')[0])).not.toMatch(/F-2\d|Marc Rossi/);
+		expect(texte(rangee(view, 2).getByTestId('proposal-review-reason'))).toContain('Client : Marc Antonio Rossi.');
+		for (const t of ['proposal-review-choose', 'proposal-review-other', 'proposal-review-confirm']) {
+			expect(view.queryAllByTestId(t), t).toHaveLength(0);
+		}
+	});
+});

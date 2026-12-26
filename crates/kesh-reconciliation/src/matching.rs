@@ -1654,4 +1654,163 @@ mod tests {
             assert_eq!(score_of(&tx, number), 1.0, "{number}, end_to_end_id retenu");
         }
     }
+    // -----------------------------------------------------------------------
+    // Story 116-6 (#223) — le nom du payeur
+    // -----------------------------------------------------------------------
+
+    /// La note de contact du client `contact` pour un paiement de `payer`.
+    fn name_score(payer: &str, contact: &str) -> f64 {
+        let tx = make_tx(dec!(1.00), None, Some(payer));
+        let invoice = make_invoice(1, dec!(2.00), None, 50);
+        // Une note nulle partout écarte la facture : pas de proposition.
+        propose_matches(&tx, &[cand(invoice, Some(make_contact(50, contact)))])
+            .first()
+            .map_or(0.0, |p| p.score.contact_score)
+    }
+
+    /// AC-2.4 — les mêmes mots, dans un autre ordre ou sans accents : ferme.
+    #[test]
+    fn ordre_des_mots_indifferent() {
+        for payer in ["Müller Anna", "Muller Anna", "MUELLER, ANNA", "anna-muller"] {
+            assert_eq!(name_score(payer, "Anna Müller"), 1.0, "{payer}");
+        }
+        // Répétitions comprises : « Anna Anna Rossi » n'a pas les mots de « Rossi Anna ».
+        assert_eq!(name_score("Rossi Anna Anna", "Anna Rossi"), 0.5);
+    }
+
+    /// AC-2.5 — tous les mots du plus court, deux au moins : douteux, dans les
+    /// deux sens.
+    #[test]
+    fn mot_en_plus_ou_en_moins_douteux() {
+        for (payer, contact) in [
+            ("Müller Anna, Rossi Marc", "Anna Müller"),
+            ("Muller Anna", "Anna Maria Müller"),
+        ] {
+            assert_eq!(name_score(payer, contact), 0.5, "{payer} / {contact}");
+            assert_eq!(name_score(contact, payer), 0.5, "{contact} / {payer}");
+        }
+    }
+
+    /// AC-1 — « u » suivi d'un tréma combinant vaut « ü ».
+    #[test]
+    fn lettre_decomposee_equivalente() {
+        assert_eq!(name_score("Mu\u{0308}ller Anna", "Anna Müller"), 1.0);
+        assert_eq!(name_score("Anna Mu\u{0308}ller", "Anna Müller"), 1.0);
+    }
+
+    /// AC-1 — les lettres équivalentes, accents retirés.
+    #[test]
+    fn muller_mueller_muller_equivalents() {
+        for name in ["Müller", "Mueller", "Muller", "MÜLLER"] {
+            assert_eq!(name_score(name, "Müller"), 1.0, "{name}");
+            assert_eq!(name_score("Mueller", name), 1.0, "{name}");
+        }
+        assert_eq!(name_score("Strauss Jorg", "Jörg Strauß"), 1.0);
+        assert_eq!(name_score("Coeur Leon", "Léon Cœur"), 1.0);
+        assert_eq!(name_score("Laetitia Rey", "Rey Lætitia"), 1.0);
+    }
+
+    /// AC-2.2 — la contenance d'aujourd'hui reste ferme, même à l'intérieur
+    /// d'un mot.
+    #[test]
+    fn sous_chaine_reste_ferme() {
+        for (payer, contact) in [
+            ("Herr Peter Muster", "Peter Muster"),
+            ("Joanna Rossi", "Anna Rossi"),
+            ("Martin", "Martin Dupont"),
+        ] {
+            assert_eq!(name_score(payer, contact), 1.0, "{payer} / {contact}");
+            assert_eq!(name_score(contact, payer), 1.0, "{contact} / {payer}");
+        }
+    }
+
+    /// AC-2.6 — un seul mot commun ne suffit pas.
+    #[test]
+    fn un_seul_mot_commun_non_reconnu() {
+        for payer in ["Müller Marc", "Muller"] {
+            assert_eq!(name_score(payer, "Anna Müller"), 0.0, "{payer}");
+        }
+    }
+
+    /// AC-2.5 — en mots entiers.
+    #[test]
+    fn mot_partiel_non_reconnu() {
+        assert_eq!(name_score("Müller Annabelle", "Anna Müller"), 0.0);
+    }
+
+    /// AC-2.6 — deux mots communs, mais aucun nom n'inclut l'autre.
+    #[test]
+    fn deux_mots_communs_sans_inclusion_non_reconnu() {
+        assert_eq!(name_score("Rossi Jean Müller", "Anna Müller Rossi"), 0.0);
+    }
+
+    /// AC-2.1, AC-2.3 — un nom vide ou sans aucun mot n'égale rien.
+    #[test]
+    fn noms_sans_mot_jamais_egaux() {
+        for (payer, contact) in [("-", "..."), ("-", "Anna Rossi"), ("", "Anna Rossi")] {
+            assert_eq!(name_score(payer, contact), 0.0, "{payer} / {contact}");
+            assert_eq!(name_score(contact, payer), 0.0, "{contact} / {payer}");
+        }
+    }
+
+    /// AC-2.4 — un contact d'un seul mot est ferme ou inconnu, jamais douteux.
+    #[test]
+    fn contact_d_un_seul_mot_jamais_douteux() {
+        assert_eq!(name_score("Muller", "Müller"), 1.0);
+        assert_eq!(name_score("Muller Anna", "Müller"), 0.0);
+    }
+
+    /// AC-3 — la forme juridique compte.
+    #[test]
+    fn entreprise_forme_juridique_exigee() {
+        assert_eq!(name_score("Muller Sarl", "Müller Sàrl"), 1.0);
+        assert_eq!(name_score("Muller Sarl", "Müller SA"), 0.0);
+    }
+
+    /// AC-10 — les factures fournisseur gardent la contenance seule.
+    #[test]
+    fn nom_fournisseur_inchange() {
+        let score = |payer: &str| {
+            let mut tx = make_tx(dec!(-250.00), None, Some(payer));
+            tx.reference = Some("SANS-RAPPORT".into());
+            propose_matches(
+                &tx,
+                &[(
+                    make_supplier_invoice(70, dec!(250.00), None, None),
+                    Some(make_contact(50, "Anna Müller")),
+                    dec!(250.00),
+                )],
+            )[0]
+            .score
+            .contact_score
+        };
+        assert_eq!(score("Müller Anna"), 0.0);
+        assert_eq!(score("Müller Anna, Rossi Marc"), 0.0);
+        assert_eq!(score("Frau Anna Müller"), 1.0);
+    }
+
+    /// Story 116-6 — le test de charge de l'AC #63, noms compris : un payeur et
+    /// 500 clients qu'aucune contenance ne reconnaît, le pire cas des mots.
+    #[test]
+    fn noms_1000_x_500_sous_le_plafond() {
+        let tx = make_tx(dec!(100.00), None, Some("Müller Anna-Maria, Zürich"));
+        let candidates: Vec<(Invoice, Option<Contact>, Decimal)> = (0..500)
+            .map(|i| {
+                cand(
+                    make_invoice(i, dec!(100.00), None, i),
+                    Some(make_contact(i, &format!("Hélène Müller {i:04}"))),
+                )
+            })
+            .collect();
+        let start = std::time::Instant::now();
+        for _ in 0..1000 {
+            let _ = propose_matches(&tx, &candidates);
+        }
+        let elapsed = start.elapsed();
+        eprintln!("noms 1000×500 = {elapsed:?}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "noms : régression catastrophique, {elapsed:?}"
+        );
+    }
 }

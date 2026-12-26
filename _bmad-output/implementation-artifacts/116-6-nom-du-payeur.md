@@ -1,6 +1,6 @@
 # Story 116-6 : nom du payeur, doute et ligne en attente d'un geste
 
-Status: ready-for-dev (validation terminée le 2026-12-26, cinq passes)
+Status: in-progress (validation terminée le 2026-12-26, cinq passes)
 
 *Écrite le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 même jour, `epic-116-reglement-loyers.md`, la fiche 116-5, le code relu à cette tête. Les questions portent les numéros du
@@ -217,8 +217,8 @@ avec *Accepter* grisé et sa raison.
 
 ## Tâches
 
-- [ ] **T0** — Relire la 116-5 livrée.
-- [ ] **T1** — Tests rouges ; commit.
+- [x] **T0** — Relire la 116-5 livrée.
+- [x] **T1** — Tests rouges ; commit.
 - [ ] **T2** — Retrait des accents partagé, `name_words` et la note de contact ; commit.
 - [ ] **T3** — `row_review`, champs des candidates, guide de l'API ; commit.
 - [ ] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
@@ -362,7 +362,14 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`).
+
 ### Debug Log References
+
+- **T0**, étape 0 : 116-5 livrée relue (`PaymentTexts`, `propose_matches`, `order_candidates`, garde des règles, écran, panneau
+  d'écart) ; les prémisses de la fiche tiennent. Liste close du manuel refaite : même liste.
+- **T1**, rouge prouvé avant le code : 219 tests Rust lancés, 14 rouges, tous de cette story ; en Vitest, `row-review.test.ts`
+  (module absent) et le bloc 116-6 de `ReconciliationProposals.test.ts`.
 
 ### Completion Notes List
 
