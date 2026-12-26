@@ -357,17 +357,20 @@ fn containment_score(payment: &PaymentTexts, contact_norm: &str) -> f64 {
     }
 }
 
-/// La note du nom du payeur pour une facture client (Story 116-6, AC-2) : la
-/// contenance d'abord, puis les mots de [`name_words`], répétitions comprises.
-/// Les mêmes mots : ferme (`1.0`). Tous les mots du nom le plus court dans
-/// l'autre, deux au moins : douteux (`0.5`), l'écran fait confirmer. Un nom vide
-/// ou sans aucun mot ne compte pas.
+/// La note du nom du payeur pour une facture client (Story 116-6, AC-2). Ferme
+/// (`1.0`) : l'un des deux noms contient l'autre en mots entiers, ou ils ont les
+/// mêmes mots ([`name_words`]), répétitions comprises. Douteux (`0.5`), l'écran
+/// fait confirmer : l'un contient l'autre à l'intérieur d'un mot, ou tous les
+/// mots du nom le plus court, deux au moins, sont dans l'autre. Sinon, ou si un
+/// nom est vide : `0.0`.
 fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
     let contact_norm = normalize(contact_name);
     if payment.payer.is_empty() || contact_norm.is_empty() {
         return 0.0;
     }
-    if containment_score(payment, &contact_norm) > 0.0 {
+    if contains_whole(&payment.payer, &contact_norm)
+        || contains_whole(&contact_norm, &payment.payer)
+    {
         return 1.0;
     }
     let contact_words = name_words(contact_name);
@@ -376,15 +379,33 @@ fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
     } else {
         (&contact_words, &payment.payer_words)
     };
-    if short.is_empty() || !includes_words(long, short) {
-        0.0
-    } else if short.len() == long.len() {
+    let included = !short.is_empty() && includes_words(long, short);
+    if included && short.len() == long.len() {
         1.0
-    } else if short.len() >= DOUBTFUL_NAME_MIN_WORDS {
+    } else if (included && short.len() >= DOUBTFUL_NAME_MIN_WORDS)
+        || containment_score(payment, &contact_norm) > 0.0
+    {
         0.5
     } else {
         0.0
     }
+}
+
+/// `long` contient-il `short` en mots entiers (Story 116-6, AC-2.2) ? Une au
+/// moins de ses occurrences ne coupe aucun mot : à chaque bord, `short` ou ce
+/// qui le touche n'est ni lettre ni chiffre.
+fn contains_whole(long: &str, short: &str) -> bool {
+    let alnum = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let (first, last) = (
+        alnum(short.chars().next()),
+        alnum(short.chars().next_back()),
+    );
+    long.char_indices().any(|(at, _)| {
+        long[at..].strip_prefix(short).is_some_and(|after| {
+            !(first && alnum(long[..at].chars().next_back()))
+                && !(last && alnum(after.chars().next()))
+        })
+    })
 }
 
 /// Nombre minimal de mots communs d'un nom douteux (Story 116-6, AC-2).
