@@ -109,7 +109,7 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
    ni du montant payé ni du plafond des candidates.
 6. **AC-6 — La ligne le dit**, dès que `openRents` compte plus d'un loyer, sans clic ni bulle : le mois qui sera réglé ;
    chaque mois qui restera dû, avec son montant et son échéance ; pour un paiement partiel, le reste du mois visé en
-   fait partie. Les loyers dont l'échéance suit la date du paiement sont à part (« pas encore échus »). Une phrase
+   fait partie, sauf tant que la question du reste attend sa réponse, ou si la différence est abandonnée (116-2a, AC-6). Les loyers dont l'échéance suit la date du paiement sont à part (« pas encore échus »). Une phrase
    rappelle la règle (§ « Textes ») ; l'invitation à choisir ne s'y ajoute que si la ligne offre un bouton de choix. La ligne se compte
    **seule**, et le dit par une phrase fixe : « sans compter les autres paiements de cette liste ». Cette phrase coiffe les deux
    groupes, et paraît même si tous les loyers restants sont à échoir. Le **libellé de l'objet**, avec l'immeuble,
@@ -377,6 +377,7 @@ O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les d
   l'option de la liste (L2).
 - 2026-12-26 — **Validation terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/7/5 (Opus 5.6), 0/0/1/10 (Fable
   5.2), 0/0/1/4 (Opus 5.6), 0/0/0/2 (Sonnet, ciblée). Aucun reclassement. Un défaut né d'un correctif, déclaré à la passe 2. 10 critères, 8 tâches (T0 à T7), 18 mutations.
+- 2026-12-26 — **Après la validation** : une phrase à l'AC-6, par renvoi à la 116-2a (L9 de sa passe 4). Aucun décompte ne change.
 
 ## Dev Agent Record
 
