@@ -1729,7 +1729,7 @@ development_status:
   # 116-2b (deux sujets distincts) ; 116-5 ajoutée puis coupée en 116-5 et 116-6 le 2026-12-26 (décisions de Guy). Sept stories.
   # Ordre : 116-1 et 116-5, 116-6, 116-2a, 116-2b ; 116-3 en parallèle ; 116-4 en dernier.
   epic-116: backlog  # 2026-12-26 fichier d'epic et six fiches rédigés, à valider ; réponses de Guy du même jour reportées ; dépend de l'Epic 80
-  116-1-reglement-anticipe-loyer: backlog  # 2026-12-26 fiche rédigée, passes 1 à 3 de validation remédiées, passe ciblée à lancer ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a et de la 0.30.0 (TVA) reprise ; refs #223
+  116-1-reglement-anticipe-loyer: backlog  # 2026-12-26 fiche rédigée, passes 1 à 4 de validation remédiées, contrôle de clôture à faire ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a et de la 0.30.0 (TVA) reprise ; refs #223
   116-2a-loyer-paye-en-moins: backlog  # 2026-12-26 fiche rédigée, passes 1 à 3 de validation remédiées, recyclage déclaré, réponse à Q12 attendue ; paiement partiel proposé, jamais la perte ; dépend de 116-1, 116-5 et 116-6 ; refs #223
   116-2b-loyers-ambigus: backlog  # 2026-12-26 fiche rédigée, passe 1 de validation remédiée ; reprise après les réponses de Guy : choix obligatoire, mois réglé et mois restant dus ; borne de 30 jours levée pour les loyers (Q9), pas de coupe (Q8) ; dépend de 116-2a et 116-6 ; refs #223
   116-3-personnes-du-bail: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (trois passes) ; migration ; dépend de 80-4b et 80-4c ; refs #223
