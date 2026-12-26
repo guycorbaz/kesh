@@ -75,6 +75,7 @@ function makeProposal(): ReconciliationProposal {
 			amount: '-150.00',
 			currency: 'CHF',
 			counterpartyName: 'ACME GMBH',
+			details: '',
 		},
 		candidates: [],
 		notice: null,

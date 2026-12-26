@@ -33,6 +33,7 @@ function tx(amount: string, counterpartyName: string | null = 'ACME SA'): Transa
 		amount,
 		currency: 'CHF',
 		counterpartyName,
+		details: '',
 	};
 }
 

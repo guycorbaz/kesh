@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: ready-for-dev (validation terminée le 2026-12-26, trois passes)
+Status: in-progress (validation terminée le 2026-12-26, trois passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier

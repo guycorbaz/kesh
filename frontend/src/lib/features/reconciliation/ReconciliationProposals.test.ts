@@ -145,6 +145,7 @@ function makeProposalWithCandidate(
 			amount: '100.00',
 			currency: 'CHF',
 			counterpartyName: 'ACME GMBH',
+			details: '',
 		},
 		candidates: [
 			{
@@ -188,6 +189,7 @@ function makeProposalWithoutCandidate(
 			amount: '50.00',
 			currency: 'CHF',
 			counterpartyName: 'UNKNOWN',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -1338,7 +1340,7 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 
 	function sansContrepartie(id: number, counterpartyName: string | null) {
 		const p = makeProposalWithoutCandidate(id);
-		return { ...p, transaction: { ...p.transaction, counterpartyName } };
+		return { ...p, transaction: { ...p.transaction, counterpartyName, details: '' } };
 	}
 
 	it('V19 — chaque case porte le nom de sa transaction : date, montant et devise, contrepartie (M22)', async () => {
@@ -1710,7 +1712,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
 		return {
 			...p,
-			transaction: { ...p.transaction, counterpartyName },
+			transaction: { ...p.transaction, counterpartyName, details: '' },
 			alreadyBooked: compte
 				? {
 						settlementCount: compte[0],
@@ -2714,7 +2716,7 @@ describe('ReconciliationProposals — montants à deux décimales (Story 71-2b, 
 			invoiceAmount: '600',
 			invoiceTotalTtc: '1000',
 		});
-		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName } };
+		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName, details: '' } };
 	}
 
 	async function rendre(proposals: GetProposalsResponse['proposals']) {
@@ -3818,5 +3820,70 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 				'Écart de 0.03 au compte 6960',
 			);
 		});
+	});
+});
+
+// Story 116-5 (#223, AC-10) — la communication du virement sur la ligne de la transaction.
+describe('ReconciliationProposals — la communication du virement (Story 116-5)', () => {
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => {
+		vi.restoreAllMocks();
+		cleanup();
+	});
+
+	async function renderWithDetails(details: string) {
+		const proposal = makeProposalWithCandidate(1, 101, 1.0);
+		proposal.transaction.details = details;
+		mockApi.getProposals.mockResolvedValue({ proposals: [proposal], hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await waitFor(() => expect(view.getByTestId('reconciliation-row')).toBeTruthy());
+		return view;
+	}
+
+	/** jsdom ne met rien en page : la hauteur du texte entier et celle de la zone coupée sont posées. */
+	function stubHeights(full: number, visible: number): void {
+		vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(full);
+		vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(visible);
+	}
+
+	it('affiche la communication, sans contrôle quand elle tient en deux lignes', async () => {
+		stubHeights(40, 40);
+		const view = await renderWithDetails('Facture F-2026-0012');
+		const details = view.getByTestId('transaction-details');
+		expect(details.textContent?.trim()).toBe('Communication : Facture F-2026-0012');
+		expect(details.tagName).toBe('SPAN');
+	});
+
+	it.each(['', '   '])('n’affiche rien pour une communication vide (« %s »)', async (details) => {
+		const view = await renderWithDetails(details);
+		expect(view.queryByTestId('transaction-details')).toBeNull();
+	});
+
+	it('échappe les balises et ne résout aucune variable du texte', async () => {
+		const text = '<img src=x onerror=alert(1)> <b>F-2026-0012</b> { $text } $&';
+		const view = await renderWithDetails(text);
+		const details = view.getByTestId('transaction-details');
+		expect(details.querySelector('img, b')).toBeNull();
+		expect(details.textContent?.trim()).toBe(`Communication : ${text}`);
+	});
+
+	it('coupe un texte long à deux lignes et le déplie par un bouton, au clavier comme à la souris', async () => {
+		stubHeights(80, 40);
+		const long = 'Loyer du mois de mai et charges '.repeat(6) + 'F-2026-0012';
+		const view = await renderWithDetails(long);
+		const button = await waitFor(() => {
+			const el = view.getByTestId('transaction-details');
+			expect(el.tagName).toBe('BUTTON');
+			return el;
+		});
+		// Le texte entier est au nom accessible, replié ou non.
+		expect(button.textContent?.trim()).toBe(`Communication : ${long}`);
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+		expect(button.querySelector('.line-clamp-2')).not.toBeNull();
+		await fireEvent.click(button);
+		expect(button.getAttribute('aria-expanded')).toBe('true');
+		expect(button.querySelector('.line-clamp-2')).toBeNull();
+		await fireEvent.click(button);
+		expect(button.getAttribute('aria-expanded')).toBe('false');
 	});
 });

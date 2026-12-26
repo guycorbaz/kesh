@@ -20,6 +20,8 @@ export interface TransactionSummary {
 	amount: string;
 	currency: string;
 	counterpartyName: string | null;
+	// Story 116-5 (#223) — la communication du virement, texte brut du relevé ; vide si absente.
+	details: string;
 }
 
 // Story 8-5b — discriminator candidate_type. Les fields invoice/rule

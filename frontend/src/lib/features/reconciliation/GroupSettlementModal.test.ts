@@ -96,6 +96,7 @@ function proposal(amount = '799.60', id = TX, counterpartyName: string | null = 
 			amount,
 			currency: 'CHF',
 			counterpartyName,
+			details: '',
 		},
 		candidates: [],
 		notice: null,

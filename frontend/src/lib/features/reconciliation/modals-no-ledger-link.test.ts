@@ -55,7 +55,7 @@ function compte(id: number, number: string, name: string, accountType: AccountRe
 const accounts = [compte(1, '1020', 'Banque', 'Asset'), compte(2, '6500', 'Frais', 'Expense'), compte(3, '3000', 'Ventes', 'Revenue')];
 const proposal: ReconciliationProposal = {
 	bankTransactionId: 42,
-	transaction: { bookingDate: '2026-05-15', valueDate: '2026-05-16', amount: '-150.00', currency: 'CHF', counterpartyName: 'ACME' },
+	transaction: { bookingDate: '2026-05-15', valueDate: '2026-05-16', amount: '-150.00', currency: 'CHF', counterpartyName: 'ACME', details: '' },
 	candidates: [],
 	notice: null,
 	alreadyBooked: null,
