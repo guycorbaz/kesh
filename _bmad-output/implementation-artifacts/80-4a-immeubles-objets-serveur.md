@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
