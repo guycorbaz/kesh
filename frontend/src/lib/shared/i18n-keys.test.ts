@@ -1905,7 +1905,8 @@ const ATTENDU = {
 	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Reprise de main (Epic 114) dans epic/80-baux-loyers (2026-12-26) : les deux côtés gardés ; 5848 + (5838 − 5736) = **5950**, relevé par la garde.
-	sitesTotal: 5950,
+	// Story 80-6, lot A (menu « Loyers et baux ») : **5950 → 5949** (−1 : le titre de section de la liste des baux, retiré ; les entrées du menu passent par `i18nKey`), relevé par la garde.
+	sitesTotal: 5949,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2323,7 +2324,7 @@ const CARDINALITES: Record<string, number> = {
 const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 	// table `navGroups` de routes/(app)/+layout.svelte (champ `i18nKey`) — menu principal
 	'nav-': [
-		'home', 'contacts', 'products', 'invoices', 'recurring-invoices', 'invoicing-due-dates', 'invoicing-reminders',
+		'home', 'contacts', 'products', 'invoices', 'invoicing-due-dates', 'invoicing-reminders',
 		'credit-notes', 'supplier-invoices', 'supplier-invoices-import', 'payment-batches',
 		'accounts', 'fiscal-years', 'bank-accounts', 'bank-profiles', 'reconciliation-rules',
 		'projects', 'export-global', 'settings', 'opening-balances', 'email-templates',
@@ -2340,7 +2341,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 32-10b (refs #723, 2026-10-27) — l'écran des prompts du serveur MCP.
 		'admin-mcp-prompts',
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
-		'vat-form'
+		'vat-form',
+		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux ».
+		'loyers-baux', 'leases'
 	],
 	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)

@@ -1,0 +1,129 @@
+/**
+ * Story 80-6, lot A (refs #223) — la composition du menu latéral : le groupe « Loyers et baux ».
+ *
+ * Montage de `layout-i18n.test.ts` (coque simulée) ; ici le rôle et l'adresse varient d'un test à
+ * l'autre. `i18nMsg` rend une marque `⟦clé⟧` : un libellé se vérifie par sa clé.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, cleanup } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
+
+const monde = vi.hoisted(() => ({
+	page: { url: { pathname: '/' } },
+	auth: {
+		currentUser: { role: 'Admin', username: 'x' } as { role: string; username: string } | null,
+		isAuthenticated: true,
+		logout: () => Promise.resolve(),
+		logoutAndLeave: () => Promise.resolve(),
+	},
+}));
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (key: string, _fallback: string, args?: Record<string, string | number>) =>
+		`⟦${key}${args ? ' ' + JSON.stringify(args) : ''}⟧`,
+	i18nLocale: { value: 'de-CH' },
+	loadI18nMessages: vi.fn(),
+}));
+vi.mock('$lib/shared/utils/app-version.svelte', () => ({
+	appVersion: { value: '9.9.9' },
+}));
+vi.mock('$lib/app/stores/mode.svelte', () => ({
+	modeState: { value: 'guided' },
+	toggleMode: vi.fn(),
+	syncModeFromServer: vi.fn(),
+}));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: monde.auth,
+}));
+vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
+	onboardingState: { loaded: false, stepCompleted: 0, isDemo: false, isStub: false },
+	i18nMsg: (key: string) => `⟦${key}⟧`,
+}));
+vi.mock('$lib/features/onboarding/onboarding-screens', () => ({
+	showIncompleteBanner: () => false,
+}));
+vi.mock('$lib/app/stores/company-identity.svelte', () => ({
+	companyIdentity: { name: '', load: vi.fn(), clear: vi.fn() },
+}));
+vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
+vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({
+	backupScheduleState: {},
+	refreshBackupScheduleState: vi.fn(),
+}));
+vi.mock('$lib/features/exchange-rates/exchange-rates.api', () => ({
+	acknowledgeNotices: vi.fn(),
+	getNotices: vi.fn(() => Promise.resolve([])),
+}));
+vi.mock('$lib/features/settings/settings.api', () => ({
+	fetchCompanyCurrent: vi.fn(() => Promise.resolve({})),
+}));
+vi.mock('$app/state', () => ({ page: monde.page }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('svelte-sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
+
+import Layout from './+layout.svelte';
+
+const children = createRawSnippet(() => ({ render: () => '<p>contenu</p>' }));
+
+/** Monte la coque pour un rôle et une adresse ; rend le conteneur. */
+function monter(role = 'Admin', pathname = '/'): HTMLElement {
+	monde.auth.currentUser = { role, username: 'x' };
+	monde.page.url = { pathname };
+	return render(Layout, { props: { children } }).container;
+}
+
+/** Les clés des groupes, dans l'ordre du menu. */
+const groupes = (c: HTMLElement): string[] =>
+	[...c.querySelectorAll('aside nav > [data-testid^="nav-group-"]')].map((g) =>
+		(g.getAttribute('data-testid') ?? '').replace('nav-group-', ''),
+	);
+
+/** Les entrées d'un groupe : adresse et libellé (la marque de sa clé). */
+const entrees = (c: HTMLElement, groupe: string): [string | null, string][] =>
+	[...c.querySelectorAll(`[data-testid="nav-group-${groupe}"] a`)].map((a) => [
+		a.getAttribute('href'),
+		(a.textContent ?? '').trim(),
+	]);
+
+const bouton = (c: HTMLElement, groupe: string) =>
+	c.querySelector(`[data-testid="nav-group-${groupe}-toggle"]`);
+
+describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () => {
+	beforeEach(() => localStorage.clear());
+	afterEach(() => cleanup());
+
+	it('le groupe loyers porte Baux, entre Mensuel et Administration (AC-1)', () => {
+		const c = monter();
+		expect(groupes(c)).toEqual(['quotidien', 'mensuel', 'loyers', 'administration']);
+		expect(bouton(c, 'loyers')?.textContent?.trim()).toBe('⟦nav-loyers-baux⟧');
+		expect(entrees(c, 'loyers')).toEqual([['/leases', '⟦nav-leases⟧']]);
+	});
+
+	it("Quotidien n'a plus d'entrée vers les baux (AC-2)", () => {
+		const c = monter();
+		const quotidien = entrees(c, 'quotidien');
+		expect(quotidien).toHaveLength(11);
+		expect(quotidien.map(([href]) => href)).not.toContain('/leases');
+		// Une seule entrée mène aux baux, dans tout le menu.
+		expect(c.querySelectorAll('aside nav a[href="/leases"]')).toHaveLength(1);
+	});
+
+	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et son entrée (AC-4)', (role) => {
+		const c = monter(role);
+		expect(bouton(c, 'loyers')).not.toBeNull();
+		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases']);
+	});
+
+	it('sur /leases, le groupe est ouvert, seul (AC-1)', () => {
+		const c = monter('Admin', '/leases');
+		expect(bouton(c, 'loyers')?.getAttribute('aria-expanded')).toBe('true');
+		expect(c.querySelector('#nav-group-loyers-list')?.hasAttribute('hidden')).toBe(false);
+		expect(c.querySelectorAll('aside nav button[aria-expanded="true"]')).toHaveLength(1);
+	});
+
+	it('hors du menu, le choix mémorisé « loyers » rouvre le groupe (AC-1)', () => {
+		localStorage.setItem('kesh:sidebar:open', 'loyers');
+		const c = monter('Admin', '/leases/3');
+		expect(bouton(c, 'loyers')?.getAttribute('aria-expanded')).toBe('true');
+	});
+});
