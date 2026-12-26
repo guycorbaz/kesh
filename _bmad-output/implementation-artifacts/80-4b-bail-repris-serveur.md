@@ -389,6 +389,10 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
   aucune question ouverte. *Repris de `ea54be82c` (branche `story/80-4-fiches`) en cours de développement.*
 - 2026-12-26 — **Développement terminé** (T0 à T9 ; T10 et le rejeu de `sidebar-navigation.spec.ts` à l'orchestrateur).
   Dix mutations sur dix rougissent ; un écart à l'AC-18 (test unitaire du frontend), détail au Dev Agent Record.
+- 2026-12-26 — **Fusion de la 80-4a corrigée** (`81b26b436`, revue de code terminée). Quatre conflits, les deux intentions
+  gardées. Le marqueur du manuel « archiver un élément déjà archivé », R2001 à la 80-4a, devient **R2018** (R2001 est
+  pris ici, R2017 par la 80-6a). `populate` d'`onboarding_audit_e2e.rs` pose un bail et son montant sur l'objet de la
+  80-4a : `leases` et `lease_amounts` quittent `EMPTY_BEFORE_RESET`.
 
 ## Dev Agent Record
 
@@ -453,8 +457,7 @@ l'orchestrateur.
 - **Bases persistantes à recréer** : la migration change d'empreinte ; toute base qui porte l'ancienne (`kesh` de dev,
   `kesh_80_4a`, installations de démonstration de la branche) refuse de démarrer. À partir d'ici, elle ne se récrit plus
   sans accord du Project Lead.
-- La 80-4a n'est pas fusionnée ici avec ses derniers correctifs : `docs/api-external.md` et `factures-recurrentes.tex`
-  sont touchés des deux côtés.
+- La 80-4a corrigée (`81b26b436`) est fusionnée ici.
 
 ### File List
 

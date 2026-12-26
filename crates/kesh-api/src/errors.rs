@@ -3351,7 +3351,7 @@ fn building_refusal_response(refusal: kesh_db::errors::BuildingRefusal) -> Respo
         R::InUse { unit_count } => (
             t(
                 "error-building-in-use",
-                "Cet immeuble a des objets, même archivés : il ne s’efface pas. Effacez d’abord ses objets, ou archivez l’immeuble.",
+                "Cet immeuble a des objets, même archivés : il ne se supprime pas. Supprimez d’abord ses objets, ou archivez l’immeuble.",
             ),
             serde_json::json!({ "unitCount": unit_count }),
         ),

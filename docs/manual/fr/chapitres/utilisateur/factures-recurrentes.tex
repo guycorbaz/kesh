@@ -297,25 +297,26 @@ Une intégration crée l'immeuble, puis ses objets. Les routes sont décrites da
 
 \begin{itemize}
     \item Un objet peut n'avoir aucun bail, par exemple parce qu'il est vide ou prêté. % R1985
-    \item Le nom d'un immeuble est unique dans la société. Le libellé d'un objet est unique dans son immeuble. Les éléments archivés comptent. Kesh ne distingue ni les majuscules ni les accents~: «~Rez~» et «~réz~» sont le même libellé. % R1986
+    \item Le nom d'un immeuble est unique dans la société. Le libellé d'un objet est unique dans son immeuble. Les éléments archivés comptent. Kesh ne distingue ni les majuscules ni les accents~: «~Rez~» et «~réz~» sont le même libellé. Il confond aussi la plupart des émojis entre eux. % R1986
     \item L'usage d'un objet est \emph{logement}, \emph{local commercial}, \emph{annexe} ou \emph{autre}. Il ne change aucun calcul. Sans choix, c'est \emph{logement}. % R1987
     \item Les places de parc louées avec un objet s'écrivent dans sa description. % R1988
     \item La surface (m²) et le volume (m³) sont facultatifs. Ils sont supérieurs à zéro, avec deux décimales au plus. La surface va jusqu'à 9\,999\,999.99, le volume jusqu'à 99\,999\,999.99. % R1989
-    \item Un nom ou un libellé compte de 1 à 150 caractères. Une adresse ou une description en compte 500 au plus. % R1990
+    \item Un nom ou un libellé compte de 1 à 150 caractères, dont un visible au moins. Une adresse ou une description en compte 500 au plus. % R1990
     \item L'immeuble d'un objet ne se change pas. % R1991
-    \item Un objet se supprime s'il n'a jamais eu de fiche de bail~; sinon, on l'archive. Un immeuble ne s'efface que s'il n'a aucun objet, même archivé~; sinon, on l'archive. % R1992
+    \item Un objet ne se supprime que s'il n'a jamais eu de fiche de bail~; sinon, on l'archive. Un immeuble ne se supprime que s'il n'a aucun objet, même archivé~; sinon, on l'archive. Un élément archivé se supprime sans être réactivé. % R1992
     \item Un élément archivé ne se modifie pas~: on le réactive d'abord. Un élément actif ne se réactive pas. % R1993
-    \item Archiver un immeuble ne touche pas ses objets, mais aucun n'est plus proposé pour un nouveau bail. Tant qu'il est archivé, on n'y ajoute, n'y modifie et n'y réactive aucun objet. % R1994
+    \item Archiver un immeuble ne touche pas ses objets, mais aucun n'est plus proposé pour un nouveau bail. Tant qu'il est archivé, on n'y ajoute, n'y modifie et n'y réactive aucun objet~; archiver ou supprimer un de ses objets reste possible. % R1994
     \item Un objet ou un immeuble loué s'archive aussi. Ses baux continuent, et se facturent toujours. % R2015
-    \item Les rôles \emph{Comptable} et \emph{Administrateur} créent, modifient, archivent, réactivent et effacent. Le rôle \emph{Consultation} et une clé d'API en lecture seule lisent. % R1995
+    \item Les rôles \emph{Comptable} et \emph{Administrateur} créent, modifient, archivent, réactivent et suppriment. Le rôle \emph{Consultation} et une clé d'API en lecture seule lisent. % R1995
 \end{itemize}
 
 \begin{keshrefus}
     un nom ou un libellé déjà pris, par «~porte déjà ce nom~» ou «~porte déjà ce libellé~» & deux éléments du même nom se confondraient & choisissez un autre nom, ou réactivez l'élément archivé qui le porte \\ % R1996
     un champ hors de ses bornes, par «~Un champ de l'immeuble sort de ses bornes~» ou «~Un champ de l'objet sort de ses bornes~» & Kesh n'enregistre pas une valeur tronquée ou arrondie & corrigez le champ que le refus nomme \\ % R1997
-    d'effacer un immeuble qui a des objets, par «~Cet immeuble a des objets, même archivés~» & ses objets n'auraient plus d'immeuble & supprimez d'abord ses objets, ou archivez l'immeuble \\ % R1998
+    de supprimer un immeuble qui a des objets, par «~Cet immeuble a des objets, même archivés~» & ses objets n'auraient plus d'immeuble & supprimez d'abord ses objets, ou archivez l'immeuble \\ % R1998
     de supprimer un objet qu'une fiche de bail désigne, même archivée, par «~Un bail, même archivé, porte sur cet objet~» & la fiche n'aurait plus d'objet & archivez l'objet \\ % R2016
-    de modifier un élément archivé, ou un objet d'un immeuble archivé, par «~est archivé~» & un élément archivé est figé & réactivez l'élément que le message nomme \\ % R1999
+    de modifier un élément archivé, ou un objet d'un immeuble archivé, par «~est archivé~» & le contenu d'un élément archivé est figé & réactivez l'élément que le message nomme \\ % R1999
+    d'archiver un élément déjà archivé, par «~est archivé~» & il n'y a rien à archiver & relisez l'élément, un autre l'a peut-être déjà archivé \\ % R2018
     de réactiver un élément actif, par «~est actif~» & il n'y a rien à réactiver & relisez l'élément, un autre l'a peut-être déjà réactivé \\ % R2000
 \end{keshrefus}
 

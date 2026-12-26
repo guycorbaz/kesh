@@ -8,6 +8,8 @@
 
 use rust_decimal::Decimal;
 
+use crate::text::is_invisible;
+
 /// Longueur maximale (en caractères) du nom d'un immeuble et du libellé d'un
 /// objet.
 pub const MAX_NAME_LEN: usize = 150;
@@ -158,10 +160,14 @@ impl BuildingUnitFields {
     }
 }
 
-/// Un nom ou un libellé sans ses blancs de bord ; `None` s'il est vide ou trop
-/// long.
+/// Un nom ou un libellé sans ses blancs de bord ; `None` s'il est vide, trop
+/// long, ou fait de seuls caractères invisibles ([`is_invisible`] : `trim`
+/// garde un U+200B, et le nom serait vide à l'écran).
 fn required_name(s: &str) -> Option<String> {
     let s = s.trim();
+    if s.chars().all(is_invisible) {
+        return None;
+    }
     (1..=MAX_NAME_LEN)
         .contains(&s.chars().count())
         .then(|| s.to_string())

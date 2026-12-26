@@ -620,6 +620,31 @@ async fn corps_illisible_rend_400_validation_error(pool: MySqlPool) {
     }
 }
 
+/// Un paramètre de requête illisible, vide ou répété rend un `400` JSON, et non
+/// le rejet en texte d'Axum.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn parametre_illisible_rend_400_validation_error(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for chemin in [
+        "/buildings?includeArchived=oui",
+        "/buildings?includeArchived=",
+        "/buildings?includeArchived=true&includeArchived=false",
+        "/building-units?available=oui",
+        "/building-units?available=",
+        "/building-units?available=true&available=false",
+    ] {
+        let (st, r) = envoyer(&ctx, "GET", chemin, Value::Null).await;
+        assert_eq!(
+            (st, &r["error"]["code"]),
+            (400, &json!("VALIDATION_ERROR")),
+            "{chemin} : {r}"
+        );
+        let parametre = chemin.split(['?', '=']).nth(1).unwrap();
+        let message = r["error"]["message"].as_str().unwrap();
+        assert!(message.contains(parametre), "{chemin} : {message}");
+    }
+}
+
 /// Toutes les écritures, sur l'immeuble `b` et l'objet `u`.
 fn ecritures(b: i64, u: i64) -> Vec<(&'static str, String, Value)> {
     let v = json!({ "version": 1 });

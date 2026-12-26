@@ -1966,7 +1966,7 @@ async fn call(
 /// aussi une clé MCP et une ligne de réglages du serveur MCP ; depuis la Story
 /// 32-8a (AC-A10), un envoi MCP en attente sur cette clé : le test de la
 /// remise à zéro prouve ainsi qu'elle vide les réglages et les envois, et non
-/// qu'ils l'étaient déjà (`EMPTY_BEFORE_RESET` reste inchangée).
+/// qu'ils l'étaient déjà (`EMPTY_BEFORE_RESET` ne les liste pas).
 async fn populate(pool: &MySqlPool, app: &TestApp, token: &str, company_id: i64) -> i64 {
     let (contact_id, _product_id) =
         kesh_db::test_fixtures::seed_contact_and_product(pool, company_id)
@@ -2095,6 +2095,43 @@ async fn populate(pool: &MySqlPool, app: &TestApp, token: &str, company_id: i64)
         .unwrap();
         tx.commit().await.unwrap();
     }
+    // Story 80-4a (AC-14) — un immeuble et un objet : la remise à zéro doit les
+    // VIDER.
+    let building_id = sqlx::query("INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4')")
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+    let unit_id = sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, 'Rez')")
+        .bind(building_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+    // Story 80-4b — un bail de cet objet et son montant : la remise à zéro les
+    // vide avant l'objet, que la clé étrangère retient.
+    let lease_id = sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id) \
+         SELECT ?, ?, ?, '2026-01-01', MIN(id) FROM accounts \
+         WHERE company_id = ? AND account_type = 'Revenue'",
+    )
+    .bind(company_id)
+    .bind(contact_id)
+    .bind(unit_id)
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount) \
+         VALUES (?, '2026-01-01', 1000.00)",
+    )
+    .bind(lease_id)
+    .execute(pool)
+    .await
+    .unwrap();
     // Story 37-2 (AC-7) — un cours retenu par la société (applicatif, vidé par
     // la remise à zéro) et une valeur publiée (système, gardée).
     sqlx::query(
@@ -2128,9 +2165,6 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "bank_imports",
     "bank_profiles",
     "bank_transactions",
-    // Story 80-4a — ni le seed ni `populate` ne créent d'immeuble.
-    "building_units",
-    "buildings",
     "company_dunning_settings",
     "contact_persons",
     "dunning_levels",
@@ -2138,9 +2172,6 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "imported_supplier_invoices",
     "invoice_reminders",
     "invoice_settlements",
-    // Story 80-1a — ni le seed ni `populate` ne créent de bail.
-    "lease_amounts",
-    "leases",
     "payment_batch_items",
     "payment_batches",
     "projects",
@@ -2193,6 +2224,10 @@ async fn reset_clears_every_company_table_and_traces_itself(pool: MySqlPool) {
         "mcp_prompts",
         "mcp_prompt_versions",
         "exchange_rates",
+        "buildings",
+        "building_units",
+        "leases",
+        "lease_amounts",
     ] {
         assert!(before[t] > 0, "montage : {t} doit être peuplée");
     }
