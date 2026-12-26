@@ -1993,6 +1993,6 @@ development_status:
   118-2-rappel-fermeture-pendant-envoi: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
   118-3-contact-en-double: backlog  # #1358 P2 (reclassée le 2026-12-26) ; fiche à écrire, échange proposé au Project Lead en attente
   118-4-ecrans-et-textes: backlog  # lot sans risque ; fiche à écrire ; #2224, #2231, #2227 attendent les Epics 86 et 87 dans main
-  118-5-tests-et-dette: drafted  # 2026-12-26 passe 1 (Fable) 0/0/4/8 remédiée, passe 2 à lancer ; onze issues ; n'attend pas la TVA
+  118-5-tests-et-dette: drafted  # 2026-12-26 passe 1 (Fable) 0/0/4/8 et passe 2 (Opus) 0/0/2/7 remédiées, passe ciblée à lancer ; onze issues ; n'attend pas la TVA
   118-6-documentation-ci-et-solde: backlog  # lot sans risque et solde de l'epic (la dernière ; plafond de quatre issues à confirmer par Guy) ; #2006 et sa règle clippy ; fiche à écrire ; #2006 et #2220 attendent les Epics 86 et 87 dans main
   epic-118-retrospective: optional

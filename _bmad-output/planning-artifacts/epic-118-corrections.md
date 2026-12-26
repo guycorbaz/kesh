@@ -59,7 +59,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | **Total** | **22** | **5** | **14** |
 
 - Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
-- **Bilan net** : la préparation de l'epic a fait ouvrir six issues, toutes des bugs : #2271, #2272, #2273 (P2), #2274, #2275, #2276 (P3). Les 22 fermetures à venir font donc 16 en net ; 19 avec les trois du 2026-12-26. Ce sont des défauts antérieurs, non nés des stories : elles n'entrent pas dans le solde. Milestone « Plus tard ».
+- **Bilan net** : la préparation de l'epic a fait ouvrir six issues, toutes des bugs : #2271, #2272, #2273 (P2), #2274, #2275, #2276 (P3). Les 22 fermetures à venir font donc 16 en net ; 19 avec les trois du 2026-12-26. Une septième issue, de documentation, reste à ouvrir : le point 5 de #770. Le net passera alors à 15, et à 18 ; la fermeture de #770, hors objectif, la compensera. Ce sont des défauts antérieurs, non nés des stories : elles n'entrent pas dans le solde. Milestone « Plus tard ».
 - Une conditionnelle qui tient s'ajoute aussi. Celle qui ne tient pas reste ouverte, et la clôture le dit.
 
 ## Stories
@@ -70,7 +70,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | prête (`ready-for-dev`) |
 | **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue | fiche plus tard |
 | **118-4-ecrans-et-textes** | lot | P3, P4 | Écrans partagés et textes d'interface | fiche plus tard |
-| **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | fiche rédigée, passe 1 remédiée |
+| **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | fiche rédigée, passe 2 remédiée |
 | **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | fiche plus tard |
 
 **Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les 118-3 à 118-5 sont indépendantes. **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas en ajouter une septième (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
@@ -121,7 +121,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | 118-2 | frontend (rappels) | `features/reminders/{ReminderSendDialog,ManualReminderDialog}.svelte`, `routes/(app)/invoices/reminders/+page.svelte` (commentaires), `facturation.tex` |
 | 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/supplier-invoices/SupplierCreatePanel.svelte` |
 | 118-4 | frontend (domaines à arrêter à la fiche), i18n | champ de compte, choix d'un contact, fiches d'écriture et d'avoir, lots de paiement, modèles d'e-mail, catalogues |
-| 118-5 | kesh-api, kesh-db, kesh-import (tests), specs E2E | `routes/tx.rs` et quinze fichiers de routes, `letterings.rs`, `bank-import.spec.ts`, `monitoring-et-logs.tex` |
+| 118-5 | kesh-api, kesh-db, kesh-import (tests), specs E2E | `routes/tx.rs` et quinze fichiers de routes, `letterings.rs`, `bank-import.spec.ts`, `monitoring-et-logs.tex`, `docs/testing.md` |
 | 118-6 | documentation, manuels, CI, kesh-api (#2006) ; modules du solde | `clippy.toml` (neuf), `routes/reports.rs`, `routes/vat_periods.rs`, `routes/exports.rs` ; le reste à la fiche |
 
 La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot. La 118-5 en touche quatre, dont deux par leurs seuls tests.
@@ -141,7 +141,7 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **Epic 72** (comptes clients) : `contacts/+page.svelte` ↔ 118-3.
 - **Epics 86 et 87** (TVA, contributeur) : `journal-entries/[id]` ↔ #2224, #2231 ; `credit-notes/[id]` ↔ #2227 ; `vat_periods.rs` ↔ #2006 ; `journal_entries.rs` et `invoice_pdf_service.rs` ↔ #2032, hors des blocs modifiés ; `kesh-report/src/pdf.rs` ↔ #2220.
 - **Epic 70** : `routes/products.rs` ↔ #2032. **Epics 72 et 113** : `inbox_import_e2e.rs` ↔ #864. **Epic 113** : `routes/setup.rs`, que #2032 laisse tel quel.
-- **Epics 80 et 116** : ils ajoutent un `begin tx` en ligne (`routes/leases.rs:408`), que la garde de source de #2032 fera rougir. **À corriger à l'intégration**, par `routes::tx`, avec tout autre site neuf. La commande qui les trouve, depuis la branche de release, et qui ne doit rien rendre (elle ne voit pas `setup.rs`, dont le texte diffère) :
+- **Epics 80 et 116** : ils ajoutent un `begin tx` en ligne (`routes/leases.rs:408`), que #2032 ne verra pas. Aucun test n'en rougit : le passer par `routes::tx` à l'intégration est **facultatif**. La commande qui trouve ces sites se joue une fois, à la clôture de la 118-5, où elle ne doit rien rendre (elle ne voit pas `setup.rs`, dont le texte diffère) :
 
   ```sh
   git grep -nE '"(begin|commit) tx: \{' -- crates/kesh-api/src/routes
@@ -169,3 +169,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Passe 2 (Opus 5.6, sur `3816d5c6e`) : 0/0/0/2, corrigés en un lot.** L1 : issues ouvertes par l'epic et bilan net. L2 : `notice-inventory.test.ts` aux recoupements. Ajout : l'échange proposé, en question ouverte. Tendance : 0/0/1/3 → 0/0/0/2. Aucun finding réfuté.
 - **2026-12-26** — Réponse du contributeur : condition levée. #2276 ouverte. Fiche 118-5 rédigée : dix-sept issues relues au code, douze retenues ; décomptes refaits.
 - **2026-12-26 — Passe 1 de la 118-5 (Fable 5.2) : 0/0/4/8.** #2006 passe à la 118-6, avec son inventaire ; recoupements complétés ; trois issues fermées, hors du compte à venir.
+- **2026-12-26 — Passe 2 de la 118-5 (Opus 5.6) : 0/0/2/7.** Garde de source de #2032 retirée ; le site des Epics 80 et 116 devient facultatif. Point 5 de #770 : issue propre à ouvrir.
