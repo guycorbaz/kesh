@@ -1,6 +1,7 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
+Status: draft (validée en quatre passes le 2026-12-26, puis AC-13 corrigé le même jour ;
+une passe ciblée à lancer, sur ce seul commit)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -229,10 +230,14 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     s'imprime sur la facture**, sans relancer le lot, **tant que son PDF n'a pas été émis** : un PDF émis est figé, mais
     une adresse incomplète empêche justement de l'émettre. Il ajoute aussi `LEASE_OTHER_INVOICE_IN_PERIOD`
     `{ invoiceIds }` (D16), sur ces seules **égalités**, sans texte ni montant comparés : facture de la même société, sans
-    bail (`lease_id` nul), brouillon ou validée, au **même contact** que le bail, dont la **date tombe dans la
-    période**, et dont une ligne chiffrée porte le **compte du loyer** du bail. Le brouillon est préparé quand même. Une
-    lecture groupée pour tout le lot. Non vus : une facture datée hors de la période, et un brouillon dont la ligne n'a
-    pas de compte.
+    bail (`lease_id` nul), brouillon ou validée, au **même contact** que le bail, dont la **date ou l'échéance tombe dans
+    la période**, et dont une ligne chiffrée a pour **compte effectif** le compte du loyer. *Compte effectif* : celui de la
+    ligne ; à défaut, le compte de produit par défaut de la société, que la validation y écrirait
+    (`read_default_revenue_account_id`). Sans l'un ni l'autre, la facture n'est pas reconnue. Le brouillon est préparé
+    quand même. Une lecture groupée pour tout le lot, dans **une seule fonction**, que la 80-5a-bis réemploie : elle
+    reçoit pour chaque période le contact, les deux dates et le ou les comptes du loyer. *Pourquoi l'échéance* : un loyer
+    se facture souvent avant son mois, et le but est qu'il ne soit pas compté deux fois. Non vus : une facture faite à la
+    main pour plusieurs mois, hors des mois de sa date et de son échéance ; une facture faite après la validation du loyer.
 
 ### Garder la cohérence ensuite
 
@@ -320,7 +325,10 @@ Tests rouges d'abord. Noms proposés :
   d'isolation ; `adresse_corrigee_apres_la_preparation` (facture validée ; le PDF, refusé d'abord, porte ensuite la
   nouvelle adresse) ;
   `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` et ses
-  trois négatifs (autre compte, autre contact, date hors de la période) ; chaque champ verrouillé d'AC-14, dont
+  trois négatifs (autre compte, autre contact, date et échéance hors de la période) ;
+  `echeance_dans_la_periode_avertit` (datée du 20 du mois précédent, payable le 1er) ;
+  `brouillon_sans_compte_suit_le_defaut` (ligne sans compte : reconnue si le compte par défaut est celui du loyer ; non si
+  c'est un autre, ni s'il n'y en a pas) ; chaque champ verrouillé d'AC-14, dont
   `date_d_un_brouillon_lie_verrouillee` ;
   `code_pose_sur_une_ligne_sans_code` ; droits et clés ; **isolation par société**, dont
   `prepare_ne_voit_pas_l_autre_societe` ; audit.
@@ -351,6 +359,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M19 | condition ramenée de « non annulée » à « validée » | `bail_archive_avec_brouillon_bloque_son_objet` |
 | M20 | lecture des factures du bail archivé rendue simple | `brouillon_du_bail_archive_vu_apres_l_attente` |
 | M21 | filtre `active` posé sur l'objet, puis sur l'immeuble, à la lecture des baux du mois | `objet_archive_bail_encore_facture` |
+| M22 | compte par défaut ignoré pour une ligne sans compte | `brouillon_sans_compte_suit_le_defaut` |
+| M23 | échéance ignorée, seule la date jugée | `echeance_dans_la_periode_avertit` |
 
 ## Tâches
 
@@ -409,7 +419,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
-- [ ] **T8 — Mutations** M1 à M21, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
+- [ ] **T8 — Mutations** M1 à M23, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
   trimestre ; le message de la QR est à la 80-5a-bis) ; captures sur données inventées, hors du dépôt ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
@@ -537,6 +547,15 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   portées : le code des Epics 86 et 87 sera dans `main` avant la fin des baux (T0) ; ordre des migrations avec le lot B de la
   80-6 et total selon l'ordre de fusion (AC-1, AC-2). Aucune règle ne change. 19 critères, 10 tâches, 21 mutations,
   1 question ouverte (Q5).
+
+- 2026-12-26 — **AC-13 corrigé après la validation**, sur la boucle neuve de la 80-5a-bis (passe 1, Opus 5.6, finding A1 ;
+  remédié par Opus 5.6). C'est le défaut d'une règle déjà validée, non un contenu neuf : un brouillon fait à la main sans
+  toucher au compte n'était pas reconnu, alors que sa validation lui aurait donné le compte du loyer. Le compte **effectif**
+  se compare désormais (relu : `InvoiceForm.svelte`, ligne libre à compte nul ; `invoices.rs`, compte écrit à la
+  validation). **Aussi** : une échéance dans la période suffit, comme une date. C'est un choix de l'orchestrateur, pour
+  éviter un loyer compté deux fois, conforme à la décision du Project Lead (D16) : un avertissement de plus, jamais un
+  refus. Deux tests, M22 et M23. **La fiche repasse une passe ciblée, sur ce seul commit**, avant son développement.
+  19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
 
 ## Dev Agent Record
 
