@@ -1723,6 +1723,17 @@ development_status:
   80-5b-lot-ecran-pdf: backlog  # 2026-12-26 fiche rédigée, réponse à Q1 due avant sa validation ; écran du lot, compte rendu, PDF du lot ; dépend de 80-5a-bis et 80-4c ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional
+  # Epic 116 — Règlement des loyers et personnes du bail (numéro provisoire, décision de Guy du 2026-12-26) ; branche
+  # epic/116-reglement-loyers, à créer depuis epic/80-baux-loyers ; v0.30.0, avec l'Epic 80 ; deux migrations non breaking
+  # (116-1, 116-3) ; fichier planning-artifacts/epic-116-reglement-loyers.md ; refs #223. La 116-2 est coupée en 116-2a et
+  # 116-2b (deux sujets distincts). Ordre : 116-1, 116-2a, 116-2b ; 116-3 en parallèle ; 116-4 en dernier.
+  epic-116: backlog  # 2026-12-26 fichier d'epic et quatre fiches rédigés, à valider ; dépend de l'Epic 80
+  116-1-reglement-anticipe-loyer: backlog  # 2026-12-26 fiche rédigée ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a ; refs #223
+  116-2a-loyer-paye-en-moins: backlog  # 2026-12-26 fiche rédigée ; paiement partiel proposé, jamais la perte ; dépend de 116-1 ; refs #223
+  116-2b-loyers-ambigus: backlog  # 2026-12-26 fiche rédigée ; choix obligatoire, cas d'usage de l'epic ; réponses à Q1 et Q2 dues avant sa validation ; dépend de 116-2a ; refs #223
+  116-3-personnes-du-bail: backlog  # 2026-12-26 fiche rédigée ; migration ; dépend de 80-4b et 80-4c ; refs #223
+  116-4-solde: backlog  # dette des stories de l'epic, plafond à fixer au lancement (quatre issues proposées) ; sans fiche
+  epic-116-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
   # ébauche du 2026-12-03 (crate kesh-vat), kickoff complet le 2026-12-06 après la fusion de l'Epic 81 ; aucune migration ;
   # rupture : GET /api/v1/reports/vat remplacé ; release commune avec les Epics 81 et 82 ;
