@@ -29,27 +29,27 @@ Abréviation : **page** = `frontend/src/routes/(app)/invoices/reminders/+page.sv
 
 ## Décisions de conception
 
-- **D1 — Trois propriétés sur `Dialog.Content`**, dans chacune des deux fenêtres, selon `submitting` : `escapeKeydownBehavior` et `interactOutsideBehavior` à `'ignore'`, `showCloseButton` à faux. Rien d'autre.
+- **D1 — Trois propriétés sur `Dialog.Content`**, dans chacune des deux fenêtres, selon `submitting` : `escapeKeydownBehavior` et `interactOutsideBehavior` à `'ignore'`, `showCloseButton` à faux. **Écart déclaré à la charte (AC6, « Échap ferme »)** : il ne vaut que le temps de l'opération ; précédent, `McpSendDetail.svelte:386-389`.
 - **D2 — La garde de la page reste**, en ceinture ; son commentaire est corrigé.
-- **D3 — Pas de bouton « continuer en arrière-plan ».** L'attente est bornée : 90 s pour l'envoi, 30 s pour le rappel manuel (délais du client).
+- **D3 — Pas de bouton « continuer en arrière-plan ».** Le client abandonne l'envoi après 90 s, le rappel manuel après 30 s (cas rares : § *Angles morts*).
+- **D4 — Le refus s'annonce.** Le bloc d'erreur des deux fenêtres n'a ni `role` ni `data-testid` (`ReminderSendDialog.svelte:327`, `ManualReminderDialog.svelte:231`), contre la charte (AC7). Il reçoit `role="alert"`, et `reminder-send-error` ou `manual-reminder-error`, dont les tests ont besoin.
 
 ## Critères d'acceptation
 
 1. **AC1 — pendant l'envoi**, ni Échap, ni un clic hors de la fenêtre ne la ferment, et la croix est absente. Vrai pour l'envoi d'un rappel et pour le rappel manuel.
-2. **AC2 — refus après une tentative de fermeture.** Échap pendant l'envoi, puis 409 `REMINDER_AMOUNTS_CHANGED` : le message est visible dans la fenêtre, la saisie intacte. De même pour le rappel manuel avec 422 `REMINDER_SENT_BEFORE_LAST`.
-3. **AC3 — après le refus**, Échap, la croix et *Annuler* ferment de nouveau. Le bouton de la ligne, et celui d'une autre ligne, rouvrent la fenêtre, sans l'ancien message.
+2. **AC2 — refus après une tentative de fermeture.** Échap pendant l'envoi, puis 409 `REMINDER_AMOUNTS_CHANGED` : le message est visible dans la fenêtre, en `role="alert"`, la saisie intacte. De même pour le rappel manuel avec 422 `REMINDER_SENT_BEFORE_LAST`.
+3. **AC3 — après le refus**, Échap, la croix et *Annuler* ferment de nouveau. Le bouton de la ligne, et celui d'une autre ligne, rouvrent la fenêtre, sans l'ancien message. Au clavier, Tab ramène dans la fenêtre : pendant l'envoi, celle du rappel par e-mail n'a plus aucun élément actif, et le focus peut en sortir. Vérifié à la recette.
 4. **AC4 — hors envoi**, rien ne change : les trois fermetures marchent dès l'ouverture.
-5. **AC5 — avec la 118-1** : Échap pendant l'envoi, puis `TIMEOUT` : la fenêtre se ferme et l'avis `reminders-outcome-unknown` s'affiche.
-6. **AC6 — aucun texte neuf** : catalogues inchangés, `sitesTotal` inchangé.
-7. **AC7 — manuel** : la règle y est écrite.
+5. **AC5 — aucun texte neuf** : catalogues inchangés, `sitesTotal` inchangé.
+6. **AC6 — manuel** : la règle y est écrite.
 
 ## Tâches
 
 - [ ] **T0** — Partir de la branche d'epic après la fusion de la 118-1. Relire les lignes citées.
 - [ ] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-close-while-sending-page.test.ts`, à côté de la page. Échap se simule comme dans `invoices/[id]/invoice-dialogs-reopen-page.test.ts` (`fermerParEchap`) ; la réponse est tenue par une promesse différée.
-- [ ] **T2 — `ReminderSendDialog.svelte`** (`:196`) et **`ManualReminderDialog.svelte`** (`:150`) : les trois propriétés.
+- [ ] **T2 — `ReminderSendDialog.svelte`** (`:196`) et **`ManualReminderDialog.svelte`** (`:150`) : les trois propriétés, et les deux attributs du bloc d'erreur (D4).
 - [ ] **T3 — Commentaires de la page** (`:479`, `:484`, `:500`, `:505`) : dire ce qui retient la fenêtre, et que `onOpenChange` ne le fait pas.
-- [ ] **T4 — E2E**, dans `reminders.spec.ts` : clic hors de la fenêtre et Échap pendant un envoi retardé, puis refus simulé.
+- [ ] **T4 — E2E**, dans `reminders.spec.ts` : clic hors de la fenêtre et Échap pendant un envoi de rappel retardé, puis refus simulé.
 - [ ] **T5 — Manuel. T6 — Recette visuelle.**
 - [ ] **T7 — Gates** : ciblé (`npm run check`, vitest de la page et de `features/reminders`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
 
@@ -61,9 +61,11 @@ Abréviation : **page** = `frontend/src/routes/(app)/invoices/reminders/+page.sv
 | Vitest `rappel manuel : Échap pendant l'enregistrement ne ferme pas, le refus se lit` | AC1, AC2 | M2 : le même, retiré de `ManualReminderDialog` |
 | Vitest `la croix disparaît pendant l'opération et revient après le refus` (deux fenêtres) | AC1, AC3 | M3 et M4 : `showCloseButton` retiré ; M5 : posé à faux en permanence |
 | Vitest `après le refus, Échap ferme et une autre ligne rouvre sans l'ancien message` (deux fenêtres) | AC3 | M6 : `'ignore'` en permanence |
-| Vitest `hors envoi, Échap et la croix ferment` (deux fenêtres) | AC4 | M5, M6 ; M7 : condition inversée |
-| Vitest `Échap puis délai dépassé : l'avis s'affiche` | AC5 | M8 : `sendOpen = false` retiré de la branche de la 118-1 |
-| Playwright `clic hors de la fenêtre pendant l'envoi` (deux fenêtres) | AC1 | M9 et M10 : `interactOutsideBehavior` retiré |
+| Vitest `hors envoi, Échap et la croix ferment` (deux fenêtres) | AC4 | M5, M6 |
+| Vitest `le refus est annoncé` (deux fenêtres) | AC2 | M7 : `role="alert"` retiré |
+| Playwright `clic hors de la fenêtre pendant l'envoi` (envoi d'un rappel) | AC1 | M8 : `interactOutsideBehavior` retiré de `ReminderSendDialog` |
+
+Huit mutations. Le clic extérieur sur la fenêtre du rappel manuel n'a pas de test : même propriété, contrôlée à la relecture et à la recette.
 
 Le clic extérieur se prouve en Playwright : la bibliothèque le lit par des événements de pointeur que jsdom rend mal. À confirmer à T1.
 
@@ -77,7 +79,7 @@ Contrôle : PDF aplati, « la fenêtre ne se ferme pas ».
 
 ## Recette visuelle
 
-Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstration jetable. Pour chacune des deux fenêtres : avant l'envoi (croix présente) ; pendant (croix absente, *Annuler* grisé) ; après un refus (message, croix revenue).
+Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstration jetable. Pour chacune des deux fenêtres : avant l'envoi (croix présente) ; pendant (croix absente, *Annuler* grisé) ; après un refus (message, croix revenue). Puis, au clavier seul : Tab ramène dans la fenêtre, Échap la ferme.
 
 ## Modules, version, notes de version
 
@@ -88,12 +90,12 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 ## Angles morts assumés
 
 - **Quitter ou recharger la page** pendant l'envoi reste possible ; un refus est alors perdu.
-- **Une attente longue** retient la fenêtre jusqu'à 90 secondes.
+- **L'attente peut dépasser le délai du client**, dans deux cas rares : le renouvellement de session après un 401 n'a pas de délai (`api-client.ts:118`), et la lecture du corps de la réponse n'en a plus. La fenêtre ne se ferme alors plus ; il reste à recharger la page. Rien n'est faussé.
 - Pendant l'enregistrement d'un rappel manuel, ses champs restent modifiables ; ce qui est tapé alors n'est pas envoyé. Préexistant, sans effet sur ce qui s'enregistre.
 
 ## Périmètre : les fenêtres de la facture sont hors de la story
 
-L'envoi par e-mail (`SendEmailDialog`) et la suspension des rappels (`DunningPauseDialog`) ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). **Elles vont à une issue à part** : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead. L'issue reste à ouvrir, par l'orchestrateur.
+L'envoi par e-mail (`SendEmailDialog`) et la suspension des rappels (`DunningPauseDialog`) ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). **Elles vont à une issue à part** : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead. *Issue : à ouvrir* par l'orchestrateur, numéro à porter ici.
 
 Aucune question ouverte.
 
@@ -105,3 +107,4 @@ Aucune question ouverte.
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Q1 retirée : les fenêtres de la facture vont à une issue à part (choix de l'orchestrateur). Aucun critère ne change.
+- **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/0/5, LOW corrigés en un lot.** L1 : attente non bornée, écrite aux angles morts. L2 : focus, AC3 et recette. L3 : D4, refus annoncé. L4 : ancien AC5 et sa mutation retirés, déjà couverts par la 118-1. L5 : écart à la charte déclaré. Aucun finding réfuté. Critères : 7 → 6. Mutations : 10 → 8. À contrôler avec la passe 2 de la 118-1.
