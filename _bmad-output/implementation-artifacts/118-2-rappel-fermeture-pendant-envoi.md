@@ -111,6 +111,7 @@ Aucune question ouverte.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/0/5, LOW corrigés en un lot.** L1 : attente non bornée, écrite aux angles morts. L2 : focus, AC3 et recette. L3 : D4, refus annoncé. L4 : ancien AC5 et sa mutation retirés, déjà couverts par la 118-1. L5 : écart à la charte déclaré. Aucun finding réfuté. Critères : 7 → 6. Mutations : 10 → 8. À contrôler avec la passe 2 de la 118-1.
 - **2026-12-26 — Passe 2 (Opus 5.6, complète, contexte frais, sur `3816d5c6e`) : 0/0/0/2, corrigés en un lot.** L1 : clic hors de la fenêtre à la recette, pour les deux. L2 : #2271 portée ; la suspension des rappels relue au code. Aucun finding réfuté. Critères (6) et mutations (8) inchangés.
 - **2026-12-26 — Validation terminée, `ready-for-dev`.** Deux passes, Fable 5.2 puis Opus 5.6. Tendance : 0/0/0/5 → 0/0/0/2. Aucun reclassement. Le dernier lot, du texte seul, est contrôlé au `grep`.
+- **2026-12-26** — #2276 portée (suspension des rappels). Aucun critère ne change.
 
 ### Dev Agent Record (2026-12-26, Opus 5.6)
 
