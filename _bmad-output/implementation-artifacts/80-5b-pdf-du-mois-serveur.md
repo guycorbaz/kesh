@@ -1,6 +1,6 @@
 # Story 80-5b : le PDF réuni des loyers du mois, serveur
 
-Status: draft (née le 2026-12-26 de la coupe de la fiche du même numéro ; passe 2 de validation à lancer, sur la fiche entière)
+Status: ready-for-dev (née le 2026-12-26 de la coupe de la fiche du même numéro ; validation terminée le même jour)
 
 *Née le 2026-12-26 de la coupe de l'ancienne 80-5b, « les loyers du mois, écran et PDF », décidée par le Project Lead le
 même jour. L'écran est à la **80-5c** (`80-5c-loyers-du-mois-ecran.md`), qui garde l'historique entier et le tableau des
@@ -71,6 +71,9 @@ contrat que la 80-5c emploie** : il ne s'écrit qu'ici.
    Chaque document vient de `get_or_freeze(…, Usage::Download)` : le premier appel fige donc ceux qui ne le sont pas,
    comme un téléchargement ordinaire, et le second relit les mêmes octets. Le fichier assemblé n'est ni stocké ni figé :
    c'est une copie d'impression.
+
+   **Le mois** a les bornes de l'état du mois (80-5a-bis, AC-1 ; 80-5a, AC-9), jugées avant toute lecture : illisible,
+   `400` ; hors de `ANNEE_MIN`-01 au mois suivant, `400 LEASE_MONTH_NOT_ALLOWED`, `details { month, lastMonth }`.
 2. **AC-2 — Absentes.** La facture d'un bail à ordre permanent, sans la rendre. Et toute facture que `get_or_freeze`
    refuse pour une cause **qui lui est propre**. *Le partage* : toute erreur **4xx** (adresse incomplète, caractère
    refusé par la QR-facture, compte bancaire absent, trop de lignes, fichier figé perdu, facture annulée, dévalidée ou
@@ -80,18 +83,21 @@ contrat que la 80-5c emploie** : il ne s'écrit qu'ici.
    `PDF_GENERATION_FAILED`. Toute **autre 5xx** est globale : ni sommaire ni fichier. Le code et le **message**
    viennent du helper de la 80-5a (AC-11). Aucune règle d'adresse ne s'ajoute : une facture dont le PDF est déjà figé
    s'imprime quelle que soit l'adresse d'aujourd'hui.
-3. **AC-3 — Deux refus.** *Aucune facture imprimable* : le sommaire répond quand même, avec ses absentes ; la route du
+3. **AC-3 — Deux refus propres au PDF**, outre celui du mois (AC-1). *Aucune facture imprimable* : le sommaire répond quand même, avec ses absentes ; la route du
    fichier répond `409 LEASE_BATCH_PDF_EMPTY`, jamais un fichier vide. *Plus de 500 factures* validées du mois, sans
    compter les ordres permanents, qui ne se rendent pas : `400 LEASE_BATCH_PDF_TOO_LARGE` aux deux routes, avant tout
    rendu, pour protéger la mémoire.
 4. **AC-4 — L'assemblage** : `kesh-qrbill`, module `assemblage`, `assembler(&[Vec<u8>]) -> Result<Vec<u8>,
    QrBillError>`, fonction pure par `printpdf::lopdf`. Toutes les pages, dans l'ordre, format A4 gardé ; le contenu de
    chaque page est **inchangé**, bulletin compris ; un seul document rend ses propres octets. Un document illisible :
-   erreur, jamais une page de moins. L'appel tourne hors du fil asynchrone (`spawn_blocking`).
+   erreur, jamais une page de moins. L'appel tourne hors du fil asynchrone (`spawn_blocking`). Un assemblage en échec
+   (`QrBillError::PdfGeneration`) rend `500 PDF_GENERATION_FAILED` sur la route du fichier, et aucun fichier : à ce stade,
+   l'erreur n'est plus propre à une facture (AC-2), elle est globale.
 5. **AC-5 — Registre et guide** : le registre des routes ne balaie pas les `GET` ; les deux routes, qui écrivent au
    premier rendu, se nomment donc à côté de `GET /invoices/{id}/pdf` dans ses commentaires d'angle mort
    (`audit_route_registry.rs`, point (v) et commentaire de `invoice_pdf::get_invoice_pdf`), et le compte du registre ne
-   change pas. `docs/api-external.md` : les deux routes, leurs refus, les absentes et leurs raisons ; que **le sommaire
+   change pas. `docs/api-external.md` : les deux routes, leurs refus,
+   celui du mois hors bornes et ses `details` compris, l'échec de l'assemblage (`500`), les absentes et leurs raisons ; que **le sommaire
    fige déjà** les PDF, bien qu'il ne rende que du JSON ; un client **lit le sommaire avant le fichier**, qui ne porte
    que les factures imprimables et dont le nom dit s'il est incomplet.
 6. **AC-6 — Textes** : les deux refus de l'AC-3, quatre locales, aucune chaîne en dur ; contrôle par `textes_coherents.rs`.
@@ -192,6 +198,13 @@ constater le rouge, restaurer, **toucher le fichier**) :
   remédiés que cette fiche porte : passe 1 (Opus 5.6), B4 à B9 pour leur part du serveur ; passe 2 (Fable 5.2), C10
   (`lopdf`), C12 (le sommaire fige), C13 (borne de 500), C15 (facture annulée au PDF déjà émis). Trois modules,
   7 critères, 7 tâches (T0 à T6), 9 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation après la coupe** (complète, avec la 80-5c ; contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2 (B1, B2), prémisses relues au
+  code, corrigés en texte seul. **B1** : bornes et refus du mois écrits à l'AC-1 et au guide (AC-5) ; un test les exigeait
+  déjà. **B2** : un assemblage en échec rend `500 PDF_GENERATION_FAILED`, aucun fichier (AC-4, AC-5). Tendance de la fiche
+  entière avant la coupe : 1 MEDIUM et 12 LOW, puis 2 et 13, puis 2 et 7 ; ici, 0 et 2, aucun recyclage. **Validation
+  terminée** : aucun finding au-dessus de LOW. Compte inchangé : trois modules, 7 critères, 7 tâches, 9 mutations.
 
 ## Dev Agent Record
 
