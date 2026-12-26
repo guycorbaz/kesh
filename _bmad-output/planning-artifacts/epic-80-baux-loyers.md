@@ -466,14 +466,13 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 | Cacher ce menu à qui ne loue rien ? | **Oui** : une case de la société, décochée au départ ; elle ne cache que le menu. Le menu peut sortir sans elle. |
 | Un local en partie soumis à la TVA ? | Deux objets, un bail chacun ; le refus de chevauchement n'a aucune exception. |
 | La 80-6 en une ou deux stories ? | Une seule, en deux lots : A avant la 80-4c, B après la 80-4b. |
+| Premier mois proposé quand un bail quitte « Mensuelle » ? | Janvier, modifiable. |
+| Loyer montré par la liste pour un bail trimestriel ou annuel ? | Celui d'un mois, sous « Loyer mensuel en vigueur ». |
 | Ordre des entrées du menu ? | *Baux*, *Loyers du mois*, *Immeubles*. |
 | Release commune avec la TVA (Epics 86 et 87) ? | **Non** (cette réponse remplace « une seule release ») : la TVA seule en 0.30.0, les baux en 0.31.0. |
 
 **Encore ouvertes**, au 2026-12-26 ; chaque fiche suit sa recommandation en attendant :
 
-- 80-4c-bis, Q1 : le premier mois proposé quand on quitte « Mensuelle » (recommandé : janvier) ; due avant son T2 ;
-- 80-4c-bis, Q2 : « Loyer en vigueur » d'un bail trimestriel ou annuel (recommandé : le loyer d'un mois, dit dans l'en-tête) ;
-  due avant son T2 ;
 - 80-6, Q2 : la place du groupe (recommandé : entre « Mensuel » et « Administration »).
 
 ## Questions au contributeur de la TVA
