@@ -352,7 +352,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   la case au montage de `buildings.spec.ts`.
 - **Angle mort assumé** : un parc de plusieurs milliers d'objets chargerait une longue liste.
 - **Périmètre exclu** : fiche et liste de bail, liens de l'objet vers ses baux, `leases.spec.ts` (80-4c-bis) ; lot, PDF,
-  brouillon (80-5b) ; décompte de charges ; données de démonstration (80-4b, Q1) ; import d'immeubles.
+  brouillon (80-5b, 80-5c) ; décompte de charges ; données de démonstration (80-4b, Q1) ; import d'immeubles.
 - **Recoupements** : `sitesTotal`, catalogues et inventaires avec tout epic qui touche l'écran ; menu avec la 80-6 ;
   `factures-recurrentes.tex` avec la 80-4b, menée en parallèle : le second arrivé garde les deux textes.
 

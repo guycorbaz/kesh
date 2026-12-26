@@ -12,7 +12,7 @@ Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223*
 après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au
 tag), **la même que la 80-5a, qui ne se publie pas sans elle**. Branche :
 `story/80-5a-bis-etat-validation-en-lot-serveur`, partie de `epic/80-baux-loyers` après la 80-5a. **Aucune migration.**
-Dépend de : 80-5a. Bloque : 80-5b.
+Dépend de : 80-5a. Bloque : 80-5b (et, par elle, 80-5c).
 
 ## Ce qui est déjà décidé
 
@@ -140,7 +140,7 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    § « Fiches de bail », `LEASE_PERIODICITY_NOT_AT_BOUNDARY`, avec sa place dans « Ce qui se contrôle au `PUT` ».
 6. **AC-6 — Textes** : la clé lue par le serveur `lease-qr-period-rent` et le message du refus global de la périodicité,
    quatre locales, et `textes_coherents.rs`. Les codes neufs de `failed[]` n'ont pas de message au serveur : leurs
-   libellés viennent avec l'écran, à la 80-5b (80-5a, AC-11).
+   libellés viennent avec l'écran, à la 80-5c (80-5a, AC-11).
 7. **AC-7 — Manuel** : tâche T5 ; toute phrase déjà écrite sur la validation en lot est vraie à la livraison, preuve
    citée au Dev Agent Record.
 
@@ -228,7 +228,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - [ ] **T4 — QR-facture, textes, guide de l'API** (AC-4 à AC-6) ; commit.
 - [ ] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté), à la suite de la sous-section
   « Préparer les factures du mois » de la 80-5a. **Chaque règle une fois**, renvoi ailleurs. Le
-  manuel n'écrit pas « le lot » : il dit « les loyers du mois », nom de l'écran (80-5b, AC-1) :
+  manuel n'écrit pas « le lot » : il dit « les loyers du mois », nom de l'écran (80-5c, AC-1) :
   - validation des loyers du mois : factures de loyer seulement, 500 au plus, numéros par ordre de préparation, chacune
     acceptée ou refusée seule ; un brouillon changé depuis l'affichage est refusé, on relit et on relance ; exercice à
     créer avant le lot de son premier mois ; pour un mois dont les écritures sont verrouillées, les brouillons se
@@ -294,7 +294,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   le dit.
 - **Pattern batch** : `LEASE_INVOICE_SET_ASIDE` dépend d'une seule proposition, n'interrompt pas les autres et porte un
   code constant ; il a donc sa place dans `failed[]`.
-- **Périmètre exclu** : écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116).
+- **Périmètre exclu** : PDF du lot (80-5b) ; écran (80-5c) ; règlement et rapprochement (Epic 116).
 - **Recoupements** : `invoice_pdf_service.rs` avec la story de #2218 ; `validate_invoice_handler`, factorisé, avec les
   Epics 86 et 87 : à annoncer au contributeur avant le développement.
 
@@ -302,9 +302,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 Aucune ouverte. Tranchées le 2026-12-26 :
 
-- l'état du mois porte les montants et l'adresse incomplète (Q1 de la 80-5b ; D5) ;
+- l'état du mois porte les montants et l'adresse incomplète (Q1 de la 80-5c ; D5) ;
 - l'avertissement d'un loyer déjà facturé à la main reste affiché jusqu'à la validation, et la validation du mois laisse
-  ce brouillon de côté (Q4 de la 80-5b ; D7).
+  ce brouillon de côté (Q4 de la 80-5c ; D7).
 
 ## Notes de version
 

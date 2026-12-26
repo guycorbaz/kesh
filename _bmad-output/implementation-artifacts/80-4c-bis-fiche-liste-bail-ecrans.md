@@ -12,7 +12,7 @@ recontrôlent au T0.*
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
 Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au tag). Branche :
 `story/80-4c-bis-fiche-liste-bail-ecrans`, partie de `epic/80-baux-loyers` après les 80-4b, 80-4c et 80-6 (lot A). **Aucune migration,
-aucun code serveur.** Dépend de : 80-4b, 80-4c, 80-6 (lot A). Bloque : 80-5b, et la publication de l'epic (l'écran des baux ne fonctionne
+aucun code serveur.** Dépend de : 80-4b, 80-4c, 80-6 (lot A). Bloque : 80-5c, et la publication de l'epic (l'écran des baux ne fonctionne
 pas entre la 80-4b et cette story).
 
 ## Ce qui est déjà décidé
@@ -367,11 +367,11 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
   serveur, sous le champ ; à la création, `?unitId=` périmé est ignoré sans message.
 - **Angles morts assumés** : la liste des objets proposés ne dit pas lesquels sont déjà loués, l'API ne le donne pas — le
   refus nomme le locataire et les dates ; un parc de plusieurs milliers d'objets chargerait une longue liste.
-- **Périmètre exclu** : écrans des immeubles et des objets (80-4c) ; lot, PDF, brouillon (80-5b) ; personnes du bail
+- **Périmètre exclu** : écrans des immeubles et des objets (80-4c) ; lot et brouillon (80-5c), PDF du lot (80-5b) ; personnes du bail
   (Epic 116) ; forfait, acompte, prorata, changement de locataire assisté (Epic 117) ; décompte de charges ; recherche
   libre dans la liste des baux, que l'API permet ; données de démonstration (80-4b, Q1).
 - **Recoupements** : `sitesTotal`, catalogues et inventaires avec tout epic qui touche l'écran ; menu avec la 80-6 ;
-  `factures-recurrentes.tex` avec les 80-5a, 80-5a-bis et 80-5b, menées en parallèle : le second arrivé garde les deux
+  `factures-recurrentes.tex` avec les 80-5a, 80-5a-bis et 80-5c, menées en parallèle : le second arrivé garde les deux
   textes.
 
 ### Écarts entre l'epic, les contrats et le code

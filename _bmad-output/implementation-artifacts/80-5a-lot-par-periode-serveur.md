@@ -278,10 +278,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 18. **AC-18 — Textes** : la clé lue par le serveur `lease-invoice-line-rent` et les messages des refus **globaux** neufs
     (mois, champ verrouillé), quatre locales, et `textes_coherents.rs`. Le message de `LEASE_UNIT_OVERLAP` dit aussi le
     cas du bail archivé. Les quatre codes neufs de `failed[]` (AC-11) et ceux de `warnings` n'ont pas de message au
-    serveur : leurs libellés viennent avec l'écran, à la 80-5b. Aucune chaîne en dur.
+    serveur : leurs libellés viennent avec l'écran, à la 80-5c. Aucune chaîne en dur.
 19. **AC-19 — Manuel** : tâche T7 ; chaque phrase déjà écrite sur la **préparation** du lot est vraie à la livraison,
     preuve citée au Dev Agent Record ; celles qui parlent de la validation en lot reviennent à la 80-5a-bis. Exception
-    déclarée : « le compte rendu demande de régler l'année » (R1955) n'est vraie qu'avec l'écran de la 80-5b.
+    déclarée : « le compte rendu demande de régler l'année » (R1955) n'est vraie qu'avec l'écran de la 80-5c.
 
 ## Ce que la story donne à l'Epic 116
 
@@ -380,7 +380,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - [ ] **T5 — Préparer** (AC-9 à AC-13) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
 - [ ] **T6 — Réponses, textes, guide de l'API** (AC-17, AC-18) ; commit.
 - [ ] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté) : sous-section
-  « Préparer les factures du mois », dont la 80-5b écrira les étapes d'écran. **Chaque règle une fois**, renvoi
+  « Préparer les factures du mois », dont la 80-5c écrira les étapes d'écran. **Chaque règle une fois**, renvoi
   ailleurs ; la 80-5a-bis y ajoute les siennes :
   - mois admis ; baux pris (en vigueur ce mois-là, même terminés depuis ; jamais archivés) ; un bail terminé ne s'archive
     qu'une fois ses factures préparées (écrite **ici seulement**) ; un lot relancé pour un mois passé emploie la
@@ -454,7 +454,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   plusieurs mois ; joint à Q5 ; une facture validée ancienne peut garder une ligne chiffrée sans compte (`invoices.rs`,
   étape 2 quater) : l'AC-13 la juge sur le défaut d'aujourd'hui, un avertissement au plus.
 - **Périmètre exclu** : état du mois, validation en lot, changement de périodicité, message de la QR-facture
-  (80-5a-bis) ; écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
+  (80-5a-bis) ; PDF du lot (80-5b) ; écran (80-5c) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
   changement de locataire (Epic 117) ; facture de décompte, dont seul le genre est posé ; envoi par e-mail.
 - **Recoupements** : avec les Epics 86 et 87, cette story **modifie** `insert_lines`, `create_avec_avertissements` et
   `update_avec_avertissements` : à annoncer au contributeur par le message de synchronisation, avant le développement ;
