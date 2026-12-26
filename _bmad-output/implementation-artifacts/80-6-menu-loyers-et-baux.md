@@ -1,13 +1,14 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: draft (fiche rédigée ; validation à ouvrir)
+Status: draft (passe 1 de validation remédiée le 2026-12-26 ; passe suivante à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b, la charte
 d'interface (NA1 à NA9, TE10, EP4), le code relu à cette tête.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
-Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au tag).
+Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (décision du Project Lead du
+2026-12-26 : la 0.30.0 est une release de TVA seule ; numéro provisoire jusqu'au tag).
 
 **Deux lots, livrables l'un sans l'autre dans cet ordre** :
 
@@ -32,6 +33,10 @@ Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0**
   rapprochement ne change pas.
 - **D6 — Kesh ne prépare aucune facture sans un geste de l'utilisateur**, case cochée ou non.
 - **D7 — Si la case retarde la release, le menu sort sans elle.**
+- **D8 — Une seule story, en deux lots** fusionnés séparément (Q1, tranchée).
+- **D9 — L'ordre des entrées** : *Baux*, *Loyers du mois*, *Immeubles* (Q3, tranchée).
+- **D10 — Lecture du réglage en échec** : le menu reste caché jusqu'au rechargement ; le manuel le dit.
+- **D11 — La case ne s'annonce pas à l'écran** : le manuel et les notes de version suffisent.
 
 ## Story
 
@@ -61,9 +66,9 @@ afin d'aller droit à l'écran qu'il me faut, sans encombrer le menu des autres.
 ### La société, à l'écran et au serveur
 
 - `frontend/src/lib/app/stores/company-identity.svelte.ts` : le cadre lit `GET /api/v1/companies/current` à son montage
-  (`load`), pour tout rôle, et n'en garde que le nom. Les Paramètres le mettent à jour par `set(company.name)` dans
-  `adoptCompany` (`routes/(app)/settings/+page.svelte`), par où passe **toute** société reçue ; `clear` au démontage. Un
-  numéro de séquence écarte une réponse périmée.
+  (`load`), pour tout rôle, et n'en garde que le nom, remis à `null` avant chaque lecture et après un échec. Les
+  Paramètres le mettent à jour par `set(company.name)` dans `adoptCompany` (`routes/(app)/settings/+page.svelte`), par
+  où passe **toute** société reçue ; `clear` au démontage. Un numéro de séquence écarte une réponse périmée.
 - Patron d'un réglage de la société : `multi_currency_enabled` (story 37-1) — colonne de `companies`, fonction dédiée
   `companies::update_currency_settings`, route `PUT /api/v1/companies/current/currency-settings` dans `admin_routes`, bloc
   `features/settings/CurrencySettingsSection.svelte`. Patron d'audit plus simple : `update_company_name`
@@ -72,10 +77,16 @@ afin d'aller droit à l'écran qu'il me faut, sans encombrer le menu des autres.
   (`kesh-db/src/repositories/companies.rs`), `company_select!` (`kesh-api/src/routes/onboarding.rs`), `seed_demo`
   (`kesh-seed/src/lib.rs`). Cinq littéraux de `Company` : `invoice_email.rs`, `invoice_pdf_service.rs`,
   `credit_notes.rs`, `exports/metadata.rs`, `exports/csv_tables.rs`.
+- **Miroirs écrits à la main, qu'aucun compilateur ne vérifie** : `CompanyJson` (`kesh-api/src/routes/companies.rs`),
+  `CompanyJson` (`frontend/src/lib/features/settings/settings.types.ts`), et le faux magasin de
+  `routes/(app)/layout-i18n.test.ts`.
 - Remise à zéro : `companies::reset_to_stub_in_tx` énumère les colonnes ; le test
   `reset_restores_the_stub_columns_in_place` (`onboarding_audit_e2e.rs`) rougit pour une colonne oubliée.
 - Sauvegarde et import : `ABSENCES_ADMISES_EPIC_37` (`kesh-db/src/backup.rs`) porte déjà des colonnes de `companies`.
-  Export : `serialize_company_csv` (`exports/csv_tables.rs`).
+  Export : `serialize_company_csv` (`exports/csv_tables.rs`), qui finit
+  par `version`, `created_at`, `updated_at`. L'usage du dépôt pose une colonne neuve **en fin de ligne**, après
+  `updated_at`, pour qu'un lecteur par position ne se décale pas (`products.csv`, `accounts.csv`,
+  `company_invoice_settings.csv`).
 - **Une installation, une société** (NA13) : pas de sélecteur. La société affichée ne change que par la remise à zéro,
   l'assistant ou un import, qui démontent le cadre ou ferment la session.
 - Migrations : 113 ; la dernière est `20261224000002_leases.sql`, que la 80-4a a récrite sur sa branche et que la 80-4b
@@ -93,7 +104,8 @@ afin d'aller droit à l'écran qu'il me faut, sans encombrer le menu des autres.
 - **C3 — La case ne garde aucune page ni aucune route.** Elle décide d'un menu, non d'un droit : les écrans, l'API et les
   liens (d'une facture vers son bail) marchent case décochée.
 - **C4 — Pas de confirmation en décochant** : rien n'est perdu, et la recocher rend tout. Une phrase sous la case le dit.
-- **C5 — Le groupe se place entre « Mensuel » et « Administration »** : le travail avant les réglages.
+- **C5 — Le groupe se place entre « Mensuel » et « Administration »** : le travail avant les réglages. C'est la
+  recommandation de la fiche (Q2), appliquée : le Project Lead, à qui elle a été soumise, n'y a pas fait d'objection.
 - **C6 — Le chapitre du manuel prend le nom du menu**, « Loyers et baux ». Le fichier `factures-recurrentes.tex` et
   l'étiquette `sec:factures-recurrentes` gardent leur nom : quatre autres stories les citent, le lecteur ne les voit pas.
 
@@ -105,7 +117,7 @@ afin d'aller droit à l'écran qu'il me faut, sans encombrer le menu des autres.
   `frontend/…/settings` ; plus le cadre et `lib/app/stores/`.
 
 Ensemble, six modules : au-delà de la borne. C'est pourquoi les lots se **fusionnent séparément** dans la branche d'epic,
-chacun avec sa revue et son gate, sous une seule clé (Q1). Toute autre modification de production se déclare avant d'être
+chacun avec sa revue et son gate, sous une seule clé (D8). Toute autre modification de production se déclare avant d'être
 faite.
 
 ## Critères d'acceptation
@@ -118,14 +130,17 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
    entre `mensuel` et `administration`, avec une entrée : « Baux » (`nav-leases`) → `/leases`. Il suit l'accordéon : un
    seul groupe ouvert, choix mémorisé, ouvert d'office sur `/leases`. `sidebar-accordion.ts` ne change pas.
 2. **AC-2 — L'ancienne entrée** disparaît de « Quotidien », et `nav-recurring-invoices` des quatre catalogues :
-   `grep -rn "nav-recurring-invoices" frontend crates` ne rend rien.
+   `grep -rn "nav-recurring-invoices" frontend crates` ne rend rien. Cela comprend le commentaire d'historique de
+   `i18n-replis-objets.test.ts`, qui se récrit, et son décompte (« 45 objets plats + 3 groupes »,
+   déjà périmé d'une unité, → 46 et 4).
 3. **AC-3 — Le titre suit le menu** : `leases-page-title` devient « Baux » (titre de page et titre d'onglet), quatre
-   locales et replis. L'adresse `/leases` ne change pas.
+   locales et replis. Le **titre de section** « Baux », qui le répéterait, est retiré, avec sa clé
+   `leases-section-leases` et l'`aria-labelledby` qui le vise ; « Afficher les baux archivés » vient sous l'en-tête de
+   page. L'adresse `/leases` ne change pas.
 4. **AC-4 — Tout rôle voit le groupe** : la Consultation lit les baux. Les entrées des 80-4c et 80-5b seront montrées à
    tout rôle, elles aussi.
-5. **AC-5 — L'ordre des entrées à venir** est écrit en commentaire au-dessus du groupe : *Baux*, *Loyers du mois*,
-   *Immeubles* ; les opérations d'abord, les fichiers de base ensuite (NA1) ; sept au plus (NA2). Aucune entrée n'est posée
-   d'avance (D3).
+5. **AC-5 — L'ordre des entrées à venir** est écrit en commentaire au-dessus du groupe, comme décision du Project Lead :
+   *Baux*, *Loyers du mois*, *Immeubles* (D9). Aucune entrée n'est posée d'avance (D3).
 
 ### Lot B — la case
 
@@ -146,26 +161,32 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 7. **AC-7 — Lire** : `Company` porte `manages_leases`, les quatre listes de colonnes aussi ; `GET /companies/current` rend
    **`managesLeases`**, toujours présent, à tout rôle et à toute clé d'API en lecture.
 8. **AC-8 — Écrire** : `PUT /api/v1/companies/current/leases-settings`, corps `{ "managesLeases", "version" }`, les deux
-   exigés ; réponse `200`, la société. Dans `admin_routes` : Comptable et Consultation, `403` ; clé d'API, quelle qu'elle
-   soit, `403 API_KEY_ADMIN_FORBIDDEN` ; version périmée, `409 OPTIMISTIC_LOCK_CONFLICT`. Fonction dédiée du dépôt, qui juge
-   la version sous `FOR UPDATE`, comme `update_currency_settings` ; elle ne passe pas par `CompanyUpdate`, que chaque route
-   sœur devrait recopier. **Aucun contrôle des baux existants** : on peut décocher avec des baux en cours (D5).
-9. **AC-9 — Audit** : action existante `company.updated`, `{ before: { managesLeases }, after: { managesLeases } }`, dans la
-   transaction. Une valeur inchangée n'écrit rien, ni version ni audit. Aucun libellé d'action neuf.
+   exigés ; réponse `200`, la société. Dans `admin_routes` : Comptable et Consultation, `403` ; clé d'API, quelle
+   qu'elle soit, `403 API_KEY_ADMIN_FORBIDDEN` ; champ absent ou d'un autre type, `400 VALIDATION_ERROR`, par
+   l'extracteur partagé (`impl_validation_extractor!`), et non le `422` d'Axum ; version périmée, `409
+   OPTIMISTIC_LOCK_CONFLICT`. **Ordre** : forme, version, puis valeur inchangée : une version périmée est refusée même
+   si la valeur est la même. Fonction dédiée du dépôt, qui juge la version sous `FOR UPDATE`, comme
+   `update_currency_settings` ; elle ne passe pas par `CompanyUpdate`, que chaque route sœur devrait recopier. **Aucun
+   contrôle des baux existants** : on peut décocher avec des baux en cours (D5).
+9. **AC-9 — Audit** : action existante `company.updated`, `{ before: { managesLeases }, after: { managesLeases } }`,
+   dans la transaction. Une valeur inchangée n'écrit rien, ni version ni audit. Aucun libellé d'action neuf.
 10. **AC-10 — Remise à zéro** : `reset_to_stub_in_tx` remet la colonne à `FALSE`. Les données de démonstration laissent la
     case décochée.
 11. **AC-11 — Sauvegarde, import, export** : une `Absence::Colonne("companies", "manages_leases")` à
     `ABSENCES_ADMISES_EPIC_37`. Une sauvegarde antérieure s'importe, case décochée ; une sauvegarde qui la porte cochée la
-    rend cochée. `company.csv` gagne la colonne `manages_leases`, après `fx_transit_account_id`. Aucun compte de tables ne
+    rend cochée. `company.csv` gagne la colonne `manages_leases` **en dernière position**, après
+    `updated_at` : aucune colonne existante ne se décale. Aucun compte de tables ne
     change, ni à la sauvegarde ni à l'export.
 12. **AC-12 — La section des Paramètres** : « Loyers et baux » (`settings-leases`), après « Comptabilité », composant
     `LeasesSettingsSection.svelte`. Une case (`settings-leases-enabled`), deux phrases d'aide, un bouton *Enregistrer*
     (`settings-leases-save`), éteint sans modification. `guardUnsavedChanges` retient un départ. Comptable et Consultation
-    voient la case **désactivée**, sans bouton, avec une phrase qui dit qui peut la changer (TE10).
-13. **AC-13 — Conflit et échec** : au `409`, la société est relue et adoptée, la case **garde le choix de l'utilisateur**
-    et un avis invite à réessayer ; si la relecture échoue, il invite à recharger la page. Textes existants
-    `settings-currency-conflict` et `settings-currency-conflict-reload-failed`, réemployés. Tout autre refus : le message
-    du serveur, dans la section.
+    voient la case **désactivée**, sans bouton, avec le texte existant
+    `settings-currency-admin-only`, réemployé (TE10).
+13. **AC-13 — Conflit et échec** : au `409`, la société est relue et adoptée, la case **garde le choix de
+    l'utilisateur** et un avis invite à réessayer ; si la valeur relue est déjà celle qu'il voulait, il n'y a rien à
+    enregistrer et **aucun avis** ne paraît. Si la relecture échoue, il invite à recharger la page. Textes existants
+    `settings-currency-conflict` et `settings-currency-conflict-reload-failed`, réemployés. Tout autre refus : le
+    message du serveur, dans la section.
 14. **AC-14 — Effet immédiat.** `companyIdentity` porte aussi `managesLeases` (`false` tant que rien n'est lu, après
     `clear` et après un échec) ; `set` reçoit la société adoptée, et non son seul nom. Enregistrer fait donc paraître ou
     disparaître le groupe **sans recharger la page**. Aucune requête de plus au chargement. Un autre onglet, ou un autre
@@ -180,7 +201,8 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 
 ### Les deux lots
 
-18. **AC-18 — Textes** : quatre locales, aucune chaîne en dur, aucune clé orpheline ; replis égaux au catalogue français.
+18. **AC-18 — Textes** : quatre locales, aucune chaîne en dur, aucune clé orpheline (`leases-section-leases` et
+    `nav-recurring-invoices` retirées) ; replis égaux au catalogue français.
 19. **AC-19 — Manuel** : tâches A4 et B6. Chaque règle visible y figure une fois, aucun ancien nom de menu ne reste.
 20. **AC-20 — Accessibilité** : `axe` sans violation sur la page des Paramètres et sur le cadre, groupe ouvert ; la case
     s'atteint et se change au clavier, ses aides lui sont reliées.
@@ -197,22 +219,23 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 
 | Lot | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|---|
-| A | `nav-loyers-baux` | Loyers et baux | Mieten und Mietverträge | Pigioni e contratti | Rents and leases |
+| A | `nav-loyers-baux` | Loyers et baux | Mietzinse und Mietverträge | Pigioni e contratti di locazione | Rents and leases |
 | A | `nav-leases` | Baux | Mietverträge | Contratti di locazione | Leases |
 | A | `leases-page-title` (changée) | Baux | Mietverträge | Contratti di locazione | Leases |
-| B | `settings-leases-title` | Loyers et baux | Mieten und Mietverträge | Pigioni e contratti | Rents and leases |
-| B | `settings-leases-label` | Gérer des loyers et des baux | Mieten und Mietverträge verwalten | Gestire pigioni e contratti di locazione | Manage rents and leases |
-| B | `settings-leases-help` | Affiche le groupe « Loyers et baux » dans le menu. Décocher la case ne fait que cacher ce groupe : vos baux et vos factures restent. | Zeigt die Gruppe «Mieten und Mietverträge» im Menü an. Das Deaktivieren blendet nur diese Gruppe aus: Ihre Mietverträge und Rechnungen bleiben erhalten. | Mostra il gruppo «Pigioni e contratti» nel menu. Disattivare la casella nasconde solo questo gruppo: i vostri contratti e le vostre fatture restano. | Shows the "Rents and leases" group in the menu. Clearing the box only hides this group: your leases and invoices remain. |
-| B | `settings-leases-help-no-auto` | Kesh ne prépare aucune facture de loyer sans votre demande. | Kesh bereitet ohne Ihre Anforderung keine Mietrechnung vor. | Kesh non prepara alcuna fattura di pigione senza la vostra richiesta. | Kesh prepares no rent invoice unless you ask for it. |
-| B | `settings-leases-readonly` | Seul un administrateur change ce réglage. | Nur ein Administrator ändert diese Einstellung. | Solo un amministratore modifica questa impostazione. | Only an administrator can change this setting. |
-| B | `settings-leases-saved` | Réglage des loyers et des baux enregistré | Einstellung für Mieten und Mietverträge gespeichert | Impostazione di pigioni e contratti salvata | Rents and leases setting saved |
+| B | `settings-leases-title` | Loyers et baux | Mietzinse und Mietverträge | Pigioni e contratti di locazione | Rents and leases |
+| B | `settings-leases-label` | Gérer des loyers et des baux | Mietzinse und Mietverträge verwalten | Gestire pigioni e contratti di locazione | Manage rents and leases |
+| B | `settings-leases-help` | Affiche le groupe « Loyers et baux » dans le menu. Décocher la case ne fait que cacher ce groupe : vos baux et vos factures restent. | Zeigt die Gruppe «Mietzinse und Mietverträge» im Menü an. Das Deaktivieren blendet nur diese Gruppe aus: Ihre Mietverträge und Rechnungen bleiben erhalten. | Mostra il gruppo «Pigioni e contratti di locazione» nel menu. Disattivare la casella nasconde solo questo gruppo: i vostri contratti di locazione e le vostre fatture restano. | Shows the "Rents and leases" group in the menu. Clearing the box only hides this group: your leases and invoices remain. |
+| B | `settings-leases-help-no-auto` | Kesh ne prépare aucune facture de loyer sans votre demande. | Kesh bereitet ohne Ihre Anforderung keine Mietzinsrechnung vor. | Kesh non prepara alcuna fattura di pigione senza la vostra richiesta. | Kesh prepares no rent invoice unless you ask for it. |
+| B | `settings-leases-saved` | Réglage des loyers et des baux enregistré | Einstellung für Mietzinse und Mietverträge gespeichert | Impostazione di pigioni e contratti di locazione salvata | Rents and leases setting saved |
 
-*Enregistrer* vient de `common-save`. **Retirée** : `nav-recurring-invoices`. Pour les stories suivantes, noms proposés :
+*Enregistrer* vient de `common-save`, la phrase de lecture seule de `settings-currency-admin-only`. **Retirées** :
+`nav-recurring-invoices`, `leases-section-leases`. L'allemand suit le catalogue (*Mietzins*, *Mietverträge*) ; l'italien
+dit partout *contratti di locazione*, terme du catalogue pour l'objet. Pour les stories suivantes, noms proposés :
 
 | Clé, posée par | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `nav-buildings` (80-4c) | Immeubles | Liegenschaften | Immobili | Buildings |
-| `nav-leases-month` (80-5b) | Loyers du mois | Mieten des Monats | Pigioni del mese | Rents of the month |
+| `nav-leases-month` (80-5b) | Loyers du mois | Mietzinse des Monats | Pigioni del mese | Rents of the month |
 
 ## Tests et mutations
 
@@ -224,7 +247,9 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   Mensuel et Administration` ; `Quotidien n'a plus d'entrée vers les baux` ; `Consultation voit le groupe` ; `sur /leases,
   le groupe est ouvert`.
 - `sidebar-accordion.test.ts` : `la clé loyers mémorisée est relue` ; `une clé sans ancien défaut vaut fermée`.
-- Gardes : `COUPLES_ATTENDUS` 49 → **50** (une entrée ôtée, une posée, un groupe), recompté ; `FAMILLES_RESOLUES['nav-']`.
+- `routes/(app)/leases/`, test de la page : `un seul titre « Baux »`.
+- Gardes : `sitesTotal`, recompté (un site de moins) ; `COUPLES_ATTENDUS` 49 → **50** (une entrée ôtée, une posée, un
+  groupe), recompté ; `FAMILLES_RESOLUES['nav-']`.
 - `sidebar-navigation.spec.ts` : `GROUP_KEYS` à quatre clés, « Quotidien » à onze entrées, groupe `loyers` à une ; les
   relevés de l'oracle de #851 se lisent **par clé de groupe**, non plus par position.
 - `leases.spec.ts` : une aide `ouvrirLesBaux(page)` (`tests/e2e/helpers/menu.ts`) ouvre le groupe s'il est fermé, puis
@@ -234,24 +259,27 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 **Lot B**
 
 - `kesh-db`, `tests/company_leases_setting.rs` : `la_case_se_coche_et_se_decoche` ; `valeur_inchangee_n_ecrit_rien` ;
-  `version_perimee_refusee` ; `une_mise_a_jour_du_nom_garde_la_case`.
+  `version_perimee_refusee`, valeur inchangée comprise ; `une_mise_a_jour_du_nom_garde_la_case`.
 - `kesh-api`, `tests/company_leases_setting_e2e.rs` : `administrateur_coche_et_relit` ;
-  `comptable_et_consultation_recoivent_403` ; `corps_incomplet_refuse` ; `audit_avant_et_apres` ;
+  `consultation_et_cle_de_lecture_lisent_le_reglage` ; `version_perimee_rend_409` ;
+  `comptable_et_consultation_recoivent_403` ; `corps_incomplet_refuse` (`400`) ; `audit_avant_et_apres` ;
   `les_routes_des_baux_repondent_case_decochee` ; et la route ajoutée à `admin_pat_denied_e2e.rs`.
 - Sauvegarde, import, export : `full_import_of_a_backup_without_the_leases_setting_leaves_it_off`,
   `full_import_round_trip_keeps_the_leases_setting` (`admin_full_import_e2e.rs`) ;
-  `serialize_company_csv_porte_le_reglage_des_loyers` (`csv_tables.rs`). `reset_restores_the_stub_columns_in_place` existe :
-  il passe en cochant la case avant la remise à zéro.
+  `serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne` (`csv_tables.rs`).
+  `reset_restores_the_stub_columns_in_place` existe : il passe en cochant la case avant la remise à zéro.
 - Registres : `audit_route_registry.rs` (une route tracée de plus ; 209 → 210 après la 80-4a, recompté),
   `audit_acteur_garde.rs`, `textes_coherents.rs` (chemin de la route, si le manuel le cite).
 - Vitest : `LeasesSettingsSection.test.ts` (`enregistre et rend la société`, `Comptable : case désactivée, sans bouton`,
-  `409 : relue, choix gardé`, `409 et relecture en échec`) ; `company-identity.svelte.test.ts` (`load, set et clear portent
-  le réglage`, `échec de lecture : faux`, `une réponse périmée ne rallume pas le menu`) ; `settings-page.test.ts`
-  (`la société adoptée met le menu à jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`,
-  `réglage vrai : le groupe`, `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`).
+  `409 : relue, choix gardé`, `409, valeur relue déjà voulue : pas d'avis`, `409 et relecture en échec`) ;
+  `company-identity.svelte.test.ts` (`load, set et clear portent le réglage`, `échec de lecture après une valeur vraie :
+  faux`, `une réponse périmée ne rallume pas le menu`) ; `settings-page.test.ts` (`la société adoptée met le menu à
+  jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
+  `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`).
 - E2E, `tests/e2e/leases-menu.spec.ts` : `cocher montre le menu sans recharger, décocher le cache` (un témoin posé sur
   `window` prouve l'absence de rechargement) ; `menu caché : un bail reste lisible et modifiable par son adresse, et sa
-  facture reste dans Factures` ; `Comptable et Consultation : case en lecture` ; `après remise à zéro, plus de menu` ; `axe`.
+  facture reste dans Factures` ; `Comptable et Consultation : case en lecture` ; `axe`. La remise à
+  zéro n'a pas d'E2E : le test de la colonne et celui de `clear` la couvrent.
 - Specs qui passent par le menu (`leases.spec.ts`, `sidebar-navigation.spec.ts`, `buildings.spec.ts` et
   `leases-month.spec.ts` s'ils existent) : une aide `reglerLoyersEtBaux(ctx, true)` coche la case au montage. Le second
   arrivé l'ajoute.
@@ -266,11 +294,11 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 | M4 (B) | `set` ne prend plus que le nom | `company-identity.svelte.test.ts` ; E2E `sans recharger` |
 | M5 (B) | la route passe dans `comptable_routes` | `comptable_et_consultation_recoivent_403` |
 | M6 (B) | la colonne est retirée de `reset_to_stub_in_tx` | `reset_restores_the_stub_columns_in_place` |
-| M7 (B) | la colonne est retirée du CSV | `serialize_company_csv_porte_le_reglage_des_loyers` |
+| M7 (B) | la colonne du CSV passe avant `version` | `serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne` |
 | M8 (B) | la garde « valeur inchangée » est retirée | `valeur_inchangee_n_ecrit_rien` |
 | M9 (B) | un `+page.ts` renvoie `/leases/<id>` à l'accueil case décochée | E2E `menu caché` |
 | M10 (B) | `DEFAULT` retiré de la colonne | import d'une sauvegarde antérieure ; garde des absences |
-| M11 (B) | la lecture en échec garde l'ancienne valeur | `échec de lecture : faux` |
+| M11 (B) | `load` ne remet plus le réglage à `false`, ni avant la lecture ni après l'échec | `échec de lecture après une valeur vraie : faux` |
 
 ## Recette visuelle
 
@@ -283,8 +311,8 @@ Agent Record et au prompt de la revue.
 - **Lot B** : la section décochée ; cochée, avec le menu paru ; modifiée, *Enregistrer* actif ; en conflit ; vue par un
   Comptable ; une fiche de bail ouverte par son adresse, menu caché.
 
-La capture du manuel `baux-liste.png` se refait à la 80-4c-bis, qui change toute la liste ; le lot A la refait seulement si
-la release part avant elle.
+La capture du manuel `baux-liste.png` se refait à la 80-4c-bis, qui change toute la liste ; le lot A la refait seulement
+si la release part avant elle.
 
 ## Tâches
 
@@ -298,10 +326,10 @@ la release part avant elle.
 - [ ] **A4 — Manuel** (`.tex` seulement ; marqueurs `% R…` à la suite du plus grand, recompté). **Noms à corriger, tous
   relevés au `grep`** : `factures-recurrentes.tex` (titre du chapitre, deux étapes « *Quotidien* → *Factures
   récurrentes* », légende de `baux-liste.png`) ; `bienvenue-dans-kesh.tex` (liste des chapitres réécrits) ;
-  `premiers-pas.tex`, § « L'écran de Kesh » (« trois groupes » → quatre, nommés). Une phrase neuve en tête du chapitre : où
-  se trouve ce qui touche aux loyers et aux baux. Le renvoi de `facturation.tex` porte sur l'étiquette, il ne change pas.
-  Rien dans le manuel d'administration ni au guide de l'API. Sur le site, « factures récurrentes » désigne une fonction à
-  venir (les abonnements) : `website/roadmap.html` et sa jumelle ne changent pas ici.
+  `premiers-pas.tex`, § « L'écran de Kesh » (« trois groupes » → quatre, nommés). Une phrase neuve en tête du chapitre :
+  où se trouve ce qui touche aux loyers et aux baux. Le renvoi de `facturation.tex` porte sur l'étiquette, il ne change
+  pas. Rien dans le manuel d'administration ni au guide de l'API. Sur le site, « factures récurrentes » désigne une
+  fonction à venir (les abonnements) : `website/roadmap.html` et sa jumelle ne changent pas ici.
 - [ ] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 
@@ -317,44 +345,51 @@ la release part avant elle.
 - [ ] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
 - [ ] **B5 — E2E** et mutations M3 à M11 ; commit.
 - [ ] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
-  - *Manuel de l'utilisateur*, première sous-section du chapitre « Loyers et baux », « Afficher le menu » : où est la case ;
-    **décochée au départ**, donc aussi après la mise à jour ; l'administrateur seul la change, les autres rôles la lisent ;
-    l'effet est immédiat dans l'onglet, au prochain chargement ailleurs ; elle vaut pour toute la société, non pour un
-    utilisateur ; la décocher ne fait que cacher le menu : rien n'est effacé, les factures restent dans *Factures*, le
-    rapprochement les propose toujours, un bail s'ouvre encore par son adresse ; Kesh ne prépare aucune facture sans votre
-    demande ; la réinitialisation la décoche.
+  - *Manuel de l'utilisateur*, première sous-section du chapitre « Loyers et baux », « Afficher le menu » : où est la
+    case ; **décochée au départ**, donc aussi après la mise à jour ; l'administrateur seul la change, les autres rôles
+    la lisent ; l'effet est immédiat dans l'onglet, au prochain chargement ailleurs ; elle vaut pour toute la société,
+    non pour un utilisateur ; la décocher ne fait que cacher le menu : rien n'est effacé, les factures restent dans
+    *Factures*, le rapprochement les propose toujours, un bail s'ouvre encore par son adresse ; Kesh ne prépare aucune
+    facture sans votre demande ; la réinitialisation la décoche ; **si le menu manque alors que la case est cochée,
+    rechargez la page**.
   - `premiers-pas.tex` : le quatrième groupe ne paraît que si la société gère des loyers, avec renvoi au chapitre.
-  - `exports-de-souverainete.tex` : rien, sauf si une phrase énumère les réglages de `company.csv`.
-  - *Administration* : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (nombre de migrations, celle-ci en une phrase,
-    **« cochez la case pour voir le menu »**, le champ et la route pour les intégrations) ;
+  - `exports-de-souverainete.tex` : `company.csv` gagne `manages_leases` en fin de ligne, sans déplacer les autres.
+  - *Administration* : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (nombre de migrations, celle-ci en une phrase,
+    **« cochez la case pour voir le menu »**, le champ, la route et la
+    colonne de `company.csv`, en fin de ligne, pour les intégrations) ;
     `sauvegarde-et-restauration.tex`, § « Compatibilité » (une sauvegarde antérieure revient case décochée) ;
     `securite.tex` (compte des routes tracées, recompté).
   - `docs/api-external.md` : `managesLeases` de `GET /companies/current` et la route neuve ; le réglage n'agit que sur le
-    menu de l'écran, non sur l'API.
+    menu de l'écran, non sur l'API ; `company.csv` de l'export global gagne `manages_leases` en dernière colonne.
 - [ ] **B7 — Recette, gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 
 ### Si le lot B sort de la release
 
-Le Project Lead le décide ; la migration sort avec lui. **Attention** : livré dans une release **suivante**, « décoché au
-départ » ferait disparaître le menu de qui s'en sert déjà. La migration devrait alors cocher la case des sociétés qui ont
-un bail ou un immeuble : une écriture de données, à trier au registre de P7. Tant que le lot part avec les baux, aucune
-installation réelle n'a de bail, et rien n'est à reprendre.
+Le Project Lead le décide. **Si le lot B ne part pas dans la release qui livre les baux, il devient la story 80-6b d'un
+epic ultérieur, et la 80-6 se clôt sur le lot A.** Sa migration sort avec lui. La fiche de la 80-6b se rouvre alors par
+une boucle neuve, avant tout code : AC-6 (P7), AC-11, M10, B6 et les notes de version s'y récrivent, car « décochée au
+départ » ferait disparaître le menu de qui s'en sert déjà. Elle y traite les sociétés qui ont un bail ou un immeuble, à
+la montée de version **et** à l'import d'une sauvegarde faite entre les deux releases (reprise de classe B à
+`POST_RESTORE_BACKFILLS`, avec son test). Rien de cela ne se code ici : tant que le lot part avec les baux, aucune
+installation réelle n'a de bail.
 
 ## Dev Notes
 
 - **Ordre dans l'epic.** Le lot A part **tout de suite**, en parallèle de la fin de la 80-4a, avant que la 80-4b ne
   suspende `leases.spec.ts`, et **avant la 80-4c** : il lève sa question Q1. Le lot B vient après la fusion de la 80-4b,
   en parallèle de la 80-5a, de préférence avant l'E2E de la 80-4c-bis. Aucun des deux n'est sur le chemin critique.
-- **Recoupements du lot B** : la 80-5a porte aussi une migration et attend 114 ; le second fusionné recompte (115) :
+- **Recoupements du lot B** : la 80-5a porte aussi une migration ; la première des deux fusionnée trouve 114, la seconde
+  115, sauf migration entrée d'ici là par la 0.30.0 : le nombre se recompte à la fusion. Sites :
   `migrations_upgrade_path.rs`, table d'audit, manuel, squash. À l'intégration, Epic 70 et Epics 86 et 87 : `sitesTotal`,
   registre des routes, migrations. L'epic du menu déplacera le groupe.
-- **Charte.** NA2 : « Quotidien » descend à onze entrées, encore au-delà de sept ; l'epic du menu le règle. NA5 : c'est ce
-  que fait le réglage. NA9 : les adresses restent `/leases…`. Écart laissé : la section emploie une case brute, comme
-  `CurrencySettingsSection` et `SessionIdleSection` ; aucun composant de case n'existe.
+- **Charte.** NA1 : écart assumé, par décision ; ce groupe n'est pas un des domaines de la charte, et *Baux* y précède
+  les opérations du mois. NA2 : « Quotidien » descend à onze entrées, encore au-delà de sept ; l'epic du menu le règle.
+  NA5 : c'est ce que fait le réglage. NA9 : les adresses restent `/leases…`. Écart laissé : la section emploie une case
+  brute, comme `CurrencySettingsSection` et `SessionIdleSection` ; aucun composant de case n'existe.
 - **Angles morts assumés**
   1. Si la lecture de la société échoue au chargement, le groupe reste caché jusqu'au rechargement suivant, comme le nom
-     de la comptabilité. Les écrans restent ouverts par leur adresse.
+     de la comptabilité (D10). Les écrans restent ouverts par leur adresse.
   2. Un instant après chaque chargement complet, le groupe n'est pas encore là, puis « Administration » descend d'un cran.
   3. Case décochée, un choix mémorisé sur ce groupe laisse tous les groupes fermés hors des pages du menu ; un clic en
      ouvre un. La mémoire n'est pas effacée : recochée, la case rend le groupe ouvert.
@@ -363,20 +398,24 @@ installation réelle n'a de bail, et rien n'est à reprendre.
   utilisateur ; toute garde des écrans ou de l'API ; une case dans l'assistant de départ ; un réglage du même genre pour
   d'autres fonctions ; le menu par domaine et sa table des droits (NA1, NA4).
 
-### Ce qui devra changer dans les autres fiches
+### Ce qui change dans les autres fiches
 
-Elles étaient en relecture à la rédaction : rien n'y est touché ici. La liste exacte est au rapport de rédaction et se
-porte dans chaque fiche après sa passe : 80-4b, 80-4c, 80-4c-bis, 80-5a et 80-5b.
+| Fiche | Changement | État au 2026-12-26 |
+|---|---|---|
+| 80-4b | `leases.spec.ts` : aide `ouvrirLesBaux`, le second arrivé reprend ; chapitre nommé « Loyers et baux » | porté |
+| 80-4c | entrée `nav-buildings` → `/leases/buildings`, à la troisième place, au lieu du bouton ; dépend du lot A ; `COUPLES_ATTENDUS` + 1 | porté |
+| 80-4c-bis | état des lieux du menu ; `leases.spec.ts` repris par l'aide de menu ; chapitre | porté |
+| 80-5a | horodatage et total des migrations selon l'ordre de fusion | porté |
+| **80-5b** | **entrée `nav-leases-month` → `/leases/invoices`, entre *Baux* et *Immeubles*, montrée à tout rôle** ; titre de page « Loyers du mois », égal à l'entrée, dans les quatre langues ; bouton `leases-month-link` et sa clé retirés, lien de retour inutile ; dépend du lot A ; `COUPLES_ATTENDUS` + 1, `sidebar-navigation.spec.ts`, aide de menu dans `leases-month.spec.ts` ; manuel : l'écran s'ouvre par le menu | **à porter**, par l'agent qui tient la fiche |
 
 ## Questions au Project Lead
 
-- **Q1 — Une story en deux lots, ou deux stories ?** *Recommandation* : **une seule, en deux lots fusionnés séparément**,
-  chacun avec sa revue et son gate. L'epic reste à treize stories, et le menu peut partir sans la case. *Variante* : deux
-  clés, 80-6a et 80-6b, soit quatorze stories. *Due avant la validation.*
-- **Q2 — Où placer le groupe ?** *Recommandation* : entre « Mensuel » et « Administration ». *Due avant A2 ; sans réponse,
-  la recommandation s'applique.*
-- **Q3 — Ordre des entrées ?** *Recommandation* : *Baux*, *Loyers du mois*, *Immeubles*, les immeubles s'ouvrant rarement une
-  fois inscrits. *Variante* : *Immeubles* d'abord, dans l'ordre de la première saisie. *Due avant la 80-4c.*
+Aucune ouverte.
+
+- **Q1 — Une story en deux lots, ou deux stories ?** **Tranchée** le 2026-12-26 : une seule, en deux lots (D8).
+- **Q2 — Où placer le groupe ?** **Recommandation appliquée**, sans objection du Project Lead : entre « Mensuel » et
+  « Administration » (C5).
+- **Q3 — Ordre des entrées ?** **Tranchée** le 2026-12-26 : *Baux*, *Loyers du mois*, *Immeubles* (D9).
 
 ## Notes de version
 
@@ -384,7 +423,8 @@ porte dans chaque fiche après sa passe : 80-4b, 80-4c, 80-4c-bis, 80-5a et 80-5
 - **Lot B — Réglage « Gérer des loyers et des baux »** : décoché au départ. Pour voir le menu, un administrateur coche la
   case dans *Administration* → *Paramètres*. La décocher cache le menu sans rien effacer.
 - **Lot B — Guide de l'API** : `managesLeases` dans `GET /companies/current`, route
-  `PUT /companies/current/leases-settings` (ajouts, sans rupture).
+  `PUT /companies/current/leases-settings` ; `company.csv` de l'export global gagne `manages_leases` en dernière colonne,
+  sans déplacer les autres (ajouts, sans rupture).
 - **Lot B — Migration** (non breaking) : une colonne de plus sur la société. Sauvegarde complète d'avant la mise à jour
   obligatoire, en tête des notes.
 
@@ -392,6 +432,13 @@ porte dans chaque fiche après sa passe : 80-4b, 80-4c, 80-4c-bis, 80-5a et 80-5
 
 - 2026-12-26 — Fiche rédigée, sur `124fbcbbb`. Deux lots, 20 critères, 14 tâches (A0 à A5, B0 à B7), 11 mutations,
   3 questions. Validation à lancer.
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Fable 5.2) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 12 LOW. M1
+  : repli du lot B écrit en règle (story 80-6b, fiche rouverte), sans code d'avance. M2 : changements des autres fiches
+  écrits ici. M3 : colonne de `company.csv` en dernière position, selon l'usage du dépôt, et dite au manuel, au guide et
+  aux notes. LOW : onze corrigés ; un écarté, prémisse fausse (LOW 7 : `facturation.tex:882` porte bien
+  `\S\ref{sec:factures-recurrentes}`). Décisions du Project Lead portées : D8 à D11, titre de section retiré,
+  *Mietzinse*, release 0.31.0. Après la passe : 20 critères, 14 tâches, 11 mutations, aucune question ouverte. Passe
+  suivante à lancer.
 
 ## Dev Agent Record
 
