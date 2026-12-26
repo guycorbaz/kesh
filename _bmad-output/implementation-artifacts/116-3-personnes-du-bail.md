@@ -1,6 +1,6 @@
 # Story 116-3 : personnes du bail
 
-Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, trois passes ; après les 80-4b et 80-4c)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, `modele-baux-charges.md` (§ 4.2), les fiches 80-4b et 80-4c, le code relu à cette tête.
@@ -59,7 +59,7 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 
 3. **AC-3 — Lecture et écriture avec la fiche.** Le corps et la réponse du bail portent `parties` (`contactId`, `role` ;
    la réponse ajoute le nom et l'état d'archivage du contact), `familyHome`, `jointLiability`. Facultatifs à la création ;
-   **obligatoires au `PUT`** (`jointLiability` peut valoir `null`), pour qu'un appel ancien n'efface rien en silence. La
+   **obligatoires au `PUT`** (`jointLiability` peut valoir `null`, distinct de l'absence : `double_option`), pour qu'un appel ancien n'efface rien en silence. La
    **liste** `GET /leases` ne porte pas `parties` : le détail seul.
 4. **AC-4 — Remplacement en bloc** sous le verrou de la fiche, dans la transaction de la mise à jour, avec le contrôle de
    version existant. Un `PUT` identique n'écrit rien (`is_no_op_change` compare aussi les personnes, sans l'ordre).
@@ -87,17 +87,22 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 
 10. **AC-10 — Section « Personnes du bail »** de `LeaseForm.svelte` : une ligne par personne (contact, rôle, *Retirer*),
     un bouton *Ajouter une personne*, la phrase d'explication. Le locataire de la fiche s'y lit comme destinataire des
-    factures. Un contact archivé porte sa mention. Refus du serveur affiché sur sa ligne.
+    factures. Un contact archivé porte la pastille « Archivé ». Refus du serveur affiché sur sa ligne.
 11. **AC-11 — Aide-mémoire** : case « Logement de la famille » ; « Solidarité entre locataires » à trois valeurs (non
     renseigné, oui, non). Une phrase dit que Kesh n'en tire rien.
-12. **AC-12 — Lecture seule** pour le rôle Consultation et pour une fiche archivée.
+12. **AC-12 — Lecture seule** pour le rôle Consultation et pour une fiche archivée : *Ajouter une personne* et *Retirer* n'y sont
+    pas montrés.
+
+**Règles de la charte exercées** (§ 14), à vérifier en revue : FO2 (« (facultatif) », clé `common-optional`, au titre de la
+section et à la solidarité), FO8 (`ContactPicker`, et la liste de choix commune pour le rôle), BO3, BO7 (gestes cachés, non
+grisés), TA12 (`StatusBadge`), ME6, VO3. Aucun écart laissé.
 
 ## Textes
 
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `leases-parties-title` | Personnes du bail | Personen des Mietvertrags | Persone del contratto | People on the lease |
-| `leases-parties-hint` | Notez ici les cotitulaires, le conjoint et le garant ; la facture va au seul destinataire. | Erfassen Sie hier Mitmieter, Ehegatten und Bürgen; die Rechnung geht nur an den Empfänger. | Indicare qui i cointestatari, il coniuge e il garante; la fattura va al solo destinatario. | Record co-tenants, spouse and guarantor here; the invoice goes to its single recipient only. |
+| `leases-parties-hint` | Notez ici les cotitulaires, le conjoint et le garant ; la facture va au seul destinataire. | Erfassen Sie hier Mitmieter, Ehegatten und Bürgen; die Rechnung geht nur an den Empfänger. | Indicate qui i cointestatari, il coniuge e il garante; la fattura va al solo destinatario. | Record co-tenants, spouse and guarantor here; the invoice goes to its single recipient only. |
 | `leases-party-role-tenant` | Cotitulaire | Mitmieter | Cointestatario | Co-tenant |
 | `leases-party-role-spouse` | Conjoint ou partenaire | Ehegatte oder Partner | Coniuge o partner | Spouse or partner |
 | `leases-party-role-guarantor` | Garant | Bürge | Garante | Guarantor |
@@ -106,13 +111,12 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 | `leases-party-duplicate` | Cette personne figure déjà dans la liste. | Diese Person ist bereits aufgeführt. | Questa persona figura già nell’elenco. | This person is already listed. |
 | `leases-party-is-tenant` | Cette personne est déjà le destinataire des factures. | Diese Person ist bereits die Empfängerin der Rechnungen. | Questa persona è già la destinataria delle fatture. | This person is already the invoice recipient. |
 | `leases-party-invalid` | Ce contact n’existe pas dans cette société. | Dieser Kontakt existiert in dieser Firma nicht. | Questo contatto non esiste in questa società. | This contact does not exist in this company. |
-| `leases-party-archived` | Ce contact est archivé : réactivez-le pour l’ajouter. | Dieser Kontakt ist archiviert: Reaktivieren Sie ihn, um ihn hinzuzufügen. | Questo contatto è archiviato: riattivarlo per aggiungerlo. | This contact is archived: reactivate it to add it. |
+| `leases-party-archived` | Ce contact est archivé : réactivez-le pour l’ajouter. | Dieser Kontakt ist archiviert: Reaktivieren Sie ihn, um ihn hinzuzufügen. | Questo contatto è archiviato: riattivatelo per aggiungerlo. | This contact is archived: reactivate it to add it. |
 | `leases-party-too-many` | Une fiche admet 20 personnes au plus. | Ein Mietvertrag lässt höchstens 20 Personen zu. | Un contratto ammette al massimo 20 persone. | A lease allows 20 people at most. |
 | `leases-party-recipient` | Destinataire des factures | Rechnungsempfänger | Destinatario delle fatture | Invoice recipient |
 | `leases-party-contact` | Personne | Person | Persona | Person |
 | `leases-party-role` | Rôle | Rolle | Ruolo | Role |
 | `leases-party-remove` | Retirer | Entfernen | Rimuovere | Remove |
-| `leases-party-archived-mention` | archivé | archiviert | archiviato | archived |
 | `leases-family-home` | Logement de la famille | Familienwohnung | Abitazione familiare | Family home |
 | `leases-joint-liability` | Solidarité entre locataires | Solidarhaftung der Mieter | Solidarietà tra inquilini | Joint liability of tenants |
 | `leases-joint-liability-unknown` | Non renseigné | Nicht angegeben | Non indicato | Not specified |
@@ -120,7 +124,8 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 | `leases-joint-liability-no` | Non | Nein | No | No |
 | `leases-parties-memo` | Ces indications sont un aide-mémoire : Kesh n’en tire aucun calcul ni aucun envoi. | Diese Angaben dienen als Gedächtnisstütze: Kesh leitet daraus weder Berechnungen noch Versände ab. | Queste indicazioni sono un promemoria: Kesh non ne ricava alcun calcolo né invio. | These entries are a reminder: Kesh derives no calculation or mailing from them. |
 
-Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archivé », elle sert à la place (T5).
+La pastille réemploie `leases-state-archived`. Si une clé commune porte déjà « Retirer », « Oui » ou « Non », elle sert à la
+place (T5).
 
 ## Tests et mutations
 
@@ -128,7 +133,7 @@ Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archi
   `put_identique_n_ecrit_rien`, `role_inconnu_refuse_par_la_base` (« Tenant » compris), `doublon_refuse_par_la_base`, `ordre_de_vidage`.
 - **Concurrence** : `deux_modifications_des_personnes` — même version, un seul aboutit, la liste n'est jamais mêlée.
 - **`kesh-api`**, `tests/leases_e2e.rs` : un test par refus de l'AC-5 ; `contact_archive_deja_lie_admis` ;
-  `put_sans_parties_refuse` et
+  `put_sans_parties_refuse`, `put_sans_joint_liability_refuse_et_null_admis` et
   `role_inconnu_refuse` (`LEASE_FIELD_INVALID`, champ nommé) ; `contact_d_une_autre_societe_refuse` ; `fiche_archivee_figee` ;
   `facture_inchangee_apres_ajout_d_un_cotitulaire` ; `audit_porte_les_personnes` ; `liste_sans_parties` ;
   `course_sur_un_doublon_refus_et_non_500`. Les tests existants du `PUT` reçoivent les trois champs.
@@ -147,6 +152,7 @@ Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archi
 | M4 : `lease_parties` vidée après `leases` | `ordre_de_vidage` |
 | M5 : contact archivé refusé même déjà lié | `contact_archive_deja_lie_admis` |
 | M6 : export sans filtre de société | `export_ignore_les_personnes_d_une_autre_societe` |
+| M7 : `jointLiability` absent lu comme `null` | `put_sans_joint_liability_refuse_et_null_admis` |
 
 ## Recette visuelle
 
@@ -217,6 +223,11 @@ Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effe
   `kesh-gate-logs/e116/validation-116-1-2a-3-p2.md`).
   CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, aucun réfuté, tous corrigés : rôle inconnu et champs absents (L1) ; `created_at`
   retiré (L2) ; isolation à l'export, M6 (L3). Release 0.31.0. Après la passe : 12 critères, 9 tâches (T0 à T8), 6 mutations.
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-2a-3-p3.md`). CRITICAL 0,
+  HIGH 0, MEDIUM 0, LOW 3, prémisses relues au code, aucun réfuté, tous corrigés : absence et `null` distingués, M7 (L1) ; règles
+  de la charte nommées, pastille commune (L2) ; italien (L3). **Validation terminée** : passe sans finding au-dessus de LOW.
+  Après la passe : 12 critères, 9 tâches (T0 à T8), 7 mutations.
 
 ## Dev Agent Record
 
