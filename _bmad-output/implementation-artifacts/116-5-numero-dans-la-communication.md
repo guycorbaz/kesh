@@ -214,6 +214,9 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
 - Un morceau de numéro dans la référence d'un paiement ne suffit plus à désigner une facture client : seul le numéro complet
   compte pleinement. L'ordre des propositions en attente peut changer ; aucun rapprochement passé n'est touché.
 - API : `details` dans la transaction d'une proposition de rapprochement.
+- Une communication qui cite une facture client payée de quelques centimes en trop (cinq au plus) retient désormais la règle
+  d'affectation automatique, à la proposition comme à l'acceptation (`RECONCILIATION_RULE_MASKED`) : le paiement attend votre
+  décision.
 
 ## Change Log
 
@@ -251,6 +254,11 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   précisé, et R1989 de même. Seuls des tests, un commentaire et du texte changent : aucun code de production.
   Gate ciblé : fmt et clippy du workspace verts, 776 tests verts sur 776 (`kesh-reconciliation`, binaires
   `*reconciliation*` de `kesh-api`, `textes_coherents`), manuel compilé hors du dépôt sans référence indéfinie. Ni gate complet ni E2E.
+- 2026-12-26 — **Revue de code, passe 2 ciblée** (Sonnet 5.6, sur la remédiation 570af8981..98841690d) : 0/0/0/2, **boucle
+  close**. Tendance : passe 1 (Fable 5.2) 0/0/1/6, passe 2 0/0/0/2. L2 corrigé : phrase de l'AC-7 aux notes de version. L1
+  porté ici : R1985 à R1992 sont aussi employés, pour d'autres règles, dans `factures-recurrentes.tex` de l'Epic 80 (qui va
+  jusqu'à R2018) ; le second arrivé les renumérote à la fusion des deux epics, après recompte. Gate complet et E2E complet en
+  file.
 
 ## Dev Agent Record
 
