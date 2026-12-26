@@ -17,9 +17,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, Method, StatusCode};
 use kesh_api::mcp::textes::*;
-use kesh_api::mcp::{ErreurOutil, Registre};
+use kesh_api::mcp::{ErreurOutil, MCP_CORPS_MAX, Registre};
 use kesh_api::services::acces::Portee;
 use kesh_db::entities::{McpScope, SendValidation};
 use serde_json::json;
@@ -702,16 +702,62 @@ async fn journal_indisponible_rien_ne_part(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ce_qui_n_est_pas_journalise(pool: MySqlPool) {
     let l = livres_servis(&pool).await;
+    // Une seconde société, non activée, et sa clé.
+    let autre = societe(&pool, "Non servie").await;
+    let autre_admin = administrateur(&pool, autre, "admin-non-servie").await;
+    let non_servie = cle(
+        &pool,
+        autre,
+        autre_admin,
+        &[McpScope::BooksRead],
+        SendValidation::Exempt,
+    )
+    .await;
     let b = banc(&pool, registre_de_test());
     let avant = lignes(&pool).await;
 
-    // Un 401 : clé inconnue, puis aucune clé.
+    // Un 401 : clé inconnue, aucune clé, puis la clé valide d'une société non servie.
+    let r = b
+        .mcp(Some(&non_servie.1), &appel(1, "piege", json!({})))
+        .await;
+    assert_eq!(r.statut, StatusCode::UNAUTHORIZED, "société non servie");
     let r = b
         .mcp(Some("kesh_mcp_inconnue"), &appel(1, "piege", json!({})))
         .await;
     assert_eq!(r.statut, StatusCode::UNAUTHORIZED);
     let r = b.mcp(None, &appel(1, "piege", json!({}))).await;
     assert_eq!(r.statut, StatusCode::UNAUTHORIZED);
+    // Les refus du transport, sous une clé valide (#761) : 400 (un lot, un message de type
+    // réponse, un JSON illisible), 403, 405, 413 et 415.
+    let bon = appel(1, "piege", json!({}));
+    for corps in [
+        format!("[{bon}]"),
+        r#"{"jsonrpc":"2.0","id":1,"result":{}}"#.to_string(),
+        "{".to_string(),
+    ] {
+        let r = b.mcp(Some(&l.exempte.1), &corps).await;
+        assert_eq!(r.statut, StatusCode::BAD_REQUEST, "{corps}");
+    }
+    let mut origine = post_mcp(Some(&l.exempte.1), &bon);
+    origine.headers_mut().insert(
+        "origin",
+        HeaderValue::from_static("https://etranger.example"),
+    );
+    let mut methode = post_mcp(Some(&l.exempte.1), &bon);
+    *methode.method_mut() = Method::GET;
+    let trop_gros = post_mcp(Some(&l.exempte.1), &" ".repeat(MCP_CORPS_MAX + 1));
+    let mut type_du_corps = post_mcp(Some(&l.exempte.1), &bon);
+    type_du_corps
+        .headers_mut()
+        .insert("content-type", HeaderValue::from_static("text/plain"));
+    for (requete, statut) in [
+        (origine, StatusCode::FORBIDDEN),
+        (methode, StatusCode::METHOD_NOT_ALLOWED),
+        (trop_gros, StatusCode::PAYLOAD_TOO_LARGE),
+        (type_du_corps, StatusCode::UNSUPPORTED_MEDIA_TYPE),
+    ] {
+        assert_eq!(envoyer(&b.app, requete).await.statut, statut);
+    }
     // Les métadonnées.
     for corps in [
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,

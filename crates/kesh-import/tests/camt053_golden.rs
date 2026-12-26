@@ -441,7 +441,8 @@ fn strip_comments(src: &str) -> String {
 }
 
 /// Arguments de chaque `CamtError::MalformedXml(` du source, jusqu'à la
-/// parenthèse fermante appariée.
+/// parenthèse fermante appariée. ⚠️ Elle ne connaît pas les chaînes : un message qui
+/// porterait une parenthèse seule fausserait le compte (#834, B3).
 fn malformed_xml_arguments(src: &str) -> Vec<String> {
     const SITE: &str = "CamtError::MalformedXml(";
     let mut args = Vec::new();

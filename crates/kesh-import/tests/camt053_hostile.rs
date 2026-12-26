@@ -242,3 +242,30 @@ fn resume(r: &Result<Vec<ImportedStatement>, CamtError>) -> String {
         Err(e) => format!("Err({e:?})"),
     }
 }
+
+/// Story 118-5 (#834, B1) — une racine au préfixe d'espace de noms non lié est refusée
+/// comme XML illisible, le préfixe nommé, et non comme une version inconnue.
+#[test]
+fn racine_au_prefixe_non_lie_refusee() {
+    let xml = br#"<?xml version="1.0"?><x:Document><x:BkToCstmrStmt/></x:Document>"#;
+    match parse_borne(xml.to_vec()) {
+        Err(CamtError::MalformedXml(m)) => assert_eq!(m, "préfixe namespace non lié : x"),
+        r => panic!("MalformedXml attendu : {}", resume(&r)),
+    }
+}
+
+/// Story 118-5 (#834, A4) — une balise fermante discordante est refusée, sur une feuille que
+/// le parseur ne lit pas : sur `</Stmt>`, la garde de fin de fichier rendrait la même erreur.
+#[test]
+fn balise_fermante_discordante_refusee() {
+    let bon = String::from_utf8(releve(&Injection::default())).unwrap();
+    assert!(parse_borne(bon.clone().into_bytes()).is_ok(), "témoin");
+    let xml = bon.replace("</CreDtTm>", "</CreDtTn>");
+    assert_ne!(xml, bon);
+    let r = parse_borne(xml.into_bytes());
+    assert!(
+        matches!(r, Err(CamtError::MalformedXml(_))),
+        "{}",
+        resume(&r)
+    );
+}

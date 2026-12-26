@@ -884,6 +884,21 @@ mod tests {
     }
 
     #[test]
+    fn second_temps_page_a_la_borne_dans_un_sens_sous_elle_dans_l_autre() {
+        // 2000 × 1000 pt (#864, P2-1) : l'échelle du second rendu vaut exactement 1, et le
+        // premier n'a rien réduit ; le second redonnerait la même image.
+        assert_eq!(render_scale(2000.0, 1000.0, 2000), Some(1.0));
+        assert_eq!(echelle_du_second_temps(2000.0, 1000.0, 2000), None);
+    }
+
+    #[test]
+    fn second_temps_page_de_4000_sur_3000_garde_son_rendu() {
+        // Témoin (#864, P2-1) : 0,5 et 0,667 au premier rendu, image déformée ; 0,5 au second.
+        let s = echelle_du_second_temps(4000.0, 3000.0, 2000).expect("second rendu utile");
+        assert!(proche(s, 0.5), "échelle {s}");
+    }
+
+    #[test]
     fn second_temps_sans_dimension_exploitable() {
         assert_eq!(echelle_du_second_temps(0.0, 841.89, 2000), None);
     }
@@ -994,7 +1009,17 @@ mod tests {
                 .unwrap_or_else(|| panic!("{nom} : non lu à 1414 × 2000"));
             assert_facture_synthetique(&second);
         }
-        let sans_qr = synthetique::jpeg_de_fixture(synthetique::FIXTURE_SANS_QR);
+        let nom = synthetique::FIXTURE_SANS_QR;
+        let sans_qr = synthetique::jpeg_de_fixture(nom);
+        let engendre = synthetique::pdf_sans_qr(
+            synthetique::DPI_SANS_QR,
+            synthetique::DEGRADATION,
+            synthetique::QUALITE_JPEG_SANS_QR,
+        );
+        assert!(
+            sans_qr == synthetique::jpeg_du_pdf(&engendre, nom),
+            "{nom} : le flux JPEG versionné diverge du générateur — régénérer les fixtures"
+        );
         assert!(matches!(decode_spc_from_image_bytes(&sans_qr), Ok(None)));
     }
 
@@ -1051,7 +1076,7 @@ mod tests {
     /// épinglée :
     ///
     /// ```sh
-    /// LD_LIBRARY_PATH=/home/gcorbaz/devel/kesh-gate-logs/pdfium-7920/lib \
+    /// LD_LIBRARY_PATH=<dossier de libpdfium.so> \
     ///   cargo test -p kesh-api --lib qr_decode::tests::t4_pdfium -- --ignored --nocapture
     /// ```
     ///

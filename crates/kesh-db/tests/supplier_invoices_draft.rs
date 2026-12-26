@@ -598,8 +598,18 @@ async fn poser_compte(pool: &MySqlPool, compte: i64, colonne: &str, valeur: bool
         .unwrap();
 }
 
+/// Pose le type du compte `compte`.
+async fn poser_type(pool: &MySqlPool, compte: i64, account_type: &str) {
+    sqlx::query("UPDATE accounts SET account_type = ? WHERE id = ?")
+        .bind(account_type)
+        .bind(compte)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// AC-10, C-v017-4-48 (revue P1, A-3) — la validation **refait sous verrou** les
-/// contrôles de saisie : un compte de charge devenu inactif, puis non imputable,
+/// contrôles de saisie : un compte de charge devenu inactif, d'un autre type, non imputable,
 /// puis un projet archivé **depuis l'enregistrement du brouillon** sont refusés à
 /// la validation, qui n'écrit rien. Sans ce re-contrôle, le brouillon passerait
 /// avec un compte ou un projet invalide (mutations M-A3a et M-A3b).
@@ -614,6 +624,14 @@ async fn validation_rechecks_accounts_and_project_changed_since_the_draft(pool: 
     let err = validation_refusee(&pool, &seeded, &d).await;
     assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
     poser_compte(&pool, compte, "active", true).await;
+
+    // (a bis) compte de charge passé au type actif, toujours actif et imputable (#865, F1) :
+    // aucune garde en aval ne juge le type.
+    let d = brouillon(&pool, &seeded, f, "FF-TYPE", dec!(10)).await;
+    poser_type(&pool, compte, "Asset").await;
+    let err = validation_refusee(&pool, &seeded, &d).await;
+    assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
+    poser_type(&pool, compte, "Expense").await;
 
     // (b) compte de charge devenu non imputable.
     let d = brouillon(&pool, &seeded, f, "FF-NON-IMPUTABLE", dec!(10)).await;
