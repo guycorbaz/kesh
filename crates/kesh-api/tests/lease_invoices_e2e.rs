@@ -1080,6 +1080,10 @@ async fn bail_archive_et_facture_nomme_dans_le_refus(pool: MySqlPool) {
         message.starts_with("Le bail archivé de Jean Exemple, entré le 01.01.2026,"),
         "{message}"
     );
+    // La voie du bail juste d'abord ; effacer ou annuler, seulement ensuite.
+    let juste = message.find("réactivez-le, posez sa date de fin");
+    let erreur = message.find("Si la facture est une erreur");
+    assert!(juste.is_some() && juste < erreur, "{message}");
 }
 
 /// Comptable et clé d'écriture préparent ; Consultation et clé de lecture, non.

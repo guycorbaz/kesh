@@ -44,6 +44,7 @@ Une fiche de bail tient, pour un locataire et un objet de vos immeubles, le loye
     un bail qui chevauche un autre bail du même objet, par «~Cet objet est déjà loué à\dots~», avec le nom et les dates de l'autre bail & le même objet serait facturé deux fois & corrigez les dates de l'un des deux baux, ou archivez la fiche en trop \\ % R2002
     un objet archivé, ou dont l'immeuble est archivé, par «~L'objet du bail, ou son immeuble, est archivé~» & un objet archivé n'est plus à louer & réactivez l'objet ou l'immeuble \\ % R2003
     un objet introuvable, par «~L'objet à louer est introuvable.~» & l'objet a été supprimé, ou n'est pas à la société & choisissez un autre objet \\ % R2004
+    un objet qu'un bail archivé retient encore, par «~Le bail archivé de\dots{} occupe encore cet objet~» & ce bail a une facture de loyer non annulée & si ce bail est juste, posez sa date de fin~; sinon, refaites la fiche (\S\ref{sec:bail-lot}) \\ % R2060
     un texte illisible dans une date de la fiche, par «~Saisissez une date au format 04.12.2026.~» & Kesh ne devine pas une date & corrigez la date sous laquelle le message s'affiche \\ % R1967
 \end{keshrefus}
 
@@ -121,7 +122,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     \item Un loyer imposé par option (art.~22 LTVA), chez un bailleur inscrit, prend le code au chiffre~205, «~OPTION~» dans le jeu suisse. Ce code va aux chiffres 200 et 205 du décompte, et au chiffre de son taux. % R1944
     \item L'option est exclue pour ce que le locataire affecte exclusivement à l'habitation. Kesh ne le vérifie pas. % R1945
     \item Une place de parc louée seule est imposable pour un bailleur inscrit. Elle prend le code imposable ordinaire, non le code de l'option. % R543
-    \item Un local en partie exclu de la TVA et en partie imposé par option se saisit en deux objets de l'immeuble, chacun avec sa surface et sa fiche de bail. Chaque fiche porte son code et sa part du loyer, et donne sa propre facture. % R1946
+    \item Un local qui sert à la fois au logement et à une activité peut être imposé en entier par option~: l'option n'est exclue que si l'objet du contrat sert uniquement à l'habitation. Si le bailleur n'opte que pour une partie délimitée, un étage ou un atelier par exemple, saisissez deux objets de l'immeuble, chacun avec sa surface et sa fiche de bail. Chaque fiche porte son code et son loyer, réparti selon un critère objectif comme la surface. Kesh établit alors une facture par fiche. % R1946
     \item Le \emph{Code TVA} est facultatif. Une société sans aucune inscription à la TVA, passée, en cours ou future, ne voit le champ que si le bail porte déjà un code. Il en va de même d'une société qui a une inscription, mais aucun code de vente actif~: si la fiche lui demande pourtant de choisir un code, un administrateur doit d'abord installer le jeu suisse, ou créer ou réactiver un code de vente (\emph{Paramètres} → \emph{Codes TVA}, \S\ref{sec:codes-tva}), puis revenir au bail. % R1947
     \item Un bailleur non inscrit au prochain loyer, mais qui a une inscription passée ou future, voit le champ. Il pose le code au chiffre~230, ou aucun code. Dans les deux cas, ses factures de loyer ne portent pas de montant de TVA. % R1948
     \item Un brouillon de facture sans code reçoit le code par défaut du compte du loyer, s'il convient à la ligne. En méthode effective et contre-prestations convenues, une facture ne se valide pas tant qu'une ligne reste sans code. % R1949
@@ -290,8 +291,8 @@ Cette version n'a pas encore d'écran pour le lot~: une intégration le lance pa
 \begin{itemize}
     \item La facture est datée du premier jour de la période et payable le même jour. Ses conditions de paiement restent vides. % R2036
     \item Elle porte une ligne par mois de la période, chacune avec ses dates et son objet, dans la langue du document du locataire. % R2037
-    \item Sur un brouillon né du lot, vous modifiez la désignation et le prix de chaque ligne. Vous pouvez aussi donner un code TVA à une ligne qui n'en a pas. Le reste est verrouillé~: locataire, dates, conditions, nombre de lignes, quantité, compte, code déjà posé. % R2038
-    \item Le compte analytique ne se choisit pas dans le brouillon, mais il se change comme sur toute facture (\S\ref{sec:analytique-imputer}). % R2039
+    \item Sur un brouillon né du lot, vous modifiez la désignation et le prix de chaque ligne. Vous pouvez aussi donner un code TVA à une ligne qui n'en a pas. Le reste est verrouillé~: locataire, dates, conditions, compte analytique, autoliquidation, nombre et type des lignes, quantité, compte, code déjà posé, type de prix et taux d'une ligne sans code. % R2038
+    \item Le compte analytique ne se change pas dans ce brouillon. Validez la facture, puis cliquez sur \emph{Changer le compte analytique} (\S\ref{sec:reimputation-analytique}). % R2039
     \item Une ligne de loyer ajoutée ou changée dans la fiche ne modifie aucune facture, pas même un brouillon. Facturez le complément à la main. % R2040
     \item Si vous avancez l'entrée ou repoussez la fin après la première facture, facturez à la main les mois qui manquent. % R2041
     \item Une facture de plusieurs mois à cheval sur deux exercices est comptabilisée en entier à sa date. Un résultat exact demande une écriture de fin d'année, à la main. % R2042
@@ -311,8 +312,8 @@ Cette version n'a pas encore d'écran pour le lot~: une intégration le lance pa
 \begin{itemize}
     \item Vous posez la fin du bail avant la fin d'une période déjà facturée~: Kesh ne corrige pas la facture déjà faite. Si un nouveau bail du même objet commence avant la fin de cette période, les mois communs sont facturés aux deux locataires. Baissez le montant du brouillon de l'ancien bail ou, si sa facture est validée, annulez-la par un avoir et refaites-la à la main pour les seuls mois dus (\S\ref{sec:faq-utilisateur}). Si l'ancien bail ne doit aucun mois de ce brouillon, faites-le effacer par un administrateur~: un brouillon à zéro ne se valide pas. Un règlement déjà enregistré sur la facture s'annule avant l'avoir. % R2047
     \item Un bail archivé qui a une facture de loyer non annulée, même en brouillon, occupe encore son objet, du jour de son entrée à sa fin. % R2048
-    \item Pour refaire une fiche fausse, faites d'abord effacer son brouillon par un administrateur, jamais par une clé d'API, ou annulez sa facture validée par un avoir. Archivez ensuite la fiche, puis créez la neuve. % R2049
     \item Un bail juste, archivé sans date de fin, retient son objet~: réactivez-le, posez la fin, puis archivez-le de nouveau. % R2050
+    \item Pour refaire une fiche fausse, faites d'abord effacer son brouillon par un administrateur, jamais par une clé d'API, ou annulez sa facture validée par un avoir. Archivez ensuite la fiche, puis créez la neuve. % R2049
 \end{itemize}
 
 Le compte rendu nomme chaque bail sans brouillon et dit pourquoi. Les autres baux sont préparés quand même.
@@ -323,6 +324,7 @@ Le compte rendu nomme chaque bail sans brouillon et dit pourquoi. Les autres bau
     une année TVA non réglée & Kesh ne sait pas quelle méthode appliquer (\S\ref{sec:bail-compte-tva}) & réglez l'année, puis relancez le lot \\ % R2053
     une facture de plusieurs mois pour un bail avec code TVA & Kesh ne prépare pas encore cette facture & facturez à la main, ou rendez le bail mensuel. Si vous posez vous-même un code sur un brouillon de plusieurs mois, le taux est celui de la date de la facture pour toutes les lignes~: contrôlez-le si un taux change dans la période \\ % R2054
     un code TVA refusé ou sans taux à la date de la facture & la facture porterait une TVA fausse & corrigez le code de la fiche ou les taux, puis relancez le lot \\ % R2055
+    un compte du loyer archivé, non imputable ou en devise étrangère & la facture ne pourrait pas s'y comptabiliser & réactivez le compte, ou changez-le dans la fiche, puis relancez le lot \\ % R2061
     une fiche modifiée ou archivée pendant la préparation & le brouillon ne correspondrait plus à la fiche & relancez le lot \\ % R2056
     une erreur technique propre à un bail & rien n'a été écrit pour ce bail & relancez le lot~; si l'erreur revient, prévenez l'administrateur \\ % R2057
     de modifier un champ verrouillé d'un brouillon né du lot, par «~seuls le montant et la désignation des lignes se modifient~» & la facture ne correspondrait plus à la période du bail & changez le prix ou la désignation, ou faites effacer le brouillon \\ % R2058

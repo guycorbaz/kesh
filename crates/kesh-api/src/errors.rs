@@ -3768,7 +3768,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 _ if o.archived_invoice_id.is_some() => t_args(
                     "error-lease-unit-overlap-archived",
                     &format!(
-                        "Le bail archivé de {tenant}, entré le {start}, occupe encore cet objet : il a une facture de loyer qui n’est pas annulée. Faites effacer le brouillon par un administrateur, ou annulez la facture par un avoir."
+                        "Le bail archivé de {tenant}, entré le {start}, occupe encore cet objet : il a une facture de loyer qui n’est pas annulée. Si ce bail est juste, réactivez-le, posez sa date de fin, puis archivez-le de nouveau. Si la facture est une erreur, faites effacer le brouillon par un administrateur, ou annulez la facture par un avoir."
                     ),
                     &args,
                 ),

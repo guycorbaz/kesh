@@ -576,6 +576,17 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Développement** (Opus 5.6), T0 à T8 ; écarts et contrôles au Dev Agent Record. Q5 ouverte : le repli de
   l'AC-10 est en place. T9 reste à faire : gate complet, contrôles du frontend, E2E complet.
 
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6, sur `466992940` ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4 ; aucun réfuté. **Remédiation en un lot** (Opus 5.6), textes
+  et un test, aucune règle changée. M1 : R2039 dit le geste que l'écran permet (valider, puis « Changer le compte
+  analytique »), exception posée à R025. M2 : `error-lease-unit-overlap-archived` donne d'abord la voie du bail juste
+  (réactiver, poser la fin, archiver), dans les quatre langues et au repli ; l'ordre est tenu par
+  `bail_archive_et_facture_nomme_dans_le_refus` ; manuel (R2050 avant R2049, R2060) et guide de l'API alignés. L1 :
+  refus du compte du loyer au manuel (R2061) et au guide. L2 : exception à R051 de la facturation. L3 : R2038 nomme tous
+  les champs verrouillés. L4 : code laissé ; `amount_entry` n'échoue que sur un régime hors des quatre de
+  `chk_lease_amounts_regime`, les mêmes que ceux de `ChargesRegime::parse` : inatteignable. **Hors revue** : R1946
+  récrite, texte relu avec le contributeur chargé de la TVA (local mixte, option sur le tout ou sur une partie délimitée).
+
 ## Dev Agent Record
 
 ### Agent Model Used
