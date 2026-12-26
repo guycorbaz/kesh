@@ -784,9 +784,14 @@
 		if (answer === null) next.delete(tx);
 		else next.set(tx, answer);
 		answers = next;
-		const lost = new Set(lostAnswers);
-		lost.delete(tx);
-		lostAnswers = lost;
+		forgetLost(tx);
+	}
+
+	/** La phrase « votre réponse n'est plus valable » d'une ligne a été suivie d'un geste. */
+	function forgetLost(tx: number): void {
+		const next = new Set(lostAnswers);
+		next.delete(tx);
+		lostAnswers = next;
 	}
 
 	/** La case « C'est bien ce client » : confirme la première facture, ou retire la confirmation. */
@@ -829,6 +834,9 @@
 		if (next.has(txId)) next.delete(txId);
 		else next.add(txId);
 		selected = next;
+		// Story 116-6 (AC-8) — une réponse tombée sur une ligne qui n'en demande plus : cocher la ligne
+		// est le geste qui lève la phrase.
+		if (next.has(txId) && !served.find((p) => p.bankTransactionId === txId)?.review) forgetLost(txId);
 	}
 
 	async function onAccept() {
@@ -1193,6 +1201,7 @@
 						{:else if p.candidates.length === 0}
 							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
+								{@render lostNotice(p.bankTransactionId)}
 							</td>
 						{:else if awaited === 'choose'}
 							<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
