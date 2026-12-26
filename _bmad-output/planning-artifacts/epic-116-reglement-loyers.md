@@ -20,7 +20,9 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
 - **Un loyer peut être payé jusqu'à un mois avant la date de sa facture**, si elle est validée. Les autres factures
   gardent leur tolérance d'un jour.
 - **Pas de référence structurée à exiger.** Le rapprochement se fait par le montant, le nom et le numéro.
-- **Un loyer payé en moins laisse un reste dû.** La perte n'est jamais la proposition par défaut.
+- **Un loyer payé en moins laisse un reste dû.** La perte n'est jamais la proposition par défaut. Jusqu'au seuil de différence des
+  paramètres de facturation, Kesh demande à chaque fois : garder la différence due, ou l'abandonner, en rappelant les abandons déjà
+  faits pour ce bail (règle entière : 116-2a, AC-7 et AC-10).
 - **Un loyer disputé se choisit.** Dès qu'un loyer est en jeu et que la facture proposée n'est pas la seule que le paiement
   désigne le mieux (numéro, puis nom, puis montant exact), Kesh le signale, montre le client et la période de chacune, n'en met
   aucune en avant. *Accepter* reste grisé jusqu'au choix (116-2b, AC-1). Un locataire reconnu qui paie son seul loyer dû ne
@@ -57,7 +59,7 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 | Story | Objet | Modules | Migration |
 |---|---|---|---|
 | **116-1** règlement anticipé | un loyer validé admet un règlement daté jusqu'à un mois avant sa facture, sur les quatre chemins : proposition, acceptation, règlement groupé, fiche de la facture | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/invoices`, `frontend/…/reconciliation` | **oui** : `CHECK` remplacé |
-| **116-2a** loyer payé en moins | le loyer d'un payeur reconnu est proposé même payé en moins, en paiement partiel ; la perte quitte la proposition par défaut ; locataire et période affichés | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-2a** loyer payé en moins | le loyer d'un payeur reconnu est proposé même payé en moins, en paiement partiel ; la perte quitte la proposition par défaut ; petite différence : garder ou abandonner, demandé à chaque fois ; locataire et période affichés | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-2b** loyers ambigus | loyer disputé : choix obligatoire, payeur reconnu ou non ; vieux loyer d'un payeur inconnu à confirmer ; mois réglé et mois restant dus affichés, choix facultatif ; deux virements pour un même loyer | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-5** numéro dans la communication | numéro complet lu dans la communication, affichée ; fin du fragment dans la référence | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-core`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
@@ -70,8 +72,8 @@ faisaient deux règles neuves dans `ReconciliationProposals.svelte`, avec deux r
 décidée le 26 décembre et coupée le même jour en 116-5 et 116-6, l'epic a **sept stories**, solde comprise. La 116-2b reste
 entière.
 
-**Un seul mécanisme de ligne en attente.** L'écart à traiter, le choix d'une facture et la confirmation d'un nom douteux
-passent par le même contrôle à l'écran, que la 116-6 livre ; les 116-2a et 116-2b n'en créent pas d'autre.
+**Un seul mécanisme de ligne en attente.** L'écart à traiter, la petite différence d'un loyer, le choix d'une facture et la
+confirmation d'un nom douteux passent par le même contrôle à l'écran, que la 116-6 livre ; les 116-2a et 116-2b n'en créent pas d'autre.
 
 **Ordre.** 116-1 et 116-5 d'abord, en parallèle si l'on veut : leurs fichiers se recoupent peu. Puis 116-6, 116-2a et
 116-2b, l'une après l'autre. La 116-3 avance en parallèle dès que la 80-4c est fusionnée. La 116-4 en dernier.
@@ -177,6 +179,7 @@ Les fiches emploient ces numéros.
 | Q9 (116-2b) | Lever, pour les loyers, la borne de 30 jours après l'échéance ? | **Oui**, sans limite d'ancienneté. |
 | Q10 (116-5) | Un fragment de numéro dans la référence ne vaut plus que la demi-note ? | **Oui**, pour toutes les factures client. |
 | Q11 (116-5) | Couper la 116-5 ? | **Oui** : 116-5 (numéro) et 116-6 (nom, doute, ligne en attente). |
+| Q12 (116-2a) | Pour un loyer, jamais de compte d'écart, quel que soit le seuil ? | **Non.** Jusqu'au seuil des paramètres de facturation, demander à chaque fois : garder dû ou abandonner, avec le rappel des abandons du bail sur douze mois. Au-delà, toujours une créance. |
 
 ### Choix de l'orchestrateur, dits au Project Lead
 
@@ -194,7 +197,6 @@ Ils valent tant que le Project Lead ne les défait pas.
 | # | Question | Recommandation |
 |---|---|---|
 | Q6 (116-3) | Le nom d'un cotitulaire ou du conjoint doit-il faire reconnaître le payeur ? | **Oui, à l'Epic 117**, par une issue à part. |
-| Q12 (116-2a) | Pour un loyer, jamais de compte d'écart : tout loyer payé en moins reste ouvert pour la différence, quel que soit le seuil ? | **Oui** (proposition de l'orchestrateur, après recyclage) : une règle en une phrase ; 3 centimes en moins restent dus, à solder depuis la fiche. |
 | Q7 (116-4) | Plafond de la story de solde ? | **Quatre issues.** |
 
 ## Risques
@@ -216,6 +218,10 @@ Ils valent tant que le Project Lead ne les défait pas.
 préremplie avec les plus anciens loyers dont la somme égale **exactement** le montant. La sélection reste modifiable, et la
 fenêtre montre les mois réglés et les mois restant dus comme la ligne de la 116-2b. Sans somme exacte, rien n'est
 prérempli. D'ici là, la fenêtre se remplit à la main.
+
+**Suivi des loyers payés en moins** (accepté par le Project Lead le 2026-12-26). La fiche du bail montre, sur les douze derniers
+mois, le **nombre de loyers payés en moins** et le **total manquant**, différences abandonnées comprises. Pour la part abandonnée, la
+lecture de la 116-2a (AC-10) se réemploie ; la fiche de la story dira ce que devient un loyer complété depuis.
 
 ## Hors périmètre
 
