@@ -1720,7 +1720,7 @@ development_status:
   80-4c-immeubles-objets-bail-ecrans: backlog  # 2026-12-26 fiche rédigée, coupe proposée au Project Lead (Q2) ; écrans des immeubles, des objets et de la fiche de bail reprise ; dépend de 80-4a et 80-4b ; refs #223
   80-5a-lot-par-periode-serveur: ready-for-dev  # 2026-12-26 fiche rédigée, passe 3 de validation remédiée, passe ciblée faite, validation terminée ; coupée (décision de Guy) ; remplace la 80-2a ; préparation du lot, verrou du brouillon, bail archivé et facturé ; migration neuve invoice_lease_link ; non publiable sans 80-5a-bis ; dépend de 80-4b et de la réponse sur la TVA d'une facture de plusieurs mois ; refs #223
   80-5a-bis-etat-validation-en-lot-serveur: ready-for-dev  # 2026-12-26 née de la coupe de la 80-5a (décision de Guy : onze stories, dépassement accepté), passe 3 de validation remédiée (boucle héritée de la 80-5a), passe ciblée faite, validation terminée ; état du mois, validation en lot, périodicité, période dans la QR ; aucune migration ; dépend de 80-5a ; refs #223
-  80-5b-lot-ecran-pdf: backlog  # écran du lot, compte rendu, PDF du lot ; dépend de 80-5a-bis et 80-4c ; refs #223
+  80-5b-lot-ecran-pdf: backlog  # 2026-12-26 fiche rédigée, réponse à Q1 due avant sa validation ; écran du lot, compte rendu, PDF du lot ; dépend de 80-5a-bis et 80-4c ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
