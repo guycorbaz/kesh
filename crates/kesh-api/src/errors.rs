@@ -3355,6 +3355,13 @@ fn building_refusal_response(refusal: kesh_db::errors::BuildingRefusal) -> Respo
             ),
             serde_json::json!({ "unitCount": unit_count }),
         ),
+        R::UnitInUse { lease_id } => (
+            t(
+                "error-building-unit-in-use",
+                "Un bail, même archivé, porte sur cet objet : il ne se supprime pas. Archivez l’objet.",
+            ),
+            serde_json::json!({ "leaseId": lease_id }),
+        ),
     };
     let body = serde_json::json!({
         "error": { "code": refusal.code(), "message": message, "details": details }
@@ -3366,13 +3373,16 @@ fn building_refusal_response(refusal: kesh_db::errors::BuildingRefusal) -> Respo
 /// [`AppError::Lease`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LeaseError {
-    /// Une règle de `kesh-core` (dix codes).
+    /// Une règle de `kesh-core`.
     Rule(kesh_core::leases::LeaseRuleError),
-    /// Locataire introuvable ou d'une autre société (`POST`, ou `PUT` qui le
-    /// change).
+    /// Locataire introuvable ou d'une autre société (`POST`).
     TenantInvalid,
-    /// Locataire archivé (`POST`, ou `PUT` qui le change).
+    /// Locataire archivé (`POST`).
     TenantArchived,
+    /// Un `PUT` qui change le locataire (Story 80-4b).
+    TenantImmutable,
+    /// Un `PUT` qui change l'objet (Story 80-4b).
+    UnitImmutable,
     /// Le code TVA de la fiche refusé à la saisie (Story 80-1c) : les codes
     /// d'erreur de TVA existants, avec les messages propres au bail.
     VatCode {
@@ -3380,7 +3390,7 @@ pub enum LeaseError {
         vat_code_id: i64,
     },
     /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
-    /// loyer refusé).
+    /// loyer ou objet refusé, chevauchement).
     Refused(kesh_db::errors::LeaseRefusal),
 }
 
@@ -3425,8 +3435,9 @@ fn lease_rent_details(
     serde_json::json!({ "field": field, "rentIndex": rent_index, "validFrom": valid_from })
 }
 
-/// La réponse d'un refus de la fiche de bail : 409 pour une fiche archivée ou
-/// active, 400 sinon ; une clé de message par code (et, pour le compte du
+/// La réponse d'un refus de la fiche de bail : 409 quand l'état refuse (fiche
+/// archivée ou active, locataire ou objet qui ne se change pas, chevauchement,
+/// objet archivé à la réactivation), 400 sinon ; une clé de message par code (et, pour le compte du
 /// loyer, par raison) ; `details.field` nomme le champ JSON, pour que l'écran
 /// place le refus près de lui.
 fn lease_error_response(error: &LeaseError) -> Response {
@@ -3439,7 +3450,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 R::FieldInvalid { field: f } => (
                     t(
                         "error-lease-field-invalid",
-                        "Un champ de la fiche de bail sort de ses bornes : longueur, préavis (0 à 24 mois), taux de référence (0 à 20, deux décimales) ou montant de la garantie (0 à 1 000 000 000, deux décimales).",
+                        "Un champ de la fiche de bail sort de ses bornes : longueur, préavis (0 à 24 mois), taux de référence (0 à 20, deux décimales), montant de la garantie (0 à 1 000 000 000, deux décimales), périodicité (1, 3, 6 ou 12 mois), mois d’ancrage (1 à 12) ou charges (régime inconnu, ou montant sans régime qui en porte).",
                     ),
                     field(f),
                 ),
@@ -3462,14 +3473,14 @@ fn lease_error_response(error: &LeaseError) -> Response {
                         "error-lease-rents-empty",
                         "L’historique du loyer doit compter au moins une ligne, datée de l’entrée.",
                     ),
-                    field("rents"),
+                    field("amounts"),
                 ),
                 R::RentsTooMany => (
                     t(
                         "error-lease-rents-too-many",
                         "L’historique du loyer compte plus de 120 lignes.",
                     ),
-                    field("rents"),
+                    field("amounts"),
                 ),
                 R::FirstRentNotAtStart {
                     rent_index,
@@ -3511,6 +3522,27 @@ fn lease_error_response(error: &LeaseError) -> Response {
                     ),
                     lease_rent_details("rentAmount", *rent_index, *valid_from),
                 ),
+                R::AmountFieldInvalid {
+                    field: f,
+                    rent_index,
+                } => (
+                    t(
+                        "error-lease-field-invalid",
+                        "Un champ de la fiche de bail sort de ses bornes : longueur, préavis (0 à 24 mois), taux de référence (0 à 20, deux décimales), montant de la garantie (0 à 1 000 000 000, deux décimales), périodicité (1, 3, 6 ou 12 mois), mois d’ancrage (1 à 12) ou charges (régime inconnu, ou montant sans régime qui en porte).",
+                    ),
+                    serde_json::json!({ "field": f, "rentIndex": rent_index }),
+                ),
+                R::ChargesRegimeNotAvailable { rent_index, regime } => (
+                    t(
+                        "error-lease-charges-regime-not-available",
+                        "Le forfait et l’acompte de charges ne sont pas encore offerts : choisissez « comprises » ou « au décompte ».",
+                    ),
+                    serde_json::json!({
+                        "field": "chargesRegime",
+                        "rentIndex": rent_index,
+                        "regime": regime.as_str(),
+                    }),
+                ),
                 R::DepositInconsistent => (
                     t(
                         "error-lease-deposit-inconsistent",
@@ -3538,6 +3570,24 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 "Le locataire est un contact archivé : réactivez-le ou choisissez-en un autre.",
             ),
             field("contactId"),
+        ),
+        LeaseError::TenantImmutable => (
+            StatusCode::CONFLICT,
+            "LEASE_TENANT_IMMUTABLE",
+            t(
+                "error-lease-tenant-immutable",
+                "Le locataire d’un bail ne se change pas : archivez cette fiche et créez-en une autre.",
+            ),
+            field("contactId"),
+        ),
+        LeaseError::UnitImmutable => (
+            StatusCode::CONFLICT,
+            "LEASE_UNIT_IMMUTABLE",
+            t(
+                "error-lease-unit-immutable",
+                "L’objet d’un bail ne se change pas : archivez cette fiche et créez-en une autre.",
+            ),
+            field("unitId"),
         ),
         LeaseError::VatCode {
             refusal,
@@ -3600,6 +3650,73 @@ fn lease_error_response(error: &LeaseError) -> Response {
             ),
             field("validFrom"),
         ),
+        LeaseError::Refused(F::UnitInvalid) => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_UNIT_INVALID",
+            t(
+                "error-lease-unit-invalid",
+                "L’objet à louer est introuvable.",
+            ),
+            field("unitId"),
+        ),
+        // Deux statuts : à la création, le corps désigne un objet archivé ; à la
+        // réactivation, c'est l'état de la fiche qui refuse.
+        LeaseError::Refused(refusal @ (F::UnitArchived | F::ReactivationUnitArchived { .. })) => {
+            let (status, details) = match refusal {
+                F::ReactivationUnitArchived { unit_id } => (
+                    StatusCode::CONFLICT,
+                    serde_json::json!({ "unitId": unit_id }),
+                ),
+                _ => (StatusCode::BAD_REQUEST, field("unitId")),
+            };
+            (
+                status,
+                "LEASE_UNIT_ARCHIVED",
+                t(
+                    "error-lease-unit-archived",
+                    "L’objet du bail, ou son immeuble, est archivé : réactivez-le d’abord.",
+                ),
+                details,
+            )
+        }
+        LeaseError::Refused(F::UnitOverlap(o)) => {
+            let tenant = &o.tenant_name;
+            let start = o.start_date.format("%d.%m.%Y").to_string();
+            let mut args = FluentArgs::new();
+            args.set("tenant", tenant.clone());
+            args.set("start", start.clone());
+            let message = match o.end_date {
+                Some(end) => {
+                    let end = end.format("%d.%m.%Y").to_string();
+                    args.set("end", end.clone());
+                    t_args(
+                        "error-lease-unit-overlap",
+                        &format!(
+                            "Cet objet est déjà loué à {tenant} du {start} au {end} : deux baux d’un même objet ne se chevauchent pas, pas même d’un jour."
+                        ),
+                        &args,
+                    )
+                }
+                None => t_args(
+                    "error-lease-unit-overlap-open",
+                    &format!(
+                        "Cet objet est déjà loué à {tenant} depuis le {start}, sans date de fin : le premier de ces deux baux doit finir avant que l’autre commence."
+                    ),
+                    &args,
+                ),
+            };
+            (
+                StatusCode::CONFLICT,
+                "LEASE_UNIT_OVERLAP",
+                message,
+                serde_json::json!({
+                    "leaseId": o.lease_id,
+                    "tenantName": o.tenant_name,
+                    "startDate": o.start_date,
+                    "endDate": o.end_date,
+                }),
+            )
+        }
         LeaseError::Refused(F::AccountInvalid(reason)) => {
             let mut details = serde_json::json!({
                 "field": "rentAccountId",

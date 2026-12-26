@@ -7,7 +7,9 @@
 //! (400 `VALIDATION_ERROR`) ; les gardes du plan comptable sur le compte du
 //! loyer (F18 : regroupement, devise, compte de gains ou de pertes de change)
 //! et la garde symétrique ; les messages de contact de la facture, figés avant
-//! l'extraction de la garde partagée.
+//! l'extraction de la garde partagée. Story 80-4b : l'objet du bail, sa
+//! périodicité, le régime des charges, les refus de chevauchement et de
+//! changement, et le rejeu sur interblocage.
 //!
 //! Harnais repris de `account_currency_e2e.rs` (JWT forgé, `spawn_app` éphémère).
 
@@ -18,11 +20,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{TimeDelta, Utc};
+use common::capture_rejeu::CaptureRejeu;
+use common::interblocage::transaction_lourde;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
-use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
@@ -108,6 +114,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
 }
 
 struct Ctx {
+    pool: MySqlPool,
     app: TestApp,
     /// Jeton de l'administrateur (ou d'une clé d'API, `Bearer`).
     jwt: String,
@@ -116,6 +123,35 @@ struct Ctx {
     contact: i64,
     /// « Produits des loyers », compte de produit imputable.
     loyers: i64,
+    /// « Lac 4 », à la Rue du Lac 4.
+    immeuble: i64,
+    /// « Appartement 3 pièces » de cet immeuble.
+    objet: i64,
+}
+
+async fn un_immeuble(pool: &MySqlPool, company_id: i64, nom: &str) -> i64 {
+    sqlx::query("INSERT INTO buildings (company_id, name, address) VALUES (?, ?, 'Rue du Lac 4')")
+        .bind(company_id)
+        .bind(nom)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64
+}
+
+async fn un_objet_de(pool: &MySqlPool, immeuble: i64, libelle: &str) -> i64 {
+    sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, ?)")
+        .bind(immeuble)
+        .bind(libelle)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64
+}
+
+/// Un objet neuf de l'immeuble du montage.
+async fn un_objet(ctx: &Ctx, libelle: &str) -> i64 {
+    un_objet_de(&ctx.pool, ctx.immeuble, libelle).await
 }
 
 async fn compte(pool: &MySqlPool, company_id: i64, numero: &str, type_: &str) -> i64 {
@@ -154,12 +190,17 @@ async fn monter_a(pool: &MySqlPool, instant: Option<chrono::DateTime<Utc>>) -> C
     let jwt = forge_jwt(s.admin_user_id, "Admin", s.company_id);
     let contact = contact(pool, s.company_id, "Jean Exemple").await;
     let loyers = compte(pool, s.company_id, "3400", "Revenue").await;
+    let immeuble = un_immeuble(pool, s.company_id, "Lac 4").await;
+    let objet = un_objet_de(pool, immeuble, "Appartement 3 pièces").await;
     Ctx {
+        pool: pool.clone(),
         app,
         jwt,
         s,
         contact,
         loyers,
+        immeuble,
+        objet,
     }
 }
 
@@ -236,8 +277,7 @@ fn code(corps: &Value) -> &str {
 fn corps(ctx: &Ctx) -> Value {
     json!({
         "contactId": ctx.contact,
-        "objectLabel": "Appartement 3 pièces",
-        "objectAddress": "Rue du Lac 4, 1000 Lausanne",
+        "unitId": ctx.objet,
         "startDate": "2020-04-01",
         "fixedTerm": false,
         "endDate": null,
@@ -253,7 +293,7 @@ fn corps(ctx: &Ctx) -> Value {
         "depositDate": "2020-03-15",
         "remark": "Clés remises le 31 mars",
         "rentAccountId": ctx.loyers,
-        "rents": [
+        "amounts": [
             { "validFrom": "2021-04-01", "rentAmount": "1550.00" },
             { "validFrom": "2020-04-01", "rentAmount": "1500.00" }
         ],
@@ -273,6 +313,7 @@ async fn creer_ok(ctx: &Ctx) -> Value {
 /// Le corps d'un `PUT` qui reprend la fiche `fiche` telle qu'elle est.
 fn corps_put(ctx: &Ctx, fiche: &Value) -> Value {
     let mut c = corps(ctx);
+    c["unitId"] = fiche["unit"]["id"].clone();
     c["version"] = fiche["version"].clone();
     c
 }
@@ -324,8 +365,11 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
     let mut attendus: Vec<String> = [
         "id",
         "contact",
-        "objectLabel",
-        "objectAddress",
+        "unit",
+        "building",
+        "billingMonths",
+        "billingAnchorMonth",
+        "standingOrder",
         "startDate",
         "fixedTerm",
         "endDate",
@@ -343,9 +387,10 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
         "rentAccountId",
         "vatCodeId",
         "vatCodeIssue",
-        "rents",
+        "amounts",
         "state",
         "currentRent",
+        "currentChargesRegime",
         "active",
         "version",
         "createdAt",
@@ -361,11 +406,31 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
         json!({ "id": ctx.contact, "name": "Jean Exemple" })
     );
     assert_eq!(
-        b["rents"],
+        b["amounts"],
         json!([
-            { "validFrom": "2020-04-01", "rentAmount": "1500.00" },
-            { "validFrom": "2021-04-01", "rentAmount": "1550.00" }
+            { "validFrom": "2020-04-01", "rentAmount": "1500.00",
+              "chargesRegime": "included", "chargesAmount": null },
+            { "validFrom": "2021-04-01", "rentAmount": "1550.00",
+              "chargesRegime": "included", "chargesAmount": null }
         ])
+    );
+    assert_eq!(
+        b["unit"],
+        json!({ "id": ctx.objet, "label": "Appartement 3 pièces" })
+    );
+    assert_eq!(
+        b["building"],
+        json!({ "id": ctx.immeuble, "name": "Lac 4", "address": "Rue du Lac 4" })
+    );
+    assert_eq!(
+        (
+            &b["billingMonths"],
+            &b["billingAnchorMonth"],
+            &b["standingOrder"],
+            &b["currentChargesRegime"]
+        ),
+        (&json!(1), &json!(1), &json!(false), &json!("included")),
+        "valeurs par défaut"
     );
     assert_eq!(b["depositAmount"], "4500.00");
     assert_eq!(b["referenceRate"], "1.75");
@@ -396,10 +461,10 @@ async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySq
     let mut c = corps(&ctx);
     c["referenceRate"] = json!("1.250");
     c["depositAmount"] = json!("4500.000");
-    c["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1500.000" }]);
+    c["amounts"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1500.000" }]);
     let (st, b) = creer(&ctx, c).await;
     assert_eq!(st, 201, "{b}");
-    assert_eq!(b["rents"][0]["rentAmount"], "1500.00");
+    assert_eq!(b["amounts"][0]["rentAmount"], "1500.00");
     assert_eq!(b["referenceRate"], "1.25");
     assert_eq!(b["depositAmount"], "4500.00");
 
@@ -407,10 +472,10 @@ async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySq
     let mut put = corps_put(&ctx, &b);
     put["depositAmount"] = json!("0.000");
     put["referenceRate"] = json!("1.250");
-    put["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1600.500" }]);
+    put["amounts"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1600.500" }]);
     let (st, b2) = modifier(&ctx, id, put).await;
     assert_eq!(st, 200, "{b2}");
-    assert_eq!(b2["rents"][0]["rentAmount"], "1600.50");
+    assert_eq!(b2["amounts"][0]["rentAmount"], "1600.50");
     assert_eq!(b2["depositAmount"], "0.00");
     assert_eq!(b2["referenceRate"], "1.25");
 }
@@ -423,15 +488,15 @@ async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySq
 async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let mut termine = corps(&ctx);
-    termine["objectLabel"] = json!("Place de parc n° 4");
+    termine["unitId"] = json!(un_objet(&ctx, "Place de parc n° 4").await);
     termine["fixedTerm"] = json!(true);
     termine["endDate"] = json!("2021-12-31");
     let (st, t) = creer(&ctx, termine).await;
     assert_eq!(st, 201, "{t}");
     let mut avenir = corps(&ctx);
-    avenir["objectLabel"] = json!("Cave");
+    avenir["unitId"] = json!(un_objet(&ctx, "Cave").await);
     avenir["startDate"] = json!("2099-01-01");
-    avenir["rents"] = json!([{ "validFrom": "2099-01-01", "rentAmount": "80.00" }]);
+    avenir["amounts"] = json!([{ "validFrom": "2099-01-01", "rentAmount": "80.00" }]);
     let (st, a) = creer(&ctx, avenir).await;
     assert_eq!(st, 201, "{a}");
     let (st, _) = geste(&ctx, a["id"].as_i64().unwrap(), "archive", &a["version"]).await;
@@ -444,11 +509,16 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
     let mut attendus = vec![
         "id",
         "contact",
-        "objectLabel",
+        "unit",
+        "building",
+        "billingMonths",
+        "billingAnchorMonth",
+        "standingOrder",
         "startDate",
         "endDate",
         "state",
         "currentRent",
+        "currentChargesRegime",
         "rentAccountId",
         "vatCodeId",
         "vatCodeIssue",
@@ -480,7 +550,7 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
         .as_array()
         .unwrap()
         .iter()
-        .find(|i| i["objectLabel"] == "Cave")
+        .find(|i| i["unit"]["label"] == "Cave")
         .unwrap();
     assert_eq!(archive["state"], "archived");
     assert_eq!(
@@ -489,8 +559,14 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
         "avant l'entrée : aucun loyer"
     );
 
-    // Recherche sur le nom du locataire, puis sur l'objet (LIKE, motif échappé).
-    for (q, n) in [("Exemple", 1), ("parc", 1), ("100%", 0), ("Inconnu", 0)] {
+    // Recherche sur le nom du locataire, l'immeuble, puis l'objet (LIKE, motif échappé).
+    for (q, n) in [
+        ("Exemple", 1),
+        ("Lac", 1),
+        ("parc", 1),
+        ("100%", 0),
+        ("Inconnu", 0),
+    ] {
         let (st, l) = envoyer(
             &ctx,
             reqwest::Method::GET,
@@ -528,9 +604,40 @@ async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
     type Muter = fn(&mut Value);
     let cas: Vec<(Muter, &str, Value)> = vec![
         (
-            |c| c["objectLabel"] = json!("   "),
+            |c| c["billingMonths"] = json!(2),
             "LEASE_FIELD_INVALID",
-            json!({ "field": "objectLabel" }),
+            json!({ "field": "billingMonths" }),
+        ),
+        (
+            |c| c["billingAnchorMonth"] = json!(13),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "billingAnchorMonth" }),
+        ),
+        (
+            |c| {
+                c["amounts"][1]["chargesRegime"] = json!("flat");
+                c["amounts"][1]["chargesAmount"] = json!("150.00");
+            },
+            "LEASE_CHARGES_REGIME_NOT_AVAILABLE",
+            json!({ "field": "chargesRegime", "rentIndex": 1, "regime": "flat" }),
+        ),
+        (
+            |c| c["amounts"][0]["chargesRegime"] = json!("advance"),
+            "LEASE_CHARGES_REGIME_NOT_AVAILABLE",
+            json!({ "field": "chargesRegime", "rentIndex": 0, "regime": "advance" }),
+        ),
+        (
+            |c| c["amounts"][1]["chargesRegime"] = json!("Included"),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "chargesRegime", "rentIndex": 1 }),
+        ),
+        (
+            |c| {
+                c["amounts"][1]["chargesRegime"] = json!("statement");
+                c["amounts"][1]["chargesAmount"] = json!("150.00");
+            },
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "chargesAmount", "rentIndex": 1 }),
         ),
         (
             |c| c["dueTerms"] = json!("x".repeat(256)),
@@ -563,13 +670,13 @@ async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
             json!({ "field": "endDate" }),
         ),
         (
-            |c| c["rents"] = json!([]),
+            |c| c["amounts"] = json!([]),
             "LEASE_RENTS_EMPTY",
-            json!({ "field": "rents" }),
+            json!({ "field": "amounts" }),
         ),
         (
             |c| {
-                c["rents"] = json!(
+                c["amounts"] = json!(
                     (0..121)
                         .map(|i| json!({
                             "validFrom": (chrono::NaiveDate::from_ymd_opt(2020, 4, 1).unwrap()
@@ -580,15 +687,15 @@ async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
                 )
             },
             "LEASE_RENTS_TOO_MANY",
-            json!({ "field": "rents" }),
+            json!({ "field": "amounts" }),
         ),
         (
-            |c| c["rents"][1]["validFrom"] = json!("2020-05-01"),
+            |c| c["amounts"][1]["validFrom"] = json!("2020-05-01"),
             "LEASE_FIRST_RENT_NOT_AT_START",
             json!({ "field": "validFrom", "rentIndex": 1, "validFrom": "2020-05-01" }),
         ),
         (
-            |c| c["rents"][0]["validFrom"] = json!("2020-04-01"),
+            |c| c["amounts"][0]["validFrom"] = json!("2020-04-01"),
             "LEASE_RENT_DATE_DUPLICATE",
             json!({ "field": "validFrom", "rentIndex": 1, "validFrom": "2020-04-01" }),
         ),
@@ -598,12 +705,12 @@ async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
             json!({ "field": "validFrom", "rentIndex": 0, "validFrom": "2021-04-01" }),
         ),
         (
-            |c| c["rents"][0]["rentAmount"] = json!("0.00"),
+            |c| c["amounts"][0]["rentAmount"] = json!("0.00"),
             "LEASE_AMOUNT_INVALID",
             json!({ "field": "rentAmount", "rentIndex": 0, "validFrom": "2021-04-01" }),
         ),
         (
-            |c| c["rents"][0]["rentAmount"] = json!("1550.005"),
+            |c| c["amounts"][0]["rentAmount"] = json!("1550.005"),
             "LEASE_AMOUNT_INVALID",
             json!({ "field": "rentAmount", "rentIndex": 0, "validFrom": "2021-04-01" }),
         ),
@@ -630,25 +737,27 @@ async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
 }
 
 /// AC-9 (B2-P3, L6) — un montant illisible rend 400 `VALIDATION_ERROR` (et non
-/// le 422 natif d'Axum), sans créer de fiche ; de même un `contactId` absent au
-/// `POST`.
+/// le 422 natif d'Axum), sans créer de fiche ; de même un `contactId` ou
+/// un `unitId` absent au `POST`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn corps_illisible_rend_400_validation_error(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     for champ in ["rentAmount", "depositAmount", "referenceRate"] {
         let mut c = corps(&ctx);
         if champ == "rentAmount" {
-            c["rents"][0]["rentAmount"] = json!("abc");
+            c["amounts"][0]["rentAmount"] = json!("abc");
         } else {
             c[champ] = json!("abc");
         }
         let (st, b) = creer(&ctx, c).await;
         assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{champ} : {b}");
     }
-    let mut c = corps(&ctx);
-    c.as_object_mut().unwrap().remove("contactId");
-    let (st, b) = creer(&ctx, c).await;
-    assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    for champ in ["contactId", "unitId"] {
+        let mut c = corps(&ctx);
+        c.as_object_mut().unwrap().remove(champ);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{champ} : {b}");
+    }
     assert_eq!(nombre_de_baux(&pool).await, 0);
 }
 
@@ -817,7 +926,7 @@ async fn put_ne_recontrole_que_ce_qui_change(pool: MySqlPool) {
     // Le locataire part : fin posée, une ligne corrigée.
     let mut c = corps_put(&ctx, &b);
     c["endDate"] = json!("2026-03-31");
-    c["rents"][0]["rentAmount"] = json!("1560.00");
+    c["amounts"][0]["rentAmount"] = json!("1560.00");
     let (st, apres) = modifier(&ctx, id, c).await;
     assert_eq!(st, 200, "{apres}");
     assert_eq!(apres["version"], 2);
@@ -881,7 +990,8 @@ async fn compte_inchange_devenu_compte_de_change_n_est_pas_recontrole(pool: MySq
 // ============================================================
 
 /// AC-9 — version périmée (même corps identique), fiche archivée, archivage
-/// d'une archivée, réactivation d'une active, no-op, `contactId` absent.
+/// d'une archivée, réactivation d'une active, no-op, `contactId` et `unitId`
+/// absents.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn put_archive_reactive_et_leurs_refus(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -893,9 +1003,10 @@ async fn put_archive_reactive_et_leurs_refus(pool: MySqlPool) {
     assert_eq!(st, 200, "{same}");
     assert_eq!(same["version"], 1, "aucun changement : version inchangée");
 
-    // contactId absent : le locataire reste.
+    // contactId et unitId absents : le locataire et l'objet restent.
     let mut c = corps_put(&ctx, &b);
     c.as_object_mut().unwrap().remove("contactId");
+    c.as_object_mut().unwrap().remove("unitId");
     c["remark"] = json!("modifiée");
     let (st, v2) = modifier(&ctx, id, c).await;
     assert_eq!(st, 200, "{v2}");
@@ -1135,12 +1246,17 @@ async fn audit_porte_les_lignes_et_rien_pour_un_no_op(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(details["objectLabel"], "Appartement 3 pièces");
     assert_eq!(
-        details["rents"],
+        (&details["unitLabel"], &details["buildingName"]),
+        (&json!("Appartement 3 pièces"), &json!("Lac 4"))
+    );
+    assert_eq!(
+        details["amounts"],
         json!([
-            { "validFrom": "2020-04-01", "rentAmount": "1500.00" },
-            { "validFrom": "2021-04-01", "rentAmount": "1550.00" }
+            { "validFrom": "2020-04-01", "rentAmount": "1500.00",
+              "chargesRegime": "included", "chargesAmount": null },
+            { "validFrom": "2021-04-01", "rentAmount": "1550.00",
+              "chargesRegime": "included", "chargesAmount": null }
         ])
     );
     let avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
@@ -1192,14 +1308,16 @@ async fn regroupement_du_compte_du_loyer_refuse(pool: MySqlPool) {
             "parentNumber": "3400",
             "designation": "lease",
             "leaseId": id,
-            "objectLabel": "Appartement 3 pièces",
+            "objectLabel": "Lac 4, Appartement 3 pièces",
             "tenantName": "Jean Exemple",
             "active": true,
         })
     );
     let m = e["error"]["message"].as_str().unwrap();
     assert!(
-        m.contains("Appartement 3 pièces") && m.contains("Jean Exemple") && m.contains("réactiver"),
+        m.contains("Lac 4, Appartement 3 pièces")
+            && m.contains("Jean Exemple")
+            && m.contains("réactiver"),
         "{m}"
     );
 
@@ -1379,73 +1497,494 @@ async fn facture_garde_ses_messages_de_contact(pool: MySqlPool) {
 }
 
 // ============================================================
-// Locataire modifiable (décision de Guy du 2026-12-05)
+// Story 80-4b — ni le locataire ni l'objet ne se changent
 // ============================================================
 
-/// Le locataire se change par le `PUT` (un couple se sépare, l'un reprend le
-/// bail) ; il n'est contrôlé que s'il change : introuvable ou d'une autre
-/// société → `LEASE_TENANT_INVALID`, archivé → `LEASE_TENANT_ARCHIVED`. L'audit
-/// porte l'ancien et le nouveau locataire.
+/// Exige le statut, le code et les `details` d'un refus.
+fn refus((st, b): (u16, Value), statut: u16, attendu: &str, details: Value) {
+    assert_eq!((st, code(&b)), (statut, attendu), "{b}");
+    assert_eq!(b["error"]["details"], details, "{attendu}");
+}
+
+/// AC-11, M7 — un `PUT` qui nomme un autre locataire, même existant et actif, est
+/// refusé, avant les règles du corps ; le même locataire, archivé depuis, passe.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn locataire_se_change_au_put_et_n_est_controle_que_s_il_change(pool: MySqlPool) {
+async fn locataire_ne_se_change_pas(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let b = creer_ok(&ctx).await;
     let id = b["id"].as_i64().unwrap();
-    let archive = contact(&pool, ctx.s.company_id, "Ancien").await;
-    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
-        .bind(archive)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let autre = autre_societe(&pool).await;
-    let etranger = contact(&pool, autre.company_id, "Hors société").await;
-    for (cible, attendu) in [
-        (i64::MAX, "LEASE_TENANT_INVALID"),
-        (etranger, "LEASE_TENANT_INVALID"),
-        (archive, "LEASE_TENANT_ARCHIVED"),
-    ] {
-        let mut c = corps_put(&ctx, &b);
-        c["contactId"] = json!(cible);
-        let (st, e) = modifier(&ctx, id, c).await;
-        assert_eq!((st, code(&e)), (400, attendu), "{e}");
-        assert_eq!(e["error"]["details"], json!({ "field": "contactId" }));
-    }
-
     let repreneuse = contact(&pool, ctx.s.company_id, "Marie Exemple").await;
     let mut c = corps_put(&ctx, &b);
     c["contactId"] = json!(repreneuse);
-    let (st, apres) = modifier(&ctx, id, c).await;
-    assert_eq!(st, 200, "{apres}");
-    assert_eq!(
-        apres["contact"],
-        json!({ "id": repreneuse, "name": "Marie Exemple" })
+    c["amounts"] = json!([]);
+    refus(
+        modifier(&ctx, id, c).await,
+        409,
+        "LEASE_TENANT_IMMUTABLE",
+        json!({ "field": "contactId" }),
     );
-    assert_eq!(apres["version"], 2);
-    let details: Value = sqlx::query_scalar(
-        "SELECT details_json FROM audit_log WHERE entity_type = 'lease' AND entity_id = ? \
-         AND action = 'lease.updated'",
-    )
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(details["before"]["contactId"], ctx.contact);
-    assert_eq!(details["before"]["contactName"], "Jean Exemple");
-    assert_eq!(details["after"]["contactId"], repreneuse);
-    assert_eq!(details["after"]["contactName"], "Marie Exemple");
+    let relue = lire(&ctx, id).await;
+    assert_eq!(
+        (&relue["contact"]["id"], &relue["version"]),
+        (&json!(ctx.contact), &json!(1))
+    );
 
-    // Le nouveau locataire archivé depuis, inchangé : la fiche se modifie encore.
     sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
-        .bind(repreneuse)
+        .bind(ctx.contact)
         .execute(&pool)
         .await
         .unwrap();
-    let mut c = corps_put(&ctx, &apres);
-    c["contactId"] = json!(repreneuse);
-    c["remark"] = json!("après la séparation");
-    let (st, v3) = modifier(&ctx, id, c).await;
-    assert_eq!(st, 200, "{v3}");
-    assert_eq!(v3["version"], 3);
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("le même locataire");
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+}
+
+/// AC-11 — de même pour l'objet.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn objet_ne_se_change_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["unitId"] = json!(un_objet(&ctx, "Libre").await);
+    c["amounts"] = json!([]);
+    refus(
+        modifier(&ctx, id, c).await,
+        409,
+        "LEASE_UNIT_IMMUTABLE",
+        json!({ "field": "unitId" }),
+    );
+    assert_eq!(lire(&ctx, id).await["unit"]["id"], json!(ctx.objet));
+}
+
+// ============================================================
+// Story 80-4b — l'objet du bail
+// ============================================================
+
+/// Archive ou réactive l'objet (`building_units`) ou l'immeuble (`buildings`) du
+/// montage.
+async fn activer(ctx: &Ctx, table: &str, active: bool) {
+    let id = if table == "buildings" {
+        ctx.immeuble
+    } else {
+        ctx.objet
+    };
+    sqlx::query(&format!("UPDATE {table} SET active = ? WHERE id = ?"))
+        .bind(active)
+        .bind(id)
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+}
+
+/// AC-10 — à la création, l'objet archivé ou celui d'un immeuble archivé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn objet_ou_immeuble_archive_refuse_a_la_creation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for table in ["building_units", "buildings"] {
+        activer(&ctx, table, false).await;
+        refus(
+            creer(&ctx, corps(&ctx)).await,
+            400,
+            "LEASE_UNIT_ARCHIVED",
+            json!({ "field": "unitId" }),
+        );
+        activer(&ctx, table, true).await;
+    }
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+    creer_ok(&ctx).await;
+}
+
+/// AC-10, M10 — le même refus à la réactivation, en `409` : l'état refuse.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let (st, archivee) = geste(&ctx, id, "archive", &b["version"]).await;
+    assert_eq!(st, 200, "{archivee}");
+    for table in ["building_units", "buildings"] {
+        activer(&ctx, table, false).await;
+        refus(
+            geste(&ctx, id, "reactivate", &archivee["version"]).await,
+            409,
+            "LEASE_UNIT_ARCHIVED",
+            json!({ "unitId": ctx.objet }),
+        );
+        activer(&ctx, table, true).await;
+    }
+    let (st, r) = geste(&ctx, id, "reactivate", &archivee["version"]).await;
+    assert_eq!(st, 200, "{r}");
+}
+
+/// AC-10 — l'objet et l'immeuble archivés depuis n'empêchent ni de modifier ni
+/// d'archiver la fiche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_d_un_bail_dont_l_objet_est_archive_admis(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    activer(&ctx, "building_units", false).await;
+    activer(&ctx, "buildings", false).await;
+    let mut c = corps_put(&ctx, &b);
+    c["endDate"] = json!("2026-12-31");
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+    let (st, r) = geste(&ctx, id, "archive", &v2["version"]).await;
+    assert_eq!(st, 200, "{r}");
+}
+
+/// AC-10, M8 — un objet d'une autre société ne se distingue pas d'un objet
+/// inconnu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn objet_d_une_autre_societe_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let autre = autre_societe(&pool).await;
+    let immeuble = un_immeuble(&pool, autre.company_id, "Ailleurs").await;
+    let etranger = un_objet_de(&pool, immeuble, "Hors société").await;
+    for id in [etranger, i64::MAX] {
+        let mut c = corps(&ctx);
+        c["unitId"] = json!(id);
+        refus(
+            creer(&ctx, c).await,
+            400,
+            "LEASE_UNIT_INVALID",
+            json!({ "field": "unitId" }),
+        );
+    }
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+}
+
+/// AC-8 — le refus de chevauchement nomme le bail en conflit dans ses `details` et
+/// dans son message, avec ou sans date de fin ; à la création, au `PUT` et à la
+/// réactivation. Le compte du loyer se juge avant l'objet, l'objet avant le
+/// chevauchement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chevauchement_nomme_le_bail_en_conflit(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let sans_fin = creer_ok(&ctx).await;
+    let id = sans_fin["id"].as_i64().unwrap();
+    let details = json!({
+        "leaseId": id, "tenantName": "Jean Exemple",
+        "startDate": "2020-04-01", "endDate": null,
+    });
+    let (st, e) = creer(&ctx, corps(&ctx)).await;
+    let m = e["error"]["message"].as_str().unwrap_or("").to_string();
+    assert!(
+        m.contains("Jean Exemple depuis le 01.04.2020, sans date de fin"),
+        "{m}"
+    );
+    refus((st, e), 409, "LEASE_UNIT_OVERLAP", details.clone());
+
+    let mut c = corps(&ctx);
+    c["rentAccountId"] = json!(i64::MAX);
+    let (_, e) = creer(&ctx, c).await;
+    assert_eq!(code(&e), "LEASE_ACCOUNT_INVALID", "le compte d'abord : {e}");
+    activer(&ctx, "building_units", false).await;
+    let (_, e) = creer(&ctx, corps(&ctx)).await;
+    assert_eq!(code(&e), "LEASE_UNIT_ARCHIVED", "puis l'objet : {e}");
+    activer(&ctx, "building_units", true).await;
+
+    // Le premier bail finit ; le suivant s'enregistre, puis l'empêche de se
+    // prolonger, et de se réactiver une fois prolongé en base.
+    let mut c = corps_put(&ctx, &sans_fin);
+    c["endDate"] = json!("2026-03-31");
+    let (st, fini) = modifier(&ctx, id, c.clone()).await;
+    assert_eq!(st, 200, "{fini}");
+    let mut suivant = corps(&ctx);
+    suivant["startDate"] = json!("2026-04-01");
+    suivant["endDate"] = json!("2027-03-31");
+    suivant["amounts"] = json!([{ "validFrom": "2026-04-01", "rentAmount": "1600.00" }]);
+    let (st, suivant) = creer(&ctx, suivant).await;
+    assert_eq!(st, 201, "{suivant}");
+    let details = json!({
+        "leaseId": suivant["id"], "tenantName": "Jean Exemple",
+        "startDate": "2026-04-01", "endDate": "2027-03-31",
+    });
+    c["version"] = fini["version"].clone();
+    c["endDate"] = json!("2026-04-01");
+    let (st, e) = modifier(&ctx, id, c).await;
+    let m = e["error"]["message"].as_str().unwrap_or("").to_string();
+    assert!(
+        m.contains("Jean Exemple du 01.04.2026 au 31.03.2027"),
+        "{m}"
+    );
+    refus((st, e), 409, "LEASE_UNIT_OVERLAP", details.clone());
+
+    let (st, archive) = geste(&ctx, id, "archive", &fini["version"]).await;
+    assert_eq!(st, 200, "{archive}");
+    sqlx::query("UPDATE leases SET end_date = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    refus(
+        geste(&ctx, id, "reactivate", &archive["version"]).await,
+        409,
+        "LEASE_UNIT_OVERLAP",
+        details,
+    );
+}
+
+/// AC-12 — un objet que porte un bail, archivé compris, ne s'efface pas ; il
+/// s'archive.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn objet_loue_ne_s_efface_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let chemin = format!("/api/v1/building-units/{}", ctx.objet);
+    let effacer = || {
+        envoyer(
+            &ctx,
+            reqwest::Method::DELETE,
+            &chemin,
+            Some(json!({ "version": 1 })),
+        )
+    };
+    refus(
+        effacer().await,
+        409,
+        "BUILDING_UNIT_IN_USE",
+        json!({ "leaseId": id }),
+    );
+    let (st, _) = geste(&ctx, id, "archive", &b["version"]).await;
+    assert_eq!(st, 200);
+    let (st, e) = effacer().await;
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ne se supprime pas"),
+        "{e}"
+    );
+    refus(
+        (st, e),
+        409,
+        "BUILDING_UNIT_IN_USE",
+        json!({ "leaseId": id }),
+    );
+    let (st, e) = envoyer(
+        &ctx,
+        reqwest::Method::PUT,
+        &format!("{chemin}/archive"),
+        Some(json!({ "version": 1 })),
+    )
+    .await;
+    assert_eq!(st, 200, "un objet loué s'archive : {e}");
+}
+
+/// AC-14 — la liste se trie par locataire, immeuble, objet, et se filtre par
+/// immeuble et par objet.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn liste_triee_et_filtree_par_immeuble_et_objet(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let alpes = un_immeuble(&pool, ctx.s.company_id, "Alpes 1").await;
+    let rez = un_objet_de(&pool, alpes, "Rez").await;
+    let cave = un_objet(&ctx, "Cave").await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    for (locataire, objet) in [
+        (ctx.contact, ctx.objet),
+        (ctx.contact, cave),
+        (ctx.contact, rez),
+        (anne, un_objet(&ctx, "Place 9").await),
+    ] {
+        let mut c = corps(&ctx);
+        c["contactId"] = json!(locataire);
+        c["unitId"] = json!(objet);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!(st, 201, "{b}");
+    }
+    for (filtre, attendus) in [
+        (
+            String::new(),
+            vec!["Place 9", "Rez", "Appartement 3 pièces", "Cave"],
+        ),
+        (format!("?buildingId={alpes}"), vec!["Rez"]),
+        (format!("?unitId={cave}"), vec!["Cave"]),
+        (format!("?buildingId={alpes}&unitId={cave}"), vec![]),
+        ("?search=Alpes".into(), vec!["Rez"]),
+    ] {
+        let chemin = format!("/api/v1/leases{filtre}");
+        let (st, l) = envoyer(&ctx, reqwest::Method::GET, &chemin, None).await;
+        assert_eq!(st, 200, "{l}");
+        let objets: Vec<&str> = l["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["unit"]["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(objets, attendus, "{filtre}");
+        assert_eq!(l["total"], attendus.len(), "le compte suit : {filtre}");
+    }
+}
+
+/// AC-14 — chaque élément de la liste porte l'ordre permanent, la périodicité et
+/// le régime en vigueur, comme la fiche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_liste_porte_l_ordre_permanent(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let sans = creer_ok(&ctx).await;
+    let mut c = corps(&ctx);
+    c["unitId"] = json!(un_objet(&ctx, "Local").await);
+    c["standingOrder"] = json!(true);
+    c["billingMonths"] = json!(3);
+    c["billingAnchorMonth"] = json!(2);
+    c["amounts"][0]["chargesRegime"] = json!("statement");
+    let (st, avec) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{avec}");
+    assert_eq!(avec["amounts"][1]["chargesRegime"], "statement");
+    for (fiche, attendus) in [
+        (&sans, json!([false, 1, 1, "included"])),
+        (&avec, json!([true, 3, 2, "statement"])),
+    ] {
+        let id = fiche["id"].as_i64().unwrap();
+        for vue in [
+            fiche.clone(),
+            lire(&ctx, id).await,
+            dans_la_liste(&ctx, id).await,
+        ] {
+            assert_eq!(
+                json!([
+                    vue["standingOrder"],
+                    vue["billingMonths"],
+                    vue["billingAnchorMonth"],
+                    vue["currentChargesRegime"]
+                ]),
+                attendus,
+                "{vue}"
+            );
+        }
+    }
+}
+
+/// Une requête illisible rend `400 VALIDATION_ERROR` en JSON, non le texte
+/// d'Axum : valeur mal formée, clé répétée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn requete_de_liste_illisible_rend_400_json(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for requete in [
+        "unitId=abc",
+        "buildingId=",
+        "includeArchived=peut-etre",
+        "limit=1&limit=2",
+    ] {
+        let chemin = format!("/api/v1/leases?{requete}");
+        let (st, b) = envoyer(&ctx, reqwest::Method::GET, &chemin, None).await;
+        assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{requete} : {b}");
+    }
+}
+
+/// AC-7 — l'avertissement de TVA se juge au début de la prochaine période : vu le
+/// 24 décembre 2026, un bail trimestriel ancré en février se facture le 1er février
+/// 2027, un bail annuel ancré en décembre le 1er décembre 2027, un bail mensuel le
+/// 1er janvier. L'année 2027 n'est pas réglée : les trois avertissent ; un bail
+/// trimestriel qui finit le 31 janvier 2027 n'a plus de loyer, et se tait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avertissement_juge_au_debut_de_la_prochaine_periode(pool: MySqlPool) {
+    let ctx = monter_inscrite(&pool, &[effective_convenue(2026)]).await;
+    jeu_suisse(&pool, ctx.s.company_id).await;
+    let option = code_au_chiffre(&pool, ctx.s.company_id, 205).await;
+    for (mois, ancrage, fin, attendu) in [
+        (1, 1, "2027-01-31", json!("year_not_set")),
+        (3, 2, "2027-01-31", Value::Null),
+        (3, 2, "2027-02-28", json!("year_not_set")),
+        (12, 12, "2027-11-30", Value::Null),
+        (12, 12, "2027-12-31", json!("year_not_set")),
+    ] {
+        let mut c = corps(&ctx);
+        c["unitId"] = json!(un_objet(&ctx, &format!("{mois}, {ancrage}, {fin}")).await);
+        c["vatCodeId"] = json!(option);
+        c["billingMonths"] = json!(mois);
+        c["billingAnchorMonth"] = json!(ancrage);
+        c["endDate"] = json!(fin);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!(st, 201, "{b}");
+        assert_eq!(
+            issue_partout(&ctx, &b).await,
+            attendu,
+            "tous les {mois} mois dès le mois {ancrage}, fin au {fin}"
+        );
+    }
+}
+
+// ============================================================
+// Story 80-4b — interblocages
+// ============================================================
+
+/// Deux créations sur deux objets encore sans bail : chacune tient l'intervalle
+/// d'index où l'autre insère. InnoDB annule la route, qui se rejoue et réussit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn creation_rejouee_quand_elle_perd_l_interblocage(pool: MySqlPool) {
+    let capture = CaptureRejeu::installer();
+    let ctx = monter(&pool).await;
+    let voisin = un_objet(&ctx, "Voisin").await;
+    let mut a = transaction_lourde(&pool).await;
+    let baux: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM leases FORCE INDEX (idx_leases_unit) \
+         WHERE unit_id = ? AND active = TRUE LOCK IN SHARE MODE",
+    )
+    .bind(voisin)
+    .fetch_all(&mut *a)
+    .await
+    .unwrap();
+    assert!(baux.is_empty());
+    let route = creer(&ctx, corps(&ctx));
+    let autre_creation = async {
+        attendre_une_requete_en_cours(&pool, &["INSERT INTO leases"], || false).await;
+        sqlx::query(
+            "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id) \
+             VALUES (?, ?, ?, '2020-04-01', ?)",
+        )
+        .bind(ctx.s.company_id)
+        .bind(ctx.contact)
+        .bind(voisin)
+        .bind(ctx.loyers)
+        .execute(&mut *a)
+        .await
+        .expect("la transaction lourde gagne le cycle");
+        a.commit().await.unwrap();
+    };
+    let ((st, b), ()) = tokio::join!(route, autre_creation);
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(nombre_de_baux(&pool).await, 2, "les deux baux existent");
+    capture.exiger_un_rejeu("leases::create");
+}
+
+/// L'archivage tient la fiche puis demande son entrée d'index ; le contrôle d'un
+/// autre bail de l'objet tient l'entrée puis demande la fiche. L'archivage perd,
+/// se rejoue et réussit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn archivage_rejoue_quand_il_perd_l_interblocage(pool: MySqlPool) {
+    let capture = CaptureRejeu::installer();
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let mut a = transaction_lourde(&pool).await;
+    // Colonnes de l'index seulement : la fiche elle-même n'est pas encore prise.
+    sqlx::query(
+        "SELECT id FROM leases FORCE INDEX (idx_leases_unit) \
+         WHERE unit_id = ? AND active = TRUE LOCK IN SHARE MODE",
+    )
+    .bind(ctx.objet)
+    .fetch_one(&mut *a)
+    .await
+    .unwrap();
+    let version = b["version"].clone();
+    let route = geste(&ctx, id, "archive", &version);
+    let controle = async {
+        attendre_une_requete_en_cours(&pool, &["UPDATE leases"], || false).await;
+        sqlx::query("SELECT start_date FROM leases WHERE id = ? LOCK IN SHARE MODE")
+            .bind(id)
+            .fetch_one(&mut *a)
+            .await
+            .expect("la transaction lourde gagne le cycle");
+        a.rollback().await.unwrap();
+    };
+    let ((st, r), ()) = tokio::join!(route, controle);
+    assert_eq!((st, &r["active"]), (200, &json!(false)), "{r}");
+    capture.exiger_un_rejeu("leases::archive");
 }
 
 // ============================================================
@@ -1505,7 +2044,7 @@ async fn creation_sans_code_puis_avec_le_code_exclu(pool: MySqlPool) {
 
     let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
     let mut c = corps(&ctx);
-    c["objectLabel"] = json!("Local commercial");
+    c["unitId"] = json!(un_objet(&ctx, "Local commercial").await);
     c["vatCodeId"] = json!(exclu);
     let (st, avec) = creer(&ctx, c).await;
     assert_eq!(st, 201, "{avec}");
@@ -1618,20 +2157,29 @@ async fn ordre_des_refus_locataire_code_compte(pool: MySqlPool) {
     assert_eq!((st, code(&b)), (400, "LEASE_ACCOUNT_INVALID"), "{b}");
 }
 
-/// AC-7 — ordre des refus au `PUT`, celui du guide de l'API : le locataire
-/// s'il change, puis le code s'il change, puis le compte du loyer s'il change.
+/// AC-7 — ordre des refus au `PUT`, celui du guide de l'API : le locataire,
+/// l'objet, les règles, puis le code s'il change, puis le compte du loyer s'il
+/// change.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn ordre_des_refus_au_put_locataire_code_compte(pool: MySqlPool) {
+async fn ordre_des_refus_au_put(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let fiche = creer_ok(&ctx).await;
     let id = fiche["id"].as_i64().unwrap();
     let mut c = corps_put(&ctx, &fiche);
     c["contactId"] = json!(987_654_321_i64);
+    c["unitId"] = json!(987_654_321_i64);
+    c["noticeMonths"] = json!(25);
     c["vatCodeId"] = json!(987_654_321_i64);
     c["rentAccountId"] = json!(987_654_321_i64);
     let (st, b) = modifier(&ctx, id, c.clone()).await;
-    assert_eq!((st, code(&b)), (400, "LEASE_TENANT_INVALID"), "{b}");
+    assert_eq!((st, code(&b)), (409, "LEASE_TENANT_IMMUTABLE"), "{b}");
     c["contactId"] = json!(ctx.contact);
+    let (st, b) = modifier(&ctx, id, c.clone()).await;
+    assert_eq!((st, code(&b)), (409, "LEASE_UNIT_IMMUTABLE"), "{b}");
+    c["unitId"] = json!(ctx.objet);
+    let (st, b) = modifier(&ctx, id, c.clone()).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_FIELD_INVALID"), "{b}");
+    c["noticeMonths"] = json!(3);
     let (st, b) = modifier(&ctx, id, c.clone()).await;
     assert_eq!((st, code(&b)), (400, "VAT_CODE_NOT_FOUND"), "{b}");
     c["vatCodeId"] = Value::Null;
@@ -1696,7 +2244,7 @@ async fn put_sans_code_ou_a_null_efface_le_code(pool: MySqlPool) {
     let exclu = code_au_chiffre(&pool, ctx.s.company_id, 230).await;
     for nul_explicite in [false, true] {
         let mut c = corps(&ctx);
-        c["objectLabel"] = json!(format!("Objet {nul_explicite}"));
+        c["unitId"] = json!(un_objet(&ctx, &format!("Objet {nul_explicite}")).await);
         c["vatCodeId"] = json!(exclu);
         // Un ancien client : `vatRate` est ignoré, sans refus.
         c["vatRate"] = json!("7.70");
@@ -1982,7 +2530,7 @@ async fn bail_termine_sans_avertissement(pool: MySqlPool) {
         ("Finit le 1er", "2027-01-01", json!("code_required")),
     ] {
         let mut c = corps(&ctx);
-        c["objectLabel"] = json!(objet);
+        c["unitId"] = json!(un_objet(&ctx, objet).await);
         c["endDate"] = json!(fin);
         let (st, b) = creer(&ctx, c).await;
         assert_eq!(st, 201, "{b}");
@@ -2041,6 +2589,7 @@ async fn avertissement_juge_au_prochain_loyer(pool: MySqlPool) {
 
     // Témoin : le même bail, vu le 24 novembre (prochain loyer le 1er décembre).
     let novembre = Ctx {
+        pool: pool.clone(),
         app: spawn_app_a(
             pool.clone(),
             Some(common::tva::instant("2026-11-24T10:00:00Z")),
@@ -2050,6 +2599,8 @@ async fn avertissement_juge_au_prochain_loyer(pool: MySqlPool) {
         s: ctx.s.clone(),
         contact: ctx.contact,
         loyers: ctx.loyers,
+        immeuble: ctx.immeuble,
+        objet: ctx.objet,
     };
     assert_eq!(lire(&novembre, id).await["vatCodeIssue"], "code_required");
 }
@@ -2061,7 +2612,7 @@ async fn avertissement_juge_au_prochain_loyer(pool: MySqlPool) {
 /// Crée un bail au code `vat_code` (objet `objet`) ; rend la fiche créée.
 async fn creer_au_code(ctx: &Ctx, objet: &str, vat_code: i64) -> Value {
     let mut c = corps(ctx);
-    c["objectLabel"] = json!(objet);
+    c["unitId"] = json!(un_objet(ctx, objet).await);
     c["vatCodeId"] = json!(vat_code);
     let (st, b) = creer(ctx, c).await;
     assert_eq!(st, 201, "{b}");
@@ -2206,6 +2757,7 @@ async fn option_en_tdfn_et_au_forfait_avertit_not_valid_for_method(pool: MySqlPo
 
     // En TDFN (loyer du 1er décembre 2026, vu le 24 novembre).
     let novembre = Ctx {
+        pool: pool.clone(),
         app: spawn_app_a(
             pool.clone(),
             Some(common::tva::instant("2026-11-24T10:00:00Z")),
@@ -2215,6 +2767,8 @@ async fn option_en_tdfn_et_au_forfait_avertit_not_valid_for_method(pool: MySqlPo
         s: ctx.s.clone(),
         contact: ctx.contact,
         loyers: ctx.loyers,
+        immeuble: ctx.immeuble,
+        objet: ctx.objet,
     };
     let id = b["id"].as_i64().unwrap();
     assert_eq!(
@@ -2308,7 +2862,7 @@ async fn bail_a_venir_juge_au_premier_du_mois_de_l_entree(pool: MySqlPool) {
 
     let en_cours = creer_au_code(&ctx, "Local opté", option).await;
     let mut c = corps(&ctx);
-    c["objectLabel"] = json!("Local opté, à venir");
+    c["unitId"] = json!(un_objet(&ctx, "Local opté, à venir").await);
     c["vatCodeId"] = json!(option);
     c["startDate"] = json!("2028-03-15");
     c["lastAdjustmentDate"] = Value::Null;
@@ -2316,7 +2870,7 @@ async fn bail_a_venir_juge_au_premier_du_mois_de_l_entree(pool: MySqlPool) {
     c["depositAmount"] = Value::Null;
     c["depositBank"] = Value::Null;
     c["depositDate"] = Value::Null;
-    c["rents"] = json!([{ "validFrom": "2028-03-15", "rentAmount": "1800.00" }]);
+    c["amounts"] = json!([{ "validFrom": "2028-03-15", "rentAmount": "1800.00" }]);
     let (st, a_venir) = creer(&ctx, c).await;
     assert_eq!(st, 201, "{a_venir}");
 

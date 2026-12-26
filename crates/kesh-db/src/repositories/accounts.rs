@@ -3859,8 +3859,8 @@ async fn first_product_designating_in_tx(
 /// **seule**, par l'index forcé `idx_leases_rent_account` (une jointure
 /// verrouillerait aussi la ligne du contact) ; le nom du locataire vient d'une
 /// **seconde** lecture, simple, de `contacts`, et « immeuble, objet » d'une autre,
-/// simple aussi (deux immeubles peuvent avoir un « Logement 1 »). Partagé par la garde des parents
-/// ([`refuse_designated_parent_in_tx`]) et celle de la devise
+/// simple aussi (deux immeubles peuvent avoir un « Logement 1 »). Partagé par la
+/// garde des parents ([`refuse_designated_parent_in_tx`]) et celle de la devise
 /// ([`currency_use_site_in_tx`]), qui le cherchent juste après l'article.
 async fn first_lease_designating_in_tx(
     conn: &mut sqlx::MySqlConnection,
@@ -3869,8 +3869,8 @@ async fn first_lease_designating_in_tx(
 ) -> Result<Option<LeaseDesignation>, DbError> {
     let Some((lease_id, unit_id, contact_id, active)) = sqlx::query_as::<_, (i64, i64, i64, bool)>(
         "SELECT id, unit_id, contact_id, active FROM leases \
-             FORCE INDEX (idx_leases_rent_account) \
-             WHERE rent_account_id = ? AND company_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
+         FORCE INDEX (idx_leases_rent_account) \
+         WHERE rent_account_id = ? AND company_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
     )
     .bind(account_id)
     .bind(company_id)

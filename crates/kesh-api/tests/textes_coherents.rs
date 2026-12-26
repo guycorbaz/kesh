@@ -1261,10 +1261,11 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     ARCHIVEES,
                 ),
-                // Story 80-1a (AC-9, AC-13) — les 24 clés des refus de la fiche de
-                // bail (17 simples, 7 de raison du compte du loyer), et les deux
+                // Story 80-1a (AC-9, AC-13) — les clés des refus de la fiche de
+                // bail (des simples, 7 de raison du compte du loyer), et les deux
                 // refus du regroupement d'un compte du loyer (F18).
-                ("error-lease-field-invalid", 1, &[]),
+                // Deux sites : un champ de la fiche, un champ d'une ligne.
+                ("error-lease-field-invalid", 2, &[]),
                 ("error-lease-end-before-start", 1, &[]),
                 ("error-lease-fixed-term-without-end", 1, &[]),
                 ("error-lease-rents-empty", 1, &[]),
@@ -1283,6 +1284,26 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-lease-vat-code-sale-expected", 1, &[]),
                 ("error-lease-archived", 1, &[]),
                 ("error-lease-not-archived", 1, &[]),
+                // Story 80-4b : l'objet du bail, ce qui ne se change pas, les charges.
+                ("error-lease-charges-regime-not-available", 1, &[]),
+                ("error-lease-unit-invalid", 1, &[]),
+                ("error-lease-unit-archived", 1, &[]),
+                ("error-lease-tenant-immutable", 1, &[]),
+                ("error-lease-unit-immutable", 1, &[]),
+                (
+                    "error-lease-unit-overlap",
+                    1,
+                    &[
+                        ("{ $tenant }", "{tenant}"),
+                        ("{ $start }", "{start}"),
+                        ("{ $end }", "{end}"),
+                    ],
+                ),
+                (
+                    "error-lease-unit-overlap-open",
+                    1,
+                    &[("{ $tenant }", "{tenant}"), ("{ $start }", "{start}")],
+                ),
                 (
                     "error-lease-account-invalid-unknown-or-cross-company",
                     1,
@@ -1308,6 +1329,7 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-building-unit-archived", 1, &[]),
                 ("error-building-unit-not-archived", 1, &[]),
                 ("error-building-in-use", 1, &[]),
+                ("error-building-unit-in-use", 1, &[]),
                 (
                     "error-account-parent-designated-lease",
                     1,

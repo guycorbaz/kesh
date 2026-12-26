@@ -179,8 +179,15 @@
 //!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **cinquante routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** (Story 80-4a : + 3, `buildings::delete_building`,
+//! - **(vi)** **cinquante-quatre routes `SansEcritureAuJournal` sont rejouées quand
+//!   même** (Story 80-4b : + 4, `leases::create_lease`, `leases::update_lease`,
+//!   `leases::archive_lease` et `leases::reactivate_lease`, enveloppe `DbError`,
+//!   opérations `leases::create`, `update`, `archive` et `reactivate` — le
+//!   contrôle de chevauchement lit les baux de l'objet sous verrou : deux
+//!   créations sur deux objets sans bail tiennent chacune l'intervalle où l'autre
+//!   insère, et l'archivage tient la fiche avant l'entrée d'index que lit le
+//!   contrôle ; cycles prouvés par `leases_e2e.rs`, les deux autres font la même
+//!   lecture ; Story 80-4a : + 3, `buildings::delete_building`,
 //!   `buildings::update_unit` et `buildings::delete_unit`, enveloppe `DbError`,
 //!   opérations `buildings::delete`, `buildings::update_unit` et
 //!   `buildings::delete_unit` — modifier le libellé d'un objet tient l'objet puis
@@ -758,7 +765,8 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "products::create_product", Traced, SansEcritureAuJournal),
     ("put", "products::update_product", Traced, SansEcritureAuJournal),
     ("put", "products::archive_product", Traced, SansEcritureAuJournal),
-    // Story 80-1a (#223) : la fiche de bail, tracée par `lease.*`, sans écriture.
+    // Story 80-1a (#223) : la fiche de bail, tracée par `lease.*`, sans écriture ;
+    // point (vi) (Story 80-4b).
     ("post", "leases::create_lease", Traced, SansEcritureAuJournal),
     ("put", "leases::update_lease", Traced, SansEcritureAuJournal),
     ("put", "leases::archive_lease", Traced, SansEcritureAuJournal),

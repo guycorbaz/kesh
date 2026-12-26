@@ -1,4 +1,4 @@
-//! Routes de la fiche de bail (Story 80-1a, #223).
+//! Routes de la fiche de bail (Stories 80-1a et 80-4b, #223).
 //!
 //! - `GET /api/v1/leases` et `GET /api/v1/leases/{id}` : tout rôle
 //!   authentifié ;
@@ -11,7 +11,11 @@
 //! société est introuvable (404). Les corps passent par un extracteur qui rend
 //! tout rejet en `400 VALIDATION_ERROR` (jamais le 422 natif d'Axum). Les
 //! refus propres à la fiche portent les codes `LEASE_*` ([`AppError::Lease`]).
+//!
+//! Les quatre écritures se rejouent sur un interblocage (`kesh_db::retry`) : voir
+//! l'en-tête de `kesh_db::repositories::leases`.
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -21,12 +25,17 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use kesh_core::leases::{self as rules, LeaseDraft, LeaseState, RentEntry};
+use kesh_core::leases::{
+    self as rules, AmountEntry, ChargesRegime, LeaseDraft, LeaseRuleError, LeaseState,
+};
 use kesh_db::entities::audit_log::Acteur;
-use kesh_db::entities::lease::{LeaseFields, LeaseWithRents, NewLease, NewLeaseRent};
+use kesh_db::entities::lease::{
+    LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount,
+};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::leases::{self, LeaseListQuery};
 use kesh_db::repositories::{vat_codes, vat_lines, vat_settings};
+use kesh_db::retry::retry_on_deadlock;
 
 use crate::AppState;
 use crate::contact_guard::{ContactRefusal, contact_of_company};
@@ -35,6 +44,7 @@ use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
+use crate::routes::vat::requete;
 
 /// Limite maximale d'une page de la liste.
 const MAX_LIST_LIMIT: i64 = 100;
@@ -56,6 +66,12 @@ pub struct ListLeasesQuery {
     pub include_archived: bool,
     #[serde(default)]
     pub search: Option<String>,
+    /// Seulement les baux des objets de cet immeuble.
+    #[serde(default)]
+    pub building_id: Option<i64>,
+    /// Seulement les baux de cet objet.
+    #[serde(default)]
+    pub unit_id: Option<i64>,
     #[serde(default)]
     pub limit: Option<i64>,
     #[serde(default)]
@@ -65,24 +81,35 @@ pub struct ListLeasesQuery {
 /// Une ligne de l'historique reçue.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RentRequest {
+pub struct AmountRequest {
     #[serde(deserialize_with = "crate::dates_recues::date")]
     pub valid_from: NaiveDate,
     /// Montant en chaîne JSON (F15).
     pub rent_amount: Decimal,
+    /// `included` (absent ou `null`), `statement` ; `flat` et `advance` sont
+    /// refusés par une règle, non par la lecture du corps.
+    #[serde(default)]
+    pub charges_regime: Option<String>,
+    #[serde(default)]
+    pub charges_amount: Option<Decimal>,
+}
+
+/// La périodicité et le mois d'ancrage par défaut : un bail mensuel, dès janvier.
+fn un() -> i32 {
+    1
 }
 
 /// Le corps d'un `POST` ou d'un `PUT` de fiche : le `PUT` remplace tout,
-/// l'historique compris (F4). `contactId` est obligatoire au `POST`, facultatif
-/// au `PUT` (F15) ; `version` est obligatoire au `PUT`.
+/// l'historique compris (F4). `contactId` et `unitId` sont obligatoires au `POST` ;
+/// au `PUT`, absents ou égaux à ceux de la fiche. `version` est obligatoire au
+/// `PUT`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaseRequest {
     #[serde(default)]
     pub contact_id: Option<i64>,
-    pub object_label: String,
     #[serde(default)]
-    pub object_address: Option<String>,
+    pub unit_id: Option<i64>,
     #[serde(deserialize_with = "crate::dates_recues::date")]
     pub start_date: NaiveDate,
     #[serde(default)]
@@ -111,13 +138,21 @@ pub struct LeaseRequest {
     pub deposit_date: Option<NaiveDate>,
     #[serde(default)]
     pub remark: Option<String>,
+    /// Durée d'une période facturée, en mois : 1 (par défaut), 3, 6 ou 12.
+    #[serde(default = "un")]
+    pub billing_months: i32,
+    /// Un mois où une période commence, 1 par défaut.
+    #[serde(default = "un")]
+    pub billing_anchor_month: i32,
+    #[serde(default)]
+    pub standing_order: bool,
     pub rent_account_id: i64,
     /// Le code TVA du loyer (Story 80-1c), facultatif. Absent ou `null` au
     /// `PUT` : il s'efface (remplacement complet, comme l'article). Un ancien
     /// `vatRate` est ignoré (aucun `deny_unknown_fields`).
     #[serde(default)]
     pub vat_code_id: Option<i64>,
-    pub rents: Vec<RentRequest>,
+    pub amounts: Vec<AmountRequest>,
     #[serde(default)]
     pub version: Option<i32>,
 }
@@ -125,7 +160,7 @@ pub struct LeaseRequest {
 impl_validation_extractor!(
     LeaseBody,
     LeaseRequest,
-    "objectLabel, startDate, rentAccountId, rents ; vatCodeId facultatif ; montants en chaînes"
+    "startDate, rentAccountId, amounts ; contactId et unitId à la création ; vatCodeId facultatif ; montants en chaînes"
 );
 
 /// Le corps d'un archivage ou d'une réactivation.
@@ -145,12 +180,32 @@ pub struct LeaseContact {
     pub name: String,
 }
 
+/// L'objet loué.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaseUnit {
+    pub id: i64,
+    pub label: String,
+}
+
+/// L'immeuble de l'objet loué.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaseBuilding {
+    pub id: i64,
+    pub name: String,
+    pub address: Option<String>,
+}
+
 /// Une ligne de l'historique rendue.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RentResponse {
+pub struct AmountResponse {
     pub valid_from: NaiveDate,
     pub rent_amount: Decimal,
+    pub charges_regime: String,
+    /// `null` tant que le régime n'en porte pas (« comprises », « au décompte »).
+    pub charges_amount: Option<Decimal>,
 }
 
 /// Un élément de `GET /leases`.
@@ -159,12 +214,18 @@ pub struct RentResponse {
 pub struct LeaseListItem {
     pub id: i64,
     pub contact: LeaseContact,
-    pub object_label: String,
+    pub unit: LeaseUnit,
+    pub building: LeaseBuilding,
     pub start_date: NaiveDate,
     pub end_date: Option<NaiveDate>,
+    pub billing_months: i8,
+    pub billing_anchor_month: i8,
+    pub standing_order: bool,
     pub state: &'static str,
     /// Le loyer en vigueur au jour de Zurich ; `null` avant l'entrée seulement.
     pub current_rent: Option<Decimal>,
+    /// Le régime des charges en vigueur ce jour-là ; `null` avant l'entrée.
+    pub current_charges_regime: Option<&'static str>,
     pub rent_account_id: i64,
     /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
     pub vat_code_id: Option<i64>,
@@ -182,8 +243,8 @@ pub struct LeaseListItem {
 pub struct LeaseResponse {
     pub id: i64,
     pub contact: LeaseContact,
-    pub object_label: String,
-    pub object_address: Option<String>,
+    pub unit: LeaseUnit,
+    pub building: LeaseBuilding,
     pub start_date: NaiveDate,
     pub fixed_term: bool,
     pub end_date: Option<NaiveDate>,
@@ -198,6 +259,9 @@ pub struct LeaseResponse {
     pub deposit_bank: Option<String>,
     pub deposit_date: Option<NaiveDate>,
     pub remark: Option<String>,
+    pub billing_months: i8,
+    pub billing_anchor_month: i8,
+    pub standing_order: bool,
     pub rent_account_id: i64,
     /// Le code TVA de la fiche (Story 80-1c), `null` sans code.
     pub vat_code_id: Option<i64>,
@@ -205,72 +269,114 @@ pub struct LeaseResponse {
     /// ([`vat_code_issues`]) ; `null` sans avertissement.
     pub vat_code_issue: Option<&'static str>,
     /// Triées par date croissante.
-    pub rents: Vec<RentResponse>,
+    pub amounts: Vec<AmountResponse>,
     pub state: &'static str,
     pub current_rent: Option<Decimal>,
+    pub current_charges_regime: Option<&'static str>,
     pub active: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
 }
 
-/// L'état (F12, « archivé » prime) et le loyer en vigueur au jour `today`.
-fn state_and_rent(l: &LeaseWithRents, today: NaiveDate) -> (&'static str, Option<Decimal>) {
-    let entries: Vec<RentEntry> = l
-        .rents
+/// Une ligne persistée, vue par les règles de `kesh-core`. Un régime inconnu,
+/// que la contrainte de la base exclut, est une erreur interne.
+fn amount_entry(a: &LeaseAmount) -> Result<AmountEntry, AppError> {
+    Ok(AmountEntry {
+        valid_from: a.valid_from,
+        rent_amount: a.rent_amount,
+        charges_regime: ChargesRegime::parse(&a.charges_regime).ok_or_else(|| {
+            AppError::Internal(format!(
+                "régime de charges inconnu « {} » (lease_amounts {})",
+                a.charges_regime, a.id
+            ))
+        })?,
+        charges_amount: a.charges_amount,
+    })
+}
+
+/// L'état (F12, « archivé » prime) et la ligne de montants en vigueur au jour
+/// `today`, `None` avant l'entrée.
+fn state_and_amounts(
+    l: &LeaseWithAmounts,
+    today: NaiveDate,
+) -> Result<(&'static str, Option<AmountEntry>), AppError> {
+    let entries = l
+        .amounts
         .iter()
-        .map(|r| RentEntry {
-            valid_from: r.valid_from,
-            rent_amount: r.rent_amount,
-        })
-        .collect();
+        .map(amount_entry)
+        .collect::<Result<Vec<_>, _>>()?;
     let state = if l.lease.active {
         rules::lease_state(l.lease.start_date, l.lease.end_date, today)
     } else {
         LeaseState::Archived
     };
-    (
-        state.as_str(),
-        rules::rent_at(&entries, today).map(|r| r.rent_amount),
-    )
+    Ok((state.as_str(), rules::rent_at(&entries, today)))
 }
 
 impl LeaseListItem {
-    fn new(l: LeaseWithRents, today: NaiveDate, vat_code_issue: Option<&'static str>) -> Self {
-        let (state, current_rent) = state_and_rent(&l, today);
-        Self {
+    fn new(
+        l: LeaseWithAmounts,
+        today: NaiveDate,
+        vat_code_issue: Option<&'static str>,
+    ) -> Result<Self, AppError> {
+        let (state, current) = state_and_amounts(&l, today)?;
+        Ok(Self {
             id: l.lease.id,
             contact: LeaseContact {
                 id: l.lease.contact_id,
                 name: l.contact_name,
             },
-            object_label: l.lease.object_label,
+            unit: LeaseUnit {
+                id: l.lease.unit_id,
+                label: l.unit_label,
+            },
+            building: LeaseBuilding {
+                id: l.building_id,
+                name: l.building_name,
+                address: l.building_address,
+            },
             start_date: l.lease.start_date,
             end_date: l.lease.end_date,
+            billing_months: l.lease.billing_months,
+            billing_anchor_month: l.lease.billing_anchor_month,
+            standing_order: l.lease.standing_order,
             state,
-            current_rent,
+            current_rent: current.map(|a| a.rent_amount),
+            current_charges_regime: current.map(|a| a.charges_regime.as_str()),
             rent_account_id: l.lease.rent_account_id,
             vat_code_id: l.lease.vat_code_id,
             vat_code_issue,
             created_at: l.lease.created_at,
             active: l.lease.active,
             version: l.lease.version,
-        }
+        })
     }
 }
 
 impl LeaseResponse {
-    fn new(l: LeaseWithRents, today: NaiveDate, vat_code_issue: Option<&'static str>) -> Self {
-        let (state, current_rent) = state_and_rent(&l, today);
+    fn new(
+        l: LeaseWithAmounts,
+        today: NaiveDate,
+        vat_code_issue: Option<&'static str>,
+    ) -> Result<Self, AppError> {
+        let (state, current) = state_and_amounts(&l, today)?;
         let f = l.lease;
-        Self {
+        Ok(Self {
             id: f.id,
             contact: LeaseContact {
                 id: f.contact_id,
                 name: l.contact_name,
             },
-            object_label: f.object_label,
-            object_address: f.object_address,
+            unit: LeaseUnit {
+                id: f.unit_id,
+                label: l.unit_label,
+            },
+            building: LeaseBuilding {
+                id: l.building_id,
+                name: l.building_name,
+                address: l.building_address,
+            },
             start_date: f.start_date,
             fixed_term: f.fixed_term,
             end_date: f.end_date,
@@ -285,24 +391,30 @@ impl LeaseResponse {
             deposit_bank: f.deposit_bank,
             deposit_date: f.deposit_date,
             remark: f.remark,
+            billing_months: f.billing_months,
+            billing_anchor_month: f.billing_anchor_month,
+            standing_order: f.standing_order,
             rent_account_id: f.rent_account_id,
             vat_code_id: f.vat_code_id,
             vat_code_issue,
-            rents: l
-                .rents
+            amounts: l
+                .amounts
                 .into_iter()
-                .map(|r| RentResponse {
-                    valid_from: r.valid_from,
-                    rent_amount: r.rent_amount,
+                .map(|a| AmountResponse {
+                    valid_from: a.valid_from,
+                    rent_amount: a.rent_amount,
+                    charges_regime: a.charges_regime,
+                    charges_amount: a.charges_amount,
                 })
                 .collect(),
             state,
-            current_rent,
+            current_rent: current.map(|a| a.rent_amount),
+            current_charges_regime: current.map(|a| a.charges_regime.as_str()),
             active: f.active,
             version: f.version,
             created_at: f.created_at,
             updated_at: f.updated_at,
-        }
+        })
     }
 }
 
@@ -317,9 +429,30 @@ fn trimmed(s: Option<String>) -> Option<String> {
 
 /// Normalise le corps, le juge par `kesh-core` et rend les champs à écrire.
 fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
+    let rule = |e: LeaseRuleError| AppError::Lease(LeaseError::Rule(e));
+    let amounts = req
+        .amounts
+        .iter()
+        .enumerate()
+        .map(|(rent_index, a)| {
+            let charges_regime = match a.charges_regime.as_deref() {
+                None => ChargesRegime::Included,
+                Some(nom) => {
+                    ChargesRegime::parse(nom).ok_or(rule(LeaseRuleError::AmountFieldInvalid {
+                        field: "chargesRegime",
+                        rent_index,
+                    }))?
+                }
+            };
+            Ok(AmountEntry {
+                valid_from: a.valid_from,
+                rent_amount: a.rent_amount,
+                charges_regime,
+                charges_amount: a.charges_amount,
+            })
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
     let draft = LeaseDraft {
-        object_label: req.object_label.trim().to_string(),
-        object_address: trimmed(req.object_address),
         start_date: req.start_date,
         fixed_term: req.fixed_term,
         end_date: req.end_date,
@@ -333,19 +466,12 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
         deposit_bank: trimmed(req.deposit_bank),
         deposit_date: req.deposit_date,
         remark: trimmed(req.remark),
-        rents: req
-            .rents
-            .iter()
-            .map(|r| RentEntry {
-                valid_from: r.valid_from,
-                rent_amount: r.rent_amount,
-            })
-            .collect(),
+        billing_months: req.billing_months,
+        billing_anchor_month: req.billing_anchor_month,
+        amounts,
     };
-    rules::validate(&draft).map_err(|e| AppError::Lease(LeaseError::Rule(e)))?;
+    rules::validate(&draft).map_err(rule)?;
     Ok(LeaseFields {
-        object_label: draft.object_label,
-        object_address: draft.object_address,
         start_date: draft.start_date,
         fixed_term: draft.fixed_term,
         end_date: draft.end_date,
@@ -363,21 +489,27 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
         deposit_bank: draft.deposit_bank,
         deposit_date: draft.deposit_date,
         remark: draft.remark,
+        // Jugés par `validate` (1, 3, 6, 12 ; 1..=12), comme le préavis.
+        billing_months: i8::try_from(draft.billing_months).unwrap_or(i8::MAX),
+        billing_anchor_month: i8::try_from(draft.billing_anchor_month).unwrap_or(i8::MAX),
+        standing_order: req.standing_order,
         rent_account_id: req.rent_account_id,
         vat_code_id: req.vat_code_id,
-        rents: draft
-            .rents
+        amounts: draft
+            .amounts
             .iter()
-            .map(|r| NewLeaseRent {
-                valid_from: r.valid_from,
-                rent_amount: r.rent_amount,
+            .map(|a| NewLeaseAmount {
+                valid_from: a.valid_from,
+                rent_amount: a.rent_amount,
+                charges_regime: a.charges_regime,
+                charges_amount: a.charges_amount,
             })
             .collect(),
     })
 }
 
 /// Le locataire existe, est de la société et n'est pas archivé : contrôlé à la
-/// création, et au `PUT` seulement s'il change (F14).
+/// création seulement, puisqu'il ne se change pas (Story 80-4b).
 async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Result<(), AppError> {
     match contact_of_company(&state.pool, contact_id, company_id).await? {
         Ok(_) => Ok(()),
@@ -428,22 +560,28 @@ async fn check_vat_code(
 /// - si aucune fiche n'a de date, rien n'est lu ;
 /// - sinon **une** lecture des codes de la société, et **une** lecture du
 ///   statut TVA par date distincte : d'ordinaire une, celle du prochain 1er ;
-///   au plus une de plus par mois d'entrée distinct des baux à venir de la
-///   page (aucune si ce mois ne vient pas après le prochain 1er).
+///   s'y ajoutent celles des baux à venir et des périodicités de plusieurs mois
+///   de la page.
 ///
 /// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
 /// passer pour un « bail sans code ».
 async fn vat_code_issues(
     state: &AppState,
     company_id: i64,
-    fiches: &[&LeaseWithRents],
+    fiches: &[&LeaseWithAmounts],
     today: NaiveDate,
 ) -> Result<Vec<Option<&'static str>>, AppError> {
     let jours: Vec<Option<NaiveDate>> = fiches
         .iter()
         .map(|l| {
             if l.lease.active {
-                rules::prochain_loyer_facturable(l.lease.start_date, l.lease.end_date, today)
+                rules::prochain_loyer_facturable(
+                    l.lease.start_date,
+                    l.lease.end_date,
+                    l.lease.billing_months,
+                    l.lease.billing_anchor_month,
+                    today,
+                )
             } else {
                 None
             }
@@ -499,23 +637,25 @@ async fn vat_code_issues(
 async fn lease_response(
     state: &AppState,
     company_id: i64,
-    lease: LeaseWithRents,
+    lease: LeaseWithAmounts,
 ) -> Result<LeaseResponse, AppError> {
     let today = state.horloge.aujourd_hui();
     let issue = vat_code_issues(state, company_id, &[&lease], today).await?[0];
-    Ok(LeaseResponse::new(lease, today, issue))
+    LeaseResponse::new(lease, today, issue)
 }
 
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// `GET /api/v1/leases` — liste paginée, triée par locataire puis objet.
+/// `GET /api/v1/leases` — liste paginée, triée par locataire, immeuble, puis
+/// objet. Une requête illisible → 400 JSON ([`requete`]).
 pub async fn list_leases(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(params): Query<ListLeasesQuery>,
+    query: Result<Query<ListLeasesQuery>, QueryRejection>,
 ) -> Result<Json<ListResponse<LeaseListItem>>, AppError> {
+    let params = requete(query)?;
     let company = get_company_for(&current_user, &state.pool).await?;
     let limit = params.limit.unwrap_or(DEFAULT_LIST_LIMIT);
     if !(1..=MAX_LIST_LIMIT).contains(&limit) {
@@ -542,6 +682,8 @@ pub async fn list_leases(
         LeaseListQuery {
             search: params.search,
             include_archived: params.include_archived,
+            building_id: params.building_id,
+            unit_id: params.unit_id,
             limit,
             offset,
         },
@@ -555,13 +697,14 @@ pub async fn list_leases(
         today,
     )
     .await?;
+    let items = result
+        .items
+        .into_iter()
+        .zip(issues)
+        .map(|(l, issue)| LeaseListItem::new(l, today, issue))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(ListResponse {
-        items: result
-            .items
-            .into_iter()
-            .zip(issues)
-            .map(|(l, issue)| LeaseListItem::new(l, today, issue))
-            .collect(),
+        items,
         total: result.total,
         limit: result.limit,
         offset: result.offset,
@@ -582,8 +725,8 @@ pub async fn get_lease(
 }
 
 /// `POST /api/v1/leases` — crée une fiche. Ordre : règles de `kesh-core`,
-/// locataire, code TVA (s'il est posé), puis le compte du loyer dans la
-/// transaction du dépôt.
+/// locataire, code TVA (s'il est posé), puis, dans la transaction du dépôt, le
+/// compte du loyer, l'objet et le chevauchement.
 pub async fn create_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -593,20 +736,24 @@ pub async fn create_lease(
     let Some(contact_id) = req.contact_id else {
         return Err(AppError::Validation("contactId est obligatoire".into()));
     };
+    let Some(unit_id) = req.unit_id else {
+        return Err(AppError::Validation("unitId est obligatoire".into()));
+    };
     let fields = fields_of(req)?;
     check_tenant(&state, company.id, contact_id).await?;
     if let Some(code) = fields.vat_code_id {
         check_vat_code(&state, company.id, code).await?;
     }
-    let created = leases::create(
-        &state.pool,
-        Acteur::from(&current_user),
-        NewLease {
-            company_id: company.id,
-            contact_id,
-            fields,
-        },
-    )
+    let acteur = Acteur::from(&current_user);
+    let new = NewLease {
+        company_id: company.id,
+        contact_id,
+        unit_id,
+        fields,
+    };
+    let created = retry_on_deadlock("leases::create", || {
+        leases::create(&state.pool, acteur, new.clone())
+    })
     .await?;
     Ok((
         StatusCode::CREATED,
@@ -617,11 +764,11 @@ pub async fn create_lease(
 /// `PUT /api/v1/leases/{id}` — remplace la fiche et son historique. Ordre des
 /// contrôles (AC-9) : fiche lue hors transaction ; archivée → 409
 /// `LEASE_ARCHIVED` ; `version` périmée → 409 (même pour un corps identique) ;
-/// règles de `kesh-core` ; locataire s'il change (`contactId` absent : il
-/// reste — décision de Guy du 2026-12-05, le locataire se modifie) ; code TVA
-/// **seulement s'il change** vers une valeur non nulle (Story 80-1c ; absent ou
-/// `null`, il s'efface) ; le compte du loyer, s'il change, dans la transaction
-/// du dépôt (F14).
+/// `contactId` ou `unitId` présent et différent → 409, ni l'un ni l'autre ne se
+/// change (Story 80-4b) ; règles de `kesh-core` ; code TVA **seulement s'il
+/// change** vers une valeur non nulle (Story 80-1c ; absent ou `null`, il
+/// s'efface) ; puis, dans la transaction du dépôt, le compte du loyer s'il change
+/// (F14) et le chevauchement.
 pub async fn update_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -643,11 +790,16 @@ pub async fn update_lease(
     if before.lease.version != version {
         return Err(DbError::OptimisticLockConflict.into());
     }
-    let contact_id = req.contact_id.unwrap_or(before.lease.contact_id);
-    let fields = fields_of(req)?;
-    if contact_id != before.lease.contact_id {
-        check_tenant(&state, company.id, contact_id).await?;
+    if req
+        .contact_id
+        .is_some_and(|id| id != before.lease.contact_id)
+    {
+        return Err(AppError::Lease(LeaseError::TenantImmutable));
     }
+    if req.unit_id.is_some_and(|id| id != before.lease.unit_id) {
+        return Err(AppError::Lease(LeaseError::UnitImmutable));
+    }
+    let fields = fields_of(req)?;
     // Le code ne se contrôle que s'il change (décision du Project Lead du
     // 2026-12-24) : un code désactivé depuis reste sur la fiche, et
     // l'avertissement `vatCodeIssue` le signale.
@@ -656,15 +808,10 @@ pub async fn update_lease(
     {
         check_vat_code(&state, company.id, code).await?;
     }
-    let updated = leases::update(
-        &state.pool,
-        company.id,
-        id,
-        version,
-        Acteur::from(&current_user),
-        contact_id,
-        fields,
-    )
+    let acteur = Acteur::from(&current_user);
+    let updated = retry_on_deadlock("leases::update", || {
+        leases::update(&state.pool, company.id, id, version, acteur, fields.clone())
+    })
     .await?;
     Ok(Json(lease_response(&state, company.id, updated).await?))
 }
@@ -677,19 +824,17 @@ pub async fn archive_lease(
     VersionBody(req): VersionBody,
 ) -> Result<Json<LeaseResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let lease = leases::archive(
-        &state.pool,
-        company.id,
-        id,
-        req.version,
-        Acteur::from(&current_user),
-    )
+    let acteur = Acteur::from(&current_user);
+    let lease = retry_on_deadlock("leases::archive", || {
+        leases::archive(&state.pool, company.id, id, req.version, acteur)
+    })
     .await?;
     Ok(Json(lease_response(&state, company.id, lease).await?))
 }
 
-/// `PUT /api/v1/leases/{id}/reactivate` — réactive une fiche archivée, sans
-/// recontrôler ni le locataire, ni le compte du loyer, ni le code TVA (F11).
+/// `PUT /api/v1/leases/{id}/reactivate` — réactive une fiche archivée, si son
+/// objet et son immeuble sont actifs et qu'aucun autre bail ne la chevauche. Ni le
+/// locataire, ni le compte du loyer, ni le code TVA ne sont recontrôlés (F11).
 pub async fn reactivate_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -697,13 +842,10 @@ pub async fn reactivate_lease(
     VersionBody(req): VersionBody,
 ) -> Result<Json<LeaseResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let lease = leases::reactivate(
-        &state.pool,
-        company.id,
-        id,
-        req.version,
-        Acteur::from(&current_user),
-    )
+    let acteur = Acteur::from(&current_user);
+    let lease = retry_on_deadlock("leases::reactivate", || {
+        leases::reactivate(&state.pool, company.id, id, req.version, acteur)
+    })
     .await?;
     Ok(Json(lease_response(&state, company.id, lease).await?))
 }
