@@ -181,7 +181,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    `{ leaseId, nextPeriodStart }` (`null` s'il n'y en a plus). Un bail sans rapport avec le mois n'apparaît pas. Un bail
    dont l'objet ou l'immeuble est **archivé** se facture comme les autres (80-4b, D8) : la jointure vers ces deux tables
    ne filtre pas sur `active`. Chaque bail a sa propre transaction.
-10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`, `{ leaseId, errorCode, details }` :
+10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`,
+    `{ leaseId, errorCode, message, details }` :
 
     | Rang | Contrôle | Code |
     |---|---|---|
@@ -202,9 +203,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     mois » se compte sur la période réelle : un trimestre réduit à un mois par la fin du bail passe. Les rangs 7 à 10 se
     jugent à la date de la facture ; si la réponse demande un taux par mois, ces rangs se rejouent par ligne et la date de
     chaque ligne se tire d'AC-5.
-11. **AC-11 — Erreur → `(code, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
+11. **AC-11 — Erreur → `(code, message, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
     `fx_revaluation.rs` : toute erreur 4xx **déjà connue de l'API** (TVA, verrou optimiste, régime non servi, locataire
-    archivé) donne son code et ses détails par sa réponse HTTP existante, sans seconde table des codes. Les quatre refus
+    archivé) donne son code, son **message déjà traduit** et ses détails par sa réponse HTTP existante, sans seconde table
+    des codes ; `failed[]` porte ce `message`, nul pour les quatre refus neufs qui suivent. Les quatre refus
     **neufs** du lot (`LEASE_PERIOD_ALREADY_INVOICED`, `LEASE_PERIOD_OVERLAP`, `LEASE_VAT_YEAR_NOT_SET`,
     `LEASE_VAT_MULTI_MONTH_UNSUPPORTED`) n'existent que dans `failed[]` : ils ne passent ni par `AppError` ni par
     `lease_error_response`. Une énumération typée les porte, qu'une seule fonction au `match` exhaustif traduit en
@@ -525,6 +527,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Décision du Project Lead** : la convention « immeuble, objet » de la désignation est confirmée (D17). AC-12
   la portait depuis la passe 3 : aucun critère, test ni mutation ne change, et la validation reste terminée. 19 critères,
   10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Remédiation de la passe 1 de la 80-5a-bis** (Opus 5.6, finding A2), une phrase d'AC-11 et la forme de
+  `failed[]` à l'AC-10 : le helper partagé rend aussi le `message`, que `blocker_de` lit déjà, et `failed[]` le porte ; des causes distinctes partagent un code, que
+  l'écran ne saurait dire autrement. 19 critères, 10 tâches, 21 mutations, 1 question ouverte (Q5).
 
 ## Dev Agent Record
 
