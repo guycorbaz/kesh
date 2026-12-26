@@ -1672,7 +1672,7 @@ async fn chevauchement_nomme_le_bail_en_conflit(pool: MySqlPool) {
     let (st, e) = creer(&ctx, corps(&ctx)).await;
     let m = e["error"]["message"].as_str().unwrap_or("").to_string();
     assert!(
-        m.contains("Jean Exemple depuis le 01.04.2020, sans date de fin"),
+        m.contains("Jean Exemple dès le 01.04.2020, sans date de fin"),
         "{m}"
     );
     refus((st, e), 409, "LEASE_UNIT_OVERLAP", details.clone());

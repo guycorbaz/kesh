@@ -222,7 +222,7 @@ pub struct LeaseListItem {
     pub billing_anchor_month: i8,
     pub standing_order: bool,
     pub state: &'static str,
-    /// Le loyer en vigueur au jour de Zurich ; `null` avant l'entrée seulement.
+    /// Le loyer d'un mois en vigueur au jour de Zurich ; `null` avant l'entrée seulement.
     pub current_rent: Option<Decimal>,
     /// Le régime des charges en vigueur ce jour-là ; `null` avant l'entrée.
     pub current_charges_regime: Option<&'static str>,

@@ -3576,7 +3576,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
             "LEASE_TENANT_IMMUTABLE",
             t(
                 "error-lease-tenant-immutable",
-                "Le locataire d’un bail ne se change pas : archivez cette fiche et créez-en une autre.",
+                "Le locataire d’un bail ne se change pas. Pour un nouveau locataire, posez la fin de ce bail et créez-en un autre ; pour une erreur de saisie, archivez la fiche et créez-en une autre.",
             ),
             field("contactId"),
         ),
@@ -3585,7 +3585,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
             "LEASE_UNIT_IMMUTABLE",
             t(
                 "error-lease-unit-immutable",
-                "L’objet d’un bail ne se change pas : archivez cette fiche et créez-en une autre.",
+                "L’objet d’un bail ne se change pas. Pour un déménagement, posez la fin de ce bail et créez-en un autre ; pour une erreur de saisie, archivez la fiche et créez-en une autre.",
             ),
             field("unitId"),
         ),
@@ -3700,7 +3700,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 None => t_args(
                     "error-lease-unit-overlap-open",
                     &format!(
-                        "Cet objet est déjà loué à {tenant} depuis le {start}, sans date de fin : le premier de ces deux baux doit finir avant que l’autre commence."
+                        "Cet objet est déjà loué à {tenant} dès le {start}, sans date de fin : le premier de ces deux baux doit finir avant que l’autre commence."
                     ),
                     &args,
                 ),
