@@ -807,7 +807,7 @@ test.describe('56-5', () => {
 	test('Journaux : le numéro d’une écriture basse ouvre l’écriture ; Retour rend le rapport, sans Générer, à sa hauteur', async ({ page }) => {
 		// Le rapport Journaux de tout l'exercice et `axe` sur ses lignes occupent le navigateur 70 à 80 s
 		// au calme, et plus de 120 s quand la machine est chargée (rejoué sur `main` : 2,0 min, puis deux
-		// dépassements). Le plafond laisse cette marge ; il ne masque aucune attente du serveur.
+		// dépassements). Le plafond laisse cette marge ; la base est au repos pendant ce temps (mesuré au calme).
 		test.setTimeout(240_000);
 		const fy = await exerciceDuJour(page);
 		const { lignes } = await compteEtEcritures(page, 'J', 12);
