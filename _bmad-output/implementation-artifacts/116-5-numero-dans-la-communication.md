@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: ready-for-dev (validation terminée le 2026-12-26, trois passes)
+Status: review (validation terminée le 2026-12-26, trois passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier
@@ -136,11 +136,11 @@ Données inventées, hors du dépôt : communication courte, longue, absente.
 
 ## Tâches
 
-- [ ] **T0** — Relire `matching.rs` sur la base de la story ; lister les tests existants que l'AC-9 change.
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — `cites_number` et la note de référence ; commentaire de `qr_unstructured_message` remis d'accord ; commit.
-- [ ] **T3** — Champ `details`, guide de l'API (liste close ci-dessous), écran, quatre langues, `sitesTotal` ; commit.
-- [ ] **T4 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **demandez à
+- [x] **T0** — Relire `matching.rs` sur la base de la story ; lister les tests existants que l'AC-9 change.
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — `cites_number` et la note de référence ; commentaire de `qr_unstructured_message` remis d'accord ; commit.
+- [x] **T3** — Champ `details`, guide de l'API (liste close ci-dessous), écran, quatre langues, `sitesTotal` ; commit.
+- [x] **T4 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **demandez à
   vos clients d'indiquer le numéro complet de la facture dans la communication** ; où Kesh le cherche ; un numéro
   incomplet ou collé à d'autres caractères n'est pas reconnu, séparer deux numéros par une espace ou une virgule ; un
   numéro sans lettre, ou de moins de six caractères, n'est lu que dans la référence ; la référence QR prime ; plusieurs numéros ; un
@@ -148,7 +148,7 @@ Données inventées, hors du dépôt : communication courte, longue, absente.
   factures fournisseur ne sont pas concernées ; le numéro n'élargit ni le montant ni les dates ;
   une facture citée mais **déjà réglée**, ou d'un autre montant, n'est pas proposée, et une autre du même montant peut l'être
   (un ordre permanent garde un vieux numéro) : comparez la communication affichée.
-- [ ] **T5** — Mutations, recette visuelle.
+- [x] **T5** — Mutations, recette visuelle.
 - [ ] **T6** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ### Liste close des passages (relevée le 2026-12-26, à refaire au T0)
@@ -188,7 +188,10 @@ site et `README.md` n'en disent rien.
 - **Angles morts assumés** : une faute de frappe, ou un numéro coupé par la banque, n'est pas reconnu ; « F-2026-1/F-2026-2 »
   sans espace non plus, ni un numéro derrière un préfixe à barre oblique (« /INV/F-2026-0012 ») ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
   une QRR rangée derrière une référence non vide n'est pas lue, comme aujourd'hui ; un format réduit à un compteur (« 12 ») se
-  reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui.
+  reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui ; un format fait d'un mot et d'un compteur
+  court (« LOYER 1 ») est cité par « loyer 1 et 2 » (revue P1, L1, écrit au manuel, R1992) ; « : », admis dans un numéro,
+  n'est pas un séparateur : « F:2026:1 » est cité par « F:2026:1:2 », en échange de quoi « Facture:F-2026-0012 » est reconnu
+  (revue P1, L2). Chaque fois une proposition seulement, jamais une acceptation.
 - **Sauvegarde, export, audit** : rien ne change ; les notes enregistrées à l'audit suivent la nouvelle règle.
 - **Périmètre exclu** : lecture d'un mois dans la communication ; nom du payeur (116-6) ; factures fournisseur ;
   somme de plusieurs factures citées (Epic 117 pour les loyers).
@@ -211,6 +214,9 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
 - Un morceau de numéro dans la référence d'un paiement ne suffit plus à désigner une facture client : seul le numéro complet
   compte pleinement. L'ordre des propositions en attente peut changer ; aucun rapprochement passé n'est touché.
 - API : `details` dans la transaction d'une proposition de rapprochement.
+- Une communication qui cite une facture client payée de quelques centimes en trop (cinq au plus) retient désormais la règle
+  d'affectation automatique, à la proposition comme à l'acceptation (`RECONCILIATION_RULE_MASKED`) : le paiement attend votre
+  décision.
 
 ## Change Log
 
@@ -237,13 +243,122 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   corrigés, texte seul : préfixe à barre oblique aux angles morts (L1) ; deux passages de `facturation.tex` relus et cités (L2).
 - 2026-12-26 — **Validation terminée, trois passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/0/5 (Opus 5.6), 0/0/1/0 (Fable
   5.2), 0/0/0/2 (Opus 5.6). Aucun reclassement, aucun recyclage. 10 critères, 7 tâches (T0 à T6), 9 mutations.
+- **2026-12-26, développement** : tests rouges, code, écran, guide et manuel ; neuf mutations tuées ; gate ciblé et E2E ciblé
+  verts ; gate complet et E2E complet à lancer par l'orchestrateur. Statut `review`.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-5-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 6. Prémisses relues au code, toutes exactes.
+  **M1**, corrigé : la garde qui retient une règle lit la communication (`bears_identity_hint`), et le manuel ne nommait que la
+  référence et le nom. Aux trois passages cités s'ajoutent, trouvés par `grep`, trois autres de `reconciliation-bancaire.tex` et deux de
+  `docs/api-external.md` ; les catalogues n'énoncent pas les critères de cette garde. **L1, L2** : angles morts assumés, une phrase au manuel pour L1.
+  **L3** : cas « été-2026-71 été-2026-7 » ajouté, et la mutation « avancer d'un octet » rougit (panique, 1 test sur 146). **L4** : test renommé. **L5** : doc-comment. **L6** : R1988
+  précisé, et R1989 de même. Seuls des tests, un commentaire et du texte changent : aucun code de production.
+  Gate ciblé : fmt et clippy du workspace verts, 776 tests verts sur 776 (`kesh-reconciliation`, binaires
+  `*reconciliation*` de `kesh-api`, `textes_coherents`), manuel compilé hors du dépôt sans référence indéfinie. Ni gate complet ni E2E.
+- 2026-12-26 — **Revue de code, passe 2 ciblée** (Sonnet 5.6, sur la remédiation 570af8981..98841690d) : 0/0/0/2, **boucle
+  close**. Tendance : passe 1 (Fable 5.2) 0/0/1/6, passe 2 0/0/0/2. L2 corrigé : phrase de l'AC-7 aux notes de version. L1
+  porté ici : R1985 à R1992 sont aussi employés, pour d'autres règles, dans `factures-recurrentes.tex` de l'Epic 80 (qui va
+  jusqu'à R2018) ; le second arrivé les renumérote à la fusion des deux epics, après recompte. Gate complet et E2E complet en
+  file.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), workflow `bmad-dev-story`, 2026-12-26.
+
 ### Debug Log References
+
+**Étape 0** (tête `2c06070cf`). `git diff aa1b9b50a HEAD -- crates frontend docs/manual docs/api-external.md` est vide : les
+lignes citées par la fiche n'ont pas bougé. Relu, ligne citée :
+
+- `matching.rs` : `if tx_norm.contains(&inv_norm) || inv_norm.contains(&tx_norm) { return 1.0; }` ; `propose_matches` ne lit
+  pas `details` ; `coalesce` rend le premier champ non vide ;
+- `camt053/mod.rs` : `t.ustrd_parts.join(" ")`, à défaut `ntry_details` ; `csv/parser.rs` : colonne `cm.details`, sinon vide ;
+- `invoice_pdf_service.rs` (sous `routes/`, non `services/`) : « le rapprochement lit le numéro par contenance » ; la même
+  phrase figurait à deux autres commentaires du fichier, remis d'accord aussi ;
+- `routes/reconciliation.rs` : `TransactionSummary` sans `details`, un seul site de construction.
+
+**Tests existants que l'AC-9 change** (T0) : un seul, `what_is_not_a_valid_qrr_keeps_the_fallback_score` (renommé
+`what_is_not_a_valid_qrr_is_judged_by_the_number` à la revue P1), ses deux
+affirmations (« 00031 » dans 27 chiffres au contrôle faux, « 5390075 » dans une référence SCOR) passent de 1.0 à 0.5. Les
+autres gardent leurs attentes.
+
+**Rouge**, avec une fonction `cites_number` vide : 10 des 146 tests de `kesh-reconciliation`, 6 des 9 tests d'API lancés, 3 tests
+Vitest. **Vert** : voir ci-dessous.
+
+**Mutations** (sur `kesh-reconciliation`, 146 tests ; vert rejoué après restauration), toutes tuées par le test que la fiche nomme :
+
+| Mutation | Tests rouges |
+|---|---|
+| M1 contenance sans borne | 4, dont `numero_plus_long_non_reconnu` |
+| M2 borne après seulement | 4, dont `numero_plus_long_non_reconnu` |
+| M3 sans la condition de lettre | 1, `numero_sans_lettre_non_cherche` |
+| M4 communication lue avec une QRR valide | 1, `qrr_d_une_autre_facture_prime` |
+| M5 communication après `coalesce` | 8, dont `reference_sans_rapport_ne_masque_plus` |
+| M6 règle étendue aux fournisseurs | 2, dont `fournisseur_inchange` |
+| M7 contenance à la note pleine | 2, dont `fragment_dans_la_reference_demi_note` |
+| M8 lettre exigée dans la référence | 1, `numero_complet_sans_lettre_dans_la_reference_note_pleine` |
+| M9 première occurrence seule | 1, `deux_numeros_cites` |
+
+**Gate ciblé** : `cargo fmt --check` et clippy du workspace verts ; nextest, 840 tests verts sur 840 (`kesh-reconciliation`, binaires
+`*reconciliation*` de `kesh-api`, `textes_coherents`, `services_motif`, `services_rollout`, tests `qr_message` et `reminder_qr`) ;
+frontend : `check` sans erreur, `lint-i18n-ownership`, Vitest complet (11 124 tests, 617 fichiers), `build`. **E2E**, sur une base et un
+port propres : `reconciliation-message-number` (nouvelle), `-show-older`, `-priority`, `-proposal-gap`, sept tests verts. Le
+manuel de l'utilisateur se compile, sans référence indéfinie (PDF non commité).
+
+**Non tournés** : le gate complet et l'E2E complet (T6, laissée ouverte), que lance l'orchestrateur.
 
 ### Completion Notes List
 
+- **`PaymentTexts`** (écart de forme, sans effet sur les règles) : une première version préparait les textes de la transaction à
+  chaque candidate, et le test de charge a dépassé sa borne de 5 s (6,4 s en debug). Les textes sont préparés une fois par
+  transaction ; `MatchableDocument::reference_score` prend `&PaymentTexts` au lieu de `&BankTransaction`. Le crate est
+  le seul à l'appeler.
+- **La référence retenue** suit désormais la même normalisation que le numéro : suites de blancs ramenées à une espace (AC-1).
+- **Communication à l'écran** : composant `TransactionDetails.svelte`, sous la contrepartie. Un texte coupé est un bouton
+  (`aria-expanded`), qui se déplie au clavier comme à la souris ; un texte qui tient en deux lignes n'est pas un arrêt de
+  tabulation. La contrepartie reçoit son propre `data-testid`, que lit désormais `reconciliation-show-older.spec.ts` : la cellule
+  entière ne vaut plus le nom.
+- **`details` est requis au type TypeScript** : les décors de test le portent, et la revue d'un prestataire, qui partage la
+  fenêtre de rattachement, y met une chaîne vide.
+- **Liste close des passages** refaite au T0 sur les `.tex`, le guide, `website/` et `README.md`, et sur le PDF aplati du
+  manuel : aucun passage de plus. La règle s'écrit une fois, au paragraphe neuf « Le numéro de la facture dans la
+  communication du virement » ; les autres y renvoient.
+
+- **Spec E2E** : la saisie manuelle d'un relevé exige une communication ; l'absence se joue avec un relevé CAMT synthétique.
+- **« : » dans un numéro** : angle mort assumé (Dev Notes), tranché à la revue P1.
+- **Recette visuelle** : captures (repliée, dépliée, courte, absente) hors du dépôt, sous `s116-5/`, thème clair.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/116-5-numero-dans-la-communication.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `crates/kesh-reconciliation/src/matching.rs`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`
+- `frontend/src/lib/features/provider/ProviderReviewPage.svelte`
+- `frontend/src/lib/features/reconciliation/GapTreatmentPanel.test.ts`
+- `frontend/src/lib/features/reconciliation/GroupSettlementModal.test.ts`
+- `frontend/src/lib/features/reconciliation/LinkSettlementModal.test.ts`
+- `frontend/src/lib/features/reconciliation/ManualMatchModal.test.ts`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.test.ts`
+- `frontend/src/lib/features/reconciliation/TransactionDetails.svelte`
+- `frontend/src/lib/features/reconciliation/TransactionSplitModal.test.ts`
+- `frontend/src/lib/features/reconciliation/already-booked.test.ts`
+- `frontend/src/lib/features/reconciliation/modals-no-ledger-link.test.ts`
+- `frontend/src/lib/features/reconciliation/proposal-gap.test.ts`
+- `frontend/src/lib/features/reconciliation/reconciliation.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/reconciliation-message-number.spec.ts`
+- `frontend/tests/e2e/reconciliation-show-older.spec.ts`

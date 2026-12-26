@@ -13045,3 +13045,391 @@ async fn a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice(pool: MySql
     assert_eq!(body["failed"][0]["details"]["invoiceId"], inv_id);
     assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
 }
+
+// ============================================================
+// Story 116-5 (#223) — le numéro de facture dans la communication
+// ============================================================
+
+/// Les transactions `txs`, `(montant, référence, communication, contrepartie)`,
+/// du 2026-05-15, sur le compte de `ctx`. Rend leurs identifiants, dans l'ordre.
+async fn seed_txs_1165(
+    pool: &MySqlPool,
+    ctx: &CompanyCtx,
+    seed: &str,
+    txs: &[(Decimal, &str, &str, &str)],
+) -> Vec<i64> {
+    let day = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let new_txs = txs
+        .iter()
+        .map(|(amount, reference, details, counterparty)| {
+            let mut tx = make_new_tx(
+                ctx.company_id,
+                ctx.bank_account_id,
+                day,
+                Some(day),
+                *amount,
+                "CHF",
+                reference,
+                Some(counterparty),
+            );
+            tx.details = details.to_string();
+            tx
+        })
+        .collect();
+    seed_bank_transactions(
+        pool,
+        ctx.company_id,
+        ctx.bank_account_id,
+        ctx.user_id,
+        &unique_hash(seed),
+        day,
+        day,
+        new_txs,
+    )
+    .await
+}
+
+/// Une facture client validée, du 2026-05-10 ; rend son identifiant.
+async fn invoice_1165(pool: &MySqlPool, ctx: &CompanyCtx, number: &str, amount: Decimal) -> i64 {
+    let day = NaiveDate::from_ymd_opt(2026, 5, 10).unwrap();
+    seed_validated_invoice(pool, ctx.company_id, ctx.contact_id, number, day, amount)
+        .await
+        .0
+}
+
+/// `GET /proposals` : les propositions du compte de `ctx`.
+async fn proposals_1165(app: &TestApp, ctx: &CompanyCtx) -> Vec<Value> {
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reconciliation/proposals?bankAccountId={}",
+            ctx.bank_account_id
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    body["proposals"].as_array().expect("proposals").clone()
+}
+
+/// AC-3, AC-5 — la facture citée dans la communication passe devant une autre
+/// du même montant, que l'ordre d'imputation mettrait en tête, malgré une
+/// référence de la banque ; l'acceptation note de même et règle la bonne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_citee_passe_devant_un_montant_egal(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Cite", "CH4431999123000889012", Role::Comptable).await;
+    let first = invoice_1165(&pool, &ctx, "F-2026-0011", dec!(250.00)).await;
+    let cited = invoice_1165(&pool, &ctx, "F-2026-0012", dec!(250.00)).await;
+    assert!(first < cited, "décor : la première passe à score égal");
+    let tx = seed_txs_1165(
+        &pool,
+        &ctx,
+        "cite",
+        &[(
+            dec!(250.00),
+            "NOTPROVIDED",
+            "Facture F-2026-0012",
+            "Payeur inconnu",
+        )],
+    )
+    .await[0];
+
+    let app = spawn_app(pool.clone()).await;
+    let proposals = proposals_1165(&app, &ctx).await;
+    let candidates = proposals[0]["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 2, "{candidates:?}");
+    assert_eq!(candidates[0]["invoiceId"], cited, "{candidates:?}");
+    assert_eq!(candidates[0]["score"]["referenceScore"], 1.0);
+    assert_eq!(candidates[1]["score"]["referenceScore"], 0.0);
+
+    let body = post_accept_one(&app, &ctx, tx, cited).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(body["accepted"][0]["score"]["referenceScore"], 1.0);
+    for (invoice, paid) in [(cited, true), (first, false)] {
+        let paid_at: Option<NaiveDateTime> =
+            sqlx::query_scalar("SELECT paid_at FROM invoices WHERE id = ?")
+                .bind(invoice)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(paid_at.is_some(), paid, "facture {invoice}");
+    }
+}
+
+/// AC-7 — une facture citée, que le paiement dépasse de 1 à 5 centimes, retient
+/// la règle d'affectation : ni proposée, ni acceptée. À 6 centimes, ou sans la
+/// citer, la règle est proposée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_citee_trop_payee_retient_la_regle(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Martin", "CH4431999123000889012", Role::Comptable).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let invoice = invoice_1165(&pool, &ctx, "F-2026-0012", dec!(100.00)).await;
+    let payer = "Garage Bel-Air";
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "trop-payee",
+        &[
+            (dec!(100.01), "", "Facture F-2026-0012", payer),
+            (dec!(100.05), "", "Facture F-2026-0012", payer),
+            (dec!(100.06), "", "Facture F-2026-0012", payer),
+            (dec!(100.03), "", "Facture F-2026-00123", payer),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let rule = create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Garage",
+            "matchType": "counterparty_contains",
+            "matchValue": "Garage",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    for tx in &txs[..2] {
+        assert!(by_tx[tx].is_empty(), "règle retenue : {:?}", by_tx[tx]);
+    }
+    for tx in &txs[2..] {
+        assert_eq!(by_tx[tx].len(), 1, "{:?}", by_tx[tx]);
+        assert_eq!(by_tx[tx][0]["candidateType"], "rule");
+    }
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": [{
+                "type": "rule", "bankTransactionId": txs[0], "ruleId": rule["id"],
+                "counterpartyAccountId": revenue_id,
+            }],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], invoice);
+    assert_eq!(tx_status(&pool, txs[0]).await, "pending", "rien d'écrit");
+}
+
+/// AC-9 — une référence courte de la banque (« 2026 ») ne désigne plus toutes
+/// les factures de l'année : la demi-note. Avec le nom du client et un centime
+/// d'écart, le total passe sous 0,5 : la règle redevient candidate, derrière.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reference_bancaire_courte_ne_designe_plus(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Dubois", "CH4431999123000889012", Role::Comptable).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let invoice = invoice_1165(&pool, &ctx, "F-2026-0012", dec!(100.00)).await;
+    seed_txs_1165(
+        &pool,
+        &ctx,
+        "courte",
+        &[(dec!(99.99), "2026", "", "Dubois Client")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Dubois",
+            "matchType": "counterparty_contains",
+            "matchValue": "Dubois",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+
+    let candidates = single_proposal_candidates_293(&app, &ctx).await;
+    assert_eq!(candidates.len(), 2, "facture, puis règle : {candidates:?}");
+    assert_eq!(candidates[0]["invoiceId"], invoice);
+    assert_eq!(candidates[0]["score"]["referenceScore"], 0.5);
+    assert_eq!(candidates[1]["candidateType"], "rule");
+}
+
+/// AC-10 — la transaction d'une proposition porte sa communication, telle
+/// quelle ; une chaîne vide quand le relevé n'en donne pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn communication_dans_la_reponse(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Comm", "CH4431999123000889012", Role::Comptable).await;
+    let text = "Loyer <b>mai</b> & charges, F-2026-0012";
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "communication",
+        &[
+            (dec!(10.00), "", text, "Payeur"),
+            (dec!(20.00), "", "", "Payeur"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let proposals = proposals_1165(&app, &ctx).await;
+    for (tx, attendu) in [(txs[0], text), (txs[1], "")] {
+        let p = proposals
+            .iter()
+            .find(|p| p["bankTransactionId"] == tx)
+            .expect("proposition");
+        assert_eq!(p["transaction"]["details"], attendu, "{p}");
+    }
+}
+
+/// Importe `file` par la route du relevé ; 201 attendu.
+async fn import_1165(
+    app: &TestApp,
+    ctx: &CompanyCtx,
+    file: Vec<u8>,
+    filename: &str,
+    profile_id: Option<i64>,
+) {
+    use reqwest::multipart::{Form, Part};
+    let mut form = Form::new()
+        .text("bankAccountId", ctx.bank_account_id.to_string())
+        .part("file", Part::bytes(file).file_name(filename.to_string()));
+    if let Some(id) = profile_id {
+        form = form.text("bankProfileId", id.to_string());
+    }
+    let resp = app
+        .client
+        .post(app.url("/api/v1/bank-imports"))
+        .bearer_auth(&ctx.jwt)
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body = resp.text().await.unwrap();
+    assert_eq!(status, 201, "import de {filename} : {body}");
+}
+
+/// Montant de la transaction → (communication, note de référence de la première
+/// candidate) — de quoi juger un import de bout en bout.
+fn read_1165(proposals: &[Value]) -> std::collections::BTreeMap<String, (String, Option<f64>)> {
+    proposals
+        .iter()
+        .map(|p| {
+            (
+                p["transaction"]["amount"].as_str().unwrap().to_string(),
+                (
+                    p["transaction"]["details"].as_str().unwrap().to_string(),
+                    p["candidates"][0]["score"]["referenceScore"].as_f64(),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// AC-3 — un relevé CAMT : un `Ustrd`, et deux `Ustrd` joints par une espace,
+/// dont le numéro, coupé en deux par la banque, ne se reconnaît pas (angle mort
+/// assumé), et le numéro seul dans le second.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_camt_la_communication_designe_la_facture(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Camt", "CH4431999123000889012", Role::Comptable).await;
+    for (number, amount) in [
+        ("F-2026-0011", dec!(110.00)),
+        ("F-2026-0012", dec!(120.00)),
+        ("F-2026-0013", dec!(130.00)),
+    ] {
+        invoice_1165(&pool, &ctx, number, amount).await;
+    }
+    let entries: String = [
+        ("110.00", "<Ustrd>Facture F-2026-0011</Ustrd>"),
+        ("120.00", "<Ustrd>Loyer mai</Ustrd><Ustrd>F-2026-0012</Ustrd>"),
+        ("130.00", "<Ustrd>Facture F-2026-</Ustrd><Ustrd>0013</Ustrd>"),
+    ]
+    .iter()
+    .map(|(amount, ustrd)| {
+        format!(
+            r#"<Ntry><Amt Ccy="CHF">{amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-05-15</Dt></BookgDt><ValDt><Dt>2026-05-15</Dt></ValDt><NtryDtls><TxDtls><Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs><RmtInf>{ustrd}</RmtInf></TxDtls></NtryDtls></Ntry>"#
+        )
+    })
+    .collect();
+    let file = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.04"><BkToCstmrStmt><Stmt>
+<Id>STMT-116-5</Id>
+<FrToDt><FrDtTm>2026-05-01T00:00:00</FrDtTm><ToDtTm>2026-05-31T23:59:59</ToDtTm></FrToDt>
+<Acct><Id><IBAN>CH4431999123000889012</IBAN></Id><Ccy>CHF</Ccy></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-05-01</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">1360.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-05-31</Dt></Dt></Bal>
+{entries}
+</Stmt></BkToCstmrStmt></Document>"#
+    );
+    let app = spawn_app(pool.clone()).await;
+    import_1165(&app, &ctx, file.into_bytes(), "releve.xml", None).await;
+
+    let read = read_1165(&proposals_1165(&app, &ctx).await);
+    assert_eq!(read["110"], ("Facture F-2026-0011".into(), Some(1.0)));
+    assert_eq!(read["120"], ("Loyer mai F-2026-0012".into(), Some(1.0)));
+    assert_eq!(read["130"], ("Facture F-2026- 0013".into(), Some(0.0)));
+}
+
+/// AC-3 — un relevé CSV : avec la colonne de détails au profil, la
+/// communication désigne la facture ; sans elle, elle est vide et n'apporte rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_csv_avec_et_sans_colonne_de_details(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Csv", "CH4431999123000889012", Role::Comptable).await;
+    invoice_1165(&pool, &ctx, "F-2026-0011", dec!(110.00)).await;
+    invoice_1165(&pool, &ctx, "F-2026-0012", dec!(120.00)).await;
+    let app = spawn_app(pool.clone()).await;
+    for (name, mapping, amount, number) in [
+        (
+            "avec",
+            r#"{"date":0,"amount":1,"reference":2,"details":3}"#,
+            "110.00",
+            "F-2026-0011",
+        ),
+        (
+            "sans",
+            r#"{"date":0,"amount":1,"reference":2}"#,
+            "120.00",
+            "F-2026-0012",
+        ),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        let profile = kesh_db::repositories::bank_profiles::create(
+            &mut tx,
+            ctx.company_id,
+            &kesh_db::entities::NewBankProfile {
+                bank_name: format!("Banque {name}"),
+                filename_pattern: None,
+                column_mapping_json: mapping.into(),
+                date_format: "%Y-%m-%d".into(),
+                decimal_separator: ".".into(),
+                field_separator: ";".into(),
+                encoding: None,
+                header_row_count: 1,
+                debit_sign: "positive".into(),
+            },
+            Acteur::utilisateur(ctx.user_id),
+        )
+        .await
+        .expect("profil bancaire");
+        tx.commit().await.unwrap();
+        let csv =
+            format!("date;montant;ref;details\n2026-05-15;{amount};BANQUE-77;Facture {number}\n");
+        import_1165(
+            &app,
+            &ctx,
+            csv.into_bytes(),
+            &format!("{name}.csv"),
+            Some(profile.id),
+        )
+        .await;
+    }
+
+    let read = read_1165(&proposals_1165(&app, &ctx).await);
+    assert_eq!(read["110"], ("Facture F-2026-0011".into(), Some(1.0)));
+    assert_eq!(read["120"], (String::new(), Some(0.0)));
+}

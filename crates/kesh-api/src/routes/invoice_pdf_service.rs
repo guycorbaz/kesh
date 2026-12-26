@@ -457,7 +457,9 @@ const QR_MESSAGE_MAX_CHARS: usize = 140;
 
 /// Le message libre de la QR : « `<préfixe> <numéro>` », borné à 140 caractères
 /// **sans jamais couper le numéro** (Story 67-1a, D17) : c'est le préfixe qui se
-/// raccourcit — le rapprochement lit le numéro par contenance. Un numéro qui
+/// raccourcit — le rapprochement cherche dans la communication le numéro
+/// **complet** (`kesh_reconciliation::matching::cites_number`, Story 116-5), pour
+/// qui paie sans référence QR. Un numéro qui
 /// dépasserait seul la borne est gardé en entier jusqu'à elle.
 fn qr_unstructured_message(prefix: &str, number: &str) -> String {
     let number_len = number.chars().count();
@@ -557,10 +559,7 @@ fn build_qrbill_inputs(
     // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
     // ce que lit le rapprochement. Le message dépend du document (Story 67-1a, D17 :
     // « Rappel N de la facture X ») et de la LANGUE (Story 31-5, #504) ; le
-    // rapprochement lit la contenance du numéro, non le préfixe — limite assumée
-    // (L-P1-2) : avec des numéros courts, « Rappel 1 de la facture 12 » contient
-    // aussi « 1 » ; le montant exact et le `LIMIT` bornent le dégât (une
-    // proposition, jamais une création).
+    // rapprochement y cherche le numéro complet, non le préfixe (Story 116-5).
     // Story 67-1a (D10) : la QR d'un rappel porte le reste dû PLUS les frais non
     // encaissés — le paiement exact `R + frais` est proposé et encaissé (l'excédent
     // au produit des frais). Même référence que la facture ; le message, lui, dit
@@ -1937,9 +1936,9 @@ mod tests {
     /// facture réglée en partie porte le RESTE DÛ PLUS LES FRAIS NON ENCAISSÉS ;
     /// la référence (QRR ou aucune) est celle de la facture, à l'identique — c'est
     /// ce que lit le rapprochement ; le message, lui, dit « Rappel N de la facture
-    /// X », non plus « Facture X ». Note (L-P1-2) : le rapprochement lit le numéro
-    /// par contenance ; « Rappel 1 de la facture 12 » contient aussi « 1 », limite
-    /// assumée (le montant exact et le `LIMIT` bornent le dégât).
+    /// X », non plus « Facture X ». Sans référence QR, le rapprochement y cherche
+    /// le numéro complet, d'une lettre et de six caractères au moins (Story 116-5) :
+    /// « Rappel 1 de la facture 12 » ne désigne ni la 1 ni la 12.
     #[test]
     fn reminder_qr_carries_the_amount_due_and_keeps_the_reference() {
         let amounts = ReminderAmounts {

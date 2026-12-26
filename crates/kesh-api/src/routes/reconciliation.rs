@@ -200,6 +200,9 @@ pub struct TransactionSummary {
     pub amount: String,
     pub currency: String,
     pub counterparty_name: Option<String>,
+    /// Story 116-5 (#223) — la communication du virement, texte brut du relevé ;
+    /// vide s'il n'en donne pas. Champ additif.
+    pub details: String,
 }
 
 /// Story 8-5b §api-response-shapes Pass 1 P-H6 — discriminator candidate
@@ -1893,6 +1896,7 @@ pub async fn get_proposals(
                     amount: tx.amount.normalize().to_string(),
                     currency: tx.currency.clone(),
                     counterparty_name: tx.counterparty_name.clone(),
+                    details: tx.details.clone(),
                 },
                 candidates,
                 notice,
