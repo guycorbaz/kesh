@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: in-progress
+Status: review
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -236,16 +236,16 @@ de l'objet (AC-12).
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
+- [x] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
   schéma comparé.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
-- [ ] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
-- [ ] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
-- [ ] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
-- [ ] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
-- [ ] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
-- [ ] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre se nomme « Loyers et
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
+- [x] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
+- [x] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
+- [x] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
+- [x] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
+- [x] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
+- [x] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre se nomme « Loyers et
   baux » dès le lot A de la 80-6 (même fichier, même étiquette) : ne pas rétablir l'ancien nom. La 80-4c-bis le réécrit
   autour des écrans ; ici, **aucune phrase fausse ne reste** et chaque règle neuve est écrite une fois.
 
@@ -281,7 +281,7 @@ de l'objet (AC-12).
   (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
   tables de la 80-4a inchangé. La 80-5a complète la phrase sur le bail archivé (Q5).
-- [ ] **T9 — Mutations** M1 à M10 consignées ; commit.
+- [x] **T9 — Mutations** M1 à M10 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -387,6 +387,8 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
   `standingOrder` dans chaque élément de la liste (AC-14), demandé par la 80-4c-bis, avec son test ; « supprimer » pour
   `BUILDING_UNIT_IN_USE` (AC-17) ; nom du chapitre et ouverture par le menu (80-6). 18 critères, 11 tâches, 10 mutations,
   aucune question ouverte. *Repris de `ea54be82c` (branche `story/80-4-fiches`) en cours de développement.*
+- 2026-12-26 — **Développement terminé** (T0 à T9 ; T10 et le rejeu de `sidebar-navigation.spec.ts` à l'orchestrateur).
+  Dix mutations sur dix rougissent ; un écart à l'AC-18 (test unitaire du frontend), détail au Dev Agent Record.
 
 ## Dev Agent Record
 
@@ -407,6 +409,92 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
   `sidebar-navigation.spec.ts` ouvre aussi la liste des baux ; plus grand marqueur du manuel : R2000 ; le `grep` des
   sites rend vingt-trois fichiers sous `crates` et `docs`, hors squash.
 
+**T2 — migration.** 113 migrations appliquées sur `kesh_80_4b`. SQL de retour de l'en-tête joué : schéma identique à celui
+d'une base arrêtée à la 112e (`mariadb-dump --no-data`) ; migration rejouée, schéma identique au premier. Le site P6 de
+`migrations_upgrade_path.rs` résout par version : inchangé.
+
+**T9 — mutations**, jouées sur l'arbre final, chacune restaurée et son fichier touché :
+
+| | Tests rouges |
+|---|---|
+| M1 | `chevauchement_refuse`, `chevauchement_d_un_seul_jour_refuse` |
+| M2 | `deux_baux_simultanes_du_meme_objet` |
+| M3 | `chevauchement_d_un_seul_jour_refuse`, `allonger_la_fin_en_chevauchement_refuse` |
+| M4 | `reactivation_en_chevauchement_refusee` |
+| M5 | `bail_archive_ne_bloque_pas` |
+| M6 | `forfait_et_acompte_refuses` |
+| M7 | `locataire_ne_se_change_pas` |
+| M8 | `objet_d_une_autre_societe_refuse` |
+| M9 | `prochain_loyer_trimestriel_saute_au_trimestre`, `prochain_loyer_d_une_entree_en_cours_de_periode`, `prochain_loyer_aucun_si_la_fin_le_precede_au_trimestre` |
+| M10 | `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive` |
+
+Verrou de l'objet retiré **seul** : la fiche annonçait une mutation survivante ; elle **rougit**
+(`deux_baux_simultanes_du_meme_objet`), parce que le test attend nommément la requête `FOR UPDATE` de l'objet. Ce n'est
+pas une preuve que le refus manquerait sans ce verrou.
+
+**Contrôles exécutés après la restauration.** `cargo fmt --check` ; clippy `-D warnings` sur tout le workspace ; binaires
+entiers de kesh-core, kesh-db et kesh-i18n : 3766 verts, 3 ignorés ; kesh-api, `lib` et onze binaires (`leases_e2e`,
+`buildings_e2e`, `textes_coherents`, les deux registres d'audit, export et import d'installation, `exports_global_e2e`,
+`onboarding_audit_e2e`, `services_motif`, `services_rollout`) : 1536 verts, 9 ignorés. Frontend : `check` sans erreur,
+`lint-i18n-ownership`, 11119 tests unitaires, `build`. Les deux manuels compilent sur une copie hors dépôt, sans renvoi
+indéfini. **Non exécutés** : gate complet, E2E complet et `sidebar-navigation.spec.ts` (T7, T10), laissés à
+l'orchestrateur.
+
 ### Completion Notes List
 
+- AC-1 à AC-18 réalisés ; T10 reste à l'orchestrateur, et le rejeu de `sidebar-navigation.spec.ts` du T7 avec lui.
+- **Écart à l'AC-18** : trois tests unitaires de `lease-helpers.test.ts` comparent le guide de l'API à la table des refus
+  de l'écran. Aucun fichier de production ne change ; le test porte une liste close des **six** codes neufs sans place à
+  l'écran, que la **80-4c-bis** doit vider.
+- **Au-delà des tests de la fiche** : deux tests d'interblocage rejoué (création, archivage), la suppression d'un objet
+  qui attend la création de son bail, la requête de liste illisible (`400` JSON).
+- **Manuel** : règles neuves R2001 à R2016 ; Q3 à R1946. PDF non régénérés.
+- **Recette visuelle** : aucun écran touché, aucune capture.
+- **Bases persistantes à recréer** : la migration change d'empreinte ; toute base qui porte l'ancienne (`kesh` de dev,
+  `kesh_80_4a`, installations de démonstration de la branche) refuse de démarrer. À partir d'ici, elle ne se récrit plus
+  sans accord du Project Lead.
+- La 80-4a n'est pas fusionnée ici avec ses derniers correctifs : `docs/api-external.md` et `factures-recurrentes.tex`
+  sont touchés des deux côtés.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4b-bail-repris-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/exports/global.rs`
+- `crates/kesh-api/src/pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/tests/admin_full_export_e2e.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/leases_e2e.rs`
+- `crates/kesh-api/tests/onboarding_audit_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/leases/mod.rs`
+- `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261224000002_leases.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/lease.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/repositories/buildings.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/leases_repository.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`
+- `docs/migrations-idempotence-audit.md`
+- `frontend/src/lib/features/leases/lease-helpers.test.ts`
+- `frontend/tests/e2e/leases.spec.ts`
