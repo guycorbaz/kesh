@@ -1,6 +1,6 @@
 # Story 118-8 : un lot de rappels respecte le délai du niveau (#2272)
 
-Status: in-progress
+Status: review
 
 *Epic 118, story 118-8 ; issue [#2272](https://github.com/guycorbaz/kesh/issues/2272) (`bug`, **P2**, v0.31.0). **Code serveur, sans migration.** L'API gagne un code d'erreur dans `failed[]` ; aucune route, aucun champ. Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui de la 118-1 (`fe1e82382`) pour le manuel. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -71,13 +71,13 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 
 ## Tâches
 
-- [ ] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2, **et du commit #2052 de la 118-5** : `invoice_email.rs` y date `sent_at` par `state.horloge`. Relire les lignes citées. Comparer `invoice_reminders.rs` avec l'Epic 72.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé), dans `invoice_send_email_e2e.rs`. **Une seule horloge** : chaque test l'arrête par `common::horloge::avec_horloge`, et date ses rappels antérieurs par `reminder_at`. Instants au tableau ci-dessous.
-- [ ] **T2 — `kesh-db`** : fonction pure de la date (D1), lecture groupée (D4), tests unitaires. Les tests existants de l'éligibilité restent verts, inchangés.
-- [ ] **T3 — `kesh-api`** : contrôle du lot (D2, D3, D5) ; doc-comments de `send_reminder_batch` et de `send_one_batch_reminder`.
-- [ ] **T4 — Tests existants** (prémisse 9). `s671_a_reissue…` met le délai du niveau 3 à zéro. Les tests de lot reçoivent une échéance à trente jours avant `aujourd_hui_test()`, posée après le montage. Rejouer le binaire à l'heure réelle, puis sous `KESH_TEST_INSTANT` = `2026-03-10T23:30:00Z`, `2027-01-04T10:00:00Z` et `2029-06-15T10:00:00Z` : **tout vert aux quatre**, `s671_a_reissue…` compris, puisque #2052 a levé son exception.
-- [ ] **T5 — Écran** : libellé et date ; catalogues ; `sitesTotal` et gardes i18n recomptés.
-- [ ] **T6 — `docs/api-external.md`** (texte ci-dessous). **T7 — Manuel. T8 — E2E. T9 — Recette visuelle.**
+- [x] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2, **et du commit #2052 de la 118-5** : `invoice_email.rs` y date `sent_at` par `state.horloge`. Relire les lignes citées. Comparer `invoice_reminders.rs` avec l'Epic 72.
+- [x] **T1 — Tests rouges d'abord** (commit séparé), dans `invoice_send_email_e2e.rs`. **Une seule horloge** : chaque test l'arrête par `common::horloge::avec_horloge`, et date ses rappels antérieurs par `reminder_at`. Instants au tableau ci-dessous.
+- [x] **T2 — `kesh-db`** : fonction pure de la date (D1), lecture groupée (D4), tests unitaires. Les tests existants de l'éligibilité restent verts, inchangés.
+- [x] **T3 — `kesh-api`** : contrôle du lot (D2, D3, D5) ; doc-comments de `send_reminder_batch` et de `send_one_batch_reminder`.
+- [x] **T4 — Tests existants** (prémisse 9). `s671_a_reissue…` met le délai du niveau 3 à zéro. Les tests de lot reçoivent une échéance à trente jours avant `aujourd_hui_test()`, posée après le montage. Rejouer le binaire à l'heure réelle, puis sous `KESH_TEST_INSTANT` = `2026-03-10T23:30:00Z`, `2027-01-04T10:00:00Z` et `2029-06-15T10:00:00Z` : **tout vert aux quatre**, `s671_a_reissue…` compris, puisque #2052 a levé son exception.
+- [x] **T5 — Écran** : libellé et date ; catalogues ; `sitesTotal` et gardes i18n recomptés.
+- [x] **T6 — `docs/api-external.md`** (texte ci-dessous). **T7 — Manuel. T8 — E2E. T9 — Recette visuelle.**
 - [ ] **T10 — Gates** : complet dès qu'un fichier de `kesh-db/src/repositories` change ; E2E complet au dernier commit de code ; `textes_coherents`.
 
 ### Tests et mutations
@@ -161,6 +161,33 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 
 **Étape 0**, à `a3d09fdaf` (tête de la 118-7). Les prémisses tiennent ; deux lignes ont bougé. `send_one_batch_reminder` est à `:1296` (citée `:1300`) ; l'instant de l'envoi, cité `Utc::now()` `:725`, est désormais `state.horloge.maintenant().naive_utc()`, lu après le verrou (118-5, #2052) : la prémisse 10 est levée. `aujourd_hui = state.horloge.aujourd_hui()` reste lu une fois avant la boucle. `company_dunning_settings::find_by_company` existe et n'écrit rien. `s671_a_reissue…` est à `:3338` (citée `:3294`). Epic 72 sur `invoice_reminders.rs` : cinq lignes, hors de `current_level_in_tx`.
 
+**Ce qui est fait**
+
+- `dunning_eligibility::next_reminder_due_on` (D1) : la seule règle de date, appelée par la liste et par le lot. Elle rend `None` sans échéance, sans niveau suivant ou hors plage.
+- `invoice_reminders::current_level_and_last_in_tx` (D4), `company_dunning_settings::DEFAULT_GRACE_PERIOD_DAYS` (D5, tenue au `DEFAULT` de la colonne par un test).
+- `send_reminder_batch` lit une fois niveaux, grâce et jour (`ReglesDuLot`) ; `send_one_batch_reminder` juge le délai sous le verrou de la facture, juste après `NO_NEXT_LEVEL` (D2, D3).
+- Écran : `reminderFailureText` et la clé `reminders-error-not-due-yet` aux quatre catalogues (D7) ; `sitesTotal` 5843 → 5844. La liste `reminders-error-` et son compte de 15 ne changent pas : la clé neuve est littérale au code, non composée.
+- Manuel : R2083. Guide de l'API : la puce de la fiche.
+
+**Ce qui a tourné** (base `kesh_118_8`)
+
+- Rouge avant le code : `invoice_send_email_e2e`, 8 échecs sur 67, tous parmi les 11 tests neufs. Les trois autres neufs (délai zéro, gardes qui l'emportent, envoi seul et manuel) décrivent ce qui ne change pas ; M4, M10 et M11 les rougissent.
+- Après : 299/299 sur les binaires ciblés — `invoice_send_email_e2e` (67), `services_motif`, `services_rollout`, `textes_coherents`, et ceux des rappels de `kesh-db` et de `kesh-api`.
+- `invoice_send_email_e2e` sous `KESH_TEST_INSTANT` `2026-03-10T23:30:00Z`, `2027-01-04T10:00:00Z` et `2029-06-15T10:00:00Z` : 67/67 chaque fois, comme à l'heure réelle.
+- 13 mutations sur 13 rouges (M1 à M13) ; M12 par Vitest.
+- `cargo fmt --check`, `clippy --workspace --all-targets -D warnings` : propres. `npm run check` : 0 erreur ; `lint-i18n-ownership` : PASS ; `npm run build` : réussi. Vitest `shared`, `features/reminders` et écran des rappels : 1052/1053, seul `sitesTotal` à recompter ; corrigé, puis `i18n-keys` et `features/reminders` 70/70.
+- Playwright `reminders.spec.ts` et `homepage-reminders.spec.ts` : 15/15.
+- **Non joués, laissés à l'orchestrateur** : gate complet (obligatoire, `kesh-db/src/repositories` change), E2E complet, contrôle du PDF aplati (les PDF se régénèrent à la release).
+
+**Recette visuelle** : `kesh-gate-logs/s118-8/` (et non `e118/118-8/`, consigne de l'orchestrateur pour la 118-7), `avant-apres.html` et trois captures.
+
+**Écarts** : dix-neuf tests existants reçoivent l'échéance à trente jours, y compris ceux que le lot refuse avant de lire l'échéance ; un seul outil, un seul geste. Un test de plus que la fiche : facture sans échéance, `dueOn` à `null`.
+
+**Angle mort du niveau créé avant toute ouverture des rappels, rejoué** (test jetable, non commité ; rien n'est corrigé). Le défaut existe. `POST /dunning-levels` rend `201` ; ensuite `GET /dunning/reminders` et `GET /company/dunning-settings` rendent `409 RESOURCE_CONFLICT`, « Ressource déjà existante », à chaque appel. `GET /dunning-levels` et le lot répondent (`200`). Supprimer le niveau par l'API rétablit tout : la lecture suivante sème les trois niveaux.
+
+### Change Log
+
+- **2026-12-26** — Développement terminé (Opus 5.6), `review`. Revue de code à lancer.
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/5, remédiée en un lot (Opus 5.6). M1 : une seule horloge, instants et dates attendus écrits ; la story passe après #2052 (118-5), qui supprime la seconde horloge et que le rapport ne citait pas. LOW : délais différents et rappel à 22 h 30 UTC pour M5 et M6 ; texte du guide de l'API écrit et placé (le guide nommait déjà la route à deux codes, contrairement au rapport) ; ⚠️ expliqué ; retouche de R1986 retirée ; lecture de la grâce nommée. Q1 devient une décision. Passe ciblée à lancer.
 - **2026-12-26** — Validation, passe 2 (Sonnet, ciblée, sur `4dd0f63f7..02eaebbf9`) : 0/0/0/4, remédiée en un lot, texte seul, contrôlée au `grep` (Opus 5.6). Prémisse 10 au futur ; #2052 à T0 ; état de départ et instants de tous les cas ; D5 corrigée : sans ligne de réglages, grâce de 5 jours, celle de la liste. La règle du délai ne change pas. Mutations : 12 → 13. **Validation terminée, `ready-for-dev`.**

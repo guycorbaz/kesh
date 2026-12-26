@@ -1994,6 +1994,6 @@ development_status:
   118-3-contact-en-double: ready-for-dev  # #1358 P2 (reclassée le 2026-12-26) ; validation terminée le 2026-12-26 en 4 passes (Fable 0/0/1/7, Sonnet 0/0/1/2, Haiku 0/0/2/2, Sonnet 0/0/0/3, remédiées)
   118-5-tests-et-dette: review  # 2026-12-26 développée (Opus 5.6), revue de code terminée (0/0/0/3), gate complet et E2E complet à passer ; 2026-12-26 validation terminée, trois passes ; onze issues ; n'attend pas la TVA
   118-7-facture-email-reponse-perdue: review  # #2271 P2 ; après les 118-1 et 118-2 ; validation terminée le 2026-12-26 (P1 Fable 0/0/0/4, remédiée)
-  118-8-lot-de-rappels-delai: in-progress  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
+  118-8-lot-de-rappels-delai: review  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
   118-6-documentation-ci-et-solde: backlog  # lot sans risque et solde de l'epic (la dernière ; plafond de quatre issues à confirmer par Guy) ; #2006 et sa règle clippy ; fiche à écrire ; #2006 et #2220 attendent les Epics 86 et 87 dans main
   epic-118-retrospective: optional
