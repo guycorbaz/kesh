@@ -6865,13 +6865,13 @@ contact-form-is-client-locked-hint = This contact has { $count } issued invoices
 invoice-validate-contact-marked-client = The contact on this invoice was not a client: Kesh ticked its “Client” box.
 
 # Leases — screen (Story 80-1b)
-nav-recurring-invoices = Recurring invoices
-leases-page-title = Recurring invoices
+nav-loyers-baux = Rents and leases
+nav-leases = Leases
+leases-page-title = Leases
 leases-page-description = Lease records prepare the month's rent invoices.
 leases-new-title = New lease
 leases-detail-title = Lease record
 leases-detail-description = { $tenant } — { $object }
-leases-section-leases = Leases
 leases-new-button = New lease
 leases-include-archived = Show archived leases
 leases-empty = No lease. A lease record holds, for a tenant and a rented property, the rent with its history, the account and the VAT: create the first one with the "New lease" button.

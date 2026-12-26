@@ -103,11 +103,11 @@
 </script>
 
 <svelte:head>
-	<title>{i18nMsg('leases-page-title', 'Factures récurrentes')} — Kesh</title>
+	<title>{i18nMsg('leases-page-title', 'Baux')} — Kesh</title>
 </svelte:head>
 
 <PageHeader
-	title={i18nMsg('leases-page-title', 'Factures récurrentes')}
+	title={i18nMsg('leases-page-title', 'Baux')}
 	description={i18nMsg(
 		'leases-page-description',
 		'Les fiches de bail préparent les factures de loyer du mois.'
@@ -123,11 +123,7 @@
 	{/snippet}
 </PageHeader>
 
-<section aria-labelledby="leases-section-title">
-	<h2 id="leases-section-title" class="mb-3 text-lg font-semibold text-text">
-		{i18nMsg('leases-section-leases', 'Baux')}
-	</h2>
-
+<div>
 	<div class="mb-4 flex items-center gap-2">
 		<input
 			id="leases-include-archived"
@@ -238,4 +234,4 @@
 		/>
 		</div>
 	{/if}
-</section>
+</div>

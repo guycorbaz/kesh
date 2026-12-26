@@ -6963,13 +6963,13 @@ contact-form-is-client-locked-hint = Ce contact a { $count } factures émises : 
 invoice-validate-contact-marked-client = Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».
 
 # Fiches de bail — écran (Story 80-1b)
-nav-recurring-invoices = Factures récurrentes
-leases-page-title = Factures récurrentes
+nav-loyers-baux = Loyers et baux
+nav-leases = Baux
+leases-page-title = Baux
 leases-page-description = Les fiches de bail préparent les factures de loyer du mois.
 leases-new-title = Nouveau bail
 leases-detail-title = Fiche de bail
 leases-detail-description = { $tenant } — { $object }
-leases-section-leases = Baux
 leases-new-button = Nouveau bail
 leases-include-archived = Afficher les baux archivés
 leases-empty = Aucun bail. Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte et la TVA : créez la première avec le bouton « Nouveau bail ».
