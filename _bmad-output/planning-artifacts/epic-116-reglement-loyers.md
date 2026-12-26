@@ -180,6 +180,7 @@ Les fiches emploient ces numéros.
 | Q10 (116-5) | Un fragment de numéro dans la référence ne vaut plus que la demi-note ? | **Oui**, pour toutes les factures client. |
 | Q11 (116-5) | Couper la 116-5 ? | **Oui** : 116-5 (numéro) et 116-6 (nom, doute, ligne en attente). |
 | Q12 (116-2a) | Pour un loyer, jamais de compte d'écart, quel que soit le seuil ? | **Non.** Jusqu'au seuil des paramètres de facturation, demander à chaque fois : garder dû ou abandonner, avec le rappel des abandons du bail sur douze mois. Au-delà, toujours une créance. |
+| Q13 (116-2a) | Un seul virement règle plusieurs loyers, et il manque quelques centimes : que faire, puisqu'un règlement groupé les solde tous ? | **Ne rien remplir d'avance** : dès qu'un loyer est du lot, l'utilisateur choisit le compte de la différence. Garder le reste dû dans ce cas : Epic 117. |
 
 ### Choix de l'orchestrateur, dits au Project Lead
 
@@ -198,21 +199,6 @@ Ils valent tant que le Project Lead ne les défait pas.
 |---|---|---|
 | Q6 (116-3) | Le nom d'un cotitulaire ou du conjoint doit-il faire reconnaître le payeur ? | **Oui, à l'Epic 117**, par une issue à part. |
 | Q7 (116-4) | Plafond de la story de solde ? | **Quatre issues.** |
-| Q13 (116-2a) | Un seul virement règle plusieurs loyers, et il manque quelques centimes : que faire ? | **B**, ci-dessous. |
-
-**Q13.** Exemple inventé : janvier et février, 1500.00 chacun, un virement de 2999.97. Kesh règle plusieurs factures par un seul
-virement en les soldant **toutes** : il ne sait pas, aujourd'hui, garder 3 centimes dus dans ce cas. Jusqu'au seuil des paramètres
-de facturation :
-
-- **A. Ne rien changer** : le compte d'arrondi est déjà rempli, un clic sur *Enregistrer* abandonne les 3 centimes.
-- **B. Ne rien remplir d'avance** (recommandée) : dès qu'un loyer est du lot et que le paiement est inférieur, le champ du compte
-  reste vide et *Enregistrer* attend. Rien n'est abandonné sans un choix. **Mais B ne permet pas de garder le reste dû** : elle
-  oblige seulement à décider du compte où va la différence.
-- **C. Refuser** : le virement ne se règle pas par cette fenêtre. Il reste alors en attente, car aucun autre chemin éprouvé ne règle plusieurs
-  loyers par un seul virement en gardant un reste dû.
-
-Garder un reste dû dans ce cas demande un développement au serveur, renvoyé à l'Epic 117. Des virements séparés, un par loyer, ne sont pas
-concernés : Kesh pose la question pour chacun.
 
 ## Risques
 
