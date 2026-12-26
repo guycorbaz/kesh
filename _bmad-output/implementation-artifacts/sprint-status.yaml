@@ -1711,9 +1711,15 @@ development_status:
   80-1b-fiche-de-bail-ecran: done  # 2026-12-11 close : gate complet vert (gate-ci 7653/0, E2E 703 + 7 KF-029, tête 533ea54a2) ; développée le 2026-12-10, gate complet et E2E complet à faire ; validation close le 2026-12-10 (P1 à P3) ; fiche de bail, écran (liste, fiche, menu) et chapitre « Factures récurrentes », recette visuelle, E2E ; dépend de 80-1a ; refs #223
   80-1c-code-tva-du-bail: done  # 2026-12-25 close : gate complet vert (run 80-1c-final, tête 895fd1108 : gate-ci 10061/0, front 10967, E2E 898 passés, 7 KF-029 + 1 échec de pollution `vat-return-correction.spec.ts:113`, vert rejoué seul, run 80-1c-vrc) ; revue en 5 passes
   80-1d-baux-a-la-charte: done  # 2026-12-25 close : gate complet vert (run 80-1d, tête b36ae6fdc : gate-ci 10061/0, front 11006, E2E 900 passés, 7 KF-029 + 1 KF-077 `supplier-invoice-vat-codes.spec.ts:323`) ; revue en 2 passes ; écarts assumés en issues #2236 à #2247
-  80-2a-lot-du-mois-serveur: backlog  # brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
-  80-2b-lot-du-mois-ecran: backlog  # écran du lot, aperçu, compte rendu, PDF du lot ; refs #223
-  80-2c-prorata-entree-sortie: backlog  # prorata du loyer du mois d'entrée et du mois de sortie (décision de Guy du 2026-12-05 : « à ajouter rapidement ») ; refs #223
+  # 2026-12-26 — refonte de l'epic (planning-artifacts/epic-80-baux-loyers.md) : clés 80-2a, 80-2b et 80-2c retirées,
+  # non réemployées — 80-2a-lot-du-mois-serveur (→ 80-5a ; sa fiche reste, marquée « remplacée »),
+  # 80-2b-lot-du-mois-ecran (→ 80-5b), 80-2c-prorata-entree-sortie (→ 117-2, Epic 117). Ordre : 80-4a, 80-4b, 80-5a, 80-5b ;
+  # 80-4c en parallèle de la 80-5a ; 80-3 en dernier.
+  80-4a-immeubles-objets-serveur: backlog  # 2026-12-26 fiche rédigée, à valider ; immeubles et objets, serveur ; migration des baux récrite sur place (1re fois) ; refs #223
+  80-4b-bail-repris-serveur: backlog  # 2026-12-26 fiche rédigée, à valider ; objet, périodicité, régime des charges, refus de chevauchement ; migration des baux récrite sur place (2e fois) ; dépend de 80-4a ; refs #223
+  80-4c-immeubles-objets-bail-ecrans: backlog  # écrans des immeubles, des objets et de la fiche de bail reprise ; dépend de 80-4a et 80-4b ; refs #223
+  80-5a-lot-par-periode-serveur: backlog  # 2026-12-26 fiche rédigée, à valider ; remplace la 80-2a ; lot par période, état du mois, validation en lot, période dans la QR ; migration neuve invoice_lease_link ; dépend de 80-4b et de la réponse sur la TVA d'une facture de plusieurs mois ; refs #223
+  80-5b-lot-ecran-pdf: backlog  # écran du lot, compte rendu, PDF du lot ; dépend de 80-5a et 80-4c ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
