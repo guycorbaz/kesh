@@ -3,7 +3,7 @@
 //!
 //! Le mécanisme (sqlx-mysql 0.8.6, `connection/executor.rs`) : toute requête
 //! `sqlx::query…`, même sans paramètre (la préparation dépend de la présence
-//! d'arguments, non de leur nombre ; seul `execute(&str)` part en texte),
+//! d'arguments, non de leur nombre ; `execute(&str)` et `raw_sql` partent en texte),
 //! envoie `COM_STMT_PREPARE` la première fois qu'une connexion la voit, puis
 //! lit la réponse (`prepare_statement`). `run()` inscrit l'attente
 //! d'un résultat (`Waiting::Result`) **avant** l'envoi ; si la future est
@@ -104,7 +104,7 @@ const COMMANDES_SANS_REPONSE: [u8; 3] = [0x01, 0x18, 0x19];
 ///
 /// Seules les préparations envoyées pendant le gel sont touchées : en sqlx
 /// 0.8, toute requête `sqlx::query…`, même sans paramètre, passe par
-/// `COM_STMT_PREPARE` (seul `execute(&str)` part en texte), et un identifiant
+/// `COM_STMT_PREPARE` (`execute(&str)` et `raw_sql` partent en texte), et un identifiant
 /// réécrit sur une instruction que le client exécute ensuite la rendrait
 /// introuvable. L'instruction abandonnée, elle, n'est jamais exécutée.
 #[derive(Clone, Default)]
