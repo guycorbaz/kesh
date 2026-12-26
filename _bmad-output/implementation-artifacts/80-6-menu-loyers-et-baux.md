@@ -475,6 +475,9 @@ Aucune ouverte.
   corrigé. Laissés : L4 (aucune attente d'une ligne ne prouve qu'une navigation interne est finie ; les dix-huit appels
   partent d'une page stable, et l'échec serait bruyant) ; L5, angle mort déclaré, du ressort de #1785 et #1881 ; les
   simulations recopiées de `layout-menu.test.ts` (L6), les `vi.mock` se partageant mal.
+- 2026-12-26 — **Lot A, revue de code, passe 2** (ciblée, contexte frais, Sonnet 5.6, `e265b530f`) : 0/0/0/1, un fichier
+  oublié à la liste des fichiers, ajouté. **Revue du lot A terminée** en deux passes, tendance 0/0/0/6 → 0/0/0/1. Restent
+  le gate complet et l'E2E complet.
 
 ## Dev Agent Record
 
@@ -546,7 +549,7 @@ Lot A
   `frontend/src/lib/shared/utils/sidebar-accordion.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`,
   `frontend/src/lib/shared/i18n-replis-objets.test.ts`
 - `frontend/tests/e2e/helpers/menu.ts` (neuf), `frontend/tests/e2e/leases.spec.ts`,
-  `frontend/tests/e2e/sidebar-navigation.spec.ts`
+  `frontend/tests/e2e/sidebar-navigation.spec.ts`, `frontend/tests/e2e/company-name-header.spec.ts`
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
 - `docs/manual/fr/chapitres/utilisateur/` : `factures-recurrentes.tex`, `bienvenue-dans-kesh.tex`, `premiers-pas.tex`
 - `_bmad-output/implementation-artifacts/` : cette fiche, `sprint-status.yaml`
