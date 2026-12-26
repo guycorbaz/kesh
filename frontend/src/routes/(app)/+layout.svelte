@@ -444,7 +444,7 @@
 						class="kesh-sidebar-group-toggle flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
 					>
 						<span>{getGroupLabel(group)}</span>
-						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 transition-transform" aria-hidden="true" />
+						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 shrink-0 transition-transform" aria-hidden="true" />
 					</button>
 					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">
