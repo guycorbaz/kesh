@@ -53,7 +53,8 @@ afin que Kesh sache quand et quoi facturer, et refuse de louer deux fois le mêm
   dans `leases` **seule**, sous verrou partagé ; `LeaseDesignation` et `ParentDesignation::details` (`errors.rs` de
   `kesh-db`) le rendent en `objectLabel`.
 - **Sauvegarde et export** — `backup.rs` (`TABLES_TO_TRUNCATE`, `ABSENCES_ADMISES_EPIC_37` : `lease_rents`) ;
-  `exports/global.rs` ; `exports/csv_tables.rs` (`serialize_leases_csv`, `serialize_lease_rents_csv`).
+  `exports/global.rs` ; `exports/csv_tables.rs` (`serialize_leases_csv`, `serialize_lease_rents_csv`). Garde des décimales
+  d'`exports_global_e2e.rs` : `(54, 33, 18, 3)` après la 80-4a, `(55, 33, 19, 3)` ici (`charges_amount`).
 - **Tous les sites** : `grep -rln "object_label\|objectLabel\|lease_rents" crates docs` rend, hors squash, vingt-trois
   fichiers au 2026-12-26 ; ce `grep` se rejoue au T0 et à la fin (seuls restent les emplois voulus d'`objectLabel`).
 - **Écran** — `frontend/src/lib/features/leases/`, `frontend/src/routes/(app)/leases/` et
@@ -75,17 +76,18 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
 ### Base
 
 1. **AC-1 — `leases`** : perd `object_label`, `object_address` et `chk_leases_object_label_not_empty` ; gagne
-   `unit_id BIGINT NOT NULL` (`fk_leases_unit` → `building_units`, `RESTRICT`), `billing_months TINYINT NOT NULL DEFAULT 1`
-   (`chk_leases_billing_months` : 1, 3, 6, 12), `billing_anchor_month TINYINT NOT NULL DEFAULT 1`
-   (`chk_leases_billing_anchor_month` : 1 à 12), `standing_order BOOLEAN NOT NULL DEFAULT FALSE`, et
-   `idx_leases_unit (unit_id, active)`. Le reste ne bouge pas.
-2. **AC-2 — `lease_amounts`** remplace `lease_rents` : `lease_id` (`fk_lease_amounts_lease`, `RESTRICT`), `valid_from`,
-   `uq_lease_amounts_lease_date`, `rent_amount DECIMAL(19,2)` (`chk_lease_amounts_rent` : `> 0`, `<= 1 000 000 000`),
-   `charges_regime VARCHAR(16) NOT NULL DEFAULT 'included'` (`chk_lease_amounts_regime` : quatre valeurs),
-   `charges_amount DECIMAL(19,2) NULL` (`chk_lease_amounts_charges` : présent et `> 0` si et seulement si le régime est
-   `flat` ou `advance`).
+   `unit_id BIGINT NOT NULL` (`fk_leases_unit` → `building_units`, `RESTRICT`),
+   `billing_months TINYINT NOT NULL DEFAULT 1` (`chk_leases_billing_months` : 1, 3, 6, 12),
+   `billing_anchor_month TINYINT NOT NULL DEFAULT 1` (`chk_leases_billing_anchor_month` : 1 à 12),
+   `standing_order BOOLEAN NOT NULL DEFAULT FALSE`, et `idx_leases_unit (unit_id, active)`. Le reste ne bouge pas.
+2. **AC-2 — `lease_amounts`** remplace `lease_rents` : `id` et `created_at` gardés, `lease_id`
+   (`fk_lease_amounts_lease`, `RESTRICT`), `valid_from`, `uq_lease_amounts_lease_date`, `rent_amount DECIMAL(19,2)`
+   (`chk_lease_amounts_rent` : `> 0`, `<= 1 000 000 000`), `charges_regime VARCHAR(16) NOT NULL DEFAULT 'included'`
+   (`chk_lease_amounts_regime` : quatre valeurs), `charges_amount DECIMAL(19,2) NULL` (`chk_lease_amounts_charges` :
+   présent et `> 0` si et seulement si le régime est `flat` ou `advance`).
 3. **AC-3 — Suites de la migration**, comme à la 80-4a : en-tête et date de récriture, SQL de retour **qui a tourné**
-   (`lease_amounts`, `leases`, `building_units`, `buildings`, ligne de `_sqlx_migrations`), empreinte, squash, ligne
+   (`lease_amounts`, `leases`, `building_units`, `buildings`, ligne de `_sqlx_migrations`), schéma défait égal à celui
+   d'une base arrêtée à la migration précédente (`mariadb-dump --no-data`), empreinte, squash, ligne
    d'audit (113 migrations, inchangé), sites de P6 relus. Bases persistantes recréées, et la liste des autres demandée à
    l'orchestrateur. Après cette story, la migration ne se récrit plus sans accord du Project Lead.
 
@@ -106,31 +108,36 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
    01.11.2026) ; semestre ancré en juillet ; année ancrée en octobre ; mois simple ; février bissextile.
 7. **AC-7 — Prochain loyer.** `prochain_loyer_facturable` reçoit la périodicité : la première date `>=` au prochain 1er
    où une période du bail commence. Une période commence au début de sa grille ou, pour la première, au 1er du mois de
-   l'entrée. Pour un bail mensuel, le résultat est **identique** à l'actuel (les tests existants restent, sans changer
+   l'entrée (réponse attendue : Q2 de la 80-5a). **Une seule fonction pure** porte cette règle ; la 80-5a l'appelle. Pour
+   un bail mensuel, le résultat est **identique** à l'actuel (les tests existants restent, sans changer
    d'attente). L'avertissement `vatCodeIssue` se juge donc à la date de la prochaine facture réelle.
 
 ### Dépôt
 
-8. **AC-8 — Refus de chevauchement.** Deux baux **non archivés** du même objet dont les dates se touchent, bornes
+8. **AC-8 — Refus de chevauchement.** Deux baux non archivés (Q5) du même objet dont les dates se touchent, bornes
    comprises, une fin absente valant « sans fin » : `409 LEASE_UNIT_OVERLAP`,
    `details { leaseId, tenantName, startDate, endDate }` du premier bail en conflit (par date d'entrée). Un bail qui finit
-   le 31 et un autre qui commence le 1er suivant ne se chevauchent pas. Le contrôle joue à la **création**, au **`PUT`**
-   (dates changées) et à la **réactivation**.
-9. **AC-9 — Verrous.** Ordre unique : société, compte du loyer, immeuble (partagé), **objet (`FOR UPDATE`)**, fiche,
-   lignes. La lecture des baux de l'objet se fait **après** ce verrou et est elle-même **verrouillante** : une lecture
-   simple verrait l'instantané du début de transaction. Les écritures passent sous `retry_on_deadlock`. L'objet d'un bail
-   ne changeant pas (AC-11), sa pré-lecture avant le verrou est stable.
+   le 31 et un autre qui commence le 1er suivant ne se chevauchent pas. Le contrôle joue à la **création**, à
+   **chaque `PUT` qui écrit** et à la **réactivation**.
+9. **AC-9 — Verrous.** Ordre unique : société, compte du loyer, **objet (`FOR UPDATE`)**, fiche, lignes. L'immeuble ne se
+   verrouille pas. Dans la transaction : (a) `guard_rent_account_in_tx` ; (b) pré-lecture **simple** de l'objet et de son
+   immeuble (société, `active`), ou de l'objet de la fiche au `PUT` et à la réactivation, stable puisqu'il ne change pas
+   (AC-11) ; (c) verrou de la ligne de l'objet, par son identifiant, où `active` se relit ; (d) lecture **verrouillante**
+   des baux de l'objet. C'est le verrou de l'objet qui sérialise. Mais la pré-lecture (b) a ouvert l'instantané de la
+   transaction (`REPEATABLE READ`, première lecture non verrouillante) : une lecture simple en (d) manquerait un bail
+   validé pendant l'attente. Les écritures passent sous `retry_on_deadlock`.
 10. **AC-10 — Objet disponible.** À la création : objet introuvable ou d'une autre société → `400 LEASE_UNIT_INVALID` ;
-    objet ou immeuble archivé → `400 LEASE_UNIT_ARCHIVED` ; `details { field: "unitId" }`. Contrôle sous le verrou
-    d'AC-9. À la réactivation : objet ou immeuble archivé → même refus. Au `PUT` : pas de recontrôle, un objet archivé
-    depuis n'empêche pas de modifier la fiche.
+    objet ou immeuble archivé → `400 LEASE_UNIT_ARCHIVED` ; `details { field: "unitId" }`. Contrôle dans la
+    transaction (AC-9, b et c). À la réactivation : objet ou immeuble archivé → même refus. Au `PUT` : pas de
+    recontrôle, un objet archivé depuis n'empêche pas de modifier la fiche.
 11. **AC-11 — Ni le locataire ni l'objet ne changent.** Un `PUT` dont `contactId` ou `unitId`, présent, diffère de la
     fiche → `409 LEASE_TENANT_IMMUTABLE` ou `409 LEASE_UNIT_IMMUTABLE`, `details { field }`. Absent ou égal : admis.
-    `check_tenant` ne sert plus qu'à la création. Une erreur de saisie se corrige en archivant la fiche et en en créant une
-    neuve : l'archivée ne compte pas au chevauchement.
+    `check_tenant` ne sert plus qu'à la création. Une erreur de saisie se corrige en archivant la fiche et en en créant
+    une neuve : l'archivée ne compte pas au chevauchement.
 12. **AC-12 — Objet et immeuble cités** (refus reporté de la 80-4a) : effacer un objet que porte un bail, archivé
-    compris → `409 BUILDING_UNIT_IN_USE`, `details { leaseId }`, sous le verrou de l'objet ; la clé `RESTRICT` se
-    traduit de même. Archiver un objet ou un immeuble loué reste admis (Q4).
+    compris → `409 BUILDING_UNIT_IN_USE`, `details { leaseId }`, sous le verrou de l'objet, pris aussi par la
+    création d'un bail ; la clé `RESTRICT` reste en base, sans traduction, inatteignable sous ce verrou. Archiver un
+    objet ou un immeuble loué reste admis (Q4).
 13. **AC-13 — Sans changement** : la garde du compte du loyer, le code TVA, le verrou optimiste, le `PUT` sans changement
     (`is_no_op_change` compare les champs neufs), l'audit (instantané : `unitId`, `unitLabel`, `buildingId`,
     `buildingName`, périodicité, ordre permanent, lignes avec régime).
@@ -142,8 +149,9 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     chargesAmount? }`) à la place de `rents` ; `objectLabel` et `objectAddress` disparaissent. Réponses : `unit { id,
     label }`, `building { id, name, address }`, la périodicité, `standingOrder`, `amounts`, `currentRent`,
     `currentChargesRegime`. Liste : triée par locataire, immeuble, objet ; recherche sur les trois ; filtres
-    `buildingId` et `unitId` (demandés par la 80-4c). Ordre des refus : `POST` — règles, locataire, objet, code TVA,
-    compte, chevauchement ; `PUT` — introuvable, archivée, version, immuables, règles, code TVA, compte, chevauchement.
+    `buildingId` et `unitId` (demandés par la 80-4c). Ordre des refus, celui du code (la route
+    contrôle avant la transaction, le compte ouvre celle-ci) : `POST` — règles, locataire, code TVA, compte, objet,
+    chevauchement ; `PUT` — introuvable, archivée, version, immuables, règles, code TVA, compte, chevauchement.
 15. **AC-15 — Plan comptable.** `first_lease_designating_in_tx` continue de verrouiller `leases` **seule** ; le libellé
     vient d'une seconde lecture, simple, de `building_units` et `buildings`. `objectLabel` devient « immeuble, objet » :
     deux immeubles peuvent avoir un « Logement 1 ».
@@ -151,12 +159,15 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     admises, `TABLES_EXPORTEES` (57, inchangé) ; `lease_amounts.csv` remplace `lease_rents.csv` ; `leases.csv` suit la
     table. Ordre de vidage : `lease_amounts`, `leases`, `building_units`, `buildings`. Aller-retour prouvé avec un bail
     trimestriel, un régime `statement` et un ordre permanent.
-17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues et dans `textes_coherents.rs` ; `docs/api-external.md`,
-    § « Fiches de bail » récrit (corps, refus, « Ce qui se contrôle au `PUT` », colonnes des CSV, date du prochain loyer).
+17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues et dans `textes_coherents.rs` ;
+    `docs/api-external.md`, § « Fiches de bail » récrit (corps, refus, « Ce qui se contrôle au `PUT` », colonnes des
+    CSV, date du prochain loyer).
 18. **AC-18 — L'écran entre 80-4b et 80-4c.** Aucun fichier de production du frontend ne change. Les tests de
-    `frontend/tests/e2e/leases.spec.ts` parlent l'ancien contrat : ils se suspendent (`test.describe.skip`) avec la
-    raison et « à rétablir par la 80-4c », et **la 80-4c porte leur rétablissement en critère**. Déclaré à l'orchestrateur
-    avant le gate ; aucun autre fichier E2E n'est suspendu. Entre les deux stories, l'écran des baux de la branche
+    `frontend/tests/e2e/leases.spec.ts` parlent l'ancien contrat : les **seize** tests, tous au niveau du fichier (aucun
+    `test.describe`), se suspendent par un seul `test.skip(true, '…')` en tête du fichier, avec la raison et « à rétablir
+    par la 80-4c ». **La 80-4c les rétablit** : c'est écrit au fichier d'epic. Aucun autre fichier E2E n'est suspendu :
+    seul `sidebar-navigation.spec.ts` ouvre aussi la liste des baux, vide sans `leases.spec.ts` ; le T7 le rejoue et
+    consigne le résultat. Entre les deux stories, l'écran des baux de la branche
     d'epic ne fonctionne pas : la branche n'est pas livrable avant la 80-4c.
 
 ## Tests et mutations
@@ -172,9 +183,10 @@ Tests rouges d'abord. Noms proposés :
   `reactivation_en_chevauchement_refusee`, `allonger_la_fin_en_chevauchement_refuse`,
   `check_de_la_base_forfait_sans_montant_refuse` (SQL direct).
 - **Concurrence**, `kesh-db` : `deux_baux_simultanes_du_meme_objet` — deux créations en parallèle, une seule réussit,
-  l'autre rend `LEASE_UNIT_OVERLAP`. Pour que ce ne soit pas une course de chance, une variante **déterministe** tient le
-  verrou de l'objet dans une première transaction qui a déjà inséré son bail, lance la seconde, valide la première, et
-  exige le refus. Aussi : `archiver_l_objet_pendant_la_creation_du_bail`.
+  l'autre rend `LEASE_UNIT_OVERLAP`. Montage **déterministe**, patron
+  `criteres_du_compte_lus_sous_verrou` : une première transaction tient l'objet `FOR UPDATE` et a inséré son bail sans
+  valider ; la seconde création est lancée, on constate qu'elle attend (elle a donc fait sa pré-lecture), on valide la
+  première, on exige le refus.
 - `kesh-api`, `tests/leases_e2e.rs` : reprise des tests existants au contrat neuf ; `locataire_ne_se_change_pas` (remplace
   `locataire_se_change_au_put_et_n_est_controle_que_s_il_change`), `objet_ne_se_change_pas`,
   `objet_archive_refuse_a_la_creation`, `objet_d_une_autre_societe_refuse`, `objet_loue_ne_s_efface_pas`, chaque refus
@@ -185,7 +197,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | | Mutation | Test qui rougit |
 |---|---|---|
 | M1 | contrôle de chevauchement retiré | `chevauchement_refuse` |
-| M2 | verrou de l'objet retiré, ou lecture des baux rendue simple | variante déterministe de `deux_baux_simultanes_du_meme_objet` |
+| M2 | lecture des baux de l'objet (AC-9, d) rendue simple | `deux_baux_simultanes_du_meme_objet` |
 | M3 | borne `<=` changée en `<` | `chevauchement_d_un_seul_jour_refuse` |
 | M4 | contrôle retiré de la réactivation | `reactivation_en_chevauchement_refusee` |
 | M5 | filtre `active` retiré du contrôle | `bail_archive_ne_bloque_pas` |
@@ -193,6 +205,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M7 | refus du locataire changé retiré | `locataire_ne_se_change_pas` |
 | M8 | filtre de société retiré du contrôle de l'objet | `objet_d_une_autre_societe_refuse` |
 | M9 | périodicité ignorée par `prochain_loyer_facturable` | `prochain_loyer_trimestriel_saute_au_trimestre` |
+
+Le verrou de l'objet retiré **seul** ne fait pas rougir ce test : la lecture verrouillante attend déjà le bail non validé
+de l'autre transaction. La mutation survit, on le consigne ; le verrou se justifie par l'ordre unique et par l'effacement
+de l'objet (AC-12).
 
 ## Tâches
 
@@ -211,9 +227,11 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   *Règles neuves* : un bail porte un seul objet, deux objets font deux baux ; deux baux d'un même objet ne se
   chevauchent pas, et l'accord entre ancien et nouveau locataire n'est pas traité ; un bail archivé ne compte pas ;
   l'objet doit être actif à la création et à la réactivation ; ni le locataire ni l'objet ne se changent, une erreur se
-  corrige par une fiche neuve ; un bail terminé ne s'archive qu'une fois ses factures préparées ; périodicités admises,
-  mois d'ancrage ; ordre permanent ; régimes « comprises » et « au décompte, sans acompte » ; régime et loyer changent par
-  une ligne datée ; un objet loué, même par un bail archivé, ne s'efface pas. Refus au tableau `keshrefus`.
+  corrige par une fiche neuve ; un bail **sans date de fin** bloque tout bail postérieur du même objet : poser d'abord la
+  fin ; périodicités admises, mois d'ancrage, sans effet pour un bail mensuel ; archiver un objet ou un immeuble loué
+  n'arrête pas la facturation de son bail ; ordre permanent ; régimes « comprises » et « au décompte, sans acompte » ;
+  régime et loyer changent par une ligne datée ; un objet loué, même par un bail archivé, ne s'efface pas. Refus au
+  tableau `keshrefus`.
 
   *Phrases à reprendre* :
 
@@ -225,11 +243,14 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   | **R1946** | « un objet en partie exclu et en partie imposé se tient en deux fiches » : deux baux du même objet se chevauchent ; il faut **deux objets** (écart 3, Q3) |
   | R1950, R1953 | la date du prochain loyer suit la périodicité |
   | R519, R562, R568 | objet choisi, longueurs, tri de la liste |
+  | étape « puis saisissez l'*Objet loué* » (§ « Créer une fiche de bail », sans marqueur) | l'objet se choisit |
+  | R574 | « on ne recrée pas une fiche archivée, on la réactive » : faux pour une erreur de locataire ou d'objet |
+  | « Fiche de bail » au glossaire (`annexes.tex`, sans marqueur) | l'objet est celui d'un immeuble |
   | R581 | les acomptes n'y sont pas encore ; les régimes offerts, si |
 
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
-  tables de la 80-4a inchangé. Glossaire (`annexes.tex`, « Fiche de bail ») relu.
+  tables de la 80-4a inchangé. Une phrase dit ce que fait un bail archivé au regard du chevauchement, selon Q5.
 - [ ] **T9 — Mutations** M1 à M9 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
@@ -238,8 +259,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 - **Pourquoi l'objet est immuable** : le même geste que pour le locataire, une seule règle à expliquer, et pas de double
   verrou d'objets au `PUT`. Un déménagement est un bail neuf.
-- **Ce que la story ne peut pas tenir** : la limite de période d'un changement de périodicité et le gel des lignes déjà
-  facturées demandent le lien entre facture et bail. Ils viennent à la **80-5a**, dans `leases::update`.
+- **Ce que la story ne peut pas tenir** : la limite de période d'un changement de périodicité et l'exception du bail
+  archivé déjà facturé (Q5) demandent le lien entre facture et bail. Elles viennent à la **80-5a** (AC-17).
 - **Cas rares, écrits et non codés** : une remise des clés en cours de mois donne deux baux qui se suivent dans le même
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
@@ -260,7 +281,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Questions au Project Lead
 
-*La fiche suit la recommandation en attendant la réponse.*
+*La fiche suit la recommandation en attendant la réponse. **Réponse due avant le développement** : Q2 ci-dessous, et Q2 de
+la 80-5a (première période écourtée), que l'AC-7 code déjà.*
 
 - **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
   80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
@@ -272,6 +294,16 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   souffrirait.
 - **Q4 — Archiver un objet encore loué ?** *Recommandation* : admis ; son bail continue d'être facturé. *Variante* :
   refuser tant qu'un bail non archivé le porte.
+- **Q5 — Un bail archivé libère-t-il son objet ?** Le modèle dit « deux baux d'un même objet ne se chevauchent pas », sans
+  exception. Mais un bail ne s'efface pas, et ni son locataire ni son objet ne se changent : s'il comptait toujours, une
+  erreur de saisie bloquerait l'objet. S'il ne comptait jamais, un bail déjà facturé puis archivé laisserait un bail neuf
+  se faire facturer les **mêmes périodes**, et le décompte des charges verrait deux occupants. *Recommandation* : un bail
+  archivé ne compte pas, **sauf s'il a déjà une facture de loyer validée** ; il compte alors encore, et la période ne peut
+  pas se facturer deux fois. Pour le libérer : annuler ses factures par un avoir, ou poser sa vraie date de fin.
+  *Variantes* : il ne compte jamais ; il compte toujours. *Partage* : le lien entre facture et bail n'existe qu'à partir
+  de la **80-5a** ; la 80-4b ne code que « un bail archivé ne compte pas », et l'exception du bail facturé se code et se
+  teste à la 80-5a. Rien ne peut être facturé deux fois entre les deux, puisque le lot n'existe pas encore. La réponse se
+  reporte au chantier du décompte.
 
 ## Notes de version
 
@@ -285,6 +317,14 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 11 tâches (T0 à T10), 9 mutations,
   4 questions. Validation à lancer.
+
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais ; rapport hors dépôt, `kesh-gate-logs/e80/`). Findings de
+  cette fiche : CRITICAL 0, HIGH 0, MEDIUM 3 (M-1, M-2, M-3), LOW 8 (L-7 à L-14), plus L-15, commun à la 80-4a. Prémisses
+  relues au code ; seul le décompte de L-7 est corrigé (seize tests, non dix-neuf). **Corrigés** : raison de la lecture
+  verrouillante et mutation M2 ; ordre des refus aligné sur le code ; M-3 devient la question Q5, non tranchée ; verrou de
+  l'immeuble, test d'archivage concurrent et traduction de la clé retirés ; contrôle à chaque `PUT` qui écrit ; colonnes
+  gardées ; suspension de l'E2E précisée ; manuel complété, une règle laissée à la 80-5a ; preuve du SQL de retour. Après
+  la passe : 18 critères, 11 tâches, 9 mutations, 5 questions.
 
 ## Dev Agent Record
 

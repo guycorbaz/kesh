@@ -134,6 +134,9 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   adaptation du loyer non calculée, aucun courrier).
 - **Reprend.** De la 80-1b : la liste, le menu, le chapitre. De la 80-1d : les composants de la charte. Le sélecteur de
   code TVA du formulaire reste celui du contributeur, sans changement.
+- **À rétablir.** `frontend/tests/e2e/leases.spec.ts`, que la 80-4b suspend en entier parce que l'écran parle encore
+  l'ancien contrat : la 80-4c le reprend et retire la suspension, c'est un de ses critères. La branche d'epic n'est pas
+  livrable avant.
 - **Dépend de.** 80-4a pour les immeubles ; 80-4b pour le formulaire du bail.
 - **Taille.** Deux écrans dans une story : candidate à la coupe si sa validation recycle ; la coupe porterait l'epic à
   onze stories et demanderait l'accord du Project Lead.
@@ -168,6 +171,9 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
 - **Règles visibles à écrire au manuel.** Le PDF du lot ne porte pas la facture d'un bail à ordre permanent, ni celle
   d'un locataire sans adresse complète, et le compte rendu le dit ; les brouillons ne suivent pas les changements
   faits ensuite sur la fiche ; la validation en lot ne prend que des factures de loyer.
+- **Écran des factures.** Sur un brouillon né du lot, le formulaire de facture (`InvoiceForm.svelte`) offre encore la
+  date, l'ajout et le retrait de ligne, que le serveur refuse (`LEASE_INVOICE_FIELD_LOCKED`) : la 80-5b éteint ces
+  contrôles et dit pourquoi.
 - **Reprend.** La ligne 80-2b de l'ancien découpage.
 - **Dépend de.** 80-5a et 80-4c.
 
@@ -196,11 +202,11 @@ l'adresse de l'objet, avec `unit_id`, la périodicité et l'ordre permanent), `l
 - Une **sauvegarde** produite par la branche avant la récriture porte `lease_rents` : elle ne s'importe plus. Ce ne
   sont que des pièces d'essai, à jeter.
 - Les sites qui nomment les tables se reprennent : absences admises de l'import, tables exportées et leur compte
-  affiché, registre d'audit.
+  dans les tests, registre d'audit.
 - La **recette de montée** n'est pas touchée : elle part de la dernière image publiée, qui ne porte pas cette
   migration.
-- **À vérifier avant la première récriture** : qu'aucune installation réelle n'a jamais démarré sur la branche de
-  l'epic.
+- **Vérifié le 2026-12-26** : la migration n'est ni dans `main` ni dans aucun tag, et la production tourne en 0.29.0 ;
+  aucune installation réelle ne la porte. Restent à recréer les bases persistantes de développement.
 
 ## La période dans la QR-facture
 
@@ -245,7 +251,8 @@ par e-mail ; le calcul des adaptations de loyer ; tout courrier.
   contributeur) ; ils se recomptent après la fusion.
 - `crates/kesh-api/src/routes/invoice_pdf_service.rs` : aussi touché hors de l'epic par la story de l'issue #2218.
 - `repositories/invoices.rs` et la validation des factures : domaine partagé avec les epics de la TVA ; la 80-5a
-  appelle leurs fonctions et ne les modifie pas.
+  appelle leurs fonctions de TVA sans les modifier, mais change la création, la modification et la validation des
+  factures : à annoncer au contributeur avant le développement.
 - Le menu (`routes/(app)/+layout.svelte`) : l'epic qui réécrit le menu déplacera les entrées.
 - Les manuels : l'Epic 77 les réécrit chapitre par chapitre.
 
@@ -361,8 +368,8 @@ Les passages de TVA lui appartiennent ; cet epic ne les redessine pas.
 
 ## À l'intégration
 
-- **Nombre de tables de l'export.** L'Epic 70 et cet epic changent tous deux le compte affiché à l'écran de l'export ;
-  la garde compte depuis la liste des tables exportées et rougira sur le texte, qui se corrige sur la branche de
-  release.
+- **Tables de l'export.** L'écran de l'export n'affiche plus de nombre de tables. L'Epic 70 et cet epic touchent tous deux
+  la liste des tables exportées, la phrase qui en décrit le contenu et les tests qui les comptent : ils se recomptent sur
+  la branche de release.
 - **Hors de l'epic, même release** : la story de l'issue #2218 (aucune mention de TVA sur la facture d'une société
   hors inscription). Elle ne dépend d'aucune story de l'epic.

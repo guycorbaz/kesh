@@ -9,7 +9,8 @@ fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
 après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-4a-immeubles-objets-serveur`, partie de `epic/80-baux-loyers`. **Migration** : aucune neuve ;
-`20261224000002_leases.sql`, non publiée, est **récrite sur place** (première fois). Dépend de : rien. Bloque : 80-4b, 80-4c.
+`20261224000002_leases.sql`, non publiée, est **récrite sur place** (première fois). Dépend de : rien. Bloque : 80-4b,
+80-4c.
 
 ## Ce qui est déjà décidé
 
@@ -50,19 +51,23 @@ afin que mes baux, puis mes décomptes de charges, désignent toujours le même 
   message porte le nom de la contrainte, patron `LEASE_RENT_DATE_DUPLICATE`. Refus d'effacer un élément employé :
   `VAT_CODE_IN_USE` (`errors.rs`).
 - Audit : `crates/kesh-api/src/audit_labels.rs` (entité `lease`, actions `lease.*`), gardes
-  `tests/audit_label_registry.rs` et `tests/audit_route_registry.rs` (`LIB_ROUTES`) ; le manuel porte « 191 des 199
+  `tests/audit_label_registry.rs` (dont `SITES_INDIRECTS`, à compléter si l'action se choisit par un ternaire, comme dans
+  `set_active` des baux) et `tests/audit_route_registry.rs` (`LIB_ROUTES`) ; le manuel porte « 191 des 199
   routes à verbe mutant » (`docs/manual/fr/chapitres/administration/securite.tex`), lu par
   `le_manuel_dit_le_compte_du_registre`.
 
 ### Sauvegarde, import, export
 
 - `crates/kesh-db/src/backup.rs` : `TABLES_TO_TRUNCATE` (ordre enfants → parents : `invoices`, `lease_rents`, `leases`…),
-  `ABSENCES_ADMISES_EPIC_37` (dernières entrées : les deux tables des baux), garde `absences_admises_epic_37_sont_gardees`.
+  `ABSENCES_ADMISES_EPIC_37` (dernières entrées : les deux tables des baux), garde
+  `absences_admises_epic_37_sont_gardees`.
 - `crates/kesh-api/src/exports/global.rs` : `TABLES_EXPORTEES`, `lire!`, `push_csv!`, garde
   `export_couvre_toutes_les_tables` ; `exports/csv_tables.rs` : `serialize_leases_csv` (patron).
 - Tests qui énumèrent les tables : `kesh-api/src/pre_upgrade_backup/tests.rs` (`TABLES_EN_ATTENTE`),
   `kesh-api/tests/admin_full_export_e2e.rs` (55 fichiers `ndjson`), `admin_full_import_e2e.rs`, `exports_global_e2e.rs`,
-  `onboarding_audit_e2e.rs` (`EMPTY_BEFORE_RESET`), `textes_coherents.rs`.
+  `onboarding_audit_e2e.rs` (`EMPTY_BEFORE_RESET`), `textes_coherents.rs`. La garde des décimales
+  d'`exports_global_e2e.rs` compte les colonnes `DECIMAL` exportées, `(52, 33, 16, 3)`, puis `verifiees` à 52, et cherche
+  chaque colonne **par son nom** dans l'en-tête du CSV : `floor_area` et `volume` les portent à `(54, 33, 18, 3)` et 54.
 - Texte de l'écran d'export : clé `export-global-content-includes` des quatre catalogues, et son repli dans
   `frontend/src/routes/(app)/export/+page.svelte`. Il ne porte **plus de nombre de tables** (écart avec l'epic, plus bas).
 
@@ -78,9 +83,8 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 
 ### Base
 
-1. **AC-1 — Contrôle préalable.** Avant la première récriture, le Dev Agent Record consigne la réponse du Project Lead à
-   « aucune installation réelle n'a jamais démarré sur la branche de l'epic ». Sans cette réponse, la migration ne se
-   récrit pas.
+1. **AC-1 — Contrôle préalable, levé** (Q1) : la migration n'est ni dans `main` ni dans aucun tag. Le T0 rejoue les deux
+   commandes de Q1 et consigne leur sortie ; si l'une rend quelque chose, la migration ne se récrit pas.
 2. **AC-2 — Tables.** `20261224000002_leases.sql` crée, **avant** `leases` :
    - `buildings` : `id`, `company_id BIGINT NOT NULL` (`fk_buildings_company`, `RESTRICT`), `name VARCHAR(150) NOT NULL`,
      `address VARCHAR(500) NULL`, `active BOOLEAN NOT NULL DEFAULT TRUE`, `version`, `created_at`, `updated_at` ;
@@ -92,11 +96,14 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
      `version`, `created_at`, `updated_at` ; `uq_building_units_building_label (building_id, label)` ;
      `chk_building_units_label_not_empty`.
 
-   La colonne `usage` du modèle se nomme **`unit_usage`** : `USAGE` est un mot réservé de MariaDB, à confirmer au T0 ;
-   un nom sans guillemets obligatoires évite l'oubli. L'API garde `usage`. `leases` et `lease_rents` : inchangées.
+   La colonne `usage` du modèle se nomme **`unit_usage`** : `USAGE` est un mot réservé de MariaDB (erreur
+   1064 constatée sur la 10.11.19) ; un nom sans guillemets obligatoires évite l'oubli. L'API garde `usage`. `leases` et
+   `lease_rents` : inchangées.
 3. **AC-3 — En-tête.** Il dit la récriture et sa date, la nature (création seule, non breaking, `min_required` 0.17.6,
    DDL seul), et le SQL de retour dans cet ordre : `lease_rents`, `leases`, `building_units`, `buildings`, puis la ligne
-   de `_sqlx_migrations`. **Ce SQL a tourné** (T0) avant le commit de la migration.
+   de `_sqlx_migrations`. **Ce SQL a tourné** (T0) avant le commit de la migration : sur une base montée par toutes les
+   migrations, puis défaite, le schéma (`mariadb-dump --no-data`) est **égal** à celui d'une base arrêtée à la migration
+   précédente.
 4. **AC-4 — Suites de la migration.** Empreinte recalculée, squash régénéré, `test_schema_guard.rs` vert ; ligne d'audit
    récrite (quatre tables), décomptes inchangés ; sites de P6 (`grep -rn "migrations.len()\|apply_migrations_up_to"
    crates/`) relus, sans changement attendu ; P7 : DDL seul, aucune entrée de registre.
@@ -117,7 +124,9 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
    accents ne distinguent deux noms.
 8. **AC-8 — Appartenance.** Un objet n'a pas de `company_id` : toute lecture ou écriture d'un objet passe par une
    jointure sur `buildings.company_id`. Une fonction du dépôt porte cette jointure une seule fois. Un immeuble ou un objet
-   d'une autre société rend `404` sur toutes les routes.
+   d'une autre société rend `404` sur toutes les routes. La jointure se lit **sans verrou** ; seule la ligne de l'objet,
+   ou celle de l'immeuble, se verrouille ensuite par son identifiant — jamais par une jointure verrouillante, qui
+   prendrait les deux dans l'ordre du plan.
 9. **AC-9 — Version.** Verrou optimiste comme les baux : version périmée → `409 OPTIMISTIC_LOCK_CONFLICT`, même à corps
    identique ; un `PUT` sans changement n'écrit rien, ni version ni audit.
 10. **AC-10 — Archiver et réactiver.** Un élément archivé ne se modifie pas : `409 BUILDING_ARCHIVED` ou
@@ -126,9 +135,10 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
     On n'ajoute, ne modifie ni ne réactive aucun objet d'un immeuble archivé : `409 BUILDING_ARCHIVED`.
 11. **AC-11 — Effacer.** Un immeuble qui a au moins un objet, archivé compris : `409 BUILDING_IN_USE`,
     `details { unitCount }`. Un immeuble sans objet et un objet s'effacent, avec leur audit. **Le refus d'un objet cité
-    par un bail vient à la 80-4b**, avec `leases.unit_id` : ici, aucune table ne cite un objet. L'effacement verrouille la
-    ligne (`FOR UPDATE`) ; la clé `RESTRICT` reste le dernier garde : la violation (un objet créé entre-temps) se traduit
-    dans le même refus typé, jamais en `500`.
+    par un bail vient à la 80-4b**, avec `leases.unit_id` : ici, aucune table ne cite un objet. **Un seul mécanisme**
+    contre la course : l'effacement prend l'immeuble `FOR UPDATE`, puis compte ses objets ; la création d'un objet lit
+    son immeuble `LOCK IN SHARE MODE` (elle y juge aussi `active`, AC-10) et rend `404` s'il a disparu. La clé
+    `RESTRICT` reste en base, sans traduction : ce verrou la rend inatteignable.
 
 ### Routes, audit
 
@@ -136,15 +146,21 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 
     | Route | Rôle | Réponse |
     |---|---|---|
-    | `GET /api/v1/buildings?includeArchived=` | tout rôle | tous les immeubles, triés par nom, avec `unitCount` |
+    | `GET /api/v1/buildings?includeArchived=` | tout rôle | les immeubles, triés par nom, avec `unitCount` |
     | `GET /api/v1/buildings/{id}` | tout rôle | l'immeuble et ses objets, archivés compris, triés par libellé |
     | `POST /api/v1/buildings`, `PUT …/{id}`, `PUT …/{id}/archive`, `PUT …/{id}/reactivate`, `DELETE …/{id}` | Comptable, Administrateur | `201`, `200`, `200`, `200`, `204` |
     | `GET /api/v1/building-units?available=` | tout rôle | tous les objets, avec leur immeuble ; `available=true` : les seuls disponibles (sélecteur du bail) |
     | `POST /api/v1/buildings/{id}/units` | Comptable, Administrateur | `201` |
     | `PUT /api/v1/building-units/{id}`, `…/archive`, `…/reactivate`, `DELETE …/{id}` | Comptable, Administrateur | `200`, `200`, `200`, `204` |
 
+    *Corps* : immeuble `{ name, address }` ; objet `{ label, usage, description, floorArea, volume }` (`usage` :
+    `dwelling` par défaut) ; `version` en plus au `PUT`, seule à l'archivage et à la réactivation. *Réponses* : immeuble
+    `{ id, name, address, active, unitCount, version, createdAt, updatedAt }`, `unitCount` comptant **tous** les objets,
+    archivés compris ; objet `{ id, building: { id, name, active }, label, usage, description, floorArea, volume, active,
+    version, createdAt, updatedAt }`. La liste des immeubles n'a que les actifs, sauf `includeArchived=true`.
+
     Listes non paginées : une société a quelques dizaines d'objets (angle mort assumé). Consultation : `403` sur les
-    écritures ; clé d'API de lecture : `403 API_KEY_READ_ONLY` ; clé d'écriture : comme un comptable. L'`immeuble` d'un
+    écritures ; clé d'API de lecture : `403 API_KEY_READ_ONLY` ; clé d'écriture : comme un comptable. L'immeuble d'un
     objet ne se change pas. `DELETE` reçoit la version dans son
     corps, `{ "version" }`, et se rejoue sur interblocage, comme `delete_vat_code` (`routes/vat_codes.rs`).
 13. **AC-13 — Audit.** Entités `building` et `building_unit` ; actions `building.created`, `.updated`, `.archived`,
@@ -158,8 +174,9 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
     avant `companies` ; deux `Absence::Table` à `ABSENCES_ADMISES_EPIC_37`, migration `20261224000002`. Une sauvegarde de
     la dernière version publiée s'importe, les quatre tables vides ; une sauvegarde qui porte un immeuble et un objet
     revient à l'identique (aller-retour) ; la remise à zéro d'une installation vide les deux tables.
-15. **AC-15 — Export.** `buildings.csv` et `building_units.csv` (toutes les colonnes, dans l'ordre de la table ; l'en-tête
-    dit `usage`), archivés compris, textes libres échappés comme les autres. `TABLES_EXPORTEES` passe de 55 à **57**,
+15. **AC-15 — Export.** `buildings.csv` et `building_units.csv` (toutes les colonnes, sous leur nom et dans l'ordre de la
+    table : l'en-tête dit `unit_usage`, seul le JSON de l'API dit `usage`), archivés compris, **bornés à la société**, les
+    objets par jointure sur `buildings`, textes libres échappés comme les autres. `TABLES_EXPORTEES` passe de 55 à **57**,
     recompté par la garde ; `export-global-content-includes` nomme les immeubles et les objets, quatre locales et repli.
 
 ### Textes et documents
@@ -179,15 +196,19 @@ Tests rouges d'abord. Noms proposés :
 - `kesh-db`, `tests/buildings_repository.rs` : `creation_et_lecture`, `deux_immeubles_de_meme_nom_refuses`,
   `meme_nom_dans_deux_societes_accepte`, `meme_libelle_dans_deux_immeubles_accepte`,
   `nom_d_un_archive_reste_pris`, `immeuble_avec_objet_ne_s_efface_pas`, `objet_d_une_autre_societe_introuvable`,
+  `objet_dans_un_immeuble_archive_refuse`,
   `put_sans_changement_n_ecrit_rien`, `check_de_la_base_refuse_une_surface_nulle` (insertion SQL directe).
-- **Concurrence**, `kesh-db` : `deux_creations_simultanees_du_meme_nom` (une réussit, l'autre rend le refus typé) et
-  `effacer_un_immeuble_pendant_qu_on_y_cree_un_objet` (soit l'un, soit l'autre ; jamais de `500`, jamais d'objet
-  orphelin).
+- **Concurrence**, `kesh-db`, déterministe (patron `criteres_du_compte_lus_sous_verrou`, `tests/leases_repository.rs`) :
+  `creer_un_objet_attend_l_effacement_de_l_immeuble` — une première transaction tient l'immeuble `FOR UPDATE` et l'a
+  effacé sans valider ; la création est lancée, on constate qu'elle attend, on valide, on exige `NotFound`. Pas de test de
+  deux noms créés ensemble : sans lecture préalable (AC-7), `deux_immeubles_de_meme_nom_refuses` exerce déjà la
+  contrainte.
 - `kesh-api`, `tests/buildings_e2e.rs` : chaque ligne d'AC-12 avec ses droits et clés d'API, chaque refus avec code et
   `details`, l'isolation par société, l'audit de chaque action, le corps illisible (`400`).
 - Sauvegarde et export : `full_import_of_a_backup_without_buildings_leaves_them_empty`,
-  `full_import_round_trip_keeps_buildings_and_units` (`admin_full_import_e2e.rs`), les deux CSV
-  (`exports_global_e2e.rs`), et les énumérations de l'état des lieux.
+  `full_import_round_trip_keeps_buildings_and_units` (`admin_full_import_e2e.rs`) ;
+  `export_global_immeubles_et_objets_scopes_par_societe` (`exports_global_e2e.rs`, deux sociétés, un objet chacune, patron
+  `export_global_baux_et_loyers_scopes_par_societe`) ; et les énumérations de l'état des lieux.
 
 Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
@@ -195,15 +216,18 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 |---|---|---|
 | M1 | `uq_buildings_company_name` retirée | `deux_immeubles_de_meme_nom_refuses` |
 | M2 | filtre de société retiré de la jointure d'un objet | `objet_d_une_autre_societe_introuvable` |
-| M3 | contrôle « l'immeuble a des objets » **et** traduction de la clé `RESTRICT` retirés | `immeuble_avec_objet_ne_s_efface_pas` |
+| M3 | contrôle « l'immeuble a des objets » retiré | `immeuble_avec_objet_ne_s_efface_pas` |
 | M4 | `building_units` retirée de `ABSENCES_ADMISES_EPIC_37` | import d'une sauvegarde antérieure |
 | M5 | `building_units` retirée de `TABLES_EXPORTEES` | `export_couvre_toutes_les_tables` |
-| M6 | contrôle de l'immeuble archivé retiré à la création d'un objet | refus `BUILDING_ARCHIVED` |
+| M6 | contrôle de l'immeuble archivé retiré à la création d'un objet | `objet_dans_un_immeuble_archive_refuse` |
+| M7 | jointure sur `buildings.company_id` retirée de la lecture d'export des objets | `export_global_immeubles_et_objets_scopes_par_societe` |
+| M8 | lecture partagée de l'immeuble rendue simple à la création d'un objet | `creer_un_objet_attend_l_effacement_de_l_immeuble` |
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire `git log` de l'epic et de `main` ; AC-1 ; base `kesh_80_4a` jetable (`docs/testing.md`,
-  § *Base de dev jetable*) ; `USAGE` réservé ou non ; jouer le DDL, le SQL de retour, comparer le schéma, rejouer.
+- [ ] **T0 — Départ** : relire `git log` de l'epic et de `main` ; AC-1 (preuve de Q1 rejouée) ; base `kesh_80_4a`
+  jetable (`docs/testing.md`, § *Base de dev jetable*) ; jouer le DDL et le SQL de retour, comparer les schémas (AC-3),
+  rejouer.
 - [ ] **T1 — Tests rouges** ; commit.
 - [ ] **T2 — Migration et ses suites** (AC-2 à AC-5) ; commit.
 - [ ] **T3 — Cœur et dépôt** (AC-6 à AC-11) ; commit.
@@ -217,15 +241,23 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   - le nom d'un immeuble est unique dans la société, le libellé d'un objet unique dans son immeuble, archivés compris,
     sans distinguer majuscules ni accents ;
   - surface et volume sont facultatifs, supérieurs à zéro, deux décimales au plus ; longueurs maximales ;
-  - l'usage ne change aucun calcul ; les places de parc se décrivent dans l'objet ;
-  - un immeuble qui a des objets ne s'efface pas : on l'archive ; un élément archivé ne se modifie pas, on le réactive ;
-  - archiver un immeuble ne touche pas ses objets, mais aucun n'est plus proposé ;
-  - Comptable et Administrateur créent, modifient, archivent et effacent ; Consultation lit ;
+  - quatre usages offerts (logement, local commercial, annexe, autre) ; l'usage ne change aucun calcul ; les places de
+    parc se décrivent dans l'objet ;
+  - un immeuble qui a des objets, même archivés, ne s'efface pas : on l'archive ; un objet s'efface (la 80-4b ajoute :
+    sauf s'il est cité par un bail) ; un élément archivé ne se modifie pas, on le réactive ; un élément actif ne se
+    réactive pas ;
+  - l'immeuble d'un objet ne se change pas ;
+  - archiver un immeuble ne touche pas ses objets, mais aucun n'est plus proposé ; on n'y ajoute, n'y modifie et n'y
+    réactive aucun objet tant qu'il est archivé ;
+  - Comptable et Administrateur créent, modifient, archivent et effacent ; Consultation et une clé d'API en lecture
+    lisent ;
+  - tableau `keshrefus` de la sous-section : nom ou libellé pris, champ hors bornes, immeuble qui a des objets, élément
+    archivé, élément actif à réactiver ;
   - l'export et la sauvegarde portent les deux tables : `exports-de-souverainete.tex` (deux fichiers, liste « Baux ») ;
   - administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« crée deux tables » → quatre, et les routes
     neuves au paragraphe des intégrations) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (« ajoute deux
     tables » → quatre) ; `securite.tex` : compte du registre, et immeubles et objets aux rôles Comptable et Consultation.
-- [ ] **T8 — Mutations** M1 à M6 consignées ; commit.
+- [ ] **T8 — Mutations** M1 à M8 consignées ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet, contrôles du frontend (un catalogue et un repli changent), E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -245,15 +277,18 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 1. L'epic veut « un immeuble ou un objet cité par un bail ne s'efface pas » dans cette story : aucune colonne ne cite un
    objet avant la 80-4b. AC-11 prend l'immeuble et ses objets ; le refus par le bail passe à la 80-4b.
-2. L'epic parle du « compte affiché » des tables à l'écran de l'export : ce nombre n'y est plus. Reste la phrase de contenu.
+2. L'epic parlait du « compte affiché » des tables à l'écran de l'export : ce nombre n'y est plus. Reste la phrase de
+   contenu. Le fichier d'epic est corrigé (passe 1).
 3. Le modèle nomme une colonne `usage` : voir AC-2.
 
 ## Questions au Project Lead
 
 *La fiche suit la recommandation en attendant la réponse.*
 
-- **Q1 — Une installation réelle a-t-elle déjà démarré sur la branche de l'epic ?** *Recommandation* : confirmer que non
-  avant le T2. Sinon, il faudrait une migration de plus, au lieu de la récriture.
+- **Q1 — Une installation réelle a-t-elle déjà démarré sur la branche de l'epic ?** **Levée le 2026-12-26 : non.** La
+  migration n'est publiée nulle part : `git tag --contains 41c49b803` (le commit qui l'a créée) est vide, et
+  `git ls-tree origin/main crates/kesh-db/migrations/20261224000002_leases.sql` aussi ; la production tourne en 0.29.0.
+  **Reste à faire** : recréer les bases persistantes de développement qui l'ont appliquée (AC-5).
 - **Q2 — Qui efface un immeuble ou un objet ?** *Recommandation* : Comptable et Administrateur, puisqu'on n'efface que ce
   que rien ne cite. *Variante* : l'Administrateur seul, comme le brouillon d'une facture.
 - **Q3 — Archiver un immeuble dont des objets sont actifs ?** *Recommandation* : admis ; les objets gardent leur état et
@@ -271,6 +306,13 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 10 tâches (T0 à T9), 6 mutations,
   3 questions. Validation à lancer.
+
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais ; rapport hors dépôt, `kesh-gate-logs/e80/`). Findings de
+  cette fiche : CRITICAL 0, HIGH 0, MEDIUM 3 (M-4, M-5, M-6), LOW 6 (L-1 à L-6), plus L-15, commun à la 80-4b. Prémisses
+  relues au code, aucune réfutée. **Corrigés** : un seul mécanisme contre la course de l'effacement, test déterministe ;
+  export des objets borné à la société, prouvé (M7) ; règles du manuel complétées ; verrous jamais par jointure ; corps
+  et réponses nommés ; en-tête CSV `unit_usage` ; garde des décimales et `SITES_INDIRECTS` nommées ; fichier d'epic ;
+  preuve du SQL de retour. **Q1 levée**. Après la passe : 18 critères, 10 tâches, 8 mutations, 2 questions ouvertes.
 
 ## Dev Agent Record
 
