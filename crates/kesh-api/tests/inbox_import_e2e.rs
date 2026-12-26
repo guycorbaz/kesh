@@ -3742,6 +3742,12 @@ async fn import_abandoned_by_client_releases_run_lock(pool: MySqlPool) {
         restants > 0,
         "le passage est allé au bout malgré l'abandon : le test n'exerce plus rien"
     );
+    // Et il avait commencé (#864, P2-3) : un fichier traité prouve le verrou pris avant
+    // l'abandon. Mesuré sous charge (Story 118-5) : 5 à 8 fichiers sur 12, dix passages.
+    assert!(
+        (restants as u64) < N,
+        "aucun fichier traité à l'abandon : le verrou n'était peut-être pas pris"
+    );
     let traites: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM imported_supplier_invoices WHERE company_id = ?")
             .bind(ctx.seeded.company_id)
