@@ -119,7 +119,8 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
 
    **Deux filtres** au-dessus du tableau, *Immeuble* puis *Objet* (`leases-filter-building`, `leases-filter-unit`), nourris
    par un seul `GET /api/v1/building-units`, archivés compris. *Objet* est **éteint tant qu'aucun immeuble n'est choisi** (deux
-   immeubles peuvent avoir un « Logement 1 »), ne propose que les objets de l'immeuble choisi, et se vide quand l'immeuble
+   immeubles peuvent avoir un « Logement 1 »), et **dit alors pourquoi, dans le champ même** : « Choisissez d'abord un
+   immeuble » y remplace « Tous les objets » (`leases-filter-unit-first`). Il ne propose que les objets de l'immeuble choisi, et se vide quand l'immeuble
    change. Ils vivent dans l'adresse (`buildingId`, `unitId`), et la lecture des baux part de l'adresse, **sans attendre celle
    des objets** : un entier positif part **tel quel** à l'API, inconnu ou contradictoire compris, et la liste est alors vide ;
    seule une valeur illisible est ignorée. `unitId` seul suffit : une fois les objets lus, l'écran en tire l'immeuble.
@@ -158,6 +159,7 @@ Les catalogues suivent la convention du bloc `leases-*` (apostrophe typographiqu
 | `leases-filter-unit` | Objet | Objekt | Oggetto | Property |
 | `leases-filter-all-buildings` | Tous les immeubles | Alle Liegenschaften | Tutti gli immobili | All buildings |
 | `leases-filter-all-units` | Tous les objets | Alle Objekte | Tutti gli oggetti | All properties |
+| `leases-filter-unit-first` | Choisissez d’abord un immeuble | Wählen Sie zuerst eine Liegenschaft | Scegliete prima un immobile | Choose a building first |
 | `leases-filter-clear` | Effacer les filtres | Filter zurücksetzen | Cancella i filtri | Clear filters |
 | `leases-empty-filtered` | Aucun bail pour ces filtres. | Kein Mietvertrag für diese Filter. | Nessun contratto per questi filtri. | No lease for these filters. |
 | `leases-col-rent` † | Loyer mensuel en vigueur | Geltender monatlicher Mietzins | Pigione mensile in vigore | Current monthly rent |
@@ -231,7 +233,8 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 - `routes/(app)/leases/leases-list-page.test.ts` : filtres lus dans l'adresse et envoyés à l'API ; objets bornés à
   l'immeuble choisi ; changer un filtre ramène à la première page ; page suivante et case des archivés gardent les filtres ; « Effacer les filtres » ; vide sous filtre ; **`?unitId=`
   et objets en échec : les baux restent filtrés, « Effacer les filtres » est là et vide l'adresse** ; identifiant inconnu :
-  envoyé, liste vide, phrase des filtres ; une seule lecture des baux à l'ouverture ; *Objet* éteint sans immeuble ;
+  envoyé, liste vide, phrase des filtres ; une seule lecture des baux à l'ouverture ; *Objet* éteint sans
+  immeuble, avec sa raison dans le champ ;
   en-tête « Loyer mensuel en vigueur » ; pastille « Ordre permanent » ; liste vide avec son lien, sans lui pour Consultation.
 - `routes/(app)/leases/buildings/building-detail-page.test.ts` : « Voir les baux » et « Nouveau bail » selon l'état et le
   rôle ; refus de suppression avec son lien, dans un nouvel onglet.
@@ -354,7 +357,8 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
 
 - **Variante simple retenue** : pas d'assistant à étapes (voir la 80-4c). Le guidage tient à la phrase de chaque notion et
   à l'enchaînement immeuble → objet → bail.
-- **Écarts à la charte** : les listes d'immeubles et d'objets du formulaire et des filtres sont sans recherche au-delà de
+- **Écarts à la charte** : la raison du filtre *Objet* éteint se lit dans le champ, non dans une bulle (CO5) : toujours
+  visible, à la souris, au clavier et au toucher ; les listes d'immeubles et d'objets du formulaire et des filtres sont sans recherche au-delà de
   quinze choix (FO8), à déclarer « laissé », avec son issue, ouverte par l'orchestrateur après recherche. Les écarts de la
   80-1d (#2236 à #2247) ne s'aggravent pas.
 - **Code partagé** : le domaine des baux importe la lecture des objets de `features/buildings` ; aucune seconde copie des
@@ -435,6 +439,10 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   au-dessus de LOW. Passes et modèles : 1, complète, Fable 5.2 ; 2, complète, Opus 5.6 ; 3, ciblée, Sonnet 5.6. Tendance
   (MEDIUM, LOW) : 2 et 11 ; 1 et 10 ; 0 et 5 ; aucun CRITICAL ni HIGH. Le recyclage déclaré à la passe 2 (P-M1) n'est pas
   revenu. À la fin : trois modules, 12 critères, 9 tâches (T0 à T8), 13 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Après la validation**, demande de l'orchestrateur (Opus 5.6) : le filtre *Objet* éteint dit pourquoi,
+  « Choisissez d'abord un immeuble », quatre langues (CO5). Une clé, une assertion, aucune règle changée : la validation
+  reste terminée. Trois modules, 12 critères, 9 tâches, 13 mutations.
 
 ## Dev Agent Record
 
