@@ -680,7 +680,8 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// Story 108-1 (#936), étendu par la Story 80-5a — **le seul** constructeur du
 /// `(code, details)` d'un `DATABASE_ERROR` de `failed[]` : lots de rapprochement
 /// (unitaire, TVA, groupé, prestataires), par [`database_error_failed_proposal`], et
-/// lot des factures de loyer. `sujet` nomme l'identifiant `id` au journal ; le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// lot des factures de loyer. `sujet` nomme l'identifiant `id`, écrit `sujet=id` au
+/// journal ; le texte de l'erreur — SQLx, contrainte, table, valeurs —
 /// va au journal (`tracing::error!`, avec l'identifiant et le `context`,
 /// qui nomme le geste et l'étape), **jamais** à la réponse, dont
 /// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
@@ -702,8 +703,7 @@ pub(super) fn database_error_de_lot(
 ) -> (&'static str, serde_json::Value) {
     let site = std::panic::Location::caller();
     tracing::error!(
-        sujet,
-        id,
+        element = %format_args!("{sujet}={id}"),
         context,
         site = %site,
         error = %err,

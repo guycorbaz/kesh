@@ -6284,11 +6284,12 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 32,
+        retirees, 37,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
          `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2) \
          et la case d'autoliquidation des factures (85-6b1 ; la table des codes \
-         n'existe pas dans cette sauvegarde)"
+         n'existe pas dans cette sauvegarde), et les cinq du lien des factures à un bail \
+         (80-5a)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 

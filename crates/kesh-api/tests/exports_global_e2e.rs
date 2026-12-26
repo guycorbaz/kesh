@@ -668,9 +668,19 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     let body = resp.bytes().await.unwrap();
     let entries = assert_zip_response(&body);
 
-    for (fichier, types) in [
-        ("invoice_lines.csv", ["priced", "comment"]),
-        ("credit_note_lines.csv", ["priced", "heading"]),
+    // `ajouts` : les colonnes neuves, dans l'ordre, après `created_at` ; 80-5a pour la
+    // dernière des lignes de facture.
+    for (fichier, types, ajouts) in [
+        (
+            "invoice_lines.csv",
+            ["priced", "comment"],
+            &["line_type", "vat_code_id", "price_type", "lease_nature"][..],
+        ),
+        (
+            "credit_note_lines.csv",
+            ["priced", "heading"],
+            &["line_type", "vat_code_id", "price_type"][..],
+        ),
     ] {
         let raw = entry_bytes(&entries, fichier);
         let text = std::str::from_utf8(&raw[3..]).unwrap(); // strip BOM
@@ -681,13 +691,14 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .split(';')
             .map(|c| c.trim_matches('"').to_string())
             .collect();
+        let premiere = header.len() - ajouts.len();
         assert_eq!(
-            &header[header.len() - 3..],
-            ["line_type", "vat_code_id", "price_type"],
+            &header[premiere..],
+            ajouts,
             "{fichier} : `line_type`, puis les colonnes des documents codés (85-2)"
         );
         assert_eq!(
-            header[header.len() - 4],
+            header[premiere - 1],
             "created_at",
             "{fichier} : aucune colonne existante décalée"
         );
@@ -696,11 +707,11 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
                 let cells: Vec<&str> = row.split(';').collect();
                 assert_eq!(cells.len(), header.len(), "{fichier} : arité de {row}");
                 assert_eq!(
-                    &cells[cells.len() - 2..],
-                    ["", "net"],
+                    &cells[premiere + 1..],
+                    &["", "net", ""][..ajouts.len() - 1],
                     "{fichier} : défauts des documents codés"
                 );
-                cells[cells.len() - 3].trim_matches('"').to_string()
+                cells[premiere].trim_matches('"').to_string()
             })
             .collect();
         assert_eq!(lus, types, "{fichier} : types exportés");

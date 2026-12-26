@@ -4086,6 +4086,11 @@ mod tests {
             "chemin du PDF figé sous `KESH_DOCUMENTS_DIR` (Story 25-6-b) : dérivé de `pdf_sha256` (exporté, `{sha256}.pdf`), il ne désigne qu'un fichier du serveur — les fichiers ne sont pas dans ce CSV",
         ),
         (
+            "invoices",
+            "lease_rent_key",
+            "colonne GÉNÉRÉE (unicité du loyer d'un bail par période, Story 80-5a) : recalculée de `lease_kind` et `lease_period_start`, exportés",
+        ),
+        (
             "accounts",
             "singleton_role",
             "colonne GÉNÉRÉE (unicité d'un rôle actif) : recalculée de `role` et `active`, exportés",

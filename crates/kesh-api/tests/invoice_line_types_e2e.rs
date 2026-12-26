@@ -259,12 +259,13 @@ async fn body_0_19_0_is_accepted_and_reads_back_priced(pool: MySqlPool) {
 /// 0.20.0 : `lineType` (AC12) ; plus, depuis la Story 85-4a, `priceType` et
 /// `vatCodeId` (et `vatCodeSource` pour une ligne codée à l'enregistrement,
 /// absente ici : aucune ligne n'est codée dans une société non assujettie sans
-/// code par défaut).
-const CLES_DE_LIGNE: [&str; 13] = [
+/// code par défaut) ; plus, depuis la Story 80-5a, `leaseNature`.
+const CLES_DE_LIGNE: [&str; 14] = [
     "createdAt",
     "description",
     "id",
     "invoiceId",
+    "leaseNature",
     "lineTotal",
     "lineType",
     "position",
