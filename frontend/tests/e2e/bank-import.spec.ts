@@ -132,6 +132,9 @@ test('refuses a CAMT.053 statement it cannot reread as 0.17.3 did', async ({ pag
 	await ensureBankAccount(page);
 	await page.goto('/bank-import');
 	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
+	// Compter après le chargement de la liste, et non pendant (KF-066, #1283).
+	await expect(page.getByTestId('bank-import-list-loading')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-list-load-error')).toHaveCount(0);
 	const rowsBefore = await page.getByTestId('bank-import-list-row').count();
 
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
