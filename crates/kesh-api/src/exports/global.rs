@@ -67,6 +67,7 @@ use crate::exports::csv_tables::{
 };
 // Story tva4b-1 — l'historique des comptabilisations annulées.
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
+use crate::exports::csv_tables::{serialize_building_units_csv, serialize_buildings_csv};
 use crate::exports::csv_tables::{serialize_lease_rents_csv, serialize_leases_csv};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
@@ -208,6 +209,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 80-1a : les fiches de bail et l'historique daté de leur loyer.
     "leases",
     "lease_rents",
+    // Story 80-4a : les immeubles et leurs objets, loués ou non.
+    "buildings",
+    "building_units",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -221,14 +225,15 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 55 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 57 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
 /// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
-/// exportée aussi ; Story 80-1a : + `leases`, `lease_rents`, exportées aussi).
+/// exportée aussi ; Story 80-1a : + `leases`, `lease_rents`, exportées aussi ;
+/// Story 80-4a : + `buildings`, `building_units`, exportées aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -430,6 +435,8 @@ struct LignesLues {
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
     leases_rows: Vec<kesh_db::entities::lease::Lease>,
     lease_rents_rows: Vec<kesh_db::entities::lease::LeaseRent>,
+    buildings_rows: Vec<kesh_db::entities::building::Building>,
+    building_units_rows: Vec<kesh_db::entities::building::BuildingUnit>,
 }
 
 /// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
@@ -665,6 +672,16 @@ async fn build_global_export_in(
         "lease_rents.csv",
         kesh_db::repositories::leases::list_all_rents_by_company(snap.conn(), company_id)
     );
+    // Story 80-4a — immeubles et objets, archivés compris ; les objets, scopés
+    // par jointure sur `buildings`.
+    let buildings_rows = lire!(
+        "buildings.csv",
+        kesh_db::repositories::buildings::list_all_by_company(snap.conn(), company_id)
+    );
+    let building_units_rows = lire!(
+        "building_units.csv",
+        kesh_db::repositories::buildings::list_all_units_by_company(snap.conn(), company_id)
+    );
 
     Ok(LignesLues {
         company_rows,
@@ -708,6 +725,8 @@ async fn build_global_export_in(
         vat_return_settlement_cancellations_rows,
         leases_rows,
         lease_rents_rows,
+        buildings_rows,
+        building_units_rows,
     })
 }
 
@@ -761,6 +780,8 @@ fn assembler_le_zip(
         vat_return_settlement_cancellations_rows,
         leases_rows,
         lease_rents_rows,
+        buildings_rows,
+        building_units_rows,
     } = lu;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
@@ -947,6 +968,12 @@ fn assembler_le_zip(
         "lease_rents.csv",
         lease_rents_rows,
         serialize_lease_rents_csv
+    );
+    push_csv!("buildings.csv", buildings_rows, serialize_buildings_csv);
+    push_csv!(
+        "building_units.csv",
+        building_units_rows,
+        serialize_building_units_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

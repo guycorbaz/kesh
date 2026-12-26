@@ -2128,6 +2128,9 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "bank_imports",
     "bank_profiles",
     "bank_transactions",
+    // Story 80-4a — ni le seed ni `populate` ne créent d'immeuble.
+    "building_units",
+    "buildings",
     "company_dunning_settings",
     "contact_persons",
     "dunning_levels",

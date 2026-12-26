@@ -84,6 +84,11 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
     // `lease_rents`.
     "leases",
+    // Story 80-4a (#223) — les objets, enfants de `buildings` (RESTRICT), puis
+    // les immeubles, enfants de companies (RESTRICT) ; **après `leases`**, qui
+    // citera un objet à la 80-4b. Absences admises, comme les baux.
+    "building_units",
+    "buildings",
     "invoice_number_sequences",
     "credit_note_number_sequences", // Story 12.1 — enfant de companies + fiscal_years (RESTRICT).
     // Story 25-2-c (#381) — enfant de companies + fiscal_years (RESTRICT), sans
@@ -420,10 +425,20 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Table("lease_rents"),
         migration: 20261224000002,
     },
+    // Story 80-4a — la même migration, récrite avant publication, crée aussi les
+    // immeubles et leurs objets.
+    AbsenceAdmise {
+        absence: Absence::Table("buildings"),
+        migration: 20261224000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("building_units"),
+        migration: 20261224000002,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux de la Story 80-1a) est
+/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux et immeubles de l'Epic 80) est
 /// ajoutée par une migration de version supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 
@@ -1555,7 +1570,8 @@ mod tests {
 
     /// [`table_absente_admise`] ne vaut que pour une table de la liste :
     /// `exchange_rates` depuis la Story 37-2 (37-1 n'y inscrivait que des
-    /// colonnes), `leases` et `lease_rents` depuis la Story 80-1a.
+    /// colonnes), `leases` et `lease_rents` depuis la Story 80-1a, `buildings` et
+    /// `building_units` depuis la Story 80-4a.
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
@@ -1567,6 +1583,8 @@ mod tests {
         assert!(table_absente_admise("exchange_rates"));
         assert!(table_absente_admise("leases"));
         assert!(table_absente_admise("lease_rents"));
+        assert!(table_absente_admise("buildings"));
+        assert!(table_absente_admise("building_units"));
         assert!(!table_absente_admise("companies"));
         assert!(!table_absente_admise("table_inconnue"));
     }

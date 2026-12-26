@@ -119,6 +119,9 @@ const DEC_5_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(4,2)` du schéma (taux de référence d'un bail,
 /// Story 80-1a).
 const DEC_4_2: usize = 2;
+/// Échelle de la surface (`DECIMAL(9,2)`) et du volume (`DECIMAL(10,2)`) d'un
+/// objet (Story 80-4a).
+const DEC_MESURE: usize = 2;
 /// Échelle des colonnes `DECIMAL(20,10)` du schéma.
 const DEC_20_10: usize = 10;
 
@@ -1514,6 +1517,84 @@ pub fn serialize_lease_rents_csv<W: Write>(
         .map_err(|e| map_csv_err("lease_rents", e))?;
     }
     csv.flush().map_err(|e| map_flush_err("lease_rents", e))
+}
+
+/// Sérialise les immeubles (Story 80-4a, `buildings`), archivés compris ; nom et
+/// adresse, textes libres, ne sortent pas en formule ([`txt`]).
+pub fn serialize_buildings_csv<W: Write>(
+    rows: &[kesh_db::entities::building::Building],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "name",
+        "address",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("buildings", e))?;
+    for b in rows {
+        csv.write_record([
+            b.id.to_string(),
+            b.company_id.to_string(),
+            txt(b.name.clone()),
+            fmt_opt_str(&b.address),
+            fmt_bool(b.active),
+            b.version.to_string(),
+            fmt_dt(b.created_at),
+            fmt_dt(b.updated_at),
+        ])
+        .map_err(|e| map_csv_err("buildings", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("buildings", e))
+}
+
+/// Sérialise les objets des immeubles (Story 80-4a, `building_units`), archivés
+/// compris ; libellé et description, textes libres, ne sortent pas en formule.
+pub fn serialize_building_units_csv<W: Write>(
+    rows: &[kesh_db::entities::building::BuildingUnit],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "building_id",
+        "label",
+        "unit_usage",
+        "description",
+        "floor_area",
+        "volume",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("building_units", e))?;
+    for u in rows {
+        csv.write_record([
+            u.id.to_string(),
+            u.building_id.to_string(),
+            txt(u.label.clone()),
+            u.unit_usage.clone(),
+            fmt_opt_str(&u.description),
+            fmt_opt_decimal_scale(u.floor_area, DEC_MESURE),
+            fmt_opt_decimal_scale(u.volume, DEC_MESURE),
+            fmt_bool(u.active),
+            u.version.to_string(),
+            fmt_dt(u.created_at),
+            fmt_dt(u.updated_at),
+        ])
+        .map_err(|e| map_csv_err("building_units", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("building_units", e))
 }
 
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
@@ -3563,6 +3644,65 @@ mod tests {
         );
     }
 
+    /// Story 80-4a (AC-15) — les deux textes libres d'un immeuble ne sortent pas
+    /// en formule (mutation M9).
+    #[test]
+    fn serialize_buildings_csv_neutralise_nom_et_adresse() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let b = kesh_db::entities::building::Building {
+            id: 1,
+            company_id: 2,
+            name: "=1+1".into(),
+            address: Some("@SOMME".into()),
+            active: false,
+            version: 3,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        serialize_buildings_csv(&[b], &mut buf).expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[2], "'=1+1", "nom : {ligne}");
+        assert_eq!(cellules[3], "'@SOMME", "adresse : {ligne}");
+    }
+
+    /// Story 80-4a (AC-15) — de même pour un objet ; mesures à deux décimales
+    /// (mutation M9).
+    #[test]
+    fn serialize_building_units_csv_neutralise_libelle_et_description() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let u = kesh_db::entities::building::BuildingUnit {
+            id: 1,
+            building_id: 2,
+            label: "=1+1".into(),
+            unit_usage: "annex".into(),
+            description: Some("+41".into()),
+            floor_area: Some(Decimal::new(855, 1)),
+            volume: None,
+            active: true,
+            version: 1,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        serialize_building_units_csv(&[u], &mut buf).expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[2], "'=1+1", "libellé : {ligne}");
+        assert_eq!(cellules[3], "annex", "usage : {ligne}");
+        assert_eq!(cellules[4], "'+41", "description : {ligne}");
+        assert_eq!((cellules[5], cellules[6]), ("85.50", ""), "{ligne}");
+    }
+
     /// Une adresse « combinée » (type K) tient dans `creditor_line1` et
     /// `creditor_line2` : les deux colonnes sortent.
     #[test]
@@ -3803,6 +3943,11 @@ mod tests {
             ),
             ("leases", entete(|w| serialize_leases_csv(&[], w))),
             ("lease_rents", entete(|w| serialize_lease_rents_csv(&[], w))),
+            ("buildings", entete(|w| serialize_buildings_csv(&[], w))),
+            (
+                "building_units",
+                entete(|w| serialize_building_units_csv(&[], w)),
+            ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,

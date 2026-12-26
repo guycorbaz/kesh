@@ -9598,3 +9598,110 @@ async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
         "aller-retour à l'identique"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 80-4a (AC-14) — les immeubles et leurs objets à l'import
+// ---------------------------------------------------------------------------
+
+/// Pose par SQL direct un immeuble et un objet, tous les champs remplis, et un
+/// second immeuble archivé, sans objet.
+async fn poser_immeubles(pool: &MySqlPool, company_id: i64) {
+    let lac = sqlx::query(
+        "INSERT INTO buildings (company_id, name, address, version) \
+         VALUES (?, 'Lac 4', 'Rue du Lac 4', 3)",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query("INSERT INTO buildings (company_id, name, active) VALUES (?, 'Gare 1', FALSE)")
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO building_units (building_id, label, unit_usage, description, floor_area, \
+         volume, active, version) \
+         VALUES (?, 'Rez', 'commercial', 'deux places de parc', 85.50, 213.75, FALSE, 2)",
+    )
+    .bind(lac)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Les immeubles et les objets, chaque ligne en JSON (tous les champs, sauf les
+/// horodatages).
+async fn immeubles_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
+    let immeubles = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'company_id', company_id, 'name', name, \
+         'address', address, 'active', active, 'version', version) AS CHAR) \
+         FROM buildings ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let objets = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'building_id', building_id, 'label', label, \
+         'unit_usage', unit_usage, 'description', description, 'floor_area', floor_area, \
+         'volume', volume, 'active', active, 'version', version) AS CHAR) \
+         FROM building_units ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (immeubles, objets)
+}
+
+/// Une sauvegarde de la dernière version publiée (v0.29.0) ne porte aucune des
+/// quatre tables de la migration des baux : elle s'importe, et les immeubles
+/// posés entre-temps disparaissent (mutation M4).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_buildings_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans immeubles").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    manifest["keshVersion"] = Value::from("0.29.0");
+    for table in ["leases", "lease_rents", "buildings", "building_units"] {
+        assert!(
+            manifest["tables"]
+                .as_object_mut()
+                .unwrap()
+                .remove(table)
+                .is_some(),
+            "la sauvegarde courante porte {table}"
+        );
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    poser_immeubles(&pool, biz.ctx.company_id).await;
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(immeubles_en_base(&pool).await, (Vec::new(), Vec::new()));
+}
+
+/// Une sauvegarde qui porte immeubles et objets les rend à l'identique.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_buildings_and_units(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Avec immeubles").await;
+    poser_immeubles(&pool, biz.ctx.company_id).await;
+    let avant = immeubles_en_base(&pool).await;
+    assert_eq!((avant.0.len(), avant.1.len()), (2, 1), "{avant:?}");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM building_units")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE buildings SET name = CONCAT(name, ' bis'), address = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(immeubles_en_base(&pool).await, avant);
+}

@@ -3551,6 +3551,18 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         lease_id,
         v2
     );
+    // Story 80-4a — la surface et le volume d'un objet, à deux décimales.
+    let building_id = ins!(
+        "INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4') RETURNING id",
+        cid
+    );
+    ins!(
+        "INSERT INTO building_units (building_id, label, floor_area, volume) \
+         VALUES (?, 'Rez', ?, ?) RETURNING id",
+        building_id,
+        v2,
+        v2
+    );
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
         .execute(&mut *conn)
         .await
@@ -3596,7 +3608,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // v0.29.0 dans l'Epic 80 : 53 = 49 + 4, à 2 : 13 + 4).
         // Story 80-1c : − `leases.vat_rate` (un code TVA, entier, le remplace) :
         // 52, à 2 : 16.
-        (52, 33, 16, 3),
+        // Story 80-4a : + `building_units.floor_area` et `.volume` : 54, à 2 : 18.
+        (54, 33, 18, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3677,7 +3690,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
     // Story 80-1a : quatre de plus (les baux).
     // Story 80-1c : une de moins (`leases.vat_rate`).
-    assert_eq!(verifiees, 52);
+    // Story 80-4a : deux de plus (`building_units.floor_area`, `.volume`).
+    assert_eq!(verifiees, 54);
 }
 
 // ============================================================
@@ -4349,4 +4363,78 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
     assert_eq!(ids, lignes_a, "seules les lignes du bail de A");
     assert!(rows.iter().all(|r| r[1] == bail_a.to_string()));
     assert!(rows.iter().any(|r| r[3] == "1500.00"));
+}
+
+/// Story 80-4a (AC-15) — `buildings.csv` et `building_units.csv` portent toutes
+/// les colonnes, archivés compris, et rien que la société exportée : les objets
+/// se bornent par leur immeuble (mutation M7).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_immeubles_et_objets_scopes_par_societe(pool: MySqlPool) {
+    let a = seed_company(&pool, "imm_a", Role::Comptable).await;
+    let b = seed_company(&pool, "imm_b", Role::Comptable).await;
+    async fn poser(pool: &MySqlPool, company_id: i64) -> (String, String) {
+        let immeuble = sqlx::query(
+            "INSERT INTO buildings (company_id, name, active) VALUES (?, 'Lac 4', FALSE)",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        let objet = sqlx::query(
+            "INSERT INTO building_units (building_id, label, floor_area, active) \
+             VALUES (?, 'Rez', 85.5, FALSE)",
+        )
+        .bind(immeuble)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        (immeuble.to_string(), objet.to_string())
+    }
+    let (immeuble_a, objet_a) = poser(&pool, a.company_id).await;
+    poser(&pool, b.company_id).await;
+
+    let entries = telecharger_export(pool.clone(), &a).await;
+    let (h, rows) = lire_csv(&entries, "buildings.csv");
+    assert_eq!(
+        h,
+        [
+            "id",
+            "company_id",
+            "name",
+            "address",
+            "active",
+            "version",
+            "created_at",
+            "updated_at"
+        ]
+    );
+    let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(ids, [immeuble_a.as_str()], "le seul immeuble de A, archivé");
+
+    let (h, rows) = lire_csv(&entries, "building_units.csv");
+    assert_eq!(
+        h,
+        [
+            "id",
+            "building_id",
+            "label",
+            "unit_usage",
+            "description",
+            "floor_area",
+            "volume",
+            "active",
+            "version",
+            "created_at",
+            "updated_at"
+        ]
+    );
+    let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(ids, [objet_a.as_str()], "le seul objet de A, archivé");
+    assert_eq!(rows[0][1], immeuble_a);
+    assert_eq!(
+        (rows[0][3].as_str(), rows[0][5].as_str()),
+        ("dwelling", "85.50")
+    );
 }
