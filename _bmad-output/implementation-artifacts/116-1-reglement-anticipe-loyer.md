@@ -1,6 +1,6 @@
 # Story 116-1 : règlement anticipé d'un loyer
 
-Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
+Status: draft (validation ouverte : passes 1 à 3 remédiées le 2026-12-26, passe ciblée à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : `epic-116-reglement-loyers.md`,
 la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu à cette tête, et la branche des Epics 86
@@ -69,6 +69,26 @@ afin de ne pas laisser de paiements en attente ni changer la date de mes facture
 - **Rappels** : une facture soldée n'est pas candidate ; un loyer réglé en partie d'avance se relance selon son échéance.
 - **Annulation** : `paid_at` redevient vide, l'écriture est contre-passée ; rien à changer.
 
+## Écarts laissés (charte d'interface, § 14)
+
+La story change la borne d'un champ et deux phrases ; elle ne met pas les écrans en entier sur la charte. Règles exercées :
+ME6 (aucun code technique), VO3 (ni anglais ni jargon). Lignes de `charte-interface-ecarts.md` laissées, à relire au T0 :
+
+| Écran | Règles | Issue |
+|---|---|---|
+| `SettleInvoiceDialog.svelte`, champ de date natif | **FO6** | #1897 |
+| `/invoices/due-dates`, qui ouvre ce dialogue | FO6, TA2, EP1 | #1897 |
+| idem | TA1, TA3 ; TA4, TA5, TA7 | #1974 (fermée) ; #1525 |
+| idem | NA4 | aucune au registre |
+| `/invoices/[id]`, qui l'ouvre aussi | TE3 ; NA4, BO7 ; TA1, TA2 | aucune au registre |
+| idem | ME2 ; VO1, VO3 | #1893, #1775 (fermées) |
+| `/reconciliation`, un libellé de refus | voir la 116-2a | |
+
+**Pourquoi le champ natif reste.** `DateInput` n'est pas un remplacement simple ici. Il ne lit la date qu'à la sortie du champ,
+et garde l'ancienne quand le texte est illisible : sans refus neuf dans le dialogue, le règlement partirait à la date
+précédente. Il faut aussi reprendre l'ordre des messages, leurs tests et les specs E2E qui remplissent ce champ. C'est
+l'objet de #1897. Les deux pages ne changent que d'un paramètre passé au dialogue.
+
 ## Modules touchés (règle de splitting préventif)
 
 **Cinq** : `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/invoices`, `frontend/…/reconciliation` (un libellé). C'est la
@@ -95,7 +115,8 @@ suffisent à l'usage courant.
 ### Règle
 
 2. **AC-2 — Une seule condition d'anticipation.** `RENT_ADVANCE_ALLOWED_SQL`, dans `reconciliation.rs`, alias `i` : vraie
-   si `i.lease_kind <=> 'rent'` et si **aucune ligne n'a `vat_rate > 0`**. Aucun équivalent en Rust : une fonction
+   si `i.lease_kind <=> 'rent'` et si **aucune ligne n'a `vat_rate > 0`** (`NOT EXISTS`). La requête commune proscrit les formes
+   corrélées ; celle-ci est admise, car elle lit une clé indexée et ne s'évalue que pour les loyers. Le doc-comment le dit. Aucun équivalent en Rust : une fonction
    `rent_advance_allowed(executor, company_id, invoice_id)` exécute cette même expression. **C'est l'endroit à changer**
    après la réponse du contributeur ; son commentaire le dit.
 3. **AC-3 — Une seule borne.** Un règlement daté `D` est admis pour une facture datée `F` si `F ≤ D + 1 jour`, ou si
@@ -122,7 +143,7 @@ suffisent à l'usage courant.
    `tolerance_days: 1`) ; le guide de l'API dit que, pour un loyer, la borne est d'un mois. Deux libellés deviennent
    **neutres**, vrais dans les deux cas (§ « Textes ») : `reconciliation-failed-payment-before-invoice`, et le message du
    serveur pour `settledOnBeforeInvoiceDate`, sous une clé neuve, car le dialogue garde l'ancienne pour une facture
-   ordinaire. Ce refus ne s'atteint presque plus que par un appel direct.
+   ordinaire. Ce message sert aussi le refus de `write_off_invoice` : il parle de « la date », non de la date de règlement. Ce refus ne s'atteint presque plus que par un appel direct.
 9. **AC-9 — Réponses de facture.** Champ additif `settlementAllowedFrom` (date ou `null`) : `F − 1 mois` quand
    l'anticipation est permise, `null` sinon, et `null` hors d'une facture validée et non soldée ; dans le détail et dans
    la liste (que l'échéancier réemploie). Calculé avec l'expression de l'AC-2, sur les seules factures de la page rendue.
@@ -139,7 +160,7 @@ Apostrophe typographique. Dates déjà mises en forme par l'écran.
 |---|---|---|---|---|
 | `invoice-settle-rent-advance-hint` | Un loyer peut être réglé dès le { $date }, un mois avant la date de sa facture. | Ein Mietzins kann ab dem { $date } beglichen werden, einen Monat vor dem Rechnungsdatum. | Una pigione può essere saldata dal { $date }, un mese prima della data della fattura. | A rent can be settled from { $date }, one month before its invoice date. |
 | `invoice-error-settled-on-before-rent-advance` | La date de règlement ne peut être antérieure au { $date }. | Das Zahlungsdatum darf nicht vor dem { $date } liegen. | La data del pagamento non può precedere il { $date }. | The settlement date cannot precede { $date }. |
-| `invoice-error-settled-on-too-early` | La date de règlement précède de trop la date de la facture. | Das Zahlungsdatum liegt zu weit vor dem Rechnungsdatum. | La data del pagamento è troppo anteriore alla data della fattura. | The settlement date is too far before the invoice date. |
+| `invoice-error-settled-on-too-early` | La date précède de trop celle de la facture. | Das Datum liegt zu weit vor dem Rechnungsdatum. | La data è troppo anteriore a quella della fattura. | The date is too far before the invoice date. |
 | `reconciliation-failed-payment-before-invoice` (récrite) | Le paiement est daté trop tôt avant la facture : il ne peut pas la régler. | Die Zahlung liegt zu weit vor dem Rechnungsdatum: Sie kann die Rechnung nicht begleichen. | Il pagamento è troppo anteriore alla data della fattura: non può saldarla. | The payment is dated too long before the invoice: it cannot settle it. |
 
 ## Tests et mutations
@@ -203,17 +224,18 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
   `test_schema_guard.rs`, ligne d'audit et ses deux totaux (P5), sites positionnels relus (P6), DDL seul, rien au registre
   des rejeux (P7). La migration publiée de 2026-04 ne se touche pas (P8). Commit.
 - [ ] **T3 — Règle et dépôt** (AC-2 à AC-7) ; commit.
-- [ ] **T4 — Routes, refus, réponses, guide de l'API** (AC-8, AC-9) ; commit.
+- [ ] **T4 — Routes, refus, réponses, guide de l'API** (AC-8, AC-9) : dans `docs/api-external.md`, le refus d'un règlement
+  antérieur, le § « Dates » de l'acceptation, la recherche de factures du groupe et les refus du règlement groupé ; commit.
 - [ ] **T5 — Écran et textes** (AC-10) ; compteur `sitesTotal` ; commit.
 - [ ] **T6 — Manuel** (`.tex` seulement, marqueurs à la suite du plus grand).
   - **Utilisateur** — `reconciliation-bancaire.tex` : le § « Une facture datée de plus d'un jour après le paiement… », qui
-    cite l'ancien libellé, et l'algorithme ; `facturation.tex` : la règle marquée `R421` ;
+    cite l'ancien libellé, l'algorithme, et le § « À score égal, la facture échue la première », qui parle de la seule facture
+    du lendemain ; `facturation.tex` : la règle marquée `R421` ;
     `faq-et-depannage-utilisateur.tex` : l'entrée des factures non proposées ; `factures-recurrentes.tex` : une sous-section
     « Un loyer payé d'avance » ; `rapports-comptables.tex` : la balance âgée, dont la règle « le total général réconcilie avec
     le compte débiteurs » gagne son exception, un loyer réglé avant la date de sa facture, jusqu'à cette date. Règles visibles : un mois d'avance, facture validée seulement ; les autres factures, un
     jour ; un loyer imposable, un jour ; la facture doit être validée **avant** le rapprochement ; à défaut d'indication du
-    locataire, décembre impayé passe avant janvier, et la ligne dit quel mois sera réglé et lesquels resteront dus (renvoi à
-    la section de la 116-2b) ; l'écriture porte la date du paiement ; le client et le compte débiteurs sont créditeurs dans
+    locataire, décembre impayé passe avant janvier ; l'écriture porte la date du paiement ; le client et le compte débiteurs sont créditeurs dans
     l'intervalle ; au bouclement, le bilan montre un débiteur négatif, le résultat des deux années est juste, et la
     régularisation éventuelle suit § « Les transitoires de fin d'exercice » (renvoi, sans répéter l'écriture) ; relevé
     importé après la clôture, période verrouillée ou compte gelé : refus ; une perte ne s'anticipe pas ; une facture de
@@ -233,6 +255,8 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
   dévalidation puis revalidation est impossible une fois la facture réglée.
 - **TVA** : le code des Epics 86 et 87 est dans `main` avant cette story. `transfert_du_reglement_in_tx` écrit, pour un loyer
   exonéré codé payé d'avance, un transfert de base sans impôt à la date du paiement : un test ordinaire de la story le joue.
+- **La borne de 30 jours après l'échéance ne change pas ici** : les passages du manuel qui la disent, dont celui
+  d'`ecritures-comptables.tex`, vont à la 116-2b, qui la lève.
 - **Périmètre exclu** : référence structurée, paiement partiel proposé (116-2a), choix entre loyers (116-2b), écriture
   transitoire, tolérance élargie aux factures ordinaires.
 
@@ -272,6 +296,13 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
   la balance âgée au manuel. **LOW** : `settlementAllowedFrom` d'un loyer imposable, M2f (L1) ; loyer anticipé trop payé
   (L2) ; structure passée à `check` (L3). Même jour, décision du Project Lead : release 0.31.0, après la 0.30.0 de TVA, dont
   le code sera présent. Après la passe : 11 critères, 9 tâches (T0 à T8), 12 mutations.
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-2a-3-p3.md`). CRITICAL 0,
+  HIGH 0, MEDIUM 1, LOW 3, prémisses relues au code, aucun réfuté, tous corrigés. **MEDIUM** : M1, section « Écarts laissés » ;
+  le champ de date natif reste, avec son motif. **LOW** : promesse sur les mois restant dus retirée du manuel, elle va à la
+  116-2b (L1) ; forme corrélée admise et dite (L2) ; message commun à la perte, « La date » (L3). Sites du guide de l'API et du
+  § de l'imputation nommés.
+  Après la passe : 11 critères, 9 tâches (T0 à T8), 12 mutations.
 
 ## Dev Agent Record
 
