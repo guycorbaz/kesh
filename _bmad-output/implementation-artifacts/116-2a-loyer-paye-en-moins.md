@@ -72,15 +72,15 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 
 | Fichier | Règle | Écart | Issue |
 |---|---|---|---|
-| `ReconciliationProposals.svelte` | TA1, TA3 | tableau à la main, sans `scope` | à tracer |
+| `ReconciliationProposals.svelte` | TA1, TA3 | tableau à la main, sans `scope` | #2278 (ouverte) |
 | idem | TA4 | bouton « jusqu'à 500 » au lieu de la pagination | #695 (ouverte) |
-| idem | TA5 | liste vide en simple paragraphe | à tracer |
-| idem | TA7 | erreur de chargement des propositions sans bandeau ni « Réessayer » | à tracer |
-| idem | BO5, TA9 | jusqu'à quatre boutons texte par ligne | à tracer |
-| idem, `ScoreBadge.svelte` | CO1, CO3 | couleurs brutes, badges faits main | à tracer |
-| `GroupSettlementModal.svelte` | TE5, TA1 | fenêtre à lignes multiples, deux tableaux à la main | à tracer |
-| idem | FO1 | champs sans `FormField` | à tracer |
-| `GapTreatmentPanel.svelte` | BO1, FO1 | « Confirmer » avant « Annuler », à gauche, boutons à la main ; champ sans `FormField` | à tracer |
+| idem | TA5 | liste vide en simple paragraphe | #2278 (ouverte) |
+| idem | TA7 | erreur de chargement des propositions sans bandeau ni « Réessayer » | #2279 (ouverte) |
+| idem | BO5, TA9 | jusqu'à quatre boutons texte par ligne | #2278 (ouverte) |
+| idem, `ScoreBadge.svelte` | CO1, CO3 | couleurs brutes, badges faits main | #2278 (ouverte) |
+| `GroupSettlementModal.svelte` | TE5, TA1 | fenêtre à lignes multiples, deux tableaux à la main | #2280 (ouverte) |
+| idem | FO1 | champs sans `FormField` | #2280 (ouverte) |
+| `GapTreatmentPanel.svelte` | BO1, FO1 | « Confirmer » avant « Annuler », à gauche, boutons à la main ; champ sans `FormField` | #2281 (ouverte) |
 
 ## Modules touchés (règle de splitting préventif)
 
@@ -348,6 +348,7 @@ renvois `R251`, `R1231`, `R1232` et `R1700`.
   Après la passe : 9 critères, 7 tâches (T0 à T6), 14 mutations.
 - 2026-12-26 — **Contrôle de la section « Écarts laissés »**, sur le M1 de la passe 4 de la 116-1, né de la même source : relue au
   code, lignes périmées retirées (droits du rôle Consultation, erreurs en toast, en-tête). Aucune règle ne change. 9 critères, 7 tâches (T0 à T6), 14 mutations.
+- 2026-12-26 — « Écarts laissés » : les issues #2278 à #2281, ouvertes ce jour, remplacent « à tracer ». Aucune règle ne change.
 
 ## Dev Agent Record
 
