@@ -19,6 +19,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use axum::http::{HeaderValue, header};
+use axum::response::{IntoResponse, Response};
 use kesh_db::entities::DocumentMeta;
 use sha2::{Digest, Sha256};
 
@@ -327,6 +329,67 @@ fn rfc5987_encode(s: &str) -> String {
     out
 }
 
+// ---------------------------------------------------------------------------
+// Story 41-1 (#235, AC3) — la réponse de téléchargement d'un document, partagée
+// ---------------------------------------------------------------------------
+
+/// Construit la réponse de téléchargement d'un document : `Content-Type` =
+/// `mime_type`, `Content-Disposition: attachment` (nom d'origine, RFC 5987,
+/// [`content_disposition`]) et `X-Content-Type-Options: nosniff`.
+///
+/// **Seul point** où l'on pose ces trois en-têtes : la lecture du fichier, le
+/// contrôle d'empreinte éventuel et les codes d'erreur restent à l'appelant.
+/// Employée par le document d'une facture fournisseur (`serve_document`) et par
+/// la pièce d'un décompte de TVA (`get_document`). Le `nosniff` interdit au
+/// navigateur de deviner un type autre que celui déclaré.
+pub fn document_response(octets: Vec<u8>, mime_type: &str, original_filename: &str) -> Response {
+    let mut reponse = octets.into_response();
+    let en_tetes = reponse.headers_mut();
+    if let Ok(ct) = HeaderValue::from_str(mime_type) {
+        en_tetes.insert(header::CONTENT_TYPE, ct);
+    }
+    if let Ok(cd) = HeaderValue::from_str(&content_disposition(original_filename)) {
+        en_tetes.insert(header::CONTENT_DISPOSITION, cd);
+    }
+    en_tetes.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    reponse
+}
+
+// ---------------------------------------------------------------------------
+// Story 41-1 (#235, AC7) — la synchronisation du dossier des documents, partagée
+// ---------------------------------------------------------------------------
+
+/// Met sur disque les **entrées de dossier** de `documents_dir` (après un ajout
+/// de fichier ou un renommage) : `fsync` du dossier lui-même, distinct du
+/// `sync_all` du fichier qu'opère [`write_atomically`].
+///
+/// # Errors
+/// L'erreur d'I/O d'ouverture ou de synchronisation (dossier absent, montage
+/// réseau ou FUSE qui refuse `fsync` d'un dossier) — rendue, jamais paniquée ;
+/// les appelants la journalisent sans rien refuser ([`sync_documents_dir_ou_journalise`]).
+pub fn sync_documents_dir(documents_dir: &Path) -> std::io::Result<()> {
+    File::open(documents_dir)?.sync_all()
+}
+
+/// [`sync_documents_dir`], son échec journalisé en `warn` et **sans rien
+/// refuser** : les contenus sont déjà synchronisés un à un. Message partagé par
+/// [`store_document`] et l'import (`ecrire_les_pieces`). La durabilité
+/// ne se teste pas (coupure de courant) ; l'appel, l'échec toléré et son
+/// avertissement, si.
+pub(crate) fn sync_documents_dir_ou_journalise(documents_dir: &Path) {
+    if let Err(e) = sync_documents_dir(documents_dir) {
+        tracing::warn!(
+            dir = ?documents_dir,
+            kind = ?e.kind(),
+            "synchronisation du dossier des documents refusée (montage sans fsync de dossier ?) \
+             — poursuivi, les contenus sont synchronisés un à un"
+        );
+    }
+}
+
 /// `true` si `ext` est un composant d'extension sûr (alphanumérique court, pas de
 /// séparateur de chemin) — garde-fou anti-traversal sur le nommage archivé.
 fn is_safe_ext(ext: &str) -> bool {
@@ -360,6 +423,26 @@ pub fn store_document(
     original_filename: &str,
     mime_type: &str,
 ) -> std::io::Result<DocumentMeta> {
+    store_document_avec(
+        documents_dir,
+        bytes,
+        ext,
+        original_filename,
+        mime_type,
+        sync_documents_dir_ou_journalise,
+    )
+}
+
+/// Le corps de [`store_document`], la synchronisation du dossier reçue en
+/// paramètre pour que le test en constate l'appel (Story 41-1, AC7).
+fn store_document_avec(
+    documents_dir: &Path,
+    bytes: &[u8],
+    ext: &str,
+    original_filename: &str,
+    mime_type: &str,
+    synchroniser: impl Fn(&Path),
+) -> std::io::Result<DocumentMeta> {
     if !is_safe_ext(ext) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -386,6 +469,10 @@ pub fn store_document(
     write_atomically(documents_dir, &storage_path, &sha256, |f| {
         f.write_all(bytes)
     })?;
+    // Story 41-1 (AC7) — le renommage atomique a synchronisé le fichier ;
+    // synchroniser le dossier met son entrée sur disque. Échec journalisé, non
+    // refusé (même fonction que l'import).
+    synchroniser(documents_dir);
 
     Ok(DocumentMeta {
         storage_path,
@@ -616,6 +703,59 @@ mod tests {
         p.push(format!("kesh-doc-store-test-{tag}"));
         let _ = std::fs::remove_dir_all(&p);
         p
+    }
+
+    /// Story 41-1 (AC3, M1) — la réponse de téléchargement pose le type,
+    /// `attachment` (nom accentué RFC 5987) et `nosniff`.
+    #[test]
+    fn document_response_pose_les_en_tetes() {
+        let resp = document_response(
+            b"%PDF-1.4 x".to_vec(),
+            "application/pdf",
+            "Re\u{e7}u \u{e9}t\u{e9}.pdf",
+        );
+        let h = resp.headers();
+        assert_eq!(h.get("content-type").unwrap(), "application/pdf");
+        assert_eq!(h.get("x-content-type-options").unwrap(), "nosniff");
+        let cd = h.get("content-disposition").unwrap().to_str().unwrap();
+        assert!(cd.starts_with("attachment;"), "{cd}");
+        assert!(
+            cd.contains("filename*=UTF-8''Re%C3%A7u%20%C3%A9t%C3%A9.pdf"),
+            "{cd}"
+        );
+    }
+
+    /// Story 41-1 (AC7) — la synchronisation d'un dossier absent rend une erreur
+    /// sans paniquer.
+    #[test]
+    fn sync_documents_dir_absent_rend_une_erreur() {
+        let dir = temp_dir("sync-absent").join("inexistant");
+        assert!(sync_documents_dir(&dir).is_err());
+    }
+
+    /// Story 41-1 (AC7) — l'archivage synchronise le dossier, une fois, le
+    /// fichier déjà écrit ; et `store_document` fournit la synchronisation réelle
+    /// (lu à la source : son effet ne s'observe pas).
+    #[test]
+    fn store_document_synchronise_le_dossier() {
+        let dir = temp_dir("sync-store");
+        let vus = std::cell::RefCell::new(Vec::new());
+        store_document_avec(&dir, b"octets", "pdf", "a.pdf", "application/pdf", |d| {
+            let fichiers = std::fs::read_dir(d).unwrap().count();
+            vus.borrow_mut().push((d.to_path_buf(), fichiers));
+        })
+        .expect("archivé");
+        assert_eq!(vus.into_inner(), vec![(dir, 1)]);
+
+        let corps = include_str!("document_storage.rs")
+            .split("pub fn store_document(")
+            .nth(1)
+            .and_then(|s| s.split("\n}\n").next())
+            .expect("assertion de montage : le corps de store_document");
+        assert!(
+            corps.contains("sync_documents_dir_ou_journalise,"),
+            "{corps}"
+        );
     }
 
     #[test]
@@ -932,8 +1072,9 @@ mod tests {
     /// le code de production de tous les crates (`src/`, avant la première
     /// ligne `#[cfg(test)]`, lignes `//` écartées), les appelants de
     /// `store_document(` sont exactement `inbox_import.rs`,
-    /// `routes/issued_invoice_pdf.rs` et, depuis la Story 84-6a,
-    /// `routes/vat_return_documents.rs`. Un appelant neuf écrit une pièce que la
+    /// `routes/issued_invoice_pdf.rs`, depuis la Story 84-6a
+    /// `routes/vat_return_documents.rs` et, depuis la Story 41-4a,
+    /// `routes/journal_entry_documents.rs`. Un appelant neuf écrit une pièce que la
     /// sauvegarde doit connaître : mettre à jour l'AC1 de la Story 31-1 (la
     /// lecture des fichiers référencés, `kesh_db::backup`), puis cette liste.
     #[test]
@@ -975,6 +1116,9 @@ mod tests {
             vec![
                 "kesh-api/src/inbox_import.rs".to_string(),
                 "kesh-api/src/routes/issued_invoice_pdf.rs".to_string(),
+                // Story 41-4a — les pièces jointes à une écriture, lues par la
+                // sauvegarde (`journal_entry_documents.storage_path`, 41-3).
+                "kesh-api/src/routes/journal_entry_documents.rs".to_string(),
                 // Story 84-6a — les pièces d'un décompte de TVA déposé, lues par la
                 // sauvegarde (`vat_return_documents.storage_path`, 84-1, C-1-23).
                 "kesh-api/src/routes/vat_return_documents.rs".to_string(),

@@ -217,7 +217,9 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	/**
 	 * Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et les
 	 * gels actifs. ⚠️ Il ne décrit que les gels : `allowed` n'ouvre pas un geste
-	 * que `modifiable: false` ferme pour un autre motif.
+	 * que `modifiable: false` ferme pour un autre motif — sauf `attachDocument` et
+	 * `deleteDocument` (Story 41-5), que les gels seuls décident : ils ne se
+	 * croisent jamais avec `modifiable`.
 	 */
 	editPermission: EditPermission;
 	/**
@@ -333,6 +335,10 @@ export interface EditPermission {
 	vatAttributes: GestureVerdict;
 	/** Journal, libellé, comptes analytiques. */
 	otherAttributes: GestureVerdict;
+	/** Story 41-5 (#235) — joindre une pièce, ou en rattacher une, à cette écriture. */
+	attachDocument: GestureVerdict;
+	/** Story 41-5 (#235) — effacer une pièce jointe à cette écriture. */
+	deleteDocument: GestureVerdict;
 	/** Tous les gels actifs, du plus strict au moins strict. */
 	freezes: FreezeCause[];
 }

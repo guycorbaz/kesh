@@ -34,7 +34,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
 \noindent\textbf{Les fichiers}
 
 \begin{itemize}\raggedright
-    \item \textbf{Écritures et plan comptable}~: \texttt{accounts.csv}, \texttt{fiscal\_years.csv} (les exercices), \texttt{journal\_entries.csv}, \texttt{journal\_entry\_lines.csv}. % R003
+    \item \textbf{Écritures et plan comptable}~: \texttt{accounts.csv}, \texttt{fiscal\_years.csv} (les exercices), \texttt{journal\_entries.csv}, \texttt{journal\_entry\_lines.csv}, \texttt{journal\_\allowbreak entry\_\allowbreak documents.csv} (la liste des pièces jointes aux écritures). % R003
     \item \textbf{Ventes}~: \texttt{invoices.csv}, \texttt{invoice\_lines.csv}, \texttt{credit\_notes.csv} et \texttt{credit\_note\_lines.csv} (les avoirs), \texttt{invoice\_settlements.csv} (les règlements), \texttt{invoice\_reminders.csv} (les rappels).
     \item \textbf{Achats}~: \texttt{supplier\_invoices.csv}, \texttt{supplier\_invoice\_lines.csv}, \texttt{imported\_supplier\_invoices.csv} (les pièces reçues), \texttt{payment\_batches.csv} et \texttt{payment\_batch\_items.csv} (les lots de paiement).
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{projects.csv}.
@@ -68,7 +68,7 @@ Pour tout garder, documents compris, faites aussi une sauvegarde complète. L'\e
 \keshregles
 
 \begin{itemize}\sloppy
-    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce, celle de \texttt{vat\_\allowbreak return\_\allowbreak documents.csv} le chemin des pièces d'un décompte de TVA. Sauvegardez les documents à part. % R008
+    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce, celle de \texttt{vat\_\allowbreak return\_\allowbreak documents.csv} le chemin des pièces d'un décompte de TVA, celle de \texttt{journal\_\allowbreak entry\_\allowbreak documents.csv} le chemin des pièces jointes aux écritures. Sauvegardez les documents à part. % R008
     \item Les PDF des factures émises n'y sont pas non plus (\S\ref{sec:pdf-fige}). Ils se gardent avec le dossier des documents de l'installation. % R009
     \item Le fichier \texttt{invoices.csv} donne l'empreinte de chaque PDF figé, la date et la langue~: \texttt{pdf\_\allowbreak sha256}, \texttt{pdf\_\allowbreak frozen\_at}, \texttt{pdf\_\allowbreak language}.
     \item Les clés API, les clés du serveur MCP, les jetons de session et de réinitialisation du mot de passe n'y sont pas. Ce sont des secrets. % R010

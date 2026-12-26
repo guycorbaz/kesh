@@ -48,6 +48,7 @@
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Big from 'big.js';
+	import { goto } from '$app/navigation';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { canEditRates } from '$lib/features/exchange-rates/exchange-rates-access';
 	import { fetchRates, lookupRate } from '$lib/features/exchange-rates/exchange-rates.api';
@@ -1173,6 +1174,26 @@
 		phase = 'J1';
 	}
 
+	/**
+	 * « Écriture enregistrée ». Story 41-5 (AC11) — à la création, pour qui peut joindre, la notification
+	 * porte dix secondes le lien vers les pièces de l'écriture ; sans identifiant rendu, aucun lien.
+	 */
+	function notifySaved(createdId: number | undefined) {
+		const message = i18nMsg('journal-entry-saved', 'Écriture enregistrée');
+		const role = authState.currentUser?.role;
+		if (createdId === undefined || (role !== 'Admin' && role !== 'Comptable')) {
+			toast.success(message);
+			return;
+		}
+		toast.success(message, {
+			duration: 10_000,
+			action: {
+				label: i18nMsg('journal-entries-pieces-attach-one', 'Joindre une pièce'),
+				onClick: () => void goto(`/journal-entries/${createdId}#pieces`)
+			}
+		});
+	}
+
 	/** L'envoi lui-même : succès (J3), refus de doublon (J5), issue inconnue (J6), erreur (J7). */
 	async function transmit(
 		payload: CreateJournalEntryRequest,
@@ -1188,7 +1209,7 @@
 				saved = await createJournalEntry(confirm ? { ...payload, confirmNotDuplicate: true } : payload);
 			}
 			if (!isEdit) phase = 'J3';
-			toast.success(i18nMsg('journal-entry-saved', 'Écriture enregistrée'));
+			notifySaved(isEdit ? undefined : saved?.id);
 			// Story 81-5a (AC-6 b) — les avertissements TVA, non bloquants : un toast par ligne.
 			for (const w of saved?.warnings ?? []) toast.warning(vatWarningText(w, sentIndexes));
 			onSuccess();

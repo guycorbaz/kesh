@@ -325,9 +325,14 @@ pub struct JournalEntryDetailResponse {
     pub modification_blocked_label: Option<String>,
     /// Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et
     /// les gels actifs. Champ **additif**, sur ce détail seul (ni la liste, ni
-    /// les réponses du `POST` et du `PUT`). ⚠️ Il ne décrit que les gels : un
-    /// verdict `allowed` n'ouvre pas un geste que `modifiable: false` ferme pour
-    /// un autre motif (pièce, réévaluation, lettrage, contre-passation).
+    /// les réponses du `POST` et du `PUT`). ⚠️ Il ne décrit que les gels : pour les
+    /// trois gestes d'écriture (`amounts`, `vatAttributes`, `otherAttributes`),
+    /// un verdict `allowed` n'ouvre pas un geste que `modifiable: false` ferme
+    /// pour un autre motif (pièce, réévaluation, lettrage, contre-passation). Un
+    /// tel motif ne ferme ni joindre ni effacer une pièce (Story 41-2) : parmi
+    /// les motifs tirés de l'écriture, seul compte le verdict
+    /// d'`attachDocument` ou de `deleteDocument`. Les droits de l'utilisateur et
+    /// les limites propres à la route s'y ajoutent.
     pub edit_permission: EditPermissionResponse,
     /// Story 30-2c (AC21, C-30-2-15) — le document de la facture fournisseur
     /// dont cette écriture est l'**achat** ou le **règlement**, `null` sinon
@@ -382,6 +387,10 @@ pub struct EditPermissionResponse {
     pub amounts: GestureVerdictResponse,
     pub vat_attributes: GestureVerdictResponse,
     pub other_attributes: GestureVerdictResponse,
+    /// Joindre une pièce justificative (Story 41-2).
+    pub attach_document: GestureVerdictResponse,
+    /// Effacer une pièce justificative (Story 41-2).
+    pub delete_document: GestureVerdictResponse,
     /// Tous les gels actifs, du plus strict au moins strict.
     pub freezes: Vec<FreezeCauseResponse>,
 }
@@ -481,6 +490,8 @@ impl From<&EditPermission> for EditPermissionResponse {
             amounts: (&p.amounts).into(),
             vat_attributes: (&p.vat_attributes).into(),
             other_attributes: (&p.other_attributes).into(),
+            attach_document: (&p.attach_document).into(),
+            delete_document: (&p.delete_document).into(),
             freezes: p.freezes.iter().map(FreezeCauseResponse::from).collect(),
         }
     }
@@ -777,8 +788,8 @@ pub async fn get_journal_entry(
 }
 
 /// GET /api/v1/journal-entries/{id}/documents — les justificatifs d'une
-/// écriture (Story 55-3a, #1607) : PDF de facture, d'avoir, document de
-/// facture fournisseur, avec l'état du PDF d'une facture (`pdfStatus`).
+/// écriture (Story 55-3a, #1607), avec l'état du PDF d'une facture
+/// (`pdfStatus`). Les genres sont ceux de `kesh_report::documents`.
 ///
 /// Tout rôle authentifié, clés d'API en lecture comprises, comme le détail ;
 /// `404` pour une écriture inconnue ou d'une autre société. Lecture seule : rien

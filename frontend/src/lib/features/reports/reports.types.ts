@@ -536,14 +536,15 @@ export interface AccountRef {
  * PDF d'une facture client, PDF d'un avoir, document d'une facture fournisseur.
  */
 /** Story tva4b-6 (AC-11) — `vatReturnDocument` : une pièce du dépôt d'un décompte de TVA (tva4b-2). */
-export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument' | 'vatReturnDocument';
+/** Story 41-5 (#235) — `entryDocument` : un fichier joint à l'écriture elle-même (41-4b). */
+export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument' | 'vatReturnDocument' | 'entryDocument';
 
 /**
  * Un justificatif d'une écriture, tel que le rend `GET /api/v1/journal-entries/{id}/documents`.
  *
  * - `id` : facture, avoir, ou **facture fournisseur** (route de lecture du genre) ;
  * - `number` : numéro de la pièce, `null` s'il manque ;
- * - `fileName` : nom du fichier importé, document fournisseur seulement ;
+ * - `fileName` : nom du fichier — document fournisseur, pièce du dépôt, pièce jointe à l'écriture ;
  * - `pdfStatus` : facture seulement, `'frozen'` ou `'notFrozen'` — ⚠️ **énumération ouverte** : l'écran ne
  *   lit le PDF d'une facture que pour `'frozen'` (toute autre valeur : « PDF pas encore émis », D12).
  */

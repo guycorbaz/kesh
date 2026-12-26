@@ -1223,6 +1223,7 @@ fn demande_grand_livre(dem: Dem, p: &Params) -> DemandeGrandLivre {
         offset: None,
         limit: None,
         focus_entry_id: None,
+        with_documents: true,
     }
 }
 
@@ -2558,6 +2559,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         offset,
         limit,
         focus_entry_id: None,
+        with_documents: true,
     };
 
     // Export sans paramètre : le livre entier, au-delà du plafond d'écran.
@@ -3527,4 +3529,72 @@ fn ac10_vii_le_bon_usage_a_chaque_handler() {
         }
     }
     assert!(fautes.is_empty(), "AC10 (vii) :\n{}", fautes.join("\n"));
+}
+
+// ============================================================
+// #1741 — un export ne lit pas les justificatifs
+// ============================================================
+
+/// La table des pièces jointes supprimée, l'union des justificatifs échoue dès
+/// qu'elle est lue (sa septième branche nomme la table) : la même demande,
+/// `with_documents` à vrai, réussit à l'export et échoue à l'affichage, au
+/// grand livre comme au journal. L'affichage est d'abord joué avant la
+/// suppression, et réussit : son échec ne vient que de la table.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_exports_ne_lisent_pas_les_justificatifs(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    let admin = api(&livres, Role::Admin);
+    let demande = DemandeGrandLivre {
+        from: date(BORNE_DEBUT),
+        to: date(BORNE_FIN),
+        account_ids: None,
+        include_zero: false,
+        offset: None,
+        limit: None,
+        focus_entry_id: None,
+        with_documents: true,
+    };
+    let journaux = DemandeJournaux {
+        periode: DemandePeriode {
+            fiscal_year_id: livres.fy(),
+            period_start: None,
+            period_end: None,
+        },
+        journal: None,
+    };
+    rapports::grand_livre(&admin, &lecture, demande.clone(), Affichage)
+        .await
+        .map(|_| ())
+        .expect("écran du grand livre, table présente");
+    rapports::journaux(&admin, &lecture, journaux, Affichage)
+        .await
+        .map(|_| ())
+        .expect("écran des journaux, table présente");
+    sqlx::query("DROP TABLE journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for format in [FormatExport::Csv, FormatExport::Pdf] {
+        rapports::grand_livre(&admin, &lecture, demande.clone(), Export(format))
+            .await
+            .map(|_| ())
+            .expect("grand livre exporté sans lire les justificatifs");
+        rapports::journaux(&admin, &lecture, journaux, Export(format))
+            .await
+            .map(|_| ())
+            .expect("journaux exportés sans lire les justificatifs");
+    }
+    assert!(
+        rapports::grand_livre(&admin, &lecture, demande.clone(), Affichage)
+            .await
+            .is_err(),
+        "l'écran du grand livre lit les justificatifs"
+    );
+    assert!(
+        rapports::journaux(&admin, &lecture, journaux, Affichage)
+            .await
+            .is_err(),
+        "l'écran des journaux lit les justificatifs"
+    );
 }

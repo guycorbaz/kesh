@@ -34,6 +34,7 @@ pub mod invoice_pdf_service;
 pub mod invoices;
 pub mod issued_invoice_pdf;
 pub mod journal_entries;
+pub mod journal_entry_documents;
 pub mod letterings;
 pub mod limits;
 pub mod mcp;

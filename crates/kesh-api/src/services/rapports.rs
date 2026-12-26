@@ -409,6 +409,10 @@ pub struct DemandeGrandLivre {
     /// (affichage seulement ; voir `LedgerOptions::focus_entry_id`). L'export
     /// l'ignore.
     pub focus_entry_id: Option<i64>,
+    /// Lire les justificatifs des écritures (`hasDocuments`), à l'affichage
+    /// seulement : la route de l'écran le demande, l'export et l'outil MCP non
+    /// (#1741).
+    pub with_documents: bool,
 }
 
 /// Mode de période d'un rapport de projet.
@@ -977,9 +981,16 @@ pub async fn journaux<U: Usage>(
     acces.exiger(EXIGENCES_JOURNAUX.pour(&usage))?;
     validate_fiscal_year_id(demande.periode.fiscal_year_id)?;
     let period = resoudre_periode(acces, lecture, &demande.periode).await?;
-    let contenu =
-        generate_journal_report(lecture.pool(), acces.company_id(), &period, demande.journal)
-            .await?;
+    // #1741 : les justificatifs ne sont lus que pour l'écran.
+    let with_documents = usage.format_export().is_none();
+    let contenu = generate_journal_report(
+        lecture.pool(),
+        acces.company_id(),
+        &period,
+        demande.journal,
+        with_documents,
+    )
+    .await?;
     let journal_filter = demande.journal.map(|j| j.as_str().to_string());
     let details = details_periode("journals", &demande.periode, &period, journal_filter);
     Ok(Rapport::nouveau(contenu, details, acces, usage))
@@ -1065,7 +1076,10 @@ pub async fn grand_livre<U: Usage>(
         // Export : `None` = aucune borne, ni fenêtre (le livre entier).
         Some(_) => (0, None, None),
     };
+    // #1741 : jamais à l'export, et à l'écran seulement sur demande.
+    let with_documents = usage.format_export().is_none() && demande.with_documents;
     let options = LedgerOptions {
+        with_documents,
         account_ids,
         include_zero: demande.include_zero,
         offset,

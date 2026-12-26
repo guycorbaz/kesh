@@ -1,6 +1,7 @@
 //! Story 55-3a (#1607) — les justificatifs d'une écriture : la définition
-//! commune des six rattachements (`kesh_report::documents` ; le sixième, les
-//! pièces du dépôt d'un décompte de TVA, Story tva4b-2), le booléen
+//! commune des sept rattachements (`kesh_report::documents` ; le sixième, les
+//! pièces du dépôt d'un décompte de TVA, Story tva4b-2 ; le septième, les
+//! pièces jointes à l'écriture, Story 41-4b), le booléen
 //! `hasDocuments` du journal et du grand livre, et le contrat additif.
 //!
 //! Les données sont **posées en SQL direct** quand le cas est un négatif que
@@ -21,6 +22,7 @@ use chrono::NaiveDate;
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::{Journal, NewJournalEntry, NewJournalEntryLine};
 use kesh_db::repositories::journal_entries;
+use kesh_db::repositories::journal_entry_documents::{self, NewJournalEntryDocument};
 use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
 use kesh_report::documents::{
     EntryDocument, EntryDocumentKind, PdfStatus, documents_of_entry, entries_with_documents,
@@ -341,6 +343,7 @@ async fn rapports(pool: &MySqlPool, ctx: &Ctx) -> (JournalReport, GeneralLedger)
             end_date: to,
         },
         None,
+        true,
     )
     .await
     .expect("journal");
@@ -354,6 +357,7 @@ async fn rapports(pool: &MySqlPool, ctx: &Ctx) -> (JournalReport, GeneralLedger)
             offset: 0,
             limit: None,
             focus_entry_id: None,
+            with_documents: true,
         },
     )
     .await
@@ -908,6 +912,7 @@ async fn ac6_le_champ_est_additif_et_les_exports_l_ignorent(pool: MySqlPool) {
             end_date: to,
         },
         None,
+        true,
     )
     .await
     .unwrap();
@@ -921,6 +926,7 @@ async fn ac6_le_champ_est_additif_et_les_exports_l_ignorent(pool: MySqlPool) {
             offset: 0,
             limit: None,
             focus_entry_id: None,
+            with_documents: true,
         },
     )
     .await
@@ -1350,4 +1356,152 @@ async fn entries_with_documents_suit_l_union(pool: MySqlPool) {
             assert!(!l.has_documents);
         }
     }
+}
+
+// ============================================================
+// Story 41-4b — les pièces jointes à l'écriture, septième rattachement
+// ============================================================
+
+/// Une pièce jointe à l'écriture `je`, au compte de la société `company_id` ;
+/// rend `(id, nom d'origine)`.
+async fn piece_jointe(pool: &MySqlPool, ctx: &Ctx, company_id: i64, je: i64) -> (i64, String) {
+    let n = ctx.suivant();
+    let empreinte = format!("{n:064x}");
+    let chemin = format!("{empreinte}.docx");
+    let nom = format!("contrat-{n}.docx");
+    let mut tx = pool.begin().await.unwrap();
+    let p = journal_entry_documents::insert_in_tx(
+        &mut tx,
+        &NewJournalEntryDocument {
+            company_id,
+            journal_entry_id: je,
+            storage_path: &chemin,
+            original_filename: &nom,
+            size_bytes: 1,
+            sha256: &empreinte,
+            uploaded_at: ymd(2026, 3, 1).and_hms_opt(12, 0, 0).unwrap(),
+            uploaded_by: ctx.a.admin_user_id,
+        },
+    )
+    .await
+    .expect("pièce jointe");
+    tx.commit().await.unwrap();
+    (p.id, nom)
+}
+
+/// Les pièces jointes sortent après les autres justificatifs, triées par `id`,
+/// avec leur nom ; ni numéro, ni état de PDF, ni décompte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn pieces_jointes_apres_les_autres_justificatifs(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 1), "Vente avec pièces").await;
+    let (p1, n1) = piece_jointe(&pool, &ctx, a, e).await;
+    let f = facture(&pool, &ctx, a, ctx.contact_a, "validated", Some(e), true).await;
+    let (p2, n2) = piece_jointe(&pool, &ctx, a, e).await;
+    let docs = liste(&pool, a, e).await;
+    assert_eq!(
+        genres(&docs),
+        vec![
+            (EntryDocumentKind::Invoice, f, Some(PdfStatus::Frozen)),
+            (EntryDocumentKind::EntryDocument, p1, None),
+            (EntryDocumentKind::EntryDocument, p2, None),
+        ]
+    );
+    assert_eq!(docs[1].file_name.as_deref(), Some(n1.as_str()));
+    assert_eq!(docs[2].file_name.as_deref(), Some(n2.as_str()));
+    assert_eq!(
+        serde_json::to_value(&docs[1]).unwrap(),
+        serde_json::json!({
+            "kind": "entryDocument", "id": p1, "number": null, "fileName": n1
+        })
+    );
+}
+
+/// Une pièce jointe est à elle seule un justificatif : liste, ensemble, journal
+/// et grand livre ; l'écriture voisine sans pièce n'a rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_piece_jointe_seule_marque_l_ecriture(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let avec = ecriture(&pool, &ctx, ymd(2026, 3, 1), "Avec pièce").await;
+    let sans = ecriture(&pool, &ctx, ymd(2026, 3, 2), "Sans pièce").await;
+    let (p, _) = piece_jointe(&pool, &ctx, a, avec).await;
+    assert_eq!(
+        genres(&liste(&pool, a, avec).await),
+        vec![(EntryDocumentKind::EntryDocument, p, None)]
+    );
+    assert!(liste(&pool, a, sans).await.is_empty());
+    let ensemble = avec_justificatifs(&pool, a).await;
+    assert!(ensemble.contains(&avec));
+    assert!(!ensemble.contains(&sans));
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    let au_journal: BTreeMap<i64, bool> = journal
+        .journals
+        .iter()
+        .flat_map(|j| &j.entries)
+        .map(|r| (r.entry_id, r.has_documents))
+        .collect();
+    assert_eq!(au_journal.get(&avec), Some(&true));
+    assert_eq!(au_journal.get(&sans), Some(&false));
+    let au_livre: Vec<_> = ledger.sections.iter().flat_map(|s| &s.lines).collect();
+    assert_eq!(au_livre.iter().filter(|l| l.entry_id == avec).count(), 2);
+    for l in au_livre {
+        assert_eq!(l.has_documents, l.entry_id == avec, "ligne {}", l.line_id);
+    }
+}
+
+/// Une pièce à rattacher (son écriture a disparu) n'est le justificatif
+/// d'aucune écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_piece_a_rattacher_n_est_montree_nulle_part(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 1), "Écriture détachée").await;
+    let (p, _) = piece_jointe(&pool, &ctx, a, e).await;
+    sqlx::query("UPDATE journal_entry_documents SET journal_entry_id = NULL WHERE id = ?")
+        .bind(p)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(liste(&pool, a, e).await.is_empty());
+    assert!(avec_justificatifs(&pool, a).await.is_empty());
+}
+
+/// La pièce d'une société posée sur l'écriture d'une autre, ce que le schéma
+/// admet, ne sort nulle part.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn piece_jointe_d_une_autre_societe_non_rendue(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let (a, b) = (ctx.a.company_id, ctx.b);
+    let e = ecriture(&pool, &ctx, ymd(2026, 3, 1), "Pièce de B").await;
+    // Le dépôt refuse cette ligne (`insert_in_tx` : `NotFound`) : elle est posée en
+    // SQL, pour éprouver le filtre de la lecture, non celui de l'écriture.
+    let posee = sqlx::query(
+        "INSERT INTO journal_entry_documents (company_id, journal_entry_id, storage_path, \
+         original_filename, size_bytes, sha256, uploaded_by) \
+         VALUES (?, ?, 'piece-de-b.pdf', 'piece-de-b.pdf', 1, REPEAT('b', 64), ?)",
+    )
+    .bind(b)
+    .bind(e)
+    .bind(ctx.a.admin_user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(posee.rows_affected(), 1);
+    for societe in [a, b] {
+        assert!(liste(&pool, societe, e).await.is_empty());
+        assert!(avec_justificatifs(&pool, societe).await.is_empty());
+    }
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    assert!(
+        journal
+            .journals
+            .iter()
+            .flat_map(|j| &j.entries)
+            .all(|r| !r.has_documents)
+    );
+    let au_livre: Vec<_> = ledger.sections.iter().flat_map(|s| &s.lines).collect();
+    assert!(!au_livre.is_empty());
+    assert!(au_livre.iter().all(|l| !l.has_documents));
 }

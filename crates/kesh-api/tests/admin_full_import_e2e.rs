@@ -4176,11 +4176,15 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
 /// une de plus de 64 Kio. Jamais régénérée — cf. `generate_fixture_0_28_0`
 /// (`admin_full_export_e2e.rs`).
 ///
-/// ⚠️ **Avenir** : le jour où une release ajoute ou retire une table ou une
-/// colonne, ce test devra basculer en refus (`IMPORT_SCHEMA_MISMATCH` pour une
-/// colonne, `INVALID_BACKUP_STRUCTURE` pour une table), comme
-/// `ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Seule une décision de Guy
-/// change l'attendu, jamais un ajustement silencieux.
+/// ⚠️ **Avenir** : une table ou une colonne ajoutée depuis garde ce test à
+/// `200` si elle est inscrite à la liste close des absences admises
+/// (`kesh_db::backup::ABSENCES_ADMISES_EPIC_37`) — le cas de
+/// `journal_entry_documents` (Story 41-3), première table neuve depuis la
+/// fixture. Sans cette inscription, ou si une table disparaît, l'archive est
+/// refusée (`IMPORT_SCHEMA_MISMATCH` pour une colonne,
+/// `INVALID_BACKUP_STRUCTURE` pour une table), comme
+/// `ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Seule une décision du
+/// mainteneur change l'attendu, jamais un ajustement silencieux.
 const FIXTURE_0_28_0: &[u8] = include_bytes!("fixtures/keshbackup-0.28.0-format2.keshbackup");
 
 /// AC3 — la sauvegarde de la 0.28.0 s'importe : 200, nombre de lignes par table
@@ -4230,6 +4234,9 @@ async fn ac3_la_sauvegarde_de_la_0_28_0_s_importe(pool: MySqlPool) {
         );
         assert_eq!(ecrit.len() as u64, piece["byteSize"].as_u64().unwrap());
     }
+    // Story 41-3 (AC5) : l'archive ne porte pas la table des pièces jointes.
+    assert!(manifest["tables"].get("journal_entry_documents").is_none());
+    assert_eq!(nombre_de_pieces(&pool).await, 0, "table des pièces vide");
 }
 
 /// AC3 (négatif sur données) — un octet de la grande pièce altéré dans une
@@ -7075,6 +7082,157 @@ async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MyS
     .await
     .unwrap();
     assert_eq!(n, 0, "aucun décompte après l'import");
+}
+
+/// Nombre de pièces jointes aux écritures en base.
+async fn nombre_de_pieces(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_documents")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Une pièce fictive : ligne en base et fichier dans `docs`. `ecriture` à `None`
+/// donne une pièce à rattacher, avec son contexte.
+async fn piece_jointe(
+    pool: &MySqlPool,
+    ctx: &Ctx,
+    docs: &Path,
+    ecriture: Option<i64>,
+    contenu: &[u8],
+    ext: &str,
+) -> String {
+    let h = sha256_hex(contenu);
+    let chemin = format!("{h}.{ext}");
+    std::fs::write(docs.join(&chemin), contenu).unwrap();
+    let ancienne = ecriture.is_none();
+    sqlx::query(
+        "INSERT INTO journal_entry_documents (company_id, journal_entry_id, storage_path, \
+         original_filename, size_bytes, sha256, uploaded_at, uploaded_by, former_entry_number, \
+         former_entry_date, former_entry_description) \
+         VALUES (?, ?, ?, ?, ?, ?, '2026-03-11 08:00:00.123', ?, ?, ?, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ecriture)
+    .bind(&chemin)
+    .bind(format!("pièce fictive.{ext}"))
+    .bind(contenu.len() as i64)
+    .bind(&h)
+    .bind(ctx.user_id)
+    .bind(ancienne.then_some(12_i64))
+    .bind(ancienne.then_some("2026-02-28"))
+    .bind(ancienne.then_some("Écriture disparue"))
+    .execute(pool)
+    .await
+    .unwrap();
+    chemin
+}
+
+/// Une écriture fictive d'une société de test, avec son exercice.
+async fn ecriture_fictive(pool: &MySqlPool, company_id: i64) -> i64 {
+    let fy = sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice 2026', '2026-01-01', '2026-12-31', 'Open')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2026-03-10', 'OD', 'Écriture fictive')",
+    )
+    .bind(company_id)
+    .bind(fy)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Story 41-3 (AC4) — **aller-retour** des pièces jointes aux écritures : une
+/// pièce jointe en `.pdf` et une à rattacher en `.bin`. Les lignes et les deux
+/// fichiers retirés avant l'import, tout revient, à l'octet près. Tue M7
+/// (l'entrée de `FILE_REFERENCES` retirée : les fichiers ne partiraient pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_entry_documents(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Aller-retour 41-3").await;
+    let entry = ecriture_fictive(&pool, ctx.company_id).await;
+    let pdf = b"%PDF-1.4\n% recu fictif 41-3\n%%EOF\n".to_vec();
+    let bin = vec![0u8, 1, 2, 0xff, 0xfe, b'k'];
+    let fichiers = [
+        (
+            piece_jointe(&pool, &ctx, docs.path(), Some(entry), &pdf, "pdf").await,
+            pdf,
+        ),
+        (
+            piece_jointe(&pool, &ctx, docs.path(), None, &bin, "bin").await,
+            bin,
+        ),
+    ];
+    let avant = lignes_en_texte(&pool, "journal_entry_documents", &[]).await;
+    assert_eq!(avant.len(), 2, "montage");
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    let (manifest, _, _) = ouvrir_tout(&sauvegarde);
+    assert_eq!(manifest["formatVersion"], 2);
+
+    sqlx::query("DELETE FROM journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (chemin, _) in &fichiers {
+        std::fs::remove_file(docs.path().join(chemin)).unwrap();
+    }
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["filesRestored"], 2, "{body}");
+    assert_eq!(body["filesMissing"], 0, "{body}");
+    assert_eq!(
+        lignes_en_texte(&pool, "journal_entry_documents", &[]).await,
+        avant
+    );
+    for (chemin, contenu) in &fichiers {
+        assert_eq!(
+            &std::fs::read(docs.path().join(chemin)).expect("pièce restaurée"),
+            contenu,
+            "{chemin}"
+        );
+    }
+}
+
+/// Story 41-3 (AC5) — une sauvegarde **antérieure** à la migration
+/// `20261225000001`, sans la table (simulée : retirée du manifeste et des
+/// données), se réimporte : 200, table vide, alors que la base portait une pièce.
+/// Tue M8 (l'inscription à `ABSENCES_ADMISES_EPIC_37` retirée : 400).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_entry_documents_leaves_them_empty(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Sans pièces 41-3").await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    let table = "journal_entry_documents";
+    assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+    manifest["tables"].as_object_mut().unwrap().remove(table);
+    data.remove(table);
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    let entry = ecriture_fictive(&pool, ctx.company_id).await;
+    piece_jointe(&pool, &ctx, docs.path(), Some(entry), b"recu fictif", "pdf").await;
+    assert_eq!(nombre_de_pieces(&pool).await, 1, "montage");
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        nombre_de_pieces(&pool).await,
+        0,
+        "aucune pièce après l'import"
+    );
 }
 
 /// Story tva4b-1 (AC-3) — une sauvegarde **antérieure** à la migration

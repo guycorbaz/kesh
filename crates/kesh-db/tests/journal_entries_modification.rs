@@ -45,7 +45,9 @@ use sqlx::MySqlPool;
 
 /// Les références vers `journal_entries`, triées : chacune est soit l'enfant
 /// réécrit par la modification, soit un motif de `reversal_blockers` (gel) —
-/// propriété lue par `document_owners` (rangs 3 à 7, Story 15-1b-0).
+/// propriété lue par `document_owners` (rangs 3 à 7, Story 15-1b-0) —, soit,
+/// depuis la Story 41-3, une pièce jointe, qui ne possède pas l'écriture et ne
+/// gèle rien.
 const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
     (
         "journal_entry_lines",
@@ -104,6 +106,12 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "vat_return_settlement_cancellations",
         "reversal_entry_id",
         "IsAReversal — trace de la contre-passation, non propriétaire ; attributs de TVA refusés par line_attributes 5 bis",
+    ),
+    // Story 41-3 (#235) — la troisième catégorie : ni enfant réécrit, ni gel.
+    (
+        "journal_entry_documents",
+        "journal_entry_id",
+        "pièce jointe : ne possède pas l'écriture, n'empêche ni sa modification ni sa suppression ; détachée par `ON DELETE SET NULL`, son contexte recopié",
     ),
 ];
 

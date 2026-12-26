@@ -27,7 +27,15 @@ const montants: FreezeCause = { code: 'ACCOUNT_FROZEN_AMOUNTS', label: '1000', d
 
 function perm(amounts: EditVerdict, vat: EditVerdict, other: EditVerdict, cause: FreezeCause | null): EditPermission {
 	const v = (verdict: EditVerdict) => ({ verdict, cause: verdict === 'allowed' ? null : cause });
-	return { amounts: v(amounts), vatAttributes: v(vat), otherAttributes: v(other), freezes: cause ? [cause] : [] };
+	return {
+		amounts: v(amounts),
+		vatAttributes: v(vat),
+		otherAttributes: v(other),
+		// Story 41-5 — sans effet sur les attributs de ligne.
+		attachDocument: v('allowed'),
+		deleteDocument: v('allowed'),
+		freezes: cause ? [cause] : [],
+	};
 }
 
 const SANS_GEL = perm('allowed', 'allowed', 'allowed', null);

@@ -47,6 +47,8 @@ async fn migrations_apply_all_tables_present(pool: MySqlPool) {
         "invoice_reminders",
         "invoices",
         "journal_entries",
+        // Story 41-3 — les pièces jointes aux écritures.
+        "journal_entry_documents",
         "journal_entry_lines",
         "onboarding_state",
         "products",

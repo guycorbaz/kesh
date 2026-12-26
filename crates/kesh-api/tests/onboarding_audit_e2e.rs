@@ -2135,6 +2135,8 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "imported_supplier_invoices",
     "invoice_reminders",
     "invoice_settlements",
+    // Story 41-3 : aucune pièce jointe à une écriture.
+    "journal_entry_documents",
     "payment_batch_items",
     "payment_batches",
     "projects",

@@ -1417,6 +1417,56 @@ pub fn serialize_vat_return_settlement_cancellations_csv<W: Write>(
         .map_err(|e| map_flush_err("vat_return_settlement_cancellations", e))
 }
 
+/// Sérialise la **liste des pièces jointes aux écritures** (Story 41-3, #235),
+/// à rattacher comprises : `journal_entry_id` vide, et les colonnes `former_…`
+/// remplies. Les fichiers eux-mêmes restent dans la seule sauvegarde.
+pub fn serialize_journal_entry_documents_csv<W: Write>(
+    rows: &[kesh_db::entities::journal_entry_document::JournalEntryDocument],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "journal_entry_id",
+        "storage_path",
+        "original_filename",
+        "size_bytes",
+        "sha256",
+        "uploaded_at",
+        "uploaded_by",
+        "former_entry_number",
+        "former_entry_date",
+        "former_entry_description",
+    ])
+    .map_err(|e| map_csv_err("journal_entry_documents", e))?;
+    for d in rows {
+        csv.write_record([
+            d.id.to_string(),
+            d.company_id.to_string(),
+            d.journal_entry_id
+                .map(|i| i.to_string())
+                .unwrap_or_default(),
+            txt(d.storage_path.clone()),
+            txt(d.original_filename.clone()),
+            d.size_bytes.to_string(),
+            txt(d.sha256.clone()),
+            fmt_dt(d.uploaded_at),
+            d.uploaded_by.to_string(),
+            d.former_entry_number
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+            fmt_opt_date(d.former_entry_date),
+            fmt_opt_str(&d.former_entry_description),
+        ])
+        .map_err(|e| map_csv_err("journal_entry_documents", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("journal_entry_documents", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -3651,6 +3701,11 @@ mod tests {
             (
                 "vat_return_settlement_cancellations",
                 entete(|w| serialize_vat_return_settlement_cancellations_csv(&[], w)),
+            ),
+            // Story 41-3.
+            (
+                "journal_entry_documents",
+                entete(|w| serialize_journal_entry_documents_csv(&[], w)),
             ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table

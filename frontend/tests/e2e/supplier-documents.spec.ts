@@ -539,3 +539,43 @@ async function createInvoiceAndAttachViaApi(
 		await disposeContextSafe(ctx);
 	}
 }
+
+/**
+ * Story 41-1 (#235, AC2, AC4) — le document d'un fournisseur est servi avec
+ * son type et `nosniff`, et s'ouvre dans l'aperçu ; un fichier qui n'est pas un
+ * PDF, renommé `.pdf`, est refusé à l'import.
+ */
+test.describe('Type servi et refus à l’import (Story 41-1)', () => {
+	test('un PDF est servi avec son type et nosniff ; un HTML et un SVG renommés .pdf sont refusés', async ({
+		page,
+	}) => {
+		await login(page);
+
+		// (a) Un PDF : son type, nosniff, le cadre de l'aperçu.
+		const nomPdf = `e2e-41-1-document-${token()}.pdf`;
+		await deposit(nomPdf, uniqueCopy(PDF_SANS_QR, 'pdf'));
+		const row = await importAndFindRow(page, nomPdf);
+		const served = page.waitForResponse((r) => r.url().includes('/source-document'));
+		await row.getByTestId('imported-preview').click();
+		const resp = await served;
+		expect(resp.headers()['content-type']).toBe('application/pdf');
+		expect(resp.headers()['x-content-type-options']).toBe('nosniff');
+		await expect(row.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+
+		// (b) HTML et (c) SVG renommés .pdf : refusés à l'import.
+		const nomHtml = `e2e-41-1-html-${token()}.pdf`;
+		await deposit(nomHtml, Buffer.from('<!doctype html><html><body>pas un pdf</body></html>'));
+		const nomSvg = `e2e-41-1-svg-${token()}.pdf`;
+		await deposit(nomSvg, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>'));
+
+		await page.goto('/supplier-invoices/import');
+		await page.getByTestId('inbox-import-trigger').click();
+		await expect(page.getByTestId('inbox-import-report')).toBeVisible();
+		for (const n of [nomHtml, nomSvg]) {
+			const r = page.getByTestId('inbox-import-file-row').filter({ hasText: n });
+			await expect(r).toHaveAttribute('data-state', 'refused');
+			await expect(r.getByTestId('inbox-import-failed-row')).toBeVisible();
+			await expect(page.getByTestId('imported-row').filter({ hasText: n })).toHaveCount(0);
+		}
+	});
+});

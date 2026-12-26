@@ -60,6 +60,14 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: 
 const fiscalYearsMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
 
+// Story 41-5 (#235) — le bandeau « Pièces à rattacher ».
+const unattachedMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('$lib/features/journal-entries/entry-pieces.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/journal-entries/entry-pieces.api')>()),
+	listUnattachedPieces: () => unattachedMock(),
+	deleteEntryPiece: async () => {},
+}));
+
 import Page from './+page.svelte';
 
 function entry(id: number, entryDate: string) {
@@ -473,6 +481,42 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 		// Ni les projets : seule la liste des comptes est relue.
 		expect(listProjectsMock.mock.calls.length).toBe(projetsAvant);
 		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
+		await authState.logout();
+	});
+});
+
+// Story 41-5 (#235, AC8, AC10) — le bandeau « Pièces à rattacher » au-dessus de la liste.
+describe('journal — pièces à rattacher', () => {
+	const PIECE = {
+		id: 3,
+		fileName: 'ticket.pdf',
+		formerEntry: { number: 142, date: '2026-03-15', description: 'Loyer mars' },
+	};
+
+	for (const [role, boutons] of [
+		['Comptable', true],
+		['Consultation', false],
+	] as const) {
+		it(`${role} : le bandeau au-dessus du filtre, Rattacher ${boutons ? 'offert' : 'absent'}`, async () => {
+			authState.login({ userId: '1', username: 'x', role, expiresIn: 3600 });
+			unattachedMock.mockResolvedValueOnce([PIECE]);
+			const { container, findByTestId, queryByTestId } = render(Page);
+			const bandeau = await findByTestId('unattached-pieces');
+			const filtre = container.querySelector('#filter-date-from')!;
+			expect(bandeau.compareDocumentPosition(filtre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+			expect(queryByTestId('unattached-piece-attach-3') !== null).toBe(boutons);
+			await authState.logout();
+		});
+	}
+
+	it('la dernière pièce partie, le titre de la page reprend le focus', async () => {
+		authState.login({ userId: '1', username: 'x', role: 'Comptable', expiresIn: 3600 });
+		unattachedMock.mockResolvedValueOnce([PIECE]);
+		const { findByTestId, queryByTestId, getByRole } = render(Page);
+		await fireEvent.click(await findByTestId('unattached-piece-delete-3'));
+		await fireEvent.click(await findByTestId('entry-piece-delete-confirm'));
+		await waitFor(() => expect(queryByTestId('unattached-pieces')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(getByRole('heading', { level: 1 })));
 		await authState.logout();
 	});
 });

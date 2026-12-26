@@ -1976,3 +1976,15 @@ development_status:
   113-4-zip-version-9: done  # 2026-12-21 close (gate complet vert, run 113-4) ; #790 P1 ; fiche rédigée le 2026-12-21 (Opus 5.5) : zip 9.9, six exceptions deny.toml retirées, fixture de format 2 de la 0.28.0 figée avant la montée ; revue P1 (Opus) 0/0/1/5 remédiée le 2026-12-21, revue terminée
   113-5-jsonwebtoken-version-12: done  # 2026-12-22 close (gate complet vert, run 113-5 tête 95aa2b122 ; E2E rejoué 113-5-rejeu tête e805a0909 : 7 KF-029) ; #1383 (étiquette P2, P1 par décision de Guy)
   epic-113-retrospective: optional
+
+  # Epic 41 — Les pièces justificatives des écritures ; #235 ; une migration non breaking (41-3) ; toutes les questions tranchées le 2026-12-25 ; version 4 du modèle acceptée par le mainteneur ; fichier : planning-artifacts/epic-41-pieces-justificatives.md
+  epic-41: ready-for-release  # 2026-12-26 stories finies ; 2026-12-25 modèle version 4, toutes les questions décidées ; sept stories
+  41-1-socle-des-pieces: done  # 2026-12-25 développée, épreuve faite ; revues de code P1 0/0/1/8, P2 ciblée 0/0/2/5, P3 ciblée 0/0/0/3, close ; nextest complet 9939, E2E de la fiche 16, mutations M1 à M19 rouges ; 2026-12-25 fiche validée (P1-P7, puis P8 ciblée) ; AC1 et AC6 récrits selon la relecture du mainteneur ; story zéro
+  41-2-gels-joindre-et-effacer: done  # 2026-12-25 développée, gates ciblés verts, dix mutations rouges ; revue de code P1 0/0/0/4, close ; gate complet à la fin de l'epic ; en parallèle avec la 41-1
+  41-3-table-et-sauvegarde: done  # 2026-12-26 revue de code P1 0/0/0/6, close ; développée : nextest complet 9947 passés, mutations M1 à M9 rouges, recette de montée depuis la 0.29.0 verte ; gate-ci et E2E complet à la fin de l'epic ; 2026-12-25 fiche validée (P1) ; migration ; après la 41-1
+  41-4-routes-des-pieces: split  # 2026-12-25 coupée avant toute fiche : 41-4a et 41-4b
+  41-4a-routes-des-pieces: done  # 2026-12-26 développée, revues P1 0/0/0/6, P2 0/0/3/4, P3 0/0/0/5 ; 2026-12-25 fiche validée (P1-P3) ; après les 41-2 et 41-3
+  41-4b-justificatifs-et-has-documents: done  # 2026-12-26 revue de code P1 0/0/0/5, close ; 2026-12-26 développée : gate ciblé vert, mutations M1 à M6 rouges ; gate complet et E2E à la fin de l'epic ; après la 41-3, en parallèle avec la 41-4a, dont elle suit le contrat ; #1741
+  41-5-ecrans-des-pieces: done  # 2026-12-26 développée ; revues de code P1 0/0/1/8, P2 ciblée 0/0/0/9, P3 ciblée 0/0/0/6, close, six LOW à la 41-6 ; gate front complet, E2E de la fiche, captures en trois langues ; après les 41-4a et 41-4b ; #1744 sous condition ; page d'une écriture et sitesTotal touchés par la 114-6
+  41-6-solde: done  # 2026-12-26 développée ; R1 à R5, restauration avec pièces, import de 2,4 Gio mesuré ; gate complet de l'epic et E2E complet (sept KF-029) ; recette de montée réelle et revue d'intégration à la release
+  epic-41-retrospective: optional

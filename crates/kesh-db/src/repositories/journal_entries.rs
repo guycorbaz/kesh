@@ -3159,8 +3159,10 @@ pub async fn delete_by_id(
 
 /// Supprime une écriture dans une transaction fournie par l'appelant,
 /// **sans** BEGIN/COMMIT : verrou de l'écriture et de son exercice, gardes,
-/// instantané, audit `journal_entry.deleted`, `DELETE` (les lignes suivent par
-/// CASCADE). Permet à un autre repository de supprimer l'écriture liée dans la
+/// instantané, audit `journal_entry.deleted`, détachement des pièces jointes
+/// (`journal_entry_documents::detach_in_tx`, Story 41-3 : elles restent, avec le
+/// numéro, la date et le libellé de l'écriture), `DELETE` (les lignes suivent
+/// par CASCADE). Permet à un autre repository de supprimer l'écriture liée dans la
 /// MÊME transaction atomique (`invoices::unvalidate`).
 ///
 /// N'exécute **pas** de rollback en cas d'erreur (n'a qu'un `&mut` sur la tx) :
@@ -3443,6 +3445,13 @@ pub(crate) async fn delete_in_tx(
         ),
     )
     .await?;
+
+    // Étape 5-bis (Story 41-3, #235) : les pièces jointes survivent à
+    // l'écriture. Elles sont détachées ICI, avec le numéro, la date et le
+    // libellé lus à l'étape 4 sous le verrou ; la clé étrangère
+    // (`ON DELETE SET NULL`) les détacherait aussi, mais sans ce contexte. Quel
+    // que soit `enforce_ownership` : la dévalidation d'une facture en hérite.
+    super::journal_entry_documents::detach_in_tx(tx, &before_entry).await?;
 
     // Étape 6 : DELETE (les lignes suivent par CASCADE).
     sqlx::query("DELETE FROM journal_entries WHERE id = ?")

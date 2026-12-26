@@ -359,6 +359,8 @@ test('attributs de ligne : sans gel, gel des montants, verrou et accusé, Compta
 				amounts: { verdict: 'refused', cause },
 				vatAttributes: { verdict: 'refused', cause },
 				otherAttributes: { verdict: 'needsAcknowledgement', cause },
+				attachDocument: { verdict: 'allowed', cause: null },
+				deleteDocument: { verdict: 'refused', cause },
 				freezes: [cause],
 			};
 			await route.fulfill({ response: res, json: body });

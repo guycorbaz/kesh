@@ -187,6 +187,150 @@ fn format_rejected_revenue_accounts(rejected: &[RejectedRevenueAccount]) -> Stri
         .join(" ; ")
 }
 
+/// Le geste refusé par un gel et sa cause (Story 41-4a) : un message par cas,
+/// qui dit quoi faire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MotifGelPiece {
+    /// Joindre ou rattacher : un compte de l'écriture est gelé complètement.
+    JoindreCompteGele {
+        compte: String,
+        jusqu_au: chrono::NaiveDate,
+    },
+    EffacerExerciceClos {
+        exercice: String,
+    },
+    EffacerExercicePosterieurClos {
+        exercice: String,
+    },
+    EffacerPeriodeVerrouillee {
+        jusqu_au: chrono::NaiveDate,
+    },
+    EffacerCompteGele {
+        compte: String,
+        jusqu_au: chrono::NaiveDate,
+    },
+}
+
+impl MotifGelPiece {
+    /// Le message, dates en forme suisse.
+    fn message(&self) -> String {
+        let mut args = FluentArgs::new();
+        match self {
+            Self::JoindreCompteGele { compte, jusqu_au } => {
+                let jour = kesh_i18n::format_date(jusqu_au);
+                let fallback = format!(
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : aucune pièce ne se joint à cette écriture. Un administrateur peut lever le gel."
+                );
+                args.set("account", compte.clone());
+                args.set("through", jour);
+                t_args(
+                    "error-journal-entry-document-frozen-attach-account",
+                    &fallback,
+                    &args,
+                )
+            }
+            Self::EffacerExerciceClos { exercice } => {
+                let fallback = format!(
+                    "« {exercice} » est clôturé : cette pièce ne s’efface plus. Pour l’effacer, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
+                );
+                args.set("name", exercice.clone());
+                t_args(
+                    "error-journal-entry-document-frozen-delete-fiscal-year",
+                    &fallback,
+                    &args,
+                )
+            }
+            Self::EffacerExercicePosterieurClos { exercice } => {
+                let fallback = format!(
+                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus. Pour l’effacer, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                );
+                args.set("name", exercice.clone());
+                t_args(
+                    "error-journal-entry-document-frozen-delete-later-fiscal-year",
+                    &fallback,
+                    &args,
+                )
+            }
+            Self::EffacerPeriodeVerrouillee { jusqu_au } => {
+                let jour = kesh_i18n::format_date(jusqu_au);
+                let fallback = format!(
+                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus. Pour l’effacer, un administrateur déverrouille d’abord la période."
+                );
+                args.set("through", jour);
+                t_args(
+                    "error-journal-entry-document-frozen-delete-period",
+                    &fallback,
+                    &args,
+                )
+            }
+            Self::EffacerCompteGele { compte, jusqu_au } => {
+                let jour = kesh_i18n::format_date(jusqu_au);
+                let fallback = format!(
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus. Pour l’effacer, un administrateur lève d’abord le gel."
+                );
+                args.set("account", compte.clone());
+                args.set("through", jour);
+                t_args(
+                    "error-journal-entry-document-frozen-delete-account",
+                    &fallback,
+                    &args,
+                )
+            }
+        }
+    }
+}
+
+/// Ce qui rend un formulaire de pièce irrecevable (Story 41-4a).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MotifPieceInvalide {
+    /// Le fichier n'a aucun octet.
+    Vide,
+    /// Le champ `file` manque.
+    Absent,
+    /// Le champ `file` est donné plus d'une fois.
+    Repete,
+    /// Un autre champ que `file` ; `None` s'il n'a pas de nom.
+    ChampInconnu(Option<String>),
+    /// `multipart` absent ou illisible.
+    Illisible,
+}
+
+impl MotifPieceInvalide {
+    /// Le champ en cause, pour `details.field`.
+    fn champ(&self) -> Option<&str> {
+        match self {
+            Self::Vide | Self::Absent | Self::Repete => Some("file"),
+            Self::ChampInconnu(nom) => nom.as_deref(),
+            Self::Illisible => None,
+        }
+    }
+
+    fn message(&self) -> String {
+        match self {
+            Self::Vide => t(
+                "error-journal-entry-document-invalid-empty",
+                "Le fichier est vide : choisissez un autre fichier.",
+            ),
+            Self::Absent => t(
+                "error-journal-entry-document-invalid-missing",
+                "Aucun fichier reçu : la requête doit porter un fichier, dans le champ « file ».",
+            ),
+            Self::Repete => t(
+                "error-journal-entry-document-invalid-repeated",
+                "Plusieurs fichiers reçus : joignez-les un par un.",
+            ),
+            Self::ChampInconnu(_) => t(
+                "error-journal-entry-document-invalid-unknown-field",
+                "La requête porte un champ inconnu : seul le champ « file » est attendu.",
+            ),
+            Self::Illisible => t(
+                "error-journal-entry-document-invalid-unreadable",
+                "Le fichier n’a pas pu être lu dans la requête : envoyez-le de nouveau.",
+            ),
+        }
+    }
+}
+
 /// Erreurs applicatives de kesh-api.
 #[derive(Debug, Error)]
 pub enum AppError {
@@ -1266,6 +1410,52 @@ pub enum AppError {
     /// `410 VAT_RETURN_DOCUMENT_GONE`, `details: { documentId }`, jamais 500.
     #[error("Pièce de décompte non disponible : {document_id}")]
     VatReturnDocumentGone { document_id: i64 },
+
+    // -------------------------------------------------------------------
+    // Story 41-4a (Epic 41, refs #235) — les pièces jointes à une écriture
+    // -------------------------------------------------------------------
+    /// Pièce inconnue ou d'une autre société : `404
+    /// JOURNAL_ENTRY_DOCUMENT_NOT_FOUND`, `details: { documentId }`.
+    #[error("Pièce d'écriture introuvable : {document_id}")]
+    JournalEntryDocumentNotFound { document_id: i64 },
+
+    /// Fichier absent du dossier des documents, ou d'une autre empreinte : `410
+    /// JOURNAL_ENTRY_DOCUMENT_GONE`, `details: { documentId }`.
+    #[error("Fichier de pièce d'écriture absent ou altéré : {document_id}")]
+    JournalEntryDocumentGone { document_id: i64 },
+
+    /// Un gel refuse de joindre, de rattacher ou d'effacer : `409
+    /// JOURNAL_ENTRY_DOCUMENT_FROZEN`, `details: { cause }`, la cause ayant la
+    /// forme de celles d'`editPermission`.
+    #[error("Pièce d'écriture figée : {motif:?}")]
+    JournalEntryDocumentFrozen {
+        motif: MotifGelPiece,
+        cause: serde_json::Value,
+    },
+
+    /// Rattacher une pièce qui a une écriture : `409
+    /// JOURNAL_ENTRY_DOCUMENT_ALREADY_ATTACHED`, `details: { documentId,
+    /// journalEntryId }`.
+    #[error("Pièce {document_id} déjà jointe à l'écriture {journal_entry_id}")]
+    JournalEntryDocumentAlreadyAttached {
+        document_id: i64,
+        journal_entry_id: i64,
+    },
+
+    /// L'écriture a déjà le nombre de pièces admis : `409
+    /// JOURNAL_ENTRY_DOCUMENT_LIMIT`, `details: { limit }`.
+    #[error("Écriture au nombre maximal de pièces ({limit})")]
+    JournalEntryDocumentLimit { limit: i64 },
+
+    /// Pièce trop grande, vue par la couche `DefaultBodyLimit` ou par le
+    /// handler : `413 JOURNAL_ENTRY_DOCUMENT_TOO_LARGE`, `details: { maxBytes }`.
+    #[error("Pièce d'écriture trop grande")]
+    JournalEntryDocumentTooLarge { max_bytes: usize },
+
+    /// Formulaire refusé : `400 JOURNAL_ENTRY_DOCUMENT_INVALID`, `details: {
+    /// field }`, `null` si aucun champ n'est en cause.
+    #[error("Formulaire de pièce d'écriture refusé : {0:?}")]
+    JournalEntryDocumentInvalid(MotifPieceInvalide),
 
     /// Story 84-3a (AC-14, validation P4) — au dépôt d'un rectificatif, la
     /// version remplacée n'est plus rouverte : `409 VAT_RETURN_NOT_CORRECTABLE`,
@@ -6043,6 +6233,77 @@ impl IntoResponse for AppError {
                     "La version que ce rectificatif remplace est introuvable : Kesh ne peut pas calculer le montant à comparer. Contactez l’administrateur.",
                 ),
                 serde_json::json!({ "vatReturnId": vat_return_id }),
+            ),
+            // Story 41-4a (Epic 41) — les pièces jointes à une écriture.
+            AppError::JournalEntryDocumentNotFound { document_id } => coded_response(
+                StatusCode::NOT_FOUND,
+                "JOURNAL_ENTRY_DOCUMENT_NOT_FOUND",
+                t(
+                    "error-journal-entry-document-not-found",
+                    "Cette pièce n’existe pas ou n’existe plus.",
+                ),
+                serde_json::json!({ "documentId": document_id }),
+            ),
+            AppError::JournalEntryDocumentGone { document_id } => coded_response(
+                StatusCode::GONE,
+                "JOURNAL_ENTRY_DOCUMENT_GONE",
+                t(
+                    "error-journal-entry-document-gone",
+                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : joignez de nouveau le même fichier à une écriture, ou restaurez la sauvegarde complète.",
+                ),
+                serde_json::json!({ "documentId": document_id }),
+            ),
+            AppError::JournalEntryDocumentFrozen { motif, cause } => coded_response(
+                StatusCode::CONFLICT,
+                "JOURNAL_ENTRY_DOCUMENT_FROZEN",
+                motif.message(),
+                serde_json::json!({ "cause": cause }),
+            ),
+            AppError::JournalEntryDocumentAlreadyAttached {
+                document_id,
+                journal_entry_id,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "JOURNAL_ENTRY_DOCUMENT_ALREADY_ATTACHED",
+                t(
+                    "error-journal-entry-document-already-attached",
+                    "Cette pièce est déjà jointe à une écriture : elle ne peut pas être rattachée à une autre.",
+                ),
+                serde_json::json!({
+                    "documentId": document_id,
+                    "journalEntryId": journal_entry_id,
+                }),
+            ),
+            AppError::JournalEntryDocumentLimit { limit } => {
+                let fallback = format!(
+                    "Cette écriture a déjà {limit} pièces, le maximum : effacez-en une, ou réunissez plusieurs fichiers en un seul."
+                );
+                let mut args = FluentArgs::new();
+                args.set("limit", limit);
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "JOURNAL_ENTRY_DOCUMENT_LIMIT",
+                    t_args("error-journal-entry-document-limit", &fallback, &args),
+                    serde_json::json!({ "limit": limit }),
+                )
+            }
+            AppError::JournalEntryDocumentTooLarge { max_bytes } => {
+                let mib = max_bytes / (1024 * 1024);
+                let fallback = format!("La pièce dépasse la taille maximale de {mib} Mio.");
+                let mut args = FluentArgs::new();
+                args.set("maxMib", mib);
+                coded_response(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "JOURNAL_ENTRY_DOCUMENT_TOO_LARGE",
+                    t_args("error-journal-entry-document-too-large", &fallback, &args),
+                    serde_json::json!({ "maxBytes": max_bytes }),
+                )
+            }
+            AppError::JournalEntryDocumentInvalid(motif) => coded_response(
+                StatusCode::BAD_REQUEST,
+                "JOURNAL_ENTRY_DOCUMENT_INVALID",
+                motif.message(),
+                serde_json::json!({ "field": motif.champ() }),
             ),
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte

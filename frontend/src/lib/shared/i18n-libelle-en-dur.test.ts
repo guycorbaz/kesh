@@ -702,7 +702,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `vat-codes-labels.ts`, le chiffre absent d'un code — « aucun chiffre » pour un achat, « déduit du
 // taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 260 + 1 (85-7a) = **261**, `conforme` **235**, `ecartee` **26**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 261;
+// **264** (Story 41-5, 2026-12-26) : 261 + 3 (libellés et phrases des pièces d'une écriture, tous par `i18nMsg`) ;
+// `conforme` **238**, relevés par la garde (« expected 264 to be 261 »).
+const CANDIDATES_ATTENDUES = 264;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1219,7 +1221,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 235 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 238 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

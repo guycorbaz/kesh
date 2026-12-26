@@ -40,6 +40,7 @@ pub mod invoice_settlements_write;
 pub mod invoices;
 pub mod journal_entries;
 pub mod journal_entry_conversions;
+pub mod journal_entry_documents;
 pub(crate) mod journal_entry_fx;
 pub mod journal_entry_number_sequences;
 pub mod letterings;

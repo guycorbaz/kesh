@@ -67,11 +67,14 @@ use crate::exports::csv_tables::{
 };
 // Story tva4b-1 — l'historique des comptabilisations annulées.
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
+// Story 41-3 — les pièces jointes aux écritures.
+use crate::exports::csv_tables::serialize_journal_entry_documents_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::audit_log::AuditLogEntry;
 use kesh_db::entities::contact_person::ContactPerson;
 use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
+use kesh_db::entities::journal_entry_document::JournalEntryDocument;
 use kesh_db::entities::vat_return::{
     VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord,
     VatReturnSettlementCancellationRecord,
@@ -204,6 +207,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story tva4b-1 (C-1-15) : l'historique des comptabilisations annulées,
     // exporté comme les tables de 84-1 (conservation, art. 70 LTVA).
     "vat_return_settlement_cancellations",
+    // Story 41-3 (#235) : la liste des pièces jointes aux écritures, à rattacher
+    // comprises ; les fichiers restent dans la seule sauvegarde.
+    "journal_entry_documents",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -217,14 +223,14 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 53 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 54 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
 /// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
-/// exportée aussi).
+/// exportée aussi ; Story 41-3 : + `journal_entry_documents`, exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -424,6 +430,7 @@ struct LignesLues {
     vat_return_lines_rows: Vec<VatReturnLineRecord>,
     vat_return_documents_rows: Vec<VatReturnDocumentRecord>,
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
+    journal_entry_documents_rows: Vec<JournalEntryDocument>,
 }
 
 /// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
@@ -650,6 +657,15 @@ async fn build_global_export_in(
         )
     );
 
+    // Story 41-3 — les pièces jointes aux écritures (les lignes, non les fichiers).
+    let journal_entry_documents_rows = lire!(
+        "journal_entry_documents.csv",
+        kesh_db::repositories::journal_entry_documents::list_all_by_company_on(
+            snap.conn(),
+            company_id
+        )
+    );
+
     Ok(LignesLues {
         company_rows,
         fiscal_years_rows,
@@ -690,6 +706,7 @@ async fn build_global_export_in(
         vat_return_lines_rows,
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
+        journal_entry_documents_rows,
     })
 }
 
@@ -741,6 +758,7 @@ fn assembler_le_zip(
         vat_return_lines_rows,
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
+        journal_entry_documents_rows,
     } = lu;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
@@ -921,6 +939,11 @@ fn assembler_le_zip(
         "vat_return_settlement_cancellations.csv",
         vat_return_settlement_cancellations_rows,
         serialize_vat_return_settlement_cancellations_csv
+    );
+    push_csv!(
+        "journal_entry_documents.csv",
+        journal_entry_documents_rows,
+        serialize_journal_entry_documents_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

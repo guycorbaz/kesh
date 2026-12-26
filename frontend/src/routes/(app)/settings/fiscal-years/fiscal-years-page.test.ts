@@ -56,6 +56,12 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 }));
 const previewRevaluationMock = vi.fn();
 
+// Story 41-5 (#235) — les pièces à rattacher, comptées à l'ouverture du dialogue de clôture.
+const unattachedMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('$lib/features/journal-entries/entry-pieces.api', () => ({
+	listUnattachedPieces: () => unattachedMock(),
+}));
+
 import Page from './+page.svelte';
 import { notifyError } from '$lib/shared/utils/notify';
 import type { ClosingChecksResponse } from '$lib/features/fiscal-years/fiscal-years.types';
@@ -770,5 +776,56 @@ describe('réévaluation des devises (37-5)', () => {
 		await fireEvent.click(bouton);
 		await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith(serveur));
 		expect(vi.mocked(notifyError)).not.toHaveBeenCalledWith('Cet exercice est déjà clôturé');
+	});
+});
+
+// Story 41-5 (#235, AC13) — les pièces à rattacher de l'exercice, dites avant de clôturer (M12).
+describe('dialogue de clôture — les pièces à rattacher', () => {
+	const du = (date: string | null) => ({ id: 1, formerEntry: date && { number: 1, date, description: 'x' } });
+	async function ouvrir() {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open' })]);
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-close-1'));
+		return (await screen.findByTestId('fiscal-year-close-confirm')) as HTMLButtonElement;
+	}
+
+	it('compte celles de l’exercice, bornes comprises ; Clôturer reste actif', async () => {
+		unattachedMock.mockResolvedValueOnce(
+			['2025-12-31', '2026-01-01', '2026-06-15', '2026-12-31', '2027-01-01', null].map(du),
+		);
+		const confirm = await ouvrir();
+		const phrase = await screen.findByTestId('fiscal-year-close-unattached');
+		expect(phrase.textContent).toContain('Pièces à rattacher qui viennent d’écritures de cet exercice : 3.');
+		expect(phrase.querySelector('a')!.getAttribute('href')).toBe('/journal-entries');
+		expect(confirm.disabled).toBe(false);
+	});
+
+	it('pendant la lecture : aucune phrase, Clôturer actif (mutation : attendre la réponse)', async () => {
+		const d = deferred<unknown[]>();
+		unattachedMock.mockReturnValueOnce(d.promise);
+		const confirm = await ouvrir();
+		await screen.findByTestId('fiscal-year-close-checks-none');
+		expect(confirm.disabled).toBe(false);
+		expect(screen.queryByTestId('fiscal-year-close-unattached')).toBeNull();
+		d.resolve([du('2026-06-15')]);
+		expect(await screen.findByTestId('fiscal-year-close-unattached')).toBeTruthy();
+	});
+
+	it('aucune de cet exercice : rien', async () => {
+		unattachedMock.mockResolvedValueOnce([du('2025-12-31')]);
+		await ouvrir();
+		await screen.findByTestId('fiscal-year-close-checks-none');
+		expect(screen.queryByTestId('fiscal-year-close-unattached')).toBeNull();
+		expect(screen.queryByTestId('fiscal-year-close-unattached-error')).toBeNull();
+	});
+
+	it('lecture en échec : une phrase, Clôturer reste actif', async () => {
+		unattachedMock.mockRejectedValueOnce({ code: 'X', status: 500, message: 'boom' });
+		const confirm = await ouvrir();
+		expect((await screen.findByTestId('fiscal-year-close-unattached-error')).textContent).toContain(
+			'Les pièces à rattacher n’ont pas pu être lues.',
+		);
+		expect(confirm.disabled).toBe(false);
 	});
 });

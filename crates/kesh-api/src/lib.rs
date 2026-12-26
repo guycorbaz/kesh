@@ -112,13 +112,17 @@ pub struct AppState {
     /// (déviation documentée 20-4 : pas de variant dédié pour un endpoint
     /// de test, le message diagnostique explicite suffit).
     pub test_mock_mailer: Option<mail::MockMailer>,
-    /// Story 31-1c (#503, AC27) — une seule sauvegarde à la fois : la
-    /// sauvegarde automatique (`auto_backup::run_once`, en `try_lock_owned`),
-    /// l'export manuel et l'import (en `lock_owned().await`) le prennent,
-    /// toujours en garde **possédé**, et toujours **avant** le `FOR UPDATE` de
-    /// `_kesh_version`. Verrou en mémoire : il ne protège pas deux processus
-    /// Kesh l'un de l'autre (une instance par base). Champ `pub` : les tests
-    /// le tiennent à la main (AC35).
+    /// Story 31-1c (#503, AC27) — une seule sauvegarde à la fois. Quatre
+    /// preneurs, tous en garde **possédée** et toujours **avant** le `FOR UPDATE`
+    /// de `_kesh_version` (ou de toute ligne) : la sauvegarde automatique
+    /// (`auto_backup::run_once`, en `try_lock_owned`), l'export manuel et
+    /// l'import (`routes::admin`, en `lock_owned().await`), et l'écriture des
+    /// cours de change (`exchange_rates::recuperation::garde_hors_restauration`,
+    /// Story 37-2 — sans lui, une copie qui a lu la base avant une restauration
+    /// insérerait, après le commit de celle-ci, des lignes absentes de la
+    /// sauvegarde restaurée). Verrou en mémoire : il ne protège pas
+    /// deux processus Kesh l'un de l'autre (une instance par base). Champ `pub` :
+    /// les tests le tiennent à la main (AC35).
     pub backup_lock: Arc<tokio::sync::Mutex<()>>,
     /// Story 35-5a0 (#929, #1022, #907) — la source de la date du jour des
     /// sites convertis : les routes la lisent (`state.horloge.aujourd_hui()`)
@@ -819,6 +823,27 @@ pub fn build_router_avec_registre(
             "/api/v1/journal-entries/{id}",
             put(routes::journal_entries::update_journal_entry)
                 .delete(routes::journal_entries::delete_journal_entry),
+        )
+        // Story 41-4a (#235) — joindre un fichier à une écriture (multipart),
+        // le rattacher, l'effacer : Admin + Comptable, clé `read-write`. Limite
+        // propre à la route : la pièce et son enveloppe multipart. Les lectures
+        // sont aux `authenticated_routes`, au même nom de paramètre.
+        .route(
+            "/api/v1/journal-entries/{id}/documents",
+            post(routes::journal_entry_documents::post_document).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    routes::journal_entry_documents::MAX_BYTES
+                        + routes::journal_entry_documents::ENVELOPE_BYTES,
+                ),
+            ),
+        )
+        .route(
+            "/api/v1/journal-entry-documents/{doc_id}/attach",
+            post(routes::journal_entry_documents::attach_document),
+        )
+        .route(
+            "/api/v1/journal-entry-documents/{doc_id}",
+            delete(routes::journal_entry_documents::delete_document),
         )
         // Story 84-3a — les décomptes de TVA déposés : le brouillon, le dépôt et
         // la suppression d'un brouillon (Admin + Comptable ; clé `read-write`).
@@ -1526,6 +1551,15 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/journal-entries/{id}/documents",
             get(routes::journal_entries::get_journal_entry_documents),
+        )
+        // Story 41-4a (#235) — les pièces à rattacher, et les octets d'une pièce.
+        .route(
+            "/api/v1/journal-entry-documents",
+            get(routes::journal_entry_documents::list_unattached),
+        )
+        .route(
+            "/api/v1/journal-entry-documents/{doc_id}",
+            get(routes::journal_entry_documents::get_document),
         )
         // Story 15-1a-i (#518) — lecture d'un groupe de lettrage (tout rôle).
         .route(

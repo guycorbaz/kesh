@@ -39,6 +39,10 @@ use crate::errors::AppError;
 #[path = "../../../kesh-db/tests/common/mod.rs"]
 mod montage;
 
+#[path = "../../tests/common/capture_trace.rs"]
+#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
+mod capture_trace;
+
 /// La version du binaire sous test.
 const BINAIRE: &str = env!("CARGO_PKG_VERSION");
 
@@ -55,9 +59,12 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 /// `20261203000003_vat_settings` (Story tva1-3), et `vat_returns`,
 /// `vat_return_lines` et `vat_return_documents` de `20261211000001_vat_returns`
 /// (Story 84-1), et `vat_return_settlement_cancellations` de
-/// `20261215000001_vat_return_payment` (Story tva4b-1).
+/// `20261215000001_vat_return_payment` (Story tva4b-1), et
+/// `journal_entry_documents` de `20261225000001_journal_entry_documents`
+/// (Story 41-3).
 const TABLES_EN_ATTENTE: &[&str] = &[
     "exchange_rates",
+    "journal_entry_documents",
     "mcp_prompt_versions",
     "mcp_prompts",
     "vat_code_equivalences",
@@ -490,6 +497,105 @@ async fn t1_sauvegarde_ecrite_puis_migration(pool: MySqlPool) {
         .run(&pool)
         .await
         .expect("la migration suit la sauvegarde");
+}
+
+/// Story 41-1 (AC7) — l'échec de la synchronisation du dossier des documents est
+/// journalisé en `warn`, sans rien refuser. Ici, et non dans `document_storage`,
+/// pour la capture du journal, que ce module porte déjà.
+#[test]
+fn synchronisation_refusee_journalisee() {
+    let dossiers = Dossiers::neufs();
+    let absent = dossiers.documents.path().join("inexistant");
+    let journal = capture_trace::CaptureTrace::installer();
+    crate::document_storage::sync_documents_dir_ou_journalise(&absent);
+    journal.exiger_ensemble(&["WARN", "synchronisation du dossier des documents refusée"]);
+}
+
+// ---------------------------------------------------------------------------
+// M8 — la colonne du chemin absente à l'export (base avant le PDF figé)
+// ---------------------------------------------------------------------------
+
+/// Story 41-1 (AC6, M8) — la sauvegarde d'avant mise à jour réussit sur une base
+/// **antérieure** à `20261003000001` (pas de colonne `invoices.pdf_storage_path`) :
+/// la colonne absente est sautée, et le document fournisseur est tout de même
+/// emporté. Avant le correctif, la lecture inconditionnelle de la colonne
+/// échouait et la mise à jour était refusée (prémisse 8).
+#[sqlx::test(migrations = false)]
+async fn t_colonne_du_chemin_absente_a_l_export(pool: MySqlPool) {
+    let avant = montage::migrations_before(20261003000001, "invoices_frozen_pdf");
+    montage::apply_migrations_up_to(&pool, avant)
+        .await
+        .expect("migrations avant le PDF figé");
+    sqlx::query("UPDATE _kesh_version SET kesh_version_last_applied = '0.16.0' WHERE id = 1")
+        .execute(&pool)
+        .await
+        .expect("version de départ");
+    assert!(
+        matches!(
+            plan_de_migration(&pool).await.expect("plan"),
+            Plan::AAppliquer { .. }
+        ),
+        "assertion de montage : des migrations sont en attente"
+    );
+    // Contrôle du montage : la colonne du chemin n'existe pas encore.
+    let colonnes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
+         AND TABLE_NAME = 'invoices' AND COLUMN_NAME = 'pdf_storage_path'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("information_schema");
+    assert_eq!(
+        colonnes, 0,
+        "assertion de montage : invoices.pdf_storage_path absente"
+    );
+
+    let seed = kesh_db::test_fixtures::seed_accounting_company(&pool)
+        .await
+        .expect("société de test");
+    let dossiers = Dossiers::neufs();
+    let contenu = b"%PDF-1.4 document fournisseur, base sans PDF fige".to_vec();
+    let sha = sha256_hex(&contenu);
+    let nom = format!("{sha}.pdf");
+    std::fs::write(dossiers.documents.path().join(&nom), &contenu).expect("pièce écrite");
+    // Les champs du QR étaient alors obligatoires (NOT NULL sans défaut).
+    sqlx::query(
+        "INSERT INTO imported_supplier_invoices \
+         (company_id, file_hash, storage_path, original_filename, mime_type, byte_size, \
+         creditor_iban, is_qr_iban, creditor_address_type, creditor_name, creditor_country, \
+         reference_type, currency) \
+         VALUES (?, ?, ?, 'facture-fournisseur.pdf', 'application/pdf', ?, \
+         'CH9300762011623852957', FALSE, 'K', 'Créancier Test', 'CH', 'NON', 'CHF')",
+    )
+    .bind(seed.company_id)
+    .bind(&sha)
+    .bind(&nom)
+    .bind(contenu.len() as i64)
+    .execute(&pool)
+    .await
+    .expect("document fournisseur");
+
+    let config = dossiers.config(None);
+    let journal = capture_trace::CaptureTrace::installer();
+    let issue = etape(&pool, &config, EnvDeTest::normal(), instant())
+        .await
+        .expect("sauvegarde écrite malgré la colonne du chemin absente");
+    // Chaque saut se journalise : la colonne absente, et la table absente.
+    journal.exiger_ensemble(&["WARN", "table=invoices", "colonne=pdf_storage_path"]);
+    journal.exiger_ensemble(&["WARN", "table=vat_return_documents", "(table entière)"]);
+    journal.exiger_ensemble(&["WARN", "table=journal_entry_documents", "(table entière)"]);
+    let chemin = match issue {
+        Issue::Ecrite { chemin, .. } => chemin,
+        autre => panic!("sauvegarde écrite attendue, trouvé {autre:?}"),
+    };
+    let m = manifeste(&chemin);
+    let fichiers: Vec<String> = m["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .map(|f| f["path"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(fichiers, vec![nom], "le document fournisseur est emporté");
 }
 
 // ---------------------------------------------------------------------------

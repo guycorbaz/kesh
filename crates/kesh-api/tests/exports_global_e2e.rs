@@ -1134,6 +1134,8 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         ("vat_return_documents.csv", 0),
         // Story tva4b-1 : aucune comptabilisation annulée.
         ("vat_return_settlement_cancellations.csv", 0),
+        // Story 41-3 : aucune pièce jointe à une écriture.
+        ("journal_entry_documents.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -1357,6 +1359,126 @@ async fn export_global_zip_decomptes_tva_scopes(pool: MySqlPool) {
         meta["tables"]["vat_return_lines.csv"]["rowCount"].as_u64(),
         Some(2)
     );
+}
+
+/// Story 41-3 (AC7) — `journal_entry_documents.csv` : toutes les colonnes,
+/// triées par `id`, une pièce jointe et une à rattacher, un nom de fichier qui
+/// commence par `=` neutralisé, et rien d'une autre société (tue M9).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_pieces_des_ecritures_scopees(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_pj", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_pj", Role::Admin).await;
+    let mut attendues: Vec<Vec<String>> = Vec::new();
+    for ctx in [&ctx_b, &ctx_a] {
+        let entry = sqlx::query(
+            "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+             journal, description) VALUES (?, ?, 1, '2026-02-10', 'OD', 'Écriture fictive')",
+        )
+        .bind(ctx.company_id)
+        .bind(ctx.fy_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        let (h1, h2) = ("ab".repeat(32), "cd".repeat(32));
+        for (je, ext, nom, taille, h, numero, date, libelle) in [
+            (
+                Some(entry),
+                "pdf",
+                "=somme(A1).pdf",
+                42_i64,
+                &h1,
+                None,
+                None,
+                None,
+            ),
+            (
+                None,
+                "bin",
+                "reçu.dat",
+                7,
+                &h2,
+                Some(9_i64),
+                Some("2026-01-31"),
+                Some("+ écriture disparue"),
+            ),
+        ] {
+            let id = sqlx::query(
+                "INSERT INTO journal_entry_documents (company_id, journal_entry_id, \
+                 storage_path, original_filename, size_bytes, sha256, uploaded_at, uploaded_by, \
+                 former_entry_number, former_entry_date, former_entry_description) \
+                 VALUES (?, ?, ?, ?, ?, ?, '2026-04-10 10:05:00', ?, ?, ?, ?)",
+            )
+            .bind(ctx.company_id)
+            .bind(je)
+            .bind(format!("{h}.{ext}"))
+            .bind(nom)
+            .bind(taille)
+            .bind(h)
+            .bind(ctx.user_id)
+            .bind(numero)
+            .bind(date)
+            .bind(libelle)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id();
+            if ctx.company_id == ctx_a.company_id {
+                let neutralise = |t: &str| {
+                    if t.starts_with(['=', '+']) {
+                        format!("'{t}")
+                    } else {
+                        t.to_string()
+                    }
+                };
+                attendues.push(vec![
+                    id.to_string(),
+                    ctx.company_id.to_string(),
+                    je.map(|i| i.to_string()).unwrap_or_default(),
+                    format!("{h}.{ext}"),
+                    neutralise(nom),
+                    taille.to_string(),
+                    h.clone(),
+                    "2026-04-10T10:05:00Z".to_string(),
+                    ctx.user_id.to_string(),
+                    numero.map(|n| n.to_string()).unwrap_or_default(),
+                    date.unwrap_or_default().to_string(),
+                    neutralise(libelle.unwrap_or_default()),
+                ]);
+            }
+        }
+    }
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+    let (en_tete, lignes) = lire_csv(&entries, "journal_entry_documents.csv");
+    assert_eq!(
+        en_tete,
+        [
+            "id",
+            "company_id",
+            "journal_entry_id",
+            "storage_path",
+            "original_filename",
+            "size_bytes",
+            "sha256",
+            "uploaded_at",
+            "uploaded_by",
+            "former_entry_number",
+            "former_entry_date",
+            "former_entry_description",
+        ]
+    );
+    assert_eq!(lignes, attendues, "les deux pièces de A, rien de B");
 }
 
 /// Story tva1-1a, revue de code P1 (L-4) : `vat_codes.csv` et
@@ -3671,6 +3793,7 @@ const CLES_NON_CONTROLEES: &[(&str, &str, &str)] = &[
     ("vat_returns", "filed_by", MOTIF_USERS),
     ("vat_returns", "reopened_by", MOTIF_USERS),
     ("vat_return_documents", "uploaded_by", MOTIF_USERS),
+    ("journal_entry_documents", "uploaded_by", MOTIF_USERS),
     (
         "vat_return_settlement_cancellations",
         "cancelled_by",

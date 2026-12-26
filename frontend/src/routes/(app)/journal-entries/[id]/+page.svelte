@@ -81,6 +81,8 @@
 	import EntryDocuments from '$lib/features/reports/EntryDocuments.svelte';
 	import { entryDocumentsTitle } from '$lib/features/reports/entry-documents';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	// Story 41-5 (#235) — les pièces justificatives, sous le tableau des lignes.
+	import EntryPieces from '$lib/features/journal-entries/EntryPieces.svelte';
 
 	let entry = $state<JournalEntryDetailResponse | null>(null);
 	/** Story tva4b-6 (AC-11) — le dialogue des justificatifs, monté une fois sur la fiche. */
@@ -170,8 +172,22 @@
 	 */
 	let centerPending = $state(false);
 	let entryTable = $state<HTMLElement>();
+	/**
+	 * Story 41-5 (AC11) — `#pieces`, le lien « Joindre une pièce » d'une écriture qu'on vient de saisir : le
+	 * bloc des pièces vient à l'écran une fois l'écriture lue, une fois par navigation. SvelteKit ne le trouve
+	 * pas de lui-même : à la fin de la navigation, l'écriture n'est pas encore lue.
+	 */
+	let piecesPending = $state(false);
 	afterNavigate((n) => {
 		centerPending = n.type !== 'popstate';
+		piecesPending = n.type !== 'popstate';
+	});
+	$effect(() => {
+		if (!piecesPending || loading || entry?.id !== id) return;
+		const wanted = page.url.hash === '#pieces';
+		untrack(() => (piecesPending = false));
+		if (!wanted) return;
+		void tick().then(() => document.getElementById('pieces')?.scrollIntoView?.({ block: 'start' }));
 	});
 	$effect(() => {
 		// L'écriture de l'adresse, lue : une autre encore affichée ne consomme pas le centrage (S89-5).
@@ -1067,6 +1083,16 @@
 			</tr>
 		</tfoot>
 	</table>
+
+	<!-- Story 41-5 (#235) — remonté à chaque écriture : un envoi en cours n'en suit jamais une autre. -->
+	{#key entry.id}
+		<EntryPieces
+			entryId={entry.id}
+			editPermission={entry.editPermission}
+			{canWrite}
+			onStale={() => void loadEntry(id)}
+		/>
+	{/key}
 {/if}
 
 <!-- Story 82-2b (AC-1, C-82-2-30) — hors du bloc des boutons : la relecture le démonte. -->
@@ -1175,12 +1201,21 @@
 					number: entry.entryNumber
 				})}
 			</h2>
-			<p id="delete-confirm-desc" class="text-sm text-text-muted mb-4">
-				{i18nMsg(
-					'journal-entry-delete-confirm-message',
-					"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
-				)}
-			</p>
+			<div id="delete-confirm-desc" class="space-y-2 text-sm text-text-muted mb-4">
+				<p>
+					{i18nMsg(
+						'journal-entry-delete-confirm-message',
+						"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
+					)}
+				</p>
+				<!-- Story 41-5 (AC12) — au conditionnel : la fiche ne compte pas les pièces jointes. -->
+				<p data-testid="delete-entry-pieces">
+					{i18nMsg(
+						'journal-entries-pieces-delete-entry',
+						'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».'
+					)}
+				</p>
+			</div>
 			<div class="flex justify-end gap-2">
 				<Button
 					type="button"

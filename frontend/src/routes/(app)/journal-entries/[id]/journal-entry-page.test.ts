@@ -91,6 +91,12 @@ vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.
 // Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
 const summaryMock = vi.hoisted(() => vi.fn());
 // Story tva4b-6 (revue de code P1, L4 d) — la liste des justificatifs, lue à l'ouverture du dialogue.
+// Story 41-5 (#235) — l'effacement d'une pièce, pour éprouver la relecture de la fiche.
+const deleteEntryPieceMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/journal-entries/entry-pieces.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/journal-entries/entry-pieces.api')>()),
+	deleteEntryPiece: (id: number) => deleteEntryPieceMock(id),
+}));
 const fetchEntryDocumentsMock = vi.hoisted(() => vi.fn(async (_id: number): Promise<unknown[]> => []));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
@@ -164,6 +170,8 @@ const SANS_GEL: EditPermission = {
 	amounts: PERMIS,
 	vatAttributes: PERMIS,
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: []
 };
 
@@ -178,6 +186,8 @@ function sousExerciceClos(): EditPermission {
 		amounts: { verdict: 'refused', cause },
 		vatAttributes: { verdict: 'refused', cause },
 		otherAttributes: { verdict: 'needsAcknowledgement', cause },
+		attachDocument: PERMIS,
+		deleteDocument: { verdict: 'refused', cause },
 		freezes: [cause]
 	};
 }
@@ -836,7 +846,8 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 			expect(surlignees()).toHaveLength(0);
 			expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
 			expect(screen.getByTestId('journal-entry-line-account-2')).toBeTruthy();
-			expect(screen.queryByRole('status')).toBeNull();
+			// Story 41-5 : le bloc des pièces annonce son chargement, puis plus rien.
+			await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
 		});
 	}
 
@@ -1134,6 +1145,8 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 			amounts: refuse,
 			vatAttributes: attributs ? PERMIS : refuse,
 			otherAttributes: attributs ? PERMIS : refuse,
+			attachDocument: attributs ? PERMIS : refuse,
+			deleteDocument: attributs ? PERMIS : refuse,
 			freezes
 		};
 	}
@@ -1323,9 +1336,9 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 	const ACK = (cause: FreezeCause) => ({ verdict: 'needsAcknowledgement' as const, cause });
 	const REF = (cause: FreezeCause) => ({ verdict: 'refused' as const, cause });
 	// Sous verrou de période : montants et codes TVA refusés, autres attributs avec accusé (Epic 84).
-	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
-	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [MONTANTS] };
-	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), freezes: [COMPLET] };
+	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), attachDocument: PERMIS, deleteDocument: REF(VERROU), freezes: [VERROU] };
+	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, attachDocument: PERMIS, deleteDocument: PERMIS, freezes: [MONTANTS] };
+	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), attachDocument: REF(COMPLET), deleteDocument: REF(COMPLET), freezes: [COMPLET] };
 	/** Un code actif quelconque : seul `active` compte pour le prédicat. */
 	const ACTIF = { id: 1, code: 'X', label: 'x', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [] };
 	const sansPiece = () => entry({ reversalBlockedBy: null, reversable: false });
@@ -1565,8 +1578,11 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		await renderEntry(decompte());
 		const bouton = screen.getByTestId('entry-documents-open');
 		expect(bouton.textContent?.trim()).toBe('Voir les justificatifs');
+		// Story 41-5 — le bloc des pièces lit déjà la liste au montage : c'est la lecture DU CLIC qu'on compte.
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledTimes(1));
 		await fireEvent.click(bouton);
-		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledWith(7));
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledTimes(2));
+		expect(fetchEntryDocumentsMock).toHaveBeenLastCalledWith(7);
 		await waitFor(() =>
 			expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Justificatifs de l'écriture n° 12")
 		);
@@ -1584,6 +1600,8 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		amounts: { verdict: 'refused', cause: GEL_TVA },
 		vatAttributes: { verdict: 'refused', cause: GEL_TVA },
 		otherAttributes: { verdict: 'needsAcknowledgement', cause: GEL_TVA },
+		attachDocument: PERMIS,
+		deleteDocument: PERMIS,
 		freezes: [GEL_TVA]
 	});
 
@@ -1631,6 +1649,8 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 				amounts: { verdict: 'refused', cause: VERROU },
 				vatAttributes: { verdict: 'refused', cause: VERROU },
 				otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
+				attachDocument: PERMIS,
+				deleteDocument: { verdict: 'refused', cause: VERROU },
 				freezes: [VERROU]
 			}
 		});
@@ -1646,4 +1666,100 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		expect(cause).toContain('L’écriture est en lecture seule.');
 		expect(cause).not.toContain('restent modifiables');
 	});
+});
+
+// Story 41-5 (#235) — les pièces justificatives sur la fiche.
+describe('fiche d’écriture — pièces justificatives (41-5)', () => {
+	const arriver = (suite: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${suite}`));
+	const finNavigation = (type: string) => {
+		for (const fn of [...nav.after]) fn({ type });
+	};
+	let scroll: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		scroll = vi.fn();
+		HTMLElement.prototype.scrollIntoView = scroll as unknown as HTMLElement['scrollIntoView'];
+	});
+	afterEach(() => {
+		arriver('');
+		delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+	});
+
+	it('exercice clos : joindre permis, effacer refusé avec la raison', async () => {
+		await renderEntry(entry({ editPermission: sousExerciceClos() }));
+		expect(screen.getByTestId('entry-pieces-attach')).toBeTruthy();
+		expect(screen.queryByTestId('entry-pieces-attach-refused')).toBeNull();
+		expect(screen.getByTestId('entry-pieces-delete-refused').textContent).toContain(
+			'Une pièce jointe à cette écriture ne peut pas être effacée : ',
+		);
+	});
+
+	it('écriture tenue par un objet, non modifiable, sans gel : le bouton est là (M14)', async () => {
+		await renderEntry(
+			entry({ modifiable: false, modificationBlockedBy: 'OWNED_BY_VAT_RETURN', editPermission: SANS_GEL }),
+		);
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.getByTestId('entry-pieces-attach')).toBeTruthy();
+	});
+
+	it('la confirmation de suppression de l’écriture parle des pièces, au conditionnel', async () => {
+		await renderEntry(entry());
+		await fireEvent.click(screen.getByTestId('delete-entry'));
+		await waitFor(() => expect(screen.getByTestId('delete-entry-confirm')).toBeTruthy());
+		expect(screen.getByTestId('delete-entry-pieces').textContent?.trim()).toBe(
+			'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».',
+		);
+		expect(screen.getByRole('dialog').getAttribute('aria-describedby')).toBe('delete-confirm-desc');
+	});
+
+	it('`#pieces` : le bloc vient à l’écran, une fois, même si la navigation finit avant la lecture (M19)', async () => {
+		arriver('#pieces');
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		render(Page);
+		finNavigation('goto');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+		rendre(entry());
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect((scroll.mock.contexts[0] as HTMLElement).id).toBe('pieces');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	it('un gel posé entre-temps : la fiche est relue, sans ramener le bloc à l’écran une seconde fois (M19)', async () => {
+		arriver('#pieces');
+		fetchEntryDocumentsMock.mockResolvedValueOnce([
+			{ kind: 'entryDocument', id: 12, number: null, fileName: 'ticket.pdf' },
+		]);
+		await renderEntry(entry({ editPermission: SANS_GEL }));
+		finNavigation('goto');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		getJournalEntryMock.mockClear();
+		getJournalEntryMock.mockResolvedValue(entry({ editPermission: sousExerciceClos() }));
+		deleteEntryPieceMock.mockRejectedValueOnce({
+			code: 'JOURNAL_ENTRY_DOCUMENT_FROZEN',
+			status: 409,
+			message: 'Exercice clos.',
+		});
+		await fireEvent.click(await screen.findByTestId('entry-pieces-delete-entryDocument-12'));
+		await fireEvent.click(await screen.findByTestId('entry-piece-delete-confirm'));
+		await waitFor(() => expect(getJournalEntryMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(screen.getByTestId('entry-pieces-delete-refused')).toBeTruthy());
+		expect(toastMock.error).toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	for (const [suite, type] of [
+		['#pieces', 'popstate'],
+		['', 'link'],
+	]) {
+		it(`« ${suite} » par ${type} : aucun défilement`, async () => {
+			arriver(suite);
+			await renderEntry(entry());
+			finNavigation(type);
+			await new Promise((r) => setTimeout(r, 0));
+			expect(scroll).not.toHaveBeenCalled();
+		});
+	}
 });

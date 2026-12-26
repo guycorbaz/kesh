@@ -23,6 +23,8 @@
 		validateFiscalYearForm
 	} from '$lib/features/fiscal-years/fiscal-years.helpers';
 	import { checkTitle } from '$lib/features/fiscal-years/closing-checks-labels';
+	import { listUnattachedPieces } from '$lib/features/journal-entries/entry-pieces.api';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import FiscalYearChecks from '$lib/features/fiscal-years/FiscalYearChecks.svelte';
 	import RevaluationPanel from '$lib/features/fiscal-years/RevaluationPanel.svelte';
 	import type {
@@ -80,6 +82,12 @@
 	let closeChecksState = $state<ChecksState>('loading');
 	let closeChecksData = $state<ClosingChecksResponse | null>(null);
 	let closeChecksRequest = 0;
+	/**
+	 * Story 41-5 (AC13) — les pièces à rattacher dont l'ancienne écriture était de l'exercice à clôturer ;
+	 * `null` tant qu'on ne sait pas. Une information : *Clôturer* n'en dépend jamais.
+	 */
+	let closeUnattached = $state<number | 'error' | null>(null);
+	let closeUnattachedRequest = 0;
 	let closePoints = $derived(closeChecksData ? pointsToVerify(closeChecksData) : []);
 	// Story 37-5 (AC-9) — K9 en attention : « Clôturer » désactivé (la clôture
 	// refuserait). Contrôles en chargement ou en échec : le bouton reste actif, le
@@ -343,8 +351,26 @@
 		}
 	}
 
+	/** Compte les pièces à rattacher de l'exercice, bornes comprises (dates `AAAA-MM-JJ`, comparées en texte). */
+	async function loadCloseUnattached(fy: FiscalYearResponse): Promise<void> {
+		const request = ++closeUnattachedRequest;
+		closeUnattached = null;
+		let next: number | 'error';
+		try {
+			const pieces = await listUnattachedPieces();
+			next = pieces.filter((p) => {
+				const date = p.formerEntry?.date;
+				return date !== undefined && date >= fy.startDate && date <= fy.endDate;
+			}).length;
+		} catch {
+			next = 'error';
+		}
+		if (request === closeUnattachedRequest) closeUnattached = next;
+	}
+
 	function openClose(fy: FiscalYearResponse): void {
 		closeTarget = fy;
+		void loadCloseUnattached(fy);
 		closeError = '';
 		closeOpen = true;
 		// Le rappel se charge sans retarder le geste : le bouton reste actif.
@@ -787,6 +813,23 @@
 					)}
 				{/if}
 			</Dialog.Description>
+			<!-- Story 41-5 (AC13) — rien sans pièce à rattacher ni avant la réponse. -->
+			{#if closeUnattached === 'error'}
+				<p class="text-sm text-text-muted" data-testid="fiscal-year-close-unattached-error">
+					{i18nMsg('fiscal-years-unattached-pieces-error', 'Les pièces à rattacher n’ont pas pu être lues.')}
+				</p>
+			{:else if closeUnattached}
+				<p class="text-sm" data-testid="fiscal-year-close-unattached">
+					{i18nMsg(
+						'fiscal-years-unattached-pieces',
+						'Pièces à rattacher qui viennent d’écritures de cet exercice : { $count }.',
+						{ count: closeUnattached }
+					)}
+					<a class={LINK_CLASS} href="/journal-entries">
+						{i18nMsg('fiscal-years-unattached-pieces-link', 'Voir dans les écritures comptables')}
+					</a>
+				</p>
+			{/if}
 		</Dialog.Header>
 		{#if closeError}
 			<p class="text-sm text-red-600" role="alert">{closeError}</p>

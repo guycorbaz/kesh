@@ -426,7 +426,7 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations"
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations journal_entry_documents"
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom
@@ -847,6 +847,20 @@ if [ "$(table_presente vat_returns)" = 1 ]; then
   [ "$(SQL "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'")" = 1 ] || echec 1 "décompte de TVA : un dépôt attendu"
   [ "$(SQL 'SELECT COUNT(*) FROM vat_return_settlement_cancellations')" = 1 ] \
     || echec 1 "décompte de TVA : une comptabilisation annulée attendue"
+fi
+
+# Epic 41 (#235) : une pièce jointe à une écriture, quand l'image de départ connaît la table. Sans elle,
+# `journal_entry_documents` serait vide à l'empreinte d'avant, et la recette s'arrêterait plus bas. L'envoi
+# est un `multipart`, comme le relevé CAMT : `api` force `application/json`.
+if [ "$(table_presente journal_entry_documents)" = 1 ]; then
+  ECRITURE=$(SQL "SELECT MIN(id) FROM journal_entries")
+  [[ "$ECRITURE" =~ ^[0-9]+$ ]] || echec 1 "pièce jointe : aucune écriture à laquelle la joindre"
+  printf '%%PDF-1.4\n%% piece de recette\n%%%%EOF\n' > "$D/piece.pdf"
+  R=$(C --fail-with-body -X POST "$URL/api/v1/journal-entries/$ECRITURE/documents" -H "Authorization: Bearer $TOKEN" \
+    -F "file=@$D/piece.pdf;type=application/pdf") \
+    || echec 1 "pièce jointe : refus de l'API : $(printf '%s' "$R" | head -c 300)"
+  [ "$(SQL 'SELECT COUNT(*) FROM journal_entry_documents WHERE journal_entry_id IS NOT NULL')" = 1 ] \
+    || echec 1 "pièce jointe : une pièce attendue en base"
 fi
 
 empreinte avant || echec 1 "empreinte avant"

@@ -103,6 +103,7 @@ async fn rapports(pool: &MySqlPool, seed: &SeededCompany) -> (JournalReport, Gen
             end_date: to,
         },
         None,
+        true,
     )
     .await
     .expect("journal");
@@ -116,6 +117,7 @@ async fn rapports(pool: &MySqlPool, seed: &SeededCompany) -> (JournalReport, Gen
             offset: 0,
             limit: None,
             focus_entry_id: None,
+            with_documents: true,
         },
     )
     .await

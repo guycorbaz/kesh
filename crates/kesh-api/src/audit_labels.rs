@@ -43,6 +43,8 @@ pub const ENTITY_TYPES: &[&str] = &[
     "installation",
     "invoice",
     "journal_entry",
+    // Story 41-4a (#235) — une pièce jointe à une écriture.
+    "journal_entry_document",
     "lettering",
     "mcp_key",
     "mcp_prompt",
@@ -177,6 +179,10 @@ pub const ACTIONS: &[&str] = &[
     "invoice.written_off",
     "journal_entry.created",
     "journal_entry.deleted",
+    // Story 41-4a (#235) — les pièces jointes à une écriture.
+    "journal_entry.document_added",
+    "journal_entry.document_attached",
+    "journal_entry.document_deleted",
     "journal_entry.duplicate_confirmed",
     // Story 82-2a — le geste « attributs de ligne ».
     "journal_entry.line_attributes_changed",

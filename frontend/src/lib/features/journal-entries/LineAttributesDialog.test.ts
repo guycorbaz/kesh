@@ -107,7 +107,15 @@ const clos: FreezeCause = { code: 'FISCAL_YEAR_CLOSED', label: '2025', details: 
 
 function perm(amounts: EditVerdict, vat: EditVerdict, other: EditVerdict, cause: FreezeCause | null): EditPermission {
 	const v = (verdict: EditVerdict) => ({ verdict, cause: verdict === 'allowed' ? null : cause });
-	return { amounts: v(amounts), vatAttributes: v(vat), otherAttributes: v(other), freezes: cause ? [cause] : [] };
+	return {
+		amounts: v(amounts),
+		vatAttributes: v(vat),
+		otherAttributes: v(other),
+		// Story 41-5 — sans effet sur les attributs de ligne.
+		attachDocument: v('allowed'),
+		deleteDocument: v('allowed'),
+		freezes: cause ? [cause] : [],
+	};
 }
 
 const CODED_LINES = [

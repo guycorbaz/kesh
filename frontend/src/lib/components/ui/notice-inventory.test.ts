@@ -40,6 +40,10 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
+	// Story 41-5 (#235) : la liste des pièces, le bandeau « Pièces à rattacher », le dialogue (recherche, refus).
+	'lib/features/journal-entries/EntryPieces.svelte': 1,
+	'lib/features/journal-entries/UnattachedPieces.svelte': 1,
+	'lib/features/journal-entries/AttachPieceDialog.svelte': 2,
 };
 
 function fichiersSvelte(dir: string): string[] {

@@ -77,6 +77,19 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.30.0}\label{sec:maj-0-30-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.30.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la version précédente. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas.
+
+\paragraph{La migration des pièces jointes aux écritures.} \texttt{20261225000001\_journal\allowbreak\_entry\allowbreak\_documents} crée une table neuve~: les références des pièces jointes aux écritures. Elle est \textbf{de structure seule}~: elle ne modifie aucune table existante et \textbf{ne réécrit aucune ligne}~; la table naît vide. Elle ne relève pas \texttt{kesh\_version\_min\_required}, qui reste à \texttt{0.17.6}. Le retour à la version précédente passe par la sauvegarde d'avant la mise à jour, l'image précédente ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas la table neuve. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.} Dans l'autre sens, une sauvegarde d'avant la mise à jour s'importe~: elle ne porte aucune pièce jointe à une écriture, et \textbf{la restauration vide celles d'une installation qui en a}. La sauvegarde complète emporte désormais ces pièces, lignes et fichiers.
+
+\paragraph{Ce qu'il faut faire.} Rien n'est à régler. Le dossier des documents et les sauvegardes grossiront avec les pièces que l'on joint~: surveillez la place du disque (\S\ref{sec:poids-des-pieces}).
+
+\paragraph{Pour les intégrations.} L'API ne reçoit que des ajouts~: un client qui refuse une valeur ou un champ inconnu doit admettre le genre \texttt{entryDocument} dans \texttt{GET /api/v1/\allowbreak journal-entries/\allowbreak\{id\}/\allowbreak documents}, et les champs \texttt{attachDocument} et \texttt{deleteDocument} d'\texttt{editPermission}. Le document d'une facture fournisseur et les PDF des factures et des avoirs sont servis avec l'en-tête \texttt{X-Content-Type-Options: nosniff}. L'archive CSV gagne le fichier \texttt{journal\_\allowbreak entry\_\allowbreak documents.csv}.
+
+\fussy
+
 \subsubsection{Passer à la 0.29.0}\label{sec:maj-0-29-0}
 \sloppy
 

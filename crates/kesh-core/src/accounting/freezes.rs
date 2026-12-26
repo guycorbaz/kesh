@@ -5,11 +5,12 @@
 //!
 //! - **gel complet** jusqu'à `full_through` : toute écriture qui touche le
 //!   compte, datée au plus la borne, est en **lecture seule** — ni création, ni
-//!   modification, ni suppression, ni geste sur ses attributs ;
+//!   modification, ni suppression, ni geste sur ses attributs, ni pièce jointe
+//!   ou effacée ;
 //! - **gel des montants** jusqu'à `amounts_through` : création, suppression et
 //!   toute modification du montant, du compte ou de la date refusées ; les
 //!   **attributs** (journal, libellé, codes TVA, comptes analytiques) restent
-//!   modifiables.
+//!   modifiables, et les pièces se joignent et s'effacent.
 //!
 //! ⛔ **Le gel se juge au niveau de l'écriture**, non de la ligne : la
 //! modification d'une écriture remplace toutes ses lignes, un gel tenu par
@@ -36,25 +37,31 @@
 //!   manuel : pour chaque geste, le verdict **le plus strict** (`Refused` >
 //!   `NeedsAcknowledgement` > `Allowed`) et, à verdict égal, la cause du **rang**
 //!   le plus strict ;
-//! - [`writer_refusal`] — les écrivains du journal, qui n'ont aucun canal
-//!   d'accusé : tout verdict autre que `Allowed` y est un refus, et la cause est
-//!   le **premier gel au rang** dont le verdict n'est pas `Allowed`.
+//! - [`writer_refusal`] — les écrivains : ceux du journal, et ceux des pièces
+//!   d'une écriture (Story 41-2). Ils n'ont aucun canal d'accusé : tout verdict
+//!   autre que `Allowed` y est un refus, et la cause est le **premier gel au
+//!   rang** dont le verdict n'est pas `Allowed`.
 //!
 //! **Le rang**, du plus strict au moins strict ([`Gel::rank`]), et son motif :
 //!
-//! 1. `FiscalYearClosed` — l'exercice de l'écriture est clos ; levé par sa
-//!    réouverture (le plus lourd des gestes de levée) ;
+//! 1. `FiscalYearClosed` — l'exercice de l'écriture est clos ; une pièce s'y
+//!    joint, aucune ne s'y efface ; levé par sa réouverture (le plus lourd des
+//!    gestes de levée) ;
 //! 2. `LaterFiscalYearClosed` — un exercice postérieur est clos, son bilan
-//!    cumulatif reprend l'écriture ; levé par la réouverture des exercices ;
+//!    cumulatif reprend l'écriture ; mêmes effets, pièces comprises ; levé par
+//!    la réouverture des exercices ;
 //! 3. `VatReturnFrozen` — l'écriture est comptée par un décompte de TVA déposé
 //!    (portée a, quelle que soit sa date) ; levé par la réouverture du décompte
-//!    (Story 84-2). Il parle avant la période : il nomme l'écriture ;
+//!    (Story 84-2). Il parle avant la période : il nomme l'écriture. Les
+//!    pièces restent libres, ici comme au rang suivant ;
 //! 4. `VatPeriodFiled` — la date de l'état est dans la période d'un décompte
 //!    déposé (portée b) ; levé par la réouverture du décompte ;
-//! 5. `AccountFrozenFull` — refuse tout ; levé par l'Administrateur, avec motif ;
-//! 6. `PeriodLocked` — attributs de TVA figés, autres attributs avec accusé ;
-//!    levé par l'Administrateur, avec motif ;
-//! 7. `AccountFrozenAmounts` — attributs permis.
+//! 5. `AccountFrozenFull` — refuse tout, pièces comprises ; levé par
+//!    l'Administrateur, avec motif ;
+//! 6. `PeriodLocked` — attributs de TVA figés, autres attributs avec accusé,
+//!    joindre une pièce permis, l'effacer refusé ; levé par l'Administrateur,
+//!    avec motif ;
+//! 7. `AccountFrozenAmounts` — attributs et pièces permis.
 //!
 //! C'est l'ordre des refus existants des écrivains (exercice clos, exercice
 //! postérieur clos, …, verrou de période), où les gels de compte prennent la
@@ -170,6 +177,12 @@ pub enum Gesture {
     /// Changer les autres attributs : journal, libellé, comptes analytiques,
     /// lettrage — ou ne rien changer.
     OtherAttributes,
+    /// Joindre une pièce justificative à l'écriture (Story 41-2). Le geste
+    /// ajoute une pièce et ne change rien aux livres.
+    AttachDocument,
+    /// Effacer une pièce justificative de l'écriture (Story 41-2), qu'elle ait
+    /// été jointe avant ou après le gel : le moteur ne les distingue pas.
+    DeleteDocument,
 }
 
 /// Un gel qui pèse sur une écriture — la **cause** d'un verdict (Story 88-2,
@@ -189,7 +202,8 @@ pub enum Gel {
     /// L'écriture est **comptée** par un décompte de TVA déposé (portée a de la
     /// conception, Story 84-2) : une de ses lignes figure à l'instantané du
     /// décompte, **quelle que soit** la date de l'état. Montants et attributs de
-    /// TVA figés ; les autres attributs restent modifiables. Code
+    /// TVA figés ; les autres attributs restent modifiables, et les pièces se
+    /// joignent et s'effacent (le décompte ne porte pas sur elles). Code
     /// `VAT_RETURN_FROZEN`, qui est aussi celui du refus HTTP.
     VatReturnFrozen {
         vat_return_id: i64,
@@ -201,7 +215,8 @@ pub enum Gel {
     /// au moins une ligne codée : sans ligne codée, les montants restent permis
     /// (une écriture sans TVA ne change pas le décompte), mais pas les
     /// attributs de TVA (le geste ferait porter un code à une ligne de la
-    /// période). Code `VAT_PERIOD_FILED`, qui est aussi celui du refus HTTP.
+    /// période). Les pièces se joignent et s'effacent. Code `VAT_PERIOD_FILED`,
+    /// qui est aussi celui du refus HTTP.
     VatPeriodFiled {
         vat_return_id: i64,
         period_start: NaiveDate,
@@ -216,7 +231,8 @@ pub enum Gel {
     },
     /// La date de l'écriture est dans la période verrouillée. Montants et
     /// attributs de TVA refusés (le code TVA est figé, même accusé) ; les
-    /// autres attributs avec accusé. Code `PERIOD_LOCKED`.
+    /// autres attributs avec accusé ; une pièce se joint, aucune ne s'efface.
+    /// Code `PERIOD_LOCKED`.
     PeriodLocked { through: NaiveDate },
     /// Une ligne porte un compte gelé en montants à la date de l'écriture.
     AccountFrozenAmounts {
@@ -245,7 +261,9 @@ impl Gel {
     /// Le code de la cause, exposé par l'écran (`editPermission`, et
     /// `modificationBlockedBy` pour le gel complet) — ⚠️ une **cause**
     /// d'écran : le refus HTTP d'un gel de compte reste `ACCOUNT_FROZEN` ;
-    /// ceux des deux gels de TVA portent le même code que leur cause.
+    /// ceux des deux gels de TVA portent le même code que leur cause. Joindre
+    /// une pièce et en effacer une rendent `JOURNAL_ENTRY_DOCUMENT_FROZEN` pour
+    /// tout gel, cette cause dans `details.cause` (Story 41-4a).
     pub fn code(&self) -> &'static str {
         match self {
             Self::FiscalYearClosed { .. } => "FISCAL_YEAR_CLOSED",
@@ -352,15 +370,15 @@ impl Verdict {
 /// **La** table des gels (Story 88-2, AC-1) — celle de la conception, ligne à
 /// ligne ; aucune autre table ne décide d'un gel.
 ///
-/// | Gel | `Amounts` | `VatAttributes` | `OtherAttributes` |
-/// |---|---|---|---|
-/// | exercice clos, exercice postérieur clos | refusé | refusé | accusé |
-/// | écriture comptée par un décompte déposé (`VatReturnFrozen`) | refusé | refusé | permis |
-/// | période déposée, état avec ligne codée (`VatPeriodFiled`) | refusé | refusé | permis |
-/// | période déposée, état sans ligne codée | **permis** | refusé | permis |
-/// | gel complet | refusé | refusé | refusé |
-/// | verrou de période | refusé | **refusé** | accusé |
-/// | gel des montants | refusé | permis | permis |
+/// | Gel | `Amounts` | `VatAttributes` | `OtherAttributes` | `AttachDocument` | `DeleteDocument` |
+/// |---|---|---|---|---|---|
+/// | exercice clos, exercice postérieur clos | refusé | refusé | accusé | permis | refusé |
+/// | écriture comptée par un décompte déposé (`VatReturnFrozen`) | refusé | refusé | permis | permis | permis |
+/// | période déposée, état avec ligne codée (`VatPeriodFiled`) | refusé | refusé | permis | permis | permis |
+/// | période déposée, état sans ligne codée | **permis** | refusé | permis | permis | permis |
+/// | gel complet | refusé | refusé | refusé | refusé | refusé |
+/// | verrou de période | refusé | **refusé** | accusé | permis | refusé |
+/// | gel des montants | refusé | permis | permis | permis | permis |
 ///
 /// Story 84-2 (C-2-2) : la règle « une écriture sans ligne codée reste
 /// permise » vit ici, portée par le gel (`lignes_codees`) ; `VatAttributes`
@@ -371,6 +389,12 @@ impl Verdict {
 /// mainteneur, Epic 84) : un accusé ne suffit pas à le changer, comme le dit
 /// déjà le formulaire d'écriture (« ni les codes TVA »). Le refus porte le
 /// code du verrou, `PERIOD_LOCKED`.
+///
+/// Story 41-2 : aucune case des deux gestes sur une pièce n'est « accusé ».
+/// Joindre ne change rien aux livres et reste permis partout, sauf sous gel
+/// complet, qui met l'écriture et ses pièces en lecture seule ; effacer est
+/// refusé dès que les livres sont arrêtés (exercice clos, exercice postérieur
+/// clos, verrou de période, gel complet).
 pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
     use Gesture::*;
     #[derive(Clone, Copy)]
@@ -393,11 +417,21 @@ pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
         (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, OtherAttributes) => {
             Accuse
         }
+        (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, AttachDocument) => {
+            Permis
+        }
+        (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, DeleteDocument) => {
+            Refuse
+        }
         (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, VatAttributes) => Refuse,
         (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, OtherAttributes) => Permis,
+        (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, AttachDocument) => Permis,
+        (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, DeleteDocument) => Permis,
         (Gel::AccountFrozenFull { .. }, _) => Refuse,
         (Gel::PeriodLocked { .. }, VatAttributes) => Refuse,
         (Gel::PeriodLocked { .. }, OtherAttributes) => Accuse,
+        (Gel::PeriodLocked { .. }, AttachDocument) => Permis,
+        (Gel::PeriodLocked { .. }, DeleteDocument) => Refuse,
         (Gel::AccountFrozenAmounts { .. }, _) => Permis,
     };
     match case {
@@ -414,6 +448,10 @@ pub struct EditPermission {
     pub amounts: Verdict,
     pub vat_attributes: Verdict,
     pub other_attributes: Verdict,
+    /// Joindre une pièce (Story 41-2).
+    pub attach_document: Verdict,
+    /// Effacer une pièce (Story 41-2).
+    pub delete_document: Verdict,
     /// Tous les gels actifs, du plus strict au moins strict (rang).
     pub freezes: Vec<Gel>,
 }
@@ -425,6 +463,8 @@ impl EditPermission {
             Gesture::Amounts => &self.amounts,
             Gesture::VatAttributes => &self.vat_attributes,
             Gesture::OtherAttributes => &self.other_attributes,
+            Gesture::AttachDocument => &self.attach_document,
+            Gesture::DeleteDocument => &self.delete_document,
         }
     }
 }
@@ -464,13 +504,16 @@ pub fn edit_permission(gels: &[Gel]) -> EditPermission {
         amounts: pour(Gesture::Amounts),
         vat_attributes: pour(Gesture::VatAttributes),
         other_attributes: pour(Gesture::OtherAttributes),
+        attach_document: pour(Gesture::AttachDocument),
+        delete_document: pour(Gesture::DeleteDocument),
         freezes,
     }
 }
 
-/// **Seconde lectrice** de [`verdict_of`] : le refus d'un **écrivain** du
-/// journal (création, modification, suppression), qui n'a aucun canal d'accusé
-/// — tout verdict autre que `Allowed` y est un refus (AC-1 bis).
+/// **Seconde lectrice** de [`verdict_of`] : le refus d'un **écrivain** — du
+/// journal (création, modification, suppression) ou des pièces d'une écriture
+/// (joindre, effacer : Story 41-2) —, qui n'a aucun canal d'accusé : tout
+/// verdict autre que `Allowed` y est un refus (AC-1 bis).
 ///
 /// Rend l'**indice**, dans la tranche reçue, du gel retenu : le minimum de
 /// (rang, indice) parmi les gels dont le verdict n'est pas `Allowed` ; `None` si
@@ -481,7 +524,9 @@ pub fn edit_permission(gels: &[Gel]) -> EditPermission {
 /// ⚠️ La cause **diffère** de celle d'[`edit_permission`] quand les verdicts
 /// diffèrent : sous exercice clos et gel complet, `OtherAttributes` est refusé
 /// ici par l'exercice (rang), là par le gel complet (verdict le plus strict).
-/// Pour `Amounts`, tous les gels refusent : les deux causes coïncident.
+/// Pour `Amounts`, aucune case n'est « accusé » : les deux causes coïncident.
+/// De même pour `AttachDocument` et `DeleteDocument` (Story 41-2) : la cause du
+/// refus est **toujours** celle que montre l'écran.
 pub fn writer_refusal(gels: &[Gel], gesture: Gesture) -> Option<usize> {
     gels.iter()
         .enumerate()
@@ -769,7 +814,7 @@ mod tests {
 
     /// Les gels de compte d'un état : deux niveaux × date avant, à et après la
     /// borne, jugés par la table (`writer_refusal`, construite sur
-    /// `verdict_of`) sur les trois gestes (Story 88-2 : repris du test de
+    /// `verdict_of`) sur les cinq gestes (Story 88-2 : repris du test de
     /// `refuses`, supprimée).
     #[test]
     fn the_full_table_of_levels_gestures_and_dates() {
@@ -933,10 +978,21 @@ mod tests {
     // Story 88-2 — la table, le rang, la combinaison, les deux lectrices
     // -----------------------------------------------------------------------
 
-    const GESTES: [Gesture; 3] = [
+    /// Les trois gestes des écrivains du journal, sur l'écriture elle-même.
+    const GESTES_D_ECRITURE: [Gesture; 3] = [
         Gesture::Amounts,
         Gesture::VatAttributes,
         Gesture::OtherAttributes,
+    ];
+
+    /// Tous les gestes, dans l'ordre des colonnes de la table (Story 41-2 : les
+    /// deux gestes sur une pièce).
+    const GESTES: [Gesture; 5] = [
+        Gesture::Amounts,
+        Gesture::VatAttributes,
+        Gesture::OtherAttributes,
+        Gesture::AttachDocument,
+        Gesture::DeleteDocument,
     ];
 
     fn lendemain() -> NaiveDate {
@@ -1042,11 +1098,11 @@ mod tests {
         ]
     }
 
-    /// AC-1 (88-2), AC-2 (84-2) — la table de la conception, ligne à ligne :
-    /// huit lignes (les deux états de la période déposée) × trois gestes,
-    /// vingt-quatre cases.
+    /// AC-1 (88-2), AC-2 (84-2), AC1 et AC2 (41-2) — la table de la conception,
+    /// ligne à ligne : huit lignes (les deux états de la période déposée) × cinq
+    /// gestes, quarante cases.
     #[test]
-    fn verdict_of_the_twenty_four_cells() {
+    fn verdict_of_the_forty_cells() {
         #[derive(Clone, Copy)]
         enum A {
             Permis,
@@ -1055,14 +1111,23 @@ mod tests {
         }
         use A::*;
         let table = [
-            (exercice_clos(), [Refuse, Refuse, Accuse]),
-            (exercice_posterieur(), [Refuse, Refuse, Accuse]),
-            (decompte(), [Refuse, Refuse, Permis]),
-            (periode(true), [Refuse, Refuse, Permis]),
-            (periode(false), [Permis, Refuse, Permis]),
-            (gel_complet("1000"), [Refuse, Refuse, Refuse]),
-            (verrou(), [Refuse, Refuse, Accuse]),
-            (gel_montants("1100"), [Refuse, Permis, Permis]),
+            (exercice_clos(), [Refuse, Refuse, Accuse, Permis, Refuse]),
+            (
+                exercice_posterieur(),
+                [Refuse, Refuse, Accuse, Permis, Refuse],
+            ),
+            (decompte(), [Refuse, Refuse, Permis, Permis, Permis]),
+            (periode(true), [Refuse, Refuse, Permis, Permis, Permis]),
+            (periode(false), [Permis, Refuse, Permis, Permis, Permis]),
+            (
+                gel_complet("1000"),
+                [Refuse, Refuse, Refuse, Refuse, Refuse],
+            ),
+            (verrou(), [Refuse, Refuse, Accuse, Permis, Refuse]),
+            (
+                gel_montants("1100"),
+                [Refuse, Permis, Permis, Permis, Permis],
+            ),
         ];
         let mut cases = 0;
         for (gel, attendus) in &table {
@@ -1076,7 +1141,7 @@ mod tests {
                 cases += 1;
             }
         }
-        assert_eq!(cases, 24);
+        assert_eq!(cases, 40);
     }
 
     /// AC-1 (84-2) — le rang complet, 0 à 6.
@@ -1126,6 +1191,24 @@ mod tests {
             assert_eq!(*p.verdict(geste), Verdict::Allowed);
         }
         assert!(p.freezes.is_empty());
+    }
+
+    /// AC5 (41-2) — les deux gestes sur une pièce, exercice clos et gel complet :
+    /// effacer cite l'exercice (le rang le plus strict des deux refus), joindre le
+    /// gel complet (le seul qui refuse). Les deux causes diffèrent, si bien qu'un
+    /// champ pris pour l'autre se voit, dans la structure comme dans `verdict`.
+    #[test]
+    fn document_gestures_combine_two_freezes() {
+        for gels in [
+            [exercice_clos(), gel_complet("1000")],
+            [gel_complet("1000"), exercice_clos()],
+        ] {
+            let p = edit_permission(&gels);
+            assert_eq!(p.attach_document, Verdict::Refused(gel_complet("1000")));
+            assert_eq!(p.delete_document, Verdict::Refused(exercice_clos()));
+            assert_eq!(*p.verdict(Gesture::AttachDocument), p.attach_document);
+            assert_eq!(*p.verdict(Gesture::DeleteDocument), p.delete_document);
+        }
     }
 
     /// AC-1 — trois gels à la fois.
@@ -1198,8 +1281,34 @@ mod tests {
         }
     }
 
+    /// AC6 (41-2) — pour les deux gestes sur une pièce, l'écrivain et l'écran
+    /// donnent toujours la même réponse et la même cause, sur toutes les paires
+    /// de gels, dans les deux ordres (la période déposée sans ligne codée et un
+    /// second gel complet, de même rang que le premier, compris).
+    #[test]
+    fn document_gestures_have_the_same_cause_for_both_readers() {
+        let mut tous = six_gels();
+        tous.push(periode(false));
+        tous.push(gel_complet_de(9, "9999"));
+        for a in &tous {
+            for b in &tous {
+                let gels = [a.clone(), b.clone()];
+                let ecran = edit_permission(&gels);
+                for geste in [Gesture::AttachDocument, Gesture::DeleteDocument] {
+                    let ecrivain = match writer_refusal(&gels, geste) {
+                        None => Verdict::Allowed,
+                        Some(i) => Verdict::Refused(gels[i].clone()),
+                    };
+                    assert_eq!(*ecran.verdict(geste), ecrivain, "{a:?} {b:?} {geste:?}");
+                }
+            }
+        }
+    }
+
     /// AC-3 — l'appel précoce, sur les seuls gels d'exercice, rend la même
-    /// cause que l'appel complet, pour les trois gestes ; et l'appel précoce
+    /// cause que l'appel complet, pour les trois gestes d'écriture (les gestes
+    /// sur une pièce sont étrangers aux écrivains du journal, et joindre est
+    /// permis sous un gel d'exercice : Story 41-2) ; et l'appel précoce
     /// sur `OtherAttributes` (le `PUT`, dont le vrai geste n'est pas encore
     /// connu) rend la cause de l'appel complet sur chacun des trois gestes.
     #[test]
@@ -1213,10 +1322,13 @@ mod tests {
         for exercice in [vec![exercice_clos()], vec![exercice_posterieur()]] {
             let mut complet = autres.to_vec();
             complet.extend(exercice.iter().cloned());
-            for geste in GESTES {
+            for geste in GESTES_D_ECRITURE {
                 let precoce = writer_refusal(&exercice, geste).map(|i| exercice[i].clone());
                 let tout = writer_refusal(&complet, geste).map(|i| complet[i].clone());
-                assert!(precoce.is_some(), "un gel d'exercice n'est jamais permis");
+                assert!(
+                    precoce.is_some(),
+                    "un gel d'exercice ne permet aucun geste d'écriture"
+                );
                 assert_eq!(precoce, tout, "{geste:?}");
                 let precoce_put = writer_refusal(&exercice, Gesture::OtherAttributes)
                     .map(|i| exercice[i].clone());

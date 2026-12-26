@@ -1,20 +1,21 @@
 //! Les justificatifs d'une écriture (Story 55-3a, #1607) — ce qui la justifie :
 //! le PDF d'une facture client, celui d'un avoir, le document d'une facture
-//! fournisseur, les pièces du dépôt d'un décompte de TVA (Story tva4b-2).
+//! fournisseur, les pièces du dépôt d'un décompte de TVA (Story tva4b-2), les
+//! pièces jointes à l'écriture elle-même (Story 41-4b).
 //!
-//! Kesh n'a **aucune table de pièces jointes** : un justificatif se rattache à
-//! une écriture par **six** colonnes, d'où les six branches d'une seule
-//! union, définie **une fois** ici ([`union_des_rattachements`]) et lue par deux
+//! Un justificatif se rattache à une écriture par **sept** chemins, d'où les
+//! sept branches d'une seule union, définie **une fois** ici ([`union_des_rattachements`]) et lue par deux
 //! fonctions :
 //!
 //! - [`entries_with_documents`] — l'ensemble des écritures d'une période qui ont
-//!   au moins un justificatif : **une** requête par rapport (journal, grand
-//!   livre), aucune requête par écriture ni par compte, aucune liste `IN` ;
+//!   au moins un justificatif : **au plus une** requête par rapport (journal,
+//!   grand livre — lu pour l'écran seul, #1741), aucune requête par écriture ni par compte, aucune liste `IN` ;
 //! - [`documents_of_entry`] — la liste des justificatifs d'une écriture, lue au
 //!   clic par `GET /api/v1/journal-entries/{id}/documents`.
 //!
-//! Le même constructeur garantit que le booléen `hasDocuments` du rapport est
-//! vrai **si et seulement si** la liste de l'écriture est non vide.
+//! Le même constructeur garantit que le booléen `hasDocuments` du rapport,
+//! quand le rapport le lit, est vrai **si et seulement si** la liste de
+//! l'écriture est non vide.
 //!
 //! # Les règles de rattachement
 //!
@@ -26,12 +27,13 @@
 //! | document fournisseur (achat) | `supplier_invoices.purchase_journal_entry_id` ← `imported_supplier_invoices` | document `completed` |
 //! | document fournisseur (règlement) | `supplier_invoices.settlement_journal_entry_id` ← idem | idem ; tous les documents d'un règlement groupé |
 //! | pièce du dépôt (tva4b-2) | `vat_returns.settlement_entry_id` ← `vat_return_documents` | tout genre de pièce, tout statut du décompte ; les pièces de **cette** version seulement |
+//! | pièce jointe (41-4b) | `journal_entry_documents.journal_entry_id` | toute pièce rattachée ; une pièce à rattacher (`NULL`) n'est le justificatif d'aucune écriture |
 //!
 //! L'écriture de décompte montre les pièces du décompte qui la désigne (C-2-6) :
 //! celle d'une version remplacée garde les siennes, celle du rectificatif ne
 //! montre pas les pièces de la version qu'il remplace. Une écriture de décompte
-//! **annulée** et sa contre-passation n'ont pas de pièce (le lien est remis à
-//! `NULL`, C-2-7).
+//! **annulée** et sa contre-passation n'ont pas de pièce **du dépôt** (le lien
+//! est remis à `NULL`, C-2-7).
 //!
 //! Une facture **annulée jamais figée** n'a pas de PDF : pas de justificatif.
 //! Une facture **validée non figée** en est un : l'écran la signale « PDF pas
@@ -61,7 +63,7 @@ use crate::errors::ReportError;
 
 /// Le genre d'un justificatif ; l'ordre de déclaration est l'ordre
 /// d'affichage (facture, avoir, document fournisseur, pièce du dépôt d'un
-/// décompte de TVA).
+/// décompte de TVA, pièce jointe à l'écriture).
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryDocumentKind {
@@ -76,6 +78,9 @@ pub enum EntryDocumentKind {
     /// décompte (Story tva4b-2 ;
     /// `GET /api/v1/vat-returns/{vatReturnId}/documents/{id}`).
     VatReturnDocument,
+    /// Pièce jointe à l'écriture (Story 41-4b ;
+    /// `GET /api/v1/journal-entry-documents/{id}`).
+    EntryDocument,
 }
 
 impl EntryDocumentKind {
@@ -86,6 +91,7 @@ impl EntryDocumentKind {
             1 => Ok(Self::CreditNote),
             2 => Ok(Self::SupplierDocument),
             3 => Ok(Self::VatReturnDocument),
+            4 => Ok(Self::EntryDocument),
             autre => Err(ReportError::CorruptData(format!(
                 "genre de justificatif inconnu : {autre}"
             ))),
@@ -112,16 +118,18 @@ pub enum PdfStatus {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryDocument {
-    /// `invoice` | `creditNote` | `supplierDocument` | `vatReturnDocument`.
+    /// `invoice` | `creditNote` | `supplierDocument` | `vatReturnDocument` |
+    /// `entryDocument`.
     pub kind: EntryDocumentKind,
     /// Identifiant pour la route de lecture : facture, avoir, facture
-    /// fournisseur, pièce du dépôt.
+    /// fournisseur, pièce du dépôt, pièce jointe.
     pub id: i64,
     /// Numéro : facture, avoir ; numéro interne de la facture fournisseur, à
-    /// défaut le sien ; `null` pour une pièce du dépôt (elle n'en a pas, C-2-9).
+    /// défaut le sien ; `null` pour une pièce du dépôt (elle n'en a pas, C-2-9)
+    /// et pour une pièce jointe.
     pub number: Option<String>,
     /// Nom du fichier importé (document fournisseur), nom d'origine de la pièce
-    /// du dépôt.
+    /// du dépôt ou de la pièce jointe.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_name: Option<String>,
     /// État du PDF d'une facture (facture seulement) : `frozen` ou `notFrozen`.
@@ -179,10 +187,10 @@ struct LigneUnion {
 const REGLE_FACTURE: &str =
     "(i.status = 'validated' OR (i.status = 'cancelled' AND i.pdf_storage_path IS NOT NULL))";
 
-/// Les six branches de l'union, chacune jointe à `journal_entries`, bornée par
+/// Les sept branches de l'union, chacune jointe à `journal_entries`, bornée par
 /// `je.company_id = ?` et par `filtre`, avec le filtre de société sur **chaque**
 /// table. Colonnes : `entry_id`, `kind` (0 facture, 1 avoir, 2 document
-/// fournisseur, 3 pièce du dépôt), `doc_id`, `number`, `file_name`, `frozen`,
+/// fournisseur, 3 pièce du dépôt, 4 pièce jointe), `doc_id`, `number`, `file_name`, `frozen`,
 /// `parent_id` et `piece_kind` (le décompte et le genre de la pièce, `NULL`
 /// hors de la sixième branche).
 ///
@@ -262,13 +270,24 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
                AND vr.company_id = je.company_id \
                AND vrd.company_id = je.company_id"
         ),
+        // 7. Les pièces jointes à l'écriture (Story 41-4b) ; une pièce à
+        //    rattacher (`journal_entry_id` nul) n'est jointe à aucune.
+        format!(
+            "SELECT je.id AS entry_id, CAST(4 AS SIGNED) AS kind, jed.id AS doc_id, \
+                    CAST(NULL AS CHAR(255)) AS number, jed.original_filename AS file_name, \
+                    CAST(NULL AS SIGNED) AS frozen, {hors_piece} \
+             FROM journal_entry_documents jed \
+             JOIN journal_entries je ON je.id = jed.journal_entry_id \
+             WHERE je.company_id = ? AND {p} \
+               AND jed.company_id = je.company_id"
+        ),
     ]
     .join(" UNION ALL ")
 }
 
 /// Le nombre de branches de [`union_des_rattachements`] : les paramètres se
 /// lient une fois par branche.
-const BRANCHES: usize = 6;
+const BRANCHES: usize = 7;
 
 /// Lie les paramètres de l'union : pour chaque branche, la société puis le
 /// filtre.
@@ -290,9 +309,9 @@ fn lier<'q, O>(
 /// Les écritures de la société datées dans `[from, to]` qui ont **au moins un**
 /// justificatif — **une** requête, quelle que soit la taille de la période.
 ///
-/// Appelée une fois par `journal_report::generate` et une fois par
-/// `general_ledger::generate`, hors de toute boucle ; l'ensemble est lu ensuite
-/// (`contains`).
+/// Appelée au plus une fois par `journal_report::generate` et une fois par
+/// `general_ledger::generate`, hors de toute boucle et seulement si le rapport
+/// lit les justificatifs ; l'ensemble est lu ensuite (`contains`).
 pub async fn entries_with_documents(
     pool: &MySqlPool,
     company_id: i64,
@@ -388,6 +407,7 @@ mod tests {
             "isi.company_id = je.company_id",
             "vr.company_id = je.company_id",
             "vrd.company_id = je.company_id",
+            "jed.company_id = je.company_id",
         ] {
             assert!(sql.contains(filtre), "{filtre} absent");
         }
@@ -399,11 +419,20 @@ mod tests {
         assert!(EntryDocumentKind::Invoice < EntryDocumentKind::CreditNote);
         assert!(EntryDocumentKind::CreditNote < EntryDocumentKind::SupplierDocument);
         assert!(EntryDocumentKind::SupplierDocument < EntryDocumentKind::VatReturnDocument);
+        assert!(EntryDocumentKind::VatReturnDocument < EntryDocumentKind::EntryDocument);
         assert_eq!(
             EntryDocumentKind::depuis_code(3).unwrap(),
             EntryDocumentKind::VatReturnDocument
         );
-        assert!(EntryDocumentKind::depuis_code(4).is_err());
+        assert_eq!(
+            EntryDocumentKind::depuis_code(4).unwrap(),
+            EntryDocumentKind::EntryDocument
+        );
+        assert!(EntryDocumentKind::depuis_code(5).is_err());
+        assert_eq!(
+            serde_json::to_value(EntryDocumentKind::EntryDocument).unwrap(),
+            "entryDocument"
+        );
         assert_eq!(
             serde_json::to_value(EntryDocumentKind::VatReturnDocument).unwrap(),
             "vatReturnDocument"

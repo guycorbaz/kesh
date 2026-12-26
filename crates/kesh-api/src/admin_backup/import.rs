@@ -118,11 +118,9 @@ impl<R> ParsedBackup<R> {
     /// (`vat_return_documents`, Story 84-1, avant `20261211000001`) aussi.
     pub fn referenced_files(&self) -> Vec<ReferencedFile> {
         let mut couples = BTreeSet::new();
-        for (table, chemin, empreinte) in [
-            ("imported_supplier_invoices", "storage_path", "file_hash"),
-            ("invoices", "pdf_storage_path", "pdf_sha256"),
-            ("vat_return_documents", "storage_path", "sha256"),
-        ] {
+        // Story 41-1 (AC5) — même source que l'export : la liste close
+        // `kesh_db::backup::FILE_REFERENCES`.
+        for (table, chemin, empreinte) in kesh_db::backup::FILE_REFERENCES.iter().copied() {
             let Some(t) = self.tables.get(table) else {
                 continue;
             };
@@ -557,15 +555,10 @@ pub(crate) fn ecrire_les_pieces<R: Read + Seek>(
         }
         restaurees += 1;
     }
-    if !pieces.is_empty()
-        && let Err(e) = std::fs::File::open(documents_dir).and_then(|d| d.sync_all())
-    {
-        tracing::warn!(
-            dir = ?documents_dir,
-            kind = ?e.kind(),
-            "synchronisation du dossier des documents refusée (montage sans fsync de dossier ?) \
-             — import poursuivi, les pièces sont synchronisées une à une"
-        );
+    // Story 41-1 (AC7) — synchronisation unique du dossier à la fin, par la même
+    // fonction que `store_document` ; son échec est journalisé sans refuser.
+    if !pieces.is_empty() {
+        crate::document_storage::sync_documents_dir_ou_journalise(documents_dir);
     }
     Ok(restaurees)
 }
@@ -970,6 +963,68 @@ mod tests {
             vec![ReferencedFile {
                 storage_path: nom,
                 sha256: sha(b"piece valide"),
+            }]
+        );
+    }
+
+    /// Story 41-1 (AC5, M5) — chaque entrée de `FILE_REFERENCES` est rendue par
+    /// l'import, sur une archive d'une ligne par table (format 1, sans pièces à
+    /// vérifier). Sauter une entrée (M5) ou une table fait rougir ce test.
+    #[test]
+    fn file_references_toutes_rendues_une_par_table() {
+        let repete = |c: char| std::iter::repeat_n(c, 64).collect::<String>();
+        let mut tables: Vec<(String, Vec<String>, Vec<u8>)> = Vec::new();
+        let mut attendu: Vec<ReferencedFile> = Vec::new();
+        for (i, (table, chemin, empreinte)) in
+            kesh_db::backup::FILE_REFERENCES.iter().copied().enumerate()
+        {
+            let h = repete((b'a' + i as u8) as char);
+            let path = format!("{h}.pdf");
+            let ligne = format!("{{\"id\":1,\"{chemin}\":\"{path}\",\"{empreinte}\":\"{h}\"}}\n");
+            tables.push((
+                table.to_string(),
+                vec!["id".to_string(), chemin.to_string(), empreinte.to_string()],
+                ligne.into_bytes(),
+            ));
+            attendu.push(ReferencedFile {
+                storage_path: path,
+                sha256: h,
+            });
+        }
+        let f = Fabrique {
+            format: 1,
+            tables,
+            ..Fabrique::default()
+        };
+        let parsed = parse(f.fabriquer()).expect("archive");
+        let mut rendu = parsed.referenced_files();
+        rendu.sort();
+        attendu.sort();
+        assert_eq!(rendu, attendu);
+    }
+
+    /// Story 41-1 (AC6, M10) — une colonne d'empreinte absente de l'archive :
+    /// l'empreinte est rendue **vide**, la ligne n'est pas sautée.
+    #[test]
+    fn import_empreinte_absente_rendue_vide() {
+        let h = std::iter::repeat_n('a', 64).collect::<String>();
+        let path = format!("{h}.pdf");
+        let ligne = format!("{{\"id\":1,\"storage_path\":\"{path}\"}}\n");
+        let f = Fabrique {
+            format: 1,
+            tables: vec![(
+                "imported_supplier_invoices".to_string(),
+                vec!["id".to_string(), "storage_path".to_string()],
+                ligne.into_bytes(),
+            )],
+            ..Fabrique::default()
+        };
+        let parsed = parse(f.fabriquer()).expect("archive");
+        assert_eq!(
+            parsed.referenced_files(),
+            vec![ReferencedFile {
+                storage_path: path,
+                sha256: String::new(),
             }]
         );
     }

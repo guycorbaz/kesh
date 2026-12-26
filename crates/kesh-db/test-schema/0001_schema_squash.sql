@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 112 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 113 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -991,6 +991,35 @@ CREATE TABLE `journal_entries` (
   CONSTRAINT `chk_journal_entries_journal` CHECK (cast(`journal` as char charset binary) in (cast('Achats' as char charset binary),cast('Ventes' as char charset binary),cast('Banque' as char charset binary),cast('Caisse' as char charset binary),cast('OD' as char charset binary))),
   CONSTRAINT `chk_journal_entries_description_nonempty` CHECK (char_length(trim(`description`)) > 0),
   CONSTRAINT `chk_journal_entries_entry_number_positive` CHECK (`entry_number` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `journal_entry_documents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `journal_entry_documents` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `journal_entry_id` bigint(20) DEFAULT NULL COMMENT 'NULL : pièce à rattacher, son écriture a disparu',
+  `storage_path` varchar(512) NOT NULL COMMENT 'Chemin relatif au dossier des documents : <sha256>.<ext>',
+  `original_filename` varchar(255) NOT NULL,
+  `size_bytes` bigint(20) NOT NULL,
+  `sha256` char(64) NOT NULL,
+  `uploaded_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `uploaded_by` bigint(20) NOT NULL,
+  `former_entry_number` bigint(20) DEFAULT NULL COMMENT 'Numéro de l''écriture disparue, à sa suppression',
+  `former_entry_date` date DEFAULT NULL,
+  `former_entry_description` varchar(500) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_journal_entry_documents_sha256` (`journal_entry_id`,`sha256`),
+  KEY `fk_journal_entry_documents_company` (`company_id`),
+  KEY `fk_journal_entry_documents_uploaded_by` (`uploaded_by`),
+  CONSTRAINT `fk_journal_entry_documents_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_journal_entry_documents_entry` FOREIGN KEY (`journal_entry_id`) REFERENCES `journal_entries` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_journal_entry_documents_uploaded_by` FOREIGN KEY (`uploaded_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_journal_entry_documents_storage_path` CHECK (char_length(trim(`storage_path`)) > 0),
+  CONSTRAINT `chk_journal_entry_documents_filename` CHECK (char_length(trim(`original_filename`)) > 0),
+  CONSTRAINT `chk_journal_entry_documents_size` CHECK (`size_bytes` > 0),
+  CONSTRAINT `chk_journal_entry_documents_sha256` CHECK (cast(`sha256` as char charset binary) regexp '^[0-9a-f]{64}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_lines`;

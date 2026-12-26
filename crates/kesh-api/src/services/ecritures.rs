@@ -307,10 +307,9 @@ pub async fn detail(
 }
 
 /// Les justificatifs de l'écriture `id` de la société du contexte (Story
-/// 55-3a, #1607) : PDF de facture (avec l'état de son PDF), d'avoir, document
-/// de facture fournisseur — la définition commune de
-/// [`kesh_report::documents`], celle du booléen `hasDocuments` du journal et
-/// du grand livre.
+/// 55-3a, #1607) — la définition commune de [`kesh_report::documents`], qui en
+/// énumère les genres, celle du booléen `hasDocuments` du journal et du grand
+/// livre.
 ///
 /// Société lue d'abord, puis l'écriture (`AppError::Database(DbError::NotFound)`
 /// si elle est absente ou d'une autre société, comme [`detail`] — KF-002),

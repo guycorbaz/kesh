@@ -985,6 +985,8 @@ describe('revue de code P1', () => {
 				amounts: { verdict: 'refused', cause },
 				vatAttributes: permis,
 				otherAttributes: permis,
+				attachDocument: permis,
+				deleteDocument: permis,
 				freezes: [cause],
 			}),
 		});

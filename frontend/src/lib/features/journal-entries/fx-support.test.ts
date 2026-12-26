@@ -193,6 +193,8 @@ const SANS_GEL: EditPermission = {
 	amounts: PERMIS,
 	vatAttributes: PERMIS,
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: [],
 };
 function sousGel(code: 'ACCOUNT_FROZEN_FULL' | 'ACCOUNT_FROZEN_AMOUNTS'): EditPermission {
@@ -206,6 +208,8 @@ function sousGel(code: 'ACCOUNT_FROZEN_FULL' | 'ACCOUNT_FROZEN_AMOUNTS'): EditPe
 		amounts: refuse,
 		vatAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
 		otherAttributes: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		attachDocument: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
+		deleteDocument: code === 'ACCOUNT_FROZEN_FULL' ? refuse : PERMIS,
 		freezes: [cause],
 	};
 }
