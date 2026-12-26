@@ -783,26 +783,14 @@ async fn patch_d_une_carte(pool: MySqlPool) {
 // AC-5 — concurrence : le type relu sous verrou par les routes (revue P1, B2)
 // ============================================================
 
-/// Attend (dix secondes au plus) qu'une autre connexion de la base de test
-/// exécute une requête qui répond à `motif` (`LIKE`) — bloquée sur un verrou,
-/// pour une requête qui finirait en microsecondes. Sonde `PROCESSLIST` (sans le
-/// privilège `PROCESS`, `INNODB_TRX` est fermé) ; le texte montre les `?`.
+/// Attend (dix secondes au plus, puis panique) qu'une autre connexion de la
+/// base de test exécute une requête qui répond à `motif` — bloquée sur un
+/// verrou, pour une requête qui finirait en microsecondes. Délègue à la sonde
+/// partagée `kesh_db::test_fixtures::attendre_une_requete_en_cours` (#1580) :
+/// le motif `LIKE` y passe **d'un seul tenant** (elle l'enrobe de `%…%`), si
+/// bien que l'ordre de ses morceaux reste imposé.
 async fn attendre_requete_en_cours(pool: &MySqlPool, motif: &str) {
-    for _ in 0..200 {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("aucune requête en cours ne répond à {motif:?}");
+    kesh_db::test_fixtures::attendre_une_requete_en_cours(pool, &[motif], || false).await;
 }
 
 /// La relecture du type par une route, vue bloquée derrière le retypage.

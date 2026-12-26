@@ -61,6 +61,7 @@ Rien à faire~: chaque geste change l'état.
     \item Le pied du formulaire d'une facture, comme celui de sa fiche, montre le \emph{Net}, la TVA de chaque taux, le \emph{Brut} et le \emph{Total à payer} (\S\ref{sec:pied-facture}). % R450
     \item La liste des factures montre 20~factures par page, avec leur nombre («~3 factures~»). % R462
     \item S'il y a plus d'une page, la liste ajoute la plage affichée («~21--40 sur 45~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif sur la première page, \emph{Suivant} sur la dernière. % R463
+    \item Quand le bouton qui a le focus s'éteint en bout de liste, le focus passe sur l'autre bouton. % R1980
     \item À une seule page, la plage et les boutons n'apparaissent pas~: le nombre reste. % R464
     \item Quand vous supprimez la seule facture de la dernière page, la liste revient à la page d'avant au lieu de rester vide. % R465
     \item Le bouton \emph{Nouvelle facture}, avec un «~+~», est à droite du titre, sur la même ligne. % R466
@@ -117,7 +118,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % R1818
     \item La saisie reste à l'écran pour la comparaison. % R1819
     \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % R1820
-    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
+    \item Un bandeau de base indisponible peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
     \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % R1822
     \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % R1823
     \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % R1824
@@ -202,6 +203,7 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
     \item La quantité n'est pas soumise à cette lecture. % R042
     \item Le total d'une ligne, quantité fois prix, est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte (\texttt{0.5} × \texttt{0.0001} donne \texttt{0.0000}, \texttt{1.5} × \texttt{0.0003} donne \texttt{0.0004}). Le total de ligne et le total hors taxe s'affichent au centime~; le total affiché pendant la saisie est calculé comme celui que Kesh enregistre, puis arrondi au centime pour l'affichage, au demi-centime supérieur (\texttt{10.0049} enregistré s'affiche \texttt{10.00}, \texttt{10.0050} s'affiche \texttt{10.01}). % R1778
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
+    \item Sur la fiche d'une facture, le prix unitaire s'affiche tel qu'il est enregistré~: au centime, ou aux quatre décimales s'il porte une fraction de centime (\texttt{10.0049} s'affiche \texttt{10.0049}). % R1975
     \item La liste des taux est celle de la date de la facture. Elle se recharge quand la date change, une fois la date complète~; pendant le rechargement, l'ancienne liste reste affichée. % R043
     \item Kesh ne change jamais le taux d'une ligne en silence. Une ligne dont le taux n'est pas en vigueur à la date de la liste le garde, suivi de \emph{(non valide au 15.06.2026)}, mention répétée en rouge sous le champ~; un taux désactivé n'est en vigueur à aucune date. % R043
     \item Un brouillon enregistré avant ce contrôle peut porter un taux hors de sa date~: il s'ouvre marqué, et sa validation est refusée tant que la ligne n'est pas corrigée sur la page de modification.
@@ -664,6 +666,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % R1842
     \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % R1843
     \item Le message nomme le champ vide («~Adresse du client incomplète~: la localité est vide.~»), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
+    \item Le PDF exige un montant à payer de 0.01 à 999'999'999.99~francs, bornes de la QR-facture~; hors de ces bornes, il est refusé. % R1976
 \end{itemize}
 
 %%── 17 ──
@@ -1408,7 +1411,7 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
     une facture envoyée par e-mail depuis Kesh, refus définitif & le client l'a reçue & corrigez-la par un avoir (\S\ref{sec:avoirs}) \\ % R408
     une écriture rapprochée d'une transaction bancaire & le rapprochement en dépend & annulez d'abord le rapprochement (\S\ref{sec:annuler-rapprochement}) \\ % R409
     une écriture d'un exercice clôturé & l'exercice clôturé la fige & corrigez par un avoir \\ % R410
-    une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir (le message dit «~contre-passation~»~: c'est l'avoir), ou un administrateur rouvre ces exercices, du plus récent au plus ancien \\ % R411
+    une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir, ou un administrateur rouvre ces exercices, du plus récent au plus ancien \\ % R411
     une écriture contre-passée & elle est déjà corrigée & --- \\ % R412
     une écriture en période verrouillée & la dévalidation supprime l'écriture, que le verrou protège & un administrateur recule le verrou avant la date de l'écriture (\S\ref{sec:verrou-periode}) \\ % R413
     une écriture comptée par un décompte de TVA déposé, ou codée et datée d'une période de TVA déposée & le décompte déposé la déclare & corrigez par un avoir daté d'une période ouverte, ou un administrateur rouvre le décompte (\S\ref{sec:ecriture-lecture-seule}) \\

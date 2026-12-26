@@ -4792,7 +4792,7 @@ async fn supplier_invoice_state(pool: &MySqlPool, id: i64) -> Vec<String> {
 }
 
 /// AC-19 (v017-3b) — deux factures montées comme une base 0.16.x à `100.0040`,
-/// l'une ouverte, l'autre payée : exportées, **altérées** après l'export, puis
+/// l'une validée, l'autre payée : exportées, **altérées** après l'export, puis
 /// réimportées, chacune se relit à l'identique de l'export. La restauration
 /// réécrit donc les `100.0040` (`INSERT` générique de `backup.rs`), sans passer
 /// par `create_in_tx`, dont la garde du centime les refuserait.
@@ -5353,10 +5353,10 @@ async fn v0174a_get(app: &TestApp, jwt: &str, id: &Value) -> Value {
 }
 
 /// AC-3 (a) — une sauvegarde **sans** la colonne `link_origin` (forme de la
-/// 0.16.x, puis forme de la rc1), portant des factures fournisseur ouverte,
+/// 0.16.x, puis forme de la rc1), portant des factures fournisseur validée,
 /// payée et annulée et un document lié, s'importe dans la 0.17.0 : `200`,
 /// chaque facture se relit à l'identique par `GET`, `link_origin` vaut `NULL`,
-/// et la facture ouverte se dévalide puis se revalide.
+/// et la facture validée se dévalide puis se revalide.
 async fn v0174a_backup_without_link_origin(pool: MySqlPool, version: &str, min_required: &str) {
     let app = spawn_app(pool.clone()).await;
     let admin = seed_admin(&pool, "Sans origine").await;

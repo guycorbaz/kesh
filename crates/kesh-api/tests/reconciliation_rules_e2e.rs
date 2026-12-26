@@ -3254,3 +3254,59 @@ async fn s38_11c1_le_sens_et_le_type_au_rapprochement(pool: MySqlPool) {
         "règle filtrée par type, transaction CAMT"
     );
 }
+
+/// #1512 — test de caractérisation : la valeur d'une règle *IBAN exact* est
+/// enregistrée et rendue sans espaces et en majuscules, à la création
+/// (`POST`) comme à la modification (`PATCH`). Écrit avant la mise en commun
+/// de la normalisation, vert avant et après.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn iban_exact_rule_value_is_stored_canonical_on_create_and_patch(pool: MySqlPool) {
+    let ctx = setup_ctx(&pool, "IbanCanon", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let stockee = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT match_value FROM reconciliation_rules WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    let creee = create_rule_ok(
+        &app,
+        &ctx.jwt,
+        json!({
+            "label": "IBAN à espaces",
+            "matchType": "iban_exact",
+            "matchValue": "ch56 0483 5012 3456 7800 9",
+            "counterpartyAccountId": ctx.counterparty_account_id,
+        }),
+    )
+    .await;
+    let id = creee["id"].as_i64().unwrap();
+    assert_eq!(creee["matchValue"], "CH5604835012345678009", "{creee}");
+    assert_eq!(stockee(id).await, "CH5604835012345678009");
+
+    let resp = app
+        .client
+        .patch(app.url(&format!("/api/v1/reconciliation/rules/{id}")))
+        .bearer_auth(&ctx.jwt)
+        .json(&json!({
+            "expectedVersion": creee["version"],
+            "matchValue": "ch93 0076 2011 6238 5295 7",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let modifiee: Value = resp.json().await.unwrap();
+    assert_eq!(
+        modifiee["matchValue"], "CH9300762011623852957",
+        "{modifiee}"
+    );
+    assert_eq!(stockee(id).await, "CH9300762011623852957");
+}

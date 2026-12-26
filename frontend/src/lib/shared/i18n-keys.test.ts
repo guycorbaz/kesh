@@ -1895,7 +1895,17 @@ const ATTENDU = {
 	// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 5736 + (4423 − 4314) = **5845**, relevé par la garde (Vitest vert le 2026-12-24).
 	// Story 80-1c (code TVA du bail) : **5845 → 5846** (+1 : le taux, son sélecteur, ses avis et ses refus sortent ; le champ du code, ses deux aides, les cinq avertissements, la ligne « TVA comprise » et la marque de la liste entrent), relevé par la garde (« expected 5846 to be 5845 »). `sitesNonResolus` **34 → 33** : la clé dynamique du libellé du taux de `LeaseForm.svelte` disparaît avec le sélecteur.
 	// Story 80-1d (baux à la charte, 2026-12-25) : **5846 → 5848** (+2 : sortent la fenêtre d'archivage (titre, texte, Annuler, Enregistrement…, Archiver), le bouton du bandeau et « Valeur illisible » ; entrent les messages de format (montant, taux, date), « Créer le bail », *Réessayer* de la liste, la bulle d'*Archiver* désactivé, ce second *Archiver*, *Recharger* de l'avis et le libellé du compte du loyer passé en nom accessible), relevé par la garde (« expected 5848 to be 5846 »).
-	sitesTotal: 5848,
+	// Story 114-3 (#1845) : **5738**, relevé par la garde (« expected 5738 to be 5736 ») — les deux textes du refus de dévalidation sous un exercice clôturé.
+	// Story 114-4 : **5824**, relevé par la garde (« expected 5824 to be 5736 ») — profil bancaire CSV
+	// (séparateurs, encodage, légendes des colonnes, erreur), page Utilisateurs (balisage et messages
+	// du script, ternaires en deux appels), page Carnet d'adresses (filtres, onglet, pagination).
+	// Fusion de 114-4 dans l'Epic 114 (114-3 déjà présente) : les deux côtés gardés ; **5826**, relevé par la garde (« expected 5826 to be 0 »).
+	// Story 114-5 (#1170) : **5737** — « Chargement… » (`common-loading`) au placeholder du champ de compte dont la liste est vide.
+	// Fusion de 114-5 dans l'Epic 114 (114-3 et 114-4 déjà présentes) : les deux côtés gardés ; **5827**, relevé par la garde (« expected 5827 to be 0 »).
+	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
+	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
+	// Reprise de main (Epic 114) dans epic/80-baux-loyers (2026-12-26) : les deux côtés gardés ; 5848 + (5838 − 5736) = **5950**, relevé par la garde.
+	sitesTotal: 5950,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

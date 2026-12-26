@@ -442,7 +442,7 @@ impl Ctx {
         .id
     }
 
-    /// Une facture fournisseur ouverte de 100.00 (TVA 0), IBAN créancier posé
+    /// Une facture fournisseur validée de 100.00 (TVA 0), IBAN créancier posé
     /// (payable par lot).
     async fn facture_fournisseur(&self) -> i64 {
         let fournisseur = self.contact("Fournisseur SA", true).await;

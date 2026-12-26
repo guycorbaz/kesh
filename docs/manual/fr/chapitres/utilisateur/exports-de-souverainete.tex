@@ -140,7 +140,7 @@ Kesh prépare l'archive à votre demande, et votre navigateur la télécharge.
 
 \begin{itemize}
     \item Le fichier s'appelle \texttt{kesh-export-\allowbreak<société>-\allowbreak<AAAA-MM-JJ>.zip}. La date est celle du jour à Zurich (\S\ref{sec:date-du-jour}). % R020
-    \item Le nom de la société y est en minuscules, sans accents, coupé à 20 caractères. Les espaces et les signes deviennent un tiret~: «~Müller \& Fils SA~» donne \texttt{muller-fils-sa}.
+    \item Le nom de la société y est en minuscules, sans accents, coupé à 20 caractères. Les espaces et les signes deviennent un tiret~: «~Müller \& Fils SA~» donne \texttt{muller-fils-sa}. Ce nom ne commence ni ne finit par un tiret~: «~(SA) Exemple~» donne \texttt{sa-exemple}. % R1984
     \item Quand le fichier est prêt, l'écran dit «~Export téléchargé.~» % R021
     \item En cas d'échec, l'écran dit «~Impossible de générer l'export global. Vérifiez votre connexion et réessayez.~» ou «~L'export global n'a pas pu être généré. Si le problème persiste, contactez le support.~» Relancez l'export.
     \item L'export est une \textbf{photographie à un instant}. Kesh lit toutes les tables dans un seul instantané de la base, pris au début de l'export : les saisies, modifications et suppressions faites pendant sa préparation n'y figurent pas (l'export montre les livres tels qu'ils étaient alors), et une saisie ou une suppression faite pendant ce temps ne peut plus y laisser une ligne sans son en-tête (une ligne de facture sans sa facture), ni un en-tête privé de ses lignes (une écriture sans ses lignes). L'export ne bloque aucune saisie. La sauvegarde complète lit de la même façon (manuel d'administration, chapitre \emph{Sauvegarde et restauration}). % R022

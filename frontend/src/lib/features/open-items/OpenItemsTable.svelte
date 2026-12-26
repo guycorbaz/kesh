@@ -193,27 +193,31 @@
 		</span>
 	</div>
 
-	<dl class="space-y-1 rounded border bg-gray-50 p-3 text-sm" data-testid="open-items-footer">
-		<div class="flex flex-wrap justify-between gap-2">
-			<dt>
-				{i18nMsg('open-items-open-total', 'Total des postes ouverts au { $date }', {
-					date: formatSwissDate(data.asOf),
-				})}
-			</dt>
-			<dd class="font-mono font-semibold" data-testid="open-items-open-total">
-				{amountWithSideLabel(data.openTotal)}
-			</dd>
-		</div>
-		<div class="flex flex-wrap justify-between gap-2">
-			<dt>
-				{i18nMsg('open-items-balance', 'Solde du compte au { $date }', {
-					date: formatSwissDate(data.asOf),
-				})}
-			</dt>
-			<dd class="font-mono font-semibold" data-testid="open-items-balance">
-				{amountWithSideLabel(data.balance)}
-			</dd>
-		</div>
+	<!-- Story 114-6 (#1946) — le cadre gris porte le pied ; la phrase d'égalité suit le `<dl>`, dont un
+	     `<p>` ne peut être l'enfant (règle `definition-list`). -->
+	<div class="space-y-1 rounded border bg-gray-50 p-3 text-sm" data-testid="open-items-footer">
+		<dl class="space-y-1">
+			<div class="flex flex-wrap justify-between gap-2">
+				<dt>
+					{i18nMsg('open-items-open-total', 'Total des postes ouverts au { $date }', {
+						date: formatSwissDate(data.asOf),
+					})}
+				</dt>
+				<dd class="font-mono font-semibold" data-testid="open-items-open-total">
+					{amountWithSideLabel(data.openTotal)}
+				</dd>
+			</div>
+			<div class="flex flex-wrap justify-between gap-2">
+				<dt>
+					{i18nMsg('open-items-balance', 'Solde du compte au { $date }', {
+						date: formatSwissDate(data.asOf),
+					})}
+				</dt>
+				<dd class="font-mono font-semibold" data-testid="open-items-balance">
+					{amountWithSideLabel(data.balance)}
+				</dd>
+			</div>
+		</dl>
 		{#if equal}
 			<p class="pt-1 text-xs text-gray-600" data-testid="open-items-balance-equal">
 				{i18nMsg(
@@ -223,5 +227,5 @@
 				)}
 			</p>
 		{/if}
-	</dl>
+	</div>
 </section>

@@ -30,9 +30,9 @@ export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountR
  * Le libellé « numéro nom » d'un compte, repli `#id` quand il n'est pas dans la
  * liste (même patron que `accountLabel` du règlement groupé). Un compte archivé
  * (présent dans la liste complète) porte le marqueur « (archivé) », comme aux réglages de facturation.
- * Le dialogue de règlement ne reçoit que les comptes actifs : un compte de frais archivé
- * y apparaît en `#id`, angle mort assumé (les paiements qui portent des frais sont alors
- * refusés, revue de la fusion de la 112-5b ; suivi par #2203).
+ * Le dialogue de règlement reçoit la liste complète pour ses libellés (`labelAccounts`,
+ * #2203) : un compte des frais archivé s'y lit « numéro nom (archivé) ». Le repli `#id` ne
+ * vaut plus que pour un compte absent de la liste complète.
  */
 export function feeAccountLabel(accounts: AccountResponse[], id: number): string {
 	const a = accounts.find((x) => x.id === id);

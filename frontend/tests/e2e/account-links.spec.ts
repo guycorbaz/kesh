@@ -568,9 +568,7 @@ test.describe('56-3', () => {
 		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`accountId=${accountId}&.*entryId=${b.entry}$`), {
 			timeout: 15000,
 		});
-		// Le pied de la liste (`<dl>` qui contient un `<p>`, règle `definition-list`) est un défaut antérieur à
-		// la story, hors de ce qu'elle touche : exclu, tracé en issue (Dev Agent Record de la 56-3).
-		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		await axe563(page, 'main');
 		await capture563(page, '2-groupe-de-lettrage');
 		// Le panneau du groupe est en tête de page : la page est défilée jusqu'en bas (le lien sort de la fenêtre,
 		// le clic est envoyé tel quel), pour que *Retour* ait une hauteur à rendre.
@@ -807,7 +805,10 @@ test.describe('56-5', () => {
 	});
 
 	test('Journaux : le numéro d’une écriture basse ouvre l’écriture ; Retour rend le rapport, sans Générer, à sa hauteur', async ({ page }) => {
-		test.setTimeout(120_000);
+		// Le rapport Journaux de tout l'exercice et `axe` sur ses lignes occupent le navigateur 70 à 80 s
+		// au calme, et plus de 120 s quand la machine est chargée (rejoué sur `main` : 2,0 min, puis deux
+		// dépassements). Le plafond laisse cette marge ; la base est au repos pendant ce temps (mesuré au calme).
+		test.setTimeout(240_000);
 		const fy = await exerciceDuJour(page);
 		const { lignes } = await compteEtEcritures(page, 'J', 12);
 		const derniere = lignes[11].entryId;
@@ -821,7 +822,7 @@ test.describe('56-5', () => {
 		await axeSansViolation(page);
 		const rapport = page.url();
 		await page.getByTestId(testId).dispatchEvent('click');
-		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`));
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`), { timeout: 15000 });
 		// Toujours la vue (D13) : le bouton « Modifier » d'un administrateur, aucun formulaire.
 		await expect(page.getByTestId('edit-entry')).toBeVisible({ timeout: 15000 });
 		await page.goBack();
@@ -838,8 +839,7 @@ test.describe('56-5', () => {
 		await page.goto(url);
 		const lien = page.getByTestId(`open-item-row-${cible.lineId}`).locator('a[href^="/journal-entries/"]');
 		await expect(lien).toHaveAttribute('href', `/journal-entries/${cible.entryId}?lineId=${cible.lineId}`, { timeout: 15000 });
-		// Le pied (`<p>` dans un `<dl>`, violation antérieure à l'epic) est exclu, comme au bloc `56-3`.
-		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		await axe563(page, 'main');
 		// L1 — l'icône « Grand livre » du compte choisi, et son focus clavier.
 		const icone = page.getByTestId('open-items-account-ledger');
 		await expect(icone).toHaveAttribute('href', new RegExp(`tab=general-ledger&accountId=${accountId}&from=`));

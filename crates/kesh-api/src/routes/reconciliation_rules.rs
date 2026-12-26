@@ -193,18 +193,6 @@ fn default_per_page() -> i64 {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/// Normalisation IBAN canonique (Pass 1 P-H4 ECH-03 + BH-F29) :
-/// `uppercase + strip whitespace`. Identique à
-/// `kesh_qrbill::validation::normalize_iban` (réimplémenté inline pour
-/// éviter coupling `kesh-qrbill` — le matching IBAN n'a aucune relation
-/// avec la génération QR-Bill).
-fn normalize_iban_canonical(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_uppercase()
-}
-
 fn validate_label(label: &str) -> Result<(), AppError> {
     if label.trim().is_empty() {
         return Err(AppError::Validation("label vide".into()));
@@ -375,7 +363,7 @@ pub async fn post_create(
 
     // Normalisation IBAN canonique pour `IbanExact` (Pass 1 P-H4).
     let normalized_match_value = if req.match_type == ReconciliationMatchType::IbanExact {
-        normalize_iban_canonical(&req.match_value)
+        kesh_qrbill::validation::normalize_iban(&req.match_value)
     } else {
         req.match_value.clone()
     };
@@ -516,7 +504,9 @@ pub async fn patch(
             .ok_or(AppError::ReconciliationRuleNotFound { rule_id: id })?;
 
     let normalized_match_value = match (&req.match_value, current.match_type) {
-        (Some(mv), ReconciliationMatchType::IbanExact) => Some(normalize_iban_canonical(mv)),
+        (Some(mv), ReconciliationMatchType::IbanExact) => {
+            Some(kesh_qrbill::validation::normalize_iban(mv))
+        }
         (Some(mv), _) => Some(mv.clone()),
         (None, _) => None,
     };
