@@ -1191,7 +1191,9 @@ async fn t22_t23_annuler_le_rapprochement_du_paiement(pool: MySqlPool) {
         "target": { "kind": "vat_return", "id": du },
         "direction": "payment",
         "vatReturn": { "year": 2025, "period": 4, "periodicity": "quarterly",
-                       "kind": "initial", "revision": 1 }
+                       "kind": "initial", "revision": 1 },
+        // Story 87-5a : le champ frère de l'acompte, `null` pour un décompte.
+        "vatInstalment": null
     });
     assert_eq!(vue["vatLiability"], attendu);
     // L'annulation.
@@ -1462,8 +1464,10 @@ async fn t28_le_corps(pool: MySqlPool) {
         &m.c,
         &m.c.admin,
         m.banque,
+        // Story 87-5a : `vat_instalment` est devenue une sorte connue ; une
+        // sorte inconnue reste un corps invalide.
         json!([{ "type": "vat_liability", "bankTransactionId": tx,
-                 "target": { "kind": "vat_instalment", "id": 3 } }]),
+                 "target": { "kind": "vat_bogus", "id": 3 } }]),
     )
     .await;
     assert_eq!((s, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");

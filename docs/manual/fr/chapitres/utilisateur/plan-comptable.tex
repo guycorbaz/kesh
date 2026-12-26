@@ -401,10 +401,18 @@ Certains rôles sont \textbf{uniques} : un seul compte actif à la fois peut êt
 
 \paragraph{Les rôles des contre-prestations reçues.}\label{sec:roles-tva-differes} Deux rôles de
 TVA s'ajoutent à la liste : \emph{TVA due sur créances ouvertes} et \emph{Impôt préalable sur dettes
-ouvertes}. Ils serviront au décompte selon les \textbf{contre-prestations reçues}, dont l'emploi
-viendra dans une version ultérieure ; vous pouvez déjà les attribuer, à un compte d'actif ou de
-passif, et plusieurs comptes peuvent les porter. Comme les deux autres rôles de TVA, ils excluent
-tout code TVA par défaut (\S\ref{sec:code-tva-defaut}).
+ouvertes}. Ils servent au décompte selon les \textbf{contre-prestations reçues} : quand une
+facture client, un avoir ou une facture fournisseur est daté d'une année réglée ainsi (en méthode
+effective), sa validation écrit la base et la TVA en attente, la TVA sur le compte qui porte le rôle
+— \emph{TVA due sur créances ouvertes} pour une vente, \emph{Impôt préalable sur dettes ouvertes}
+pour un achat. Ces rôles se posent sur un compte d'actif ou de passif, et plusieurs comptes peuvent
+les porter ; mais pour valider, Kesh exige \textbf{un seul} compte actif, imputable et en CHF par
+rôle : s'il n'en trouve aucun, la validation est refusée (\emph{aucun compte ne porte le rôle},
+\texttt{VAT\_DEFERRED\_ACCOUNT\_MISSING}) ; s'il en trouve plusieurs, aussi
+(\emph{plusieurs comptes portent le rôle}, \texttt{VAT\_DEFERRED\_ACCOUNT\_AMBIGUOUS}), car il ne
+choisit jamais à votre place. Les comptes de TVA due et d'impôt préalable des réglages de
+facturation restent exigés : le règlement y transférera la TVA. Comme les deux autres rôles de TVA,
+ils excluent tout code TVA par défaut (\S\ref{sec:code-tva-defaut}).
 
 \paragraph{Les rôles de TVA étrangère.}\label{sec:roles-tva-etrangere} Deux autres rôles de TVA
 préparent la TVA due à l'étranger : \emph{TVA étrangère due} et \emph{TVA étrangère récupérable}.

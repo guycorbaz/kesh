@@ -56,6 +56,12 @@
 		showCode: boolean;
 		/** La méthode de l'année à la date, passée au sélecteur. */
 		vatMethod: VatMethod | null;
+		/**
+		 * Story 86-4b (AC-7, C-4b-5) — la date est en TDFN ou au taux forfaitaire convenus
+		 * (`parTdfn` du statut de la date, lu par le formulaire) : la pièce entière va à la charge,
+		 * sans impôt préalable ; l'inventaire de C-7b-13 est masqué ou réécrit. Faux par défaut.
+		 */
+		enTdfn?: boolean;
 		/** La convention de la pièce (AC-1). */
 		pricesIncludeVat: boolean;
 		expenseAccounts: AccountResponse[];
@@ -87,6 +93,7 @@
 		codes,
 		showCode,
 		vatMethod,
+		enTdfn = false,
 		pricesIncludeVat,
 		expenseAccounts,
 		invoiceDate,
@@ -253,21 +260,24 @@
 			<div class="col-span-6 text-xs sm:col-span-2">
 				{i18nMsg('supplier-invoices-col-vat', 'TVA')}
 				{#if forme === 'acquisition'}
-					<!-- AC-5 : `vatRate` part 0 ; le taux du code est celui de l'impôt sur les acquisitions. -->
-					<p class="mt-0.5 py-1 text-sm" data-testid="supplier-line-acquisition-rate">
-						{#if tauxDuCode.etat === 'du-code'}
-							{i18nMsg('supplier-invoices-acquisition-rate', 'Impôt sur les acquisitions : { $rate }', {
-								rate: tauxAffiche(tauxDuCode.taux),
-							})}
-						{:else if tauxDuCode.etat === 'sans-taux'}
-							<span class="text-destructive">
-								{i18nMsg(
-									'supplier-invoices-acquisition-rate-missing',
-									'Ce code n’a aucun taux à cette date : la validation sera refusée.',
-								)}
-							</span>
-						{/if}
-					</p>
+					<!-- AC-5 : `vatRate` part 0 ; le taux du code est celui de l'impôt sur les acquisitions.
+					     Story 86-4b (AC-7) : absent en TDFN (aucune écriture de TVA). -->
+					{#if !enTdfn}
+						<p class="mt-0.5 py-1 text-sm" data-testid="supplier-line-acquisition-rate">
+							{#if tauxDuCode.etat === 'du-code'}
+								{i18nMsg('supplier-invoices-acquisition-rate', 'Impôt sur les acquisitions : { $rate }', {
+									rate: tauxAffiche(tauxDuCode.taux),
+								})}
+							{:else if tauxDuCode.etat === 'sans-taux'}
+								<span class="text-destructive">
+									{i18nMsg(
+										'supplier-invoices-acquisition-rate-missing',
+										'Ce code n’a aucun taux à cette date : la validation sera refusée.',
+									)}
+								</span>
+							{/if}
+						</p>
+					{/if}
 				{:else if line.vatCodeId !== null && tauxDuCode.etat !== 'sans-taux'}
 					<!-- AC-5 : le taux d'une ligne codée vient du code, en lecture ; liste non chargée : le
 					     taux de la ligne, en lecture. -->
@@ -356,14 +366,19 @@
 			{#if vatOnly}
 				<!-- AC-9, C-7b-13 : un seul élément, que 86-4b réécrit en entier en année au taux net. -->
 				<p id="{base}-vat-only-note" class="mt-0.5 text-text-muted" data-testid="supplier-line-vat-only-note">
-					{i18nMsg(
-						'supplier-invoices-vat-only-account-help',
-						'Compte de frais de douane ou de transport : il ne reçoit que la part non déductible.',
-					)}
-					{i18nMsg(
-						'supplier-invoices-uncounted-year-note',
-						'Si l’année n’est pas comptée par ce décompte, la ligne s’écrit comme une charge ordinaire : l’avertissement le dira, en nommant la ligne.',
-					)}
+					{#if enTdfn}
+						<!-- Story 86-4b (AC-7) : réécrit en entier en TDFN. -->
+						{i18nMsg('supplier-invoices-vat-only-note-tdfn', 'La TVA d’importation payée entre dans la charge.')}
+					{:else}
+						{i18nMsg(
+							'supplier-invoices-vat-only-account-help',
+							'Compte de frais de douane ou de transport : il ne reçoit que la part non déductible.',
+						)}
+						{i18nMsg(
+							'supplier-invoices-uncounted-year-note',
+							'Si l’année n’est pas comptée par ce décompte, la ligne s’écrit comme une charge ordinaire : l’avertissement le dira, en nommant la ligne.',
+						)}
+					{/if}
 				</p>
 			{/if}
 		</div>
@@ -422,22 +437,32 @@
 	{#if forme === 'acquisition' && montants}
 		<!-- AC-8, C-7b-13 : valables en année effective seulement ; 86-4b les remplace au taux net. -->
 		<div class="mt-1 space-y-0.5 text-xs">
-			<p data-testid="supplier-line-acquisition-note">
-				{i18nMsg(
-					'supplier-invoices-acquisition-note',
-					'Impôt sur les acquisitions : dû et déduit, aucune TVA payée au fournisseur ; la dette envers lui est le montant facturé.',
-				)}
-				{i18nMsg(
-					'supplier-invoices-uncounted-year-note',
-					'Si l’année n’est pas comptée par ce décompte, la ligne s’écrit comme une charge ordinaire : l’avertissement le dira, en nommant la ligne.',
-				)}
-			</p>
-			<p data-testid="supplier-line-acquisition-tax">
-				{i18nMsg('supplier-invoices-acquisition-tax', 'TVA due : { $amount }', { amount: montant(montants.acquisitionTax) })}
-			</p>
+			{#if enTdfn}
+				<!-- Story 86-4b (AC-7, Q-4-5) : même élément, réécrit ; aucun impôt dû en TDFN. -->
+				<p data-testid="supplier-line-acquisition-note">
+					{i18nMsg(
+						'supplier-invoices-acquisition-note-tdfn',
+						'Acquisition à l’étranger : aucune écriture de TVA dans cette méthode (traitement au décompte à confirmer).',
+					)}
+				</p>
+			{:else}
+				<p data-testid="supplier-line-acquisition-note">
+					{i18nMsg(
+						'supplier-invoices-acquisition-note',
+						'Impôt sur les acquisitions : dû et déduit, aucune TVA payée au fournisseur ; la dette envers lui est le montant facturé.',
+					)}
+					{i18nMsg(
+						'supplier-invoices-uncounted-year-note',
+						'Si l’année n’est pas comptée par ce décompte, la ligne s’écrit comme une charge ordinaire : l’avertissement le dira, en nommant la ligne.',
+					)}
+				</p>
+				<p data-testid="supplier-line-acquisition-tax">
+					{i18nMsg('supplier-invoices-acquisition-tax', 'TVA due : { $amount }', { amount: montant(montants.acquisitionTax) })}
+				</p>
+			{/if}
 		</div>
 	{/if}
-	{#if montants && code && (forme === 'acquisition' || partielle)}
+	{#if !enTdfn && montants && code && (forme === 'acquisition' || partielle)}
 		<!-- AC-7, AC-8, C-7b-13 : la part déductible, et la part portée à la charge d'un code
 		     partiellement déductible ; en année effective seulement (86-4b les masque au taux net). -->
 		<div class="mt-0.5 flex flex-wrap gap-x-4 text-xs text-text-muted">

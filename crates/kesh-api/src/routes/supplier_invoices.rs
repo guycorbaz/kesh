@@ -1296,6 +1296,12 @@ pub async fn cancel_supplier_invoice(
 pub struct CancelSupplierSettlementResponse {
     pub invoice: SupplierInvoiceResponse,
     pub reversal_journal_entry_id: i64,
+    /// Story 87-6c — les avertissements de l'annulation, tableau vide si rien :
+    /// `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details` : `tax`, `year`,
+    /// `period`, `side`), une entrée par côté — `sale` pour l'impôt sur les
+    /// acquisitions, `purchase` pour l'impôt préalable. L'annulation n'est jamais
+    /// refusée pour lui (champ additif).
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// `POST /api/v1/supplier-invoices/{id}/settlement/cancel` — annule le
@@ -1323,6 +1329,11 @@ pub async fn cancel_supplier_invoice_settlement(
     Ok(Json(CancelSupplierSettlementResponse {
         invoice: SupplierInvoiceResponse::from_view(done.invoice),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
+        warnings: done
+            .deferred_restored
+            .iter()
+            .map(|r| r.avertissement())
+            .collect(),
     }))
 }
 

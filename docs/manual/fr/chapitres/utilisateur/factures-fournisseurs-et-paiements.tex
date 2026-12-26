@@ -240,9 +240,28 @@ ligne de TVA seule~: la \emph{Description} (la référence de la décision de ta
 \emph{Montant de la TVA}, la \emph{Valeur déclarée}, le \emph{Code} (impôt préalable) et le
 \emph{Compte de charge}, compte de frais de douane ou de transport qui ne reçoit que la part non
 déductible. Sans valeur déclarée plus grande que zéro, l'envoi s'arrête et le champ le dit~:
-sans elle, la ligne serait passée en charge, sans rien déduire. Pour une année que le décompte
-ne compte pas encore, une ligne d'acquisition ou de TVA d'importation s'écrit comme une charge
-ordinaire~; l'avertissement de l'enregistrement le dit en nommant la ligne.
+sans elle, la ligne serait passée en charge, sans rien déduire. Pour une année en
+contre-prestations reçues, que le décompte ne compte pas encore, une ligne d'acquisition ou de TVA
+d'importation s'écrit comme une charge ordinaire~; l'avertissement de l'enregistrement le dit en
+nommant la ligne.
+
+\textbf{Au taux de la dette fiscale nette ou au taux forfaitaire.} Dans une année réglée à l'une de ces
+méthodes, en contre-prestations convenues, il n'y a \textbf{aucun impôt préalable}~: toute la pièce va à
+la charge, à son montant brut, et le formulaire le rappelle par un avis («~Méthode de l'année~:~…
+Aucun impôt préalable~; la TVA facturée entre dans la charge.~»). Le formulaire et la fiche de la pièce
+ne montrent alors ni la part déductible, ni la part portée à la charge, ni l'impôt sur les
+acquisitions~; la TVA facturée y reste, marquée «~informative~», et le brut se lit
+«~Charge (brut)~». Une ligne d'acquisition dit «~aucune écriture de TVA dans cette méthode~»~:
+le décompte calcule lui-même l'impôt sur les acquisitions sur sa base, au taux légal, sans déduction
+(\S\ref{sec:decompte-tva-tdfn}). La TVA d'importation payée entre dans la
+charge. Une ligne peut rester sans code. Le détail, avec ce que la validation écrit, est au chapitre de
+la TVA (\S\ref{sec:factures-fournisseur-codees}).
+
+\textbf{En contre-prestations reçues.} Dans une année réglée selon les contre-prestations reçues,
+en méthode effective, la fiche et le formulaire portent la mention «~impôt préalable déduit au
+paiement~», et la validation écrit l'impôt préalable sur le compte différé de son rôle~; sans un
+seul compte de ce rôle, elle est refusée, avec un lien vers le plan comptable
+(\S\ref{sec:recu-tva}).
 
 \textbf{Les refus et les avertissements.} Un refus de l'enregistrement qui nomme une ligne s'affiche
 sous elle, le curseur sur le champ en cause~; un taux qui n'est pas en vigueur à la date marque
@@ -598,7 +617,84 @@ depuis le détail de l'import bancaire (\S\ref{sec:annuler-rapprochement}), qui 
 paiement~; une facture d'un lot confirmé ainsi rouverte reste retenue par son lot
 (\S\ref{sec:lot-telecharge}). Un paiement ne porte pas de TVA~: l'annuler ne change aucun décompte de TVA déjà
 déclaré, seulement les soldes de la période (le compte de contrepartie et le compte
-créanciers).
+créanciers) --- sauf celui d'une facture en contre-prestations reçues, dont le transfert de
+l'impôt préalable est repris (\S\ref{sec:paiement-recu-fournisseur}).
+
+\subsubsection{Payer une facture en contre-prestations reçues}\label{sec:paiement-recu-fournisseur}
+
+\keshconcept
+
+Dans une année réglée selon les \emph{contre-prestations reçues}, une facture fournisseur validée
+écrit sa charge et son impôt préalable en attente, sur le compte \emph{impôt préalable sur dettes
+ouvertes}~: l'impôt préalable ne se déduit qu'au paiement. C'est donc le paiement qui le fait
+naître. L'écriture du paiement --- depuis la fiche, par la confirmation d'un lot de paiement, par un
+rapprochement ou par un paiement de plusieurs factures --- porte, à la fin, un \textbf{transfert}~:
+pour chaque code TVA, l'impôt préalable en attente passe du compte \emph{impôt préalable sur dettes
+ouvertes} au compte d'\emph{impôt préalable} des réglages de facturation, avec la base
+correspondante. Seule la part \textbf{déductible} est en attente~: la part non déductible d'un
+code (\S\ref{sec:code-tva-facture-fournisseur}) a été écrite à la charge à la validation, le
+paiement n'y touche pas. Pour un code sans impôt, la base passe de la base en attente à la base
+ordinaire, sur le même compte de charge. Une \textbf{acquisition} transfère en plus sa dette, du
+compte \emph{TVA due sur créances ouvertes} au compte de \emph{TVA due}. Le décompte de la période
+du paiement compte ces lignes, et lui seul.
+
+\keshmiseenoeuvre
+Rien à faire~: vous payez comme d'habitude. Le détail de l'écriture du paiement montre les lignes
+du transfert. Pour un lot de paiement, la date du transfert est la date de paiement donnée à la
+confirmation du lot, non celle du débit sur le relevé.
+
+\keshregles
+
+\begin{itemize}
+    \item Un paiement fournisseur solde toujours la facture~: il transfère le reste exact de chaque
+    code, et la facture ne laisse rien en attente.
+    \item C'est la facture qui décide, non l'année du paiement~: une facture validée en
+    contre-prestations convenues n'a pas de transfert~; une facture en attente en a un.
+    \item La TVA d'importation (avec base déclarée) n'est jamais mise en attente~: elle se déduit dans
+    la période de la décision de taxation, et son paiement ne transfère rien.
+    \item L'annulation du paiement, ou de son rapprochement, reprend aussi le transfert~: l'impôt
+    préalable retourne en attente. Après une transition vers le convenu, ce qui retourne en attente
+    n'est pas compté à la période de la transition~: Kesh l'avertit sur la fiche, ou dans le détail
+    de l'import bancaire, en nommant l'impôt préalable ou l'impôt sur les acquisitions --- les deux
+    pour une acquisition dont l'impôt préalable est déductible (\S\ref{sec:recu-limites}).
+    \item \textbf{Une facture payée ne s'annule pas directement}~: son paiement a déduit l'impôt
+    préalable. Annulez d'abord le paiement --- ou, s'il est rapproché d'une transaction bancaire, ce
+    rapprochement, et celui du paiement de plusieurs factures en entier pour un tel paiement ---,
+    puis la facture (\S\ref{sec:annuler-facture-fournisseur}). Une facture payée en
+    contre-prestations convenues s'annule comme avant.
+    \item \textbf{Une facture ouverte au changement de mode} (des contre-prestations convenues aux reçues, ou
+    l'inverse) reçoit une écriture de transition datée du 1er janvier, quand vous confirmez les
+    corrections de l'art.~106 OTVA (\S\ref{sec:recu-transition}). Tant que cette écriture porte
+    sur la facture, son \textbf{annulation} et son \textbf{repassage en brouillon} sont refusés~:
+    contre-passez d'abord l'écriture de transition de la facture. Une facture écrite en
+    contre-prestations convenues ne s'annule pas pour autant, ni ne repasse en brouillon~: le geste,
+    daté de l'achat, déplacerait l'impôt préalable dans une autre période que celle de la
+    contre-passation. Fermez-la alors en deux gestes, datés au plus tôt du jour de la
+    contre-passation et faits avant de confirmer de nouveau la transition~: réglez-la par
+    \emph{compte interne} sur son compte de charge, puis corrigez l'impôt préalable par une
+    écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la
+    charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur
+    les acquisitions, ce chemin n'est pas éprouvé~: faites vérifier ce point. Le message du refus
+    le dit. Une facture écrite en contre-prestations reçues s'annule après la
+    contre-passation.
+    \item Le compte d'impôt préalable n'est lu que si une part d'impôt est à transférer~: une
+    facture dont tous les codes sont sans impôt se paie même sans compte d'impôt préalable
+    désigné.
+\end{itemize}
+
+\begin{keshrefus}
+    le différé de TVA de la facture ne se solde pas, le message nomme le code & les lignes en attente de la facture ne sont pas celles que Kesh a écrites (reste négatif, impôt sans base, base sans impôt) & si la facture n'est ni dans un lot de paiement, ni rapprochée, ni reprise par une transition, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée, repassez-la en brouillon puis revalidez-la~: Kesh réécrit ses lignes en attente~; sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer \\
+    le même refus~: plusieurs comptes portent le rôle \emph{Impôt préalable sur dettes ouvertes} & Kesh ne sait pas lequel solder & dans le \emph{Plan comptable}, gardez le rôle au compte qui porte l'impôt préalable en attente de vos autres factures et retirez-le aux autres, puis repassez la facture en brouillon et revalidez-la aux mêmes conditions \\
+    aucun compte d'impôt préalable utilisable (ou, pour une acquisition, de TVA due) & le transfert n'a pas où s'écrire & un administrateur désigne le compte dans \emph{Administration} → \emph{Facturation} \\
+    le compte d'impôt préalable, ou de TVA due d'une acquisition, est le compte créanciers de la facture & l'écriture solderait la dette contre elle-même & un administrateur désigne un autre compte \\
+    un paiement ou son annulation daté d'une période de TVA déposée & le transfert changerait un décompte déposé & datez le paiement d'une période ouverte, ou un administrateur rouvre le décompte \\
+    un lot de paiement dont une facture est refusée & le lot se confirme en entier ou pas du tout & levez le refus de la facture nommée, ou sortez-la du lot, puis confirmez \\
+\end{keshrefus}
+
+\paragraph{Ce que Kesh ne fait pas encore.} Une écriture saisie à la main qui débite le compte
+créanciers sans payer la facture ne transfère rien~; la facture reste ouverte, comme en convenu.
+Annuler une facture payée ne propose pas de correction automatique de l'impôt préalable~: le
+paiement s'annule d'abord.
 
 \subsubsection{Une facture fournisseur au total sous le centime}\label{sec:facture-fournisseur-sous-centime}
 
@@ -679,7 +775,9 @@ Une facture fournisseur saisie par erreur --- doublon, mauvais fournisseur, fact
 pas due --- s'annule depuis sa fiche (depuis la version~0.20.0, Kesh refuse la plupart des
 doublons dès la saisie, \S\ref{sec:doublons-fournisseur}~; un doublon enregistré avant, ou
 confirmé, s'annule toujours ainsi), \textbf{qu'elle soit validée ou déjà payée}~: bouton
-\emph{Annuler la facture} (comptable ou administrateur). Kesh passe une écriture inverse de
+\emph{Annuler la facture} (comptable ou administrateur) --- sauf une facture \textbf{payée en
+contre-prestations reçues}, dont le paiement a déduit l'impôt préalable~: le bouton est remplacé par
+la raison, et le paiement s'annule d'abord (\S\ref{sec:paiement-recu-fournisseur}). Kesh passe une écriture inverse de
 l'achat, \textbf{datée comme lui, dans son exercice}, liée à l'écriture d'origine~: la charge et
 l'impôt préalable reviennent à zéro \textbf{dans la période de l'achat}, et la facture passe à
 \emph{annulée}. Le journal d'audit nomme le geste. \keshAttention\ Depuis la version~0.21.0, cette

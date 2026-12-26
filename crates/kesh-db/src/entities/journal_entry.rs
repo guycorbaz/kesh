@@ -191,6 +191,10 @@ pub struct JournalEntryLine {
     pub vat_group: Option<i16>,
     /// Base déclarée (CHF, positive) d'une ligne de TVA sans base dans l'écriture.
     pub vat_base_amount: Option<Decimal>,
+    /// Story 86-3b (AC-2) — activité d'une ligne d'exportation (TDFN, taux
+    /// forfaitaire) ; `None` = non ventilée (`chk_jel_vat_activity_on_base` :
+    /// posée seulement sur une ligne `base` codée).
+    pub vat_activity_id: Option<i64>,
     /// Devise **du compte** (`accounts.currency`, lue par jointure — la ligne ne
     /// stocke aucune devise, CR-4) ; `None` = devise principale. Dans une
     /// transaction d'écriture, elle est reprise de la lecture verrouillante des
@@ -241,6 +245,7 @@ impl JournalEntryLine {
             role: self.vat_role.as_deref()?.parse().ok()?,
             group: self.vat_group?,
             base_amount: self.vat_base_amount,
+            activity_id: self.vat_activity_id,
         })
     }
 }

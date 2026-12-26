@@ -79,9 +79,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 78` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 81` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 112` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 115` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -98,8 +98,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 78` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **78**
+/// AC #15a — cas générique upgrade path : `total - 81` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **81**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -197,14 +197,24 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + vat_documents (Story 85-2, Epic 85) = 108 et + invoice_reverse_charge (Story 85-6b1,
     //   Epic 85) = 109 sur la branche de l'Epic 85 ; reprise de main (v0.27.0) dans
     //   epic/tva-5-documents, 2026-12-18 : les deux côtés gardés = 112.
+    // Reprise de l'Epic 85 dans epic/tva-7-recu (après l'Epic 104) : les trois gardées = 110.
+    // (Ligne rétablie par la Story 87-6b, effacée par la reprise de l'Epic 85 finale.)
+    // + vat_instalments (Story 87-5a, Epic 87) = 111 sur la branche de l'Epic 87 ;
+    //   reprise de l'Epic 85 finale (32c3fe515) dans epic/tva-7-recu : les deux côtés
+    //   gardés = 113.
+    // + vat_activities (Story 86-1a, Epic 86) = 110 sur la branche de l'Epic 86 ; reprise
+    //   de l'Epic 85 repris (v0.27.0) dans epic/tva-6-tdfn : les deux côtés gardés = 113.
+    // + journal_line_vat_activity (Story 86-3b, Epic 86) = 114.
+    // Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés = 115.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 112,
-        "112 migrations attendues (110 de la v0.27.0 + Story 85-2 : vat_documents \
-         + Story 85-6b1 : invoice_reverse_charge)"
+        total, 115,
+        "115 migrations attendues (110 de la v0.27.0 + Story 85-2 : vat_documents \
+         + Story 85-6b1 : invoice_reverse_charge + Story 86-1a : vat_activities \
+         + Story 86-3b : journal_line_vat_activity + Story 87-5a : vat_instalments)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 78 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 81 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -212,17 +222,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 112` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 115` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 78 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 81 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 77
-    // avec `total = 112` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 80
+    // avec `total = 115` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -322,18 +332,30 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // (110 - 76 = 34).
     // Story 85-2 (sur la branche de l'Epic 85) : 73 → 74, frontière inchangée (108 - 74 = 34).
     // Story 85-6b1 (sur la branche de l'Epic 85) : 74 → 75, frontière inchangée (109 - 75 = 34).
+    // Reprise de l'Epic 85 dans epic/tva-7-recu (après l'Epic 104), les trois
+    // migrations gardées : 75 → 76, frontière inchangée (110 - 76 = 34).
+    // (Deux lignes rétablies par la Story 87-6b, effacées par la reprise de l'Epic 85 finale.)
     // Reprise de main (v0.27.0) dans epic/tva-5-documents : 76 → 78, frontière inchangée
     // (112 - 78 = 34).
+    // Story 87-5a (sur la branche de l'Epic 87, après une première reprise de
+    // l'Epic 85) : 76 → 77, frontière inchangée (111 - 77 = 34).
+    // Reprise de l'Epic 85 finale (32c3fe515) dans epic/tva-7-recu : 78 → 79,
+    // frontière inchangée (113 - 79 = 34).
+    // Story 86-1a (sur la branche de l'Epic 86) : 75 → 76, frontière inchangée (110 - 76 = 34).
+    // Reprise de l'Epic 85 repris (v0.27.0) dans epic/tva-6-tdfn : 78 → 79, frontière
+    // inchangée (113 - 79 = 34).
+    // Story 86-3b (sur la branche de l'Epic 86) : 79 → 80, frontière inchangée (114 - 80 = 34).
+    // Jonction des Epics 86 et 87 : 81, frontière inchangée (115 - 81 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 78;
+    let n_before_upgrade_window = total - 81;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 78) failed");
+        .expect("apply_migrations_up_to(total - 81) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(

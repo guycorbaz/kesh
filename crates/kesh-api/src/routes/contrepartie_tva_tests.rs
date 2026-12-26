@@ -60,6 +60,7 @@ fn code(id: i64, kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> (VatCode
         updated_at: instant(),
         jurisdiction: "CH".into(),
         reverse_charge: false,
+        activity_id: None,
     };
     let lu = CodeLu {
         kind,

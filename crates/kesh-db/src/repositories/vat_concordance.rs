@@ -73,7 +73,11 @@ where
                 e.description, l.line_order, l.account_id, a.number AS account_number, \
                 a.name AS account_name, a.account_type, a.role AS account_role, \
                 l.debit, l.credit, l.vat_code_id, c.code AS vat_code, \
-                c.jurisdiction AS vat_jurisdiction, l.vat_role, l.vat_group, l.vat_base_amount \
+                c.jurisdiction AS vat_jurisdiction, l.vat_role, l.vat_group, l.vat_base_amount, \
+                CAST(l.vat_group IS NOT NULL AND EXISTS (SELECT 1 FROM journal_entry_lines d \
+                    WHERE d.entry_id = l.entry_id AND d.vat_group = l.vat_group \
+                      AND d.vat_role = 'tax_deferred' AND d.vat_base_amount IS NOT NULL) \
+                    AS SIGNED) AS groupe_de_transfert \
          FROM journal_entry_lines l \
          JOIN journal_entries e ON e.id = l.entry_id \
          JOIN accounts a ON a.id = l.account_id AND a.company_id = e.company_id \
@@ -120,6 +124,9 @@ struct LigneBrute {
     vat_role: Option<String>,
     vat_group: Option<i16>,
     vat_base_amount: Option<Decimal>,
+    /// Story 87-2a (revue de code P1, M-1) — le groupe de la ligne porte une ligne
+    /// `tax_deferred` à base déclarée (groupe de transfert).
+    groupe_de_transfert: i64,
 }
 
 impl LigneBrute {
@@ -151,6 +158,7 @@ impl LigneBrute {
                     .map_err(DbError::Invariant)?,
                 group: self.vat_group.ok_or_else(|| invariant("groupe TVA"))?,
                 base_amount: self.vat_base_amount,
+                groupe_de_transfert: self.groupe_de_transfert != 0,
             }),
         };
         Ok(LigneDeConcordance {

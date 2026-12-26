@@ -47,7 +47,7 @@ use kesh_db::repositories::{
     accounts as accounts_repo, audit_log, bank_accounts, company_dunning_settings,
     company_invoice_settings, contacts as contacts_repo, fiscal_years, invoice_reminders,
     invoice_settlements, journal_entries, letterings, projects,
-    reconciliation as reconciliation_repo, reconciliation_rules,
+    reconciliation as reconciliation_repo, reconciliation_rules, vat_transfert,
 };
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
@@ -818,6 +818,23 @@ pub(super) fn vat_freeze_failed_proposal(
     })
 }
 
+/// Un refus de fond d'une écriture codée ([`DbError::VatLineRefused`]) dans une
+/// acceptation par lot : le code et les `details` de la réponse HTTP
+/// ([`crate::errors::vat_line_db_refusal`], une seule table), jamais un repli
+/// `DATABASE_ERROR`. `None` pour toute autre erreur. Un seul constructeur pour
+/// les voies du lot (facture, facture fournisseur, règle, groupe).
+pub(super) fn vat_line_failed_proposal(
+    bank_transaction_id: i64,
+    err: &DbError,
+) -> Option<FailedProposal> {
+    let (_, code, _, details) = crate::errors::vat_line_db_refusal(err)?;
+    Some(FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: Some(details),
+    })
+}
+
 /// Story 15-12b (#543, AC 11) — le refus « exercice postérieur clos » dans une
 /// acceptation par lot : le filet de `journal_entries::create_in_tx_inner`
 /// refuse toute écriture dans un exercice dont un exercice postérieur est clos
@@ -989,6 +1006,11 @@ pub(super) fn project_error_to_failed_proposal(
     // Story 84-2 (AC-8) — un décompte de TVA déposé : refus MÉTIER, symétrique
     // du gel de compte.
     if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
+    // Un refus de fond d'une écriture codée (rangs de l'Epic 81) — le transfert
+    // d'une pièce en attente dans une année en TDFN —, jamais `DATABASE_ERROR`.
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
     let details = |extra: Option<&str>| {
@@ -2892,6 +2914,90 @@ fn claim_account_failed_proposal(
     }
 }
 
+/// Story 87-2a (AC-12) — les refus du **transfert** d'un règlement en
+/// contre-prestations reçues, en `FailedProposal` (jamais une erreur de la
+/// requête, § Pattern batch) : différé incohérent
+/// (`VAT_DEFERRED_BALANCE_INCONSISTENT`, mêmes `details` que la réponse HTTP) ;
+/// compte de TVA absent ou retypé ([`vat_transfer_account_failed_proposal`]) ;
+/// compte de TVA égal à la créance ([`claim_account_failed_proposal`], `role:
+/// vat_payable`) ; toute autre erreur → `DATABASE_ERROR`.
+pub(super) fn vat_transfer_failed_proposal(
+    bank_transaction_id: i64,
+    err: DbError,
+) -> FailedProposal {
+    match err {
+        DbError::VatDeferredBalanceInconsistent {
+            piece,
+            vat_code_id,
+            ref vat_code,
+            tax_remaining,
+            base_remaining,
+            reason,
+        } => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(crate::errors::vat_deferred_balance_details(
+                piece.details_key(),
+                piece.id(),
+                vat_code_id,
+                vat_code,
+                tax_remaining,
+                base_remaining,
+                reason,
+            )),
+        },
+        DbError::ConfigurationRequired(_) | DbError::DesignatedAccountsWrongType(_) => {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
+        }
+        e @ DbError::SettlementCounterpartyIsClaimAccount { .. } => {
+            claim_account_failed_proposal(bank_transaction_id, e, None)
+        }
+        // Story 108-1 (#936) : le texte de l'erreur va au journal, jamais à la
+        // réponse (reprise de la 0.28.0).
+        other => database_error_failed_proposal(
+            bank_transaction_id,
+            "transfert de la TVA différée",
+            &other,
+        ),
+    }
+}
+
+/// Story 87-2a (AC-12, C-2a-13) — **la** forme des refus du compte de TVA d'un
+/// transfert dans un `failed[]`, partagée avec le rapprochement fournisseur
+/// (87-2b) : `ConfigurationRequired` → `CONFIGURATION_REQUIRED`,
+/// `details { role: "VatPayable" | "VatRecoverable", context: "vat_transfer" }`
+/// (le rôle déduit du réglage de l'erreur ; sans `reason` : l'accesseur ne
+/// distingue pas un réglage vide d'un compte archivé ou non imputable) ;
+/// `DesignatedAccountsWrongType` → `DESIGNATED_ACCOUNT_WRONG_TYPE`,
+/// `details { rejected: [ … ] }` (`WrongTypeDesignatedAccounts::details`,
+/// `expectedRole` / `actualRole` pour un refus de rôle). Toute autre erreur →
+/// `DATABASE_ERROR`.
+pub(super) fn vat_transfer_account_failed_proposal(
+    bank_transaction_id: i64,
+    err: DbError,
+) -> FailedProposal {
+    match &err {
+        DbError::ConfigurationRequired(setting) => FailedProposal {
+            bank_transaction_id,
+            error_code: "CONFIGURATION_REQUIRED".to_string(),
+            details: Some(serde_json::json!({
+                "role": kesh_db::repositories::grouped_settlements::vat_role_of_setting(setting),
+                "context": "vat_transfer",
+            })),
+        },
+        DbError::DesignatedAccountsWrongType(comptes) => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(comptes.details()),
+        },
+        // Story 108-1 (#936) : le texte de l'erreur va au journal, jamais à la
+        // réponse (reprise de la 0.28.0).
+        other => {
+            database_error_failed_proposal(bank_transaction_id, "compte de TVA du transfert", other)
+        }
+    }
+}
+
 /// Convertit une erreur de la **synchronisation du lettrage**
 /// (`letterings::sync_invoice_in_tx`, Story 15-1a2-i, P4) en `FailedProposal`
 /// — jamais en `AppError` global (pattern batch). Même rôle que
@@ -3567,6 +3673,26 @@ async fn accept_one_invoice(
         None
     };
 
+    // (c-quater) Story 87-2a (AC-11 S3) — le transfert de la TVA différée d'une
+    //     facture écrite en contre-prestations reçues, au prorata du montant
+    //     RÉGLÉ sur le reste dû lu en (c), par l'orchestration de `kesh-db` (seule
+    //     voie vers l'accesseur du compte de TVA, C-2a-13). Après tous les refus
+    //     existants, avant l'exercice (AC-12) ; chaque refus est per-proposal
+    //     (§ Pattern batch). Une facture en convenu ne lit rien de plus (AC-7).
+    let transfert = vat_transfert::transfert_du_reglement_in_tx(
+        tx,
+        company_id,
+        vat_transfert::PieceRef::Invoice(invoice_id),
+        settled_amount,
+        due_before,
+        kesh_core::accounting::vat_transfert::Issue::Encaissee,
+        receivable_account_id,
+        1,
+        &mut vat_transfert::ComptesTva::default(),
+    )
+    .await
+    .map_err(|e| vat_transfer_failed_proposal(bank_transaction_id, e))?;
+
     // (d) Exercice OUVERT couvrant la date de valeur. Jamais d'écriture dans un
     //     exercice clos — c'est le verrou de bouclement, pas une commodité.
     let fiscal_year =
@@ -3600,7 +3726,11 @@ async fn accept_one_invoice(
         rounding_account_id,
         fee_line,
     ) {
-        Ok(lines) => lines,
+        // Story 87-2a (AC-9) : les lignes de transfert À LA FIN.
+        Ok(mut lines) => {
+            lines.extend(transfert.lignes.iter().cloned());
+            lines
+        }
         // Seule erreur possible : un écart sans compte d'arrondi — impossible
         // tant que (c-bis) exige le compte dès que réglé ≠ payé. Si un refactor
         // défaisait ce couplage, c'est un BUG STRUCTUREL : tracé, et rendu sous
@@ -3791,7 +3921,7 @@ async fn accept_one_invoice(
         .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
 
     // Step 9 — audit log reconciliation.accepted.
-    let details_accepted = serde_json::json!({
+    let mut details_accepted = serde_json::json!({
         "bank_transaction_id": bank_transaction_id,
         "invoice_id": invoice_id,
         "score": score,
@@ -3809,6 +3939,8 @@ async fn accept_one_invoice(
         "amount_due_after": due_after,
         "fully_settled": fully_settled,
     });
+    // Story 87-2a (AC-13) : `vat_transfer`, seulement quand un transfert est écrit.
+    vat_transfert::avec_transfert(&mut details_accepted, &transfert);
     let entry_accepted = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -3833,7 +3965,7 @@ async fn accept_one_invoice(
     } else {
         "invoice.partially_settled"
     };
-    let details_paid = serde_json::json!({
+    let mut details_paid = serde_json::json!({
         "paid_at": paid_at_to_set.map(|d| d.and_utc()),
         "paid_by_user_id": acteur.user_id,
         "paid_via": "reconciliation",
@@ -3851,6 +3983,7 @@ async fn accept_one_invoice(
             "version": invoice_version_pre + 1
         },
     });
+    vat_transfert::avec_transfert(&mut details_paid, &transfert);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(acteur, action, "invoice", invoice_id, Some(details_paid)),
@@ -3969,9 +4102,36 @@ fn supplier_payment_error_to_failed_proposal(
     if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
+    // Un refus de fond d'une écriture codée (rangs de l'Epic 81) — le transfert
+    // d'une pièce en attente dans une année en TDFN —, jamais `DATABASE_ERROR`.
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
     match &err {
-        DbError::SettlementCounterpartyIsClaimAccount { .. } => {
-            claim_account_failed_proposal(bank_transaction_id, err, Some(bank_account_id))
+        // Story 87-2b (AC-7, AC-10) — `bankAccountId` pour la contrepartie seule :
+        // un compte de TVA désigné (`vat_recoverable`, `vat_payable`) égal au
+        // compte créanciers ne vient pas du compte bancaire.
+        DbError::SettlementCounterpartyIsClaimAccount { role, .. } => {
+            let bank = (*role == kesh_db::errors::SettlementAccountRole::Counterparty)
+                .then_some(bank_account_id);
+            claim_account_failed_proposal(bank_transaction_id, err, bank)
+        }
+        // Story 87-2b (AC-10) — les refus du transfert de l'impôt préalable
+        // différé, par les fonctions partagées de 87-2a : différé incohérent, et
+        // compte de TVA retypé ; sans bras, ils tomberaient en `DATABASE_ERROR`.
+        DbError::VatDeferredBalanceInconsistent { .. } => {
+            vat_transfer_failed_proposal(bank_transaction_id, err)
+        }
+        DbError::DesignatedAccountsWrongType(_) => {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
+        }
+        // Story 87-2b (AC-10, M8) — un compte de TVA du transfert non désigné
+        // n'est pas un compte bancaire non configuré.
+        DbError::ConfigurationRequired(setting)
+            if setting.as_str() == "default_vat_recoverable_account_id"
+                || setting.as_str() == "default_vat_payable_account_id" =>
+        {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
         }
         DbError::InactiveOrInvalidAccounts => FailedProposal {
             bank_transaction_id,
@@ -4823,12 +4983,8 @@ pub(super) fn counterparty_entry_refusal(bank_transaction_id: i64, e: &DbError) 
     }
     // Story 82-5a (AC-6) : un refus de fond d'une écriture codée
     // (81-4b), par la table unique de la réponse HTTP.
-    if let Some((_, code, _, details)) = crate::errors::vat_line_db_refusal(e) {
-        return FailedProposal {
-            bank_transaction_id,
-            error_code: code.to_string(),
-            details: Some(details),
-        };
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, e) {
+        return fp;
     }
     database_error_failed_proposal(
         bank_transaction_id,
@@ -6971,6 +7127,12 @@ pub struct CancelReconciliationResponse {
     /// Story tva4b-4 (AC-15) — pour le genre `vat_liability`, la cible dont le
     /// paiement a été retiré ; `null` sinon (champ additif).
     pub vat_liability: Option<super::reconciliation_vat::VatLiabilityView>,
+    /// Story 87-6c — les avertissements de l'annulation du règlement, tableau vide
+    /// si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details` : `tax`,
+    /// `year`, `period`, `side` = `sale` | `purchase`), une entrée par côté ; pour
+    /// un groupe, le total de son écriture. Le dé-rapprochement n'est jamais refusé
+    /// pour lui (champ additif).
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Corps **facultatif** de `POST …/cancel` (Story 34-11b, revue P1 E1-1) : un
@@ -7093,6 +7255,11 @@ async fn cancel_reconciliation_once(
             );
             Ok(CancelReconciliationResponse {
                 vat_liability,
+                warnings: done
+                    .deferred_restored
+                    .iter()
+                    .map(|r| r.avertissement())
+                    .collect(),
                 bank_transaction: done.bank_transaction.into(),
                 reversal_journal_entry_id: done.reversal_journal_entry_id,
                 invoice_id: done.invoice_id,
@@ -8178,6 +8345,42 @@ mod period_lock_tests {
         );
     }
 
+    /// Le refus d'une pièce en attente réglée dans une année en TDFN garde son code
+    /// et sa raison dans les quatre voies du lot, jamais `DATABASE_ERROR`.
+    #[test]
+    fn une_piece_en_attente_refusee_garde_son_code_dans_les_quatre_voies() {
+        use kesh_core::accounting::vat_lines::{CodeRefusTva, RefusTva};
+        for code in [
+            CodeRefusTva::NotValidForMethod,
+            CodeRefusTva::TaxLineNotAllowed,
+        ] {
+            let e = || {
+                DbError::VatLineRefused(RefusTva {
+                    code,
+                    ligne: 3,
+                    groupe: None,
+                    motif_non_assujetti: None,
+                    motif_activite: None,
+                    activite: None,
+                    piece_en_attente: true,
+                })
+            };
+            let le = NaiveDate::from_ymd_opt(2028, 2, 10).unwrap();
+            for f in [
+                project_error_to_failed_proposal(7, Some(3), e()),
+                supplier_payment_error_to_failed_proposal(7, 2, Some(3), le, e()),
+                counterparty_entry_refusal(7, &e()),
+                crate::routes::reconciliation_group::group_error_to_failed_proposal(7, e()),
+            ] {
+                assert_eq!(f.error_code, code.as_str());
+                assert_eq!(
+                    f.details,
+                    Some(serde_json::json!({ "line": 3, "reason": "deferred_document" }))
+                );
+            }
+        }
+    }
+
     /// ⛔ **Sans projet, la clé est OMISE — jamais publiée à `null`.** C'est la
     /// convention de tous les autres codes du batch, et le chemin `split`
     /// appelle précisément avec `None` : le seul code à publier une clé nulle
@@ -8943,6 +9146,26 @@ pub(crate) mod database_error_tests {
     fn project_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
         for err in erreurs_internes() {
             let f = project_error_to_failed_proposal(7, Some(3), err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    /// Story 87-2a × 108-1 (reprise de la 0.28.0) : une panne de base pendant le
+    /// transfert de la TVA différée ne recopie pas le texte de l'erreur.
+    #[test]
+    fn vat_transfer_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = vat_transfer_failed_proposal(7, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    /// Story 87-2a × 108-1 (reprise de la 0.28.0) : idem pour le compte de TVA
+    /// du transfert.
+    #[test]
+    fn vat_transfer_account_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = vat_transfer_account_failed_proposal(7, err);
             assert_panne_sans_fuite(&f, 7);
         }
     }

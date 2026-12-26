@@ -5,9 +5,16 @@
  * changement de `codes`, `disabled` et `hint`, attributs ARIA, *Échap* et souris **dans le
  * dialogue de l'application**.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+
+// Story 86-2 (test A4) : le client des activités simulé — `listNetRates` est un espion.
+const { activitesApi } = vi.hoisted(() => ({
+	activitesApi: { listVatActivities: vi.fn(), listNetRates: vi.fn() },
+}));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => activitesApi);
+import { ActivitesDeLaSociete, reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 
 const NOMS: Record<string, string> = {
 	'vat-code-std-tva': 'Ventes au taux normal',
@@ -343,5 +350,77 @@ describe('VatCodeSelect — revue P1 (L-1, L-3)', () => {
 		await r.rerender({ codes: JEU.filter((c) => `h-vat-code-opt-${c.id}` !== troisieme && `h-vat-code-opt-${c.id}` !== deuxieme) });
 		await tick();
 		expect(designee()).toBeNull();
+	});
+});
+
+// Story 86-2 (AC-11, C-2-4, test A4, M11) — le sélecteur lit l'activité d'un code dans le magasin
+// des activités, seulement si un code en porte une ; il montre le taux légal de la catégorie à la
+// date, jamais le taux net de l'année (le magasin n'en porte aucun, et `listNetRates` n'est pas lu).
+describe('Story 86-2 — code d’activité au sélecteur', () => {
+	const ACT = {
+		...par(JEU, 'TVA'),
+		id: 77,
+		code: 'XYZ',
+		label: 'Ventes — Conseil',
+		methods: ['net_tax_rate' as const, 'flat_rate' as const],
+		activityId: 123,
+		atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
+	};
+
+	beforeEach(() => {
+		reinitialiserActivites();
+		vi.clearAllMocks();
+		activitesApi.listVatActivities.mockResolvedValue([
+			{
+				id: 123,
+				activityNumber: '123',
+				label: 'Conseil',
+				active: true,
+				inUse: true,
+				version: 1,
+				createdAt: '2026-01-01T00:00:00',
+				updatedAt: '2026-01-01T00:00:00',
+			},
+		]);
+		activitesApi.listNetRates.mockResolvedValue([{ year: 2026, rate: '6.20', method: 'net_tax_rate', warnings: [] }]);
+	});
+
+	it('A4 : « act. 123 », taux légal « 8,1 % », jamais « 6,2 », listNetRates jamais appelé (M11)', async () => {
+		render(Harness, { codes: [...JEU, ACT], initial: 77, method: 'net_tax_rate' });
+		await waitFor(() => expect(champ().value).toContain('act. 123'));
+		await tick();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(champ().value).toContain('8,1 %');
+		expect(champ().value).not.toContain('6,2');
+		expect(activitesApi.listNetRates).not.toHaveBeenCalled();
+		expect(activitesApi.listVatActivities).toHaveBeenCalledTimes(1);
+	});
+
+	// Revue de code P1 (L6) : un échec du chargement des activités se signale sous le champ.
+	it('chargement des activités en échec : signal sous le champ', async () => {
+		activitesApi.listVatActivities.mockRejectedValue({ code: 'X', status: 500, message: 'panne' });
+		render(Harness, { codes: [...JEU, ACT], initial: 77, method: 'net_tax_rate' });
+		await waitFor(() => expect(screen.getByTestId('h-vat-code-activity-unloaded').textContent).toContain('non chargée'));
+		// Revue de code P2 (L2) : le signal est relié au champ.
+		expect(champ().getAttribute('aria-describedby')).toContain('h-vat-code-activity-unloaded');
+	});
+
+	// Revue de code P2 (L1) : une relecture échouée après un chargement réussi ne fait pas dire au
+	// champ que les codes s'affichent sans leur activité — ils l'affichent.
+	it('relecture échouée, activités déjà connues : aucun signal', async () => {
+		await ActivitesDeLaSociete.charger();
+		activitesApi.listVatActivities.mockRejectedValueOnce({ code: 'X', status: 500, message: 'panne' });
+		await ActivitesDeLaSociete.recharger().catch(() => {});
+		expect(ActivitesDeLaSociete.enEchec()).toBe(true);
+		render(Harness, { codes: [...JEU, ACT], initial: 77, method: 'net_tax_rate' });
+		await waitFor(() => expect(champ().value).toContain('act. 123'));
+		expect(screen.queryByTestId('h-vat-code-activity-unloaded')).toBeNull();
+	});
+
+	it('aucun code d’activité dans la liste : le magasin n’est pas lu', async () => {
+		render(Harness, { codes: JEU, initial: id('IPI') });
+		await tick();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(activitesApi.listVatActivities).not.toHaveBeenCalled();
 	});
 });

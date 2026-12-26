@@ -44,7 +44,9 @@ pub mod reconciliation_rule;
 pub mod refresh_token;
 pub mod supplier_invoice;
 pub mod user;
+pub mod vat_activity;
 pub mod vat_code;
+pub mod vat_instalment;
 pub mod vat_rate;
 pub mod vat_return;
 pub mod vat_settings;
@@ -108,6 +110,7 @@ pub use supplier_invoice::{
     SupplierInvoiceLine,
 };
 pub use user::{NewUser, Role, User, UserUpdate};
+pub use vat_activity::{VatActivity, VatActivityFields, VatNetRate, VatNetRateFields};
 pub use vat_code::{VatCode, VatCodeEquivalence, VatCodeFields};
 pub use vat_rate::{NewVatRate, UpdateVatRate, VatRate, vat_category};
 pub use vat_settings::{VatRegistration, VatRegistrationFields, VatYear};

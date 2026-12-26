@@ -71,6 +71,24 @@ export interface VatFormRateLine {
 	tax: string;
 }
 
+/**
+ * Story 86-5b (AC-1) — une ligne par activité d'une méthode simple (TDFN, taux forfaitaire), en
+ * miroir d'une ligne par taux (C-5b-1) : `box` est le chiffre de la ligne « Prestations » du
+ * formulaire (323, lu de la réponse), `base` le chiffre d'affaires **TVA comprise**. `rate`,
+ * `ownRate` et `tax` valent `null` quand aucun taux net de l'année n'est de la méthode (taux net
+ * manquant) : ils se rendent avant tout appel au formateur.
+ */
+export interface VatFormActivityLine {
+	box: number;
+	activityId: number;
+	activityNumber: string;
+	label: string;
+	rate: string | null;
+	ownRate: boolean | null;
+	base: string;
+	tax: string | null;
+}
+
 /** Les totaux du formulaire (`taxDue` au 399, `inputTax` au 479). */
 export interface VatFormTotals {
 	taxDue: string;
@@ -87,6 +105,10 @@ export interface VatFormContribution {
 	rate: string | null;
 	part: 'base' | 'tax';
 	amount: string;
+	/** Story 86-5b (AC-1) — l'activité d'une contribution d'activité (omise sinon). */
+	activityId?: number;
+	/** Story 86-5b (AC-1) — vrai pour une contribution hors des comptes de TVA (le 415 de la TDFN ; omis si faux). */
+	outsideVatAccounts?: boolean;
 }
 
 /** Une ligne codée suisse de la période et ses contributions. */
@@ -119,6 +141,25 @@ export interface VatFormWarning {
 	box?: number;
 	expected?: string;
 	found?: string;
+	/** Story 86-5b (AC-1) — l'activité des deux avertissements de taux net (omise sinon). */
+	activityId?: number;
+	/** Story 86-9 (C-9-19) — raison, variante et origine de `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` (omises sinon). */
+	reason?: string;
+	variant?: string;
+	origin?: string;
+	/**
+	 * Story 86-9 (revue P1 du point bloquant) — le geste que Kesh permet (`edit_entry`, `unvalidate_invoice`,
+	 * `unvalidate_supplier_invoice`, `none`), l'écriture, son numéro et le montant de la ligne ; `confirmationRequired`
+	 * (vrai seulement) : la ligne ne bloque pas, le dépôt demande de confirmer que Kesh ne la compte pas.
+	 */
+	remedy?: string;
+	entryId?: number;
+	entryNumber?: number;
+	amount?: string;
+	confirmationRequired?: boolean;
+	/** Story 86-9 (revue Pt2p2) — l'effet d'une vente omise sur le chiffre d'affaires, et ce qui empêche de la corriger. */
+	turnoverGap?: string;
+	obstacles?: string[];
 	blocking: boolean;
 }
 
@@ -162,6 +203,8 @@ export interface VatForm {
 	roundPayableTo5ct: boolean;
 	figures: VatFormFigure[];
 	suppliesPerRate: VatFormRateLine[];
+	/** Story 86-5b (AC-1) — les lignes par activité : omises en méthode effective (lues comme `[]`). */
+	suppliesPerActivity?: VatFormActivityLine[];
 	acquisitions: VatFormRateLine[];
 	totals: VatFormTotals;
 	lines: VatFormLine[];

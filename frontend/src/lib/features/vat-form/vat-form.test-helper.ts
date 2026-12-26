@@ -151,6 +151,99 @@ export function formulaire(p: Partial<VatForm> = {}): VatForm {
 	};
 }
 
+/** Story 86-5b — les 15 chiffres de `figures` d'une méthode simple (liste TDFN de 86-5a1). */
+export function chiffresSimples(montants: Record<number, string>): VatForm['figures'] {
+	return [200, 205, 220, 221, 225, 230, 235, 280, 289, 299, 415, 500, 510, 900, 910].map((box) => ({
+		box,
+		amount: montants[box] ?? '0.00',
+	}));
+}
+
+/**
+ * Story 86-5b — un formulaire TDFN de 2025, semestre 1 : deux activités au **même** taux net
+ * (A « 12345 Conseil », id 7 ; B « 20000 Vente », id 3), une activité sans taux net (C « 30000
+ * Atelier », id 9), une acquisition au taux légal (base seule), une correction 415 hors comptes.
+ * L'impôt de A porte quatre décimales (`74.4124`), arrondi à l'affichage seulement.
+ */
+export function formulaireTdfn(p: Partial<VatForm> = {}): VatForm {
+	return formulaire({
+		method: 'net_tax_rate',
+		period: {
+			year: 2025,
+			number: 1,
+			periodicity: 'half_yearly',
+			calendarFrom: '2025-01-01',
+			calendarTill: '2025-06-30',
+			from: '2025-01-01',
+			till: '2025-06-30',
+			provisional: false,
+		},
+		figures: chiffresSimples({ 200: '1750.00', 299: '1750.00', 415: '10.00', 500: '123.51' }),
+		suppliesPerRate: [],
+		suppliesPerActivity: [
+			{ box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil', rate: '6.20', ownRate: true, base: '1200.20', tax: '74.4124' },
+			{ box: 323, activityId: 3, activityNumber: '20000', label: 'Vente', rate: '6.20', ownRate: true, base: '500.00', tax: '31.00' },
+			{ box: 323, activityId: 9, activityNumber: '30000', label: 'Atelier', rate: null, ownRate: null, base: '49.80', tax: null },
+		],
+		acquisitions: [{ box: 383, category: 'normal', rate: '8.10', base: '100.00', tax: '8.10' }],
+		totals: {
+			taxDue: '113.5125',
+			inputTax: '-10.00',
+			payable: '123.5125',
+			payableRounded: '123.51',
+			acquisitionBase: '100.00',
+			acquisitionTax: '8.10',
+		},
+		lines: [
+			ligne({
+				lineId: 21,
+				entryId: 40,
+				credit: '1000.20',
+				contributions: [
+					{ box: 200, rate: null, part: 'base', amount: '1000.20' },
+					{ box: 323, rate: '6.20', part: 'base', amount: '1000.20', activityId: 7 },
+				],
+			}),
+			ligne({
+				lineId: 22,
+				entryId: 41,
+				credit: '500.00',
+				contributions: [
+					{ box: 200, rate: null, part: 'base', amount: '500.00' },
+					{ box: 323, rate: '6.20', part: 'base', amount: '500.00', activityId: 3 },
+				],
+			}),
+			ligne({
+				lineId: 23,
+				entryId: 42,
+				credit: '200.00',
+				contributions: [
+					{ box: 200, rate: null, part: 'base', amount: '200.00' },
+					{ box: 323, rate: '6.20', part: 'base', amount: '200.00', activityId: 7 },
+				],
+			}),
+			ligne({
+				lineId: 24,
+				entryId: 43,
+				credit: '49.80',
+				contributions: [
+					{ box: 200, rate: null, part: 'base', amount: '49.80' },
+					{ box: 323, rate: null, part: 'base', amount: '49.80', activityId: 9 },
+				],
+			}),
+			ligne({
+				lineId: 25,
+				entryId: 44,
+				journal: 'Achats',
+				accountNumber: '4200',
+				debit: '100.00',
+				contributions: [{ box: 383, rate: '8.10', part: 'base', amount: '100.00' }],
+			}),
+		],
+		...p,
+	});
+}
+
 /** Une période de la liste. */
 export function periode(p: Partial<VatPeriodListItem> & Pick<VatPeriodListItem, 'number'>): VatPeriodListItem {
 	return {

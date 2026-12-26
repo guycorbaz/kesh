@@ -37,4 +37,16 @@ describe('VatFormUncounted', () => {
 		render(VatFormUncounted, { form, open: true });
 		expect((screen.getByTestId('vat-form-uncounted') as HTMLDetailsElement).open).toBe(true);
 	});
+
+	it('Story 86-5b (passe P3, L2) — méthode simple : la mention ne parle ni de ligne de TVA ni d’impôt préalable lu', () => {
+		const form = formulaire({
+			method: 'net_tax_rate',
+			lines: [ligne({ lineId: 6, entryId: 12, debit: '200.00', contributions: [] })],
+			warnings: [],
+		});
+		render(VatFormUncounted, { form, open: true });
+		const t = screen.getByTestId('vat-form-uncounted-note-6').textContent ?? '';
+		expect(t).toContain('aucun impôt préalable ne se déduit dans cette méthode');
+		expect(t).not.toContain('se lit sur sa ligne de TVA');
+	});
 });

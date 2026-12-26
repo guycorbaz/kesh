@@ -62,6 +62,10 @@ import {
 	VAT_DOCUMENT_WARNING_LABELS,
 	VAT_RETURN_DOCUMENT_KIND_LABELS,
 } from '$lib/features/vat-returns/vat-return-documents';
+import {
+	VAT_ACTIVITIES_REFUSAL_LABELS,
+	VAT_ACTIVITIES_WARNING_LABELS,
+} from '$lib/features/vat-activities/vat-activities-labels';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1845,26 +1849,6 @@ const ATTENDU = {
 	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
 	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
 	// Remédiation M3 (lots de paiement, avis d'échec de changement de page) : deux sites de plus (`payment-batches-load-error`, `payment-batches-retry`), 5543 + 2 = **5545**, confirmé par la garde.
-	// Story 108-2 (#2109, #2110) : deux sites de plus (`common-empty` des listes vides des contacts et des articles au rôle Consultation), 5545 + 2 = **5547**, confirmé par la garde.
-	// Story 108-4 (#2115) : trois sites de moins (l'avis de refus des pages de saisie et de modification d'une facture fournisseur, deux appels de `supplier-invoices-new-forbidden`, et celui des rappels, `reminders-forbidden`), 5547 − 3 = **5544**, confirmé par la garde.
-	// Story 110-7 (lot Société et réglages) : quatorze sites de plus (5545 → 5559 sur sa base), 5544 + 14 = **5558** après la fusion de l'Epic 108 (somme, à confirmer par la garde au gate de l'epic).
-	// Story 110-8 (#1890) : un site de plus (`reports-total-liabilities-and-equity`), 5558 + 1 = **5559** (relevé par la garde).
-	// Story 110-4 (ligne à pastille bleue, SameAmountReceivedLine) : deux sites de plus, 5559 + 2 = **5561** après la fusion avec la 110-8, confirmé par la garde.
-	// Story 72-6a (#2083) : les deux clés de la phrase sous la case « Client » (`contact-form-is-client-locked-hint`, `…-one`) : 4315 + 2 = **4317**, relevé par la garde.
-	// Story 72-6b (#2083) : `invoice-validate-contact-marked-client` (seconde notification de la validation) : 4317 + 1 = **4318**, relevé par la garde.
-	// Fusion de l'Epic 72 dans la release du 2026-12-22 (72-6a, 72-6b : trois sites) : les deux côtés gardés, 5561 + 3 = **5564**, à confirmer par la garde.
-	// Story 111-4 (#2180) : `homepage-bank-balance-unavailable-readonly` : 5564 + 1 = **5565**, relevé par la garde.
-	// Story 111-6 (#1813) : `admin-backup-auto-retention-error`, fusionnée dans l'Epic 111 après la 111-4 : 5565 + 1 = **5566**, relevé par la garde.
-	// Story 111-8 (#1826) : deux sites neufs (`reminders-cancel-collected-by`, `…-row`), fusionnée dans l'Epic 111 après la 111-6 : 5566 + 2 = **5568**, recompté par la garde.
-	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card`, fusionnée dans l'Epic 111 après la 111-8 : 5568 + 1 = **5569**, relevé par la garde.
-	// Story 111-10 (#2198, #2199, #2200) : `reconciliation-rules-error-priority-invalid`, `bank-import-profile-errors-integer-required`, `vat-settings-year-invalid`, fusionnée dans l'Epic 111 après la 111-9 : 5569 + 3 = **5572**, relevé par la garde.
-	// Story 112-5a (#1775, #1222) : écrans de facture câblés (30 sites de plus, dont la ligne créanciers de l'assistant), 5564 + 30 = **5594**, relevé par la garde.
-	// Revue P1 de la 112-5a (R1-1) : 19 sites de plus (formulaire 6, fiche 5, ContactPicker 2, ProductPicker 6 et « TVA » ; relevé par la garde), 5594 + 19 = **5613**.
-	// Story 112-5b (#1925) : `dunning-fee-account-archived` (marque « (archivé) » du compte de frais de rappel) : 5564 + 1 = **5565**, relevé par la garde.
-	// Fusion de la 112-5b dans l'Epic 112 : 5613 + 1 = **5614**, relevé par la garde.
-	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
-	// Story 113-1 (#2072) : quatre sites de plus (l'écran neutre de l'assistant : titre, phrase, bouton de déconnexion ; la bannière du non-administrateur : 1), 5564 + 4 = **5568**, relevé par la garde (`expected 5568 to be 5564`).
-	// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés, 5622 + 4 (113-1) = **5626**, à confirmer par la garde.
 	// Reprise de `main` (v0.26.1 et suivantes, tête 81a90d2a5) dans epic/tva-5-documents
 	// (2026-12-12) : bloc de la branche gardé, `main` 4314 → 4315 (`demo-reset-not-enabled`) ;
 	// **5230**, confirmé par la garde après la fusion (Vitest complet, 508 fichiers, 8928 tests).
@@ -1888,14 +1872,140 @@ const ATTENDU = {
 	// Story 85-6b2 : **5340**, relevé par la garde (« expected 5340 to be 5330 ») — la case
 	// d'autoliquidation du formulaire (libellé, note, lien), la ligne de la fiche (libellé, oui,
 	// oui (proposée), non), la case et l'aide du dialogue des codes, la ligne de la liste.
+	// Story 86-2 : 5340 → **5469**, relevé par la garde (« expected 5469 to be 5340 ») — la section
+	// des activités TVA (liste, fenêtre, confirmations, panneaux du taux et de la proposition,
+	// compte rendu), le champ et la colonne *Activité* des codes, le libellé d'un code d'activité
+	// au sélecteur et les erreurs du code d'activité.
+	// Revue de code P1 de 86-2 : **5471**, relevé par la garde (« expected 5471 to be 5469 ») — le
+	// signal des activités non chargées (sélecteur et libellé en lecture seule) ; le « Fermer » de la
+	// proposition vide remplace un « Annuler » (un site pour un site, net zéro).
+	// Correctif d'intégration de 86-2 : **5475**, relevé par la garde (« expected 5475 to be 5471 »)
+	// — les lignes « codes restreints » et « anciens codes désactivés » du compte rendu du jeu
+	// suisse, chacune son titre et son « aucun ».
+	// Reprise de l'Epic 85 (8a8c82df6) dans epic/tva-7-recu, après l'Epic 104 : les deux côtés
+	// gardés, recompté par la garde : **5490** (« expected 5490 to be 0 »).
+	// Story 87-4 : **5548**, relevé par la garde (« expected 5548 to be 5490 ») — l'écran de
+	// l'échéancier (colonnes, sept statuts, intérêt, acomptes, seuil) et son entrée de menu ; puis
+	// **5545** (« expected 5545 to be 5548 ») : les trois phrases du retard de paiement, écrites
+	// deux fois (panneau Paiement et échéancier), réunies dans `vatPaymentOverduePhrase` ;
+	// revue de code P1 de 87-4 : **5551** (« expected 5551 to be 5545 ») — société non inscrite,
+	// corrections vides, « Réessayer », sens du montant, colonne Montant des périodes.
+	// Story 87-1b : **5568**, relevé par la garde (« expected 5568 to be 5551 ») — les comptes
+	// différés des réglages, la mention des pièces en contre-prestations reçues (trois textes), les
+	// liens de remède d'un refus de compte différé.
+	// Story 87-5b : **5643**, relevé par la garde (« expected 5643 to be 5568 ») — l'écran des
+	// acomptes (liste, résumé, panneau de saisie, confirmations), le bras `vat_instalment` du
+	// rapprochement, ses deux refus, le panneau du décompte annuel et les liens de l'échéancier ;
+	// revue de code P1 de 87-5b : **5647** (« expected 5647 to be 5643 ») — les intitulés en lecture d'un
+	// acompte payé ou modifié (L-1), écrits à part du `<label>` de leur champ.
+	// Story 87-2a : **5557** sur sa branche (5551 + 6) — les libellés `failed[]` du transfert d'un
+	// règlement en contre-prestations reçues : différé incohérent, compte de TVA du transfert (TVA
+	// due, impôt préalable), compte désigné retypé (type, rôle), TVA due égale à la créance ; reprise
+	// de l'epic (87-1b, 87-5b) : 5647 + 6 = **5653**, recompté par la garde.
 	// Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; **5655**, relevé par la garde (« expected 5655 to be 0 »).
+	// Reprise de l'Epic 85 repris (v0.27.0) dans epic/tva-6-tdfn : les deux côtés gardés ; **5790**, relevé par la garde.
+	// Correctif de la reprise (LOW de la passe ciblée, `b52fb19fe`) : **5791**, relevé par la garde
+	// (« expected 5791 to be 5790 ») — le message d'une date illisible du panneau du taux net.
+	// Story 86-3 : **5813** dans sa branche, relevé par la garde (« expected 5813 to be 5790 ») — le panneau
+	// des parts, les textes de taux net de la saisie et les deux avertissements annuels.
+	// Fusion de 86-3 dans l'epic : les deux côtés gardés ; **5814**, relevé par la garde (« expected 5814 to be 0 »).
+	// Story 108-2 (#2109, #2110) : deux sites de plus (`common-empty` des listes vides des contacts et des articles au rôle Consultation), 5545 + 2 = **5547**, confirmé par la garde.
+	// Story 108-4 (#2115) : trois sites de moins (l'avis de refus des pages de saisie et de modification d'une facture fournisseur, deux appels de `supplier-invoices-new-forbidden`, et celui des rappels, `reminders-forbidden`), 5547 − 3 = **5544**, confirmé par la garde.
+	// Story 110-7 (lot Société et réglages) : quatorze sites de plus (5545 → 5559 sur sa base), 5544 + 14 = **5558** après la fusion de l'Epic 108 (somme, à confirmer par la garde au gate de l'epic).
+	// Story 110-8 (#1890) : un site de plus (`reports-total-liabilities-and-equity`), 5558 + 1 = **5559** (relevé par la garde).
+	// Story 110-4 (ligne à pastille bleue, SameAmountReceivedLine) : deux sites de plus, 5559 + 2 = **5561** après la fusion avec la 110-8, confirmé par la garde.
+	// Story 72-6a (#2083) : les deux clés de la phrase sous la case « Client » (`contact-form-is-client-locked-hint`, `…-one`) : 4315 + 2 = **4317**, relevé par la garde.
+	// Story 72-6b (#2083) : `invoice-validate-contact-marked-client` (seconde notification de la validation) : 4317 + 1 = **4318**, relevé par la garde.
+	// Fusion de l'Epic 72 dans la release du 2026-12-22 (72-6a, 72-6b : trois sites) : les deux côtés gardés, 5561 + 3 = **5564**, à confirmer par la garde.
+	// Reprise de `main` v0.28.0 (dfe375e20) dans epic/tva-6-tdfn (2026-12-21) : les deux côtés gardés ; **5833** (5814 + (5564 − 5545)), relevé par la garde (« expected 5833 to be 0 »).
+	// Story 86-3b : **5836**, relevé par la garde (« expected 5836 to be 5833 ») — le champ « Activité »
+	// d'une ligne d'exportation : son libellé, « Non ventilée » et « inactive ».
+	// Revue de code P1 de 86-3b (M1) : **5837**, relevé par la garde (« expected 5837 to be 5836 ») —
+	// la phrase d'une activité posée qui n'est plus admise.
+	// Story 86-4b, temps A : **5849**, relevé par la garde (« expected 5849 to be 5837 ») — l'avis de
+	// méthode (trois), le refus de méthode à la validation (trois, et le chemin), la facture fournisseur
+	// en TDFN (cinq).
+	// Story 86-4b, temps B : **5851**, relevé par la garde (« expected 5851 to be 5849 ») — la phrase
+	// et l'aide du solde d'une vente en TDFN.
+	// Story 86-5b : **5877**, relevé par la garde (« expected 5877 to be 5851 ») — l'écran du décompte
+	// en TDFN (en-têtes, 415 et 479 de la méthode simple, activité, taux net manquant, détail,
+	// avertissements, parts, impôt calculé, delta, brouillon périmé, raison du dépôt).
+	// Story 86-5b, passe ciblée P2 : **5882**, relevé par la garde (« expected 5882 to be 5877 ») — la
+	// période du formulaire, l'année entière de la concordance annuelle, et les libellés du crédit
+	// d'impôt des deux concordances en méthode simple.
+	// Story 86-5b, passe ciblée P3 : **5883**, relevé par la garde (« expected 5883 to be 5882 ») — la
+	// mention des lignes non comptées d'une méthode simple.
+	// Story 86-5b, passe ciblée P4 : **5888**, relevé par la garde (« expected 5883 to be 5888 ») — les
+	// quatre avis du compte de TVA due d'une méthode simple et le titre court des corrections.
+	// Story 86-5b, revue P5 : **5891**, relevé par la garde (« expected 5891 to be 5888 ») — l'écart et le
+	// panneau de comptabilisation d'une méthode simple (deux clés neuves, l'indication réemployée).
+	// Story 86-5b, passe ciblée P6 : **5892**, relevé par la garde (« expected 5892 to be 5891 ») — la phrase
+	// de l'écriture manuelle d'un décompte en méthode simple, une seule clé (`vatReturnSimpleManualEntry`).
+	// Story 86-5b, revue P7 : **5893**, relevé par la garde (« expected 5893 to be 5892 ») — « seulement
+	// l'écart » (`vatReturnSimpleManualEntryDelta`) ; la phrase de l'écriture n'est plus répétée à l'écart.
+	// Story 111-4 (#2180) : `homepage-bank-balance-unavailable-readonly` : 5564 + 1 = **5565**, relevé par la garde.
+	// Story 111-6 (#1813) : `admin-backup-auto-retention-error`, fusionnée dans l'Epic 111 après la 111-4 : 5565 + 1 = **5566**, relevé par la garde.
+	// Story 111-8 (#1826) : deux sites neufs (`reminders-cancel-collected-by`, `…-row`), fusionnée dans l'Epic 111 après la 111-6 : 5566 + 2 = **5568**, recompté par la garde.
+	// Story 111-9 (#1033) : `reconciliation-failed-settlement-account-is-credit-card`, fusionnée dans l'Epic 111 après la 111-8 : 5568 + 1 = **5569**, relevé par la garde.
+	// Story 111-10 (#2198, #2199, #2200) : `reconciliation-rules-error-priority-invalid`, `bank-import-profile-errors-integer-required`, `vat-settings-year-invalid`, fusionnée dans l'Epic 111 après la 111-9 : 5569 + 3 = **5572**, relevé par la garde.
+	// Story 112-5a (#1775, #1222) : écrans de facture câblés (30 sites de plus, dont la ligne créanciers de l'assistant), 5564 + 30 = **5594**, relevé par la garde.
+	// Revue P1 de la 112-5a (R1-1) : 19 sites de plus (formulaire 6, fiche 5, ContactPicker 2, ProductPicker 6 et « TVA » ; relevé par la garde), 5594 + 19 = **5613**.
+	// Story 112-5b (#1925) : `dunning-fee-account-archived` (marque « (archivé) » du compte de frais de rappel) : 5564 + 1 = **5565**, relevé par la garde.
+	// Fusion de la 112-5b dans l'Epic 112 : 5613 + 1 = **5614**, relevé par la garde.
+	// Fusion des Epics 111 et 112 dans la release du 2026-12-23 : les deux côtés gardés, 5564 + 8 (Epic 111) + 50 (Epic 112) = **5622**, à confirmer par la garde.
+	// Story 113-1 (#2072) : quatre sites de plus (l'écran neutre de l'assistant : titre, phrase, bouton de déconnexion ; la bannière du non-administrateur : 1), 5564 + 4 = **5568**, relevé par la garde (`expected 5568 to be 5564`).
+	// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés, 5622 + 4 (113-1) = **5626**, à confirmer par la garde.
+	// Reprise de `main` v0.29.0 dans epic/tva-6-tdfn (2026-12-24) : les deux côtés gardés ; **5955** (5893 + (5626 − 5564)), à confirmer par la garde.
+	// Story 86-9 (C-9-19) : huit sites neufs, un par raison et origine (`vat-form-line-not-served-…`), 5955 + 8 = **5963**, relevé par la garde.
+	// Story 86-9 (C-9-20) : ce qu'est la ligne puis le geste (`vat-form-line-not-served-what-…`, `-gesture-…`), et les lignes
+	// à confirmer au dépôt (`vat-returns-line(s)-not-counted-…`) : 5963 + 17 = **5980**, relevé par la garde.
+	// Relevé le 2026-12-25 (Story 86-9, revue Pt2p2) : empêchements nommés, montants omis et confirmation du fichier
+	// XML, moins le geste « code au chiffre 415 » retiré : 5980 + 27 = **6007**, relevé par la garde.
+	// Revue Pt2p3 (L2, L3) : l'empêchement d'un règlement multiple ou groupé et les deux totaux de la méthode
+	// effective : 6007 + 3 = **6010**, relevé par la garde.
+	// Revue Pt2p4 : l'empêchement d'une facture fournisseur annulée qui se compense, et sa phrase : 6010 + 2 = **6012**.
+	// Reprise de l'Epic 85 finale (32c3fe515) dans epic/tva-7-recu : les deux côtés gardés ; **5818**, relevé par la garde (« expected 5818 to be 0 »).
+	// Reprise de l'Epic 85 finale, `DateInput` du panneau des acomptes (#1897) : **5819**, relevé par la garde
+	// (« expected 5819 to be 5818 ») — le refus d'une échéance illisible (`common-err-date-format`) ;
+	// revue P1 de la reprise (M-1) : **5820** (« expected 5820 to be 5819 ») — le refus d'une échéance vide
+	// (`vat-instalments-due-date-required`).
+	// Reprise de `main` v0.28.0 (dfe375e20) dans epic/tva-7-recu (2026-12-21) : les deux côtés gardés ;
+	// 5820 + (5564 − 5545) = **5839**, confirmé par la garde.
+	// Story 87-2b : trois sites de plus — le motif d'annulation d'une facture fournisseur payée en
+	// contre-prestations reçues (`supplier-invoices-cancel-blocked-paid-with-vat-transfer`) et les deux
+	// libellés `failed[]` d'un compte de TVA du transfert égal au compte créanciers
+	// (`reconciliation-failed-vat-recoverable-account-is-payable-account`, `…-vat-payable-…`) :
+	// **5842**, relevé par la garde (« expected 5842 to be 5839 »).
+	// Revue d'intégration de 87-2b (M-1) : le libellé `failed[]` d'un différé incohérent d'une facture
+	// fournisseur (`reconciliation-failed-supplier-vat-deferred-inconsistent`) : **5843**, relevé par la
+	// garde (« expected 5843 to be 5842 »).
+	// Story 87-3b : les sites de l'écran de la transition convenu ↔ reçu (`vat-mode-transition/`), du bloc des
+	// comptes différés de la concordance, des réglages et des motifs de la fiche fournisseur et du verrou
+	// d'une écriture : **5951**, relevé par la garde ; revue P1 de 87-3b (numéros des écritures, blocages) : **5955** ; revue P2 (motif des codes
+	// TVA d'une écriture de transition) : **5956**, relevés par la garde.
 	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
-	sitesTotal: 5736,
+	// Reprise de la v0.29.0 (`reprise/v0.29.0`) dans epic/tva-7-recu (2026-12-24) : les deux côtés
+	// gardés ; **6018**, relevé par la garde (« expected 6018 to be 0 »).
+	// Story 87-6a2 : dix libellés `failed[]` par motif du différé incohérent, six de la pièce à re-différer
+	// (motif, texte, signal, deux côtés, ligne), l'en-tête d'une écriture de transition, la mention du
+	// rectificatif ; deux sites « TVA » du rôle remplacés par `lineRoleLabel` : **6034**, relevé par la
+	// garde (« expected 6034 to be 6018 »).
+	// Fusion du contrat de la revue P1 de 87-6a1 (`3abe6f4f5`, 6018 → 6019 de son côté) : les deux côtés gardés ;
+	// **6035**, relevé par la garde après la remédiation P1 de 87-6a2 (« expected 6035 to be 0 »).
+	// Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 5736 + 276 (Epic 86) + 299 (Epic 87) = **6311**.
+	// Remédiation P1 de la jonction : le refus d'une pièce en attente dans une année en TDFN
+	// (`reconciliation-failed-vat-deferred-document`) : **6312**, relevé par la garde.
+	sitesTotal: 6312,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
 	// depuis la même colonne : cinquième ensemble ouvert, nommé ci-dessous.
-	sitesNonResolus: 33,
+	// Story 87-1b : **33 → 34** — le libellé d'un rôle différé (`VatDeferredAccounts.svelte`, par
+	// `accountRoleKey`, la même forme que les trois sites déjà comptés : plan comptable, bilan,
+	// soldes d'ouverture). Famille close (`account-role-*`, quatorze rôles de `ACCOUNT_ROLES`),
+	// réemployée sans clé neuve (fiche 87-1b, AC-1) ; une clé littérale y violerait la règle de
+	// propriété des clés (`account-` hors de `features/vat-settings/`).
+	sitesNonResolus: 34,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
 	// csv-line-error-label.ts` (`bank-import-csv-errors-`), table littérale des codes
@@ -1941,13 +2051,20 @@ const ATTENDU = {
 	// et `invoices-not-coded-` (les raisons de `VAT_DOCUMENT_NOT_CODED`).
 	// Story 85-7b (AC-12) : **32 → 33** — même fichier, `invoices-uncounted-` (les lignes
 	// d'acquisition et de TVA seule qu'une année non servie ne compte pas).
-	sitesGabarit: 33,
+	// Story 86-2 (AC-12) : **33 → 35** — `lib/features/vat-activities/vat-activities-labels.ts`, deux
+	// tables closes, un site chacune : `vat-activities-refusal-` et `vat-activities-warning-`.
+	// Story 86-3 : **35 → 36** — `vatActivityWarningText`, second site de `vat-activities-warning-`.
+	sitesGabarit: 36,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 29 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 34 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story 86-2 : 32 → 34, avec `vat-activities-refusal-` et `vat-activities-warning-` — les refus et
+ * les avertissements de l'écran des activités TVA ; recompté sur la table le 2026-12-18 — le « 29 »
+ * écrit ici avant cette story était déjà en retard de trois entrées.)
  *
  * (Story 84-6b : 27 → 29, avec `vat-returns-documents-kind-` et `vat-returns-documents-` — les
  * genres d'une pièce d'un dépôt et les avertissements connus de son ajout ; recompté sur la table.)
@@ -2055,10 +2172,20 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-method-': ['effective', 'net-tax-rate', 'flat-rate'],
 	// Story 81-5a (AC-6) — `lib/features/journal-entries/vat-entry-warnings.ts`.
 	// Story 85-8a1 (AC-5) : le code d'achat sur un compte de produit.
-	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date', 'purchase-code-on-revenue'],
+	'journal-entries-vat-warning-': [
+		'amount-deviation',
+		'rate-missing-at-date',
+		'purchase-code-on-revenue',
+		'net-rate-missing',
+		'net-rate-missing-other',
+		'net-rate-method-mismatch',
+		// Story 86-9 (R-10) : la ligne que le formulaire de la période ne comptera pas.
+		'line-not-served-by-method'
+	],
 	// Story 85-4b (AC-8) — `lib/features/invoices/invoice-warnings.ts`, deux tables closes : les
 	// avertissements d'une écriture de document (variantes de pays et de taux comprises), et les
-	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b en retire `received`).
+	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b reformule `received`
+	// (TDFN et forfait en reçu)).
 	'invoices-warning-': [
 		'rate-from-code', 'rate-missing-at-date', 'amount-deviation', 'proposal-not-applied',
 		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number',
@@ -2070,13 +2197,21 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'amount-deviation-group', 'rate-missing-at-date-group',
 		// Story 85-6b2 (AC-4) : les avertissements de la case d'autoliquidation (trois cas du client).
 		'reverse-charge-country-unknown', 'reverse-charge-country-not-eu', 'reverse-charge-no-vat-number',
-		'reverse-charge-code-unchecked', 'reverse-charge-with-swiss-vat'
+		'reverse-charge-code-unchecked', 'reverse-charge-with-swiss-vat',
+		// Story 87-6a1 (revue P1, M-3) : l'annulation d'un règlement après la transition reçu → convenu.
+		'deferred-restored-after-transition',
+		// Story 87-6c (AC-11) : le côté de cet avertissement, pour une facture fournisseur.
+		'deferred-restored-side-purchase', 'deferred-restored-side-sale'
 	],
 	// Story 85-5 : les raisons d'une diminution (avoir, solde).
+	// Story 86-4b (AC-4) : `net-tax-rate` et `flat-rate` retirées (TDFN et taux forfaitaire convenus
+	// sont servis) ; les raisons neuves de la vente d'une autre forme et du compte de charge.
 	'invoices-not-coded-': [
-		'net-tax-rate',
-		'flat-rate',
 		'received',
+		'sale-method-differs',
+		'sale-method-differs-tdfn',
+		'sale-method-differs-separate-vat',
+		'expense-nature-account',
 		'origin-not-coded',
 		// Story 85-8a1 (AC-1) : le repli d'une vente codée d'un code d'achat.
 		'purchase-code-on-sale',
@@ -2150,7 +2285,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'tax-on-untaxed-code', 'line-outside-registration', 'non-deductible-not-split',
 		'correction-negative', 'rate-of-other-period',
 		// Story 85-8a1 (AC-6) : le dixième code.
-		'purchase-code-on-revenue'
+		'purchase-code-on-revenue',
+		// Story 86-5a1 (AC-29) : les trois codes de la méthode simple.
+		'line-not-served-by-method', 'net-rate-missing', 'net-rate-method-mismatch'
 	],
 	'vat-form-unavailable-': ['year-not-set', 'not-registered', 'method-not-served', 'consideration-not-served'],
 	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly'],
@@ -2168,7 +2305,14 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// (`VAT_DOCUMENT_ALREADY_ATTACHED`, `VAT_XML_SENT_DIFFERS`) ; un code inconnu s'affiche par le
 	// message du serveur.
 	'vat-returns-documents-kind-': ['xml-sent', 'portal-pdf', 'other'],
-	'vat-returns-documents-': ['already-attached', 'xml-differs']
+	'vat-returns-documents-': ['already-attached', 'xml-differs'],
+	// Story 86-2 (AC-12) — `lib/features/vat-activities/vat-activities-labels.ts`.
+	'vat-activities-refusal-': [
+		'activity-duplicate', 'activity-not-found', 'activity-in-use', 'net-rate-technical-mismatch'
+	],
+	'vat-activities-warning-': [
+		'net-rate-method-mismatch', 'share-above-threshold', 'net-rate-lapsed', 'net-rate-changed-after-filing'
+	]
 };
 
 /**
@@ -2284,7 +2428,10 @@ const CARDINALITES: Record<string, number> = {
 	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length,
 	// Story 84-6b (AC-13) : LUES depuis la production, comme les précédentes.
 	'vat-returns-documents-kind-': Object.keys(VAT_RETURN_DOCUMENT_KIND_LABELS).length,
-	'vat-returns-documents-': Object.keys(VAT_DOCUMENT_WARNING_LABELS).length
+	'vat-returns-documents-': Object.keys(VAT_DOCUMENT_WARNING_LABELS).length,
+	// Story 86-2 (AC-12) : LUES depuis la production, comme les précédentes.
+	'vat-activities-refusal-': Object.keys(VAT_ACTIVITIES_REFUSAL_LABELS).length,
+	'vat-activities-warning-': Object.keys(VAT_ACTIVITIES_WARNING_LABELS).length
 };
 
 /**
@@ -2424,7 +2571,10 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-',
 	// Story 84-6b — les genres d'une pièce et les avertissements de son ajout.
 	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-kind-',
-	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-'
+	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-',
+	// Story 86-2 (AC-12) — les deux tables de l'écran des activités.
+	'lib/features/vat-activities/vat-activities-labels.ts  vat-activities-refusal-',
+	'lib/features/vat-activities/vat-activities-labels.ts  vat-activities-warning-'
 ];
 
 /**

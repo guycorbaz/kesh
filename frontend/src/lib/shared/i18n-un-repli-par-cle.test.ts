@@ -348,19 +348,35 @@ const PREFIXES = [
 // Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
 // Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
 // Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
-// Story 108-4 (#2115) : la clé `supplier-invoices-new-forbidden` (avis retiré) sort du domaine : 545 − 1 = **544**, confirmé par la garde.
-// Story 112-5a (#1222) : la clé `onboarding-done-todo-payable` entre au domaine : 544 + 1 = **545**, relevé par la garde.
-// Story 113-1 (#2072) : les trois clés de l'écran neutre de l'assistant (`onboarding-admin-only-title`, `-text`, `-logout`) : 544 + 3 = **547**, relevé par la garde (« expected 547 to be 544 »).
-// Fusion de l'Epic 113 dans la release du 2026-12-23 : les deux côtés gardés ; 545 + 3 (113-1) = **548**, à confirmer par la garde.
 // Story 85-7b : **588**, relevé par la garde (« expected 588 to be 533 ») — ligne codée, bascule
 // HT / TTC, totaux du miroir, colonnes et refus de la fiche ; `-line-ht` et `-line-total` retirées.
 // Revue de code P3 de la Story 85-5 : 534, relevé par la garde (« expected 534 to be 533 ») —
 // `supplier-invoices-cancel-blocked-vat-period-filed`.
 // Fusion de 85-5 dans l'epic : les deux côtés gardés, recompté par la garde : **589**
 // (« expected 589 to be 0 »).
+// Reprise de l'Epic 85 (8a8c82df6) dans epic/tva-7-recu, après l'Epic 104 : les deux côtés
+// gardés, recompté par la garde : **590** (« expected 590 to be 0 »). (Ligne rétablie par la
+// Story 87-6b, effacée par la reprise de l'Epic 85 finale.)
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 545 + (589 − 533) = **601**, relevé par la garde (« expected 601 to be 0 »).
+// Story 108-4 (#2115) : la clé `supplier-invoices-new-forbidden` (avis retiré) sort du domaine : 545 − 1 = **544**, confirmé par la garde.
+// Reprise de `main` v0.28.0 (dfe375e20) dans epic/tva-6-tdfn (2026-12-21) : les deux côtés gardés ; 601 + (544 − 545) = **600**, relevé par la garde (« expected 600 to be 0 »).
+// Story 86-4b (AC-7) : **605**, relevé par la garde (« expected 605 to be 600 ») — cinq clés
+// `supplier-invoices-*` de la facture fournisseur en TDFN (`vat-only-note-tdfn`, `acquisition-note-tdfn`,
+// `total-vat-informative`, `sum-gross-charge`, `detail-col-gross-charge`).
+// Story 112-5a (#1222) : la clé `onboarding-done-todo-payable` entre au domaine : 544 + 1 = **545**, relevé par la garde.
+// Story 113-1 (#2072) : les trois clés de l'écran neutre de l'assistant (`onboarding-admin-only-title`, `-text`, `-logout`) : 544 + 3 = **547**, relevé par la garde (« expected 547 to be 544 »).
+// Reprise de `main` v0.29.0 dans epic/tva-6-tdfn (2026-12-24) : les deux côtés gardés ; 605 + (548 − 544) = **609**, à confirmer par la garde.
+// Reprise de `main` v0.28.0 (dfe375e20) dans epic/tva-7-recu (2026-12-21) : les deux côtés gardés ; 601 + (544 − 545) = **600**, confirmé par la garde.
+// Story 87-2b : `supplier-invoices-cancel-blocked-paid-with-vat-transfer` (le motif d'une facture payée
+// en contre-prestations reçues) : **601**, relevé par la garde (« expected 601 to be 600 »).
+// Story 87-3b : les deux motifs de la transition TVA à l'annulation (`supplier-invoices-cancel-blocked-vat-
+// transition-posted-for-piece`, `…-vat-transition-reversed`, clés de 87-3a lues par l'écran) : **603**,
+// relevé par la garde (« expected 603 to be 601 »).
 // Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 548 + (601 − 545) = **604**, relevé par la garde (« expected 604 to be 0 »).
-const CLES_RELEVEES = 604;
+// Reprise de la v0.29.0 (`reprise/v0.29.0`) dans epic/tva-7-recu (2026-12-24) : les deux côtés gardés ;
+// **607**, relevé par la garde (« expected 607 to be 0 »).
+// Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 604 + 5 (Epic 86) + 3 (Epic 87) = **612**.
+const CLES_RELEVEES = 612;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

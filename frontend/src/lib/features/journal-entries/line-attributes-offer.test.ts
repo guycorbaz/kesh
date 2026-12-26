@@ -14,6 +14,7 @@ import {
 	hasOwnershipGuard,
 	isRevaluation,
 	isVatSettlementEntry,
+	isVatTransitionEntry,
 	lineAttributesNeedsVatStatus,
 	lineAttributesOffered,
 	type LineAttributesOfferInput
@@ -102,6 +103,16 @@ describe('lineAttributesOffered — visibilité du bouton', () => {
 
 	it('écriture de pièce d’une période verrouillée : présent (TVA avec accusé)', () => {
 		expect(lineAttributesOffered(input(blocked('OWNED_BY_INVOICE', 'OWNED_BY_INVOICE', VERROU)))).toBe(true);
+	});
+
+	// Story 87-3b (revue P1, L-1) — l'écriture d'une transition TVA : ses codes TVA sont fermés ; le
+	// bouton s'offre pour le libellé et les projets, et le statut de la date n'est jamais lu pour elle.
+	// Limite écrite : sur sa contre-passation, `IS_A_REVERSAL` masque le motif (le serveur refuse).
+	it('écriture de transition TVA : TVA fermée, bouton pour le libellé et les projets', () => {
+		expect(isVatTransitionEntry(blocked('VAT_TRANSITION_ENTRY'))).toBe(true);
+		expect(isVatTransitionEntry(blocked('PERIOD_LOCKED'))).toBe(false);
+		expect(lineAttributesOffered(input(coded(blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL))))).toBe(true);
+		expect(lineAttributesNeedsVatStatus({ entry: blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL), role: 'Admin', vatCodes: ACTIF })).toBe(false);
 	});
 
 	it('réévaluation reconnue : absent', () => {

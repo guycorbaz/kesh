@@ -627,6 +627,14 @@ pub enum ModificationGuard {
     /// /api/v1/letterings/{key}`), puis se modifie. `code` est le code affiché
     /// du **premier** groupe de l'écriture (ordre `id` des lignes).
     Lettered { code: String },
+    /// Story 87-3a (revue P4, M-1, D-18) — une **écriture de transition** convenu
+    /// ↔ reçu (art. 106 OTVA), ou la contre-passation d'une telle écriture : elle
+    /// ne se modifie ni ne se supprime, et ses attributs de TVA ne se recodent pas
+    /// (revue P5, M-1) — une transition se défait par la contre-passation de ses
+    /// écritures. Pour le `PUT`, le `DELETE` et le libellé, `IS_A_REVERSAL` gèle
+    /// déjà la contre-passation avant elle ; pour le recodage de la TVA, seule
+    /// cette garde la couvre. `year` est l'année de la transition.
+    VatTransitionEntry { year: i64 },
 }
 
 impl ModificationGuard {
@@ -637,6 +645,7 @@ impl ModificationGuard {
             Self::Owned { blocker, .. } => blocker.code(),
             Self::DetachedSupplierSettlement { .. } => "DETACHED_SUPPLIER_SETTLEMENT",
             Self::Lettered { .. } => "ENTRY_LETTERED",
+            Self::VatTransitionEntry { .. } => "VAT_TRANSITION_ENTRY",
         }
     }
 
@@ -649,7 +658,7 @@ impl ModificationGuard {
                 supplier_invoice_id,
                 ..
             } => Some(*supplier_invoice_id),
-            Self::Lettered { .. } => None,
+            Self::Lettered { .. } | Self::VatTransitionEntry { .. } => None,
         }
     }
 
@@ -663,6 +672,7 @@ impl ModificationGuard {
                 ..
             } => supplier_invoice_label.clone(),
             Self::Lettered { code } => Some(code.clone()),
+            Self::VatTransitionEntry { .. } => None,
         }
     }
 }
@@ -1124,6 +1134,33 @@ pub enum SettlementCancelBlocker {
     /// a été téléchargé, faire libérer la facture par un administrateur (Story
     /// 89-1) — et qu'il serait vain avant un exercice clos.
     SupplierInvoiceInPaymentBatch,
+    /// Story 87-2b (AC-9, C-2b-5, C-2b-6) — annulation d'une facture
+    /// fournisseur **payée** dont le paiement a transféré l'impôt préalable
+    /// différé (contre-prestations reçues) : critère lu **par facture**, sur le
+    /// reste différé de la pièce (au moins un reste non nul, ou une lecture
+    /// incohérente). Contre-passer l'achat rendrait le compte différé négatif et
+    /// laisserait l'impôt préalable déduit pour une prestation annulée : le
+    /// paiement s'annule d'abord (annulation, ou dé-rapprochement, du groupe
+    /// entier pour un membre d'un paiement groupé), puis la facture.
+    ///
+    /// **Place** : après « brouillon » et « annulée », avant la queue de
+    /// l'achat. **Code neuf** : `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`.
+    SupplierInvoicePaidWithVatTransfer,
+    /// Story 87-3a (AC-11, C-3a-10) — annulation d'une facture fournisseur dont
+    /// une écriture de transition convenu ↔ reçu (art. 106 OTVA) contribue
+    /// encore au différé : contre-passer d'abord la transition. **Place** : après
+    /// `SupplierInvoicePaidWithVatTransfer`, avant la queue de l'achat. Code
+    /// `VAT_TRANSITION_POSTED_FOR_PIECE` (celui du refus détaillé
+    /// `DbError::VatTransitionPostedForPiece`, même fait).
+    VatTransitionPostedForPiece,
+    /// Story 87-3a (revue P6, D-19 étendue en remédiation P7) — annulation d'une
+    /// facture fournisseur dont une écriture de transition convenu ↔ reçu a été
+    /// contre-passée : l'annulation contre-passe l'achat à sa date, avant la
+    /// contre-passation de la transition, et déplacerait l'impôt préalable de
+    /// période. **Place** : juste après `VatTransitionPostedForPiece`. Code
+    /// `VAT_TRANSITION_REVERSED_FOR_PIECE` (celui du refus détaillé
+    /// `DbError::VatTransitionReversedForPiece`, même fait).
+    VatTransitionReversedForPiece,
 }
 
 impl SettlementCancelBlocker {
@@ -1135,7 +1172,9 @@ impl SettlementCancelBlocker {
     /// [`DbError::LetteringAllLinesInClosedPeriods`], `MATCHED_BANK_TRANSACTION`,
     /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`],
     /// `FISCAL_YEAR_INVALID`) :
-    /// un même fait ne reçoit pas un second nom.
+    /// un même fait ne reçoit pas un second nom. Seul fait neuf :
+    /// `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (Story 87-2b), qu'aucun autre
+    /// code ne nommait.
     pub fn code(self) -> &'static str {
         match self {
             Self::BankTransactionNotReconciled => "BANK_TRANSACTION_NOT_RECONCILED",
@@ -1152,6 +1191,9 @@ impl SettlementCancelBlocker {
             Self::VatPeriodFiled => "VAT_PERIOD_FILED",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
+            Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",
+            Self::VatTransitionPostedForPiece => "VAT_TRANSITION_POSTED_FOR_PIECE",
+            Self::VatTransitionReversedForPiece => "VAT_TRANSITION_REVERSED_FOR_PIECE",
         }
     }
 }
@@ -1588,6 +1630,26 @@ pub enum RefusDocumentTva {
     /// Ligne chiffrée sans code à la validation d'une année servie
     /// (`400 VAT_CODE_REQUIRED`, AC-7, C-0-8).
     CodeRequired { lines: Vec<LigneSansCode> },
+    /// Story 86-4c (AC-2, AC-4, C-4c-1) — à la validation d'une facture d'une
+    /// année en TDFN ou au taux forfaitaire (convenu), une ligne chiffrée dont le
+    /// code est une vente imposable **sans activité** : `400
+    /// VAT_CODE_NOT_VALID_FOR_METHOD` (le code du rang 4), `details { line,
+    /// vatCodeId, vatCode, reason: "activity_missing" }` ; `vat_code` = le code
+    /// court.
+    CodeWithoutActivity {
+        line: usize,
+        vat_code_id: i64,
+        vat_code: String,
+    },
+    /// Story 86-4c (AC-16, art. 77 al. 3 et 97 al. 3 OTVA) — à la même
+    /// validation, une ligne chiffrée au code de vente à option (chiffre 205) :
+    /// `400 VAT_CODE_NOT_VALID_FOR_METHOD`, `details { line, vatCodeId, vatCode,
+    /// reason: "option_not_allowed" }`.
+    OptionNotAllowed {
+        line: usize,
+        vat_code_id: i64,
+        vat_code: String,
+    },
     /// Un champ de codage (`vatCodeId`, `productId`) sur une ligne non chiffrée
     /// (`400 VALIDATION_ERROR`, `details { line, field }`).
     UnpricedLineField { line: usize, field: &'static str },
@@ -1662,6 +1724,10 @@ impl RefusDocumentTva {
             Self::ProductNotFound { .. } => "INVOICE_LINE_PRODUCT_NOT_FOUND",
             Self::PriceTypeNotServed { .. } => "PRICE_TYPE_NOT_SERVED",
             Self::CodeRequired { .. } => "VAT_CODE_REQUIRED",
+            // Story 86-4c (C-4c-1) : le code du rang 4, jamais un second littéral.
+            Self::CodeWithoutActivity { .. } | Self::OptionNotAllowed { .. } => {
+                kesh_core::accounting::vat_lines::CodeRefusTva::NotValidForMethod.as_str()
+            }
             Self::UnpricedLineField { .. } => "VALIDATION_ERROR",
             Self::ContactVatNumberInvalid { .. } => "CONTACT_VAT_NUMBER_INVALID",
             Self::SupplierLineVatNotBelowGross { .. } => "SUPPLIER_LINE_VAT_NOT_BELOW_GROSS",
@@ -2732,6 +2798,100 @@ pub enum DbError {
         expected: Vec<(rust_decimal::Decimal, rust_decimal::Decimal)>,
     },
 
+    /// Story 87-1a (AC-4, AC-12, registre C-0-3) — une pièce d'une année en
+    /// **contre-prestations reçues** écrit sa TVA sur le compte différé du rôle
+    /// `role` (`VatPayableDeferred`, `VatRecoverableDeferred`), et **aucun** compte
+    /// actif, imputable, en CHF de la société ne le porte. Rien n'est écrit (la
+    /// transaction est annulée, aucun numéro consommé). HTTP **400
+    /// `VAT_DEFERRED_ACCOUNT_MISSING`**, `details: { accountRole }`.
+    #[error("Aucun compte ne porte le rôle {role:?}")]
+    VatDeferredAccountMissing {
+        /// Le rôle de compte différé demandé.
+        role: kesh_core::chart_of_accounts::AccountRole,
+    },
+
+    /// Story 87-1a (AC-4, AC-12, registre C-0-3) — **plusieurs** comptes actifs,
+    /// imputables, en CHF de la société portent le rôle différé `role` : Kesh ne
+    /// choisit pas entre eux. Rien n'est écrit. HTTP **400
+    /// `VAT_DEFERRED_ACCOUNT_AMBIGUOUS`**, `details: { accountRole, accountIds }`.
+    #[error("Plusieurs comptes portent le rôle {role:?}")]
+    VatDeferredAccountAmbiguous {
+        /// Le rôle de compte différé demandé.
+        role: kesh_core::chart_of_accounts::AccountRole,
+        /// Les comptes qui le portent, triés croissants.
+        account_ids: Vec<i64>,
+    },
+
+    /// Story 87-3a (AC-11, C-3a-10) — un geste qui contre-passe l'écriture
+    /// d'origine d'une pièce (avoir, dévalidation, annulation d'une facture
+    /// fournisseur ouverte, repassage en brouillon) est refusé quand une écriture
+    /// de transition convenu ↔ reçu (art. 106 OTVA) de la pièce est vivante (revue
+    /// P6, M-1), ou qu'une transition retouchée y contribue encore au reste
+    /// différé : il laisserait la TVA corrigée deux fois, ou jamais. Le chemin :
+    /// contre-passer d'abord l'écriture de transition de la pièce. Rien n'est
+    /// écrit.
+    ///
+    /// HTTP **409 `VAT_TRANSITION_POSTED_FOR_PIECE`**, `details { pieceKind,
+    /// pieceId, journalEntryIds }` ; un message par geste.
+    #[error("Geste refusé : une écriture de transition TVA porte sur la pièce")]
+    VatTransitionPostedForPiece {
+        /// Le geste refusé (choisit le message).
+        geste: crate::repositories::vat_mode_transitions::GesteSurPiece,
+        /// La pièce.
+        piece: crate::repositories::vat_transfert::PieceRef,
+        /// Les écritures de transition vivantes de la pièce.
+        journal_entry_ids: Vec<i64>,
+    },
+
+    /// Story 87-2a (AC-4, AC-6, AC-12, C-2a-9) — le **différé de TVA** d'une pièce
+    /// écrite en contre-prestations reçues ne permet pas d'écrire un transfert
+    /// juste au règlement : reste de sens contraire, impôt sans base ou base sans
+    /// impôt au dernier règlement, deux comptes différés d'un même côté pour un
+    /// code, ou reste du côté contraire à la pièce (`reason`, valeurs de
+    /// `kesh_core::accounting::vat_transfert::MotifIncoherence::as_str`). Ces
+    /// états naissent d'un recodage manuel des lignes différées ou de données
+    /// anciennes ; Kesh refuse au lieu d'écrire faux. Rien n'est écrit.
+    ///
+    /// HTTP **409 `VAT_DEFERRED_BALANCE_INCONSISTENT`**, `details { invoiceId |
+    /// supplierInvoiceId, vatCodeId, vatCode, taxRemaining, baseRemaining, reason }`.
+    /// Story 87-3a (revue P6, M-2, D-19) — l'avoir daté **avant** la dernière
+    /// contre-passation d'une écriture de transition de la facture, ou la
+    /// dévalidation d'une facture qui a porté une écriture de transition
+    /// contre-passée (elle supprimerait la vente à sa date, avant la
+    /// contre-passation) : la TVA serait corrigée dans une autre période que celle
+    /// de la contre-passation. Le chemin : un avoir daté au plus tôt de
+    /// `reversed_on`. Rien n'est écrit.
+    ///
+    /// HTTP **409 `VAT_TRANSITION_REVERSED_FOR_PIECE`**, `details { pieceKind,
+    /// pieceId, reversedOn, journalEntryIds }` ; un message par geste.
+    #[error("Geste refusé : la transition TVA de la pièce a été contre-passée le {reversed_on}")]
+    VatTransitionReversedForPiece {
+        /// Le geste refusé (choisit le message).
+        geste: crate::repositories::vat_mode_transitions::GesteSurPiece,
+        /// La pièce.
+        piece: crate::repositories::vat_transfert::PieceRef,
+        /// La date de la dernière contre-passation d'une écriture de transition.
+        reversed_on: chrono::NaiveDate,
+        /// Les contre-passations des écritures de transition de la pièce.
+        journal_entry_ids: Vec<i64>,
+    },
+
+    #[error("Différé de TVA incohérent (code {vat_code_id}, {reason})")]
+    VatDeferredBalanceInconsistent {
+        /// La pièce réglée.
+        piece: crate::repositories::vat_transfert::PieceRef,
+        /// Le code TVA en cause.
+        vat_code_id: i64,
+        /// Le code lisible (`vat_codes.code`), lu par le dépôt avec les lignes.
+        vat_code: String,
+        /// L'impôt restant, positif dans le sens du côté.
+        tax_remaining: rust_decimal::Decimal,
+        /// La base restante, positive dans le sens du côté.
+        base_remaining: rust_decimal::Decimal,
+        /// Le motif (`details.reason`).
+        reason: &'static str,
+    },
+
     /// Un avoir ne peut pas viser cette facture : elle porte un **règlement**,
     /// même partiel (Story 25-4-a, #456).
     ///
@@ -3584,6 +3744,19 @@ pub enum SettlementAccountRole {
     /// Le compte de produit des frais de rappel des réglages de rappel (Story
     /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
     DunningFeeIncome,
+    /// Story 87-2a (AC-10) — le compte de TVA due des réglages
+    /// (`default_vat_payable_account_id`), qui reçoit le **transfert** d'un
+    /// règlement en contre-prestations reçues. Retiré par la Story 85-1 (plus de
+    /// constructeur), recréé ici ; remède : en désigner un autre dans
+    /// Administration → Facturation. Depuis la Story 87-2b, aussi la TVA due
+    /// d'une **acquisition** transférée au paiement d'une facture fournisseur
+    /// (`claim: payable`).
+    VatPayable,
+    /// Story 87-2b (AC-7) — le compte d'impôt préalable des réglages
+    /// (`default_vat_recoverable_account_id`), qui reçoit le **transfert** du
+    /// paiement d'une facture fournisseur en contre-prestations reçues ; remède :
+    /// en désigner un autre dans Administration → Facturation.
+    VatRecoverable,
 }
 
 impl SettlementAccountRole {
@@ -3593,6 +3766,8 @@ impl SettlementAccountRole {
             Self::Counterparty => "counterparty",
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
+            Self::VatPayable => "vat_payable",
+            Self::VatRecoverable => "vat_recoverable",
             Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
@@ -3758,6 +3933,11 @@ impl DbError {
             Self::CreditNoteRevenueAccountsArchived(_) => "CREDIT_NOTE_REVENUE_ACCOUNT_ARCHIVED",
             Self::CreditNoteBlockedBySettlement { .. } => "CREDIT_NOTE_INVOICE_SETTLED",
             Self::SaleVatNotFound { .. } => "SALE_VAT_NOT_FOUND",
+            Self::VatDeferredAccountMissing { .. } => "VAT_DEFERRED_ACCOUNT_MISSING",
+            Self::VatDeferredAccountAmbiguous { .. } => "VAT_DEFERRED_ACCOUNT_AMBIGUOUS",
+            Self::VatDeferredBalanceInconsistent { .. } => "VAT_DEFERRED_BALANCE_INCONSISTENT",
+            Self::VatTransitionPostedForPiece { .. } => "VAT_TRANSITION_POSTED_FOR_PIECE",
+            Self::VatTransitionReversedForPiece { .. } => "VAT_TRANSITION_REVERSED_FOR_PIECE",
             // ⚠️ Le code EXPOSÉ est celui du `ReversalBlocker` (huit valeurs) ;
             // celui-ci n'est que le repli générique du mapping structuré.
             Self::EntryNotReversable { .. } => "ENTRY_NOT_REVERSABLE",
@@ -3968,6 +4148,8 @@ mod tests {
             SettlementAccountRole::Counterparty,
             SettlementAccountRole::Rounding,
             SettlementAccountRole::WriteOffNature,
+            // Story 87-2a (AC-10) : recréé.
+            SettlementAccountRole::VatPayable,
         ] {
             let err = DbError::SettlementCounterpartyIsClaimAccount {
                 account_id: 1,
@@ -4010,6 +4192,27 @@ mod tests {
             SettlementAccountRole::WriteOffNature.as_str(),
             "write_off_nature"
         );
+        // Story 87-2a (AC-10) — le rôle de la TVA due d'un transfert, recréé.
+        assert_eq!(SettlementAccountRole::VatPayable.as_str(), "vat_payable");
+        // Story 87-2b (AC-7) — l'impôt préalable du transfert fournisseur.
+        assert_eq!(
+            SettlementAccountRole::VatRecoverable.as_str(),
+            "vat_recoverable"
+        );
+    }
+
+    /// Story 87-2a (AC-12) — le refus d'un différé de TVA incohérent.
+    #[test]
+    fn vat_deferred_balance_inconsistent_error_code() {
+        let err = DbError::VatDeferredBalanceInconsistent {
+            piece: crate::repositories::vat_transfert::PieceRef::Invoice(4),
+            vat_code_id: 7,
+            vat_code: "VN".into(),
+            tax_remaining: rust_decimal::Decimal::ONE,
+            base_remaining: rust_decimal::Decimal::ZERO,
+            reason: "tax_without_base",
+        };
+        assert_eq!(err.error_code(), "VAT_DEFERRED_BALANCE_INCONSISTENT");
     }
 
     /// Story 35-1, revue P1 (B2) — `into_number_duplicate` ne convertit que la

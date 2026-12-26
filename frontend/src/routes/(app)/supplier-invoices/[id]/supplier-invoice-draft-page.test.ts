@@ -21,6 +21,8 @@ vi.mock('$app/state', () => ({
 	page: { params: { id: '9' }, url: new URL('http://localhost/supplier-invoices/9') },
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	// Story 87-6a2 : lu par le bandeau des avertissements (`InvoiceWarnings`).
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));
@@ -351,6 +353,37 @@ describe('fiche — les gestes du cycle', () => {
 			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Validée'),
 		);
 		expect(notifySuccess).toHaveBeenCalled();
+	});
+
+	// Story 87-6a2 (reprise du contrat de 87-6a1, revue P2 M-1) : la validation d'une facture
+	// d'une année en reçu, après la transition vers le convenu, rend l'avertissement.
+	it('Valider : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` des `warnings` affiché au bandeau (mutation : warnings non retenus)', async () => {
+		const v = await rendered('draft', 'Comptable');
+		validateMock.mockResolvedValue({
+			...ofStatus('open'),
+			warnings: [
+				{ code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION', details: { tax: '81.00', year: 2027, period: 1, side: 'purchase' } },
+			],
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate'));
+		await v.findByTestId('supplier-invoice-validate-dialog');
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate-confirm'));
+		const avis = await v.findByTestId('invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION');
+		expect(avis.textContent?.trim()).toBe(
+			"Impôt préalable — Cette opération porte 81.00 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+		);
+	});
+
+	it('Valider sans avertissement : aucun bandeau', async () => {
+		const v = await rendered('draft', 'Comptable');
+		validateMock.mockResolvedValue({ ...ofStatus('open'), warnings: [] });
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate'));
+		await v.findByTestId('supplier-invoice-validate-dialog');
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate-confirm'));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Validée'),
+		);
+		expect(v.queryByTestId('invoice-warnings')).toBeNull();
 	});
 
 	it('un refus de la validation s’affiche sous son bouton, par le message du serveur', async () => {

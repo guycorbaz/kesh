@@ -1279,7 +1279,9 @@ pub fn render_plan_comptable_csv<W: Write>(
 // ============================================================================
 
 /// En-tête du CSV du formulaire de décompte, en français comme tous les CSV.
-const EN_TETE_FORMULAIRE_TVA: [&str; 19] = [
+/// Story 86-5b (AC-19, C-5b-7) : `Activité` ajoutée **en dernière position**
+/// (un lecteur qui lit les colonnes par rang ne casse pas).
+const EN_TETE_FORMULAIRE_TVA: [&str; 20] = [
     "Chiffre",
     "Taux",
     "Partie",
@@ -1299,6 +1301,7 @@ const EN_TETE_FORMULAIRE_TVA: [&str; 19] = [
     "Avertissement",
     "ID ligne",
     "ID écriture",
+    "Activité",
 ];
 
 /// Un montant **exact** (C-2-20) : notation ISO, deux décimales au moins et
@@ -1317,23 +1320,30 @@ fn format_montant_exact(montant: Decimal) -> String {
     m.to_string()
 }
 
-/// Le rang d'un chiffre dans l'ordre du formulaire : celui de `figures`
-/// (`CHIFFRES_DU_FORMULAIRE`), les chiffres par taux (3xx, 38x) à leur rang
+/// Le rang d'un chiffre dans l'ordre du formulaire : celui de `figures` (la
+/// liste de la méthode du formulaire, `chiffres_de_la_methode`, Story 86-5b
+/// AC-19), les chiffres par taux ou par activité (3xx, 38x) à leur rang
 /// numérique, avant le premier chiffre du formulaire qui les suit.
-fn rang_du_chiffre(chiffre: u16) -> (usize, u16) {
-    use kesh_core::accounting::vat_form::CHIFFRES_DU_FORMULAIRE;
-    let rang = CHIFFRES_DU_FORMULAIRE
+fn rang_du_chiffre(chiffres: &[u16], chiffre: u16) -> (usize, u16) {
+    let rang = chiffres
         .iter()
         .position(|c| *c >= chiffre)
-        .unwrap_or(CHIFFRES_DU_FORMULAIRE.len());
+        .unwrap_or(chiffres.len());
     (rang, chiffre)
 }
 
 /// Génère le CSV des lignes comptées du formulaire de décompte (Story 83-2a,
 /// AC-6) : **un enregistrement par contribution** d'une ligne (une ligne qui
 /// contribue à deux chiffres en donne deux), dans l'ordre du formulaire (par
-/// chiffre, taux décroissant, puis ordre de `lines`), puis un enregistrement par
-/// ligne **sans contribution** (`Chiffre`, `Taux`, `Partie`, `Montant` vides).
+/// chiffre, rang de l'activité dans `suppliesPerActivity` — une contribution
+/// sans activité au rang 0 —, taux décroissant, puis ordre de `lines`), puis un
+/// enregistrement par ligne **sans contribution** (`Chiffre`, `Taux`, `Partie`,
+/// `Montant` vides).
+///
+/// Story 86-5b (AC-19) — `Activité` porte le numéro de l'activité d'une
+/// contribution d'activité (celui de la ligne par activité désignée par
+/// `activityId`), vide pour toute autre contribution, pour une activité absente
+/// de `suppliesPerActivity` et pour un enregistrement sans contribution.
 ///
 /// `Avertissement` porte, sur chaque enregistrement d'une ligne, les codes de
 /// tous les avertissements qui la nomment (`lineId`), dans l'ordre de
@@ -1345,8 +1355,20 @@ pub fn render_vat_form_csv<W: Write>(
     form: &kesh_core::accounting::vat_form::FormulaireTva,
     mut writer: W,
 ) -> Result<(), ReportError> {
-    use kesh_core::accounting::vat_form::CodeAvertissementFormulaire;
+    use kesh_core::accounting::vat_form::{CodeAvertissementFormulaire, chiffres_de_la_methode};
     use std::collections::HashMap;
+
+    let chiffres = chiffres_de_la_methode(form.method);
+    let activites = form.supplies_per_activity.as_deref().unwrap_or_default();
+    // Le rang (1 + position) et le numéro d'une activité, par son identifiant.
+    let activite = |id: Option<i64>| {
+        id.and_then(|id| {
+            activites
+                .iter()
+                .position(|a| a.activity_id == id)
+                .map(|i| (i + 1, activites[i].activity_number.as_str()))
+        })
+    };
 
     write_bom(&mut writer)?;
     let mut wtr = make_writer(writer);
@@ -1383,12 +1405,19 @@ pub fn render_vat_form_csv<W: Write>(
         .collect();
     contributions.sort_by_key(|&(i, j)| {
         let c = &form.lines[i].contributions[j];
-        (rang_du_chiffre(c.chiffre), std::cmp::Reverse(c.rate), i, j)
+        (
+            rang_du_chiffre(chiffres, c.chiffre),
+            activite(c.activity_id).map_or(0, |(rang, _)| rang),
+            std::cmp::Reverse(c.rate),
+            i,
+            j,
+        )
     });
 
     let ecrire = |wtr: &mut csv::Writer<W>,
                   l: &kesh_core::accounting::vat_form::LigneDuFormulaire,
-                  tete: [String; 4]|
+                  tete: [String; 4],
+                  numero_d_activite: &str|
      -> Result<(), ReportError> {
         let [chiffre, taux, partie, montant] = tete;
         wtr.write_record([
@@ -1413,6 +1442,7 @@ pub fn render_vat_form_csv<W: Write>(
             txt(codes.get(&l.line_id).map_or("", String::as_str)),
             l.line_id.to_string(),
             l.entry_id.to_string(),
+            txt(numero_d_activite),
         ])
         .map_err(map_csv_err)
     };
@@ -1433,10 +1463,11 @@ pub fn render_vat_form_csv<W: Write>(
                 partie.to_string(),
                 format_montant_exact(c.amount),
             ],
+            activite(c.activity_id).map_or("", |(_, numero)| numero),
         )?;
     }
     for l in form.lines.iter().filter(|l| l.contributions.is_empty()) {
-        ecrire(&mut wtr, l, Default::default())?;
+        ecrire(&mut wtr, l, Default::default(), "")?;
     }
 
     wtr.flush().map_err(map_io_err)?;
@@ -3569,5 +3600,153 @@ mod tests_formulaire_tva {
         assert_eq!(format_montant_exact(dec!(-0.1234)), "-0.1234");
         assert_eq!(format_montant_exact(dec!(-0.00)), "0.00");
         assert_eq!(format_montant_exact(dec!(1000.0000)), "1000.00");
+    }
+
+    // -----------------------------------------------------------------------
+    // Story 86-5b (AC-19) — la colonne `Activité` et l'ordre d'un formulaire TDFN
+    // -----------------------------------------------------------------------
+
+    use crate::vat_form_fixture::formulaire_tdfn;
+    use kesh_core::accounting::vat_form::{CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_PAR_ACTIVITE};
+
+    /// Colonne de l'activité : la dernière (M8).
+    const ACTIVITE: usize = 19;
+
+    /// Vingt colonnes, `Activité` en dernier ; l'en-tête d'avant garde ses
+    /// dix-neuf premières colonnes à leur rang (M8).
+    #[test]
+    fn vingt_colonnes_activite_en_dernier() {
+        assert_eq!(EN_TETE_FORMULAIRE_TVA.len(), 20);
+        assert_eq!(EN_TETE_FORMULAIRE_TVA[ACTIVITE], "Activité");
+        assert_eq!(EN_TETE_FORMULAIRE_TVA[17], "ID ligne");
+        assert_eq!(EN_TETE_FORMULAIRE_TVA[18], "ID écriture");
+        let (_, recs) = lire(&formulaire_tdfn());
+        assert!(recs.iter().all(|r| r.len() == 20), "{recs:?}");
+    }
+
+    /// Le numéro de l'activité sur ses contributions d'activité ; vide sur une
+    /// contribution sans activité (200, acquisition, 415) et en méthode effective
+    /// (M8).
+    #[test]
+    fn la_colonne_activite_porte_le_numero_de_l_activite() {
+        let (_, recs) = lire(&formulaire_tdfn());
+        let corps = &recs[1..];
+        let activites = |id: &str| -> Vec<(&str, &str)> {
+            corps
+                .iter()
+                .filter(|r| r[17] == id)
+                .map(|r| (r[0].as_str(), r[ACTIVITE].as_str()))
+                .collect()
+        };
+        let c = CHIFFRE_PAR_ACTIVITE.to_string();
+        let a = activites("1");
+        assert!(a.contains(&(c.as_str(), "12345")), "{a:?}");
+        assert!(
+            a.contains(&(CHIFFRE_CONTRE_PRESTATIONS.to_string().as_str(), "")),
+            "{a:?}"
+        );
+        assert!(activites("2").contains(&(c.as_str(), "20000")));
+        assert!(activites("4").contains(&(c.as_str(), "30000")));
+        assert!(activites("5").iter().all(|(_, n)| n.is_empty()));
+        assert!(activites("6").iter().all(|(_, n)| n.is_empty()));
+        // Effective : la colonne existe, vide partout.
+        let (_, recs) = lire(&fixture());
+        assert!(recs[1..].iter().all(|r| r[ACTIVITE].is_empty()));
+        // Une activité absente de `suppliesPerActivity` : vide.
+        let mut form = formulaire_tdfn();
+        form.supplies_per_activity = Some(Vec::new());
+        let (_, recs) = lire(&form);
+        assert!(recs[1..].iter().all(|r| r[ACTIVITE].is_empty()));
+    }
+
+    /// Deux activités au même chiffre et au même taux : leurs enregistrements se
+    /// groupent par activité, dans l'ordre de `suppliesPerActivity` (A sur les
+    /// lignes 1 et 3, puis B sur la ligne 2), non dans l'ordre des lignes (M9).
+    #[test]
+    fn les_enregistrements_d_activite_se_groupent_par_activite() {
+        let (_, recs) = lire(&formulaire_tdfn());
+        let c = CHIFFRE_PAR_ACTIVITE.to_string();
+        let ordre: Vec<(&str, &str)> = recs[1..]
+            .iter()
+            .filter(|r| r[0] == c)
+            .map(|r| (r[ACTIVITE].as_str(), r[17].as_str()))
+            .collect();
+        assert_eq!(
+            ordre,
+            [
+                ("12345", "1"),
+                ("12345", "3"),
+                ("20000", "2"),
+                ("30000", "4")
+            ]
+        );
+    }
+
+    /// Ordre TDFN : 200, puis les 323 des activités et le 383 des acquisitions,
+    /// avant le 415 (M17) ; la somme des `Montant` par chiffre, activité et partie
+    /// redonne la base de chaque ligne par activité.
+    #[test]
+    fn l_ordre_tdfn_et_la_somme_par_activite() {
+        let form = formulaire_tdfn();
+        let (_, recs) = lire(&form);
+        let chiffres: Vec<&str> = recs[1..].iter().map(|r| r[0].as_str()).collect();
+        let premier = |c: u16| chiffres.iter().position(|x| *x == c.to_string()).unwrap();
+        assert!(premier(CHIFFRE_CONTRE_PRESTATIONS) < premier(CHIFFRE_PAR_ACTIVITE));
+        assert!(premier(CHIFFRE_PAR_ACTIVITE) < premier(CHIFFRE_ACQUISITION_2024));
+        assert!(premier(CHIFFRE_ACQUISITION_2024) < premier(CHIFFRE_CORRECTION_PREALABLE));
+        let mut sommes: BTreeMap<String, Decimal> = BTreeMap::new();
+        for r in recs[1..]
+            .iter()
+            .filter(|r| r[0] == CHIFFRE_PAR_ACTIVITE.to_string())
+        {
+            assert_eq!(r[2], "base");
+            *sommes.entry(r[ACTIVITE].clone()).or_default() += r[3].parse::<Decimal>().unwrap();
+        }
+        for a in form.supplies_per_activity.as_ref().unwrap() {
+            assert_eq!(sommes[&a.activity_number], a.base, "{}", a.activity_number);
+        }
+    }
+
+    /// `rang_du_chiffre` sur la liste de la méthode : en TDFN, le 323 et le 383 se
+    /// rangent avant le 415, premier chiffre de la section II. Seul l'**ordre
+    /// observable** est asserté (revue P1, L4) : la liste simple est une sous-suite
+    /// ordonnée de la liste effective, si bien que la mutation M17 (lire la liste
+    /// effective) est équivalente en sortie ; aucun rang interne n'est épinglé.
+    #[test]
+    fn rang_du_chiffre_range_les_activites_avant_le_415() {
+        use kesh_core::accounting::vat_codes::VatMethod;
+        use kesh_core::accounting::vat_form::chiffres_de_la_methode;
+        let simple = chiffres_de_la_methode(VatMethod::NetTaxRate);
+        let rang_415 = rang_du_chiffre(simple, CHIFFRE_CORRECTION_PREALABLE);
+        assert!(rang_du_chiffre(simple, CHIFFRE_PAR_ACTIVITE) < rang_415);
+        assert!(rang_du_chiffre(simple, CHIFFRE_ACQUISITION_2024) < rang_415);
+        assert!(
+            rang_du_chiffre(simple, CHIFFRE_CONTRE_PRESTATIONS)
+                < rang_du_chiffre(simple, CHIFFRE_PAR_ACTIVITE)
+        );
+    }
+
+    /// Revue P1 (L2) — la colonne `Taux` d'un enregistrement d'activité porte le
+    /// taux net de l'activité (vide pour une activité sans taux net) ; celle d'un
+    /// chiffre fixe (200, 415) est vide.
+    #[test]
+    fn la_colonne_taux_porte_le_taux_net_d_une_activite() {
+        let (_, recs) = lire(&formulaire_tdfn());
+        let c = CHIFFRE_PAR_ACTIVITE.to_string();
+        let taux = |numero: &str| -> Vec<String> {
+            recs[1..]
+                .iter()
+                .filter(|r| r[0] == c && r[ACTIVITE] == numero)
+                .map(|r| r[1].clone())
+                .collect()
+        };
+        assert_eq!(taux("12345"), ["6.20", "6.20"]);
+        assert_eq!(taux("30000"), [""]);
+        for r in recs[1..].iter().filter(|r| {
+            r[0] == CHIFFRE_CONTRE_PRESTATIONS.to_string()
+                || r[0] == CHIFFRE_CORRECTION_PREALABLE.to_string()
+        }) {
+            assert_eq!(r[1], "", "{r:?}");
+        }
     }
 }

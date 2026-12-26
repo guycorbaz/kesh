@@ -1,4 +1,5 @@
-//! Le formulaire de décompte de la TVA (méthode effective) et la liste des
+//! Le formulaire de décompte de la TVA (méthode effective, et TDFN depuis la
+//! Story 86-5a1) et la liste des
 //! périodes d'une année — Story 83-1b (TVA-3 de la conception, ligne 3.1).
 //!
 //! Des **lectures sans trace qui rendent directement** (règle R5, patron de
@@ -22,7 +23,7 @@
 //! de son propre instantané). La date du jour est celle de l'horloge de la
 //! `Lecture` (jour de Zurich), jamais l'heure système.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use kesh_core::accounting::vat_form::{
     EntreeFormulaire, FormulaireTva, MotifFormulaireIndisponible, PeriodeCalendaire,
     bornes_assujetties, calculer_formulaire, est_provisoire, motif_d_indisponibilite, periode,
@@ -31,7 +32,7 @@ use kesh_core::accounting::vat_form::{
 use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee, inscription_a_la_date};
 use kesh_db::entities::VatRegistration;
 use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::{vat_form, vat_settings};
+use kesh_db::repositories::{journal_entries, vat_form, vat_settings};
 use kesh_db::snapshot::ReadSnapshot;
 use serde::Serialize;
 use sqlx::MySqlConnection;
@@ -134,8 +135,28 @@ pub async fn formulaire_tva_et_entree_sur(
         inscriptions,
     )
     .await?;
-    let formulaire = calculer_formulaire(&entree);
+    let formulaire = formulaire_qualifie(conn, company_id, &entree).await?;
     Ok((entree, formulaire))
+}
+
+/// Le calcul du formulaire, puis le geste permis sur l'écriture de chaque ligne
+/// que la méthode de l'année ne compte pas (Story 86-9, revue P1 du point
+/// bloquant) : la **seule** voie des services vers `calculer_formulaire`, pour que le
+/// formulaire, le brouillon, le recalcul du dépôt et la concordance disent le même
+/// geste.
+pub(crate) async fn formulaire_qualifie(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    entree: &EntreeFormulaire,
+) -> Result<FormulaireTva, AppError> {
+    let mut formulaire = calculer_formulaire(entree);
+    let ecritures = formulaire.ecritures_non_servies();
+    if !ecritures.is_empty() {
+        let remedes =
+            journal_entries::remedes_des_lignes_non_servies(conn, company_id, &ecritures).await?;
+        formulaire.qualifier_les_lignes_non_servies(&remedes);
+    }
+    Ok(formulaire)
 }
 
 /// L'entrée du calcul d'une période calendaire quelconque, lue sur la connexion
@@ -156,6 +177,17 @@ pub(crate) async fn entree_de_la_periode_sur(
     let codes = vat_form::codes_des_lignes(&mut *conn, company_id, &lignes).await?;
     let taux = vat_form::taux_des_lignes(conn, company_id, &lignes, &codes).await?;
     let historique_des_taux = vat_form::historique_des_taux(&mut *conn, company_id).await?;
+    // Story 86-5a1 (AC-25) : les activités et les taux nets des années de la
+    // période, lus quelle que soit la méthode. Aujourd'hui une seule année : le
+    // formulaire et la concordance annuelle portent sur une période de l'année
+    // civile. La plage couvre une période à cheval qu'aucun appelant ne produit
+    // encore (angle mort assumé, C-5a1-2).
+    let (activites, taux_nets) = vat_form::activites_et_taux_nets(
+        &mut *conn,
+        company_id,
+        periode.du.year()..=periode.au.year(),
+    )
+    .await?;
     Ok(EntreeFormulaire {
         reglage,
         periode,
@@ -165,6 +197,8 @@ pub(crate) async fn entree_de_la_periode_sur(
         taux,
         historique_des_taux,
         aujourd_hui,
+        activites,
+        taux_nets,
     })
 }
 

@@ -1371,6 +1371,7 @@ mod tests {
             updated_at: chrono::NaiveDateTime::default(),
             jurisdiction: "CH".into(),
             reverse_charge: false,
+            activity_id: None,
         }
     }
 

@@ -127,7 +127,9 @@ pub struct Comparaison {
     /// Pour un rectificatif, le total de la période (`payable_rounded` de la
     /// version) ; `None` sinon.
     pub period_total: Option<Decimal>,
-    /// Les acomptes payés déduits (Epic 87) ; `None` dans cette story.
+    /// Les acomptes payés déduits (Story 87-5a) : `Some(total)` — `Some(0)`
+    /// sans acompte payé — pour la seule version initiale retenue d'une année
+    /// annuelle (`paiement_tva::comparaison_de`), `None` pour toute autre.
     pub instalments_paid: Option<Decimal>,
 }
 

@@ -70,11 +70,15 @@ use lexique::{
     racine_crates, sources,
 };
 
-/// Les tables gardées.
-const TABLES: [&str; 3] = [
+/// Les tables gardées. Story 87-5a (AC-14, T-31) : `vat_instalments`, dont
+/// l'inventaire clos des écrivains est tenu ici (même classeur, même diff dans
+/// les deux sens) plutôt que dans un fichier neuf qui en recopierait le
+/// détecteur.
+const TABLES: [&str; 4] = [
     "vat_returns",
     "vat_return_documents",
     "vat_return_settlement_cancellations",
+    "vat_instalments",
 ];
 
 /// Verbe d'une insertion qui réécrit une ligne existante.
@@ -185,6 +189,45 @@ const SITES_ATTENDUS: &[(&str, &str, &str, &str, usize)] = &[
         "clear_payment_in_tx",
         "UPDATE",
         "vat_returns",
+        1,
+    ),
+    // Story 87-5a (AC-14) — les acomptes : la saisie, la modification (jamais
+    // `payment_entry_id`), la suppression d'un acompte non payé
+    // (`payment_entry_id IS NULL`) ; le paiement posé et retiré par la cible
+    // `Instalment` du rapprochement (gardés par `payment_entry_id`).
+    (
+        "kesh-db/src/repositories/vat_instalments.rs",
+        "create_in_tx",
+        "INSERT",
+        "vat_instalments",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_instalments.rs",
+        "update_in_tx",
+        "UPDATE",
+        "vat_instalments",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_instalments.rs",
+        "delete_in_tx",
+        "DELETE",
+        "vat_instalments",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "mark_paid_in_tx",
+        "UPDATE",
+        "vat_instalments",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "clear_payment_in_tx",
+        "UPDATE",
+        "vat_instalments",
         1,
     ),
 ];

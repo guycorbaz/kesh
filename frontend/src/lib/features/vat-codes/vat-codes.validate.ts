@@ -27,6 +27,20 @@ export type VatCodeFormInput = {
 	rateCategory: string;
 	methods: VatMethod[];
 	deductible: NumberInputValue;
+	/** Story 86-2 (AC-10) — l'activité choisie, `null` (ou absente) sans activité. */
+	activityId?: number | null;
+	/** Story 86-2 — la juridiction du code (`CH` si absente) : la règle d'activité ne vaut que pour `CH`. */
+	jurisdiction?: string;
+	/** Story 86-2 — le code lu (modification), `null` (ou absent) à la création : tolérance de l'existant. */
+	original?: CodeLuPourLActivite | null;
+};
+
+/** Ce que la règle d'activité lit du code enregistré (86-1b, C-1-11). */
+export type CodeLuPourLActivite = {
+	kind: VatCodeKind;
+	formBox: number | null;
+	activityId: number | null;
+	methods: readonly VatMethod[];
 };
 
 /** Refus de la part déductible. */
@@ -48,6 +62,9 @@ export type VatCodeFormError =
 	| 'category-required'
 	| 'category-forbidden'
 	| 'methods-required'
+	| 'activity-methods'
+	| 'activity-form-box'
+	| 'activity-required'
 	| DeductibleError;
 
 /** Le texte de la part déductible, virgule lue comme point (`''` si vide). */
@@ -110,6 +127,44 @@ export function validateVatCodeForm(f: VatCodeFormInput): VatCodeFormError | nul
 	if (regle === 'required' && categorie === '') return 'category-required';
 	if (regle === 'forbidden' && categorie !== '') return 'category-forbidden';
 	if (f.methods.length === 0) return 'methods-required';
+	const activite = regleDActivite(f, f.kind);
+	if (activite) return activite;
 	if (hasDeductible(f.kind, f.formBox)) return validateDeductible(f.deductible);
 	return null;
+}
+
+/** La TDFN ou le taux forfaitaire parmi des méthodes. */
+const auTauxNetOuForfaitaire = (m: readonly VatMethod[]) => m.includes('net_tax_rate') || m.includes('flat_rate');
+
+/**
+ * Story 86-2 (AC-10, C-2-10) — les règles d'un code d'activité, miroir de `valider_code` (86-1b,
+ * AC-2), jugées **après** les règles précédentes comme au serveur :
+ *
+ * - un code d'activité est une vente sans chiffre (`activity-form-box`), qui n'est pas valide en
+ *   méthode effective (`activity-methods`) ; sa catégorie est déjà exigée par le tableau ;
+ * - une vente sans chiffre ni activité, valide en TDFN ou au taux forfaitaire, exige une activité
+ *   (`activity-required`) — seulement pour un code `CH` (86-1b C-1-16), et, en modification, sauf
+ *   pour un code lu **déjà** dans ce cas dont le formulaire n'ajoute ni la TDFN ni le taux
+ *   forfaitaire (tolérance de l'existant, C-1-11 : miroir de `regle_toleree`).
+ */
+function regleDActivite(f: VatCodeFormInput, kind: VatCodeKind): VatCodeFormError | null {
+	const venteImposable = kind === 'sale' && f.formBox === null;
+	const activite = f.activityId ?? null;
+	if (activite !== null) {
+		if (!venteImposable) return 'activity-form-box';
+		if (f.methods.includes('effective')) return 'activity-methods';
+		return null;
+	}
+	if (!venteImposable || !auTauxNetOuForfaitaire(f.methods)) return null;
+	if ((f.jurisdiction ?? 'CH') !== 'CH') return null;
+	const lu = f.original ?? null;
+	const tolere =
+		lu !== null &&
+		lu.kind === 'sale' &&
+		lu.formBox === null &&
+		lu.activityId === null &&
+		auTauxNetOuForfaitaire(lu.methods) &&
+		(!f.methods.includes('net_tax_rate') || lu.methods.includes('net_tax_rate')) &&
+		(!f.methods.includes('flat_rate') || lu.methods.includes('flat_rate'));
+	return tolere ? null : 'activity-required';
 }

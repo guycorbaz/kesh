@@ -223,11 +223,27 @@ describe('reconciliationCancelDoneMessage — paiement de TVA (Story tva4b-6)', 
 		).toBe('Rapprochement annulé : le décompte TVA Trimestre 2 de 2026 est de nouveau en attente de remboursement.');
 	});
 
+	// Story 87-5b (T-10) — la cible acompte : son toast propre.
+	it('acompte ⇒ « l’acompte TVA … est de nouveau à payer »', () => {
+		expect(
+			reconciliationCancelDoneMessage({
+				...base,
+				vatLiability: {
+					target: { kind: 'vat_instalment', id: 7 },
+					direction: 'payment',
+					vatReturn: null,
+					vatInstalment: { year: 2027, sequence: 2, dueDate: '2027-08-30' },
+				},
+			}),
+		).toBe('Rapprochement annulé : l’acompte TVA 2027 n° 2 — échéance 30.08.2027 est de nouveau à payer.');
+	});
+
+	// Story 87-5b (T-10) — `vat_instalment` est connu : le genre inconnu passe à `vat_future`.
 	it('cible inconnue ⇒ le toast générique', () => {
 		expect(
 			reconciliationCancelDoneMessage({
 				...base,
-				vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', vatReturn: null },
+				vatLiability: { target: { kind: 'vat_future', id: 7 }, direction: 'payment', vatReturn: null },
 			}),
 		).toBe('Rapprochement annulé.');
 	});

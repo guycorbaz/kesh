@@ -343,3 +343,124 @@ async fn la_lecture_se_fait_dans_la_transaction_fournie(pool: MySqlPool) {
         vec![(dec.usd_vide, Decimal::ZERO, Some(Decimal::ZERO))]
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 87-4 (AC-12, T-20) — le mouvement net des produits sur un intervalle.
+// ---------------------------------------------------------------------------
+
+/// Une écriture CHF à deux lignes datée `date` : `debit` au débit de `a`, au
+/// crédit de `b`.
+async fn ecriture_chf(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    date: NaiveDate,
+    a: i64,
+    b: i64,
+    montant: Decimal,
+) {
+    journal_entries::create(
+        pool,
+        s.fiscal_year_id,
+        Acteur::utilisateur(s.admin_user_id),
+        NewJournalEntry {
+            company_id: s.company_id,
+            entry_date: date,
+            journal: Journal::OD,
+            description: "Écriture fictive".into(),
+            project_id: None,
+            lines: vec![
+                chf_line(a, montant, Decimal::ZERO),
+                chf_line(b, Decimal::ZERO, montant),
+            ],
+        },
+    )
+    .await
+    .expect("écriture posée");
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t20_revenue_movement_sur_l_intervalle(pool: MySqlPool) {
+    use kesh_db::repositories::account_balances::revenue_movement;
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let banque = s.accounts["1100"];
+    let ventes = s.accounts["3000"];
+    let caisse = s.accounts["1000"];
+    // Vente 1 000, une diminution de 150 (débit du produit), un mouvement
+    // d'actifs sans produit, une vente hors intervalle.
+    ecriture_chf(&pool, &s, d(2027, 3, 1), banque, ventes, dec!(1000)).await;
+    ecriture_chf(&pool, &s, d(2027, 4, 1), ventes, banque, dec!(150)).await;
+    ecriture_chf(&pool, &s, d(2027, 5, 1), caisse, banque, dec!(70)).await;
+    ecriture_chf(&pool, &s, d(2026, 12, 31), banque, ventes, dec!(999)).await;
+    ecriture_chf(&pool, &s, d(2028, 1, 1), banque, ventes, dec!(888)).await;
+
+    // Une autre société, un produit dans l'intervalle.
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, address_street, address_building, \
+             address_postal_code, address_city, address_country, org_type, \
+             accounting_language, instance_language) \
+         VALUES ('Autre Société Fictive', 'Rue 1\n1000 Lausanne', 'Rue', '1', '1000', \
+             'Lausanne', 'CH', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice', '2020-01-01', '2030-12-31', 'Open') RETURNING id",
+    )
+    .bind(autre)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut ids = Vec::new();
+    for (n, t) in [("3000", "Revenue"), ("1000", "Asset")] {
+        ids.push(compte(&pool, autre, n, t, None).await);
+    }
+    let e: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2027-06-01', 'OD', 'Fictive') RETURNING id",
+    )
+    .bind(autre)
+    .bind(fy)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (rang, compte_id, debit, credit) in [
+        (1, ids[1], dec!(5000), dec!(0)),
+        (2, ids[0], dec!(0), dec!(5000)),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(e)
+        .bind(compte_id)
+        .bind(rang)
+        .bind(debit)
+        .bind(credit)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert_eq!(
+        revenue_movement(&mut conn, s.company_id, d(2027, 1, 1), d(2027, 12, 31))
+            .await
+            .unwrap(),
+        dec!(850)
+    );
+    assert_eq!(
+        revenue_movement(&mut conn, autre, d(2027, 1, 1), d(2027, 12, 31))
+            .await
+            .unwrap(),
+        dec!(5000)
+    );
+    // Société sans ligne dans l'intervalle : zéro.
+    assert_eq!(
+        revenue_movement(&mut conn, s.company_id, d(2029, 1, 1), d(2029, 12, 31))
+            .await
+            .unwrap(),
+        Decimal::ZERO
+    );
+}

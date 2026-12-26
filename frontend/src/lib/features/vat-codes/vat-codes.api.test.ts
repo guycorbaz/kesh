@@ -97,9 +97,20 @@ describe('client API des codes TVA', () => {
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
 			// Story 85-6b2 (AC-3) : absent de la réponse simulée, recopié `false`.
 			reverseCharge: false,
+			// Story 86-2 (AC-10) : absent de la réponse simulée, recopié `null`.
+			activityId: null,
 		});
 		// Story 85-6b2 (AC-3, M12) : l'attribut reçu est recopié tel quel.
 		expect(payloadOf({ ...TVA, formBox: 221, rateCategory: null, reverseCharge: true }).reverseCharge).toBe(true);
+	});
+
+	// Story 86-2 (AC-10, M1) — l'activité d'un code est recopiée dans le corps plein : le `PUT`
+	// de la désactivation dit la valeur lue, sans compter sur la règle de l'absence (Q-1b-1).
+	it('désactiver un code d’activité : activityId recopié, valeur lue (M1)', async () => {
+		const ACT = { ...TVA, id: 21, code: 'XYZ', methods: ['net_tax_rate' as const], equivalences: [], activityId: 4 };
+		expect(payloadOf(ACT).activityId).toBe(4);
+		await updateVatCode(ACT.id, { ...payloadOf(ACT), active: false, version: ACT.version });
+		expect(put.mock.calls[0][1]).toMatchObject({ activityId: 4, active: false, version: 3 });
 	});
 
 	it('désactiver : PUT plein, label brut (jamais traduit), équivalences et version reçues', async () => {
@@ -116,6 +127,7 @@ describe('client API des codes TVA', () => {
 			active: false,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
 			reverseCharge: false,
+			activityId: null,
 			version: 3,
 		});
 	});

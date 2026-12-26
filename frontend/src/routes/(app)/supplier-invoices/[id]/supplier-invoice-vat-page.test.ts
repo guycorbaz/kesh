@@ -54,8 +54,10 @@ vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api
 	listImported: vi.fn(async () => []),
 	fetchImportedSourceDocument: vi.fn(),
 }));
+const EFFECTIVE = { subject: true, reason: null, registration: null, setting: { method: 'effective', consideration: 'agreed', pricesIncludeVat: true } };
+const getVatStatusMock = vi.fn();
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
-	getVatStatus: vi.fn(async () => ({ subject: true, reason: null, registration: null, setting: { method: 'effective', pricesIncludeVat: true } })),
+	getVatStatus: (d: string) => getVatStatusMock(d),
 }));
 const listVatCodesMock = vi.fn();
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
@@ -149,6 +151,7 @@ function inv(partial: Partial<SupplierInvoiceResponse> = {}): SupplierInvoiceRes
 }
 
 beforeEach(() => {
+	getVatStatusMock.mockResolvedValue(EFFECTIVE);
 	listVatCodesMock.mockResolvedValue(JEU);
 	getMock.mockResolvedValue(inv());
 });
@@ -206,8 +209,7 @@ describe('fiche codée — lignes et totaux (AC-11, AC-13)', () => {
 	});
 
 	it('revue P1 M5 — société non inscrite, aucune ligne codée : ni colonne *Code* ni parts déductible / non déductible', async () => {
-		const { getVatStatus } = await import('$lib/features/vat-settings/vat-settings.api');
-		vi.mocked(getVatStatus).mockResolvedValueOnce({ subject: false, reason: 'not_registered', registration: null, setting: null, date: '2026-06-15' });
+		getVatStatusMock.mockResolvedValueOnce({ subject: false, reason: 'not_registered', registration: null, setting: null, date: '2026-06-15' });
 		getMock.mockResolvedValue(
 			inv({
 				pricesIncludeVat: false,
@@ -267,5 +269,106 @@ describe('fiche codée — refus de validation (AC-14)', () => {
 		await valider(v);
 		expect((await v.findByTestId('supplier-invoice-validate-error')).textContent).toContain('Période déposée.');
 		await waitFor(() => expect(v.queryByTestId('supplier-invoice-validate-dialog')).toBeNull());
+	});
+});
+
+// Story 86-4b (AC-7, mutation M6) — la fiche à une date en TDFN ou au taux forfaitaire convenus : les
+// parts déductible et non déductible et l'impôt sur les acquisitions sont masqués, le brut se lit
+// « Charge (brut) » ; le statut est lu à la date de la pièce. Reçu : comme l'effective.
+describe('fiche en TDFN (Story 86-4b, AC-7)', () => {
+	const statut = (method: string, consideration = 'agreed') => ({
+		subject: true,
+		reason: null,
+		registration: null,
+		setting: { method, consideration, pricesIncludeVat: true },
+	});
+	const MASQUES = [
+		'supplier-line-non-deductible',
+		'supplier-line-acquisition-tax',
+		'supplier-total-deductible',
+		'supplier-total-non-deductible',
+		'supplier-total-acquisition-tax',
+	];
+
+	it.each([
+		['TDFN', statut('net_tax_rate')],
+		['taux forfaitaire', statut('flat_rate')],
+	])('%s : inventaire absent, « Charge (brut) », brut et lignes inchangés', async (_n, st) => {
+		getVatStatusMock.mockResolvedValue(st);
+		const v = await rendu();
+		await waitFor(() => expect(v.getByTestId('supplier-invoice-detail-lines').textContent).toContain('Charge (brut)'));
+		for (const id of MASQUES) expect(v.queryByTestId(id), id).toBeNull();
+		expect(v.getByTestId('supplier-total-gross').textContent?.trim()).toBe('1’108.10');
+		expect(v.getAllByTestId('supplier-invoice-detail-line-gross')[0].textContent?.trim()).toBe('108.10');
+		expect(v.getByTestId('supplier-total-net')).not.toBeNull();
+		expect(v.getByTestId('supplier-total-vat')).not.toBeNull();
+	});
+
+	it('reçu : comme l’effective, chaque élément présent', async () => {
+		getVatStatusMock.mockResolvedValue(statut('net_tax_rate', 'received'));
+		const v = await rendu();
+		for (const id of MASQUES) expect(v.getByTestId(id), id).not.toBeNull();
+		expect(v.getByTestId('supplier-invoice-detail-lines').textContent).not.toContain('Charge (brut)');
+	});
+});
+
+// Story 87-1b — la fiche d'une facture fournisseur d'une année en reçu : la mention (site 5), au
+// statut lu par le `VatEntry` de la fiche, et les liens de remède d'un refus de compte différé (V3).
+describe('fiche en contre-prestations reçues (87-1b)', () => {
+	async function enRecu(method: 'effective' | 'net_tax_rate' = 'effective') {
+		getVatStatusMock.mockResolvedValue({
+			date: '2026-06-15',
+			subject: true,
+			reason: null,
+			registration: null,
+			setting: { method, consideration: 'received', pricesIncludeVat: true } as never,
+		});
+		return getVatStatusMock;
+	}
+
+	it('site 5 : la mention « impôt préalable déduit au paiement », sans requête de plus', async () => {
+		const lecture = await enRecu();
+		const v = await rendu();
+		const m = await v.findByTestId('vat-received-notice');
+		expect(m.dataset.piece).toBe('purchase');
+		expect(m.textContent).toContain('impôt préalable déduit au paiement');
+		expect(m.textContent).not.toContain('TVA due');
+		expect(lecture).toHaveBeenCalledTimes(1);
+	});
+
+	it('site 5 : en TDFN, aucun impôt préalable : pas de mention', async () => {
+		await enRecu('net_tax_rate');
+		const v = await rendu();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(v.queryByTestId('vat-received-notice')).toBeNull();
+	});
+
+	it('V3 : un refus MISSING ferme le dialogue, le message et les liens sous le bouton', async () => {
+		await enRecu();
+		validateMock.mockRejectedValue({
+			code: 'VAT_DEFERRED_ACCOUNT_MISSING',
+			status: 400,
+			message: 'Aucun compte ne porte le rôle « Impôt préalable sur dettes ouvertes ».',
+			details: { accountRole: 'VatRecoverableDeferred' },
+		});
+		const v = await rendu();
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate'));
+		await v.findByTestId('supplier-invoice-validate-dialog');
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate-confirm'));
+		expect((await v.findByTestId('supplier-invoice-validate-error')).textContent).toContain('Aucun compte');
+		expect(v.getByTestId('vat-deferred-refusal-chart').getAttribute('href')).toBe('/accounts');
+		// Comptable : pas de lien vers les réglages.
+		expect(v.queryByTestId('vat-deferred-refusal-settings')).toBeNull();
+		await waitFor(() => expect(v.queryByTestId('supplier-invoice-validate-dialog')).toBeNull());
+	});
+
+	it('V3 : un autre refus, aucun lien', async () => {
+		validateMock.mockRejectedValue({ code: 'DESIGNATED_ACCOUNT_WRONG_TYPE', status: 400, message: 'Compte désigné de mauvais type.' });
+		const v = await rendu();
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate'));
+		await v.findByTestId('supplier-invoice-validate-dialog');
+		await fireEvent.click(v.getByTestId('supplier-invoice-validate-confirm'));
+		await v.findByTestId('supplier-invoice-validate-error');
+		expect(v.queryByTestId('vat-deferred-refusal-links')).toBeNull();
 	});
 });

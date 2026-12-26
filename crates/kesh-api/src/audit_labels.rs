@@ -55,8 +55,14 @@ pub const ENTITY_TYPES: &[&str] = &[
     "report",
     "supplier_invoice",
     "user",
+    // Story 86-1b — les activités TVA (TDFN, taux forfaitaire).
+    "vat_activity",
     // Story tva1-1a (#394) — les codes TVA.
     "vat_code",
+    // Story 87-5a — les acomptes du décompte annuel.
+    "vat_instalment",
+    // Story 86-1b — les taux nets des activités.
+    "vat_net_rate",
     "vat_rate",
     // Story tva1-3 — les réglages TVA : inscription et année.
     "vat_registration",
@@ -256,11 +262,25 @@ pub const ACTIONS: &[&str] = &[
     "user.password_reset",
     "user.role_changed",
     "user.updated",
+    // Story 86-1b — les activités TVA.
+    "vat_activity.created",
+    "vat_activity.deleted",
+    "vat_activity.updated",
     // Story tva1-1a (#394) — les codes TVA et l'installation du jeu suisse.
     "vat_code.created",
     "vat_code.deleted",
     "vat_code.swiss_set_installed",
     "vat_code.updated",
+    // Story 87-5a — les acomptes du décompte annuel : saisie, modification,
+    // suppression, paiement rapproché et annulation de ce rapprochement.
+    "vat_instalment.created",
+    "vat_instalment.deleted",
+    "vat_instalment.paid",
+    "vat_instalment.payment_cancelled",
+    "vat_instalment.updated",
+    // Story 86-1b — les taux nets des activités.
+    "vat_net_rate.deleted",
+    "vat_net_rate.set",
     "vat_rate.created",
     "vat_rate.deactivated",
     "vat_rate.updated",
@@ -285,6 +305,8 @@ pub const ACTIONS: &[&str] = &[
     "vat_return.settlement_cancelled",
     // Story tva1-3 — toute mutation d'un réglage TVA (inscription ou année).
     "vat_settings.changed",
+    // Story 87-3a — la transition convenu ↔ reçu confirmée (art. 106 OTVA).
+    "vat_transition.posted",
     // Story 39-11b — l'import des relevés CSV d'un compte Wise (une entrée par
     // import, en plus de `bank_import.created` par fichier).
     "wise_import.created",

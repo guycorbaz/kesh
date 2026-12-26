@@ -36,7 +36,7 @@
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) ; Story 85-6b2 : `GENRES_A_AUTOLIQUIDATION` et `CHIFFRES_A_AUTOLIQUIDATION` (catégorie interdite) égalent ce que `valider_code` admet avec l'attribut d'autoliquidation |
 //! | G31-bis | Story 85-7a (C-0-17) | le tableau `HORS_ASSUJETTISSEMENT` de l'écran du fournisseur de paiement (`vat-proposal.ts`) égale `CodeLu::exige_l_assujettissement`, pour chaque genre, catégorie et chiffre, absents ou posés |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
-//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline ; méthodes simples (86-5b) : (h) chaque `VatMethod::ALL` a son titre du PDF (`vat-form-pdf-title` pour `effective`, `vat-form-pdf-title-<méthode en kebab>` sinon), sans clé `vat-form-pdf-title*` orpheline, les en-têtes `vat-form-column-net-rate`, `vat-form-column-flat-rate`, `vat-form-column-turnover-gross` et les libellés `vat-form-box-415-simple`, `vat-form-box-479-simple`, sans variable, dans les quatre catalogues |
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
@@ -861,6 +861,9 @@ fn les_replis_rust_suivent_le_catalogue() {
     const CARACTERE: &[(&str, &str)] = &[("{ $car }", "{car}"), ("{ $point }", "{point}")];
     const LONGUEUR: &[(&str, &str)] = &[("{ $max }", "{max}"), ("{ $got }", "{got}")];
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
+    // Story 87-6a1 (AC-1) — le code TVA d'un différé incohérent, gardé tel quel au
+    // repli (remplacé au site) : contrôlé dans les quatre catalogues.
+    const CODE: &[(&str, &str)] = &[("{ $code }", "{ $code }")];
     // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
     // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
@@ -932,6 +935,97 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
+                // Story 87-2a (AC-18) — le différé de TVA incohérent, un seul site : le
+                // bras de `VatDeferredBalanceInconsistent` ; et le compte de TVA due du
+                // transfert égal à la créance.
+                // Story 87-6a1 (AC-1) — une clé par (pièce, motif), un seul site
+                // chacune (`texte_differe_incoherent`) ; le repli garde `{ $code }`,
+                // remplacé au site.
+                ("invoices-settlement-vat-deferred-inconsistent", 1, CODE),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-negative-remaining",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-tax-without-base",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-base-without-tax",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-several-deferred-accounts",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-wrong-side",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-grouped-settlement",
+                    1,
+                    CODE,
+                ),
+                ("supplier-invoices-pay-vat-deferred-inconsistent", 1, CODE),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-negative-remaining",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-tax-without-base",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-base-without-tax",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-several-deferred-accounts",
+                    1,
+                    CODE,
+                ),
+                (
+                    "error-settlement-vat-payable-account-is-receivable",
+                    1,
+                    &[("{ $account }", "{account}")],
+                ),
+                // Story 87-6b (AC-1, n° 5) — les refus fournisseur d'une pièce
+                // transitionnée, un seul site chacun : motif, deux gestes, code de
+                // chaque ligne, « avant de reconfirmer la transition ».
+                (
+                    "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
+                    1,
+                    &[],
+                ),
+                (
+                    "supplier-invoices-cancel-blocked-vat-transition-reversed",
+                    1,
+                    &[],
+                ),
+                (
+                    "error-supplier-invoice-cancel-blocked-vat-transition-reversed",
+                    1,
+                    &[("{ $date }", "{date}")],
+                ),
+                (
+                    "error-supplier-invoice-unvalidate-blocked-vat-transition-reversed",
+                    1,
+                    &[("{ $date }", "{date}")],
+                ),
                 // Story 94-8 (#1864) — le refus de clôture sous un exercice plus ancien resté
                 // ouvert : un seul site, au repli aux apostrophes typographiques du catalogue.
                 ("error-fiscal-year-close-earlier-open", 1, NOM),
@@ -5486,6 +5580,7 @@ fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
                 reverse_charge: false,
+                activity: false,
             };
             let avec = valider_code(&regles(Some("normal"))).is_ok();
             let sans = valider_code(&regles(None)).is_ok();
@@ -5640,6 +5735,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                         methods: MethodSet::EFFECTIVE,
                         deductible_pct: rust_decimal::Decimal::new(50, 0),
                         reverse_charge: false,
+                        activity: false,
                     })
                     .is_ok()
                 })
@@ -5675,6 +5771,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(50, 0),
                 reverse_charge: false,
+                activity: false,
             })
             .is_ok()
         })
@@ -5716,6 +5813,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
                 reverse_charge: false,
+                activity: false,
             }) == Err(kesh_core::accounting::vat_codes::VatCodeRuleError::FormBoxRequired(**k))
         })
         .map(|k| k.as_str().to_string())
@@ -5808,6 +5906,7 @@ fn g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur() {
                     methods: MethodSet::EFFECTIVE,
                     deductible_pct: rust_decimal::Decimal::new(100, 0),
                     reverse_charge: true,
+                    activity: false,
                 })
                 .is_ok();
                 if admis {
@@ -6051,8 +6150,10 @@ fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
 #[test]
 fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
     use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
-    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
-    use kesh_core::accounting::vat_form::{CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire};
+    use kesh_core::accounting::vat_codes::{CHIFFRES_COUVERTS, VatMethod};
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_CORRECTION_PREALABLE, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire,
+    };
     use kesh_core::accounting::vat_settings::VatPeriodicity;
     use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
     use std::collections::BTreeSet;
@@ -6073,7 +6174,31 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
     for total in [CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
         boites_attendues.insert(format!("vat-form-box-{total}"));
     }
+    // (h) Story 86-5b : le 415 et le total 479 d'une méthode simple ont leur libellé
+    // (`vat-form-box-<n>-simple`, bloc « Crédit d'impôt » du formulaire TDFN).
+    for c in [CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
+        boites_attendues.insert(format!("vat-form-box-{c}-simple"));
+    }
     sans_variable.extend(boites_attendues.iter().cloned());
+    // (h) Story 86-5b : un titre du PDF par méthode, et les en-têtes de la section II
+    // d'une méthode simple.
+    let titres_du_pdf: BTreeSet<String> = VatMethod::ALL
+        .iter()
+        .map(|m| match m {
+            VatMethod::Effective => "vat-form-pdf-title".to_string(),
+            _ => format!("vat-form-pdf-title-{}", m.as_str().replace('_', "-")),
+        })
+        .collect();
+    assert_eq!(titres_du_pdf.len(), VatMethod::ALL.len());
+    sans_variable.extend(titres_du_pdf.iter().cloned());
+    sans_variable.extend(
+        [
+            "vat-form-column-net-rate",
+            "vat-form-column-flat-rate",
+            "vat-form-column-turnover-gross",
+        ]
+        .map(String::from),
+    );
     let periodes: Vec<String> = VatPeriodicity::ALL
         .iter()
         .map(|p| format!("vat-form-period-{}", p.as_str().replace('_', "-")))
@@ -6108,6 +6233,9 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
                 ecarts.push(format!("{locale} : clé orpheline {cle}"));
             }
             if cle.starts_with("vat-form-warning-") && !titres.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+            if cle.starts_with("vat-form-pdf-title") && !titres_du_pdf.contains(cle) {
                 ecarts.push(format!("{locale} : clé orpheline {cle}"));
             }
         }
@@ -6236,6 +6364,11 @@ fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
         ("VAT_FORM_BOX_PAYABLE", CHIFFRE_IMPOT_DU),
         ("VAT_FORM_BOX_CREDIT", CHIFFRE_AVOIR),
         ("VAT_FORM_TAX_SECTION_FIRST_BOX", CHIFFRE_PREALABLE_CHARGES),
+        // Story 86-5b : le 415, chiffre du bloc « Crédit d'impôt » d'une méthode simple.
+        (
+            "VAT_FORM_BOX_INPUT_TAX_CORRECTION",
+            kesh_core::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE,
+        ),
     ] {
         match constante_entiere(&source, &format!("export const {nom}")) {
             Ok(v) if v == i64::from(attendu) => {}

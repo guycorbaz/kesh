@@ -34,14 +34,14 @@ use chrono::NaiveDate;
 use kesh_core::accounting::balance::Journal;
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_form::{
-    CodeDuFormulaire, LigneCodeeLue, TauxHistorique, TauxParDate,
+    ActiviteLue, CodeDuFormulaire, LigneCodeeLue, TauxHistorique, TauxNetDuFormulaire, TauxParDate,
 };
 use kesh_core::accounting::vat_lines::VatLineRole;
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection};
 
-use super::{vat_codes, vat_lines, vat_rates};
+use super::{vat_activities, vat_codes, vat_lines, vat_net_rates, vat_rates};
 use crate::errors::{DbError, map_db_error};
 
 /// La juridiction du formulaire de l'AFC : liée à la clause
@@ -65,12 +65,43 @@ pub async fn lignes_codees_suisses<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
+    // Le formulaire ne lit jamais un rôle différé (Story 87-4, C-4-14).
+    lignes_codees_des_roles(
+        executor,
+        company_id,
+        du,
+        au,
+        [VatLineRole::Base, VatLineRole::Tax],
+    )
+    .await
+}
+
+/// Les lignes codées **suisses** d'une société datées de `du` à `au` (bornes
+/// incluses) et portant l'un des deux rôles `roles` — la requête de
+/// [`lignes_codees_suisses`], qui l'appelle avec `[Base, Tax]` (Story 87-4,
+/// AC-6) ; l'échéancier l'appelle avec `[Base, BaseDeferred]` pour le chiffre
+/// d'affaires du seuil. Mêmes colonnes, même tri, mêmes invariants.
+pub async fn lignes_codees_des_roles<'e, E>(
+    executor: E,
+    company_id: i64,
+    du: NaiveDate,
+    au: NaiveDate,
+    roles: [VatLineRole; 2],
+) -> Result<Vec<LigneCodeeLue>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let rows = sqlx::query_as::<_, LigneBrute>(
         "SELECT l.id AS line_id, l.entry_id, e.entry_number, e.entry_date, e.journal, \
                 e.description, l.line_order, l.account_id, a.number AS account_number, \
                 a.name AS account_name, a.role AS account_role, \
                 a.account_type, l.vat_code_id, l.vat_role, \
-                l.vat_group, l.debit, l.credit, l.vat_base_amount, e.reverses_entry_id \
+                l.vat_group, l.debit, l.credit, l.vat_base_amount, e.reverses_entry_id, \
+                l.vat_activity_id, \
+                CAST(EXISTS (SELECT 1 FROM journal_entry_lines d \
+                    WHERE d.entry_id = l.entry_id AND d.vat_group = l.vat_group \
+                      AND d.vat_role = 'tax_deferred' AND d.vat_base_amount IS NOT NULL) \
+                    AS SIGNED) AS groupe_de_transfert \
          FROM journal_entry_lines l \
          JOIN journal_entries e ON e.id = l.entry_id \
          JOIN vat_codes c ON c.id = l.vat_code_id AND c.company_id = e.company_id \
@@ -83,8 +114,8 @@ where
     .bind(du)
     .bind(au)
     .bind(JURIDICTION_DU_FORMULAIRE.as_str())
-    .bind(VatLineRole::Base.as_str())
-    .bind(VatLineRole::Tax.as_str())
+    .bind(roles[0].as_str())
+    .bind(roles[1].as_str())
     .fetch_all(executor)
     .await
     .map_err(map_db_error)?;
@@ -115,6 +146,11 @@ struct LigneBrute {
     vat_base_amount: Option<Decimal>,
     /// L'écriture contre-passée, s'il y en a une (Story 83-4a, C-4a-14).
     reverses_entry_id: Option<i64>,
+    /// Story 87-2a (revue de code P1, M-1) — le groupe porte une ligne
+    /// `tax_deferred` à base déclarée (groupe de transfert), `0` ou `1`.
+    groupe_de_transfert: i64,
+    /// Story 86-3b (AC-7) — l'activité d'une ligne d'exportation.
+    vat_activity_id: Option<i64>,
 }
 
 impl LigneBrute {
@@ -169,6 +205,8 @@ impl LigneBrute {
             credit: self.credit,
             vat_base_amount: self.vat_base_amount,
             est_contre_passation: self.reverses_entry_id.is_some(),
+            est_groupe_de_transfert: self.groupe_de_transfert != 0,
+            activity_id: self.vat_activity_id,
         })
     }
 }
@@ -196,6 +234,62 @@ where
         .map(|c| Ok((c.id, vat_lines::code_du_formulaire(c)?)))
         .collect()
 }
+
+/// Story 86-5a1 (AC-25) — les activités TDFN de la société, **actives ou non**
+/// (une activité désactivée garde ses lignes passées), lues **une fois**, et ses
+/// taux nets de chaque année de `annees` (aujourd'hui une seule : aucun appelant
+/// ne produit une période à cheval sur deux années civiles ; la plage les
+/// couvrirait, angle mort assumé de la Story 86-5a1), dans les
+/// formes que lit le calcul : par [`vat_activities::list_by_company`] et
+/// [`vat_net_rates::list_for_company_year`] (une requête par année), filtrées par
+/// `company_id`. Un taux dont la méthode n'est pas lisible est un
+/// [`DbError::Invariant`], jamais un taux ignoré.
+pub async fn activites_et_taux_nets(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    annees: std::ops::RangeInclusive<i32>,
+) -> Result<(ActivitesDuFormulaire, TauxNetsDuFormulaire), DbError> {
+    let activites = vat_activities::list_by_company(&mut *conn, company_id, true)
+        .await?
+        .into_iter()
+        .map(|a| {
+            (
+                a.id,
+                ActiviteLue {
+                    activity_number: a.activity_number,
+                    label: a.label,
+                },
+            )
+        })
+        .collect();
+    let mut taux = TauxNetsDuFormulaire::new();
+    for year in annees {
+        let annee = i16::try_from(year)
+            .map_err(|_| DbError::Invariant(format!("année hors bornes : {year}")))?;
+        for t in vat_net_rates::list_for_company_year(&mut *conn, company_id, annee).await? {
+            let method = t.method().ok_or_else(|| {
+                DbError::Invariant(format!(
+                    "vat_net_rates {} : méthode illisible {:?}",
+                    t.id, t.method
+                ))
+            })?;
+            taux.insert(
+                (t.activity_id, i32::from(t.year)),
+                TauxNetDuFormulaire {
+                    method,
+                    rate: t.rate,
+                    own_rate: t.own_rate,
+                },
+            );
+        }
+    }
+    Ok((activites, taux))
+}
+
+/// Les activités lues par [`activites_et_taux_nets`], par identifiant.
+pub type ActivitesDuFormulaire = HashMap<i64, ActiviteLue>;
+/// Les taux nets lus par [`activites_et_taux_nets`], par `(activité, année)`.
+pub type TauxNetsDuFormulaire = HashMap<(i64, i32), TauxNetDuFormulaire>;
 
 /// Le taux de chaque (catégorie, date d'écriture) des lignes dont le code porte
 /// une catégorie, **de tout genre** (codes d'achat et de correction compris :

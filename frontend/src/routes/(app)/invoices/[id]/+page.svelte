@@ -54,6 +54,12 @@
 	import SendEmailDialog from '$lib/features/invoices/SendEmailDialog.svelte';
 	import InvoiceSettlements from '$lib/features/invoices/InvoiceSettlements.svelte';
 	import CancelReconciliationDialog from '$lib/features/reconciliation/CancelReconciliationDialog.svelte';
+	import ReconciliationCancelPieces from '$lib/features/reconciliation/ReconciliationCancelPieces.svelte';
+	import { avertissementsDuDerapprochement } from '$lib/features/reconciliation/reconciliation-cancel-warnings';
+	import type {
+		CancelReconciliationResponse,
+		GroupedPieceRef,
+	} from '$lib/features/reconciliation/reconciliation.types';
 	import DunningPausedBadge from '$lib/features/invoices/DunningPausedBadge.svelte';
 	import ReminderHistory from '$lib/features/reminders/ReminderHistory.svelte';
 	import DunningPauseDialog from '$lib/features/reminders/DunningPauseDialog.svelte';
@@ -112,18 +118,28 @@
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
 	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+	import { refusDeMethodeALaValidation } from '$lib/features/invoices/validate-method-refusal';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
+	import type { SegmentDAvertissement } from '$lib/features/journal-entries/vat-entry-warnings';
 	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
 	import { codesDeVente, libelleOption } from '$lib/features/vat-codes/vat-code-select';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	// Story 87-1b (AC-5, AC-6, AC-8) — la mention du mode reçu et les liens de remède d'un refus de
+	// compte différé.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
+	import VatDeferredRefusalLinks from '$lib/features/vat-settings/VatDeferredRefusalLinks.svelte';
+	import { statutRetenu } from '$lib/features/vat-settings/vat-received';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { formatVatNumber } from '$lib/features/contacts/contact-helpers';
 
 	let creditNoteOpen = $state(false);
 	let creditNoteSubmitting = $state(false);
 	let creditNoteError = $state('');
+	/** Story 87-1b (AC-8) — le code du refus de la création de l'avoir, effacé avec le message. */
+	let creditNoteErrorCode = $state<string | null>(null);
 
 	let canManage = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
@@ -166,6 +182,7 @@
 		if (!invoice) return;
 		creditNoteSubmitting = true;
 		creditNoteError = '';
+		creditNoteErrorCode = null;
 		creditNoteOutcome = 'known';
 		try {
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
@@ -187,8 +204,10 @@
 			) {
 				creditNoteOpen = false;
 				void rereadAfterCreditNote();
-			} else if (isApiError(err)) creditNoteError = err.message;
-			else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
+			} else if (isApiError(err)) {
+				creditNoteError = err.message;
+				creditNoteErrorCode = err.code;
+			} else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
 		} finally {
 			creditNoteSubmitting = false;
 		}
@@ -201,6 +220,12 @@
 	// la facture**, tenus par `VatEntry` (C-4b-16 : `vat.status` passable en prop), lus une fois.
 	// =========================================================================
 	const vat = new VatEntry(() => {});
+	/**
+	 * Story 87-1b (AC-5, site 1) — le statut du `VatEntry`, retenu seulement s'il est celui de la
+	 * date de la facture (passe ciblée de l'étape 0, L-1) : la mention et le dialogue de l'avoir le
+	 * lisent sans seconde requête.
+	 */
+	const statutDeLaFacture = $derived(statutRetenu(vat.statusState, vat.status, invoice?.date));
 	const ligneCodee = $derived(
 		!!invoice && invoice.lines.some((l) => !estLigneDeTexte(l.lineType) && (l.vatCodeId ?? null) !== null),
 	);
@@ -218,6 +243,27 @@
 		});
 	});
 	const codesDeLaFacture = $derived(vat.codes.etat === 'loaded' ? codesDeVente(vat.codes.liste) : []);
+	/**
+	 * Story 86-4b (AC-1, C-4b-2, C-4b-3) — le statut TVA **à la date de l'avoir** (`todayLocal()`, celle
+	 * qu'envoie le dialogue), par une seconde instance de `VatEntry` (pas de helper neuf ; une réponse
+	 * périmée est ignorée), lu à l'ouverture du dialogue, gardé sur sa date. L'avis de méthode ne
+	 * s'affiche que pour une vente en TDFN (`saleForm`, 86-4a AC-22) : aux cas (b) et (c), l'écriture
+	 * n'est pas celle que dirait l'avis, et l'avertissement `sale_method_differs` suit la création.
+	 */
+	const vatAvoir = new VatEntry(() => {});
+	let dateDeLAvoir = $state(todayLocal());
+	$effect(() => {
+		if (!creditNoteOpen) return;
+		untrack(() => {
+			dateDeLAvoir = todayLocal();
+			vatAvoir.loadStatus(dateDeLAvoir);
+		});
+	});
+	const statutDeLAvoir = $derived(
+		invoice?.saleForm === 'tdfn' && vatAvoir.statusState === 'ok' && vatAvoir.status?.date === dateDeLAvoir
+			? vatAvoir.status
+			: null,
+	);
 	/** Story 85-6b2 (AC-2) — la ligne « Autoliquidation par le preneur » de la fiche, ou aucune. */
 	const ligneAutoliquidation = $derived(invoice ? ligneDeFiche(invoice) : null);
 	/** La colonne *Code* (AC-3, AC-10) : jamais pour une facture non assujettie sans code porté. */
@@ -242,6 +288,12 @@
 	let validateMissingCodes = $state<{ position: number; description: string; proposed: string | null }[]>([]);
 	/** Un refus de validation qui nomme une ligne (`details.line`), son numéro (AC-9). */
 	let validateRefusedLine = $state<{ line: number; description: string } | null>(null);
+	/**
+	 * Story 86-4b (AC-8) — le refus `activity_missing` de l'Administrateur, en morceaux (les noms
+	 * *Paramètres* et *Codes TVA* liés), rendu à la place du paragraphe `validateError` ; `null`
+	 * sinon. `validateError` garde la phrase en texte seul (notification, repli) : jamais de balise.
+	 */
+	let validateRefusalSegments = $state<SegmentDAvertissement[] | null>(null);
 	const REFUS_DE_LIGNE_A_LA_VALIDATION = [
 		'VAT_CODE_INACTIVE',
 		'VAT_CODE_NOT_REGISTERED',
@@ -266,8 +318,10 @@
 	/** Vide les refus du dialogue de validation (ouverture, fermeture). */
 	function viderRefusDeValidation() {
 		validateError = '';
+		validateErrorCode = null;
 		validateMissingCodes = [];
 		validateRefusedLine = null;
+		validateRefusalSegments = null;
 	}
 	let loading = $state(true);
 	let errorMsg = $state('');
@@ -284,6 +338,8 @@
 	let validateOpen = $state(false);
 	let validateSubmitting = $state(false);
 	let validateError = $state('');
+	/** Story 87-1b (AC-8) — le code du refus de validation, effacé avec le message. */
+	let validateErrorCode = $state<string | null>(null);
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
 
@@ -450,10 +506,34 @@
 	/** Story 25-3-b — la transaction dont on annule le rapprochement, ou `null`. */
 	let reconciliationTxId = $state<number | null>(null);
 
+	/**
+	 * Story 87-6c (AC-4, C-6c-6) — les pièces du groupe défait, listées sous le bandeau tant qu'il
+	 * montre les avertissements de ce dé-rapprochement (`pour` : la liste posée dans `warnings`, que
+	 * le geste suivant remplace). Non proxifiée : la comparaison se fait par identité.
+	 */
+	let groupeDuBandeau = $state.raw<{
+		pour: DocumentWarning[];
+		pieces: GroupedPieceRef[];
+		piece: 'supplier-invoice' | undefined;
+	} | null>(null);
+	/** Le groupe dont le bandeau montre les avertissements, tant qu'il les montre (revue P1, L-4). */
+	const groupeMontre = $derived(
+		groupeDuBandeau && groupeDuBandeau.pour === warnings && warnings.length > 0 ? groupeDuBandeau : null,
+	);
+
 	/** Après l'annulation d'un rapprochement : la facture et ses règlements, relus. */
-	async function afterReconciliationCancelled() {
+	async function afterReconciliationCancelled(result?: CancelReconciliationResponse) {
 		reconciliationTxId = null;
 		notifySuccess(i18nMsg('reconciliation-cancel-done', 'Rapprochement annulé.'));
+		// Story 87-6c (AC-4) : une seule règle aux deux écrans — l'unitaire, retenu sous la pièce, se prend
+		// comme à l'annulation d'un règlement ; le groupe se pose directement, ses pièces listées dessous.
+		const avis = avertissementsDuDerapprochement(result);
+		if (result?.kind === 'grouped_settlement') {
+			warnings = avis.warnings;
+			groupeDuBandeau = { pour: warnings, pieces: avis.pieces, piece: avis.piece };
+		} else {
+			warnings = prendre(clePiece('invoice', id));
+		}
 		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
 			await rereadInvoiceAndReminders();
@@ -487,6 +567,10 @@
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
 			invoice = res.invoice;
+			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
+			// (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`), dans le bandeau de la fiche, comme ceux d'un solde.
+			retenir(clePiece('invoice', invoice.id), res.warnings ?? []);
+			warnings = prendre(clePiece('invoice', invoice.id));
 			// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire la
 			// facture et l'historique ; en échec, la réponse du geste reste.
 			await rereadAfterGesture();
@@ -756,6 +840,7 @@
 		} catch (err) {
 			if (isApiError(err)) {
 				validateError = err.message;
+				validateErrorCode = err.code;
 				// Story 85-4b (AC-9, C-4b-8) : `VAT_CODE_REQUIRED` liste les lignes à coder (numéro,
 				// description, code proposé) ; l'édition les re-propose — aucun « appliquer » ici.
 				if (err.code === 'VAT_CODE_REQUIRED') {
@@ -772,6 +857,14 @@
 					const ligne = err.details?.line;
 					if (typeof ligne === 'number') {
 						validateRefusedLine = { line: ligne, description: descriptionDeLaLigne(ligne) };
+					}
+					// Story 86-4b (AC-8, AC-9) : un refus de méthode (`activity_missing` selon le rôle,
+					// `option_not_allowed` pour tous) se dit par une phrase d'écran qui nomme le code ;
+					// toute autre raison, ou sans `vatCode`, garde `err.message`.
+					const rendu = refusDeMethodeALaValidation(err, isAdmin);
+					if (rendu) {
+						validateError = rendu.texte;
+						validateRefusalSegments = rendu.segments.some((m) => m.href) ? rendu.segments : null;
 					}
 				}
 				// Story 3.7 AC #22 — fallback toast actionnable pour FISCAL_YEAR_INVALID.
@@ -1819,7 +1912,20 @@
 
 		<!-- Story 85-4b (AC-8) — les avertissements de l'enregistrement ou de la validation (retenus par
 		     le geste, perdus au rechargement de la page). -->
-		<InvoiceWarnings {warnings} codes={codesDeLaFacture} country={invoice.supplyCountry ?? null} />
+		<InvoiceWarnings
+			{warnings}
+			codes={codesDeLaFacture}
+			country={invoice.supplyCountry ?? null}
+			piece={groupeMontre?.piece}
+		/>
+		<!-- Story 87-6c (AC-4) : sous l'avertissement d'un groupe défait, ses pièces. -->
+		{#if groupeMontre}
+			<ReconciliationCancelPieces pieces={groupeMontre.pieces} />
+		{/if}
+
+		<!-- Story 87-1b (AC-6, site 1) : la mention du mode reçu, au statut lu à la date de la
+		     facture par le `VatEntry` de la fiche (aucune requête de plus). -->
+		<VatReceivedNotice piece="sale" status={statutDeLaFacture} />
 
 		<table class="w-full border-collapse text-sm">
 			<thead>
@@ -2338,8 +2444,20 @@
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
 					data-testid="invoice-validate-error"
 				>
-					{validateError}
+					{#if validateRefusalSegments}
+						<!-- Story 86-4b (AC-8) : l'Administrateur, les noms du chemin liés. -->
+						{#each validateRefusalSegments as m, j (j)}{#if m.href}<a
+									href={m.href}
+									class="underline font-medium"
+									data-testid="invoice-validate-refusal-link">{m.texte}</a
+								>{:else}{m.texte}{/if}{/each}
+					{:else}
+						{validateError}
+					{/if}
 				</div>
+				<!-- Story 87-1b (AC-8, V1) : plan comptable et réglages, pour les seuls refus de
+				     compte différé. -->
+				<VatDeferredRefusalLinks code={validateErrorCode} />
 			{/if}
 			<!-- Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : les lignes sans code, avec le code
 			     proposé ; la fiche est en lecture seule, l'édition les re-propose. -->
@@ -2446,6 +2564,9 @@
 		invoiceDate={invoice.date}
 		amountDue={invoice.amountDue}
 		settings={invoiceSettings}
+		saleForm={invoice.saleForm ?? null}
+		saleHasActivityCode={invoice.saleHasActivityCode ?? null}
+		saleVatIncluded={invoice.saleVatIncluded ?? null}
 		submitting={writeOffSubmitting}
 		errorMsg={writeOffError}
 		onConfirm={handleWriteOffConfirm}
@@ -2578,6 +2699,18 @@
 						'L’avoir reprend la vente à l’identique, codes et taux compris, quand la facture est codée et que la date le permet ; sinon il s’écrit sans code, et Kesh le signale après l’émission quand c’est à vérifier.',
 					)}
 				</p>
+				<!-- Story 86-4b (AC-1) : sous la phrase de 85-5, qui reste vraie ; vente en TDFN seulement. -->
+				<VatMethodNotice status={statutDeLAvoir} kind="credit-note" />
+				<!-- Story 87-1b (AC-6, site 4) : l'avoir, daté du jour, lu à sa date ; et sa vente
+				     (décision C-0-21 : l'avoir d'une vente écrite en reçu la suit), au statut de la fiche. -->
+				{#if creditNoteOpen}
+					<!-- Jonction des Epics 86 et 87 : une seule lecture du statut à la date de l'avoir. -->
+					<VatReceivedNotice
+						piece="credit_note"
+						status={statutRetenu(vatAvoir.statusState, vatAvoir.status, dateDeLAvoir)}
+						saleStatus={statutDeLaFacture}
+					/>
+				{/if}
 			{/if}
 			{#if creditNoteError}
 				<div
@@ -2586,6 +2719,8 @@
 				>
 					{creditNoteError}
 				</div>
+				<!-- Story 87-1b (AC-8, V2) : un avoir naît validé ; ses refus de compte différé. -->
+				<VatDeferredRefusalLinks code={creditNoteErrorCode} />
 			{/if}
 			<Dialog.Footer>
 				<Button

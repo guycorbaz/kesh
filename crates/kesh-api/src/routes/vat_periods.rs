@@ -39,16 +39,20 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
+use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_concordance::ConcordanceTva;
 use kesh_core::accounting::vat_form::{
-    CodeAvertissementFormulaire, FormulaireTva, PeriodeDuFormulaire,
+    AvertissementFormulaire, CHIFFRE_CORRECTION_PREALABLE, CodeAvertissementFormulaire,
+    FormulaireTva, OmissionDuChiffreDAffaires, OrigineLigneNonServie, PeriodeDuFormulaire,
+    RaisonLigneNonServie, VarianteVenteNonServie,
 };
 use kesh_core::types::CheNumber;
 use kesh_i18n::{FluentArgs, I18nBundle, Locale};
 use kesh_report::{
     CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE, VatFormPdfEntete, VatFormPdfLabels,
-    render_vat_form_csv, render_vat_form_pdf,
+    format_swiss_amount, lignes_non_comptees, render_vat_form_csv, render_vat_form_pdf,
 };
+use rust_decimal::Decimal;
 use serde::Deserialize;
 
 use crate::AppState;
@@ -190,6 +194,9 @@ pub struct XmlTvaQuery {
     pub submission_type: Option<String>,
     /// `cent` ou `fiveCents` ; absent : l'arrondi de l'année.
     pub rounding: Option<String>,
+    /// Story 86-9 — `true` : l'utilisateur confirme que le fichier laisse de côté les
+    /// lignes que Kesh ne compte pas.
+    pub acknowledge_lines_not_counted: Option<String>,
 }
 
 impl XmlTvaQuery {
@@ -201,6 +208,7 @@ impl XmlTvaQuery {
             let place = match nom.as_str() {
                 "submissionType" => &mut lu.submission_type,
                 "rounding" => &mut lu.rounding,
+                "acknowledgeLinesNotCounted" => &mut lu.acknowledge_lines_not_counted,
                 _ => continue,
             };
             if place.replace(valeur).is_some() {
@@ -244,6 +252,15 @@ pub async fn export_vat_xml(
             autre => autre,
         })?;
     let arrondi = vat_xml::lire_arrondi(query.rounding.as_deref())?;
+    let acknowledge_lines_not_counted = match query.acknowledge_lines_not_counted.as_deref() {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(autre) => {
+            return Err(AppError::Validation(format!(
+                "acknowledgeLinesNotCounted : « {autre} » n'est pas une confirmation (true ou false)"
+            )));
+        }
+    };
     let year = annee_du_chemin(&year)?;
 
     let span = tracing::info_span!(
@@ -266,6 +283,7 @@ pub async fn export_vat_xml(
             period,
             type_de_depot,
             arrondi,
+            acknowledge_lines_not_counted,
         },
     )
     .await?;
@@ -417,12 +435,159 @@ fn nom_de_la_periode(i18n: &I18nBundle, locale: &Locale, period: &PeriodeDuFormu
     texte(i18n, locale, &cle, Some(&args))
 }
 
+/// Story 86-5b (AC-18, C-5b-8, C-5b-15) — les clés qui dépendent de la méthode
+/// de l'année : titre du PDF, en-têtes des colonnes du taux et de la base de la
+/// section II, et, en méthode simple, libellés du 415 et du total 479 (`None` :
+/// la clé de [`cle_du_chiffre`]). **Seule** correspondance méthode → clés du PDF,
+/// par un `match` exhaustif sans bras par défaut ; les clés sont celles de
+/// l'écran (`vatFormRateColumnLabels`, `vatFormBoxLabelFor`).
+struct ClesDeLaMethode {
+    titre: &'static str,
+    colonne_taux: &'static str,
+    colonne_base: &'static str,
+    /// `(clé du 415, clé du 479)` d'une méthode simple.
+    credit_d_impot: Option<(&'static str, &'static str)>,
+}
+
+fn cles_de_la_methode(methode: VatMethod) -> ClesDeLaMethode {
+    const SIMPLE: Option<(&str, &str)> =
+        Some(("vat-form-box-415-simple", "vat-form-box-479-simple"));
+    match methode {
+        VatMethod::Effective => ClesDeLaMethode {
+            titre: "vat-form-pdf-title",
+            colonne_taux: "vat-form-column-rate",
+            colonne_base: "vat-form-column-base",
+            credit_d_impot: None,
+        },
+        VatMethod::NetTaxRate => ClesDeLaMethode {
+            titre: "vat-form-pdf-title-net-tax-rate",
+            colonne_taux: "vat-form-column-net-rate",
+            colonne_base: "vat-form-column-turnover-gross",
+            credit_d_impot: SIMPLE,
+        },
+        VatMethod::FlatRate => ClesDeLaMethode {
+            titre: "vat-form-pdf-title-flat-rate",
+            colonne_taux: "vat-form-column-flat-rate",
+            colonne_base: "vat-form-column-turnover-gross",
+            credit_d_impot: SIMPLE,
+        },
+    }
+}
+
+/// Story 86-9 (revue Pt2p2, L1) — la clé « ce qu'est la ligne », la même que l'écran
+/// (`line-not-served.ts`) ; une raison absente rend le texte général.
+fn cle_de_la_ligne_non_comptee(w: &AvertissementFormulaire) -> &'static str {
+    use RaisonLigneNonServie as R;
+    let contre_passee = w.origin == Some(OrigineLigneNonServie::Reversal);
+    match w.reason {
+        None => "vat-form-line-not-served-detail",
+        Some(R::SaleWithoutActivity) => match w.variant {
+            Some(VarianteVenteNonServie::Option) => "vat-form-line-not-served-what-sale-option",
+            Some(VarianteVenteNonServie::Reduction) => {
+                "vat-form-line-not-served-what-sale-reduction"
+            }
+            Some(VarianteVenteNonServie::Taxable) | None => {
+                "vat-form-line-not-served-what-sale-without-activity"
+            }
+        },
+        Some(R::ActivityCodeNotValidForMethod) => {
+            "vat-form-line-not-served-what-activity-code-not-valid"
+        }
+        Some(R::ActivityCodeInEffective) => {
+            "vat-form-line-not-served-what-activity-code-in-effective"
+        }
+        Some(R::SaleTaxLine) if contre_passee => {
+            "vat-form-line-not-served-what-sale-tax-line-reversal"
+        }
+        Some(R::SaleTaxLine) => "vat-form-line-not-served-what-sale-tax-line",
+        Some(R::InputTaxLine) if contre_passee => {
+            "vat-form-line-not-served-what-input-tax-line-reversal"
+        }
+        Some(R::InputTaxLine) => "vat-form-line-not-served-what-input-tax-line",
+        Some(R::CorrectionNotCounted) => "vat-form-line-not-served-what-correction",
+    }
+}
+
+/// Le texte d'une ligne non comptée au PDF : ce qu'elle est, puis ce que son omission
+/// fait au chiffre d'affaires déclaré (une vente seulement). En méthode effective, où il
+/// se déclare hors taxe, la phrase dit que le montant est TVA comprise.
+fn texte_de_la_ligne_non_comptee(
+    i18n: &I18nBundle,
+    locale: &Locale,
+    methode: VatMethod,
+    w: &AvertissementFormulaire,
+) -> String {
+    let attendue = w.expected.as_deref().unwrap_or(methode.as_str());
+    let mut args = FluentArgs::new();
+    args.set(
+        "expected",
+        texte(
+            i18n,
+            locale,
+            &format!("vat-method-{}", attendue.replace('_', "-")),
+            None,
+        ),
+    );
+    let quoi = texte(i18n, locale, cle_de_la_ligne_non_comptee(w), Some(&args));
+    let Some(ecart) = w.turnover_gap else {
+        return quoi;
+    };
+    let cle = match (ecart.is_sign_negative(), methode) {
+        (false, VatMethod::Effective) => "vat-form-line-not-served-turnover-too-low-gross",
+        (false, _) => "vat-form-line-not-served-turnover-too-low",
+        (true, VatMethod::Effective) => "vat-form-line-not-served-turnover-not-reduced-gross",
+        (true, _) => "vat-form-line-not-served-turnover-not-reduced",
+    };
+    format!(
+        "{quoi} {}",
+        phrase_du_montant(i18n, locale, cle, ecart.abs())
+    )
+}
+
+fn phrase_du_montant(i18n: &I18nBundle, locale: &Locale, cle: &str, montant: Decimal) -> String {
+    let mut args = FluentArgs::new();
+    args.set("amount", format_swiss_amount(montant));
+    texte(i18n, locale, cle, Some(&args))
+}
+
+/// Les totaux des lignes non comptées : ce qui manque au chiffre d'affaires déclaré, et ce
+/// dont il n'est pas réduit, sans les compenser ; une somme nulle ne se dit pas. En
+/// méthode effective, des ventes TVA comprise, comme la phrase par ligne (revue Pt2p3, L2).
+fn totaux_des_lignes_non_comptees(
+    i18n: &I18nBundle,
+    locale: &Locale,
+    form: &FormulaireTva,
+) -> Vec<String> {
+    let o = OmissionDuChiffreDAffaires::des_ecarts(form.warnings.iter().map(|w| w.turnover_gap));
+    let (trop_bas, non_reduit) = if form.method == VatMethod::Effective {
+        (
+            "vat-form-line-not-served-total-too-low-gross",
+            "vat-form-line-not-served-total-not-reduced-gross",
+        )
+    } else {
+        (
+            "vat-form-line-not-served-total-too-low",
+            "vat-form-line-not-served-total-not-reduced",
+        )
+    };
+    [
+        (trop_bas, o.turnover_too_low),
+        (non_reduit, o.turnover_not_reduced),
+    ]
+    .into_iter()
+    .filter(|(_, m)| !m.is_zero())
+    .map(|(cle, m)| phrase_du_montant(i18n, locale, cle, m))
+    .collect()
+}
+
 /// Les libellés du PDF, résolus dans la langue de la comptabilité **à partir
 /// du formulaire rendu** (AC-5) : un par chiffre présent (plus 399 et 479), par
-/// ligne par taux (même rang), par code d'avertissement présent, plus les
-/// libellés fixes.
+/// ligne par taux (même rang), par ligne par activité (même rang, Story 86-5b),
+/// par code d'avertissement présent, plus les libellés fixes ; titre, en-têtes
+/// et libellés du 415 et du 479 selon la méthode ([`cles_de_la_methode`]).
 fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> VatFormPdfLabels {
     let t = |cle: &str| texte(i18n, locale, cle, None);
+    let cles = cles_de_la_methode(form.method);
     let mut boxes: BTreeMap<u16, String> = form
         .figures
         .iter()
@@ -431,6 +596,23 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
     for total in [CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
         boxes.insert(total, t(&cle_du_chiffre(total)));
     }
+    if let Some((cle_415, cle_479)) = cles.credit_d_impot {
+        if boxes.contains_key(&CHIFFRE_CORRECTION_PREALABLE) {
+            boxes.insert(CHIFFRE_CORRECTION_PREALABLE, t(cle_415));
+        }
+        boxes.insert(CHIFFRE_TOTAL_IMPOT_PREALABLE, t(cle_479));
+    }
+    let activities = form
+        .supplies_per_activity
+        .iter()
+        .flatten()
+        .map(|a| {
+            let mut args = FluentArgs::new();
+            args.set("number", a.activity_number.clone());
+            args.set("label", a.label.clone());
+            texte(i18n, locale, "vat-form-activity-line", Some(&args))
+        })
+        .collect();
     let par_categorie = |cle: &str, categorie: &str| {
         let mut args = FluentArgs::new();
         args.set("category", libelle_de_categorie(i18n, locale, categorie));
@@ -446,7 +628,7 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
         .map(|c| (c, t(&cle_du_titre_d_avertissement(c.as_str()))))
         .collect();
     VatFormPdfLabels {
-        title: t("vat-form-pdf-title"),
+        title: t(cles.titre),
         period_name: nom_de_la_periode(i18n, locale, &form.period),
         uid: t("vat-form-uid"),
         established_on: t("vat-form-established-on"),
@@ -457,8 +639,8 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
         section_tax: t("vat-form-section-tax"),
         section_other: t("vat-form-section-other"),
         column_box: t("vat-form-column-box"),
-        column_rate: t("vat-form-column-rate"),
-        column_base: t("vat-form-column-base"),
+        column_rate: t(cles.colonne_taux),
+        column_base: t(cles.colonne_base),
         column_tax: t("vat-form-column-tax"),
         column_amount: t("vat-form-column-amount"),
         boxes,
@@ -472,12 +654,24 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
             .iter()
             .map(|l| par_categorie("vat-form-acquisition-rate", &l.category))
             .collect(),
+        activities,
         acquisition_total: t("vat-form-acquisition-total"),
         acquisition_mixed_rates: t("vat-form-acquisition-mixed-rates"),
         payable_rounded: t("vat-form-payable-rounded"),
         warnings,
+        not_counted_title: t("vat-form-pdf-lines-not-counted"),
+        not_counted: lignes_non_comptees(form)
+            .map(|w| texte_de_la_ligne_non_comptee(i18n, locale, form.method, w))
+            .collect(),
+        not_counted_totals: totaux_des_lignes_non_comptees(i18n, locale, form),
         // Story 83-3b (AC-10) — les mêmes clés que l'écran (C-2-13).
-        corrections_title: t("vat-form-corrections-title"),
+        // Story 86-5b (passes P3, P4) : en méthode simple, la section ne parle pas d'impôt préalable ;
+        // son titre est court, la ligne du 415 qui suit portant l'intitulé du formulaire TDFN.
+        corrections_title: t(if cles.credit_d_impot.is_some() {
+            "vat-form-corrections-title-simple"
+        } else {
+            "vat-form-corrections-title"
+        }),
         column_entry: t("vat-form-column-entry"),
         non_deductible_title: t("vat-form-non-deductible-title"),
         non_deductible_note: t("vat-form-non-deductible-note"),
@@ -488,6 +682,7 @@ fn libelles_du_pdf(i18n: &I18nBundle, locale: &Locale, form: &FormulaireTva) -> 
         expected_non_deductible: t("vat-form-non-deductible-column-expected-non-deductible"),
         deducted_tax: t("vat-form-non-deductible-column-deducted-tax"),
         unknown_rate: t("vat-form-non-deductible-unknown-rate"),
+        rate_language: crate::helpers::langue_taux(*locale),
     }
 }
 
@@ -506,7 +701,6 @@ mod tests {
         MontantDuChiffre, PartNonDeductible, TotauxDuFormulaire,
     };
     use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
-    use rust_decimal::Decimal;
 
     use super::*;
     use crate::routes::reports::build_filename;
@@ -567,6 +761,7 @@ mod tests {
                 ligne(VENTE_REDUIT, "reduced", Decimal::new(260, 2)),
                 ligne(VENTE_NORMAL, "maison", Decimal::new(500, 2)),
             ],
+            supplies_per_activity: None,
             acquisitions: vec![
                 ligne(ACQUISITION, "normal", Decimal::new(810, 2)),
                 ligne(ACQUISITION, "special", Decimal::new(380, 2)),
@@ -657,6 +852,7 @@ mod tests {
             l.acquisition_total.clone(),
             l.acquisition_mixed_rates.clone(),
             l.payable_rounded.clone(),
+            l.not_counted_title.clone(),
             l.corrections_title.clone(),
             l.column_entry.clone(),
             l.non_deductible_title.clone(),
@@ -671,6 +867,7 @@ mod tests {
         ];
         v.extend(l.boxes.values().cloned());
         v.extend(l.supplies.iter().cloned());
+        v.extend(l.activities.iter().cloned());
         v.extend(l.acquisitions.iter().cloned());
         v.extend(l.warnings.values().cloned());
         v
@@ -714,7 +911,8 @@ mod tests {
                 }
             }
             assert!(
-                l.warnings_count.contains(&format!("{}", 4)),
+                // Six bloquants depuis la Story 86-5a1 (deux codes neufs).
+                l.warnings_count.contains(&format!("{}", 6)),
                 "{code} : {}",
                 l.warnings_count
             );
@@ -1095,5 +1293,121 @@ mod tests {
             plus_long > 1000,
             "montage : un pire cas réel ({plus_long} octets)"
         );
+    }
+
+    /// Story 86-5b — un formulaire TDFN de test : la liste simple des chiffres,
+    /// deux activités (une sans taux net), ni ligne par taux de vente.
+    fn formulaire_simple(method: VatMethod) -> FormulaireTva {
+        use kesh_core::accounting::vat_form::{
+            CHIFFRE_PAR_ACTIVITE, CHIFFRES_DU_FORMULAIRE_SIMPLE, LigneParActivite,
+        };
+        let mut f = formulaire_complet();
+        f.method = method;
+        f.figures = CHIFFRES_DU_FORMULAIRE_SIMPLE
+            .iter()
+            .map(|c| MontantDuChiffre {
+                chiffre: *c,
+                amount: Decimal::ZERO,
+            })
+            .collect();
+        f.supplies_per_rate = Vec::new();
+        f.supplies_per_activity = Some(
+            [
+                ("12345", "Conseil d’entreprise", Some(Decimal::new(620, 2))),
+                ("20000", "Vente", None),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (n, label, rate))| LigneParActivite {
+                chiffre: CHIFFRE_PAR_ACTIVITE,
+                activity_id: 1 + i as i64,
+                activity_number: n.into(),
+                label: label.into(),
+                rate,
+                own_rate: rate.map(|_| true),
+                base: Decimal::ONE_HUNDRED,
+                tax: rate,
+            })
+            .collect(),
+        );
+        f
+    }
+
+    /// Story 86-5b (AC-18, M10, M15) — un seul `match` sur la méthode : titre et
+    /// en-têtes de chaque méthode dans les quatre locales, distincts d'une
+    /// méthode à l'autre (le taux forfaitaire ne se lit jamais « Taux net ») ;
+    /// en méthode simple, le 415 et le 479 sous leurs libellés simples ; les
+    /// libellés d'activité au même rang, par la clé de l'écran.
+    #[test]
+    fn titre_en_tetes_et_credit_d_impot_par_methode() {
+        let i18n = bundle();
+        for code in LOCALES {
+            let locale = Locale::from(code);
+            let t = |cle: &str| texte(&i18n, &locale, cle, None);
+            let eff = libelles_du_pdf(&i18n, &locale, &formulaire_complet());
+            let net = libelles_du_pdf(&i18n, &locale, &formulaire_simple(VatMethod::NetTaxRate));
+            let fl = libelles_du_pdf(&i18n, &locale, &formulaire_simple(VatMethod::FlatRate));
+            assert_eq!(eff.title, t("vat-form-pdf-title"));
+            assert_eq!(net.title, t("vat-form-pdf-title-net-tax-rate"));
+            assert_eq!(fl.title, t("vat-form-pdf-title-flat-rate"));
+            assert_eq!(
+                (eff.column_rate.as_str(), eff.column_base.as_str()),
+                (
+                    t("vat-form-column-rate").as_str(),
+                    t("vat-form-column-base").as_str()
+                )
+            );
+            assert_eq!(net.column_rate, t("vat-form-column-net-rate"));
+            assert_eq!(fl.column_rate, t("vat-form-column-flat-rate"));
+            assert_eq!(net.column_base, t("vat-form-column-turnover-gross"));
+            assert_eq!(fl.column_base, net.column_base);
+            for (a, b) in [(&eff, &net), (&eff, &fl), (&net, &fl)] {
+                assert_ne!(a.title, b.title, "{code}");
+                assert_ne!(a.column_rate, b.column_rate, "{code}");
+            }
+            assert_ne!(eff.column_base, net.column_base, "{code}");
+            for simple in [&net, &fl] {
+                assert_eq!(
+                    simple.boxes[&CHIFFRE_CORRECTION_PREALABLE],
+                    t("vat-form-box-415-simple")
+                );
+                assert_eq!(
+                    simple.boxes[&CHIFFRE_TOTAL_IMPOT_PREALABLE],
+                    t("vat-form-box-479-simple")
+                );
+                // Passes P3 et P4 : la section des corrections a un titre court, sans impôt préalable
+                // ni répétition de l'intitulé du 415 TDFN qu'imprime la ligne suivante.
+                assert_eq!(
+                    simple.corrections_title,
+                    t("vat-form-corrections-title-simple")
+                );
+                assert_ne!(simple.corrections_title, t("vat-form-corrections-title"));
+                assert_ne!(simple.corrections_title, t("vat-form-box-415-simple"));
+                assert_eq!(simple.activities.len(), 2);
+                assert!(simple.activities[0].contains("12345"), "{code}");
+                assert!(simple.activities[0].contains("Conseil"), "{code}");
+                for l in textes(simple) {
+                    assert!(!l.is_empty() && !l.starts_with("vat-form-"), "{code} : {l}");
+                    for c in l.chars() {
+                        assert!(
+                            kesh_report::est_cp1252(c),
+                            "{code} : « {l} » U+{:04X}",
+                            c as u32
+                        );
+                    }
+                }
+            }
+            assert_eq!(
+                eff.boxes[&CHIFFRE_CORRECTION_PREALABLE],
+                t("vat-codes-box-415")
+            );
+            assert_eq!(
+                eff.boxes[&CHIFFRE_TOTAL_IMPOT_PREALABLE],
+                t("vat-form-box-479")
+            );
+            assert!(eff.activities.is_empty());
+            assert_eq!(eff.corrections_title, t("vat-form-corrections-title"));
+            assert_eq!(eff.rate_language, crate::helpers::langue_taux(locale));
+        }
     }
 }

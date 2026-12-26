@@ -193,8 +193,8 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact_id: i64) -> i64 
             vat_rounding: Default::default(),
             reverse_charge: None,
             lines: vec![NewInvoiceLine {
-                vat_code_id: None,
                 price_type: Default::default(),
+                vat_code_id: None,
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),

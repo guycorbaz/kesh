@@ -2281,6 +2281,30 @@ pub async fn unvalidate_in_tx_with_policy(
         None
     };
 
+    // (6 ter) Story 87-3a (AC-11, C-3a-10) — une facture transitionnée (art. 106
+    //     OTVA) ne repasse pas en brouillon tant que sa transition contribue au
+    //     différé. Lecture non verrouillante : APRÈS tous les verrous du geste
+    //     (leçon de la 25-3-b ; placée avant, elle figeait l'instantané avant
+    //     l'attente du verrou du fournisseur de la règle anti-doublon).
+    super::vat_mode_transitions::refuser_si_transition_in(
+        tx,
+        company_id,
+        super::vat_transfert::PieceRef::SupplierInvoice(id),
+        super::vat_mode_transitions::GesteSurPiece::BrouillonFournisseur,
+    )
+    .await?;
+    // Revue P6 (D-19), remédiation P7 — transition contre-passée : le repassage
+    // supprimerait l'achat à sa date, avant la contre-passation, et laisserait
+    // la transition et sa contre-passation dans deux périodes.
+    super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
+        tx,
+        company_id,
+        super::vat_transfert::PieceRef::SupplierInvoice(id),
+        super::vat_mode_transitions::GesteSurPiece::BrouillonFournisseur,
+        None,
+    )
+    .await?;
+
     let lines = fetch_lines(tx, id).await?;
     let snapshot = snapshot_json(&inv, &lines);
 
@@ -2430,6 +2454,10 @@ async fn matched_transaction_locked(
 ///                               — Story 15-5d, lock_designated_accounts_in_tx ;
 ///                               tous les candidats, même la TVA récupérable
 ///                               d'une facture sans TVA
+/// (2 différé) accounts          comptes d'impôt préalable DIFFÉRÉ candidats (et de
+///                               TVA due différée pour une acquisition), Story
+///                               87-1a, LOCK IN SHARE MODE, ORDER BY id, SEULEMENT
+///                               en contre-prestations reçues ; après (2 quater)
 /// (3)    fiscal_years           find_open_covering_date
 /// (4)    —                      exigence du compte créanciers
 ///                               (ConfigurationRequired) sur les réglages lus en
@@ -2505,7 +2533,9 @@ pub async fn validate_in_tx(
 /// de TVA écrits (AC-17)**, par `kesh_core::accounting::purchase::controler_achat`
 /// (revue de code P1, M1 : avant l'exercice, comme 85-4a) ; exercice ; compte
 /// créanciers ; assemblage (compte de TVA absent : `CONFIGURATION_REQUIRED`,
-/// place d'avant) ; garde des comptes désignés écrits ; numéro interne ; écriture
+/// place d'avant) ; **en contre-prestations reçues** (Story 87-1a, AC-6), compte
+/// différé (`VAT_DEFERRED_ACCOUNT_MISSING`, `VAT_DEFERRED_ACCOUNT_AMBIGUOUS`) ;
+/// garde des comptes désignés écrits ; numéro interne ; écriture
 /// (`create_in_tx` : gels, `PERIOD_LOCKED`).
 pub async fn validate_in_tx_avec_avertissements(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -2742,6 +2772,20 @@ pub async fn validate_in_tx_avec_avertissements(
     )
     .map_err(|r| refus_d_achat(r, invoice_date, &comptes_tva))?;
 
+    // (2 différé) Story 87-1a (AC-6) — année en contre-prestations reçues
+    // (`est_recu` du statut lu en (2 ter), à `invoice_date`) : les comptes
+    // d'impôt préalable DIFFÉRÉ candidats, plus ceux de la TVA due différée pour
+    // une acquisition (art. 45 LTVA), verrouillés EN PARTAGÉ, après (2 quater) et
+    // avant l'exercice. Rien n'est refusé ici ; hors reçu, rien n'est lu.
+    let candidats_differes = super::vat_received::CandidatsDifferes::lire_in_tx(
+        tx,
+        company_id,
+        &tva.statut,
+        avec_acquisition,
+        true,
+    )
+    .await?;
+
     // (3) Exercice ouvert couvrant la date de facture.
     let fy = fiscal_years::find_open_covering_date(&mut *tx, company_id, invoice_date)
         .await?
@@ -2771,7 +2815,19 @@ pub async fn validate_in_tx_avec_avertissements(
         },
     )
     .map_err(|r| refus_d_achat(r, invoice_date, &comptes_tva))?;
-    let (generated, total_ttc) = generated_purchase_lines(assemblage);
+    let (mut generated, total_ttc) = generated_purchase_lines(assemblage);
+    // Story 87-1a (AC-4, AC-6) — en reçu, base et TVA en rôles différés, la TVA
+    // sur le compte différé (dette et déduction d'une acquisition comprises) ; les
+    // rôles désignés de TVA plus écrits sont retirés de ce que juge
+    // `check_written` (C-1a-6). Après les refus de l'assembleur, avant la garde.
+    super::vat_received::appliquer_mode_recu(
+        tx,
+        company_id,
+        &tva.statut,
+        &mut generated,
+        &candidats_differes,
+    )
+    .await?;
     // Story 15-5d (#429) — la garde à l'usage : les seuls comptes de réglage
     // écrits (la TVA récupérable seulement si la TVA totale est positive), sur
     // l'instantané verrouillé en (2, désignés). Absent ou archivé →
@@ -2881,7 +2937,8 @@ pub async fn validate_in_tx_avec_avertissements(
             );
         }
         kesh_core::accounting::purchase::FormeEcritureAchat::Actuelle(None)
-        | kesh_core::accounting::purchase::FormeEcritureAchat::Codee => {}
+        | kesh_core::accounting::purchase::FormeEcritureAchat::Codee
+        | kesh_core::accounting::purchase::FormeEcritureAchat::Tdfn => {}
     }
     // Registre C-0-17 : une ligne sans impôt préalable d'un fournisseur étranger.
     warnings.extend(
@@ -2896,12 +2953,30 @@ pub async fn validate_in_tx_avec_avertissements(
             .iter()
             .map(super::vat_lines::avertissement_json),
     );
+    // Story 87-6a1 (revue P2, M-1) : l'impôt préalable (et, Story 87-6c, l'impôt sur
+    // les acquisitions) que cette écriture porte au différé alors que la transition
+    // vers le convenu est passée — jamais un refus.
+    warnings.extend(
+        super::vat_mode_transitions::signaler_differe_remis_in(
+            tx,
+            company_id,
+            super::vat_mode_transitions::COTES_FOURNISSEUR,
+            je.entry.id,
+            invoice_date,
+        )
+        .await
+        .iter()
+        .map(|r| r.avertissement()),
+    );
 
     // (7) Relire + audit.
     let validated = reread(tx, company_id, id).await?;
     let mut details = serde_json::json!({
         "supplierInvoice": snapshot_json(&validated.invoice, &validated.lines),
         "journalEntryId": je.entry.id,
+        // Story 87-1a (AC-10, C-1a-19) : le détail de l'écriture (rôles différés
+        // compris), forme de `journal_entry.created`.
+        "journalEntry": super::journal_entries::entry_snapshot_json(&je.entry, &je.lines),
     });
     super::sale_documents_vat::avec_avertissements(&mut details, &warnings);
     audit_log::insert_in_tx(
@@ -3232,6 +3307,30 @@ pub async fn pay_in_tx_as(
         super::accounts::refuse_foreign_currency_accounts_in_tx(tx, company_id, &[account_id])
             .await?;
     }
+    // (3 quater) Story 87-2b (AC-8) — le transfert de l'impôt préalable différé
+    //     d'une facture écrite en contre-prestations reçues : le paiement est
+    //     toujours le dernier (`regle = du_avant` = le TTC lu en (2), AC-3), son
+    //     transfert est le reste exact de chaque code. Restes lus au grand livre
+    //     de la pièce (achat, transitions ; jamais le paiement, C-2b-9) ; le
+    //     compte d'impôt préalable (puis la TVA due d'une acquisition) relu en
+    //     verrou partagé, seulement si une part imposée existe, après la
+    //     contrepartie et avant l'exercice ; il n'est pas le compte créanciers
+    //     (garde du compte soldé, `claim: payable`). Une facture en convenu ne
+    //     transfère rien : écriture et audit inchangés (AC-4). Un seul
+    //     branchement pour la fiche, la confirmation d'un lot (refus → lot
+    //     entier refusé) et le rapprochement (`FailedProposal`).
+    let transfert = super::vat_transfert::transfert_du_reglement_in_tx(
+        tx,
+        company_id,
+        super::vat_transfert::PieceRef::SupplierInvoice(id),
+        ttc,
+        ttc,
+        kesh_core::accounting::vat_transfert::Issue::Encaissee,
+        payable_account_id,
+        1,
+        &mut super::vat_transfert::ComptesTva::default(),
+    )
+    .await?;
 
     // (4) Exercice ouvert couvrant la date de règlement.
     let fy = fiscal_years::find_open_covering_date(tx, company_id, payment_date)
@@ -3252,7 +3351,7 @@ pub async fn pay_in_tx_as(
             .await
             .map_err(map_db_error)?
             .unwrap_or_default();
-    let entry_lines = vec![
+    let mut entry_lines = vec![
         NewJournalEntryLine {
             account_id: payable_account_id,
             debit: ttc,
@@ -3270,6 +3369,8 @@ pub async fn pay_in_tx_as(
             vat: None,
         },
     ];
+    // Story 87-2b (AC-5) — les lignes de transfert, en fin d'écriture.
+    entry_lines.extend(transfert.lignes.iter().cloned());
     let je = journal_entries::create_in_tx(
         tx,
         fy.id,
@@ -3333,6 +3434,13 @@ pub async fn pay_in_tx_as(
         .await
         .map_err(map_db_error)?;
     let inv_lines = fetch_lines(tx, id).await?;
+    let mut details = serde_json::json!({
+        "settlementType": settlement_type,
+        "settlementJournalEntryId": je.entry.id,
+        "amount": ttc.to_string(),
+    });
+    // Story 87-2b (AC-11) — `vatTransfer`, seulement quand un transfert est écrit.
+    super::vat_transfert::avec_transfert_fournisseur(&mut details, &transfert);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::for_actor(
@@ -3341,11 +3449,7 @@ pub async fn pay_in_tx_as(
             "supplier_invoice.paid",
             "supplier_invoice",
             id,
-            Some(serde_json::json!({
-                "settlementType": settlement_type,
-                "settlementJournalEntryId": je.entry.id,
-                "amount": ttc.to_string(),
-            })),
+            Some(details),
         ),
     )
     .await?;
@@ -3615,6 +3719,71 @@ pub async fn supplier_invoice_cancel_blocker(
     let purchase_entry = purchase_entry.ok_or_else(|| {
         DbError::Invariant("facture fournisseur validée sans écriture d'achat".into())
     })?;
+    // Story 87-2b (AC-9, C-2b-6) — une facture payée dont le paiement a
+    // transféré l'impôt préalable différé : le critère se lit **par facture**,
+    // sur son reste différé (écriture d'achat et transitions, jamais le
+    // paiement, C-2b-9) — ce reste est exactement ce que le paiement a
+    // transféré. « Au moins un reste non nul », et non « des lignes différées » :
+    // une facture transitionnée reçu → convenu (somme nulle) n'a rien transféré.
+    // Une lecture incohérente (`VAT_DEFERRED_BALANCE_INCONSISTENT`) compte comme
+    // un reste : la lecture du motif annonce le blocage, elle ne refuse pas.
+    if status == "paid" {
+        let transfere = match super::vat_transfert::restes_de_la_piece_in_tx(
+            conn,
+            company_id,
+            super::vat_transfert::PieceRef::SupplierInvoice(id),
+        )
+        .await
+        {
+            Ok(restes) => restes.a_un_reste(),
+            Err(DbError::VatDeferredBalanceInconsistent { .. }) => true,
+            Err(e) => return Err(e),
+        };
+        if transfere {
+            return Ok(Some((
+                SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer,
+                None,
+                None,
+            )));
+        }
+    }
+    // Story 87-3a (AC-11, C-3a-10) — une facture transitionnée (art. 106 OTVA) :
+    // contre-passer l'achat laisserait la TVA corrigée deux fois, ou jamais
+    // (contribution de la transition au différé non nulle). Une seule fonction
+    // pour lire (`cancelBlockedBy`) et refuser ; le geste rend le refus détaillé
+    // (`VAT_TRANSITION_POSTED_FOR_PIECE`, `cancel_in_tx`).
+    if super::vat_mode_transitions::transition_de_la_piece_in(
+        conn,
+        company_id,
+        super::vat_transfert::PieceRef::SupplierInvoice(id),
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(Some((
+            SettlementCancelBlocker::VatTransitionPostedForPiece,
+            None,
+            None,
+        )));
+    }
+    // Story 87-3a (revue P6, D-19 ; remédiation P7) — la transition de la pièce
+    // contre-passée, pièce écrite en convenu : l'annulation, datée de l'achat,
+    // corrigerait l'impôt préalable avant la contre-passation, dans une autre
+    // période. Écrite en reçu, l'achat contre-passé est différé : admis.
+    if super::vat_mode_transitions::contre_passation_qui_deplace_in(
+        conn,
+        company_id,
+        super::vat_transfert::PieceRef::SupplierInvoice(id),
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(Some((
+            SettlementCancelBlocker::VatTransitionReversedForPiece,
+            None,
+            None,
+        )));
+    }
     if let Some(hit) = super::settlement_cancellation::settlement_entry_cancel_blocker(
         conn,
         company_id,
@@ -3748,11 +3917,36 @@ pub async fn cancel_in_tx(
         | SettlementCancelBlocker::SupplierInvoiceCancelled
         | SettlementCancelBlocker::FiscalYearClosed
         | SettlementCancelBlocker::DocumentLetteringInClosedPeriods
-        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch),
+        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
+        // Story 87-2b (AC-9) — sans elle, la fiche masquerait le bouton mais le
+        // geste annulerait (mutation M7).
+        | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
+        // Story 87-3a (AC-11 ; D-19) — rendus détaillés ci-dessous.
+        | SettlementCancelBlocker::VatTransitionPostedForPiece
+        | SettlementCancelBlocker::VatTransitionReversedForPiece),
         _,
         _,
     )) = supplier_invoice_cancel_blocker(tx, company_id, id).await?
     {
+        if blocker == SettlementCancelBlocker::VatTransitionPostedForPiece {
+            super::vat_mode_transitions::refuser_si_transition_in(
+                tx,
+                company_id,
+                super::vat_transfert::PieceRef::SupplierInvoice(id),
+                super::vat_mode_transitions::GesteSurPiece::AnnulationFournisseur,
+            )
+            .await?;
+        }
+        if blocker == SettlementCancelBlocker::VatTransitionReversedForPiece {
+            super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
+                tx,
+                company_id,
+                super::vat_transfert::PieceRef::SupplierInvoice(id),
+                super::vat_mode_transitions::GesteSurPiece::AnnulationFournisseur,
+                None,
+            )
+            .await?;
+        }
         return Err(DbError::SupplierInvoiceNotCancellable { blocker });
     }
 
@@ -3980,6 +4174,10 @@ pub struct SupplierSettlementCancellation {
     /// L'écriture inverse, datée selon la datation reçue — en production,
     /// toujours du paiement, dans son exercice (Stories 53-6a et 63-1).
     pub reversal_journal_entry_id: i64,
+    /// Story 87-6c — la TVA remise au différé après une transition reçu → convenu
+    /// passée, une entrée par côté (impôt sur les acquisitions, impôt préalable) ;
+    /// vide sinon. L'annulation n'est jamais refusée pour elle.
+    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
 }
 
 /// Annule le règlement d'une facture fournisseur **dans une transaction
@@ -4165,12 +4363,22 @@ pub async fn cancel_settlement_in_tx(
         .await
         .map_err(map_db_error)?;
     let lines = fetch_lines(tx, id).await?;
+    // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
+    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+        tx,
+        company_id,
+        super::vat_mode_transitions::COTES_FOURNISSEUR,
+        entry_id,
+        reversal.entry.id,
+    )
+    .await;
     Ok(SupplierSettlementCancellation {
         invoice: SupplierInvoiceWithLines {
             invoice: updated,
             lines,
         },
         reversal_journal_entry_id: reversal.entry.id,
+        deferred_restored,
     })
 }
 
@@ -4188,6 +4396,8 @@ pub struct SupplierSettlementCancelled {
     pub invoice: SupplierInvoiceSettlementView,
     /// L'écriture inverse, datée du paiement, dans son exercice (Story 63-1).
     pub reversal_journal_entry_id: i64,
+    /// Story 87-6c — cf. [`SupplierSettlementCancellation::deferred_restored`].
+    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
 }
 
 /// Annule le règlement d'une facture fournisseur, transaction comprise. Rend la
@@ -4219,6 +4429,7 @@ pub async fn cancel_settlement(
     Ok(SupplierSettlementCancelled {
         invoice: view,
         reversal_journal_entry_id: done.reversal_journal_entry_id,
+        deferred_restored: done.deferred_restored,
     })
 }
 
@@ -4268,21 +4479,17 @@ pub async fn parts_des_lignes(
     invoice: &SupplierInvoice,
     lines: &[SupplierInvoiceLine],
 ) -> Result<Vec<kesh_core::accounting::purchase::PartsLigneAchat>, DbError> {
-    use kesh_core::accounting::purchase::{
-        FormeEcritureAchat, forme_ecriture_achat, parts_de_ligne,
-    };
-    // Une pièce sans aucun code a les parts de l'écriture actuelle quel que soit
-    // le verdict (une ligne sans code s'y lit comme dans l'écriture actuelle,
-    // ci-dessous) : le statut ne se lit que s'il peut changer quelque chose.
-    let forme = if lines.iter().any(|l| l.vat_code_id.is_some()) {
-        let statut =
-            super::vat_settings::status_at_on(tx, invoice.company_id, invoice.invoice_date).await?;
-        forme_ecriture_achat(kesh_core::accounting::vat_lines::service_documents_codes(
-            &statut,
-        ))
-    } else {
-        FormeEcritureAchat::Actuelle(None)
-    };
+    use kesh_core::accounting::purchase::{forme_ecriture_achat, parts_de_ligne};
+    // Story 86-4a (AC-16, mutation 27) : le statut se lit **toujours**, même pour
+    // une pièce sans aucun code — à une date en TDFN, une ligne sans code n'a
+    // aucun impôt préalable déductible (la validation n'en écrit pas) ; aux
+    // autres dates, une ligne sans code garde les parts de l'écriture actuelle
+    // (`parts_de_ligne` ignore la raison d'`Actuelle(_)`, ci-dessous).
+    let statut =
+        super::vat_settings::status_at_on(tx, invoice.company_id, invoice.invoice_date).await?;
+    let forme = forme_ecriture_achat(kesh_core::accounting::vat_lines::service_documents_codes(
+        &statut,
+    ));
     let codes = super::supplier_documents_vat::lire_codes(tx, invoice.company_id, lines).await?;
     let a_assembler = super::supplier_documents_vat::lire_lignes_a_assembler(
         tx,

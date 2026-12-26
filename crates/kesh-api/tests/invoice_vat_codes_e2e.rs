@@ -751,19 +751,18 @@ async fn un_put_qui_ne_change_que_le_code_est_enregistre_un_put_identique_est_un
 async fn les_annees_non_servies_gardent_l_ecriture_actuelle_avec_un_avertissement(pool: MySqlPool) {
     let m = monter(&pool).await;
     let cid = m.c.seeded.company_id;
+    // Story 86-4a (AC-2, test 13) : la TDFN et le forfait convenus sont servis
+    // (`documents_tdfn_e2e.rs`) ; en reçu, la raison est `received` pour toutes
+    // les méthodes (mutation 5).
     for (methode, mode, raison) in [
-        (
-            VatMethod::NetTaxRate,
-            VatConsideration::Agreed,
-            "net_tax_rate",
-        ),
-        (VatMethod::Effective, VatConsideration::Received, "received"),
+        // Story 87-1a (AC-8) : la méthode effective en reçu est servie (codée,
+        // puis différée) — `vat_received_e2e.rs`.
         (
             VatMethod::NetTaxRate,
             VatConsideration::Received,
-            "net_tax_rate",
+            "received",
         ),
-        (VatMethod::FlatRate, VatConsideration::Agreed, "flat_rate"),
+        (VatMethod::FlatRate, VatConsideration::Received, "received"),
     ] {
         sqlx::query(
             "UPDATE vat_years SET method = ?, consideration = ?, received_authorized_on = ?, \
@@ -1046,6 +1045,8 @@ fn instantane_t1_2026() -> InstantaneDecompte {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),
@@ -1419,9 +1420,11 @@ async fn le_controle_du_role_ne_joue_que_pour_une_tva_codee_ecrite(pool: MySqlPo
     let b = creer(&m, codee("2025-03-10", m.codes.export, "0")).await;
     let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
     assert_eq!(s, 200, "sans TVA : {v}");
-    // Année non servie (TDFN) : passe, écriture sans code.
+    // Année non servie (TDFN reçue, la seule depuis 86-4a et 87-1a) : passe,
+    // écriture sans code.
     sqlx::query(
-        "UPDATE vat_years SET method = 'net_tax_rate' WHERE company_id = ? AND year = 2026",
+        "UPDATE vat_years SET method = 'net_tax_rate', consideration = 'received', received_authorized_on = '2025-12-01', \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2026",
     )
     .bind(cid)
     .execute(&pool)

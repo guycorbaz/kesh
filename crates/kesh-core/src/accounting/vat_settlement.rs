@@ -34,7 +34,8 @@ use crate::accounting::vat_returns::{LigneInstantanee, VatReturnKind};
 // Codes stables
 // ---------------------------------------------------------------------------
 
-/// TDFN ou taux forfaitaire : pas encore servis (C-0-6, l'Epic 86 le lève).
+/// TDFN ou taux forfaitaire : pas encore servis (C-0-6) ; l'Epic 86 a sorti la
+/// story qui le lève (ex-86-7), à reprendre par un epic de suite.
 pub const VAT_SETTLEMENT_METHOD_NOT_SERVED: &str = "VAT_SETTLEMENT_METHOD_NOT_SERVED";
 /// Écart d'arrondi non nul sans compte d'arrondi utilisable.
 pub const VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING: &str = "VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING";
@@ -69,6 +70,8 @@ pub fn mouvement_declare_par_compte(lignes: &[LigneInstantanee]) -> BTreeMap<i64
             rate: l.rate,
             part: PartContribution::Tax,
             amount: l.amount,
+            activity_id: None,
+            hors_comptes_de_tva: false,
         });
         *m.entry(l.account_id).or_default() += du - prealable;
     }
@@ -163,8 +166,9 @@ impl RefusEcritureDeDecompte {
     }
 }
 
-/// **Le point d'entrée de l'Epic 86** : un `match` exhaustif, sans joker, sur
-/// la méthode. L'Epic 86 remplace le bras `NetTaxRate | FlatRate` par
+/// **Le point d'entrée des méthodes simples** : un `match` exhaustif, sans
+/// joker, sur la méthode. L'epic qui reprend la story ex-86-7 (sortie de
+/// l'Epic 86) remplace le bras `NetTaxRate | FlatRate` par
 /// `cible_forfaitaire(entree, compte_de_contrepartie)` (impôt calculé contre un
 /// compte de produit ou de charge choisi), et lève
 /// [`VAT_SETTLEMENT_METHOD_NOT_SERVED`].

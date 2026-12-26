@@ -34,14 +34,16 @@ use kesh_core::accounting::vat_form::{
     CHIFFRE_DIVERS, CHIFFRE_EXCLUES, CHIFFRE_EXONEREES, CHIFFRE_OPTION, CHIFFRE_PREALABLE_CHARGES,
     CHIFFRE_PREALABLE_INVESTISSEMENTS, CHIFFRE_PROCEDURE_DE_DECLARATION,
     CHIFFRE_REDUCTION_DEDUCTION, CHIFFRE_SUBVENTIONS, CodeDuFormulaire, FormulaireTva,
-    arrondir_solde,
+    arrondir_solde, chiffres_de_la_methode, variante_simple,
 };
+use kesh_core::accounting::vat_returns::AvertissementInstantane;
 use kesh_core::accounting::vat_settings::VatConsideration;
 use kesh_i18n::FluentArgs;
 use kesh_vat::{
-    Amount, Date, EffectiveMethod, FindingCode, FormOfReporting, GeneralInformation, GrossOrNet,
-    OtherFlowsOfFunds, RatedTurnover, ReportingMethod, Rounding, SendingApplication,
-    SubmissionType, TaxRate, Timestamp, TurnoverComputation, Uid, VariousDeduction, VatReturn,
+    ActivityId, ActivityTurnover, Amount, Date, EffectiveMethod, FindingCode, FormOfReporting,
+    GeneralInformation, GrossOrNet, OtherFlowsOfFunds, RatedTurnover, ReportingMethod, Rounding,
+    SendingApplication, SimpleTaxRateMethod, SubmissionType, TaxRate, Timestamp,
+    TurnoverComputation, Uid, VariousDeduction, VatReturn,
 };
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 use rust_decimal::Decimal;
@@ -275,6 +277,9 @@ pub struct DemandeXml {
     pub type_de_depot: SubmissionType,
     /// L'arrondi demandé, ou `None` pour celui de l'année.
     pub arrondi: Option<Arrondi>,
+    /// Story 86-9 (revue Pt2p2, L1) — la confirmation des lignes que Kesh ne compte
+    /// pas, la même qu'au dépôt ; sans elle, `409 VAT_RETURN_LINES_NOT_COUNTED`.
+    pub acknowledge_lines_not_counted: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -620,9 +625,42 @@ fn en_centiemes(taux: Decimal) -> Option<TaxRate> {
     c.to_u32().and_then(|h| TaxRate::from_hundredths(h).ok())
 }
 
+/// Pourquoi la conversion du formulaire en [`VatReturn`] échoue (Story 86-5a1,
+/// AC-20, C-5a1-5) : des refus réunis (rendus en `422 VAT_XML_REJECTED`), ou un
+/// **invariant rompu** — une ligne par activité sans taux ou au numéro
+/// illisible, que la production du XML ne laisse jamais passer (le formulaire
+/// porteur de `VAT_NET_RATE_MISSING` est refusé avant) : jamais un `422`, jamais
+/// une ligne omise ni écrite à un taux nul, mais une erreur interne.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EchecDeConversion {
+    /// Les refus de Kesh, tous réunis.
+    Refus(Vec<ConstatKesh>),
+    /// Un invariant du formulaire rompu (message pour le journal).
+    Invariant(String),
+}
+
+impl EchecDeConversion {
+    /// Les refus, ou `None` pour un invariant rompu.
+    pub fn refus(&self) -> Option<&[ConstatKesh]> {
+        match self {
+            Self::Refus(r) => Some(r),
+            Self::Invariant(_) => None,
+        }
+    }
+}
+
 /// Le formulaire en [`VatReturn`], sans recalcul (AC-6). Tous les refus sont
 /// réunis : la conversion ne s'arrête pas au premier.
-pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<ConstatKesh>> {
+///
+/// Story 86-5a1 (AC-20) — pour une méthode simple ([`variante_simple`]), la
+/// méthode `simpleTaxRateMethod` : un `suppliesPerTaxRate` par ligne de
+/// `supplies_per_activity`, les acquisitions comme en effective,
+/// `inputTaxCorrections` le chiffre 415 ; les chiffres lus de la table sont ceux
+/// de [`chiffres_de_la_methode`], le 205 excepté (la méthode simple n'a pas
+/// d'`opted`).
+pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, EchecDeConversion> {
+    let variante = variante_simple(f.method);
+    let chiffres = chiffres_de_la_methode(f.method);
     let mut refus = Vec::new();
     let uid = match Uid::parse(&e.uid) {
         Ok(u) => Some(u),
@@ -634,7 +672,9 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
 
     // Les chiffres de la table, convertis ; un chiffre nul et facultatif est omis.
     let mut montants: HashMap<u16, Option<Amount>> = HashMap::new();
-    for (chiffre, element) in TABLE_DES_CHIFFRES {
+    for (chiffre, element) in TABLE_DES_CHIFFRES.into_iter().filter(|(c, el)| {
+        chiffres.contains(c) && !(variante.is_some() && *el == ElementDuChiffre::Opted)
+    }) {
         let valeur = f.chiffre(chiffre).unwrap_or(Decimal::ZERO);
         match en_centimes(valeur) {
             Some(a) => {
@@ -704,6 +744,39 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
             acquisitions.push(RatedTurnover { tax_rate, turnover });
         }
     }
+    // Story 86-5a1 (AC-20) : les lignes par activité, une à une ; une ligne sans
+    // taux ou au numéro illisible est un invariant rompu.
+    let mut activites = Vec::new();
+    for a in f.supplies_per_activity.iter().flatten() {
+        let Some(rate) = a.rate else {
+            return Err(EchecDeConversion::Invariant(format!(
+                "activité {} sans taux net dans un formulaire sans avertissement bloquant",
+                a.activity_number
+            )));
+        };
+        let activity_id = ActivityId::parse(&a.activity_number).map_err(|err| {
+            EchecDeConversion::Invariant(format!("numéro d'activité illisible : {err}"))
+        })?;
+        let taux = en_centiemes(rate);
+        if taux.is_none() {
+            taux_refuses.insert(rate.normalize());
+        }
+        let base = en_centimes(a.base);
+        if base.is_none() {
+            refus.push(ConstatKesh::montant_hors_centimes(
+                Siege::LigneAuTaux(&rate.normalize().to_string()),
+                ELEMENT_LIGNE_DE_VENTE,
+                a.base,
+            ));
+        }
+        if let (Some(tax_rate), Some(turnover)) = (taux, base) {
+            activites.push(ActivityTurnover {
+                activity_id,
+                tax_rate,
+                turnover,
+            });
+        }
+    }
     refus.extend(
         taux_refuses
             .into_iter()
@@ -711,7 +784,7 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
     );
 
     let (Some(uid), true) = (uid, refus.is_empty()) else {
-        return Err(refus);
+        return Err(EchecDeConversion::Refus(refus));
     };
     let form_of_reporting = match f.consideration {
         VatConsideration::Agreed => FormOfReporting::Agreed,
@@ -746,17 +819,25 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
             reduction_of_consideration: lu(CHIFFRE_DIMINUTIONS),
             various_deduction,
         },
-        method: ReportingMethod::Effective(EffectiveMethod {
-            gross_or_net: GrossOrNet::Net,
-            opted: lu(CHIFFRE_OPTION),
-            supplies_per_tax_rate: ventes,
-            acquisition_tax: acquisitions,
-            input_tax_material_and_services: lu(CHIFFRE_PREALABLE_CHARGES),
-            input_tax_investments: lu(CHIFFRE_PREALABLE_INVESTISSEMENTS),
-            subsequent_input_tax_deduction: lu(CHIFFRE_DEGREVEMENT_ULTERIEUR),
-            input_tax_corrections: lu(CHIFFRE_CORRECTION_PREALABLE),
-            input_tax_reductions: lu(CHIFFRE_REDUCTION_DEDUCTION),
-        }),
+        method: match variante {
+            Some(variant) => ReportingMethod::SimpleTaxRate(SimpleTaxRateMethod {
+                variant,
+                supplies_per_activity: activites,
+                acquisition_tax: acquisitions,
+                input_tax_corrections: lu(CHIFFRE_CORRECTION_PREALABLE),
+            }),
+            None => ReportingMethod::Effective(EffectiveMethod {
+                gross_or_net: GrossOrNet::Net,
+                opted: lu(CHIFFRE_OPTION),
+                supplies_per_tax_rate: ventes,
+                acquisition_tax: acquisitions,
+                input_tax_material_and_services: lu(CHIFFRE_PREALABLE_CHARGES),
+                input_tax_investments: lu(CHIFFRE_PREALABLE_INVESTISSEMENTS),
+                subsequent_input_tax_deduction: lu(CHIFFRE_DEGREVEMENT_ULTERIEUR),
+                input_tax_corrections: lu(CHIFFRE_CORRECTION_PREALABLE),
+                input_tax_reductions: lu(CHIFFRE_REDUCTION_DEDUCTION),
+            }),
+        },
         payable_tax: None,
         other_flows: OtherFlowsOfFunds {
             subsidies: lu(CHIFFRE_SUBVENTIONS),
@@ -951,6 +1032,18 @@ pub async fn xml_tva_avec(
             warnings: avertissements_bloquants(&form),
         });
     }
+    // Story 86-9 (revue Pt2p2, L1) : un fichier à déposer qui laisse des lignes de
+    // côté exige la confirmation du dépôt.
+    let non_comptees: Vec<AvertissementInstantane> = form
+        .lignes_a_confirmer()
+        .into_iter()
+        .map(AvertissementInstantane::from)
+        .collect();
+    if !non_comptees.is_empty() && !demande.acknowledge_lines_not_counted {
+        return Err(AppError::VatReturnLinesNotCounted {
+            lines: non_comptees,
+        });
+    }
 
     let (company_name, accounting_language) = identite_societe(acces, lecture).await?;
     let inscriptions = inscriptions_suisses(acces, lecture).await?;
@@ -1003,6 +1096,7 @@ pub async fn xml_tva_avec(
             submission_type: demande.type_de_depot.code(),
             rounding: arrondi.as_str(),
             payable_tax: xml_payable.to_string(),
+            lines_not_counted: non_comptees,
         },
     )
     .await;
@@ -1053,9 +1147,16 @@ pub fn produire_xml(
         });
     }
     // AC-5 : la conversion, puis la crate ; tous les refus réunis.
-    let ret = vers_vat_return(form, entete).map_err(|refus| AppError::VatXmlRejected {
-        errors: refus.iter().map(|c| rendre_kesh(c, traduire)).collect(),
-        warnings: Vec::new(),
+    let ret = vers_vat_return(form, entete).map_err(|echec| match echec {
+        EchecDeConversion::Refus(refus) => AppError::VatXmlRejected {
+            errors: refus.iter().map(|c| rendre_kesh(c, traduire)).collect(),
+            warnings: Vec::new(),
+        },
+        // Story 86-5a1 (AC-20) : un invariant rompu n'est jamais un `422`.
+        EchecDeConversion::Invariant(m) => {
+            tracing::error!(message = %m, "conversion du formulaire de TVA en XML");
+            AppError::Internal(m)
+        }
     })?;
     let options = kesh_vat::Options {
         rounding: arrondi.de_la_crate(),

@@ -701,8 +701,39 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **243** (Story 85-7a, revue de code P2, registre C-0-17, 2026-12-13) : 242 + 1 (`absentFormBoxLabel` de
 // `vat-codes-labels.ts`, le chiffre absent d'un code — « aucun chiffre » pour un achat, « déduit du
 // taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
+// **245** (Story 86-2, 2026-12-19) : 243 + 2 (`refusalText` et `warningText` de
+// `vat-activities/vat-activities-labels.ts`, conformes : `i18nMsg`), `conforme` **218** ; le champ
+// `fLabel` de la section, une troisième candidate écartée relevée par la garde (« expected 246 to be
+// 243 »), est renommé `fLibelle` (variable d'état, non une fonction de libellé).
+// **250** (reprise de l'Epic 85 dans epic/tva-7-recu, après l'Epic 104) : les deux côtés
+// gardés ; `conforme` **223**, `ecartee` **27**, relevés par la garde (« expected 250 to be 0 »).
+// **255** (Story 87-4, 2026-12-17) : 250 + 5 déclarations de `vat-calendar-labels.ts`
+// (`vatDeadlineStatusLabel`, `vatCorrectionStatusLabel`, `vatTurnoverBasisLabel`,
+// `vatInstalmentShareLabel`, `vatInstalmentExpectedLabel`), toutes conformes (`i18nMsg`, valeur
+// inconnue brute) ; `conforme` **228**, `ecartee` **27**, relevés par la garde (« expected 255 to be 250 »).
+// **257** (Story 87-5b, 2026-12-19) : 255 + 2 déclarations — `vatInstalmentRefLabel`
+// (`vat-instalments-labels.ts`) et `vatPaymentEntryLinkLabel` (`vat-returns-labels.ts`, la clé du lien
+// vers l'écriture de paiement, réemployée par l'écran des acomptes), toutes deux conformes
+// (`i18nMsg`) ; `conforme` **230**, `ecartee` **27**, relevés par la garde (« expected 257 to be 255 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 260 + 1 (85-7a) = **261**, `conforme` **235**, `ecartee` **26**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 261;
+// Reprise de l'Epic 85 repris (v0.27.0) dans epic/tva-6-tdfn : les deux côtés gardés ; 263 (261 + 2 de 86-2), `conforme` **237**, `ecartee` **26**, relevés par la garde.
+// Story 86-3 : 264 (263 + 1 : `vatActivityWarningText` de `vat-activities-labels.ts`, conforme : `i18nMsg`), `conforme` **238**, relevés par la garde.
+// Story 86-5b : 267 (264 + 3 : `vatFormRateColumnLabels`, `vatFormBoxLabelFor` et
+// `vatFormActivityLineLabel` de `vat-form-labels.ts`, conformes : `i18nMsg`), `conforme` **241**,
+// relevés par la garde (« expected 267 to be 264 »).
+// Story 86-9 : 268 (267 + 1 : `lineNotServedText` de `line-not-served.ts`, conforme : `i18nMsg`), `conforme` **242**, relevés par la garde.
+// Story 86-9 (C-9-20) : 269 (268 + 1 : `lineNotServedAtEntryText` de `line-not-served.ts`, conforme : `i18nMsg`), `conforme` **243**, relevés par la garde.
+// Reprise de l'Epic 85 finale (32c3fe515) dans epic/tva-7-recu : les deux côtés gardés ; 261 + 7 (87-4, 87-5b) = **268**, `conforme` **242**, `ecartee` **26**, relevés par la garde.
+// Story 87-3b : 268 + 7 déclarations de `vat-mode-transition-labels.ts` (`inconnu`, `directionLabel`,
+// `reasonLabel`, `pieceKindLabel`, `ignoredReasonLabel`, `lineRoleLabel`, `blockerLabel`), toutes
+// conformes (`i18nMsg`) = **275**, `conforme` **249**, `ecartee` **26**, relevés par la garde (« expected 275 to be 268 »).
+// Revue P1 de 87-3b : + `ecritureLabel` (`VatDeferredConcordance.svelte`, conforme) = **276**, `conforme` **250**, relevés par la garde.
+// Revue P2 de 87-3b : + `pieceLabel` (`VatDeferredConcordance.svelte`, conforme) = **277**, `conforme` **251**, relevés par la garde.
+// **280** (Story 87-6a2) : 277 + 3 — `invoiceVatDeferredInconsistentLabel` et `supplierVatDeferredInconsistentLabel`
+// (`failed-proposal-label.ts`), `sideLabel` (`vat-mode-transition-labels.ts`), conformes (`i18nMsg`) ;
+// `conforme` **254**, `ecartee` **26**, relevés par la garde (« expected 280 to be 277 »).
+// Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 261 + 8 (Epic 86) + 19 (Epic 87) = **288**, `conforme` **262**, `ecartee` **26**.
+const CANDIDATES_ATTENDUES = 288;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1219,7 +1250,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 235 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 262 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -26,6 +26,8 @@
 		formatRfReference,
 		unsignedAmountString,
 		amountTwoDecimals,
+		vatPaymentEntryLinkLabel,
+		vatPaymentOverduePhrase,
 		vatReturnPayablePhrase,
 		vatReturnPaymentStatusLabel,
 		vatReturnServedNoticeLabel,
@@ -355,25 +357,7 @@
 
 		{#if status === 'overdue'}
 			<p class="rounded border border-warning bg-warning-soft p-2" role="status" data-testid="vat-return-payment-interest">
-				{#if sens === 'payment'}
-					{i18nMsg(
-						'vat-returns-payment-overdue-payment',
-						'L’échéance du { $date } est passée : un intérêt moratoire court depuis le { $from } (art. 87 LTVA) ; Kesh ne le calcule pas, l’AFC le facture.',
-						{ date: formatSwissDate(d.paymentDueDate ?? ''), from: formatSwissDate(d.interestFrom ?? '') },
-					)}
-				{:else if sens === 'refund'}
-					{i18nMsg(
-						'vat-returns-payment-overdue-refund',
-						'Remboursement attendu depuis le { $date } ; l’AFC doit un intérêt rémunératoire dès le 61e jour (art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.',
-						{ date: formatSwissDate(d.paymentDueDate ?? '') },
-					)}
-				{:else}
-					{i18nMsg(
-						'vat-returns-payment-overdue-neutral',
-						'L’échéance du { $date } est passée : un intérêt court depuis le { $from } (moratoire sur un supplément, art. 87 LTVA ; rémunératoire sur un remboursement, art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.',
-						{ date: formatSwissDate(d.paymentDueDate ?? ''), from: formatSwissDate(d.interestFrom ?? '') },
-					)}
-				{/if}
+				{vatPaymentOverduePhrase(sens, d.paymentDueDate ?? null, d.interestFrom ?? null)}
 			</p>
 		{/if}
 
@@ -401,7 +385,7 @@
 		{#if paid}
 			<p>
 				<a class="text-primary underline" href="/journal-entries/{d.paymentEntryId}" data-testid="vat-return-payment-entry"
-					>{i18nMsg('vat-returns-payment-entry-link', 'Voir l’écriture de paiement')}</a
+					>{vatPaymentEntryLinkLabel()}</a
 				>
 			</p>
 			<p class="text-muted-foreground" data-testid="vat-return-payment-paid-note">

@@ -18,7 +18,6 @@ import type {
 	VatAnnualBlocking,
 	VatAnnualDeadline,
 	VatAnnualNotice,
-	VatAnnualRateLine,
 	VatReturnLine,
 } from './vat-returns.types';
 
@@ -45,8 +44,12 @@ export function splitByDifference<T extends { delta: string; declared?: string |
 	return { different, same };
 }
 
-/** Les lignes par taux dont la base ou l'impôt diffère. */
-export function nonZeroRateLines(lines: readonly VatAnnualRateLine[]): VatAnnualRateLine[] {
+/**
+ * Les lignes par taux dont la base ou l'impôt diffère. Story 86-5b (AC-15) : généralisée à toute
+ * ligne qui porte `deltaBase` et `deltaTax` (les lignes par activité, dont l'impôt peut être
+ * `null`, compté nul).
+ */
+export function nonZeroRateLines<T extends { deltaBase: string; deltaTax: string | null }>(lines: readonly T[]): T[] {
 	return lines.filter((l) => nonNul(l.deltaBase) || nonNul(l.deltaTax));
 }
 

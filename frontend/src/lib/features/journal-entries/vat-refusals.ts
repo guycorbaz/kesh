@@ -4,13 +4,16 @@
  * serveur (déjà traduit) sous la ligne de `details.line` (rang 1-based du corps envoyé,
  * traduit par `formIndexOfServerLine`), sinon en refus de formulaire.
  *
- * Douze codes : les dix refus de fond de 81-4b, `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (81-4a) et
- * `VAT_TAX_LINE_JURISDICTION_MISMATCH` (81-1c, rang 6 bis). La garde
+ * Treize codes : les dix refus de fond de 81-4b, `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (81-4a),
+ * `VAT_TAX_LINE_JURISDICTION_MISMATCH` (81-1c, rang 6 bis) et `VAT_LINE_ACTIVITY_NOT_ALLOWED`
+ * (86-3b, l'activité d'une ligne d'exportation). S'y ajoute, pour le placement sous la ligne
+ * seulement, `VAT_ACTIVITY_NOT_FOUND` quand il porte `details.line` (86-3b : activité d'une
+ * autre société) — code des activités (86-1b), il reste hors de la liste des refus de ligne. La garde
  * `vat-refusals.test.ts` confronte cette liste, et celle des autres codes `VAT_*`, au
  * tableau de la § 10 de `docs/api-external.md`.
  */
 
-/** Les douze codes de refus d'une ligne codée. */
+/** Les treize codes de refus d'une ligne codée. */
 export const VAT_LINE_REFUSAL_CODES = [
 	'VAT_CODE_NOT_FOUND',
 	'VAT_CODE_INACTIVE',
@@ -24,9 +27,10 @@ export const VAT_LINE_REFUSAL_CODES = [
 	'VAT_GROUP_MIXED_CODES',
 	'VAT_TAX_LINE_WITHOUT_BASE',
 	'VAT_ROLE_DEFERRED_NOT_SUPPORTED',
+	'VAT_LINE_ACTIVITY_NOT_ALLOWED',
 ] as const;
 
-const CODES: ReadonlySet<string> = new Set(VAT_LINE_REFUSAL_CODES);
+const CODES: ReadonlySet<string> = new Set<string>([...VAT_LINE_REFUSAL_CODES, 'VAT_ACTIVITY_NOT_FOUND']);
 
 /** Vrai si le code est un refus TVA d'une ligne d'écriture. */
 export function isVatRefusalCode(code: string): boolean {

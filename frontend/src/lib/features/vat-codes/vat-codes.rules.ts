@@ -68,6 +68,14 @@ export const GENRES_A_PART_DEDUCTIBLE: readonly VatCodeKind[] = ['purchase', 'ac
 export const GENRES_A_AUTOLIQUIDATION: readonly VatCodeKind[] = ['sale'];
 export const CHIFFRES_A_AUTOLIQUIDATION: readonly number[] = [220, 221];
 
+/**
+ * Story 86-3b (AC-10) — le chiffre des **prestations exonérées** (exportations comprises) du
+ * formulaire suisse. Miroir de `CHIFFRE_EXONEREES` de `kesh-core` (`accounting/vat_form.rs:66`) :
+ * en TDFN et au taux forfaitaire, la ligne de base d'une vente qui porte ce chiffre peut porter une
+ * activité (`activiteDExportationOfferte`).
+ */
+export const CHIFFRE_EXONEREES = 220;
+
 /** La règle d'un couple genre-chiffre, ou `undefined` s'il n'est pas admis. */
 export function ruleOf(kind: VatCodeKind, formBox: number | null): VatCodeRule | undefined {
 	return VAT_CODE_RULES.find((r) => r.kind === kind && r.formBox === formBox);

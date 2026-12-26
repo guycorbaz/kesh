@@ -6284,11 +6284,12 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 32,
+        retirees, 33,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
-         `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2) \
-         et la case d'autoliquidation des factures (85-6b1 ; la table des codes \
-         n'existe pas dans cette sauvegarde)"
+         `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2), \
+         la case d'autoliquidation des factures (85-6b1 ; la table des codes \
+         n'existe pas dans cette sauvegarde) et l'activité d'une ligne d'exportation \
+         (86-3b)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -7075,6 +7076,320 @@ async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MyS
     .await
     .unwrap();
     assert_eq!(n, 0, "aucun décompte après l'import");
+}
+
+/// Story 86-1a (AC-14.3) — **aller-retour** des activités TVA : deux activités,
+/// trois taux nets et un code d'activité, posés par les dépôts, reviennent
+/// identiques colonne par colonne après l'import (clés étrangères respectées :
+/// ordre inverse de l'inventaire).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_activities(pool: MySqlPool) {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
+    use kesh_db::entities::{VatActivityFields, VatCodeFields, VatNetRateFields};
+    use kesh_db::repositories::{bank_accounts, vat_activities, vat_codes, vat_net_rates};
+    use rust_decimal::Decimal;
+
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Aller-retour 86-1a").await;
+    let c = ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, c)
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for (numero, actif) in [("12345", true), ("T0005", false)] {
+        let a = vat_activities::create_in_tx(
+            &mut tx,
+            c,
+            &VatActivityFields {
+                activity_number: numero.into(),
+                label: format!("Activité {numero}"),
+                active: actif,
+            },
+        )
+        .await
+        .unwrap();
+        ids.push(a.id);
+    }
+    for (a, an, m, r, propre, reference) in [
+        (
+            ids[0],
+            2025,
+            VatMethod::NetTaxRate,
+            Decimal::new(620, 2),
+            true,
+            Some("AFC-1"),
+        ),
+        (
+            ids[0],
+            2026,
+            VatMethod::FlatRate,
+            Decimal::new(21, 1),
+            false,
+            None,
+        ),
+        (
+            ids[1],
+            2025,
+            VatMethod::NetTaxRate,
+            Decimal::new(300, 2),
+            true,
+            None,
+        ),
+    ] {
+        vat_net_rates::upsert_in_tx(
+            &mut tx,
+            c,
+            a,
+            an,
+            &VatNetRateFields {
+                method: m,
+                rate: r,
+                own_rate: propre,
+                granted_on: chrono::NaiveDate::from_ymd_opt(2025, 1, 15),
+                afc_reference: reference.map(str::to_string),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    vat_codes::create_in_tx(
+        &mut tx,
+        c,
+        &VatCodeFields {
+            code: "TD".into(),
+            label: "Vente TDFN".into(),
+            kind: VatCodeKind::Sale,
+            form_box: None,
+            rate_category: Some("normal".into()),
+            methods: MethodSet {
+                effective: false,
+                net_tax_rate: true,
+                flat_rate: false,
+            },
+            deductible_pct: Decimal::ONE_HUNDRED,
+            active: true,
+            reverse_charge: false,
+            activity_id: Some(ids[0]),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let tables = ["vat_activities", "vat_net_rates", "vat_codes"];
+    let mut avant = Vec::new();
+    for t in tables {
+        avant.push(lignes_en_texte(&pool, t, &[]).await);
+    }
+    assert_eq!((avant[0].len(), avant[1].len()), (2, 3), "montage");
+    assert!(
+        avant[2]
+            .iter()
+            .any(|l| l.ends_with(&format!("|{}", ids[0]))),
+        "montage : un code porte l'activité ({:?})",
+        avant[2]
+    );
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (t, a) in tables.iter().zip(&avant) {
+        assert_eq!(
+            &lignes_en_texte(&pool, t, &[]).await,
+            a,
+            "{t} identique après l'import"
+        );
+    }
+}
+
+/// Story 86-1a (AC-14.2) — une sauvegarde **antérieure** à la migration
+/// `20261218000001`, sans les deux tables des activités ni la colonne
+/// `vat_codes.activity_id` (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides, codes sans activité — même si la base en
+/// portait avant l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_activities_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans activités 86-1a").await;
+    let c = ctx.company_id;
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'V', 'Vente', 'sale', 'normal', TRUE)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_activities", "vat_net_rates"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    recrire_table(&mut manifest, &mut data, "vat_codes", |o| {
+        assert!(
+            o.remove("activity_id").is_some(),
+            "montage : vat_codes.activity_id"
+        );
+    });
+    strip_column(&mut manifest, "vat_codes", "activity_id");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    // La base porte une activité, un taux et un code rattaché avant l'import.
+    let a = sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label) VALUES (?, '12345', 'x')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO vat_net_rates (company_id, activity_id, year, method, rate) \
+         VALUES (?, ?, 2025, 'net_tax_rate', 6.2)",
+    )
+    .bind(c)
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vat_codes SET activity_id = ?")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM vat_activities) + (SELECT COUNT(*) FROM vat_net_rates)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucune activité ni aucun taux après l'import");
+    let codes = valeurs_colonne(&pool, "vat_codes", "activity_id").await;
+    assert!(!codes.is_empty(), "import : vat_codes porte une ligne");
+    assert!(
+        codes.iter().all(|v| v == "<NULL>"),
+        "codes sans activité : {codes:?}"
+    );
+}
+
+/// Story 86-3b (AC-9) — pose, en SQL, une activité et une écriture dont la ligne
+/// `base` d'un code de vente porte cette activité ; rend l'activité.
+async fn poser_une_exportation_rattachee(pool: &MySqlPool, biz: &Business) -> i64 {
+    let c = biz.ctx.company_id;
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité') RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective) \
+         VALUES (?, 'EXP', 'Exportation', 'sale', 220, TRUE) RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? LIMIT 1")
+        .bind(c)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9101, '2026-03-02', 'OD', 'Exportation') \
+         RETURNING id",
+    )
+    .bind(c)
+    .bind(fy)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for (ordre, compte, debit, credit, base) in [
+        (1, biz.accounts["1100"], "100.00", "0", false),
+        (2, biz.accounts["3200"], "0", "100.00", true),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             vat_code_id, vat_role, vat_group, vat_activity_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(entry)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .bind(base.then_some(code))
+        .bind(base.then_some("base"))
+        .bind(base.then_some(1i16))
+        .bind(base.then_some(activite))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    activite
+}
+
+/// Story 86-3b (AC-9) — l'aller-retour d'une sauvegarde neuve garde l'activité
+/// d'une ligne d'exportation ; une sauvegarde **antérieure** à la migration
+/// `20261218000002` (simulée : colonne retirée du manifeste et des données) se
+/// réimporte, ses lignes non ventilées (`NULL`), grâce à l'absence admise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_the_activity_of_an_export_line_and_takes_an_older_backup(
+    pool: MySqlPool,
+) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Exportation 86-3b").await;
+    let activite = poser_une_exportation_rattachee(&pool, &biz).await;
+    let avant = valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await;
+    assert!(
+        avant.contains(&activite.to_string()),
+        "montage : une ligne porte l'activité ({avant:?})"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await,
+        avant,
+        "relu à l'identique"
+    );
+
+    // Sauvegarde antérieure : la colonne retirée ; l'absence admise la rend
+    // importable.
+    assert!(
+        kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+            .iter()
+            .any(|e| matches!(
+                e.absence,
+                kesh_db::backup::Absence::Colonne("journal_entry_lines", "vat_activity_id")
+            )),
+        "journal_entry_lines.vat_activity_id figure aux absences admises"
+    );
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "journal_entry_lines", |o| {
+        assert!(
+            o.remove("vat_activity_id").is_some(),
+            "montage : journal_entry_lines.vat_activity_id"
+        );
+    });
+    strip_column(&mut manifest, "journal_entry_lines", "vat_activity_id");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await;
+    assert!(!apres.is_empty(), "les lignes sont importées");
+    assert!(
+        apres.iter().all(|v| v == "<NULL>"),
+        "lignes non ventilées : {apres:?}"
+    );
 }
 
 /// Story tva4b-1 (AC-3) — une sauvegarde **antérieure** à la migration
@@ -9307,6 +9622,117 @@ async fn full_import_round_trip_keeps_the_settlement_in_concordance_and_document
         docs_avant
     );
     assert_eq!(lire(telechargement).await, (200, contenu));
+}
+
+/// Story 87-5a (AC-3, T-30) — **aller-retour** des acomptes : deux acomptes,
+/// l'un payé (écriture de paiement et transaction rapprochée qui la pointe),
+/// l'autre avec note et référence ; tout revient identique, colonne par
+/// colonne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_instalments(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Aller-retour 87-5a").await;
+    let (c, u) = (ctx.company_id, ctx.user_id);
+    let inserer = |sql: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(&sql)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64
+        }
+    };
+    let fy = inserer(format!(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+         VALUES ({c}, 'Exercice 2027', '2027-01-01', '2027-12-31')"
+    ))
+    .await;
+    let entry = inserer(format!(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES ({c}, {fy}, 1, '2027-01-20', 'Banque', \
+         'Acompte TVA 2026 n° 1')"
+    ))
+    .await;
+    let bank = inserer(format!(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban) \
+         VALUES ({c}, 'Banque fictive', 'CH9300762011623852957')"
+    ))
+    .await;
+    let import = inserer(format!(
+        "INSERT INTO bank_imports (company_id, bank_account_id, filename, file_hash, \
+         source_format, period_from, period_to, imported_by_user_id) VALUES ({c}, {bank}, \
+         'test.xml', REPEAT('e', 64), 'camt053', '2027-01-20', '2027-01-20', {u})"
+    ))
+    .await;
+    inserer(format!(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         value_date, amount, currency, reference, details, counterparty_name, status, \
+         matched_entry_id) VALUES ({c}, {import}, {bank}, '2027-01-20', '2027-01-20', \
+         -1500.00, 'CHF', 'RF18539007547034', 'Acompte', 'Administration fiscale', \
+         'reconciled', {entry})"
+    ))
+    .await;
+    inserer(format!(
+        "INSERT INTO vat_instalments (company_id, year, sequence, due_date, amount, \
+         rf_reference, payment_entry_id, note, version, created_at, created_by) VALUES \
+         ({c}, 2026, 1, '2026-05-30', 1500.0000, 'RF18539007547034', {entry}, NULL, 1, \
+         '2026-04-02 08:00:00.123', {u}), \
+         ({c}, 2026, 2, '2026-08-30', 1500.0000, NULL, NULL, 'Facture reçue le 2 juillet', 0, \
+         '2026-07-02 08:00:00', {u})"
+    ))
+    .await;
+    let avant = lignes_en_texte(&pool, "vat_instalments", &[]).await;
+    assert_eq!(avant.len(), 2, "montage");
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    sqlx::query("DELETE FROM vat_instalments")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        lignes_en_texte(&pool, "vat_instalments", &[]).await,
+        avant,
+        "vat_instalments identique après l'import"
+    );
+}
+
+/// Story 87-5a (AC-3, T-30) — une sauvegarde **antérieure** à la migration
+/// `20261219000001` (simulée : la table retirée du manifeste et des données)
+/// se réimporte : 200, aucun acompte, même si la base en portait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_instalments_leaves_it_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans acomptes 87-5a").await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    assert!(
+        manifest["tables"].get("vat_instalments").is_some(),
+        "montage"
+    );
+    manifest["tables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("vat_instalments");
+    data.remove("vat_instalments");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    sqlx::query(
+        "INSERT INTO vat_instalments (company_id, year, sequence, due_date, amount, created_by) \
+         VALUES (?, 2026, 1, '2026-05-30', 1500, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_instalments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "aucun acompte après l'import");
 }
 
 // ============================================================

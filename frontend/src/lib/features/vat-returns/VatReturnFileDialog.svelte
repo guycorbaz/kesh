@@ -16,6 +16,12 @@
   la case cochée ne se perd pas. Fermer (Échap, *Annuler*) n'envoie rien. Générique sur `kind` :
   84-4b le réemploie pour un rectificatif (prop `notice`).
 
+  Story 86-9 (revue P1 du point bloquant, 2) — **lignes que Kesh ne compte pas** (`409
+  VAT_RETURN_LINES_NOT_COUNTED`, choix provisoire, à confirmer par le décideur TVA) : une étape qui liste
+  chaque ligne (écriture, montant, ce qu'elle est, `VatReturnLinesNotCounted`) et une case
+  explicite ; *Enregistrer le dépôt sans ces lignes* renvoie avec `acknowledgeLinesNotCounted: true` (et l'accusé du
+  brouillon périmé s'il a été donné).
+
   Story 84-5 (AC-22) — la concordance annuelle le réemploie par des propriétés **facultatives** :
   titre et texte propres de l'étape 1, case d'accusé qui seule active *Confirmer*,
   `acknowledgeIrreversible` dans chaque corps envoyé, avertissement propre, phrases de
@@ -32,16 +38,20 @@
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import {
-		vatFormBoxLabel,
+		vatFormActivityLineLabel,
+		vatFormBoxLabelFor,
+		vatFormNetRateText,
 		vatFormRateLineLabel,
 		vatFormUnavailableLabel,
 		VAT_FORM_UNAVAILABLE_LABELS,
 	} from '$lib/features/vat-form/vat-form-labels';
 	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
 	import { fileVatReturn } from './vat-returns.api';
+	import { lineNotServedTotals } from '$lib/features/vat-form/line-not-served';
+	import VatReturnLinesNotCounted from './VatReturnLinesNotCounted.svelte';
 	import { vatReturnNoticeLabel } from './vat-returns-labels';
 	import VatReturnNotices from './VatReturnNotices.svelte';
-	import type { VatReturnDetail, VatReturnFiled, VatReturnNotice, VatReturnStaleDetails } from './vat-returns.types';
+	import type { VatReturnDetail, VatReturnFiled, VatReturnLinesNotCountedDetails, VatReturnNotice, VatReturnStaleDetails } from './vat-returns.types';
 
 	interface Props {
 		/** Le brouillon à déposer. */
@@ -100,7 +110,7 @@
 	/** L'accusé de l'étape 1 (seulement si `confirmAckLabel` est posé). */
 	let confirmAck = $state(false);
 
-	type Etape = 'confirm' | 'stale' | 'after';
+	type Etape = 'confirm' | 'stale' | 'lines' | 'after';
 	let etape = $state<Etape>('confirm');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -109,6 +119,11 @@
 	let staleMessage = $state('');
 	let ack = $state(false);
 	let result = $state<VatReturnFiled | null>(null);
+	/** Story 86-9 — l'accusé du brouillon périmé déjà donné, renvoyé avec celui des lignes. */
+	let staleSent = $state(false);
+	/** Story 86-9 — les lignes que Kesh ne compte pas (`details.lines` de `VAT_RETURN_LINES_NOT_COUNTED`). */
+	let notCounted = $state<VatReturnLinesNotCountedDetails>({});
+	let ackLines = $state(false);
 
 	const acknowledgeable = $derived(stale?.acknowledgeable !== false);
 	const motif = $derived.by<string | null>(() => {
@@ -139,14 +154,16 @@
 
 	const FERMANTS = new Set(['OPTIMISTIC_LOCK_CONFLICT', 'VAT_RETURN_ALREADY_FILED']);
 
-	async function envoyer(acknowledgeStale: boolean): Promise<void> {
+	async function envoyer(acknowledgeStale: boolean, acknowledgeLinesNotCounted = false): Promise<void> {
 		if (busy) return;
 		busy = true;
 		error = null;
 		try {
-			const r = acknowledgeIrreversible
-				? await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale, true)
-				: await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale);
+			const r = acknowledgeLinesNotCounted
+				? await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale, acknowledgeIrreversible, true)
+				: acknowledgeIrreversible
+					? await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale, true)
+					: await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale);
 			result = r;
 			if (!r.booksLock.canAdvance && !r.staleAcknowledged && r.notices.length === 0) {
 				onFiled(r);
@@ -159,6 +176,11 @@
 				staleMessage = errorMessageOf(e);
 				ack = false;
 				etape = 'stale';
+			} else if (isApiError(e) && e.status === 409 && e.code === 'VAT_RETURN_LINES_NOT_COUNTED' && !acknowledgeLinesNotCounted) {
+				notCounted = (e.details ?? {}) as VatReturnLinesNotCountedDetails;
+				staleSent = acknowledgeStale;
+				ackLines = false;
+				etape = 'lines';
 			} else if (isApiError(e) && (e.status === 404 || (e.status === 409 && FERMANTS.has(e.code)))) {
 				onConflict(errorMessageOf(e));
 			} else {
@@ -179,6 +201,14 @@
 
 	function libelleDuTaux(list: string, category: string): string {
 		return vatFormRateLineLabel(list === 'acquisitions' ? 'acquisition' : 'supply', category);
+	}
+
+	/** Story 86-5b (AC-16) — la liste des écarts d'activité (`list` d'un écart d'un brouillon périmé). */
+	const LISTE_DES_ACTIVITES = 'suppliesPerActivity';
+
+	/** Un impôt d'écart, ou « — » s'il manque (activité sans taux net). */
+	function impot(v: string | null): string {
+		return v === null ? '—' : montant(v);
 	}
 
 	function surFermeture(open: boolean): void {
@@ -314,7 +344,7 @@
 										{i18nMsg(
 											'vat-returns-stale-figure',
 											'{ $box } { $label } : brouillon { $snapshot }, grand livre { $ledger }',
-											{ box: f.box, label: vatFormBoxLabel(f.box), snapshot: montant(f.snapshot), ledger: montant(f.ledger) },
+											{ box: f.box, label: vatFormBoxLabelFor(f.box, vatReturn.method), snapshot: montant(f.snapshot), ledger: montant(f.ledger) },
 										)}
 									</li>
 								{/each}
@@ -322,22 +352,43 @@
 						{/if}
 						{#if (stale.rates ?? []).length > 0}
 							<ul class="list-disc pl-5" data-testid="vat-returns-stale-rates">
-								{#each stale.rates ?? [] as r, i (`${r.list}-${r.box}-${r.category}-${r.rate}-${i}`)}
-									<li data-testid="vat-returns-stale-rate">
-										{i18nMsg(
-											'vat-returns-stale-rate',
-											'{ $box } { $label } { $rate } % : base brouillon { $snapshotBase }, grand livre { $ledgerBase } ; impôt brouillon { $snapshotTax }, grand livre { $ledgerTax }',
-											{
-												box: r.box,
-												label: libelleDuTaux(r.list, r.category),
-												rate: formatSwissRate(r.rate, i18nLocale()),
-												snapshotBase: montant(r.snapshotBase),
-												ledgerBase: montant(r.ledgerBase),
-												snapshotTax: montant(r.snapshotTax),
-												ledgerTax: montant(r.ledgerTax),
-											},
-										)}
-									</li>
+								{#each stale.rates ?? [] as r, i (`${r.list}-${r.box}-${r.list === LISTE_DES_ACTIVITES ? r.activityId : r.category}-${r.rate}-${i}`)}
+									{#if r.list === LISTE_DES_ACTIVITES}
+										<!-- Story 86-5b (AC-16) : un écart d'activité, taux déjà composé, impôt « — » s'il manque. -->
+										<li data-testid="vat-returns-stale-activity">
+											{i18nMsg(
+												'vat-returns-stale-activity',
+												'{ $activity } { $rate } : chiffre d’affaires brouillon { $snapshotBase }, grand livre { $ledgerBase } ; impôt brouillon { $snapshotTax }, grand livre { $ledgerTax }',
+												{
+													activity: vatFormActivityLineLabel({
+														activityNumber: r.activityNumber ?? String(r.activityId ?? ''),
+														label: r.label ?? '',
+													}),
+													rate: vatFormNetRateText(r.rate),
+													snapshotBase: montant(r.snapshotBase),
+													ledgerBase: montant(r.ledgerBase),
+													snapshotTax: impot(r.snapshotTax),
+													ledgerTax: impot(r.ledgerTax),
+												},
+											)}
+										</li>
+									{:else}
+										<li data-testid="vat-returns-stale-rate">
+											{i18nMsg(
+												'vat-returns-stale-rate',
+												'{ $box } { $label } { $rate } % : base brouillon { $snapshotBase }, grand livre { $ledgerBase } ; impôt brouillon { $snapshotTax }, grand livre { $ledgerTax }',
+												{
+													box: r.box,
+													label: libelleDuTaux(r.list, r.category ?? ''),
+													rate: r.rate === null ? '—' : formatSwissRate(r.rate, i18nLocale()),
+													snapshotBase: montant(r.snapshotBase),
+													ledgerBase: montant(r.ledgerBase),
+													snapshotTax: impot(r.snapshotTax),
+													ledgerTax: impot(r.ledgerTax),
+												},
+											)}
+										</li>
+									{/if}
 								{/each}
 							</ul>
 						{/if}
@@ -397,6 +448,42 @@
 					</Button>
 				{/if}
 			</Dialog.Footer>
+		{:else if etape === 'lines'}
+			<Dialog.Header>
+				<Dialog.Title tabindex={-1} data-step-title
+					>{i18nMsg('vat-returns-lines-not-counted-title', 'Des lignes ne sont pas comptées dans ce décompte')}</Dialog.Title
+				>
+			</Dialog.Header>
+			<div class="space-y-2 text-sm" data-testid="vat-returns-lines-not-counted">
+				<p>
+					{i18nMsg(
+						'vat-returns-lines-not-counted-intro',
+						'Kesh ne compte pas ces lignes. Faites vérifier leur traitement, au besoin par l’AFC, avant de déposer.',
+					)}
+				</p>
+				<VatReturnLinesNotCounted lines={notCounted.lines ?? []} method={vatReturn.method} totals={notCounted} why />
+				<label class="flex items-start gap-2">
+					<input type="checkbox" class="mt-1" data-testid="vat-returns-lines-not-counted-ack" bind:checked={ackLines} />
+					<span
+						>{i18nMsg(
+							'vat-returns-lines-not-counted-ack',
+							'J’ai fait vérifier le traitement de ces lignes ; j’enregistre ce dépôt sans elles.',
+						)}
+						{lineNotServedTotals(notCounted, vatReturn.method).join(' ')}</span
+					>
+				</label>
+				{#if error}
+					<p class="text-destructive" role="alert" data-testid="vat-returns-file-error">{error}</p>
+				{/if}
+			</div>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={annuler} disabled={busy} data-testid="vat-returns-file-cancel">
+					{i18nMsg('vat-returns-cancel', 'Annuler')}
+				</Button>
+				<Button onclick={() => envoyer(staleSent, true)} disabled={!ackLines || busy} data-testid="vat-returns-lines-not-counted-submit">
+					{i18nMsg('vat-returns-lines-not-counted-submit', 'Enregistrer le dépôt sans ces lignes')}
+				</Button>
+			</Dialog.Footer>
 		{:else if etape === 'after' && result}
 			<Dialog.Header>
 				<Dialog.Title tabindex={-1} data-step-title>{i18nMsg('vat-returns-file-after-title', 'Dépôt enregistré')}</Dialog.Title>
@@ -414,6 +501,7 @@
 					itemTestId="vat-returns-file-notice"
 					statusPerItem
 					label={noticeLabel}
+					method={vatReturn.method}
 				/>
 				{#if result.booksLock.canAdvance}
 					<VatBooksLockProposal booksLock={result.booksLock} onDone={fermerApres} />

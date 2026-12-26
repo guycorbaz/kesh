@@ -183,6 +183,9 @@ async function ecriture(ctx: APIRequestContext, factureId: number): Promise<Lign
 }
 
 test.afterEach(async ({ page }) => {
+	// Quitter l'application d'abord : une page encore en chargement (l'édition ouverte par le test 5)
+	// reçoit sinon un 401 dès les cookies effacés, et sa redirection interrompt le `goto('/login')`.
+	await page.goto('about:blank');
 	await clearAuthStorage(page);
 	await login(page);
 	const ctx = await authedApiContext(page);
@@ -338,6 +341,7 @@ test('(5) ligne sans code ni proposition : validation refusée, dialogue, « Mod
 		await capture(page, testInfo, 'dialogue-code-requis');
 		await page.getByTestId('supplier-invoice-validate-edit').click();
 		await expect(page).toHaveURL(new RegExp(`/supplier-invoices/${id}/edit$`));
+		await expect(page.getByTestId('supplier-invoice-form')).toBeVisible();
 	} finally {
 		await disposeContextSafe(ctx);
 	}

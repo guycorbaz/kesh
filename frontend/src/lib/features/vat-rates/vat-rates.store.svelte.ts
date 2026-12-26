@@ -13,7 +13,9 @@
  * **borné** (`VAT_RATES_CACHE_MAX_DATES`, la plus anciennement lue évincée) : une date change
  * à chaque saisie valide, et l'état d'une session longue ne doit pas croître sans fin.
  *
- * Cache invalidé au logout (`auth.svelte.ts::clearSession()`, `logout()`) et après toute
+ * Cache invalidé à chaque changement d'identité (`auth.svelte.ts::viderCachesDeSociete()` :
+ * `clearSession()`, `logout()`, `login()` d'un autre utilisateur, diffusion `auth-change` d'un
+ * autre onglet — Story 86-2, #2166) et après toute
  * tentative de mutation des taux (écran *Taux de TVA*, installation du jeu suisse sur
  * l'écran *Codes TVA*). Une mutation faite hors de ces écrans (clé d'API, autre navigateur)
  * n'invalide pas le cache d'une session ouverte : le refus du serveur reste l'arbitre.

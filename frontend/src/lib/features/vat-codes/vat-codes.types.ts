@@ -60,6 +60,14 @@ export type VatCodeResponse = {
 	 * serveur ; facultatif ici pour les fixtures et réponses simulées antérieures, lu `?? false`.
 	 */
 	reverseCharge?: boolean;
+	/**
+	 * Story 86-2 (AC-10, C-2-4) — l'activité TVA d'un code d'activité (86-1b, AC-3), `null` sans
+	 * activité. Toujours rendue par le serveur ; facultative ici pour les fixtures antérieures,
+	 * lue `?? null`. Seul l'identifiant est rendu : l'activité se lit dans le magasin des
+	 * activités (`ActivitesDeLaSociete.parId`). Un code d'activité se reconnaît à ce champ,
+	 * jamais à son nom.
+	 */
+	activityId?: number | null;
 	/** Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans `date`. */
 	atDate?: VatCodeAtDate;
 };
@@ -91,6 +99,12 @@ export type VatCodePayload = {
 	 * moyen de le changer ; obligatoire ici pour que tout corps « plein » le porte.
 	 */
 	reverseCharge: boolean;
+	/**
+	 * Story 86-2 (AC-10) — l'activité, **toujours envoyée** : au `PUT`, un champ absent garde
+	 * l'activité enregistrée et `null` la retire (86-1b, Q-1b-1) ; l'envoyer dit la valeur voulue
+	 * (celle du code lu, ou du formulaire) sans compter sur la règle de l'absence.
+	 */
+	activityId: number | null;
 };
 
 /** Corps de `PUT /api/v1/vat-codes/{id}` : le code entier et sa `version`. */
@@ -108,6 +122,12 @@ export type SwissSetReport = {
 	codesSkipped: string[];
 	/** Story 83-4a (AC-14) : les anciens codes d'acquisition retirés (désactivés) ; vide d'ordinaire. */
 	codesRetired: string[];
+	/**
+	 * Story 86-4c (AC-18) : les codes à option restés dans la forme posée par le jeu, à qui la
+	 * réinstallation a retiré la TDFN et le taux forfaitaire ; vide d'ordinaire. Affiché au compte
+	 * rendu depuis le correctif d'intégration de 86-2 (C-4c-9 levé), comme `codesRetired`.
+	 */
+	codesRestricted: string[];
 	ratesInstalled: SwissSetRate[];
 	ratesSkipped: (SwissSetRate & { reason: SwissSetSkipReason })[];
 };

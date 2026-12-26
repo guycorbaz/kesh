@@ -27,8 +27,8 @@ use kesh_core::accounting::vat_annual::{
     periode_de_l_annee, periodes_requises, preparation, somme_des_instantanes,
 };
 use kesh_core::accounting::vat_form::{
-    CHIFFRE_DIVERS, CodeDuFormulaire, EntreeFormulaire, FormulaireTva, calculer_formulaire,
-    est_provisoire, motif_d_indisponibilite, periodes_de_l_annee,
+    CHIFFRE_DIVERS, CodeDuFormulaire, EntreeFormulaire, FormulaireTva, est_provisoire,
+    motif_d_indisponibilite, periodes_de_l_annee, variante_simple,
 };
 use kesh_core::accounting::vat_returns::{
     EnteteFige, InstantaneDecompte, LigneInstantanee, VatReturnKind, VatReturnStatus,
@@ -52,7 +52,8 @@ use crate::services::depots_tva::{
     statut_de_la_periode,
 };
 use crate::services::formulaire_tva::{
-    entree_de_la_periode_sur, numero_tva_a_la_date, refus_du_motif, reglage_et_inscriptions,
+    entree_de_la_periode_sur, formulaire_qualifie, numero_tva_a_la_date, refus_du_motif,
+    reglage_et_inscriptions,
 };
 use crate::services::poignees::Lecture;
 use crate::services::rapports::EXIGENCES_FORMULAIRE_TVA;
@@ -164,7 +165,7 @@ pub async fn concordance_annuelle_sur(
         inscriptions,
     )
     .await?;
-    let formulaire_annee = calculer_formulaire(&entree);
+    let formulaire_annee = formulaire_qualifie(conn, company_id, &entree).await?;
     let (f_annee, lignes_annee) = instantane_de(&formulaire_annee, &entree.codes)?;
     let versions = vat_returns::list_by_year_on(conn, company_id, year).await?;
     let mut periodiques = Vec::new();
@@ -188,7 +189,7 @@ pub async fn concordance_annuelle_sur(
     let mut sans_base = Vec::new();
     for p in periodes_de_l_annee(year, reglage.periodicity) {
         let (grand_livre, _) = instantane_de(
-            &calculer_formulaire(&entree_de_la_periode(&entree, &p)),
+            &formulaire_qualifie(conn, company_id, &entree_de_la_periode(&entree, &p)).await?,
             &entree.codes,
         )?;
         let requise = numeros_requis.contains(&p.numero);
@@ -298,6 +299,45 @@ async fn exercices_sur(
             closed: status == FiscalYearStatus::Closed.as_str(),
         })
         .collect())
+}
+
+/// Les délais de correction de l'art. 72 LTVA d'une année civile, lus sur la
+/// connexion donnée : les exercices de la société et la périodicité réglée de
+/// `year + 1`, puis [`delais_de_correction`] avec `periodicite` (celle de
+/// l'année). Seule lecture des délais : la concordance et l'échéancier
+/// (Story 87-4, C-4-9) l'appellent.
+pub(crate) async fn delais_de_l_annee_sur(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+    periodicite: VatPeriodicity,
+    aujourd_hui: NaiveDate,
+) -> Result<Vec<DelaiDeCorrection>, AppError> {
+    Ok(
+        delais_de_l_annee_avec_exercices(conn, company_id, year, periodicite, aujourd_hui)
+            .await?
+            .1,
+    )
+}
+
+/// [`delais_de_l_annee_sur`], les exercices lus rendus avec (la concordance les
+/// passe à ses notices).
+async fn delais_de_l_annee_avec_exercices(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+    periodicite: VatPeriodicity,
+    aujourd_hui: NaiveDate,
+) -> Result<(Vec<ExerciceResume>, Vec<DelaiDeCorrection>), AppError> {
+    let exercices = exercices_sur(conn, company_id).await?;
+    let (_, annees) = vat_settings::load_for_company_on(conn, company_id).await?;
+    let suivante: Option<VatPeriodicity> = annees
+        .iter()
+        .find(|a| i32::from(a.year) == year + 1)
+        .and_then(|a| a.reglage())
+        .map(|r| r.periodicity);
+    let delais = delais_de_correction(&exercices, year, suivante, periodicite, aujourd_hui);
+    Ok((exercices, delais))
 }
 
 /// Le message traduit d'une notice de la concordance.
@@ -436,20 +476,14 @@ async fn notices_de_la_concordance_avec(
     brouillons_orphelins: Vec<BrouillonOrphelin>,
 ) -> Result<(Vec<Notice>, Vec<DelaiDeCorrection>), AppError> {
     let company_id = acces.company_id();
-    let exercices = exercices_sur(conn, company_id).await?;
-    let (_, annees) = vat_settings::load_for_company_on(conn, company_id).await?;
-    let suivante: Option<VatPeriodicity> = annees
-        .iter()
-        .find(|a| i32::from(a.year) == c.reglage.year + 1)
-        .and_then(|a| a.reglage())
-        .map(|r| r.periodicity);
-    let delais = delais_de_correction(
-        &exercices,
+    let (exercices, delais) = delais_de_l_annee_avec_exercices(
+        conn,
+        company_id,
         c.reglage.year,
-        suivante,
         c.reglage.periodicity,
         aujourd_hui,
-    );
+    )
+    .await?;
     let n = notices(&FaitsDesNotices {
         rouvertes,
         brouillons_orphelins,
@@ -805,6 +839,31 @@ fn par_taux(v: &[kesh_core::accounting::vat_returns::DeltaParTaux]) -> Vec<serde
         .collect()
 }
 
+/// Story 86-5a2 (AC-1) — les lignes par activité du delta de l'année (patron de
+/// [`par_taux`]) : `rate` et les trois impôts `null` quand le taux manque.
+fn par_activite(
+    v: &[kesh_core::accounting::vat_returns::DeltaParActivite],
+) -> Vec<serde_json::Value> {
+    let texte = |d: Option<Decimal>| d.map(|x| x.to_string());
+    v.iter()
+        .map(|a| {
+            serde_json::json!({
+                "box": a.chiffre,
+                "activityId": a.activity_id,
+                "activityNumber": a.activity_number,
+                "label": a.label,
+                "rate": texte(a.rate),
+                "filedBase": a.previous_base.to_string(),
+                "ledgerBase": a.current_base.to_string(),
+                "deltaBase": a.delta_base.to_string(),
+                "filedTax": texte(a.previous_tax),
+                "ledgerTax": texte(a.current_tax),
+                "deltaTax": texte(a.delta_tax),
+            })
+        })
+        .collect()
+}
+
 /// `GET /api/v1/vat-returns/annual-reconciliation?year=` (AC-10) : la
 /// comparaison du moment, sur un instantané de lecture, au jour de l'horloge de
 /// la `Lecture` ; lecture sans trace.
@@ -961,7 +1020,7 @@ fn corps_de_la_lecture(
         periods.push(periode);
     }
     let sans_difference = c.sans_difference;
-    Ok(serde_json::json!({
+    let mut corps = serde_json::json!({
         "year": year,
         "from": d.period.from,
         "till": d.period.till,
@@ -994,7 +1053,14 @@ fn corps_de_la_lecture(
         },
         "periods": periods,
         "lines": c.lignes,
-    }))
+    });
+    // Story 86-5a2 (AC-1, C-5a2-2) : les lignes par activité, présentes (même
+    // `[]`) dès que la méthode est simple, omises en méthode effective.
+    if variante_simple(c.reglage.method).is_some() {
+        corps["suppliesPerActivity"] =
+            serde_json::Value::Array(par_activite(&delta.supplies_per_activity));
+    }
+    Ok(corps)
 }
 
 #[cfg(test)]

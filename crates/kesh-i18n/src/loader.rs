@@ -396,6 +396,12 @@ mod tests {
     /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
     /// jamais cette clé dans son dictionnaire.
     ///
+    /// `error-vat-activity-invalid` et `error-vat-net-rate-invalid` (Story 86-1b) le
+    /// sont par les bras `VatActivityInvalid` et `VatNetRateInvalid` de
+    /// `kesh-api/src/errors.rs`, via `t_args` avec `reason` (le motif stable de
+    /// `details.reason`) : le client lit `err.message`, ou `details { field, reason }`,
+    /// jamais ces clés.
+    ///
     /// `vat-return-notice-vat-payment-document-unreadable` (Story tva4b-3, revue de code P1,
     /// L4) l'est par `notices` de `kesh-api/src/services/paiement_tva.rs`, via
     /// `depots_tva::notice` (`t_args`) avec `documentId` et `reason` : le sélecteur lit
@@ -408,6 +414,8 @@ mod tests {
         "error-designated-account-not-postable",
         "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
+        "error-vat-activity-invalid",
+        "error-vat-net-rate-invalid",
         "error-vat-recoding-before-first-year",
         "vat-return-notice-vat-payment-document-unreadable",
         "vat-xml-finding-kesh-amount-not-in-cents",
@@ -1336,7 +1344,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 45] = [
+        const EXEMPTEES: [&str; 46] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1397,6 +1405,8 @@ mod tests {
             "settlement-cancel-blocked-vat-period-filed",
             "reconciliation-cancel-blocked-vat-period-filed",
             "supplier-invoices-cancel-blocked-vat-period-filed",
+            // Story 87-3b : de même, le blocage de la transition par un décompte déposé.
+            "vat-mode-transition-blocker-period-filed",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1496,7 +1506,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 45] = [
+        const EXEMPTEES: [&str; 46] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1553,6 +1563,8 @@ mod tests {
             "settlement-cancel-blocked-vat-period-filed",
             "reconciliation-cancel-blocked-vat-period-filed",
             "supplier-invoices-cancel-blocked-vat-period-filed",
+            // Story 87-3b : de même, le blocage de la transition par un décompte déposé.
+            "vat-mode-transition-blocker-period-filed",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

@@ -58,6 +58,13 @@ const INVENTAIRE: Record<string, string[]> = {
 	'invoices-warning-proposal-not-applied': ['rate', 'sent'],
 	'invoices-warning-proposal-not-applied-no-rate': ['sent'],
 	'invoice-line-vat-proposal-not-applied': ['rate'],
+	// Story 86-2 (C-2-19) : le libellé d'un code d'activité au sélecteur, le taux attendu d'un refus.
+	'vat-codes-select-option-activity': ['rate'],
+	'vat-activities-refusal-net-rate-technical-mismatch': ['expectedRate'],
+	// Story 86-3 (AC-12, AC-15) : la part d'une activité, le seuil des deux avertissements annuels.
+	'vat-activities-shares-share': ['share'],
+	'vat-activities-warning-share-above-threshold': ['threshold'],
+	'vat-activities-warning-net-rate-lapsed': ['threshold'],
 };
 
 /**

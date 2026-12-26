@@ -22,7 +22,12 @@ vi.mock('./vat-codes.api', () => ({
 	updateVatCode: (...a: unknown[]) => updateMock(...a),
 }));
 
+// Story 86-2 (AC-10) : le champ *Activité* lit le magasin des activités.
+const { activitesApi } = vi.hoisted(() => ({ activitesApi: { listVatActivities: vi.fn() } }));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => activitesApi);
+
 import VatCodeDialog from './VatCodeDialog.svelte';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import type { VatCodeResponse } from './vat-codes.types';
 
 function code(over: Partial<VatCodeResponse>): VatCodeResponse {
@@ -105,6 +110,8 @@ describe('dialogue — création', () => {
 			equivalences: [],
 			// Story 85-6b2 (AC-3) : l'attribut d'autoliquidation est toujours envoyé.
 			reverseCharge: false,
+			// Story 86-2 (AC-10, M7) : l'activité aussi, `null` sans activité.
+			activityId: null,
 		});
 		await waitFor(() => expect(onSaved).toHaveBeenCalled());
 	});
@@ -259,7 +266,9 @@ describe('dialogue — équivalences (sélecteur de code, Story 81-1d, AC-4)', (
 
 	it('cocher la méthode retire son équivalence', async () => {
 		updateMock.mockResolvedValue(code({}));
-		const vn = code({ equivalences: [{ method: 'flat_rate', equivalentCodeId: 2 }] });
+		// Story 86-2 : un code d'exportation (220) — une vente imposable sans chiffre qui deviendrait
+		// valide au taux forfaitaire exigerait une activité (86-1b AC-2.3, refus du serveur aussi).
+		const vn = code({ formBox: 220, rateCategory: null, equivalences: [{ method: 'flat_rate', equivalentCodeId: 2 }] });
 		ouvrir({ code: vn });
 		// Preuve positive : le sélecteur existe avant l'action (l'assertion négative n'est pas muette).
 		expect(champ('vat-codes-equivalence-flat_rate-vat-code')).not.toBeNull();
@@ -287,6 +296,8 @@ describe('dialogue — code employé', () => {
 			expect(champ(id).disabled, id).toBe(true);
 		}
 		expect(champ('vat-codes-frozen-reason')).not.toBeNull();
+		// Story 86-2 (reprise de 86-1b) : un code employé ne change pas non plus d'activité.
+		expect(champ('vat-codes-frozen-reason').textContent).toContain('son activité');
 		expect(champ('vat-codes-field-code').disabled).toBe(false);
 		expect(champ('vat-codes-field-label').disabled).toBe(false);
 		expect(champ('vat-codes-field-active').disabled).toBe(false);
@@ -396,5 +407,116 @@ describe('dialogue — autoliquidation par le preneur', () => {
 		await fireEvent.click(champ('vat-codes-save'));
 		await waitFor(() => expect(updateMock).toHaveBeenCalled());
 		expect(updateMock.mock.calls[0][1]).toMatchObject({ reverseCharge: false });
+	});
+});
+
+// Story 86-2 (AC-10, C-2-10, M7) — le champ *Activité* : offert pour une vente `CH` ; une
+// activité choisie fixe la vente sans chiffre, exige la catégorie et restreint les méthodes à la
+// TDFN et au taux forfaitaire ; le corps envoie toujours `activityId`. La règle de l'epic
+// (`activity-required`) avec ses deux bornes : code `CH` seulement, tolérance de l'existant.
+describe('dialogue — activité (Story 86-2)', () => {
+	const CONSEIL = {
+		id: 4,
+		activityNumber: '12345',
+		label: 'Conseil',
+		active: true,
+		inUse: false,
+		version: 1,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00',
+	};
+	const ANCIENNE = { ...CONSEIL, id: 5, activityNumber: '54321', label: 'Ancienne', active: false };
+	const erreur = () => champ('vat-codes-form-error')?.textContent ?? '';
+	const choisirActivite = async (valeur: string) => {
+		await waitFor(() => expect(champ('vat-codes-activity-select').querySelectorAll('option').length).toBeGreaterThan(1));
+		await fireEvent.change(champ('vat-codes-activity-select'), { target: { value: valeur } });
+	};
+
+	beforeEach(() => {
+		reinitialiserActivites();
+		activitesApi.listVatActivities.mockResolvedValue([CONSEIL, ANCIENNE]);
+	});
+
+	it('liste : les activités actives, plus l’activité reçue inactive (marquée)', async () => {
+		ouvrir({});
+		await waitFor(() => expect(champ('vat-codes-activity-select').querySelectorAll('option').length).toBe(2));
+		cleanup();
+		ouvrir({ code: code({ id: 8, code: 'X', label: 'X', methods: ['net_tax_rate'], activityId: 5 }) });
+		await waitFor(() => expect(champ('vat-codes-activity-select').querySelectorAll('option').length).toBe(3));
+		expect(champ('vat-codes-activity-select').textContent).toContain('(activité inactive)');
+	});
+
+	it('activité choisie : chiffre masqué, effective décochée et désactivée ; corps avec activityId (M7)', async () => {
+		createMock.mockResolvedValue(code({ id: 9 }));
+		ouvrir({});
+		await fireEvent.input(champ('vat-codes-field-code'), { target: { value: 'ACTX' } });
+		await fireEvent.input(champ('vat-codes-field-label'), { target: { value: 'Ventes — Conseil' } });
+		await choisirActivite('4');
+		expect(champ('vat-codes-field-form-box')).toBeNull();
+		expect(champ('vat-codes-method-effective').disabled).toBe(true);
+		expect(champ('vat-codes-method-effective').checked).toBe(false);
+		await fireEvent.click(champ('vat-codes-method-net_tax_rate'));
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(createMock).toHaveBeenCalled());
+		expect(createMock.mock.calls[0][0]).toMatchObject({
+			kind: 'sale',
+			formBox: null,
+			methods: ['net_tax_rate'],
+			activityId: 4,
+			deductiblePct: '100',
+		});
+	});
+
+	it('vente sans activité cochée TDFN : activity-required, aucun envoi', async () => {
+		ouvrir({});
+		await fireEvent.input(champ('vat-codes-field-code'), { target: { value: 'V1' } });
+		await fireEvent.input(champ('vat-codes-field-label'), { target: { value: 'Vente' } });
+		await fireEvent.click(champ('vat-codes-method-net_tax_rate'));
+		await fireEvent.click(champ('vat-codes-save'));
+		expect(erreur()).toContain('exige une activité');
+		expect(createMock).not.toHaveBeenCalled();
+	});
+
+	it('code lu déjà vente sans activité valide en TDFN, libellé seul changé : aucune erreur', async () => {
+		const LU = code({ id: 6, code: 'TDF', label: 'Ventes TDFN', methods: ['net_tax_rate'] });
+		updateMock.mockResolvedValue(LU);
+		ouvrir({ code: LU });
+		await fireEvent.input(champ('vat-codes-field-label'), { target: { value: 'Ventes TDFN bis' } });
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock.mock.calls[0][1]).toMatchObject({ activityId: null });
+	});
+
+	it('ce même code auquel on ajoute le taux forfaitaire : activity-required', async () => {
+		ouvrir({ code: code({ id: 6, code: 'TDF', label: 'Ventes TDFN', methods: ['net_tax_rate'] }) });
+		await fireEvent.click(champ('vat-codes-method-flat_rate'));
+		await fireEvent.click(champ('vat-codes-save'));
+		expect(erreur()).toContain('exige une activité');
+		expect(updateMock).not.toHaveBeenCalled();
+	});
+
+	it('code lu achat (méthodes dont TDFN) passé en vente, méthodes inchangées : activity-required', async () => {
+		ouvrir({
+			code: code({ id: 7, code: 'ACH', label: 'Achat', kind: 'purchase', formBox: 400, methods: ['effective', 'net_tax_rate'] }),
+		});
+		await fireEvent.change(champ('vat-codes-field-kind'), { target: { value: 'sale' } });
+		await fireEvent.change(champ('vat-codes-field-form-box'), { target: { value: '' } });
+		await fireEvent.click(champ('vat-codes-save'));
+		expect(erreur()).toContain('exige une activité');
+	});
+
+	it('code de juridiction DE sans activité, valide en TDFN : aucune erreur, pas de champ Activité', async () => {
+		const DE = code({ id: 8, code: 'DE19', label: 'DE', jurisdiction: 'DE', methods: ['net_tax_rate'] });
+		updateMock.mockResolvedValue(DE);
+		ouvrir({ code: DE });
+		expect(champ('vat-codes-activity-select')).toBeNull();
+		await fireEvent.input(champ('vat-codes-field-label'), { target: { value: 'DE bis' } });
+		await fireEvent.click(champ('vat-codes-save'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+	});
+
+	it('code employé : le champ Activité en lecture seule', async () => {
+		ouvrir({ code: code({ id: 9, code: 'ACTX', label: 'A', methods: ['net_tax_rate'], activityId: 4, inUse: true }) });
+		expect(champ('vat-codes-activity-select').disabled).toBe(true);
 	});
 });

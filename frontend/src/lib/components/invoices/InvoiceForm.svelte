@@ -77,6 +77,7 @@
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
@@ -90,6 +91,8 @@
 	} from '$lib/features/invoices/reverse-charge';
 	import { typeDePrixAEnvoyer } from '$lib/features/products/price-type';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	// Story 87-1b (AC-6, site 2) — la mention du mode reçu, au `statusNow` du formulaire.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
 
 	type Props = { invoice?: InvoiceResponse | null };
 	let { invoice = null }: Props = $props();
@@ -1337,6 +1340,10 @@
 		</div>
 	{/if}
 
+	<!-- Story 86-4b (AC-1) — l'avis de méthode : sur le statut de la date du champ (`statusNow`), jamais
+	     `vat.status` brut, qui garde la date d'avant pendant une lecture (mutation M9). -->
+	<VatMethodNotice status={statusNow} kind="sale" />
+
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
@@ -1359,6 +1366,11 @@
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-date">{i18nMsg('invoice-form-date', 'Date')}</label>
 			<Input id="invoice-date" type="date" bind:value={date} />
+			<!-- Story 87-1b (AC-6, site 2) : le statut de la date du champ seulement (`statusNow`,
+			     garde `estDateStockable` de 85-4b) ; aucune requête de plus. -->
+			<div class="mt-1">
+				<VatReceivedNotice piece="sale" status={statusNow} />
+			</div>
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">{i18nMsg('invoice-form-due-date', 'Échéance')}</label>

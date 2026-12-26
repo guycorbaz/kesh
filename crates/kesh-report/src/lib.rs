@@ -122,6 +122,6 @@ pub use project_report::{
 pub use csv::render_vat_form_csv;
 pub use pdf::{
     CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE, LigneFusionnee, VatFormPdfEntete,
-    VatFormPdfLabels, acquisition_fusionnee, est_cp1252, ligne_fusionnee_en_decimal,
-    render_vat_form_pdf,
+    VatFormPdfLabels, acquisition_fusionnee, est_cp1252, format_swiss_amount,
+    ligne_fusionnee_en_decimal, lignes_non_comptees, render_vat_form_pdf,
 };

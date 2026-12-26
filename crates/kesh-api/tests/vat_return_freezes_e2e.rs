@@ -163,6 +163,8 @@ fn instantane_t1() -> InstantaneDecompte {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),

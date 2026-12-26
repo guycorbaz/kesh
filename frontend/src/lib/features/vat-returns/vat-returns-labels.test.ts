@@ -188,6 +188,20 @@ describe('vatReturnNoticeAction et vatReturnNoticeDeclaredDelta (AC-5)', () => {
 		]);
 		expect(vatReturnNoticeDeclaredDelta({ code: 'PRESCRIPTION_LIKELY', params: {} })).toEqual([]);
 	});
+
+	it('Story 86-5b (passe P4, M2) — période TDFN : le 415 et le 479 sous les intitulés du formulaire TDFN', () => {
+		const n = {
+			code: 'ANNUAL_RECONCILIATION_FILED',
+			params: { declaredDelta: [{ box: 415, amount: '10.00' }, { box: 479, amount: '-10.00' }] },
+		};
+		const tdfn = vatReturnNoticeDeclaredDelta(n, 'net_tax_rate').map((l) => l.label);
+		expect(tdfn).toEqual([
+			'Corrections en cas de prise en charge dans le cadre de la procédure de déclaration (art. 38)',
+			'Total du crédit d’impôt',
+		]);
+		expect(tdfn.join(' ')).not.toContain('préalable');
+		expect(vatReturnNoticeDeclaredDelta(n).map((l) => l.label)[1]).toBe('Total de l’impôt préalable');
+	});
 });
 
 describe('shortHash (C-3b-14)', () => {

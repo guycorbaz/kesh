@@ -115,6 +115,14 @@ impl Statut {
 
 /// Le registre des écrivains : `(fichier relatif à crates/, fonction, statut)`.
 const REGISTRE: &[(&str, &str, Statut)] = &[
+    // --- kesh-db : transition convenu ↔ reçu (Story 87-3a, revue P1 M-1) -----
+    (
+        "kesh-db/src/repositories/vat_mode_transitions.rs",
+        "ecrire_in_tx",
+        Statut::SansCompteBancaire(
+            "l'UPDATE n'incrémente que la version d'une facture ouverte ; il ne nomme aucun settlement_*",
+        ),
+    ),
     // --- kesh-db : rapprochement d'une transaction (Story 38-11c2) --------
     (
         "kesh-db/src/repositories/reconciliation.rs",
@@ -681,7 +689,9 @@ fn every_bank_account_writer_is_classified() {
     // `release_items` et `release_one_in_tx` (`UPDATE payment_batch_items`),
     // `download_pain001` et `mark_restored_generated_or_confirmed_batches_unknown`
     // (`UPDATE payment_batches`).
-    assert_eq!(sites.len(), 49, "sites vus :\n{}", detail.join("\n"));
+    // Story 87-3a (revue P1, M-1) : 49 → 50 — l'`UPDATE supplier_invoices` de
+    // `vat_mode_transitions::ecrire_in_tx`, qui n'incrémente que la version.
+    assert_eq!(sites.len(), 50, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de

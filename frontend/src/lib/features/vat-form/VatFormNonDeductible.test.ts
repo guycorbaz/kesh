@@ -44,8 +44,11 @@ describe('VatFormNonDeductible', () => {
 		const lignes = screen.getAllByTestId('vat-form-non-deductible-row');
 		expect(lignes).toHaveLength(3);
 		expect(lignes[0].textContent).toContain('N1');
-		expect(lignes[1].textContent).toContain('7.70');
-		expect(lignes[2].textContent).toContain('80.00');
+		// Story 86-5b (AC-26) : taux et part déductible par la règle unique (« 7,7 % », « 80 % »).
+		expect(lignes[1].textContent).toContain('7,7 %');
+		expect(lignes[1].textContent).not.toContain('7.70 %');
+		expect(lignes[2].textContent).toContain('80 %');
+		expect(lignes[2].textContent).not.toContain('80.00 %');
 		expect(section.textContent).toContain('sans effet sur les chiffres du décompte');
 		expect(section.textContent).toContain('aujourd’hui');
 		expect(screen.getByTestId('vat-form-non-deductible-total-base').dataset.value).toBe('1300.0000');

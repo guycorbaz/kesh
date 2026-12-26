@@ -773,9 +773,8 @@ async fn les_refus_herites_du_formulaire(pool: MySqlPool) {
         ("2025/9", 404, None),
         ("2017/1", 409, Some("year_not_set")),
         ("2019/1", 409, Some("not_registered")),
-        ("2026/1", 409, Some("method_not_served")),
+        // Story 86-5a1 (AC-26) : l'année TDFN (2026/1) est servie, ci-dessous.
         ("2027/2", 409, Some("method_not_served")),
-        ("2028/1", 409, Some("consideration_not_served")),
     ] {
         let (s_form, b_form) = get(&c, &format!("/api/v1/vat-periods/{periode}/form")).await;
         let (s, b) = get(&c, &format!("/api/v1/vat-periods/{periode}/concordance")).await;
@@ -791,6 +790,18 @@ async fn les_refus_herites_du_formulaire(pool: MySqlPool) {
         avant,
         "aucune trace attendue"
     );
+    // Story 87-3a (AC-19) — l'année en reçu, méthode effective : servie, comme
+    // le formulaire.
+    let (s, b) = get(&c, "/api/v1/vat-periods/2028/1/concordance").await;
+    assert_eq!(s, 200, "{b}");
+    // Story 86-5a1 (AC-26, AC-17) : une année TDFN est servie — le formulaire et
+    // la concordance (`200`), chacun avec sa trace, d'où sa place après le
+    // décompte des traces.
+    let (s, b) = get(&c, "/api/v1/vat-periods/2026/1/form").await;
+    assert_eq!(s, 200, "{b}");
+    let (s, b) = get(&c, "/api/v1/vat-periods/2026/1/concordance").await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["method"], "net_tax_rate", "{b}");
 }
 
 /// Trace `report.generated` (session, clé d'API), rôle Consultation.
@@ -864,6 +875,10 @@ fn sources_de_la_concordance() -> Vec<(&'static str, String)> {
         "kesh-core/src/accounting/vat_concordance.rs",
         "kesh-db/src/repositories/vat_concordance.rs",
         "kesh-api/src/services/concordance_tva.rs",
+        // Story 87-3a (revue P2, L-3) — le bloc des comptes différés : son calcul
+        // pur et sa lecture (D-7 : la lecture vit dans le dépôt de la transition).
+        "kesh-core/src/accounting/vat_concordance_differes.rs",
+        "kesh-db/src/repositories/vat_mode_transitions.rs",
     ]
     .into_iter()
     .map(|f| {
@@ -911,11 +926,20 @@ fn sans_les_branches_des_ecritures_de_decompte(code: &str) -> String {
     format!("{}{}", &code[..debut], &code[fin..])
 }
 
+/// Story 87-3a (D-7) — le seul fichier examiné qui lit les pièces.
+const EXCEPTION_DES_DIFFERES: &str = "kesh-db/src/repositories/vat_mode_transitions.rs";
+
 #[test]
 fn aucune_jointure_a_un_document() {
     for (f, code) in sources_de_la_concordance()
         .into_iter()
         .filter(|(f, _)| !f.starts_with("kesh-core"))
+        // Exception déclarée (Story 87-3a, D-7) : le dépôt de la transition et de
+        // l'entrée du bloc des comptes différés lit les pièces par spécification
+        // (propriété des écritures, état à `asOf`) ; la comparaison formulaire /
+        // grand livre (`lignes_de_concordance`) n'y passe pas, ce que la garde
+        // vérifie ci-dessous.
+        .filter(|(f, _)| *f != EXCEPTION_DES_DIFFERES)
     {
         let code = sans_les_branches_des_ecritures_de_decompte(&code);
         assert!(
@@ -924,6 +948,14 @@ fn aucune_jointure_a_un_document() {
             documents_nommes(&code)
         );
     }
+    let (_, differes) = sources_de_la_concordance()
+        .into_iter()
+        .find(|(f, _)| *f == EXCEPTION_DES_DIFFERES)
+        .expect("le dépôt du bloc des différés est examiné");
+    assert!(
+        !differes.contains("lignes_de_concordance"),
+        "{EXCEPTION_DES_DIFFERES} ne lit pas le grand livre de la comparaison"
+    );
     // Témoin : un texte fautif rougit ; un commentaire ne rougit pas.
     let fautif = "let q = \"SELECT 1 FROM invoices i\";\n// aucune jointure à credit_notes";
     assert_eq!(documents_nommes(&source_assainie(fautif)), ["invoices"]);

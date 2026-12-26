@@ -1400,6 +1400,7 @@ async fn jouer(
                         period: p.periode_tva().to_string(),
                         type_de_depot: kesh_vat::SubmissionType::FirstFiling,
                         arrondi: None,
+                        acknowledge_lines_not_counted: false,
                     },
                 )
                 .await?;
@@ -1895,6 +1896,132 @@ async fn formulaire_tva_services_publics_motif(pool: MySqlPool) {
             .expect("formulaire sans l'entrée");
         assert_eq!(seul, formulaire);
     }
+}
+
+/// Story 87-4 (AC-8, T-26, R7) — l'échéancier : le canal MCP est refusé quelle
+/// que soit la portée, **avant** la validation de `year` (absente ou non
+/// numérique : sans l'exigence, un `400` le trahirait) et **avant** toute
+/// lecture (société inexistante) ; l'API le lit sur une `Lecture` en lecture
+/// seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn echeancier_tva_motif(pool: MySqlPool) {
+    use kesh_api::services::echeancier_tva;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(echeancier_tva::EXIGENCE_LIRE_ECHEANCIER.portee_mcp, None);
+    let annee = |v: &str| vec![("year".to_string(), v.to_string())];
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for paires in [Vec::new(), annee("abc"), annee(&ANNEE_TVA.to_string())] {
+            for acces in [
+                mcp(&livres, portees),
+                mcp_societe(INEXISTANT, livres.user_id(), portees),
+            ] {
+                let r = echeancier_tva::echeancier(&acces, &lecture, &paires).await;
+                assert!(
+                    matches!(r, Err(AppError::Forbidden)),
+                    "portées {portees:?}, {paires:?} : {:?}",
+                    r.err()
+                );
+            }
+        }
+    }
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = echeancier_tva::echeancier(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        &annee(&ANNEE_TVA.to_string()),
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert_eq!(lu.periods.len(), 4, "année trimestrielle");
+}
+
+/// Story 87-5a (AC-7, T-29, R7) — les acomptes : le canal MCP est refusé quelle
+/// que soit la portée, **avant** la validation de `year` (absente, non
+/// numérique ou doublée) et **avant** toute lecture (société inexistante) ;
+/// l'API les lit sur une `Lecture` en lecture seule, `today` servi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn acomptes_tva_motif(pool: MySqlPool) {
+    use kesh_api::services::acomptes_tva;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(acomptes_tva::EXIGENCE_LIRE_ACOMPTES.portee_mcp, None);
+    assert_eq!(acomptes_tva::EXIGENCE_SAISIR_ACOMPTES.portee_mcp, None);
+    let annee = |v: &str| vec![("year".to_string(), v.to_string())];
+    let doublee = vec![
+        ("year".to_string(), ANNEE_TVA.to_string()),
+        ("year".to_string(), ANNEE_TVA.to_string()),
+    ];
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for paires in [
+            Vec::new(),
+            annee("abc"),
+            doublee.clone(),
+            annee(&ANNEE_TVA.to_string()),
+        ] {
+            for acces in [
+                mcp(&livres, portees),
+                mcp_societe(INEXISTANT, livres.user_id(), portees),
+            ] {
+                let r = acomptes_tva::acomptes_de_l_annee(&acces, &lecture, &paires).await;
+                assert!(
+                    matches!(r, Err(AppError::Forbidden)),
+                    "portées {portees:?}, {paires:?} : {:?}",
+                    r.err()
+                );
+            }
+        }
+    }
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = acomptes_tva::acomptes_de_l_annee(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        &annee(&ANNEE_TVA.to_string()),
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert!(lu.instalments.is_empty());
+    assert_eq!(lu.summary.annual_return_id, None);
+    assert_eq!(lu.today, lecture.aujourd_hui());
+}
+
+/// Story 86-3 (AC-11, R7) — le service des parts des activités : jamais servi au
+/// MCP (refus même avec toutes les portées, **avant** toute lecture : société
+/// inexistante), contrôle positif sur une `Lecture` en lecture seule (rôle
+/// Consultation). Lecture sans trace : hors de la table des traces.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn parts_activites_motif(pool: MySqlPool) {
+    use kesh_api::services::parts_activites;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(parts_activites::EXIGENCE_PARTS_ACTIVITES.portee_mcp, None);
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        let r =
+            parts_activites::parts_des_activites(&mcp(&livres, portees), &lecture, ANNEE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "portées {portees:?} : {:?}",
+            r.err()
+        );
+    }
+    let sans_livres = mcp_societe(INEXISTANT, livres.user_id(), &[]);
+    let r = parts_activites::parts_des_activites(&sans_livres, &lecture, ANNEE_TVA).await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+
+    let lu = parts_activites::parts_des_activites(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        ANNEE_TVA,
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert!(lu.warnings.is_empty());
 }
 
 /// Le client de [`poser_livres`] (sa facture de 108.10, validée et non réglée).
@@ -2987,6 +3114,10 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/vat_returns.rs", "get_vat_return"),
     ("routes/vat_returns.rs", "get_vat_return_lines"),
     ("routes/vat_returns.rs", "export_vat_return_xml"),
+    // Story 87-4 : l'échéancier de la TVA.
+    ("routes/vat_calendar.rs", "get_vat_calendar"),
+    // Story 87-5a : les acomptes du décompte annuel.
+    ("routes/vat_instalments.rs", "list_vat_instalments"),
     // Story 72-1 (#2083) : le compte d'un client.
     ("routes/contacts.rs", "get_customer_account"),
 ];
@@ -3484,8 +3615,8 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        26,
-        "services/ : vingt-six fichiers attendus (paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        31,
+        "services/ : trente et un fichiers attendus (parts_activites.rs de la 86-3 ; transition_tva.rs de la 87-3a ; acomptes_tva.rs de la 87-5a ; echeancier_tva.rs et parametres.rs de la 87-4 ; paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
          formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \

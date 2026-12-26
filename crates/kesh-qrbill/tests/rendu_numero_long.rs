@@ -23,11 +23,11 @@
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use kesh_core::accounting::pied::{Pied, TauxPied};
 use kesh_qrbill::empreinte::{
     Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     nombre_de_pages, sources_sha256, textes_par_page,
 };
+use kesh_qrbill::fixtures::piece_de_test;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
     QrBillI18n, Reference, generate_credit_note_pdf_with_date, generate_qr_bill_pdf_with_date,
@@ -189,29 +189,9 @@ fn piece(numero: &str, n: usize) -> (QrBillData, InvoicePdfData) {
         debtor_name: "Pia Rutschmann".into(),
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
         debtor_client_number: None,
-        lines: lignes,
-        // Fusion de la release 0.29.0 (Epic 85) : le pied remplace `subtotal_ht`,
-        // `vat_lines`, `rounding` et `total` ; une seule entrée, au taux 0, sans arrondi.
-        pied: Pied {
-            net: total,
-            par_taux: vec![TauxPied {
-                taux: Decimal::ZERO,
-                net: total,
-                tva: Decimal::ZERO,
-                brut: total,
-                par_code: Vec::new(),
-            }],
-            brut: total,
-            arrondi: Decimal::ZERO,
-            total,
-        },
-        mentions: Vec::new(),
-        creditor_vat_number: None,
-        debtor_vat_number: None,
-        supply_country: None,
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        // Reprise de la 0.28.0 dans la branche des documents codés (Epic 85) : le pied et les
+        // champs de TVA viennent de la pièce de test (lignes sans TVA, sans arrondi).
+        ..piece_de_test(lignes)
     };
     (data, invoice)
 }

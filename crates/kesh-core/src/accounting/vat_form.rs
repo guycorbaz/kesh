@@ -1,5 +1,14 @@
-//! Le formulaire de décompte de la TVA de l'AFC, méthode effective (Story 83-1a) —
+//! Le formulaire de décompte de la TVA de l'AFC, méthode effective (Story 83-1a)
+//! et méthode des taux de la dette fiscale nette (TDFN, Story 86-5a1) —
 //! **un seul calcul, pur, sans I/O**.
+//!
+//! **Méthode simple (Story 86-5a1)** : la même boucle, les mêmes filtres et le
+//! même assemblage ; seules les contributions d'une ligne
+//! ([`contributions_de_ligne_simple`]) et les totaux ([`totaux_simples`]) changent
+//! avec la méthode, choisie par [`variante_simple`]. La vente d'une activité
+//! compte au 200 TVA comprise et à sa ligne par activité
+//! ([`LigneParActivite`], chiffre [`CHIFFRE_PAR_ACTIVITE`]) ; l'impôt se calcule
+//! **par activité** (base cumulée × taux net de l'année), jamais par ligne.
 //!
 //! Chaque chiffre est une somme de lignes d'écriture **codées** et **datées de la
 //! période** (art. 70 al. 1 LTVA) : Kesh ne lit ni le statut ni le type des
@@ -30,7 +39,7 @@
 //! `vat_form_generateur.rs` (feature `test-support`).
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -46,7 +55,8 @@ use crate::accounting::vat_chiffres::{
 };
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{
-    CodeLu, VatLineRole, est_code_d_achat, est_cote_impot_prealable, tolerance_tva, tva_attendue,
+    CodeAvertissementTva, CodeLu, VatLineRole, est_code_d_achat, est_cote_impot_prealable,
+    tolerance_tva, tva_attendue,
 };
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
@@ -128,6 +138,38 @@ pub const CHIFFRES_DU_FORMULAIRE: [u16; 19] = [
     CHIFFRE_AUTRES_FONDS,
 ];
 
+/// Story 86-5a1 (AC-3) — les chiffres de `figures` en **méthode simple** (TDFN,
+/// taux forfaitaire), lus de [`kesh_vat::droit::CHIFFRES_FORMULAIRE_SIMPLE`]
+/// (aucun second littéral) : l'ordre relatif de [`CHIFFRES_DU_FORMULAIRE`], sans
+/// impôt préalable.
+pub const CHIFFRES_DU_FORMULAIRE_SIMPLE: [u16; 15] = kesh_vat::droit::CHIFFRES_FORMULAIRE_SIMPLE;
+
+/// Story 86-5a1 (AC-3) — le chiffre que porte chaque ligne par activité (la
+/// ligne « Prestations » du formulaire TDFN), lu de
+/// [`kesh_vat::droit::CHIFFRE_PAR_ACTIVITE`].
+pub const CHIFFRE_PAR_ACTIVITE: u16 = kesh_vat::droit::CHIFFRE_PAR_ACTIVITE;
+
+/// Story 86-5a1 (AC-3) — les chiffres de `figures` d'une méthode. **Seule**
+/// écriture « méthode → chiffres » : `figures` la parcourt.
+pub fn chiffres_de_la_methode(m: VatMethod) -> &'static [u16] {
+    match m {
+        VatMethod::Effective => &CHIFFRES_DU_FORMULAIRE,
+        VatMethod::NetTaxRate | VatMethod::FlatRate => &CHIFFRES_DU_FORMULAIRE_SIMPLE,
+    }
+}
+
+/// Story 86-5a1 (AC-4) — la variante de la méthode simple d'une méthode
+/// (`None` en méthode effective). **Seule** correspondance méthode → variante :
+/// le calcul et le XML la lisent (le taux forfaitaire, non servi par l'Epic 86,
+/// s'y branchera sans reprise).
+pub fn variante_simple(m: VatMethod) -> Option<kesh_vat::SimpleVariant> {
+    match m {
+        VatMethod::Effective => None,
+        VatMethod::NetTaxRate => Some(kesh_vat::SimpleVariant::NetTaxRate),
+        VatMethod::FlatRate => Some(kesh_vat::SimpleVariant::FlatTaxRate),
+    }
+}
+
 /// Les chiffres de vente **non imposables** : la base d'un code qui les porte
 /// compte au 200 et à son chiffre, son débit réduit ce chiffre (C-1-4, Q-1-3).
 pub const CHIFFRES_NON_IMPOSABLES: [u16; 5] = [
@@ -137,6 +179,269 @@ pub const CHIFFRES_NON_IMPOSABLES: [u16; 5] = [
     CHIFFRE_EXCLUES,
     CHIFFRE_DIVERS,
 ];
+
+/// Story 86-9 (R-10) — **le** prédicat d'une vente que la méthode simple (TDFN,
+/// taux forfaitaire) ne sait pas compter : une vente (`kind`) **sans activité**
+/// (`a_une_activite`), sans chiffre, à l'option (205) ou aux diminutions (235).
+/// Seule écriture de la condition : le calcul du formulaire
+/// (`contributions_de_ligne_simple`, `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`,
+/// bloquant) et l'avertissement de la saisie
+/// ([`crate::accounting::vat_lines::avertissements_lignes_non_servies`],
+/// `VAT_LINE_NOT_SERVED_BY_METHOD`, jamais un refus) l'appellent.
+pub fn vente_non_servie_en_methode_simple(
+    kind: VatCodeKind,
+    a_une_activite: bool,
+    form_box: Option<u16>,
+) -> bool {
+    variante_de_vente_non_servie(kind, a_une_activite, form_box).is_some()
+}
+
+/// Story 86-9 (temps 2, C-9-19) — la variante de la vente que
+/// [`vente_non_servie_en_methode_simple`] désigne, `None` sinon : sans chiffre
+/// (imposable), à l'option (205), aux diminutions (235). Seule écriture de la
+/// condition.
+pub fn variante_de_vente_non_servie(
+    kind: VatCodeKind,
+    a_une_activite: bool,
+    form_box: Option<u16>,
+) -> Option<VarianteVenteNonServie> {
+    if kind != VatCodeKind::Sale || a_une_activite {
+        return None;
+    }
+    match form_box {
+        None => Some(VarianteVenteNonServie::Taxable),
+        Some(CHIFFRE_OPTION) => Some(VarianteVenteNonServie::Option),
+        Some(CHIFFRE_DIMINUTIONS) => Some(VarianteVenteNonServie::Reduction),
+        Some(_) => None,
+    }
+}
+
+/// Story 86-9 (temps 2, C-9-19, **provisoire**, à confirmer par le décideur TVA)
+/// — la raison pour laquelle la méthode de l'année ne compte pas une ligne
+/// (`reason` de `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` et, pour la seule
+/// [`Self::SaleWithoutActivity`], de `VAT_LINE_NOT_SERVED_BY_METHOD`). **Liste
+/// close** : l'écran choisit son message par elle, et le geste qu'il propose en
+/// dépend (« retirer le code » ne vaut jamais pour une ligne dont dépend un
+/// montant déclaré).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RaisonLigneNonServie {
+    /// Une vente sans activité, sans chiffre, au 205 ou au 235, en méthode
+    /// simple ([`variante_de_vente_non_servie`]).
+    SaleWithoutActivity,
+    /// Un code d'activité non valide pour la méthode simple de l'année.
+    ActivityCodeNotValidForMethod,
+    /// Un code d'activité en méthode effective.
+    ActivityCodeInEffective,
+    /// Une ligne de TVA d'une vente (ou d'un code hors champ) en méthode simple.
+    SaleTaxLine,
+    /// Une ligne d'impôt préalable ou de TVA d'une acquisition en méthode
+    /// simple.
+    InputTaxLine,
+    /// Une correction d'un autre chiffre que le 415 en méthode simple.
+    CorrectionNotCounted,
+}
+
+/// Story 86-9 (C-9-19) — la variante d'une [`RaisonLigneNonServie::SaleWithoutActivity`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VarianteVenteNonServie {
+    /// Sans chiffre.
+    Taxable,
+    /// Au chiffre de l'option (205).
+    Option,
+    /// Au chiffre des diminutions (235).
+    Reduction,
+}
+
+/// Story 86-9 (C-9-19) — l'origine d'une ligne de TVA non comptée
+/// ([`RaisonLigneNonServie::SaleTaxLine`], [`RaisonLigneNonServie::InputTaxLine`]) :
+/// saisie, ou recopiée par une contre-passation (`est_contre_passation`, qui ne dit
+/// pas la méthode de l'année contre-passée).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigineLigneNonServie {
+    /// Une ligne saisie (ou recodée) telle quelle.
+    Entry,
+    /// Une ligne recopiée par une contre-passation.
+    Reversal,
+}
+
+/// Story 86-9 (revue P1 du point bloquant, H1 ; **provisoire**, à confirmer par le
+/// décideur TVA) — le geste que Kesh permet sur l'écriture d'une ligne non
+/// servie (`remedy`). **Liste close.** Le calcul, pur, ne connaît pas l'état de
+/// l'écriture : l'appelant le pose par [`AvertissementFormulaire::qualifier`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemedeLigneNonServie {
+    /// Une écriture saisie, modifiable : la corriger.
+    EditEntry,
+    /// L'écriture d'une facture client qui se dévalide.
+    UnvalidateInvoice,
+    /// L'écriture d'achat d'une facture fournisseur qui repasse en brouillon.
+    UnvalidateSupplierInvoice,
+    /// Aucun geste possible en l'état (contre-passation, pièce qui ne repasse pas
+    /// en brouillon, exercice clos, décompte déposé), ou aucun que Kesh sache juste
+    /// (toute correction de l'impôt préalable) : la ligne se **confirme** au dépôt.
+    /// Ce qui l'empêche est nommé par [`EmpechementLigneNonServie`].
+    None,
+}
+
+/// Story 86-9 (revue Pt2p2, M3 ; **provisoire**) — ce qui empêche, aujourd'hui, de
+/// corriger l'écriture d'une ligne non servie (`obstacles`). **Liste close**, servie
+/// dans cet ordre. L'écran **nomme** l'empêchement ; il ne dit comment le lever que
+/// pour une facture réglée par un seul règlement unitaire ([`Self::InvoiceSettled`],
+/// seule), dont un test par HTTP mène le chemin jusqu'au dépôt.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EmpechementLigneNonServie {
+    /// Une contre-passation, une écriture contre-passée, une réévaluation, un
+    /// paiement détaché : jamais modifiable.
+    EntryFixed,
+    /// L'exercice de l'écriture, ou un exercice postérieur, est clos.
+    FiscalYearClosed,
+    /// Un décompte de TVA déposé compte l'écriture ou couvre sa date.
+    VatReturnFiled,
+    /// La facture client a été envoyée.
+    InvoiceEmailed,
+    /// La facture client a été créditée par un avoir.
+    InvoiceCredited,
+    /// La facture client a un historique de rappels.
+    InvoiceReminded,
+    /// La facture client est réglée par **un seul** règlement unitaire, qui ne règle
+    /// qu'elle : le seul cas que les tests par HTTP mènent jusqu'au dépôt.
+    InvoiceSettled,
+    /// Story 86-9 (revue Pt2p3, L3) — la facture client est réglée autrement : plusieurs
+    /// règlements, ou un règlement groupé — avec d'autres factures, ou seule avec un écart
+    /// ou des frais de rappel (revue Pt2p5, L2). Aucun test ne mène ces cas jusqu'au
+    /// dépôt : l'écran ne donne aucun chemin.
+    InvoiceSettledJointly,
+    /// La facture client est réglée autrement (reste soldé, ou règlement d'avant les
+    /// lignes de règlement).
+    InvoicePaid,
+    /// La facture fournisseur est payée (ou n'est plus à payer).
+    SupplierInvoicePaid,
+    /// La facture fournisseur est dans un lot de paiement en cours.
+    SupplierInvoiceInBatch,
+    /// Story 86-9 (revue Pt2p4) — la facture fournisseur est annulée, et son achat et
+    /// la contre-passation de l'annulation portent la même date et sont encore en miroir
+    /// (mêmes codes, rôles et montants opposés, revue Pt2p5) : les deux lignes,
+    /// non comptées par la même méthode, se compensent. Rien n'est à corriger ni à
+    /// faire vérifier ; porté par l'achat et par sa contre-passation.
+    SupplierInvoiceCancelled,
+    /// L'écriture est rapprochée d'une transaction bancaire.
+    BankMatched,
+    /// L'écriture est celle d'une autre pièce (avoir, règlement, décompte).
+    OtherDocument,
+    /// La période est verrouillée.
+    PeriodLocked,
+    /// Un compte de l'écriture est gelé.
+    AccountFrozen,
+}
+
+/// Story 86-9 (revue Pt2p2, M3) — ce que l'appelant sait de l'écriture d'une ligne
+/// non servie : le geste, et ce qui l'empêche ou le retient.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JugementLigneNonServie {
+    pub remede: RemedeLigneNonServie,
+    /// Triés, sans doublon.
+    pub empechements: Vec<EmpechementLigneNonServie>,
+}
+
+/// Story 86-9 (revue Pt2p2, M3) — ce que des ventes non comptées font au chiffre
+/// d'affaires déclaré, en deux sommes qui ne se compensent pas : une vente omise n'est
+/// pas excusée par une diminution omise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OmissionDuChiffreDAffaires {
+    /// Il manque ce montant au chiffre d'affaires déclaré.
+    pub turnover_too_low: Decimal,
+    /// Le chiffre d'affaires déclaré n'est pas réduit de ce montant.
+    pub turnover_not_reduced: Decimal,
+}
+
+impl OmissionDuChiffreDAffaires {
+    /// La somme des `turnoverGap` ([`AvertissementFormulaire::turnover_gap`]).
+    pub fn des_ecarts(ecarts: impl IntoIterator<Item = Option<Decimal>>) -> Self {
+        let mut o = Self::default();
+        for e in ecarts.into_iter().flatten() {
+            if e.is_sign_negative() {
+                o.turnover_not_reduced -= e;
+            } else {
+                o.turnover_too_low += e;
+            }
+        }
+        o
+    }
+
+    /// Aucune vente parmi les lignes.
+    pub fn est_nulle(&self) -> bool {
+        self.turnover_too_low.is_zero() && self.turnover_not_reduced.is_zero()
+    }
+}
+
+impl RemedeLigneNonServie {
+    /// Sans geste, la ligne n'empêche pas le décompte : elle se confirme au
+    /// dépôt (`acknowledgeLinesNotCounted`). Avec un geste, elle le refuse.
+    pub fn exige_confirmation(self) -> bool {
+        self == Self::None
+    }
+}
+
+/// Story 86-9 (C-9-19) — le détail d'une ligne non servie : raison, variante,
+/// origine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DetailNonServi {
+    pub reason: Option<RaisonLigneNonServie>,
+    pub variant: Option<VarianteVenteNonServie>,
+    pub origin: Option<OrigineLigneNonServie>,
+}
+
+impl DetailNonServi {
+    /// Une raison sans variante ni origine.
+    pub fn raison(reason: RaisonLigneNonServie) -> Self {
+        Self {
+            reason: Some(reason),
+            ..Self::default()
+        }
+    }
+
+    /// `sale_without_activity` et sa variante, lue par
+    /// [`variante_de_vente_non_servie`] (chiffre `form_box` d'une vente sans
+    /// activité).
+    pub fn vente_sans_activite(form_box: Option<u16>) -> Self {
+        Self {
+            reason: Some(RaisonLigneNonServie::SaleWithoutActivity),
+            variant: variante_de_vente_non_servie(VatCodeKind::Sale, false, form_box),
+            origin: None,
+        }
+    }
+
+    /// Une ligne non `base` en méthode simple, selon le genre de son code :
+    /// vente ou hors champ → `sale_tax_line` ; achat ou acquisition →
+    /// `input_tax_line` ; correction → `correction_not_counted` ; l'origine
+    /// (`entry`, `reversal`) pour les deux premières.
+    fn de_ligne_de_tva(l: &LigneCodeeLue, code: &CodeDuFormulaire) -> Self {
+        let origin = Some(if l.est_contre_passation {
+            OrigineLigneNonServie::Reversal
+        } else {
+            OrigineLigneNonServie::Entry
+        });
+        match code.lu.kind {
+            VatCodeKind::Sale | VatCodeKind::Outside => Self {
+                origin,
+                ..Self::raison(RaisonLigneNonServie::SaleTaxLine)
+            },
+            VatCodeKind::Purchase | VatCodeKind::Acquisition => Self {
+                origin,
+                ..Self::raison(RaisonLigneNonServie::InputTaxLine)
+            },
+            VatCodeKind::Correction => Self::raison(RaisonLigneNonServie::CorrectionNotCounted),
+        }
+    }
+}
 
 /// Les chiffres qui composent le 289.
 pub const CHIFFRES_DES_DEDUCTIONS: [u16; 6] = [
@@ -331,9 +636,14 @@ pub enum MotifFormulaireIndisponible {
     YearNotSet,
     /// Aucun jour de la période n'est couvert par une inscription.
     NotRegistered,
-    /// La méthode de l'année n'est pas la méthode effective.
+    /// Story 86-5a1 (AC-2) — rendu pour le taux forfaitaire, que l'Epic 86 ne
+    /// sert pas (ex-86-6, epic de suite) ; la méthode effective et la TDFN sont
+    /// servies.
     MethodNotServed,
-    /// Le mode de l'année n'est pas celui des contre-prestations convenues.
+    /// Le mode de l'année n'est pas celui des contre-prestations convenues **et** la
+    /// méthode n'est pas effective — rendue seulement pour une méthode non
+    /// effective en reçu (Story 87-3a, AC-19 : le reçu en méthode effective est
+    /// servi).
     ConsiderationNotServed,
 }
 
@@ -392,7 +702,10 @@ impl Serialize for MotifFormulaireIndisponible {
 }
 
 /// Les trois contrôles de service d'une période, **dans cet ordre** (C-1a-1) :
-/// méthode effective, contre-prestations convenues, au moins un jour inscrit.
+/// méthode servie (effective ou TDFN ; le taux forfaitaire ne l'est pas, Story
+/// 86-5a1), contre-prestations convenues ou méthode effective (87-3a : le reçu
+/// est servi en méthode effective ; il ne l'est pas en TDFN), au moins un jour
+/// inscrit.
 /// `None` : le formulaire se calcule. `year_not_set` n'y est pas (il suppose
 /// l'absence de réglage, jugée par l'appelant).
 pub fn motif_d_indisponibilite(
@@ -400,10 +713,13 @@ pub fn motif_d_indisponibilite(
     periode: &PeriodeCalendaire,
     inscriptions: &[Inscription],
 ) -> Option<MotifFormulaireIndisponible> {
-    if reglage.method != VatMethod::Effective {
+    if reglage.method == VatMethod::FlatRate {
         return Some(MotifFormulaireIndisponible::MethodNotServed);
     }
-    if reglage.consideration != VatConsideration::Agreed {
+    // Story 87-3a (AC-19, C-3a-11) — le reçu est servi en méthode effective ; la
+    // branche vise la seule TDFN en reçu (art. 82 OTVA, non servie), que la
+    // méthode ne refuse plus depuis 86-5a1.
+    if reglage.consideration != VatConsideration::Agreed && reglage.method != VatMethod::Effective {
         return Some(MotifFormulaireIndisponible::ConsiderationNotServed);
     }
     bornes_assujetties(periode, inscriptions)
@@ -448,6 +764,17 @@ pub struct LigneCodeeLue {
     /// et n'est donc jamais avertie pour un taux d'une autre période (Story 83-4a,
     /// décision Q-4a-1, C-4a-14).
     pub est_contre_passation: bool,
+    /// Story 87-2a (AC-14, C-2a-8 ; revue de code P1, M-1) — la ligne appartient
+    /// à un **groupe de transfert** (son groupe porte une ligne `tax_deferred` à
+    /// base déclarée, que la lecture du formulaire ne rend pas) : comme une
+    /// contre-passation, il reprend le taux de la facture et n'est jamais averti
+    /// pour un taux d'une autre période. Posé par le dépôt.
+    pub est_groupe_de_transfert: bool,
+    /// Story 86-3b (AC-7) — l'activité d'une ligne d'exportation
+    /// (`journal_entry_lines.vat_activity_id`), `None` = non ventilée. Lue par les
+    /// parts des activités (`vat_activities::lire_parts`) ; **le formulaire ne la
+    /// lit pas** (aucun chiffre ni le XML ne change).
+    pub activity_id: Option<i64>,
 }
 
 /// Ce que le décompte lit d'un code : [`CodeLu`] (genre, juridiction, catégorie,
@@ -466,6 +793,32 @@ pub struct CodeDuFormulaire {
     pub label: String,
     /// Ce que les contrôles des lignes lisent du code, chiffre posé compris.
     pub lu: CodeLu,
+    /// Story 86-5a1 (AC-8) — l'activité TDFN du code (`vat_codes.activity_id`,
+    /// Story 86-1a), `None` pour un code sans activité. `CodeLu` ne la porte pas
+    /// (C-3-1).
+    pub activity_id: Option<i64>,
+}
+
+/// Story 86-5a1 (AC-8) — ce que le formulaire lit d'une activité TDFN : son
+/// numéro (`activityID`) et son libellé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiviteLue {
+    pub activity_number: String,
+    pub label: String,
+}
+
+/// Story 86-5a1 (AC-8) — le taux net d'une activité pour une année, tel que le
+/// formulaire le lit (`vat_net_rates`, Story 86-1a). Distinct de
+/// [`TauxNetLu`](crate::accounting::vat_lines::TauxNetLu) de la saisie, qui ne
+/// porte pas le taux (choix C-5a1-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TauxNetDuFormulaire {
+    /// La méthode du taux (`net_tax_rate` ou `flat_rate`).
+    pub method: VatMethod,
+    /// Le taux, en pourcent.
+    pub rate: Decimal,
+    /// Taux propre de l'activité (C-0-8).
+    pub own_rate: bool,
 }
 
 /// Le taux d'une catégorie **à une date** (`(catégorie, date d'écriture)` →
@@ -507,6 +860,11 @@ pub struct EntreeFormulaire {
     pub historique_des_taux: Vec<TauxHistorique>,
     /// La date du jour (jamais lue ici : donnée par l'appelant).
     pub aujourd_hui: NaiveDate,
+    /// Story 86-5a1 (AC-8) — les activités TDFN de la société, actives ou non,
+    /// indexées par identifiant.
+    pub activites: HashMap<i64, ActiviteLue>,
+    /// Story 86-5a1 (AC-8) — les taux nets, indexés par `(activity_id, année)`.
+    pub taux_nets: HashMap<(i64, i32), TauxNetDuFormulaire>,
 }
 
 // ---------------------------------------------------------------------------
@@ -531,6 +889,32 @@ pub struct Contribution {
     pub rate: Option<Decimal>,
     pub part: PartContribution,
     pub amount: Decimal,
+    /// Story 86-5a1 (AC-9) — l'activité TDFN d'une contribution d'activité (au
+    /// chiffre [`CHIFFRE_PAR_ACTIVITE`]) ; omise du JSON sinon.
+    #[serde(rename = "activityId", skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
+    /// Story 86-5a1 (AC-9, C-5a-5) — `true` pour une contribution d'impôt qui
+    /// ne passe par aucun compte de TVA (le 415 de la TDFN) : son effet sur les
+    /// comptes est nul ([`effet_sur_les_comptes`]). Omis du JSON quand faux.
+    #[serde(rename = "outsideVatAccounts", skip_serializing_if = "est_faux")]
+    pub hors_comptes_de_tva: bool,
+}
+
+pub(crate) fn est_faux(b: &bool) -> bool {
+    !*b
+}
+
+/// Story 86-5a1 (AC-9, C-5a-5) — l'effet d'une contribution sur les **comptes**
+/// de TVA due et d'impôt préalable : `(0, 0)` pour une contribution hors comptes
+/// de TVA, sinon [`effet_sur_les_totaux`]. **Seule** écriture de la règle : la
+/// concordance la lit. En méthode effective, aucune contribution n'est hors
+/// comptes : les deux effets y sont égaux.
+pub fn effet_sur_les_comptes(c: &Contribution) -> (Decimal, Decimal) {
+    if c.hors_comptes_de_tva {
+        (Decimal::ZERO, Decimal::ZERO)
+    } else {
+        effet_sur_les_totaux(c)
+    }
 }
 
 /// L'effet d'une contribution sur les totaux : `(effet sur taxDue, effet sur
@@ -591,6 +975,21 @@ pub enum CodeAvertissementFormulaire {
     /// nulle part, celle d'une acquisition à la base du chiffre d'acquisition de
     /// sa date, de signe débit − crédit). Non bloquant (C-8a1-6).
     PurchaseCodeOnRevenue,
+    /// Story 86-5a1 (AC-10, C-5a-7) — une ligne que la méthode de l'année ne sait
+    /// pas compter : en TDFN, une ligne de TVA, une vente imposable sans activité,
+    /// une correction d'un autre chiffre que 415, un code d'activité non valide
+    /// pour la méthode ; en méthode effective, un code d'activité. Bloquant.
+    LineNotServedByMethod,
+    /// Story 86-5a1 (AC-10) — aucun taux net de la méthode de l'année pour
+    /// l'activité de la ligne : l'impôt de l'activité ne se calcule pas.
+    /// Bloquant. Chaîne de 86-3 ([`CodeAvertissementTva::NetRateMissing`]).
+    ///
+    /// [`CodeAvertissementTva::NetRateMissing`]: crate::accounting::vat_lines::CodeAvertissementTva::NetRateMissing
+    NetRateMissing,
+    /// Story 86-5a1 (AC-10, C-5a-8) — le taux net de l'année de l'activité est
+    /// d'une autre méthode que l'année (accompagné de [`Self::NetRateMissing`]).
+    /// Non bloquant. Chaîne de 86-3.
+    NetRateMethodMismatch,
 }
 
 /// Code `VAT_FORM_FOREIGN_LINE_IGNORED`.
@@ -613,10 +1012,12 @@ pub const VAT_FORM_CORRECTION_NEGATIVE: &str = "VAT_FORM_CORRECTION_NEGATIVE";
 pub const VAT_FORM_RATE_OF_OTHER_PERIOD: &str = "VAT_FORM_RATE_OF_OTHER_PERIOD";
 /// Code `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (Story 85-8a1).
 pub const VAT_FORM_PURCHASE_CODE_ON_REVENUE: &str = "VAT_FORM_PURCHASE_CODE_ON_REVENUE";
+/// Code `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` (Story 86-5a1).
+pub const VAT_FORM_LINE_NOT_SERVED_BY_METHOD: &str = "VAT_FORM_LINE_NOT_SERVED_BY_METHOD";
 
 impl CodeAvertissementFormulaire {
-    /// Les dix codes, dans l'ordre de déclaration.
-    pub const ALL: [CodeAvertissementFormulaire; 10] = [
+    /// Les treize codes, dans l'ordre de déclaration.
+    pub const ALL: [CodeAvertissementFormulaire; 13] = [
         Self::ForeignLineIgnored,
         Self::DeclaredBaseIgnored,
         Self::BoxUnresolved,
@@ -627,6 +1028,9 @@ impl CodeAvertissementFormulaire {
         Self::CorrectionNegative,
         Self::RateOfOtherPeriod,
         Self::PurchaseCodeOnRevenue,
+        Self::LineNotServedByMethod,
+        Self::NetRateMissing,
+        Self::NetRateMethodMismatch,
     ];
 
     /// La constante du code (représentation JSON).
@@ -642,6 +1046,10 @@ impl CodeAvertissementFormulaire {
             Self::CorrectionNegative => VAT_FORM_CORRECTION_NEGATIVE,
             Self::RateOfOtherPeriod => VAT_FORM_RATE_OF_OTHER_PERIOD,
             Self::PurchaseCodeOnRevenue => VAT_FORM_PURCHASE_CODE_ON_REVENUE,
+            Self::LineNotServedByMethod => VAT_FORM_LINE_NOT_SERVED_BY_METHOD,
+            // Les chaînes de la saisie (Story 86-3), sans second littéral.
+            Self::NetRateMissing => CodeAvertissementTva::NetRateMissing.as_str(),
+            Self::NetRateMethodMismatch => CodeAvertissementTva::NetRateMethodMismatch.as_str(),
         }
     }
 
@@ -661,11 +1069,16 @@ impl CodeAvertissementFormulaire {
             | Self::NonDeductibleNotSplit
             | Self::CorrectionNegative
             | Self::RateOfOtherPeriod
-            | Self::PurchaseCodeOnRevenue => false,
+            | Self::PurchaseCodeOnRevenue
+            // Story 86-5a1 (C-5a-8) : le désaccord de méthode n'empêche rien à lui
+            // seul ; il vient avec `NetRateMissing`, bloquant.
+            | Self::NetRateMethodMismatch => false,
             Self::BoxUnresolved
             | Self::RateMissingAtDate
             | Self::TaxOnUntaxedCode
-            | Self::LineOutsideRegistration => true,
+            | Self::LineOutsideRegistration
+            | Self::LineNotServedByMethod
+            | Self::NetRateMissing => true,
         }
     }
 }
@@ -711,7 +1124,50 @@ pub struct AvertissementFormulaire {
     pub expected: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub found: Option<String>,
-    /// Lu de [`CodeAvertissementFormulaire::est_bloquant`].
+    /// Story 86-5a1 (AC-10, C-5a-9) — l'activité TDFN que nomment les deux
+    /// avertissements de taux net ; omise sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
+    /// Story 86-9 (C-9-19) — la raison d'une ligne non servie
+    /// (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`) ; omise sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<RaisonLigneNonServie>,
+    /// Story 86-9 — la variante de `sale_without_activity` ; omise sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<VarianteVenteNonServie>,
+    /// Story 86-9 — l'origine de `sale_tax_line` et `input_tax_line` ; omise sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<OrigineLigneNonServie>,
+    /// Story 86-9 — le geste permis sur l'écriture d'une ligne non servie
+    /// ([`Self::qualifier`]) ; omis tant qu'il n'est pas posé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remedy: Option<RemedeLigneNonServie>,
+    /// Story 86-9 — l'écriture d'une ligne non servie ; omise sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_number: Option<i64>,
+    /// Story 86-9 — le montant de la ligne non servie, sans signe ; omis sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount: Option<Decimal>,
+    /// Story 86-9 (revue Pt2p2, M3) — ce que l'omission d'une ligne de **vente** fait
+    /// au chiffre d'affaires déclaré : positif, il manque ce montant ; négatif (une
+    /// diminution, une contre-passation), il n'en est pas réduit. Le montant est
+    /// celui de la ligne ; en méthode simple, base et TVA se déclarent ensemble, donc la
+    /// somme des lignes d'une vente est son montant TVA comprise. Omis pour
+    /// une ligne qui n'est pas une vente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turnover_gap: Option<Decimal>,
+    /// Story 86-9 (revue Pt2p2, M3) — ce qui empêche ou retient la correction de
+    /// l'écriture ; omis s'il n'y a rien.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub obstacles: Vec<EmpechementLigneNonServie>,
+    /// Story 86-9 — la ligne se confirme au dépôt au lieu de l'empêcher
+    /// ([`RemedeLigneNonServie::exige_confirmation`]) ; omis si faux.
+    #[serde(skip_serializing_if = "est_faux")]
+    pub confirmation_required: bool,
+    /// Lu de [`CodeAvertissementFormulaire::est_bloquant`] ; faux pour une ligne
+    /// à confirmer (`confirmation_required`).
     pub blocking: bool,
 }
 
@@ -726,8 +1182,44 @@ impl AvertissementFormulaire {
             chiffre: None,
             expected: None,
             found: None,
+            activity_id: None,
+            reason: None,
+            variant: None,
+            origin: None,
+            remedy: None,
+            entry_id: None,
+            entry_number: None,
+            amount: None,
+            turnover_gap: None,
+            obstacles: Vec::new(),
+            confirmation_required: false,
             blocking: code.est_bloquant(),
         }
+    }
+
+    /// Story 86-9 — pose le geste permis sur l'écriture d'une ligne non servie ;
+    /// sans geste, l'avertissement ne bloque plus et se confirme au dépôt. Sans
+    /// effet sur un autre code : un taux manquant ou un chiffre non résolu ne se
+    /// confirme jamais.
+    ///
+    /// Une **correction** de l'impôt préalable n'a jamais de geste (revue Pt2p2, M1) :
+    /// aucun chiffre du formulaire de l'année ne la reçoit à coup sûr, et celle que
+    /// cause le passage à la méthode simple se déclare dans la période qui le
+    /// précède (art. 79 al. 3 OTVA). Kesh ne prescrit donc aucun chiffre.
+    fn qualifier(&mut self, jugement: &JugementLigneNonServie) {
+        if self.code != CodeAvertissementFormulaire::LineNotServedByMethod {
+            return;
+        }
+        let (remede, empechements) =
+            if self.reason == Some(RaisonLigneNonServie::CorrectionNotCounted) {
+                (RemedeLigneNonServie::None, Vec::new())
+            } else {
+                (jugement.remede, jugement.empechements.clone())
+            };
+        self.remedy = Some(remede);
+        self.obstacles = empechements;
+        self.confirmation_required = remede.exige_confirmation();
+        self.blocking = !self.confirmation_required;
     }
 
     /// Un avertissement qui nomme une ligne.
@@ -745,6 +1237,12 @@ pub const SANS_CONTRIBUTION_ADMISE: [(VatLineRole, VatCodeKind); 2] = [
     (VatLineRole::Base, VatCodeKind::Purchase),
     (VatLineRole::Base, VatCodeKind::Correction),
 ];
+
+/// Story 86-5a1 (AC-5) — les lignes « sans contribution admise » en **méthode
+/// simple** : la base d'un achat seule (la TDFN ne déduit aucun impôt préalable ;
+/// la base d'une correction y porte le 415). **Liste close.**
+pub const SANS_CONTRIBUTION_ADMISE_SIMPLE: [(VatLineRole, VatCodeKind); 1] =
+    [(VatLineRole::Base, VatCodeKind::Purchase)];
 
 /// La période du formulaire : mêmes noms que la liste des périodes (83-1b).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -782,8 +1280,29 @@ pub struct LigneParTaux {
     pub tax: Decimal,
 }
 
+/// Story 86-5a1 (AC-6) — une ligne par activité TDFN, au chiffre
+/// [`CHIFFRE_PAR_ACTIVITE`] : la base cumulée de ses contributions (TVA
+/// comprise) et l'impôt `base × taux / 100`, exact. `rate`, `ownRate` et `tax`
+/// sont `null` quand aucun taux de l'année n'est de la méthode (jamais omis).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LigneParActivite {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub activity_id: i64,
+    pub activity_number: String,
+    pub label: String,
+    pub rate: Option<Decimal>,
+    pub own_rate: Option<bool>,
+    pub base: Decimal,
+    pub tax: Option<Decimal>,
+}
+
 /// Les totaux : `taxDue` est le total du formulaire au chiffre 399, `inputTax`
-/// celui du chiffre 479 (l'écran les imprime sous ces numéros).
+/// celui du chiffre 479 (l'écran les imprime sous ces numéros), dans les deux
+/// méthodes. En méthode simple (Story 86-5a1, AC-7), le 399 est l'impôt des
+/// activités et des acquisitions, et le 479 le total du bloc « Crédit
+/// d'impôt », qui ne porte que le 415 : `inputTax = −415`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TotauxDuFormulaire {
@@ -833,10 +1352,22 @@ pub struct FormulaireTva {
     pub consideration: VatConsideration,
     #[serde(rename = "roundPayableTo5ct")]
     pub round_payable_to_5ct: bool,
-    /// Dans l'ordre de [`CHIFFRES_DU_FORMULAIRE`].
+    /// Dans l'ordre de [`chiffres_de_la_methode`] (Story 86-5a1) :
+    /// [`CHIFFRES_DU_FORMULAIRE`] en méthode effective,
+    /// [`CHIFFRES_DU_FORMULAIRE_SIMPLE`] en méthode simple ; ni 399 ni 479 dans
+    /// la liste (les totaux les portent), dans les deux méthodes. Les chiffres
+    /// 500 et 510 y portent le solde **exact** (`totals.payable`), dans les deux
+    /// méthodes ; le solde arrondi est `totals.payable_rounded` (en méthode
+    /// simple, l'impôt d'une activité a souvent plus de deux décimales : les deux
+    /// diffèrent presque toujours ; le XML recalcule 500/510 par la crate).
     pub figures: Vec<MontantDuChiffre>,
-    /// Par chiffre, puis taux décroissant.
+    /// Par chiffre, puis taux décroissant. Vide en méthode simple.
     pub supplies_per_rate: Vec<LigneParTaux>,
+    /// Story 86-5a1 (AC-6, C-5a-16) — les lignes par activité : `None` en
+    /// méthode effective (omis du JSON), `Some` en méthode simple (liste
+    /// éventuellement vide), triées par numéro d'activité à l'octet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplies_per_activity: Option<Vec<LigneParActivite>>,
     /// Une ligne par (chiffre, taux), **non agrégée** (C-1-7).
     pub acquisitions: Vec<LigneParTaux>,
     pub totals: TotauxDuFormulaire,
@@ -907,6 +1438,40 @@ impl FormulaireTva {
     pub fn a_un_avertissement_bloquant(&self) -> bool {
         self.warnings.iter().any(|w| w.blocking)
     }
+
+    /// Story 86-9 — les écritures des lignes non servies, triées, sans doublon.
+    pub fn ecritures_non_servies(&self) -> Vec<i64> {
+        self.warnings
+            .iter()
+            .filter(|w| w.code == CodeAvertissementFormulaire::LineNotServedByMethod)
+            .filter_map(|w| w.entry_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    /// Story 86-9 — pose sur chaque ligne non servie le geste permis sur son
+    /// écriture. Une écriture absente de `remedes` garde son avertissement
+    /// bloquant, sans geste nommé.
+    pub fn qualifier_les_lignes_non_servies(
+        &mut self,
+        jugements: &HashMap<i64, JugementLigneNonServie>,
+    ) {
+        for w in &mut self.warnings {
+            if let Some(j) = w.entry_id.and_then(|id| jugements.get(&id)) {
+                w.qualifier(j);
+            }
+        }
+    }
+
+    /// Story 86-9 (revue Pt2p2, L1) — les lignes que Kesh ne compte pas et qui se
+    /// **confirment** (dépôt, fichier XML de la période).
+    pub fn lignes_a_confirmer(&self) -> Vec<&AvertissementFormulaire> {
+        self.warnings
+            .iter()
+            .filter(|w| w.confirmation_required)
+            .collect()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -952,12 +1517,15 @@ pub fn arrondir_solde(solde: Decimal, cinq_centimes: bool) -> Result<Decimal, Ov
 // Le calcul (AC-3 à AC-14)
 // ---------------------------------------------------------------------------
 
-/// Le formulaire de la période, en méthode effective.
+/// Le formulaire de la période, en méthode effective ou en méthode simple
+/// (TDFN ; Story 86-5a1), selon [`variante_simple`] de la méthode du réglage.
 ///
 /// **Précondition** : `motif_d_indisponibilite(&e.reglage, &e.periode,
 /// &e.inscriptions) == None` — l'appelant a refusé avant. Si elle est violée,
-/// le calcul ne panique pas : il applique les seules règles de la méthode
-/// effective.
+/// le calcul ne panique pas : il applique les règles de la méthode du réglage —
+/// celles de la méthode effective, ou celles de la méthode simple pour la TDFN
+/// comme pour le taux forfaitaire (non servi, mais calculé sans panique) ; les
+/// contre-prestations reçues sont comptées comme les convenues.
 ///
 /// **Limite connue (débordement)** : les sommes de `Decimal` (`+=`) paniqueraient
 /// au-delà de ±7,9·10^28, hors de portée de colonnes `DECIMAL(19,4)` ; seul
@@ -965,7 +1533,16 @@ pub fn arrondir_solde(solde: Decimal, cinq_centimes: bool) -> Result<Decimal, Ov
 /// somme intermédiaire n'est donc pas gardée : « sans panique » vaut dans la
 /// portée des colonnes de la base.
 pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
+    calculer_formulaire_avec(e, kesh_vat::droit::DIMINUTIONS_SIMPLE_AU_235)
+}
+
+/// [`calculer_formulaire`], le drapeau des diminutions d'activité au 235
+/// (`kesh_vat::droit::DIMINUTIONS_SIMPLE_AU_235`, à confirmer) passé en
+/// paramètre : la constante n'est lue qu'à l'appel, et les propriétés
+/// s'exercent pour ses deux valeurs (Story 86-5a1, AC-7).
+pub fn calculer_formulaire_avec(e: &EntreeFormulaire, diminutions_au_235: bool) -> FormulaireTva {
     use CodeAvertissementFormulaire as C;
+    let simple = variante_simple(e.reglage.method).is_some();
     // Appartenance d'un groupe à l'ensemble des groupes qui portent une ligne de
     // base : un test, non une jointure (AC-4).
     let groupes_avec_base: HashSet<(i64, i16)> = e
@@ -975,16 +1552,23 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         .map(|l| (l.entry_id, l.vat_group))
         .collect();
 
+    // Story 86-5a1 (AC-12) : aucune ligne de TVA en méthode simple, donc ni
+    // vente ancienne ni taux d'une autre période.
     let TauxDesGroupes {
         anciens: ventes_anciennes,
         avertissements: taux_d_une_autre_periode,
-    } = ventes_anciennes_des_groupes(e);
+    } = if simple {
+        TauxDesGroupes::default()
+    } else {
+        ventes_anciennes_des_groupes(e)
+    };
 
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     let mut fixes: BTreeMap<u16, Decimal> = BTreeMap::new();
     let mut ventes = TableParTaux::new();
     let mut acquisitions = TableParTaux::new();
+    let mut par_activite = TableParActivite::new();
     let (mut tax_due, mut input_tax) = (Decimal::ZERO, Decimal::ZERO);
 
     for l in &e.lignes {
@@ -1035,7 +1619,19 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             a_une_base: groupes_avec_base.contains(&cle),
             vente_ancienne: ventes_anciennes.get(&cle).copied(),
         };
-        let contributions = match contributions_de_ligne(l, code, &e.taux, groupe) {
+        // Story 86-5a1 (AC-4) : une branche par méthode pour les contributions.
+        let comptee = match variante_simple(e.reglage.method) {
+            Some(_) => contributions_de_ligne_simple(l, code, e, diminutions_au_235),
+            // En méthode effective, un code d'activité ne se compte pas.
+            None if code.activity_id.is_some() => Err(ligne_non_servie(
+                l,
+                e.reglage.method,
+                DetailNonServi::raison(RaisonLigneNonServie::ActivityCodeInEffective),
+            )),
+            None => contributions_de_ligne(l, code, &e.taux, groupe),
+        };
+        let mut taux_net = None;
+        let contributions = match comptee {
             Ok(comptee) => {
                 if comptee.base_declaree_ignoree {
                     warnings.push(AvertissementFormulaire::de_ligne(
@@ -1043,14 +1639,36 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
                         l.line_id,
                     ));
                 }
+                warnings.extend(comptee.avertissements);
+                taux_net = comptee.taux_net;
                 comptee.contributions
             }
             Err(w) => {
-                warnings.push(w);
+                warnings.push(*w);
                 Vec::new()
             }
         };
         for c in &contributions {
+            // Story 86-5a1 (AC-6) : une contribution d'activité va aux
+            // activités, jamais à `ventes` ni à `fixes`, qu'elle ait un taux ou
+            // non ; sa base n'a d'effet sur aucun total.
+            if let Some(activity_id) = c.activity_id {
+                let activite = e.activites.get(&activity_id);
+                let cle = (
+                    activite
+                        .map(|a| a.activity_number.clone())
+                        .unwrap_or_default(),
+                    activity_id,
+                    c.rate,
+                );
+                let somme = par_activite.entry(cle).or_insert_with(|| SommeDActivite {
+                    label: activite.map(|a| a.label.clone()).unwrap_or_default(),
+                    own_rate: c.rate.and(taux_net.map(|t| t.own_rate)),
+                    base: Decimal::ZERO,
+                });
+                somme.base += c.amount;
+                continue;
+            }
             match c.rate {
                 Some(rate) => {
                     let table = if est_chiffre_d_acquisition(c.chiffre) {
@@ -1076,19 +1694,41 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         lines.push(ligne_du_formulaire(l, code.code.clone(), contributions));
     }
 
-    let payable = tax_due - input_tax;
-    let payable_rounded = match arrondir_solde(payable, e.reglage.round_payable_to_5ct) {
-        Ok(r) => r,
-        Err(Overflow) => {
-            // Hors de portée : le solde exact, et le XML refusé (C-1a-7).
-            warnings.push(AvertissementFormulaire::nouveau(C::BoxUnresolved));
-            payable
+    let supplies_per_rate = lignes_par_taux(ventes);
+    let mut acquisitions = lignes_par_taux(acquisitions);
+    let (supplies_per_activity, totals) = if simple {
+        // Story 86-5a1 (AC-4, AC-6, AC-7) : l'impôt par agrégat, jamais par ligne.
+        for a in &mut acquisitions {
+            a.tax = a.base * a.rate / Decimal::ONE_HUNDRED;
         }
+        let activites = lignes_par_activite(par_activite);
+        let correction = fixes
+            .get(&CHIFFRE_CORRECTION_PREALABLE)
+            .copied()
+            .unwrap_or_default();
+        let totals = totaux_simples(
+            &activites,
+            &acquisitions,
+            correction,
+            e.reglage.round_payable_to_5ct,
+            &mut warnings,
+        );
+        (Some(activites), totals)
+    } else {
+        let totals = totaux_du_formulaire(
+            tax_due,
+            input_tax,
+            &acquisitions,
+            e.reglage.round_payable_to_5ct,
+            &mut warnings,
+        );
+        (None, totals)
     };
+    let payable = totals.payable;
     reporter_le_235_negatif(&mut fixes, sommes_235_par_periode(e, &lines));
     let fixe = |b: u16| fixes.get(&b).copied().unwrap_or_default();
     let deductions: Decimal = CHIFFRES_DES_DEDUCTIONS.iter().map(|&b| fixe(b)).sum();
-    let figures = CHIFFRES_DU_FORMULAIRE
+    let figures = chiffres_de_la_methode(e.reglage.method)
         .iter()
         .map(|&chiffre| MontantDuChiffre {
             chiffre,
@@ -1122,14 +1762,15 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         }
     }
     let corrections = corrections_des_lignes(&lines);
-    let (non_deductible, avertissements) = parts_non_deductibles(e);
+    // Story 86-5a1 (AC-12) : aucun impôt préalable en méthode simple.
+    let (non_deductible, avertissements) = if simple {
+        (Vec::new(), Vec::new())
+    } else {
+        parts_non_deductibles(e)
+    };
     warnings.extend(avertissements);
     // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
     warnings.extend(taux_d_une_autre_periode);
-    let supplies_per_rate = lignes_par_taux(ventes);
-    let acquisitions = lignes_par_taux(acquisitions);
-    let acquisition_base = acquisitions.iter().map(|a| a.base).sum();
-    let acquisition_tax = acquisitions.iter().map(|a| a.tax).sum();
 
     let bornes = bornes_assujetties(&e.periode, &e.inscriptions);
     let fin = bornes.map_or(e.periode.au, |(_, au)| au);
@@ -1149,20 +1790,100 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
         round_payable_to_5ct: e.reglage.round_payable_to_5ct,
         figures,
         supplies_per_rate,
+        supplies_per_activity,
         acquisitions,
-        totals: TotauxDuFormulaire {
-            tax_due,
-            input_tax,
-            payable,
-            payable_rounded,
-            acquisition_base,
-            acquisition_tax,
-        },
+        totals,
         lines,
         warnings,
         corrections,
         non_deductible,
     }
+}
+
+/// Les totaux d'un formulaire depuis l'impôt dû et l'impôt préalable : le solde
+/// exact, son arrondi (hors de portée : le solde exact et `BOX_UNRESOLVED`,
+/// C-1a-7) et les sommes des acquisitions. Commun aux deux méthodes.
+fn totaux_du_formulaire(
+    tax_due: Decimal,
+    input_tax: Decimal,
+    acquisitions: &[LigneParTaux],
+    cinq_centimes: bool,
+    warnings: &mut Vec<AvertissementFormulaire>,
+) -> TotauxDuFormulaire {
+    let payable = tax_due - input_tax;
+    let payable_rounded = match arrondir_solde(payable, cinq_centimes) {
+        Ok(r) => r,
+        Err(Overflow) => {
+            // Hors de portée : le solde exact, et le XML refusé (C-1a-7).
+            warnings.push(AvertissementFormulaire::nouveau(
+                CodeAvertissementFormulaire::BoxUnresolved,
+            ));
+            payable
+        }
+    };
+    TotauxDuFormulaire {
+        tax_due,
+        input_tax,
+        payable,
+        payable_rounded,
+        acquisition_base: acquisitions.iter().map(|a| a.base).sum(),
+        acquisition_tax: acquisitions.iter().map(|a| a.tax).sum(),
+    }
+}
+
+/// Story 86-5a1 (AC-7) — les totaux en **méthode simple**, seule source de ces
+/// sommes (le cumul de la boucle n'y est pas lu) : `taxDue` (chiffre 399) = Σ
+/// impôt des activités qui ont un taux + Σ impôt des acquisitions ; `inputTax`
+/// (chiffre 479, total du bloc « Crédit d'impôt ») = −415 ; `payable = taxDue −
+/// inputTax` = 399 + 415 (une correction 415 augmente le montant à payer).
+fn totaux_simples(
+    activites: &[LigneParActivite],
+    acquisitions: &[LigneParTaux],
+    correction_415: Decimal,
+    cinq_centimes: bool,
+    warnings: &mut Vec<AvertissementFormulaire>,
+) -> TotauxDuFormulaire {
+    let impot_des_activites: Decimal = activites.iter().filter_map(|a| a.tax).sum();
+    let impot_des_acquisitions: Decimal = acquisitions.iter().map(|a| a.tax).sum();
+    totaux_du_formulaire(
+        impot_des_activites + impot_des_acquisitions,
+        -correction_415,
+        acquisitions,
+        cinq_centimes,
+        warnings,
+    )
+}
+
+/// Story 86-5a1 (AC-6) — la somme des contributions d'une activité à un taux.
+#[derive(Debug, Clone)]
+struct SommeDActivite {
+    label: String,
+    own_rate: Option<bool>,
+    base: Decimal,
+}
+
+/// Les sommes par (numéro d'activité, identifiant, taux) : le numéro en tête,
+/// trié à l'octet (`String` se compare par octets). Une activité dont les lignes
+/// datent de deux années de taux différents donne une ligne par taux (C-5a1-2) —
+/// une période à cheval qu'aucun appelant ne produit aujourd'hui (angle mort
+/// assumé ; le calcul pur l'admet).
+type TableParActivite = BTreeMap<(String, i64, Option<Decimal>), SommeDActivite>;
+
+fn lignes_par_activite(t: TableParActivite) -> Vec<LigneParActivite> {
+    t.into_iter()
+        .map(
+            |((activity_number, activity_id, rate), s)| LigneParActivite {
+                chiffre: CHIFFRE_PAR_ACTIVITE,
+                activity_id,
+                activity_number,
+                label: s.label,
+                rate,
+                own_rate: s.own_rate,
+                base: s.base,
+                tax: rate.map(|r| s.base * r / Decimal::ONE_HUNDRED),
+            },
+        )
+        .collect()
 }
 
 /// Story 83-4a (AC-1) — les corrections de l'impôt préalable, **dérivées des
@@ -1459,6 +2180,24 @@ fn ligne_du_formulaire(
 struct Comptee {
     contributions: Vec<Contribution>,
     base_declaree_ignoree: bool,
+    /// Story 86-5a1 — les avertissements d'une ligne **comptée** (les deux
+    /// avertissements de taux net : la ligne contribue, son activité sans taux).
+    avertissements: Vec<AvertissementFormulaire>,
+    /// Story 86-5a1 — le taux net de la méthode retenu pour l'activité de la
+    /// ligne, `None` sans activité ou sans taux de la méthode.
+    taux_net: Option<TauxNetDuFormulaire>,
+}
+
+impl Comptee {
+    /// Une ligne comptée sans base déclarée écartée ni avertissement.
+    fn simple(contributions: Vec<Contribution>) -> Self {
+        Comptee {
+            contributions,
+            base_declaree_ignoree: false,
+            avertissements: Vec::new(),
+            taux_net: None,
+        }
+    }
 }
 
 fn base_sans_taux(chiffre: u16, amount: Decimal) -> Contribution {
@@ -1467,6 +2206,8 @@ fn base_sans_taux(chiffre: u16, amount: Decimal) -> Contribution {
         rate: None,
         part: PartContribution::Base,
         amount,
+        activity_id: None,
+        hors_comptes_de_tva: false,
     }
 }
 
@@ -1476,7 +2217,260 @@ fn par_taux(chiffre: u16, rate: Decimal, part: PartContribution, amount: Decimal
         rate: Some(rate),
         part,
         amount,
+        activity_id: None,
+        hors_comptes_de_tva: false,
     }
+}
+
+/// Une contribution d'impôt sans taux à un chiffre d'impôt préalable ou de
+/// correction.
+fn impot_sans_taux(chiffre: u16, amount: Decimal) -> Contribution {
+    Contribution {
+        chiffre,
+        rate: None,
+        part: PartContribution::Tax,
+        amount,
+        activity_id: None,
+        hors_comptes_de_tva: false,
+    }
+}
+
+/// Story 86-5a1 (AC-4, C-5a-7) — l'avertissement bloquant d'une ligne que la
+/// méthode `methode` de l'année ne sait pas compter.
+fn ligne_non_servie(
+    l: &LigneCodeeLue,
+    methode: VatMethod,
+    detail: DetailNonServi,
+) -> Box<AvertissementFormulaire> {
+    Box::new(AvertissementFormulaire {
+        expected: Some(methode.as_str().to_string()),
+        reason: detail.reason,
+        variant: detail.variant,
+        origin: detail.origin,
+        entry_id: Some(l.entry_id),
+        entry_number: Some(l.entry_number),
+        amount: Some((l.debit - l.credit).abs()),
+        turnover_gap: matches!(
+            detail.reason,
+            Some(
+                RaisonLigneNonServie::SaleWithoutActivity
+                    | RaisonLigneNonServie::ActivityCodeNotValidForMethod
+                    | RaisonLigneNonServie::ActivityCodeInEffective
+                    | RaisonLigneNonServie::SaleTaxLine
+            )
+        )
+        .then(|| l.credit - l.debit),
+        ..AvertissementFormulaire::de_ligne(
+            CodeAvertissementFormulaire::LineNotServedByMethod,
+            l.line_id,
+        )
+    })
+}
+
+/// Le taux **légal** de la catégorie du code à la date de la ligne, ou
+/// l'avertissement bloquant `VAT_RATE_MISSING_AT_DATE` qui la nomme. Commun aux
+/// deux méthodes (le taux n'est lu que là où il sert, AC-5).
+fn taux_legal_a_la_date(
+    l: &LigneCodeeLue,
+    code: &CodeDuFormulaire,
+    taux: &TauxParDate,
+) -> Result<Decimal, Box<AvertissementFormulaire>> {
+    let categorie = code.lu.rate_category.as_deref();
+    categorie
+        .and_then(|c| taux.get(&(c.to_string(), l.entry_date)).copied().flatten())
+        .ok_or_else(|| {
+            Box::new(AvertissementFormulaire {
+                category: categorie.map(str::to_string),
+                date: Some(l.entry_date),
+                ..AvertissementFormulaire::de_ligne(
+                    CodeAvertissementFormulaire::RateMissingAtDate,
+                    l.line_id,
+                )
+            })
+        })
+}
+
+/// Story 86-5a1 (AC-10, C-5a-8) — le taux net de l'activité `activity_id` pour
+/// l'année de la ligne, s'il est de la méthode de l'année ; sinon les
+/// avertissements qui le disent : `VAT_NET_RATE_MISSING` (bloquant), précédé de
+/// `VAT_NET_RATE_METHOD_MISMATCH` (non bloquant) quand le taux de l'année est
+/// d'une autre méthode. Le désaccord de méthode se juge par **la** fonction de
+/// 86-1a ([`avertissements_taux_net`](crate::accounting::vat_activities::avertissements_taux_net)),
+/// sans seconde comparaison ici.
+fn taux_net_de_la_ligne(
+    l: &LigneCodeeLue,
+    activity_id: i64,
+    e: &EntreeFormulaire,
+) -> (Option<TauxNetDuFormulaire>, Vec<AvertissementFormulaire>) {
+    use crate::accounting::vat_activities::{AvertissementTauxNet, avertissements_taux_net};
+    use CodeAvertissementFormulaire as C;
+    let methode = e.reglage.method;
+    let avertissement = |code: C, found: Option<VatMethod>| AvertissementFormulaire {
+        date: Some(l.entry_date),
+        expected: Some(methode.as_str().to_string()),
+        found: found.map(|m| m.as_str().to_string()),
+        activity_id: Some(activity_id),
+        ..AvertissementFormulaire::de_ligne(code, l.line_id)
+    };
+    match e.taux_nets.get(&(activity_id, l.entry_date.year())) {
+        None => (None, vec![avertissement(C::NetRateMissing, None)]),
+        Some(t) => match avertissements_taux_net(t.method, Some(methode))
+            .into_iter()
+            .next()
+        {
+            Some(AvertissementTauxNet::MethodeDifferente { method, .. }) => (
+                None,
+                vec![
+                    avertissement(C::NetRateMethodMismatch, Some(method)),
+                    avertissement(C::NetRateMissing, None),
+                ],
+            ),
+            // `ChangeApresDepot` n'est jamais rendu par `avertissements_taux_net`
+            // (Story 86-5a2) : sans désaccord de méthode, le taux sert.
+            Some(AvertissementTauxNet::ChangeApresDepot { .. }) | None => (Some(*t), Vec::new()),
+        },
+    }
+}
+
+/// Story 86-5a1 (AC-4, table du § « Le modèle », point 3) — ce qu'apporte une
+/// ligne `CH` d'un jour inscrit en **méthode simple**, ou l'avertissement
+/// bloquant qui la nomme :
+///
+/// - ligne `tax` : non servie ;
+/// - vente d'activité valide pour la méthode : 200 (ou 235, selon
+///   `diminutions_au_235`) et la contribution d'activité au chiffre
+///   [`CHIFFRE_PAR_ACTIVITE`], au taux net de l'année (sans taux et avertie s'il
+///   manque) ; vente non imposable : 200 et son chiffre ; vente imposable sans
+///   activité, ou d'activité non valide pour la méthode : non servie ;
+/// - hors champ : 900 ou 910 ;
+/// - acquisition : sa base au 38x de la date, au taux légal ;
+/// - correction 415 : le montant de la ligne (`débit − crédit`), impôt sans taux
+///   hors comptes de TVA ; une autre correction : non servie ;
+/// - achat : sans contribution admise ([`SANS_CONTRIBUTION_ADMISE_SIMPLE`]).
+fn contributions_de_ligne_simple(
+    l: &LigneCodeeLue,
+    code: &CodeDuFormulaire,
+    e: &EntreeFormulaire,
+    diminutions_au_235: bool,
+) -> Result<Comptee, Box<AvertissementFormulaire>> {
+    use CodeAvertissementFormulaire as C;
+    let non_resolu = || {
+        Box::new(AvertissementFormulaire::de_ligne(
+            C::BoxUnresolved,
+            l.line_id,
+        ))
+    };
+    let methode = e.reglage.method;
+    if l.vat_role != VatLineRole::Base {
+        return Err(ligne_non_servie(
+            l,
+            methode,
+            DetailNonServi::de_ligne_de_tva(l, code),
+        ));
+    }
+    let fixe = code.lu.form_box;
+    let s = l.credit - l.debit;
+    let contributions = match code.lu.kind {
+        VatCodeKind::Sale => match (code.activity_id, fixe) {
+            (Some(activity_id), None) => {
+                if !code.lu.methods.contains(methode) {
+                    return Err(ligne_non_servie(
+                        l,
+                        methode,
+                        DetailNonServi::raison(RaisonLigneNonServie::ActivityCodeNotValidForMethod),
+                    ));
+                }
+                if !e.activites.contains_key(&activity_id) {
+                    // Invariant de lecture rompu : l'activité du code n'est pas lue.
+                    return Err(non_resolu());
+                }
+                let (taux_net, avertissements) = taux_net_de_la_ligne(l, activity_id, e);
+                let rate = taux_net.map(|t| t.rate);
+                // DRY : les contributions de vente de l'effective, au chiffre par
+                // activité ; la dernière est celle de l'activité.
+                let mut v = contributions_de_vente(
+                    None,
+                    CHIFFRE_PAR_ACTIVITE,
+                    rate.unwrap_or_default(),
+                    s,
+                    l.est_contre_passation,
+                );
+                for c in &mut v {
+                    if !diminutions_au_235 && c.chiffre == CHIFFRE_DIMINUTIONS {
+                        // La diminution portée en négatif au 200 (Q-0-2, `false`).
+                        c.chiffre = CHIFFRE_CONTRE_PRESTATIONS;
+                        c.amount = -c.amount;
+                    }
+                }
+                if let Some(activite) = v.last_mut() {
+                    activite.activity_id = Some(activity_id);
+                    activite.rate = rate;
+                }
+                return Ok(Comptee {
+                    contributions: v,
+                    base_declaree_ignoree: false,
+                    avertissements,
+                    taux_net,
+                });
+            }
+            // Un code d'activité porte un chiffre nul (règle de 86-1a).
+            (Some(_), Some(_)) => return Err(non_resolu()),
+            (None, Some(b)) if CHIFFRES_NON_IMPOSABLES.contains(&b) => {
+                vec![
+                    base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s),
+                    base_sans_taux(b, s),
+                ]
+            }
+            // Story 86-9 (R-10) : **le** prédicat, que la saisie avertit aussi.
+            (None, b) if vente_non_servie_en_methode_simple(VatCodeKind::Sale, false, b) => {
+                return Err(ligne_non_servie(
+                    l,
+                    methode,
+                    DetailNonServi::vente_sans_activite(b),
+                ));
+            }
+            (None, _) => return Err(non_resolu()),
+        },
+        VatCodeKind::Outside => match fixe {
+            Some(b @ (CHIFFRE_SUBVENTIONS | CHIFFRE_AUTRES_FONDS)) => vec![base_sans_taux(b, s)],
+            _ => return Err(non_resolu()),
+        },
+        // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE_SIMPLE`).
+        VatCodeKind::Purchase => Vec::new(),
+        VatCodeKind::Correction => match fixe {
+            // Q-5a-1 : le montant d'impôt de la correction, hors comptes de TVA.
+            Some(CHIFFRE_CORRECTION_PREALABLE) => vec![Contribution {
+                hors_comptes_de_tva: true,
+                ..impot_sans_taux(CHIFFRE_CORRECTION_PREALABLE, l.debit - l.credit)
+            }],
+            _ => {
+                return Err(ligne_non_servie(
+                    l,
+                    methode,
+                    DetailNonServi::raison(RaisonLigneNonServie::CorrectionNotCounted),
+                ));
+            }
+        },
+        VatCodeKind::Acquisition => {
+            // La base au 38x de la date, au taux légal (Q-5a-4) ; en charge, base
+            // seule (Q-4-5 de 86-4a).
+            let chiffre = chiffre_du_code(
+                VatCodeKind::Acquisition,
+                None,
+                code.lu.rate_category.as_deref(),
+                l.entry_date,
+            )
+            .ok_or_else(non_resolu)?;
+            let rate = taux_legal_a_la_date(l, code, &e.taux)?;
+            vec![par_taux(
+                chiffre,
+                rate,
+                PartContribution::Base,
+                l.debit - l.credit,
+            )]
+        }
+    };
+    Ok(Comptee::simple(contributions))
 }
 
 /// Correctif #2168, AC-16 (décision du décideur TVA du 2026-12-18) — **le 235
@@ -1643,6 +2637,17 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> TauxDesGroupes {
         contre_passation: bool,
     }
     let mut groupes: BTreeMap<(i64, i16), Sommes> = BTreeMap::new();
+    // Story 87-2a (AC-14, C-2a-8) — les groupes de transfert (une ligne
+    // `tax_deferred` à base déclarée, `vat_lines::est_groupe_de_transfert`) :
+    // leur présence se lit AVANT de sauter les rôles différés ; un tel groupe est
+    // traité comme une contre-passation (aucun `RATE_OF_OTHER_PERIOD`), son
+    // chiffre et son taux anciens restant classés par la règle des groupes.
+    let transferts: std::collections::BTreeSet<(i64, i16)> = e
+        .lignes
+        .iter()
+        .filter(|l| l.vat_role == VatLineRole::TaxDeferred && l.vat_base_amount.is_some())
+        .map(|l| (l.entry_id, l.vat_group))
+        .collect();
     for l in &e.lignes {
         if l.vat_role.is_deferred() {
             continue;
@@ -1666,7 +2671,9 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> TauxDesGroupes {
         let s = groupes.entry((l.entry_id, l.vat_group)).or_default();
         s.date = Some(l.entry_date);
         s.categorie = Some(categorie);
-        s.contre_passation |= l.est_contre_passation;
+        s.contre_passation |= l.est_contre_passation
+            || l.est_groupe_de_transfert
+            || transferts.contains(&(l.entry_id, l.vat_group));
         let net = l.credit - l.debit;
         if l.vat_role == VatLineRole::Base {
             s.base += net;
@@ -1775,24 +2782,26 @@ fn contributions_de_ligne(
     code: &CodeDuFormulaire,
     taux: &TauxParDate,
     groupe: Groupe,
-) -> Result<Comptee, AvertissementFormulaire> {
+) -> Result<Comptee, Box<AvertissementFormulaire>> {
     use CodeAvertissementFormulaire as C;
-    let non_resolu = || AvertissementFormulaire::de_ligne(C::BoxUnresolved, l.line_id);
-    let sans_impot = || AvertissementFormulaire::de_ligne(C::TaxOnUntaxedCode, l.line_id);
+    let non_resolu = || {
+        Box::new(AvertissementFormulaire::de_ligne(
+            C::BoxUnresolved,
+            l.line_id,
+        ))
+    };
+    let sans_impot = || {
+        Box::new(AvertissementFormulaire::de_ligne(
+            C::TaxOnUntaxedCode,
+            l.line_id,
+        ))
+    };
     let est_base = l.vat_role == VatLineRole::Base;
     let date = l.entry_date;
     let categorie = code.lu.rate_category.as_deref();
     let fixe = code.lu.form_box;
     // Le taux n'est lu que là où il sert : contributions 3xx et 38x (AC-5).
-    let taux_a_la_date = || -> Result<Decimal, AvertissementFormulaire> {
-        categorie
-            .and_then(|c| taux.get(&(c.to_string(), date)).copied().flatten())
-            .ok_or_else(|| AvertissementFormulaire {
-                category: categorie.map(str::to_string),
-                date: Some(date),
-                ..AvertissementFormulaire::de_ligne(C::RateMissingAtDate, l.line_id)
-            })
-    };
+    let taux_a_la_date = || taux_legal_a_la_date(l, code, taux);
     // Base déclarée signée par le côté de la ligne : crédit → +, débit → − (C-1-6).
     let declaree = l
         .vat_base_amount
@@ -1890,12 +2899,7 @@ fn contributions_de_ligne(
                     .filter(|b| admis.contains(b))
                     .and_then(|b| prealable(b).map(|(sens, _)| (b, sens)))
                 {
-                    Some((b, sens)) => vec![Contribution {
-                        chiffre: b,
-                        rate: None,
-                        part: PartContribution::Tax,
-                        amount: sens.montant(l.debit, l.credit),
-                    }],
+                    Some((b, sens)) => vec![impot_sans_taux(b, sens.montant(l.debit, l.credit))],
                     None => return Err(non_resolu()),
                 }
             }
@@ -1907,12 +2911,10 @@ fn contributions_de_ligne(
                 // 405, la constante pour un code antérieur).
                 let chiffre =
                     chiffre_de_deduction(VatCodeKind::Acquisition, fixe).ok_or_else(non_resolu)?;
-                vec![Contribution {
+                vec![impot_sans_taux(
                     chiffre,
-                    rate: None,
-                    part: PartContribution::Tax,
-                    amount: SENS_PREALABLE.montant(l.debit, l.credit),
-                }]
+                    SENS_PREALABLE.montant(l.debit, l.credit),
+                )]
             } else {
                 // La dette : le 38x de la date, jamais le `form_box` (chiffre de
                 // la déduction, Story 83-4a).
@@ -1946,11 +2948,15 @@ fn contributions_de_ligne(
         }
     };
     Ok(Comptee {
-        contributions,
         base_declaree_ignoree,
+        ..Comptee::simple(contributions)
     })
 }
 
 #[cfg(test)]
 #[path = "vat_form_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "vat_form_simple_tests.rs"]
+mod tests_simple;

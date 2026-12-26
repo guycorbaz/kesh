@@ -27,6 +27,11 @@ vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
 }));
 const statusMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatStatus: (...a: unknown[]) => statusMock(...a) }));
+// Story 86-3b : le magasin des activités (champ « Activité » d'une exportation).
+const activitiesMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({
+	listVatActivities: (...a: unknown[]) => activitiesMock(...a),
+}));
 vi.mock('$lib/features/projects/projects.api', () => ({
 	listProjects: () =>
 		Promise.resolve([
@@ -36,6 +41,7 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 }));
 
 import LineAttributesDialog from './LineAttributesDialog.svelte';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
@@ -336,6 +342,67 @@ describe('LineAttributesDialog — rôle et groupe dérivés, corps envoyé', ()
 			lines: [{ lineId: 1, projectId: 3 }],
 		});
 	});
+
+	// Story 87-3b (revue P1, L-1) — une écriture de transition TVA : ses codes ne se changent pas (le
+	// serveur refuse, rang 5 bis) ; les cellules TVA sont fermées et disent pourquoi ; le libellé reste.
+	it('écriture de transition TVA : cellules de code fermées avec le motif, libellé ouvert', async () => {
+		open({
+			entry: entry({
+				modifiable: false,
+				modificationBlockedBy: 'VAT_TRANSITION_ENTRY',
+				editPermission: perm('allowed', 'allowed', 'allowed', null),
+			}),
+		});
+		const cellule = (await screen.findByTestId('line-attributes-2-vat-code')) as HTMLInputElement;
+		expect(cellule.disabled).toBe(true);
+		const texte = screen.getByTestId('line-attributes-dialog').textContent ?? '';
+		expect(texte).toContain('Le code TVA d’une écriture de transition TVA');
+		// Revue P2 (L-2) : pas la phrase du verrou de la fiche, que le libellé ouvert contredirait.
+		expect(texte).not.toContain('ne se modifie ni ne se supprime');
+		expect((screen.getByTestId('line-attributes-description') as HTMLInputElement).disabled).toBe(false);
+	});
+
+	// Story 87-6a2 (AC-4, 87-3b P3 N-1) — l'en-tête dit ce qui reste modifiable. Mutation : la branche
+	// `isVatTransitionEntry` retirée (l'en-tête ordinaire, qui dit le code TVA corrigeable).
+	it('en-tête : écriture de transition → libellé et comptes analytiques seulement ; écriture ordinaire → code TVA compris', async () => {
+		const { r } = open({
+			entry: entry({
+				modifiable: false,
+				modificationBlockedBy: 'VAT_TRANSITION_ENTRY',
+				editPermission: perm('allowed', 'allowed', 'allowed', null),
+			}),
+		});
+		const transition = (await screen.findByTestId('line-attributes-intro')).textContent ?? '';
+		expect(transition).toContain('seuls le libellé et les comptes analytiques se corrigent ici');
+		expect(transition).not.toContain('seuls le code TVA');
+		r.unmount();
+		open();
+		const ordinaire = (await screen.findByTestId('line-attributes-intro')).textContent ?? '';
+		expect(ordinaire).toContain('seuls le code TVA, la base déclarée');
+	});
+});
+
+// Story 87-6a2 (AC-5, 87-2a n° 5) — le rôle de chaque ligne codée, libellé de `lineRoleLabel`.
+// Mutation : le retour à « TVA » pour `tax` et `tax_deferred` seulement (rien pour une base).
+describe('LineAttributesDialog — rôles différés (87-6a2, AC-5)', () => {
+	it('« Base », « TVA », « Base différée », « TVA différée »', async () => {
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 1100, lineOrder: 1, debit: '216.20' }),
+				line({ id: 2, accountId: 3000, lineOrder: 2, credit: '100.00', vat: { codeId: VENTE.id, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 2200, lineOrder: 3, credit: '8.10', vat: { codeId: VENTE.id, role: 'tax', group: 1 } }),
+				line({ id: 4, accountId: 3000, lineOrder: 4, credit: '100.00', vat: { codeId: VENTE.id, role: 'base_deferred', group: 2 } }),
+				line({ id: 5, accountId: 2200, lineOrder: 5, credit: '8.10', vat: { codeId: VENTE.id, role: 'tax_deferred', group: 2 } }),
+			],
+		});
+		open({ entry: e });
+		await screen.findByTestId('line-attributes-role-2');
+		const role = (id: number) => screen.getByTestId(`line-attributes-role-${id}`).textContent?.replace(/\s+/g, ' ').trim();
+		expect(role(2)).toBe('Base · Groupe 1');
+		expect(role(3)).toBe('TVA · Groupe 1');
+		expect(role(4)).toBe('Base différée · Groupe 2');
+		expect(role(5)).toBe('TVA différée · Groupe 2');
+	});
 });
 
 describe('LineAttributesDialog — cellules selon le statut de la date et la liste des codes', () => {
@@ -546,5 +613,112 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		await fireEvent.click(save());
 		await waitFor(() => expect(onStale).toHaveBeenCalled());
 		expect(toastMock.error).toHaveBeenCalledWith('Cette écriture a été modifiée entre-temps : la fiche a été rechargée.');
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 86-3b (AC-10) — rattacher après coup une exportation à son activité
+// ---------------------------------------------------------------------------
+
+describe('LineAttributesDialog — activité d’une ligne d’exportation (86-3b)', () => {
+	const EXPORT = find((c) => c.kind === 'sale' && c.formBox === 220);
+	const tdfn = () =>
+		status({ setting: { year: 2026, method: 'net_tax_rate', periodicity: 'half_yearly' } as VatStatusResponse['setting'] });
+	const facture = (activityId?: number) =>
+		entry({
+			lines: [
+				line({ id: 1, accountId: 1100, lineOrder: 1, debit: '250.00' }),
+				line({
+					id: 2,
+					accountId: 3000,
+					lineOrder: 2,
+					credit: '250.00',
+					vat: { codeId: EXPORT.id, role: 'base', group: 1, ...(activityId ? { activityId } : {}) },
+				}),
+			],
+		});
+	const champ = () => screen.queryByTestId('line-attributes-2-activity') as HTMLSelectElement | null;
+
+	beforeEach(() => {
+		reinitialiserActivites();
+		activitiesMock.mockReset();
+		activitiesMock.mockResolvedValue([
+			{ id: 11, activityNumber: '11111', label: 'Conseil', active: true, inUse: false, version: 0, createdAt: '', updatedAt: '' },
+			{ id: 33, activityNumber: '33333', label: 'Ancienne', active: false, inUse: true, version: 1, createdAt: '', updatedAt: '' },
+		]);
+	});
+
+	it('TDFN : poser l’activité envoie le `vat` entier de la ligne, `activityId` compris', async () => {
+		const { onSaved } = open({ entry: facture(), status: { state: 'ok', status: tdfn() } });
+		await waitFor(() => expect(champ()).not.toBeNull());
+		await waitFor(() => expect(champ()!.options.length).toBe(2));
+		await fireEvent.change(champ()!, { target: { value: '11' } });
+		patchMock.mockResolvedValue({ id: 7, version: 6, lines: [] });
+		await fireEvent.click(save());
+		await waitFor(() => expect(onSaved).toHaveBeenCalled());
+		expect(patchMock).toHaveBeenCalledWith(7, {
+			version: 5,
+			lines: [{ lineId: 2, vat: { codeId: EXPORT.id, role: 'base', group: 1, activityId: 11 } }],
+		});
+	});
+
+	it('une activité inactive déjà posée reste affichée, marquée « inactive » ; la retirer envoie `vat` sans elle', async () => {
+		open({ entry: facture(33), status: { state: 'ok', status: tdfn() } });
+		await waitFor(() => expect(champ()?.options.length).toBe(3));
+		expect(champ()!.value).toBe('33');
+		expect([...champ()!.options].map((o) => o.textContent?.trim())).toContain('33333 — Ancienne (inactive)');
+		await fireEvent.change(champ()!, { target: { value: '' } });
+		patchMock.mockResolvedValue({ id: 7, version: 6, lines: [] });
+		await fireEvent.click(save());
+		await waitFor(() => expect(patchMock).toHaveBeenCalled());
+		expect(patchMock.mock.calls[0][1].lines).toEqual([{ lineId: 2, vat: { codeId: EXPORT.id, role: 'base', group: 1 } }]);
+	});
+
+	it('revue P1, M1 — activité relue en méthode effective : champ visible, signalé, retirable', async () => {
+		open({ entry: facture(11) });
+		await waitFor(() => expect(champ()?.options.length).toBe(2));
+		expect(champ()!.value).toBe('11');
+		expect(screen.getByTestId('line-attributes-2-activity-not-allowed').textContent).toContain('Non ventilée');
+		await fireEvent.change(champ()!, { target: { value: '' } });
+		patchMock.mockResolvedValue({ id: 7, version: 6, lines: [] });
+		await fireEvent.click(save());
+		await waitFor(() => expect(patchMock).toHaveBeenCalled());
+		expect(patchMock.mock.calls[0][1].lines).toEqual([{ lineId: 2, vat: { codeId: EXPORT.id, role: 'base', group: 1 } }]);
+	});
+
+	it('revue P2, M1 — codes en chargement, statut illisible : aucune phrase « non admise » sur une exportation TDFN', async () => {
+		listVatCodesMock.mockReturnValue(new Promise(() => {}));
+		open({ entry: facture(11), status: { state: 'ok', status: tdfn() } });
+		await waitFor(() => expect(champ()?.options.length).toBe(2));
+		expect(screen.queryByTestId('line-attributes-2-activity-not-allowed')).toBeNull();
+		cleanup();
+		listVatCodesMock.mockImplementation(async (date: string) => aLaDate(JEU, date));
+		open({ entry: facture(11), status: { state: 'error', status: null } });
+		await waitFor(() => expect(champ()?.options.length).toBe(2));
+		await screen.findByTestId('line-attributes-2-vat-code');
+		expect(screen.queryByTestId('line-attributes-2-activity-not-allowed')).toBeNull();
+	});
+
+	it('revue P5, M-1 — « Réessayer » relit la liste du jour, non celle de la date : aucun signal jugé sur elle', async () => {
+		// Liste de la date en échec ; « Réessayer » (`recharger`) relit la liste du **jour**, où le code
+		// porterait un autre chiffre : le signal ne doit pas se juger sur elle.
+		listVatCodesMock.mockImplementation(async (date: string) => {
+			if (date === DATE) throw new Error('réseau');
+			return aLaDate(JEU, date).map((c) => (c.id === EXPORT.id ? { ...c, formBox: 221 } : c));
+		});
+		open({ entry: facture(11), status: { state: 'ok', status: tdfn() } });
+		await waitFor(() => expect(screen.getByTestId('line-attributes-codes-retry')).toBeTruthy());
+		await fireEvent.click(screen.getByTestId('line-attributes-codes-retry'));
+		await waitFor(() => expect(listVatCodesMock).toHaveBeenCalledTimes(2));
+		expect(listVatCodesMock.mock.calls[1][0]).not.toBe(DATE);
+		await waitFor(() => expect(champ()?.options.length).toBe(2));
+		await waitFor(() => expect((screen.getByTestId('line-attributes-2-vat-code') as HTMLInputElement).disabled).toBe(false));
+		expect(screen.queryByTestId('line-attributes-2-activity-not-allowed')).toBeNull();
+	});
+
+	it('méthode effective : pas de champ', async () => {
+		open({ entry: facture() });
+		await screen.findByTestId('line-attributes-2-vat-code');
+		expect(champ()).toBeNull();
 	});
 });

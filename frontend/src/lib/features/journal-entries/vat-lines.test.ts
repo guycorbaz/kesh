@@ -10,6 +10,7 @@ import { aLaDate, codeDeFixture, jeuSuisse, par } from '$lib/features/vat-codes/
 import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 import type { LineDraft } from './form-helpers';
 import {
+	activiteDExportationOfferte,
 	applyCode,
 	groupFor,
 	isPartlyDeductible,
@@ -149,6 +150,7 @@ function L(accountId: number | null, debit = '', credit = '', vat?: Partial<Line
 			source: 'chosen',
 			provenance: null,
 			storedCodeId: null,
+			activityId: null,
 			...vat,
 		};
 	}
@@ -656,5 +658,59 @@ describe('vatToPayload', () => {
 	});
 	it('base déclarée vide : pas de `baseAmount`', () => {
 		expect(vatToPayload(base(VENTES, '', '1', 'TVA', 3))).toEqual({ codeId: id('TVA'), role: 'base', group: 3 });
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 86-3b (AC-10) — l'activité d'une ligne d'exportation
+// ---------------------------------------------------------------------------
+
+describe('activité d’une ligne d’exportation (86-3b)', () => {
+	const EXO = codeDeFixture({ id: 200, code: 'EXOFIX', kind: 'sale', formBox: 220 });
+	const E221 = codeDeFixture({ id: 201, code: 'E221FIX', kind: 'sale', formBox: 221 });
+	const ACT = codeDeFixture({ id: 202, code: 'ACTFIX', kind: 'sale', rateCategory: 'normal' });
+	const ETR = codeDeFixture({ id: 203, code: 'ETRFIX', kind: 'sale', formBox: 220, jurisdiction: 'DE' });
+	const ACH = codeDeFixture({ id: 204, code: 'ACHFIX', kind: 'purchase', formBox: 220 });
+
+	it('offerte sur la base d’une vente au chiffre 220 en TDFN ou au taux forfaitaire seulement', () => {
+		expect(activiteDExportationOfferte('base', EXO, true)).toBe(true);
+		expect(activiteDExportationOfferte('base', EXO, false)).toBe(false);
+		expect(activiteDExportationOfferte('tax', EXO, true)).toBe(false);
+		expect(activiteDExportationOfferte('base_deferred', EXO, true)).toBe(false);
+		expect(activiteDExportationOfferte(null, EXO, true)).toBe(false);
+		for (const c of [E221, ACT, ETR, ACH, undefined]) {
+			expect(activiteDExportationOfferte('base', c, true)).toBe(false);
+		}
+	});
+
+	it('envoyée sur une ligne `base`, jamais sur une ligne de TVA ; absente sans activité', () => {
+		expect(vatToPayload(base(VENTES, '', '100.00', 'TVA', 1, { activityId: 7 }))).toEqual({
+			codeId: id('TVA'),
+			role: 'base',
+			group: 1,
+			activityId: 7,
+		});
+		expect(vatToPayload(tax(TVA_DUE, '', '8.10', 'TVA', 1, { activityId: 7 }))).toEqual({
+			codeId: id('TVA'),
+			role: 'tax',
+			group: 1,
+		});
+		expect(vatToPayload(base(VENTES, '', '1', 'TVA', 3))).not.toHaveProperty('activityId');
+	});
+
+	it('se garde quand le code est rechoisi, se retire quand il change ou que la ligne devient `tax`', () => {
+		const choix = { source: 'chosen', provenance: null } as const;
+		const lines = [base(VENTES, '', '100.00', 'TVA', 1, { activityId: 7 })];
+		const meme = applyCode(lines, lines[0].uid!, id('TVA'), comptes(), choix);
+		expect(meme[0].vat?.activityId).toBe(7);
+		const autre = applyCode(lines, lines[0].uid!, id('IPM'), comptes(), choix);
+		expect(autre[0].vat?.activityId).toBeNull();
+		const aucune = applyCode(lines, lines[0].uid!, null, comptes(), choix);
+		expect(aucune[0].vat?.activityId).toBeNull();
+		// Le compte de la ligne devient un compte de TVA due : la ligne passe en `tax`.
+		const versTax = [{ ...lines[0], accountId: TVA_DUE }];
+		expect(rederiveRole(versTax, 0, comptes())[0].vat).toMatchObject({ role: 'tax', activityId: null });
+		// Reste `base` : l'activité demeure.
+		expect(rederiveRole(lines, 0, comptes())[0].vat?.activityId).toBe(7);
 	});
 });

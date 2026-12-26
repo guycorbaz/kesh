@@ -9,6 +9,8 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (k: string, fallback: string, args?: Record<string, string | number>) => {
@@ -46,8 +48,13 @@ vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
 	resetVatRatesCache: () => resetCacheMock(),
 }));
 
+// Story 86-2 (AC-10) : la colonne *Activité* lit le magasin des activités.
+const { activitesApi } = vi.hoisted(() => ({ activitesApi: { listVatActivities: vi.fn() } }));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => activitesApi);
+
 import { toast } from 'svelte-sonner';
 import Page from './+page.svelte';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 
 function code(over: Partial<VatCodeResponse>): VatCodeResponse {
@@ -175,6 +182,8 @@ describe('écran des codes TVA', () => {
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 2 }],
 			// Story 85-6b2 (AC-3) : l'attribut recopié dans le corps plein (`payloadOf`).
 			reverseCharge: false,
+			// Story 86-2 (AC-10) : l'activité recopiée (absente de la fixture : `null`).
+			activityId: null,
 			version: 2,
 		});
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
@@ -221,6 +230,7 @@ describe('écran des codes TVA', () => {
 			codesInstalled: ['TVA'],
 			codesSkipped: ['EXPORT', 'TVARED'],
 			codesRetired: [],
+			codesRestricted: [],
 			ratesInstalled: [],
 			ratesSkipped: [
 				{ category: 'normal', validFrom: '2018-01-01', reason: 'exists' },
@@ -236,6 +246,11 @@ describe('écran des codes TVA', () => {
 		expect(q('vat-codes-report-codes-installed')!.textContent).toContain('TVA');
 		expect(q('vat-codes-report-codes-skipped')!.textContent).toContain('TVARED');
 		expect(q('vat-codes-report-rates-installed')!.textContent).toContain('aucun');
+		// Correctif d'intégration de 86-2 : les deux exceptions ont leur ligne, vide d'ordinaire.
+		expect(q('vat-codes-report-codes-restricted')!.dataset.count).toBe('0');
+		expect(q('vat-codes-report-codes-restricted')!.textContent).toContain('aucun');
+		expect(q('vat-codes-report-codes-retired')!.dataset.count).toBe('0');
+		expect(q('vat-codes-report-codes-retired')!.textContent).toContain('aucun');
 		const skipped = q('vat-codes-report-rates-skipped')!.textContent!;
 		expect(skipped).toContain('déjà présent');
 		expect(skipped).toContain('un taux actif de la catégorie couvre déjà la période');
@@ -254,6 +269,72 @@ describe('écran des codes TVA', () => {
 		await fireEvent.click(q('vat-codes-install-confirm')!);
 		await waitFor(() => expect(toast.error).toHaveBeenCalled());
 		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	// Correctif d'intégration de 86-2 (revue d'intégration, MEDIUM-1) : depuis 86-4c, la
+	// réinstallation modifie le code à option resté tel que le jeu l'avait posé ; le dialogue ne
+	// dit plus qu'elle « ne modifie rien », et le compte rendu montre ce qu'elle a modifié.
+	it('dialogue d’installation : annonce les deux exceptions, ne promet plus « rien modifié »', async () => {
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-install')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-install')!);
+		await waitFor(() => expect(q('vat-codes-install-dialog')).not.toBeNull());
+		const texte = q('vat-codes-install-dialog')!.textContent!;
+		expect(texte).not.toContain('ne modifie rien');
+		expect(texte).toContain('à deux exceptions près');
+		expect(texte).toContain('OPTION');
+		expect(texte).toContain('taux de la dette fiscale nette');
+		expect(texte).toContain('taux forfaitaires');
+		expect(texte).toContain('APSETR');
+		expect(texte).toContain('désactivés');
+	});
+
+	it('compte rendu : le code restreint et l’ancien code désactivé sont listés', async () => {
+		installMock.mockResolvedValue({
+			codesInstalled: [],
+			codesSkipped: ['OPTION', 'TVA'],
+			codesRetired: ['APSETR'],
+			codesRestricted: ['OPTION'],
+			ratesInstalled: [],
+			ratesSkipped: [],
+		});
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-install')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-install')!);
+		await waitFor(() => expect(q('vat-codes-install-confirm')).not.toBeNull());
+		await fireEvent.click(q('vat-codes-install-confirm')!);
+		await waitFor(() => expect(q('vat-codes-install-report')).not.toBeNull());
+		const restreints = q('vat-codes-report-codes-restricted')!;
+		expect(restreints.dataset.count).toBe('1');
+		expect(restreints.textContent).toContain('Codes restreints à la méthode effective (1)');
+		expect(restreints.querySelector('dd')!.textContent!.trim()).toBe('OPTION');
+		const retires = q('vat-codes-report-codes-retired')!;
+		expect(retires.dataset.count).toBe('1');
+		expect(retires.textContent).toContain('Anciens codes désactivés (1)');
+		expect(retires.querySelector('dd')!.textContent!.trim()).toBe('APSETR');
+	});
+
+	it('catalogues : le texte du dialogue dit les deux exceptions dans les quatre locales', () => {
+		const attendus: Record<string, string[]> = {
+			'fr-CH': ['à deux exceptions près', 'OPTION', 'APSETR'],
+			'de-CH': ['mit zwei Ausnahmen', 'OPTION', 'APSETR'],
+			'it-CH': ['con due eccezioni', 'OPTION', 'APSETR'],
+			'en-CH': ['with two exceptions', 'OPTION', 'APSETR'],
+		};
+		const interdits = ['ne modifie rien', 'ändert nichts', 'Non modifica nulla', 'changes nothing'];
+		for (const [locale, mots] of Object.entries(attendus)) {
+			const ftl = readFileSync(
+				join('../crates/kesh-i18n/locales', locale, 'messages.ftl'),
+				'utf-8',
+			);
+			const ligne = ftl.split('\n').find((l) => l.startsWith('vat-codes-install-body = '));
+			expect(ligne, locale).toBeDefined();
+			for (const m of mots) expect(ligne, `${locale} : ${m}`).toContain(m);
+			for (const m of interdits) expect(ligne, `${locale} : ${m}`).not.toContain(m);
+			for (const cle of ['vat-codes-report-codes-restricted', 'vat-codes-report-codes-retired']) {
+				expect(ftl, `${locale} : ${cle}`).toMatch(new RegExp(`^${cle} = .*\\{ \\$count \\}`, 'm'));
+			}
+		}
 	});
 
 	it('catégories proposées au dialogue : sans doublon ni exempt', async () => {
@@ -278,5 +359,30 @@ describe('écran des codes TVA', () => {
 		listMock.mockRejectedValue({ code: 'X', message: 'panne', status: 500 });
 		render(Page);
 		await waitFor(() => expect(q('vat-codes-load-error')?.textContent).toContain('panne'));
+	});
+});
+
+// Story 86-2 (AC-10, C-2-4) — la colonne *Activité* : « numéro libellé » lus du magasin (relu au
+// montage), « — » sans activité, marque si l'activité est inactive.
+describe('écran des codes TVA — colonne Activité (Story 86-2)', () => {
+	beforeEach(() => {
+		reinitialiserActivites();
+		activitesApi.listVatActivities.mockResolvedValue([
+			{ id: 4, activityNumber: '12345', label: 'Conseil', active: true, inUse: true, version: 1, createdAt: '', updatedAt: '' },
+			{ id: 5, activityNumber: '54321', label: 'Ancienne', active: false, inUse: true, version: 1, createdAt: '', updatedAt: '' },
+		]);
+	});
+
+	it('numéro et libellé, « — » sans activité, marque d’une activité inactive ; magasin relu au montage', async () => {
+		listMock.mockResolvedValue([
+			...CODES,
+			code({ id: 8, code: 'XYZ', label: 'Ventes — Conseil', methods: ['net_tax_rate'], equivalences: [], activityId: 4 }),
+			code({ id: 9, code: 'ANC', label: 'Ventes — Ancienne', methods: ['net_tax_rate'], equivalences: [], activityId: 5 }),
+		]);
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-activity-XYZ')?.textContent).toContain('12345 Conseil'));
+		expect(q('vat-codes-activity-TVA')!.textContent!.trim()).toBe('—');
+		expect(q('vat-codes-activity-ANC')!.textContent).toContain('(activité inactive)');
+		expect(activitesApi.listVatActivities).toHaveBeenCalledTimes(1);
 	});
 });

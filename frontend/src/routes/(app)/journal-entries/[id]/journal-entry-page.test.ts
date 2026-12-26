@@ -1301,12 +1301,35 @@ describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => 
 		const base = screen.getByTestId('entry-line-vat-2');
 		expect(base.textContent).toContain('TVA');
 		expect(base.querySelector('[title="Ventes au taux normal"]')).not.toBeNull();
+		// Story 87-6a2 (AC-5) : la ligne de base montre son rôle.
+		expect(screen.getByTestId('entry-line-vat-role-2').textContent?.trim()).toBe('· Base');
 		const tax = screen.getByTestId('entry-line-vat-3');
 		expect(tax.textContent).toContain('TVA · TVA');
 		expect(tax.textContent).toContain('100.00');
 		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
 		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
 		for (const tr of rows) expect(span(tr)).toBe(ths.length);
+	});
+
+	// Story 87-6a2 (AC-5, 87-2a n° 5) — les rôles différés : libellés de `lineRoleLabel`. Mutation :
+	// « TVA » pour `tax` et `tax_deferred` seulement, rien pour une base.
+	it('rôles : « Base », « TVA », « Base différée », « TVA différée »', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 10, debit: '216.20', credit: '0.00' }),
+				line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2, vat: { codeId: 5, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 3, vat: { codeId: 5, role: 'tax', group: 1 } }),
+				line({ id: 4, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 4, vat: { codeId: 5, role: 'base_deferred', group: 2 } }),
+				line({ id: 5, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 5, vat: { codeId: 5, role: 'tax_deferred', group: 2 } })
+			]
+		});
+		await renderEntry(e);
+		const role = (id: number) => screen.getByTestId(`entry-line-vat-role-${id}`).textContent?.replace(/\s+/g, ' ').trim();
+		expect(role(2)).toBe('· Base');
+		expect(role(3)).toBe('· TVA');
+		expect(role(4)).toBe('· Base différée');
+		expect(role(5)).toBe('· TVA différée');
 	});
 });
 

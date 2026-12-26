@@ -12,8 +12,31 @@ import { isVatRefusalCode, VAT_LINE_REFUSAL_CODES } from './vat-refusals';
  */
 const AUTRES_CODES_VAT = [
 	'VAT_RATE_NOT_VALID_AT_DATE',
+	// Story 87-1a : le compte différé d'une pièce d'une année en contre-prestations reçues.
+	'VAT_DEFERRED_ACCOUNT_MISSING',
+	'VAT_DEFERRED_ACCOUNT_AMBIGUOUS',
+	// Story 87-2a : le différé de TVA d'une facture qui ne se solde pas au règlement.
+	'VAT_DEFERRED_BALANCE_INCONSISTENT',
+	// Story 87-3a : la transition convenu ↔ reçu (art. 106 OTVA) — refus de la route
+	// `/vat-transitions`, des gestes sur une pièce transitionnée et de la garde d'une
+	// écriture de transition : ce ne sont pas des refus de ligne d'écriture.
+	'VAT_TRANSITION_NOT_APPLICABLE',
+	'VAT_TRANSITION_NOT_YET_DUE',
+	'VAT_TRANSITION_ALREADY_POSTED',
+	'VAT_TRANSITION_PROPOSAL_CHANGED',
+	'VAT_TRANSITION_POSTED_FOR_PIECE',
+	'VAT_TRANSITION_REVERSED_FOR_PIECE',
+	'VAT_TRANSITION_ENTRY',
 	'VAT_CODE_DUPLICATE',
 	'VAT_CODE_IN_USE',
+	// Story 86-1b — les refus des activités TVA et de leurs taux nets
+	// (`/vat-activities`) : ce ne sont pas des refus de ligne d'écriture.
+	'VAT_ACTIVITY_INVALID',
+	'VAT_ACTIVITY_DUPLICATE',
+	'VAT_ACTIVITY_NOT_FOUND',
+	'VAT_ACTIVITY_IN_USE',
+	'VAT_NET_RATE_INVALID',
+	'VAT_NET_RATE_TECHNICAL_MISMATCH',
 	'VAT_DEFAULT_ON_VAT_ACCOUNT',
 	'VAT_PERIODICITY_INCOMPATIBLE',
 	'VAT_FLAT_RATE_NOT_ALLOWED',
@@ -66,6 +89,7 @@ const AUTRES_CODES_VAT = [
 	'VAT_RETURN_DRAFT_EXISTS',
 	'VAT_RETURN_PERIOD_NOT_ENDED',
 	'VAT_RETURN_STALE',
+	'VAT_RETURN_LINES_NOT_COUNTED',
 	'VAT_RETURN_IMMUTABLE',
 	'VAT_RETURN_NOT_CORRECTABLE',
 	// Story 84-4a — le refus de la réouverture d'un décompte déposé.
@@ -98,6 +122,11 @@ const AUTRES_CODES_VAT = [
 	'VAT_RF_REFERENCE_INVALID',
 	'VAT_RETURN_PAID',
 	'VAT_RETURN_SUPERSEDED_MISSING',
+	// Story 87-5a (revue de code P1, L-5) — les refus des acomptes du décompte
+	// annuel (`/vat-instalments`, rapprochement d'un acompte).
+	'VAT_INSTALMENT_NOT_FOUND',
+	'VAT_INSTALMENT_PAID',
+	'VAT_INSTALMENT_SEQUENCE_TAKEN',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
@@ -124,8 +153,11 @@ function ecarts(tableau: string[], listes: string[]): { absentsDesListes: string
 }
 
 describe('vat-refusals', () => {
-	it('douze codes de ligne', () => {
-		expect(VAT_LINE_REFUSAL_CODES).toHaveLength(12);
+	it('treize codes de ligne (86-3b : l’activité d’une exportation)', () => {
+		expect(VAT_LINE_REFUSAL_CODES).toHaveLength(13);
+		// Story 86-3b : `VAT_ACTIVITY_NOT_FOUND` (code des activités) se place sous la ligne.
+		expect(isVatRefusalCode('VAT_ACTIVITY_NOT_FOUND')).toBe(true);
+		expect(VAT_LINE_REFUSAL_CODES).not.toContain('VAT_ACTIVITY_NOT_FOUND');
 		for (const c of VAT_LINE_REFUSAL_CODES) expect(isVatRefusalCode(c)).toBe(true);
 		expect(isVatRefusalCode('VAT_CODE_DUPLICATE')).toBe(false);
 		expect(isVatRefusalCode('FX_RATE_NOT_AFC')).toBe(false);

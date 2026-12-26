@@ -33,12 +33,13 @@
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::NaiveDate;
-use kesh_core::accounting::vat::{VatRateShare, line_vat_amount};
+use kesh_core::accounting::vat::VatRateShare;
 use kesh_core::accounting::vat_codes::VatCodeKind;
 use kesh_core::accounting::vat_lines::CodeRefusTva;
 use rust_decimal::Decimal;
 use sqlx::{MySql, Transaction};
 
+use super::invoice_settlements::PartDeSolde;
 use super::journal_entries::Lecture;
 use crate::entities::{LineVat, NewJournalEntryLine, VatLineRole};
 use crate::errors::{DbError, map_db_error};
@@ -67,24 +68,13 @@ pub struct LigneTvaDeVente {
 /// [`kesh_core::accounting::vat::vat_breakdown_by_rate`]).
 pub type CodesDesTaux = BTreeMap<Decimal, (i64, VatLineRole)>;
 
-/// Les **taux attendus** de la facture : les couples `(taux, TVA)` des lignes
-/// chiffrées `(line_total, vat_rate)` de taux > 0 et de TVA > 0, TVA par taux =
-/// somme des [`line_vat_amount`], **par taux croissant** — exactement la suite
-/// des lignes de TVA due que le générateur de l'écriture de vente écrit
-/// (`invoices::generate_invoice_journal_lines`, `BTreeMap` par taux, une ligne
-/// par taux de TVA > 0). Taux normalisés à deux décimales.
-pub fn taux_attendus(lines: &[(Decimal, Decimal)]) -> Vec<(Decimal, Decimal)> {
-    let mut par_taux: BTreeMap<Decimal, Decimal> = BTreeMap::new();
-    for (line_total, rate) in lines {
-        *par_taux.entry(*rate).or_insert(Decimal::ZERO) += line_vat_amount(*line_total, *rate);
-    }
-    par_taux
-        .into_iter()
-        .filter(|(rate, vat)| *rate > Decimal::ZERO && *vat > Decimal::ZERO)
-        .map(|(rate, vat)| (rate.round_dp(2), vat))
-        .collect()
-}
-
+/// Les **taux attendus** de la facture viennent de
+/// [`kesh_core::accounting::pied::Pied::tva_attendue_par_taux`] (taux > 0, TVA >
+/// 0, par taux croissant), seule agrégation de ce fait (Story 85-3, C-1-8) —
+/// exactement la suite des lignes de TVA due que le générateur de l'écriture de
+/// vente écrit. Ce module n'en tient aucune seconde (revue d'intégration de la
+/// reprise de la 0.28.0, L2).
+///
 /// **L'appariement** des taux attendus aux lignes de TVA de l'écriture de vente
 /// (prédicat « écriture de vente codée taux par taux », C-2167-4) : par **rang
 /// et montant exact**, jamais par le taux du code — le générateur écrit une
@@ -155,9 +145,43 @@ pub fn attributs_des_parts(
                 role: *role,
                 group,
                 base_amount: Some(part.base_ht),
+                activity_id: None,
             })
         })
         .collect()
+}
+
+/// Les parts du repli portant les attributs TVA de [`attributs_des_parts`], une
+/// à une et dans l'ordre (la version codée du repli, #2167) : comptes, montants
+/// et ordre inchangés. Des attributs d'une autre longueur que les parts sont un
+/// [`DbError::Invariant`] (défaut de construction).
+///
+/// Chaque part reçoit aussi le code de la vente dans sa ventilation
+/// (`VatRateShare::vat_code_id`) : la version recodée d'un document non codé
+/// dont l'écriture de vente a été recodée (fusion de la release 0.29.0, qui
+/// tenait une seconde copie de cette fonction dans `invoice_settlements_write` ;
+/// une seule depuis la reprise de la v0.29.0 dans l'Epic 87).
+pub fn parts_avec_attributs(
+    parts: &[PartDeSolde],
+    attrs: &[LineVat],
+) -> Result<Vec<PartDeSolde>, DbError> {
+    if attrs.len() != parts.len() {
+        return Err(DbError::Invariant(format!(
+            "solde : {} attributs TVA pour {} parts",
+            attrs.len(),
+            parts.len()
+        )));
+    }
+    Ok(parts
+        .iter()
+        .zip(attrs)
+        .map(|(p, a)| {
+            let mut p = p.clone();
+            p.share.vat_code_id = Some(a.code_id);
+            p.vat = Some(a.clone());
+            p
+        })
+        .collect())
 }
 
 /// **Le juge des refus** des contrôles de l'Epic 81 sur la version codée : un
@@ -179,7 +203,10 @@ pub fn refus_repliable(code: CodeRefusTva) -> bool {
         | CodeRefusTva::SaleCodeOnExpenseDebit => true,
         CodeRefusTva::CodeNotFound
         | CodeRefusTva::GroupMixedCodes
-        | CodeRefusTva::TaxLineWithoutBase => false,
+        | CodeRefusTva::TaxLineWithoutBase
+        // Story 86-3b : un document ne pose jamais d'activité ; refus non repliable.
+        | CodeRefusTva::LineActivityNotAllowed
+        | CodeRefusTva::ActivityNotFound => false,
     }
 }
 
@@ -278,10 +305,12 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
 /// tracé). `attendus` : la TVA du pied de la facture par taux (taux croissants,
 /// sans taux ni TVA nuls), telle que l'appelant la tient de la ventilation du
 /// pied ; `shares` : les parts du solde, non vides ; `version_codee` construit
-/// les lignes de l'écriture avec les attributs
-/// (`invoice_settlements::write_off_journal_lines_with_vat`). Les appelants
-/// décident avant (année servie, document non codé dont la vente est recodée) ;
-/// cette fonction ne juge que l'appariement, les contrôles de fond et le gel.
+/// les lignes de l'écriture avec les attributs (les parts du repli,
+/// [`super::invoice_settlements::PartDeSolde`], portant ces attributs par
+/// [`parts_avec_attributs`], écrites par
+/// `invoice_settlements::write_off_journal_lines`). Les appelants décident avant
+/// (année servie, document non codé dont la vente est recodée) ; cette fonction
+/// ne juge que l'appariement, les contrôles de fond et le gel.
 ///
 /// Ordre : (a) appariement, (b) contrôles de fond, (c) gel de la période de TVA.
 /// Le gel est **lu**, jamais opposé : `VAT_PERIOD_FILED` replie (AC-5).
@@ -336,7 +365,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repositories::invoice_settlements::{PartDeSolde, write_off_journal_lines};
+    use crate::repositories::invoice_settlements::write_off_journal_lines;
     use rust_decimal_macros::dec;
 
     /// Une ligne de TVA de vente : crédit `credit`, code `code_id` de vente
@@ -364,23 +393,6 @@ mod tests {
             vat_amount: vat,
             vat_code_id: None,
         }
-    }
-
-    #[test]
-    fn taux_attendus_par_taux_croissant_sans_taux_nul_ni_tva_nulle() {
-        let lignes = [
-            (dec!(1000.00), dec!(8.10)),
-            (dec!(500.00), dec!(2.60)),
-            (dec!(200.00), dec!(0)),
-            (dec!(0.01), dec!(2.6)),
-            (dec!(100.00), dec!(8.1)),
-        ];
-        assert_eq!(
-            taux_attendus(&lignes),
-            vec![(dec!(2.60), dec!(13.00)), (dec!(8.10), dec!(89.10))]
-        );
-        // Un taux dont la TVA s'arrondit à zéro n'a pas de ligne de TVA due.
-        assert_eq!(taux_attendus(&[(dec!(0.05), dec!(2.6))]), vec![]);
     }
 
     /// U1 — l'appariement, cas par cas.
@@ -480,12 +492,14 @@ mod tests {
                     role: VatLineRole::Tax,
                     group: 1,
                     base_amount: Some(dec!(9.26)),
+                    activity_id: None,
                 },
                 LineVat {
                     code_id: 11,
                     role: VatLineRole::Tax,
                     group: 2,
                     base_amount: Some(dec!(4.63)),
+                    activity_id: None,
                 },
             ]
         );
@@ -504,10 +518,13 @@ mod tests {
         ));
     }
 
-    /// U2 — la fonction avec attributs : chaque ligne de TVA due porte les
+    /// U2 — la version codée du repli : chaque ligne de TVA due porte les
     /// attributs de sa part (code, rôle, groupe, base déclarée), la nature, la
     /// fraction de centime et la créance restent sans code ; comptes, montants
-    /// et ordre sont ceux de l'enveloppe sans attributs.
+    /// et ordre sont ceux du repli sans attributs (branche des documents codés :
+    /// les attributs voyagent sur [`PartDeSolde`], posés par
+    /// [`parts_avec_attributs`]) ; des attributs d'une autre longueur que les
+    /// parts sont un invariant.
     #[test]
     fn la_version_codee_ne_change_que_les_attributs_des_lignes_de_tva() {
         let (nature, creance, tva, arrondi) = (40, 11, 22, 68);
@@ -521,35 +538,35 @@ mod tests {
                 role: VatLineRole::Tax,
                 group: 1,
                 base_amount: Some(dec!(92.50)),
+                activity_id: None,
             },
             LineVat {
                 code_id: 5,
                 role: VatLineRole::Tax,
                 group: 2,
                 base_amount: Some(dec!(46.25)),
+                activity_id: None,
             },
         ];
-        // Reste exact à quatre décimales : une fraction de centime séparée.
-        let amount = dec!(147.4449);
-        // Fusion de la release 0.29.0 : l'écrivain unique de la 85-5 prend des
-        // `PartDeSolde`, attributs compris ; la version codée y pose `vat`.
-        let parts_de = |vat: [Option<LineVat>; 2]| -> Vec<PartDeSolde> {
+        let de_solde = |vat: &[Option<LineVat>]| -> Vec<PartDeSolde> {
             parts
                 .iter()
                 .zip(vat)
                 .map(|(p, v)| PartDeSolde {
                     share: p.clone(),
                     account_id: tva,
-                    vat: v,
+                    vat: v.clone(),
                 })
                 .collect()
         };
+        // Reste exact à quatre décimales : une fraction de centime séparée.
+        let amount = dec!(147.4449);
         let repli = write_off_journal_lines(
             nature,
             creance,
             Some(arrondi),
             amount,
-            &parts_de([None, None]),
+            &de_solde(&[None, None]),
             &[],
         )
         .unwrap();
@@ -558,10 +575,19 @@ mod tests {
             creance,
             Some(arrondi),
             amount,
-            &parts_de([Some(attrs[0].clone()), Some(attrs[1].clone())]),
+            &parts_avec_attributs(&de_solde(&[None, None]), &attrs).unwrap(),
             &[],
         )
         .unwrap();
+        // Des attributs d'une autre longueur que les parts : invariant.
+        assert!(matches!(
+            parts_avec_attributs(&de_solde(&[None, None]), &attrs[..1]),
+            Err(DbError::Invariant(_))
+        ));
+        assert!(matches!(
+            parts_avec_attributs(&de_solde(&[None, None])[..1], &attrs),
+            Err(DbError::Invariant(_))
+        ));
         assert_eq!(codee.len(), 5, "nature, centime, deux TVA, créance");
         assert!(repli.iter().all(|l| l.vat.is_none()), "repli sans code");
         for (r, c) in repli.iter().zip(&codee) {
@@ -580,10 +606,11 @@ mod tests {
         assert_eq!(codee[3].vat.as_ref(), Some(&attrs[1]));
         assert_eq!(codee[4].account_id, creance);
         assert_eq!(codee[4].vat, None, "créance sans code");
-        // L'enveloppe sans attributs (`write_off_journal_lines_with_vat(.., None)`)
-        // et son refus d'attributs d'une autre longueur n'existent plus : la
-        // longueur se juge à la pose des attributs sur les parts
-        // (`invoice_settlements_write::parts_avec_attributs`).
+        // Le code de la vente passe aussi dans la ventilation de chaque part
+        // (fusion de la release 0.29.0).
+        let posees = parts_avec_attributs(&de_solde(&[None, None]), &attrs).unwrap();
+        assert_eq!(posees[0].share.vat_code_id, Some(7));
+        assert_eq!(posees[1].share.vat_code_id, Some(5));
     }
 
     /// U3 — le juge des refus : une assertion par variante de `CodeRefusTva`.

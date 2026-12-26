@@ -12,6 +12,7 @@
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import { sumAmounts } from './vat-form-sum';
 	import type { VatFormCorrection } from './vat-form.types';
 
@@ -20,9 +21,15 @@
 		corrections: VatFormCorrection[] | undefined;
 		/** Le chiffre du détail ouvert. */
 		box: number;
+		/**
+		 * Story 86-5b (passes P3, P4) — la méthode de la période : en méthode simple, le tableau a un
+		 * titre court (« Corrections »), jamais « Corrections de l'impôt préalable », et ne répète pas
+		 * l'intitulé du 415 du formulaire TDFN, que porte déjà le titre du détail.
+		 */
+		method?: string;
 	}
 
-	let { corrections, box }: Props = $props();
+	let { corrections, box, method = 'effective' }: Props = $props();
 
 	const entrees = $derived((corrections ?? []).filter((c) => c.box === box));
 	const total = $derived(sumAmounts(entrees.map((c) => c.amount)));
@@ -30,7 +37,11 @@
 
 {#if entrees.length > 0}
 	<div class="mb-4 overflow-x-auto" data-testid="vat-form-corrections">
-		<h3 class="mb-1 font-semibold">{i18nMsg('vat-form-corrections-title', 'Corrections de l’impôt préalable')}</h3>
+		<h3 class="mb-1 font-semibold" data-testid="vat-form-corrections-title">
+			{isSimpleVatMethod(method)
+				? i18nMsg('vat-form-corrections-title-simple', 'Corrections')
+				: i18nMsg('vat-form-corrections-title', 'Corrections de l’impôt préalable')}
+		</h3>
 		<table class="w-full text-sm">
 			<thead>
 				<tr class="border-b text-left">

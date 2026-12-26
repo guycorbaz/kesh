@@ -245,11 +245,10 @@ describe("fiche facture — validation refusée pour un taux hors de la date", (
   });
 });
 
-// Story 72-6b (#2083, AC 6) — la validation qui coche la case « Client » du contact le dit,
-// par une seconde notification d'information, lue sur la RÉPONSE de la validation.
-describe("fiche facture — validation qui pose le rôle client", () => {
-  const PHRASE =
-    "Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».";
+// Story 87-6a2 (reprise du contrat de 87-6a1, revue P2 M-1) — la validation d'une facture d'une
+// année en reçu, après la transition vers le convenu, rend `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`
+// dans ses `warnings` : la fiche l'affiche au bandeau.
+describe("fiche facture — validation qui porte de la TVA au différé après la transition", () => {
   const validee = (extra: Record<string, unknown>) =>
     ({ ...brouillon(), status: "validated", invoiceNumber: "F-1", ...extra }) as unknown as InvoiceResponse;
   async function valider() {
@@ -259,34 +258,32 @@ describe("fiche facture — validation qui pose le rôle client", () => {
     await r.findByTestId("invoice-validate-dialog");
     await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
     await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
+    return r;
   }
 
-  it("true sur la réponse de la validation : seconde notification (mutations : jamais affichée ; lue sur getInvoice, qui n'a pas le champ)", async () => {
-    validateInvoiceMock.mockResolvedValue(validee({ contactMarkedClient: true }));
+  it("l'avertissement est affiché au bandeau, avec montant, année et période (mutation : warnings de la validation non retenus)", async () => {
+    validateInvoiceMock.mockResolvedValue(
+      validee({
+        warnings: [
+          { code: "VAT_DEFERRED_RESTORED_AFTER_TRANSITION", details: { tax: "8.10", year: 2027, period: 1 } },
+        ],
+      }),
+    );
     getInvoiceMock.mockResolvedValueOnce(brouillon()).mockResolvedValue(validee({}));
-    await valider();
-    await waitFor(() => expect(notifyInfo).toHaveBeenCalledWith(PHRASE));
-    expect(notifyInfo).toHaveBeenCalledTimes(1);
+    const r = await valider();
+    const avis = await r.findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
+    expect(avis.textContent).toBe(
+      "Cette opération porte 8.10 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+    );
   });
 
-  for (const [nom, extra] of [
-    ["false", { contactMarkedClient: false }],
-    ["absent", {}],
-  ] as const) {
-    it(`${nom} : aucune seconde notification (mutation : affichée quand false ou absent)`, async () => {
-      validateInvoiceMock.mockResolvedValue(validee(extra));
-      // Même si la facture relue portait le champ, seul `updated` compte.
-      getInvoiceMock
-        .mockResolvedValueOnce(brouillon())
-        .mockResolvedValue(validee({ contactMarkedClient: true }));
-      await valider();
-      await waitFor(() => expect(r_closed()).toBe(true));
-      expect(notifyInfo).not.toHaveBeenCalled();
-    });
-  }
-  function r_closed() {
-    return document.querySelector('[data-testid="invoice-validate-dialog"]') === null;
-  }
+  it("sans avertissement, aucun bandeau", async () => {
+    validateInvoiceMock.mockResolvedValue(validee({ warnings: [] }));
+    getInvoiceMock.mockResolvedValueOnce(brouillon()).mockResolvedValue(validee({}));
+    const r = await valider();
+    await waitFor(() => expect(document.querySelector('[data-testid="invoice-validate-dialog"]')).toBeNull());
+    expect(r.queryByTestId("invoice-warnings")).toBeNull();
+  });
 });
 
 // Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : le dialogue reste ouvert et liste les lignes
@@ -343,4 +340,48 @@ describe("fiche facture — validation refusée faute de code TVA (85-4b, AC-9)"
     expect((await r.findByTestId("invoice-validate-refused-line")).textContent).toContain("Conseil");
     expect(r.getByTestId("invoice-validate-error").textContent).toContain("le code TVA est désactivé");
   });
+});
+
+// Story 72-6b (#2083, AC 6) — la validation qui coche la case « Client » du contact le dit,
+// par une seconde notification d'information, lue sur la RÉPONSE de la validation.
+describe("fiche facture — validation qui pose le rôle client", () => {
+  const PHRASE =
+    "Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».";
+  const validee = (extra: Record<string, unknown>) =>
+    ({ ...brouillon(), status: "validated", invoiceNumber: "F-1", ...extra }) as unknown as InvoiceResponse;
+  async function valider() {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
+  }
+
+  it("true sur la réponse de la validation : seconde notification (mutations : jamais affichée ; lue sur getInvoice, qui n'a pas le champ)", async () => {
+    validateInvoiceMock.mockResolvedValue(validee({ contactMarkedClient: true }));
+    getInvoiceMock.mockResolvedValueOnce(brouillon()).mockResolvedValue(validee({}));
+    await valider();
+    await waitFor(() => expect(notifyInfo).toHaveBeenCalledWith(PHRASE));
+    expect(notifyInfo).toHaveBeenCalledTimes(1);
+  });
+
+  for (const [nom, extra] of [
+    ["false", { contactMarkedClient: false }],
+    ["absent", {}],
+  ] as const) {
+    it(`${nom} : aucune seconde notification (mutation : affichée quand false ou absent)`, async () => {
+      validateInvoiceMock.mockResolvedValue(validee(extra));
+      // Même si la facture relue portait le champ, seul `updated` compte.
+      getInvoiceMock
+        .mockResolvedValueOnce(brouillon())
+        .mockResolvedValue(validee({ contactMarkedClient: true }));
+      await valider();
+      await waitFor(() => expect(r_closed()).toBe(true));
+      expect(notifyInfo).not.toHaveBeenCalled();
+    });
+  }
+  function r_closed() {
+    return document.querySelector('[data-testid="invoice-validate-dialog"]') === null;
+  }
 });

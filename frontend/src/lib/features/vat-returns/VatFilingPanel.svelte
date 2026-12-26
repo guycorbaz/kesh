@@ -33,6 +33,7 @@
 	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import VatReturnSettlementPanel from './VatReturnSettlementPanel.svelte';
 	import VatReturnPaymentPanel from './VatReturnPaymentPanel.svelte';
+	import VatInstalmentsSummary from '$lib/features/vat-instalments/VatInstalmentsSummary.svelte';
 	import { createVatReturn, createVatReturnCorrection, getVatReturn, reopenVatReturn } from './vat-returns.api';
 	import { vatReturnPayablePhrase } from './vat-returns-labels';
 	import { correctionRefusalAction, periodCorrectionActions, type CorrectionRefusalAction } from './vat-returns-correction';
@@ -127,13 +128,27 @@
 				};
 			return { kind: 'loading', text: '' };
 		}
-		if (formState.blocking)
+		if (formState.blocking) {
+			// Story 86-5b (AC-10) — le taux net manquant seul a sa raison ; champ absent : comme avant.
+			const causes = formState.blockingCauses;
+			if (causes?.netRateMissing && !causes.uncounted)
+				return {
+					kind: 'blocking',
+					text: i18nMsg(
+						'vat-returns-prepare-blocking-net-rate-missing',
+						'Le taux net d’une activité manque pour l’année : le dépôt se prépare une fois le taux saisi.',
+					),
+				};
 			return {
 				kind: 'blocking',
 				text: i18nMsg('vat-returns-prepare-blocking', 'Le formulaire porte un avertissement à corriger avant le dépôt.'),
 			};
+		}
 		return null;
 	});
+
+	/** Story 86-5b (AC-10) — le lien vers les lignes non comptées, seulement s'il en reste. */
+	const offreLignesNonComptees = $derived(formState.blockingCauses?.uncounted ?? true);
 
 	const RELIRE_APRES_REFUS = new Set(['VAT_RETURN_DRAFT_EXISTS', 'VAT_RETURN_ALREADY_FILED']);
 
@@ -420,7 +435,7 @@
 			>{i18nMsg('vat-returns-reload', 'Relire')}</button
 		>
 	{/if}
-	<VatReturnNotices {notices} />
+	<VatReturnNotices {notices} method={(draft ?? current)?.method ?? 'effective'} />
 
 	{#if status === 'none' && !hasDraft}
 		{#if canWrite}
@@ -442,7 +457,7 @@
 				{#if prepareBlock && prepareBlock.text}
 					<p id="vat-returns-prepare-reason" class="text-sm text-muted-foreground" data-testid="vat-returns-prepare-reason" data-reason={prepareBlock.kind}>
 						{prepareBlock.text}
-						{#if prepareBlock.kind === 'blocking' && onShowUncounted}
+						{#if prepareBlock.kind === 'blocking' && onShowUncounted && offreLignesNonComptees}
 							<button type="button" class="underline" data-testid="vat-returns-prepare-show-uncounted" onclick={onShowUncounted}
 								>{i18nMsg('vat-returns-prepare-show-uncounted', 'voir les lignes non comptées')}</button
 							>
@@ -491,7 +506,7 @@
 				</p>
 				{#if draft.kind === 'correction' && draft.delta}
 					<!-- Story 84-4b (AC-8) : l'écart au-dessus des chiffres, tel que servi. -->
-					<VatReturnDelta delta={draft.delta} />
+					<VatReturnDelta delta={draft.delta} method={draft.method} />
 				{/if}
 				<details class="rounded border p-3" data-testid="vat-returns-draft-figures-details">
 					<summary class="cursor-pointer font-medium">{i18nMsg('vat-returns-draft-figures', 'Chiffres figés dans le brouillon')}</summary>
@@ -499,6 +514,8 @@
 						<VatFormFigures
 							figures={draft.figures}
 							suppliesPerRate={draft.suppliesPerRate}
+							suppliesPerActivity={draft.suppliesPerActivity ?? []}
+							method={draft.method}
 							acquisitions={draft.acquisitions}
 							totals={draft.totals}
 							roundPayableTo5ct={draft.roundPayableTo5ct}
@@ -653,8 +670,12 @@
 			<!-- 84-6b : pièces -->
 			<VatReturnDocumentsPanel returnId={current.id} status={current.status} {onStale} />
 			<!-- tva4b-5 : comptabiliser et payer (C-5-2 (a)) -->
-			<VatReturnSettlementPanel returnId={current.id} {canWrite} {onStale} />
+			<VatReturnSettlementPanel returnId={current.id} {canWrite} {onStale} method={current.method} deltaOnly={current.kind !== 'initial'} />
 			<VatReturnPaymentPanel returnId={current.id} {canWrite} {onStale} />
+			<!-- 87-5b : acomptes -->
+			{#if current.instalments}
+				<VatInstalmentsSummary year={current.year} instalments={current.instalments} />
+			{/if}
 			<p class="text-sm text-muted-foreground" data-testid="vat-returns-filed-ledger-note">
 				{i18nMsg(
 					'vat-returns-filed-ledger-note',

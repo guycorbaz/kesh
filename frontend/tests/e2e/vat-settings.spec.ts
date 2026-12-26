@@ -106,10 +106,15 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await expect(page.getByTestId('vat-settings-flat-rate-hint')).toBeVisible();
 	await expect(periodicite.locator('option')).toHaveCount(3);
 	await periodicite.selectOption('quarterly');
+	// Story 87-1b (AC-3 bis) : le formulaire d'année est un panneau de la page, non une fenêtre.
+	// Sonde positive avant l'enregistrement : sans elle, le `toHaveCount(0)` qui suit serait vert
+	// par construction.
+	await expect(page.getByTestId('vat-settings-year-panel')).toBeVisible();
+	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
 	// Année entièrement couverte, sans année précédente réglée : aucun avertissement, la
 	// simulation enchaîne directement sur l'enregistrement.
 	await page.getByTestId('vat-settings-submit').click();
-	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
+	await expect(page.getByTestId('vat-settings-year-panel')).toHaveCount(0);
 	await expect(page.getByTestId('vat-settings-year-row')).toHaveCount(1);
 	await expect(page.getByTestId('vat-settings-status')).toHaveAttribute('data-subject', 'true');
 
@@ -126,8 +131,9 @@ test('inscription, année, changement de méthode avec motif, chevauchement, sup
 	await page.getByTestId('vat-settings-submit').click();
 	await expect(page.getByTestId('vat-settings-error')).toBeVisible();
 	await page.getByTestId('vat-settings-reason').fill("Décision de l'AFC");
+	await expect(page.getByTestId('vat-settings-year-panel')).toBeVisible();
 	await page.getByTestId('vat-settings-submit').click();
-	await expect(page.getByTestId('vat-settings-dialog')).toHaveCount(0);
+	await expect(page.getByTestId('vat-settings-year-panel')).toHaveCount(0);
 	// Story 81-6 (AC-5, AC-7) : le libellé de la méthode vient de l'assistant partagé.
 	await expect(page.getByTestId('vat-settings-year-method')).toHaveText(
 		'Taux de la dette fiscale nette (TDFN)',

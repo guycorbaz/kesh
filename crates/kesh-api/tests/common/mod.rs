@@ -326,6 +326,10 @@ pub mod horloge;
 /// `vat_form_e2e.rs`).
 pub mod tva;
 
+/// Le montage d'une année TDFN : activités, codes d'activité, taux nets, ventes
+/// d'activité (Story 86-5a1, C-5a-24).
+pub mod tdfn;
+
 /// Le fichier XML du décompte : requêtes, lecture du XML, scénarios (Story
 /// 83-5b).
 pub mod xml_tva;

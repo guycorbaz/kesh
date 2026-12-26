@@ -36,6 +36,7 @@
 	import { absentFormBoxLabel, codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
 	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import VatCodeSelect from './VatCodeSelect.svelte';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import {
 		VAT_CODE_KINDS,
 		VAT_METHODS,
@@ -74,6 +75,8 @@
 	let fActive = $state(true);
 	/** Story 85-6b2 (AC-3) — l'attribut d'autoliquidation (`reverseCharge`), toujours envoyé. */
 	let fReverseCharge = $state(false);
+	/** Story 86-2 (AC-10, C-2-10) — l'activité du code (`activityId`), toujours envoyée. */
+	let fActivity = $state<number | null>(null);
 	let fEq = $state<Record<VatMethod, number | null>>({
 		effective: null,
 		net_tax_rate: null,
@@ -117,6 +120,7 @@
 			fDeductible = code.deductiblePct;
 			fActive = code.active;
 			fReverseCharge = code.reverseCharge ?? false;
+			fActivity = code.activityId ?? null;
 			fEq = { effective: null, net_tax_rate: null, flat_rate: null };
 			for (const e of code.equivalences) fEq[e.method] = e.equivalentCodeId;
 		} else {
@@ -130,8 +134,40 @@
 			fDeductible = '100';
 			fActive = true;
 			fReverseCharge = false;
+			fActivity = null;
 			fEq = { effective: null, net_tax_rate: null, flat_rate: null };
 		}
+		// Story 86-2 (C-2-4) : la liste du champ *Activité*, lue à l'ouverture seulement ; un échec
+		// laisse le champ sans autre choix qu'« Aucune ».
+		if (open) void ActivitesDeLaSociete.charger().catch(() => {});
+	}
+
+	/**
+	 * Story 86-2 (AC-10, C-2-10) — le champ *Activité* est offert pour une vente d'un code `CH` (une
+	 * activité ne se pose que sur un code suisse, 86-1b `ActivityNotSwiss`) ; ses choix : les
+	 * activités actives, plus l'activité reçue si elle est désactivée (marquée).
+	 */
+	/** La juridiction du code édité ; `CH` pour un code neuf (C-1d-9). */
+	const juridiction = $derived(code?.jurisdiction ?? 'CH');
+	const activiteOfferte = $derived(fKind === 'sale' && juridiction === 'CH');
+	const activitesProposees = $derived(
+		ActivitesDeLaSociete.toutes().filter((a) => a.active || a.id === (code?.activityId ?? null)),
+	);
+
+	/**
+	 * Une activité choisie fait du code une vente sans chiffre (part déductible 100), à catégorie
+	 * exigée, valide pour la TDFN et le taux forfaitaire seulement : la méthode effective se décoche.
+	 */
+	function onActivityChange(e: Event) {
+		const v = (e.currentTarget as HTMLSelectElement).value;
+		fActivity = v === '' ? null : Number(v);
+		if (fActivity === null) return;
+		fKind = 'sale';
+		fFormBox = null;
+		fDeductible = '100';
+		fMethods = fMethods.filter((m) => m !== 'effective');
+		categorieParDefaut();
+		decocherSiInadmissible();
 	}
 
 	/** Story 85-6b2 (AC-3) — décoche d'office l'attribut que le genre ou le chiffre rendent inadmissible. */
@@ -155,6 +191,8 @@
 
 	function onKindChange(e: Event) {
 		fKind = (e.currentTarget as HTMLSelectElement).value as VatCodeKind;
+		// Story 86-2 : une activité ne se pose que sur une vente.
+		if (fKind !== 'sale') fActivity = null;
 		fFormBox = proposedFormBoxes(fKind)[0] ?? null;
 		categorieParDefaut();
 		decocherSiInadmissible();
@@ -184,9 +222,6 @@
 	function cibleRelue(m: VatMethod): number | null {
 		return code?.equivalences.find((e) => e.method === m)?.equivalentCodeId ?? null;
 	}
-
-	/** La juridiction du code édité ; `CH` pour un code neuf (C-1d-9). */
-	const juridiction = $derived(code?.jurisdiction ?? 'CH');
 
 	function errorMessage(err: VatCodeFormError): string {
 		switch (err) {
@@ -239,6 +274,21 @@
 					'vat-codes-err-deductible-decimals',
 					'La part déductible ne peut avoir plus de deux décimales.',
 				);
+			case 'activity-methods':
+				return i18nMsg(
+					'vat-codes-err-activity-methods',
+					'Un code d’activité ne vaut que pour la TDFN ou le taux forfaitaire : décochez la méthode effective.',
+				);
+			case 'activity-form-box':
+				return i18nMsg(
+					'vat-codes-err-activity-form-box',
+					'Un code d’activité est une vente sans chiffre du formulaire.',
+				);
+			case 'activity-required':
+				return i18nMsg(
+					'vat-codes-err-activity-required',
+					'Une vente au taux légal valide en TDFN ou au taux forfaitaire exige une activité.',
+				);
 		}
 	}
 
@@ -253,6 +303,17 @@
 			rateCategory: categorie,
 			methods: fMethods,
 			deductible: fDeductible,
+			// Story 86-2 (AC-10) : l'activité, la juridiction et le code lu (tolérance de l'existant).
+			activityId: activiteOfferte ? fActivity : null,
+			jurisdiction: juridiction,
+			original: code
+				? {
+						kind: code.kind,
+						formBox: code.formBox,
+						activityId: code.activityId ?? null,
+						methods: code.methods,
+					}
+				: null,
 		});
 		if (err) {
 			formError = errorMessage(err);
@@ -273,6 +334,8 @@
 			active: fActive,
 			equivalences,
 			reverseCharge: fReverseCharge,
+			// Story 86-2 (AC-10, M7) : toujours envoyée — la valeur du formulaire, `null` sans activité.
+			activityId: activiteOfferte ? fActivity : null,
 		};
 		submitting = true;
 		formError = null;
@@ -316,7 +379,7 @@
 			<p class="text-sm text-text-muted" data-testid="vat-codes-frozen-reason">
 				{i18nMsg(
 					'vat-codes-frozen-reason',
-					"Ce code est employé : son genre, son chiffre, sa catégorie et ses méthodes ne se modifient plus. Son code, son libellé, sa part déductible, son état et ses équivalences restent modifiables.",
+					"Ce code est employé : son genre, son chiffre, sa catégorie, ses méthodes et son activité ne se modifient plus. Son code, son libellé, sa part déductible, son état et ses équivalences restent modifiables.",
 				)}
 			</p>
 		{/if}
@@ -347,23 +410,57 @@
 						{/each}
 					</select>
 				</label>
+				<!-- Story 86-2 (C-2-10) : un code d'activité n'a pas de chiffre, le champ se masque. -->
+				{#if fActivity === null || !activiteOfferte}
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-codes-field-form-box', 'Chiffre du formulaire')}</span>
+						<select
+							class="border-input bg-background h-8 rounded-lg border px-2"
+							value={fFormBox === null ? '' : String(fFormBox)}
+							onchange={onFormBoxChange}
+							disabled={frozen}
+							data-testid="vat-codes-field-form-box"
+						>
+							{#each formBoxes as b (b ?? 'aucun')}
+								<option value={b === null ? '' : String(b)}>
+									{b === null ? absentFormBoxLabel(fKind) : `${b} — ${formBoxLabel(b)}`}
+								</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
+			</div>
+			<!-- Story 86-2 (AC-10, C-2-10) — l'activité TVA d'un code d'activité : offerte pour une vente
+			     d'un code `CH` ; en lecture seule pour un code employé (il ne change pas d'activité). -->
+			{#if activiteOfferte}
 				<label class="grid gap-1">
-					<span class="text-sm">{i18nMsg('vat-codes-field-form-box', 'Chiffre du formulaire')}</span>
+					<span class="text-sm">{i18nMsg('vat-codes-field-activity', 'Activité')}</span>
 					<select
 						class="border-input bg-background h-8 rounded-lg border px-2"
-						value={fFormBox === null ? '' : String(fFormBox)}
-						onchange={onFormBoxChange}
+						value={fActivity === null ? '' : String(fActivity)}
+						onchange={onActivityChange}
 						disabled={frozen}
-						data-testid="vat-codes-field-form-box"
+						aria-describedby="vat-codes-activity-hint"
+						data-testid="vat-codes-activity-select"
 					>
-						{#each formBoxes as b (b ?? 'aucun')}
-							<option value={b === null ? '' : String(b)}>
-								{b === null ? absentFormBoxLabel(fKind) : `${b} — ${formBoxLabel(b)}`}
+						<option value="">{i18nMsg('vat-codes-activity-none', 'Aucune')}</option>
+						{#each activitesProposees as a (a.id)}
+							<option value={String(a.id)}>
+								{i18nMsg('vat-codes-activity-value', '{ $number } { $label }', {
+									number: a.activityNumber,
+									label: a.label,
+								})}{a.active ? '' : ` ${i18nMsg('vat-codes-select-activity-inactive-mark', '(activité inactive)')}`}
 							</option>
 						{/each}
 					</select>
+					<span id="vat-codes-activity-hint" class="text-xs text-text-muted">
+						{i18nMsg(
+							'vat-codes-activity-hint',
+							'Un code d’activité est une vente au taux légal, sans chiffre, valide pour la TDFN ou le taux forfaitaire seulement.',
+						)}
+					</span>
 				</label>
-			</div>
+			{/if}
 			{#if showCategory}
 				<label class="grid gap-1">
 					<span class="text-sm">{i18nMsg('vat-codes-field-category', 'Catégorie de taux')}</span>
@@ -387,7 +484,7 @@
 							type="checkbox"
 							checked={fMethods.includes(m)}
 							onchange={() => toggleMethod(m)}
-							disabled={frozen}
+							disabled={frozen || (m === 'effective' && fActivity !== null && activiteOfferte)}
 							data-testid={`vat-codes-method-${m}`}
 						/>
 						{vatMethodLabel(m)}

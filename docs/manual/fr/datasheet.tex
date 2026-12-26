@@ -49,7 +49,7 @@ QR-facture & Spécification SIX 2.2. Kesh génère la facture en PDF avec récé
 Relevés bancaires & ISO 20022 camt.053, versions 001.04 et 001.08. Fichiers CSV en UTF-8 (avec ou sans BOM) ou en ISO-8859-1/Windows-1252, détectés automatiquement. Lecteurs propres aux CSV Wise, PayPal et Stripe. \\
 Paiements aux fournisseurs & Fichier ISO 20022 pain.001.001.09, variante Swiss Payment Standards ; compte débité à IBAN suisse ou liechtensteinois, hors QR-IBAN. \\
 Codes de TVA & Code par ligne de facture, d'avoir, d'article et de facture fournisseur (jeu suisse de 31 codes), numéro TVA des contacts, arrondi de la TVA par taux, autoliquidation par le preneur avec mention sur le PDF. \\
-Décompte de TVA & Formulaire de l'AFC, méthode effective, tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC, rectificatif et concordance annuelle compris. Décompte déposé figé, comptabilisé ; paiement proposé au rapprochement. \\
+Décompte de TVA & Formulaire de l'AFC, méthode effective (contre-prestations convenues ou reçues) et TDFN (convenues), tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC, rectificatif et concordance annuelle compris. Décompte déposé figé, comptabilisé (méthode effective) ; paiement proposé au rapprochement. \\
 Exports & Données comptables et journal d'audit en archive ZIP de fichiers CSV, avec empreintes SHA-256 ; les pièces et les PDF des factures sont dans la sauvegarde complète. Réservé au comptable et à l'administrateur, hors clés d'API. Rapports en PDF ou en CSV. \\
 \end{tabular}
 
@@ -90,7 +90,7 @@ Licence & EUPL 1.2 (European Union Public Licence) : usage, modification et redi
 
 \fsection{Limites connues}
 \begin{itemize}
-    \item La TVA suisse n'est pas complète : seul le décompte selon la méthode effective (contre-prestations convenues) est servi. Restent à venir les taux de la dette fiscale nette, les taux forfaitaires et les contre-prestations reçues ; les documents de ces années s'écrivent sans code, avec un avertissement.
+    \item La TVA suisse n'est pas complète : le décompte selon la méthode effective (contre-prestations convenues ou reçues) et selon la méthode des taux de la dette fiscale nette (TDFN, contre-prestations convenues) est servi, avec son fichier XML et son dépôt ; les factures se codent dès la saisie. Restent à venir les taux forfaitaires et la TDFN selon les contre-prestations reçues ; en TDFN, l'écriture du décompte se saisit encore à la main.
     \item La gestion des salaires n'est pas dans Kesh.
     \item La présentation légale des comptes annuels est à produire avec votre fiduciaire.
     \item Aucun exercice n'a encore été clôturé dans Kesh.

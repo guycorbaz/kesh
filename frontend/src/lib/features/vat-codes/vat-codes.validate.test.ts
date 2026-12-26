@@ -145,3 +145,62 @@ describe('validateVatCodeForm', () => {
 		expect(validateVatCodeForm(form({ kind: 'sale', formBox: 235 }))).toBeNull();
 	});
 });
+
+// Story 86-2 (AC-10, C-2-10, M8) — les règles d'un code d'activité (miroir de `valider_code`,
+// 86-1b AC-2) et la règle de l'epic : une vente imposable sans chiffre valide en TDFN ou au taux
+// forfaitaire exige une activité — seulement pour un code `CH`, et sans refuser au `PUT` un code
+// lu déjà dans ce cas qui n'ajoute aucune de ces méthodes (tolérance de l'existant, C-1-11).
+describe('code d’activité', () => {
+	const tdfn = (over: Partial<VatCodeFormInput> = {}) => form({ methods: ['net_tax_rate'], ...over });
+
+	it('code d’activité valide : vente sans chiffre, catégorie, TDFN ou taux forfaitaire', () => {
+		expect(validateVatCodeForm(tdfn({ activityId: 4 }))).toBeNull();
+		expect(validateVatCodeForm(tdfn({ activityId: 4, methods: ['net_tax_rate', 'flat_rate'] }))).toBeNull();
+	});
+
+	it('méthode effective cochée, chiffre posé, genre autre que la vente, catégorie absente', () => {
+		expect(validateVatCodeForm(tdfn({ activityId: 4, methods: ['effective', 'net_tax_rate'] }))).toBe(
+			'activity-methods',
+		);
+		expect(validateVatCodeForm(tdfn({ activityId: 4, formBox: 220, rateCategory: '' }))).toBe('activity-form-box');
+		expect(
+			validateVatCodeForm(tdfn({ activityId: 4, kind: 'purchase', formBox: 400, deductible: '100' })),
+		).toBe('activity-form-box');
+		expect(validateVatCodeForm(tdfn({ activityId: 4, rateCategory: '' }))).toBe('category-required');
+	});
+
+	it('vente sans chiffre ni activité valide en TDFN ou au taux forfaitaire : activité exigée', () => {
+		expect(validateVatCodeForm(tdfn())).toBe('activity-required');
+		expect(validateVatCodeForm(tdfn({ methods: ['effective', 'flat_rate'] }))).toBe('activity-required');
+		expect(validateVatCodeForm(form())).toBeNull();
+		// Un chiffre posé (exportation, 220) n'est pas une vente imposable : aucune activité exigée.
+		expect(validateVatCodeForm(tdfn({ formBox: 220, rateCategory: '' }))).toBeNull();
+	});
+
+	it('code d’une autre juridiction : jamais exigée (M8)', () => {
+		expect(validateVatCodeForm(tdfn({ jurisdiction: 'DE' }))).toBeNull();
+		expect(validateVatCodeForm(tdfn({ jurisdiction: 'CH' }))).toBe('activity-required');
+	});
+
+	it('tolérance de l’existant : code lu déjà vente sans activité valide en TDFN (M8)', () => {
+		const original = { kind: 'sale' as const, formBox: null, activityId: null, methods: ['net_tax_rate' as const] };
+		// Libellé seul changé : aucune erreur.
+		expect(validateVatCodeForm(tdfn({ label: 'Autre libellé', original }))).toBeNull();
+		// On retire une méthode : toujours toléré.
+		expect(validateVatCodeForm(tdfn({ methods: ['effective'], original }))).toBeNull();
+		// On ajoute le taux forfaitaire : exigée.
+		expect(validateVatCodeForm(tdfn({ methods: ['net_tax_rate', 'flat_rate'], original }))).toBe(
+			'activity-required',
+		);
+	});
+
+	it('code lu achat dont on change le genre en vente, méthodes inchangées : exigée', () => {
+		const original = { kind: 'purchase' as const, formBox: 400, activityId: null, methods: ['net_tax_rate' as const] };
+		expect(validateVatCodeForm(tdfn({ original }))).toBe('activity-required');
+	});
+
+	it('code lu d’activité dont on retire l’activité : exigée', () => {
+		const original = { kind: 'sale' as const, formBox: null, activityId: 4, methods: ['net_tax_rate' as const] };
+		expect(validateVatCodeForm(tdfn({ original }))).toBe('activity-required');
+	});
+});

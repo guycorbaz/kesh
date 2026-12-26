@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 import { arriverSur, historique, naviguer, pageState, rechercheCourante, retour } from './vat-form-page.test-helper.svelte';
-import { differee, formulaire, trimestres } from './vat-form.test-helper';
+import { differee, formulaire, formulaireTdfn, trimestres } from './vat-form.test-helper';
 import { concordance } from './vat-concordance.test-helper';
 import type { VatForm, VatPeriodsResponse } from './vat-form.types';
 
@@ -31,6 +31,9 @@ vi.mock('$app/state', async () => {
 });
 vi.mock('$app/navigation', () => ({ goto: m.goto }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: m.getVatSettings }));
+// Story 86-5b (AC-9 (b)) — la route des parts des activités, lue pour une année en méthode simple.
+const shares = vi.hoisted(() => ({ getVatActivityShares: vi.fn() }));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({ getVatActivityShares: shares.getVatActivityShares }));
 vi.mock('./vat-form.api', () => ({
 	getVatPeriods: m.getVatPeriods,
 	getVatForm: m.getVatForm,
@@ -58,6 +61,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	},
 	i18nLocale: () => 'fr-CH',
 }));
+
+// Story 87-3b (AC-5, sites 3 et 3 bis) — le panneau de transition monté à la période 1 : sa
+// lecture est simulée ; par défaut, rien à dire (mode inchangé, panneau caché au décompte).
+const tr = vi.hoisted(() => ({ getVatModeTransition: vi.fn(), postVatModeTransition: vi.fn() }));
+vi.mock('$lib/features/vat-mode-transition/vat-mode-transition.api', () => tr);
+// La confirmation n'est offerte qu'aux rôles qui écrivent.
+vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: { currentUser: { role: 'Comptable' } } }));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: vi.fn(async () => []) }));
 
 import VatFormScreen from './VatFormScreen.svelte';
 
@@ -103,6 +114,16 @@ beforeEach(() => {
 		formulaire({ period: { ...formulaire().period, year, number: period } }),
 	);
 	m.downloadVatForm.mockResolvedValue(undefined);
+	tr.getVatModeTransition.mockReset();
+	tr.getVatModeTransition.mockImplementation(async (year: number) => ({
+		year,
+		direction: null,
+		reason: 'same_consideration',
+		entryDate: `${year}-01-01`,
+		posted: null,
+		proposal: null,
+		blockers: [],
+	}));
 });
 
 function rendre(href: string, props: { isAdmin?: boolean; today?: string } = {}) {
@@ -444,7 +465,7 @@ describe('VatFormScreen — refus et états vides', () => {
 		['year_not_set', 'Année non réglée'],
 		['not_registered', 'Période non couverte'],
 		['method_not_served', 'Taux forfaitaire'],
-		['consideration_not_served', 'Contre-prestations reçues'],
+		['consideration_not_served', 'Taux de la dette fiscale nette (TDFN) Contre-prestations reçues'],
 	] as const) {
 		it(`409 VAT_FORM_UNAVAILABLE ${reason} → motif`, async () => {
 			m.getVatForm.mockRejectedValue(
@@ -455,11 +476,11 @@ describe('VatFormScreen — refus et états vides', () => {
 					...(reason === 'method_not_served' ? { method: 'flat_rate' } : {}),
 				}),
 			);
-			if (reason === 'consideration_not_served') listes[2025] = { ...listes[2025], consideration: 'received' };
+			if (reason === 'consideration_not_served') listes[2025] = { ...listes[2025], method: 'net_tax_rate', consideration: 'received' };
 			rendre('/vat?year=2025&period=2');
 			const motif = await screen.findByTestId('vat-form-unavailable');
 			expect(motif.dataset.reason).toBe(reason);
-			expect(motif.textContent).toContain(attendu);
+			expect(motif.textContent?.replace(/\s+/g, ' ')).toContain(attendu);
 			expect((screen.getByTestId('vat-form-export-csv') as HTMLButtonElement).disabled).toBe(true);
 		});
 	}
@@ -801,5 +822,170 @@ describe('VatFormScreen — XML (83-5b)', () => {
 		await screen.findByTestId('vat-form-warnings');
 		expect((screen.getByTestId('vat-form-export-xml') as HTMLButtonElement).disabled).toBe(true);
 		expect((screen.getByTestId('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(false);
+	});
+});
+
+describe('VatFormScreen — année TDFN servie (Story 86-5b, AC-6, AC-7, AC-9 (b), AC-10, M16)', () => {
+	beforeEach(() => {
+		shares.getVatActivityShares.mockReset();
+		shares.getVatActivityShares.mockResolvedValue({
+			year: 2025,
+			method: 'net_tax_rate',
+			provisional: false,
+			thresholdPct: '10.00',
+			periodsBeforeLapse: 3,
+			years: [],
+			activities: [],
+			warnings: [],
+		});
+		m.getVatForm.mockImplementation(async (year: number, period: number) =>
+			formulaireTdfn({ period: { ...formulaireTdfn().period, year, number: period } }),
+		);
+	});
+
+	it('le formulaire TDFN s’affiche, lignes par activité et parts lues une fois pour l’année', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		expect(screen.getByTestId('vat-form-row-activity-7').textContent).toContain('Activité 12345 — Conseil');
+		// Passe P2 (M2) : la période du formulaire, en dates (trimestres de la fixture des listes).
+		expect(screen.getByTestId('vat-form-period-dates').textContent).toContain('Période du 01.04.2025 au 30.06.2025');
+		await waitFor(() => expect(shares.getVatActivityShares).toHaveBeenCalledWith(2025));
+		expect(shares.getVatActivityShares).toHaveBeenCalledTimes(1);
+	});
+
+	it('l’adresse porte l’activité du détail ; une activité inconnue se retire', async () => {
+		rendre('/vat?year=2025&period=2&box=323&activity=7');
+		const d = await screen.findByTestId('vat-form-detail');
+		expect(d.textContent).toContain('Détail de l’activité 12345 — Conseil');
+		expect(screen.getByTestId('vat-form-box-button-activity-7').getAttribute('aria-expanded')).toBe('true');
+	});
+
+	it('clic sur l’impôt d’une activité : l’adresse écrit `box` et `activity`', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		await fireEvent.click(screen.getByTestId('vat-form-box-button-activity-3'));
+		await waitFor(() => expect(rechercheCourante()).toBe('year=2025&period=2&box=323&activity=3'));
+	});
+
+	it('taux net manquant : *Préparer le dépôt* et le bouton XML disent la raison du taux net', async () => {
+		m.getVatForm.mockImplementation(async (year: number, period: number) =>
+			formulaireTdfn({
+				period: { ...formulaireTdfn().period, year, number: period },
+				warnings: [{ code: 'VAT_NET_RATE_MISSING', lineId: 24, activityId: 9, date: '2025-03-02', blocking: true }],
+			}),
+		);
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-warnings-net-rate-missing');
+		expect(screen.getByTestId('vat-form-xml-blocked-reason').textContent).toContain('Le taux net d’une activité manque');
+		expect(screen.getByTestId('vat-form-warnings-set-net-rate').getAttribute('href')).toBe(
+			'/settings/vat?activity=9&year=2025#vat-activities',
+		);
+	});
+
+	it('un échec de lecture des parts ne fait pas échouer le formulaire (M16)', async () => {
+		shares.getVatActivityShares.mockRejectedValue(new Error('boom'));
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-activity-shares-unavailable');
+		expect(screen.getByTestId('vat-form-view')).toBeTruthy();
+	});
+
+	it('année effective : aucun appel aux parts', async () => {
+		m.getVatForm.mockImplementation(async (year: number, period: number) =>
+			formulaire({ period: { ...formulaire().period, year, number: period } }),
+		);
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		expect(shares.getVatActivityShares).not.toHaveBeenCalled();
+	});
+});
+
+// Story 87-3b (AC-5, sites 3 et 3 bis ; mutations 2, 3 et 14) — la transition à la première période.
+describe('VatFormScreen — transition du mode de décompte (87-3b)', () => {
+	beforeEach(() => {
+		tr.getVatModeTransition.mockImplementation(async (year: number) => ({
+			year,
+			direction: 'agreed_to_received',
+			reason: null,
+			entryDate: `${year}-01-01`,
+			posted: null,
+			proposal: {
+				fingerprint: 'f',
+				pieces: [{ kind: 'invoice', id: 1, label: 'F-1', due: '10.00', lines: [] }],
+				ignored: [],
+				totals: { taxDue: '-0.75', inputTax: '0.00' },
+			},
+			blockers: [],
+		}));
+	});
+
+	it('période 1 → panneau monté, en contexte `return` ; période 2 → pas de panneau', async () => {
+		const r = rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		const panneau = await screen.findByTestId('vat-mode-transition-panel');
+		expect(panneau.dataset.context).toBe('return');
+		expect(tr.getVatModeTransition).toHaveBeenCalledWith(2025);
+		r.unmount();
+		tr.getVatModeTransition.mockClear();
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		expect(screen.queryByTestId('vat-mode-transition-panel')).toBeNull();
+		expect(tr.getVatModeTransition).not.toHaveBeenCalled();
+	});
+
+	it('période 1 refusée (`not_registered`) → panneau monté malgré le refus', async () => {
+		m.getVatForm.mockRejectedValue(erreur(409, 'VAT_FORM_UNAVAILABLE', { reason: 'not_registered', year: 2025, period: '1' }));
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-unavailable');
+		expect(await screen.findByTestId('vat-mode-transition-panel')).toBeTruthy();
+	});
+
+	it('formulaire en erreur → panneau monté', async () => {
+		m.getVatForm.mockRejectedValue(erreur(500, 'INTERNAL', {}));
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-error');
+		expect(await screen.findByTestId('vat-mode-transition-panel')).toBeTruthy();
+	});
+
+	it('transition passée depuis le décompte → le formulaire et la concordance de la période sont relus', async () => {
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-form-view');
+		expect(m.getVatForm).toHaveBeenCalledTimes(1);
+		tr.postVatModeTransition.mockResolvedValueOnce({
+			year: 2025,
+			direction: 'agreed_to_received',
+			reason: null,
+			entryDate: '2025-01-01',
+			posted: { postedAt: '2025-01-05T08:00:00', postedBy: 'admin', entries: [] },
+			proposal: null,
+			blockers: [],
+		});
+		const retours = await import('$lib/features/vat-returns/vat-returns.api');
+		await waitFor(() => expect(vi.mocked(retours.listVatReturns)).toHaveBeenCalled());
+		const avant = vi.mocked(retours.listVatReturns).mock.calls.length;
+		await fireEvent.click(await screen.findByTestId('vat-mode-transition-confirm'));
+		await fireEvent.click(await screen.findByTestId('vat-mode-transition-dialog-confirm'));
+		await waitFor(() => expect(m.getVatForm).toHaveBeenCalledTimes(2));
+		expect(m.getVatForm).toHaveBeenLastCalledWith(2025, 1);
+		await waitFor(() => expect(m.getVatConcordance).toHaveBeenCalledTimes(2));
+		expect(screen.getByTestId('vat-mode-transition-panel').dataset.state).toBe('posted');
+		// Revue P1 (L-2) : la section de dépôt aussi (sa liste relue).
+		await waitFor(() => expect(vi.mocked(retours.listVatReturns).mock.calls.length).toBeGreaterThan(avant));
+	});
+
+	it('une relecture de la section de dépôt relit le panneau, dont les blocages dépendent d’un dépôt', async () => {
+		const retours = await import('$lib/features/vat-returns/vat-returns.api');
+		vi.mocked(retours.listVatReturns).mockRejectedValueOnce(erreur(500, 'INTERNAL', {}));
+		rendre('/vat?year=2025&period=1');
+		await screen.findByTestId('vat-mode-transition-confirm');
+		expect(tr.getVatModeTransition).toHaveBeenCalledTimes(1);
+		await fireEvent.click(await screen.findByTestId('vat-return-reload'));
+		await waitFor(() => expect(tr.getVatModeTransition).toHaveBeenCalledTimes(2));
+	});
+
+	it('ordre du DOM : le panneau précède la section de dépôt (site 3 bis)', async () => {
+		rendre('/vat?year=2025&period=1');
+		const panneau = await screen.findByTestId('vat-mode-transition-panel');
+		const depot = await screen.findByTestId('vat-returns-section');
+		expect(panneau.compareDocumentPosition(depot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 });

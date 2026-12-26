@@ -52,6 +52,9 @@ fn labels(form: &FormulaireTva) -> VatFormPdfLabels {
         acquisitions: (0..form.acquisitions.len())
             .map(|i| format!("LIBACQ{i}"))
             .collect(),
+        activities: (0..form.supplies_per_activity.as_ref().map_or(0, Vec::len))
+            .map(|i| format!("LIBACT{i}"))
+            .collect(),
         acquisition_total: "TOTALACQ".into(),
         acquisition_mixed_rates: "TAUXREUNIS".into(),
         payable_rounded: "SOLDEARRONDI".into(),
@@ -59,6 +62,11 @@ fn labels(form: &FormulaireTva) -> VatFormPdfLabels {
             .iter()
             .map(|c| (*c, format!("TITRE{}", c.as_str())))
             .collect(),
+        not_counted_title: "TITRENONCOMPTEES".into(),
+        not_counted: (0..lignes_non_comptees(form).count())
+            .map(|i| format!("TEXTENONCOMPTEE{i}"))
+            .collect(),
+        not_counted_totals: vec!["TOTALNONCOMPTE".into()],
         corrections_title: "TITRECORRECTIONS".into(),
         column_entry: "ECRITURE".into(),
         non_deductible_title: "TITRENONDED".into(),
@@ -70,6 +78,7 @@ fn labels(form: &FormulaireTva) -> VatFormPdfLabels {
         expected_non_deductible: "LIBNONDEDATT".into(),
         deducted_tax: "LIBDEDUIT".into(),
         unknown_rate: "TAUXINCONNU".into(),
+        rate_language: LangueTaux::Fr,
     }
 }
 
@@ -87,25 +96,35 @@ fn rendre(form: &FormulaireTva) -> Vec<u8> {
 
 /// Release des Epics 81 à 83 (décision du mainteneur) : le taux suit la langue de la
 /// comptabilité — « 8,1 % » en français (`rendre`), « 8.1 % » en allemand, sans zéro final.
+/// Story 86-5b (AC-26, M20) : la langue est celle des libellés (`rate_language`, posée par
+/// `kesh-api`), le formateur celui du serveur (`format_vat_rate`) ; la locale du contexte
+/// n'y est plus pour rien.
 #[test]
 fn le_taux_imprime_suit_la_langue_de_la_comptabilite() {
     let form = formulaire_a_montants_uniques(ventes(), acquisitions_deux_taux());
-    let mut ctx = PdfContext::fr_ch_default("Societe Test");
-    ctx.locale = "de-CH".into();
-    let pdf = render_vat_form_pdf(&form, &ctx, &entete(), &labels(&form)).expect("rendu");
-    let l = lignes(&pdf);
-    assert!(
-        contient(
-            &l,
-            &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE0 8.1 % 1'000.00 81.00")
-        ),
-        "{l:?}"
-    );
-    assert!(
-        !l.iter()
-            .any(|x| x.contains("8,1 %") || x.contains("8.10 %")),
-        "{l:?}"
-    );
+    let ctx = PdfContext::fr_ch_default("Societe Test");
+    for (langue, attendu, refuse) in [
+        (LangueTaux::De, "8.1 %", "8,1 %"),
+        (LangueTaux::En, "8.1 %", "8,1 %"),
+        (LangueTaux::It, "8.1 %", "8,1 %"),
+        (LangueTaux::Fr, "8,1 %", "8.1 %"),
+    ] {
+        let mut lb = labels(&form);
+        lb.rate_language = langue;
+        let pdf = render_vat_form_pdf(&form, &ctx, &entete(), &lb).expect("rendu");
+        let l = lignes(&pdf);
+        assert!(
+            contient(
+                &l,
+                &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE0 {attendu} 1'000.00 81.00")
+            ),
+            "{langue:?} : {l:?}"
+        );
+        assert!(
+            !l.iter().any(|x| x.contains(refuse) || x.contains("8.10 %")),
+            "{langue:?} : {l:?}"
+        );
+    }
 }
 
 /// Deux ventes au chiffre normal de 2024 à deux taux (changement de taux) et
@@ -245,6 +264,36 @@ fn le_bloc_des_avertissements_si_et_seulement_s_il_y_en_a() {
     // L'ordre des codes est celui de `ALL`.
     let rang = |t: &str| l.iter().position(|x| x.contains(t)).unwrap();
     assert!(rang("TITREVAT_FORM_DECLARED_BASE_IGNORED") < rang("TITREVAT_FORM_BOX_UNRESOLVED"));
+}
+
+/// Story 86-9 (revue Pt2p2, L1) — les lignes non comptées, chacune avec son écriture et
+/// son montant, puis leur total, avant la section I ; aucune section sans elles.
+#[test]
+fn les_lignes_non_comptees_et_leur_total_avant_les_chiffres() {
+    let mut form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    let l = lignes(&rendre(&form));
+    assert!(!contient(&l, "TITRENONCOMPTEES") && !contient(&l, "TOTALNONCOMPTE"));
+    for (n, montant) in [(12, dec!(1000)), (13, dec!(81))] {
+        let mut w = AvertissementFormulaire::de_ligne(
+            CodeAvertissementFormulaire::LineNotServedByMethod,
+            n,
+        );
+        w.entry_number = Some(n);
+        w.amount = Some(montant);
+        form.warnings.push(w);
+    }
+    let l = lignes(&rendre(&form));
+    assert!(
+        contient(&l, "ECRITURE 12 \u{97} TEXTENONCOMPTEE0 1'000.00"),
+        "{l:?}"
+    );
+    assert!(
+        contient(&l, "ECRITURE 13 \u{97} TEXTENONCOMPTEE1 81.00"),
+        "{l:?}"
+    );
+    let rang = |t: &str| l.iter().position(|x| x.contains(t)).unwrap();
+    assert!(rang("TITRENONCOMPTEES") < rang("TOTALNONCOMPTE"));
+    assert!(rang("TOTALNONCOMPTE") < rang("SECTIONI"));
 }
 
 /// La ligne unique d'un chiffre d'acquisition à deux taux est celle de
@@ -723,4 +772,195 @@ fn un_motif_a_emoji_et_saut_de_ligne_rend_un_pdf_valide() {
         contient(&l, "Part priv"),
         "sauts de ligne en espaces : {l:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5b (AC-17, AC-26) — le PDF d'une méthode simple
+// ---------------------------------------------------------------------------
+
+use crate::vat_form_fixture::formulaire_tdfn;
+use kesh_core::accounting::vat_form::CHIFFRE_PAR_ACTIVITE;
+
+/// Une ligne par activité au chiffre 323, dans l'ordre de `suppliesPerActivity`,
+/// avec son libellé, son taux net (forme de la langue), son chiffre d'affaires
+/// TVA comprise et son impôt ; « — » pour le taux et l'impôt d'une activité sans
+/// taux net (M1, M3).
+#[test]
+fn le_pdf_tdfn_imprime_une_ligne_par_activite() {
+    let form = formulaire_tdfn();
+    let l = lignes_tirets(&rendre(&form));
+    let c = CHIFFRE_PAR_ACTIVITE;
+    for attendu in [
+        format!("{c} LIBACT0 6,2 % 1'200.00 74.40"),
+        format!("{c} LIBACT1 6,2 % 500.00 31.00"),
+        format!("{c} LIBACT2 — 50.00 —"),
+    ] {
+        assert!(contient(&l, &attendu), "{attendu} absent : {l:?}");
+    }
+    let rang = |t: &str| {
+        l.iter()
+            .position(|x| x.contains(t))
+            .unwrap_or_else(|| panic!("{t} : {l:?}"))
+    };
+    // Après l'en-tête des colonnes de la section II, avant les acquisitions et le 399.
+    assert!(rang("SECTIONII") < rang("LIBACT0"));
+    assert!(rang("LIBACT0") < rang("LIBACT1") && rang("LIBACT1") < rang("LIBACT2"));
+    assert!(rang("LIBACT2") < rang("LIBACQ0") && rang("LIBACQ0") < rang("LIBTOTDU"));
+}
+
+/// Le 399 et le 479 s'impriment en méthode simple (C-5b-3 amendé, Q-5b-5) ; le 415
+/// est en section II, jamais en section I ; 500 et 510 hors de la section I (M3).
+#[test]
+fn le_pdf_tdfn_imprime_399_415_et_479() {
+    let form = formulaire_tdfn();
+    let l = lignes(&rendre(&form));
+    assert!(contient(&l, "LIBTOTDU 113.50"), "{l:?}");
+    assert!(contient(&l, "LIBTOTPREAL -10.00"), "{l:?}");
+    assert!(contient(&l, "415 LIBC415 10.00"), "{l:?}");
+    let rang = |t: &str| l.iter().position(|x| x.contains(t)).unwrap();
+    assert!(rang("SECTIONII") < rang("LIBC415") && rang("LIBC415") < rang("LIBTOTPREAL"));
+    assert!(rang("LIBC299") < rang("SECTIONII"));
+}
+
+/// En méthode effective, rien ne s'imprime pour les activités (`None`).
+#[test]
+fn aucune_ligne_d_activite_en_methode_effective() {
+    let form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    assert!(form.supplies_per_activity.is_none());
+    let l = lignes(&rendre(&form));
+    assert!(!contient(&l, "LIBACT"), "{l:?}");
+}
+
+/// Taux d'une activité en `en-CH` : la forme du formateur serveur (M20).
+#[test]
+fn le_taux_d_une_activite_suit_la_langue() {
+    let form = formulaire_tdfn();
+    let mut lb = labels(&form);
+    lb.rate_language = LangueTaux::En;
+    let pdf = render_vat_form_pdf(
+        &form,
+        &PdfContext::fr_ch_default("Societe Test"),
+        &entete(),
+        &lb,
+    )
+    .unwrap();
+    let l = lignes(&pdf);
+    assert!(
+        contient(
+            &l,
+            &format!("{CHIFFRE_PAR_ACTIVITE} LIBACT0 6.2 % 1'200.00 74.40")
+        ),
+        "{l:?}"
+    );
+}
+
+/// Revue P1 (L1) — l'impôt d'une activité s'imprime arrondi au centime, le 399 est
+/// l'arrondi de la somme **exacte** : deux activités de base 100.25 à 6,2 %
+/// (impôt exact 6.2155 chacune) impriment 6.22 et 6.22, et le 399 12.43 — la
+/// somme des lignes imprimées (12.44) diffère d'un centime du total, comme le dit
+/// le manuel.
+#[test]
+fn l_impot_d_une_activite_s_arrondit_a_l_impression_seulement() {
+    let mut form = formulaire_tdfn();
+    let taux = dec!(6.20);
+    let activites = form.supplies_per_activity.as_mut().unwrap();
+    activites.truncate(2);
+    for a in activites.iter_mut() {
+        a.rate = Some(taux);
+        a.base = dec!(100.25);
+        a.tax = Some(a.base * taux / Decimal::ONE_HUNDRED);
+    }
+    form.acquisitions.clear();
+    form.totals.tax_due = activites.iter().filter_map(|a| a.tax).sum();
+    assert_eq!(form.totals.tax_due, dec!(12.431));
+    let l = lignes(&rendre(&form));
+    let c = CHIFFRE_PAR_ACTIVITE;
+    assert!(
+        contient(&l, &format!("{c} LIBACT0 6,2 % 100.25 6.22")),
+        "{l:?}"
+    );
+    assert!(
+        contient(&l, &format!("{c} LIBACT1 6,2 % 100.25 6.22")),
+        "{l:?}"
+    );
+    assert!(contient(&l, "LIBTOTDU 12.43"), "{l:?}");
+}
+
+/// Revue P1 (T2-L4, M21) — l'en-tête de la part non déductible ne coupe jamais une
+/// ligne avant le « % » d'un taux : pour chaque longueur de code de 1 à 80
+/// caractères, aucune ligne imprimée ne commence par « % », et chaque « 8,1 » y est
+/// suivi de « % » sur la même ligne. Retirer l'appel à `taux_colle` fait rougir ce
+/// test (une longueur au moins coupe entre le taux et son signe).
+#[test]
+fn l_en_tete_de_la_part_non_deductible_garde_le_taux_et_son_signe() {
+    for n in 1..=80 {
+        let mut form = formulaire_avec_corrections();
+        form.non_deductible = vec![part(&"X".repeat(n), Some(dec!(8.10)))];
+        let l = lignes_tirets(&rendre(&form));
+        assert!(
+            !l.iter().any(|x| x.trim_start().starts_with('%')),
+            "{n} : {l:?}"
+        );
+        for x in l.iter().filter(|x| x.contains("8,1")) {
+            assert!(x.contains("8,1 %"), "{n} : {x:?} dans {l:?}");
+        }
+    }
+}
+
+/// Story 86-9 (revue Pt2p4) — les en-têtes de la section II, aux libellés de la TDFN
+/// en français et en allemand : chacun passe à la ligne dans sa colonne, et aucun
+/// morceau n'en chevauche un autre de la même ligne. « Taux net » et « Chiffre
+/// d'affaires TVA comprise » se chevauchaient.
+#[test]
+fn les_en_tetes_de_la_section_ii_ne_se_chevauchent_pas() {
+    let form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    for (taux, base, impot) in [
+        ("Taux net", "Chiffre d'affaires TVA comprise", "Impot"),
+        (
+            "Taux forfaitaire",
+            "Chiffre d'affaires TVA comprise",
+            "Impot",
+        ),
+        ("Pauschalsteuersatz", "Umsatz inkl. MWST", "Steuer"),
+    ] {
+        let mut lb = labels(&form);
+        lb.column_rate = taux.into();
+        lb.column_base = base.into();
+        lb.column_tax = impot.into();
+        let pdf = render_vat_form_pdf(
+            &form,
+            &PdfContext::fr_ch_default("Societe Test"),
+            &entete(),
+            &lb,
+        )
+        .unwrap();
+        let morceaux: Vec<_> = poses(&pdf)
+            .into_iter()
+            .filter(|p| {
+                [taux, base, impot]
+                    .iter()
+                    .any(|l| l.contains(p.texte.as_str()))
+            })
+            .filter(|p| p.texte.len() >= 3)
+            .collect();
+        let du_libelle = |l: &str| {
+            morceaux
+                .iter()
+                .filter(|p| l.contains(p.texte.as_str()))
+                .map(|p| p.texte.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(du_libelle(base), base, "{morceaux:?}");
+        for (i, a) in morceaux.iter().enumerate() {
+            for b in &morceaux[i + 1..] {
+                if (a.y_pt - b.y_pt).abs() >= 0.01 {
+                    continue;
+                }
+                let (g, d) = if a.x_pt < b.x_pt { (a, b) } else { (b, a) };
+                let fin = g.x_pt + largeur_mm(&g.texte, FONT_SIZE_PT, true) * 72.0 / 25.4;
+                assert!(fin < d.x_pt, "{g:?} chevauche {d:?}");
+            }
+        }
+    }
 }

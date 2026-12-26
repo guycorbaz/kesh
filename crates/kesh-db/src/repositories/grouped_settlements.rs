@@ -319,6 +319,109 @@ pub enum GroupRefusal {
         period_end: NaiveDate,
         attempted: NaiveDate,
     },
+    /// Story 87-2a (AC-12) — le différé de TVA d'une facture du groupe ne se
+    /// solde pas (`DbError::VatDeferredBalanceInconsistent` du transfert). Route :
+    /// `VAT_DEFERRED_BALANCE_INCONSISTENT`, mêmes `details` que la réponse HTTP.
+    VatDeferredBalanceInconsistent {
+        piece: GroupedPiece,
+        vat_code_id: i64,
+        vat_code: String,
+        tax_remaining: Decimal,
+        base_remaining: Decimal,
+        reason: &'static str,
+    },
+    /// Story 87-2a (AC-12, partagé avec le paiement groupé fournisseur de 87-2b)
+    /// — le compte de TVA du transfert est absent, archivé ou non imputable
+    /// (`DbError::ConfigurationRequired` de l'accesseur). `role` : `VatPayable`
+    /// ou `VatRecoverable`. Route : `CONFIGURATION_REQUIRED`,
+    /// `details { role, context: "vat_transfer" }`.
+    VatAccountNotConfigured { role: &'static str },
+    /// Story 87-2a (AC-12, partagé avec 87-2b) — le compte de TVA du transfert
+    /// n'a plus le type ou le rôle de son réglage
+    /// (`DbError::DesignatedAccountsWrongType` de l'accesseur). Route :
+    /// `DESIGNATED_ACCOUNT_WRONG_TYPE`, `details { rejected: [ … ] }` (la forme
+    /// de `WrongTypeDesignatedAccounts::details`, un élément).
+    VatAccountWrongType {
+        account_id: i64,
+        account_number: String,
+        setting: crate::errors::DesignatedSetting,
+        expected_type: crate::entities::AccountType,
+        actual_type: crate::entities::AccountType,
+        role: Option<crate::errors::RoleRefuse>,
+    },
+}
+
+/// Story 87-2a (AC-11 S4, AC-12) — la traduction d'un refus du transfert d'un
+/// membre en refus du groupe : différé incohérent, compte de TVA absent ou
+/// retypé, compte de TVA égal au compte soldé du membre
+/// (`GroupRefusal::ClaimAccount`, par [`claim_refusal_on`], au côté et au rôle du
+/// refus : la créance et `vat_payable` pour une facture client ; la dette et
+/// `vat_recoverable` ou `vat_payable` pour une facture fournisseur, Story 87-2b).
+/// Toute autre erreur est rendue telle quelle (`Err`). Partagé par les deux
+/// familles.
+async fn refus_du_transfert(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    piece: GroupedPiece,
+    e: DbError,
+) -> Result<Result<GroupRefusal, DbError>, DbError> {
+    Ok(Ok(match e {
+        DbError::VatDeferredBalanceInconsistent {
+            vat_code_id,
+            vat_code,
+            tax_remaining,
+            base_remaining,
+            reason,
+            ..
+        } => GroupRefusal::VatDeferredBalanceInconsistent {
+            piece,
+            vat_code_id,
+            vat_code,
+            tax_remaining,
+            base_remaining,
+            reason,
+        },
+        DbError::ConfigurationRequired(setting) => GroupRefusal::VatAccountNotConfigured {
+            role: vat_role_of_setting(&setting),
+        },
+        DbError::DesignatedAccountsWrongType(comptes) => {
+            let premier = comptes.iter().next().cloned();
+            match premier {
+                Some(c) => GroupRefusal::VatAccountWrongType {
+                    account_id: c.account_id,
+                    account_number: c.account_number,
+                    setting: c.setting,
+                    expected_type: c.expected_type,
+                    actual_type: c.actual_type,
+                    role: c.role,
+                },
+                None => return Ok(Err(DbError::DesignatedAccountsWrongType(comptes))),
+            }
+        }
+        // Story 87-2b (AC-10, C-2b-11) — le côté et le rôle sont ceux du refus
+        // de la garde : `receivable` / `vat_payable` pour une facture client ;
+        // `payable` / `vat_recoverable` ou `vat_payable` (acquisition) pour une
+        // facture fournisseur.
+        DbError::SettlementCounterpartyIsClaimAccount {
+            account_id,
+            claim,
+            role,
+            ..
+        } => claim_refusal_on(tx, company_id, claim, role, account_id, None, Some(piece)).await?,
+        autre => return Ok(Err(autre)),
+    }))
+}
+
+/// Story 87-2a (AC-12) — le rôle de TVA (`VatPayable`, `VatRecoverable`) que
+/// nomme le réglage d'un refus `ConfigurationRequired` du compte d'un transfert
+/// (`default_vat_payable_account_id`, `default_vat_recoverable_account_id`).
+/// Partagé par le rapprochement unitaire (`kesh-api`).
+pub fn vat_role_of_setting(setting: &str) -> &'static str {
+    if setting == "default_vat_recoverable_account_id" {
+        "VatRecoverable"
+    } else {
+        "VatPayable"
+    }
 }
 
 /// La décomposition de la différence d'un groupe (D4 bis) — **une seule
@@ -875,6 +978,48 @@ async fn settle_client_inner(
         return Ok(Err(r));
     }
 
+    // (6 bis) Story 87-2a (AC-11 S4) — le transfert de la TVA différée de chaque
+    //     membre écrit en contre-prestations reçues : chaque membre est soldé en
+    //     entier (`regle = du_avant = raw_due`), son transfert est le reste exact ;
+    //     groupes TVA numérotés à la suite d'un membre à l'autre, compte de TVA due
+    //     lu une fois pour le groupe. L'écart du groupe ne corrige pas la TVA
+    //     (C-2a-5). Les refus du transfert deviennent des refus du groupe (le
+    //     groupe entier est refusé, la requête ne tombe pas).
+    let mut comptes_tva = super::vat_transfert::ComptesTva::default();
+    let mut groupe_tva: i16 = 1;
+    let mut lignes_transfert: Vec<NewJournalEntryLine> = Vec::new();
+    let mut transferts: Vec<super::vat_transfert::TransfertEcrit> =
+        Vec::with_capacity(members.len());
+    for m in &members {
+        let piece = GroupedPiece {
+            document: GroupedDocument::Invoice(m.invoice.id),
+            number: m.invoice.invoice_number.clone(),
+        };
+        match super::vat_transfert::transfert_du_reglement_in_tx(
+            tx,
+            company_id,
+            super::vat_transfert::PieceRef::Invoice(m.invoice.id),
+            m.raw_due,
+            m.raw_due,
+            kesh_core::accounting::vat_transfert::Issue::Encaissee,
+            m.receivable_account_id,
+            groupe_tva,
+            &mut comptes_tva,
+        )
+        .await
+        {
+            Ok(t) => {
+                groupe_tva = t.groupe_suivant;
+                lignes_transfert.extend(t.lignes.iter().cloned());
+                transferts.push(t);
+            }
+            Err(e) => match refus_du_transfert(tx, company_id, piece, e).await? {
+                Ok(r) => return Ok(Err(r)),
+                Err(e) => return Err(e),
+            },
+        }
+    }
+
     // (7) L'écriture : banque (au débit), une créance par facture (identifiant
     //     croissant), arrondi, écart (D2) ; exercice ouvert couvrant la date de
     //     valeur.
@@ -913,6 +1058,10 @@ async fn settle_client_inner(
     }
     // Client : moins reçu (`r`, `e` < 0) au débit, trop-perçu au crédit.
     push_difference_lines(&mut lines, &accounts, true);
+    // Story 87-2a (AC-9) : les lignes de transfert APRÈS l'écart — la relecture
+    // positionnelle (`difference_account_of`, attribution ligne → facture) ne
+    // change pas.
+    lines.extend(lignes_transfert);
     let (entry, fiscal_year_id) = match create_group_entry(
         tx,
         company_id,
@@ -1058,20 +1207,41 @@ async fn settle_client_inner(
                 "difference_account_id": difference_line_account_id,
                 "fees": fees,
                 "dunning_fee_account_id": fee_account_id,
+                // Story 87-2a (AC-13) : `vat_transfer` dans l'entrée d'une
+                // facture, seulement quand un transfert est écrit pour elle.
                 "invoices": refs
                     .iter()
-                    .map(|i| serde_json::json!({
-                        "invoice_id": i.id,
-                        "settled_amount": i.amount,
-                        "fee_amount": i.fee_amount,
-                    }))
+                    .zip(&transferts)
+                    .map(|(i, t)| {
+                        let mut v = serde_json::json!({
+                            "invoice_id": i.id,
+                            "settled_amount": i.amount,
+                            "fee_amount": i.fee_amount,
+                        });
+                        super::vat_transfert::avec_transfert(&mut v, t);
+                        v
+                    })
                     .collect::<Vec<_>>(),
             })),
         ),
     )
     .await?;
-    for m in &members {
+    for (m, t) in members.iter().zip(&transferts) {
         let version_pre = m.invoice.version;
+        let mut details = serde_json::json!({
+            "paid_at": paid_at.and_utc(),
+            "paid_by_user_id": acteur.user_id,
+            "paid_via": "reconciliation",
+            "reconciliation_audit_id": accepted.id,
+            "settlement_journal_entry_id": journal_entry_id,
+            "settled_amount": m.raw_due,
+            "amount_due_after": Decimal::ZERO,
+            "grouped": true,
+            "before": { "paid_at": null, "version": version_pre },
+            "after": { "paid_at": paid_at.and_utc(), "version": version_pre + 1 },
+        });
+        // Story 87-2a (AC-13).
+        super::vat_transfert::avec_transfert(&mut details, t);
         super::audit_log::insert_in_tx(
             tx,
             NewAuditLogEntry::par(
@@ -1079,18 +1249,7 @@ async fn settle_client_inner(
                 "invoice.paid",
                 "invoice",
                 m.invoice.id,
-                Some(serde_json::json!({
-                    "paid_at": paid_at.and_utc(),
-                    "paid_by_user_id": acteur.user_id,
-                    "paid_via": "reconciliation",
-                    "reconciliation_audit_id": accepted.id,
-                    "settlement_journal_entry_id": journal_entry_id,
-                    "settled_amount": m.raw_due,
-                    "amount_due_after": Decimal::ZERO,
-                    "grouped": true,
-                    "before": { "paid_at": null, "version": version_pre },
-                    "after": { "paid_at": paid_at.and_utc(), "version": version_pre + 1 },
-                })),
+                Some(details),
             ),
         )
         .await?;
@@ -1647,10 +1806,15 @@ pub(crate) async fn difference_account_of(
     }
     let amounts: Vec<Decimal> = rows.iter().map(|(a, _)| *a).collect();
     let fees: Decimal = rows.iter().map(|(_, f)| *f).sum();
+    // Story 87-2b (AC-6, C-2b-4) — les lignes **non codées** seules : les lignes
+    // de transfert de la TVA différée (87-2a), seules lignes codées d'une
+    // écriture de règlement, viennent après l'écart ; la relecture par position
+    // y devient robuste.
     let lines: Vec<(i64, Decimal)> = sqlx::query_as(
         "SELECT jel.account_id, jel.debit + jel.credit FROM journal_entry_lines jel \
          JOIN journal_entries je ON je.id = jel.entry_id \
-         WHERE jel.entry_id = ? AND je.company_id = ? ORDER BY jel.line_order",
+         WHERE jel.entry_id = ? AND je.company_id = ? AND jel.vat_role IS NULL \
+         ORDER BY jel.line_order",
     )
     .bind(entry_id)
     .bind(company_id)
@@ -1719,10 +1883,15 @@ async fn supplier_difference_account_of(
     if members.is_empty() {
         return Err(malformee("aucun règlement"));
     }
+    // Story 87-2b (AC-6, C-2b-4) — les lignes **non codées** seules : les lignes
+    // de transfert de l'impôt préalable différé, seules lignes codées d'une
+    // écriture de paiement, viennent après l'écart et feraient lire
+    // « lignes d'arrondi et d'écart inattendues » (mutation M3).
     let lines: Vec<(i64, i64, Decimal)> = sqlx::query_as(
         "SELECT jel.id, jel.account_id, jel.debit + jel.credit FROM journal_entry_lines jel \
          JOIN journal_entries je ON je.id = jel.entry_id \
-         WHERE jel.entry_id = ? AND je.company_id = ? ORDER BY jel.line_order",
+         WHERE jel.entry_id = ? AND je.company_id = ? AND jel.vat_role IS NULL \
+         ORDER BY jel.line_order",
     )
     .bind(entry_id)
     .bind(company_id)
@@ -1975,6 +2144,10 @@ pub struct GroupedCancellation {
     pub reversal_journal_entry_id: i64,
     /// Les factures dont le règlement a été retiré (identifiant croissant).
     pub invoices: Vec<GroupedViewInvoice>,
+    /// Story 87-6c — la TVA que la contre-passation du groupe remet au différé
+    /// après une transition reçu → convenu passée : un total par côté, sans
+    /// répartition par pièce (C-6c-6) ; vide sinon.
+    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
 }
 
 /// **Défait un règlement groupé** — appelé par
@@ -2179,9 +2352,19 @@ pub async fn cancel_in_tx(
     )
     .await?;
 
+    // Story 87-6c (AC-1) — lecture seule, jamais un refus.
+    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+        tx,
+        company_id,
+        super::vat_mode_transitions::COTES_CLIENT,
+        entry_id,
+        reversal.entry.id,
+    )
+    .await;
     Ok(GroupedCancellation {
         reversal_journal_entry_id: reversal.entry.id,
         invoices,
+        deferred_restored,
     })
 }
 
@@ -2335,8 +2518,18 @@ async fn supplier_cancel_in_tx(
     )
     .await?;
 
+    // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
+    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+        tx,
+        company_id,
+        super::vat_mode_transitions::COTES_FOURNISSEUR,
+        entry_id,
+        reversal.entry.id,
+    )
+    .await;
     Ok(GroupedCancellation {
         reversal_journal_entry_id: reversal.entry.id,
+        deferred_restored,
         invoices: members
             .into_iter()
             .map(|m| GroupedViewInvoice {
@@ -2777,6 +2970,46 @@ async fn pay_supplier_inner(
         return Ok(Err(r));
     }
 
+    // (6 bis) Story 87-2b (AC-8) — le transfert de l'impôt préalable différé de
+    //     chaque membre écrit en contre-prestations reçues : chaque membre est
+    //     payé en entier (`regle = du_avant` = sa contribution, AC-3), son
+    //     transfert est le reste exact ; groupes TVA numérotés à la suite d'un
+    //     membre à l'autre ; les comptes de TVA lus une fois pour le groupe, après
+    //     les verrous des factures et du compte bancaire (étapes 4 et 5), avant
+    //     l'écriture. L'écart ne corrige pas l'impôt préalable (C-2a-5). Les refus
+    //     du transfert — garde du compte soldé comprise — deviennent des refus du
+    //     groupe : le groupe entier est refusé, la requête ne tombe pas.
+    let mut comptes_tva = super::vat_transfert::ComptesTva::default();
+    let mut groupe_tva: i16 = 1;
+    let mut lignes_transfert: Vec<NewJournalEntryLine> = Vec::new();
+    let mut transferts: Vec<super::vat_transfert::TransfertEcrit> =
+        Vec::with_capacity(members.len());
+    for m in &members {
+        match super::vat_transfert::transfert_du_reglement_in_tx(
+            tx,
+            company_id,
+            super::vat_transfert::PieceRef::SupplierInvoice(m.invoice.id),
+            m.invoice.total_amount,
+            m.invoice.total_amount,
+            kesh_core::accounting::vat_transfert::Issue::Encaissee,
+            m.payable_account_id,
+            groupe_tva,
+            &mut comptes_tva,
+        )
+        .await
+        {
+            Ok(t) => {
+                groupe_tva = t.groupe_suivant;
+                lignes_transfert.extend(t.lignes.iter().cloned());
+                transferts.push(t);
+            }
+            Err(e) => match refus_du_transfert(tx, company_id, m.piece(), e).await? {
+                Ok(r) => return Ok(Err(r)),
+                Err(e) => return Err(e),
+            },
+        }
+    }
+
     // (7) L'écriture : banque (au crédit), une dette par facture (identifiant
     //     croissant), arrondi, écart ; exercice ouvert couvrant la date de
     //     valeur.
@@ -2803,6 +3036,10 @@ async fn pay_supplier_inner(
     // Fournisseur : la banque est au crédit ; `r > 0` et `e > 0` (plus payé
     // que les factures) au débit, négatifs au crédit — le côté qui équilibre.
     push_difference_lines(&mut lines, &accounts, false);
+    // Story 87-2b (AC-5, AC-6) : les lignes de transfert APRÈS l'écart — ce sont
+    // les seules lignes codées de l'écriture ; la relecture du compte d'écart
+    // (`supplier_difference_account_of`) ne lit que les lignes non codées.
+    lines.extend(lignes_transfert);
     let numbers: Vec<String> = members
         .iter()
         .map(|m| m.number.clone().unwrap_or_else(|| m.invoice.id.to_string()))
@@ -2909,15 +3146,11 @@ async fn pay_supplier_inner(
     super::bank_accounts::recheck_open_locked_in_tx(tx, company_id, bank_account_id).await?;
 
     // (11) L'audit : le rapprochement d'abord, puis le paiement de chaque
-    //      facture (les détails de `pay_in_tx_as`, et le groupe).
-    let accepted = super::audit_log::insert_in_tx(
-        tx,
-        NewAuditLogEntry::par(
-            acteur,
-            "reconciliation.accepted",
-            "bank_transaction",
-            bank_transaction_id,
-            Some(serde_json::json!({
+    //      facture (les détails de `pay_in_tx_as`, et le groupe). Story 87-2b
+    //      (AC-11) : `vat_transfer` au rapprochement (le total du groupe, par
+    //      code), `vatTransfer` au paiement de chaque membre (le sien), chacun
+    //      seulement s'il y en a.
+    let mut accepted_details = serde_json::json!({
                 "proposal_type": "supplier_invoice_group",
                 "bank_transaction_id": bank_transaction_id,
                 "journal_entry_id": journal_entry_id,
@@ -2935,11 +3168,34 @@ async fn pay_supplier_inner(
                         "settled_amount": i.amount,
                     }))
                     .collect::<Vec<_>>(),
-            })),
+    });
+    if let (Some(total), Some(o)) = (
+        super::vat_transfert::total_des_transferts(&transferts),
+        accepted_details.as_object_mut(),
+    ) {
+        o.insert("vat_transfer".into(), total);
+    }
+    let accepted = super::audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "reconciliation.accepted",
+            "bank_transaction",
+            bank_transaction_id,
+            Some(accepted_details),
         ),
     )
     .await?;
-    for r in &refs {
+    for (r, t) in refs.iter().zip(&transferts) {
+        let mut details = serde_json::json!({
+            "settlementType": "bank_transfer",
+            "settlementJournalEntryId": journal_entry_id,
+            "settlementJournalEntryLineId": r.line_id,
+            "amount": r.amount.to_string(),
+            "reconciliationAuditId": accepted.id,
+            "grouped": true,
+        });
+        super::vat_transfert::avec_transfert_fournisseur(&mut details, t);
         super::audit_log::insert_in_tx(
             tx,
             NewAuditLogEntry::par(
@@ -2947,14 +3203,7 @@ async fn pay_supplier_inner(
                 "supplier_invoice.paid",
                 "supplier_invoice",
                 r.id,
-                Some(serde_json::json!({
-                    "settlementType": "bank_transfer",
-                    "settlementJournalEntryId": journal_entry_id,
-                    "settlementJournalEntryLineId": r.line_id,
-                    "amount": r.amount.to_string(),
-                    "reconciliationAuditId": accepted.id,
-                    "grouped": true,
-                })),
+                Some(details),
             ),
         )
         .await?;
