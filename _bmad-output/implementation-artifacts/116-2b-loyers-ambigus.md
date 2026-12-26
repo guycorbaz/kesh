@@ -3,12 +3,12 @@
 Status: draft (fiche rédigée, reprise le 2026-12-26 après les réponses du Project Lead ; validation à ouvrir)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
-`epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a et 116-5, le code relu à cette
-tête. Née de la coupe de la 116-2. Les questions portent les numéros du fichier d'epic.*
+`epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
+cette tête. Née de la coupe de la 116-2. Les questions portent les numéros du fichier d'epic.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
-**Aucune migration.** Dépend de : 116-1, 116-2a, 116-5. Bloque : rien.
+mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
+**Aucune migration.** Dépend de : 116-1, 116-5, 116-6, 116-2a. Bloque : rien.
 
 ## Ce qui est déjà décidé (Project Lead, 25 et 26 décembre 2026)
 
@@ -20,8 +20,9 @@ mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branch
 - **D4** — Toute ligne qui propose un loyer alors que d'autres restent ouverts dit clairement **quel mois sera réglé,
   quels mois resteront dus**, et offre d'en choisir un autre. Locataire reconnu ou non. « Il faut que ce soit clairement
   affiché pour éviter des erreurs qui pourraient avoir des conséquences légales. »
-- **D5** — Un nom **douteux** (116-5) n'est pas une identité : le choix ou la confirmation reste demandé.
-- **D6** — Entre factures ordinaires seulement, l'ordre d'imputation reste seul juge, homonymes à part (116-5).
+- **D5** — Un nom **douteux** (116-6) n'est pas une identité : le choix ou la confirmation reste demandé.
+- **D6** — Entre factures ordinaires seulement, l'ordre d'imputation reste seul juge, homonymes et noms proches à part (116-6).
+- **D7** — La borne de 30 jours est **levée pour les loyers** (Q9).
 
 ## Story
 
@@ -35,7 +36,7 @@ afin de ne pas solder la dette d'un autre, ni le mauvais mois.
   note, puis ordre d'imputation. L'écran ne lit que `candidates[0]` (`ReconciliationProposals.svelte` :
   `acceptableCandidate`, `onAccept`, rendu de la ligne), et le dit au-dessus de la liste
   (`reconciliation-labels-priority-hint`).
-- La 116-5 livre la ligne en attente d'un geste : `review` et `row_review` au serveur, `awaitingGesture` et `withChoice` à
+- La 116-6 livre la ligne en attente d'un geste : `review` et `row_review` au serveur, `awaitingGesture` et `withChoice` à
   l'écran. Cette story y ajoute deux raisons, et rien d'autre.
 - **La borne de 30 jours cache les vieux loyers.** `INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL` et `InvoiceDateWindow::check`
   (`kesh-db/src/repositories/reconciliation.rs`) écartent une facture échue depuis plus de 30 jours sans rappel récent, à
@@ -48,8 +49,8 @@ afin de ne pas solder la dette d'un autre, ni le mauvais mois.
 
 **Quatre** : `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation`.
 
-**Coupe proposée, non faite (Q8).** Deux sujets : le choix **obligatoire** (AC-1 à AC-3), devenu petit grâce à la 116-5 ;
-l'**affichage des mois** (AC-4 à AC-8), qui seul touche `kesh-db`. La coupe donnerait une 116-2c.
+La fiche **ne se coupe pas** (Q8, tranchée le 2026-12-26). Un cinquième module ne la découpe pas ; un sixième se signalerait
+au Project Lead avant d'aller plus loin. Aucun n'est en vue.
 
 ## Critères d'acceptation
 
@@ -65,17 +66,24 @@ début commun de quatre caractères, ou un nom douteux, ne suffit pas.
    Le choix se pose si la première candidate est dans E, si E ∪ P compte **au moins deux** factures, dont **au moins un
    loyer**. Il ne se pose pas quand toutes sont des loyers du **même bail** et qu'aucune n'est désignée par la référence ou
    le numéro. Raison : `partial_rent_identified` si P n'est pas vide, `unidentified_payer` sinon.
-   Priorité : `same_name`, puis ces deux raisons, puis la confirmation du nom douteux.
-2. **AC-2 — `invoiceIds`** = E ∪ P, triées comme en 116-5, jamais par ordre d'imputation, qui en mettrait une en avant.
+   Priorité : `several_customers` (116-6), puis ces deux raisons, puis la confirmation du nom douteux.
+2. **AC-2 — `invoiceIds`** = E ∪ P, triées comme en 116-6, jamais par ordre d'imputation, qui en mettrait une en avant.
    L'ordre des `candidates` ne change pas. Les candidates portent `leaseId`.
-3. **AC-3 — Même geste, mêmes règles d'écran** que le choix de la 116-5 : rien de coché, *Accepter* grisé. La phrase du
+3. **AC-3 — Même geste, mêmes règles d'écran** que le choix de la 116-6 : rien de coché, *Accepter* grisé. La phrase du
    haut de page dit l'exception.
 
 ### Mois réglé, mois restant dus
 
-4. **AC-4 (Q9) — Le plus ancien loyer est vraiment proposé.** La borne de 30 jours ne s'applique plus aux factures de loyer
-   (`lease_kind <=> 'rent'`), à la proposition et à l'acceptation, par la même règle en SQL et en Rust. Les autres factures
-   la gardent. L'ordre d'imputation fait le reste.
+4. **AC-4 — Le plus ancien loyer est vraiment proposé.** La borne de 30 jours ne s'applique plus aux factures de loyer
+   (`lease_kind <=> 'rent'`). La proposition remonte alors **sans limite d'ancienneté** à tout loyer validé et non soldé, de
+   l'échu le plus ancien au plus récent ; seul le nombre de factures lues la borne. Les autres factures, décomptes compris,
+   gardent les 30 jours.
+   **Une même règle à la proposition et à l'acceptation** : le prédicat de la requête commune
+   (`unpaid_invoices_in_window_sql`, donc aussi les loyers payés en moins et les loyers dépassés de quelques centimes) et
+   `InvoiceDateWindow::check`, qu'`accept_one_invoice` appelle. La structure que la 116-1 lui passe gagne un second champ,
+   l'ancienneté levée, au lieu d'un booléen de plus. Sans la règle à
+   l'acceptation, un vieux loyer serait proposé puis refusé (`PaymentTooLate`). La borne **haute**, un mois d'avance, ne change pas (116-1). Le règlement
+   groupé et la fiche de la facture n'ont jamais eu de borne d'ancienneté.
 5. **AC-5 — `openRents`** sur chaque candidate de loyer : tous les loyers validés à reste dû positif du **même
    locataire**, elle comprise, tous baux confondus, du plus ancien échu au plus récent : `invoiceId`, `invoiceNumber`,
    `leaseId`, `periodStart`, `periodEnd`, `amountDue`, `dueDate`. Une seule requête pour toute la page. La liste ne dépend
@@ -86,7 +94,7 @@ début commun de quatre caractères, ou un nom douteux, ne suffit pas.
    rappelle la règle (§ « Textes »). Au-delà de six mois, les six plus anciens, puis le nombre et le total des autres.
    Dans un choix obligatoire, l'affichage paraît une fois le choix fait.
 7. **AC-7 — *Choisir un autre loyer*** : bouton de la ligne, facultatif, offert si une autre candidate est un loyer du
-   même locataire. Il ouvre la liste de la 116-5, le loyer proposé coché. La ligne n'attend rien. Après le choix, les
+   même locataire. Il ouvre la liste de la 116-6, le loyer proposé coché. La ligne n'attend rien. Après le choix, les
    mois restant dus se recalculent. Un loyer ouvert qui n'est pas candidat (montant inférieur au paiement, par exemple)
    figure dans la liste sans pouvoir être choisi, avec renvoi à *Régler des factures…*.
 8. **AC-8 — Deux lignes pour le même loyer.** Si les paiements sélectionnés pour une même facture de loyer dépassent son
@@ -108,7 +116,7 @@ décembre sur la ligne que le locataire a désignée, laisse septembre sur l'aut
 
 ## Textes
 
-Les libellés de la liste et de la ligne en attente viennent de la 116-5.
+Les libellés de la liste et de la ligne en attente viennent de la 116-6.
 
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
@@ -134,7 +142,8 @@ loyer, Kesh vous demande de choisir ou de confirmer. »
   `partiel_designe_par_son_numero_meme_bail_choix`, `prefixe_commun_n_est_pas_une_identite`,
   `factures_ordinaires_seules_pas_de_choix`.
 - **`kesh-db`**, `tests/reconciliation_repository.rs` : `loyer_echu_depuis_quatre_mois_propose`,
-  `facture_ordinaire_echue_depuis_quatre_mois_ecartee`, `borne_des_loyers_sql_et_rust_d_accord`,
+  `facture_ordinaire_echue_depuis_quatre_mois_ecartee`, `borne_des_loyers_sql_et_rust_d_accord` (31 jours,
+  un an, dix ans), `decompte_echu_depuis_quatre_mois_ecarte`,
   `loyers_ouverts_du_locataire` (deux baux, partiel, soldé, brouillon, autre société).
 - **`kesh-api`**, `tests/reconciliation_e2e.rs` : `ancien_et_nouveau_locataire`, `avril_non_valide_mars_seul_candidat`,
   `quatre_mois_de_retard_propose_le_plus_ancien` (et `openRents` complet), `accepter_le_loyer_du_mois_choisi` (les
@@ -168,7 +177,7 @@ le même loyer.
 
 ## Tâches
 
-- [ ] **T0** — Relire la 116-2a et la 116-5 livrées ; réponses à Q8 et Q9.
+- [ ] **T0** — Relire les 116-5, 116-6 et 116-2a livrées.
 - [ ] **T1** — Tests rouges ; commit.
 - [ ] **T2** — Dépôt : borne des loyers, loyers ouverts du locataire ; commit.
 - [ ] **T3** — `row_review`, `openRents`, `leaseId`, guide de l'API ; commit.
@@ -178,7 +187,8 @@ le même loyer.
   `faq-et-depannage-utilisateur.tex` : la borne de 30 jours. Règles visibles : quand Kesh oblige à choisir, et ce que la
   liste contient ; un loyer seul face à une facture ordinaire aussi ; loyers du même bail : le plus ancien proposé, sans
   choix obligatoire ; ce que la ligne annonce ; le locataire peut désigner le loyer qu'il paie, sinon le plus ancien échu
-  d'abord (art. 86 et 87 CO) ; lire la communication ; les loyers n'ont pas la limite de 30 jours ; deux paiements pour un
+  d'abord (art. 86 et 87 CO) ; lire la communication ; les loyers n'ont pas la limite de 30 jours et restent
+  proposés tant qu'ils ne sont pas soldés ; un loyer auquel on renonce se solde depuis sa fiche ; deux paiements pour un
   même loyer ; un autre mois d'un montant différent se règle par *Régler des factures…* ; valider les loyers du mois avant
   de rapprocher ; corriger une erreur (annuler le rapprochement) ; en cas de mise en demeure, vérifier l'imputation avant
   d'accepter.
@@ -187,12 +197,15 @@ le même loyer.
 
 ## Dev Notes
 
-- **Angles morts assumés** : un nom court contenu par hasard dans celui du payeur vaut identité, et la ligne montre le nom ;
+- **Angles morts assumés** : un nom court contenu par hasard dans celui du payeur vaut identité s'il est le seul reconnu parmi
+  les candidates, et la ligne montre le nom ;
   un cotitulaire ou un conjoint n'est pas reconnu (Q6) ; un arriéré d'un montant **différent** passe après le loyer au
   montant exact, mais la ligne le montre restant dû ; Kesh ne connaît ni les poursuites ni une désignation faite hors du
   virement ; les mois restant dus d'une ligne ne tiennent pas compte des autres lignes encore à accepter ; `openRents`
   ignore les factures ordinaires et les frais de rappel du locataire ; la lecture des candidates au montant exact s'arrête à
   50 factures par paiement, et le champ de recherche de *Régler des factures…* atteint les autres ; un client de l'API peut ignorer `review`.
+- **Ancienneté sans limite** : Kesh ne connaît pas la prescription ; un très vieux loyer jamais soldé passe en tête pour son
+  locataire. Au-delà de 50 factures au même montant, ce sont les plus récentes que la lecture laisse de côté.
 - **Conséquence de l'AC-4** : le loyer impayé d'un ancien locataire reste candidat des mois durant. Un paiement inconnu du
   même montant demandera donc plus souvent un choix : c'est l'effet voulu.
 - **Sauvegarde, export, audit** : rien ne change ; l'audit du rapprochement nomme la facture réglée.
@@ -208,19 +221,14 @@ le même loyer.
 
 ## Questions au Project Lead (numéros de l'epic)
 
-Tranchées le 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4). Ouvertes :
-
-- **Q8** — Couper la fiche : 116-2b (choix obligatoire) et 116-2c (mois réglé et restant dus) ? **Recommandation : non**,
-  si la 116-5 livre la ligne en attente : le choix obligatoire se réduit alors à deux raisons de plus. **Oui** sinon.
-- **Q9** — Lever la borne de 30 jours pour les loyers (AC-4) ? **Recommandation : oui** ; sans cela, Kesh ne propose pas
-  le plus ancien loyer d'un locataire très en retard.
+Toutes tranchées le 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4), **Q8** (pas de coupe), **Q9** (borne levée, AC-4).
 
 ## Notes de version
 
 - Quand le payeur n'est pas reconnu avec certitude et qu'un loyer n'est pas la seule facture possible, Kesh montre les
   clients et les périodes et demande de choisir.
 - La ligne d'un loyer dit quel mois sera réglé et lesquels resteront dus, et permet d'en choisir un autre.
-- Un loyer impayé reste proposé au rapprochement au-delà de 30 jours après son échéance.
+- Un loyer impayé reste proposé au rapprochement tant qu'il n'est pas soldé, sans la limite de 30 jours après l'échéance.
 - API : `leaseId` et `openRents` dans les candidates ; deux raisons de plus dans `review`.
 
 ## Change Log
@@ -229,6 +237,11 @@ Tranchées le 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4). Ouvertes :
 - 2026-12-26 — Réponses du Project Lead : règle du choix élargie à une facture ordinaire, exception du même bail, affichage
   des mois restant dus et choix facultatif, deux virements pour un même loyer, nom douteux ; borne de 30 jours à lever pour
   les loyers (Q9). Le mécanisme de choix passe à la 116-5. Contenu neuf écrit avant toute validation.
+- 2026-12-26 — **Décisions du Project Lead** : Q8, la fiche n'est pas coupée ; Q9, la borne est levée, sans limite
+  d'ancienneté, à la proposition comme à l'acceptation. La ligne en attente vient désormais de la 116-6, née de la coupe de
+  la 116-5. Release : 0.31.0. 8 critères, 8 tâches (T0 à T7), 11 mutations. Deux loyers partiels
+  de deux locataires au nom proche relèvent de la 116-6 (`several_customers`), non de cette fiche. Aucune passe de validation
+  encore.
 
 ## Dev Agent Record
 
