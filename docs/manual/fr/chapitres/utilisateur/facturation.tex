@@ -845,7 +845,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
     \item La fiche affiche ensuite \emph{Envoyée le}, la date et le destinataire. Le bouton devient \emph{Renvoyer par e-mail}~; chaque renvoi est daté et inscrit au journal d'audit. % R236 % R237
     \item «~Envoyée~» veut dire remise au serveur d'envoi, non reçue. Un rebond (adresse fausse, boîte pleine) n'apparaît pas dans Kesh. % R238
     \item Serveur injoignable~: un message le dit, la facture n'est pas marquée envoyée, et vous pouvez réessayer. % R239
-    \item Sans réponse du serveur en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % R1844
+    \item Sans réponse du serveur d'envoi en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % R1844
     \item Kesh limite le nombre d'envois dans un court délai. % R240
     \item Un bouton grisé signale un envoi non configuré (\texttt{KESH\_SMTP\_*}~; manuel d'administration, «~Envoi de factures par e-mail~»). % R241
     \item L'adresse de réponse est l'e-mail de la société (\S\ref{sec:coordonnees-emetteur}). % R242
@@ -1149,8 +1149,11 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336
     \item L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R337
     \item Un lot compte 20 factures au plus, chacune à son prochain niveau. % R338
-    \item Sans réponse du serveur en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % R1845
-    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % R1846
+    \item Sans réponse du serveur d'envoi en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % R1845
+    \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes du serveur d'envoi. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % R1846
+    \item Si la réponse de Kesh n'arrive pas à votre navigateur (coupure du réseau, attente trop longue), Kesh ne peut pas vous dire si l'e-mail est parti. La fenêtre se ferme, un texte retouché est perdu, la sélection du lot est vidée. Un avis nomme les factures. Il s'affiche aussi quand rien n'est parti, par exemple hors ligne. % R1985
+    \item Attendez alors deux minutes, puis cliquez sur \emph{Relire}. Une facture qui a quitté la liste, ou dont le dernier rappel date d'aujourd'hui, a reçu son rappel~; l'historique de sa fiche le confirme (\S\ref{sec:historique-rappels}). Une facture réglée ou suspendue entre-temps quitte aussi la liste, et un autre rappel du même jour porte la même date. Sinon, l'e-mail a pu partir quand même~: demandez au destinataire. S'il l'a reçu, enregistrez-le par \emph{Rappel manuel}~; sinon, renvoyez-le. Kesh n'empêche pas un second envoi. % R1986
+    \item L'avis reste jusqu'à ce que vous quittiez la page. Une facture en sort quand un nouvel envoi réussit pour elle, ou quand vous enregistrez son rappel manuel~; l'avis disparaît avec la dernière. % R1987
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3. % R342

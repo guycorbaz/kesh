@@ -32,7 +32,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/accounts/groups/+page.svelte': 1,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
 	'routes/(app)/invoices/due-dates/+page.svelte': 1,
-	'routes/(app)/invoices/reminders/+page.svelte': 1,
+	// Story 118-1 (#2270) : l'erreur de chargement, et l'envoi dont la réponse s'est perdue.
+	'routes/(app)/invoices/reminders/+page.svelte': 2,
 	'routes/(app)/credit-notes/+page.svelte': 1,
 	'routes/(app)/payment-batches/+page.svelte': 2,
 	'routes/(app)/supplier-invoices/import/+page.svelte': 1,

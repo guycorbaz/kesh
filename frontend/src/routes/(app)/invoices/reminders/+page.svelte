@@ -3,6 +3,10 @@
   Liste des factures à rappeler (groupées par débiteur) + envoi e-mail unitaire
   (aperçu éditable, choix de niveau) + envoi lot { accepted, failed } + rappel
   manuel. Anti-double-submit = protection critique (le backend n'en a aucune).
+
+  Story 118-1 (#2270) — quand la réponse d'un envoi se perd, seul ou en lot, la page
+  ne dit plus « échec » : la fenêtre se ferme (ou la sélection se vide), un avis nomme
+  les factures et la liste se relit. Kesh avertit, il n'empêche pas un second envoi.
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
@@ -12,6 +16,7 @@
 
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -67,6 +72,13 @@
 	let savingManual = $state(false);
 
 	let batchReport = $state<SendReminderBatchResponse | null>(null);
+
+	/**
+	 * 118-1 (#2270) — les factures dont un envoi n'a pas eu de réponse : identifiant → numéro affiché.
+	 * Le numéro est gardé ici, car la facture peut quitter la liste relue. L'avis reste jusqu'à ce qu'on
+	 * quitte la page, ou qu'un envoi réussi ou un rappel manuel enregistré en retire les factures.
+	 */
+	let unknownInvoices = $state<Map<number, string>>(new Map());
 
 	// --- Modale envoi unitaire ---
 	let sendOpen = $state(false);
@@ -170,18 +182,57 @@
 
 	const overCap = $derived(selected.size > BATCH_CAP);
 
+	// --- Issue inconnue d'un envoi (118-1, #2270) ---
+
+	/**
+	 * Vrai si l'échec d'un envoi ne dit pas si l'e-mail est parti : réponse perdue, ou exception qui n'est
+	 * pas une `ApiError`. Règle étroite, voir le doc-comment d'`isUnknownOutcome`.
+	 */
+	function sendOutcomeUnknown(err: unknown): boolean {
+		return !isApiError(err) || isUnknownOutcome(err);
+	}
+
+	/** Nomme ces factures dans l'avis, PUIS relit la liste : l'avis ne dépend pas de la relecture. */
+	async function reportUnknownOutcome(invoices: ReminderCandidate[]) {
+		const next = new Map(unknownInvoices);
+		for (const inv of invoices) next.set(inv.invoiceId, invoiceLabel(inv));
+		unknownInvoices = next;
+		await load();
+	}
+
+	/** Un geste réussi pour ces factures les retire de l'avis ; vidé, il disparaît. */
+	function clearUnknownOutcome(invoiceIds: number[]) {
+		const next = new Map(unknownInvoices);
+		for (const id of invoiceIds) next.delete(id);
+		unknownInvoices = next;
+	}
+
 	// --- Envoi lot (anti-double-submit couches A/C) ---
 	async function submitBatch() {
 		if (occupe || selected.size === 0 || overCap) return; // (A) + (C) garde
 		batchSending = true; // (C) avant l'appel
 		batchReport = null;
+		// 118-1 : lues avant l'appel, l'avis les nomme si la réponse se perd.
+		const sent = groups.flatMap((g) => g.invoices).filter((inv) => selected.has(inv.invoiceId));
 		try {
 			const res = await sendReminderBatch([...selected]);
-			batchReport = res;
 			selected = new Set();
+			// 118-1 (D9) : un corps coupé rend `undefined`, sans dire ce qui est parti.
+			if (!res) {
+				await reportUnknownOutcome(sent);
+				return;
+			}
+			batchReport = res;
+			clearUnknownOutcome(res.accepted.map((a) => a.invoiceId));
 			await load();
 		} catch (err) {
-			if (isApiError(err)) notifyError(err.message);
+			if (sendOutcomeUnknown(err)) {
+				// 118-1 (D8) : renvoyer demande de recocher.
+				selected = new Set();
+				await reportUnknownOutcome(sent);
+			} else if (isApiError(err)) {
+				notifyError(err.message);
+			}
 		} finally {
 			batchSending = false; // (C) finally
 		}
@@ -241,6 +292,7 @@
 		if (!sendTarget || sendingUnit) return; // (C) ré-entrance
 		sendingUnit = true; // (C)
 		sendError = '';
+		const target = sendTarget;
 		try {
 			// Story 25-4-b2 (#416) : les montants de l'aperçu repartent avec le texte —
 			// si un règlement est arrivé entre-temps, le serveur refuse (409
@@ -249,7 +301,7 @@
 			// Story 67-1b (AC 4) : `feeAmount` part avec les montants de l'aperçu rendu à
 			// CE `feeAmount` — le dialogue retient l'envoi tant que l'aperçu affiché n'est
 			// pas celui du champ.
-			await sendReminder(sendTarget.invoiceId, {
+			await sendReminder(target.invoiceId, {
 				levelNumber,
 				subject,
 				body,
@@ -259,9 +311,15 @@
 			});
 			notifySuccess(i18nMsg('reminders-send-success', 'Rappel envoyé'));
 			sendOpen = false;
+			clearUnknownOutcome([target.invoiceId]);
 			await load();
 		} catch (err) {
-			if (isApiError(err)) {
+			if (sendOutcomeUnknown(err)) {
+				// 118-1 (#2270) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la
+				// fenêtre ouverte inviterait à renvoyer : on la ferme, l'avis prend le relais.
+				sendOpen = false;
+				await reportUnknownOutcome([target]);
+			} else if (isApiError(err)) {
 				// Codes post-SMTP « e-mail parti » (unitaire) : l'e-mail est
 				// irréversiblement parti chez le débiteur, mais l'enregistrement a
 				// échoué → NE JAMAIS reproposer l'envoi (un ré-essai renverrait un
@@ -276,8 +334,9 @@
 					sendOpen = false;
 					await load();
 				} else {
-					// Erreur avant/pendant l'envoi (l'e-mail n'est PAS parti) : rester
-					// dans la modale, l'utilisateur peut corriger et réessayer.
+					// Refus certain de Kesh : rester dans la modale, l'utilisateur peut
+					// corriger et réessayer. L'e-mail n'est pas parti, sauf si le serveur
+					// d'envoi a tardé (`SMTP_SEND_FAILED`) : le message le dit alors.
 					sendError = err.message;
 				}
 			}
@@ -303,11 +362,12 @@
 		if (!manualTarget || savingManual) return; // (C)
 		savingManual = true; // (C)
 		manualError = '';
+		const target = manualTarget;
 		try {
 			// Story 67-1b (AC 4, AC 5) : `feeAmount` explicite quand le dialogue connaît
 			// les frais du niveau ; un refus (`REMINDER_SENT_BEFORE_LAST`,
 			// `REMINDER_FEE_AMOUNT_INVALID`, niveau inexistant) reste dans le dialogue.
-			await recordManualReminder(manualTarget.invoiceId, {
+			await recordManualReminder(target.invoiceId, {
 				levelNumber,
 				sentAt,
 				note,
@@ -315,6 +375,8 @@
 			});
 			notifySuccess(i18nMsg('reminders-manual-success', 'Rappel manuel enregistré'));
 			manualOpen = false;
+			// 118-1 (D6) : c'est ce qu'on enregistre quand le destinataire a bien reçu l'e-mail.
+			clearUnknownOutcome([target.invoiceId]);
 			await load();
 		} catch (err) {
 			if (isApiError(err)) manualError = err.message;
@@ -371,6 +433,31 @@
 
 		{#if batchReport}
 			<ReminderBatchReport report={batchReport} />
+		{/if}
+
+		{#if unknownInvoices.size > 0}
+			<!-- 118-1 (#2270) : hors de la chaîne « chargement / erreur / liste », pour rester visible
+			     pendant la relecture et après son échec. -->
+			<div class="mb-4">
+				<Notice tone="erreur" data-testid="reminders-outcome-unknown">
+					{i18nMsg(
+						'reminders-outcome-unknown',
+						'Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.',
+						{ invoices: [...unknownInvoices.values()].join(', ') },
+					)}
+					{#snippet action()}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={occupe}
+							data-testid="reminders-outcome-unknown-reread"
+							onclick={() => void load()}
+						>
+							{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+						</Button>
+					{/snippet}
+				</Notice>
+			</div>
 		{/if}
 
 		{#if loading}

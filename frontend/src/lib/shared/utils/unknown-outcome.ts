@@ -16,8 +16,9 @@ import { isApiError } from './api-error';
  * Vrai si l'échec laisse l'issue de l'opération **inconnue** : la réponse n'est
  * pas arrivée (délai du client dépassé, `TIMEOUT` ; connexion coupée,
  * `NETWORK_ERROR` — tous deux `status: 0`) ou un proxy inverse a abandonné
- * l'attente (502, 504 — Kesh n'émet ni l'un ni l'autre). Le serveur, lui, peut
- * être allé au bout de l'opération.
+ * l'attente (502, 504 — les routes qui emploient cette règle n'émettent ni l'un ni
+ * l'autre ; celles des prestataires bancaires, elles, rendent des 502). Le serveur, lui,
+ * peut être allé au bout de l'opération.
  *
  * Faux pour toute erreur qui n'est pas une `ApiError` : à l'appelant de dire
  * ce qu'il en fait (la sauvegarde la traite aussi en issue inconnue, l'import
@@ -25,6 +26,11 @@ import { isApiError } from './api-error';
  * envoi MCP porte une version (un rejeu rend 409), une sauvegarde en double ne fait
  * aucun tort. Pour une écriture qu'un rejeu doublerait, voir
  * {@link isSettlementOutcomeUnknown}.
+ *
+ * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie cette règle étroite, bien
+ * qu'un rejeu envoie un second e-mail : un 503 de Kesh y précède tout envoi, et un 500
+ * `SMTP_SEND_FAILED` dit déjà que le message a pu partir. La règle large fermerait la fenêtre,
+ * et perdrait le texte retouché, pour un simple refus du serveur d'envoi.
  */
 export function isUnknownOutcome(err: unknown): boolean {
 	if (!isApiError(err)) return false;
