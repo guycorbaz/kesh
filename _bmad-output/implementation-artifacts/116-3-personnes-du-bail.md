@@ -1,6 +1,6 @@
 # Story 116-3 : personnes du bail
 
-Status: draft (fiche rédigée ; validation à ouvrir)
+Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, `modele-baux-charges.md` (§ 4.2), les fiches 80-4b et 80-4c, le code relu à cette tête.
@@ -13,8 +13,8 @@ mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branch
 ## Ce qui est déjà décidé
 
 - **D1** — Un bail a un ou plusieurs locataires. La fiche note les cotitulaires, le conjoint, le garant et les occupants.
-- **D2** — La facture garde un **seul destinataire** : le locataire de la fiche (`contact_id`). Une seule créance, jamais
-  répartie.
+- **D2** — La facture garde un **seul destinataire** et n'imprime qu'**un seul nom** : le locataire de la fiche
+  (`contact_id`). Une seule créance, jamais répartie (Q5, tranchée le 2026-12-26).
 - **D3** — On ne change pas le destinataire d'un bail existant (80-4b).
 - **D4** — Kesh n'écrit aucun courrier à ces personnes.
 - **D5** — Les personnes sont des **contacts** existants ; Kesh n'en crée aucun depuis la fiche.
@@ -36,7 +36,7 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 - `contacts::archive` ne contrôle aucun usage : un contact lié à un bail s'archive.
 - **Impression** : le bloc du destinataire a un nom et des lignes d'adresse libres (`InvoicePdfData.debtor_name`,
   `debtor_address_lines`) ; il **pourrait** porter d'autres noms. La QR-facture n'a qu'un débiteur. Le PDF d'une facture
-  validée est figé. Voir Q1.
+  validée est figé. Un seul nom s'imprime (D2).
 - Le manuel dit : « Une fiche a un seul locataire… créez un contact « A et B » » (marqueur `R582`).
 - La fiche de bail n'a jamais été publiée : son contrat d'API peut encore changer sans rupture.
 
@@ -49,16 +49,18 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 ### Base
 
 1. **AC-1 — Table `lease_parties`** : `id` ; `lease_id` et `contact_id`, clés étrangères `RESTRICT` ; `role`, `CHECK` sur
-   `tenant` (cotitulaire), `spouse`, `guarantor`, `occupant` ; `created_at` ; unique `(lease_id, contact_id)`. Aucune part,
+   `tenant` (cotitulaire), `spouse`, `guarantor`, `occupant`, comparé **en binaire** (`BINARY`), la collation ignorant la
+   casse ; `created_at` ; unique `(lease_id, contact_id)`. Aucune part,
    aucun montant.
 2. **AC-2 — Deux colonnes de `leases`** : `family_home` (booléen, faux par défaut) et `joint_liability` (booléen ou vide,
-   vide = « non renseigné »).
+   vide = « non renseigné »). `previous_lease_id`, que le modèle place aussi ici, attend l'Epic 117.
 
 ### Serveur
 
 3. **AC-3 — Lecture et écriture avec la fiche.** Le corps et la réponse du bail portent `parties` (`contactId`, `role` ;
    la réponse ajoute le nom et l'état d'archivage du contact), `familyHome`, `jointLiability`. Facultatifs à la création ;
-   **obligatoires au `PUT`** (`jointLiability` peut valoir `null`), pour qu'un appel ancien n'efface rien en silence.
+   **obligatoires au `PUT`** (`jointLiability` peut valoir `null`), pour qu'un appel ancien n'efface rien en silence. La
+   **liste** `GET /leases` ne porte pas `parties` : le détail seul.
 4. **AC-4 — Remplacement en bloc** sous le verrou de la fiche, dans la transaction de la mise à jour, avec le contrôle de
    version existant. Un `PUT` identique n'écrit rien (`is_no_op_change` compare aussi les personnes, sans l'ordre).
 5. **AC-5 — Refus**, avec l'indice de la ligne en cause :
@@ -68,6 +70,9 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
    - deux fois le même contact : `LEASE_PARTY_DUPLICATE` ;
    - le destinataire de la fiche : `LEASE_PARTY_IS_TENANT` ;
    - plus de 20 personnes : `LEASE_PARTY_TOO_MANY`.
+
+   Une contrainte de la base heurtée par une course (doublon, contact disparu) se traduit dans ces mêmes refus, jamais en
+   500, comme `uq_lease_rents_lease_date` (`kesh-db/src/errors.rs`).
 6. **AC-6 — Aucune facture ne change** : destinataire, QR-facture, PDF, rappels et rapprochement ne lisent pas ces
    personnes. Leur modification reste permise après des factures.
 7. **AC-7 — Fiche archivée** : figée, personnes comprises (refus existant).
@@ -101,20 +106,31 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 | `leases-party-invalid` | Ce contact n’existe pas dans cette société. | Dieser Kontakt existiert in dieser Firma nicht. | Questo contatto non esiste in questa società. | This contact does not exist in this company. |
 | `leases-party-archived` | Ce contact est archivé : réactivez-le pour l’ajouter. | Dieser Kontakt ist archiviert: Reaktivieren Sie ihn, um ihn hinzuzufügen. | Questo contatto è archiviato: riattivarlo per aggiungerlo. | This contact is archived: reactivate it to add it. |
 | `leases-party-too-many` | Une fiche admet 20 personnes au plus. | Ein Mietvertrag lässt höchstens 20 Personen zu. | Un contratto ammette al massimo 20 persone. | A lease allows 20 people at most. |
+| `leases-party-recipient` | Destinataire des factures | Rechnungsempfänger | Destinatario delle fatture | Invoice recipient |
+| `leases-party-contact` | Personne | Person | Persona | Person |
+| `leases-party-role` | Rôle | Rolle | Ruolo | Role |
+| `leases-party-remove` | Retirer | Entfernen | Rimuovere | Remove |
+| `leases-party-archived-mention` | archivé | archiviert | archiviato | archived |
 | `leases-family-home` | Logement de la famille | Familienwohnung | Abitazione familiare | Family home |
 | `leases-joint-liability` | Solidarité entre locataires | Solidarhaftung der Mieter | Solidarietà tra inquilini | Joint liability of tenants |
 | `leases-joint-liability-unknown` | Non renseigné | Nicht angegeben | Non indicato | Not specified |
+| `leases-joint-liability-yes` | Oui | Ja | Sì | Yes |
+| `leases-joint-liability-no` | Non | Nein | No | No |
 | `leases-parties-memo` | Ces indications sont un aide-mémoire : Kesh n’en tire aucun calcul ni aucun envoi. | Diese Angaben dienen als Gedächtnisstütze: Kesh leitet daraus weder Berechnungen noch Versände ab. | Queste indicazioni sono un promemoria: Kesh non ne ricava alcun calcolo né invio. | These entries are a reminder: Kesh derives no calculation or mailing from them. |
+
+Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archivé », elle sert à la place (T5).
 
 ## Tests et mutations
 
 - **`kesh-db`**, `tests/leases_repository.rs` : `personnes_creees_et_relues`, `remplacement_en_bloc`,
-  `put_identique_n_ecrit_rien`, `role_inconnu_refuse_par_la_base`, `doublon_refuse_par_la_base`, `ordre_de_vidage`.
+  `put_identique_n_ecrit_rien`, `role_inconnu_refuse_par_la_base` (« Tenant » compris), `doublon_refuse_par_la_base`, `ordre_de_vidage`.
 - **Concurrence** : `deux_modifications_des_personnes` — même version, un seul aboutit, la liste n'est jamais mêlée.
 - **`kesh-api`**, `tests/leases_e2e.rs` : un test par refus de l'AC-5 ; `contact_archive_deja_lie_admis` ;
   `put_sans_parties_refuse` ; `contact_d_une_autre_societe_refuse` ; `fiche_archivee_figee` ;
-  `facture_inchangee_apres_ajout_d_un_cotitulaire` ; `audit_porte_les_personnes`.
-- **Sauvegarde et exports** : aller et retour complet avec une fiche à trois personnes ; import d'une sauvegarde sans la
+  `facture_inchangee_apres_ajout_d_un_cotitulaire` ; `audit_porte_les_personnes` ; `liste_sans_parties` ;
+  `course_sur_un_doublon_refus_et_non_500`. Les tests existants du `PUT` reçoivent les trois champs.
+- **Sauvegarde et exports** : aller et retour complet avec une fiche à trois personnes, et les trois états de
+  `joint_liability` (vide compris) dans la sauvegarde et le CSV ; import d'une sauvegarde sans la
   table.
 - **Migration**, `tests/migrations_upgrade_path.rs` : montée sur une base peuplée de baux ; SQL de retour exécuté.
 - **Vitest** : `LeaseForm.test.ts`, `lease-helpers.test.ts`. **Playwright** : `leases.spec.ts`, ajout, refus, retrait,
@@ -135,20 +151,22 @@ rôle Consultation.
 
 ## Tâches
 
-- [ ] **T0** — Relire la 80-4b et la 80-4c livrées ; réponse à Q1 ; recompter tables et migrations.
-- [ ] **T1** — Tests rouges ; commit.
+- [ ] **T0** — Relire la 80-4b et la 80-4c livrées ; recompter tables et migrations.
+- [ ] **T1** — Tests rouges, corps des tests existants du `PUT` compris ; commit.
 - [ ] **T2 — Migration** et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, empreinte
   `migrations.sha384`, squash, `test_schema_guard.rs`, ligne d'audit et ses deux totaux (P5), sites positionnels (P6), DDL
   seul, rien au registre des rejeux (P7), aucune migration publiée touchée (P8). Commit.
 - [ ] **T3** — Dépôt, sauvegarde, import ; commit.
 - [ ] **T4** — Routes, refus, audit, exports, guide de l'API ; commit.
 - [ ] **T5** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement) : `factures-recurrentes.tex`, section de la fiche et `sec:bail-limites`, dont la
-  règle `R582` se récrit. Règles visibles : qui se note ici et avec quel rôle ; la facture va au seul destinataire ; Kesh
+- [ ] **T6 — Manuel** (`.tex` seulement). `factures-recurrentes.tex` : section de la fiche et `sec:bail-limites`, dont la
+  règle `R582` se récrit. `exports-de-souverainete.tex` : `lease_parties.csv` dans la liste des baux.
+  `administration/mise-a-jour-de-kesh.tex` : la migration (paragraphe, total recompté, retour) et le paragraphe « Les fiches
+  de bail », où « Deux locataires d'un même bail… se saisissent comme un seul contact » devient faux. Règles visibles : qui se note ici et avec quel rôle ; la facture va au seul destinataire ; Kesh
   ne répartit pas le loyer ; un contact ne figure qu'une fois et n'est pas le destinataire ; 20 personnes au plus ; un
   contact archivé ne s'ajoute pas ; les deux aide-mémoire n'ont aucun effet ; une fiche archivée est figée ; Kesh n'écrit
   à aucune de ces personnes ; le paiement d'un cotitulaire n'est pas reconnu par son nom ; pour voir deux noms sur la
-  facture, créer un contact « A et B ».
+  facture, créer un contact « A et B », puisqu'elle n'en imprime qu'un.
 - [ ] **T7** — Mutations, recette visuelle.
 - [ ] **T8** — Gate complet (`kesh-db`), E2E complet, Dev Agent Record, push de la branche `story/…`.
 
@@ -158,21 +176,22 @@ rôle Consultation.
   une personne à deux rôles n'en porte qu'un ; aucun contrôle de cohérence entre « logement de la famille » et la présence
   d'un conjoint.
 - **Données personnelles** : un garant devient un contact de la société et figure dans les exports, comme tout contact.
-- **Périmètre exclu** : impression de plusieurs noms (Q1), reconnaissance du payeur par ces personnes (Q2), part de
+- **Périmètre exclu** : impression de plusieurs noms (D2), reconnaissance du payeur par ces personnes (Q6), part de
   loyer, garantie de loyer, changement de locataire (Epic 117), création d'un contact depuis la fiche.
 
 ### Écarts entre l'epic et le code
 
 1. Le modèle nomme le rôle `tenant` pour un cotitulaire, alors que le destinataire est aussi « locataire » : le refus
    `LEASE_PARTY_IS_TENANT` et les libellés lèvent la confusion.
-2. Le PDF pourrait imprimer plusieurs noms sans refonte ; la QR-facture, non.
+2. Le PDF pourrait imprimer plusieurs noms sans refonte ; la QR-facture, non. La décision est d'en garder un seul.
+3. Le modèle ajoute trois colonnes à `leases` ; la troisième, `previous_lease_id`, va à l'Epic 117, qui la lit.
 
-## Questions au Project Lead
+## Questions au Project Lead (numéros de l'epic)
 
-- **Q1** — Imprimer les cotitulaires dans le bloc d'adresse de la facture ? **Recommandation : non** pour cette release :
-  la facture et la QR-facture nommeraient des débiteurs différents. Le contact « A et B » couvre le besoin.
-- **Q2** — Reconnaître au rapprochement le nom d'un cotitulaire ou du conjoint ? **Recommandation : oui, à l'Epic 117**,
-  par une issue à part.
+Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effet sur cette fiche :
+
+- **Q6** — Reconnaître au rapprochement le nom d'un cotitulaire ou du conjoint ? **Recommandation : oui, à l'Epic 117**,
+  par une issue à part. D'ici là, le numéro de la facture dans la communication (116-5) suffit à la désigner.
 
 ## Notes de version
 
@@ -183,6 +202,12 @@ rôle Consultation.
 ## Change Log
 
 - 2026-12-26 — Fiche rédigée.
+- 2026-12-26 — **Réponse du Project Lead** : Q5, un seul nom sur la facture.
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e116/validation-116-1-2a-3-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 1,
+  LOW 6, aucun réfuté, tous corrigés. **MEDIUM** : M1, trois passages de manuel ajoutés (exports, migration, fiches de
+  bail). **LOW** : comparaison binaire du rôle (L1) ; libellés manquants (L2) ; `previous_lease_id` (L3) ; liste sans
+  `parties`, tests du `PUT` (L4) ; trois états de la solidarité (L5) ; contraintes traduites en refus (L6). Après la passe :
+  12 critères, 9 tâches (T0 à T8), 5 mutations.
 
 ## Dev Agent Record
 
