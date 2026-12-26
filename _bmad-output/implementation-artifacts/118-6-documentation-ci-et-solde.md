@@ -115,7 +115,7 @@ Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 - La fenêtre du rappel manuel n'est pas bornée en hauteur. *(118-2.)* À ouvrir.
 - Les champs du rappel manuel restent modifiables pendant l'enregistrement. *(118-2.)* À ouvrir.
 - Le compte-rendu d'un lot de rappels nomme les factures par leur identifiant interne. *(118-8.)* À ouvrir.
-- Un niveau de rappel créé par l'API avant le semis bloque la liste. *(118-8.)* L'orchestrateur le rejoue à part, puis l'ouvre s'il se confirme.
+- Un niveau de rappel créé par l'API avant le semis bloque la liste. *(118-8.)* Reproduit le 2026-12-26 ; issue à ouvrir.
 
 ## Critères d'acceptation
 
