@@ -31,8 +31,8 @@ par défaut, un aperçu avant toute écriture. Il vaut pour toute la Suisse : ri
 | | **Epic 80** (ce fichier) | **Epic 116** (numéro provisoire) | **Epic 117** (numéro provisoire) |
 |---|---|---|---|
 | Release | 0.31.0 | 0.31.0, la même | la release `b` suivante, sans tarder |
-| Contenu | immeubles et objets ; fiche de bail reprise (un bail = un objet, périodicité, ordre permanent, régime daté) ; lot par période ; écran et PDF du lot ; menu « Loyers et baux » | règlement admis dès le 25 du mois précédent ; paiement partiel par défaut ; personnes du bail (plusieurs locataires) | acompte et forfait d'abord ; puis prorata et changement de locataire assisté |
-| Stories | quatre closes, dix neuves, solde comprise : **quatorze** | **sept**, solde comprise | **cinq**, solde comprise |
+| Contenu | immeubles et objets ; fiche de bail reprise (un bail = un objet, périodicité, ordre permanent, régime daté) ; lot par période ; écran et PDF du lot ; menu « Loyers et baux » | règlement admis dès le 25 du mois précédent ; paiement partiel par défaut ; personnes du bail (plusieurs locataires) | acompte et forfait d'abord ; puis prorata et changement de locataire assisté ; historique des loyers et suivi des envois |
+| Stories | quatre closes, dix neuves, solde comprise : **quatorze** | **sept**, solde comprise | **cinq** au tableau, solde comprise, plus les ajouts décidés le 2026-12-26 : dix à douze, à découper au lancement |
 
 **Quatorze stories** : la borne de dix est dépassée par décision du Project Lead du 2026-12-26, qui a accepté la coupe de la
 80-5a, puis celle de la 80-4c, puis a demandé le menu « Loyers et baux » (80-6), et a partagé la 80-5b en deux (80-5b
@@ -443,9 +443,22 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 
 - **À étudier avant la 117-1a** : ce que les acomptes partagent avec l'Epic 72 (comptes clients) ; le remboursement d'un
   solde au locataire comme facture fournisseur à son nom, qui demande d'y admettre un compte de passif.
-- **Décidé par le Project Lead le 2026-12-26** : signaler en haut de l'écran « Loyers du mois » les loyers des mois passés
-  restés non facturés. D'ici là, cet écran (80-5c) ne rappelle un loyer manqué que pendant les mois de sa période ;
-  ensuite, il faut rouvrir le mois où elle commence. Non conçu ; story à placer au lancement de l'epic.
+- **Ajouts décidés par le Project Lead le 2026-12-26**, sans conception ni fiche ; stories à placer au lancement :
+  1. **Historique des loyers sur la fiche du bail**, une ligne par période : loyer, date d'envoi, date ou dates de paiement,
+     reste dû, état (payé, payé en moins, en retard, non facturé). Il **remplace** le suivi séparé des loyers payés en
+     moins, renvoyé ici par l'Epic 116 : leur nombre et le total manquant sur douze mois, différences abandonnées
+     comprises, y figurent.
+  2. **Avertissement en haut de l'écran « Loyers du mois »** : les loyers des mois passés restés non facturés. Il est gardé
+     en plus de l'historique. D'ici là, cet écran (80-5c) ne rappelle un loyer manqué que pendant les mois de sa période ;
+     ensuite, il faut rouvrir le mois où elle commence.
+  3. **PDF de cet historique.**
+  4. **Bouton « Marquer comme envoyées »** pour les factures du mois imprimées et postées. Aujourd'hui, Kesh ne connaît que
+     le dernier envoi par e-mail (`invoices.emailed_at`, posé par `mark_emailed` seul) ; aucune route ne marque un envoi
+     par la poste. Lien avec **#1236** (état « envoyée »), qui prévoit ce bouton facture par facture et une migration : à
+     accorder au lancement, pour qu'il n'y ait qu'une date d'envoi.
+- **Taille, à trancher au lancement.** Les cinq stories du tableau, ces ajouts et les renvois de l'Epic 116 (un virement
+  pour plusieurs loyers, nom d'un cotitulaire reconnu) font dix à douze stories, par estimation : la borne de huit à dix
+  est atteinte ou dépassée. L'epic se découpe au lancement, ou reçoit une dérogation.
 - 117-1a attend la réponse du contributeur de la TVA sur l'acompte.
 - **Risque.** 117-1a lève un refus qui protège toutes les factures : un compte qui n'est pas de produit sur une ligne.
   L'exception est bornée à une nature que seul le serveur pose ; un test de mutation la tient sur une facture
