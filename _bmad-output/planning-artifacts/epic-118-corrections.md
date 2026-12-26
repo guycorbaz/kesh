@@ -62,7 +62,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | 118-6 | 5 | — | 2 |
 | **Total** | **14** | **5** | **4** |
 
-- **15 → 14 le 2026-12-26** : #731 est traitée en partie à la 118-6 et reste ouverte.
+- **15 → 14 le 2026-12-26** : #731 sort de la 118-6, pour l'epic de nettoyage suivant.
 - **Écart avec l'objectif précédent : 22 → 15.** Le report de la 118-4 retire neuf issues sûres et cinq conditionnelles ; #2271 et #2272 en ajoutent deux sûres. *(23 au kickoff, #1514 comprise.)*
 - Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
 - **Bilan net : 6**, et 9 avec les trois fermées le 2026-12-26. La préparation de l'epic a fait ouvrir huit issues : #2271, #2272, #2273, #2288 (P2), #2274, #2275, #2276 (P3), et #2282 (documentation, tirée du point 5 de #770). L'epic en ferme lui-même deux, #2271 et #2272, déjà comptées dans les 14. L'ancien bilan, #2282 comprise, était de 15, et 18 avec les trois. Ces défauts sont antérieurs, non nés des stories : ils n'entrent pas dans le solde. Les six autres restent à « Plus tard ».
@@ -97,11 +97,11 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 - passée à la 118-6 : #2006 ;
 - écartées : #862 (jointe au lot reporté, ci-dessous), #788 (`kesh-report`, un module de trop).
 
-**118-6** — relue au code le 2026-12-26 ; huit issues et le solde, en deux lots :
+**118-6** — relue au code le 2026-12-26 ; sept issues et le solde, en deux lots :
 
-- **lot A, sans attente** : #2234, #2064, #2221, #1943 (sûres) ; #1822, #1447 (c) ; #731, en partie : cinq listings corrigés, l'issue reste ouverte ;
+- **lot A, sans attente** : #2234, #2064, #2221, #1943 (sûres) ; #1822, #1447 (c) ;
 - **lot B** : #2006 (TVA), et le solde de l'epic, quatre issues au plus ;
-- sorties : #2220 (tous les rapports PDF sont en français : une ligne seule ne se traduit pas), #2164 (Epic 77), #1498 (Epic 62, avec la 49-4b), #1744 (condition non remplie, peut se fermer avec sa preuve), #1670 (refusée par le Project Lead le 2026-12-26 : une modification du seul `CLAUDE.md` joue la CI ; l'orchestrateur la ferme).
+- sorties : #731 (epic de nettoyage suivant ; mesure en annexe de la fiche), #2220 (tous les rapports PDF sont en français : une ligne seule ne se traduit pas), #2164 (Epic 77), #1498 (Epic 62, avec la 49-4b), #1744 (condition non remplie, peut se fermer avec sa preuve), #1670 (refusée par le Project Lead le 2026-12-26 : une modification du seul `CLAUDE.md` joue la CI ; l'orchestrateur la ferme).
 
 **#2006, matière pour la fiche de la 118-6** *(relevé le 2026-12-26, à `d739ad788`)* :
 
@@ -129,7 +129,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | 118-7 | frontend (factures) | `routes/(app)/invoices/[id]/+page.svelte`, `features/invoices/SendEmailDialog.svelte`, `notice-inventory.test.ts`, catalogues (une clé), `facturation.tex` |
 | 118-8 | kesh-db, kesh-api, frontend (rappels) | `repositories/{dunning_eligibility,invoice_reminders}.rs`, `routes/invoice_email.rs`, `features/reminders/reminder-error-label.ts`, catalogues (une clé), `docs/api-external.md`, `facturation.tex` |
 | 118-5 | kesh-api, kesh-db, kesh-import (tests), specs E2E | `routes/tx.rs` et quinze fichiers de routes, `letterings.rs`, `bank-import.spec.ts`, `monitoring-et-logs.tex`, `docs/testing.md` |
-| 118-6 | documentation, manuels, CI, kesh-api, kesh-qrbill ; frontend si le solde le demande | lot A : `kesh-style.sty`, `auth/bootstrap.rs`, `premier-demarrage.tex`, `ci-seuls-artefacts.sh`, quatre chapitres d'administration, `CLAUDE.md` (une phrase), `textes_coherents.rs`, `kesh-qrbill/src/types.rs`, `docs/{ci,testing}.md` ; lot B : `clippy.toml` (neuf), `routes/{reports,vat_periods,exports}.rs` |
+| 118-6 | documentation, manuels, CI, kesh-api, kesh-qrbill ; frontend si le solde le demande | lot A : `kesh-style.sty`, `auth/bootstrap.rs`, `premier-demarrage.tex`, `ci-seuls-artefacts.sh`, `CLAUDE.md` (une phrase), `textes_coherents.rs`, `kesh-qrbill/src/types.rs`, `docs/{ci,testing,guide-developpeur}.md` ; lot B : `clippy.toml` (neuf), `routes/{reports,vat_periods,exports}.rs` |
 
 La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot. La 118-5 en touche quatre, dont deux par leurs seuls tests.
 
@@ -187,3 +187,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Validation des 118-3, 118-7 et 118-8 terminée.** Six fiches sur sept sont écrites et validées ; il ne reste que la 118-6 à rédiger, en dernier.
 - **2026-12-26 — Fiche 118-6 rédigée.** Les sept fiches sont écrites. Treize issues relues : huit retenues, cinq sorties ; conditionnelles de l'epic : 9 → 4. Objectif inchangé, 15 sûres. Quatre questions au Project Lead, dans la fiche.
 - **2026-12-26 — Passe 1 de la 118-6 (Sonnet 5.6) : 0/1/5/6, remédiée.** Objectif : 15 → 14 sûres, net 8 → 6 (#731, et #2288 ouverte). Réponses du Project Lead portées (#1670, #2221, plafond du solde) ; plus aucune question ouverte.
+- **2026-12-26 — Passe 2 de la 118-6 (Opus 5.6) : 0/0/4/7, remédiée en simplifiant.** #731 sort de la story. Objectif inchangé : 14 sûres, net 6.
