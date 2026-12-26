@@ -20,7 +20,7 @@ Le reste de l'epic solde des issues sans risque : tests, dette, documentation.
 ## Décisions du Project Lead (2026-12-26)
 
 - **Un epic de correction** : des défauts de comportement, une issue par story, puis des lots sans risque. Six stories au plus au kickoff ; **sept depuis la décision suivante**.
-- **Les trois questions des fiches 118-3, 118-7 et 118-8 sont tranchées** (2026-12-26) : le formulaire de contact reste ouvert ; la fenêtre d'envoi se ferme aussi sur 500 et 503, la solution de fond étant la file d'envoi #1815 (v0.32.0, epic à part) ; l'envoi d'un seul rappel n'impose pas le délai.
+- **Les trois questions des fiches 118-3, 118-7 et 118-8 sont tranchées** (2026-12-26) : le formulaire de contact reste ouvert ; la fenêtre d'envoi se ferme aussi sur 500 et 503, la solution de fond étant la file d'envoi #1815 (v0.33.0, epic à part) ; l'envoi d'un seul rappel n'impose pas le délai.
 - **L'epic corrige les trois défauts #1358, #2271 et #2272 ; le lot 118-4 est reporté** à une version suivante (réponse du 2026-12-26 à la question de l'échange).
 - **Il n'attend pas la release et ne la retarde pas.** Une story non close à la coupure sort vers un epic ultérieur, avec ses issues.
 - **Release 0.31.0**, celle des loyers, après la 0.30.0 de TVA.
