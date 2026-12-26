@@ -1,6 +1,6 @@
 # Story 116-2b : loyers ambigus, choix du loyer et mois restant dus
 
-Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
+Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
@@ -24,12 +24,14 @@ mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branch
 - **D6** — Entre factures ordinaires seulement, l'ordre d'imputation reste seul juge, homonymes et noms proches à part (116-6).
 - **D7** — La borne de 30 jours est **levée pour les loyers** (Q9).
 
-**Choix de l'orchestrateur**, en application de la décision du Project Lead de demander en cas de doute, non des décisions de
-celui-ci :
+**Choix de l'orchestrateur, dits au Project Lead**, en application de sa décision de demander en cas de doute ; ce ne sont pas
+des décisions de celui-ci :
 
 - **O1** — Un seul contact au nom douteux : une confirmation avec les deux noms, non un choix parmi tous les loyers égaux.
 - **O2** — Le choix vaut aussi pour un locataire **reconnu** dont un loyer et une autre facture sont à égalité.
-- **O3** — Un loyer échu depuis plus de 30 jours, au payeur non reconnu, se confirme même s'il est seul.
+- **O3** — Un loyer échu depuis plus de 30 jours, au payeur non reconnu, se confirme même s'il est seul. Effet durable : tant
+  que ce loyer reste impayé, tout crédit inconnu du même montant le propose, demande cette confirmation, et n'obtient aucune
+  règle d'affectation. Le manuel le dit.
 
 ## Story
 
@@ -59,6 +61,11 @@ afin de ne pas solder la dette d'un autre, ni le mauvais mois.
 - **Deux virements égaux du même locataire** reçoivent tous deux la même facture. Acceptés ensemble, le second échoue
   (facture déjà soldée) : les livres restent justes, mais l'échec n'explique rien.
 
+## Écarts laissés (charte d'interface, § 14)
+
+`ReconciliationProposals.svelte` n'est pas mis en entier sur la charte : ses écarts, relus au code le 2026-12-26, et leurs
+issues sont au tableau de la fiche 116-2a (lignes de ce fichier et de `ScoreBadge.svelte`).
+
 ## Modules touchés (règle de splitting préventif)
 
 **Quatre** : `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation`.
@@ -75,13 +82,14 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
    plus frais) l'emporte. Un début commun ou un fragment de numéro ne compte pas.
    Kesh **demande de choisir** si la première candidate **n'est pas la seule au meilleur rang** (une autre l'égale ou la
    dépasse), et si la première ou l'une des meilleures est un **loyer**.
-   **Une exception** (D2) : la première est au meilleur rang, et toutes celles de ce rang sont des loyers du **même bail**. Le
-   plus ancien reste proposé, mois affichés.
+   **Une exception** (D2) : la première est au meilleur rang, et toutes celles de ce rang sont des loyers du **même bail et du même
+   client**. La première reste proposée, mois affichés : le plus ancien, sauf si un morceau de numéro dans la référence en met un
+   autre devant.
    `review` porte `choose` / `rent_uncertain`. Priorité : `several_customers` (116-6), cette règle, puis les confirmations.
 2. **AC-2 — La liste** est celle de la 116-6 : toutes les factures client candidates, triées de même, jamais par ordre
    d'imputation. Une option de loyer dit la période. Les candidates portent `leaseId`. L'ordre des `candidates` ne change pas.
 3. **AC-3 — Même geste, mêmes règles d'écran** que le choix de la 116-6 : rien de coché, première facture non montrée,
-   *Accepter* grisé. La phrase du haut de page dit l'exception.
+   *Accepter* grisé.
 
 ### Mois réglé, mois restant dus
 
@@ -97,20 +105,21 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
    groupé et la fiche de la facture n'ont jamais eu de borne d'ancienneté.
 5. **AC-5 — `openRents`** sur chaque candidate de loyer : tous les loyers validés à reste dû positif du **même
    locataire**, elle comprise, tous baux confondus, du plus ancien échu au plus récent : `invoiceId`, `invoiceNumber`,
-   `leaseId`, `periodStart`, `periodEnd`, `amountDue`, `dueDate`. Une seule requête pour toute la page. La liste ne dépend
+   `leaseId`, `unitLabel` (libellé de l'objet), `periodStart`, `periodEnd`, `amountDue`, `dueDate`. Une seule requête pour toute la page. La liste ne dépend
    ni du montant payé ni du plafond des candidates.
 6. **AC-6 — La ligne le dit**, dès que `openRents` compte plus d'un loyer, sans clic ni bulle : le mois qui sera réglé ;
    chaque mois qui restera dû, avec son montant et son échéance ; pour un paiement partiel, le reste du mois visé en
    fait partie. Les loyers dont l'échéance suit la date du paiement sont à part (« pas encore échus »). Une phrase
-   rappelle la règle (§ « Textes »). **Les autres lignes cochées comptent** : ce qu'elles règlent sort des mois restant dus, et
-   la ligne le dit (« Compte tenu des autres lignes cochées »). Une ligne qui attend un choix n'y compte pas.
+   rappelle la règle (§ « Textes »). La ligne se compte
+   **seule**, et le dit par une phrase fixe : « sans compter les autres paiements de cette liste ». Le **libellé de l'objet**
+   accompagne le mois, ici comme dans la liste, quand les loyers affichés viennent de plusieurs baux.
    Au-delà de six mois, les six plus anciens, puis le nombre et le total des autres.
    Dans un choix obligatoire, l'affichage paraît une fois le choix fait.
 7. **AC-7 — *Choisir un autre loyer*** : bouton de la ligne, facultatif, offert si une autre candidate est un loyer du
-   même locataire et si la ligne ne porte pas déjà *Choisir une autre facture* (116-6) ; jamais au rôle Consultation, qui lit
-   les mois. Il ouvre la liste de la 116-6, le loyer proposé coché. La ligne n'attend rien. Après le choix, les
-   mois restant dus se recalculent. Un loyer ouvert qui n'est pas candidat (montant inférieur au paiement, par exemple)
-   figure dans la liste sans pouvoir être choisi, avec renvoi à *Régler des factures…*.
+   même client et si la ligne ne porte pas déjà *Choisir une autre facture* (116-6) ; jamais au rôle Consultation, qui lit
+   les mois. Il ouvre le panneau de la 116-6, **réduit aux loyers candidats du même client** (`contactId` de la facture
+   proposée) : ni loyer d'un autre, ni facture ordinaire. Le loyer proposé y est coché. La ligne n'attend rien. Après le choix,
+   les mois restant dus se recalculent.
 8. **AC-8 — Deux lignes pour le même loyer.** Si **au moins deux** lignes cochées visent la même facture de loyer et que leur
    somme dépasse son reste dû plus ses frais de rappel, *Accepter* est grisé et la phrase invite à choisir un autre loyer sur
    l'une des lignes, ou à accepter l'une d'abord. Une ligne seule n'est jamais retenue par ce contrôle. Kesh ne répartit rien
@@ -119,8 +128,10 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
 ### Confirmation et acceptation
 
 9. **AC-9 — Vieux loyer, payeur inconnu.** Sans choix à faire, si la première candidate est un loyer **échu depuis plus de
-   30 jours** à la date du paiement (`dueDate`, à défaut la date de la facture) et que ni numéro ni nom, même douteux, ne la
-   désigne : `confirm` / `old_rent_unknown_payer`, avec les deux noms et la case de la 116-6. Le loyer du mois payé par un
+   30 jours** à la date du paiement, compté comme aujourd'hui (`invoice_payment_anchor` : la plus tardive de la date, de
+   l'échéance et du dernier rappel non annulé), et que ni numéro ni nom, même douteux, ne la
+   désigne : `confirm` / `old_rent_unknown_payer`, avec les deux noms et la case de la 116-6.
+   Un loyer rappelé il y a moins de 30 jours ne demande donc rien, comme aujourd'hui. Le loyer du mois payé par un
    conjoint ne demande rien s'il est seul.
 10. **AC-10 — Même note de montant à la proposition et à l'acceptation**, pour toute facture client : une fonction partagée,
     `amount_to_settle(due, fees, paid)`, que `client_triples` et `accept_one_invoice` appellent.
@@ -136,8 +147,8 @@ impayé est échu depuis plus de 30 jours (février, par exemple), Kesh demande 
 **Quatre mois de retard.** Le locataire doit septembre à décembre, 1500 francs chacun. Fin décembre, il verse deux fois
 1500 francs : le loyer du mois et un arriéré. Les deux lignes proposent septembre et annoncent octobre, novembre et
 décembre restant dus. Sélectionnées ensemble, elles grisent *Accepter*. Le bailleur lit les communications, choisit
-décembre sur la ligne que le locataire a désignée, laisse septembre sur l'autre, et accepte. Les deux lignes n'annoncent plus
-qu'octobre et novembre restant dus, compte tenu l'une de l'autre.
+décembre sur la ligne que le locataire a désignée, laisse septembre sur l'autre, et accepte. Chaque ligne se compte seule :
+elle annonce encore, parmi les restants, le mois que l'autre règle, et la phrase fixe le dit.
 
 ## Déroulés de la règle
 
@@ -146,13 +157,15 @@ qu'octobre et novembre restant dus, compte tenu l'une de l'autre.
 | **Mois ordinaire** : locataire reconnu, un loyer dû, dix voisins au même loyer | son loyer, seul | aucun geste |
 | Le même, avec une place de parc réglée à part, au montant exact | la place de parc, seule | aucun geste |
 | Locataire reconnu, quatre mois dus | ses quatre loyers, même bail | le plus ancien, mois affichés |
+| Le même, un morceau du numéro de décembre dans la référence | ses quatre loyers, même bail | décembre, mois affichés |
 | Locataire reconnu, son loyer et une autre de ses factures, à égalité | les deux | choix (O2) |
 | Fragment de numéro sur le loyer de A, nom ferme de B | B, derrière A | choix |
 | Loyer de B dépassant le paiement de 3 centimes, loyer exact de A, nom ferme de B | B, derrière A | choix |
 | Novembre exact, décembre plus élevé cité par son numéro, locataire reconnu | décembre, derrière novembre | choix |
 | Payeur inconnu, deux baux à égalité, ou un loyer et une facture ordinaire | toutes | choix |
 | Payeur inconnu, loyers du même bail seulement | tous, même bail | le plus ancien, à confirmer s'il est échu depuis plus de 30 jours |
-| « Müller Anna » pour « Anna Müller », dix loyers égaux | le sien, seul | confirmation, deux noms (O1) |
+| « Müller Anna » pour « Anna Müller », dix loyers égaux | le sien, seul (nom ferme) | aucun geste |
+| « Müller Anna, Rossi Marc » pour « Anna Müller », dix loyers égaux | le sien, seul (nom douteux) | confirmation, deux noms (O1) |
 | Loyer payé en moins par un locataire reconnu, facture exacte d'un autre | le loyer, derrière | choix (Q2) |
 | Numéro complet du loyer au montant exact | lui, seul | aucun geste |
 | Conjoint inconnu, loyer du mois, seul candidat | lui, seul | aucun geste |
@@ -165,32 +178,35 @@ Les libellés de la liste et de la ligne en attente viennent de la 116-6.
 
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
-| `reconciliation-review-rent-uncertain` | Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne. | Mehrere Rechnungen können zu dieser Zahlung passen. Wählen Sie die richtige. | Più fatture possono corrispondere a questo pagamento. Scegliere quella giusta. | Several invoices may match this payment. Choose the right one. |
+| `reconciliation-review-rent-uncertain` | Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne. | Mehrere Rechnungen können zu dieser Zahlung passen. Wählen Sie die richtige. | Più fatture possono corrispondere a questo pagamento. Scegliete quella giusta. | Several invoices may match this payment. Choose the right one. |
 | `reconciliation-review-old-rent` | Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }. | Dieser Mietzins ist seit mehr als 30 Tagen fällig und der Zahler wurde nicht erkannt. Bank: { $bank }. Kunde: { $contact }. | Questa pigione è scaduta da più di 30 giorni e chi ha pagato non è riconosciuto. Banca: { $bank }. Cliente: { $contact }. | This rent has been due for more than 30 days and the payer is not recognised. Bank: { $bank }. Customer: { $contact }. |
 | `reconciliation-review-option-rent` | { $client }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate } | { $client }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate } | { $client }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate } | { $client }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate } |
 | `reconciliation-rent-settles` | Ce paiement réglera le loyer : { $period }. | Diese Zahlung begleicht den Mietzins: { $period }. | Questo pagamento salderà la pigione: { $period }. | This payment will settle the rent: { $period }. |
 | `reconciliation-rent-settles-partly` | Ce paiement réglera une partie du loyer : { $period }. | Diese Zahlung begleicht einen Teil des Mietzinses: { $period }. | Questo pagamento salderà una parte della pigione: { $period }. | This payment will settle part of the rent: { $period }. |
-| `reconciliation-rent-remaining` | Resteront dus : | Weiterhin geschuldet: | Resteranno dovuti: | Still owed: |
-| `reconciliation-rent-remaining-selection` | Compte tenu des autres lignes cochées. | Unter Berücksichtigung der anderen angekreuzten Zeilen. | Tenuto conto delle altre righe selezionate. | Taking the other checked lines into account. |
+| `reconciliation-rent-remaining` | Resteront dus, sans compter les autres paiements de cette liste : | Weiterhin geschuldet, ohne die anderen Zahlungen dieser Liste: | Resteranno dovuti, senza contare gli altri pagamenti di questo elenco: | Still owed, not counting the other payments in this list: |
 | `reconciliation-rent-not-yet-due` | Pas encore échus : | Noch nicht fällig: | Non ancora scaduti: | Not yet due: |
-| `reconciliation-rent-remaining-more` | et { $count } autres, { $total } au total | und { $count } weitere, insgesamt { $total } | e altri { $count }, { $total } in totale | and { $count } more, { $total } in total |
-| `reconciliation-rent-imputation` | Si le locataire a indiqué quel loyer il paie, choisissez-le. Sinon, le plus ancien loyer échu est réglé d’abord. | Hat der Mieter angegeben, welchen Mietzins er bezahlt, wählen Sie diesen. Sonst wird der älteste fällige Mietzins zuerst beglichen. | Se l’inquilino ha indicato quale pigione paga, scegliere quella. Altrimenti è saldata per prima la pigione scaduta da più tempo. | If the tenant stated which rent is being paid, choose it. Otherwise the oldest rent due is settled first. |
+| `reconciliation-rent-remaining-more` | Autres loyers dus : { $count }, { $total } au total | Weitere offene Mietzinse: { $count }, insgesamt { $total } | Altre pigioni dovute: { $count }, { $total } in totale | Other rents owed: { $count }, { $total } in total |
+| `reconciliation-rent-imputation` | Si le locataire a indiqué quel loyer il paie, choisissez-le. Sinon, le plus ancien loyer échu est réglé d’abord. | Hat der Mieter angegeben, welchen Mietzins er bezahlt, wählen Sie diesen. Sonst wird der älteste fällige Mietzins zuerst beglichen. | Se l’inquilino ha indicato quale pigione paga, scegliete quella. Altrimenti è saldata per prima la pigione scaduta da più tempo. | If the tenant stated which rent is being paid, choose it. Otherwise the oldest rent due is settled first. |
 | `reconciliation-rent-choose-other` | Choisir un autre loyer | Anderen Mietzins wählen | Scegliere un’altra pigione | Choose another rent |
-| `reconciliation-rent-same-twice` | Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord. | Die für den Mietzins { $period } ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an. | I pagamenti selezionati per la pigione { $period } superano quanto resta dovuto. Scegliere un’altra pigione su una delle righe, oppure accettarne prima una. | The payments selected for the rent { $period } exceed what is still owed. Choose another rent on one of the lines, or accept one first. |
+| `reconciliation-rent-same-twice` | Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord. | Die für den Mietzins { $period } ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an. | I pagamenti selezionati per la pigione { $period } superano quanto resta dovuto. Scegliete un’altra pigione su una delle righe, oppure accettatene prima una. | The payments selected for the rent { $period } exceed what is still owed. Choose another rent on one of the lines, or accept one first. |
 
-`reconciliation-labels-priority-hint` gagne une phrase dans les quatre langues : « Dans le doute sur le payeur ou sur le
-loyer, Kesh vous demande de choisir ou de confirmer. »
+La période est suivie du libellé de l'objet quand les loyers viennent de plusieurs baux. La phrase du haut de page vient de la
+116-6 et ne change pas.
 
 ## Tests et mutations
 
 - **`kesh-api`**, unitaires de `row_review`, un par déroulé : `mois_ordinaire_dix_loyers_egaux_rien`,
   `loyer_partiel_et_place_de_parc_exacte_rien`, `loyers_du_meme_bail_pas_de_choix`,
-  `locataire_reconnu_loyer_et_autre_facture_choix`, `nom_ferme_derriere_un_fragment_choix`,
+  `locataire_reconnu_loyer_et_autre_facture_choix`, `nom_ferme_derriere_un_fragment_choix` (loyer d'abord, facture
+  ordinaire au meilleur rang),
   `nom_ferme_a_trois_centimes_derriere_un_exact_choix`, `mois_designe_par_son_numero_derriere_choix`,
   `payeur_inconnu_deux_baux_choix`, `un_loyer_et_une_facture_ordinaire_choix`,
-  `meme_bail_et_une_facture_ordinaire_choix`, `nom_douteux_parmi_dix_loyers_confirmation`,
-  `loyer_partiel_reconnu_derriere_un_montant_exact_choix`, `numero_complet_exact_rien`,
-  `loyer_du_mois_payeur_inconnu_seul_rien`, `vieux_loyer_payeur_inconnu_confirmation` (30 et 31 jours),
+  `meme_bail_et_une_facture_ordinaire_choix`, `nom_douteux_parmi_dix_loyers_confirmation` (un mot en plus),
+  `nom_douteux_et_numero_d_une_autre_choix` (`choose`, non `confirm`), `meme_bail_autre_client_choix`,
+  `meme_bail_fragment_propose_le_mois_designe`,
+  `loyer_partiel_reconnu_derriere_un_montant_exact_choix` (facture ordinaire d'abord), `numero_complet_exact_rien`,
+  `loyer_du_mois_payeur_inconnu_seul_rien`, `vieux_loyer_payeur_inconnu_confirmation` (30 et 31 jours ; rappel
+  récent, rappel annulé),
   `prefixe_commun_n_est_pas_un_indice`, `factures_ordinaires_seules_pas_de_choix`.
 - **`kesh-db`**, `tests/reconciliation_repository.rs` : `loyer_echu_depuis_quatre_mois_propose`,
   `facture_ordinaire_echue_depuis_quatre_mois_ecartee`, `borne_des_loyers_sql_et_rust_d_accord` (31 jours,
@@ -202,10 +218,11 @@ loyer, Kesh vous demande de choisir ou de confirmer. »
 - **Concurrence** : `deux_lignes_meme_loyer_acceptees_ensemble` — appel direct : une seule écriture, la seconde dans
   `failed[]`.
 - **Vitest** : `rent-remaining.test.ts` (somme par facture, **une ligne seule payée avec ses frais
-  jamais retenue**, mois restants, partiel compris, autres lignes cochées, plus de six mois),
-  `ReconciliationProposals.test.ts` (rien de coché au choix obligatoire ; proposé coché au choix facultatif ; *Accepter*).
+  jamais retenue**, mois restants, partiel compris, plus de six mois, libellé de l'objet pour deux baux et non pour un),
+  `ReconciliationProposals.test.ts` (rien de coché au choix obligatoire ; proposé coché au choix facultatif, **aucun autre
+  client ni facture ordinaire dans cette liste** ; *Accepter*).
 - **Playwright** : `reconciliation-rent-choice.spec.ts` et `reconciliation-rent-arrears.spec.ts`, les deux cas d'usage en
-  entier ; le second affirme qu'aucune des deux lignes n'annonce le mois que l'autre règle.
+  entier.
 
 | Mutation | Test qui rougit |
 |---|---|
@@ -225,7 +242,8 @@ loyer, Kesh vous demande de choisir ou de confirmer. »
 | M14 : confirmation du vieux loyer retirée | `vieux_loyer_payeur_inconnu_confirmation` |
 | M15 : frais ignorés à l'acceptation | `loyer_avec_frais_exacts_payeur_inconnu_choisi_accepte` |
 | M16 : somme contrôlée dès une ligne | `rent-remaining.test.ts`, une ligne |
-| M17 : autres lignes cochées ignorées | `reconciliation-rent-arrears.spec.ts` |
+| M17 : liste du choix facultatif non réduite au client | `ReconciliationProposals.test.ts`, choix facultatif |
+| M18 : exception du même bail sans regarder le client | `meme_bail_autre_client_choix` |
 
 ## Recette visuelle
 
@@ -247,9 +265,12 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
   (`R354`, `R355`, `R432`), `ecritures-comptables.tex` (la date d'un rappel), `faq-et-depannage-utilisateur.tex`. Règles
   visibles : quand Kesh oblige à choisir, et ce que la
   liste contient ; un loyer seul face à une facture ordinaire aussi, même si le locataire est reconnu ; quand il demande de
-  confirmer ; un loyer impayé, proposé à tout crédit du même montant, retient la règle d'affectation tant qu'il est ouvert ;
-  les mois annoncés tiennent compte des lignes cochées ; une facture de loyer **écrite à la main** ne figure pas dans les
-  mois restant dus ; loyers du même bail : le plus ancien proposé, sans
+  confirmer ; **un loyer impayé reste proposé à tout crédit inconnu du même montant, avec une confirmation à
+  chaque fois, et retient la règle d'affectation tant qu'il est ouvert** ; un rappel de moins de 30 jours dispense de cette
+  confirmation ; la ligne dit quel mois sera réglé et lesquels resteront dus, sans compter les autres paiements de la liste
+  (à la suite de « décembre impayé passe avant janvier ») ; un numéro complet désigne la dette, même celle d'un autre client que
+  le payeur ; *Choisir un autre loyer* ne montre que les loyers du même client qui peuvent recevoir ce montant ; une facture de loyer **écrite à la main** ne figure pas dans les
+  mois restant dus ; loyers du même bail : le plus ancien proposé, ou celui que la référence cite en partie, sans
   choix obligatoire ; ce que la ligne annonce ; le locataire peut désigner le loyer qu'il paie, sinon le plus ancien échu
   d'abord (art. 86 et 87 CO) ; lire la communication ; les loyers n'ont pas la limite de 30 jours et restent
   proposés tant qu'ils ne sont pas soldés ; un loyer auquel on renonce se solde depuis sa fiche ; deux paiements pour un
@@ -270,7 +291,11 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
   factures…* atteint les factures que la lecture laisse de côté ; un client de l'API peut ignorer `review`.
 - **Ancienneté sans limite** : Kesh ne connaît pas la prescription ; un très vieux loyer jamais soldé passe en tête pour son
   locataire. La lecture s'arrête à 50 factures au même montant, loyers et factures ordinaires ensemble, les plus anciennes
-  échues d'abord : au-delà, une facture ordinaire récente peut manquer, même citée par son numéro.
+  échues d'abord : au-delà manquent les plus récentes, **loyer du mois d'un locataire reconnu compris**, même citées par leur
+  numéro. Le choix se fait alors sans la bonne facture : *Régler des factures…* la retrouve.
+- **#76** (KF-026, une seule candidate à l'écran) : la liste y répond pour les loyers disputés ; l'issue reste ouverte.
+- **Même bail, même client** : le locataire d'un bail ne change pas (80-4b, AC-11), et une facture n'a qu'un destinataire, cotitulaires
+  ou non (116-3, AC-6). La condition sur le client ne coûte rien et couvre un bail modifié avant ces stories.
 - **Conséquence de l'AC-4** : le loyer impayé d'un ancien locataire reste candidat des mois durant. Un paiement inconnu du
   même montant demandera donc plus souvent un choix ou une confirmation, et aucune règle d'affectation ne lui sera proposée :
   c'est l'effet voulu.
@@ -289,7 +314,8 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
 
 ## Questions au Project Lead (numéros de l'epic)
 
-Toutes tranchées le 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4), **Q8** (pas de coupe), **Q9** (borne levée, AC-4).
+O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les défaire. Les questions sont toutes tranchées le
+2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4), **Q8** (pas de coupe), **Q9** (borne levée, AC-4).
 
 ## Notes de version
 
@@ -319,6 +345,17 @@ Toutes tranchées le 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4), **Q8** (pas
   la règle d'affectation ; M7, sites de la borne au manuel et au guide. O2 répond à Q-C. O1 à O3 sont des choix de
   l'orchestrateur. **LOW** corrigés : L1 à L4. **Renvoyé** : L5, dans l'epic 80, hors du périmètre de cette branche. Après la passe : 10 critères, 8 tâches (T0 à T7),
   17 mutations.
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-5-6-2b-p2.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 10,
+  prémisses relues au code, aucun réfuté. **M1**, corrigé : *Choisir un autre loyer* ne montre que les loyers candidats du même
+  client, M17. **Défaut né du correctif** de la passe 1 (liste unique), à sévérité moindre : déclaré, non un recyclage au sens de
+  la règle. **Retiré** : le décompte croisé des lignes cochées (Q-2 du rapport), remplacé par une phrase fixe, avec sa clé, son
+  cas Vitest, l'assertion Playwright et l'ancienne M17, qui le portaient ; les loyers non candidats de la liste ; la phrase du
+  haut de page, livrée par la 116-6. **LOW** : première proposée, non toujours le plus ancien (L1) ; promesse de l'AC-3 (L2) ;
+  L3 sans objet, le décompte croisé étant retiré ; pluriel évité (L4) ; même client, M18 (L5) ; tests précisés, cas de priorité
+  (L6) ; O1 à O3 aux questions (L7) ; plafond de 50 (L8) ; release de l'Epic 80 corrigée dans son fichier, ce qui solde le L5
+  de la passe 1 (L9) ; ancienneté comptée comme aujourd'hui, dernier rappel compris (L10) ; libellé de l'objet (L11). Nom aux
+  mêmes mots désormais ferme (116-6, O1) : déroulés adaptés. Section « Écarts laissés » ajoutée. Après la passe : 10 critères, 8 tâches (T0 à T7), 18 mutations.
 
 ## Dev Agent Record
 
