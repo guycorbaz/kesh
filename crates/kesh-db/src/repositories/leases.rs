@@ -15,7 +15,8 @@
 //!   ordre de verrous.
 //!
 //! **L'objet du bail** (Story 80-4b). Deux fiches non archivées d'un même objet ne
-//! se chevauchent pas. Le contrôle joue à la création, à chaque modification qui
+//! se chevauchent pas ; une fiche archivée compte encore tant qu'elle a une facture
+//! de loyer non annulée (Story 80-5a). Le contrôle joue à la création, à chaque modification qui
 //! écrit et à la réactivation, sous le verrou de l'objet :
 //!
 //! - ordre unique des verrous : société, compte du loyer, **objet** (`FOR UPDATE`),
@@ -30,9 +31,11 @@
 //! d'index où l'autre insère ; l'archivage, qui ne prend pas l'objet, tient la
 //! fiche avant l'index que lit le contrôle.
 
+use std::collections::HashMap;
+
 use chrono::NaiveDate;
 use sqlx::mysql::MySqlPool;
-use sqlx::{MySql, QueryBuilder, Transaction};
+use sqlx::{MySql, MySqlConnection, QueryBuilder, Transaction};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::lease::{Lease, LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease};
@@ -337,12 +340,17 @@ async fn lock_unit_of_lease_in_tx(
 }
 
 /// Refuse, sous le verrou de l'objet, une fiche du `start` au `end` (`None` : sans
-/// fin) si une autre fiche **non archivée** de l'objet en partage un jour, bornes
-/// comprises ; le refus nomme la première par date d'entrée.
+/// fin) si une autre fiche de l'objet en partage un jour, bornes comprises ; le
+/// refus nomme la première par date d'entrée.
 ///
-/// Lecture **verrouillante** : voir l'en-tête du module. Le nom du locataire vient
-/// d'une seconde lecture, verrouillante aussi, un locataire créé après
-/// l'instantané restant sinon invisible.
+/// Compte une fiche non archivée, et une fiche **archivée** qui a une facture de
+/// loyer non annulée, brouillon compris (Story 80-5a) : la refaire facturerait deux
+/// fois le même loyer.
+///
+/// Lectures **verrouillantes** : voir l'en-tête du module. Les factures d'une fiche
+/// archivée se lisent après les baux de l'objet ; une lecture simple manquerait un
+/// brouillon validé en base pendant l'attente du verrou. Le nom du locataire se lit
+/// sous verrou aussi, un locataire créé après l'instantané restant sinon invisible.
 async fn refuse_overlap_in_tx(
     tx: &mut Transaction<'_, MySql>,
     unit_id: i64,
@@ -350,37 +358,57 @@ async fn refuse_overlap_in_tx(
     end: Option<NaiveDate>,
     except_lease: Option<i64>,
 ) -> Result<(), DbError> {
-    let first: Option<(i64, i64, NaiveDate, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT id, contact_id, start_date, end_date FROM leases FORCE INDEX (idx_leases_unit) \
-         WHERE unit_id = ? AND active = TRUE AND NOT (id <=> ?) \
+    type Voisin = (i64, i64, NaiveDate, Option<NaiveDate>, bool);
+    let voisins: Vec<Voisin> = sqlx::query_as(
+        "SELECT id, contact_id, start_date, end_date, active \
+         FROM leases FORCE INDEX (idx_leases_unit) \
+         WHERE unit_id = ? AND NOT (id <=> ?) \
          AND (? IS NULL OR start_date <= ?) AND (end_date IS NULL OR end_date >= ?) \
-         ORDER BY start_date, id LIMIT 1 LOCK IN SHARE MODE",
+         ORDER BY start_date, id LOCK IN SHARE MODE",
     )
     .bind(unit_id)
     .bind(except_lease)
     .bind(end)
     .bind(end)
     .bind(start)
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let Some((lease_id, contact_id, start_date, end_date)) = first else {
-        return Ok(());
-    };
-    let tenant_name =
-        sqlx::query_scalar("SELECT name FROM contacts WHERE id = ? LOCK IN SHARE MODE")
-            .bind(contact_id)
-            .fetch_one(&mut **tx)
+    for (lease_id, contact_id, start_date, end_date, active) in voisins {
+        let archived_invoice_id = if active {
+            None
+        } else {
+            let facture: Option<i64> = sqlx::query_scalar(
+                "SELECT id FROM invoices FORCE INDEX (uq_invoices_lease_rent) \
+                 WHERE lease_id = ? AND lease_kind = 'rent' AND status <> 'cancelled' \
+                 ORDER BY lease_period_start, id LIMIT 1 LOCK IN SHARE MODE",
+            )
+            .bind(lease_id)
+            .fetch_optional(&mut **tx)
             .await
             .map_err(map_db_error)?;
-    Err(DbError::Lease(LeaseRefusal::UnitOverlap(Box::new(
-        LeaseOverlap {
-            lease_id,
-            tenant_name,
-            start_date,
-            end_date,
-        },
-    ))))
+            if facture.is_none() {
+                continue;
+            }
+            facture
+        };
+        let tenant_name =
+            sqlx::query_scalar("SELECT name FROM contacts WHERE id = ? LOCK IN SHARE MODE")
+                .bind(contact_id)
+                .fetch_one(&mut **tx)
+                .await
+                .map_err(map_db_error)?;
+        return Err(DbError::Lease(LeaseRefusal::UnitOverlap(Box::new(
+            LeaseOverlap {
+                lease_id,
+                tenant_name,
+                start_date,
+                end_date,
+                archived_invoice_id,
+            },
+        ))));
+    }
+    Ok(())
 }
 
 /// Écrit une entrée d'audit dans la transaction ; l'annule sur erreur.
@@ -578,40 +606,73 @@ pub async fn list_by_company(
         .await
         .map_err(map_db_error)?;
 
-    let mut amounts: Vec<LeaseAmount> = Vec::new();
-    if !rows.is_empty() {
-        let mut qb: QueryBuilder<MySql> = QueryBuilder::new(format!(
-            "SELECT {AMOUNT_COLUMNS} FROM lease_amounts r WHERE r.lease_id IN ("
-        ));
-        let mut sep = qb.separated(", ");
-        for row in &rows {
-            sep.push_bind(row.lease.id);
-        }
-        qb.push(") ORDER BY r.lease_id, r.valid_from");
-        amounts = qb
-            .build_query_as()
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
-    }
-
-    let items = rows
-        .into_iter()
-        .map(|row| {
-            let of_lease = amounts
-                .iter()
-                .filter(|r| r.lease_id == row.lease.id)
-                .cloned()
-                .collect();
-            row.with_amounts(of_lease)
-        })
-        .collect();
+    let mut conn = pool.acquire().await.map_err(map_db_error)?;
+    let items = with_all_amounts(&mut conn, rows).await?;
     Ok(LeaseListResult {
         items,
         total,
         offset: query.offset,
         limit: query.limit,
     })
+}
+
+/// Joint à des fiches lues leurs lignes de montants, en **une** requête.
+async fn with_all_amounts(
+    conn: &mut MySqlConnection,
+    rows: Vec<LeaseRow>,
+) -> Result<Vec<LeaseWithAmounts>, DbError> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut qb: QueryBuilder<MySql> = QueryBuilder::new(format!(
+        "SELECT {AMOUNT_COLUMNS} FROM lease_amounts r WHERE r.lease_id IN ("
+    ));
+    let mut sep = qb.separated(", ");
+    for row in &rows {
+        sep.push_bind(row.lease.id);
+    }
+    qb.push(") ORDER BY r.lease_id, r.valid_from");
+    let amounts: Vec<LeaseAmount> = qb
+        .build_query_as()
+        .fetch_all(conn)
+        .await
+        .map_err(map_db_error)?;
+    let mut par_bail: HashMap<i64, Vec<LeaseAmount>> = HashMap::new();
+    for a in amounts {
+        par_bail.entry(a.lease_id).or_default().push(a);
+    }
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let of_lease = par_bail.remove(&row.lease.id).unwrap_or_default();
+            row.with_amounts(of_lease)
+        })
+        .collect())
+}
+
+/// Les fiches **non archivées** de la société, en vigueur au moins un jour du
+/// `premier` au `dernier` jour, avec leurs lignes, par identifiant (Story 80-5a).
+///
+/// Une fiche dont l'objet ou l'immeuble est archivé y figure comme les autres : un
+/// immeuble archivé garde ses baux en cours (Story 80-4b).
+pub async fn list_in_force(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    premier: NaiveDate,
+    dernier: NaiveDate,
+) -> Result<Vec<LeaseWithAmounts>, DbError> {
+    let rows = sqlx::query_as::<_, LeaseRow>(&format!(
+        "SELECT {COLUMNS}, {JOINED_COLUMNS} FROM leases l {JOINS} \
+         WHERE l.company_id = ? AND l.active = TRUE \
+         AND l.start_date <= ? AND (l.end_date IS NULL OR l.end_date >= ?) ORDER BY l.id"
+    ))
+    .bind(company_id)
+    .bind(dernier)
+    .bind(premier)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    with_all_amounts(tx, rows).await
 }
 
 /// `true` si `fields` ne change rien à `before` ; les lignes se comparent

@@ -677,10 +677,11 @@ pub struct FailedProposal {
 pub(crate) const DATABASE_ERROR_MESSAGE: &str =
     "erreur de base de données, détail au journal du serveur";
 
-/// Story 108-1 (#936) — **le seul** constructeur d'un `DATABASE_ERROR` de
-/// `failed[]` dans les lots de rapprochement (unitaire, TVA, groupé,
-/// prestataires) : le texte de l'erreur — SQLx, contrainte, table, valeurs —
-/// va au journal (`tracing::error!`, avec la transaction et le `context`,
+/// Story 108-1 (#936), étendu par la Story 80-5a — **le seul** constructeur du
+/// `(code, details)` d'un `DATABASE_ERROR` de `failed[]` : lots de rapprochement
+/// (unitaire, TVA, groupé, prestataires), par [`database_error_failed_proposal`], et
+/// lot des factures de loyer. `sujet` nomme l'identifiant `id` au journal ; le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// va au journal (`tracing::error!`, avec l'identifiant et le `context`,
 /// qui nomme le geste et l'étape), **jamais** à la réponse, dont
 /// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
 /// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
@@ -693,23 +694,41 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// (« création de l'écriture ou validation du projet analytique ») nomme alors
 /// les deux étapes possibles.
 #[track_caller]
+pub(super) fn database_error_de_lot(
+    sujet: &'static str,
+    id: i64,
+    context: &str,
+    err: &dyn std::fmt::Display,
+) -> (&'static str, serde_json::Value) {
+    let site = std::panic::Location::caller();
+    tracing::error!(
+        sujet,
+        id,
+        context,
+        site = %site,
+        error = %err,
+        "lot : erreur de base, élément écarté"
+    );
+    (
+        "DATABASE_ERROR",
+        serde_json::json!({ "message": DATABASE_ERROR_MESSAGE }),
+    )
+}
+
+/// Le `failed[]` d'une transaction bancaire dont le rapprochement a rencontré une
+/// erreur de base ([`database_error_de_lot`]).
+#[track_caller]
 pub(super) fn database_error_failed_proposal(
     bank_transaction_id: i64,
     context: &str,
     err: &dyn std::fmt::Display,
 ) -> FailedProposal {
-    let site = std::panic::Location::caller();
-    tracing::error!(
-        bank_transaction_id,
-        context,
-        site = %site,
-        error = %err,
-        "rapprochement par lot : erreur de base, proposition écartée"
-    );
+    let (code, details) =
+        database_error_de_lot("bank_transaction_id", bank_transaction_id, context, err);
     FailedProposal {
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": DATABASE_ERROR_MESSAGE })),
+        error_code: code.to_string(),
+        details: Some(details),
     }
 }
 

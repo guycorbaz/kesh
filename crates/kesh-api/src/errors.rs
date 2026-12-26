@@ -2248,6 +2248,46 @@ pub(crate) fn fx_db_refusal(
     })
 }
 
+/// Ce que dirait la réponse HTTP d'une erreur ([`corps_d_erreur`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CorpsDErreur {
+    /// Le statut HTTP.
+    pub status: StatusCode,
+    /// Le code de l'erreur.
+    pub code: String,
+    /// Le message du serveur, traduit.
+    pub message: String,
+    /// Les détails, `null` si l'erreur n'en porte pas.
+    pub details: serde_json::Value,
+}
+
+/// Le `(code, message, details)` qu'une erreur rendrait, lu de **sa réponse** : une
+/// erreur portée hors d'une réponse d'erreur (`blockers[]` d'un aperçu, `failed[]`
+/// d'un lot) garde ainsi son texte, sans seconde table des codes. Un corps
+/// illisible, qui ne devrait pas arriver, rend des champs vides et le dit au journal.
+pub(crate) async fn corps_d_erreur(err: AppError) -> CorpsDErreur {
+    let response = err.into_response();
+    let status = response.status();
+    let bytes = match axum::body::to_bytes(response.into_body(), 64 * 1024).await {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::error!(error = %e, "corps d'erreur illisible");
+            Default::default()
+        }
+    };
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        tracing::error!(error = %e, "corps d'erreur non JSON");
+        serde_json::Value::Null
+    });
+    let e = &value["error"];
+    CorpsDErreur {
+        status,
+        code: e["code"].as_str().unwrap_or_default().to_string(),
+        message: e["message"].as_str().unwrap_or_default().to_string(),
+        details: e["details"].clone(),
+    }
+}
+
 /// Message « Ligne N : … » d'un refus par ligne (Story 37-3a) : clé i18n à un
 /// argument `line`.
 fn line_message(key: &str, line: usize, suite: &str) -> String {
@@ -3389,8 +3429,16 @@ pub enum LeaseError {
         refusal: LeaseVatCodeRefusal,
         vat_code_id: i64,
     },
+    /// Un mois hors de ceux qui se préparent (Story 80-5a) : avant l'an 1000, ou
+    /// après le mois suivant. Les deux dates sont des premiers jours de mois.
+    MonthNotAllowed {
+        /// Le mois demandé.
+        month: chrono::NaiveDate,
+        /// Le dernier mois admis.
+        last_month: chrono::NaiveDate,
+    },
     /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
-    /// loyer ou objet refusé, chevauchement).
+    /// loyer ou objet refusé, chevauchement, champ d'une facture de bail).
     Refused(kesh_db::errors::LeaseRefusal),
 }
 
@@ -3623,6 +3671,37 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 serde_json::json!({ "field": "vatCodeId", "vatCodeId": vat_code_id }),
             )
         }
+        LeaseError::MonthNotAllowed { month, last_month } => {
+            let demande = month.format("%m.%Y").to_string();
+            let last = last_month.format("%m.%Y").to_string();
+            let mut args = FluentArgs::new();
+            args.set("month", demande.clone());
+            args.set("last", last.clone());
+            (
+                StatusCode::BAD_REQUEST,
+                "LEASE_MONTH_NOT_ALLOWED",
+                t_args(
+                    "error-lease-month-not-allowed",
+                    &format!(
+                        "Les factures de loyer de {demande} ne se préparent pas : le dernier mois admis est {last}."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "month": month.format("%Y-%m").to_string(),
+                    "lastMonth": last_month.format("%Y-%m").to_string(),
+                }),
+            )
+        }
+        LeaseError::Refused(F::InvoiceFieldLocked { field, line }) => (
+            StatusCode::CONFLICT,
+            "LEASE_INVOICE_FIELD_LOCKED",
+            t(
+                "error-lease-invoice-field-locked",
+                "Cette facture vient d’un bail : sur son brouillon, seuls le montant et la désignation des lignes se modifient. Une ligne sans code TVA peut aussi en recevoir un.",
+            ),
+            serde_json::json!({ "field": field, "line": line }),
+        ),
         LeaseError::Refused(F::Archived) => (
             StatusCode::CONFLICT,
             "LEASE_ARCHIVED",
@@ -3686,6 +3765,13 @@ fn lease_error_response(error: &LeaseError) -> Response {
             args.set("tenant", tenant.clone());
             args.set("start", start.clone());
             let message = match o.end_date {
+                _ if o.archived_invoice_id.is_some() => t_args(
+                    "error-lease-unit-overlap-archived",
+                    &format!(
+                        "Le bail archivé de {tenant}, entré le {start}, occupe encore cet objet : il a une facture de loyer qui n’est pas annulée. Faites effacer le brouillon par un administrateur, ou annulez la facture par un avoir."
+                    ),
+                    &args,
+                ),
                 Some(end) => {
                     let end = end.format("%d.%m.%Y").to_string();
                     args.set("end", end.clone());
@@ -3714,6 +3800,8 @@ fn lease_error_response(error: &LeaseError) -> Response {
                     "tenantName": o.tenant_name,
                     "startDate": o.start_date,
                     "endDate": o.end_date,
+                    "archived": o.archived_invoice_id.is_some(),
+                    "invoiceId": o.archived_invoice_id,
                 }),
             )
         }

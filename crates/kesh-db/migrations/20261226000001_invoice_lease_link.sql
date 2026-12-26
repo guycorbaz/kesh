@@ -49,7 +49,7 @@
 
 ALTER TABLE invoices
     ADD COLUMN lease_id BIGINT NULL
-        COMMENT 'Bail que facture la pièce ; NULL pour toute autre facture',
+        COMMENT 'Bail que facture la pièce, NULL pour toute autre facture',
     ADD COLUMN lease_kind VARCHAR(16) NULL
         COMMENT 'Genre : rent (loyer) ou statement (décompte)',
     ADD COLUMN lease_period_start DATE NULL
@@ -74,7 +74,7 @@ ALTER TABLE invoices
 
 ALTER TABLE invoice_lines
     ADD COLUMN lease_nature VARCHAR(24) NULL
-        COMMENT 'Nature de la ligne d''une facture de bail ; NULL ailleurs',
+        COMMENT 'Nature de la ligne d''une facture de bail, NULL ailleurs',
     ADD CONSTRAINT chk_invoice_lines_lease_nature
         CHECK (lease_nature IS NULL OR BINARY lease_nature IN
             ('rent', 'advance', 'flat', 'statement_charges', 'statement_balance',

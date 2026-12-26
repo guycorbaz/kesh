@@ -1304,6 +1304,18 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $tenant }", "{tenant}"), ("{ $start }", "{start}")],
                 ),
+                // Story 80-5a : le lot des factures de loyer.
+                (
+                    "error-lease-unit-overlap-archived",
+                    1,
+                    &[("{ $tenant }", "{tenant}"), ("{ $start }", "{start}")],
+                ),
+                (
+                    "error-lease-month-not-allowed",
+                    1,
+                    &[("{ $month }", "{demande}"), ("{ $last }", "{last}")],
+                ),
+                ("error-lease-invoice-field-locked", 1, &[]),
                 (
                     "error-lease-account-invalid-unknown-or-cross-company",
                     1,

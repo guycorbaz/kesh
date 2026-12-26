@@ -4354,6 +4354,27 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
                 .last_insert_id() as i64,
             );
         }
+        // Story 80-5a : une facture de loyer du bail, et sa ligne.
+        let facture = sqlx::query(
+            "INSERT INTO invoices (company_id, contact_id, date, lease_id, lease_kind, \
+             lease_period_start, lease_period_end) \
+             VALUES (?, ?, '2026-04-01', ?, 'rent', '2026-04-01', '2026-06-30')",
+        )
+        .bind(company_id)
+        .bind(contact)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        sqlx::query(
+            "INSERT INTO invoice_lines (invoice_id, position, description, quantity, unit_price, \
+             vat_rate, line_total, lease_nature) VALUES (?, 0, 'Loyer', 1, 1500, 0, 1500, 'rent')",
+        )
+        .bind(facture)
+        .execute(pool)
+        .await
+        .unwrap();
         (id, lignes)
     }
     let (bail_a, lignes_a) = bail(&pool, a.company_id, "Appartement A").await;
@@ -4380,6 +4401,31 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
     let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
     assert_eq!(ids, [bail_a.to_string().as_str()], "seul le bail de A");
     assert!(!ids.contains(&bail_b.to_string().as_str()));
+
+    // Story 80-5a (AC-3) : le lien et la nature, en fin de ligne ; la clé engendrée n'y
+    // est pas.
+    let (h, rows) = lire_csv(&entries, "invoices.csv");
+    assert_eq!(
+        h[h.len() - 4..],
+        [
+            "lease_id",
+            "lease_kind",
+            "lease_period_start",
+            "lease_period_end"
+        ]
+    );
+    assert_eq!(
+        rows[0][h.len() - 4..],
+        [
+            bail_a.to_string().as_str(),
+            "rent",
+            "2026-04-01",
+            "2026-06-30"
+        ]
+    );
+    let (h, rows) = lire_csv(&entries, "invoice_lines.csv");
+    assert_eq!(h.last().map(String::as_str), Some("lease_nature"));
+    assert_eq!(rows[0].last().map(String::as_str), Some("rent"));
 
     let (h, rows) = lire_csv(&entries, "lease_amounts.csv");
     assert_eq!(

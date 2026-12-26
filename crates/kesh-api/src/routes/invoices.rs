@@ -28,8 +28,8 @@ use kesh_core::accounting::pied::{ArrondiPied, Pied, TauxPied};
 use kesh_core::accounting::vat_lines::SourceProposition;
 use kesh_core::accounting::{PriceType, VatRounding};
 use kesh_core::listing::SortDirection;
-use kesh_db::entities::LineType;
 use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
+use kesh_db::entities::{LeaseKind, LeaseLineNature, LineType};
 use kesh_db::errors::{DbError, RefusDocumentTva, VatRateBasis};
 use kesh_db::repositories::sale_documents_vat::{
     self, BrouillonPrepare, ClientDuDocument, LigneDeBrouillon,
@@ -232,6 +232,9 @@ pub struct InvoiceLineResponse {
     pub vat_code_id: Option<i64>,
     /// Story 85-4a — le type du prix (`net`).
     pub price_type: PriceType,
+    /// Story 80-5a — ce que la ligne facture sur la facture d'un bail ; `null`
+    /// ailleurs. En lecture seule : un corps qui le porte est ignoré.
+    pub lease_nature: Option<LeaseLineNature>,
     /// Story 85-4a (AC-4) — d'où vient le code (`entered`, `article`, `account`,
     /// `equivalence`), **non persisté** : présent dans la réponse de `POST` et de
     /// `PUT` pour une ligne codée à l'enregistrement, absent ailleurs.
@@ -255,6 +258,7 @@ impl From<InvoiceLine> for InvoiceLineResponse {
             line_type: l.line_type,
             vat_code_id: l.vat_code_id,
             price_type: l.price_type,
+            lease_nature: l.lease_nature,
             vat_code_source: None,
             created_at: l.created_at,
         }
@@ -396,6 +400,12 @@ pub struct InvoiceResponse {
     /// qu'enregistrée : `null` = suivre la proposition (brouillon ; facture validée
     /// avant l'Epic 85, lue décochée), sinon le choix ou la valeur figée.
     pub reverse_charge: Option<bool>,
+    /// Story 80-5a — le lien au bail d'une facture préparée par le lot : le bail, le
+    /// genre (`rent`, `statement`) et la période facturée. Les quatre, ou aucun.
+    pub lease_id: Option<i64>,
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<NaiveDate>,
+    pub lease_period_end: Option<NaiveDate>,
     /// Story 85-6b1 (AC-6) — la proposition de la case, calculée sur les codes des
     /// lignes et le contact du moment : rendue par `POST`, `PUT` et `GET` d'un
     /// **brouillon** seulement ; **absente** ailleurs (non calculée : l'absence se
@@ -594,6 +604,10 @@ impl InvoiceResponse {
             supply_country: invoice.supply_country,
             customer_vat_number: invoice.customer_vat_number,
             reverse_charge: invoice.reverse_charge,
+            lease_id: invoice.lease_id,
+            lease_kind: invoice.lease_kind,
+            lease_period_start: invoice.lease_period_start,
+            lease_period_end: invoice.lease_period_end,
             reverse_charge_proposed: None,
             warnings: None,
             is_overdue,
@@ -869,7 +883,7 @@ fn taux_des_lignes_chiffrees(lines: &[NewInvoiceLine]) -> Vec<Decimal> {
 /// reçue** de la facture (un `PUT` qui change la date est jugé à la nouvelle),
 /// par le contrôle unique du dépôt : refus `400 VAT_RATE_NOT_VALID_AT_DATE`,
 /// `basis = "documentDate"`, avant toute écriture.
-async fn controler_les_taux(
+pub(super) async fn controler_les_taux(
     state: &AppState,
     company_id: i64,
     date: NaiveDate,
@@ -1149,7 +1163,7 @@ pub async fn create_invoice(
 /// Story 85-4a (AC-3 à AC-5, AC-12) — la préparation des lignes d'un brouillon
 /// par le dépôt, le client lu sur le contact du moment (rien n'est figé avant la
 /// validation).
-async fn preparer_les_lignes(
+pub(super) async fn preparer_les_lignes(
     state: &AppState,
     company_id: i64,
     date: NaiveDate,

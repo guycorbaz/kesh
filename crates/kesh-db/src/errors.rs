@@ -655,9 +655,19 @@ pub enum LeaseRefusal {
         /// L'objet de la fiche.
         unit_id: i64,
     },
-    /// Une autre fiche non archivée de l'objet partage un jour avec celle-ci (409).
-    /// En boîte, comme [`ParentDesignation::Lease`].
+    /// Une autre fiche de l'objet partage un jour avec celle-ci : non archivée, ou
+    /// archivée avec une facture de loyer non annulée (409). En boîte, comme
+    /// [`ParentDesignation::Lease`].
     UnitOverlap(Box<LeaseOverlap>),
+    /// Sur le brouillon d'une facture de bail, un champ que l'utilisateur ne change
+    /// pas (Story 80-5a) : seuls le montant et la désignation des lignes se
+    /// modifient (409).
+    InvoiceFieldLocked {
+        /// Nom JSON du champ (`lines` : une ligne ajoutée ou retirée).
+        field: &'static str,
+        /// Rang de la ligne, à partir de 1 ; `None` pour un champ d'en-tête.
+        line: Option<usize>,
+    },
 }
 
 /// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
@@ -672,6 +682,37 @@ pub struct LeaseOverlap {
     pub start_date: chrono::NaiveDate,
     /// Date de fin, `None` sans fin.
     pub end_date: Option<chrono::NaiveDate>,
+    /// Pour un bail **archivé**, sa facture de loyer non annulée dont la période
+    /// commence le plus tôt (Story 80-5a) ; `None` : le bail n'est pas archivé.
+    pub archived_invoice_id: Option<i64>,
+}
+
+/// Une facture de loyer d'un bail (Story 80-5a).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FactureDeLoyer {
+    /// Le bail.
+    pub lease_id: i64,
+    /// La facture.
+    pub invoice_id: i64,
+    /// Son statut (`draft`, `validated`, `cancelled`).
+    pub status: String,
+    /// Son numéro, `None` avant la première validation.
+    pub invoice_number: Option<String>,
+    /// Premier jour de sa période.
+    pub period_start: chrono::NaiveDate,
+    /// Dernier jour de sa période.
+    pub period_end: chrono::NaiveDate,
+}
+
+/// Pourquoi une période d'un bail ne se facture pas (Story 80-5a) : un refus propre
+/// à un bail du lot, que la route porte dans `failed[]`, jamais une erreur globale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDePeriode {
+    /// Une facture de loyer du bail commence déjà ce jour-là, quel que soit son
+    /// statut ; `None` quand c'est `uq_invoices_lease_rent` qui l'a vue.
+    DejaFacturee(Option<Box<FactureDeLoyer>>),
+    /// Une facture de loyer du bail couvre une partie de la période.
+    Chevauche(Box<FactureDeLoyer>),
 }
 
 impl LeaseRefusal {
@@ -685,6 +726,7 @@ impl LeaseRefusal {
             Self::UnitInvalid => "LEASE_UNIT_INVALID",
             Self::UnitArchived | Self::ReactivationUnitArchived { .. } => "LEASE_UNIT_ARCHIVED",
             Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
+            Self::InvoiceFieldLocked { .. } => "LEASE_INVOICE_FIELD_LOCKED",
         }
     }
 }

@@ -990,6 +990,11 @@ pub fn build_router_avec_registre(
             "/api/v1/leases/{id}/reactivate",
             put(routes::leases::reactivate_lease),
         )
+        // Story 80-5a (#223) : les factures de loyer d'un mois (Comptable+).
+        .route(
+            "/api/v1/leases/invoices/prepare",
+            post(routes::lease_invoices::prepare_rent_invoices),
+        )
         // Story 80-4a (#223) : écritures des immeubles et de leurs objets
         // (Comptable+), effacement compris.
         .route(

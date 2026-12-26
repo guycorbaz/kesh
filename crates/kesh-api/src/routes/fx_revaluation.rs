@@ -31,7 +31,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
 
 use axum::extract::{Path, State};
-use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::accounting::fx_revaluation::{
@@ -52,7 +51,7 @@ use kesh_db::repositories::fx_revaluation::{
 use kesh_db::repositories::{companies, fiscal_years};
 
 use crate::AppState;
-use crate::errors::AppError;
+use crate::errors::{AppError, corps_d_erreur};
 use crate::extractors::impl_validation_extractor;
 use crate::middleware::auth::CurrentUser;
 
@@ -370,23 +369,11 @@ pub struct RevaluationPreviewResponse {
 /// Le corps d'erreur `{code, message, details}` qu'une erreur rendrait — pour
 /// les `blockers[]`, avec le message traduit du refus (DRY).
 async fn blocker_de(err: AppError) -> PreviewBlocker {
-    let response = err.into_response();
-    let bytes = match axum::body::to_bytes(response.into_body(), 64 * 1024).await {
-        Ok(b) => b,
-        Err(e) => {
-            tracing::error!(error = %e, "fx_revaluation : corps d'erreur illisible pour blockers[]");
-            Default::default()
-        }
-    };
-    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-        tracing::error!(error = %e, "fx_revaluation : corps d'erreur non JSON pour blockers[]");
-        serde_json::Value::Null
-    });
-    let e = &value["error"];
+    let corps = corps_d_erreur(err).await;
     PreviewBlocker {
-        code: e["code"].as_str().unwrap_or_default().to_string(),
-        message: e["message"].as_str().unwrap_or_default().to_string(),
-        details: e["details"].clone(),
+        code: corps.code,
+        message: corps.message,
+        details: corps.details,
     }
 }
 

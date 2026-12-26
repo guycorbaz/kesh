@@ -366,6 +366,9 @@ error-lease-unit-invalid = Das zu vermietende Objekt wurde nicht gefunden.
 error-lease-unit-archived = Das Objekt des Mietvertrags oder seine Liegenschaft ist archiviert: Reaktivieren Sie es zuerst.
 error-lease-unit-overlap = Dieses Objekt ist bereits vom { $start } bis { $end } an { $tenant } vermietet: Zwei Mietverträge desselben Objekts überschneiden sich nicht, auch nicht um einen Tag.
 error-lease-unit-overlap-open = Dieses Objekt ist ab dem { $start } ohne Enddatum an { $tenant } vermietet: Der erste dieser beiden Mietverträge muss enden, bevor der andere beginnt.
+error-lease-unit-overlap-archived = Der archivierte Mietvertrag von { $tenant }, begonnen am { $start }, belegt dieses Objekt noch: Er hat eine Mietzinsrechnung, die nicht storniert ist. Lassen Sie den Entwurf von einem Administrator löschen, oder stornieren Sie die Rechnung mit einer Gutschrift.
+error-lease-month-not-allowed = Die Mietzinsrechnungen für { $month } werden nicht vorbereitet: Der letzte zulässige Monat ist { $last }.
+error-lease-invoice-field-locked = Diese Rechnung stammt aus einem Mietvertrag: In ihrem Entwurf lassen sich nur der Betrag und die Bezeichnung der Zeilen ändern. Eine Zeile ohne MWST-Code kann auch einen erhalten.
 error-lease-tenant-immutable = Der Mieter eines Mietvertrags wird nicht geändert. Für einen neuen Mieter setzen Sie das Ende dieses Mietvertrags und erstellen Sie einen neuen; bei einem Erfassungsfehler archivieren Sie das Blatt und erstellen Sie ein neues.
 error-lease-unit-immutable = Das Objekt eines Mietvertrags wird nicht geändert. Für einen Umzug setzen Sie das Ende dieses Mietvertrags und erstellen Sie einen neuen; bei einem Erfassungsfehler archivieren Sie das Blatt und erstellen Sie ein neues.
 error-lease-account-invalid-unknown-or-cross-company = Das Mietzinskonto wurde nicht gefunden.
@@ -1181,6 +1184,9 @@ invoice-qr-message-prefix = Rechnung
 # Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
 invoice-qr-message-reminder = Mahnung
 invoice-qr-message-reminder-of = zu Rechnung
+# Story 80-5a (#223) — désignation d'une ligne de loyer, dans la langue du document : le mois de la
+# ligne et « immeuble, objet ». Le code retire les marques d'isolation Fluent.
+lease-invoice-line-rent = Mietzins vom { $start } bis { $end } — { $unit }
 invoice-pdf-error-contact-missing = Der mit der Rechnung verknüpfte Kontakt wurde nicht gefunden.
 invoice-pdf-error-no-primary-bank = Für dieses Unternehmen ist kein Hauptbankkonto konfiguriert.
 invoice-pdf-error-client-address-required = Die Kundenadresse ist zur PDF-Erstellung erforderlich.

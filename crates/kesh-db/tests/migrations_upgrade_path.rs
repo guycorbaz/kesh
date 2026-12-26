@@ -3531,6 +3531,31 @@ async fn reglement_brut(
     .unwrap();
 }
 
+/// Les `CHECK` de `t` (`invoice_lines` ou `credit_note_lines`) après la montée
+/// jusqu'à la dernière migration, triées : celles d'origine, celles des documents
+/// codés (Story 85-2) et, pour `invoice_lines` seule, celles de la nature d'une ligne
+/// de bail (Story 80-5a).
+fn contraintes_de_lignes(t: &str) -> Vec<String> {
+    let mut noms = vec![
+        "description_not_empty",
+        "line_total_non_negative",
+        "line_type",
+        "price_type",
+        "priced_quantity",
+        "unit_price_non_negative",
+        "unpriced_neutral",
+        "unpriced_no_vat_code",
+        "vat_rate_range",
+    ];
+    if t == "invoice_lines" {
+        noms.extend(["lease_nature", "unpriced_no_lease_nature"]);
+    }
+    let mut noms: Vec<String> = noms.iter().map(|c| format!("chk_{t}_{c}")).collect();
+    // L'ordre de `information_schema` : « _ » y suit les lettres.
+    noms.sort_by_key(|n| n.to_ascii_uppercase());
+    noms
+}
+
 /// T1 (AC2, AC9 f) — une base 0.19.0 peuplée **en SQL brut de forme 0.19.0**
 /// (jamais par le dépôt, qui écrit `line_type`) : factures payée et au PDF
 /// figé, impayée à deux taux et arrondie, annulée par un avoir à huit lignes,
@@ -3868,22 +3893,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes CHECK");
         let unique: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS \
@@ -4087,22 +4097,7 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes après la reprise");
     }
     let succes: bool = sqlx::query_scalar("SELECT success FROM _sqlx_migrations WHERE version = ?")

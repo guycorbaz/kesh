@@ -1185,7 +1185,7 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
 /// QR-facture ; le premier vide est nommé, par la même phrase que si
 /// `kesh-qrbill` l'avait refusé.
-fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
+pub(crate) fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
     let (champ_npa, champ_localite) = match partie {
         Partie::Entreprise => ("creditor.postal_code", "creditor.town"),
         Partie::Client => ("debtor.postal_code", "debtor.town"),

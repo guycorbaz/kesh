@@ -18,6 +18,8 @@
 //!   résiduelle). `delete` utilise aussi `SELECT … FOR UPDATE` pour garantir
 //!   l'atomicité snapshot + check statut + DELETE. Détails du lock-ordering
 //!   d'`update()` dans son docblock fonction.
+//! - la facture d'un bail (Story 80-5a) ne naît que de [`create_for_lease`], et son
+//!   brouillon ne change que par le montant et la désignation de ses lignes.
 
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
@@ -32,13 +34,18 @@ use kesh_core::listing::SortDirection;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
-use crate::errors::{DbError, NumberedDocument, UnvalidationBlocker, map_db_error};
+use crate::entities::lease::{LeaseKind, LeaseLineNature};
+use crate::errors::{
+    DbError, LeaseRefusal, NumberedDocument, RefusDePeriode, UnvalidationBlocker, map_db_error,
+};
 use crate::repositories::audit_log;
+use crate::repositories::buildings::conclude;
 use crate::repositories::company_invoice_settings::{DesignatedRole, GeneratedLines};
 use crate::repositories::invoice_settlements::{
     INVOICE_AMOUNT_DUE_DERIVED_SQL, INVOICE_AMOUNT_SETTLED_DERIVED_SQL, amount_due_derived_joins,
 };
 use crate::repositories::journal_entries;
+use crate::repositories::lease_invoices;
 use crate::util::search::{escape_boolean_ft, escape_like};
 
 /// Colonnes de `invoice_lines`, dans l'ordre des champs de [`InvoiceLine`].
@@ -745,11 +752,13 @@ fn ensure_unpriced_lines_are_neutral(lines: &[NewInvoiceLine]) -> Result<(), DbE
     Ok(())
 }
 
-/// Insère les lignes d'une facture dans la transaction.
+/// Insère les lignes d'une facture dans la transaction ; `natures`, vide hors d'une
+/// facture de bail (Story 80-5a), se lit au rang de la ligne.
 async fn insert_lines(
     tx: &mut Transaction<'_, MySql>,
     invoice_id: i64,
     lines: &[NewInvoiceLine],
+    natures: &[Option<LeaseLineNature>],
 ) -> Result<Vec<InvoiceLine>, DbError> {
     ensure_unpriced_lines_are_neutral(lines)?;
     let mut out = Vec::with_capacity(lines.len());
@@ -758,8 +767,8 @@ async fn insert_lines(
         let res = sqlx::query(
             "INSERT INTO invoice_lines (invoice_id, position, description, quantity, \
              unit_price, vat_rate, line_total, revenue_account_id, line_type, vat_code_id, \
-             price_type) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             price_type, lease_nature) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invoice_id)
         .bind(idx as i32)
@@ -776,6 +785,7 @@ async fn insert_lines(
         // règle au dépôt).
         .bind(l.vat_code_id)
         .bind(l.price_type.as_str())
+        .bind(natures.get(idx).copied().flatten())
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
@@ -990,6 +1000,130 @@ pub async fn create_avec_avertissements(
     new: NewInvoice,
     avertissements: &[serde_json::Value],
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let r = create_in_tx(&mut tx, acteur, &new, None, avertissements).await;
+    conclude(tx, r).await
+}
+
+/// Ce qui lie une facture à un bail à sa création (Story 80-5a).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LienDeBail {
+    /// Le bail.
+    pub lease_id: i64,
+    /// La `version` de la fiche qui a servi au calcul de la facture.
+    pub lease_version: i32,
+    /// Loyer ou décompte.
+    pub kind: LeaseKind,
+    /// Premier jour de la période facturée.
+    pub period_start: NaiveDate,
+    /// Dernier jour de la période facturée.
+    pub period_end: NaiveDate,
+    /// La nature de chaque ligne, au rang de la ligne ; `None` pour un texte.
+    pub natures: Vec<Option<LeaseLineNature>>,
+}
+
+/// Une facture et ses lignes, ou le refus de sa période.
+pub type FactureOuRefus = Result<(Invoice, Vec<InvoiceLine>), RefusDePeriode>;
+
+/// Crée le brouillon d'une facture **liée à un bail** (Story 80-5a), lignes, lien et
+/// audit compris — **seul chemin** qui pose un lien et des natures de ligne.
+///
+/// En une transaction : verrou de la fiche (société seule, sans la jointure sur le
+/// locataire), lecture verrouillante des factures de loyer du bail qui touchent la
+/// période, puis écriture. Une facture de loyer annulée par un avoir compte : sa
+/// période reste facturée.
+///
+/// Rend `Ok(Err(_))` pour un [`RefusDePeriode`], propre au bail ;
+/// `uq_invoices_lease_rent`, qui tient même sans le verrou, se traduit aussi en
+/// refus. Rend `Err` pour une erreur : [`DbError::OptimisticLockConflict`] si la
+/// fiche est archivée ou d'une autre `version` (elle a changé depuis le calcul),
+/// [`DbError::Invariant`] si elle est d'une autre société.
+pub async fn create_for_lease(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    new: NewInvoice,
+    lien: LienDeBail,
+    avertissements: &[serde_json::Value],
+) -> Result<FactureOuRefus, DbError> {
+    if lien.natures.len() != new.lines.len() {
+        return Err(DbError::Invariant(format!(
+            "facture du bail {} : {} natures pour {} lignes",
+            lien.lease_id,
+            lien.natures.len(),
+            new.lines.len()
+        )));
+    }
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    match refus_de_la_periode_in_tx(&mut tx, new.company_id, &lien).await {
+        Ok(None) => {}
+        Ok(Some(refus)) => {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Ok(Err(refus));
+        }
+        Err(e) => return conclude(tx, Err(e)).await,
+    }
+    let r = create_in_tx(&mut tx, acteur, &new, Some(&lien), avertissements).await;
+    match conclude(tx, r).await {
+        Ok(facture) => Ok(Ok(facture)),
+        Err(DbError::UniqueConstraintViolation(m)) if m.contains("uq_invoices_lease_rent") => {
+            Ok(Err(RefusDePeriode::DejaFacturee(None)))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Verrouille la fiche du bail, puis juge sa période contre ses factures de loyer
+/// ([`create_for_lease`]). Une facture de décompte n'est jugée par aucune.
+async fn refus_de_la_periode_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    lien: &LienDeBail,
+) -> Result<Option<RefusDePeriode>, DbError> {
+    let (active, version): (bool, i32) = sqlx::query_as(
+        "SELECT active, version FROM leases WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(lien.lease_id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or_else(|| {
+        DbError::Invariant(format!(
+            "bail {} introuvable dans la société {company_id}",
+            lien.lease_id
+        ))
+    })?;
+    if !active || version != lien.lease_version {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    if lien.kind != LeaseKind::Rent {
+        return Ok(None);
+    }
+    let periode = (lien.period_start, lien.period_end);
+    let factures = lease_invoices::factures_de_loyer(
+        tx,
+        company_id,
+        &[lien.lease_id],
+        periode,
+        lease_invoices::Verrou::Partage,
+    )
+    .await?;
+    Ok(lease_invoices::refus_de_periode(
+        &factures,
+        lien.lease_id,
+        periode,
+    ))
+}
+
+/// Le corps commun de [`create`] et de [`create_for_lease`], dans la transaction de
+/// l'appelant.
+async fn create_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    acteur: Acteur,
+    new: &NewInvoice,
+    lien: Option<&LienDeBail>,
+    avertissements: &[serde_json::Value],
+) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if new.lines.is_empty() {
         // Défense en profondeur : le handler pré-valide (400 INVALID_INPUT).
         // Ici `Invariant` signale un appel incorrect du repository (bug interne).
@@ -1002,16 +1136,11 @@ pub async fn create_avec_avertissements(
     // commentaire rende `Invariant`, non un refus de compte de produit.
     ensure_unpriced_lines_are_neutral(&new.lines)?;
     let total = compute_total(&new.lines);
-    let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     // Projet analytique optionnel (Story 19-4) : existe, même company, non
     // archivé. Sentinel `companies` puis FOR UPDATE projets (Pattern 5).
-    if let Some(pid) = new.project_id
-        && let Err(e) =
-            super::projects::validate_taggable_in_tx(&mut tx, new.company_id, &[pid]).await
-    {
-        tx.rollback().await.map_err(map_db_error)?;
-        return Err(e);
+    if let Some(pid) = new.project_id {
+        super::projects::validate_taggable_in_tx(tx, new.company_id, &[pid]).await?;
     }
 
     // Story 16-1a (AC7) — comptes de produit explicitement choisis sur les
@@ -1028,32 +1157,17 @@ pub async fn create_avec_avertissements(
                 .flatten()
         });
         if !sites.is_empty() {
-            let default_revenue =
-                match read_default_revenue_account_id(&mut tx, new.company_id).await {
-                    Ok(d) => d,
-                    Err(e) => {
-                        tx.rollback().await.map_err(map_db_error)?;
-                        return Err(e);
-                    }
-                };
-            if let Err(e) = validate_line_revenue_accounts_in_tx(
-                &mut tx,
-                new.company_id,
-                &sites,
-                default_revenue,
-            )
-            .await
-            {
-                tx.rollback().await.map_err(map_db_error)?;
-                return Err(e);
-            }
+            let default_revenue = read_default_revenue_account_id(tx, new.company_id).await?;
+            validate_line_revenue_accounts_in_tx(tx, new.company_id, &sites, default_revenue)
+                .await?;
         }
     }
 
     let result = sqlx::query(
         "INSERT INTO invoices (company_id, contact_id, date, due_date, payment_terms, \
-         total_amount, project_id, vat_rounding, reverse_charge) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         total_amount, project_id, vat_rounding, reverse_charge, \
+         lease_id, lease_kind, lease_period_start, lease_period_end) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -1068,13 +1182,17 @@ pub async fn create_avec_avertissements(
     .bind(new.vat_rounding.as_str())
     // Story 85-6b1 : la case du brouillon, telle quelle (`NULL` = proposition).
     .bind(new.reverse_charge)
-    .execute(&mut *tx)
+    // Story 80-5a : le lien au bail, `NULL` hors de `create_for_lease`.
+    .bind(lien.map(|l| l.lease_id))
+    .bind(lien.map(|l| l.kind))
+    .bind(lien.map(|l| l.period_start))
+    .bind(lien.map(|l| l.period_end))
+    .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
 
     let last_id = result.last_insert_id();
     if last_id == 0 {
-        tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::Invariant(
             "last_insert_id == 0 après INSERT invoices".into(),
         ));
@@ -1082,25 +1200,20 @@ pub async fn create_avec_avertissements(
     let invoice_id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    let lines = match insert_lines(&mut tx, invoice_id, &new.lines).await {
-        Ok(l) => l,
-        Err(e) => {
-            tx.rollback().await.map_err(map_db_error)?;
-            return Err(e);
-        }
-    };
+    let natures = lien.map_or(&[][..], |l| &l.natures);
+    let lines = insert_lines(tx, invoice_id, &new.lines, natures).await?;
 
     let invoice = sqlx::query_as::<_, Invoice>(FIND_INVOICE_SCOPED_SQL)
         .bind(invoice_id)
         .bind(new.company_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await
         .map_err(map_db_error)?;
 
     let mut details = invoice_snapshot_json(&invoice, &lines);
     super::sale_documents_vat::avec_avertissements(&mut details, avertissements);
-    if let Err(e) = audit_log::insert_in_tx(
-        &mut tx,
+    audit_log::insert_in_tx(
+        tx,
         NewAuditLogEntry::par(
             acteur,
             "invoice.created".to_string(),
@@ -1109,13 +1222,7 @@ pub async fn create_avec_avertissements(
             Some(details),
         ),
     )
-    .await
-    {
-        tx.rollback().await.map_err(map_db_error)?;
-        return Err(e);
-    }
-
-    tx.commit().await.map_err(map_db_error)?;
+    .await?;
     Ok((invoice, lines))
 }
 
@@ -1495,6 +1602,64 @@ fn is_no_op_change(
     })
 }
 
+/// Le premier champ que `changes` toucherait sur le brouillon d'une facture de bail
+/// et qui ne se change pas (Story 80-5a), avec le rang de sa ligne à partir de 1.
+///
+/// Seuls changent la désignation et le prix de chaque ligne. Une ligne **sans code
+/// TVA** peut en recevoir un, proposé ou choisi : sans quoi une facture refusée à la
+/// validation faute de code n'aurait d'issue que son effacement. Le taux d'une ligne
+/// codée suit le code et n'est pas jugé ; celui d'une ligne sans code ne change pas.
+fn champ_verrouille(
+    before: &Invoice,
+    before_lines: &[InvoiceLine],
+    changes: &InvoiceUpdate,
+) -> Option<(&'static str, Option<usize>)> {
+    let entete = [
+        ("contactId", before.contact_id != changes.contact_id),
+        ("date", before.date != changes.date),
+        ("dueDate", before.due_date != changes.due_date),
+        (
+            "paymentTerms",
+            before.payment_terms != changes.payment_terms,
+        ),
+        ("projectId", before.project_id != changes.project_id),
+        (
+            "reverseCharge",
+            before.reverse_charge != changes.reverse_charge,
+        ),
+        ("lines", before_lines.len() != changes.lines.len()),
+    ];
+    if let Some((champ, _)) = entete.into_iter().find(|(_, change)| *change) {
+        return Some((champ, None));
+    }
+    before_lines
+        .iter()
+        .zip(&changes.lines)
+        .enumerate()
+        .find_map(|(rang, (b, c))| {
+            [
+                ("lineType", b.line_type != c.line_type),
+                ("quantity", b.quantity != c.quantity),
+                (
+                    "revenueAccountId",
+                    b.revenue_account_id != c.revenue_account_id,
+                ),
+                (
+                    "vatCodeId",
+                    b.vat_code_id.is_some() && b.vat_code_id != c.vat_code_id,
+                ),
+                (
+                    "vatRate",
+                    c.vat_code_id.is_none() && b.vat_rate != c.vat_rate,
+                ),
+                ("priceType", b.price_type != c.price_type),
+            ]
+            .into_iter()
+            .find(|(_, change)| *change)
+            .map(|(champ, _)| (champ, Some(rang + 1)))
+        })
+}
+
 /// Met à jour une facture brouillon : replace-all sur les lignes +
 /// recalcul `total_amount` + audit wrapper `{before, after}`.
 ///
@@ -1604,6 +1769,27 @@ pub async fn update_avec_avertissements(
         Some(inv) => inv,
     };
 
+    let before_lines = match fetch_lines(&mut tx, id).await {
+        Ok(l) => l,
+        Err(e) => {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(e);
+        }
+    };
+
+    // Story 80-5a — la facture d'un bail ne change que par le montant et la
+    // désignation de ses lignes. Jugé ici, avant la garde d'exercice et le no-op,
+    // pour que la cause dite soit la bonne.
+    if before_invoice.lease_id.is_some()
+        && let Some((field, line)) = champ_verrouille(&before_invoice, &before_lines, &changes)
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::Lease(LeaseRefusal::InvoiceFieldLocked {
+            field,
+            line,
+        }));
+    }
+
     // Story 25-2-b-1 (#440) — UN BROUILLON NUMÉROTÉ NE CHANGE PAS D'EXERCICE.
     //
     // ⛔ Le numéro est tiré du compteur de l'exercice qui couvre la date
@@ -1646,14 +1832,6 @@ pub async fn update_avec_avertissements(
             return Err(DbError::InvoiceNumberFiscalYearMismatch);
         }
     }
-
-    let before_lines = match fetch_lines(&mut tx, id).await {
-        Ok(l) => l,
-        Err(e) => {
-            tx.rollback().await.map_err(map_db_error)?;
-            return Err(e);
-        }
-    };
 
     // KF-004 : court-circuit no-op AVANT le DELETE/INSERT.
     // CRITIQUE : ce check DOIT précéder le DELETE — sinon les IDs des lignes
@@ -1721,7 +1899,10 @@ pub async fn update_avec_avertissements(
         .await
         .map_err(map_db_error)?;
 
-    let new_lines = match insert_lines(&mut tx, id, &changes.lines).await {
+    // Story 80-5a : les natures d'une facture de bail reviennent à leur rang (le
+    // nombre de lignes n'a pas changé, contrôlé plus haut) ; `None` ailleurs.
+    let natures: Vec<_> = before_lines.iter().map(|l| l.lease_nature).collect();
+    let new_lines = match insert_lines(&mut tx, id, &changes.lines, &natures).await {
         Ok(l) => l,
         Err(e) => {
             tx.rollback().await.map_err(map_db_error)?;

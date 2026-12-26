@@ -29,6 +29,7 @@ use kesh_core::leases::{
     self as rules, AmountEntry, ChargesRegime, LeaseDraft, LeaseRuleError, LeaseState,
 };
 use kesh_db::entities::audit_log::Acteur;
+use kesh_db::entities::contact::Contact;
 use kesh_db::entities::lease::{
     LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount,
 };
@@ -281,7 +282,7 @@ pub struct LeaseResponse {
 
 /// Une ligne persistée, vue par les règles de `kesh-core`. Un régime inconnu,
 /// que la contrainte de la base exclut, est une erreur interne.
-fn amount_entry(a: &LeaseAmount) -> Result<AmountEntry, AppError> {
+pub(super) fn amount_entry(a: &LeaseAmount) -> Result<AmountEntry, AppError> {
     Ok(AmountEntry {
         valid_from: a.valid_from,
         rent_amount: a.rent_amount,
@@ -509,10 +510,15 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
 }
 
 /// Le locataire existe, est de la société et n'est pas archivé : contrôlé à la
-/// création seulement, puisqu'il ne se change pas (Story 80-4b).
-async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Result<(), AppError> {
+/// création d'une fiche, puisqu'il ne se change pas (Story 80-4b), et avant chaque
+/// facture de loyer (Story 80-5a).
+pub(super) async fn check_tenant(
+    state: &AppState,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<Contact, AppError> {
     match contact_of_company(&state.pool, contact_id, company_id).await? {
-        Ok(_) => Ok(()),
+        Ok(contact) => Ok(contact),
         Err(ContactRefusal::Unknown) => Err(AppError::Lease(LeaseError::TenantInvalid)),
         Err(ContactRefusal::Archived) => Err(AppError::Lease(LeaseError::TenantArchived)),
     }

@@ -9645,6 +9645,75 @@ async fn full_import_round_trip_keeps_leases_and_amounts(pool: MySqlPool) {
     );
 }
 
+/// Story 80-5a (AC-3) — la facture trimestrielle d'un bail revient à l'identique, nature
+/// de sa ligne et clé d'unicité engendrée comprises ; la colonne engendrée n'est pas dans
+/// la sauvegarde. La même sauvegarde, privée des cinq colonnes (forme de la version
+/// précédente), s'importe : le lien revient vide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_lease_of_an_invoice(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Facture de loyer").await;
+    poser_baux(&pool, &biz).await;
+    let facture = validated_invoice(&pool, &biz).await;
+    sqlx::query(
+        "UPDATE invoices SET lease_id = (SELECT MIN(id) FROM leases), lease_kind = 'rent', \
+         lease_period_start = '2026-02-01', lease_period_end = '2026-04-30' WHERE id = ?",
+    )
+    .bind(facture)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE invoice_lines SET lease_nature = 'rent' WHERE invoice_id = ?")
+        .bind(facture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let colonnes = [
+        ("invoices", "lease_id"),
+        ("invoices", "lease_kind"),
+        ("invoices", "lease_period_start"),
+        ("invoices", "lease_period_end"),
+        ("invoice_lines", "lease_nature"),
+    ];
+    async fn lues(pool: &MySqlPool, colonnes: &[(&str, &str)]) -> Vec<Vec<String>> {
+        let mut v = Vec::new();
+        for (table, colonne) in colonnes {
+            v.push(valeurs_colonne(pool, table, colonne).await);
+        }
+        v.push(valeurs_colonne(pool, "invoices", "lease_rent_key").await);
+        v
+    }
+    let avant = lues(&pool, &colonnes).await;
+    assert!(
+        avant.iter().all(|v| v.iter().any(|x| x != "<NULL>")),
+        "montage : {avant:?}"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(lues(&pool, &colonnes).await, avant, "aller-retour");
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    let noms = manifest["tables"]["invoices"]["columnNames"].to_string();
+    assert!(!noms.contains("lease_rent_key"), "{noms}");
+    for (table, colonne) in colonnes {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            assert!(o.remove(colonne).is_some(), "montage : {table}.{colonne}");
+        });
+        strip_column(&mut manifest, table, colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = lues(&pool, &colonnes).await;
+    assert!(
+        apres
+            .iter()
+            .all(|v| !v.is_empty() && v.iter().all(|x| x == "<NULL>")),
+        "{apres:?}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Story 80-4a (AC-14) — les immeubles et leurs objets à l'import
 // ---------------------------------------------------------------------------
