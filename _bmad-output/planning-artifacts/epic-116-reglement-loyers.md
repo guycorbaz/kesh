@@ -105,7 +105,7 @@ confirmation d'un nom douteux passent par le même contrôle à l'écran, que la
 | Story | Fichiers principaux |
 |---|---|
 | 116-1 | migration neuve et ses suites ; `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates,invoice_settlements_write,grouped_settlements,invoices}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group,invoices}.rs`, `errors.rs` ; `SettleInvoiceDialog.svelte` et ses deux pages ; `failed-proposal-label.ts` ; `docs/api-external.md` ; manuel |
-| 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GapTreatmentPanel.svelte`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
+| 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
 | 116-2b | `kesh-db/src/repositories/reconciliation.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
 | 116-5 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` (un champ) ; `ReconciliationProposals.svelte` ; manuel |
 | 116-6 | `kesh-core/src/text.rs`, `kesh-api/src/provider_env.rs` (retrait des accents partagé) ; `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
@@ -198,6 +198,21 @@ Ils valent tant que le Project Lead ne les défait pas.
 |---|---|---|
 | Q6 (116-3) | Le nom d'un cotitulaire ou du conjoint doit-il faire reconnaître le payeur ? | **Oui, à l'Epic 117**, par une issue à part. |
 | Q7 (116-4) | Plafond de la story de solde ? | **Quatre issues.** |
+| Q13 (116-2a) | Un seul virement règle plusieurs loyers, et il manque quelques centimes : que faire ? | **B**, ci-dessous. |
+
+**Q13.** Exemple inventé : janvier et février, 1500.00 chacun, un virement de 2999.97. Kesh règle plusieurs factures par un seul
+virement en les soldant **toutes** : il ne sait pas, aujourd'hui, garder 3 centimes dus dans ce cas. Jusqu'au seuil des paramètres
+de facturation :
+
+- **A. Ne rien changer** : le compte d'arrondi est déjà rempli, un clic sur *Enregistrer* abandonne les 3 centimes.
+- **B. Ne rien remplir d'avance** (recommandée) : dès qu'un loyer est du lot et que le paiement est inférieur, le champ du compte
+  reste vide et *Enregistrer* attend. Rien n'est abandonné sans un choix. **Mais B ne permet pas de garder le reste dû** : elle
+  oblige seulement à décider du compte où va la différence.
+- **C. Refuser** : le virement ne se règle pas par cette fenêtre. Il reste alors en attente, car aucun autre chemin éprouvé ne règle plusieurs
+  loyers par un seul virement en gardant un reste dû.
+
+Garder un reste dû dans ce cas demande un développement au serveur, renvoyé à l'Epic 117. Des virements séparés, un par loyer, ne sont pas
+concernés : Kesh pose la question pour chacun.
 
 ## Risques
 
@@ -218,6 +233,8 @@ Ils valent tant que le Project Lead ne les défait pas.
 préremplie avec les plus anciens loyers dont la somme égale **exactement** le montant. La sélection reste modifiable, et la
 fenêtre montre les mois réglés et les mois restant dus comme la ligne de la 116-2b. Sans somme exacte, rien n'est
 prérempli. D'ici là, la fenêtre se remplit à la main.
+**Avec elle, garder un reste dû quand ce virement unique est incomplet** : le règlement groupé solderait les plus anciens loyers et
+laisserait la différence due sur l'un d'eux, au lieu de l'envoyer à un compte (suite de Q13).
 
 **Suivi des loyers payés en moins** (accepté par le Project Lead le 2026-12-26). La fiche du bail montre, sur les douze derniers
 mois, le **nombre de loyers payés en moins** et le **total manquant**, différences abandonnées comprises. Pour la part abandonnée, la
