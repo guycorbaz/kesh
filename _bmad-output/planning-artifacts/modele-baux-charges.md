@@ -184,7 +184,7 @@ Toutes sont des ajouts à des tables publiées par le premier temps, ou des tabl
 | `lease_parties` — neuve | `lease_id` (`RESTRICT`), `contact_id` (`RESTRICT`), `role` (`tenant`, `spouse`, `guarantor`, `occupant`) | unique `(lease_id, contact_id)` ; aucune répartition du loyer entre personnes : le bailleur n'a qu'une créance |
 | `leases` — colonnes ajoutées | `previous_lease_id BIGINT NULL` (clé vers `leases`, `SET NULL`, unique) ; `family_home BOOLEAN NOT NULL DEFAULT FALSE` ; `joint_liability BOOLEAN NULL` | lien à la fiche précédente du même objet ; deux aide-mémoire |
 | `company_lease_settings` — neuve, une ligne par société | `company_id` (clé primaire) ; `charges_advance_account_id` (compte de **passif**, contrôle au code) ; `charges_revenue_account_id` (compte de **produit** : forfaits et frais refacturés) ; `prorata_day_basis VARCHAR(8) NOT NULL DEFAULT '30'` (`30` ou `actual`) | clés vers `accounts`, `RESTRICT` ; le mois de trente jours est la valeur par défaut décidée |
-| `invoices` — `CHECK` remplacé | `chk_invoices_paid_at_after_date` | un mois de tolérance quand `lease_kind = 'rent'`, un jour sinon |
+| `invoices` — `CHECK` remplacé | `chk_invoices_paid_at_after_date` | un mois de tolérance quand `lease_kind <=> 'rent'`, un jour sinon. `<=>` et non `=` : pour une facture ordinaire, `lease_kind` est vide, `=` rend `NULL`, et un `CHECK` nul **laisse passer** (éprouvé sur MariaDB) |
 
 ### 4.3 Tables de l'epic des charges
 
