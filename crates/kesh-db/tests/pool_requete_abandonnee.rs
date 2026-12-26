@@ -15,10 +15,14 @@
 //! **Ce que sqlx fait ensuite dépend de l'identifiant d'instruction que le
 //! serveur a rendu.** Le paquet PREPARE-OK (`00 | id(4) | ncols(2) |
 //! nparams(2) | 00 | warnings(2)`) commence par `0x00` : sqlx le décode en
-//! paquet OK (`protocol/response/ok.rs`), et son champ « état » tombe sur les
-//! octets 2 et 3 de l'identifiant. Si le bit `SERVER_MORE_RESULTS_EXISTS`
-//! (`0x0008`, soit l'octet 2 de l'identifiant & `0x08` : le **bit 19**) y
-//! est :
+//! paquet OK (`protocol/response/ok.rs`) : deux entiers à longueur codée
+//! (`affected_rows`, `last_insert_id`), puis l'« état » sur deux octets. Les
+//! octets 0 et 1 de l'identifiant tiennent lieu des deux entiers ; tant que
+//! chacun est inférieur à `0xFC`, il se lit sur un octet, et l'« état » tombe
+//! sur les octets 2 et 3 de l'identifiant (si l'un vaut `0xFC` à `0xFE`, les
+//! champs se décalent et l'« état » se lit ailleurs dans le paquet). Si le bit
+//! `SERVER_MORE_RESULTS_EXISTS` (`0x0008`, soit l'octet 2 de l'identifiant &
+//! `0x08` : le **bit 19**) y est :
 //!
 //! - **à 0** : l'attente est dépilée, et l'instruction suivante lit la suite de
 //!   la réponse du `COM_STMT_PREPARE` comme la sienne. Sans crochet, le `ping`
@@ -33,7 +37,9 @@
 //!
 //! L'identifiant vient d'un compteur du serveur qui grandit avec l'usage : un
 //! serveur neuf rend des identifiants dont le bit 19 est à 0, un serveur qui
-//! tourne depuis longtemps peut en rendre dont il est à 1. C'est pourquoi le
+//! tourne depuis longtemps peut en rendre dont il est à 1 ; et, quel que soit
+//! son âge, un peu plus de 2 % des identifiants ont un octet 0 ou 1 de `0xFC`
+//! à `0xFE`, où le chemin pris ne se lit plus sur le bit 19. C'est pourquoi le
 //! crochet de restitution de Kesh (`avec_remise_a_zero_de_session`) est
 //! **borné** à `DELAI_REMISE_A_ZERO` : quel que soit le chemin que prend sqlx,
 //! la connexion désynchronisée est fermée au plus tard à l'échéance, et le pool
@@ -41,9 +47,10 @@
 //!
 //! Pour qu'aucun test ne dépende de l'état du serveur, le relais du montage
 //! **fixe le bit 19** de l'identifiant dans la réponse PREPARE-OK de la
-//! requête abandonnée ([`Relais::bit19`]) ; chaque cas se joue dans les deux
-//! valeurs du bit. Les deux témoins sans crochet décrivent les deux chemins de sqlx ; les
-//! deux tests avec crochet établissent que le pool ressert dans les deux.
+//! requête abandonnée ([`Relais::bit19`]), et ramène ses octets 0 et 1 sous
+//! `0xFC` ; chaque cas se joue dans les deux valeurs du bit. Les deux témoins
+//! sans crochet décrivent les deux chemins de sqlx ; les deux tests avec
+//! crochet établissent que le pool ressert dans les deux.
 //!
 //! Second mécanisme, même montage : un `BEGIN` abandonné entre son envoi et
 //! la lecture de sa réponse laisse une transaction ouverte sur le serveur à
@@ -80,7 +87,8 @@ const COMMANDES_SANS_REPONSE: [u8; 3] = [0x01, 0x18, 0x19];
 /// Le relais d'un test : `gel` retient les octets du serveur ; `envoyes`
 /// compte ceux que le client a transmis au serveur ; `bit19`, s'il est posé,
 /// est la valeur que le relais impose au bit 19 de l'identifiant de la
-/// réponse PREPARE-OK à tout `COM_STMT_PREPARE` **envoyé pendant le gel** ;
+/// réponse PREPARE-OK à tout `COM_STMT_PREPARE` **envoyé pendant le gel**
+/// (ses octets 0 et 1 sont alors ramenés sous `0xFC`) ;
 /// `preparations_gelees` compte ces réponses.
 ///
 /// Seules les préparations envoyées pendant le gel sont touchées : en sqlx
@@ -194,17 +202,25 @@ async fn relais_gelable(pool: &MySqlPool, relais: Relais) -> u16 {
                         } else {
                             None
                         };
-                        // PREPARE-OK : 00 | id(4) | … ; l'octet 2 de l'id est
-                        // le 8ᵉ octet du paquet (4 d'en-tête, 1 d'état).
+                        // PREPARE-OK : 00 | id(4) | … ; les octets 0 à 2 de
+                        // l'id sont les octets 5 à 7 du paquet (4 d'en-tête,
+                        // 1 d'état).
                         if commande == Some((COM_STMT_PREPARE, true))
                             && paquet.len() >= 9
                             && paquet[4] == 0x00
                         {
                             preparations.fetch_add(1, Ordering::SeqCst);
-                            match bit19 {
-                                Some(true) => paquet[7] |= 0x08,
-                                Some(false) => paquet[7] &= !0x08,
-                                None => {}
+                            if let Some(bit19) = bit19 {
+                                // Octets 0 et 1 sous 0xFC : sqlx les lit
+                                // chacun sur un octet, et l'« état » tombe
+                                // sur les octets 2 et 3.
+                                paquet[5] &= 0x7f;
+                                paquet[6] &= 0x7f;
+                                if bit19 {
+                                    paquet[7] |= 0x08;
+                                } else {
+                                    paquet[7] &= !0x08;
+                                }
                             }
                         }
                         sortie.extend_from_slice(&paquet);
