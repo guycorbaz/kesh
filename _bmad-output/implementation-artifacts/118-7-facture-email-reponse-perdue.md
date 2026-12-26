@@ -106,7 +106,7 @@ Quinze mutations.
 
 `docs/manual/fr/chapitres/utilisateur/facturation.tex`, § `sec:envoi-email`, « Règles et limites », après R1844, avec les premiers marqueurs `R` libres :
 
-> Si Kesh ne confirme pas l'envoi (coupure du réseau, attente trop longue, erreur du serveur), la fenêtre se ferme, un texte retouché est perdu, et un avis le dit. Il s'affiche aussi quand rien n'est parti. Kesh relit alors la facture~: si un envoi y a été enregistré depuis l'ouverture de la page, l'avis disparaît. Sinon, attendez deux minutes, puis cliquez sur \emph{Relire}. Si l'avis reste, demandez au destinataire avant de renvoyer, comme pour un rappel (\S\ref{sec:relances-user}).
+> Si Kesh ne confirme pas l'envoi (coupure du réseau, attente trop longue, erreur interne du serveur), la fenêtre se ferme, un texte retouché est perdu, et un avis le dit. Un échec d'envoi annoncé comme tel laisse au contraire la fenêtre ouverte, votre texte avec. Il s'affiche aussi quand rien n'est parti. Kesh relit alors la facture~: si un envoi y a été enregistré depuis l'ouverture de la page, l'avis disparaît. Sinon, attendez deux minutes, puis cliquez sur \emph{Relire}. Si l'avis reste, demandez au destinataire avant de renvoyer, comme pour un rappel (\S\ref{sec:relances-user}).
 
 > Pendant l'envoi, la fenêtre ne se ferme pas, comme celle d'un rappel (même section). Si elle attend encore après deux minutes, rechargez la page et regardez \emph{Envoyée le}.
 
@@ -140,3 +140,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/0/4, remédiée en un lot (Opus 5.6), contrôlée au `grep`. Angle mort élargi à tout envoi depuis l'ouverture de la page ; « n'a pas confirmé l'envoi » ; `data-testid` distingué de la clé ; manuel allégé, renvoi aux rappels. Q1 devient une décision. **Validation terminée, `ready-for-dev`.**
+- **2026-12-26** — Passe 2 (Sonnet, ciblée) : 0/0/0/1, corrigée au manuel proposé : l'échec d'envoi garde la fenêtre ouverte. Reste `ready-for-dev`.
