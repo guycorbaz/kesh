@@ -73,11 +73,11 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 |---|---|---|---|---|
 | **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | en revue, sur sa branche (le registre suit à la fusion) |
 | **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | en revue, sur sa branche (le registre suit à la fusion) |
-| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | passe 3 remédiée, passe ciblée à lancer |
+| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | prête (`ready-for-dev`) |
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | prête (`ready-for-dev`) |
 | **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | prête (`ready-for-dev`) |
 | **118-8-lot-de-rappels-delai** | #2272 | P2 | Lot de rappels : le serveur contrôle le délai du niveau | prête (`ready-for-dev`) |
-| **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | fiche plus tard |
+| **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | fiche à rédiger, en dernier |
 
 **Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif et part de l'epic après leur fusion. **La 118-8 passe après la 118-5**, au moins après son commit #2052, dont ses tests ont besoin. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
@@ -183,3 +183,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Passe 2 de la 118-5 (Opus 5.6) : 0/0/2/7.** Garde de source de #2032 retirée ; le site des Epics 80 et 116 devient facultatif. Point 5 de #770 : issue propre à ouvrir.
 - **2026-12-26 — Changement de composition, décision du Project Lead.** #2271 (118-7) et #2272 (118-8) entrent, #1358 reste (118-3), le lot 118-4 est reporté. Sept stories. Objectif : 22 → 15 sûres ; net 15 → 8, #2282 comprise. Contrat de l'API : un code ajouté.
 - **2026-12-26 — Passe 1 des 118-3, 118-7 et 118-8 (Fable 5.2)** : epic 0/0/0/2, remédiés (recoupement de l'Epic 70, état des 118-1 et 118-2). La 118-8 passe après la 118-5.
+- **2026-12-26 — Validation des 118-3, 118-7 et 118-8 terminée.** Six fiches sur sept sont écrites et validées ; il ne reste que la 118-6 à rédiger, en dernier.

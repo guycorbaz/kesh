@@ -1,6 +1,6 @@
 # Story 118-3 : un contact n'est plus recréé à l'aveugle après une réponse perdue (#1358)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-3 ; issue [#1358](https://github.com/guycorbaz/kesh/issues/1358) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -35,7 +35,7 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
   - **non trouvé** : « a peut-être été créé », avec le bouton *Relire* ;
   - **trouvé** : l'avis nomme le contact et donne **sa date et son heure de création** (`createdAt`, par `formatSwissDateTime`, heure de Zurich). Dans un petit carnet, tout contact est parmi les vingt derniers : un homonyme ancien répond aussi. Le texte ne dit donc pas que c'est le bon ; il demande de voir. Pas de filtre sur la date : l'horloge du poste et celle du serveur peuvent différer, et l'écart cacherait un contact bien créé.
 - **D4 bis — *Relire* figure dans les deux états.** Le serveur peut encore traiter la création quand la première relecture trouve un homonyme ancien. S'il y a plusieurs homonymes, l'avis montre le plus récent : le premier de la liste, triée par date de création décroissante.
-- **D5 — Au panneau, un contact trouvé peut être retenu** : l'avis porte aussi *Retenir*, qui appelle une propriété neuve, `onRetained(contact)`. Le formulaire de la facture sélectionne le contact et ferme le panneau. Hors d'un état de saisie (`canWriteEntry` faux), il ferme le panneau, sans sélectionner ni toucher à la liste des fournisseurs. **Dans les deux cas, aucun message** : ceux d'`onSupplierCreated` disent « Fournisseur créé… », ce qui serait faux. Ses branches ne se reprennent donc pas. C'est le geste de l'utilisateur qui le désigne. Sans lui, il faudrait perdre la facture en cours (prémisse 9). Clé existante : `supplier-invoices-proposed-retain`.
+- **D5 — Au panneau, un contact trouvé peut être retenu** : l'avis porte aussi *Retenir*, qui appelle une propriété neuve, `onRetained(contact)`. Le formulaire de la facture sélectionne le contact et ferme le panneau. Hors d'un état de saisie (`canWriteEntry` faux), il ferme le panneau, sans sélectionner ni toucher à la liste des fournisseurs ; cette branche est défensive, car le panneau est alors désactivé avec le reste du formulaire (`<fieldset disabled={frozen}>`). **Dans les deux cas, aucun message** : ceux d'`onSupplierCreated` disent « Fournisseur créé… », ce qui serait faux. Ses branches ne se reprennent donc pas. C'est le geste de l'utilisateur qui le désigne. Sans lui, il faudrait perdre la facture en cours (prémisse 9). Clé existante : `supplier-invoices-proposed-retain`.
 - **D6 — *Créer* reste actif**, sans confirmation de plus. *(Même décision.)*
 - **D7 — L'avis reste** jusqu'à une création réussie ou la fermeture du formulaire. Un refus certain ne l'efface pas : après un 409 « numéro IDE déjà pris », il explique le refus.
 - **D8 — Première relecture automatique**, silencieuse si elle échoue : l'avis « non trouvé » invite alors à *Relire*. Un échec de *Relire*, lui, s'annonce par un toast : se taire laisserait croire que le contact n'existe pas.
@@ -86,7 +86,7 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 ## Tâches
 
 - [ ] **T0** — Relire les lignes citées à la tête de la branche. Comparer avec l'Epic 72, qui touche la page.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé) : `contacts-create-unknown-page.test.ts`, à côté de la page ; `SupplierCreatePanel.test.ts`, complété.
+- [ ] **T1 — Tests rouges d'abord** (commit séparé) : `contacts-create-unknown-page.test.ts`, à côté de la page ; `SupplierCreatePanel.test.ts` et `SupplierInvoiceForm.test.ts`, complétés.
 - [ ] **T2 — `chercherContactCree`** dans un fichier neuf de `features/contacts/`, avec ses tests.
 - [ ] **T3 — Page.** Si `seq === editSeq` et que c'est une création (`!sent`) : l'avis. Sinon, le comportement d'aujourd'hui.
 - [ ] **T4 — Panneau.** Avis, *Relire*, *Retenir* (`onRetained`, et son traitement dans `SupplierInvoiceForm.svelte`), *Annuler* inactif (D12) ; l'entrée de `KNOWN_VIOLATIONS` (D13).
@@ -128,7 +128,7 @@ Vingt-deux mutations.
 
 > **Si la réponse de Kesh n'arrive pas** pendant la création d'un contact (coupure du réseau, attente trop longue), ou si le serveur rend une erreur interne, Kesh ne sait pas si le contact est enregistré. Le formulaire reste ouvert, votre saisie aussi, et un avis le dit.
 
-> Kesh cherche alors, parmi les vingt derniers contacts créés, un contact du même type et du même nom. S'il en trouve un, l'avis le nomme et donne la date et l'heure de sa création. Un homonyme, même ancien, répond aussi~: cette date permet d'en juger. Si c'est le vôtre, cliquez sur \emph{Annuler}. Si ce n'est pas le vôtre, ou si Kesh n'en trouve aucun, attendez une minute, puis cliquez sur \emph{Relire}.
+> Kesh cherche alors, parmi les vingt derniers contacts créés, un contact du même type et du même nom. S'il en trouve un, l'avis le nomme et donne la date et l'heure de sa création~; s'il y en a plusieurs, il nomme le plus récent. Un homonyme, même ancien, répond aussi~: cette date permet d'en juger. Si c'est le vôtre, cliquez sur \emph{Annuler}. Si ce n'est pas le vôtre, ou si Kesh n'en trouve aucun, attendez une minute, puis cliquez sur \emph{Relire}.
 
 > Kesh n'empêche pas de créer le contact de nouveau. Seuls un numéro IDE ou un numéro de client déjà pris sont refusés.
 
@@ -168,3 +168,5 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/7, remédiée en un lot (Opus 5.6). M1 : date et heure de création dans l'avis, texte neutre, manuel, test de l'homonyme ancien. LOW : clés sous `common-`, « n'a pas confirmé », exemple faux du manuel, écart ME4, tri sans départage, *Annuler* inactif, T3 réécrite. Q1 devient une décision. Mutations : 16 → 19. Passe ciblée à lancer.
 - **2026-12-26** — Validation, passe 2 (Sonnet, ciblée, sur `4dd0f63f7..02eaebbf9`) : 0/0/1/2, remédiée en un lot (Opus 5.6). M1 : `onRetained`, sans message de création. LOW : *Relire* dans les deux états, réponse figée aux angles morts. Mutations : 19 → 21. Passe ciblée à lancer.
 - **2026-12-26** — Validation, passe 3 (Haiku, ciblée, sur `02eaebbf9..409ba8ca4`) : 0/0/2/2, remédiée en un lot (Opus 5.6). M1 bis et L2 : *Retenir* n'annonce jamais rien et, hors saisie, ne touche pas à la liste. M2 : test des deux homonymes. L1 : AC5 reformulé. Mutations : 21 → 22. Passe ciblée (Sonnet) à lancer.
+- **2026-12-26** — Validation, passe 4 (Sonnet, ciblée, sur `409ba8ca4..286bb538e`) : 0/0/0/3, corrigés en un lot, texte seul, contrôlés au `grep` (Opus 5.6) : « le plus récent » au manuel, branche défensive dite à D5, `SupplierInvoiceForm.test.ts` nommé à T1.
+- **2026-12-26 — Validation terminée, `ready-for-dev`.** Quatre passes : 0/0/1/7 (Fable, complète), 0/0/1/2 (Sonnet), 0/0/2/2 (Haiku), 0/0/0/3 (Sonnet), les trois dernières ciblées. Aucun reclassement, aucun finding réfuté. 22 mutations, 13 critères.
