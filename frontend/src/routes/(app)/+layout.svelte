@@ -171,7 +171,10 @@
 			key: 'loyers',
 			i18nKey: 'nav-loyers-baux',
 			fallback: 'Loyers et baux',
-			items: [{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' }],
+			items: [
+				{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' },
+				{ i18nKey: 'nav-buildings', fallback: 'Immeubles', href: '/leases/buildings' },
+			],
 		},
 		{
 			key: 'administration',

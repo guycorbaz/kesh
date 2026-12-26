@@ -2342,8 +2342,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		'admin-mcp-prompts',
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form',
-		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux ».
-		'loyers-baux', 'leases'
+		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux » ;
+		// Story 80-4c — son entrée « Immeubles ».
+		'loyers-baux', 'leases', 'buildings'
 	],
 	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)

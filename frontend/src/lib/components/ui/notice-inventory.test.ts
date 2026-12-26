@@ -45,6 +45,12 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/leases/+page.svelte': 1,
 	'routes/(app)/leases/[id]/+page.svelte': 1,
 	'routes/(app)/leases/new/+page.svelte': 1,
+	// Story 80-4c (#223) : les immeubles. L'erreur de lecture de la liste ; celle de la fiche et son
+	// avis (refus hors d'un formulaire) ; l'avis des deux formulaires ; le refus d'une suppression.
+	'routes/(app)/leases/buildings/+page.svelte': 1,
+	'routes/(app)/leases/buildings/[id]/+page.svelte': 2,
+	'lib/features/buildings/FormAlert.svelte': 1,
+	'lib/features/buildings/DeleteDialog.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {
