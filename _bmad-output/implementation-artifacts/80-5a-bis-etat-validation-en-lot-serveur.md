@@ -1,0 +1,153 @@
+# Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
+
+Status: draft (fiche née de la coupe de la 80-5a, à valider)
+
+*Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
+dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare. Sources : la fiche
+80-5a et son état des lieux, le fichier d'epic (§ « La période dans la QR-facture »), le modèle
+(`modele-baux-charges.md`, § 5.1, § 5.2, I5). Elle suppose la 80-5a fusionnée.*
+
+Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
+après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
+tag), **la même que la 80-5a, qui ne se publie pas sans elle**. Branche :
+`story/80-5a-bis-etat-validation-en-lot-serveur`, partie de `epic/80-baux-loyers` après la 80-5a. **Aucune migration.**
+Dépend de : 80-5a. Bloque : 80-5b.
+
+## Ce qui est déjà décidé
+
+- **D1 — La validation en lot** ne prend que des factures nées d'un bail ; l'**état du mois** ne simule rien (décisions
+  reprises de la 80-2a, Q6 et Q2).
+- **D2 — Compte rendu facture par facture** : `{ accepted, failed }`, statut 200.
+- **D3 — Un changement de périodicité ne prend effet qu'à une limite de période** (modèle, I5).
+- **D4 — La période figure dans le message de la QR-facture** (fichier d'epic) ; le numéro ne se coupe jamais.
+
+## Story
+
+En tant que bailleur,
+je veux voir d'un coup d'œil où en sont les loyers d'un mois et valider en lot les brouillons préparés,
+afin de facturer mes loyers en un geste, avec la période sur le paiement de chaque locataire.
+
+## État des lieux
+
+Celui de la 80-5a (relu au code à `9ac3502c0`), dont : `validate_invoice_handler`, `controler_la_capacite_du_pdf`
+(`routes/invoices.rs`) ; `qr_message_prefix_for`, `QR_MESSAGE_MAX_CHARS`, `qr_unstructured_message`,
+`build_qrbill_inputs` (`routes/invoice_pdf_service.rs`) ; `lease_vat_code_issue` ; `leases::update`. À relire au T0 sur
+le code de la 80-5a livrée, en particulier le helper « erreur → (code, détails) » (80-5a, AC-11), réemployé ici.
+
+## Modules touchés (règle de splitting préventif)
+
+**Trois** : `kesh-db`, `kesh-api`, `kesh-i18n`.
+
+## Critères d'acceptation
+
+Les noms de codes, de routes et de fonctions sont des propositions ; un nom changé se change partout.
+
+1. **AC-1 — `GET /api/v1/leases/invoices?month=`** (tout rôle, clé de lecture comprise ; mêmes bornes que la
+   préparation) :
+   `LeaseInvoicesMonth { month, vatYearNotSet, leases: [{ leaseId, unitLabel, buildingName, contact, due, periodStart,
+   periodEnd, nextPeriodStart, standingOrder, invoice, vatCodeIssue }] }`. `invoice` est la facture de loyer dont la
+   période **couvre** le mois, `{ id, status, invoiceNumber, periodStart, periodEnd }` ou `null` : un trimestre jamais
+   facturé se voit donc aussi les deux mois suivants. `vatCodeIssue` : `lease_vat_code_issue` à la date de la période,
+   sans règle recopiée, seulement si rien n'est facturé. Pas de simulation : le locataire archivé, un taux manquant,
+   l'adresse incomplète et le refus du rang 6 ne se voient qu'au compte rendu.
+2. **AC-2 — `POST /api/v1/leases/invoices/validate`**, corps `{ "invoiceIds": [...] }`, 1 à 500, doublons fusionnés,
+   sinon `400`. Comptable et Administrateur, clé d'API d'écriture comprise, comme `validate_invoice_handler` ; clé de
+   lecture : `403`. Traitement par identifiant croissant, qui est l'ordre des numéros. Réponse `200`
+   `{ accepted: [{ invoiceId, invoiceNumber, warnings }], failed: [{ invoiceId, errorCode, details }] }`. Introuvable →
+   `INVOICE_NOT_FOUND` ; sans bail → `LEASE_INVOICE_NOT_FROM_LEASE` ; sinon **le même chemin** que
+   `validate_invoice_handler`, factorisé : capacité du PDF, `validate_invoice`, `retry_on_deadlock`. Ses refus
+   (`VAT_CODE_REQUIRED`, exercice absent…) vont dans `failed[]` avec leur code, ses avertissements dans `warnings`.
+3. **AC-3 — Périodicité**, dans `leases::update`, sous le verrou de la fiche, après lecture verrouillante de ses factures
+   `rent` : `billingMonths` ou `billingAnchorMonth` ne change que si le bail n'a aucune facture de loyer, ou si le
+   lendemain de la dernière période facturée, **quel que soit le statut** de la facture, commence une période de la
+   **nouvelle** grille ; sinon `409 LEASE_PERIODICITY_NOT_AT_BOUNDARY`, `details { invoicedThrough }`.
+4. **AC-4 — Message de la QR** d'une facture `rent` : `Facture F-2027-0001, loyer du 01.02.2027 au 28.02.2027` — la
+   période **entière**, dans la langue du document, ASCII seulement. Au-delà de 140 caractères, la période tombe, puis le
+   préfixe se raccourcit ; **le numéro ne se coupe jamais**. Un rappel et une facture ordinaire sont inchangés. Une
+   facture `statement` garde le message ordinaire.
+5. **AC-5 — Guide de l'API** (`docs/api-external.md`) : les deux routes, leurs codes et `details`, la relance.
+6. **AC-6 — Textes** : la clé lue par le serveur `lease-qr-period-rent` et le message du refus global de la périodicité,
+   quatre locales, et `textes_coherents.rs`. Les codes de `failed[]` n'ont pas de message ici : ils vont à la 80-5b.
+7. **AC-7 — Manuel** : tâche T5 ; toute phrase déjà écrite sur la validation en lot est vraie à la livraison, preuve
+   citée au Dev Agent Record.
+
+## Tests et mutations
+
+Tests rouges d'abord. Noms proposés :
+
+- `kesh-db`, `tests/lease_invoices_repository.rs` : `periodicite_changee_hors_limite_refusee`,
+  `periodicite_changee_a_la_limite_acceptee`.
+- `kesh-api`, `tests/lease_invoices_e2e.rs` : `validation_melant_succes_et_refus`, `facture_ordinaire_refusee_au_lot`,
+  facture d'une autre société ; état du mois, dont `trimestre_non_facture_visible_les_mois_suivants` et
+  `etat_ne_montre_pas_l_autre_societe` ; droits et clés des deux routes ; audit.
+- `invoice_pdf_service.rs`, unitaires : la plus longue des quatre langues avec un numéro de 64 caractères ;
+  `qr_la_periode_tombe_avant_le_numero` (entrée artificielle) ; le rappel inchangé.
+
+Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
+
+| | Mutation | Test qui rougit |
+|---|---|---|
+| M1 | contrôle de la limite de période retiré | `periodicite_changee_hors_limite_refusee` |
+| M2 | `LEASE_INVOICE_NOT_FROM_LEASE` retiré | `facture_ordinaire_refusee_au_lot` |
+| M3 | refus d'une facture rendu global à la validation | `validation_melant_succes_et_refus` |
+| M4 | numéro coupé avant la période | `qr_la_periode_tombe_avant_le_numero` |
+| M5 | filtre de société retiré de la lecture de l'état | `etat_ne_montre_pas_l_autre_societe` |
+
+## Tâches
+
+- [ ] **T0 — Départ** : relire la 80-5a livrée et ses noms ; base `kesh_80_5a_bis` jetable.
+- [ ] **T1 — Tests rouges** ; commit.
+- [ ] **T2 — Périodicité** (AC-3) ; commit.
+- [ ] **T3 — État et validation en lot** (AC-1, AC-2) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
+- [ ] **T4 — QR-facture, textes, guide de l'API** (AC-4 à AC-6) ; commit.
+- [ ] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté), à la suite de la sous-section
+  « Préparer les factures du mois » de la 80-5a. **Chaque règle une fois**, renvoi ailleurs :
+  - validation en lot : factures de loyer seulement, 500 au plus, numéros par ordre de préparation, chacune acceptée ou
+    refusée seule ; exercice à créer avant le lot de son premier mois ; une facture refaite à la main n'y entre pas ; un
+    brouillon au total nul y revient en refus (sous R532) ;
+  - changement de périodicité à une limite de période seulement ;
+  - ce que l'état du mois n'annonce pas ;
+  - période dans la QR, non dans le rappel ni sur une facture refaite à la main ;
+  - droits : Comptable et Administrateur valident ; tout rôle lit l'état.
+
+  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (deux routes) ; `securite.tex` (compte du
+  registre).
+- [ ] **T6 — Mutations** M1 à M5, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
+  facture ordinaire ; captures sur données inventées, hors du dépôt) ; commit.
+- [ ] **T7 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
+  complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
+
+## Dev Notes
+
+- **Ordre des verrous** : `leases::update` prend société, compte, objet, fiche, puis factures (80-5a, Dev Notes).
+- **Angle mort assumé** : une date dans le message de la QR peut contenir un numéro de facture court (`reference_score`,
+  fausse **proposition**, jamais une écriture).
+- **Périmètre exclu** : écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116).
+- **Recoupements** : `invoice_pdf_service.rs` avec la story de #2218 ; `validate_invoice_handler`, factorisé, avec les
+  Epics 86 et 87 : à annoncer au contributeur avant le développement.
+
+## Questions au Project Lead
+
+Aucune.
+
+## Notes de version
+
+- **Factures de loyer** : les brouillons d'un mois se valident en lot, chacun accepté ou refusé seul ; Kesh montre où en
+  sont les loyers du mois. La période figure dans le message de la QR-facture.
+- **Guide de l'API** : routes `GET /api/v1/leases/invoices` et `POST /api/v1/leases/invoices/validate` (ajout).
+
+## Change Log
+
+- 2026-12-26 — Fiche née de la coupe de la 80-5a (anciens AC-14, AC-15, AC-17 pour la périodicité, AC-19, et leur part
+  d'AC-20 à AC-22). Ajoutés à la coupe : deux tests nommés de l'état du mois et la mutation M5. Trois modules, 7 critères,
+  8 tâches (T0 à T7), 5 mutations, aucune question.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List

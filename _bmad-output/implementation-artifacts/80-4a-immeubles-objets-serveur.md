@@ -283,16 +283,16 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Questions au Project Lead
 
-*La fiche suit la recommandation en attendant la réponse.*
+Aucune question ouverte.
 
 - **Q1 — Une installation réelle a-t-elle déjà démarré sur la branche de l'epic ?** **Levée le 2026-12-26 : non.** La
   migration n'est publiée nulle part : `git tag --contains 41c49b803` (le commit qui l'a créée) est vide, et
   `git ls-tree origin/main crates/kesh-db/migrations/20261224000002_leases.sql` aussi ; la production tourne en 0.29.0.
   **Reste à faire** : recréer les bases persistantes de développement qui l'ont appliquée (AC-5).
-- **Q2 — Qui efface un immeuble ou un objet ?** *Recommandation* : Comptable et Administrateur, puisqu'on n'efface que ce
-  que rien ne cite. *Variante* : l'Administrateur seul, comme le brouillon d'une facture.
-- **Q3 — Archiver un immeuble dont des objets sont actifs ?** *Recommandation* : admis ; les objets gardent leur état et
-  ne sont plus proposés. *Variante* : refuser tant qu'un objet est actif.
+- **Q2 — Qui efface un immeuble ou un objet ?** **Tranchée par le Project Lead le 2026-12-26** : Comptable et
+  Administrateur, si aucun bail ne cite l'élément.
+- **Q3 — Archiver un immeuble dont des objets sont actifs ou loués ?** **Tranchée par le Project Lead le 2026-12-26** :
+  admis ; les objets gardent leur état et ne sont plus proposés, et un bail en cours reste facturé.
 
 ## Notes de version
 
@@ -313,6 +313,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   export des objets borné à la société, prouvé (M7) ; règles du manuel complétées ; verrous jamais par jointure ; corps
   et réponses nommés ; en-tête CSV `unit_usage` ; garde des décimales et `SITES_INDIRECTS` nommées ; fichier d'epic ;
   preuve du SQL de retour. **Q1 levée**. Après la passe : 18 critères, 10 tâches, 8 mutations, 2 questions ouvertes.
+
+- 2026-12-26 — **Décisions du Project Lead** : Q2 et Q3 tranchées, selon les recommandations. Aucune question ouverte.
 
 ## Dev Agent Record
 

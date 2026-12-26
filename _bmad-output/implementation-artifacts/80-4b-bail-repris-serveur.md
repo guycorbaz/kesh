@@ -26,6 +26,9 @@ neuve ; `20261224000002_leases.sql` est récrite sur place, **seconde et derniè
   « comprises » (`included`) et « au décompte, sans acompte » (`statement`). Forfait et acompte viennent avec l'Epic 117.
 - **D6 — Le code TVA du bail** et son avertissement (80-1c) : inchangés.
 - **D7 — Aucune rupture à annoncer** : l'API des baux n'est dans aucune version publiée.
+- **D8 — L'objet d'un bail ne se change pas** ; un immeuble ou un objet loué peut s'archiver, et son bail reste facturé ;
+  un bail trimestriel, semestriel ou annuel commence par une période écourtée, au mois de l'entrée (Project Lead,
+  2026-12-26).
 
 ## Story
 
@@ -108,7 +111,7 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
    01.11.2026) ; semestre ancré en juillet ; année ancrée en octobre ; mois simple ; février bissextile.
 7. **AC-7 — Prochain loyer.** `prochain_loyer_facturable` reçoit la périodicité : la première date `>=` au prochain 1er
    où une période du bail commence. Une période commence au début de sa grille ou, pour la première, au 1er du mois de
-   l'entrée (réponse attendue : Q2 de la 80-5a). **Une seule fonction pure** porte cette règle ; la 80-5a l'appelle. Pour
+   l'entrée (D8). **Une seule fonction pure** porte cette règle ; la 80-5a l'appelle. Pour
    un bail mensuel, le résultat est **identique** à l'actuel (les tests existants restent, sans changer
    d'attente). L'avertissement `vatCodeIssue` se juge donc à la date de la prochaine facture réelle.
 
@@ -133,11 +136,11 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
 11. **AC-11 — Ni le locataire ni l'objet ne changent.** Un `PUT` dont `contactId` ou `unitId`, présent, diffère de la
     fiche → `409 LEASE_TENANT_IMMUTABLE` ou `409 LEASE_UNIT_IMMUTABLE`, `details { field }`. Absent ou égal : admis.
     `check_tenant` ne sert plus qu'à la création. Une erreur de saisie se corrige en archivant la fiche et en en créant
-    une neuve : l'archivée ne compte pas au chevauchement.
+    une neuve : l'archivée ne compte pas au chevauchement, tant qu'elle n'a pas de facture (Q5).
 12. **AC-12 — Objet et immeuble cités** (refus reporté de la 80-4a) : effacer un objet que porte un bail, archivé
     compris → `409 BUILDING_UNIT_IN_USE`, `details { leaseId }`, sous le verrou de l'objet, pris aussi par la
     création d'un bail ; la clé `RESTRICT` reste en base, sans traduction, inatteignable sous ce verrou. Archiver un
-    objet ou un immeuble loué reste admis (Q4).
+    objet ou un immeuble loué reste admis (D8).
 13. **AC-13 — Sans changement** : la garde du compte du loyer, le code TVA, le verrou optimiste, le `PUT` sans changement
     (`is_no_op_change` compare les champs neufs), l'audit (instantané : `unitId`, `unitLabel`, `buildingId`,
     `buildingName`, périodicité, ordre permanent, lignes avec régime).
@@ -250,7 +253,7 @@ de l'objet (AC-12).
 
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
-  tables de la 80-4a inchangé. Une phrase dit ce que fait un bail archivé au regard du chevauchement, selon Q5.
+  tables de la 80-4a inchangé. La 80-5a complète la phrase sur le bail archivé (Q5).
 - [ ] **T9 — Mutations** M1 à M9 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
@@ -259,8 +262,9 @@ de l'objet (AC-12).
 
 - **Pourquoi l'objet est immuable** : le même geste que pour le locataire, une seule règle à expliquer, et pas de double
   verrou d'objets au `PUT`. Un déménagement est un bail neuf.
-- **Ce que la story ne peut pas tenir** : la limite de période d'un changement de périodicité et l'exception du bail
-  archivé déjà facturé (Q5) demandent le lien entre facture et bail. Elles viennent à la **80-5a** (AC-17).
+- **Ce que la story ne peut pas tenir**, faute de lien entre facture et bail : l'exception du bail archivé déjà facturé
+  (Q5), qui vient à la **80-5a** (AC-15), et la limite de période d'un changement de périodicité, à la **80-5a-bis**
+  (AC-3).
 - **Cas rares, écrits et non codés** : une remise des clés en cours de mois donne deux baux qui se suivent dans le même
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
@@ -281,29 +285,23 @@ de l'objet (AC-12).
 
 ## Questions au Project Lead
 
-*La fiche suit la recommandation en attendant la réponse. **Réponse due avant le développement** : Q2 ci-dessous, et Q2 de
-la 80-5a (première période écourtée), que l'AC-7 code déjà.*
+**Ouvertes** : Q1 et Q3, non encore posées au Project Lead ; la fiche suit la recommandation en attendant. **Tranchées par
+lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
 
 - **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
   80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
-- **Q2 — L'objet d'un bail peut-il se changer ?** *Recommandation* : non, comme le locataire. *Variante* : oui, tant
-  qu'aucune facture n'est liée au bail.
+- **Q2 — L'objet d'un bail peut-il se changer ?** **Tranchée** : non, comme le locataire.
 - **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** *Recommandation* : deux objets dans
   l'immeuble, chacun avec son bail et sa surface ; le manuel le dit. La phrase se soumet au contributeur de la TVA.
   *Variante* : admettre le chevauchement quand le locataire est le même — plus de code, et le calcul des charges en
   souffrirait.
-- **Q4 — Archiver un objet encore loué ?** *Recommandation* : admis ; son bail continue d'être facturé. *Variante* :
-  refuser tant qu'un bail non archivé le porte.
-- **Q5 — Un bail archivé libère-t-il son objet ?** Le modèle dit « deux baux d'un même objet ne se chevauchent pas », sans
-  exception. Mais un bail ne s'efface pas, et ni son locataire ni son objet ne se changent : s'il comptait toujours, une
-  erreur de saisie bloquerait l'objet. S'il ne comptait jamais, un bail déjà facturé puis archivé laisserait un bail neuf
-  se faire facturer les **mêmes périodes**, et le décompte des charges verrait deux occupants. *Recommandation* : un bail
-  archivé ne compte pas, **sauf s'il a déjà une facture de loyer validée** ; il compte alors encore, et la période ne peut
-  pas se facturer deux fois. Pour le libérer : annuler ses factures par un avoir, ou poser sa vraie date de fin.
-  *Variantes* : il ne compte jamais ; il compte toujours. *Partage* : le lien entre facture et bail n'existe qu'à partir
-  de la **80-5a** ; la 80-4b ne code que « un bail archivé ne compte pas », et l'exception du bail facturé se code et se
-  teste à la 80-5a. Rien ne peut être facturé deux fois entre les deux, puisque le lot n'existe pas encore. La réponse se
-  reporte au chantier du décompte.
+- **Q4 — Archiver un immeuble ou un objet encore loué ?** **Tranchée** : admis ; son bail reste facturé.
+- **Q5 — Un bail archivé libère-t-il son objet ?** **Tranchée** : non, dès qu'il a une facture de loyer **non annulée**,
+  brouillon compris ; oui sinon. (Cette réponse remplace « une facture validée », décidé plus tôt le même jour : deux
+  brouillons du même mois auraient pu se valider.) Pour refaire une fiche fausse : faire effacer son brouillon par un
+  administrateur, ou annuler sa facture par un avoir. *Partage* : le lien entre facture et bail n'existe qu'à partir de la
+  **80-5a** ; la 80-4b ne code que « un bail archivé ne compte pas », et la 80-5a code et teste l'exception dans la même
+  story que le lot. Rien ne peut donc être facturé deux fois entre les deux.
 
 ## Notes de version
 
@@ -325,6 +323,9 @@ la 80-5a (première période écourtée), que l'AC-7 code déjà.*
   l'immeuble, test d'archivage concurrent et traduction de la clé retirés ; contrôle à chaque `PUT` qui écrit ; colonnes
   gardées ; suspension de l'E2E précisée ; manuel complété, une règle laissée à la 80-5a ; preuve du SQL de retour. Après
   la passe : 18 critères, 11 tâches, 9 mutations, 5 questions.
+
+- 2026-12-26 — **Décisions du Project Lead** : Q2, Q4 et Q5 tranchées, et la première période écourtée (AC-7). Restent
+  ouvertes Q1 (données de démonstration) et Q3 (local à TVA mixte), non encore posées.
 
 ## Dev Agent Record
 

@@ -27,7 +27,10 @@ par défaut, un aperçu avant toute écriture. Il vaut pour toute la Suisse : ri
 |---|---|---|---|
 | Release | 0.30.0 | 0.30.0, la même | la release `b` suivante, sans tarder |
 | Contenu | immeubles et objets ; fiche de bail reprise (un bail = un objet, périodicité, ordre permanent, régime daté) ; lot par période ; écran et PDF du lot | règlement admis dès le 25 du mois précédent ; paiement partiel par défaut ; personnes du bail (plusieurs locataires) | acompte et forfait d'abord ; puis prorata et changement de locataire assisté |
-| Stories | quatre closes, six neuves, solde comprise : **dix** | **quatre**, solde comprise | **cinq**, solde comprise |
+| Stories | quatre closes, sept neuves, solde comprise : **onze** | **quatre**, solde comprise | **cinq**, solde comprise |
+
+**Onze stories** : la borne de dix est dépassée par décision du Project Lead du 2026-12-26, qui a accepté la coupe de la
+80-5a.
 
 Les deux premiers epics ne se livrent pas l'un sans l'autre. Ils restent séparés pour que chacun garde sa taille et sa
 boucle de revue.
@@ -59,9 +62,19 @@ Décisions du Project Lead des 5, 24, 25 et 26 décembre 2026 qui commandent cet
 - **Ordre permanent** : la facture existe dans les livres, elle n'est pas envoyée au locataire.
 - **Paiements** reçus du 25 du mois précédent au 5. Pas de référence structurée de paiement.
 - **Un loyer payé en moins** laisse un reste dû ; il n'est jamais proposé en perte.
-- **Chevauchement de deux baux sur un objet** : refus. Le cas d'un accord entre l'ancien et le nouveau locataire n'est
+- **Chevauchement de deux baux sur un objet** : refus. Un bail archivé y compte encore dès qu'il a une facture de loyer
+  non annulée, brouillon compris. Le cas d'un accord entre l'ancien et le nouveau locataire n'est
   pas traité ; le manuel le dit en une phrase.
 - **On ne change pas le locataire d'un bail** : un changement de locataire est une date de fin et un bail neuf.
+  **Son objet ne se change pas** non plus.
+- **Un immeuble ou un objet encore loué peut s'archiver** ; son bail reste facturé. Comptable et Administrateur effacent
+  un immeuble ou un objet, si aucun bail ne le cite.
+- **Première période écourtée** : un bail trimestriel entré en cours de trimestre reçoit une facture du mois d'entrée à
+  la fin du trimestre ; de même à la sortie.
+- **Rien n'est figé dans les montants datés** : l'audit garde l'avant et l'après. À revoir avec l'epic du décompte, qui
+  lira le régime daté.
+- **Un code TVA manquant peut s'ajouter** sur un brouillon né du lot.
+- **Un loyer déjà facturé à la main** donne un avertissement au compte rendu, jamais un refus.
 - **Une période annulée par un avoir reste « facturée »** ; on la refait à la main.
 - **Le code TVA du bail** se juge à la date du loyer, à la préparation du lot (story 80-1c). Aucun bail du Project Lead
   n'est soumis à la TVA par option, mais rien ne l'interdit.
@@ -87,6 +100,7 @@ Décisions du Project Lead des 5, 24, 25 et 26 décembre 2026 qui commandent cet
 | **80-4b-bail-repris-serveur** | fiche de bail reprise, serveur | **5** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `kesh-seed` | **la migration des baux, récrite sur place** (seconde fois) |
 | **80-4c-immeubles-objets-bail-ecrans** | écrans des immeubles, des objets et de la fiche de bail reprise | **3** : `frontend/…/buildings` (neuf), `frontend/…/leases`, `kesh-i18n` | non |
 | **80-5a-lot-par-periode-serveur** | le lot par période, serveur | **4** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | **oui** : `<horodatage>_invoice_lease_link.sql` |
+| **80-5a-bis-etat-validation-en-lot-serveur** | état du mois, validation en lot, changement de périodicité, QR-facture | **3** : `kesh-db`, `kesh-api`, `kesh-i18n` | non |
 | **80-5b-lot-ecran-pdf** | écran et PDF du lot | **≤ 4** : `frontend/…/leases`, `kesh-api`, `kesh-i18n`, `kesh-qrbill` si l'assemblage du PDF s'y fait | non |
 | **80-3-solde** | dette des stories de l'epic, plafonnée à **6 issues** | selon la dette | non |
 
@@ -115,8 +129,9 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
 - **Migration.** Seconde récriture de `20261224000002_leases.sql`.
 - **Règles visibles à écrire au manuel.** Un bail porte un seul objet ; deux baux d'un même objet ne se chevauchent pas
   (**refus**), et le cas d'un accord entre ancien et nouveau locataire n'est pas traité ; l'objet d'un bail doit être
-  actif ; périodicités admises et mois d'ancrage ; régimes offerts (« comprises » et « au décompte, sans acompte ») ; le régime et le loyer
-  changent par une ligne datée, jamais en récrivant le passé ; on ne change pas le locataire d'un bail.
+  actif ; périodicités admises et mois d'ancrage ; régimes offerts (« comprises » et « au décompte, sans acompte ») ; le
+  régime et le loyer changent par une ligne datée, et une ligne corrigée ne change aucune facture ; on ne change pas le
+  locataire d'un bail.
 - **Reprend.** De la 80-1a : tout le serveur de la fiche, la garde du compte du loyer, l'audit. De la 80-1c : le code
   TVA et son contrôle, inchangés.
 - **Dépend de.** 80-4a.
@@ -139,22 +154,21 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   livrable avant.
 - **Dépend de.** 80-4a pour les immeubles ; 80-4b pour le formulaire du bail.
 - **Taille.** Deux écrans dans une story : candidate à la coupe si sa validation recycle ; la coupe porterait l'epic à
-  onze stories et demanderait l'accord du Project Lead.
+  douze stories et demanderait l'accord du Project Lead.
 
 #### 80-5a — Le lot par période, serveur
 
 - **Objet.** Préparer, pour un mois, le brouillon de la facture de loyer de chaque bail dont une période commence ce
-  mois-là ; état du mois ; validation en lot. Colonnes du lien entre facture et bail, genre de facture, bornes de la
-  période, nature de la ligne (modèle, § 4.1).
+  mois-là ; verrou du brouillon ; bail archivé et facturé au contrôle de chevauchement. Colonnes du lien entre facture
+  et bail, genre de facture, bornes de la période, nature de la ligne (modèle, § 4.1).
 - **Règles visibles à écrire au manuel.** Mois admis (passés, courant, suivant) ; un bail trimestriel, semestriel ou
   annuel n'est facturé que le mois où sa période commence, et le compte rendu le dit les autres mois ; une facture de
   plusieurs mois porte une ligne par mois ; date et échéance au premier jour de la période ; une période déjà facturée
   ne se refait pas, et le compte rendu la range sous « déjà facturés » ; une période annulée par un avoir reste
-  facturée ; un changement de périodicité ne prend effet qu'à une limite de période ; un bail terminé depuis est
+  facturée ; comment refaire une fiche fausse déjà facturée ; un bail terminé depuis est
   encore facturé pour un mois où il était en vigueur ; code TVA refusé à la date : aucun brouillon, le compte rendu dit
   pourquoi ; locataire sans adresse complète : brouillon préparé, avec un avertissement ; mois d'entrée et de sortie
-  facturés entiers, à corriger à la main ; ce qu'on peut modifier sur un brouillon né du lot ; exercice à créer avant
-  le lot de son premier mois.
+  facturés entiers, à corriger à la main ; ce qu'on peut modifier sur un brouillon né du lot.
 - **Reprend de la fiche 80-2a.** Le jugement du code TVA à la date du loyer, par les fonctions existantes ; le compte
   rendu bail par bail ; le patron des lots (`FailedProposal`) ; le message de la QR-facture ; les décisions du Project
   Lead sur ses questions Q1 à Q11. **Tombent** : une seule ligne par facture, la période d'un mois, l'unicité
@@ -162,7 +176,17 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   la fiche 80-2a ne valent plus : fiche neuve, boucle neuve.
 - **Tranché** (Project Lead, 2026-12-26). Sur un brouillon né du lot, le montant et la désignation se modifient ; aucune
   ligne ne s'ajoute ni ne se retire.
+- **Ne se publie pas sans la 80-5a-bis.** Elle se fusionne seule dans la branche d'epic.
 - **Dépend de.** 80-4b. Question au contributeur de la TVA avant le développement (voir plus bas).
+
+#### 80-5a-bis — État du mois, validation en lot, QR-facture, serveur
+
+- **Objet.** État du mois ; validation en lot ; changement de périodicité à une limite de période ; période dans le
+  message de la QR-facture. Née de la coupe de la 80-5a, acceptée par le Project Lead le 2026-12-26.
+- **Règles visibles à écrire au manuel.** La validation en lot ne prend que des factures de loyer, chacune acceptée ou
+  refusée seule ; un changement de périodicité ne prend effet qu'à une limite de période ; exercice à créer avant le lot
+  de son premier mois ; ce que l'état du mois n'annonce pas ; la période dans la QR-facture, non dans le rappel.
+- **Dépend de.** 80-5a.
 
 #### 80-5b — Le lot, écran et PDF
 
@@ -175,11 +199,12 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   date, l'ajout et le retrait de ligne, que le serveur refuse (`LEASE_INVOICE_FIELD_LOCKED`) : la 80-5b éteint ces
   contrôles et dit pourquoi.
 - **Reprend.** La ligne 80-2b de l'ancien découpage.
-- **Dépend de.** 80-5a et 80-4c.
+- **Dépend de.** 80-5a-bis (donc 80-5a) et 80-4c.
 
-**Ordre.** 80-4a, puis 80-4b, puis 80-5a, puis 80-5b : c'est le chemin critique, quatre stories qui se suivent. La
-80-4c avance en parallèle de la 80-5a, qui ne touche pas l'écran. La 80-3 vient en dernier. Les fiches des 80-4a,
-80-4b et 80-5a peuvent s'écrire et se valider ensemble, avant le premier développement.
+**Ordre.** 80-4a, puis 80-4b, puis 80-5a, puis 80-5a-bis, puis 80-5b : c'est le chemin critique, cinq stories qui
+se suivent. La 80-4c avance en parallèle des 80-5a et 80-5a-bis, qui ne touchent pas l'écran. L'Epic 116 peut partir dès
+la 80-5a fusionnée. La 80-3 vient en dernier. Les fiches des 80-4a,
+80-4b, 80-5a et 80-5a-bis peuvent s'écrire et se valider ensemble, avant le premier développement.
 
 ## La migration non publiée, récrite sur place
 
@@ -230,9 +255,9 @@ facture née d'un bail y ajoute la période, en caractères ASCII :
 ### Périmètre
 
 Immeubles et objets ; fiche de bail reprise ; lot des factures de loyer par période ; validation en lot ; PDF du lot.
-Hors périmètre : ce que portent les Epics 116 et 117 ; la grille des charges, les rubriques convenues au bail et les jeux de
-paramètres (chantier B) ; le décompte (chantier C) ; abonnements et cotisations, qui restent à #223 ; l'envoi du lot
-par e-mail ; le calcul des adaptations de loyer ; tout courrier.
+Hors périmètre : ce que portent les Epics 116 et 117 ; la grille des charges, les rubriques convenues au bail et les
+jeux de paramètres (chantier B) ; le décompte (chantier C) ; abonnements et cotisations, qui restent à #223 ; l'envoi du
+lot par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
 ### Modules et fichiers touchés
 
@@ -241,7 +266,8 @@ par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 | 80-4a | `kesh-db`, `kesh-api`, `kesh-i18n`, peut-être `kesh-core` | `kesh-db/migrations/20261224000002_leases.sql`, `migrations.sha384`, `test-schema/`, entité et dépôt des immeubles et des objets (neufs), `backup.rs`, `tests/migrations_upgrade_path.rs` ; `kesh-api/src/routes/` (routes neuves), `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs` ; catalogues ; `docs/api-external.md`, `docs/migrations-idempotence-audit.md` ; manuel d'administration (sauvegarde, export) |
 | 80-4b | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `kesh-seed` | la même migration et ses suites ; `kesh-core/src/leases/` ; `entities/lease.rs`, `repositories/leases.rs`, `backup.rs` ; `kesh-api/src/routes/leases.rs`, `exports/` ; catalogues ; `kesh-seed` ; `docs/api-external.md` |
 | 80-4c | `frontend/…/buildings`, `frontend/…/leases`, `kesh-i18n` | `frontend/src/lib/features/buildings/` et sa route (neufs), `features/leases/`, `routes/(app)/leases/`, menu, `frontend/tests/e2e/` ; `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` |
-| 80-5a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-core/src/leases/` (grille des périodes, libellés) ; migration neuve, `repositories/invoices.rs`, `repositories/leases.rs`, `backup.rs` ; `kesh-api/src/routes/leases.rs` (lot), `routes/invoice_pdf_service.rs` (message de la QR-facture) ; catalogues ; `docs/api-external.md` |
+| 80-5a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-core/src/leases/` (grille des périodes, libellés) ; migration neuve, `repositories/invoices.rs`, `repositories/leases.rs`, `backup.rs` ; `kesh-api/src/routes/leases.rs` (préparation) ; catalogues ; `docs/api-external.md` |
+| 80-5a-bis | `kesh-db`, `kesh-api`, `kesh-i18n` | `repositories/leases.rs` (périodicité) ; `kesh-api/src/routes/leases.rs` (état, validation en lot), `routes/invoices.rs`, `routes/invoice_pdf_service.rs` (message de la QR-facture) ; catalogues ; `docs/api-external.md` |
 | 80-5b | `frontend/…/leases`, `kesh-api`, `kesh-i18n`, peut-être `kesh-qrbill` | écran du lot, route du PDF du lot ; manuel |
 
 **Recoupements à surveiller.**
@@ -251,8 +277,8 @@ par e-mail ; le calcul des adaptations de loyer ; tout courrier.
   contributeur) ; ils se recomptent après la fusion.
 - `crates/kesh-api/src/routes/invoice_pdf_service.rs` : aussi touché hors de l'epic par la story de l'issue #2218.
 - `repositories/invoices.rs` et la validation des factures : domaine partagé avec les epics de la TVA ; la 80-5a
-  appelle leurs fonctions de TVA sans les modifier, mais change la création, la modification et la validation des
-  factures : à annoncer au contributeur avant le développement.
+  appelle leurs fonctions de TVA sans les modifier, mais change la création et la modification des factures, et la
+  80-5a-bis factorise leur validation : à annoncer au contributeur avant le développement.
 - Le menu (`routes/(app)/+layout.svelte`) : l'epic qui réécrit le menu déplacera les entrées.
 - Les manuels : l'Epic 77 les réécrit chapitre par chapitre.
 
@@ -269,8 +295,9 @@ par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
 ### Release visée
 
-**0.30.0**, numéro provisoire jusqu'au tag, estimée entre le 15 et le 18 janvier 2027, commune avec l'Epic 116, l'Epic 70 et les Epics 86 et 87 de la TVA
-(décision du Project Lead du 2026-12-26 : une seule release). La coupure se fixe quand les Epics 80 et 116 sont prêts.
+**0.30.0**, numéro provisoire jusqu'au tag, estimée entre le 15 et le 18 janvier 2027, commune avec l'Epic 116, l'Epic
+70 et les Epics 86 et 87 de la TVA (décision du Project Lead du 2026-12-26 : une seule release). La coupure se fixe
+quand les Epics 80 et 116 sont prêts.
 
 ### Dépendances
 
@@ -303,8 +330,9 @@ Même release que l'Epic 80. Le fichier d'epic s'écrit à son lancement, sur ce
 | 116-3 personnes du bail | cotitulaires, conjoint, garant ; deux aide-mémoire (logement de la famille, solidarité) | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
 | 116-4 solde | dette de l'epic, plafond à fixer au lancement | selon la dette | non |
 
-- **Ordre.** 116-1 et 116-2 demandent le genre de facture posé par la 80-5a ; 116-3 demande la fiche reprise par la 80-4b.
-  Les fiches s'écrivent sans attendre ; le développement part d'une branche issue de `epic/80-baux-loyers`.
+- **Ordre.** 116-1 et 116-2 demandent le genre de facture posé par la 80-5a, non la 80-5a-bis ; 116-3 demande la fiche
+  reprise par la 80-4b. Les fiches s'écrivent sans attendre ; le développement part d'une branche issue de
+  `epic/80-baux-loyers`.
 - Les règles visibles de chaque story s'écrivent au manuel, dans sa propre tâche.
 
 ## Epic 117 — acomptes, puis suite des baux (numéro provisoire) : proposition
@@ -336,6 +364,9 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 | Fenêtre de règlement, paiement partiel, plusieurs locataires par bail | Dans la livraison unique. |
 | Modifier un brouillon né du lot ? | Montant et désignation seulement. |
 | Epic pas prêt à la coupure ? | La coupure se repousse. |
+| Première période écourtée ; objet d'un bail immuable ; immeuble ou objet loué archivable ; effacement par Comptable et Administrateur ; code TVA ajouté sur un brouillon ; rien de figé dans les montants ; avertissement pour un loyer facturé à la main ? | **Oui** à chaque recommandation. |
+| Un bail archivé libère-t-il son objet ? | Non, dès qu'il a une facture de loyer non annulée, brouillon compris. |
+| Couper la 80-5a ? | **Oui** ; onze stories, dépassement accepté. |
 | Release commune avec la TVA (Epics 86 et 87) ? | **Oui, une seule release.** |
 
 ## Questions au contributeur de la TVA
@@ -357,7 +388,7 @@ Les passages de TVA lui appartiennent ; cet epic ne les redessine pas.
 
 | Risque | Portée | Parade |
 |---|---|---|
-| Quatre stories se suivent sur le chemin critique, puis l'Epic 116. | La 0.30.0 entière se repousse, TVA comprise. | Fiches écrites et validées ensemble avant le premier développement ; 80-4c en parallèle ; fiches de l'Epic 116 écrites pendant ce temps. |
+| Cinq stories se suivent sur le chemin critique, puis l'Epic 116. | La 0.30.0 entière se repousse, TVA comprise. | Fiches écrites et validées ensemble avant le premier développement ; 80-4c en parallèle ; fiches de l'Epic 116 écrites pendant ce temps. |
 | La migration des baux se récrit deux fois. | Bases persistantes à recréer deux fois ; un oubli donne un refus de démarrage. | Les deux récritures se suivent de près ; la liste des bases à recréer est dans ce fichier. |
 | La 80-4b est à cinq modules ; la 80-1a, à cinq modules, avait recyclé. | Boucle de validation longue. | Sortir les données de démonstration au premier recyclage. |
 | La fiche du lot se récrit, et ses deux passes de validation ne valent plus. | Une boucle neuve sur la story la plus délicate. | Reprendre telles quelles les décisions déjà prises sur ses onze questions. |

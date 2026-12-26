@@ -338,7 +338,7 @@ et une facture annuelle à cheval sur deux périodes se partage en deux coûts.
 
 | N° | Invariant | Tenu par |
 |---|---|---|
-| I1 | Deux baux d'un même objet ne se chevauchent pas dans le temps. | Le dépôt, sous verrou de l'objet. **Refus**, non simple avis : le calcul des occupants en dépend. Le cas d'un accord entre l'ancien et le nouveau locataire n'est pas traité : une phrase au manuel. |
+| I1 | Deux baux d'un même objet ne se chevauchent pas dans le temps. | Le dépôt, sous verrou de l'objet. **Refus**, non simple avis : le calcul des occupants en dépend. Un bail archivé compte encore dès qu'il a une facture de loyer non annulée, brouillon compris (décision du 2026-12-26). Le cas d'un accord entre l'ancien et le nouveau locataire n'est pas traité : une phrase au manuel. |
 | I2 | Deux factures de loyer d'un même bail ne couvrent jamais le même jour. | Unicité `(lease_id, lease_rent_key)` en base, et contrôle de chevauchement au dépôt sous verrou du bail. |
 | I3 | Une facture de loyer par bail et par période ; une facture de décompte par bail et par décompte. | I2 ; unicité de `charge_statement_leases.invoice_id` et de `(statement_id, lease_id)`. |
 | I4 | Une période annulée par un avoir reste « facturée ». | La ligne `invoices` demeure, au statut annulé. |
@@ -414,7 +414,7 @@ la société) ; R = frais accessoires refacturés (produit, réglage de la soci�
 | Donnée | Règle |
 |---|---|
 | Bail | Jamais effacé : archivé. |
-| Ligne de `lease_amounts` | Modifiable tant qu'aucune facture du bail ne couvre une date à partir de `valid_from` ; ensuite, on ajoute une ligne. |
+| Ligne de `lease_amounts` | **Rien n'est figé** (décision du Project Lead du 2026-12-26) : elle se modifie, s'ajoute ou se retire même après facturation. Les montants sont copiés sur la facture, et l'audit garde l'avant et l'après. À revoir avec l'epic du décompte, qui lira le régime daté. |
 | Immeuble, objet, rubrique | Effacés s'ils ne sont cités nulle part ; sinon archivés. |
 | Coche, rubrique convenue | Libres : un décompte remis a ses propres copies. |
 | Brouillon de décompte | Effaçable, avec ses coûts. |

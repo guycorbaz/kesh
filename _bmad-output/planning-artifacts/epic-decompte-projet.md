@@ -32,6 +32,11 @@ Décisions du Project Lead du 26 décembre 2026.
 - **Kesh n'écrit aucun courrier** ; il produit le décompte et sa mention, modifiable.
 - **Aperçu avant toute écriture** ; avis plutôt que refus, sauf pour modifier un décompte déjà remis.
 
+**À trancher avant les fiches.** L'Epic 80 ne fige rien dans les montants datés d'un bail (`lease_amounts`), avec audit de
+la modification (décision du 2026-12-26). Le décompte lira le **régime des charges daté** de ces lignes : un régime passé,
+récrit après coup, changerait le calcul d'une période non encore remise. À revoir ici, avec les occupants à retenir : un
+bail archivé compte dès qu'il a une facture de loyer non annulée.
+
 ## Stories (projet)
 
 | Story | Objet | Modules (≤ 5) | Migration |
@@ -92,8 +97,9 @@ Une : les quatre tables du décompte calculé. Ajouts seuls, aucune donnée écr
 
 ### Dépendances
 
-- **Dépend de** : l'epic des charges dans `main` ; l'Epic 117 (acomptes, numéro provisoire) dans `main`, pour le régime de l'acompte
-  et les comptes de la société. Sans lui, le décompte ne vaut que pour le régime « au décompte, sans acompte ».
+- **Dépend de** : l'epic des charges dans `main` ; l'Epic 117 (acomptes, numéro provisoire) dans `main`, pour le régime
+  de l'acompte et les comptes de la société. Sans lui, le décompte ne vaut que pour le régime « au décompte, sans
+  acompte ».
 - **Bloque** : rien.
 - **Voisins** : les epics de la TVA du contributeur ; l'epic des pièces justificatives.
 
