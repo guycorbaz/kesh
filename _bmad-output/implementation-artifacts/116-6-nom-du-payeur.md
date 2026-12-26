@@ -419,7 +419,12 @@ Claude Opus 5.6 (`claude-opus-5-6`).
 - **Écart** : la ligne d'une facture client porte maintenant le **nom du client**, comme celle d'un fournisseur. Le texte du manuel dit
   de « vérifier le nom affiché », et rien ne l'affichait. L'espace perdue après le tiret est rétablie aux deux lignes.
 - Un serveur antérieur n'envoie ni `review` ni les quatre champs : ils sont facultatifs côté écran.
-- Recette visuelle : neuf captures relues, hors dépôt (`s116-6/recette/`).
+- **D5** : la contenance en mots entiers se lit sur le texte, sans découper le nom ; le découpage ne sert qu'à défaut, une fois par nom.
+  Une facture fournisseur garde la contenance de texte. Rouge prouvé (2 tests sur 162), puis vert ; M1, M2, M6, M11, M15 et M16 tuées.
+- **Contrôles ciblés après D5** : fmt, clippy, nextest 2186/2186, Vitest 11 151/11 151, `check`, lint i18n, `build`. E2E ciblé :
+  54 sur 55 ; `reconciliation-group.spec.ts` (« compte désigné inutilisable ») a dépassé son délai de 30 s, puis est passé deux fois
+  de suite (22/22). Gate complet et E2E complet non lancés : T7.
+- Recette visuelle : neuf captures du serveur réel sur une base jetable, hors dépôt (`s116-6/recette/`).
 
 ### File List
 
