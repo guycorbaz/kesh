@@ -6,6 +6,7 @@
 
 pub mod accounting;
 pub mod bank_imports;
+pub mod buildings;
 pub mod card_number;
 pub mod chart_of_accounts;
 pub mod csv;

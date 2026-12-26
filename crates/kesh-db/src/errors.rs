@@ -585,6 +585,46 @@ impl LeaseAccountReason {
     }
 }
 
+/// Les refus d'un immeuble ou d'un objet que décide le dépôt, dans sa
+/// transaction (Story 80-4a) ; tous rendus en 409.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingRefusal {
+    /// Un autre immeuble de la société porte ce nom (`uq_buildings_company_name`).
+    NameTaken,
+    /// Un autre objet de l'immeuble porte ce libellé
+    /// (`uq_building_units_building_label`).
+    LabelTaken,
+    /// L'immeuble est archivé : ni lui ne se modifie, ni aucun de ses objets ne
+    /// s'ajoute, ne se modifie ou ne se réactive.
+    BuildingArchived,
+    /// L'immeuble est actif : il ne se réactive pas.
+    BuildingNotArchived,
+    /// L'objet est archivé : il ne se modifie pas.
+    UnitArchived,
+    /// L'objet est actif : il ne se réactive pas.
+    UnitNotArchived,
+    /// L'immeuble a des objets, archivés compris : il ne s'efface pas.
+    InUse {
+        /// Leur nombre.
+        unit_count: i64,
+    },
+}
+
+impl BuildingRefusal {
+    /// Le code d'erreur de l'API.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NameTaken => "BUILDING_NAME_TAKEN",
+            Self::LabelTaken => "BUILDING_UNIT_LABEL_TAKEN",
+            Self::BuildingArchived => "BUILDING_ARCHIVED",
+            Self::BuildingNotArchived => "BUILDING_NOT_ARCHIVED",
+            Self::UnitArchived => "BUILDING_UNIT_ARCHIVED",
+            Self::UnitNotArchived => "BUILDING_UNIT_NOT_ARCHIVED",
+            Self::InUse { .. } => "BUILDING_IN_USE",
+        }
+    }
+}
+
 /// Les refus d'une fiche de bail que décide le dépôt, dans sa transaction
 /// (Story 80-1a) ; la route les rend sous les codes `LEASE_*`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1876,6 +1916,11 @@ pub enum DbError {
     /// 80-1a) — rendu par la route sous un code `LEASE_*`.
     #[error("Fiche de bail refusée : {0:?}")]
     Lease(LeaseRefusal),
+
+    /// Un refus d'un immeuble ou d'un objet décidé dans la transaction du dépôt
+    /// (Story 80-4a) — rendu par la route sous un code `BUILDING_*`.
+    #[error("Immeuble ou objet refusé : {0:?}")]
+    Building(BuildingRefusal),
 
     /// Verrouillage optimiste : version en base ≠ version fournie dans l'UPDATE.
     #[error("Conflit de version — l'entité a été modifiée par un autre utilisateur")]
@@ -3808,6 +3853,7 @@ impl DbError {
         match self {
             Self::NotFound => "NOT_FOUND",
             Self::Lease(refusal) => refusal.code(),
+            Self::Building(refusal) => refusal.code(),
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",
