@@ -403,6 +403,8 @@
 				amount: t.amount,
 				currency: t.currency,
 				counterpartyName: t.name,
+				// La revue d'un prestataire ne rend pas de communication (Story 116-5).
+				details: '',
 			},
 		};
 		linkOpen = true;
