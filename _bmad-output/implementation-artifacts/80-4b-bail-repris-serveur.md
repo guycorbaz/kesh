@@ -54,7 +54,7 @@ afin que Kesh sache quand et quoi facturer, et refuse de louer deux fois le mêm
   `kesh-db`) le rendent en `objectLabel`.
 - **Sauvegarde et export** — `backup.rs` (`TABLES_TO_TRUNCATE`, `ABSENCES_ADMISES_EPIC_37` : `lease_rents`) ;
   `exports/global.rs` ; `exports/csv_tables.rs` (`serialize_leases_csv`, `serialize_lease_rents_csv`).
-- **Tous les sites** : `grep -rln "object_label\|objectLabel\|lease_rents" crates docs` rend, hors squash, dix-neuf
+- **Tous les sites** : `grep -rln "object_label\|objectLabel\|lease_rents" crates docs` rend, hors squash, vingt-trois
   fichiers au 2026-12-26 ; ce `grep` se rejoue au T0 et à la fin (seuls restent les emplois voulus d'`objectLabel`).
 - **Écran** — `frontend/src/lib/features/leases/`, `frontend/src/routes/(app)/leases/` et
   `frontend/tests/e2e/leases.spec.ts` parlent l'ancien contrat : **ils ne sont pas repris ici** (AC-18).
