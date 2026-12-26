@@ -1729,10 +1729,10 @@ development_status:
   # 116-2b (deux sujets distincts) ; 116-5 ajoutée le 2026-12-26 (décision de Guy). Six stories. Ordre : 116-1 et 116-5,
   # 116-2a, 116-2b ; 116-3 en parallèle ; 116-4 en dernier.
   epic-116: backlog  # 2026-12-26 fichier d'epic et cinq fiches rédigés, à valider ; réponses de Guy du même jour reportées ; dépend de l'Epic 80
-  116-1-reglement-anticipe-loyer: backlog  # 2026-12-26 fiche rédigée ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a ; refs #223
-  116-2a-loyer-paye-en-moins: backlog  # 2026-12-26 fiche rédigée ; paiement partiel proposé, jamais la perte ; dépend de 116-1 ; refs #223
+  116-1-reglement-anticipe-loyer: backlog  # 2026-12-26 fiche rédigée, passe 1 de validation remédiée ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a ; refs #223
+  116-2a-loyer-paye-en-moins: backlog  # 2026-12-26 fiche rédigée, passe 1 de validation remédiée ; paiement partiel proposé, jamais la perte ; dépend de 116-1 et 116-5 ; refs #223
   116-2b-loyers-ambigus: backlog  # 2026-12-26 fiche rédigée ; reprise après les réponses de Guy : choix obligatoire, mois réglé et mois restant dus ; Q8 et Q9 dues avant sa validation ; dépend de 116-2a et 116-5 ; refs #223
-  116-3-personnes-du-bail: backlog  # 2026-12-26 fiche rédigée ; migration ; dépend de 80-4b et 80-4c ; refs #223
+  116-3-personnes-du-bail: backlog  # 2026-12-26 fiche rédigée, passe 1 de validation remédiée ; migration ; dépend de 80-4b et 80-4c ; refs #223
   116-5-numero-dans-la-communication: backlog  # 2026-12-26 fiche rédigée ; numéro complet dans la communication, nom du payeur comparé mot à mot, ligne en attente d'un geste ; Q10 et Q11 (coupe) dues avant sa validation ; refs #223
   116-4-solde: backlog  # dette des stories de l'epic, plafond à fixer au lancement (quatre issues proposées) ; sans fiche
   epic-116-retrospective: optional
