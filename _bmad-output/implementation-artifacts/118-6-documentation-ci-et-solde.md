@@ -50,7 +50,7 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 | **#2221** | Vraie. Une PR qui ne porte que `_bmad-output/` saute les tests. Or `aucun_chemin_de_station_…` (`textes_coherents.rs:4139`) y lit tout, et `g26_…` (`:4514`) y lit `planning-artifacts/`. Le défaut ne se voit qu'à la PR suivante | D2 : le filtre rend `code=true` dans ces deux cas, et sur toute erreur | Six cas de plus dans `scripts/tests/ci-seuls-artefacts.test.sh`, et deux factices à corriger |
 | **#1943** | Vraie. `manuels_fr` et `G25_DOCUMENTS` ne lisent aucun texte anglais ; `textes_coherents.rs:1877` le déclare angle mort. `make fr` ne construit aucun PDF anglais, et aucun n'est suivi par git, contre le point 4-ter du `CLAUDE.md` | D4 | Mutations M3 et M4 |
 | **#1822** | Vraie : `types.rs:444`. Le repli dit « not included », les quatre catalogues disent « compris ». Jamais servi | D5 : aligner sur `en-CH` : « Reminder fees are included in the payment slip. » | Les jeux de référence **ne changent pas** (`git diff` vide sous `tests/fixtures/`) |
-| **#1447** | Vraie. `docs/testing.md` écrit que la version de départ refuse une archive de la version neuve à migration. Ce n'est pas constaté, et ce n'est pas toujours vrai | D6 : quatre phrases corrigées | Relecture. L'issue se ferme à la première release à migration, une fois la réponse notée |
+| **#1447** | Vraie. `docs/testing.md` écrit que la version de départ refuse une archive de la version neuve à migration. Ce n'est pas constaté, et ce n'est pas toujours vrai | D6 : cinq phrases corrigées | Relecture. L'issue se ferme à la première release à migration, une fois la réponse notée |
 
 ### Lot B
 
@@ -78,17 +78,25 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
   - **G18** : lire les mêmes textes, anglais et français. Ajouter les formes « multi-company » et « another, other, second, several, multiple, two compan… » ; aucune n'y figure aujourd'hui. Le commentaire `:1877` est réécrit.
   - **PDF** : la règle existe (`CLAUDE.md`, point 4-ter, décisions de Guy des 2026-12-01 et 2026-12-06 : les PDF, anglais compris, « restent aussi dans le dépôt »). Elle n'est pas appliquée. Les deux PDF anglais se commitent **à la release**, comme les français, jamais dans la branche de la story. `docs/manual/README.md` dit `make fr brochure-en datasheet-en` ; l'orchestrateur aligne le point 4-bis du `CLAUDE.md`. #1943 se ferme à cette release.
 - **D5 — Les références gelées restent gelées.** L'issue demandait de régénérer S5. Trois scénarios portent l'ancienne phrase : S5 (`rendu_avant_apres.rs`), P04 et P07 (`rendu_une_page.rs`). Le commentaire de `types.rs:439-443`, qui justifie l'ancienne phrase, est réécrit. Leurs tests passeront l'ancienne phrase dans leurs libellés, comme `i18n_avoir` le fait déjà. Le test `reminder_lines_show_only_what_is_not_zero` (`pdf.rs:4612`) prend la phrase neuve.
-- **D6 — #1447 : quatre phrases de `docs/testing.md`, sans liste des réponses.**
-  - `:816` — « la **réponse** de la version d'avant à une sauvegarde écrite par la neuve (§ *Le sens inverse d'une sauvegarde*, #1447) ».
-  - `:824`, le déclencheur — ajouter « ou porte une migration ».
-  - `:832`, la première phrase — « l'archive de l'étape 4 porte le schéma neuf : la version de départ peut la refuser, et ce refus est normal. On l'y importe en dernier, après l'archive `backup/pre-upgrade/`, et l'on note la réponse. »
-  - `:834` — « un refus de l'archive que le manuel promet de restaurer est un P1 ».
+- **D6 — #1447 : cinq phrases de `docs/testing.md`, sans liste des réponses.** Texte final, à reprendre tel quel. Le reste de la section, étapes 1 à 5 comprises, ne change pas.
+  1. `:816`, dans la liste de ce que la recette ne prouve pas :
+     > la **réponse** de la version d'avant à une sauvegarde écrite par la neuve (elle se note à la main, § *Le sens inverse d'une sauvegarde*, #1447) ;
+  2. `:824`, deuxième phrase :
+     > Le manuel promet aussi l'inverse : la sauvegarde que Kesh écrit dans `backup/pre-upgrade/` avant une migration se restaure dans la version de départ. Quand la release ne porte ni migration ni nouveau format de sauvegarde, une `.keshbackup` de la version neuve s'y restaure aussi.
+  3. `:824`, début de la phrase suivante, dont la fin ne change pas :
+     > Quand une release change la bibliothèque d'archives (`zip`) ou le format de sauvegarde, ou porte une migration, on le joue à la main, […]
+  4. `:832`, première phrase, la suite du paragraphe ne change pas :
+     > **Release à migration** : l'archive de l'étape 4 porte le schéma neuf ; la version de départ peut la refuser, et ce refus est normal. On l'y importe en dernier, après l'archive de `backup/pre-upgrade/`, et l'on note la réponse.
+  5. `:834` :
+     > Le script de la Story 113-4 (`kesh-gate-logs/s113-4/sens-inverse.sh`, hors dépôt) l'enchaîne. Un refus de l'archive que le manuel promet de restaurer est un P1 : la phrase du manuel serait une promesse fausse.
+
+  Relu contre le manuel : `sauvegarde-et-restauration.tex:811` et `:961`, `mise-a-jour-de-kesh.tex:212` et `:497`. **Dernier essai** : si la passe suivante y trouve un défaut au-dessus de LOW, #1447 sort de la story.
 
 ## Solde de l'epic
 
 **Plafond : quatre issues** (décision du Project Lead, 2026-12-26). Le solde ne prend que la dette **née des stories de l'epic**. Il se fige à l'ouverture du lot B, après les revues de code. Candidats relus un par un au code des branches, le 2026-12-26 :
 
-**Un retenu** : le **ton provisoire des avis d'issue inconnue** (118-1, 118-3, 118-7). Il est `erreur`, faute de `attention`, qui arrive avec la TVA. Les trois se décident ensemble. Si le lot B part sans la TVA, ce point sort aussi.
+**Un retenu** : le **ton provisoire des avis d'issue inconnue** (118-1, 118-3, 118-7). Il est `erreur`, faute de `attention`, qui arrive avec la TVA. Les trois se décident ensemble. Si le lot B part sans la TVA, ce point s'ouvre en issue.
 
 **Un renvoyé en issue** : trois écritures de la même condition, `!isApiError(err) || isUnknownOutcome(err)` (page des rappels, `AutoBackupSection.svelte`, `mcp-sends-format.ts`). Avec le ton des avis, le lot dépasserait cinq modules.
 
@@ -101,12 +109,13 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 
 Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 
-**Signalés, mais antérieurs à l'epic : pas dans le solde.** Issues à ouvrir par l'orchestrateur s'il le juge utile, sauf la première :
+**Signalés, mais antérieurs à l'epic : pas dans le solde.** Chacun a son issue, ouverte ou à ouvrir (§ *Gestes de l'orchestrateur*) :
 
 - Renouvellement de session sans délai (`doRefresh`) : #2288, ouverte.
-- La fenêtre du rappel manuel n'est pas bornée en hauteur ; ses champs restent modifiables pendant l'enregistrement. *(118-2.)*
-- Le compte-rendu d'un lot de rappels nomme les factures par leur identifiant interne. *(118-8.)*
-- Le niveau de rappel créé par l'API avant le semis : déjà pris à part par l'orchestrateur.
+- La fenêtre du rappel manuel n'est pas bornée en hauteur. *(118-2.)* À ouvrir.
+- Les champs du rappel manuel restent modifiables pendant l'enregistrement. *(118-2.)* À ouvrir.
+- Le compte-rendu d'un lot de rappels nomme les factures par leur identifiant interne. *(118-8.)* À ouvrir.
+- Un niveau de rappel créé par l'API avant le semis bloque la liste. *(118-8.)* L'orchestrateur le rejoue à part, puis l'ouvre s'il se confirme.
 
 ## Critères d'acceptation
 
@@ -116,7 +125,7 @@ Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 4. **AC4** — *(retiré avec #731.)*
 5. **AC5** — G25 et G18 lisent les documents de D4 et rougissent sur une faute semée. `make fr brochure-en datasheet-en` est écrit au `README.md` des manuels.
 6. **AC6** — Le repli anglais dit la même chose qu'`en-CH`. Aucun fichier de référence n'a changé.
-7. **AC7** — Les quatre phrases de D6 sont à `docs/testing.md`. Aucune n'y promet un refus, ni ne le déclare P1 hors de ce que le manuel promet.
+7. **AC7** — Les cinq phrases de D6 sont à `docs/testing.md`, mot pour mot. Aucune n'y promet un refus, ni ne le déclare P1 hors de ce que le manuel promet.
 8. **AC8** *(lot B)* — Plus aucun `span.enter()` ni `.entered()` tenu à travers un `.await` ; clippy le refuse. Les champs `report_type`, `format`, `byte_size` et `duration_ms` sont toujours à la trace.
 9. **AC9** *(lot B)* — Le solde compte quatre issues au plus ; ce qui reste est nommé à la clôture.
 
@@ -144,7 +153,7 @@ Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 | Filtre : chemin de station dans `implementation-artifacts/` → `code=true` ; le même déjà à la base → `code=true` ; artefact propre → `code=false` | M1 : contrôle retiré |
 | Filtre : fichier d'epic seul → `code=true` ; `planning-artifacts-bis/` seul → `code=false` | M2 : dossier remis dans l'exemption |
 | Filtre : `git grep` factice en échec (code 2) → `code=true` | M5 : écrit en `if git grep …` |
-| Filtre : les deux cas « sans NUL final », factices corrigés | M7 : garde du NUL retirée |
+| Filtre : « sortie sans NUL final : incomplète », factice corrigé (le second cas sans NUL garde, lui, la lecture du dernier nom) | M7 : garde du NUL retirée |
 | G25 lit l'anglais | M3 : « analytical project » semé dans `en/datasheet.tex` |
 | G18 lit l'anglais | M4 : « another company », puis « multi-company », semés dans `website/en/index.html` |
 | *(B)* Après un premier `poll` rendu `Pending`, `Span::current()` est vide ; les quatre champs sont enregistrés | M6 : `span.enter()` remis dans un handler (clippy rougit aussi) |
@@ -187,8 +196,12 @@ Aucune question ouverte.
 
 ## Gestes de l'orchestrateur
 
-- **Tout de suite** : fermer #1670 (décision du 2026-12-26) et #1744 (preuve au tri) ; ouvrir l'issue de la condition écrite trois fois.
+- **Tout de suite** :
+  - poser le milestone v0.31.0 sur les sept issues retenues : #2006, #2234, #2064, #1943, #2221, #1822, #1447 ;
+  - fermer #1670 (décision du 2026-12-26) et #1744 (preuve au tri) ;
+  - ouvrir quatre issues : la condition écrite trois fois ; la fenêtre du rappel manuel non bornée ; ses champs modifiables pendant l'enregistrement ; l'identifiant interne au compte-rendu du lot.
 - **À l'ouverture du lot B** : figer le solde.
+- **Si le lot B part sans la TVA** : #2006 reste ouverte et passe à « Plus tard » ; le ton des avis s'ouvre en issue.
 - **À la release** : commiter les deux PDF anglais, aligner le point 4-bis du `CLAUDE.md`, fermer #1943.
 - **À la première release à migration** : ajouter l'étape de D6 au script hors dépôt, noter la réponse, fermer #1447.
 
@@ -230,4 +243,8 @@ for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
   - **M1** : factices corrigés, mutation M7. **L1** : tous les textes nommés.
   - **M3** : un seul candidat au solde ; l'autre va en issue.
   - **L2** : formes neuves semées, site français lu par G18. **L5** : commentaire de `types.rs`. **L6** : 118-7 non close. **L7** : liste des gestes ; #2006 garde sa priorité.
-  - Décomptes : 13 = 7 retenues (cinq sûres, deux conditionnelles) + 6 sorties ; mutations : 6 → 7. Passe 3 à lancer.
+  - Décomptes : 13 = 7 retenues (cinq sûres, deux conditionnelles) + 6 sorties ; mutations : 6 → 7.
+- **2026-12-26 — Passe 3 (Sonnet 5.6, ciblée, sur `7caa86aae`) : 0/0/1/4, remédiée en un lot.** Tendance : 0/1/5/6 → 0/0/4/7 → 0/0/1/4. Aucun finding réfuté.
+  - **M1** : cinquième phrase (promesse du manuel, `:824`) ; D6 donne les cinq textes finaux. Ajout au remède : « ni nouveau format », car une version refuse un format plus récent que le sien.
+  - **L1** : milestones, et sort du lot B sans la TVA. **L2** : M7 ne vise que le premier cas. **L3** : état au fichier d'epic. **L4** : chaque point signalé a son issue.
+  - Aucun décompte ne change : 7 retenues, 6 sorties, 7 mutations. Passe 4, ciblée, à lancer.
