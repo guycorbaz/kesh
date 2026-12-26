@@ -188,7 +188,10 @@ site et `README.md` n'en disent rien.
 - **Angles morts assumés** : une faute de frappe, ou un numéro coupé par la banque, n'est pas reconnu ; « F-2026-1/F-2026-2 »
   sans espace non plus, ni un numéro derrière un préfixe à barre oblique (« /INV/F-2026-0012 ») ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
   une QRR rangée derrière une référence non vide n'est pas lue, comme aujourd'hui ; un format réduit à un compteur (« 12 ») se
-  reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui.
+  reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui ; un format fait d'un mot et d'un compteur
+  court (« LOYER 1 ») est cité par « loyer 1 et 2 » (revue P1, L1, écrit au manuel, R1992) ; « : », admis dans un numéro,
+  n'est pas un séparateur : « F:2026:1 » est cité par « F:2026:1:2 », en échange de quoi « Facture:F-2026-0012 » est reconnu
+  (revue P1, L2). Chaque fois une proposition seulement, jamais une acceptation.
 - **Sauvegarde, export, audit** : rien ne change ; les notes enregistrées à l'audit suivent la nouvelle règle.
 - **Périmètre exclu** : lecture d'un mois dans la communication ; nom du payeur (116-6) ; factures fournisseur ;
   somme de plusieurs factures citées (Epic 117 pour les loyers).
@@ -239,6 +242,15 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   5.2), 0/0/0/2 (Opus 5.6). Aucun reclassement, aucun recyclage. 10 critères, 7 tâches (T0 à T6), 9 mutations.
 - **2026-12-26, développement** : tests rouges, code, écran, guide et manuel ; neuf mutations tuées ; gate ciblé et E2E ciblé
   verts ; gate complet et E2E complet à lancer par l'orchestrateur. Statut `review`.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-5-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 6. Prémisses relues au code, toutes exactes.
+  **M1**, corrigé : la garde qui retient une règle lit la communication (`bears_identity_hint`), et le manuel ne nommait que la
+  référence et le nom. Aux trois passages cités s'ajoutent, trouvés par `grep`, trois autres de `reconciliation-bancaire.tex` et deux de
+  `docs/api-external.md` ; les catalogues n'énoncent pas les critères de cette garde. **L1, L2** : angles morts assumés, une phrase au manuel pour L1.
+  **L3** : cas « été-2026-71 été-2026-7 » ajouté, et la mutation « avancer d'un octet » rougit (panique, 1 test sur 146). **L4** : test renommé. **L5** : doc-comment. **L6** : R1988
+  précisé, et R1989 de même. Seuls des tests, un commentaire et du texte changent : aucun code de production.
+  Gate ciblé : fmt et clippy du workspace verts, 776 tests verts sur 776 (`kesh-reconciliation`, binaires
+  `*reconciliation*` de `kesh-api`, `textes_coherents`), manuel compilé hors du dépôt sans référence indéfinie. Ni gate complet ni E2E.
 
 ## Dev Agent Record
 
@@ -258,7 +270,8 @@ lignes citées par la fiche n'ont pas bougé. Relu, ligne citée :
   phrase figurait à deux autres commentaires du fichier, remis d'accord aussi ;
 - `routes/reconciliation.rs` : `TransactionSummary` sans `details`, un seul site de construction.
 
-**Tests existants que l'AC-9 change** (T0) : un seul, `what_is_not_a_valid_qrr_keeps_the_fallback_score`, ses deux
+**Tests existants que l'AC-9 change** (T0) : un seul, `what_is_not_a_valid_qrr_keeps_the_fallback_score` (renommé
+`what_is_not_a_valid_qrr_is_judged_by_the_number` à la revue P1), ses deux
 affirmations (« 00031 » dans 27 chiffres au contrôle faux, « 5390075 » dans une référence SCOR) passent de 1.0 à 0.5. Les
 autres gardent leurs attentes.
 
@@ -305,8 +318,7 @@ manuel de l'utilisateur se compile, sans référence indéfinie (PDF non commit�
   communication du virement » ; les autres y renvoient.
 
 - **Spec E2E** : la saisie manuelle d'un relevé exige une communication ; l'absence se joue avec un relevé CAMT synthétique.
-- **Constat laissé au Project Lead** : `invoice_format.rs` admet aussi `:` dans un numéro, que l'AC-1 ne range pas parmi les
-  séparateurs. « F:2026:1 » est donc dit cité dans « F:2026:1:2 » ; en échange, « Facture:F-2026-0012 » est reconnu.
+- **« : » dans un numéro** : angle mort assumé (Dev Notes), tranché à la revue P1.
 - **Recette visuelle** : captures (repliée, dépliée, courte, absente) hors du dépôt, sous `s116-5/`, thème clair.
 
 ### File List

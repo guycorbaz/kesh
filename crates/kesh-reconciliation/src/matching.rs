@@ -104,6 +104,8 @@ pub struct PaymentTexts<'a> {
 }
 
 impl<'a> PaymentTexts<'a> {
+    /// Prépare les textes de `tx` : lit la QRR du champ retenu et normalise les
+    /// autres, à faire une fois avant de noter les candidates.
     pub fn of(tx: &'a BankTransaction) -> Self {
         let (reference, eid, tid) = (
             tx.reference.as_deref(),
@@ -1262,7 +1264,7 @@ mod tests {
     /// chiffres au contrôle faux, ou une référence SCOR. Le numéro n'y est
     /// qu'un fragment : la demi-note, depuis la Story 116-5 (AC-9).
     #[test]
-    fn what_is_not_a_valid_qrr_keeps_the_fallback_score() {
+    fn what_is_not_a_valid_qrr_is_judged_by_the_number() {
         // 27 chiffres, contrôle faux (le bon est 6) ; contient « 00031 ».
         let bad_check = "000000000000100000000003147";
         assert!(bad_check.contains("00031"));
@@ -1507,6 +1509,12 @@ mod tests {
         }
         assert_eq!(
             score_of(&tx_with_details("Reçu ÉTÉ-2026-7"), "été-2026-7"),
+            1.0
+        );
+        // Une première occurrence refusée, puis la bonne : la recherche repart
+        // après un caractère entier, ici de deux octets.
+        assert_eq!(
+            score_of(&tx_with_details("été-2026-71 été-2026-7"), "été-2026-7"),
             1.0
         );
     }
