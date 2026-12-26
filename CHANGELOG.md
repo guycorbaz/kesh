@@ -10,7 +10,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ## [0.29.1] — 2026-12-29
 
-**Des connexions à la base qui ne se perdent plus, un changement de mot de passe d'un bloc, des écrans entièrement traduits et des messages plus justes.** **Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+**Des connexions à la base qui ne se perdent plus, un changement de mot de passe d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
 ### Corrigé
 
