@@ -1,3 +1,4 @@
+# last_updated: 2026-12-27 (Epic 119 : composé, six stories en backlog ; décisions de Guy du 2026-12-27)
 # last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
@@ -1986,3 +1987,12 @@ development_status:
   114-5-listes-de-choix: done  # 2026-12-25 développée (6 issues ; #1935 sortie du lot) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête d8a921fe6
   114-6-pages-et-accessibilite: done  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 4e39bd26d
   epic-114-retrospective: optional
+  # Epic 119 — Bugs simples, vague 1 (composé le 2026-12-27, décision de Guy du même jour : un epic de bugs simples par release, à la place de l'epic de nettoyage) ; parti de main (d739ad788) ; v0.30.0, après la v0.29.1, sans migration ni changement de l'API ; fichier epic-119-bugs-simples.md
+  epic-119: backlog  # 46 issues (44 fermes, 2 conditionnelles levées au code) ; objectif 44 bugs fermés ; six stories parallélisables, aucun fichier de code commun avec la TVA ni l'Epic 41 ; liste à soumettre à l'agent du contributeur avant les fiches ; ne retarde jamais la release
+  119-1-doublons-contacts-pdf-serveur: backlog  # #1415 (en tête), #946 P2, #2290 P2, #1411, #1407, #2178, #1229, #1442
+  119-2-assistant-et-comptes-bancaires: backlog  # #1002, #1039, #1703, #1345, #1004, #1006, #1359, #1361, #2183
+  119-3-factures-articles-avoirs: backlog  # #1007, #963, #2137, #1988, #2228, #2226, #2136, #962
+  119-4-lots-imports-rapprochement: backlog  # #2139, #2229, #916, #947, #1012, #1412, #1417, #1418, #2230
+  119-5-rapports-et-controle-des-milestones: backlog  # #1711, #1715, #1717, #1719, #1721 ; et scripts/controle-milestones.sh (décision de Guy du 2026-12-27)
+  119-6-reglages-et-roles: backlog  # #2091, #2096, #2135, #1931, #2177, #2181, #940
+  epic-119-retrospective: optional
