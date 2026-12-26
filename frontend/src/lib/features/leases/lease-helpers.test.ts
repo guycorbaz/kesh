@@ -57,8 +57,8 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 	const codesDuGuide = [...SECTION.matchAll(/`(LEASE_[A-Z_]+)`/g)].map((m) => m[1]);
 	const codes = [...new Set(codesDuGuide)];
 
-	it('le guide de l’API nomme quinze codes LEASE_* (80-1c : le refus du taux a disparu)', () => {
-		expect(codes.length).toBe(15);
+	it('le guide de l’API nomme vingt et un codes LEASE_* (80-1c : le refus du taux a disparu)', () => {
+		expect(codes.length).toBe(21);
 		expect(codes).not.toContain('LEASE_VAT_RATE_INVALID');
 	});
 
@@ -71,14 +71,25 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 		expect(refusalPlace('LEASE_VAT_RATE_INVALID', { field: 'vatRate' }).kind).toBe('general');
 	});
 
-	it('chaque code du guide a une place, jamais le repli par défaut', () => {
+	/** Refus nés avec la 80-4b (serveur), que l'écran ne place pas encore : liste à vider par la 80-4c-bis. */
+	const SANS_PLACE_JUSQU_A_LA_80_4C_BIS = [
+		'LEASE_CHARGES_REGIME_NOT_AVAILABLE',
+		'LEASE_TENANT_IMMUTABLE',
+		'LEASE_UNIT_ARCHIVED',
+		'LEASE_UNIT_IMMUTABLE',
+		'LEASE_UNIT_INVALID',
+		'LEASE_UNIT_OVERLAP'
+	];
+
+	it('chaque code du guide a une place, jamais le repli par défaut, sauf les six de la 80-4b', () => {
 		const sansPlace = codes.filter((c) => refusalPlace(c, { field: 'remark', rentIndex: 0 }).kind === 'general');
-		expect(sansPlace).toEqual([]);
+		expect(sansPlace.sort()).toEqual(SANS_PLACE_JUSQU_A_LA_80_4C_BIS);
 	});
 
 	it('les noms JSON de LEASE_FIELD_INVALID nommés par la 80-1a placent le refus près du champ', () => {
 		const champs = [
-			'objectLabel', 'objectAddress', 'dueTerms', 'terminationTerms', 'noticeMonths',
+			// `objectLabel` et `objectAddress` ont quitté le contrat (80-4b) ; l'écran les perd à la 80-4c-bis.
+			'dueTerms', 'terminationTerms', 'noticeMonths',
 			'referenceRate', 'cpiAtSignature', 'depositAmount', 'depositBank', 'remark'
 		];
 		for (const f of champs) {
