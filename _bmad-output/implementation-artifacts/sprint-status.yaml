@@ -1991,9 +1991,9 @@ development_status:
   epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
   118-1-rappel-reponse-perdue: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
   118-2-rappel-fermeture-pendant-envoi: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
-  118-3-contact-en-double: drafted  # #1358 P2 (reclassée le 2026-12-26) ; validation P1 (Fable) 0/0/1/7 remédiée le 2026-12-26 ; passe ciblée à lancer
+  118-3-contact-en-double: drafted  # #1358 P2 (reclassée le 2026-12-26) ; validation P1 (Fable) 0/0/1/7, P2 ciblée (Sonnet) 0/0/1/2, remédiées le 2026-12-26 ; passe ciblée à lancer
   118-5-tests-et-dette: ready-for-dev  # 2026-12-26 validation terminée, trois passes ; onze issues ; n'attend pas la TVA
   118-7-facture-email-reponse-perdue: ready-for-dev  # #2271 P2 ; après les 118-1 et 118-2 ; validation terminée le 2026-12-26 (P1 Fable 0/0/0/4, remédiée)
-  118-8-lot-de-rappels-delai: drafted  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation P1 (Fable) 0/0/1/5 remédiée le 2026-12-26 ; passe ciblée à lancer
+  118-8-lot-de-rappels-delai: ready-for-dev  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
   118-6-documentation-ci-et-solde: backlog  # lot sans risque et solde de l'epic (la dernière ; plafond de quatre issues à confirmer par Guy) ; #2006 et sa règle clippy ; fiche à écrire ; #2006 et #2220 attendent les Epics 86 et 87 dans main
   epic-118-retrospective: optional
