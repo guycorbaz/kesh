@@ -91,9 +91,11 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 - **Une attente longue** retient la fenêtre jusqu'à 90 secondes.
 - Pendant l'enregistrement d'un rappel manuel, ses champs restent modifiables ; ce qui est tapé alors n'est pas envoyé. Préexistant, sans effet sur ce qui s'enregistre.
 
-## Question au Project Lead
+## Périmètre : les fenêtres de la facture sont hors de la story
 
-- **Q1 — Étendre la correction aux deux fenêtres de la facture ?** L'envoi par e-mail (`SendEmailDialog`) et la suspension des rappels (`DunningPauseDialog`) ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). **Recommandation : non.** Une issue à part, à joindre à celle de la réponse perdue à l'envoi d'une facture (118-1, défaut voisin 1) : même page, mêmes tests.
+L'envoi par e-mail (`SendEmailDialog`) et la suspension des rappels (`DunningPauseDialog`) ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). **Elles vont à une issue à part** : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead. L'issue reste à ouvrir, par l'orchestrateur.
+
+Aucune question ouverte.
 
 ## Défauts voisins, hors périmètre
 
@@ -102,3 +104,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
+- **2026-12-26** — Q1 retirée : les fenêtres de la facture vont à une issue à part (choix de l'orchestrateur). Aucun critère ne change.

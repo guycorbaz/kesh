@@ -158,10 +158,12 @@ Hors du dépôt (`kesh-gate-logs/e118/118-1/`), thème clair, base de démonstra
 - **Une réponse de lot reçue mais coupée au milieu** est lue comme vide (`api-client.ts`, fin de `request`) : liste relue, sélection vidée, ni compte-rendu ni avis.
 - **Un proxy qui rend un autre statut** que 502 ou 504 (520 et suivants, par exemple) est lu comme un refus certain.
 
-## Questions au Project Lead
+## Réponses du Project Lead (2026-12-26)
 
-- **Q1 — Fermer la fenêtre, ou la figer ?** Fermer fait perdre un texte retouché. La figer (texte lisible, envoi retiré) le garde, mais ajoute un état. **Recommandation : fermer**, comme pour le règlement à l'échéancier.
-- **Q2 — Le lot est-il dans la story ?** L'issue ne nomme que `confirmSend`. **Recommandation : oui** (D1) : même page, même remède, effet plus grave.
+- **Q1 — Fermer la fenêtre, ou la figer ? Fermer : accord explicite.** Après une réponse perdue, la fenêtre se ferme, la liste se relit et l'avis nomme les factures (D1, D4). Un texte retouché est perdu ; le manuel le dit.
+- **Q2 — Le lot est-il dans la story ? Oui : périmètre annoncé, sans objection.** L'orchestrateur lui a présenté l'envoi groupé comme inclus ; il y reste (D1). Ce n'est pas une réponse expresse à la question.
+
+Aucune question ouverte.
 
 ## Défauts voisins, hors périmètre
 
@@ -175,3 +177,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-1/`), thème clair, base de démonstra
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
+- **2026-12-26** — Q1 et Q2 passées en réponses datées. Aucun critère ne change.
