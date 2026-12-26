@@ -98,6 +98,7 @@
 		ReconciliationProposal,
 	} from './reconciliation.types';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import TransactionDetails from './TransactionDetails.svelte';
 	import ScoreBadge from './ScoreBadge.svelte';
 	import { failedProposalLabel } from './failed-proposal-label';
 	import ManualMatchModal from './ManualMatchModal.svelte';
@@ -1013,7 +1014,11 @@
 						</td>
 						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
 						<td class="pr-4 text-right whitespace-nowrap">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</td>
-						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
+						<td class="pr-4">
+							<span data-testid="transaction-counterparty">{p.transaction.counterpartyName ?? ''}</span>
+							<!-- Story 116-5 (#223, AC-10) — la communication du virement, à comparer à la proposition. -->
+							<TransactionDetails text={p.transaction.details} />
+						</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
 							<td
