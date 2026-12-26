@@ -448,6 +448,16 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
      reste dû, état (payé, payé en moins, en retard, non facturé). Il **remplace** le suivi séparé des loyers payés en
      moins, renvoyé ici par l'Epic 116 : leur nombre et le total manquant sur douze mois, différences abandonnées
      comprises, y figurent.
+     - **Un seul historique, à deux endroits, par le même calcul** : d'abord sur la fiche du client, avec toutes ses
+       factures (Epic 72, story 72-2, v0.32.0), puis réemployé ici sur la fiche du bail.
+     - **Au bail, seuls les loyers de ce bail**, et peut-être ses charges (acomptes et décompte annuel), à préciser quand
+       elles existeront : un locataire peut aussi être client pour autre chose. Le tri se fait sur le lien entre la
+       facture et le bail (`invoices.lease_id`, 80-5a), **jamais sur le contact**.
+     - **Ce que ce lien ne voit pas** : un loyer facturé à la main (avant l'arrivée des baux, mois manquant, complément,
+       facture refaite après un avoir) ou noté par une simple écriture. Sa période paraîtrait non facturée, ou annulée, et
+       l'avertissement du point 2 le dirait oublié. À décider au lancement ; une facture refaite ne peut pas reprendre la
+       période de la facture annulée, que l'unicité de la 80-5a garde occupée.
+     - **Un nom à l'écran distinct** de l'historique des montants du loyer, que la fiche du bail montre déjà.
   2. **Avertissement en haut de l'écran « Loyers du mois »** : les loyers des mois passés restés non facturés. Il est gardé
      en plus de l'historique. D'ici là, cet écran (80-5c) ne rappelle un loyer manqué que pendant les mois de sa période ;
      ensuite, il faut rouvrir le mois où elle commence.
@@ -455,10 +465,12 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
   4. **Bouton « Marquer comme envoyées »** pour les factures du mois imprimées et postées. Aujourd'hui, Kesh ne connaît que
      le dernier envoi par e-mail (`invoices.emailed_at`, posé par `mark_emailed` seul) ; aucune route ne marque un envoi
      par la poste. Lien avec **#1236** (état « envoyée »), qui prévoit ce bouton facture par facture et une migration : à
-     accorder au lancement, pour qu'il n'y ait qu'une date d'envoi.
+     accorder au lancement, pour qu'il n'y ait qu'une source des dates d'envoi. *Proposition de l'orchestrateur, à
+     confirmer au lancement* : garder aussi la date du **premier** envoi, qu'un renvoi écrase aujourd'hui.
 - **Taille, à trancher au lancement.** Les cinq stories du tableau, ces ajouts et les renvois de l'Epic 116 (un virement
   pour plusieurs loyers, nom d'un cotitulaire reconnu) font dix à douze stories, par estimation : la borne de huit à dix
-  est atteinte ou dépassée. L'epic se découpe au lancement, ou reçoit une dérogation.
+  est atteinte ou dépassée. *Proposition de l'orchestrateur, à confirmer au lancement* : couper l'epic en deux, les acomptes
+  d'un côté, le suivi des loyers de l'autre.
 - 117-1a attend la réponse du contributeur de la TVA sur l'acompte.
 - **Risque.** 117-1a lève un refus qui protège toutes les factures : un compte qui n'est pas de produit sur une ligne.
   L'exception est bornée à une nature que seul le serveur pose ; un test de mutation la tient sur une facture
