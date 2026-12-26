@@ -1,6 +1,6 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: draft (validation : passe 4 remédiée et réponse à Q13 portée le 2026-12-26 ; passe 5, ciblée, à lancer)
+Status: draft (validation : passe 5 remédiée le 2026-12-26 ; passe 6, ciblée, à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
@@ -20,9 +20,9 @@ mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branch
 - **D1** — Un loyer payé en moins laisse un **reste dû** ; la perte n'est jamais la proposition par défaut.
 - **D2** — La règle ne vaut que pour les factures de loyer (`lease_kind = 'rent'`). Les autres ne changent pas.
 - **D3** — Rien ne s'accepte sans un clic.
-- **D4** (Q12, 2026-12-26) — Pour un loyer réglé **seul**, **jusqu'au seuil** de différence de la société, Kesh **demande à chaque fois** : garder le reste dû,
-  ou l'abandonner. **Au-delà**, le reste demeure toujours dû. Pour plusieurs factures payées en moins
-  ensemble, dont un loyer, le compte de l'écart n'est jamais rempli d'avance (Q13, AC-9). Règle entière du loyer seul à l'**AC-7**, et nulle part ailleurs dans cette fiche.
+- **D4** (Q12, 2026-12-26) — Pour un loyer réglé **seul**, **jusqu'au seuil** de différence de la société, Kesh **demande à chaque
+  fois** : garder le reste dû, ou l'abandonner. **Au-delà**, le reste demeure toujours dû. Règle entière à l'**AC-7**. Plusieurs
+  factures réglées ensemble : **AC-9**, seul énoncé (Q13).
 - **D5** — Un nom **douteux** (116-6) suffit à proposer, non à accepter : la confirmation reste demandée.
 - **D6** — Un message qui suit un loyer payé en moins n'invite **jamais** à solder le reste en perte.
 - **D7** (2026-12-26) — Au moment du choix, Kesh rappelle les abandons déjà faits pour ce bail. Il informe, il ne bloque jamais.
@@ -53,8 +53,8 @@ afin de ne rien perdre sans l'avoir décidé, ni devoir chercher la facture.
 - **Des refus nets lus comme « non confirmés »** : `PAYMENT_REFUSALS` n'a pas tous les codes que le règlement rend sans rien
   écrire. Manquent au moins `PERIOD_LOCKED`, `ACCOUNT_FROZEN`, `LATER_FISCAL_YEAR_CLOSED`, `BANK_ACCOUNT_CLOSED`,
   `BANK_ACCOUNT_IS_PROVIDER`, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD` et `CONFIGURATION_REQUIRED`. Défaut antérieur.
-- **Un virement ne se rattache qu'à un règlement** (`reconciliation_link.rs`), du même montant à cinq centimes près. Un règlement
-  groupé solde toutes ses factures. Un virement unique pour plusieurs loyers ne peut donc pas laisser de reste dû.
+- **Un virement ne se rattache qu'à un règlement** (`reconciliation_link.rs`), qui ne le dépasse pas et lui est inférieur de cinq
+  centimes au plus. Un règlement groupé solde chacune de ses factures.
 - `settleWithLoss` enchaîne : relecture de la facture, règlement (`settleInvoice`), rattachement à la transaction
   (`linkTransaction`), puis perte (`writeOffAfterPayment`).
 - **Le plafond de l'écart bloquerait le partiel** (5 francs par défaut, 100 au plus). Dans la ligne, `isUntreatedGap`
@@ -185,11 +185,15 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
    rattachement est refusé, que le reste demeure dû. Les autres issues gardent leurs messages, qui ne parlent pas de perte.
    Tous les refus rendus **avant écriture** rejoignent `PAYMENT_REFUSALS` (inventaire au T0) : la fenêtre en donne la raison.
 9. **AC-9 — La perte reste un geste explicite**, depuis la fiche de la facture (« Solder le reste ») ; l'écran du
-   rapprochement n'y renvoie pas, le manuel l'explique. **Plusieurs factures** payées en moins ensemble
-   (Q13) : un règlement groupé les solde toutes, aucun reste n'est gardé dû. **Dès qu'un loyer figure parmi deux factures ou
-   plus**, `prefillAccount`, qui reçoit cette information, rend `null` : le champ du compte reste vide et *Enregistrer* attend (`account-required`), avec la
-   phrase actuelle `reconciliation-group-account-none-proposed`. L'utilisateur choisit le compte. Sans loyer, ou si le paiement est
-   supérieur : inchangé. Pour un loyer **seul**, elle rend toujours le compte d'arrondi, dont *Abandonner* a besoin (AC-8).
+   rapprochement n'y renvoie pas, le manuel l'explique.
+   **Plusieurs factures, dont un loyer, payées en moins par un seul virement. Seul énoncé de la règle** (Q13).
+   - **Dans la limite du plafond** de l'écart, le règlement groupé les solde toutes, et la différence va à un compte. `prefillAccount`,
+     qui apprend qu'un loyer est du lot, rend `null` : le champ du compte reste vide, avec la phrase actuelle
+     `reconciliation-group-account-none-proposed`, et *Enregistrer* attend (`account-required`) que l'utilisateur en choisisse un.
+   - **Au-delà du plafond**, Kesh refuse, comme aujourd'hui (`gap-too-large`), sans champ de compte.
+   - Dans les deux cas, aucun reste ne peut être gardé dû (Epic 117).
+
+   Sans loyer, pour un loyer seul (AC-7), ou si le paiement est supérieur, `prefillAccount` ne change pas.
 10. **AC-10 — Rappel des abandons du bail** (D7). Sous les deux boutons radio, dans la ligne et dans la fenêtre, une phrase dit
     combien de loyers **de ce bail** ont déjà vu une différence abandonnée sur les douze derniers mois ; rien à zéro. Elle ne grise,
     ne coche et n'ordonne rien. Champ additif `leaseAbandonedCount` sur les candidates de loyer des deux routes (`null` hors
@@ -218,18 +222,15 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 
 Dans les quatre langues, `reconciliation-rents-truncated` reprend le libellé exact du bouton
 (`reconciliation-group-button-label`). Le compte, sous *Abandonner* et sur la ligne traitée, se dit par `reconciliation-gap-treated`.
-L'aide du seuil, `settings-invoicing-rounding-threshold-hint`, gagne une phrase : « Pour un loyer payé en moins, Kesh vous demande,
-jusqu'à ce montant, de garder ou d'abandonner la différence ; au-delà, elle reste due. » / « Bei einem zu wenig bezahlten Mietzins
-fragt Kesh Sie bis zu diesem Betrag, ob die Differenz geschuldet bleibt oder ob Sie darauf verzichten; darüber bleibt sie
-geschuldet. » / « Per una pigione pagata in meno, Kesh vi chiede, fino a questo importo, se mantenere dovuta la differenza o
-rinunciarvi; oltre, rimane dovuta. » / « For a rent paid short, Kesh asks you, up to this amount, whether to keep the difference
-due or give it up; above it, it remains due. »
+L'aide du seuil, `settings-invoicing-rounding-threshold-hint`, gagne un renvoi : « Un loyer payé en moins suit une autre règle (voir le
+manuel). » / « Für einen zu wenig bezahlten Mietzins gilt eine andere Regel (siehe Handbuch). » / « Per una pigione pagata in meno vale
+un'altra regola (vedere il manuale). » / « A rent paid short follows another rule (see the manual). »
 
 Deux textes existants gagnent une phrase, devenus faux sans elle pour un loyer :
 
-- `reconciliation-group-button-hint` : « Un loyer payé en moins peut rester dû pour la différence. » / « Bei einem zu wenig
-  bezahlten Mietzins kann die Differenz geschuldet bleiben. » / « Per una pigione pagata in meno, la differenza può rimanere
-  dovuta. » / « For a rent paid short, the difference can remain due. » ;
+- `reconciliation-group-button-hint` : « Un loyer réglé seul et payé en moins peut rester dû pour la différence. » / « Bei einem
+  einzeln beglichenen, zu wenig bezahlten Mietzins kann die Differenz geschuldet bleiben. » / « Per una sola pigione pagata in meno, la
+  differenza può rimanere dovuta. » / « For a single rent paid short, the difference can remain due. » ;
 - `reconciliation-group-min-two` : « Un loyer seul, payé en moins, n'a pas cette limite. » / « Für einen einzelnen, zu wenig
   bezahlten Mietzins gilt diese Grenze nicht. » / « Per una sola pigione pagata in meno, questo limite non vale. » / « This limit
   does not apply to a single rent paid short. »
@@ -320,13 +321,15 @@ facture ordinaire (perte, inchangée).
 - [ ] **T3** — Écran (AC-6 à AC-10), quatre langues, `sitesTotal` ; commit.
 - [ ] **T4 — Manuel** (`.tex` seulement), aux sites de la liste close ci-dessous. La règle s'écrit une fois, au § « Régler des
   factures par une transaction » ; les autres sites y renvoient. Règles visibles : un loyer payé
-  en moins est proposé si le nom ou le numéro est reconnu, à confirmer si le nom est douteux ; jusqu'au seuil,
+  en moins est proposé si le nom ou le numéro est reconnu, à confirmer si le nom est douteux ; pour un loyer réglé seul, jusqu'au seuil,
   Kesh demande à chaque fois de garder ou d'abandonner la différence, au compte d'arrondi et sans correction de TVA ; au-delà, elle
   reste due, sans question ; il en va de même si elle dépasse le plafond, si le seuil est à 0 ou si les réglages ne se lisent pas ;
   sans compte d'arrondi désigné, on ne peut que garder ; une réponse par ligne, même dans un lot ; Kesh rappelle les loyers du bail
   dont une différence a été abandonnée sur douze mois, soldes depuis la fiche compris, écarts de plusieurs factures non compris, sans
-  jamais bloquer ; plusieurs loyers payés par **un seul virement** se soldent tous, et le reste ne peut pas être gardé dû : la
-  différence va à un compte que vous choisissez, jamais rempli d'avance dès qu'un loyer est du lot ; payés par des virements **séparés**, ils se règlent un par un, et chaque reste peut être gardé ; un reste gardé figure aux impayés et peut être relancé ; le plafond de l'écart ne bloque pas un reste gardé ; les
+  jamais bloquer ; plusieurs factures, dont un loyer, payées en moins par **un seul virement** : dans la limite du plafond de l'écart, elles
+  se soldent toutes, et la différence va au compte que vous choisissez, jamais rempli d'avance ; au-delà, Kesh refuse ce règlement ;
+  dans les deux cas, garder un reste dû n'est pas possible ; des loyers payés par des virements **séparés** se règlent un par un, et
+  chaque reste peut être gardé ; un reste gardé figure aux impayés et peut être relancé ; le plafond de l'écart ne bloque pas un reste gardé ; les
   frais de rappel restent dus à part ; tant qu'un loyer est ouvert, il passe avant une règle d'affectation, et le petit
   versement qui ne le concerne pas s'enregistre par *Écriture manuelle* ; au-delà de 200 loyers ouverts supérieurs au
   paiement, la ligne le dit et aucune règle n'est proposée, ce qu'un bailleur de cette taille voit chaque mois de la validation
@@ -350,8 +353,8 @@ guide de l'API, `website/`, `README.md`, les brochures, les fiches techniques et
 | idem, § du règlement groupé | plafond d'une facture seule, `R1220`, `R1222`, le traitement proposé, la perte sur débiteur, l'échec après le paiement | **la règle, une fois** ; les autres y renvoient |
 | `facturation.tex` | « Solder le reste » : la fenêtre « enchaîne aussi ce solde » | sauf pour un loyer |
 | `faq-et-depannage-utilisateur.tex` | aucun match : le montant, et le score nul | un loyer payé en moins est proposé |
-| `conformite-legale-suisse.tex` | `R1700` ; `R251`, `R1230`, `R1231`, `R1232`, et l'introduction du plafond | l'exception, par renvoi ; `R1230` : pour un loyer, le seuil lu est celui du chargement de la liste ; `R1231` : aucun compte rempli d'avance pour un lot qui porte un loyer payé en moins ; `R1232` : au-delà du plafond, pas de question |
-| `docs/api-external.md` | l'acceptation (champs des candidates) ; « n'accepte que deux montants exacts » ; la recherche de factures ; le plafond et le seuil des réglages | champs neufs, `leaseAbandonedCount` et `rentsTruncated` compris ; ⚠️ `candidates[0]` peut être un loyer supérieur au paiement (`amountScore` nul, `review` à `null`) : l'accepter enregistre un partiel ; comparer `invoiceAmount` au montant du paiement |
+| `conformite-legale-suisse.tex` | `R1700` ; `R251`, `R1230`, `R1231`, `R1232`, et l'introduction du plafond | l'exception, par renvoi ; `R1230` : pour un loyer, le seuil lu est celui du chargement de la liste ; `R1232` : au-delà du plafond, pas de question |
+| `docs/api-external.md` | l'acceptation (champs des candidates) ; « n'accepte que deux montants exacts » ; la recherche de factures ; le plafond et le seuil des réglages | champs neufs, `leaseAbandonedCount` et `rentsTruncated` compris ; ⚠️ `candidates[0]` peut être un loyer supérieur au paiement (`amountScore` nul), même sans `review` : l'accepter enregistre un partiel ; comparer `invoiceAmount` au montant du paiement |
 | catalogue, quatre langues | `settings-invoicing-rounding-threshold-hint`, `reconciliation-group-button-hint`, `reconciliation-group-min-two` | les phrases du § « Textes » |
 
 **Relus, rien à changer** : `annexes.tex` et `mise-a-jour-de-kesh.tex` (histoire et glossaire), `rapports-comptables.tex`,
@@ -367,7 +370,8 @@ montant ni les dates », gagne l'exception du loyer.
   un autre locataire correspond aussi ; quand la lecture est tronquée, un second locataire au nom proche peut manquer au
   choix ; une facture de loyer écrite à la main garde les règles ordinaires ; un
   compte d'arrondi désigné mais inutilisable se dit « non désigné » ; un seuil changé pendant que la liste est ouverte vaut au
-  chargement suivant ; le rappel ne compte ni un écart de plusieurs factures, ni les abandons choisis dans le même lot, pas encore
+  chargement suivant ; dans la fenêtre, un compte choisi à la main survit à un changement de factures, comme aujourd'hui, même si un
+  loyer entre dans le lot : il reste visible et modifiable ; le rappel ne compte ni un écart de plusieurs factures, ni les abandons choisis dans le même lot, pas encore
   enregistrés ; l'abandon accepté depuis la ligne n'envoie pas son montant, comme pour toute facture : si un règlement partiel du même
   loyer est annulé entre-temps, l'écart recalculé par le serveur peut être plus grand, dans la limite du plafond.
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
@@ -376,8 +380,8 @@ montant ni les dates », gagne l'exception du loyer.
   avec la première, et un plafond pour toute la société. La page borne les crédits à 500, et une société sans loyer ouvert n'en paie rien.
 - **TVA** : le code des Epics 86 et 87 est dans `main` avant cette story ; un partiel y transfère la TVA au prorata. Le test
   d'acceptation le vérifie pour un loyer imposable.
-- **Périmètre exclu** : choix entre loyers (116-2b), partiel proposé pour une facture ordinaire, trop-perçu, suivi
-  des loyers payés en moins sur la fiche du bail (Epic 117).
+- **Périmètre exclu** : choix entre loyers (116-2b), partiel proposé pour une facture ordinaire, trop-perçu, historique
+  des loyers sur la fiche du bail (Epic 117).
 
 ### Écarts entre l'epic et le code
 
@@ -389,8 +393,7 @@ montant ni les dates », gagne l'exception du loyer.
 
 Q2 est tranchée le 2026-12-26 et se traite en 116-2b. Aucune question ouverte.
 
-**Q13, tranchée le 2026-12-26** — un seul virement règle plusieurs loyers et il manque quelques centimes : **oui à B**, rien n'est rempli
-d'avance, l'utilisateur choisit le compte. Portée à l'AC-9. Garder le reste dû dans ce cas va à l'Epic 117.
+**Q13, tranchée le 2026-12-26** — un seul virement règle plusieurs loyers et il manque quelques centimes : **oui à B**. Portée à l'AC-9.
 
 **Q12, tranchée le 2026-12-26** — réponse du Project Lead : « on doit pouvoir accepter de passer une ou deux fois en pertes et profits
 une différence jusqu'à 4 ct, mais au-delà, cela devient une créance que le locataire doit. Probablement que le plus simple est de
@@ -407,9 +410,9 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
 
 - Un loyer payé en moins est proposé en paiement partiel quand son locataire ou son numéro est reconnu ; le reste demeure
   dû. Kesh ne propose plus la perte pour un loyer.
-- Quand la différence ne dépasse pas le seuil des paramètres de facturation (0.05 par défaut), Kesh vous demande à chaque fois de
-  la garder due ou de l'abandonner, et rappelle les abandons déjà faits pour ce bail sur douze mois. Il ne propose plus d'office le
-  compte d'arrondi quand un loyer est payé en moins, seul ou avec d'autres factures.
+- Pour un loyer réglé seul, quand la différence ne dépasse pas le seuil des paramètres de facturation (0.05 par défaut), Kesh vous demande à chaque fois de
+  la garder due ou de l'abandonner, et rappelle les abandons déjà faits pour ce bail sur douze mois. Plusieurs
+  factures réglées ensemble suivent une autre règle, décrite au manuel.
 - ⚠️ API : la première candidate d'une proposition peut être un loyer supérieur au paiement ; l'accepter enregistre un règlement
   partiel. Un client qui accepte `candidates[0]` compare d'abord `invoiceAmount` au montant reçu.
 - Le rapprochement affiche le locataire et la période d'un loyer. API : `leaseKind`, `leasePeriodStart`, `leasePeriodEnd`,
@@ -465,6 +468,13 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
 - 2026-12-26 — **Réponse du Project Lead à Q13 : oui à B**, portée dans D4, l'AC-9, les tests, M24, la recette, le manuel (T4, `R1231`)
   et les notes de version. Contenu décidé en cours de boucle, déclaré ici ; il précise la règle de Q12, sans texte neuf ni module de
   plus. La passe 5 est ciblée sur la remédiation de la passe 4 et sur ce lot. 10 critères, 7 tâches (T0 à T6), 24 mutations.
+- 2026-12-26 — **Validation, passe 5** (ciblée sur `70560f003..fb605eb96`, contexte frais, Sonnet 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-2a-p5-ciblee.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 5, prémisses relues au code, aucun réfuté.
+  **M1** : la règle groupée oubliait le plafond, au-delà duquel Kesh refuse. **Recyclage déclaré** : il naît du M2 de la passe 4, la
+  règle étant résumée à plusieurs endroits. Remède simple : elle ne s'énonce plus qu'à l'AC-9 et une fois au manuel ; les résumés de D4, des
+  questions, de `R1231`, des notes de version et de l'epic disparaissent ou se réduisent à un renvoi. **LOW** : « réglé seul » aux textes, l'aide du seuil devenant un
+  renvoi au manuel (L1) ; `prefillAccount` inchangé pour un loyer seul (L2) ; compte choisi à la main, angle mort (L3) ; `review`
+  au guide (L4) ; tolérance du rattachement (L5). Texte seul. Après la passe : 10 critères, 7 tâches (T0 à T6), 24 mutations.
 
 ## Dev Agent Record
 

@@ -20,9 +20,9 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
 - **Un loyer peut être payé jusqu'à un mois avant la date de sa facture**, si elle est validée. Les autres factures
   gardent leur tolérance d'un jour.
 - **Pas de référence structurée à exiger.** Le rapprochement se fait par le montant, le nom et le numéro.
-- **Un loyer payé en moins laisse un reste dû.** La perte n'est jamais la proposition par défaut. Jusqu'au seuil de différence des
+- **Un loyer payé en moins laisse un reste dû.** La perte n'est jamais la proposition par défaut. Pour un loyer réglé seul, jusqu'au seuil de différence des
   paramètres de facturation, Kesh demande à chaque fois : garder la différence due, ou l'abandonner, en rappelant les abandons déjà
-  faits pour ce bail (règle entière : 116-2a, AC-7 et AC-10).
+  faits pour ce bail (règle entière : 116-2a, AC-7 et AC-10 ; plusieurs factures ensemble : AC-9).
 - **Un loyer disputé se choisit.** Dès qu'un loyer est en jeu et que la facture proposée n'est pas la seule que le paiement
   désigne le mieux (numéro, puis nom, puis montant exact), Kesh le signale, montre le client et la période de chacune, n'en met
   aucune en avant. *Accepter* reste grisé jusqu'au choix (116-2b, AC-1). Un locataire reconnu qui paie son seul loyer dû ne
@@ -180,7 +180,7 @@ Les fiches emploient ces numéros.
 | Q10 (116-5) | Un fragment de numéro dans la référence ne vaut plus que la demi-note ? | **Oui**, pour toutes les factures client. |
 | Q11 (116-5) | Couper la 116-5 ? | **Oui** : 116-5 (numéro) et 116-6 (nom, doute, ligne en attente). |
 | Q12 (116-2a) | Pour un loyer, jamais de compte d'écart, quel que soit le seuil ? | **Non.** Jusqu'au seuil des paramètres de facturation, demander à chaque fois : garder dû ou abandonner, avec le rappel des abandons du bail sur douze mois. Au-delà, toujours une créance. |
-| Q13 (116-2a) | Un seul virement règle plusieurs loyers, et il manque quelques centimes : que faire, puisqu'un règlement groupé les solde tous ? | **Ne rien remplir d'avance** : dès qu'un loyer est du lot, l'utilisateur choisit le compte de la différence. Garder le reste dû dans ce cas : Epic 117. |
+| Q13 (116-2a) | Un seul virement règle plusieurs loyers, et il manque quelques centimes : que faire ? | **L'utilisateur choisit le compte**, rien n'est rempli d'avance (116-2a, AC-9). Garder le reste dû dans ce cas : Epic 117. |
 
 ### Choix de l'orchestrateur, dits au Project Lead
 
@@ -220,11 +220,12 @@ préremplie avec les plus anciens loyers dont la somme égale **exactement** le 
 fenêtre montre les mois réglés et les mois restant dus comme la ligne de la 116-2b. Sans somme exacte, rien n'est
 prérempli. D'ici là, la fenêtre se remplit à la main.
 **Avec elle, garder un reste dû quand ce virement unique est incomplet** : le règlement groupé solderait les plus anciens loyers et
-laisserait la différence due sur l'un d'eux, au lieu de l'envoyer à un compte (suite de Q13).
+laisserait la différence due sur l'un d'eux (suite de Q13).
 
-**Suivi des loyers payés en moins** (accepté par le Project Lead le 2026-12-26). La fiche du bail montre, sur les douze derniers
-mois, le **nombre de loyers payés en moins** et le **total manquant**, différences abandonnées comprises. Pour la part abandonnée, la
-lecture de la 116-2a (AC-10) se réemploie ; la fiche de la story dira ce que devient un loyer complété depuis.
+**Historique des loyers sur la fiche du bail** (décision du Project Lead du 2026-12-26). Il **remplace** le suivi séparé des loyers payés
+en moins, accepté plus tôt le même jour : leur nombre et le total manquant sur douze mois, différences abandonnées comprises, y figurent. Le
+détail est au fichier de l'Epic 80, section de l'Epic 117. Pour la part abandonnée, la lecture de la 116-2a (AC-10) se réemploie ;
+la fiche de la story dira ce que devient un loyer complété depuis.
 
 ## Hors périmètre
 
