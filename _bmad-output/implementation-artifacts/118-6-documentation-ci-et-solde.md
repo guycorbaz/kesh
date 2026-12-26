@@ -2,12 +2,12 @@
 
 Status: drafted
 
-*Epic 118, story 118-6, la dernière ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code. Rien n'a été compilé ni rejoué ; seul un script jetable a lu les PDF publiés (#731).*
+*Epic 118, story 118-6, la dernière ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code. Rien n'a été compilé ni rejoué ; seule la mesure de #731 a lu les PDF publiés.*
 
 ## Story
 
 En tant que mainteneur de Kesh,
-je veux solder huit issues de documentation, de CI et de trace, puis la dette de l'epic,
+je veux traiter huit issues de documentation, de CI et de trace, puis la dette de l'epic,
 afin que les textes disent vrai et que les contrôles voient ce qu'ils doivent voir.
 
 ## Deux lots
@@ -15,13 +15,17 @@ afin que les textes disent vrai et que les contrôles voient ce qu'ils doivent v
 | Lot | Contenu | Quand |
 |---|---|---|
 | **A** | #2234, #2064, #2221, #731, #1943, #1822, #1447 | tout de suite |
-| **B** | #2006, puis le solde de l'epic (quatre issues au plus, plafond à confirmer) | après l'entrée de la TVA dans `main`, et après la clôture des autres stories |
+| **B** | #2006 et le solde de l'epic (quatre issues au plus) | le solde : après la clôture des autres stories ; #2006 : après l'entrée de la TVA dans `main` |
 
-Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. Si la TVA n'est pas dans `main` à la coupure, #2006 sort vers un epic ultérieur ; le solde, lui, ne l'attend pas.
+Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. Le lot B attend la TVA tant que la coupure le permet. Sinon, il part de l'epic avec le seul solde, et #2006 sort vers un epic ultérieur.
 
 ## Le tri : treize issues relues
 
-**Huit retenues** : #2006, #2234, #2064, #1943, #2221, #731 (sûres) ; #1822, #1447 (conditionnelles qui tiennent). Aucune n'est déjà corrigée : aucun commit ni aucune PR ne les traite.
+**Huit retenues**. Aucune n'est déjà corrigée : aucun commit ni aucune PR ne les traite.
+
+- **Cinq sûres** : #2006, #2234, #2064, #1943, #2221.
+- **Deux conditionnelles qui tiennent** : #1822, #1447.
+- **Une traitée en partie, qui reste ouverte** : #731 (D3).
 
 **Cinq sorties** :
 
@@ -31,7 +35,7 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 | **#2164** | Vraie. Le motif de l'issue rend 106 lignes dans 13 chapitres, « avant la version » comprise. **Aucun** de ces chapitres n'est encore réécrit par l'Epic 77, et la TVA en modifie plusieurs | À l'Epic 77 : chaque chapitre réécrit perd ses mentions |
 | **#1498** | Vraie. La seule désignation de plus de 44 caractères est sur F1, qui est figée (`recette-montee.sh:714`, `:795`). L'issue demande d'ajouter le cas **avec** la 49-4b | À l'Epic 62, avec la 49-4b (en attente) |
 | **#1744** | **Sa condition ne tient pas.** La colonne « Justificatifs » ne s'affiche que si une écriture montrée en porte un (`GeneralLedgerView.svelte:257`). La seule capture du grand livre, `rd-grand-livre-usd.png`, montre une écriture sans justificatif. Elle est ancienne pour d'autres raisons (v0.17.8) | Peut se fermer, preuve ci-contre. Les captures vieillies relèvent de l'Epic 77 |
-| **#1670** | Sa prémisse est tombée : deux gardes lisent le `CLAUDE.md` | Question Q1. Aucun travail ici |
+| **#1670** | Sa prémisse est tombée : trois gardes lisent le `CLAUDE.md` | **Refusée par le Project Lead le 2026-12-26** : une modification du seul `CLAUDE.md` joue la CI. L'orchestrateur la ferme |
 
 **Aucune des huit ne révèle un défaut de comportement.**
 
@@ -42,12 +46,12 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 | Issue | Constat au code | Geste | Contrôle |
 |---|---|---|---|
 | **#2234** | Vraie : `kesh-style.sty:583`, la ligne « Version … » n'a pas de couleur ; les lignes voisines ont `\color{white}`. `\keshcover` ne sert qu'aux deux manuels : ni la brochure ni la fiche technique ne sont touchées | Ajouter `\color{white}` | Page 1 des deux PDF, compilés hors du dépôt, regardée en image |
-| **#2064** | Vraie : `bootstrap.rs:302-307`. Le message propose « Pour annuler : Ctrl-C + retirer la var de .env + redémarrer ». Le remplacement suit aussitôt, et un `restart` ne relit pas `.env` | Texte D1. Le manuel cite le message mot pour mot (`premier-demarrage.tex:342`) et le corrige au `:346` : les deux passages suivent | `grep` de l'ancienne fin sur tout le dépôt : rien. La citation du manuel égale le message |
-| **#2221** | Vraie. Une PR qui ne porte que `_bmad-output/` saute les tests. Or `aucun_chemin_de_station_…` (`textes_coherents.rs:4139`) y lit tout, et `g26_…` (`:4514`) y lit `planning-artifacts/`. Le défaut ne se voit qu'à la PR suivante | D2 : le filtre rend `code=true` dans ces deux cas | Cinq cas de plus dans `scripts/tests/ci-seuls-artefacts.test.sh` |
-| **#731** | Vraie : aucun contrôle. Relevé sur les PDF de la v0.29.0 : 120 listings, quatre sans page commune à leur première et à leur dernière ligne, tous au manuel d'administration (`installation.tex`, configuration HTTPS, 41 lignes ; `maintenance.tex`, journaux, 5, et contrôle des sauvegardes, 32 ; `mise-a-jour-de-kesh.tex`, 15) | D3 : un script qui les nomme, lancé par `make fr` ; puis traiter les coupures trouvées ce jour-là | Test du script sur des pages fabriquées |
-| **#1943** | Vraie. `manuels_fr` et `G25_DOCUMENTS` ne nomment que le français ; `textes_coherents.rs:1877` le déclare angle mort. `make fr` ne construit aucun PDF anglais, et aucun n'est suivi par git | D4 : étendre G25 et G18 aux deux documents anglais et à `website/en/`. Le reste attend Q2 | Mutations M4 et M5 |
+| **#2064** | Vraie : `bootstrap.rs:302-307`. Le message propose « Pour annuler : Ctrl-C + retirer la var de .env + redémarrer ». Le remplacement suit aussitôt, et un `restart` ne relit pas `.env` | Texte D1. Le manuel cite le message mot pour mot (`premier-demarrage.tex:342`) et le corrige au `:346` : les deux passages suivent | `grep` de « Pour annuler : Ctrl-C » dans `crates/`, `docs/` et `website/` : rien (les archives de `_bmad-output/` gardent la leur). La citation du manuel égale le message |
+| **#2221** | Vraie. Une PR qui ne porte que `_bmad-output/` saute les tests. Or `aucun_chemin_de_station_…` (`textes_coherents.rs:4139`) y lit tout, et `g26_…` (`:4514`) y lit `planning-artifacts/`. Le défaut ne se voit qu'à la PR suivante | D2 : le filtre rend `code=true` dans ces deux cas, et sur toute erreur | Six cas de plus dans `scripts/tests/ci-seuls-artefacts.test.sh` |
+| **#731** | Vraie. Sur les PDF de la v0.29.0, **cinq** listings sur 120 sont coupés, tous au manuel d'administration (liste en D3) | Tenir chacun des cinq sur une page | La mesure de D3 ne rend aucune ligne ; puis les pages touchées, regardées en image |
+| **#1943** | Vraie. `manuels_fr` et `G25_DOCUMENTS` ne lisent aucun texte anglais ; `textes_coherents.rs:1877` le déclare angle mort. `make fr` ne construit aucun PDF anglais, et aucun n'est suivi par git, contre le point 4-ter du `CLAUDE.md` | D4 | Mutations M3 et M4 |
 | **#1822** | Vraie : `types.rs:444`. Le repli dit « not included », les quatre catalogues disent « compris ». Jamais servi | D5 : aligner sur `en-CH` : « Reminder fees are included in the payment slip. » | Les jeux de référence **ne changent pas** (`git diff` vide sous `tests/fixtures/`) |
-| **#1447** | Vraie. `docs/testing.md` § *Le sens inverse d'une sauvegarde* écrit que la version de départ refuse l'archive du nouveau schéma, sans demander de le constater | D6 : une étape de plus, pour les releases à migration | Relecture. Le constat lui-même se fait à la première release à migration ; l'issue se ferme alors |
+| **#1447** | Vraie. `docs/testing.md:832` écrit que la version de départ refuse l'archive du nouveau schéma « par conception ». Ce n'est pas constaté, et ce n'est pas toujours vrai | D6 : dire les cas réels, et le constater à chaque release à migration | Relecture au code. Le constat se fait à la première release à migration ; l'issue se ferme alors |
 
 ### Lot B
 
@@ -64,24 +68,81 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 ## Décisions
 
 - **D1 — Le message dit ce qui se passe et quoi faire ensuite.** « ⚠️ Recovery break-glass déclenché pour user '{}' — son mot de passe est remplacé par celui de KESH_ADMIN_PASSWORD, même s'il a été changé dans Kesh. Retirez ensuite KESH_ADMIN_USERNAME et KESH_ADMIN_PASSWORD de .env, puis lancez « docker compose up -d kesh-api ». » Il ne propose plus d'annuler. Au manuel, la puce `:346` se réduit à une règle : le message précède de peu le remplacement et ne laisse pas le temps d'annuler.
-- **D2 — Le filtre échoue vers la CI complète, dans deux cas de plus.** (a) Un fichier de `_bmad-output/` de la tête porte le motif de chemin de station de la garde (motif assemblé, jamais écrit en clair). (b) Le diff nomme un fichier de `_bmad-output/planning-artifacts/` : G26 le contrôle par empreintes, qu'on ne recopie pas en shell. Ni job neuf, ni compilation : la garde Rust rend le verdict. Coût du (b) : une PR qui ne touche que des fichiers d'epic joue la CI complète. Depuis le 2026-11-20, deux commits de `main` sur cinq d'artefacts seuls auraient été dans ce cas. `docs/ci.md` et la phrase du `CLAUDE.md` § *CI et commits de documentation* suivent (Q3).
-- **D3 — Un listing tient sur une page, ou `make fr` le nomme et échoue.** Script `scripts/controle-listings.py` : il lit les `lstlisting` des chapitres et `pdftotext -layout`, et signale tout listing dont aucune page ne porte à la fois la première et la dernière ligne. Un listing introuvable est aussi une erreur, sinon le contrôle passerait à vide. Remèdes : `\needspace`, ou couper le listing en deux. Il s'inscrit à `G29_LECTEURS_AUTORISES`. La CI ne le joue pas : elle ne compile pas les manuels.
-- **D4 — Les gardes lisent l'anglais.** G25 : `en/marketing-brochure.tex`, `en/datasheet.tex` et les cinq pages de `website/en/`, par le motif anglais du catalogue. Le titre « Project » du pied des cinq pages est exempté, une fois par page. G18 : son motif `\bcompanies\b` ne rencontre aujourd'hui aucun texte anglais. Le commentaire `:1877` est réécrit.
+- **D2 — Le filtre échoue vers la CI complète, dans deux cas de plus** (accord du Project Lead, 2026-12-26). (a) Un fichier de `_bmad-output/` porte le motif que cherche la garde : le chemin de la station d'un contributeur (motif assemblé, jamais écrit en clair). On lit l'arbre de la tête : `git grep -qF -e <motif> <tête> -- _bmad-output/`. (b) Le diff nomme un fichier de `_bmad-output/planning-artifacts/` : G26 le contrôle par empreintes, qu'on ne recopie pas en shell.
+  - **Échec fermé** : `git grep` rend 0 (trouvé), 1 (absent), ou plus (erreur). **Seul le code 1 laisse `code=false`.** Un simple `if git grep` prendrait une erreur pour une absence.
+  - Ni job neuf, ni compilation : la garde Rust rend le verdict.
+  - Coût du (b) : une PR qui ne touche que des fichiers d'epic joue la CI complète. Depuis le 2026-11-20, deux commits de `main` sur cinq d'artefacts seuls auraient été dans ce cas.
+  - Deux textes suivent dans le même commit : `docs/ci.md`, et la phrase du `CLAUDE.md` § *CI et commits de documentation*, qui dit aujourd'hui « une PR dont le diff ne nomme **que** `_bmad-output/` ».
+- **D3 — #731 : corriger les cinq coupes, sans outillage.** Sous `docs/manual/fr/chapitres/administration/` :
+
+  | Listing | Lignes |
+  |---|---|
+  | `installation.tex:329`, configuration HTTPS de Nginx | 41 |
+  | `sauvegarde-et-restauration.tex:47`, script de sauvegarde | 30 |
+  | `maintenance.tex:18`, bornes du journal | 5 |
+  | `maintenance.tex:105`, contrôle des sauvegardes | 32 |
+  | `mise-a-jour-de-kesh.tex:796`, lignes du fichier compose | 15 |
+
+  Le geste : un `\needspace` **avant la phrase qui annonce** le listing, pour ne pas l'en séparer. On ne coupe pas un script ni une configuration en deux : ils se recopient d'un bloc. Chaque remède déplace la suite : la mesure se rejoue après le dernier.
+
+  **La mesure**, à lancer à la racine sur les PDF compilés. Elle cherche le bloc **entier** sur une page, et nomme ceux qu'elle ne trouve pas :
+
+  ```python
+  import glob, re, subprocess
+  n = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+  for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
+      t = subprocess.run(["pdftotext", "-layout", f"docs/manual/fr/{m}.pdf", "-"],
+                         capture_output=True, text=True).stdout
+      pages, total = [n(p) for p in t.split("\f")], 0
+      for f in sorted(glob.glob(f"docs/manual/fr/chapitres/{d}/*.tex")):
+          s = open(f).read()
+          for b in re.finditer(r"\\begin\{lstlisting\}(\[[^\]]*\])?\n(.*?)\\end\{lstlisting\}", s, re.S):
+              total += 1
+              if not any(n(b[2]) in p for p in pages):
+                  print(f"{f}:{s[:b.start()].count(chr(10)) + 1}", b[2].count("\n"), "lignes")
+      print(m, total, "listings")
+  ```
+
+  **#731 reste ouverte.** Elle demande un contrôle rejoué par `make fr` ou par le gate, ou une option qui interdise la coupure. Les cinq coupes traitées, ce reste demeure : un `\needspace` ne tient que la mise en page du jour. Piste pour plus tard, non essayée : rendre tout listing insécable dans `kesh-style.sty`, ce qui dispenserait de contrôle.
+- **D4 — Les gardes lisent l'anglais, et les PDF anglais rejoignent le dépôt.**
+  - **G25** : ajouter `en/marketing-brochure.tex`, `en/datasheet.tex` et les cinq pages de `website/en/`, par le motif anglais du catalogue. Ajouter aussi `fr/datasheet.tex` et les cinq pages françaises du site, que G25 ne lit pas non plus. Le titre « Projet » ou « Project » du pied de page est exempté, une fois par page.
+  - **G18** : lire les mêmes textes anglais. Ajouter les formes « multi-company » et « another, other, second, several, multiple, two compan… » ; aucune n'y figure aujourd'hui. Le commentaire `:1877` est réécrit.
+  - **PDF** : la règle existe (`CLAUDE.md`, point 4-ter, décisions de Guy des 2026-12-01 et 2026-12-06 : les PDF, anglais compris, « restent aussi dans le dépôt »). Elle n'est pas appliquée. Les deux PDF anglais se commitent **à la release**, comme les français, jamais dans la branche de la story. `docs/manual/README.md` dit `make fr brochure-en datasheet-en` ; l'orchestrateur aligne le point 4-bis du `CLAUDE.md`. #1943 se ferme à cette release.
 - **D5 — Les références gelées restent gelées.** L'issue demandait de régénérer S5. Trois scénarios portent l'ancienne phrase : S5 (`rendu_avant_apres.rs`), P04 et P07 (`rendu_une_page.rs`). Leurs tests passeront l'ancienne phrase dans leurs libellés, comme `i18n_avoir` le fait déjà. Le test `reminder_lines_show_only_what_is_not_zero` (`pdf.rs:4612`) prend la phrase neuve.
-- **D6 — #1447** : « Release à migration : importer aussi l'archive de l'étape 4 dans la version de départ. Attendu : refus `IMPORT_SCHEMA_MISMATCH` ou `INVALID_BACKUP_STRUCTURE`, et la base B inchangée. » Le script de cette recette est hors du dépôt : l'orchestrateur l'y ajoute.
+- **D6 — #1447 : le refus dépend de la migration.** Lu au code (`routes/admin.rs`, `admin_backup/import.rs`), dans l'ordre des contrôles :
+
+  | La migration | La version de départ rend |
+  |---|---|
+  | ajoute ou retire une table | `400 INVALID_BACKUP_STRUCTURE` |
+  | relève `kesh_version_min_required` au-dessus de la version de départ | `409 IMPORT_VERSION_INCOMPATIBLE` |
+  | ajoute une colonne, ou en retire une obligatoire | `400 IMPORT_SCHEMA_MISMATCH` |
+  | rien de cela (index, contrainte, données) | l'archive peut être **acceptée** |
+
+  `docs/testing.md` change en deux endroits. Le déclencheur (`:824`) ajoute : « Quand une release porte une migration, on importe aussi l'archive neuve de l'étape 4 dans la version de départ, et l'on note sa réponse. » La phrase « refuse par conception » (`:832`) laisse place à la table. Aucun refus n'y est promis. Le script de cette recette est hors du dépôt : l'orchestrateur l'y ajoute.
 
 ## Solde de l'epic
 
-Le solde ne prend que la dette **née des stories de l'epic**. Il se fige à l'ouverture du lot B, après les revues de code. Candidats lus aux Dev Agent Records du 2026-12-26 :
+**Plafond : quatre issues** (décision du Project Lead, 2026-12-26). Le solde ne prend que la dette **née des stories de l'epic**. Il se fige à l'ouverture du lot B, après les revues de code. Candidats relus un par un au code des branches, le 2026-12-26 :
 
-1. **Trois écritures de la même condition**, `!isApiError(err) || isUnknownOutcome(err)` : page des rappels (118-1), `AutoBackupSection.svelte`, `mcp-sends-format.ts`. Une fonction commune dans `unknown-outcome.ts`. *(118-1, L2 de la revue.)*
-2. **Rien n'empêche un nouveau `begin tx` écrit à la main** hors de `routes/tx.rs`. *(118-5, #2032.)* La validation a retiré cette garde une fois : à ne reprendre que si un site neuf paraît.
+**Deux retenus** :
+
+1. **Ton provisoire des avis d'issue inconnue** (118-1, 118-3, 118-7) : `erreur`, faute de `attention`, qui arrive avec la TVA. Les trois se décident ensemble. Si le lot B part sans la TVA, ce point sort aussi.
+2. **Trois écritures de la même condition**, `!isApiError(err) || isUnknownOutcome(err)` : page des rappels (118-1), `AutoBackupSection.svelte`, `mcp-sends-format.ts`. Une fonction commune dans `unknown-outcome.ts`.
+
+**Avec #2006, les deux dépasseraient cinq modules.** Le premier passe d'abord ; le second n'entre que si #2006 est sortie, ou s'ouvre en issue.
+
+**Quatre écartés** :
+
+- L'avis de la 118-1 reste quand un lot refuse sa facture pour délai (118-8) : ce refus ne dit pas quel envoi a abouti. Garder l'avis est prudent ; le compte-rendu dit le refus.
+- La fenêtre d'envoi de la facture n'a pas le défilement de la 118-2 (118-7) : écart déclaré, elle fait 590 px de haut.
+- `tx::begin(&state)` échappe à l'inventaire de `services_motif.rs` (118-5) : limite déclarée, aucun site n'y échappe.
+- Aucune garde contre un nouveau `begin tx` écrit à la main (118-5) : retirée à la validation de la 118-5.
 
 La 118-8 n'est pas close : sa revue peut en ajouter.
 
-**Signalés, mais antérieurs à l'epic : pas dans le solde.** Issues à ouvrir par l'orchestrateur s'il le juge utile :
+**Signalés, mais antérieurs à l'epic : pas dans le solde.** Issues à ouvrir par l'orchestrateur s'il le juge utile, sauf la première :
 
-- **Renouvellement de session sans délai** : `doRefresh` (`api-client.ts:115-205`) appelle `/auth/refresh`, puis `/auth/me`, par un `fetch` sans échéance. Le délai général s'arrête à l'arrivée des en-têtes : la lecture du corps n'est pas bornée non plus. Un serveur qui se tait laisse alors la page en attente, fenêtre d'envoi non fermable comprise. **Défaut de comportement** : une story à lui.
+- Renouvellement de session sans délai (`doRefresh`) : #2288, ouverte.
 - La fenêtre du rappel manuel n'est pas bornée en hauteur ; ses champs restent modifiables pendant l'enregistrement. *(118-2.)*
 - Le compte-rendu d'un lot de rappels nomme les factures par leur identifiant interne. *(118-8.)*
 - Le niveau de rappel créé par l'API avant le semis : déjà pris à part par l'orchestrateur.
@@ -90,30 +151,30 @@ La 118-8 n'est pas close : sa revue peut en ajouter.
 
 1. **AC1** — La couverture des deux manuels montre la version et la date en blanc.
 2. **AC2** — Le message de D1 est au code et au manuel, à l'identique. « Pour annuler » n'y figure plus.
-3. **AC3** — Une PR d'artefacts seuls qui porte un chemin de station, ou qui touche `planning-artifacts/`, joue la CI complète. Une PR d'`implementation-artifacts/` seuls et propres la saute toujours.
-4. **AC4** — `make fr` échoue si un listing n'est pas entier sur une page, et nomme son fichier. Sur les manuels de la branche, il passe.
-5. **AC5** — G25 et G18 lisent les documents anglais et rougissent sur une faute semée.
+3. **AC3** — Une PR d'artefacts seuls joue la CI complète si elle touche `planning-artifacts/`, si la tête porte un chemin de station sous `_bmad-output/`, ou si le contrôle échoue. `docs/ci.md` et le `CLAUDE.md` le disent. Une PR d'`implementation-artifacts/` seuls et propres la saute toujours.
+4. **AC4** — Sur les PDF compilés à la fin du lot A, la mesure de D3 ne nomme aucun listing. Aucune phrase d'annonce n'est séparée des cinq listings traités.
+5. **AC5** — G25 et G18 lisent les documents de D4 et rougissent sur une faute semée. `make fr brochure-en datasheet-en` est écrit au `README.md` des manuels.
 6. **AC6** — Le repli anglais dit la même chose qu'`en-CH`. Aucun fichier de référence n'a changé.
-7. **AC7** — `docs/testing.md` demande de constater le refus à chaque release à migration.
+7. **AC7** — `docs/testing.md` demande, à chaque release à migration, de noter la réponse de la version de départ, et donne la table de D6.
 8. **AC8** *(lot B)* — Plus aucun `span.enter()` ni `.entered()` tenu à travers un `.await` ; clippy le refuse. Les champs `report_type`, `format`, `byte_size` et `duration_ms` sont toujours à la trace.
-9. **AC9** *(lot B)* — Le solde compte au plus le plafond fixé ; ce qui reste est nommé à la clôture.
+9. **AC9** *(lot B)* — Le solde compte quatre issues au plus ; ce qui reste est nommé à la clôture.
 
 ## Tâches
 
 **Lot A** (branche `story/118-6a-documentation-et-ci`)
 
-- [ ] **T0** — Relire chaque prémisse à la tête de l'epic, et lire les réponses à Q1, Q2 et Q3.
+- [ ] **T0** — Relire chaque prémisse à la tête de l'epic.
 - [ ] **T1** — #2234, #2064 (code, manuel).
-- [ ] **T2** — #2221 : test rouge, filtre, `docs/ci.md`.
-- [ ] **T3** — #731 : script, son test (`scripts/tests/controle-listings.test.sh`), `Makefile`, `docs/manual/README.md`, `G29_LECTEURS_AUTORISES`, puis les coupures relevées.
-- [ ] **T4** — #1943 : gardes ; `make` et PDF anglais selon Q2.
+- [ ] **T2** — #2221 : test rouge, filtre, `docs/ci.md`, phrase du `CLAUDE.md`.
+- [ ] **T3** — #731 : les cinq `\needspace`, compilation hors du dépôt, mesure, contrôle à l'œil.
+- [ ] **T4** — #1943 : gardes, `docs/manual/README.md`. PDF anglais et point 4-bis : à la release, par l'orchestrateur.
 - [ ] **T5** — #1822, #1447.
 - [ ] **T6** — Gate complet ; E2E complet au dernier commit de code.
 
-**Lot B** (branche `story/118-6b-trace-et-solde`, après la TVA dans `main`)
+**Lot B** (branche `story/118-6b-trace-et-solde` ; départ : § *Deux lots*)
 
 - [ ] **T7** — Figer le solde avec l'orchestrateur.
-- [ ] **T8** — #2006 : test rouge, sept handlers, commentaire, `clippy.toml`.
+- [ ] **T8** — #2006, si la TVA est dans `main` : test rouge, sept handlers, commentaire, `clippy.toml`.
 - [ ] **T9** — Solde. Gate complet et E2E complet, contrôle de propagation (`grep`).
 
 ## Tests et mutations
@@ -122,46 +183,56 @@ La 118-8 n'est pas close : sa revue peut en ajouter.
 |---|---|
 | Filtre : chemin de station dans `implementation-artifacts/` → `code=true` ; le même déjà à la base → `code=true` ; artefact propre → `code=false` | M1 : contrôle retiré |
 | Filtre : fichier d'epic seul → `code=true` ; `planning-artifacts-bis/` seul → `code=false` | M2 : dossier remis dans l'exemption |
-| Listings : entier → vert ; coupé → rouge et nommé ; introuvable → rouge | M3 : « introuvable » ignoré |
-| G25 lit l'anglais | M4 : « analytical project » semé dans `en/datasheet.tex` |
-| G18 lit l'anglais | M5 : « several companies » semé dans `website/en/index.html` |
+| Filtre : `git grep` factice en échec (code 2) → `code=true` | M5 : écrit en `if git grep …` |
+| G25 lit l'anglais | M3 : « analytical project » semé dans `en/datasheet.tex` |
+| G18 lit l'anglais | M4 : « several companies » semé dans `website/en/index.html` |
 | *(B)* Après un premier `poll` rendu `Pending`, `Span::current()` est vide ; les quatre champs sont enregistrés | M6 : `span.enter()` remis dans un handler (clippy rougit aussi) |
 
 Le test de #2006 exige un souscripteur installé et une sonde positive, sans quoi il passe à vide. `common/capture_trace.rs` ne capte que les évènements : il faut y ajouter `on_record`, ou une couche propre au test.
 
 ## Manuel
 
-Une seule règle change, dans `premier-demarrage.tex` (D1). Les remèdes de #731 ne touchent que la mise en page, dans trois chapitres d'administration. Contrôle : PDF aplati, « même s'il a été changé dans Kesh ».
+Une seule règle change, dans `premier-demarrage.tex` (D1). Les remèdes de #731 ne touchent que la mise en page, dans quatre chapitres d'administration. Contrôle : PDF aplati, « même s'il a été changé dans Kesh ».
 
 ## Recette visuelle
 
-Aucun écran de Kesh ne change. Joindre la couverture des deux manuels, avant et après (hors du dépôt).
+Aucun écran de Kesh ne change. Joindre la couverture des deux manuels, avant et après, et les pages des cinq listings (hors du dépôt).
 
 ## Modules, version, notes de version
 
-Lot A : `kesh-api` (un message, une garde), `kesh-qrbill` (un repli), CI, manuels. Lot B : `kesh-api`, et le frontend si le premier candidat du solde est retenu. **Trois modules au plus**, sous la borne de cinq. Release `c` pour cette story.
+Lot A : `kesh-api` (un message, une garde), `kesh-qrbill` (un repli), CI, manuels. Lot B : `kesh-api` (#2006), et quatre domaines du frontend pour le ton des avis (rappels, contacts, factures fournisseur, factures). **Deux modules au lot A, cinq au plus au lot B**, dans la borne. Release `c` pour cette story.
 
-*Notes de version* : **Mot de passe de secours** : le message du journal n'invite plus à annuler une opération déjà faite ; il dit quoi retirer de `.env`. **Manuels** : la version se lit sur la couverture, et les exemples de commandes ne sont plus coupés par un changement de page.
+*Notes de version* : **Mot de passe de secours** : le message du journal n'invite plus à annuler une opération déjà faite ; il dit quoi retirer de `.env`. **Manuels** : la version se lit sur la couverture, et cinq exemples de commandes ne sont plus coupés par un changement de page.
 
 ## Recoupements
 
-- **TVA** : `vat_periods.rs` ↔ #2006 ; `textes_coherents.rs`, `mise-a-jour-de-kesh.tex` et les deux documents anglais ↔ lot A (zones voisines, on garde les deux côtés). Une page de plus déplace les coupures : le contrôle de #731 se rejoue à la release.
+- **TVA** : `vat_periods.rs` ↔ #2006 ; `textes_coherents.rs`, `mise-a-jour-de-kesh.tex`, `sauvegarde-et-restauration.tex` et les deux documents anglais ↔ lot A (on garde les deux côtés). Une page de plus déplace les coupures : la mesure de #731 se rejoue à la release.
 - **Epic 77** : les chapitres d'administration.
 - **Rien** avec les autres stories de l'epic dans le lot A.
 
 ## Angles morts assumés
 
 - Un nom d'entreprise tiers dans `implementation-artifacts/` n'est vu par aucune garde : G26 exclut ce dossier.
-- Le contrôle des listings compare du texte : deux listings identiques peuvent se masquer l'un l'autre.
+- La mesure de #731 est un geste à la main, non un contrôle. Elle ne voit ni deux listings identiques dont un seul est coupé, ni une phrase d'annonce séparée de son listing : d'où le contrôle à l'œil.
+- G18 cherche des formes connues : une promesse tournée autrement lui échappe.
 - Clippy ne voit qu'un garde **nommé par son type** : un garde caché dans une structure lui échappe.
 
-## Questions ouvertes au Project Lead
+## Réponses du Project Lead (2026-12-26)
 
-- **Q1 (#1670) — Une modification du seul `CLAUDE.md` doit-elle sauter les tests de GitHub ?** Accord donné le 2026-11-26, quand aucun test ne lisait ce fichier. Deux contrôles le lisent maintenant : ils cherchent un chemin de votre machine ou un nom d'entreprise. *Recommandation : non, et fermer l'issue.*
-- **Q2 (#1943) — Les PDF anglais (brochure et fiche technique) se rangent-ils dans le dépôt, comme les français ?** Ils sont aujourd'hui joints à la release seulement. *Recommandation : oui, et la consigne de release devient `make fr brochure-en datasheet-en`.* Sans réponse, #1943 sort de la story : elle ne se traite pas à moitié.
-- **Q3 (#2221) — Accepter que les tests complets tournent quand on ne modifie que des fichiers d'epic ?** C'est ce qui permet d'y voir un nom d'entreprise avant la fusion. *Recommandation : oui.* Une phrase du `CLAUDE.md` change alors.
-- **Q4 — Plafond du solde : quatre issues ?** Proposé, non confirmé.
+- **Q1 (#1670)** — Une modification du seul `CLAUDE.md` ne saute **pas** la CI. Rien ne change pour ce cas ; l'orchestrateur ferme l'issue sur cette décision.
+- **Q2 (#1943)** — Retirée : la règle 4-ter du `CLAUDE.md` y répondait déjà (D4).
+- **Q3 (#2221)** — Oui : les tests tournent aussi quand une PR ne touche que des fichiers d'epic. La phrase du `CLAUDE.md` change dans cette story (D2).
+- **Q4** — Plafond du solde : quatre issues.
+
+Aucune question ouverte.
 
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Treize issues relues au code : huit retenues, cinq sorties. Deux lots proposés. Validation à lancer.
+- **2026-12-26 — Passe 1 (Sonnet 5.6, complète, sur `73fa6de25`) : 0/1/5/6, remédiée en un lot.** Rapport hors dépôt, `kesh-gate-logs/e118/`. Chaque prémisse relue ; aucun finding réfuté.
+  - **H1, L1, L5** : cinq listings coupés, non quatre ; mesure du bloc entier, refaite et écrite en D3. Script, test et `make` retirés, variante simple de l'orchestrateur. #731 passe des sûres aux issues traitées en partie.
+  - **M1, M2** : D6, déclencheur et réponses réelles. Précision sur le rapport : une table ajoutée ou retirée rend `INVALID_BACKUP_STRUCTURE`, contrôlé avant le 409.
+  - **M3** : Q2 retirée. **M4** : trois gardes, objet exact. **M5** : échec fermé, sixième cas, mutation M5.
+  - **L2** : périmètre du `grep`. **L3** : six candidats au solde relus, deux retenus. **L4** : fiche technique et site français ajoutés à G25, formes anglaises à G18. **L6** : départ du lot B.
+  - Décomptes : huit retenues, dont cinq sûres (six avant), deux conditionnelles, une en partie. Mutations : six, comme avant.
+- **2026-12-26** — Réponses du Project Lead portées. Passe 2 à lancer.

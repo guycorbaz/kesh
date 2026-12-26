@@ -1988,12 +1988,12 @@ development_status:
   114-6-pages-et-accessibilite: done  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 4e39bd26d
   epic-114-retrospective: optional
   # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
-  epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
+  epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 14 issues sûres (#731 en partie), hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
   118-1-rappel-reponse-perdue: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
   118-2-rappel-fermeture-pendant-envoi: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
   118-3-contact-en-double: ready-for-dev  # #1358 P2 (reclassée le 2026-12-26) ; validation terminée le 2026-12-26 en 4 passes (Fable 0/0/1/7, Sonnet 0/0/1/2, Haiku 0/0/2/2, Sonnet 0/0/0/3, remédiées)
   118-5-tests-et-dette: ready-for-dev  # 2026-12-26 validation terminée, trois passes ; onze issues ; n'attend pas la TVA
   118-7-facture-email-reponse-perdue: ready-for-dev  # #2271 P2 ; après les 118-1 et 118-2 ; validation terminée le 2026-12-26 (P1 Fable 0/0/0/4, remédiée)
   118-8-lot-de-rappels-delai: ready-for-dev  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
-  118-6-documentation-ci-et-solde: drafted  # 2026-12-26 fiche rédigée (Opus 5.6), validation à lancer ; huit issues et le solde (plafond de quatre à confirmer) ; lot A sans attente, lot B (#2006, solde) après la TVA dans main ; quatre questions au Project Lead
+  118-6-documentation-ci-et-solde: drafted  # 2026-12-26 validation P1 (Sonnet 0/1/5/6) remédiée, P2 à lancer ; huit issues (dont #731 en partie) et le solde (plafond de quatre, décision de Guy du 2026-12-26) ; lot A sans attente, lot B : #2006 après la TVA dans main, solde après les autres stories
   epic-118-retrospective: optional

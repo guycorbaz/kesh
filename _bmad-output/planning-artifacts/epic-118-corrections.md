@@ -53,18 +53,19 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 ## Objectif de fermeture
 
-**15 issues sûres à fermer.** Un objectif, non une barrière. **Hors de ce compte** : #1514, #1278 et #1654, déjà réglées, fermées le 2026-12-26 (preuves à la fiche 118-5).
+**14 issues sûres à fermer.** Un objectif, non une barrière. **Hors de ce compte** : #1514, #1278 et #1654, déjà réglées, fermées le 2026-12-26 (preuves à la fiche 118-5).
 
 | Partie | Sûres | Regroupent plusieurs points | Conditionnelles |
 |---|---|---|---|
 | 118-1, 118-2, 118-3, 118-7, 118-8 | 5 | — | — |
 | 118-5 | 4 | 5 | 2 |
-| 118-6 | 6 | — | 2 |
-| **Total** | **15** | **5** | **4** |
+| 118-6 | 5 | — | 2 |
+| **Total** | **14** | **5** | **4** |
 
+- **15 → 14 le 2026-12-26** : #731 est traitée en partie à la 118-6 et reste ouverte.
 - **Écart avec l'objectif précédent : 22 → 15.** Le report de la 118-4 retire neuf issues sûres et cinq conditionnelles ; #2271 et #2272 en ajoutent deux sûres. *(23 au kickoff, #1514 comprise.)*
 - Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
-- **Bilan net : 8**, et 11 avec les trois fermées le 2026-12-26. La préparation de l'epic a fait ouvrir sept issues : six bugs, #2271, #2272, #2273 (P2), #2274, #2275, #2276 (P3), et #2282 (documentation, tirée du point 5 de #770). L'epic en ferme lui-même deux, #2271 et #2272, déjà comptées dans les 15. L'ancien bilan, #2282 comprise, était de 15, et 18 avec les trois. Ces défauts sont antérieurs, non nés des stories : ils n'entrent pas dans le solde. Les cinq autres restent à « Plus tard ».
+- **Bilan net : 6**, et 9 avec les trois fermées le 2026-12-26. La préparation de l'epic a fait ouvrir huit issues : #2271, #2272, #2273, #2288 (P2), #2274, #2275, #2276 (P3), et #2282 (documentation, tirée du point 5 de #770). L'epic en ferme lui-même deux, #2271 et #2272, déjà comptées dans les 14. L'ancien bilan, #2282 comprise, était de 15, et 18 avec les trois. Ces défauts sont antérieurs, non nés des stories : ils n'entrent pas dans le solde. Les six autres restent à « Plus tard ».
 - Une conditionnelle qui tient s'ajoute aussi. Celle qui ne tient pas reste ouverte, et la clôture le dit.
 
 ## Stories
@@ -81,7 +82,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 **Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif et part de l'epic après leur fusion. **La 118-8 passe après la 118-5**, au moins après son commit #2052, dont ses tests ont besoin. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
-**Question ouverte au Project Lead — plafond du solde.** Proposition : **quatre issues**. À confirmer.
+**Plafond du solde : quatre issues** (décision du Project Lead, 2026-12-26).
 
 ### Les deux lots, et le lot reporté
 
@@ -98,9 +99,9 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 **118-6** — relue au code le 2026-12-26 ; huit issues et le solde, en deux lots :
 
-- **lot A, sans attente** : #2234, #2064, #2221, #731, #1943 (sûres) ; #1822, #1447 (c) ;
-- **lot B, après l'entrée de la TVA dans `main`** : #2006 (TVA), puis le solde de l'epic, quatre issues au plus (plafond à confirmer) ;
-- sorties : #2220 (tous les rapports PDF sont en français : une ligne seule ne se traduit pas), #2164 (Epic 77), #1498 (Epic 62, avec la 49-4b), #1744 (condition non remplie, peut se fermer avec sa preuve), #1670 (question au Project Lead).
+- **lot A, sans attente** : #2234, #2064, #2221, #1943 (sûres) ; #1822, #1447 (c) ; #731, en partie : cinq listings corrigés, l'issue reste ouverte ;
+- **lot B** : #2006 (TVA), et le solde de l'epic, quatre issues au plus ;
+- sorties : #2220 (tous les rapports PDF sont en français : une ligne seule ne se traduit pas), #2164 (Epic 77), #1498 (Epic 62, avec la 49-4b), #1744 (condition non remplie, peut se fermer avec sa preuve), #1670 (refusée par le Project Lead le 2026-12-26 : une modification du seul `CLAUDE.md` joue la CI ; l'orchestrateur la ferme).
 
 **#2006, matière pour la fiche de la 118-6** *(relevé le 2026-12-26, à `d739ad788`)* :
 
@@ -128,7 +129,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | 118-7 | frontend (factures) | `routes/(app)/invoices/[id]/+page.svelte`, `features/invoices/SendEmailDialog.svelte`, `notice-inventory.test.ts`, catalogues (une clé), `facturation.tex` |
 | 118-8 | kesh-db, kesh-api, frontend (rappels) | `repositories/{dunning_eligibility,invoice_reminders}.rs`, `routes/invoice_email.rs`, `features/reminders/reminder-error-label.ts`, catalogues (une clé), `docs/api-external.md`, `facturation.tex` |
 | 118-5 | kesh-api, kesh-db, kesh-import (tests), specs E2E | `routes/tx.rs` et quinze fichiers de routes, `letterings.rs`, `bank-import.spec.ts`, `monitoring-et-logs.tex`, `docs/testing.md` |
-| 118-6 | documentation, manuels, CI, kesh-api, kesh-qrbill ; frontend si le solde le demande | lot A : `kesh-style.sty`, `Makefile`, `auth/bootstrap.rs`, `premier-demarrage.tex`, `ci-seuls-artefacts.sh`, `controle-listings.py` (neuf), `textes_coherents.rs`, `kesh-qrbill/src/types.rs`, `docs/{ci,testing}.md` ; lot B : `clippy.toml` (neuf), `routes/{reports,vat_periods,exports}.rs` |
+| 118-6 | documentation, manuels, CI, kesh-api, kesh-qrbill ; frontend si le solde le demande | lot A : `kesh-style.sty`, `auth/bootstrap.rs`, `premier-demarrage.tex`, `ci-seuls-artefacts.sh`, quatre chapitres d'administration, `CLAUDE.md` (une phrase), `textes_coherents.rs`, `kesh-qrbill/src/types.rs`, `docs/{ci,testing}.md` ; lot B : `clippy.toml` (neuf), `routes/{reports,vat_periods,exports}.rs` |
 
 La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot. La 118-5 en touche quatre, dont deux par leurs seuls tests.
 
@@ -185,3 +186,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Passe 1 des 118-3, 118-7 et 118-8 (Fable 5.2)** : epic 0/0/0/2, remédiés (recoupement de l'Epic 70, état des 118-1 et 118-2). La 118-8 passe après la 118-5.
 - **2026-12-26 — Validation des 118-3, 118-7 et 118-8 terminée.** Six fiches sur sept sont écrites et validées ; il ne reste que la 118-6 à rédiger, en dernier.
 - **2026-12-26 — Fiche 118-6 rédigée.** Les sept fiches sont écrites. Treize issues relues : huit retenues, cinq sorties ; conditionnelles de l'epic : 9 → 4. Objectif inchangé, 15 sûres. Quatre questions au Project Lead, dans la fiche.
+- **2026-12-26 — Passe 1 de la 118-6 (Sonnet 5.6) : 0/1/5/6, remédiée.** Objectif : 15 → 14 sûres, net 8 → 6 (#731, et #2288 ouverte). Réponses du Project Lead portées (#1670, #2221, plafond du solde) ; plus aucune question ouverte.
