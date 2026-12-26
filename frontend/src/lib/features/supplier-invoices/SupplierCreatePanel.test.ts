@@ -336,4 +336,32 @@ describe('SupplierCreatePanel — réponse perdue à la création (#1358)', () =
 		await p.creer();
 		await waitFor(() => expect(p.bouton('contact-create-unknown-retain').disabled).toBe(true));
 	});
+
+	// Revue P1, M1 et L3 : le panneau démonté pendant l'envoi (page quittée).
+	for (const [cas, issue] of [
+		['réponse perdue', () => Promise.reject(perdu)],
+		['réponse vide', () => Promise.resolve(undefined)],
+	] as const) {
+		it(`panneau quitté pendant la création (${cas}) : l’issue s’annonce`, async () => {
+			servir([]);
+			let partir: () => void = () => {};
+			createContactMock.mockReturnValueOnce(new Promise<void>((r) => (partir = r)).then(issue));
+			const r = render(SupplierCreatePanel, {
+				initialName: NOM,
+				initialAddress: null,
+				onCreated: vi.fn(),
+				onRetained: vi.fn(),
+				onCancel: vi.fn(),
+			});
+			await fireEvent.click(r.getByTestId('supplier-new-create'));
+			r.unmount();
+			partir();
+			await waitFor(() =>
+				expect(notifyErrorMock).toHaveBeenCalledWith(
+					`Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.`,
+				),
+			);
+			expect(lectures()).toBe(0);
+		});
+	}
 });

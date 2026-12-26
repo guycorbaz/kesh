@@ -73,6 +73,7 @@ function c(partial: Partial<ContactResponse> & { id: number; name: string }): Co
 
 /** Ce que rend la lecture des derniers contacts créés ; la liste et les sondes ont leur réponse. */
 let recents: () => Promise<ContactResponse[]>;
+let carnet: ContactResponse[];
 const parCreation = (q: unknown) => (q as ListContactsQuery | undefined)?.sortBy === 'CreatedAt';
 const parSonde = (q: unknown) => !!(q as ListContactsQuery | undefined)?.search;
 const lectures = () => listContactsMock.mock.calls.filter(([q]) => parCreation(q)).length;
@@ -87,11 +88,12 @@ const bouton = () => tid('contact-form-submit') as HTMLButtonElement;
 const envoyer = () => fireEvent.click(bouton());
 
 async function ouvrir(nom = NOM) {
-	render(Page);
+	const r = render(Page);
 	await waitFor(() => expect(tid('contact-new')).not.toBeNull());
 	await fireEvent.click(tid('contact-new')!);
 	await waitFor(() => expect(champ('form-name')).not.toBeNull());
 	await saisir('form-name', nom);
+	return r;
 }
 
 const perdu = { code: 'NETWORK_ERROR', status: 0, message: 'Connexion coupée' };
@@ -109,9 +111,10 @@ beforeEach(() => {
 	createContactMock.mockReset();
 	updateContactMock.mockReset();
 	recents = async () => [];
+	carnet = [];
 	listContactsMock.mockReset();
 	listContactsMock.mockImplementation(async (q?: unknown) => {
-		const items = parCreation(q) ? await recents() : [];
+		const items = parCreation(q) ? await recents() : parSonde(q) ? [] : carnet;
 		return { items, total: items.length, offset: 0, limit: 20 };
 	});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -325,6 +328,100 @@ describe('AC8 — la modification n’est pas concernée', () => {
 		await envoyer();
 		await waitFor(() => expect(tid('contact-form-error')?.textContent).toBe('Connexion coupée'));
 		expect(avis()).toBeNull();
+		expect(lectures()).toBe(0);
+	});
+});
+
+// Revue P1, M1 et L3 : « Nouveau contact » et les crayons restent cliquables formulaire ouvert.
+describe('l’avis et l’envoi appartiennent à leur formulaire', () => {
+	const AUTRE = 'Boulangerie des Tilleuls';
+	const AILLEURS = `Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.`;
+	const crayon = () => fireEvent.click(document.querySelector('button[aria-label="Modifier"]')!);
+	const surAutre = () => waitFor(() => expect(champ('form-name').value).toBe(AUTRE));
+
+	beforeEach(() => {
+		carnet = [c({ id: 7, name: AUTRE })];
+	});
+
+	async function avecAvis() {
+		await ouvrir();
+		createContactMock.mockRejectedValueOnce(perdu);
+		await envoyer();
+		await waitFor(() => expect(avis()).not.toBeNull());
+		await waitFor(() => expect(document.querySelector('button[aria-label="Modifier"]')).not.toBeNull());
+	}
+
+	/** Une création de `NOM` en vol, puis le formulaire d'un autre contact, déjà retouché. */
+	async function creationEnVolPuisCrayon() {
+		await ouvrir();
+		let refuser: (e: unknown) => void = () => {};
+		let reussir: (v: unknown) => void = () => {};
+		createContactMock.mockReturnValueOnce(
+			new Promise((res, rej) => {
+				reussir = res;
+				refuser = rej;
+			}),
+		);
+		await envoyer();
+		await crayon();
+		await surAutre();
+		expect(bouton().disabled, 'le formulaire ouvert depuis n’attend rien').toBe(false);
+		await saisir('form-email', 'four@tilleuls.example');
+		return { refuser, reussir };
+	}
+
+	it('crayon, avis affiché : le formulaire de l’autre contact n’en porte pas', async () => {
+		await avecAvis();
+		await crayon();
+		await surAutre();
+		expect(avis()).toBeNull();
+	});
+
+	it('« Nouveau contact », avis affiché : le formulaire vidé n’en porte pas', async () => {
+		await avecAvis();
+		await fireEvent.click(tid('contact-new')!);
+		await waitFor(() => expect(champ('form-name').value).toBe(''));
+		expect(avis()).toBeNull();
+	});
+
+	it('crayon pendant une création dont la réponse se perd : annoncée par son nom, sans avis', async () => {
+		const { refuser } = await creationEnVolPuisCrayon();
+		const avant = listes();
+		refuser(perdu);
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith(AILLEURS));
+		expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+		expect(listes(), 'la liste se relit, pour vérifier').toBe(avant + 1);
+		expect(avis()).toBeNull();
+		expect(lectures()).toBe(0);
+		expect(champ('form-name').value).toBe(AUTRE);
+		expect(champ('form-email').value).toBe('four@tilleuls.example');
+	});
+
+	it('crayon pendant une création qui réussit : l’autre formulaire garde sa saisie', async () => {
+		const { reussir } = await creationEnVolPuisCrayon();
+		reussir(c({ id: 9, name: NOM }));
+		await waitFor(() => expect(notifySuccessMock).toHaveBeenCalledWith('Contact créé'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(champ('form-name')?.value).toBe(AUTRE);
+		expect(champ('form-email').value).toBe('four@tilleuls.example');
+	});
+
+	it('crayon pendant une création refusée : le message du serveur, rien sur l’autre formulaire', async () => {
+		const { refuser } = await creationEnVolPuisCrayon();
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur' });
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('Refus du serveur'));
+		expect(tid('contact-form-error')).toBeNull();
+		expect(bouton().disabled).toBe(false);
+	});
+
+	it('page quittée pendant la création : la réponse perdue s’annonce', async () => {
+		const { unmount } = await ouvrir();
+		let refuser: (e: unknown) => void = () => {};
+		createContactMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		await envoyer();
+		unmount();
+		refuser(perdu);
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith(AILLEURS));
 		expect(lectures()).toBe(0);
 	});
 });

@@ -4,9 +4,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContactResponse, ListContactsQuery } from './contacts.types';
 
 const listContactsMock = vi.hoisted(() => vi.fn());
-vi.mock('./contacts.api', () => ({ listContacts: (q: unknown) => listContactsMock(q) }));
+vi.mock('./contacts.api', () => ({
+	listContacts: (q: unknown, call?: unknown) => listContactsMock(q, call),
+}));
 
-import { chercherContactCree } from './creation-inconnue.svelte';
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (_k: string, fallback: string, args?: Record<string, string>) =>
+		fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => args?.[n] ?? ''),
+}));
+const notifyErrorMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/shared/utils/notify', () => ({ notifyError: (m: string) => notifyErrorMock(m) }));
+
+import { annoncerCreationInconnue, chercherContactCree, CreationInconnue } from './creation-inconnue.svelte';
 
 function c(partial: Partial<ContactResponse> & { id: number; name: string }): ContactResponse {
 	return {
@@ -49,7 +58,7 @@ describe('chercherContactCree', () => {
 			sortBy: 'CreatedAt',
 			sortDirection: 'Desc',
 			includeArchived: false,
-		});
+		}, { retry: false });
 	});
 
 	// M7 (tri par nom) : vingt contacts anciens précèdent le nouveau dans l'ordre alphabétique.
@@ -103,5 +112,56 @@ describe('chercherContactCree', () => {
 	it('un échec de lecture se transmet à l’appelant', async () => {
 		listContactsMock.mockRejectedValue({ code: 'NETWORK_ERROR', status: 0, message: 'coupure' });
 		await expect(chercherContactCree('Entreprise', nom('X'))).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+	});
+});
+
+// Revue P1, L4 : le jeton de `CreationInconnue`.
+describe('CreationInconnue — deux envois perdus', () => {
+	const X = { ...nom('Atelier Fictif'), contactType: 'Entreprise' as const };
+	const Y = { ...nom('Zinguerie Exemple'), contactType: 'Entreprise' as const };
+	const cx = c({ id: 1, name: X.name });
+	const cy = c({ id: 2, name: Y.name });
+	const page = (items: ContactResponse[]) => ({ items, total: items.length, offset: 0, limit: 20 });
+	const tour = () => new Promise((r) => setTimeout(r, 0));
+
+	it('la première recherche, dépassée, ne remplace pas le contact du second envoi', async () => {
+		const rendre: ((v: unknown) => void)[] = [];
+		listContactsMock.mockImplementation(() => new Promise((r) => rendre.push(r)));
+		const creation = new CreationInconnue();
+		creation.signaler(X);
+		creation.signaler(Y);
+		rendre[0](page([cx]));
+		await tour();
+		expect(creation.trouve, 'X n’est pas le contact cherché').toBeNull();
+		expect(creation.lecture, 'la seconde recherche est en vol').toBe(true);
+		rendre[1](page([cy, cx]));
+		await tour();
+		expect(creation.trouve?.id).toBe(2);
+		expect(creation.lecture).toBe(false);
+	});
+
+	it('réponses dans l’autre ordre : le contact du second envoi reste', async () => {
+		const rendre: ((v: unknown) => void)[] = [];
+		listContactsMock.mockImplementation(() => new Promise((r) => rendre.push(r)));
+		const creation = new CreationInconnue();
+		creation.signaler(X);
+		creation.signaler(Y);
+		rendre[1](page([cy, cx]));
+		await tour();
+		rendre[0](page([cx]));
+		await tour();
+		expect(creation.trouve?.id).toBe(2);
+	});
+});
+
+describe('annoncerCreationInconnue', () => {
+	it('nomme une personne par son prénom et son nom, jamais par la raison sociale masquée', () => {
+		annoncerCreationInconnue({
+			name: 'Raison sociale oubliée',
+			firstName: 'Zoé',
+			lastName: 'Blanc',
+			contactType: 'Personne',
+		});
+		expect(notifyErrorMock).toHaveBeenCalledWith(expect.stringContaining('« Zoé Blanc »'));
 	});
 });
