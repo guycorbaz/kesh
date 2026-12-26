@@ -34,8 +34,8 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 - **D4 — Un avis, deux états**, au-dessus des boutons, composant `Notice` :
   - **non trouvé** : « a peut-être été créé », avec le bouton *Relire* ;
   - **trouvé** : l'avis nomme le contact et donne **sa date et son heure de création** (`createdAt`, par `formatSwissDateTime`, heure de Zurich). Dans un petit carnet, tout contact est parmi les vingt derniers : un homonyme ancien répond aussi. Le texte ne dit donc pas que c'est le bon ; il demande de voir. Pas de filtre sur la date : l'horloge du poste et celle du serveur peuvent différer, et l'écart cacherait un contact bien créé.
-- **D4 bis — *Relire* figure dans les deux états.** Le serveur peut encore traiter la création quand la première relecture trouve un homonyme ancien. S'il y a plusieurs contacts du même nom, l'avis montre le plus récent.
-- **D5 — Au panneau, un contact trouvé peut être retenu** : l'avis porte aussi *Retenir*, qui appelle une propriété neuve, `onRetained(contact)`. Le formulaire de la facture sélectionne le contact et ferme le panneau, **sans aucun message** : `onCreated` annoncerait « Fournisseur créé et sélectionné », ce qui serait faux. Hors d'un état de saisie (`canWriteEntry`), il ferme sans sélectionner, comme `onSupplierCreated`. C'est le geste de l'utilisateur qui le désigne. Sans lui, il faudrait perdre la facture en cours (prémisse 9). Clé existante : `supplier-invoices-proposed-retain`.
+- **D4 bis — *Relire* figure dans les deux états.** Le serveur peut encore traiter la création quand la première relecture trouve un homonyme ancien. S'il y a plusieurs homonymes, l'avis montre le plus récent : le premier de la liste, triée par date de création décroissante.
+- **D5 — Au panneau, un contact trouvé peut être retenu** : l'avis porte aussi *Retenir*, qui appelle une propriété neuve, `onRetained(contact)`. Le formulaire de la facture sélectionne le contact et ferme le panneau. Hors d'un état de saisie (`canWriteEntry` faux), il ferme le panneau, sans sélectionner ni toucher à la liste des fournisseurs. **Dans les deux cas, aucun message** : ceux d'`onSupplierCreated` disent « Fournisseur créé… », ce qui serait faux. Ses branches ne se reprennent donc pas. C'est le geste de l'utilisateur qui le désigne. Sans lui, il faudrait perdre la facture en cours (prémisse 9). Clé existante : `supplier-invoices-proposed-retain`.
 - **D6 — *Créer* reste actif**, sans confirmation de plus. *(Même décision.)*
 - **D7 — L'avis reste** jusqu'à une création réussie ou la fermeture du formulaire. Un refus certain ne l'efface pas : après un 409 « numéro IDE déjà pris », il explique le refus.
 - **D8 — Première relecture automatique**, silencieuse si elle échoue : l'avis « non trouvé » invite alors à *Relire*. Un échec de *Relire*, lui, s'annonce par un toast : se taire laisserait croire que le contact n'existe pas.
@@ -51,9 +51,9 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 
 1. **AC1 — page, issue inconnue.** Pour `TIMEOUT`, `NETWORK_ERROR`, 502, 504, 500 et une exception ordinaire : le formulaire reste ouvert, la saisie intacte ; l'avis (`data-testid="contact-create-unknown"`) paraît ; `createContact` n'a été appelée qu'une fois ; les vingt derniers contacts et la liste sont relus.
 2. **AC2 — panneau, issue inconnue.** Mêmes cas, plus une réponse vide : même avis, `onCreated` n'est pas appelé, la facture en cours est intacte.
-3. **AC3 — contact trouvé.** Même type et même nom parmi les vingt derniers : l'avis le nomme, avec sa date et son heure de création, qu'il soit récent ou ancien. Au panneau, *Retenir* le sélectionne dans la facture, sans rien créer et sans message de création.
+3. **AC3 — contact trouvé.** Même type et même nom parmi les vingt derniers : l'avis le nomme, avec sa date et son heure de création, qu'il soit récent ou ancien ; de plusieurs homonymes, il montre le plus récent. Au panneau, *Retenir* le sélectionne dans la facture et ferme le panneau, sans rien créer et sans aucun message ; hors saisie, il ferme seulement.
 4. **AC4 — ce qui ne compte pas comme trouvé** : un nom différent, le même nom sous l'autre type, au panneau un contact qui n'est pas fournisseur.
-5. **AC5 — *Relire*** relance la recherche, dans les deux états ; l'avis passe à « trouvé » si le contact est apparu, et d'un homonyme ancien au contact neuf. Son échec s'annonce et laisse l'avis.
+5. **AC5 — *Relire*** relance la recherche, dans les deux états ; si le contact est apparu entre-temps, l'avis le montre, à la place de l'avis « non trouvé » ou d'un homonyme plus ancien. Son échec s'annonce et laisse l'avis.
 6. **AC6 — jamais bloquer.** Avis affiché, *Créer* est actif et crée ; la réussite efface l'avis.
 7. **AC7 — refus certain : rien ne change.** 400, 409 (IDE, numéro de client), 403 : messages d'aujourd'hui, aucun avis nouveau, aucune relecture.
 8. **AC8 — modification** d'un contact : inchangée.
@@ -102,10 +102,11 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 | Vitest page `<cas> : l'avis paraît, le formulaire reste` (six cas) | AC1 | M1 : branche retirée ; M2 : `isUnknownOutcome` à la place (500 et l'exception rougissent) |
 | Vitest panneau `<cas> : l'avis paraît, rien n'est sélectionné` (six cas, et une réponse vide) | AC2 | M3 : branche retirée ; M4 : contrôle de la réponse vide retiré |
 | Vitest `chercherContactCree` : nom, type, tri et filtre fournisseur | AC3, AC4 | M5 : type ignoré ; M6 : comparaison « commence par » ; M7 : tri par nom ; M8 : filtre fournisseur retiré |
+| Vitest `chercherContactCree` : `deux homonymes, le plus récent est rendu` | AC3 | M22 : dernier homonyme de la liste rendu |
 | Vitest `une personne se retrouve par son prénom et son nom` | AC3 | M16 : comparaison sur le `name` envoyé |
 | Vitest `nom modifié après l'envoi : c'est le nom envoyé qui est cherché` | AC3 | M9 : nom lu dans le champ |
 | Vitest panneau `Retenir sélectionne sans créer` | AC3 | M10 : *Retenir* appelle `create()` |
-| Vitest `SupplierInvoiceForm` : `Retenir sélectionne, ferme le panneau et n'annonce rien` | AC3 | M20 : *Retenir* appelle `onCreated` |
+| Vitest `SupplierInvoiceForm` : `Retenir sélectionne, ferme le panneau et n'annonce rien` ; hors saisie, `Retenir ferme, ne sélectionne pas, laisse la liste et n'annonce rien` | AC3 | M20 : *Retenir* appelle `onCreated` (les deux cas rougissent) |
 | Vitest `Relire, d'un homonyme ancien au contact neuf` (deux écrans) | AC5 | M21 : *Relire* absent de l'état « trouvé » |
 | Vitest `un homonyme ancien : l'avis porte sa date de création` (contact de 2025, `createdAt` à 23 h 30 UTC) | AC3 | M17 : date retirée de l'avis ; M18 : date lue en UTC |
 | Vitest panneau `Annuler est inactif pendant l'envoi, puis actif` | AC13 | M19 : `disabled` retiré |
@@ -114,7 +115,7 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 | Vitest `refus certain : aucun avis` | AC7 | M14 : toute erreur traitée en issue inconnue |
 | Vitest `deux envois dans le même instant` (deux écrans) | AC9 | M15 : garde retirée, à chacun des deux sites |
 
-Vingt et une mutations.
+Vingt-deux mutations.
 
 | Test (Playwright) | Ce qu'il prouve |
 |---|---|
@@ -166,3 +167,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/7, remédiée en un lot (Opus 5.6). M1 : date et heure de création dans l'avis, texte neutre, manuel, test de l'homonyme ancien. LOW : clés sous `common-`, « n'a pas confirmé », exemple faux du manuel, écart ME4, tri sans départage, *Annuler* inactif, T3 réécrite. Q1 devient une décision. Mutations : 16 → 19. Passe ciblée à lancer.
 - **2026-12-26** — Validation, passe 2 (Sonnet, ciblée, sur `4dd0f63f7..02eaebbf9`) : 0/0/1/2, remédiée en un lot (Opus 5.6). M1 : `onRetained`, sans message de création. LOW : *Relire* dans les deux états, réponse figée aux angles morts. Mutations : 19 → 21. Passe ciblée à lancer.
+- **2026-12-26** — Validation, passe 3 (Haiku, ciblée, sur `02eaebbf9..409ba8ca4`) : 0/0/2/2, remédiée en un lot (Opus 5.6). M1 bis et L2 : *Retenir* n'annonce jamais rien et, hors saisie, ne touche pas à la liste. M2 : test des deux homonymes. L1 : AC5 reformulé. Mutations : 21 → 22. Passe ciblée (Sonnet) à lancer.
