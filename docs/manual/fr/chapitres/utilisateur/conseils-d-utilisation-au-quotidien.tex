@@ -88,7 +88,7 @@ Une saisie soignée rend les rapports lisibles et la réconciliation plus sûre.
 \keshregles
 
 \begin{itemize}
-    \item La réconciliation compare la référence du paiement à la facture. Pour une facture client, sa référence QR compte pleinement, et une référence QR ne compte pour aucune autre facture~; une autre référence qui contient le numéro de la facture compte pleinement~; un début commun d'au moins quatre caractères compte à moitié. Pour une facture fournisseur, la référence doit égaler en entier la référence de paiement de la facture, ou le numéro du fournisseur. Elle doit compter six caractères alphanumériques au moins. Pour une facture fournisseur, Kesh ignore aussi les espaces et les majuscules. % R007
+    \item La réconciliation compare la référence du paiement à la facture. Pour une facture client, sa référence QR compte pleinement, et ne compte pour aucune autre facture~; à défaut, Kesh cherche le numéro complet de la facture dans la référence et dans la communication (\S\ref{sec:numero-communication}). Pour une facture fournisseur, la référence doit égaler en entier la référence de paiement de la facture, ou le numéro du fournisseur. Elle doit compter six caractères alphanumériques au moins. Pour une facture fournisseur, Kesh ignore aussi les espaces et les majuscules. % R007
 \end{itemize}
 
 %%── 4 ──
