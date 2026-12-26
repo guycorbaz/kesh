@@ -145,7 +145,8 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 
     Listes non paginées : une société a quelques dizaines d'objets (angle mort assumé). Consultation : `403` sur les
     écritures ; clé d'API de lecture : `403 API_KEY_READ_ONLY` ; clé d'écriture : comme un comptable. L'`immeuble` d'un
-    objet ne se change pas. `DELETE` prend la version en paramètre `version`.
+    objet ne se change pas. `DELETE` reçoit la version dans son
+    corps, `{ "version" }`, et se rejoue sur interblocage, comme `delete_vat_code` (`routes/vat_codes.rs`).
 13. **AC-13 — Audit.** Entités `building` et `building_unit` ; actions `building.created`, `.updated`, `.archived`,
     `.reactivated`, `.deleted` et les cinq mêmes pour `building_unit`. L'instantané d'un objet porte le nom de son
     immeuble. Libellés dans les quatre catalogues (patron `audit-log-entity-lease`, `audit-log-action-lease-*`).
@@ -164,7 +165,7 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 ### Textes et documents
 
 16. **AC-16 — Catalogues.** Messages des refus d'AC-6, AC-7, AC-10 et AC-11, libellés d'audit : quatre locales, aucune
-    chaîne en dur.
+    chaîne en dur ; clés ajoutées à la liste de `crates/kesh-api/tests/textes_coherents.rs`, comme celles des baux.
 17. **AC-17 — Guide de l'API** (`docs/api-external.md`) : section « Immeubles et objets » (routes, corps, refus et leurs
     `details`, droits, collation), ligne à la table des routes par domaine, deux fichiers au § de l'export global.
 18. **AC-18 — Manuel.** Voir la tâche T7 : chaque règle visible y figure une fois.
