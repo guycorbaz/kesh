@@ -487,41 +487,18 @@ export type LossOutcome =
 	| { status: 'amount-changed'; remaining: string; amountDue: string };
 
 /**
- * La liste fermée des refus nets (fiche 101-9b, Décision, point 3) : un statut 4xx portant l'un de
- * ces codes d'erreur, **lu dans `error.code`** (jamais sur le texte). Toute autre issue — 5xx,
- * code ou statut inconnu, délai dépassé, coupure, réponse illisible — est « non confirmée » :
- * le serveur a pu écrire.
+ * Un refus **sûr** du serveur, ou `null` : l'issue est alors non confirmée, le serveur ayant pu
+ * écrire.
+ *
+ * Est sûre toute réponse 4xx **structurée** (`{ error: { code, … } }`), quel que soit son code :
+ * le règlement, le rattachement et le solde écrivent chacun dans **une** transaction, dont le
+ * commit est la dernière opération ; une erreur d'après le commit, ou du commit lui-même, est un
+ * 5xx. Aucun code 4xx n'est donc ambigu, et il n'y a pas de liste à tenir (Story 87-7c, revue P2 :
+ * deux listes de codes cachaient des refus). Restent non confirmés : réseau, délai, 5xx, et un 4xx
+ * sans code (`UNKNOWN_ERROR`), qui peut venir d'un relais.
  */
-const PAYMENT_REFUSALS = new Set([
-	'INVALID_INPUT',
-	'OPTIMISTIC_LOCK_CONFLICT',
-	'FISCAL_YEAR_CLOSED',
-	'DATE_OUTSIDE_FISCAL_YEAR',
-	'FISCAL_YEAR_INVALID',
-	'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED',
-	// Rôle Consultation : refusé avant toute écriture (R1225). `ACCOUNT_FROZEN` s'y ajoutera, et
-	// aux étapes 4 à 6, à l'intégration de la PR #1997 (88-1b).
-	'FORBIDDEN',
-]);
-const LINK_REFUSALS = new Set([
-	'RECONCILIATION_TRANSACTION_NOT_PENDING',
-	'RECONCILIATION_SETTLEMENT_NOT_LINKABLE',
-	'NOT_FOUND',
-]);
-// `CONFIGURATION_REQUIRED` : le compte de TVA due non désigné (lu dans la transaction du solde,
-// qui ne commit pas) — le premier cas d'AC21, absent de la liste
-// de la fiche et ajouté au développement (test d'API `s1019b_les_echecs_apres_le_paiement…`).
-const WRITE_OFF_REFUSALS = new Set([
-	'INVALID_INPUT',
-	'OPTIMISTIC_LOCK_CONFLICT',
-	'WRITE_OFF_ACCOUNT_NOT_CONFIGURED',
-	'CONFIGURATION_REQUIRED',
-	'FISCAL_YEAR_CLOSED',
-]);
-
-/** Le refus net de la liste `codes`, ou `null` : l'issue est alors non confirmée. */
-function netRefusal(e: unknown, codes: ReadonlySet<string>): { code: string; reason: string } | null {
-	if (!isApiError(e) || e.status < 400 || e.status >= 500 || !codes.has(e.code)) return null;
+function netRefusal(e: unknown): { code: string; reason: string } | null {
+	if (!isApiError(e) || e.status < 400 || e.status >= 500 || e.code === 'UNKNOWN_ERROR') return null;
 	return { code: e.code, reason: typeof e.message === 'string' ? e.message : e.code };
 }
 
@@ -580,7 +557,7 @@ export async function writeOffAfterPayment(
 		if (r === undefined || r === null || typeof r !== 'object') return { status: 'unconfirmed' };
 		return { status: 'done' };
 	} catch (e) {
-		const refus = netRefusal(e, WRITE_OFF_REFUSALS);
+		const refus = netRefusal(e);
 		if (refus === null) return { status: 'unconfirmed' };
 		return { status: 'write-off-failed', reason: refus.reason, remaining };
 	}
@@ -606,8 +583,8 @@ export interface SettleWithLossInput {
  * celle du règlement neuf par `journalEntryId` ; (4) rattachement ; (5, 6) `writeOffAfterPayment`,
  * dont la relecture compare à son tour le reste dû au reste attendu (affiché − payé).
  *
- * Aucune compensation, aucun nouvel essai ; chaque issue qui n'est pas un refus net de la liste
- * fermée est `unconfirmed`. **Jamais** `acceptProposals` dans ce chemin.
+ * Aucune compensation, aucun nouvel essai ; chaque issue qui n'est pas un refus sûr (`netRefusal`)
+ * est `unconfirmed`. **Jamais** `acceptProposals` dans ce chemin.
  */
 export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOutcome> {
 	const { bankAccountId, bankTransactionId, invoiceId } = input;
@@ -636,7 +613,7 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 		if (typeof r?.journalEntryId !== 'number') return { status: 'unconfirmed' };
 		journalEntryId = r.journalEntryId;
 	} catch (e) {
-		const refus = netRefusal(e, PAYMENT_REFUSALS);
+		const refus = netRefusal(e);
 		return refus === null
 			? { status: 'unconfirmed' }
 			: { status: 'payment-refused', reason: refus.reason };
@@ -706,7 +683,7 @@ export function accountLabelOf(accounts: readonly AccountResponse[], id: number 
 
 /** L'issue d'un échec du rattachement ou de la lecture de ses candidates. */
 function linkFailure(e: unknown, remaining: string): LossOutcome {
-	const refus = netRefusal(e, LINK_REFUSALS);
+	const refus = netRefusal(e);
 	if (refus === null) return { status: 'unconfirmed' };
 	if (refus.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') {
 		return { status: 'link-already-reconciled', remaining };

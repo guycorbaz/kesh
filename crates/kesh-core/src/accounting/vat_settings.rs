@@ -566,6 +566,20 @@ pub enum StatutTva {
     },
 }
 
+/// Story 87-8 — faut-il confirmer le statut TVA avant de valider une facture portant
+/// `tva` ? Hors inscription, seulement si elle porte de la TVA ; année non réglée,
+/// toujours : même sans TVA (vente exclue ou exonérée), elle manquerait au décompte.
+pub fn statut_a_confirmer(statut: &StatutTva, tva: Decimal) -> Option<MotifNonAssujetti> {
+    let StatutTva::NonAssujetti { motif } = statut else {
+        return None;
+    };
+    let a_confirmer = match motif {
+        MotifNonAssujetti::HorsInscription => tva > Decimal::ZERO,
+        MotifNonAssujetti::AnneeNonReglee => true,
+    };
+    a_confirmer.then_some(*motif)
+}
+
 /// L'inscription qui couvre `date` (bornes incluses), ou `None`. **Seule**
 /// écriture du prédicat « une inscription couvre ce jour » (Story 83-1a,
 /// AC-13, C-1-24) : [`statut_a_la_date`], les bornes assujetties et les jours

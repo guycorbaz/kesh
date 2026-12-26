@@ -14,28 +14,31 @@
 //! - l'**écriture** ([`ecrire_in_tx`]) : une écriture par pièce, puis l'audit
 //!   `vat_transition.posted` qui les retrouve (C-3a-4, sans colonne neuve) ;
 //! - la **relecture par l'audit** : [`sources_de_transition`] (le point d'entrée
-//!   de 87-2a, rempli ici), [`transition_active_in`], la TVA d'une pièce
-//!   transitionnée pour son solde (AC-10, [`tva_de_la_transition_in`]) et le refus
-//!   des gestes qui contre-passent l'origine (AC-11, [`refuser_si_transition_in`]).
+//!   de 87-2a, rempli ici), [`transition_active_in`], la lecture d'une facture
+//!   sous transition vivante pour son solde et son avoir (Story 87-7b2,
+//!   [`facture_sous_transition_in`]) et le refus des gestes qui contre-passent
+//!   l'origine (AC-11, [`refuser_si_transition_in`]).
 //!
 //! Toutes les lectures sont bornées par `company_id`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{NaiveDate, NaiveDateTime};
-use kesh_core::accounting::vat_lines::VatLineRole;
+use kesh_core::accounting::vat_form;
+use kesh_core::accounting::vat_lines::{CodeRefusTva, VatLineRole};
 use kesh_core::accounting::vat_mode_transition::{
     COMPTE_NON_RESOLU, ComptesCibles, ComptesRequis, CorrectionDePiece, GenrePiece, LigneDeLaPiece,
-    PieceOuverte, PieceTransition, SensTransition, SortieDuDiffere,
+    Passages, PieceOuverte, PieceTransition, SensTransition,
 };
 use kesh_core::accounting::vat_received::choisir_compte_differe;
+use kesh_core::accounting::vat_settings::VatPeriodicity;
 use kesh_core::accounting::vat_transfert::Cote;
 use kesh_core::chart_of_accounts::AccountRole;
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection, Transaction};
 
 use super::company_invoice_settings::{DesignatedRole, vat_account_for_transfer};
-use super::vat_transfert::{self, PieceRef, lignes_de_transfert};
+use super::vat_transfert::{self, PieceRef, dans_le_sens, lignes_de_transfert};
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{Journal, NewJournalEntry, NewJournalEntryLine};
 use crate::errors::{DbError, map_db_error};
@@ -50,16 +53,36 @@ const LOT: usize = 500;
 
 /// Les gestes qui contre-passent l'écriture d'origine d'une pièce, refusés sur
 /// une pièce transitionnée (AC-11) ; le geste choisit le message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GesteSurPiece {
-    /// L'avoir d'une facture client.
-    Avoir,
+    /// Story 87-7b2 (AC-4) — un avoir daté d'avant la transition, avec sa borne de
+    /// date.
+    Avoir(AvantTransition),
+    /// Story 87-7b2 (AC-5) — un avoir que Kesh écrirait sans code TVA.
+    AvoirSansCode,
     /// La dévalidation d'une facture client.
     DevalidationFacture,
     /// L'annulation d'une facture fournisseur ouverte.
     AnnulationFournisseur,
     /// Le repassage en brouillon d'une facture fournisseur.
     BrouillonFournisseur,
+    /// Story 87-7c — un règlement ou un solde daté d'avant la transition, avec sa
+    /// borne de date.
+    Reglement(AvantTransition),
+}
+
+impl GesteSurPiece {
+    /// La pièce nommée et la borne d'un refus de date ; `None` pour un geste
+    /// refusé à toute date.
+    pub fn avant(&self) -> Option<&AvantTransition> {
+        match self {
+            Self::Reglement(a) | Self::Avoir(a) => Some(a),
+            Self::AvoirSansCode
+            | Self::DevalidationFacture
+            | Self::AnnulationFournisseur
+            | Self::BrouillonFournisseur => None,
+        }
+    }
 }
 
 /// La pièce du dépôt d'une pièce du cœur.
@@ -108,75 +131,11 @@ pub struct EcritureDeTransition {
 #[derive(Debug, Clone)]
 struct TransitionLue {
     year: i64,
+    /// Story 87-7a — `details.direction`.
+    direction: String,
     created_at: NaiveDateTime,
     actor_label: String,
     ecritures: Vec<EcritureDeTransition>,
-    /// Story 87-6a1 (AC-10) — les pièces signalées `redeferral_required`, figées
-    /// à la confirmation.
-    signalees: Vec<PieceSignalee>,
-}
-
-/// Story 87-6a1 (AC-10) — le motif d'une pièce à re-différer (`ignored[].reason`).
-pub const MOTIF_A_RE_DIFFERER: &str = "redeferral_required";
-
-/// Story 87-6a1 (AC-10) — une entrée de `toReverse` (contrat de l'API, et forme
-/// figée dans l'audit `vat_transition.posted`) : `{ side, vatCodeId,
-/// vatAccountId, base, tax }`, montants à deux décimales.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PartSignalee {
-    /// `sale` ou `purchase`.
-    pub side: String,
-    pub vat_code_id: i64,
-    /// Le compte ordinaire de la transition ; `null` pour un code sans impôt.
-    pub vat_account_id: Option<i64>,
-    pub base: Decimal,
-    pub tax: Decimal,
-}
-
-impl PartSignalee {
-    /// L'entrée du contrat d'une part calculée par le cœur.
-    pub fn de(p: &kesh_core::accounting::vat_mode_transition::PartAReprendre) -> Self {
-        Self {
-            side: p.cote.as_str().to_string(),
-            vat_code_id: p.code_id,
-            vat_account_id: p.compte_tva,
-            base: p.base,
-            tax: p.impot,
-        }
-    }
-}
-
-/// Story 87-6a1 (AC-10) — une pièce signalée `redeferral_required` : la forme
-/// d'une entrée d'`ignored[]` (`kind`, `id`, `label`, `reason`, `toReverse`),
-/// écrite dans `details.ignored[]` de l'audit à la confirmation et relue telle
-/// quelle par la vue d'une transition passée (`posted.redeferrals[]`) : les
-/// montants restent ceux du jour de la confirmation.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PieceSignalee {
-    pub kind: String,
-    pub id: i64,
-    pub label: String,
-    pub reason: String,
-    pub to_reverse: Vec<PartSignalee>,
-}
-
-/// Les pièces signalées de `details.ignored[]` (motif `redeferral_required`) ;
-/// une entrée illisible est sautée.
-fn signalees_des_details(details: &serde_json::Value) -> Vec<PieceSignalee> {
-    details
-        .get("ignored")
-        .and_then(serde_json::Value::as_array)
-        .map(|v| {
-            v.iter()
-                .filter(|e| {
-                    e.get("reason").and_then(serde_json::Value::as_str) == Some(MOTIF_A_RE_DIFFERER)
-                })
-                .filter_map(|e| serde_json::from_value(e.clone()).ok())
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Les écritures de `details.entries[]`.
@@ -230,13 +189,15 @@ async fn transitions_lues(
             year,
             created_at,
             actor_label,
+            direction: details
+                .as_ref()
+                .and_then(|d| d.get("direction"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
             ecritures: details
                 .as_ref()
                 .map(ecritures_des_details)
-                .unwrap_or_default(),
-            signalees: details
-                .as_ref()
-                .map(signalees_des_details)
                 .unwrap_or_default(),
         })
         .collect())
@@ -378,6 +339,23 @@ fn vivantes(sources: &[(i64, Option<i64>)]) -> Vec<i64> {
         .collect()
 }
 
+/// Story 87-7b1 — les sources **vivantes** de la pièce, puis les autres (les
+/// contre-passées et leurs contre-passations), chacune par identifiant croissant.
+pub(crate) async fn sources_vivantes_et_autres_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+) -> Result<(Vec<i64>, Vec<i64>), DbError> {
+    let sources = sources_detaillees(conn, company_id, piece).await?;
+    let vives = vivantes(&sources);
+    let autres = sources
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| !vives.contains(id))
+        .collect();
+    Ok((vives, autres))
+}
+
 /// Une écriture d'une transition passée, pour la vue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EcriturePassee {
@@ -392,9 +370,6 @@ pub struct TransitionPassee {
     pub posted_at: NaiveDateTime,
     pub posted_by: String,
     pub entries: Vec<EcriturePassee>,
-    /// Story 87-6a1 (AC-10) — les pièces signalées à la confirmation, relues de
-    /// l'audit (non recalculées).
-    pub redeferrals: Vec<PieceSignalee>,
 }
 
 /// La transition **active** de l'année `n` (AC-5, C-3a-5) : la dernière entrée
@@ -443,7 +418,6 @@ pub async fn transition_active_in(
         posted_at: derniere.created_at,
         posted_by: derniere.actor_label,
         entries,
-        redeferrals: derniere.signalees,
     }))
 }
 
@@ -451,43 +425,47 @@ pub async fn transition_active_in(
 // AC-10 et AC-11 — les gestes sur une pièce transitionnée
 // ---------------------------------------------------------------------------
 
-/// Story 87-3a (AC-10) — la TVA d'une pièce transitionnée reçu → convenu, pour
-/// son solde : les lignes de rôle **exactement** `tax` (`== VatLineRole::Tax`,
-/// jamais `is_tax()`, qui rendrait aussi la ligne `tax_deferred` du même code)
-/// de **l'écriture de transition vivante** de la pièce, `(code, compte, rôle
-/// lu)`.
-/// `None` : aucune écriture vivante, ou plus d'une (sélection vide ou ambiguë) —
-/// l'appelant rend `SALE_VAT_NOT_FOUND`.
-pub async fn tva_de_la_transition_in(
+/// Story 87-7b2 (AC-1 à 3) — la facture `invoice_id` lue comme par la transition
+/// ([`lire_la_piece_in`]) quand une écriture de transition **vivante** porte sur
+/// elle, avec les identifiants de ces écritures ; `None` sinon. Un reste différé
+/// incohérent rend son refus. À appeler après le verrou de la facture.
+pub async fn facture_sous_transition_in(
     conn: &mut MySqlConnection,
     company_id: i64,
-    piece: PieceRef,
-) -> Result<Option<Vec<(i64, i64, VatLineRole)>>, DbError> {
-    let sources = sources_detaillees(conn, company_id, piece).await?;
-    let [vivante] = vivantes(&sources)[..] else {
+    invoice_id: i64,
+    sale_entry_id: i64,
+) -> Result<Option<(PieceOuverte, Vec<i64>)>, DbError> {
+    let piece = PieceRef::Invoice(invoice_id);
+    let vives = vivantes(&sources_detaillees(conn, company_id, piece).await?);
+    if vives.is_empty() {
         return Ok(None);
-    };
-    let lignes: Vec<(i64, i64, String)> = sqlx::query_as(
-        "SELECT jel.vat_code_id, jel.account_id, jel.vat_role FROM journal_entry_lines jel \
-         JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
-         WHERE jel.entry_id = ? AND jel.vat_role = ? AND jel.vat_code_id IS NOT NULL \
-         ORDER BY jel.line_order",
-    )
+    }
+    let (ttc, du): (Decimal, Decimal) = sqlx::query_as(&format!(
+        "SELECT {ttc}, {du} FROM invoices i WHERE i.id = ? AND i.company_id = ?",
+        ttc = super::invoices::INVOICE_TTC_SUBQUERY_SQL,
+        du = super::invoice_settlements::amount_due_scalar_sql(),
+    ))
+    .bind(invoice_id)
     .bind(company_id)
-    .bind(vivante)
-    .bind(VatLineRole::Tax.as_str())
-    .fetch_all(&mut *conn)
+    .fetch_one(&mut *conn)
     .await
     .map_err(map_db_error)?;
-    lignes
-        .into_iter()
-        .map(|(code, compte, role)| {
-            role.parse::<VatLineRole>()
-                .map(|r| (code, compte, r))
-                .map_err(|e| DbError::Invariant(format!("écriture de transition : {e}")))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
+    let lues = lignes_codees_in(conn, company_id, &[sale_entry_id])
+        .await?
+        .remove(&sale_entry_id)
+        .unwrap_or_default();
+    let candidate = Candidate {
+        piece,
+        label: String::new(),
+        entry_id: sale_entry_id,
+        du,
+        ttc,
+    };
+    let lue = lire_la_piece_in(conn, company_id, candidate, &lues, true).await?;
+    if lue.restes_incoherents {
+        vat_transfert::restes_de_la_piece_in_tx(conn, company_id, piece).await?;
+    }
+    Ok(Some((lue, vives)))
 }
 
 /// Story 87-3a (AC-11 ; revue P6, M-1) — les écritures de transition **vivantes**
@@ -539,154 +517,409 @@ pub async fn refuser_si_transition_in(
     }
 }
 
-/// Story 87-3a (revue P6, M-2, D-19) — la date de la **dernière contre-passation**
-/// d'une écriture de transition de la pièce, avec ces contre-passations ; `None`
-/// si aucune écriture de transition de la pièce n'a été contre-passée.
-pub async fn contre_passation_de_la_piece_in(
-    conn: &mut MySqlConnection,
-    company_id: i64,
-    piece: PieceRef,
-) -> Result<Option<(NaiveDate, Vec<i64>)>, DbError> {
-    let ids: Vec<i64> = sources_detaillees(conn, company_id, piece)
-        .await?
-        .into_iter()
-        .filter(|(_, rev)| rev.is_some())
-        .map(|(id, _)| id)
-        .collect();
-    if ids.is_empty() {
-        return Ok(None);
-    }
-    let places = vec!["?"; ids.len()].join(", ");
-    let sql = format!(
-        "SELECT MAX(entry_date) FROM journal_entries WHERE company_id = ? AND id IN ({places})"
-    );
-    let mut q = sqlx::query_scalar::<_, Option<NaiveDate>>(&sql).bind(company_id);
-    for id in &ids {
-        q = q.bind(*id);
-    }
-    let date = q.fetch_one(&mut *conn).await.map_err(map_db_error)?;
-    Ok(date.map(|d| (d, ids)))
+// ---------------------------------------------------------------------------
+// Story 87-7a — contre-passer une écriture de transition
+// ---------------------------------------------------------------------------
+
+/// Une écriture **nommée** par l'audit `vat_transition.posted` — jamais sa
+/// contre-passation, que reconnaît en plus [`annee_de_l_ecriture_de_transition_in`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcritureNommee {
+    pub journal_entry_id: i64,
+    pub piece: PieceRef,
+    /// L'année `N` de la transition.
+    pub year: i32,
+    /// `agreed_to_received` ou `received_to_agreed` (`SensTransition::as_str`).
+    pub direction: String,
+    /// La date de l'écriture (le 1.1.`N`).
+    pub entry_date: NaiveDate,
 }
 
-/// `true` si l'écriture d'origine de la pièce (vente d'une facture, achat d'une
-/// facture fournisseur) porte au moins une ligne de rôle différé : la pièce a été
-/// écrite en contre-prestations reçues.
-pub async fn origine_differee_in(
+/// Story 87-7a (AC-2, AC-5) — l'écriture `entry_id` si une transition la nomme ;
+/// `None` pour toute autre, contre-passation d'une transition comprise. **Le**
+/// prédicat de la datation, de l'avis, de la route « exercice suivant » et de
+/// `vatTransitionDate`.
+pub async fn ecriture_nommee_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<EcritureNommee>, DbError> {
+    let trouvee = transitions_lues(conn, company_id, None)
+        .await?
+        .into_iter()
+        .find_map(|t| {
+            let piece = t
+                .ecritures
+                .iter()
+                .find(|e| e.journal_entry_id == entry_id)?
+                .piece;
+            Some((piece, t.year, t.direction))
+        });
+    let Some((piece, year, direction)) = trouvee else {
+        return Ok(None);
+    };
+    let date: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT entry_date FROM journal_entries WHERE id = ? AND company_id = ?",
+    )
+    .bind(entry_id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let Some(entry_date) = date else {
+        return Ok(None);
+    };
+    Ok(Some(EcritureNommee {
+        journal_entry_id: entry_id,
+        piece,
+        year: i32::try_from(year)
+            .map_err(|_| DbError::Invariant(format!("transition : année {year}")))?,
+        direction,
+        entry_date,
+    }))
+}
+
+/// Story 87-7a (AC-5) — verrouille la pièce (`FOR UPDATE`) : **première
+/// instruction** de la transaction qui contre-passe sa transition, avant toute
+/// lecture non verrouillante (elle figerait l'instantané) ; un règlement
+/// concurrent, qui verrouille la même pièce, attend ou a commité avant.
+pub async fn verrouiller_la_piece_in(
     conn: &mut MySqlConnection,
     company_id: i64,
     piece: PieceRef,
-) -> Result<bool, DbError> {
-    let (sql, id) = match piece {
-        PieceRef::Invoice(id) => (
-            "SELECT COUNT(*) FROM invoices p JOIN journal_entry_lines l \
-             ON l.entry_id = p.journal_entry_id \
-             WHERE p.id = ? AND p.company_id = ? AND l.vat_role IN ('base_deferred', 'tax_deferred')",
-            id,
-        ),
-        PieceRef::SupplierInvoice(id) => (
-            "SELECT COUNT(*) FROM supplier_invoices p JOIN journal_entry_lines l \
-             ON l.entry_id = p.purchase_journal_entry_id \
-             WHERE p.id = ? AND p.company_id = ? AND l.vat_role IN ('base_deferred', 'tax_deferred')",
-            id,
-        ),
+) -> Result<(), DbError> {
+    let sql = match piece {
+        PieceRef::Invoice(_) => {
+            "SELECT id FROM invoices WHERE id = ? AND company_id = ? FOR UPDATE"
+        }
+        PieceRef::SupplierInvoice(_) => {
+            "SELECT id FROM supplier_invoices WHERE id = ? AND company_id = ? FOR UPDATE"
+        }
     };
-    let n: i64 = sqlx::query_scalar(sql)
+    let _: Option<i64> = sqlx::query_scalar(sql)
+        .bind(piece.id())
+        .bind(company_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+    Ok(())
+}
+
+/// Incrémente la `version` de la pièce dont une écriture de transition est passée
+/// ou contre-passée (Story 87-3a, revue P1, M-1 ; Story 87-7a, AC-5) : un
+/// règlement calculé avant est alors refusé, au lieu d'être écrit. Facture client :
+/// le règlement groupé et le rapprochement, qui lisent la pièce sur l'instantané,
+/// la gardent par `UPDATE … AND version = <lue>`. Facture fournisseur : tout
+/// paiement la verrouille, puis compare la version verrouillée à celle de
+/// l'instantané (`supplier_invoices::instantane_a_jour_in_tx`, Story 87-9).
+pub(crate) async fn incrementer_la_version_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+) -> Result<(), DbError> {
+    let sql = match piece {
+        PieceRef::Invoice(_) => {
+            "UPDATE invoices SET version = version + 1, updated_at = NOW(3) \
+             WHERE id = ? AND company_id = ?"
+        }
+        PieceRef::SupplierInvoice(_) => {
+            "UPDATE supplier_invoices SET version = version + 1, updated_at = NOW(3) \
+             WHERE id = ? AND company_id = ?"
+        }
+    };
+    let touchees = sqlx::query(sql)
+        .bind(piece.id())
+        .bind(company_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
+    if touchees != 1 {
+        return Err(DbError::Invariant(format!(
+            "transition : pièce {piece:?} introuvable à l'écriture"
+        )));
+    }
+    Ok(())
+}
+
+/// Un geste fait **depuis** une transition et encore en vigueur (AC-4, AC-6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GesteDepuis {
+    /// `settlement`, `write_off`, `payment`, `credit_note` ou `transition`.
+    pub kind: &'static str,
+    pub journal_entry_id: i64,
+    pub entry_number: i64,
+    pub date: NaiveDate,
+}
+
+/// Ce qu'une transition a déplacé sur un compte de TVA (AC-6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TvaDeplacee {
+    pub account_number: String,
+    pub account_name: String,
+    pub amount: Decimal,
+}
+
+/// Story 87-7a (AC-6) — les faits de l'avis `VAT_TRANSITION_ENTRY_SETTLED`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GestesDepuisTransition {
+    pub ecriture: EcritureNommee,
+    pub piece_label: String,
+    /// La période du 1.1.`N`, `None` sans réglage de l'année.
+    pub period: Option<(NaiveDate, NaiveDate)>,
+    pub vat: Vec<TvaDeplacee>,
+    /// Du plus récent au plus ancien.
+    pub since: Vec<GesteDepuis>,
+}
+
+impl GestesDepuisTransition {
+    /// Les `details` du refus **et** de l'audit d'une contre-passation confirmée
+    /// (AC-7) : une seule forme.
+    pub fn details(&self) -> serde_json::Value {
+        let pt = piece_transition(self.ecriture.piece);
+        serde_json::json!({
+            "pieceKind": pt.genre.as_str(),
+            "pieceId": pt.id,
+            "pieceLabel": self.piece_label,
+            "direction": self.ecriture.direction,
+            "entryDate": self.ecriture.entry_date.to_string(),
+            "period": self.period.map(|(du, au)| serde_json::json!({
+                "from": du.to_string(),
+                "to": au.to_string(),
+            })),
+            "vat": self.vat.iter().map(|v| serde_json::json!({
+                "accountNumber": v.account_number,
+                "accountName": v.account_name,
+                "amount": format!("{:.2}", v.amount),
+            })).collect::<Vec<_>>(),
+            "since": self.since.iter().map(|g| serde_json::json!({
+                "kind": g.kind,
+                "journalEntryId": g.journal_entry_id,
+                "entryNumber": g.entry_number,
+                "date": g.date.to_string(),
+            })).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// Le libellé d'une pièce, son identifiant à défaut de numéro.
+async fn libelle_de_la_piece_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+) -> Result<String, DbError> {
+    let pt = piece_transition(piece);
+    Ok(libelles_des_pieces_in(conn, company_id, &[pt])
+        .await?
+        .remove(&pt)
+        .unwrap_or_else(|| pt.id.to_string()))
+}
+
+/// Story 87-7a (AC-4, AC-6) — les gestes **encore en vigueur** faits sur la pièce
+/// **depuis** cette transition : règlement, escompte ou perte d'une facture
+/// client, avoir émis, paiement d'un achat, autre écriture de transition vivante.
+/// « Depuis » se lit sur l'**identifiant** de l'écriture du geste, jamais sur sa
+/// date (une transition se confirme souvent après des paiements de janvier).
+/// `None` : aucun. Aucun calcul du différé, du reste dû ni de l'effet (C-7a-2).
+pub async fn gestes_depuis_in(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    ecriture: &EcritureNommee,
+) -> Result<Option<GestesDepuisTransition>, DbError> {
+    let id = ecriture.journal_entry_id;
+    let mut lus: Vec<(&'static str, i64)> = Vec::new();
+    match ecriture.piece {
+        PieceRef::Invoice(piece) => {
+            let reglements: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT settlement_type, journal_entry_id FROM invoice_settlements \
+                 WHERE company_id = ? AND invoice_id = ? AND journal_entry_id > ?",
+            )
+            .bind(company_id)
+            .bind(piece)
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            lus.extend(reglements.into_iter().map(|(genre, e)| {
+                let kind = if genre == "write_off" {
+                    "write_off"
+                } else {
+                    "settlement"
+                };
+                (kind, e)
+            }));
+            let avoirs: Vec<i64> = sqlx::query_scalar(
+                "SELECT journal_entry_id FROM credit_notes \
+                 WHERE company_id = ? AND invoice_id = ? AND status = 'issued' \
+                   AND journal_entry_id > ?",
+            )
+            .bind(company_id)
+            .bind(piece)
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            lus.extend(avoirs.into_iter().map(|e| ("credit_note", e)));
+        }
+        PieceRef::SupplierInvoice(piece) => {
+            let paiement: Option<i64> = sqlx::query_scalar(
+                "SELECT settlement_journal_entry_id FROM supplier_invoices \
+                 WHERE company_id = ? AND id = ? AND status = 'paid' \
+                   AND settlement_journal_entry_id > ?",
+            )
+            .bind(company_id)
+            .bind(piece)
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            lus.extend(paiement.map(|e| ("payment", e)));
+        }
+    }
+    let sources = sources_detaillees(tx, company_id, ecriture.piece).await?;
+    lus.extend(
+        vivantes(&sources)
+            .into_iter()
+            .filter(|e| *e > id)
+            .map(|e| ("transition", e)),
+    );
+    if lus.is_empty() {
+        return Ok(None);
+    }
+    lus.sort_unstable_by_key(|(_, e)| std::cmp::Reverse(*e));
+    let mut since = Vec::with_capacity(lus.len());
+    for (kind, e) in lus {
+        let (entry_number, date): (i64, NaiveDate) = sqlx::query_as(
+            "SELECT entry_number, entry_date FROM journal_entries WHERE id = ? AND company_id = ?",
+        )
+        .bind(e)
+        .bind(company_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+        since.push(GesteDepuis {
+            kind,
+            journal_entry_id: e,
+            entry_number,
+            date,
+        });
+    }
+    let vat = sqlx::query_as::<_, (String, String, Decimal)>(
+        "SELECT a.number, a.name, CAST(ABS(SUM(jel.debit - jel.credit)) AS DECIMAL(19,4)) \
+         FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
+         JOIN accounts a ON a.id = jel.account_id \
+         WHERE jel.entry_id = ? AND jel.vat_role = ? \
+         GROUP BY a.id, a.number, a.name ORDER BY a.number",
+    )
+    .bind(company_id)
+    .bind(id)
+    .bind(VatLineRole::Tax.as_str())
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .into_iter()
+    .filter(|(_, _, amount)| !amount.is_zero())
+    .map(|(account_number, account_name, amount)| TvaDeplacee {
+        account_number,
+        account_name,
+        amount,
+    })
+    .collect();
+    let period = super::vat_settings::find_year_for_company(tx, company_id, ecriture.year)
+        .await?
+        .map(|y| {
+            y.periodicity
+                .parse::<VatPeriodicity>()
+                .map_err(|e| DbError::Invariant(format!("périodicité illisible : {e}")))
+        })
+        .transpose()?
+        .and_then(|p| vat_form::periode(ecriture.year, p, 1))
+        .map(|p| (p.du, p.au));
+    Ok(Some(GestesDepuisTransition {
+        piece_label: libelle_de_la_piece_in(tx, company_id, ecriture.piece).await?,
+        ecriture: ecriture.clone(),
+        period,
+        vat,
+        since,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Story 87-7c — aucun règlement ni solde daté d'avant la transition
+// ---------------------------------------------------------------------------
+
+/// Story 87-7c (AC-2) — la pièce nommée et la borne de date d'un règlement ou
+/// d'un solde refusé (`details.pieceLabel`, `details.notBefore`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvantTransition {
+    pub piece_label: String,
+    /// La date de la dernière transition vivante : admise, la veille refusée.
+    pub not_before: NaiveDate,
+}
+
+/// Story 87-7c (AC-1) — **la** règle de date : aucun règlement ni solde d'une
+/// pièce reprise ne se date d'avant sa **dernière transition vivante** (le jour
+/// même est admis ; une transition contre-passée ne compte plus). Refus
+/// `VAT_TRANSITION_POSTED_FOR_PIECE`, qui nomme cette seule écriture ; ou
+/// [`DbError::FiscalYearInvalid`] si aucun exercice ouvert ne couvre `date` :
+/// contre-passer ne servirait à rien. À appeler avant toute lecture des restes.
+pub async fn refuser_si_date_avant_transition_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+    date: NaiveDate,
+) -> Result<(), DbError> {
+    refuser_la_date_in(conn, company_id, piece, date, GesteSurPiece::Reglement).await
+}
+
+/// Story 87-7b2 (AC-4) — la même borne pour l'avoir d'une facture reprise, avec son
+/// propre texte.
+pub async fn refuser_avoir_avant_transition_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    invoice_id: i64,
+    date: NaiveDate,
+) -> Result<(), DbError> {
+    let piece = PieceRef::Invoice(invoice_id);
+    refuser_la_date_in(conn, company_id, piece, date, GesteSurPiece::Avoir).await
+}
+
+/// La règle de [`refuser_si_date_avant_transition_in`], le refus nommé par `geste`.
+async fn refuser_la_date_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+    date: NaiveDate,
+    geste: fn(AvantTransition) -> GesteSurPiece,
+) -> Result<(), DbError> {
+    let ids = vivantes(&sources_detaillees(conn, company_id, piece).await?);
+    let mut derniere: Option<(NaiveDate, i64)> = None;
+    for id in ids {
+        let d: NaiveDate = sqlx::query_scalar(
+            "SELECT entry_date FROM journal_entries WHERE id = ? AND company_id = ?",
+        )
         .bind(id)
         .bind(company_id)
         .fetch_one(&mut *conn)
         .await
         .map_err(map_db_error)?;
-    Ok(n > 0)
-}
-
-/// D-19 — [`contre_passation_de_la_piece_in`] pour une pièce **écrite en
-/// convenu** seulement (remédiation P7) : une pièce écrite en reçu (écriture
-/// d'origine à rôles différés) ne voit ses gestes toucher que des lignes
-/// différées, que le formulaire ne compte pas, et au besoin une TVA d'importation,
-/// jamais différée, que la transition n'a pas touchée (revue P7, L-2) : quelle que
-/// soit leur date, ils ne déplacent aucune TVA de période. Une écriture d'origine
-/// postérieure aux écritures de transition (pièce revalidée) n'est pas en cause
-/// non plus (revue P7, L-1). Lu par le refus et par l'annonce (`cancelBlockedBy`
-/// d'une facture fournisseur).
-pub async fn contre_passation_qui_deplace_in(
-    conn: &mut MySqlConnection,
-    company_id: i64,
-    piece: PieceRef,
-) -> Result<Option<(NaiveDate, Vec<i64>)>, DbError> {
-    if origine_differee_in(conn, company_id, piece).await? {
-        return Ok(None);
+        derniere = derniere.max(Some((d, id)));
     }
-    let Some((date, ids)) = contre_passation_de_la_piece_in(conn, company_id, piece).await? else {
-        return Ok(None);
+    let Some((not_before, id)) = derniere.filter(|(d, _)| date < *d) else {
+        return Ok(());
     };
-    // Revue P7 (L-1) — une écriture d'origine **postérieure** aux écritures de
-    // transition (pièce dévalidée puis revalidée, ou repassée en brouillon puis
-    // revalidée, après la contre-passation) : la transition portait sur
-    // l'écriture d'avant ; le geste sur la nouvelle ne déplace rien.
-    let origine = ecriture_d_origine_in(conn, company_id, piece).await?;
-    let derniere_source = sources_detaillees(conn, company_id, piece)
-        .await?
-        .iter()
-        .map(|(id, _)| *id)
-        .max();
-    if origine.zip(derniere_source).is_some_and(|(o, s)| o > s) {
-        return Ok(None);
+    if !exercice_ouvert_conseil(conn, company_id, date).await? {
+        return Err(DbError::FiscalYearInvalid);
     }
-    Ok(Some((date, ids)))
-}
-
-/// L'écriture d'origine actuelle de la pièce (vente d'une facture, achat d'une
-/// facture fournisseur), ou `None` (brouillon).
-async fn ecriture_d_origine_in(
-    conn: &mut MySqlConnection,
-    company_id: i64,
-    piece: PieceRef,
-) -> Result<Option<i64>, DbError> {
-    let (sql, id) = match piece {
-        PieceRef::Invoice(id) => (
-            "SELECT journal_entry_id FROM invoices WHERE id = ? AND company_id = ?",
-            id,
-        ),
-        PieceRef::SupplierInvoice(id) => (
-            "SELECT purchase_journal_entry_id FROM supplier_invoices WHERE id = ? AND company_id = ?",
-            id,
-        ),
-    };
-    let e: Option<Option<i64>> = sqlx::query_scalar(sql)
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_db_error)?;
-    Ok(e.flatten())
-}
-
-/// Le refus D-19 (revue P6, M-2) : un geste dont l'effet est daté de `date`
-/// (l'avoir : sa date ; la dévalidation : `None`, elle supprime la vente à sa
-/// date, toujours antérieure à la transition) avant la dernière contre-passation
-/// d'une écriture de transition de la pièce — `409
-/// VAT_TRANSITION_REVERSED_FOR_PIECE`. La transition (au 1.1.N) et sa
-/// contre-passation (au jour) sont dans deux périodes : le geste daté d'avant
-/// corrigerait la TVA dans une autre période que celle où la contre-passation l'a
-/// rendue.
-pub async fn refuser_si_contre_passee_apres_in(
-    conn: &mut MySqlConnection,
-    company_id: i64,
-    piece: PieceRef,
-    geste: GesteSurPiece,
-    date: Option<NaiveDate>,
-) -> Result<(), DbError> {
-    match contre_passation_qui_deplace_in(conn, company_id, piece).await? {
-        Some((reversed_on, journal_entry_ids)) if date.is_none_or(|d| d < reversed_on) => {
-            Err(DbError::VatTransitionReversedForPiece {
-                geste,
-                piece,
-                reversed_on,
-                journal_entry_ids,
-            })
-        }
-        _ => Ok(()),
-    }
+    Err(DbError::VatTransitionPostedForPiece {
+        geste: geste(AvantTransition {
+            piece_label: libelle_de_la_piece_in(conn, company_id, piece).await?,
+            not_before,
+        }),
+        piece,
+        journal_entry_ids: vec![id],
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -711,127 +944,168 @@ type FactureLue = (i64, Option<String>, Option<i64>, Decimal, Decimal);
 /// Une facture fournisseur lue : `(id, numéro interne, numéro, écriture, TTC)`.
 type FournisseurLu = (i64, Option<String>, Option<String>, Option<i64>, Decimal);
 
-/// Le montant d'une ligne, positif dans le sens du côté.
-fn dans_le_sens(cote: Cote, debit: Decimal, credit: Decimal) -> Decimal {
-    match cote {
-        Cote::Vente => credit - debit,
-        Cote::Achat => debit - credit,
-    }
-}
-
-/// Story 87-6a1 (AC-10) — une ligne **différée** de l'écriture d'origine
-/// (`base_deferred`, `tax_deferred`), ou `None` pour un autre rôle : le côté d'une
-/// ligne `tax_deferred` est celui du rôle de son compte (comme
-/// `vat_transfert::cote_de_la_ligne` : `VatPayableDeferred` → vente ; facture
-/// client toujours vente ; sinon achat), celui d'une `base_deferred` le côté
-/// naturel de la pièce.
-fn ligne_differee(
-    genre: GenrePiece,
-    code_id: i64,
-    compte_id: i64,
-    role: &str,
-    debit: Decimal,
-    credit: Decimal,
-    role_compte: Option<&str>,
-) -> Option<LigneDeLaPiece> {
-    let (role, cote) = if role == VatLineRole::BaseDeferred.as_str() {
-        (VatLineRole::BaseDeferred, genre.cote())
-    } else if role == VatLineRole::TaxDeferred.as_str() {
-        let cote = match genre {
-            GenrePiece::Facture => Cote::Vente,
-            GenrePiece::FactureFournisseur
-                if role_compte == Some(AccountRole::VatPayableDeferred.as_str()) =>
-            {
-                Cote::Vente
-            }
-            GenrePiece::FactureFournisseur => Cote::Achat,
-        };
-        (VatLineRole::TaxDeferred, cote)
-    } else {
-        return None;
-    };
-    Some(LigneDeLaPiece {
-        code_id,
-        compte_id,
-        role,
-        cote,
-        montant: dans_le_sens(cote, debit, credit),
-    })
-}
-
-/// Story 87-6a1 (AC-10) — `Some` si la somme signée des écritures de transition
-/// de la pièce (vivantes et contre-passations comprises : deux qui s'annulent ne
-/// sortent rien) **sort** du différé de la TVA ou de la base (contribution
-/// négative au reste, un reçu → convenu non contre-passé) ; avec les lignes
-/// différées d'origine `lignes` et, par (côté, code), le compte ordinaire des
-/// lignes `tax` des transitions vivantes, et ce que les transitions ont sorti
-/// (revue P1, M-3). Une contribution illisible rend son refus
-/// (`VAT_DEFERRED_BALANCE_INCONSISTENT`) : l'appelant ignore la pièce
-/// `inconsistent_remaining` (revue P1, L-3 : plus d'`already_deferred` muet).
-async fn sortie_du_differe_in(
+/// Les lignes codées des écritures `entrees`, par écriture, lues en lot.
+async fn lignes_codees_in(
     conn: &mut MySqlConnection,
     company_id: i64,
-    piece: PieceRef,
-    lignes: Vec<LigneDeLaPiece>,
-) -> Result<Option<SortieDuDiffere>, DbError> {
-    let contribution =
-        vat_transfert::restes_des_sources_de_transition(conn, company_id, piece).await?;
-    let sorti = |x: Decimal| (-x).max(Decimal::ZERO);
-    let mut sorties: BTreeMap<(Cote, i64), (Decimal, Decimal)> = BTreeMap::new();
-    for (cote, c) in &contribution.cotes {
-        for i in &c.imposes {
-            let e = sorties.entry((*cote, i.code_id)).or_default();
-            e.0 += sorti(i.base);
-            e.1 += sorti(i.impot);
-        }
-        for s in &c.sans_impot {
-            sorties.entry((*cote, s.code_id)).or_default().0 += sorti(s.base);
-        }
-    }
-    sorties.retain(|_, (b, i)| !b.is_zero() || !i.is_zero());
-    if sorties.is_empty() {
-        return Ok(None);
-    }
-    let ids = vivantes(&sources_detaillees(conn, company_id, piece).await?);
-    let mut comptes_tva: BTreeMap<(Cote, i64), i64> = BTreeMap::new();
-    if !ids.is_empty() {
-        let places = vec!["?"; ids.len()].join(", ");
+    entrees: &[i64],
+) -> Result<BTreeMap<i64, Vec<LigneLue>>, DbError> {
+    let mut lignes: BTreeMap<i64, Vec<LigneLue>> = BTreeMap::new();
+    for lot in entrees.chunks(LOT) {
+        let places = vec!["?"; lot.len()].join(", ");
         let sql = format!(
-            "SELECT jel.vat_code_id, jel.account_id, a.role FROM journal_entry_lines jel \
+            "SELECT jel.entry_id, jel.account_id, jel.vat_code_id, jel.vat_role, jel.debit, \
+                    jel.credit, a.role, jel.vat_base_amount FROM journal_entry_lines jel \
              JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
              JOIN accounts a ON a.id = jel.account_id \
-             WHERE jel.entry_id IN ({places}) AND jel.vat_role = ? \
-               AND jel.vat_code_id IS NOT NULL \
+             WHERE jel.entry_id IN ({places}) AND jel.vat_role IS NOT NULL \
              ORDER BY jel.entry_id, jel.line_order"
         );
-        let mut q = sqlx::query_as::<_, (i64, i64, Option<String>)>(&sql).bind(company_id);
-        for id in &ids {
-            q = q.bind(*id);
+        let mut q = sqlx::query_as::<_, LigneLue>(&sql).bind(company_id);
+        for e in lot {
+            q = q.bind(*e);
         }
-        let lues = q
-            .bind(VatLineRole::Tax.as_str())
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(map_db_error)?;
-        for (code, compte, role) in lues {
-            let cote = match piece {
-                PieceRef::Invoice(_) => Cote::Vente,
-                PieceRef::SupplierInvoice(_)
-                    if role.as_deref() == Some(AccountRole::VatPayable.as_str()) =>
-                {
-                    Cote::Vente
-                }
-                PieceRef::SupplierInvoice(_) => Cote::Achat,
-            };
-            // Le premier compte lu, dans l'ordre des écritures (C-6a1-4).
-            comptes_tva.entry((cote, code)).or_insert(compte);
+        for l in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+            lignes.entry(l.0).or_default().push(l);
         }
     }
-    Ok(Some(SortieDuDiffere {
-        lignes,
-        comptes_tva,
-        sorties,
-    }))
+    Ok(lignes)
+}
+
+/// Une pièce ouverte à lire : pièce, libellé, écriture d'origine, reste dû, TTC.
+struct Candidate {
+    piece: PieceRef,
+    label: String,
+    entry_id: i64,
+    du: Decimal,
+    ttc: Decimal,
+}
+
+/// Story 87-7b1 (AC-2) — une pièce ouverte telle que le cœur la lit : les lignes
+/// codées de son écriture d'origine (`lues`), son reste différé et, si une
+/// transition l'a nommée (`transitionnee`), ce que ses transitions vivantes ont
+/// fait. Le côté de chaque compte de TVA vient d'une seule lecture
+/// ([`vat_transfert::cotes_des_comptes_in`]).
+async fn lire_la_piece_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    c: Candidate,
+    lues: &[LigneLue],
+    transitionnee: bool,
+) -> Result<PieceOuverte, DbError> {
+    let pt = piece_transition(c.piece);
+    let naturel = pt.genre.cote();
+    let passees: Vec<LigneLue> = if transitionnee {
+        let (vives, _) = sources_vivantes_et_autres_in(conn, company_id, c.piece).await?;
+        lignes_codees_in(conn, company_id, &vives)
+            .await?
+            .into_values()
+            .flatten()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let est_tva =
+        |role: &str| role == VatLineRole::Tax.as_str() || role == VatLineRole::TaxDeferred.as_str();
+    let comptes: Vec<(i64, Option<String>)> = lues
+        .iter()
+        .chain(&passees)
+        .filter(|l| est_tva(&l.3))
+        .map(|l| (l.1, l.6.clone()))
+        .collect();
+    let cotes = vat_transfert::cotes_des_comptes_in(conn, company_id, c.piece, &comptes).await?;
+    // Une ligne sans code ne se rattache à aucune part.
+    let ligne = |l: &LigneLue| -> Result<Option<LigneDeLaPiece>, DbError> {
+        let Some(code_id) = l.2 else { return Ok(None) };
+        let role: VatLineRole =
+            l.3.parse()
+                .map_err(|e| DbError::Invariant(format!("transition, rôle de ligne : {e}")))?;
+        let cote = if role.is_tax() {
+            cotes.get(&l.1).copied().unwrap_or(naturel)
+        } else {
+            naturel
+        };
+        Ok(Some(LigneDeLaPiece {
+            code_id,
+            compte_id: l.1,
+            role,
+            cote,
+            montant: dans_le_sens(cote, l.4, l.5),
+        }))
+    };
+    let (mut ventes, mut differees) = (Vec::new(), Vec::new());
+    for l in lues {
+        let Some(x) = ligne(l)? else { continue };
+        // Revue P7 (M-1) — la TVA d'importation (ligne de TVA à base déclarée)
+        // n'est jamais différée (C-0-23) : la transition ne la retire pas, même
+        // sous le code d'une ligne ordinaire de la même pièce. Les lignes `tax`
+        // d'une transition portent toujours une base déclarée : elles ne passent
+        // pas par ce filtre.
+        if kesh_core::accounting::vat_received::est_tva_d_importation(x.role, l.7) {
+            continue;
+        }
+        if x.role.is_deferred() {
+            differees.push(x);
+        } else {
+            ventes.push(x);
+        }
+    }
+    let mut passages = Passages::default();
+    for l in &passees {
+        let Some(x) = ligne(l)? else { continue };
+        match x.role {
+            VatLineRole::Tax => passages.tva.push(x),
+            VatLineRole::TaxDeferred => {
+                let base = l.7.unwrap_or_default();
+                let a = passages
+                    .apport_impose
+                    .entry((x.cote, x.code_id))
+                    .or_default();
+                a.0 += if x.montant < Decimal::ZERO {
+                    -base
+                } else {
+                    base
+                };
+                a.1 += x.montant;
+            }
+            VatLineRole::BaseDeferred => {
+                *passages
+                    .apport_base
+                    .entry((x.code_id, x.compte_id))
+                    .or_default() += x.montant;
+            }
+            VatLineRole::Base => {}
+        }
+    }
+    if let (true, PieceRef::Invoice(id)) = (transitionnee, c.piece) {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ? AND company_id = ?",
+        )
+        .bind(id)
+        .bind(company_id)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+        passages.reglements = u32::try_from(n).unwrap_or(u32::MAX);
+    }
+    let (restes, restes_incoherents) =
+        match vat_transfert::restes_de_la_piece_in_tx(conn, company_id, c.piece).await {
+            Ok(r) => (r.cotes, false),
+            Err(DbError::VatDeferredBalanceInconsistent { .. }) => (BTreeMap::new(), true),
+            Err(e) => return Err(e),
+        };
+    Ok(PieceOuverte {
+        piece: pt,
+        label: c.label,
+        du: c.du,
+        ttc: c.ttc,
+        codee: !lues.is_empty(),
+        ventes,
+        differees,
+        restes,
+        restes_incoherents,
+        passages,
+    })
 }
 
 /// Le verrou des pièces de la confirmation (AC-7 étape 3, C-3a-13) : les
@@ -911,8 +1185,8 @@ pub async fn pieces_ouvertes_in(
     .await
     .map_err(map_db_error)?;
 
-    // Les candidates, dans l'ordre d'écriture : (pièce, libellé, écriture, dû, TTC).
-    let mut candidates: Vec<(PieceRef, String, i64, Decimal, Decimal)> = Vec::new();
+    // Les candidates, dans l'ordre d'écriture.
+    let mut candidates: Vec<Candidate> = Vec::new();
     for (id, numero, entry, ttc, du) in factures {
         if du <= Decimal::ZERO {
             continue;
@@ -920,13 +1194,13 @@ pub async fn pieces_ouvertes_in(
         let entry = entry.ok_or_else(|| {
             DbError::Invariant(format!("facture validée {id} sans écriture de vente"))
         })?;
-        candidates.push((
-            PieceRef::Invoice(id),
-            numero.unwrap_or_else(|| format!("#{id}")),
-            entry,
+        candidates.push(Candidate {
+            piece: PieceRef::Invoice(id),
+            label: numero.unwrap_or_else(|| format!("#{id}")),
+            entry_id: entry,
             du,
             ttc,
-        ));
+        });
     }
     for (id, interne, externe, entry, ttc) in fournisseurs {
         let entry = entry.ok_or_else(|| {
@@ -937,30 +1211,18 @@ pub async fn pieces_ouvertes_in(
             externe.as_deref(),
         )
         .unwrap_or_else(|| format!("#{id}"));
-        candidates.push((PieceRef::SupplierInvoice(id), label, entry, ttc, ttc));
+        candidates.push(Candidate {
+            piece: PieceRef::SupplierInvoice(id),
+            label,
+            entry_id: entry,
+            du: ttc,
+            ttc,
+        });
     }
 
     // Les lignes codées des écritures d'origine, en lot.
-    let entrees: Vec<i64> = candidates.iter().map(|c| c.2).collect();
-    let mut lignes: BTreeMap<i64, Vec<LigneLue>> = BTreeMap::new();
-    for lot in entrees.chunks(LOT) {
-        let places = vec!["?"; lot.len()].join(", ");
-        let sql = format!(
-            "SELECT jel.entry_id, jel.account_id, jel.vat_code_id, jel.vat_role, jel.debit, \
-                    jel.credit, a.role, jel.vat_base_amount FROM journal_entry_lines jel \
-             JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
-             JOIN accounts a ON a.id = jel.account_id \
-             WHERE jel.entry_id IN ({places}) AND jel.vat_role IS NOT NULL \
-             ORDER BY jel.entry_id, jel.line_order"
-        );
-        let mut q = sqlx::query_as::<_, LigneLue>(&sql).bind(company_id);
-        for e in lot {
-            q = q.bind(*e);
-        }
-        for l in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
-            lignes.entry(l.0).or_default().push(l);
-        }
-    }
+    let entrees: Vec<i64> = candidates.iter().map(|c| c.entry_id).collect();
+    let mut lignes = lignes_codees_in(conn, company_id, &entrees).await?;
 
     // Revue P2 (L-5) — les pièces qu'une transition a nommées, lues une fois : les
     // autres n'ont aucune contribution de transition à lire.
@@ -972,99 +1234,10 @@ pub async fn pieces_ouvertes_in(
         .collect();
 
     let mut sortie = Vec::with_capacity(candidates.len());
-    for (piece, label, entry, du, ttc) in candidates {
-        let pt = piece_transition(piece);
-        let naturel = pt.genre.cote();
-        let lues = lignes.remove(&entry).unwrap_or_default();
-        let codee = !lues.is_empty();
-        let mut ventes = Vec::new();
-        // Story 87-6a1 (AC-10) — les lignes différées de l'écriture d'origine.
-        let mut differees = Vec::new();
-        for (_, compte, code, role, debit, credit, role_compte, base_declaree) in &lues {
-            let Some(code) = code else { continue };
-            let role = if role == VatLineRole::Tax.as_str() {
-                VatLineRole::Tax
-            } else if role == VatLineRole::Base.as_str() {
-                VatLineRole::Base
-            } else {
-                if let Some(l) = ligne_differee(
-                    pt.genre,
-                    *code,
-                    *compte,
-                    role,
-                    *debit,
-                    *credit,
-                    role_compte.as_deref(),
-                ) {
-                    differees.push(l);
-                }
-                continue;
-            };
-            // Revue P7 (M-1) — la TVA d'importation (ligne de TVA à base déclarée)
-            // n'est jamais différée (C-0-23) : la transition ne la retire pas,
-            // même sous le code d'une ligne ordinaire de la même pièce.
-            if kesh_core::accounting::vat_received::est_tva_d_importation(role, *base_declaree) {
-                continue;
-            }
-            let cote = match (role, pt.genre) {
-                (VatLineRole::Tax, GenrePiece::FactureFournisseur)
-                    if role_compte.as_deref() == Some(AccountRole::VatPayable.as_str()) =>
-                {
-                    Cote::Vente
-                }
-                _ => naturel,
-            };
-            ventes.push(LigneDeLaPiece {
-                code_id: *code,
-                compte_id: *compte,
-                role,
-                cote,
-                montant: dans_le_sens(cote, *debit, *credit),
-            });
-        }
-        let (restes, mut restes_incoherents) =
-            match vat_transfert::restes_de_la_piece_in_tx(conn, company_id, piece).await {
-                Ok(r) => (r.cotes, false),
-                Err(DbError::VatDeferredBalanceInconsistent { .. }) => (BTreeMap::new(), true),
-                Err(e) => return Err(e),
-            };
-        // Story 87-6a1 (AC-10) — lue pour toute pièce écrite en reçu qu'une
-        // transition a nommée (revue P1, M-3 : à reste nul ou non, le cœur signale
-        // l'écart entre le différé et le reste dû ; revue P2, L-5). Une
-        // contribution de transition illisible ignore la pièce
-        // `inconsistent_remaining` (revue P1, L-3).
-        let sortie_du_differe = if transitionnees.contains(&piece)
-            && !restes_incoherents
-            && !differees.is_empty()
-            && !restes.is_empty()
-        {
-            match sortie_du_differe_in(conn, company_id, piece, differees).await {
-                Ok(s) => s,
-                Err(DbError::VatDeferredBalanceInconsistent { reason, .. }) => {
-                    tracing::warn!(
-                        ?piece,
-                        reason,
-                        "transition : contribution des écritures de transition illisible"
-                    );
-                    restes_incoherents = true;
-                    None
-                }
-                Err(e) => return Err(e),
-            }
-        } else {
-            None
-        };
-        sortie.push(PieceOuverte {
-            piece: pt,
-            label,
-            du,
-            ttc,
-            codee,
-            ventes,
-            restes,
-            restes_incoherents,
-            sortie_du_differe,
-        });
+    for c in candidates {
+        let lues = lignes.remove(&c.entry_id).unwrap_or_default();
+        let transitionnee = transitionnees.contains(&c.piece);
+        sortie.push(lire_la_piece_in(conn, company_id, c, &lues, transitionnee).await?);
     }
     Ok(sortie)
 }
@@ -1315,7 +1488,8 @@ pub async fn ecrire_in_tx(
                 "transition : compte cible non résolu à l'écriture".into(),
             ));
         }
-        let e = super::journal_entries::create_in_tx(
+        let ids: Vec<i64> = lignes.iter().map(|l| l.account_id).collect();
+        let ecrite = super::journal_entries::create_in_tx(
             tx,
             fiscal_year_id,
             acteur,
@@ -1329,40 +1503,29 @@ pub async fn ecrire_in_tx(
             },
             true,
         )
-        .await?;
+        .await;
+        let e = match ecrite {
+            // Story 87-7b1 (AC-9) — le compte de TVA où la pièce tient sa part a
+            // perdu son rôle : le refus nomme le compte et la pièce.
+            Err(DbError::VatLineRefused(r)) if r.code == CodeRefusTva::TaxLineNotOnVatAccount => {
+                let Some(id) = r.ligne.checked_sub(1).and_then(|i| ids.get(i).copied()) else {
+                    return Err(DbError::VatLineRefused(r));
+                };
+                let numeros = numeros_des_comptes(tx, company_id, &BTreeSet::from([id])).await?;
+                return Err(DbError::VatTransitionAccountWithoutRole {
+                    line: r.ligne,
+                    account_number: numeros.get(&id).cloned().unwrap_or_default(),
+                    piece_label: c.label.clone(),
+                });
+            }
+            r => r?,
+        };
         ecrites.push(EcritureEcrite {
             journal_entry_id: e.entry.id,
             entry_number: e.entry.entry_number,
             piece: piece_ref(c.piece),
         });
-        // Revue P1 (M-1) — la version de la pièce change : les chemins de
-        // règlement qui lisent la pièce sur l'instantané et ne se gardent que par
-        // `UPDATE … AND version = <lue>` (règlement groupé et rapprochement d'une
-        // facture client, paiement groupé fournisseur) refusent alors un
-        // règlement calculé sans la transition, au lieu de l'écrire.
-        let sql = match c.piece.genre {
-            GenrePiece::Facture => {
-                "UPDATE invoices SET version = version + 1, updated_at = NOW(3) \
-                 WHERE id = ? AND company_id = ?"
-            }
-            GenrePiece::FactureFournisseur => {
-                "UPDATE supplier_invoices SET version = version + 1, updated_at = NOW(3) \
-                 WHERE id = ? AND company_id = ?"
-            }
-        };
-        let touchees = sqlx::query(sql)
-            .bind(c.piece.id)
-            .bind(company_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(map_db_error)?
-            .rows_affected();
-        if touchees != 1 {
-            return Err(DbError::Invariant(format!(
-                "transition : pièce {:?} introuvable à l'écriture",
-                c.piece
-            )));
-        }
+        incrementer_la_version_in(tx, company_id, piece_ref(c.piece)).await?;
     }
     // Revue P6 (L-4) — les `entries` sont ce que relit `sources_de_transition` :
     // des `details` qui ne seraient pas un objet les perdraient sans bruit.

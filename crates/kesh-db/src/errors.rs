@@ -1153,14 +1153,6 @@ pub enum SettlementCancelBlocker {
     /// `VAT_TRANSITION_POSTED_FOR_PIECE` (celui du refus détaillé
     /// `DbError::VatTransitionPostedForPiece`, même fait).
     VatTransitionPostedForPiece,
-    /// Story 87-3a (revue P6, D-19 étendue en remédiation P7) — annulation d'une
-    /// facture fournisseur dont une écriture de transition convenu ↔ reçu a été
-    /// contre-passée : l'annulation contre-passe l'achat à sa date, avant la
-    /// contre-passation de la transition, et déplacerait l'impôt préalable de
-    /// période. **Place** : juste après `VatTransitionPostedForPiece`. Code
-    /// `VAT_TRANSITION_REVERSED_FOR_PIECE` (celui du refus détaillé
-    /// `DbError::VatTransitionReversedForPiece`, même fait).
-    VatTransitionReversedForPiece,
 }
 
 impl SettlementCancelBlocker {
@@ -1193,7 +1185,6 @@ impl SettlementCancelBlocker {
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
             Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",
             Self::VatTransitionPostedForPiece => "VAT_TRANSITION_POSTED_FOR_PIECE",
-            Self::VatTransitionReversedForPiece => "VAT_TRANSITION_REVERSED_FOR_PIECE",
         }
     }
 }
@@ -2822,17 +2813,18 @@ pub enum DbError {
         account_ids: Vec<i64>,
     },
 
-    /// Story 87-3a (AC-11, C-3a-10) — un geste qui contre-passe l'écriture
-    /// d'origine d'une pièce (avoir, dévalidation, annulation d'une facture
-    /// fournisseur ouverte, repassage en brouillon) est refusé quand une écriture
-    /// de transition convenu ↔ reçu (art. 106 OTVA) de la pièce est vivante (revue
-    /// P6, M-1), ou qu'une transition retouchée y contribue encore au reste
-    /// différé : il laisserait la TVA corrigée deux fois, ou jamais. Le chemin :
-    /// contre-passer d'abord l'écriture de transition de la pièce. Rien n'est
-    /// écrit.
+    /// Un geste refusé parce qu'une écriture de transition convenu ↔ reçu (art. 106
+    /// OTVA) de la pièce est vivante, ou qu'une transition retouchée y contribue
+    /// encore au reste différé : il laisserait la TVA corrigée deux fois, ou jamais.
+    /// Rien n'est écrit. À toute date : la dévalidation, l'annulation d'une facture
+    /// fournisseur ouverte, son repassage en brouillon (Story 87-3a, AC-11), et
+    /// l'avoir que Kesh écrirait sans code TVA (Story 87-7b2, AC-5). Daté d'avant la
+    /// dernière transition vivante : un règlement ou un solde (Story 87-7c), un avoir
+    /// (87-7b2, AC-4).
     ///
     /// HTTP **409 `VAT_TRANSITION_POSTED_FOR_PIECE`**, `details { pieceKind,
-    /// pieceId, journalEntryIds }` ; un message par geste.
+    /// pieceId, journalEntryIds }` ; un message par geste. Un refus de date y ajoute
+    /// `pieceLabel` et `notBefore` (`GesteSurPiece::avant`).
     #[error("Geste refusé : une écriture de transition TVA porte sur la pièce")]
     VatTransitionPostedForPiece {
         /// Le geste refusé (choisit le message).
@@ -2841,6 +2833,60 @@ pub enum DbError {
         piece: crate::repositories::vat_transfert::PieceRef,
         /// Les écritures de transition vivantes de la pièce.
         journal_entry_ids: Vec<i64>,
+    },
+
+    /// Story 87-7a (AC-6) — la contre-passation d'une écriture de transition dont
+    /// la facture a, **depuis**, un geste encore en vigueur (règlement, solde,
+    /// paiement, avoir, autre transition) : contre-passée seule, elle ferait
+    /// compter la TVA deux fois, ou jamais. Levé par
+    /// `acknowledgeSettledTransition: true`. Rien n'est écrit.
+    ///
+    /// HTTP **409 `VAT_TRANSITION_ENTRY_SETTLED`**, `details` :
+    /// `GestesDepuisTransition::details`.
+    #[error("Contre-passation à confirmer : la pièce de la transition a bougé depuis")]
+    VatTransitionEntrySettled(
+        Box<crate::repositories::vat_mode_transitions::GestesDepuisTransition>,
+    ),
+
+    /// Story 87-8 — la facture porte de la TVA hors de toute inscription, ou l'année
+    /// de sa date n'est pas réglée : l'appelant a demandé (`acknowledgeVatStatus:
+    /// false`) à confirmer avant de valider. Rien n'est écrit.
+    ///
+    /// HTTP **409 `VAT_STATUS_TO_CONFIRM`**, `details { reason, year, vatAmount }`.
+    #[error("Statut TVA à confirmer avant de valider la facture ({})", .0.reason.as_str())]
+    VatStatusToConfirm(crate::repositories::sale_documents_vat::AvisStatutTva),
+
+    /// Story 87-7a (AC-2) — une écriture de transition se contre-passe à sa
+    /// propre date, jamais au début de l'exercice suivant.
+    ///
+    /// HTTP **409 `VAT_TRANSITION_ENTRY`**.
+    #[error("Une écriture de transition TVA se contre-passe à sa propre date")]
+    VatTransitionEntryOwnDate,
+
+    /// Story 87-7b1 (AC-9) — la confirmation d'une transition retirerait une part
+    /// d'un compte qui n'a plus le rôle de TVA. Rien n'est écrit.
+    ///
+    /// HTTP **400 `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`**, `details { line,
+    /// accountNumber, pieceLabel }`.
+    #[error("Transition refusée : le compte {account_number} n'a plus le rôle de TVA")]
+    VatTransitionAccountWithoutRole {
+        /// La ligne refusée de l'écriture (1 = la première).
+        line: usize,
+        /// Le compte sans rôle.
+        account_number: String,
+        /// La pièce.
+        piece_label: String,
+    },
+
+    /// Story 87-7a (AC-1) — [`Self::VatPeriodFiled`] au contre-passer d'une
+    /// écriture de transition : même code et mêmes `details`, texte propre (dater
+    /// la correction ailleurs n'est pas possible ici).
+    #[error("VAT_PERIOD_FILED ({vat_return_id}, {period_start}, {period_end}, {attempted})")]
+    VatTransitionPeriodFiled {
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
     },
 
     /// Story 87-2a (AC-4, AC-6, AC-12, C-2a-9) — le **différé de TVA** d'une pièce
@@ -2854,28 +2900,6 @@ pub enum DbError {
     ///
     /// HTTP **409 `VAT_DEFERRED_BALANCE_INCONSISTENT`**, `details { invoiceId |
     /// supplierInvoiceId, vatCodeId, vatCode, taxRemaining, baseRemaining, reason }`.
-    /// Story 87-3a (revue P6, M-2, D-19) — l'avoir daté **avant** la dernière
-    /// contre-passation d'une écriture de transition de la facture, ou la
-    /// dévalidation d'une facture qui a porté une écriture de transition
-    /// contre-passée (elle supprimerait la vente à sa date, avant la
-    /// contre-passation) : la TVA serait corrigée dans une autre période que celle
-    /// de la contre-passation. Le chemin : un avoir daté au plus tôt de
-    /// `reversed_on`. Rien n'est écrit.
-    ///
-    /// HTTP **409 `VAT_TRANSITION_REVERSED_FOR_PIECE`**, `details { pieceKind,
-    /// pieceId, reversedOn, journalEntryIds }` ; un message par geste.
-    #[error("Geste refusé : la transition TVA de la pièce a été contre-passée le {reversed_on}")]
-    VatTransitionReversedForPiece {
-        /// Le geste refusé (choisit le message).
-        geste: crate::repositories::vat_mode_transitions::GesteSurPiece,
-        /// La pièce.
-        piece: crate::repositories::vat_transfert::PieceRef,
-        /// La date de la dernière contre-passation d'une écriture de transition.
-        reversed_on: chrono::NaiveDate,
-        /// Les contre-passations des écritures de transition de la pièce.
-        journal_entry_ids: Vec<i64>,
-    },
-
     #[error("Différé de TVA incohérent (code {vat_code_id}, {reason})")]
     VatDeferredBalanceInconsistent {
         /// La pièce réglée.
@@ -3937,7 +3961,11 @@ impl DbError {
             Self::VatDeferredAccountAmbiguous { .. } => "VAT_DEFERRED_ACCOUNT_AMBIGUOUS",
             Self::VatDeferredBalanceInconsistent { .. } => "VAT_DEFERRED_BALANCE_INCONSISTENT",
             Self::VatTransitionPostedForPiece { .. } => "VAT_TRANSITION_POSTED_FOR_PIECE",
-            Self::VatTransitionReversedForPiece { .. } => "VAT_TRANSITION_REVERSED_FOR_PIECE",
+            Self::VatTransitionEntrySettled(_) => "VAT_TRANSITION_ENTRY_SETTLED",
+            Self::VatStatusToConfirm(_) => "VAT_STATUS_TO_CONFIRM",
+            Self::VatTransitionEntryOwnDate => "VAT_TRANSITION_ENTRY",
+            Self::VatTransitionAccountWithoutRole { .. } => "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT",
+            Self::VatTransitionPeriodFiled { .. } => "VAT_PERIOD_FILED",
             // ⚠️ Le code EXPOSÉ est celui du `ReversalBlocker` (huit valeurs) ;
             // celui-ci n'est que le repli générique du mapping structuré.
             Self::EntryNotReversable { .. } => "ENTRY_NOT_REVERSABLE",

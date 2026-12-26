@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use kesh_core::accounting::PriceType;
 use kesh_core::accounting::mentions_tva::{
     AvertissementAutoliquidation, CodeDeMention, LigneAutoliquidation, autoliquidation_effective,
@@ -30,7 +30,8 @@ use kesh_core::accounting::vat_lines::{
     self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, RaisonHorsMethode,
     RaisonNonServi, RefusDeCodeDeVente, ServiceDocumentsCodes, SourceProposition,
 };
-use kesh_core::accounting::vat_settings::StatutTva;
+use kesh_core::accounting::vat_settings::{MotifNonAssujetti, StatutTva, statut_a_confirmer};
+use kesh_core::types::format_two_decimals;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
@@ -195,6 +196,37 @@ pub fn code_du_groupe(lignes: &[crate::entities::NewJournalEntryLine]) -> HashMa
 /// `VAT_DOCUMENT_NOT_CODED` (AC-9), sans `line`.
 pub fn avertissement_document_non_code(raison: RaisonNonServi) -> Value {
     json!({ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": raison.code() } })
+}
+
+/// Story 87-8 — le statut TVA d'une facture à confirmer : sa raison, l'année de sa
+/// date et sa TVA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AvisStatutTva {
+    pub reason: MotifNonAssujetti,
+    pub year: i32,
+    pub vat_amount: Decimal,
+}
+
+impl AvisStatutTva {
+    /// `None` quand rien n'est à confirmer ([`statut_a_confirmer`]).
+    pub fn de(statut: &StatutTva, date: NaiveDate, tva: Decimal) -> Option<Self> {
+        statut_a_confirmer(statut, tva).map(|reason| Self {
+            reason,
+            year: date.year(),
+            vat_amount: tva,
+        })
+    }
+
+    /// `details` de l'avertissement et du refus, montant à deux décimales.
+    pub fn details(&self) -> Value {
+        json!({ "reason": self.reason.as_str(), "year": self.year,
+            "vatAmount": format_two_decimals(self.vat_amount) })
+    }
+
+    /// L'avertissement de document `VAT_STATUS_TO_CONFIRM`, sans `line`.
+    pub fn avertissement(&self) -> Value {
+        json!({ "code": "VAT_STATUS_TO_CONFIRM", "details": self.details() })
+    }
 }
 
 /// Les avertissements base × taux de l'écriture réelle (AC-6, AC-8), `line`

@@ -225,6 +225,7 @@ Rien d'assemblé ici (87-6b). Lignes visibles :
 - *Corrigé* : le refus d'un règlement dont le différé de TVA ne se solde pas dit la cause précise et le remède.
 - *Corrigé* : à la transition vers les contre-prestations reçues, une facture déjà passée du reçu au convenu n'est plus
   dite « déjà différée » : Kesh la signale avec la TVA en cause et demande de faire vérifier ce point avant le dépôt.
+  *(Remplacée par 87-7b1 : la facture est reprise, 2026-12-26.)*
 - *Corrigé* : annuler un encaissement d'avant le passage aux contre-prestations convenues remet sa TVA au différé, où le
   décompte ne la compte qu'au règlement suivant de la facture, à la période de ce règlement ; Kesh le dit à l'annulation, et la concordance de l'année le montre. De même à la validation
   d'une facture client ou fournisseur d'avant ce passage, faite après lui.

@@ -411,7 +411,8 @@ async fn aucune_proposition_refusee_en_effective_acceptee_hors_assujettissement(
         v["error"]["details"]["lines"],
         json!([{ "position": 1, "proposedVatCodeId": null, "proposedSource": null }])
     );
-    // Date non assujettie (2023) : ni exigence ni avertissement, écriture actuelle.
+    // Date non assujettie (2023) : aucune exigence, écriture actuelle ; la TVA facturée
+    // hors inscription est signalée (Story 87-8).
     sqlx::query(
         "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
          VALUES (?, 'normal', 'Taux fictif', '7.70', '2018-01-01', '2024-01-01')",
@@ -427,7 +428,10 @@ async fn aucune_proposition_refusee_en_effective_acceptee_hors_assujettissement(
     .await;
     let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
     assert_eq!(s, 200, "{v}");
-    assert_eq!(v["warnings"], json!([]));
+    assert_eq!(
+        v["warnings"],
+        json!([avis_tva("not_registered", 2023, "7.70")])
+    );
     let l = lignes_ecriture(&pool, v["journalEntryId"].as_i64().unwrap()).await;
     assert!(l.iter().all(|x| x.3.is_none()), "{l:?}");
     // Une ligne chiffrée à zéro n'est pas comptée.
@@ -1789,4 +1793,232 @@ async fn la_route_de_proposition_d_une_ligne_de_vente(pool: MySqlPool) {
     )
     .await;
     assert_eq!(s, 404);
+}
+
+// ---------------------------------------------------------------------------
+// Story 87-8 — l'avis « statut TVA à confirmer » avant de valider
+// ---------------------------------------------------------------------------
+
+/// `POST …/validate` au corps brut, par l'administrateur ou par `cle`.
+async fn valider_brut(m: &M, id: i64, corps: Option<&str>, cle: Option<&str>) -> (u16, Value) {
+    let mut r =
+        m.c.client
+            .post(format!("{}/api/v1/invoices/{id}/validate", m.c.base_url))
+            .bearer_auth(cle.unwrap_or(&m.c.admin));
+    if let Some(corps) = corps {
+        r = r
+            .header("content-type", "application/json")
+            .body(corps.to_string());
+    }
+    let r = r.send().await.unwrap();
+    (r.status().as_u16(), r.json().await.unwrap())
+}
+
+const A_CONFIRMER: Option<&str> = Some(r#"{"acknowledgeVatStatus":false}"#);
+const CONFIRME: Option<&str> = Some(r#"{"acknowledgeVatStatus":true}"#);
+
+fn avis_tva(raison: &str, annee: i32, tva: &str) -> Value {
+    json!({ "code": "VAT_STATUS_TO_CONFIRM",
+        "details": { "reason": raison, "year": annee, "vatAmount": tva } })
+}
+
+/// La société n'est plus inscrite à la TVA, à aucune date.
+async fn desinscrire(m: &M) {
+    for table in ["vat_years", "vat_registrations"] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE company_id = ?"))
+            .bind(m.c.seeded.company_id)
+            .execute(&m.c.pool)
+            .await
+            .unwrap();
+    }
+}
+
+async fn brouillon(m: &M, date: &str, taux: &str, code: Option<i64>) -> i64 {
+    let mut l = ligne("A", "100", taux);
+    l["vatCodeId"] = json!(code);
+    creer(m, facture(m, date, vec![l])).await["id"]
+        .as_i64()
+        .unwrap()
+}
+
+/// Ce qu'un refus ne doit pas changer : la facture, ses comptes de ligne, le compteur
+/// des numéros, les écritures et l'audit.
+async fn etat_avant_validation(m: &M, id: i64) -> Value {
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    let n =
+        async |sql: &str| -> i64 { sqlx::query_scalar(sql).fetch_one(&m.c.pool).await.unwrap() };
+    json!([
+        f["status"],
+        f["version"],
+        f["invoiceNumber"],
+        f["lines"][0]["revenueAccountId"],
+        n("SELECT CAST(COALESCE(SUM(next_number), 0) AS SIGNED) FROM invoice_number_sequences")
+            .await,
+        n("SELECT COUNT(*) FROM journal_entries").await,
+        nombre_de_traces(&m.c.pool).await,
+    ])
+}
+
+/// AC-0, AC-1, AC-3, AC-4 — TVA facturée hors inscription, puis année inscrite non
+/// réglée (vente exclue, sans TVA, puis vente à 8,1 %) : `false` demande la
+/// confirmation et n'écrit rien ; `true` valide, avertit et laisse sa trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_statut_tva_se_confirme_avant_la_validation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let exclu = code(&pool, cid, ("EXCLU", "CH"), "sale", Some(230), None).await;
+    let mut cas = vec![
+        (
+            brouillon(&m, "2027-03-10", "0", Some(exclu)).await,
+            avis_tva("year_not_set", 2027, "0.00"),
+        ),
+        (
+            brouillon(&m, "2027-03-11", "8.1", None).await,
+            avis_tva("year_not_set", 2027, "8.10"),
+        ),
+    ];
+    // Avant l'inscription de 2024.
+    taux_2018_2023(&pool, cid).await;
+    cas.push((
+        brouillon(&m, "2023-03-10", "7.7", None).await,
+        avis_tva("not_registered", 2023, "7.70"),
+    ));
+    for (id, avis) in cas {
+        let avant = etat_avant_validation(&m, id).await;
+        let (s, r) = valider_brut(&m, id, A_CONFIRMER, None).await;
+        assert_eq!(
+            (s, code_erreur(&r)),
+            (409, "VAT_STATUS_TO_CONFIRM"),
+            "{avis} : {r}"
+        );
+        assert_eq!(r["error"]["details"], avis["details"]);
+        let (s, r) = valider_brut(&m, id, Some(r#"{"acknowledgeVatStatus":"oui"}"#), None).await;
+        assert_eq!((s, code_erreur(&r)), (400, "VALIDATION_ERROR"), "{r}");
+        assert_eq!(etat_avant_validation(&m, id).await, avant, "{avis}");
+        let (s, v) = valider_brut(&m, id, CONFIRME, None).await;
+        assert_eq!(s, 200, "{v}");
+        assert_eq!(v["warnings"], json!([avis]));
+        let audit = trace(&pool, "invoice.validated", id).await;
+        assert_eq!(audit["vatWarnings"], json!([avis]), "{audit}");
+        assert_eq!(audit["vatStatusAcknowledged"], true, "{audit}");
+    }
+}
+
+/// AC-2, AC-4 — sans le booléen, rien n'est refusé : la facture se valide comme avant,
+/// par une clé d'API aussi ; l'avis est à la réponse et à l'audit, sans accord.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sans_le_booleen_la_validation_avertit_seulement(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    desinscrire(&m).await;
+    let (cle, key_hash) = kesh_api::auth::api_key::generate_pat();
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::api_keys::create_in_tx(
+        &mut tx,
+        kesh_db::entities::NewApiKey {
+            company_id: m.c.seeded.company_id,
+            created_by_user_id: m.c.seeded.admin_user_id,
+            name: "clé d'écriture".into(),
+            key_hash,
+            scope: kesh_db::entities::ApiKeyScope::ReadWrite,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let avis = json!([avis_tva("not_registered", 2025, "8.10")]);
+    let a = &m.c.seeded.accounts;
+    for (corps, cle) in [
+        (None, None),
+        (Some(""), None),
+        (Some("{}"), Some(cle.as_str())),
+        (Some(r#"{"acknowledgeVatStatus":null}"#), None),
+    ] {
+        let id = brouillon(&m, "2025-03-10", "8.1", None).await;
+        let (s, v) = valider_brut(&m, id, corps, cle).await;
+        assert_eq!(s, 200, "{corps:?} : {v}");
+        assert_eq!(v["warnings"], avis, "{corps:?}");
+        let l = lignes_ecriture(&pool, v["journalEntryId"].as_i64().unwrap()).await;
+        assert_eq!(
+            l,
+            vec![
+                (a["1100"], dec!(108.10), dec!(0), None, None, None),
+                (a["3000"], dec!(0), dec!(100), None, None, None),
+                (m.c.tva_due, dec!(0), dec!(8.10), None, None, None),
+            ]
+        );
+        let audit = trace(&pool, "invoice.validated", id).await;
+        assert_eq!(audit["vatWarnings"], avis, "{audit}");
+        assert!(audit.get("vatStatusAcknowledged").is_none(), "{audit}");
+    }
+}
+
+/// AC-4, AC-6 — aucun avis ailleurs, et `true` n'y laisse aucune trace : société non
+/// inscrite à 0 %, année réglée (effective, TDFN, reçu non servi). L'ordre des refus :
+/// un code imposable hors inscription avant l'avis, l'exercice absent après lui.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn aucun_avis_sans_objet_et_l_ordre_des_refus(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let sans_avis = async |id: i64, attendus: Value| {
+        for corps in [A_CONFIRMER, CONFIRME] {
+            let (s, v) = valider_brut(&m, id, corps, None).await;
+            assert_eq!(s, 200, "{v}");
+            assert_eq!(v["warnings"], attendus);
+            let audit = trace(&pool, "invoice.validated", id).await;
+            assert!(audit.get("vatStatusAcknowledged").is_none(), "{audit}");
+            assert_eq!(
+                audit.get("vatWarnings").is_some(),
+                attendus != json!([]),
+                "{audit}"
+            );
+            if corps == A_CONFIRMER {
+                let (s, r) = post(
+                    &m.c,
+                    &format!("/api/v1/invoices/{id}/unvalidate"),
+                    json!({ "version": v["version"] }),
+                )
+                .await;
+                assert_eq!(s, 200, "{r}");
+            }
+        }
+    };
+    let id = brouillon(&m, "2025-03-10", "8.1", Some(m.codes.normal)).await;
+    sans_avis(id, json!([])).await;
+    passer_en_tdfn(&pool, cid, 2025).await;
+    let id = brouillon(&m, "2025-03-11", "0", Some(m.codes.export)).await;
+    sans_avis(id, json!([])).await;
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2024-12-01', \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = brouillon(&m, "2025-03-12", "8.1", Some(m.codes.normal)).await;
+    let non_codee =
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "received" } }]);
+    sans_avis(id, non_codee).await;
+
+    // Exercice absent (2035) : l'avis d'abord, le refus de l'exercice ensuite.
+    let id = brouillon(&m, "2035-03-10", "0", None).await;
+    for (corps, attendu) in [
+        (A_CONFIRMER, (409, "VAT_STATUS_TO_CONFIRM")),
+        (CONFIRME, (400, "FISCAL_YEAR_INVALID")),
+    ] {
+        let (s, r) = valider_brut(&m, id, corps, None).await;
+        assert_eq!((s, code_erreur(&r)), attendu, "{r}");
+    }
+
+    let codee = brouillon(&m, "2025-03-10", "8.1", Some(m.codes.normal)).await;
+    let a_zero = brouillon(&m, "2025-03-10", "0", None).await;
+    desinscrire(&m).await;
+    let (s, r) = valider_brut(&m, codee, A_CONFIRMER, None).await;
+    assert_eq!(
+        (s, code_erreur(&r)),
+        (400, "VAT_CODE_NOT_REGISTERED"),
+        "{r}"
+    );
+    sans_avis(a_zero, json!([])).await;
 }

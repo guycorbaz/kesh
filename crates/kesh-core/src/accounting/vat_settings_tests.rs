@@ -1669,3 +1669,31 @@ fn la_regle_etrangere_extraite_n_a_pas_change_pour_l_inscription() {
     );
     assert!(valider_champs_inscription(de, d(2024, 1, 1), None, "DE 123").is_err());
 }
+
+/// 87-8, T-1 (AC-1) : les deux motifs et « assujetti », TVA nulle ou non.
+#[test]
+fn statut_a_confirmer_selon_le_motif_et_la_tva() {
+    let non = |motif| StatutTva::NonAssujetti { motif };
+    let assujetti = StatutTva::Assujetti {
+        inscription: ins(1, d(2000, 1, 1), None),
+        reglage: an(2027, E, Q),
+    };
+    let (hors, annee) = (
+        MotifNonAssujetti::HorsInscription,
+        MotifNonAssujetti::AnneeNonReglee,
+    );
+    for (statut, tva, attendu) in [
+        (non(hors), 0, None),
+        (non(hors), 1, Some(hors)),
+        (non(annee), 0, Some(annee)),
+        (non(annee), 1, Some(annee)),
+        (assujetti.clone(), 0, None),
+        (assujetti, 1, None),
+    ] {
+        assert_eq!(
+            statut_a_confirmer(&statut, Decimal::new(tva, 2)),
+            attendu,
+            "{statut:?}, {tva}"
+        );
+    }
+}

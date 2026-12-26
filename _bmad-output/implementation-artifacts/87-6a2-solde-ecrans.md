@@ -176,7 +176,7 @@ Rien d'assemblé ici (87-6b). Lignes visibles :
 - *Ajouté* : le rapprochement montre l'écart entre le montant payé et l'acompte facturé.
 - *Modifié* : la version remplacée d'un décompte annuel dit que la différence du rectificatif se paie à part.
 - *Corrigé* : l'écran de la transition signale, avant et après la confirmation, les factures dont Kesh ne re-diffère
-  pas la TVA.
+  pas la TVA. *(Remplacée par 87-7b1 : la facture est reprise, 2026-12-26.)*
 - *Modifié* : la fenêtre des attributs d'une écriture de transition ne propose plus de corriger le code TVA.
 - *Ajouté* : annuler, après la transition, un encaissement antérieur affiche un avertissement sur la fiche de la facture ;
   la concordance montre le montant resté au compte différé.

@@ -20,7 +20,7 @@
 //! celui-ci : [`transition_de_methode`] en est le point d'entrée nommé, non servi
 //! (C-3a-18, C-0-19). Aucune I/O.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use chrono::NaiveDate;
@@ -159,17 +159,17 @@ pub struct PieceTransition {
     pub id: i64,
 }
 
-/// Une ligne codée `tax` ou `base` de l'écriture d'origine de la pièce.
+/// Une ligne codée de l'écriture d'origine de la pièce, ou de ses transitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LigneDeLaPiece {
     pub code_id: i64,
     pub compte_id: i64,
-    /// [`VatLineRole::Tax`] ou [`VatLineRole::Base`] (les autres rôles ne sont
-    /// pas lus dans `ventes`).
+    /// `tax` ou `base` ([`PieceOuverte::ventes`], [`Passages::tva`]),
+    /// `tax_deferred` ou `base_deferred` ([`PieceOuverte::differees`]).
     pub role: VatLineRole,
-    /// Le côté de la ligne : pour une ligne `tax`, celui du rôle de son compte
-    /// (`VatPayable` → vente, sinon achat : une acquisition a les deux) ; pour
-    /// une ligne `base`, le côté naturel de la pièce.
+    /// Le côté de la ligne : pour une ligne de TVA, celui de son compte (une
+    /// acquisition a les deux) ; pour une ligne de base, le côté naturel de la
+    /// pièce.
     pub cote: Cote,
     /// Le montant, positif dans le sens du côté.
     pub montant: Decimal,
@@ -189,134 +189,247 @@ pub struct PieceOuverte {
     /// (AC-2).
     pub codee: bool,
     /// Les lignes de rôle `tax` et `base` de l'écriture d'origine (non vides
-    /// pour une pièce codée en convenu seulement).
+    /// pour une pièce codée en convenu seulement), la TVA d'importation exclue.
     pub ventes: Vec<LigneDeLaPiece>,
+    /// Story 87-7b1 — ses lignes `tax_deferred` et `base_deferred` (pièce écrite
+    /// en reçu).
+    pub differees: Vec<LigneDeLaPiece>,
     /// Le reste différé lu par 87-2a, par côté ; vide = aucune ligne différée.
     pub restes: BTreeMap<Cote, RestesDuCote>,
     /// `true` si la lecture du reste a refusé (`VAT_DEFERRED_BALANCE_INCONSISTENT`,
     /// AC-4 de 87-2a) : la pièce est ignorée `inconsistent_remaining`, l'écart se
     /// voit à la concordance.
     pub restes_incoherents: bool,
-    /// Story 87-6a1 (AC-10) — `Some` pour une pièce **écrite en reçu** dont les
-    /// écritures de transition (somme signée, vivantes et contre-passations
-    /// comprises) **sortent** la TVA ou la base du différé : reçu → convenu
-    /// passée, non contre-passée. Si le différé porte moins que son reste dû
-    /// ([`parts_a_reprendre`] non vide — reste nul, ou part remise au différé par
-    /// une annulation d'après la transition, revue P1 M-3), la pièce est signalée
-    /// `redeferral_required`, non plus `already_deferred`. `None` pour toute autre
-    /// pièce.
-    pub sortie_du_differe: Option<SortieDuDiffere>,
+    /// Story 87-7b1 — ce que ses transitions vivantes ont fait ; vide pour une
+    /// pièce jamais transitionnée.
+    pub passages: Passages,
 }
 
-/// Story 87-6a1 (AC-10) — ce que le dépôt lit d'une pièce écrite en reçu dont une
-/// transition reçu → convenu vivante a sorti la TVA du différé.
+/// Story 87-7b1 (AC-1, AC-2) — les écritures de transition **vivantes** d'une
+/// pièce, et ses règlements en cours.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SortieDuDiffere {
-    /// Les lignes **différées** de l'écriture d'origine (`base_deferred`,
-    /// `tax_deferred`), jamais celles des écritures de transition : `tax_deferred`
-    /// au côté du rôle de son compte différé (`VatPayableDeferred` → vente,
-    /// sinon achat pour une facture fournisseur ; toujours vente pour une facture
-    /// client), `base_deferred` au côté naturel de la pièce ; montants positifs
-    /// dans le sens du côté.
-    pub lignes: Vec<LigneDeLaPiece>,
-    /// Par (côté, code), le compte de TVA **ordinaire** où la transition vivante
-    /// a passé l'impôt (lignes `tax` de ses écritures).
-    pub comptes_tva: BTreeMap<(Cote, i64), i64>,
-    /// Story 87-6a1 (revue P1, M-3) — par (côté, code), `(base, impôt)` que les
-    /// écritures de transition (somme signée) ont **sortis** du différé, positifs ;
-    /// la borne de ce que [`parts_a_reprendre`] peut demander de re-différer.
-    pub sorties: BTreeMap<(Cote, i64), (Decimal, Decimal)>,
+pub struct Passages {
+    /// Par (côté, code), `(base, impôt)` net **apporté** au différé, tous comptes
+    /// confondus : positif vers le reçu, négatif vers le convenu.
+    pub apport_impose: BTreeMap<(Cote, i64), (Decimal, Decimal)>,
+    /// Pour un code sans impôt, la base nette apportée, par (code, compte).
+    pub apport_base: BTreeMap<(i64, i64), Decimal>,
+    /// Leurs lignes `tax`, dans l'ordre de passage : positives quand elles
+    /// déclarent, négatives quand elles retirent.
+    pub tva: Vec<LigneDeLaPiece>,
+    /// Le nombre de règlements en cours : un centime d'arrondi par règlement.
+    pub reglements: u32,
 }
 
-/// Story 87-6a1 (AC-10) — une entrée de `toReverse` : la TVA (ou la base, pour un
-/// code sans impôt) qu'une transition convenu → reçu aurait dû re-différer, au
-/// reste dû actuel, par (côté, code).
+impl Passages {
+    /// `true` si aucune transition vivante ne porte sur la pièce.
+    fn aucun(&self) -> bool {
+        self.apport_impose.is_empty() && self.apport_base.is_empty() && self.tva.is_empty()
+    }
+}
+
+/// Story 87-7b1 (AC-1) — une part de la TVA (ou de la base) du reste dû qui est à
+/// un compte **ordinaire**, donc déjà déclarée.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PartAReprendre {
+pub struct PartOrdinaire {
     pub cote: Cote,
     pub code_id: i64,
-    /// Le compte ordinaire où la transition reçu → convenu a passé l'impôt de ce
-    /// code de ce côté ; `None` pour un code sans impôt (ou un compte non lu).
-    pub compte_tva: Option<i64>,
-    /// La base au prorata du reste dû (portée une seule fois, du côté de la ligne
-    /// `base_deferred` ; `0` pour l'autre côté d'une acquisition).
-    pub base: Decimal,
-    /// L'impôt au prorata du reste dû (`0` pour un code sans impôt).
+    /// Le compte de TVA ; pour un code sans impôt, le compte de produit ou de
+    /// charge.
+    pub compte_id: i64,
+    /// `0` pour un code sans impôt.
     pub impot: Decimal,
+    /// La base (la même des deux côtés d'une acquisition).
+    pub base: Decimal,
 }
 
-/// Story 87-6a1 (AC-10) — `toReverse` d'une pièce signalée : par (côté, code),
-/// **l'écart** entre ce que le différé devrait porter au reste dû — les lignes
-/// différées de l'écriture d'origine au prorata **une seule fois**
-/// (`au_prorata(x, ttc, du)`, reste dû actuel, au centime) — et ce qu'il porte
-/// (`p.restes`), borné par ce que les transitions en ont sorti
-/// ([`SortieDuDiffere::sorties`]) et jamais négatif ; triées par (code, côté).
-/// Une entrée nulle (base et impôt) n'est pas rendue.
+/// Story 87-7b1 (AC-1) — la part **ordinaire** du reste dû d'une pièce, par (côté,
+/// code, compte). Pour l'impôt comme pour la base :
 ///
-/// Revue P1 (M-3) : le reste nul (la pièce transitionnée telle quelle) en est le
-/// cas particulier — l'écart y vaut le prorata entier ; un encaissement d'avant la
-/// transition annulé après elle remet une part au différé, et l'écart n'est plus
-/// que la part que la transition a déclarée. Un écart négatif (le différé porte
-/// plus que le prorata) n'est pas signalé ; à l'arrondi près, l'écart peut
-/// valoir un centime (angle mort A-8).
-pub fn parts_a_reprendre(p: &PieceOuverte, s: &SortieDuDiffere) -> Vec<PartAReprendre> {
+/// ```text
+/// attendu   = écriture d'origine × reste dû / TTC   (un seul prorata, au centime)
+/// ordinaire = max(0, min(attendu − différé, plafond))
+/// plafond   = ce que l'origine a mis au compte ordinaire − apport net des transitions
+/// ```
+///
+/// Un complément d'un centime par règlement au plus, quand le différé n'est pas
+/// nul, est un arrondi et compte pour nul. Le compte se lit par une **pile** : les
+/// lignes `tax` de l'origine puis des transitions s'y rejouent dans l'ordre, et la
+/// part se prend au sommet ; la base se partage alors au prorata de l'impôt pris à
+/// chaque compte, le dernier prenant le reste.
+///
+/// Une pièce écrite au convenu et jamais transitionnée garde le calcul d'origine :
+/// chaque compte au prorata du reste dû.
+pub fn parts_ordinaires(p: &PieceOuverte) -> Vec<PartOrdinaire> {
     if p.ttc <= Decimal::ZERO || p.du <= Decimal::ZERO {
         return Vec::new();
     }
-    let mut sommes: BTreeMap<(i64, Cote), (Decimal, Decimal)> = BTreeMap::new();
-    for l in &s.lignes {
-        let e = sommes
-            .entry((l.code_id, l.cote))
-            .or_insert((Decimal::ZERO, Decimal::ZERO));
-        match l.role {
-            VatLineRole::BaseDeferred => e.0 += l.montant,
-            VatLineRole::TaxDeferred => e.1 += l.montant,
-            VatLineRole::Base | VatLineRole::Tax => {}
+    let du_reste = |x: Decimal| au_centime(au_prorata(x, p.ttc, p.du));
+    let intacte = p.differees.is_empty() && p.passages.aucun() && !p.a_un_reste();
+    let tolerance = Decimal::new(i64::from(p.passages.reglements), 2);
+    let complement = |attendu: Decimal, differe: Decimal, plafond: Decimal| {
+        let x = (attendu - differe).min(plafond).max(Decimal::ZERO);
+        if !differe.is_zero() && x <= tolerance {
+            Decimal::ZERO
+        } else {
+            x
         }
-    }
-    let part = |x: Decimal| {
-        let mut y = au_centime(au_prorata(x, p.ttc, p.du));
-        y.rescale(2);
-        y
     };
-    // Ce que le différé porte, par (code, côté) : `(base, impôt)`.
-    let mut portes: BTreeMap<(i64, Cote), (Decimal, Decimal)> = BTreeMap::new();
-    for (cote, r) in &p.restes {
-        for i in &r.imposes {
-            let e = portes.entry((i.code_id, *cote)).or_default();
-            e.0 += i.base;
-            e.1 += i.impot;
-        }
-        for x in &r.sans_impot {
-            portes.entry((x.code_id, *cote)).or_default().0 += x.base;
-        }
-    }
-    let ecart = |attendu: Decimal, porte: Decimal, sorti: Decimal| {
-        let mut y = (attendu - porte).min(sorti).max(Decimal::ZERO);
-        y.rescale(2);
-        y
+    let toutes = || p.ventes.iter().chain(&p.differees);
+    let somme = |lignes: &[LigneDeLaPiece], f: &dyn Fn(&LigneDeLaPiece) -> bool| -> Decimal {
+        lignes.iter().filter(|l| f(l)).map(|l| l.montant).sum()
     };
-    sommes
-        .into_iter()
-        .filter_map(|((code_id, cote), (base, impot))| {
-            let (pb, pi) = portes.get(&(code_id, cote)).copied().unwrap_or_default();
-            let (sb, si) = s.sorties.get(&(cote, code_id)).copied().unwrap_or_default();
-            let (base, impot) = (ecart(part(base), pb, sb), ecart(part(impot), pi, si));
-            if base.is_zero() && impot.is_zero() {
-                return None;
+    let imposes: BTreeSet<(Cote, i64)> = toutes()
+        .filter(|l| l.role.is_tax())
+        .map(|l| (l.cote, l.code_id))
+        .collect();
+    let mut parts = Vec::new();
+    for (cote, code_id) in &imposes {
+        let taxe = |l: &LigneDeLaPiece| l.role.is_tax() && (l.cote, l.code_id) == (*cote, *code_id);
+        let assiette = |l: &LigneDeLaPiece| !l.role.is_tax() && l.code_id == *code_id;
+        let (oi, ob) = (somme(&p.ventes, &taxe), somme(&p.ventes, &assiette));
+        let repartie: Vec<(i64, Decimal, Decimal)> = if intacte {
+            let mut par_compte: BTreeMap<i64, Decimal> = BTreeMap::new();
+            for l in p.ventes.iter().filter(|l| taxe(l)) {
+                *par_compte.entry(l.compte_id).or_default() += l.montant;
             }
-            let compte_tva = if impot.is_zero() {
-                None
-            } else {
-                s.comptes_tva.get(&(cote, code_id)).copied()
-            };
-            Some(PartAReprendre {
-                cote,
+            partager_la_base(ob, &par_compte)
+                .into_iter()
+                .map(|(c, i, b)| (c, du_reste(i), du_reste(b)))
+                .collect()
+        } else {
+            let (porte_i, porte_b) = p
+                .restes
+                .get(cote)
+                .and_then(|r| r.imposes.iter().find(|i| i.code_id == *code_id))
+                .map_or((Decimal::ZERO, Decimal::ZERO), |i| (i.impot, i.base));
+            let (apport_b, apport_i) = p
+                .passages
+                .apport_impose
+                .get(&(*cote, *code_id))
+                .copied()
+                .unwrap_or_default();
+            let di = somme(&p.differees, &taxe);
+            let db = somme(&p.differees, &assiette);
+            let impot = complement(du_reste(oi + di), porte_i, oi - apport_i);
+            let base = complement(du_reste(ob + db), porte_b, ob - apport_b);
+            if impot.is_zero() || base.is_zero() {
+                continue;
+            }
+            let pile = p.ventes.iter().chain(&p.passages.tva).filter(|l| taxe(l));
+            partager_la_base(base, &prendre_au_sommet(pile, impot))
+        };
+        parts.extend(
+            repartie
+                .into_iter()
+                .filter(|(_, i, b)| *i > Decimal::ZERO && *b > Decimal::ZERO)
+                .map(|(compte_id, impot, base)| PartOrdinaire {
+                    cote: *cote,
+                    code_id: *code_id,
+                    compte_id,
+                    impot,
+                    base,
+                }),
+        );
+    }
+    let naturel = p.piece.genre.cote();
+    let sans_impot: BTreeSet<(i64, i64)> = toutes()
+        .filter(|l| !l.role.is_tax() && !imposes.iter().any(|(_, c)| *c == l.code_id))
+        .map(|l| (l.code_id, l.compte_id))
+        .collect();
+    for (code_id, compte_id) in sans_impot {
+        let du_code = |l: &LigneDeLaPiece| (l.code_id, l.compte_id) == (code_id, compte_id);
+        let ordinaire = somme(&p.ventes, &du_code);
+        let porte = p.restes.get(&naturel).map_or(Decimal::ZERO, |r| {
+            r.sans_impot
+                .iter()
+                .filter(|x| (x.code_id, x.compte_id) == (code_id, compte_id))
+                .map(|x| x.base)
+                .sum()
+        });
+        let apport = p
+            .passages
+            .apport_base
+            .get(&(code_id, compte_id))
+            .copied()
+            .unwrap_or_default();
+        let base = complement(
+            du_reste(ordinaire + somme(&p.differees, &du_code)),
+            porte,
+            ordinaire - apport,
+        );
+        if !base.is_zero() {
+            parts.push(PartOrdinaire {
+                cote: naturel,
                 code_id,
-                compte_tva,
+                compte_id,
+                impot: Decimal::ZERO,
                 base,
-                impot,
-            })
+            });
+        }
+    }
+    parts
+}
+
+/// Rejoue les lignes `tax` comme une pile (une ligne positive s'ajoute au sommet,
+/// une négative se prend sur le même compte, en partant du sommet), puis prend
+/// `part` au sommet : le montant pris à chaque compte.
+fn prendre_au_sommet<'a>(
+    lignes: impl Iterator<Item = &'a LigneDeLaPiece>,
+    part: Decimal,
+) -> BTreeMap<i64, Decimal> {
+    fn retirer(
+        pile: &mut [(i64, Decimal)],
+        mut reste: Decimal,
+        compte: Option<i64>,
+        mut pris: impl FnMut(i64, Decimal),
+    ) {
+        for (c, m) in pile.iter_mut().rev() {
+            if compte.is_none_or(|x| x == *c) {
+                let x = reste.min(*m);
+                *m -= x;
+                reste -= x;
+                if !x.is_zero() {
+                    pris(*c, x);
+                }
+            }
+        }
+    }
+    let mut pile: Vec<(i64, Decimal)> = Vec::new();
+    for l in lignes {
+        if l.montant > Decimal::ZERO {
+            pile.push((l.compte_id, l.montant));
+        } else {
+            retirer(&mut pile, -l.montant, Some(l.compte_id), |_, _| {});
+        }
+    }
+    let mut par_compte: BTreeMap<i64, Decimal> = BTreeMap::new();
+    retirer(&mut pile, part, None, |c, x| {
+        *par_compte.entry(c).or_default() += x;
+    });
+    par_compte
+}
+
+/// Partage la base d'un code au prorata de l'impôt de chaque compte, le dernier
+/// prenant le reste : `(compte, impôt, base)`.
+fn partager_la_base(
+    base: Decimal,
+    impots: &BTreeMap<i64, Decimal>,
+) -> Vec<(i64, Decimal, Decimal)> {
+    let total: Decimal = impots.values().copied().sum();
+    let mut restante = base;
+    let n = impots.len();
+    impots
+        .iter()
+        .enumerate()
+        .map(|(k, (compte, impot))| {
+            let b = if k + 1 == n || total.is_zero() {
+                restante
+            } else {
+                au_prorata(base, total, *impot)
+            };
+            restante -= b;
+            (*compte, *impot, b)
         })
         .collect()
 }
@@ -333,15 +446,10 @@ impl PieceOuverte {
 pub enum MotifIgnore {
     /// Pièce sans code : à recoder d'abord (Epic 82).
     NonCodee,
-    /// Pièce qui a déjà un reste différé (convenu → reçu).
+    /// Convenu → reçu : la TVA du reste dû est déjà toute au compte différé.
     DejaDifferee,
     /// Reste incohérent (refus de 87-2a) : l'écart se voit à la concordance.
     ResteIncoherent,
-    /// Story 87-6a1 (AC-10) — pièce écrite en reçu, passée au convenu par une
-    /// transition vivante (sa TVA déclarée comme en convenu) et encore ouverte :
-    /// Kesh ne la re-diffère pas, il la signale avec la TVA en cause
-    /// ([`PieceIgnoree::a_reprendre`]) ; l'automatisation est à la Story 87-7.
-    ReDiffererRequis,
 }
 
 impl MotifIgnore {
@@ -351,7 +459,6 @@ impl MotifIgnore {
             Self::NonCodee => "not_coded",
             Self::DejaDifferee => "already_deferred",
             Self::ResteIncoherent => "inconsistent_remaining",
-            Self::ReDiffererRequis => "redeferral_required",
         }
     }
 }
@@ -362,9 +469,6 @@ pub struct PieceIgnoree {
     pub piece: PieceTransition,
     pub label: String,
     pub motif: MotifIgnore,
-    /// Story 87-6a1 (AC-10) — `toReverse`, non vide pour le seul motif
-    /// [`MotifIgnore::ReDiffererRequis`] (hors forme canonique).
-    pub a_reprendre: Vec<PartAReprendre>,
 }
 
 /// Un lot de parts = **un appel** de `lignes_de_transfert` (C-3a-20) : un côté,
@@ -476,7 +580,6 @@ pub fn proposer(
             piece: p.piece,
             label: p.label.clone(),
             motif,
-            a_reprendre: Vec::new(),
         };
         if p.restes_incoherents {
             sortie.ignorees.push(ignorer(MotifIgnore::ResteIncoherent));
@@ -488,33 +591,14 @@ pub fn proposer(
                     sortie.ignorees.push(ignorer(MotifIgnore::NonCodee));
                     continue;
                 }
-                // Story 87-6a1 (AC-10) — écrite en reçu, sortie du différé par une
-                // transition reçu → convenu vivante, et le différé porte moins que
-                // son reste dû (revue P1, M-3 : l'écart, reste nul compris) : sa
-                // TVA est déclarée comme en convenu ; Kesh ne la re-diffère pas, il
-                // la signale (et n'écrit rien pour elle).
-                if !p.restes.is_empty()
-                    && let Some(s) = &p.sortie_du_differe
-                {
-                    let a_reprendre = parts_a_reprendre(p, s);
-                    if !a_reprendre.is_empty() {
-                        sortie.ignorees.push(PieceIgnoree {
-                            a_reprendre,
-                            ..ignorer(MotifIgnore::ReDiffererRequis)
-                        });
-                        continue;
-                    }
-                }
-                // Un reste non nul (transition déjà passée), ou une pièce écrite
-                // en différé (lignes différées, aucune ligne `tax`/`base` :
-                // reçu → convenu → reçu, revue de l'étape 0, L5) : déjà différée.
-                // Une transition contre-passée laisse un reste nul et des lignes
-                // `tax`/`base` : la pièce se propose de nouveau.
-                if p.a_un_reste() || (!p.restes.is_empty() && p.ventes.is_empty()) {
+                let lots = lots_convenu_vers_recu(p, comptes);
+                // Story 87-7b1 — aucune part ordinaire à reprendre : le reste dû
+                // est tout au différé, ou la pièce est écrite en reçu.
+                if lots.is_empty() && (p.a_un_reste() || !p.differees.is_empty()) {
                     sortie.ignorees.push(ignorer(MotifIgnore::DejaDifferee));
                     continue;
                 }
-                lots_convenu_vers_recu(p, comptes)
+                lots
             }
             SensTransition::RecuVersConvenu => {
                 if p.restes.is_empty() && !p.codee {
@@ -543,100 +627,41 @@ pub fn proposer(
     sortie
 }
 
-/// Convenu → reçu : la part **encore due** de chaque code, `au_prorata(x, ttc,
-/// du)` (arrondi au centime un à un, comme 87-2a), en lots par (côté, compte de
-/// la ligne `tax` d'origine) ; les parts sans impôt vont au premier lot du côté
+/// Convenu → reçu : la part ordinaire du reste dû ([`parts_ordinaires`]), en lots
+/// par (côté, compte de TVA) ; les parts sans impôt vont au premier lot du côté
 /// naturel, ou dans un lot à part (`compte_tva_origine = None`).
 fn lots_convenu_vers_recu(p: &PieceOuverte, comptes: ComptesCibles) -> Vec<LotDeParts> {
-    if p.ttc <= Decimal::ZERO || p.du <= Decimal::ZERO {
-        return Vec::new();
-    }
-    let part = |x: Decimal| au_centime(au_prorata(x, p.ttc, p.du));
-    let naturel = p.piece.genre.cote();
-    // Impôt par (côté, code, compte de TVA) ; base par code et par compte.
-    let mut impots: BTreeMap<(Cote, i64), BTreeMap<i64, Decimal>> = BTreeMap::new();
-    let mut bases: BTreeMap<i64, BTreeMap<i64, Decimal>> = BTreeMap::new();
-    for l in &p.ventes {
-        match l.role {
-            VatLineRole::Tax => {
-                *impots
-                    .entry((l.cote, l.code_id))
-                    .or_default()
-                    .entry(l.compte_id)
-                    .or_insert(Decimal::ZERO) += l.montant;
-            }
-            VatLineRole::Base => {
-                *bases
-                    .entry(l.code_id)
-                    .or_default()
-                    .entry(l.compte_id)
-                    .or_insert(Decimal::ZERO) += l.montant;
-            }
-            VatLineRole::BaseDeferred | VatLineRole::TaxDeferred => {}
-        }
-    }
     let mut lots: BTreeMap<(Cote, Option<i64>), LotDeParts> = BTreeMap::new();
-    for ((cote, code_id), par_compte) in &impots {
-        let base_code: Decimal = bases
-            .get(code_id)
-            .map_or(Decimal::ZERO, |b| b.values().copied().sum());
-        let impot_code: Decimal = par_compte.values().copied().sum();
-        let differe = match cote {
-            Cote::Vente => comptes.differe_vente,
-            Cote::Achat => comptes.differe_achat,
-        }
-        .unwrap_or(COMPTE_NON_RESOLU);
-        // Un code dont l'impôt est sur plusieurs comptes (rare) : sa base se
-        // partage au prorata de l'impôt de chaque compte, le dernier prenant le
-        // reste (la somme des bases reste celle du code).
-        let n = par_compte.len();
-        let mut base_restante = base_code;
-        for (k, (compte, impot)) in par_compte.iter().enumerate() {
-            let base = if k + 1 == n || impot_code.is_zero() {
-                base_restante
-            } else {
-                au_prorata(base_code, impot_code, *impot)
-            };
-            base_restante -= base;
-            let (pi, pb) = (part(*impot), part(base));
-            if pi <= Decimal::ZERO || pb <= Decimal::ZERO {
-                continue;
-            }
-            lots.entry((*cote, Some(*compte)))
-                .or_insert_with(|| LotDeParts {
-                    cote: *cote,
-                    compte_tva_origine: Some(*compte),
-                    parts_imposees: Vec::new(),
-                    parts_sans_impot: Vec::new(),
-                })
-                .parts_imposees
-                .push(PartImposee {
-                    code_id: *code_id,
-                    compte_differe_id: differe,
-                    impot: pi,
-                    base: pb,
-                });
-        }
-    }
-    let codes_imposes: std::collections::BTreeSet<i64> =
-        impots.keys().map(|(_, code)| *code).collect();
     let mut sans_impot = Vec::new();
-    for (code_id, par_compte) in &bases {
-        if codes_imposes.contains(code_id) {
+    for x in parts_ordinaires(p) {
+        if x.impot.is_zero() {
+            sans_impot.push(PartSansImpot {
+                code_id: x.code_id,
+                compte_id: x.compte_id,
+                base: x.base,
+            });
             continue;
         }
-        for (compte_id, base) in par_compte {
-            let pb = part(*base);
-            if pb <= Decimal::ZERO {
-                continue;
-            }
-            sans_impot.push(PartSansImpot {
-                code_id: *code_id,
-                compte_id: *compte_id,
-                base: pb,
+        let differe = match x.cote {
+            Cote::Vente => comptes.differe_vente,
+            Cote::Achat => comptes.differe_achat,
+        };
+        lots.entry((x.cote, Some(x.compte_id)))
+            .or_insert_with(|| LotDeParts {
+                cote: x.cote,
+                compte_tva_origine: Some(x.compte_id),
+                parts_imposees: Vec::new(),
+                parts_sans_impot: Vec::new(),
+            })
+            .parts_imposees
+            .push(PartImposee {
+                code_id: x.code_id,
+                compte_differe_id: differe.unwrap_or(COMPTE_NON_RESOLU),
+                impot: x.impot,
+                base: x.base,
             });
-        }
     }
+    let naturel = p.piece.genre.cote();
     let mut lots: Vec<LotDeParts> = lots.into_values().collect();
     if !sans_impot.is_empty() {
         match lots.iter_mut().find(|l| l.cote == naturel) {

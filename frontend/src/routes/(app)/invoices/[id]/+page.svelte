@@ -322,6 +322,7 @@
 		validateMissingCodes = [];
 		validateRefusedLine = null;
 		validateRefusalSegments = null;
+		vatStatusNotice = null;
 	}
 	let loading = $state(true);
 	let errorMsg = $state('');
@@ -340,6 +341,19 @@
 	let validateError = $state('');
 	/** Story 87-1b (AC-8) — le code du refus de validation, effacé avec le message. */
 	let validateErrorCode = $state<string | null>(null);
+	/**
+	 * Story 87-8 — l'avis « statut TVA à confirmer » (`409 VAT_STATUS_TO_CONFIRM`), texte du
+	 * serveur. Tant qu'il est affiché, *Valider quand même* donne l'accord ; fermer l'oublie.
+	 */
+	let vatStatusNotice = $state<string | null>(null);
+	let vatStatusNoticeEl = $state<HTMLElement | null>(null);
+	/**
+	 * Le bouton qui a demandé devient celui qui accorde : l'avis prend le focus, pour qu'une touche
+	 * maintenue ou répétée ne confirme pas ce que personne n'a lu.
+	 */
+	$effect(() => {
+		vatStatusNoticeEl?.focus();
+	});
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
 
@@ -798,9 +812,11 @@
 	async function confirmValidate() {
 		if (!invoice) return;
 		validateSubmitting = true;
+		// Story 87-8 : l'accord se lit avant de vider l'avis.
+		const accord = vatStatusNotice !== null;
 		viderRefusDeValidation();
 		try {
-			const updated = await validateInvoice(invoice.id);
+			const updated = await validateInvoice(invoice.id, accord);
 			// Story 85-4b (AC-8, C-4b-5) : les avertissements de la validation sont retenus AVANT la
 			// relecture (un `GET` ne les rend pas), puis pris pour le bandeau.
 			retenir(clePiece('invoice', updated.id), updated.warnings);
@@ -838,7 +854,10 @@
 			}
 			validateOpen = false;
 		} catch (err) {
-			if (isApiError(err)) {
+			if (isApiError(err) && err.code === 'VAT_STATUS_TO_CONFIRM') {
+				// Story 87-8 : une question, non une erreur ; la fenêtre reste ouverte.
+				vatStatusNotice = err.message;
+			} else if (isApiError(err)) {
 				validateError = err.message;
 				validateErrorCode = err.code;
 				// Story 85-4b (AC-9, C-4b-8) : `VAT_CODE_REQUIRED` liste les lignes à coder (numéro,
@@ -2459,6 +2478,30 @@
 				     compte différé. -->
 				<VatDeferredRefusalLinks code={validateErrorCode} />
 			{/if}
+			{#if vatStatusNotice}
+				<!-- Story 87-8 (AC-5) : à confirmer ; le lien, pour l'Administrateur seul, les autres rôles lisent à qui demander. -->
+				<div
+					class="space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-warning"
+					role="alert"
+					tabindex="-1"
+					bind:this={vatStatusNoticeEl}
+					data-testid="invoice-validate-vat-status"
+				>
+					<p>{vatStatusNotice}</p>
+					{#if isAdmin}
+						<a class="underline" href="/settings/vat" data-testid="invoice-validate-vat-settings">
+							{i18nMsg('invoice-validate-vat-settings', 'Ouvrir Paramètres → TVA')}
+						</a>
+					{:else}
+						<p data-testid="invoice-validate-vat-ask-admin">
+							{i18nMsg(
+								'invoices-vat-status-ask-admin',
+								"Vous n'avez pas accès à ces réglages : demandez à votre administrateur.",
+							)}
+						</p>
+					{/if}
+				</div>
+			{/if}
 			<!-- Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : les lignes sans code, avec le code
 			     proposé ; la fiche est en lecture seule, l'édition les re-propose. -->
 			{#if validateMissingCodes.length > 0}
@@ -2509,7 +2552,9 @@
 					disabled={validateSubmitting}
 					data-testid="invoice-validate-confirm"
 				>
-					{i18nMsg('invoice-validate-button', 'Valider')}
+					{vatStatusNotice
+						? i18nMsg('invoice-validate-anyway', 'Valider quand même')
+						: i18nMsg('invoice-validate-button', 'Valider')}
 				</Button>
 			</Dialog.Footer>
 		</Dialog.Content>

@@ -57,3 +57,19 @@ describe('InvoiceWarnings — taux net, règle VO7', () => {
 		expect(li.querySelectorAll('a')).toHaveLength(0);
 	});
 });
+
+describe('InvoiceWarnings — statut TVA à confirmer (87-8)', () => {
+	it.each([
+		['Admin', false],
+		['Comptable', true],
+	])('%s : renvoi à l’administrateur = %s', (role, attendu) => {
+		auth.role = role;
+		const r = render(InvoiceWarnings, {
+			props: { warnings: [{ code: 'VAT_STATUS_TO_CONFIRM', details: { reason: 'year_not_set', year: 2026 } }] },
+		});
+		const phrase = r.queryByTestId('invoice-warning-vat-ask-admin');
+		expect(phrase?.textContent ?? null).toBe(
+			attendu ? "Vous n'avez pas accès à ces réglages : demandez à votre administrateur." : null,
+		);
+	});
+});

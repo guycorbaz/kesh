@@ -376,7 +376,8 @@ const PREFIXES = [
 // Reprise de la v0.29.0 (`reprise/v0.29.0`) dans epic/tva-7-recu (2026-12-24) : les deux côtés gardés ;
 // **607**, relevé par la garde (« expected 607 to be 0 »).
 // Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 604 + 5 (Epic 86) + 3 (Epic 87) = **612**.
-const CLES_RELEVEES = 612;
+// Story 87-7a : `supplier-invoices-cancel-blocked-vat-transition-reversed` retirée : 612 − 1 = **611**.
+const CLES_RELEVEES = 611;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

@@ -205,8 +205,9 @@ async function createDraftInvoiceViaApi(
 						description: 'KF47 test line',
 						quantity: '1',
 						unitPrice: '100.00',
-						// VAT 8.10 = taux Suisse 2024+ (la DB ne reconnaît plus 7.70 hérité 2018-2023).
-						vatRate: '8.10'
+						// 0 % : avec de la TVA, une société non inscrite aurait d'abord un avis à
+						// confirmer (Story 87-8), avant le refus de l'exercice que ce test attend.
+						vatRate: '0.00'
 					}
 				]
 			}
@@ -287,7 +288,7 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 		// facture brouillon avec date `2099-01-15` (hors plage).
 		// Story tva1-2b (#395, AC-7) : la date était `1900-01-01` ; depuis que le serveur juge
 		// le taux à la date de la facture (tva1-2a), aucun taux n'est valide en 1900 et la
-		// CRÉATION du brouillon est refusée. 2099 : 8,10 y est valide (taux sans fin), et
+		// CRÉATION du brouillon est refusée. 2099 : 0 % y est valide, et
 		// aucun exercice ne la couvre — ni « Exercice CI » (2020-2030), ni celui que la spec
 		// crée plus haut (2031).
 		await login(page);

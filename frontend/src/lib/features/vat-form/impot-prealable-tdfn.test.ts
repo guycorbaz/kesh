@@ -161,11 +161,6 @@ const CLASSEMENT: Record<string, Classe> = {
 	'reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base': RAPPROCHEMENT,
 	'reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax': RAPPROCHEMENT,
 	'reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts': RAPPROCHEMENT,
-	'supplier-invoices-cancel-blocked-vat-transition-posted-for-piece': TRANSITION_DE_MODE,
-	'error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece': TRANSITION_DE_MODE,
-	'supplier-invoices-cancel-blocked-vat-transition-reversed': TRANSITION_DE_MODE,
-	'error-supplier-invoice-cancel-blocked-vat-transition-reversed': TRANSITION_DE_MODE,
-	'error-supplier-invoice-unvalidate-blocked-vat-transition-reversed': TRANSITION_DE_MODE,
 	'vat-mode-transition-help-agreed-to-received': TRANSITION_DE_MODE,
 	'vat-mode-transition-help-received-to-agreed': TRANSITION_DE_MODE,
 	'vat-mode-transition-blocker-vat-recoverable-account-missing': TRANSITION_DE_MODE,
@@ -220,7 +215,7 @@ describe('« impôt préalable » : ensemble clos des clés du catalogue fr-CH (
 
 	it('décompte par classe', () => {
 		const n = (c: string) => Object.values(CLASSEMENT).filter((x) => x.classe === c).length;
-		expect({ a: n('a'), b: n('b'), c: n('c'), d: n('d') }).toEqual({ a: 7, b: 8, c: 11, d: 66 });
+		expect({ a: n('a'), b: n('b'), c: n('c'), d: n('d') }).toEqual({ a: 7, b: 8, c: 11, d: 61 });
 	});
 
 	it('sonde : une clé retirée de la table, une clé inventée, une variante inconnue, une condition introuvable', () => {

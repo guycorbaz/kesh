@@ -86,10 +86,12 @@ const RECU = { consideration: 'received', receivedAuthorizedOn: `${annee - 1}-11
  * `invoices-warning-deferred-restored-after-transition`, fr-CH), pour `tax`.
  */
 const texteDuDiffereRemis = (tax: string) =>
-	`Cette opération porte ${tax} de TVA au compte différé après la transition vers les contre-prestations convenues de ${annee - 1} : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de ${annee - 1}. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).`;
+	`Cette opération porte ${tax} de TVA au compte différé après la transition vers les contre-prestations convenues de ${annee - 1} : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de ${annee - 1}. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »). Si le paiement n'avait jamais eu lieu, ou si la facture était déjà ouverte au 1er janvier, sa TVA se déclare à la première période de ${annee - 1} : si aucune facture reprise n'est réglée, soldée ou annulée par un avoir, contre-passez toutes les écritures de la transition et confirmez-la de nouveau ; sinon, faites vérifier ce point.`;
 
 interface Montage {
 	facture: number;
+	/** La facture sans code, que la transition ne corrige pas. */
+	nonCodee: number;
 	fournisseur: number;
 	differe: Compte;
 	produit: Compte;
@@ -130,7 +132,7 @@ async function preparer(ctx: APIRequestContext): Promise<Base> {
 	expect(put.ok(), `réglages : ${put.status()} ${await put.text()}`).toBeTruthy();
 	const client = await poster<{ id: number }>(ctx, '/api/v1/contacts', {
 		contactType: 'Entreprise',
-		name: 'Atelier Brunner',
+		name: 'Atelier du Lac',
 		isClient: true,
 		isSupplier: true,
 		addressStructured: { street: 'Marktgasse', building: '28', postalCode: '9400', city: 'Rorschach', country: 'CH' },
@@ -154,7 +156,7 @@ async function monter(ctx: APIRequestContext): Promise<Montage> {
 		return id;
 	};
 	// Avant l'inscription : une facture sans code, que la transition ne corrige pas (`not_coded`).
-	await facturer();
+	const nonCodee = await facturer();
 	await poster(ctx, '/api/v1/vat-settings/registrations', {
 		registeredFrom: `${annee - 1}-01-01`,
 		registeredTo: null,
@@ -173,12 +175,12 @@ async function monter(ctx: APIRequestContext): Promise<Montage> {
 		],
 	});
 	await poster(ctx, `/api/v1/supplier-invoices/${achatCree.id}/validate`, { version: achatCree.version });
-	return { facture, fournisseur: achatCree.id, differe, produit };
+	return { facture, nonCodee, fournisseur: achatCree.id, differe, produit };
 }
 
 interface Vue {
 	proposal: { fingerprint: string } | null;
-	posted: { entries: { journalEntryId: number; pieceKind: string }[] } | null;
+	posted: { entries: { journalEntryId: number; pieceKind: string; pieceId: number }[] } | null;
 }
 
 const lireVue = async (ctx: APIRequestContext) =>
@@ -219,6 +221,9 @@ test('aux réglages : aperçu, confirmation, écritures ; rejouée par l’API �
 	const avant = await avecApi(page, lireVue);
 	await page.getByTestId('vat-mode-transition-confirm').click();
 	await expect(page.getByTestId('vat-mode-transition-dialog-pieces')).toContainText('2 pièces corrigées');
+	await expect(page.getByTestId('vat-mode-transition-dialog-payments-first')).toContainText(
+		`tous les paiements de ${annee - 1}`,
+	);
 	await capture(page, testInfo, '03-dialogue-de-confirmation');
 	await page.getByTestId('vat-mode-transition-dialog-confirm').click();
 	await expect(panneau(page)).toHaveAttribute('data-state', 'posted');
@@ -308,7 +313,7 @@ test('aux réglages : aperçu, confirmation, écritures ; rejouée par l’API �
 	await page.unroute(/\/api\/v1\/vat-periods\/\d+\/1\/concordance$/);
 });
 
-test('fiche fournisseur : transition passée, puis contre-passée — l’annulation et le repassage disent pourquoi', async ({
+test('fiche fournisseur : transition passée, l’annulation et le repassage disent pourquoi ; contre-passée, ils sont admis', async ({
 	page,
 }, testInfo) => {
 	await login(page);
@@ -333,8 +338,209 @@ test('fiche fournisseur : transition passée, puis contre-passée — l’annula
 	await verifier('contre-passez-la d', 'contre-passez-la d', '08-fournisseur-transition-passee');
 
 	await avecApi(page, (ctx) => poster(ctx, `/api/v1/journal-entries/${ecriture}/reverse`));
-	const jour = todayInZurich().split('-').reverse().join('.');
-	await verifier('elle ne s\'annule plus', `a été contre-passée le ${jour}`, '09-fournisseur-transition-contre-passee');
+	// Story 87-7a (AC-3) : contre-passée, la transition n'empêche plus rien.
+	await page.goto(`/supplier-invoices/${m.fournisseur}`);
+	await expect(page.getByTestId('supplier-invoice-unvalidate')).toBeVisible();
+	await expect(page.getByTestId('supplier-invoice-cancel-blocked')).toHaveCount(0);
+	await capture(page, testInfo, '09-fournisseur-transition-contre-passee');
+	await page.getByTestId('supplier-invoice-unvalidate').click();
+	await page.getByTestId('supplier-invoice-unvalidate-confirm').click();
+	await expect(page.getByTestId('supplier-invoice-unvalidate-confirm')).toHaveCount(0);
+	const statut = await avecApi(page, async (ctx) =>
+		((await (await ctx.get(`/api/v1/supplier-invoices/${m.fournisseur}`)).json()) as { status: string }).status,
+	);
+	expect(statut).toBe('draft');
+});
+
+/** Passe la transition de N ; rend l'écriture de la pièce `(genre, id)`. */
+async function passerLaTransition(ctx: APIRequestContext, genre: string, id: number): Promise<number> {
+	const vue = await lireVue(ctx);
+	const passee = await poster<Vue>(ctx, `/api/v1/vat-transitions/${annee}`, {
+		proposalFingerprint: vue.proposal!.fingerprint,
+	});
+	return passee.posted!.entries.find((e) => e.pieceKind === genre && e.pieceId === id)!.journalEntryId;
+}
+
+const versionDe = async (ctx: APIRequestContext, id: number) =>
+	((await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { version: number }).version;
+
+test('contre-passer une transition : la date, puis l’avis d’une facture réglée et d’un achat payé, et la confirmation', async ({
+	page,
+}, testInfo) => {
+	await login(page);
+	const e = await avecApi(page, async (ctx) => {
+		const m = await monter(ctx);
+		const vente = await passerLaTransition(ctx, 'invoice', m.facture);
+		const achat = (await lireVue(ctx)).posted!.entries.find((x) => x.pieceKind === 'supplierInvoice')!.journalEntryId;
+		const caisse = await creerCompte(ctx, { number: '1021', name: 'Compte courant fictif', accountType: 'Asset' });
+		return { ...m, vente, achat, caisse: caisse.id };
+	});
+	// Sans geste depuis : la fenêtre dit la date de la transition, aucun avis.
+	await page.goto(`/journal-entries/${e.vente}`);
+	await expect(page.getByTestId('reverse-entry-next-year')).toHaveCount(0);
+	await page.getByTestId('reverse-entry').click();
+	await expect(page.locator('#reverse-confirm-desc')).toContainText(`01.01.${annee}`);
+	await expect(page.getByTestId('reverse-settled-transition')).toHaveCount(0);
+	await capture(page, testInfo, '30-contre-passer-a-la-date-de-la-transition');
+
+	await avecApi(page, async (ctx) => {
+		await poster(ctx, `/api/v1/invoices/${e.facture}/settlements`, {
+			settlementType: 'internal_account',
+			accountId: e.caisse,
+			amount: '108.10',
+			settledOn: `${annee}-01-10`,
+			version: await versionDe(ctx, e.facture),
+		});
+		await poster(ctx, `/api/v1/supplier-invoices/${e.fournisseur}/pay`, {
+			settlementType: 'internal_account',
+			accountId: e.caisse,
+			paymentDate: `${annee}-01-12`,
+		});
+	});
+	const avis = page.getByTestId('reverse-settled-transition');
+	const jusquALAvis = async (ecriture: number) => {
+		await page.goto(`/journal-entries/${ecriture}`);
+		await page.getByTestId('reverse-entry').click();
+		await page.getByTestId('reverse-entry-confirm').click();
+		await expect(avis).toContainText('a été réglée, soldée, annulée ou reprise');
+		await expect(avis).toContainText('TVA retirée du décompte par cette transition : 8.10');
+		await expect(avis).toContainText(`Période : du 01.01.${annee} au 31.03.${annee}`);
+	};
+	await jusquALAvis(e.achat);
+	await expect(page.getByTestId('reverse-settled-transition-since')).toContainText(`Paiement du 12.01.${annee}`);
+	await capture(page, testInfo, '31-avis-achat-paye');
+
+	await jusquALAvis(e.vente);
+	await expect(page.getByTestId('reverse-settled-transition-since')).toContainText(`Encaissement du 10.01.${annee}`);
+	await capture(page, testInfo, '32-avis-facture-reglee');
+	const confirmer = page.getByTestId('reverse-entry-confirm');
+	await expect(confirmer).toHaveText(/Contre-passer quand même/);
+	const reponse = page.waitForResponse((r) => r.url().endsWith(`/journal-entries/${e.vente}/reverse`));
+	await confirmer.click();
+	expect((await reponse).status()).toBe(201);
+	await expect(avis).toHaveCount(0);
+});
+
+test('avoir d’une facture transitionnée : refusé avant la transition, émis depuis la fiche, puis l’avis de la contre-passation', async ({
+	page,
+}, testInfo) => {
+	await login(page);
+	const e = await avecApi(page, async (ctx) => {
+		const m = await monter(ctx);
+		return { ...m, vente: await passerLaTransition(ctx, 'invoice', m.facture) };
+	});
+	await page.goto(`/invoices/${e.facture}`);
+	await page.getByTestId('invoice-credit-note-button').click();
+	// L'écran date l'avoir du jour ; la date d'avant la transition se pose sur la requête.
+	const route = '**/api/v1/credit-notes';
+	await page.route(route, (r) =>
+		r.continue({ postData: { ...(r.request().postDataJSON() as object), date: `${annee - 1}-12-20` } }),
+	);
+	const emettre = page.getByTestId('invoice-credit-note-confirm');
+	await emettre.click();
+	await expect(page.getByTestId('invoice-credit-note-error')).toHaveText(
+		`Une transition TVA du 01.01.${annee} porte sur cette facture : datez l'avoir de ce jour au plus tôt.`,
+	);
+	await capture(page, testInfo, '87-7b2-01-avoir-refus-de-date');
+	await page.unroute(route);
+	await emettre.click();
+	await expect(page).toHaveURL(/\/credit-notes\/\d+$/);
+	await capture(page, testInfo, '87-7b2-02-avoir-emis');
+
+	await page.goto(`/journal-entries/${e.vente}`);
+	await page.getByTestId('reverse-entry').click();
+	await page.getByTestId('reverse-entry-confirm').click();
+	await expect(page.getByTestId('reverse-settled-transition')).toContainText('a été réglée, soldée, annulée ou reprise');
+	await expect(page.getByTestId('reverse-settled-transition-since')).toContainText('Avoir du');
+	await capture(page, testInfo, '87-7b2-03-avis-apres-un-avoir');
+});
+
+test('facture sous deux transitions : l’avis nomme l’autre transition', async ({ page }, testInfo) => {
+	await login(page);
+	const premiere = await avecApi(page, async (ctx) => {
+		const b = await preparer(ctx);
+		await poster(ctx, '/api/v1/vat-settings/registrations', {
+			registeredFrom: `${annee - 2}-01-01`,
+			registeredTo: null,
+			vatNumber: 'CHE-109.322.551',
+		});
+		await reglerAnnee(ctx, annee - 2, { consideration: 'agreed' });
+		await reglerAnnee(ctx, annee - 1, { ...RECU, receivedAuthorizedOn: `${annee - 2}-11-01` });
+		const date = `${annee - 2}-05-10`;
+		const { id } = await poster<{ id: number }>(ctx, '/api/v1/invoices', {
+			contactId: b.client.id,
+			date,
+			dueDate: date,
+			lines: [{ description: 'Révision', quantity: '1', unitPrice: '100.00', vatRate: '8.1', vatCodeId: b.vente.id, revenueAccountId: b.produit.id }],
+		});
+		await poster(ctx, `/api/v1/invoices/${id}/validate`);
+		const vue = (await (await ctx.get(`/api/v1/vat-transitions/${annee - 1}`)).json()) as Vue;
+		const passee = await poster<Vue>(ctx, `/api/v1/vat-transitions/${annee - 1}`, {
+			proposalFingerprint: vue.proposal!.fingerprint,
+		});
+		return passee.posted!.entries[0].journalEntryId;
+	});
+	await avecApi(page, async (ctx) => {
+		await reglerAnnee(ctx, annee, { consideration: 'agreed' });
+		const vue = await lireVue(ctx);
+		await poster(ctx, `/api/v1/vat-transitions/${annee}`, { proposalFingerprint: vue.proposal!.fingerprint });
+	});
+	await page.goto(`/journal-entries/${premiere}`);
+	await page.getByTestId('reverse-entry').click();
+	await page.getByTestId('reverse-entry-confirm').click();
+	await expect(page.getByTestId('reverse-settled-transition-since')).toContainText(`Autre transition du 01.01.${annee}`);
+	await expect(page.getByTestId('reverse-settled-transition')).toContainText('TVA retirée du décompte');
+	await capture(page, testInfo, '33-avis-deux-transitions');
+});
+
+/** Story 87-7c (AC-2, E-1) — un paiement daté d'avant la transition, à l'encaissement puis au rapprochement. */
+test('paiement daté d’avant la transition : refusé à l’encaissement et au rapprochement, la facture nommée', async ({
+	page,
+}, testInfo) => {
+	await login(page);
+	const banque = await wiredBankAccountViaApi(page, 'CH9300762011623852957');
+	const e = await avecApi(page, async (ctx) => {
+		const m = await monter(ctx);
+		// La facture sans code, de même montant et de même client, est réglée : une seule proposition.
+		const caisse = await creerCompte(ctx, { number: '1021', name: 'Compte courant fictif', accountType: 'Asset' });
+		await poster(ctx, `/api/v1/invoices/${m.nonCodee}/settlements`, {
+			settlementType: 'internal_account',
+			accountId: caisse.id,
+			amount: '108.10',
+			settledOn: `${annee - 1}-12-18`,
+			version: await versionDe(ctx, m.nonCodee),
+		});
+		await passerLaTransition(ctx, 'invoice', m.facture);
+		const { txId } = await createManualCreditStatementViaApi(ctx, {
+			bankAccountId: banque,
+			bookingDate: `${annee - 1}-12-20`,
+			amount: '108.10',
+			counterpartyName: 'Atelier du Lac',
+			details: 'Paiement de décembre',
+		});
+		const { invoiceNumber } = (await (await ctx.get(`/api/v1/invoices/${m.facture}`)).json()) as { invoiceNumber: string };
+		return { ...m, txId, invoiceNumber };
+	});
+	const texte = `La facture ${e.invoiceNumber} a été reprise par la transition TVA du 01.01.${annee}, et cette opération est datée d'avant.`;
+
+	await page.goto(`/invoices/${e.facture}`);
+	await page.getByTestId('settle-open').click();
+	await page.locator('#settle-date').fill(`${annee - 1}-12-20`);
+	await page.getByTestId('settle-type').selectOption('internal_account');
+	await page.getByTestId('settle-account').selectOption({ index: 1 });
+	await page.getByTestId('settle-confirm').click();
+	await expect(page.getByTestId('settle-error')).toContainText(texte);
+	await capture(page, testInfo, '40-refus-a-l-encaissement');
+
+	await page.goto('/reconciliation');
+	await page.getByTestId('bank-account-select').selectOption(banque.toString());
+	const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${e.txId}"]`);
+	await expect(ligne.getByTestId('candidate-top-1')).toHaveAttribute('data-invoice-id', e.facture.toString());
+	await ligne.getByTestId('tx-checkbox').check();
+	await page.getByTestId('reconciliation-accept-btn').click();
+	await expect(page.getByTestId('reconciliation-failed-item')).toContainText(texte);
+	await expect(page.locator('body')).not.toContainText('VAT_TRANSITION_');
+	await capture(page, testInfo, '41-refus-au-rapprochement');
 });
 
 // Story 87-6b (AC-12 a1) : montage propre à ce cas, une année plus tôt que `monter` (qui ne change pas).
@@ -427,13 +633,13 @@ test('année à venir, méthode non servie et première période refusée', asyn
 });
 
 /**
- * Story 87-6a2 (remédiation P1, scénario de la revue) — la pièce à re-différer, **de bout en bout sur le
+ * Story 87-6a2, puis 87-7b1 (V-1) — la facture déjà transitionnée, **de bout en bout sur le
  * serveur réel** : N − 2 en reçu, N − 1 au convenu (transition passée, pièces encore ouvertes), N de
  * nouveau en reçu. Le cas M-3 de 87-6a1 en plus : un encaissement de N − 2 annulé après la transition de
- * N − 1, avec l'avertissement à l'annulation, l'écart de la concordance et le signalement pour la part
- * déclarée par la transition.
+ * N − 1, avec l'avertissement à l'annulation, l'écart de la concordance, puis la reprise de
+ * la seule part déclarée par la transition.
  */
-test('pièce à re-différer : annulation après la transition, concordance, signalement avant et après la confirmation', async ({
+test('facture déjà transitionnée : annulation après la transition, concordance, reprise à la transition suivante', async ({
 	page,
 }, testInfo) => {
 	test.setTimeout(240_000);
@@ -518,96 +724,42 @@ test('pièce à re-différer : annulation après la transition, concordance, sig
 	await expect(ecart).toContainText(m.numeroAnnulee);
 	await capture(page, testInfo, '87-6a2-17-concordance-reste-apres-transition');
 
-	// N, aux seules pièces signalées : le signal, aucune pièce, aucun bouton ; la concordance ne dit pas
-	// « n'est pas passée ».
-	type Part = { side: string; vatCodeId: number; vatAccountId: number | null; base: string; tax: string };
-	type Ignoree = { kind: string; id: number; label: string; reason: string; toReverse?: Part[] };
-	const lire = () =>
-		avecApi(page, async (ctx) =>
-			(await (await ctx.get(`/api/v1/vat-transitions/${annee}`)).json()) as {
-				proposal: { fingerprint: string; pieces: unknown[]; ignored: Ignoree[] } | null;
-				posted: { redeferrals: Ignoree[] } | null;
-			},
-		);
-	const seules = await lire();
-	expect(seules.proposal!.pieces).toEqual([]);
-	const signalees = seules.proposal!.ignored.filter((i) => i.reason === 'redeferral_required');
-	const de = (kind: string, id: number) => signalees.find((i) => i.kind === kind && i.id === id)?.toReverse;
-	expect(de('invoice', m.sans)).toEqual([{ side: 'sale', vatCodeId: m.vente.id, vatAccountId: m.tvaDue.id, base: '1000.00', tax: '81.00' }]);
-	expect(de('invoice', m.annulee)).toEqual([{ side: 'sale', vatCodeId: m.vente.id, vatAccountId: m.tvaDue.id, base: '500.00', tax: '40.50' }]);
-	expect(de('invoice', m.exportee)).toEqual([{ side: 'sale', vatCodeId: m.export_.id, vatAccountId: null, base: '500.00', tax: '0.00' }]);
-	// L'acquisition, ses deux côtés, dans l'ordre du serveur : la vente avant l'achat.
-	expect(de('supplierInvoice', m.achat)).toEqual([
-		{ side: 'sale', vatCodeId: m.acquisition.id, vatAccountId: m.tvaDue.id, base: '0.00', tax: '81.00' },
-		{ side: 'purchase', vatCodeId: m.acquisition.id, vatAccountId: m.impotPrealable.id, base: '1000.00', tax: '81.00' },
+	// N : les quatre pièces déjà transitionnées sont reprises, chacune pour sa part encore due.
+	type Ligne = { accountId: number | null; debit: string; credit: string; vat: { role: string } | null };
+	const apercu = await avecApi(page, async (ctx) =>
+		(await (await ctx.get(`/api/v1/vat-transitions/${annee}`)).json()) as {
+			proposal: { pieces: { kind: string; id: number; lines: Ligne[] }[]; ignored: unknown[]; totals: { taxDue: string; inputTax: string } };
+		},
+	);
+	expect(apercu.proposal.ignored).toEqual([]);
+	expect(apercu.proposal.pieces).toHaveLength(4);
+	const tvaDe = (kind: string, id: number) =>
+		apercu.proposal.pieces
+			.find((x) => x.kind === kind && x.id === id)!
+			.lines.filter((l) => l.vat?.role === 'tax')
+			.map((l) => [l.accountId, Number(l.debit), Number(l.credit)]);
+	expect(tvaDe('invoice', m.sans)).toEqual([[m.tvaDue.id, 81, 0]]);
+	// L'encaissement annulé après la transition : la moitié est déjà au compte différé.
+	expect(tvaDe('invoice', m.annulee)).toEqual([[m.tvaDue.id, 40.5, 0]]);
+	expect(tvaDe('invoice', m.exportee)).toEqual([]);
+	expect(tvaDe('supplierInvoice', m.achat)).toEqual([
+		[m.tvaDue.id, 81, 0],
+		[m.impotPrealable.id, 0, 81],
 	]);
-	// Trois ventes d'une ligne, une acquisition de deux.
-	const lignesAttendues = 5;
-	expect(signalees.flatMap((i) => i.toReverse ?? [])).toHaveLength(lignesAttendues);
+	expect(apercu.proposal.totals).toEqual({ taxDue: '-202.50', inputTax: '-81.00' });
 
 	await page.goto(`/vat?year=${annee}&period=1`);
 	await expect(panneau(page)).toBeVisible({ timeout: 15000 });
-	await expect(panneau(page).getByTestId('vat-mode-transition-redeferral-signal')).toHaveCount(1);
-	await expect(panneau(page).getByTestId('vat-mode-transition-empty')).toBeVisible();
-	await expect(panneau(page).getByTestId('vat-mode-transition-confirm')).toHaveCount(0);
-	await expect(panneau(page).locator('[data-testid="vat-mode-transition-ignored-item"][data-reason="redeferral_required"]')).toHaveCount(
-		signalees.length,
-	);
-	// Le bloc chargé d'abord, sans quoi l'absence du signal serait vraie à vide.
-	await expect(page.getByTestId('vat-concordance-deferred')).toBeVisible({ timeout: 15000 });
-	await expect(page.getByTestId('vat-concordance-deferred-transition')).toHaveCount(0);
-	await capture(page, testInfo, '87-6a2-18-transition-seules-pieces-signalees');
+	await expect(panneau(page)).toContainText(m.numeroAnnulee);
+	await expect(panneau(page).getByTestId('vat-mode-transition-ignored')).toHaveCount(0);
+	await capture(page, testInfo, '87-7b1-01-facture-reprise');
 
-	// Une pièce ordinaire de N − 1 (convenu), ouverte : la transition de N a quelque chose à confirmer.
-	await avecApi(page, async (ctx) => {
-		const { id } = await poster<{ id: number }>(ctx, '/api/v1/invoices', {
-			contactId: m.client.id,
-			date: `${annee - 1}-06-10`,
-			dueDate: `${annee - 1}-06-10`,
-			lines: [{ description: 'Révision', quantity: '1', unitPrice: '100.00', vatRate: '8.1', vatCodeId: m.vente.id, revenueAccountId: m.produit.id }],
-		});
-		await poster(ctx, `/api/v1/invoices/${id}/validate`);
-	});
-	const avant = await lire();
-	expect(avant.proposal!.pieces).toHaveLength(1);
-	const signaleesAvant = avant.proposal!.ignored.filter((i) => i.reason === 'redeferral_required');
-	expect(signaleesAvant).toEqual(signalees);
-
-	await page.reload();
-	const signal = panneau(page).getByTestId('vat-mode-transition-redeferral-signal');
-	await expect(signal).toHaveCount(1);
-	// Le signal en tête de la liste des pièces non corrigées.
-	await expect(panneau(page).getByTestId('vat-mode-transition-ignored').locator('> *').nth(1)).toContainText(
-		'Kesh ne re-diffère pas leur TVA',
-	);
-	const lignes = panneau(page).getByTestId('vat-mode-transition-to-reverse-item');
-	await expect(lignes).toHaveCount(lignesAttendues);
-	const ligneDe = (id: number) =>
-		panneau(page)
-			.locator('[data-testid="vat-mode-transition-ignored-item"]')
-			.filter({ has: page.locator(`a[href="/invoices/${id}"]`) })
-			.getByTestId('vat-mode-transition-to-reverse-item');
-	await expect(ligneDe(m.sans)).toHaveText(/, vente : base 1’000\.00, TVA 81\.00$/);
-	await expect(ligneDe(m.sans)).toHaveAttribute('data-side', 'sale');
-	await expect(ligneDe(m.annulee)).toHaveText(/, vente : base 500\.00, TVA 40\.50$/);
-	await expect(ligneDe(m.exportee)).toHaveText(/, vente : base 500\.00, TVA 0\.00$/);
-	await expect(panneau(page).getByTestId('vat-mode-transition-redeferral-notice')).toHaveCount(signalees.length);
-	await expect(panneau(page).getByTestId('vat-mode-transition-redeferral-notice').first()).toHaveText(
-		'Kesh ne re-diffère pas la TVA de cette facture : elle reste déclarée comme en convenu. Faites vérifier ce point avant de déposer le décompte.',
-	);
-	await capture(page, testInfo, '87-6a2-19-transition-avant-confirmation');
-
-	// Confirmer (la pièce ordinaire seule) : les pièces signalées restent, aux montants de l'aperçu.
 	await panneau(page).getByTestId('vat-mode-transition-confirm').click();
 	await page.getByTestId('vat-mode-transition-dialog-confirm').click();
 	await expect(panneau(page)).toHaveAttribute('data-state', 'posted');
-	await expect(panneau(page).getByTestId('vat-mode-transition-entry')).toHaveCount(1);
-	const apres = panneau(page).getByTestId('vat-mode-transition-redeferrals');
-	await expect(apres.getByTestId('vat-mode-transition-redeferral-signal')).toHaveCount(1);
-	await expect(apres.getByTestId('vat-mode-transition-redeferral-item')).toHaveCount(signalees.length);
-	await expect(apres.getByTestId('vat-mode-transition-to-reverse-item')).toHaveText(await lignes.allTextContents());
-	await capture(page, testInfo, '87-6a2-20-transition-apres-confirmation');
-	expect((await lire()).posted!.redeferrals).toEqual(signalees);
+	await expect(panneau(page).getByTestId('vat-mode-transition-entry')).toHaveCount(4);
+	await expect(page.locator('[data-testid="vat-concordance-deferred-discrepancy"]')).toHaveCount(0);
+	await capture(page, testInfo, '87-7b1-02-transition-passee');
 });
 
 // Story 87-6a2 (reprise du contrat de 87-6a1, revue P2 M-1) : valider, après la transition vers le
@@ -749,7 +901,7 @@ test('dé-rapprochement et paiement fournisseur annulés après la transition : 
 				bankAccountId: banque,
 				bookingDate: jour,
 				amount: '540.50',
-				counterpartyName: 'Atelier Brunner',
+				counterpartyName: 'Atelier du Lac',
 				details: `Encaissement ${f}`,
 			});
 			const r = await poster<{ accepted: unknown[] }>(ctx, '/api/v1/reconciliation/accept', {

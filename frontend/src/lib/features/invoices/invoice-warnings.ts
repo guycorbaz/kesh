@@ -27,6 +27,7 @@
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissRate } from '$lib/shared/utils/amount-format';
+import { formatInvoiceTotal } from './invoice-helpers';
 import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 import {
@@ -79,7 +80,7 @@ export type ContexteDAvertissement = {
 
 /**
  * Code (ou `CODE/variante`) → `[suffixe de clé, repli français]`. Les entrées à variante : le
- * cas du pays (`details.case`) et la proposition dont le code n'a pas de taux (`codeRate` nul).
+ * cas du pays (`details.case`), la raison du statut TVA (`details.reason`) et la proposition dont le code n'a pas de taux (`codeRate` nul).
  */
 export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_RATE_FROM_CODE: ['rate-from-code', 'Ligne { $line } : le taux { $sent } % a été remplacé par { $applied } %, celui de son code TVA à la date.'],
@@ -101,7 +102,11 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	REVERSE_CHARGE_WITH_SWISS_VAT: ['reverse-charge-with-swiss-vat', 'La case « autoliquidation par le preneur » est cochée, mais des lignes portent une TVA suisse (lignes : { $lines }). Vérifiez le code de ces lignes, ou décochez la case.'],
 	// Story 87-6a1 (revues P1 M-3 et P2 M-1) : l'annulation d'un règlement, ou la validation d'une pièce
 	// d'une année en reçu, qui porte de la TVA au différé après la transition vers le convenu.
-	VAT_DEFERRED_RESTORED_AFTER_TRANSITION: ['deferred-restored-after-transition', "Cette opération porte { $tax } de TVA au compte différé après la transition vers les contre-prestations convenues de { $year } : cette TVA sera déclarée à la période de son règlement, et non à la période { $period } de { $year }. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »)."],
+	VAT_DEFERRED_RESTORED_AFTER_TRANSITION: ['deferred-restored-after-transition', "Cette opération porte { $tax } de TVA au compte différé après la transition vers les contre-prestations convenues de { $year } : cette TVA sera déclarée à la période de son règlement, et non à la période { $period } de { $year }. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »). Si le paiement n'avait jamais eu lieu, ou si la facture était déjà ouverte au 1er janvier, sa TVA se déclare à la première période de { $year } : si aucune facture reprise n'est réglée, soldée ou annulée par un avoir, contre-passez toutes les écritures de la transition et confirmez-la de nouveau ; sinon, faites vérifier ce point."],
+	// Story 87-8 : la facture vient d'être validée sans statut TVA à sa date (`details.reason`). Le
+	// texte d'avant la validation est celui du serveur (`409`), dans la fenêtre.
+	'VAT_STATUS_TO_CONFIRM/not_registered': ['vat-status-not-registered', "Cette facture a été validée avec { $amount } de TVA, alors que selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. Si c'est une erreur, repassez la facture en brouillon, corrigez les lignes ou l'inscription, puis validez-la de nouveau. Si la prestation date d'avant la fin de l'assujettissement, la facture peut rester ainsi ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."],
+	'VAT_STATUS_TO_CONFIRM/year_not_set': ['vat-status-year-not-set', "Cette facture a été validée sans les réglages TVA de { $year } : elle n'entre pas dans les chiffres de votre décompte. Repassez-la en brouillon, complétez l'année { $year } dans Paramètres → TVA, puis validez-la de nouveau. Si un autre avis s'affiche alors, lisez-le : la facture peut encore manquer au décompte."],
 	// Story 87-6c (AC-11) : le côté de cet avertissement (`details.side`), nommé devant son texte pour une
 	// facture fournisseur seulement (`ctx.piece`) — l'impôt préalable, ou l'impôt sur les acquisitions.
 	'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase': ['deferred-restored-side-purchase', 'Impôt préalable — { $texte }'],
@@ -201,6 +206,9 @@ function entreeDe(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	} else if (w.code === 'VAT_CODE_COUNTRY_MISMATCH' || w.code === 'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT') {
 		// Story 85-6b2 (AC-1) : le cas du client de la case d'autoliquidation, comme celui du pays.
 		entree = `${w.code}/${String(d.case)}`;
+	} else if (w.code === 'VAT_STATUS_TO_CONFIRM') {
+		const { reason: cas } = d;
+		entree = `${w.code}/${String(cas)}`;
 	}
 	const sansLigne = `${entree}/no_line`;
 	return (w.line === undefined || w.line === null) && sansLigne in INVOICE_WARNING_LABELS ? sansLigne : entree;
@@ -324,6 +332,8 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		tax: String(d.tax ?? ''),
 		year: String(d.year ?? ''),
 		period: String(d.period ?? ''),
+		// Story 87-8 : la TVA de la facture validée.
+		amount: `CHF ${formatInvoiceTotal(String(d.vatAmount ?? ''))}`,
 	});
 	const cote = coteNomme(w, ctx);
 	return cote ? phrase(cote, { texte }) : texte;

@@ -1,6 +1,11 @@
 # Story 87-7 : Pièces déjà transitionnées : re-différer, avoir, escompte
 
-Status: backlog
+Status: split
+
+> **Scindée le 2026-12-26 en trois fiches, qui font foi** (le texte ci-dessous est gardé comme origine) :
+> `87-7a-contre-passer-transition-apres-reglement.md` (objet 4), `87-7b1-re-differer-piece-transitionnee.md` (objet 1, et la
+> table des états et des gestes), `87-7b2-solde-et-avoir-sous-transition.md` (objets 2 et 3). Ordre : 87-7a, 87-7b1, 87-7b2.
+> Aucune migration.
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes ». Fiche minimale de backlog, créée le 2026-12-24.
 **Priorité P1** à son inscription (erreur de déclaration de TVA, `CLAUDE.md` § *Priorités des défauts*). **Planifiée
@@ -76,3 +81,4 @@ avant le paiement ; concordance des différés sans écart ; totaux par période
 - 2026-12-24 — Citation précisée (`kesh-db/src/repositories/vat_transfert.rs:586`, validation P6 de 87-6a, L-6).
 - 2026-12-25 — Objet 4 ajouté : la contre-passation d'une transition après un règlement, cas 2 de l'issue 4 scindé en
   P1 (décision de l'orchestrateur), à traiter par un avertissement confirmé.
+- 2026-12-26 — Scindée en 87-7a, 87-7b1 et 87-7b2 (`split`).

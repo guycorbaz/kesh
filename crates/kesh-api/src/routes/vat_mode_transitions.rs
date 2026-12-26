@@ -182,8 +182,6 @@ async fn confirmer(
         "direction": sens.as_str(),
         "fingerprint": f,
         "totals": { "taxDue": transition_tva::deux(du), "inputTax": transition_tva::deux(prealable) },
-        // Story 87-6a1 (AC-10) — une pièce signalée porte aussi `label` et
-        // `toReverse` : le signalement figé, relu par `posted.redeferrals[]`.
         "ignored": proposition.ignorees.iter()
             .map(|i| transition_tva::IgnoreeVue::de(i).pour_l_audit())
             .collect::<Vec<_>>(),

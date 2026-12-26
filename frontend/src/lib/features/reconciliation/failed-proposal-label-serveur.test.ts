@@ -28,6 +28,8 @@ const PAIRES: ReadonlyArray<readonly [string, string]> = [
 	),
 	// Le règlement d'une pièce en attente dans une année en TDFN (`details.reason = "deferred_document"`).
 	['reconciliation-failed-vat-deferred-document', 'error-vat-line-deferred-document'],
+	// Story 87-7c — un règlement daté d'avant la transition TVA de sa facture.
+	['reconciliation-failed-before-vat-transition', 'error-settlement-before-vat-transition'],
 ];
 
 /** Les messages d'un catalogue, une ligne `clé = valeur` chacun (aucun de ceux-ci n'est sur plusieurs lignes). */
@@ -48,8 +50,8 @@ function repli(source: string, cle: string): string | undefined {
 }
 
 describe('refus du différé incohérent — l’écran reprend le texte du serveur', () => {
-	it('treize paires, toutes présentes dans les quatre catalogues (sonde : la table ne passe pas à vide)', () => {
-		expect(PAIRES).toHaveLength(13);
+	it('quatorze paires, toutes présentes dans les quatre catalogues (sonde : la table ne passe pas à vide)', () => {
+		expect(PAIRES).toHaveLength(14);
 		for (const locale of LOCALES) {
 			const c = catalogue(locale);
 			for (const [ecran, serveur] of PAIRES) {

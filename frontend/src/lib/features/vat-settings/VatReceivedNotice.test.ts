@@ -171,7 +171,7 @@ describe('VatReceivedNotice — statut fourni', () => {
 		expect(screen.getByTestId('vat-received-notice-help').textContent).toContain('due quand elle est encaissée');
 		v.unmount();
 		render(VatReceivedNotice, { piece: 'credit_note', status: s });
-		expect(screen.getByTestId('vat-received-notice-help').textContent).toContain('encaissée ou remboursée');
+		expect(screen.getByTestId('vat-received-notice-help').textContent).toContain("la TVA encore en attente n'est plus due");
 		expect(screen.getByTestId('vat-received-notice').dataset.piece).toBe('credit_note');
 	});
 

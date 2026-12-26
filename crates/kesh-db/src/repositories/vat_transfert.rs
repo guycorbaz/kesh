@@ -170,7 +170,7 @@ fn incoherence(
 ///   Σ de ses lignes `base_deferred`.
 ///
 /// Refus `VAT_DEFERRED_BALANCE_INCONSISTENT` : deux comptes différés d'un même
-/// côté pour un code (`several_deferred_accounts`) ; pour une facture client, un
+/// côté pour un code, chacun à solde non nul (`several_deferred_accounts`) ; pour une facture client, un
 /// reste du côté `Achat` ou sur un compte sans rôle différé (`wrong_side`,
 /// C-2a-12). Une facture d'une autre société → `NotFound`.
 ///
@@ -323,7 +323,13 @@ async fn restes_des_ecritures(
             l.7 = codes.get(&l.3).cloned();
         }
     }
-    let restes = sommer(piece, &lignes)?;
+    let comptes: Vec<(i64, Option<String>)> = lignes
+        .iter()
+        .filter(|l| l.4 == VatLineRole::TaxDeferred.as_str())
+        .map(|l| (l.0, l.6.clone()))
+        .collect();
+    let cotes = cotes_des_comptes_in(conn, company_id, piece, &comptes).await?;
+    let restes = sommer(piece, &lignes, &cotes)?;
     // Revue de code P1 (H-1) — une pièce **différée** qui porte encore un
     // règlement groupé (un règlement antérieur au groupe a été annulé depuis) :
     // son reste ne se lit pas sans les lignes du groupe, que Kesh n'attribue pas à
@@ -382,27 +388,79 @@ fn cote_de_la_piece(piece: PieceRef) -> Cote {
 
 /// Le montant d'une ligne, positif dans le sens du côté : crédit − débit en
 /// vente, débit − crédit en achat.
-fn dans_le_sens(cote: Cote, debit: Decimal, credit: Decimal) -> Decimal {
+pub(crate) fn dans_le_sens(cote: Cote, debit: Decimal, credit: Decimal) -> Decimal {
     match cote {
         Cote::Vente => credit - debit,
         Cote::Achat => debit - credit,
     }
 }
 
-/// Le côté d'une ligne `tax_deferred`, lu au **rôle de son compte différé**
-/// (C-2b-2, jamais au genre du code) : `VatPayableDeferred` → vente,
-/// `VatRecoverableDeferred` → achat. Rend aussi `true` si la ligne est hors du
-/// côté admis pour la pièce : pour une facture client, tout compte autre que
-/// `VatPayableDeferred` (C-2a-12, `wrong_side`) ; pour une facture fournisseur,
-/// un compte sans rôle différé compte au côté naturel de la pièce, l'achat, sans
-/// refus (choix C-2b-13).
-fn cote_de_la_ligne(piece: PieceRef, role_compte: Option<&str>) -> (Cote, bool) {
-    match (piece, role_compte) {
-        (PieceRef::Invoice(_), Some("VatPayableDeferred")) => (Cote::Vente, false),
-        (PieceRef::Invoice(_), _) => (Cote::Vente, true),
-        (PieceRef::SupplierInvoice(_), Some("VatPayableDeferred")) => (Cote::Vente, false),
-        (PieceRef::SupplierInvoice(_), _) => (Cote::Achat, false),
+/// Le côté que dit le rôle de TVA d'un compte ; `None` s'il n'en a pas.
+fn cote_du_role(role: Option<&str>) -> Option<Cote> {
+    match role {
+        Some("VatPayable" | "VatPayableDeferred") => Some(Cote::Vente),
+        Some("VatRecoverable" | "VatRecoverableDeferred") => Some(Cote::Achat),
+        _ => None,
     }
+}
+
+/// Story 87-7b1 (AC-8) — le **côté** de chacun des comptes de TVA d'une pièce,
+/// ordinaires ou différés : la **seule** lecture du côté. Toujours la vente pour
+/// une facture client. Pour une facture fournisseur, le rôle du compte ; un compte
+/// qui n'a plus de rôle de TVA se lit à sa **première ligne** dans les écritures de
+/// la pièce (achat, puis transitions, les contre-passées en dernier) — crédit : TVA
+/// due ; débit : impôt préalable. Un compte de TVA entre toujours dans une pièce
+/// par son sens naturel, à l'achat comme à la transition.
+pub(crate) async fn cotes_des_comptes_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+    comptes: &[(i64, Option<String>)],
+) -> Result<BTreeMap<i64, Cote>, DbError> {
+    let id = match piece {
+        PieceRef::Invoice(_) => {
+            return Ok(comptes.iter().map(|(c, _)| (*c, Cote::Vente)).collect());
+        }
+        PieceRef::SupplierInvoice(id) => id,
+    };
+    let mut cotes: BTreeMap<i64, Cote> = comptes
+        .iter()
+        .filter_map(|(c, role)| cote_du_role(role.as_deref()).map(|cote| (*c, cote)))
+        .collect();
+    if comptes.iter().all(|(c, _)| cotes.contains_key(c)) {
+        return Ok(cotes);
+    }
+    let achat: Option<i64> = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT purchase_journal_entry_id FROM supplier_invoices WHERE id = ? AND company_id = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?
+    .flatten();
+    let (vivantes, autres) =
+        super::vat_mode_transitions::sources_vivantes_et_autres_in(conn, company_id, piece).await?;
+    let ordre: Vec<i64> = achat.into_iter().chain(vivantes).chain(autres).collect();
+    for entry_id in ordre {
+        let lignes: Vec<(i64, bool)> = sqlx::query_as(
+            "SELECT jel.account_id, jel.credit > jel.debit FROM journal_entry_lines jel \
+             JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
+             WHERE jel.entry_id = ? AND jel.vat_role IN ('tax', 'tax_deferred') \
+             ORDER BY jel.line_order",
+        )
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+        for (compte, au_credit) in lignes {
+            cotes
+                .entry(compte)
+                .or_insert(if au_credit { Cote::Vente } else { Cote::Achat });
+        }
+    }
+    Ok(cotes)
 }
 
 /// Les sommes de [`restes_de_la_piece_in_tx`], pures (testées par elle), par
@@ -417,16 +475,26 @@ fn cote_de_la_ligne(piece: PieceRef, role_compte: Option<&str>) -> (Cote, bool) 
 ///   sens du côté (un transfert), `−b` sinon ;
 /// - un code **sans** ligne `tax_deferred` est « sans impôt », au côté naturel
 ///   de la pièce : base par compte = Σ de ses lignes `base_deferred`.
-fn sommer(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, DbError> {
+///
+/// Story 87-7b1 (AC-8) — `cotes` : [`cotes_des_comptes_in`]. Un compte différé
+/// **soldé** ne compte plus parmi ceux de la pièce : ni `several_deferred_accounts`
+/// ni `wrong_side` ne le voient, ses bases déclarées restent comptées ; tous
+/// soldés, le compte rendu est le dernier mouvementé. `wrong_side` : pour une
+/// facture client, un compte sans le rôle `VatPayableDeferred` (C-2a-12).
+fn sommer(
+    piece: PieceRef,
+    lignes: &[LigneDifferee],
+    cotes: &BTreeMap<i64, Cote>,
+) -> Result<RestesDifferes, DbError> {
     let mut codes: BTreeMap<i64, String> = BTreeMap::new();
-    // Par (code, côté) : impôt, base déclarée signée, comptes différés, ligne
-    // hors du côté admis ; bases différées par code et par compte.
+    // Par (code, côté) : impôt, base déclarée signée, comptes différés (compte,
+    // solde, hors du côté admis), le dernier mouvementé à la fin ; bases différées
+    // par code et par compte.
     #[derive(Default)]
     struct Impot {
         impot: Decimal,
         declaree: Decimal,
-        comptes: BTreeSet<i64>,
-        hors_cote: bool,
+        comptes: Vec<(i64, Decimal, bool)>,
     }
     let naturel = cote_de_la_piece(piece);
     let mut impots: BTreeMap<(i64, Cote), Impot> = BTreeMap::new();
@@ -439,15 +507,20 @@ fn sommer(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, D
             codes.insert(*code_id, c.clone());
         }
         if role == VatLineRole::TaxDeferred.as_str() {
-            let (cote, hors) = cote_de_la_ligne(piece, role_compte.as_deref());
+            let cote = cotes.get(account_id).copied().unwrap_or(naturel);
+            let hors = matches!(piece, PieceRef::Invoice(_))
+                && role_compte.as_deref() != Some("VatPayableDeferred");
             let net = dans_le_sens(cote, *debit, *credit);
             let i = impots.entry((*code_id, cote)).or_default();
             i.impot += net;
             if let Some(b) = base {
                 i.declaree += if net < Decimal::ZERO { *b } else { -*b };
             }
-            i.comptes.insert(*account_id);
-            i.hors_cote |= hors;
+            let mut solde = net;
+            if let Some(k) = i.comptes.iter().position(|(c, _, _)| c == account_id) {
+                solde += i.comptes.remove(k).1;
+            }
+            i.comptes.push((*account_id, solde, hors));
         } else {
             *bases
                 .entry(*code_id)
@@ -468,7 +541,9 @@ fn sommer(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, D
         // Pour une facture client, la TVA différée est du côté de la vente
         // (C-2a-12) : un compte d'impôt préalable différé, ou sans rôle différé,
         // est un reste du mauvais côté.
-        if i.hors_cote {
+        let ouverts: Vec<&(i64, Decimal, bool)> =
+            i.comptes.iter().filter(|(_, m, _)| !m.is_zero()).collect();
+        if ouverts.iter().any(|(_, _, hors)| *hors) {
             return Err(incoherence(
                 piece,
                 *code_id,
@@ -478,7 +553,7 @@ fn sommer(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, D
                 MotifIncoherence::WrongSide,
             ));
         }
-        if i.comptes.len() > 1 {
+        if ouverts.len() > 1 {
             return Err(incoherence(
                 piece,
                 *code_id,
@@ -494,7 +569,12 @@ fn sommer(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, D
             .imposes
             .push(ResteImpose {
                 code_id: *code_id,
-                compte_differe_id: *i.comptes.iter().next().expect("au moins une ligne"),
+                compte_differe_id: ouverts
+                    .first()
+                    .copied()
+                    .or(i.comptes.last())
+                    .expect("au moins une ligne")
+                    .0,
                 impot,
                 base,
             });
@@ -665,11 +745,16 @@ pub struct TransfertEcrit {
 /// C-2a-13), appelée par les quatre chemins de règlement client, **dans** leur
 /// transaction, sous le verrou de la facture qu'ils prennent déjà, **avant**
 /// `journal_entries::create_in_tx` : restes (AC-6) puis [`transfert_des_restes_in_tx`].
+///
+/// Story 87-7c (AC-1) — `date` est celle du règlement : datée d'avant la dernière
+/// transition vivante de la pièce, elle est refusée **avant** toute lecture des
+/// restes ([`super::vat_mode_transitions::refuser_si_date_avant_transition_in`]).
 #[allow(clippy::too_many_arguments)]
 pub async fn transfert_du_reglement_in_tx(
     conn: &mut MySqlConnection,
     company_id: i64,
     piece: PieceRef,
+    date: chrono::NaiveDate,
     regle: Decimal,
     du_avant: Decimal,
     issue: Issue,
@@ -677,6 +762,8 @@ pub async fn transfert_du_reglement_in_tx(
     premier_groupe: i16,
     comptes_tva: &mut ComptesTva,
 ) -> Result<TransfertEcrit, DbError> {
+    super::vat_mode_transitions::refuser_si_date_avant_transition_in(conn, company_id, piece, date)
+        .await?;
     let restes = restes_de_la_piece_in_tx(conn, company_id, piece).await?;
     transfert_des_restes_in_tx(
         conn,
@@ -977,6 +1064,61 @@ mod tests {
 
     const Z: Decimal = Decimal::ZERO;
 
+    /// [`sommer`], le côté de chaque compte lu à son rôle (achat à défaut).
+    fn somme_de(piece: PieceRef, lignes: &[LigneDifferee]) -> Result<RestesDifferes, DbError> {
+        let cotes = lignes
+            .iter()
+            .map(|l| {
+                let c = match piece {
+                    PieceRef::Invoice(_) => Cote::Vente,
+                    PieceRef::SupplierInvoice(_) => {
+                        cote_du_role(l.6.as_deref()).unwrap_or(Cote::Achat)
+                    }
+                };
+                (l.0, c)
+            })
+            .collect();
+        sommer(piece, lignes, &cotes)
+    }
+
+    /// Story 87-7b1 (AC-8) — un compte différé soldé ne compte plus, ni pour
+    /// `several_deferred_accounts` ni pour `wrong_side`, ses bases déclarées
+    /// restant comptées ; tous soldés, le dernier mouvementé est rendu.
+    #[test]
+    fn un_compte_differe_solde_ne_compte_plus() {
+        let p = PieceRef::Invoice(1);
+        let mut lignes = vec![
+            l(30, (Z, dec!(1000)), 1, "base_deferred", None, None),
+            l(22, (Z, dec!(81)), 1, "tax_deferred", None, None),
+            l(22, (dec!(81), Z), 1, "tax_deferred", Some(dec!(1000)), None),
+            l(
+                24,
+                (Z, dec!(81)),
+                1,
+                "tax_deferred",
+                Some(dec!(1000)),
+                Some("VatPayableDeferred"),
+            ),
+        ];
+        let r = somme_de(p, &lignes).unwrap();
+        let i = &r.cotes[&Cote::Vente].imposes[0];
+        assert_eq!(
+            (i.compte_differe_id, i.impot, i.base),
+            (24, dec!(81), dec!(1000))
+        );
+        lignes.push(l(
+            24,
+            (dec!(81), Z),
+            1,
+            "tax_deferred",
+            Some(dec!(1000)),
+            Some("VatPayableDeferred"),
+        ));
+        let r = somme_de(p, &lignes).unwrap();
+        assert!(!r.a_un_reste());
+        assert_eq!(r.cotes[&Cote::Vente].imposes[0].compte_differe_id, 24);
+    }
+
     /// Vente différée à deux codes (un imposé, un sans impôt), un transfert
     /// partiel : impôt et base du code imposé diminués de la part, base du code
     /// sans impôt reclassée.
@@ -1006,7 +1148,7 @@ mod tests {
             ),
             l(31, (dec!(15), Z), 2, "base_deferred", None, None),
         ];
-        let r = sommer(p, &lignes).unwrap();
+        let r = somme_de(p, &lignes).unwrap();
         assert!(r.a_un_reste());
         let v = &r.cotes[&Cote::Vente];
         assert_eq!(
@@ -1033,9 +1175,9 @@ mod tests {
     #[test]
     fn vide_et_nul_ne_se_confondent_pas() {
         let p = PieceRef::Invoice(1);
-        let vide = sommer(p, &[]).unwrap();
+        let vide = somme_de(p, &[]).unwrap();
         assert!(vide.est_vide() && !vide.est_nul() && !vide.a_un_reste());
-        let nul = sommer(
+        let nul = somme_de(
             p,
             &[
                 l(30, (Z, dec!(100)), 1, "base_deferred", None, None),
@@ -1051,7 +1193,7 @@ mod tests {
     #[test]
     fn mauvais_cote_et_plusieurs_comptes() {
         let p = PieceRef::Invoice(1);
-        let e = sommer(
+        let e = somme_de(
             p,
             &[
                 l(30, (Z, dec!(100)), 1, "base_deferred", None, None),
@@ -1070,7 +1212,7 @@ mod tests {
             matches!(e, DbError::VatDeferredBalanceInconsistent { reason: "wrong_side", vat_code_id: 1, ref vat_code, .. } if vat_code == "C1"),
             "{e:?}"
         );
-        let e = sommer(
+        let e = somme_de(
             p,
             &[
                 l(30, (Z, dec!(100)), 1, "base_deferred", None, None),
@@ -1147,7 +1289,7 @@ mod tests {
                 Some("VatRecoverableDeferred"),
             ),
         ];
-        let r = sommer(p, &lignes).unwrap();
+        let r = somme_de(p, &lignes).unwrap();
         let achat = &r.cotes[&Cote::Achat];
         assert_eq!(
             achat.imposes,
@@ -1214,7 +1356,7 @@ mod tests {
                 Some("VatPayableDeferred"),
             ),
         ]);
-        let r = sommer(p, &soldees).unwrap();
+        let r = somme_de(p, &soldees).unwrap();
         assert!(r.est_nul(), "{r:?}");
     }
 
@@ -1225,7 +1367,7 @@ mod tests {
     #[test]
     fn achat_sans_mauvais_cote_mais_deux_comptes() {
         let p = PieceRef::SupplierInvoice(1);
-        let r = sommer(
+        let r = somme_de(
             p,
             &[
                 l(40, (dec!(100), Z), 1, "base_deferred", None, None),
@@ -1234,7 +1376,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.cotes[&Cote::Achat].imposes[0].compte_differe_id, 25);
-        let e = sommer(
+        let e = somme_de(
             p,
             &[
                 l(40, (dec!(100), Z), 1, "base_deferred", None, None),

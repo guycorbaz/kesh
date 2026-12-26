@@ -103,7 +103,7 @@ async function monter(ctx: APIRequestContext, k: string): Promise<Montage> {
 	const c = await ctx.post('/api/v1/contacts', {
 		data: {
 			contactType: 'Entreprise',
-			name: `Atelier Brunner ${k}`,
+			name: `Atelier du Lac ${k}`,
 			isClient: true,
 			isSupplier: false,
 			addressStructured: { street: 'Marktgasse', building: '28', postalCode: '9400', city: 'Rorschach', country: 'CH' },

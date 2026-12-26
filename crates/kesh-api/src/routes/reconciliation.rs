@@ -2920,12 +2920,34 @@ fn claim_account_failed_proposal(
 /// (`VAT_DEFERRED_BALANCE_INCONSISTENT`, mêmes `details` que la réponse HTTP) ;
 /// compte de TVA absent ou retypé ([`vat_transfer_account_failed_proposal`]) ;
 /// compte de TVA égal à la créance ([`claim_account_failed_proposal`], `role:
-/// vat_payable`) ; toute autre erreur → `DATABASE_ERROR`.
+/// vat_payable`) ; Story 87-7c — la date d'avant la transition de la facture
+/// (`VAT_TRANSITION_POSTED_FOR_PIECE`), et l'exercice que la même garde refuse
+/// (`FISCAL_YEAR_INVALID`, à `value_date`) ; toute autre erreur →
+/// `DATABASE_ERROR`.
 pub(super) fn vat_transfer_failed_proposal(
     bank_transaction_id: i64,
+    value_date: NaiveDate,
     err: DbError,
 ) -> FailedProposal {
     match err {
+        DbError::VatTransitionPostedForPiece {
+            ref geste,
+            piece,
+            ref journal_entry_ids,
+        } => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(crate::errors::vat_transition_posted_details(
+                piece,
+                journal_entry_ids,
+                geste.avant(),
+            )),
+        },
+        DbError::FiscalYearInvalid => FailedProposal {
+            bank_transaction_id,
+            error_code: "FISCAL_YEAR_INVALID".to_string(),
+            details: Some(serde_json::json!({ "valueDate": value_date })),
+        },
         DbError::VatDeferredBalanceInconsistent {
             piece,
             vat_code_id,
@@ -3683,6 +3705,7 @@ async fn accept_one_invoice(
         tx,
         company_id,
         vat_transfert::PieceRef::Invoice(invoice_id),
+        paid_at_candidate,
         settled_amount,
         due_before,
         kesh_core::accounting::vat_transfert::Issue::Encaissee,
@@ -3691,7 +3714,7 @@ async fn accept_one_invoice(
         &mut vat_transfert::ComptesTva::default(),
     )
     .await
-    .map_err(|e| vat_transfer_failed_proposal(bank_transaction_id, e))?;
+    .map_err(|e| vat_transfer_failed_proposal(bank_transaction_id, paid_at_candidate, e))?;
 
     // (d) Exercice OUVERT couvrant la date de valeur. Jamais d'écriture dans un
     //     exercice clos — c'est le verrou de bouclement, pas une commodité.
@@ -4119,8 +4142,10 @@ fn supplier_payment_error_to_failed_proposal(
         // Story 87-2b (AC-10) — les refus du transfert de l'impôt préalable
         // différé, par les fonctions partagées de 87-2a : différé incohérent, et
         // compte de TVA retypé ; sans bras, ils tomberaient en `DATABASE_ERROR`.
-        DbError::VatDeferredBalanceInconsistent { .. } => {
-            vat_transfer_failed_proposal(bank_transaction_id, err)
+        DbError::VatDeferredBalanceInconsistent { .. }
+        // Story 87-7c (AC-2) — la date d'avant la transition de la facture.
+        | DbError::VatTransitionPostedForPiece { .. } => {
+            vat_transfer_failed_proposal(bank_transaction_id, value_date, err)
         }
         DbError::DesignatedAccountsWrongType(_) => {
             vat_transfer_account_failed_proposal(bank_transaction_id, err)
@@ -7153,15 +7178,24 @@ pub struct CancelReconciliationResponse {
 /// - objet JSON portant `expectUnlinkOnly` d'un autre type → `400` : le client
 ///   a voulu déclarer une attente, l'ignorer en silence la rendrait muette.
 pub fn parse_cancel_expectation(body: &[u8]) -> Result<Option<bool>, AppError> {
+    booleen_facultatif_du_corps(body, "expectUnlinkOnly")
+}
+
+/// La règle de lecture ci-dessus pour un champ booléen `champ`, mise en commun
+/// avec `POST /journal-entries/{id}/reverse` (Story 87-7a, AC-6).
+pub(crate) fn booleen_facultatif_du_corps(
+    body: &[u8],
+    champ: &str,
+) -> Result<Option<bool>, AppError> {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
         return Ok(None);
     };
-    match value.get("expectUnlinkOnly") {
+    match value.get(champ) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(AppError::Validation(
-            "expectUnlinkOnly doit être un booléen (true ou false), ou absent.".into(),
-        )),
+        Some(_) => Err(AppError::Validation(format!(
+            "{champ} doit être un booléen (true ou false), ou absent."
+        ))),
     }
 }
 
@@ -9155,7 +9189,8 @@ pub(crate) mod database_error_tests {
     #[test]
     fn vat_transfer_failed_proposal_ne_recopie_pas_l_erreur() {
         for err in erreurs_internes() {
-            let f = vat_transfer_failed_proposal(7, err);
+            let jour = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+            let f = vat_transfer_failed_proposal(7, jour, err);
             assert_panne_sans_fuite(&f, 7);
         }
     }

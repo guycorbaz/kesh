@@ -4336,7 +4336,7 @@ pub async fn reverse_in_tx(
     acteur: Acteur,
     dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(tx, company_id, id, acteur, None, dating.into()).await
+    reverse_in_tx_inner(tx, company_id, id, acteur, None, dating.into(), None).await
 }
 
 /// Ce qu'un appelant a **qualité** pour lever quand il contre-passe l'écriture
@@ -4420,7 +4420,16 @@ pub async fn reverse_owned_in_tx(
     authority: ReversalAuthority,
     dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(tx, company_id, id, acteur, Some(authority), dating.into()).await
+    reverse_in_tx_inner(
+        tx,
+        company_id,
+        id,
+        acteur,
+        Some(authority),
+        dating.into(),
+        None,
+    )
+    .await
 }
 
 /// La datation qu'une **annulation** choisit pour sa contre-passation — le type
@@ -4862,8 +4871,18 @@ pub async fn reverse_at_next_fiscal_year_start_in_tx(
         acteur,
         None,
         ReversalDating::NextFiscalYearStart,
+        None,
     )
     .await
+}
+
+/// Story 87-7a (AC-4, AC-6) — la contre-passation d'une écriture **de
+/// transition** : l'écriture nommée par l'audit, et si l'utilisateur a confirmé
+/// malgré les gestes faits depuis.
+#[derive(Debug, Clone, Copy)]
+struct ControleTransition<'a> {
+    ecriture: &'a super::vat_mode_transitions::EcritureNommee,
+    confirmee: bool,
 }
 
 /// Une ligne de l'origine lue par la contre-passation : `(id, account_id,
@@ -5003,6 +5022,7 @@ async fn reverse_in_tx_inner(
     acteur: Acteur,
     authority: Option<ReversalAuthority>,
     dating: ReversalDating,
+    transition: Option<ControleTransition<'_>>,
 ) -> Result<JournalEntryWithLines, DbError> {
     // (1) Verrou sur l'origine, puis recensement des empêchements. La fin de
     // l'exercice de l'origine (`fy.end_date`) est lue par la MÊME requête — mêmes
@@ -5095,6 +5115,17 @@ async fn reverse_in_tx_inner(
             document_id,
             document_label,
         });
+    }
+
+    // (1-ter) Story 87-7a (AC-2) — une écriture de transition ne se
+    // contre-passe pas dans l'exercice suivant ; après le recensement : sa
+    // contre-passation, ou une écriture déjà contre-passée, garde son motif.
+    if dating == ReversalDating::NextFiscalYearStart
+        && super::vat_mode_transitions::ecriture_nommee_in(tx, company_id, id)
+            .await?
+            .is_some()
+    {
+        return Err(DbError::VatTransitionEntryOwnDate);
     }
 
     // (2) Lignes de l'origine, dans l'ordre CONTRACTUEL, inversées D ↔ C.
@@ -5288,6 +5319,22 @@ async fn reverse_in_tx_inner(
         }
     };
 
+    // (4-bis) Story 87-7a (AC-4, AC-6) — la pièce de la transition a bougé
+    // depuis : refus levé par la confirmation, dont l'audit garde les faits.
+    // Après l'exercice de l'origine, avant les gels et la période déposée (et
+    // avant `LATER_FISCAL_YEAR_CLOSED`), que la création oppose.
+    let depuis = match transition {
+        Some(t) => {
+            super::vat_mode_transitions::gestes_depuis_in(tx, company_id, t.ecriture).await?
+        }
+        None => None,
+    };
+    if let (Some(d), Some(t)) = (&depuis, transition)
+        && !t.confirmee
+    {
+        return Err(DbError::VatTransitionEntrySettled(Box::new(d.clone())));
+    }
+
     // Le nom de l'exercice DE L'ORIGINE lève l'ambiguïté du numéro, qui
     // REPART À 1 à chaque exercice. Celui de la contre-passation
     // n'apprendrait rien.
@@ -5328,7 +5375,7 @@ async fn reverse_in_tx_inner(
     // site indirect pour `audit_label_registry.rs`. Seuls les détails diffèrent :
     // le chemin du jour garde son JSON octet pour octet (T-b2), le chemin neuf
     // y ajoute sa datation (Story 29-1b, AC11).
-    let details = match dating {
+    let mut details = match dating {
         ReversalDating::Today(_) => serde_json::json!({
             "reversalJournalEntryId": created.entry.id,
         }),
@@ -5342,6 +5389,11 @@ async fn reverse_in_tx_inner(
             "dating": "originDate",
         }),
     };
+    // Story 87-7a (AC-7) — les faits que l'utilisateur a confirmés ; sans objet,
+    // le JSON est inchangé.
+    if let (Some(d), Some(o)) = (&depuis, details.as_object_mut()) {
+        o.insert("settledTransitionAcknowledged".into(), d.details());
+    }
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -5424,11 +5476,8 @@ async fn reverse_in_tx_inner(
     Ok(created)
 }
 
-/// Contre-passe une écriture, transaction comprise.
-///
-/// ⚠️ **Mince enveloppement de [`reverse_in_tx`], qui porte toute la logique**
-/// (Story 25-3-zero) : `BEGIN`, appel, `COMMIT`. Rien ne doit revenir ici —
-/// sinon les appelants transactionnels ne l'auraient pas.
+/// Contre-passe une écriture, transaction comprise : [`reverse_confirmed`] sans
+/// confirmation.
 pub async fn reverse(
     pool: &MySqlPool,
     company_id: i64,
@@ -5436,16 +5485,50 @@ pub async fn reverse(
     acteur: Acteur,
     aujourd_hui: NaiveDate,
 ) -> Result<JournalEntryWithLines, DbError> {
+    reverse_confirmed(pool, company_id, id, acteur, aujourd_hui, false).await
+}
+
+/// Contre-passe une écriture, transaction comprise.
+///
+/// ⚠️ **Mince enveloppement de [`reverse_in_tx`], qui porte toute la logique**
+/// (Story 25-3-zero) : `BEGIN`, appel, `COMMIT`. Rien ne doit revenir ici —
+/// sinon les appelants transactionnels ne l'auraient pas.
+///
+/// **Sauf pour une écriture de transition TVA** (Story 87-7a), que seul ce chemin
+/// atteint : elle se contre-passe à **sa** date, la pièce verrouillée en première
+/// instruction et sa version incrémentée ([`reverse_transition_in_tx`]).
+/// `confirmee` : `acknowledgeSettledTransition` ; sans effet sur toute autre
+/// écriture. La recherche se fait **avant** `BEGIN`, sur une connexion rendue
+/// avant d'ouvrir la transaction : une lecture dans la transaction figerait son
+/// instantané avant le verrou de la pièce. L'audit qui nomme l'écriture ne change
+/// plus : rien n'est à relire sous verrou.
+pub async fn reverse_confirmed(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    acteur: Acteur,
+    aujourd_hui: NaiveDate,
+    confirmee: bool,
+) -> Result<JournalEntryWithLines, DbError> {
+    let nommee = {
+        let mut conn = pool.acquire().await.map_err(map_db_error)?;
+        super::vat_mode_transitions::ecriture_nommee_in(&mut conn, company_id, id).await?
+    };
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    match reverse_in_tx(
-        &mut tx,
-        company_id,
-        id,
-        acteur,
-        CancellationDating::Today(aujourd_hui),
-    )
-    .await
-    {
+    let resultat = match &nommee {
+        Some(ecriture) => {
+            let transition = ControleTransition {
+                ecriture,
+                confirmee,
+            };
+            reverse_transition_in_tx(&mut tx, company_id, acteur, transition).await
+        }
+        None => {
+            let today = CancellationDating::Today(aujourd_hui);
+            reverse_in_tx(&mut tx, company_id, id, acteur, today).await
+        }
+    };
+    match resultat {
         Ok(created) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(created)
@@ -5455,6 +5538,46 @@ pub async fn reverse(
             Err(e)
         }
     }
+}
+
+/// Story 87-7a (AC-1, AC-5) — la contre-passation d'une écriture de transition :
+/// verrou de la pièce, **première instruction** de la transaction ;
+/// contre-passation à la date de l'origine, avec l'avis ; version de la pièce
+/// incrémentée. `VatPeriodFiled` y prend son texte propre.
+async fn reverse_transition_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    acteur: Acteur,
+    transition: ControleTransition<'_>,
+) -> Result<JournalEntryWithLines, DbError> {
+    let piece = transition.ecriture.piece;
+    super::vat_mode_transitions::verrouiller_la_piece_in(tx, company_id, piece).await?;
+    let created = reverse_in_tx_inner(
+        tx,
+        company_id,
+        transition.ecriture.journal_entry_id,
+        acteur,
+        None,
+        ReversalDating::OriginDate,
+        Some(transition),
+    )
+    .await
+    .map_err(|e| match e {
+        DbError::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        } => DbError::VatTransitionPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        },
+        autre => autre,
+    })?;
+    super::vat_mode_transitions::incrementer_la_version_in(tx, company_id, piece).await?;
+    Ok(created)
 }
 
 /// Contre-passe une écriture au premier jour de l'exercice suivant,

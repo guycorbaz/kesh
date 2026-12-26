@@ -1351,7 +1351,13 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // Story 87-3a — refus des gestes sur une pièce transitionnée, jamais
         // rendu par le recodage.
         | DbError::VatTransitionPostedForPiece { .. }
-        | DbError::VatTransitionReversedForPiece { .. }
+        | DbError::VatTransitionEntrySettled(_)
+        // Story 87-8 — question de la validation d'une facture, jamais rendue par
+        // le recodage.
+        | DbError::VatStatusToConfirm(_)
+        | DbError::VatTransitionEntryOwnDate
+        | DbError::VatTransitionAccountWithoutRole { .. }
+        | DbError::VatTransitionPeriodFiled { .. }
         | DbError::EntryNotReversable { .. }
         | DbError::ReversalAccountsArchived(_)
         | DbError::CreditNoteAccountsArchived(_)

@@ -4,7 +4,7 @@
 // ⛔ `isApiError` n'est pas mocké : une erreur simulée porte `code` ET `status`.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { aReprendre, piece, ligne, posted, proposal, signalee, vue } from './vat-mode-transition.test-helper';
+import { piece, ligne, posted, proposal, vue } from './vat-mode-transition.test-helper';
 import type { VatModeTransition } from './vat-mode-transition.types';
 
 const m = vi.hoisted(() => ({
@@ -166,7 +166,7 @@ describe('VatModeTransitionPanel — les états', () => {
 		expect(texte(1)).toBe('Écriture n° 2 — Facture fournisseur sans numéro');
 		expect(texte(1)).not.toContain('21');
 		expect(entries[1].querySelector('a[href="/supplier-invoices/21"]')).toBeTruthy();
-		expect(screen.getByTestId('vat-mode-transition-cancel-help').textContent).toContain('avant tout règlement');
+		expect(screen.getByTestId('vat-mode-transition-cancel-help').textContent).toContain('la contre-passation prend leur date, le 1er janvier');
 		expect(screen.getByTestId('vat-mode-transition-posted').textContent).toContain('du convenu au reçu');
 		expect(screen.queryByTestId('vat-mode-transition-confirm')).toBeNull();
 	});
@@ -292,6 +292,8 @@ describe('VatModeTransitionPanel — la confirmation (AC-6)', () => {
 		expect(within(dialog).getByTestId('vat-mode-transition-dialog-pieces').textContent).toContain('1 pièce corrigée');
 		expect(within(dialog).getByTestId('vat-mode-transition-dialog-ignored').textContent).toContain('1 pièce non corrigée');
 		expect(within(dialog).getByTestId('vat-mode-transition-dialog-totals').textContent).toContain('-8.10');
+		// Story 87-7c (AC-3) — les paiements de l'année d'avant d'abord.
+		expect(within(dialog).getByTestId('vat-mode-transition-dialog-payments-first').textContent).toMatch(/tous les paiements de \d{4}, y compris/);
 		const d = differee<VatModeTransition>();
 		m.postVatModeTransition.mockReturnValueOnce(d.promise);
 		const bouton = screen.getByTestId('vat-mode-transition-dialog-confirm');
@@ -409,116 +411,29 @@ describe('VatModeTransitionPanel — les refus et le rejeu (AC-7)', () => {
 	});
 });
 
-// Story 87-6a2 (AC-3) — la pièce que Kesh ne re-diffère pas (87-6a1, AC-10) : signalée avant la
-// confirmation (`ignored[]`) et après (`posted.redeferrals[]`), sans écriture à passer.
-describe('VatModeTransitionPanel — les pièces à faire vérifier (87-6a2, AC-3)', () => {
-	const TEXTE = 'Kesh ne re-diffère pas la TVA de cette facture';
-	const SIGNAL = 'Des factures sont à faire vérifier';
-
-	function lignes(): string[] {
-		return screen.getAllByTestId('vat-mode-transition-to-reverse-item').map((li) => li.textContent?.trim() ?? '');
-	}
-
-	it('un code : libellé du motif, base et TVA du code et du côté, puis le texte ; signal en tête (mutation M-3a)', async () => {
-		await rendre(vue({ proposal: proposal({ ignored: [signalee()] }) }));
-		const item = screen.getByTestId('vat-mode-transition-ignored-item');
-		expect(item.dataset.reason).toBe('redeferral_required');
-		expect(item.textContent).toContain('passée au convenu par une transition');
-		await waitFor(() => expect(lignes()).toEqual(['TVA-N, vente : base 100.00, TVA 8.10']));
-		expect(within(item).getByTestId('vat-mode-transition-redeferral-notice').textContent).toContain(TEXTE);
-		expect(screen.getByTestId('vat-mode-transition-redeferral-signal').textContent).toContain(SIGNAL);
-		expect(m.listVatCodes).toHaveBeenCalledWith('2027-01-01');
-	});
-
-	it('deux codes, un code sans impôt, une acquisition à deux côtés : une ligne par (code, côté), montants servis', async () => {
-		m.listVatCodes.mockResolvedValue([
-			{ id: 7, code: 'TVA-N' },
-			{ id: 8, code: 'TVA-R' },
-			{ id: 9, code: 'EXO' },
-			{ id: 10, code: 'ACQ' },
-		]);
+// Story 87-7b1 (V-1, mutation M-15) — une facture déjà passée par des transitions est reprise comme
+// les autres : aucun bloc « à faire vérifier », ni avant ni après la confirmation.
+describe('VatModeTransitionPanel — une facture déjà transitionnée (87-7b1)', () => {
+	it('elle s’affiche parmi les pièces reprises ; une pièce sans part à reprendre, parmi les autres', async () => {
 		await rendre(
 			vue({
 				proposal: proposal({
-					ignored: [
-						signalee({
-							toReverse: [
-								aReprendre(),
-								aReprendre({ vatCodeId: 8, base: '50.00', tax: '1.30' }),
-								aReprendre({ vatCodeId: 9, vatAccountId: null, base: '20.00', tax: '0.00' }),
-							],
-						}),
-						signalee({
-							kind: 'supplierInvoice',
-							id: 32,
-							label: 'FF-2025-032',
-							// L'ordre du serveur : par (code, côté), la vente avant l'achat (`vat_transfert.rs`).
-							toReverse: [
-								aReprendre({ side: 'sale', vatCodeId: 10, base: '0.00', tax: '16.20' }),
-								aReprendre({ side: 'purchase', vatCodeId: 10, base: '200.00', tax: '16.20' }),
-							],
-						}),
-					],
+					pieces: [piece(), piece({ id: 31, label: 'F-2025-031' })],
+					ignored: [{ kind: 'invoice', id: 5, label: 'F-5', reason: 'already_deferred' }],
 				}),
 			}),
 		);
-		await waitFor(() =>
-			expect(lignes()).toEqual([
-				'TVA-N, vente : base 100.00, TVA 8.10',
-				'TVA-R, vente : base 50.00, TVA 1.30',
-				'EXO, vente : base 20.00, TVA 0.00',
-				'ACQ, vente : base 0.00, TVA 16.20',
-				'ACQ, achat : base 200.00, TVA 16.20',
-			]),
-		);
-		expect(screen.getAllByTestId('vat-mode-transition-redeferral-notice')).toHaveLength(2);
-		expect(screen.getAllByTestId('vat-mode-transition-redeferral-signal')).toHaveLength(1);
-	});
-
-	it('année aux seules pièces signalées : le signal, rien à confirmer (aucun bouton), aucun dialogue', async () => {
-		await rendre(vue({ proposal: proposal({ pieces: [], ignored: [signalee()], totals: { taxDue: '0.00', inputTax: '0.00' } }) }));
-		expect(screen.getByTestId('vat-mode-transition-redeferral-signal').textContent).toContain(SIGNAL);
-		expect(screen.getByTestId('vat-mode-transition-empty')).toBeTruthy();
-		expect(screen.queryByTestId('vat-mode-transition-confirm')).toBeNull();
-		expect(screen.queryByText(/n’est pas passée : les comptes différés/)).toBeNull();
-	});
-
-	it('les autres pièces se confirment comme avant ; une autre pièce ignorée n’allume pas le signal', async () => {
-		await rendre(vue({ proposal: proposal({ ignored: [{ kind: 'invoice', id: 5, label: 'F-5', reason: 'already_deferred' }] }) }));
-		expect(screen.queryByTestId('vat-mode-transition-redeferral-signal')).toBeNull();
-		expect(screen.queryByTestId('vat-mode-transition-to-reverse')).toBeNull();
+		expect(screen.getByTestId('vat-mode-transition-panel').textContent).toContain('F-2025-031');
+		expect(screen.getAllByTestId('vat-mode-transition-ignored-item')).toHaveLength(1);
+		expect(screen.queryByText(/à faire vérifier/)).toBeNull();
 		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(false);
 	});
 
-	it('après la confirmation : `posted.redeferrals[]` affichées, signal et texte (mutation M-3b)', async () => {
-		await rendre(
-			vue({
-				posted: posted({
-					redeferrals: [
-						{ kind: 'invoice', id: 31, label: 'F-2025-031', reason: 'redeferral_required', toReverse: [aReprendre({ tax: '4.05', base: '50.00' })] },
-					],
-				}),
-				proposal: null,
-			}),
-		);
-		const bloc = screen.getByTestId('vat-mode-transition-redeferrals');
-		expect(within(bloc).getByTestId('vat-mode-transition-redeferral-signal').textContent).toContain(SIGNAL);
-		expect(within(bloc).getByTestId('vat-mode-transition-redeferral-item').textContent).toContain('F-2025-031');
-		await waitFor(() => expect(lignes()).toEqual(['TVA-N, vente : base 50.00, TVA 4.05']));
-		expect(within(bloc).getByTestId('vat-mode-transition-redeferral-notice').textContent).toContain(TEXTE);
-	});
-
-	it('après la confirmation sans pièce signalée (`[]`, ou champ absent d’un serveur antérieur) : rien', async () => {
-		for (const p of [posted({ redeferrals: [] }), posted()]) {
-			const r = await rendre(vue({ posted: p, proposal: null }));
-			expect(screen.queryByTestId('vat-mode-transition-redeferrals')).toBeNull();
-			r.unmount();
-		}
-	});
-
-	it('`toReverse` vide : le texte seul, sans liste', async () => {
-		await rendre(vue({ proposal: proposal({ ignored: [signalee({ toReverse: [] })] }) }));
-		expect(screen.queryByTestId('vat-mode-transition-to-reverse')).toBeNull();
-		expect(screen.getByTestId('vat-mode-transition-redeferral-notice').textContent).toContain(TEXTE);
+	it('une réponse d’un serveur d’essai qui porte encore les anciens champs ne montre aucun signalement', async () => {
+		const ancienne = { kind: 'invoice', id: 31, label: 'F-2025-031', reason: 'redeferral_required', toReverse: [] };
+		const passee = { ...posted(), redeferrals: [ancienne] };
+		await rendre(vue({ posted: passee, proposal: null }));
+		expect(screen.queryByText(/F-2025-031/)).toBeNull();
+		expect(screen.queryByText(/à faire vérifier/)).toBeNull();
 	});
 });

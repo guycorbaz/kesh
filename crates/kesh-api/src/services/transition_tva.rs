@@ -12,14 +12,13 @@ use std::collections::BTreeSet;
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::vat_mode_transition::COMPTE_NON_RESOLU;
 use kesh_core::accounting::vat_mode_transition::{
-    ComptesCibles, MotifIgnore, NonApplicable, PieceIgnoree, Proposition, SensTransition,
-    comptes_requis, forme_canonique, proposer,
+    ComptesCibles, NonApplicable, PieceIgnoree, Proposition, SensTransition, comptes_requis,
+    forme_canonique, proposer,
 };
 use kesh_core::accounting::vat_settings::StatutTva;
 use kesh_core::accounting::vat_transfert::Cote;
 use kesh_db::repositories::vat_mode_transitions::{
-    self as depot, PartSignalee, PieceSignalee, TransitionPassee, lignes_de_la_correction,
-    piece_transition,
+    self as depot, TransitionPassee, lignes_de_la_correction, piece_transition,
 };
 use kesh_db::repositories::vat_settings;
 use kesh_db::snapshot::ReadSnapshot;
@@ -213,10 +212,6 @@ pub struct IgnoreeVue {
     pub id: i64,
     pub label: String,
     pub reason: &'static str,
-    /// Story 87-6a1 (AC-10) — la TVA en cause d'une pièce `redeferral_required`,
-    /// au reste dû actuel, par (côté, code) ; présent pour ce seul motif.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_reverse: Option<Vec<PartSignalee>>,
 }
 
 impl IgnoreeVue {
@@ -227,25 +222,17 @@ impl IgnoreeVue {
             id: i.piece.id,
             label: i.label.clone(),
             reason: i.motif.as_str(),
-            to_reverse: (i.motif == MotifIgnore::ReDiffererRequis)
-                .then(|| i.a_reprendre.iter().map(PartSignalee::de).collect()),
         }
     }
 
     /// L'entrée de `details.ignored[]` de l'audit `vat_transition.posted` :
-    /// `kind`, `id`, `reason`, et pour une pièce signalée `label` et `toReverse`
-    /// (Story 87-6a1, AC-10 : le signalement figé à la confirmation).
+    /// `kind`, `id`, `reason`.
     pub fn pour_l_audit(&self) -> serde_json::Value {
-        let mut e = serde_json::json!({
+        serde_json::json!({
             "kind": self.kind,
             "id": self.id,
             "reason": self.reason,
-        });
-        if let Some(t) = &self.to_reverse {
-            e["label"] = serde_json::json!(self.label);
-            e["toReverse"] = serde_json::json!(t);
-        }
-        e
+        })
     }
 }
 
@@ -289,10 +276,6 @@ pub struct PasseeVue {
     pub posted_at: NaiveDateTime,
     pub posted_by: String,
     pub entries: Vec<EcriturePasseeVue>,
-    /// Story 87-6a1 (AC-10) — les pièces signalées `redeferral_required` à la
-    /// confirmation, relues de son audit (même forme qu'une entrée
-    /// d'`ignored[]`) ; les montants sont ceux du jour de la confirmation.
-    pub redeferrals: Vec<PieceSignalee>,
 }
 
 /// La vue de l'AC-6.
@@ -368,7 +351,6 @@ pub async fn vue(
                 }
             })
             .collect(),
-        redeferrals: t.redeferrals.clone(),
     });
     let (direction, reason) = match c.sens {
         Ok(s) => (Some(s.as_str()), None),

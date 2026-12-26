@@ -2293,17 +2293,6 @@ pub async fn unvalidate_in_tx_with_policy(
         super::vat_mode_transitions::GesteSurPiece::BrouillonFournisseur,
     )
     .await?;
-    // Revue P6 (D-19), remédiation P7 — transition contre-passée : le repassage
-    // supprimerait l'achat à sa date, avant la contre-passation, et laisserait
-    // la transition et sa contre-passation dans deux périodes.
-    super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
-        tx,
-        company_id,
-        super::vat_transfert::PieceRef::SupplierInvoice(id),
-        super::vat_mode_transitions::GesteSurPiece::BrouillonFournisseur,
-        None,
-    )
-    .await?;
 
     let lines = fetch_lines(tx, id).await?;
     let snapshot = snapshot_json(&inv, &lines);
@@ -3129,6 +3118,38 @@ pub async fn pay_in_tx(
     pay_in_tx_as(tx, company_id, id, choice, payment_date, acteur).await
 }
 
+/// Story 87-9 — l'instantané de la transaction montre-t-il la facture fournisseur
+/// `id` telle qu'elle vient d'être **verrouillée** (`version_verrouillee`) ?
+///
+/// Sous REPEATABLE READ, l'instantané naît à la première lecture ordinaire : un
+/// chemin qui règle plusieurs factures peut attendre le verrou de l'une pendant
+/// qu'une transition de TVA (art. 106 OTVA) se passe ou se contre-passe sur une
+/// autre. Le verrou lit alors la facture à jour, mais la TVA à transférer se
+/// calculerait sur les écritures d'avant. Une transition et sa contre-passation
+/// incrémentent la `version` : une version différente, ou une facture absente de
+/// l'instantané (créée depuis), dit que le calcul serait dépassé, et l'appelant
+/// refuse sans rien écrire. À appeler juste après le verrou.
+///
+/// ⚠️ La lecture est **ordinaire** à dessein : verrouillante, elle rendrait toujours
+/// la version verrouillée. Vaut sous `innodb_snapshot_isolation = OFF` (MariaDB
+/// 10.11, celui du projet) ; activé (défaut depuis 11.6), le verrou lui-même
+/// échouerait en erreur 1020.
+pub(crate) async fn instantane_a_jour_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    id: i64,
+    version_verrouillee: i32,
+) -> Result<bool, DbError> {
+    let lue: Option<i32> =
+        sqlx::query_scalar("SELECT version FROM supplier_invoices WHERE id = ? AND company_id = ?")
+            .bind(id)
+            .bind(company_id)
+            .fetch_optional(conn)
+            .await
+            .map_err(map_db_error)?;
+    Ok(lue == Some(version_verrouillee))
+}
+
 /// Le corps du règlement d'une facture fournisseur, **avec son acteur**
 /// (Story 30-1b, #686, AC-b9) : l'audit `supplier_invoice.paid` passe par
 /// [`NewAuditLogEntry::for_actor`] et le lettrage reçoit la clé d'API ; depuis
@@ -3167,6 +3188,10 @@ pub async fn pay_in_tx_as(
             "seule une facture validée peut être réglée (statut actuel : '{}')",
             inv.status
         )));
+    }
+    // Story 87-9 — la TVA se calcule plus bas sur l'instantané : dépassé, on refuse.
+    if !instantane_a_jour_in_tx(tx, company_id, id, inv.version).await? {
+        return Err(DbError::OptimisticLockConflict);
     }
     let purchase_entry_id = inv.purchase_journal_entry_id.ok_or_else(|| {
         DbError::Invariant("facture fournisseur validée sans écriture d'achat".into())
@@ -3323,6 +3348,7 @@ pub async fn pay_in_tx_as(
         tx,
         company_id,
         super::vat_transfert::PieceRef::SupplierInvoice(id),
+        payment_date,
         ttc,
         ttc,
         kesh_core::accounting::vat_transfert::Issue::Encaissee,
@@ -3766,24 +3792,6 @@ pub async fn supplier_invoice_cancel_blocker(
             None,
         )));
     }
-    // Story 87-3a (revue P6, D-19 ; remédiation P7) — la transition de la pièce
-    // contre-passée, pièce écrite en convenu : l'annulation, datée de l'achat,
-    // corrigerait l'impôt préalable avant la contre-passation, dans une autre
-    // période. Écrite en reçu, l'achat contre-passé est différé : admis.
-    if super::vat_mode_transitions::contre_passation_qui_deplace_in(
-        conn,
-        company_id,
-        super::vat_transfert::PieceRef::SupplierInvoice(id),
-    )
-    .await?
-    .is_some()
-    {
-        return Ok(Some((
-            SettlementCancelBlocker::VatTransitionReversedForPiece,
-            None,
-            None,
-        )));
-    }
     if let Some(hit) = super::settlement_cancellation::settlement_entry_cancel_blocker(
         conn,
         company_id,
@@ -3921,9 +3929,8 @@ pub async fn cancel_in_tx(
         // Story 87-2b (AC-9) — sans elle, la fiche masquerait le bouton mais le
         // geste annulerait (mutation M7).
         | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
-        // Story 87-3a (AC-11 ; D-19) — rendus détaillés ci-dessous.
-        | SettlementCancelBlocker::VatTransitionPostedForPiece
-        | SettlementCancelBlocker::VatTransitionReversedForPiece),
+        // Story 87-3a (AC-11) — rendu détaillé ci-dessous.
+        | SettlementCancelBlocker::VatTransitionPostedForPiece),
         _,
         _,
     )) = supplier_invoice_cancel_blocker(tx, company_id, id).await?
@@ -3934,16 +3941,6 @@ pub async fn cancel_in_tx(
                 company_id,
                 super::vat_transfert::PieceRef::SupplierInvoice(id),
                 super::vat_mode_transitions::GesteSurPiece::AnnulationFournisseur,
-            )
-            .await?;
-        }
-        if blocker == SettlementCancelBlocker::VatTransitionReversedForPiece {
-            super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
-                tx,
-                company_id,
-                super::vat_transfert::PieceRef::SupplierInvoice(id),
-                super::vat_mode_transitions::GesteSurPiece::AnnulationFournisseur,
-                None,
             )
             .await?;
         }

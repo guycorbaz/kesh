@@ -99,7 +99,7 @@
 			: piece === 'credit_note'
 				? i18nMsg(
 						'vat-settings-received-notice-credit-note-help',
-						"En contre-prestations reçues, la TVA de cet avoir, s'il y en a, se compte quand elle est encaissée ou remboursée, non à la date de cet avoir (art. 39 al. 2 LTVA).",
+						"Cet avoir corrige à sa date la TVA déjà déclarée de la facture, s'il y en a ; la TVA encore en attente n'est plus due.",
 					)
 				: i18nMsg(
 						'vat-settings-received-notice-sale-help',

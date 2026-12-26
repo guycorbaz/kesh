@@ -198,7 +198,7 @@ describe("fiche facture — annuler un règlement", () => {
     await fireEvent.click(getByTestId("invoice-settlement-cancel-confirm"));
     const avis = await findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
     expect(avis.textContent).toBe(
-      "Cette opération porte 8.10 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+      "Cette opération porte 8.10 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »). Si le paiement n'avait jamais eu lieu, ou si la facture était déjà ouverte au 1er janvier, sa TVA se déclare à la première période de 2027 : si aucune facture reprise n'est réglée, soldée ou annulée par un avoir, contre-passez toutes les écritures de la transition et confirmez-la de nouveau ; sinon, faites vérifier ce point.",
     );
   });
 

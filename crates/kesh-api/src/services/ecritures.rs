@@ -23,10 +23,10 @@ use kesh_db::entities::{Journal as DbJournal, JournalEntryWithLines, Role};
 use kesh_db::errors::{DbError, ModificationBlocker, map_db_error};
 use kesh_db::repositories::imported_supplier_invoices;
 use kesh_db::repositories::journal_entries::{self, JournalEntryListQuery, ReversalBlockerHit};
-use kesh_db::repositories::vat_returns;
 /// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
 /// annulée, réexportée pour la route du détail.
 pub use kesh_db::repositories::vat_returns::{PaireDeDecompteAnnulee, RoleDansLaPaire};
+use kesh_db::repositories::{vat_mode_transitions, vat_returns};
 
 /// Réexportés pour l'outil MCP de la 32-9a (C-32-9-25) : `src/mcp/` ne nomme
 /// pas `kesh_db::repositories`.
@@ -249,6 +249,10 @@ pub struct DetailEcriture {
     /// celle-ci (historique des annulations), `None` sinon. Le serveur MCP ne
     /// l'expose pas.
     pub paire_decompte_annulee: Option<PaireDeDecompteAnnulee>,
+    /// Story 87-7a (AC-2) — la date d'une écriture de transition TVA nommée par
+    /// son audit, `None` sinon (sa contre-passation comprise). Le serveur MCP ne
+    /// l'expose pas.
+    pub date_de_transition: Option<NaiveDate>,
 }
 
 /// Le détail de l'écriture `id` de la société du contexte.
@@ -292,6 +296,8 @@ pub async fn detail(
     // annulée, dans le même instantané.
     let paire_decompte_annulee =
         vat_returns::find_cancelled_settlement_pair_of_entry(&mut *tx, company.id, id).await?;
+    // Story 87-7a (AC-2) — l'écriture de transition, dans le même instantané.
+    let transition = vat_mode_transitions::ecriture_nommee_in(&mut tx, company.id, id).await?;
     tx.rollback().await.map_err(map_db_error)?;
 
     Ok(DetailEcriture {
@@ -303,6 +309,7 @@ pub async fn detail(
         piece_source,
         decompte_tva,
         paire_decompte_annulee,
+        date_de_transition: transition.map(|t| t.entry_date),
     })
 }
 
@@ -390,6 +397,8 @@ mod tests {
             // Story tva4b-6 (revue de code P1, M1) — la paire d'une
             // comptabilisation annulée.
             ("vat_returns", "find_cancelled_settlement_pair_of_entry"),
+            // Story 87-7a (AC-2) — l'écriture de transition TVA.
+            ("vat_mode_transitions", "ecriture_nommee_in"),
         ] {
             let motif = format!("{module}::{lecteur}(");
             let appels: Vec<&str> = corps

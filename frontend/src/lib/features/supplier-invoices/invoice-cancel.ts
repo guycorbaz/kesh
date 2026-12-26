@@ -44,11 +44,9 @@ export type SupplierInvoiceCancelCode =
   // Inatteignable depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID"
   | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH"
-  // Story 87-3b (AC-5, sites 7 et 7 bis) — une écriture de transition TVA (art. 106 OTVA) porte sur
-  // la facture (87-3a, AC-11), ou sa transition a été contre-passée (87-3a, D-19) ; codes de
-  // `supplier_invoice_cancel_blocker`, après le lot de paiement.
-  | "VAT_TRANSITION_POSTED_FOR_PIECE"
-  | "VAT_TRANSITION_REVERSED_FOR_PIECE";
+  // Story 87-3b (AC-5, site 7) — une écriture de transition TVA (art. 106 OTVA) porte sur la
+  // facture (87-3a, AC-11) ; code de `supplier_invoice_cancel_blocker`, après le lot de paiement.
+  | "VAT_TRANSITION_POSTED_FOR_PIECE";
 
 /**
  * Le texte affiché à la place du bouton « Annuler la facture ». `label`
@@ -126,16 +124,11 @@ export function supplierInvoiceCancelMessage(
         "supplier-invoices-cancel-blocked-in-payment-batch",
         "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
       );
-    // Story 87-3b — les clés posées par 87-3a (AC-16, D-19), partagées avec le serveur.
+    // Story 87-3b — la clé posée par 87-3a (AC-16), partagée avec le serveur.
     case "VAT_TRANSITION_POSTED_FOR_PIECE":
       return i18nMsg(
         "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
-        "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord. Une facture écrite en contre-prestations convenues ne s'annulera pas pour autant, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la alors en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
-      );
-    case "VAT_TRANSITION_REVERSED_FOR_PIECE":
-      return i18nMsg(
-        "supplier-invoices-cancel-blocked-vat-transition-reversed",
-        "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée : elle ne s'annule plus, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
+        "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
       );
     default: {
       const exhaustive: never = code;

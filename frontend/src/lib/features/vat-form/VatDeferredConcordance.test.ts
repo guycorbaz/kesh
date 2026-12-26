@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { concordance } from './vat-concordance.test-helper';
 import { differee } from './vat-form.test-helper';
 import type { DeferredConcordance, VatConcordance } from './vat-concordance.types';
-import { piece, posted, proposal, signalee, vue } from '$lib/features/vat-mode-transition/vat-mode-transition.test-helper';
+import { piece, posted, proposal, vue } from '$lib/features/vat-mode-transition/vat-mode-transition.test-helper';
 import type { VatModeTransition } from '$lib/features/vat-mode-transition/vat-mode-transition.types';
 
 const m = vi.hoisted(() => ({
@@ -205,11 +205,12 @@ describe('VatDeferredConcordance — le signal de la transition (AC-10)', () => 
 		panneau.remove();
 	});
 
-	it('Story 87-6a2 (AC-3, validation P6 M-1) — année aux seules pièces signalées → aucun signal à la concordance', async () => {
+	it('Story 87-6a2, 87-7b1 — année aux seules pièces ignorées → aucun signal à la concordance', async () => {
+		const ignoree = { kind: 'invoice', id: 5, label: 'F-5', reason: 'already_deferred' };
 		// Revue de code P1 (L-6) : la sonde positive d'abord — la même année avec une pièce à confirmer en
 		// plus affiche le signal ; l'absence qui suit ne peut donc pas venir d'une lecture qui n'a pas abouti.
 		m.getVatModeTransition.mockResolvedValueOnce(
-			vue({ proposal: proposal({ pieces: [piece()], ignored: [signalee()] }) }),
+			vue({ proposal: proposal({ pieces: [piece()], ignored: [ignoree] }) }),
 		);
 		const temoin = rendreBloc(bloc({ status: 'balanced', discrepancies: [] }));
 		expect(await screen.findByTestId('vat-concordance-deferred-transition')).toBeTruthy();
@@ -219,7 +220,7 @@ describe('VatDeferredConcordance — le signal de la transition (AC-10)', () => 
 		let lue = false;
 		m.getVatModeTransition.mockImplementationOnce(() => {
 			lue = true;
-			return Promise.resolve(vue({ proposal: proposal({ pieces: [], ignored: [signalee()], totals: { taxDue: '0.00', inputTax: '0.00' } }) }));
+			return Promise.resolve(vue({ proposal: proposal({ pieces: [], ignored: [ignoree], totals: { taxDue: '0.00', inputTax: '0.00' } }) }));
 		});
 		rendreBloc(bloc({ status: 'balanced', discrepancies: [] }));
 		await waitFor(() => expect(lue).toBe(true));

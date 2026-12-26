@@ -100,7 +100,9 @@ existantes (le détail des lignes différées y figure).
 | 87-6a2 — Solde, écrans (découpée le 2026-12-24) | écrans du signalement, de l'avertissement et des textes de 87-6a1 ; les trois issues du plafond | — | non | 87-6a1 |
 | 87-6b — Solde, textes (découpée le 2026-12-24) | manuel, `docs/api-external.md`, pages publiques, notes de version, limites connues ; tests dépendants de la date du jour ; en dernier | — | non | 87-6a1, 87-6a2, 87-6c |
 | 87-6c — Avertissement au dé-rapprochement et à l'annulation d'un paiement fournisseur (ajoutée le 2026-12-25) | l'avertissement `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (montant de TVA remis au différé, déclaré à la période du règlement suivant, sans correction à la main — texte de 87-6a1, `a7272e08e`) rendu et affiché aussi au dé-rapprochement d'un règlement et à l'annulation d'un paiement fournisseur, comme à l'annulation d'un règlement client (87-6a1, 87-6a2) ; serveur puis écran, un e2e par geste ; décision de l'orchestrateur : manque de notre propre fonction, corrigé dans l'epic et non en issue | — | non | 87-6a1, 87-6a2 |
-| 87-7 — Pièces déjà transitionnées : re-différer, avoir, escompte (**backlog**, **P1**, ajoutée le 2026-12-23, objet élargi le 2026-12-24 ; **planifiée juste après la release de l'Epic 87**) | re-différer une pièce écrite en reçu, transitionnée reçu → convenu, encore ouverte à la transition convenu → reçu suivante (87-6a1 la **signale** seulement : `redeferral_required`) ; règle de l'avoir d'une pièce dont la transition de l'art. 106 OTVA est vivante (ex-D-16 de 87-3a ; **tranchée le 2026-12-25, C-0-30 : l'avoir est autorisé et corrige le compte où la TVA se trouve réellement**) ; escompte, perte et solde d'une pièce déjà transitionnée ; **avertissement confirmé avant la contre-passation d'une transition après un règlement** (TVA déclarée deux fois ou perdue ; cas 2 de l'issue 4 scindé en P1, décision de l'orchestrateur du 2026-12-25) ; part de la « Table des états d'une pièce et des gestes » de la fiche 87-3a | — | non | 87-3a, 87-6a1 |
+| 87-7 — Pièces déjà transitionnées : re-différer, avoir, escompte (**scindée le 2026-12-26**, dans l'ordre de développement, **en 87-7a** — contre-passer une transition, à sa date, avec avertissement —, **87-7c** — opération datée d'avant la transition —, **87-7b1** — re-différer — **et 87-7b2** — escompte, perte, avoir —, toutes quatre `done` ; règles Q-7a-1 et Q-7c-1 **confirmées le 2026-12-26**, celles de 87-7b provisoires ; **P1**, ajoutée le 2026-12-23, objet élargi le 2026-12-24 ; **planifiée juste après la release de l'Epic 87**) | re-différer une pièce écrite en reçu, transitionnée reçu → convenu, encore ouverte à la transition convenu → reçu suivante (87-6a1 la **signale** seulement : `redeferral_required`) ; règle de l'avoir d'une pièce dont la transition de l'art. 106 OTVA est vivante (ex-D-16 de 87-3a ; **tranchée le 2026-12-25, C-0-30 : l'avoir est autorisé et corrige le compte où la TVA se trouve réellement**) ; escompte, perte et solde d'une pièce déjà transitionnée ; **avertissement confirmé avant la contre-passation d'une transition après un règlement** (TVA déclarée deux fois ou perdue ; cas 2 de l'issue 4 scindé en P1, décision de l'orchestrateur du 2026-12-25) ; part de la « Table des états d'une pièce et des gestes » de la fiche 87-3a | — | non | 87-3a, 87-6a1 |
+| 87-9 — Règlement fournisseur simultané à une transition (ajoutée le 2026-12-26, #2267) | un lot, un règlement groupé ou un rapprochement qui règle une facture fournisseur pendant qu'une transition se passe ou se contre-passe est refusé et se refait | — | non | 87-7a, 87-7c |
+| 87-8 — Prévenir avant de valider une facture dont la TVA sort des réglages (ajoutée le 2026-12-26, #2255) | avis à confirmer à la validation : TVA facturée hors inscription, ou année non réglée ; `acknowledgeVatStatus`, `VAT_STATUS_TO_CONFIRM` ; quatre langues, manuel | — | non | 87-7a |
 
 **Dix stories**, solde compris, plus **87-7 en backlog** (repli de la revue de 87-3a, 2026-12-23 : la règle de l'avoir sous transition vivante a recyclé ses défauts de P2 à P5, elle sort de 87-3a ; décision de l'orchestrateur) : la borne du lot de travail (dix au plus) ; la conception en prévoyait six, le découpage
 préventif serveur puis écran (et client puis fournisseur pour le transfert) est fait au kickoff ; aucune fiche ne se
@@ -209,8 +211,8 @@ contre-prestations convenues**, le cas de toutes les sociétés à la mise à jo
 annuelle dont des acomptes sont payés devient le reste à payer, et son échéance et son statut de paiement
 (`paymentDueDate`, `paymentStatus`, `interestFrom`, tant que le montant à payer n'est pas confirmé) se jugent sur ce reste,
 comme la notice `VAT_AMOUNT_DUE_DIFFERS` (un rectificatif garde le total de sa période) ; `409
-VAT_TRANSITION_POSTED_FOR_PIECE` et `409 VAT_TRANSITION_REVERSED_FOR_PIECE` sur l'avoir, la dévalidation, l'annulation et
-le repassage en brouillon d'une pièce transitionnée ; `409 VAT_TRANSITION_ENTRY` sur la modification d'une écriture de
+VAT_TRANSITION_POSTED_FOR_PIECE` sur la dévalidation, l'annulation et le repassage en brouillon d'une pièce
+transitionnée, et sur l'avoir daté d'avant la transition ou que Kesh écrirait sans code TVA ; `409 VAT_TRANSITION_ENTRY` sur la modification d'une écriture de
 transition ; l'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode entre deux
 années en méthode effective ; la confirmation d'une transition incrémente la `version` des pièces corrigées.
 
@@ -231,8 +233,7 @@ années en méthode effective ; la confirmation d'une transition incrémente la 
   TDFN).
 - **API** : routes `GET /api/v1/vat-calendar`, `GET|POST /api/v1/vat-transitions/{year}`, `GET|POST
   /api/v1/vat-instalments`, `PUT|DELETE /api/v1/vat-instalments/{id}` ; `deferredAccounts` de `GET /vat-settings` ;
-  cible `kind: "vat_instalment"` du rapprochement ; à la transition, le motif `redeferral_required` et `toReverse`, et
-  `posted.redeferrals[]` ; `warnings` (avec `details.side`) à l'annulation d'un règlement client, au dé-rapprochement,
+  cible `kind: "vat_instalment"` du rapprochement ; `warnings` (avec `details.side`) à l'annulation d'un règlement client, au dé-rapprochement,
   à l'annulation du paiement d'une facture fournisseur et à la validation ; l'écart
   `remaining_after_transition` de la concordance.
 
@@ -248,9 +249,8 @@ années en méthode effective ; la confirmation d'une transition incrémente la 
 
 **Corrigé**
 - Le refus d'un règlement dont le différé de TVA ne se solde pas dit la cause précise et le remède, motif par motif.
-- À la transition vers les contre-prestations reçues, une facture déjà passée du reçu au convenu n'est plus dite « déjà
-  différée » : Kesh la signale avec la TVA en cause, avant et après la confirmation, et demande de faire vérifier ce point
-  avant le dépôt.
+- **Changements de mode de TVA successifs** : une facture déjà passée par une transition et encore ouverte est reprise à
+  la suivante. Sa TVA revient en attente et se déclare au paiement. (#2252, en partie)
 - Annuler un encaissement d'avant le passage aux contre-prestations convenues, ou valider après lui une pièce de l'année
   en reçu, remet sa TVA au compte différé, où le décompte ne la compte qu'au règlement suivant de la pièce : Kesh le dit
   au moment du geste, sur la fiche de la facture, et la concordance de l'année le montre.
@@ -265,16 +265,11 @@ années en méthode effective ; la confirmation d'une transition incrémente la 
 - Rien de propre à cette release.
 
 **Limites connues**
-- Une facture écrite en reçu, passée au convenu par une transition encore vivante et toujours ouverte au retour vers le
-  reçu, n'est pas re-différée : Kesh la signale à la transition, il ne la corrige pas (#2252, P1).
-- Une correction faite à la main après ce signalement n'est vue d'aucune transition ultérieure du reçu vers le convenu
-  (#2252).
-- Le montant signalé se fige à la confirmation : un paiement entre la lecture et la confirmation le change sans que Kesh
-  demande de relire la proposition ; à l'arrondi près, il peut différer d'un centime (#2252).
-- L'escompte ou la perte d'une facture que deux transitions portent (convenu → reçu → convenu) est refusé, sans autre
-  geste (#2252).
-- Contre-passer l'écriture d'une transition après le règlement d'une facture qu'elle porte déclare la TVA deux fois ou
-  la perd, sans avertissement au moment du geste : annuler une transition avant tout règlement (#2253, P1).
+- Une facture dont la TVA est sur un compte qui n'a plus le rôle de TVA empêche de confirmer la transition ; Kesh nomme
+  le compte et le geste.
+- L'escompte, la perte ou l'avoir d'une facture reprise par une transition est refusé si la TVA d'un même code est sur
+  deux comptes de TVA ; si son compte n'a plus le rôle de TVA, il est refusé ou s'écrit sans code TVA, avec un
+  avertissement : rendre d'abord ce rôle au compte.
 - **Fin de l'assujettissement avec des factures ouvertes** : un encaissement ou un paiement daté après la fin est refusé.
   Contournement : avant le dépôt du dernier décompte, régler chaque facture ouverte pour tout son reste dû, par compte
   interne, au dernier jour assujetti, sur un compte de bilan créé pour cela (une créance pour les clients, une dette pour
@@ -287,8 +282,6 @@ années en méthode effective ; la confirmation d'une transition incrémente la 
   de la transition, mais à celle du règlement suivant ; l'écart de la concordance s'efface à ce règlement (#2257).
 - Aucun avertissement quand la transition de l'année a été confirmée sans écriture : la concordance signale la
   transition à passer (#2257).
-- Une facture écrite au convenu, passée au reçu puis revenue au convenu, dont un encaissement de l'année en reçu est
-  annulé, se voit à la concordance mais n'est pas signalée à la transition (#2252).
 - Une facture en attente réglée dans une année en TDFN ou au taux forfaitaire est refusée, un lot de paiement qui la
   contient aussi (en entier) ; même contournement que ci-dessus, au plus tard le 31 décembre de la dernière année en
   méthode effective, la facture sortie d'abord de son lot ; la TDFN et le taux

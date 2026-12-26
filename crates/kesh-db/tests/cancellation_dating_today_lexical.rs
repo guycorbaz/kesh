@@ -1,6 +1,6 @@
 //! Story 63-1 (#1752, #1753, #1754, AC-10) — garde lexicale : en production,
 //! **une seule** annulation construit encore `CancellationDating::Today(…)` —
-//! `journal_entries::reverse` (`POST /journal-entries/{id}/reverse`, R10 de la
+//! `journal_entries::reverse_confirmed` (`POST /journal-entries/{id}/reverse`, R10 de la
 //! fiche), la correction d'une écriture non possédée depuis le présent. Toute
 //! autre annulation (dé-rapprochement, gestes depuis la fiche d'une facture,
 //! d'un paiement, d'une facture fournisseur) est datée de l'écriture d'origine
@@ -48,7 +48,11 @@ const ENUM: &str = "CancellationDating";
 /// nombre d'occurrences)`.
 const ATTENDU: &[(&str, &str, usize)] = &[
     // R10 — `POST /journal-entries/{id}/reverse` : la seule construction.
-    ("kesh-db/src/repositories/journal_entries.rs", "reverse", 1),
+    (
+        "kesh-db/src/repositories/journal_entries.rs",
+        "reverse_confirmed",
+        1,
+    ),
     // Motif : `From<CancellationDating> for ReversalDating`.
     ("kesh-db/src/repositories/journal_entries.rs", "from", 1),
     // Motif : bras `Today` de la queue commune (rang 5, inatteignable, D7).
@@ -188,9 +192,10 @@ fn cancellation_dating_today_n_est_construit_que_par_reverse() {
     // Sonde positive : R10 DOIT être trouvé — sans quoi la garde passerait à
     // vide (troncature, chemin faux, masquage excessif).
     assert!(
-        vu.iter()
-            .any(|(r, f, n)| r.ends_with("journal_entries.rs") && f == "reverse" && *n == 1),
-        "sonde : la construction de `reverse` (R10) n'est pas vue — la garde lit-elle les sources ? {vu:?}"
+        vu.iter().any(|(r, f, n)| r.ends_with("journal_entries.rs")
+            && f == "reverse_confirmed"
+            && *n == 1),
+        "sonde : la construction de `reverse_confirmed` (R10) n'est pas vue — la garde lit-elle les sources ? {vu:?}"
     );
     assert!(
         contournements.is_empty(),
@@ -199,7 +204,7 @@ fn cancellation_dating_today_n_est_construit_que_par_reverse() {
     assert_eq!(
         vu, attendu,
         "inventaire de `CancellationDating::Today` en production : seul \
-         `journal_entries::reverse` (R10) construit ; toute autre annulation est \
+         `journal_entries::reverse_confirmed` (R10) construit ; toute autre annulation est \
          datée de l'origine (Story 63-1, #1752, #1753, #1754)"
     );
 }

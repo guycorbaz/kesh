@@ -3702,6 +3702,12 @@ pub(crate) fn vat_freeze_details(e: &DbError) -> Option<serde_json::Value> {
             period_start,
             period_end,
             attempted,
+        }
+        | DbError::VatTransitionPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
         } => Some(serde_json::json!({
             "vatReturnId": vat_return_id,
             "periodStart": period_start.to_string(),
@@ -3770,6 +3776,27 @@ fn vat_freeze_message(e: &DbError) -> Option<String> {
                 "journal-entries-vat-period-filed",
                 &format!(
                     "La période de TVA du {debut} au {fin} est déposée : aucune ligne codée datée du {tentee} ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur."
+                ),
+                &args,
+            ))
+        }
+        // Story 87-7a (AC-1) — au contre-passer d'une transition, dater la
+        // correction ailleurs n'est pas possible : le texte dit la réouverture.
+        DbError::VatTransitionPeriodFiled {
+            period_start,
+            period_end,
+            ..
+        } => {
+            let (debut, fin) = (
+                kesh_i18n::format_date(period_start),
+                kesh_i18n::format_date(period_end),
+            );
+            args.set("periodStart", debut.clone());
+            args.set("periodEnd", fin.clone());
+            Some(t_args(
+                "journal-entries-reverse-transition-period-filed",
+                &format!(
+                    "Le décompte de la période du {debut} au {fin} est déposé. Un administrateur doit d'abord le rouvrir ; contre-passez ensuite la transition, puis déposez un rectificatif."
                 ),
                 &args,
             ))
@@ -8865,7 +8892,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige en général par une contre-passation datée du jour, sauf une transition TVA ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -9426,49 +9453,105 @@ impl IntoResponse for AppError {
                 // Story 87-3a (AC-11, AC-16, C-3a-10) — un geste qui contre-passe
                 // l'origine d'une pièce transitionnée (art. 106 OTVA) : un texte
                 // par geste, mêmes clés que l'écran (87-3b).
-                // Story 87-3a (revue P6, M-2, D-19) — le geste daté avant la
-                // contre-passation de la transition de la pièce.
-                DbError::VatTransitionReversedForPiece {
-                    geste,
-                    piece,
-                    reversed_on,
-                    journal_entry_ids,
-                } => {
-                    let date = kesh_i18n::format_date(&reversed_on);
-                    let mut args = FluentArgs::new();
-                    args.set("date", date.clone());
-                    let (key, fallback) = vat_transition_reversed_for_piece_text(geste, &date);
-                    let pt = kesh_db::repositories::vat_mode_transitions::piece_transition(piece);
-                    coded_response(
-                        StatusCode::CONFLICT,
-                        "VAT_TRANSITION_REVERSED_FOR_PIECE",
-                        t_args(key, &fallback, &args),
-                        serde_json::json!({
-                            "pieceKind": pt.genre.as_str(),
-                            "pieceId": pt.id,
-                            "reversedOn": reversed_on.to_string(),
-                            "journalEntryIds": journal_entry_ids,
-                        }),
-                    )
-                }
                 DbError::VatTransitionPostedForPiece {
                     geste,
                     piece,
                     journal_entry_ids,
-                } => {
-                    let (key, fallback) = vat_transition_posted_for_piece_text(geste);
-                    let pt = kesh_db::repositories::vat_mode_transitions::piece_transition(piece);
+                } => coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_POSTED_FOR_PIECE",
+                    vat_transition_posted_message(&geste),
+                    vat_transition_posted_details(piece, &journal_entry_ids, geste.avant()),
+                ),
+                // Story 87-7a (AC-6) — la contre-passation à confirmer.
+                DbError::VatTransitionEntrySettled(depuis) => {
+                    let mut args = FluentArgs::new();
+                    let piece = depuis.piece_label.clone();
+                    args.set("piece", piece.clone());
                     coded_response(
                         StatusCode::CONFLICT,
-                        "VAT_TRANSITION_POSTED_FOR_PIECE",
-                        t(key, fallback),
+                        "VAT_TRANSITION_ENTRY_SETTLED",
+                        t_args(
+                            "journal-entries-reverse-transition-settled",
+                            &format!(
+                                "Depuis cette transition, la facture {piece} a été réglée, soldée, annulée ou reprise. Contre-passer cette écriture seule ferait compter sa TVA ou son montant deux fois, ou pas du tout."
+                            ),
+                            &args,
+                        ),
+                        depuis.details(),
+                    )
+                }
+                // Story 87-8 — la validation à confirmer : le texte du cas, montré tel
+                // quel dans la fenêtre de validation.
+                DbError::VatStatusToConfirm(avis) => {
+                    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+                    let montant = format!(
+                        "CHF {}",
+                        kesh_i18n::formatting::format_money(&avis.vat_amount)
+                    );
+                    let annee = avis.year.to_string();
+                    let (cle, repli) = match avis.reason {
+                        MotifNonAssujetti::HorsInscription => (
+                            "error-vat-status-not-registered",
+                            format!(
+                                "Cette facture porte {montant} de TVA, mais selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. La TVA mentionnée sur une facture est en principe due à l'AFC. Mettez les lignes à 0 %, ou complétez l'inscription dans Paramètres → TVA. Si la prestation date d'avant la fin de l'assujettissement, vous pouvez valider quand même ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."
+                            ),
+                        ),
+                        MotifNonAssujetti::AnneeNonReglee => (
+                            "error-vat-status-year-not-set",
+                            format!(
+                                "Votre société est inscrite à la TVA, mais les réglages TVA de {annee} manquent. Si vous validez maintenant, cette facture n'entrera pas dans les chiffres de votre décompte. Complétez d'abord l'année {annee} dans Paramètres → TVA."
+                            ),
+                        ),
+                    };
+                    let mut args = FluentArgs::new();
+                    args.set("amount", montant);
+                    args.set("year", annee);
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "VAT_STATUS_TO_CONFIRM",
+                        t_args(cle, &repli, &args),
+                        avis.details(),
+                    )
+                }
+                // Story 87-7b1 (AC-9) — le compte de TVA d'une pièce a perdu son
+                // rôle : le code de la garde des lignes, un texte propre.
+                DbError::VatTransitionAccountWithoutRole {
+                    line,
+                    account_number,
+                    piece_label,
+                } => {
+                    let mut args = FluentArgs::new();
+                    args.set("account", account_number.clone());
+                    args.set("piece", piece_label.clone());
+                    coded_response(
+                        StatusCode::BAD_REQUEST,
+                        "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT",
+                        t_args(
+                            "error-vat-transition-account-without-role",
+                            &format!(
+                                "Le compte {account_number} n'a plus le rôle de TVA : la facture {piece_label} ne peut pas être reprise. Rendez-lui ce rôle dans le Plan comptable le temps de confirmer, puis remettez-le au compte actuel."
+                            ),
+                            &args,
+                        ),
                         serde_json::json!({
-                            "pieceKind": pt.genre.as_str(),
-                            "pieceId": pt.id,
-                            "journalEntryIds": journal_entry_ids,
+                            "line": line,
+                            "accountNumber": account_number,
+                            "pieceLabel": piece_label,
                         }),
                     )
                 }
+                // Story 87-7a (AC-2) — la route « exercice suivant » : le code de la
+                // garde d'écriture, un texte propre.
+                DbError::VatTransitionEntryOwnDate => coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_ENTRY",
+                    t(
+                        "journal-entries-reverse-transition-own-date",
+                        "Une écriture de transition TVA se contre-passe à sa propre date : employez « Contre-passer ».",
+                    ),
+                    serde_json::Value::Null,
+                ),
                 // Story 87-2a (AC-12, AC-18) — le différé de TVA d'une facture
                 // écrite en contre-prestations reçues ne se solde pas au
                 // règlement : 409 (l'état des livres est en cause) ; le message
@@ -9627,8 +9710,7 @@ impl IntoResponse for AppError {
                         | SettlementCancelBlocker::SupplierInvoiceCancelled
                         | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
                         | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
-                        | SettlementCancelBlocker::VatTransitionPostedForPiece
-                        | SettlementCancelBlocker::VatTransitionReversedForPiece => {
+                        | SettlementCancelBlocker::VatTransitionPostedForPiece => {
                             supplier_invoice_cancel_blocked_text(blocker)
                         }
                     };
@@ -9954,6 +10036,7 @@ impl IntoResponse for AppError {
                 // les lots (`vat_freeze_details`).
                 e @ (DbError::VatReturnFrozen { .. }
                 | DbError::VatPeriodFiled { .. }
+                | DbError::VatTransitionPeriodFiled { .. }
                 | DbError::VatRateFrozen { .. }) => {
                     let body = serde_json::json!({
                         "error": {
@@ -10067,7 +10150,7 @@ impl IntoResponse for AppError {
                     "FISCAL_YEAR_CLOSED",
                     &t(
                         "error-fiscal-year-closed-generic",
-                        "L'exercice comptable est clôturé — aucune écriture ne peut y être ajoutée, modifiée ou supprimée (CO art. 957-964).",
+                        "L'exercice comptable est clôturé — aucune écriture ne peut y être ajoutée, modifiée ou supprimée (CO art. 957-964). Pour pouvoir y écrire, un administrateur doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.",
                     ),
                 ),
                 DbError::InactiveOrInvalidAccounts => build_response(
@@ -10555,8 +10638,7 @@ fn reconciliation_cancel_blocked_text(
         | SettlementCancelBlocker::SupplierInvoiceCancelled
         | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
         | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
-        | SettlementCancelBlocker::VatTransitionPostedForPiece
-        | SettlementCancelBlocker::VatTransitionReversedForPiece => {
+        | SettlementCancelBlocker::VatTransitionPostedForPiece => {
             supplier_invoice_cancel_blocked_text(blocker)
         }
     }
@@ -10589,67 +10671,89 @@ fn vat_transition_not_applicable_text(reason: &str) -> (&'static str, &'static s
     }
 }
 
-/// Story 87-3a (AC-16) — clé FTL et repli fr-CH du refus
-/// `VAT_TRANSITION_POSTED_FOR_PIECE`, **un texte par geste**, chaque clé dans la
-/// famille serveur de son geste (les deux premières partagées avec l'écran,
-/// 87-3b) ; les replis disent mot pour mot le FTL fr-CH.
-fn vat_transition_posted_for_piece_text(
-    geste: kesh_db::repositories::vat_mode_transitions::GesteSurPiece,
-) -> (&'static str, &'static str) {
+/// Story 87-3a (AC-16) — le message du refus `VAT_TRANSITION_POSTED_FOR_PIECE`,
+/// **un texte par geste**, chaque clé dans la famille serveur de son geste (les
+/// deux premières partagées avec l'écran, 87-3b) ; les replis disent mot pour mot
+/// le FTL fr-CH.
+fn vat_transition_posted_message(
+    geste: &kesh_db::repositories::vat_mode_transitions::GesteSurPiece,
+) -> String {
     use kesh_db::repositories::vat_mode_transitions::GesteSurPiece as G;
-    match geste {
+    let (key, fallback) = match geste {
+        G::Reglement(a) => return message_avant_transition(a),
         G::AnnulationFournisseur => supplier_invoice_cancel_blocked_text(
             SettlementCancelBlocker::VatTransitionPostedForPiece,
         ),
         G::BrouillonFournisseur => (
             "error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
-            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord. Une facture écrite en contre-prestations convenues ne repassera pas en brouillon pour autant, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la alors en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
         ),
         G::DevalidationFacture => (
             "error-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
-            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord. Une facture écrite en contre-prestations convenues ne se dévalidera pas pour autant : émettez alors un avoir daté au plus tôt du jour de la contre-passation.",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture. Émettez un avoir, ou contre-passez d'abord la transition.",
         ),
-        G::Avoir => (
-            "error-credit-note-blocked-vat-transition-posted-for-piece",
-            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord, puis émettez l'avoir ; pour une facture écrite en contre-prestations convenues, datez-le au plus tôt du jour de la contre-passation.",
+        G::Avoir(a) => return message_avoir_avant_transition(a),
+        G::AvoirSansCode => (
+            "error-credit-note-without-code-after-vat-transition",
+            "Kesh ne peut pas corriger la TVA de cette facture : à cette date, il écrirait l'avoir sans code TVA. Vérifiez que les codes TVA de la facture sont actifs, que le compte de TVA a son rôle et que la méthode de l'année est la méthode effective ; sinon, faites vérifier ce point.",
         ),
-    }
+    };
+    t(key, fallback)
 }
 
-/// Story 87-3a (revue P6, M-2, D-19) — clé FTL et repli fr-CH du refus
-/// `VAT_TRANSITION_REVERSED_FOR_PIECE` ; `date` : la date de la contre-passation,
-/// au format suisse (argument `{ $date }` du FTL).
-fn vat_transition_reversed_for_piece_text(
-    geste: kesh_db::repositories::vat_mode_transitions::GesteSurPiece,
-    date: &str,
-) -> (&'static str, String) {
-    use kesh_db::repositories::vat_mode_transitions::GesteSurPiece as G;
-    match geste {
-        G::DevalidationFacture => (
-            "error-invoice-unvalidate-blocked-vat-transition-reversed",
-            format!(
-                "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée le {date} : la facture ne se dévalide plus, la transition et sa contre-passation resteraient dans deux périodes. Émettez un avoir daté au plus tôt du {date}."
-            ),
-        ),
-        G::AnnulationFournisseur => (
-            "error-supplier-invoice-cancel-blocked-vat-transition-reversed",
-            format!(
-                "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée le {date} : elle ne s'annule plus, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la en deux gestes, datés au plus tôt du {date} et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point."
-            ),
-        ),
-        G::BrouillonFournisseur => (
-            "error-supplier-invoice-unvalidate-blocked-vat-transition-reversed",
-            format!(
-                "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée le {date} : elle ne repasse plus en brouillon, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la en deux gestes, datés au plus tôt du {date} et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point."
-            ),
-        ),
-        G::Avoir => (
-            "error-credit-note-blocked-vat-transition-reversed",
-            format!(
-                "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée le {date} : datez l'avoir au plus tôt de ce jour, sinon sa TVA serait corrigée dans une autre période que celle de la contre-passation."
-            ),
-        ),
+/// Story 87-7c (AC-2) — les `details` de `VAT_TRANSITION_POSTED_FOR_PIECE` : la
+/// seule source pour la réponse HTTP, le `failed[]` du rapprochement et le refus
+/// d'un groupe. `pieceLabel` et `notBefore` : pour un règlement ou un solde.
+pub(crate) fn vat_transition_posted_details(
+    piece: kesh_db::repositories::vat_transfert::PieceRef,
+    journal_entry_ids: &[i64],
+    avant: Option<&kesh_db::repositories::vat_mode_transitions::AvantTransition>,
+) -> serde_json::Value {
+    let pt = kesh_db::repositories::vat_mode_transitions::piece_transition(piece);
+    let mut v = serde_json::json!({
+        "pieceKind": pt.genre.as_str(),
+        "pieceId": pt.id,
+        "journalEntryIds": journal_entry_ids,
+    });
+    if let (Some(a), Some(o)) = (avant, v.as_object_mut()) {
+        o.insert("pieceLabel".into(), a.piece_label.clone().into());
+        o.insert("notBefore".into(), a.not_before.to_string().into());
     }
+    v
+}
+
+/// Story 87-7c (AC-2) — le message d'un règlement ou d'un solde daté d'avant la
+/// transition de sa facture.
+fn message_avant_transition(
+    a: &kesh_db::repositories::vat_mode_transitions::AvantTransition,
+) -> String {
+    let (piece, date) = (a.piece_label.clone(), kesh_i18n::format_date(&a.not_before));
+    let mut args = FluentArgs::new();
+    args.set("piece", piece.clone());
+    args.set("date", date.clone());
+    t_args(
+        "error-settlement-before-vat-transition",
+        &format!(
+            "La facture {piece} a été reprise par la transition TVA du {date}, et cette opération est datée d'avant. Contre-passez d'abord l'écriture de transition de cette facture, puis enregistrez l'opération à sa vraie date."
+        ),
+        &args,
+    )
+}
+
+/// Story 87-7b2 (AC-4) — le message d'un avoir daté d'avant la transition.
+fn message_avoir_avant_transition(
+    a: &kesh_db::repositories::vat_mode_transitions::AvantTransition,
+) -> String {
+    let date = kesh_i18n::format_date(&a.not_before);
+    let mut args = FluentArgs::new();
+    args.set("date", date.clone());
+    t_args(
+        "error-credit-note-before-vat-transition",
+        &format!(
+            "Une transition TVA du {date} porte sur cette facture : datez l'avoir de ce jour au plus tôt."
+        ),
+        &args,
+    )
 }
 
 /// Clé FTL et repli fr-CH d'un motif qui refuse l'**annulation d'une facture
@@ -10721,12 +10825,7 @@ fn supplier_invoice_cancel_blocked_text(
         // l'écran (87-3b, site 7), texte de la fiche.
         SettlementCancelBlocker::VatTransitionPostedForPiece => (
             "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
-            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord. Une facture écrite en contre-prestations convenues ne s'annulera pas pour autant, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la alors en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
-        ),
-        // Story 87-3a (D-19, remédiation P7) — la transition contre-passée.
-        SettlementCancelBlocker::VatTransitionReversedForPiece => (
-            "supplier-invoices-cancel-blocked-vat-transition-reversed",
-            "La transition TVA (art. 106 OTVA) de cette facture a été contre-passée : elle ne s'annule plus, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
         ),
         // Têtes d'autres gestes : jamais produites par l'annulation d'une
         // facture fournisseur ; leurs textes sont les leurs.

@@ -431,7 +431,8 @@ portées~:
 \end{itemize}
 Le refus vaut pour tous, Administrateur et clés d'API compris~: seule la réouverture du
 décompte le lève. Une erreur se corrige par une écriture datée d'une \textbf{période
-ouverte} --- une contre-passation datée du jour, par exemple ---, ou en faisant rouvrir le
+ouverte} --- une contre-passation datée du jour, par exemple, sauf pour une transition TVA,
+dont la contre-passation prend sa date ---, ou en faisant rouvrir le
 décompte par un administrateur. Une contre-passation datée de l'écriture d'origine, dans la
 période déposée (l'annulation d'un règlement, par exemple), est refusée comme toute ligne
 codée de la période. La fiche d'une écriture ainsi gelée le dit, et son lien \emph{Voir le
@@ -764,7 +765,9 @@ Si vous verrouillez pendant qu'une modification de la société est relue après
 contre-passation est datée du \textbf{jour}, donc après le verrou~: elle passe. \emph{Sauf la
 contre-passation au début de l'exercice suivant}, réservée aux transitoires~: elle est datée du
 premier jour de cet exercice, et refusée si ce jour est dans la période verrouillée
-(\S\ref{sec:transitoires}). Le verrou arrête
+(\S\ref{sec:transitoires}). \emph{Sauf aussi celle d'une écriture de transition TVA}, datée du
+1\textsuperscript{er} janvier comme elle, et refusée si ce jour est verrouillé
+(\S\ref{sec:recu-transition}). Le verrou arrête
 ce qui \textbf{entre dans le passé}, jamais ce qui \textbf{corrige depuis le présent}. C'est
 cette distinction qui empêche le verrou de rendre vos livres incorrigibles --- et c'est pourquoi
 Kesh refuse de poser une borne à la date du jour ou dans le futur. La date du jour est celle de
@@ -791,7 +794,7 @@ au besoin ---, et le décompte rectificatif de la période, préparé puis dépo
 Un décompte déclaré hors de Kesh, lui, ne change pas~: l'écart se corrige auprès de l'AFC, par
 une correction du décompte (selon les formulaires de l'AFC), à voir avec la fiduciaire. La
 contre-passation depuis la fiche d'une écriture \textbf{non possédée} et non rapprochée reste
-datée du jour et passe~; celle d'une écriture rapprochée est refusée par la contre-passation
+datée du jour et passe --- sauf celle d'une transition TVA (ci-dessus)~; celle d'une écriture rapprochée est refusée par la contre-passation
 directe, qui renvoie à l'annulation du rapprochement.
 \end{keshwarning}
 
@@ -804,7 +807,8 @@ second une borne mobile à l'intérieur d'un exercice ouvert.
 Sur la fiche d'une écriture, le bouton \textbf{Contre-passer} crée l'\textbf{écriture
 inverse} --- mêmes comptes, débit et crédit échangés --- à la date du jour, dans l'exercice
 ouvert (pour une transitoire de fin d'exercice, le bouton voisin la date du premier jour de
-l'exercice suivant, \S\ref{sec:transitoires}). \textbf{L'écriture d'origine n'est pas modifiée} --- ni ses montants, ni ses comptes,
+l'exercice suivant, \S\ref{sec:transitoires}~; une écriture de transition TVA se contre-passe à
+sa propre date, le 1\textsuperscript{er} janvier, \S\ref{sec:recu-transition}). \textbf{L'écriture d'origine n'est pas modifiée} --- ni ses montants, ni ses comptes,
 ni sa date, ni son libellé~: les deux restent visibles au grand livre, et chacune renvoie à
 l'autre depuis sa fiche. Seule marque posée sur l'origine~: ses lignes sur un compte
 lettrable encore ouvertes sont \textbf{lettrées} avec leur miroir dans l'écriture inverse
@@ -817,7 +821,8 @@ apparente}.
 Ce que Kesh date \textbf{du jour} --- la contre-passation d'une écriture depuis sa fiche (les
 annulations d'un rapprochement, d'un règlement, d'un solde, d'un paiement ou d'une facture
 fournisseur, elles, se datent de l'écriture depuis la version~0.21.0,
-\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}), le solde d'ouverture d'un compte bancaire et
+\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}, et celle d'une transition TVA de
+la transition, \S\ref{sec:recu-transition}), le solde d'ouverture d'un compte bancaire et
 la régularisation des soldes de départ, l'année du premier exercice que l'assistant crée quand
 on ne lui donne pas de dates (son écran, lui, propose l'année de votre poste, \S\ref{sec:premier-exercice}) --- et la borne du verrou de période, que Kesh refuse au jour même, prennent \textbf{la
 date de Zurich}, même entre minuit et une heure du matin (deux heures en été)~: une correction

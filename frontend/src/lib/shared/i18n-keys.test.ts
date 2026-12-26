@@ -1995,7 +1995,13 @@ const ATTENDU = {
 	// Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 5736 + 276 (Epic 86) + 299 (Epic 87) = **6311**.
 	// Remédiation P1 de la jonction : le refus d'une pièce en attente dans une année en TDFN
 	// (`reconciliation-failed-vat-deferred-document`) : **6312**, relevé par la garde.
-	sitesTotal: 6312,
+	// Stories 87-7a et 87-7c : les textes de la contre-passation d'une transition et du paiement daté d'avant :
+	// **6329**, relevé par la garde (« expected 6329 to be 6312 »).
+	// Story 87-7b1 (signalement retiré du panneau de transition) : **6323**, relevé par la garde.
+	// Story 87-8 (« Valider quand même », le lien vers Paramètres → TVA) : **6325**, relevé par la garde.
+	// Revues P1 et P2 de 87-8 et 87-9 (à qui demander, dans la fenêtre et au bandeau ; la facture modifiée
+	// pendant un rapprochement, seule ou en groupe) : **6329**, relevé par la garde.
+	sitesTotal: 6329,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2201,7 +2207,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		// Story 87-6a1 (revue P1, M-3) : l'annulation d'un règlement après la transition reçu → convenu.
 		'deferred-restored-after-transition',
 		// Story 87-6c (AC-11) : le côté de cet avertissement, pour une facture fournisseur.
-		'deferred-restored-side-purchase', 'deferred-restored-side-sale'
+		'deferred-restored-side-purchase', 'deferred-restored-side-sale',
+		// Story 87-8 : la facture validée hors inscription, ou dans une année non réglée.
+		'vat-status-not-registered', 'vat-status-year-not-set'
 	],
 	// Story 85-5 : les raisons d'une diminution (avoir, solde).
 	// Story 86-4b (AC-4) : `net-tax-rate` et `flat-rate` retirées (TDFN et taux forfaitaire convenus

@@ -37,10 +37,9 @@ export const SUPPLIER_INVOICE_UNVALIDATE_CODES = [
 	'SUPPLIER_INVOICE_IN_PAYMENT_BATCH',
 	'SUPPLIER_INVOICE_DETACHED_PAYMENT',
 	'MATCHED_BANK_TRANSACTION',
-	// Story 87-3b (AC-5, sites 8 et 8 bis) — rang (6 ter) de `unvalidate_in_tx_with_policy` : la
-	// transition TVA de la facture (87-3a, D-9), puis sa contre-passation (D-19), avant `delete_in_tx`.
+	// Story 87-3b (AC-5, site 8) — rang (6 ter) de `unvalidate_in_tx_with_policy` : la transition
+	// TVA de la facture (87-3a, D-9), avant `delete_in_tx`.
 	'VAT_TRANSITION_POSTED_FOR_PIECE',
-	'VAT_TRANSITION_REVERSED_FOR_PIECE',
 	'FISCAL_YEAR_CLOSED',
 	'LATER_FISCAL_YEAR_CLOSED',
 	'ENTRY_IS_REVERSED',
@@ -68,8 +67,6 @@ export interface SupplierInvoiceUnvalidateDetails {
 	/** Le compte gelé et sa borne (`ACCOUNT_FROZEN`, Story 88-1b). */
 	accountNumber?: string | null;
 	frozenThrough?: string | null;
-	/** La date de la contre-passation de la transition TVA (`VAT_TRANSITION_REVERSED_FOR_PIECE`, 87-3a). */
-	reversedOn?: string | null;
 }
 
 /** Une date `AAAA-MM-JJ` au format suisse, ou rien. */
@@ -129,17 +126,11 @@ export function supplierInvoiceUnvalidateMessage(
 				"L'écriture d'achat de cette facture est rapprochée de la transaction bancaire du { $date } : annulez d'abord ce rapprochement, depuis le détail de l'import bancaire, puis repassez la facture en brouillon.",
 				{ date: swissDate(d.transactionDate) },
 			);
-		// Story 87-3b — les clés serveur de 87-3a (AC-16, D-19), mêmes arguments.
+		// Story 87-3b — la clé serveur de 87-3a (AC-16).
 		case 'VAT_TRANSITION_POSTED_FOR_PIECE':
 			return i18nMsg(
 				'error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece',
-				"Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord. Une facture écrite en contre-prestations convenues ne repassera pas en brouillon pour autant, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la alors en deux gestes, datés au plus tôt du jour de la contre-passation et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
-			);
-		case 'VAT_TRANSITION_REVERSED_FOR_PIECE':
-			return i18nMsg(
-				'error-supplier-invoice-unvalidate-blocked-vat-transition-reversed',
-				"La transition TVA (art. 106 OTVA) de cette facture a été contre-passée le { $date } : elle ne repasse plus en brouillon, car ce geste reprendrait l'impôt préalable à la date de l'achat, dans une autre période que celle de la contre-passation. Fermez-la en deux gestes, datés au plus tôt du { $date } et faits avant de reconfirmer la transition : réglez-la par compte interne sur son compte de charge, puis corrigez l'impôt préalable par une écriture au code TVA de chaque ligne (charge au débit, impôt préalable au crédit, base sur la charge). Pour un achat réparti sur plusieurs comptes de charge, ou qui porte de l'impôt sur les acquisitions, faites vérifier ce point.",
-				{ date: swissDate(d.reversedOn) },
+				"Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
 			);
 		case 'OPTIMISTIC_LOCK_CONFLICT':
 			return i18nMsg(

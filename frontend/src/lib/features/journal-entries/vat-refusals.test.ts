@@ -25,8 +25,11 @@ const AUTRES_CODES_VAT = [
 	'VAT_TRANSITION_ALREADY_POSTED',
 	'VAT_TRANSITION_PROPOSAL_CHANGED',
 	'VAT_TRANSITION_POSTED_FOR_PIECE',
-	'VAT_TRANSITION_REVERSED_FOR_PIECE',
 	'VAT_TRANSITION_ENTRY',
+	// Story 87-7a — la contre-passation d'une écriture de transition, à confirmer.
+	'VAT_TRANSITION_ENTRY_SETTLED',
+	// Story 87-8 — la validation d'une facture dont le statut TVA est à confirmer.
+	'VAT_STATUS_TO_CONFIRM',
 	'VAT_CODE_DUPLICATE',
 	'VAT_CODE_IN_USE',
 	// Story 86-1b — les refus des activités TVA et de leurs taux nets

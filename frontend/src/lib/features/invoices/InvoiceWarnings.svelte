@@ -60,7 +60,14 @@
 								href={segment.href}
 								class="underline"
 								data-testid="invoice-warning-path-link">{segment.texte}</a
-							>{:else}{segment.texte}{/if}{/each}
+							>{:else}{segment.texte}{/if}{/each}{#if w.code === 'VAT_STATUS_TO_CONFIRM' && !versLesActivites}<!-- Story 87-8 : la phrase de la
+					  fenêtre de validation, pour qui n'a pas accès aux réglages TVA. -->{' '}<span
+							data-testid="invoice-warning-vat-ask-admin"
+							>{i18nMsg(
+								'invoices-vat-status-ask-admin',
+								"Vous n'avez pas accès à ces réglages : demandez à votre administrateur.",
+							)}</span
+						>{/if}
 				</li>
 			{/each}
 		</ul>

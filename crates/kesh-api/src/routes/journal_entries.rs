@@ -360,6 +360,10 @@ pub struct JournalEntryDetailResponse {
     /// toute autre écriture (l'écriture de décompte en vigueur comprise, que
     /// nomme `vatSettlement`). Champ **additif**, sur ce détail seul.
     pub vat_settlement_cancelled_of: Option<VatSettlementPairResponse>,
+    /// Story 87-7a (AC-2) — la date d'une écriture de **transition TVA** nommée
+    /// par son audit : la contre-passation prendra cette date ; `null` sinon, sa
+    /// contre-passation comprise. Champ **additif**, sur ce détail seul.
+    pub vat_transition_date: Option<NaiveDate>,
 }
 
 /// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
@@ -785,6 +789,7 @@ pub async fn get_journal_entry(
         vat_settlement_cancelled_of: detail
             .paire_decompte_annulee
             .map(VatSettlementPairResponse::from),
+        vat_transition_date: detail.date_de_transition,
     }))
 }
 
@@ -820,22 +825,33 @@ pub async fn get_journal_entry_documents(
 ///
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e2) par l'enveloppe `DbError`
 /// [`kesh_db::retry::retry_on_deadlock`].
+///
+/// Story 87-7a — une écriture de **transition TVA** se contre-passe à sa propre
+/// date ; si sa facture a bougé depuis, `409 VAT_TRANSITION_ENTRY_SETTLED`, levé
+/// par le corps **facultatif** `{ "acknowledgeSettledTransition": true }`, lu en
+/// octets sans regarder le `Content-Type`
+/// ([`super::reconciliation::booleen_facultatif_du_corps`]).
 pub async fn reverse_journal_entry(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<(StatusCode, Json<JournalEntryResponse>), AppError> {
+    let confirmee =
+        super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeSettledTransition")?
+            .unwrap_or(false);
     let company = get_company_for(&current_user, &state.pool).await?;
     // Story 35-5a0 — la date du jour, lue une fois sur l'horloge de l'état.
     let aujourd_hui = state.horloge.aujourd_hui();
 
     let created = kesh_db::retry::retry_on_deadlock("journal_entries::reverse", || {
-        journal_entries::reverse(
+        journal_entries::reverse_confirmed(
             &state.pool,
             company.id,
             id,
             Acteur::from(&current_user),
             aujourd_hui,
+            confirmee,
         )
     })
     .await?;
@@ -851,7 +867,8 @@ pub async fn reverse_journal_entry(
 /// sien**, dans cet exercice (Story 29-1b, #232) : les transitoires de fin
 /// d'exercice.
 ///
-/// **Sans corps** — `/reverse` n'en accepte pas davantage (C-29-1-10). Même
+/// **Sans corps** ; une écriture de transition TVA y est refusée
+/// (`409 VAT_TRANSITION_ENTRY`, Story 87-7a). Même
 /// contre-passation que [`reverse_journal_entry`], à la datation près
 /// (`journal_entries::reverse_at_next_fiscal_year_start`) ; refus propres
 /// `409 NEXT_FISCAL_YEAR_MISSING` et `409 NEXT_FISCAL_YEAR_CLOSED`, les autres

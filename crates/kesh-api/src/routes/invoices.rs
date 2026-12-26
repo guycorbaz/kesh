@@ -1329,13 +1329,22 @@ pub async fn delete_invoice(
 /// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
 /// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
 /// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
-/// 409). ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
+/// 409).
+///
+/// **Statut TVA** (Story 87-8) : corps **facultatif** `{ "acknowledgeVatStatus": bool }`,
+/// lu en octets sans regarder le `Content-Type`
+/// ([`super::reconciliation::booleen_facultatif_du_corps`]) — absent, la facture se
+/// valide avec l'avertissement ; `false`, `409 VAT_STATUS_TO_CONFIRM` ; `true`, validée.
+///
+/// ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
 /// transaction peut faire valider une ligne non contrôlée ; le rendu la refuse alors.
 pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Json<InvoiceResponse>, AppError> {
+    let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;
     if let Some((brouillon, lignes)) =
         invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
@@ -1346,7 +1355,13 @@ pub async fn validate_invoice_handler(
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
+        invoices::validate_invoice_confirmed(
+            &state.pool,
+            company.id,
+            id,
+            current_user.acteur(),
+            accord,
+        )
     })
     .await?;
     // Story 85-4a (AC-6) : les avertissements de la validation ; aucune
@@ -1365,7 +1380,7 @@ pub async fn validate_invoice_handler(
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
 ///
-/// ⚠️ La **validation** ne prend aucun corps ; la dévalidation en prend un,
+/// ⚠️ La **validation** n'exige aucun corps ; la dévalidation en exige un,
 /// parce qu'elle porte le **verrou optimiste** — convention du dépôt, comme
 /// `UpdateInvoiceRequest.version` et la contre-passation d'écriture.
 #[derive(Debug, Deserialize)]

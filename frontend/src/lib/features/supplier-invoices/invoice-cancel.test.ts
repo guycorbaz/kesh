@@ -106,22 +106,13 @@ describe("la facture payée dont le paiement a déduit l'impôt préalable (Stor
   });
 });
 
-// Story 87-3b (AC-5, sites 7 et 7 bis) — la facture que porte une transition TVA (art. 106 OTVA),
-// ou dont la transition a été contre-passée : un texte par motif, la clé posée par 87-3a.
-// Mutations 15 et 16 : `case` retiré (le `never` rougit au type-check, le `default` rendrait le
+// Story 87-3b (AC-5, site 7) — la facture que porte une transition TVA (art. 106 OTVA) :
+// la clé posée par 87-3a. Mutation 15 : `case` retiré (le `never` rougit au type-check, le `default` rendrait le
 // code brut) ou renvoyé vers une autre clé.
 describe("la facture d'une transition TVA (Story 87-3b)", () => {
   it("VAT_TRANSITION_POSTED_FOR_PIECE : mot pour mot le FTL fr-CH de 87-3a", () => {
     const attendu = valeurFr("supplier-invoices-cancel-blocked-vat-transition-posted-for-piece");
     expect(attendu).toBeDefined();
     expect(supplierInvoiceCancelMessage("VAT_TRANSITION_POSTED_FOR_PIECE", null)).toBe(attendu);
-  });
-
-  it("VAT_TRANSITION_REVERSED_FOR_PIECE : mot pour mot le FTL fr-CH de 87-3a, jamais le code brut", () => {
-    const attendu = valeurFr("supplier-invoices-cancel-blocked-vat-transition-reversed");
-    expect(attendu).toBeDefined();
-    const m = supplierInvoiceCancelMessage("VAT_TRANSITION_REVERSED_FOR_PIECE", null);
-    expect(m).toBe(attendu);
-    expect(m).not.toContain("VAT_TRANSITION");
   });
 });

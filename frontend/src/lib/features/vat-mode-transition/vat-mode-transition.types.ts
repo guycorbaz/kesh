@@ -25,23 +25,7 @@ export type VatTransitionPieceKind = 'invoice' | 'supplierInvoice';
 export type VatTransitionIgnoredReason =
 	| 'not_coded'
 	| 'already_deferred'
-	| 'inconsistent_remaining'
-	/** Story 87-6a1 (AC-10) — pièce écrite en reçu, passée au convenu, que Kesh ne re-diffère pas. */
-	| 'redeferral_required';
-
-/**
- * Story 87-6a1 (AC-10), affichée par 87-6a2 (AC-3) — une entrée de `toReverse` : la TVA (ou la base,
- * pour un code sans impôt) en cause, par côté et par code, au reste dû (figée à la confirmation).
- * Montants en chaînes à deux décimales.
- */
-export interface VatTransitionToReverse {
-	side: 'sale' | 'purchase' | string;
-	vatCodeId: number;
-	/** Le compte ordinaire de la transition ; `null` pour un code sans impôt. */
-	vatAccountId: number | null;
-	base: string;
-	tax: string;
-}
+	| 'inconsistent_remaining';
 
 /** Les blocages de la confirmation, liste close (87-3a, AC-6). */
 export type VatTransitionBlocker =
@@ -89,20 +73,6 @@ export interface VatTransitionIgnored {
 	id: number;
 	label: string;
 	reason: VatTransitionIgnoredReason | string;
-	/** Story 87-6a1 (AC-10) — présent pour le seul motif `redeferral_required`. */
-	toReverse?: VatTransitionToReverse[];
-}
-
-/**
- * Story 87-6a1 (AC-10) — une pièce signalée à la confirmation (`posted.redeferrals[]`), relue de
- * l'audit : même forme qu'une entrée d'`ignored[]`, `toReverse` toujours présent.
- */
-export interface VatTransitionRedeferral {
-	kind: VatTransitionPieceKind | string;
-	id: number;
-	label: string;
-	reason: string;
-	toReverse: VatTransitionToReverse[];
 }
 
 /** La proposition : signée par le sens (négative du convenu au reçu). */
@@ -128,11 +98,6 @@ export interface VatTransitionPosted {
 	postedAt: string;
 	postedBy: string;
 	entries: VatTransitionPostedEntry[];
-	/**
-	 * Story 87-6a1 (AC-10) — les pièces signalées `redeferral_required` à la confirmation ; `[]` si
-	 * rien. Lu `?? []` par l'écran (serveur antérieur).
-	 */
-	redeferrals?: VatTransitionRedeferral[];
 }
 
 /** La vue de `GET /api/v1/vat-transitions/{year}` (et du `POST`). */

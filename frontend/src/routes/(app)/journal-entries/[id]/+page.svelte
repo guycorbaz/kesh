@@ -19,8 +19,11 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type {
 		JournalEntryDetailResponse,
-		JournalEntryResponse
+		JournalEntryResponse,
+		SettledTransitionDetails
 	} from '$lib/features/journal-entries/journal-entries.types';
+	// Story 87-7a (AC-8) — l'avis d'une transition TVA dont la facture a bougé depuis.
+	import SettledTransitionNotice from '$lib/features/journal-entries/SettledTransitionNotice.svelte';
 	// Story 82-2b (AC-1) — « Modifier les attributs » : le prédicat partagé et le dialogue.
 	import LineAttributesDialog, {
 		type KnownVatStatus
@@ -106,6 +109,16 @@
 	 */
 	let reverseConfirm = $state<'today' | 'nextYear' | null>(null);
 	let reversing = $state(false);
+	/**
+	 * Story 87-7a (AC-8) — le refus à confirmer (`VAT_TRANSITION_ENTRY_SETTLED`) : la fenêtre reste
+	 * ouverte avec l'avis, et le clic suivant confirme. `null` : pas d'avis.
+	 */
+	let settledTransition = $state<{ message: string; details: SettledTransitionDetails } | null>(null);
+
+	function openReverse(mode: 'today' | 'nextYear' | null) {
+		settledTransition = null;
+		reverseConfirm = mode;
+	}
 	/**
 	 * Story 29-1b (#232) — la liste des exercices, lue à l'OUVERTURE de la page
 	 * (non au clic) pour savoir si le bouton s'offre : `null` en cours, `'error'`
@@ -655,11 +668,18 @@
 			const created =
 				mode === 'nextYear'
 					? await reverseJournalEntryAtNextFiscalYearStart(entry.id)
-					: await reverseJournalEntry(entry.id);
+					: await reverseJournalEntry(entry.id, settledTransition !== null);
 			toast.success(i18nMsg('journal-entries-reverse-success', 'Écriture contre-passée'));
 			reverseConfirm = null;
 			await goto(`/journal-entries/${created.id}`);
 		} catch (err) {
+			if (isApiError(err) && err.code === 'VAT_TRANSITION_ENTRY_SETTLED' && err.details) {
+				settledTransition = {
+					message: err.message,
+					details: err.details as unknown as SettledTransitionDetails
+				};
+				return;
+			}
 			// Le serveur porte le message traduit ET le chemin de correction :
 			// on l'affiche tel quel plutôt que d'en fabriquer un ici.
 			toast.error(
@@ -740,18 +760,19 @@
 					<Button
 						variant="outline"
 						data-testid="reverse-entry"
-						onclick={() => (reverseConfirm = 'today')}
+						onclick={() => openReverse('today')}
 					>
 						{i18nMsg('journal-entries-reverse-action', 'Contre-passer')}
 					</Button>
 				{/if}
 				<!-- Story 29-1b (#232) — mêmes conditions que « Contre-passer », et un
-				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. -->
-				{#if entry.reversable && nextYear.kind === 'open'}
+				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. Jamais pour
+				     une transition TVA (87-7a) : elle se contre-passe à sa date. -->
+				{#if entry.reversable && !entry.vatTransitionDate && nextYear.kind === 'open'}
 					<Button
 						variant="outline"
 						data-testid="reverse-entry-next-year"
-						onclick={() => (reverseConfirm = 'nextYear')}
+						onclick={() => openReverse('nextYear')}
 					>
 						{i18nMsg(
 							'journal-entries-reverse-next-year-action',
@@ -806,7 +827,7 @@
 					{blockedMessage(entry)}
 				</p>
 			{/if}
-			{#if entry.reversable && nextYearReason(nextYear)}
+			{#if entry.reversable && !entry.vatTransitionDate && nextYearReason(nextYear)}
 				<p class="text-sm text-text-muted" data-testid="reverse-entry-next-year-reason">
 					{nextYearReason(nextYear)}
 				</p>
@@ -1108,7 +1129,7 @@
 		aria-labelledby="reverse-confirm-title"
 		aria-describedby="reverse-confirm-desc"
 	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
+		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 max-h-[90vh] overflow-y-auto shadow-lg">
 			{#if nextYear.kind === 'open' && reverseConfirm === 'nextYear'}
 				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
 					{i18nMsg(
@@ -1143,17 +1164,29 @@
 					{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
 				</h2>
 				<p id="reverse-confirm-desc" class="text-sm text-text-muted mb-4">
-					{i18nMsg(
-						'journal-entries-reverse-dialog-body',
-						"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
-					)}
+					{#if entry.vatTransitionDate}
+						<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
+						{i18nMsg(
+							'journal-entries-reverse-dialog-body-transition',
+							"Kesh créera une écriture inverse au { $date }, date de la transition. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
+							{ date: formatSwissDate(entry.vatTransitionDate) }
+						)}
+					{:else}
+						{i18nMsg(
+							'journal-entries-reverse-dialog-body',
+							"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
+						)}
+					{/if}
 				</p>
+			{/if}
+			{#if settledTransition}
+				<SettledTransitionNotice {...settledTransition} />
 			{/if}
 			<div class="flex justify-end gap-2">
 				<Button
 					type="button"
 					variant="outline"
-					onclick={() => (reverseConfirm = null)}
+					onclick={() => openReverse(null)}
 					disabled={reversing}
 				>
 					{i18nMsg('journal-entries-reverse-cancel', 'Annuler')}
@@ -1166,7 +1199,9 @@
 					onclick={confirmReverse}
 					disabled={reversing}
 				>
-					{i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
+					{settledTransition
+						? i18nMsg('journal-entries-reverse-anyway', 'Contre-passer quand même')
+						: i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
 				</Button>
 			</div>
 		</div>

@@ -998,33 +998,18 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $account }", "{account}")],
                 ),
-                // Story 87-6b (AC-1, n° 5) — les refus fournisseur d'une pièce
-                // transitionnée, un seul site chacun : motif, deux gestes, code de
-                // chaque ligne, « avant de reconfirmer la transition ».
+                // Story 87-6b, texte raccourci à la 87-7a — les refus fournisseur
+                // d'une pièce transitionnée : un même texte, deux sites (la
+                // dévalidation d'une facture client a le sien, 87-7b2).
                 (
                     "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
-                    1,
+                    2,
                     &[],
                 ),
                 (
                     "error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
-                    1,
+                    2,
                     &[],
-                ),
-                (
-                    "supplier-invoices-cancel-blocked-vat-transition-reversed",
-                    1,
-                    &[],
-                ),
-                (
-                    "error-supplier-invoice-cancel-blocked-vat-transition-reversed",
-                    1,
-                    &[("{ $date }", "{date}")],
-                ),
-                (
-                    "error-supplier-invoice-unvalidate-blocked-vat-transition-reversed",
-                    1,
-                    &[("{ $date }", "{date}")],
                 ),
                 // Story 94-8 (#1864) — le refus de clôture sous un exercice plus ancien resté
                 // ouvert : un seul site, au repli aux apostrophes typographiques du catalogue.
@@ -1923,6 +1908,40 @@ fn le_manuel_dit_l_ordre_de_reouverture() {
     assert!(
         api.contains(MARQUEUR),
         "api-external.md : marqueur d'ordre absent"
+    );
+}
+
+/// Story 87-7a (AC-3, AC-9 ; L-1) — `api-external.md` documente le refus à confirmer
+/// d'une contre-passation de transition, et ne cite plus le code de la garde retirée.
+#[test]
+fn l_api_dit_la_contre_passation_d_une_transition() {
+    let api = lire("docs/api-external.md");
+    assert!(api.contains("VAT_TRANSITION_ENTRY_SETTLED"));
+    assert!(api.contains("acknowledgeSettledTransition"));
+    assert!(!api.contains("VAT_TRANSITION_REVERSED_FOR_PIECE"));
+}
+
+/// Story 87-7b1 (AC-7 ; L-1) — une facture déjà transitionnée est reprise : ni l'API
+/// ni le manuel ne parlent plus du signalement retiré ; tous deux disent la reprise.
+#[test]
+fn la_reprise_d_une_facture_transitionnee_remplace_le_signalement() {
+    let api = lire("docs/api-external.md");
+    let manuel = lire("docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex");
+    for retire in ["redeferral", "toReverse"] {
+        assert!(!api.contains(retire), "api-external.md : « {retire} »");
+    }
+    for retire in [
+        "Les factures à faire vérifier",
+        "ne re-diffère",
+        "re-différée",
+    ] {
+        assert!(!manuel.contains(retire), "manuel : « {retire} »");
+    }
+    assert!(manuel.contains(
+        "Une facture passée par plusieurs changements de mode est reprise à chaque transition, pour la part encore due."
+    ));
+    assert!(
+        api.contains("une facture passée par plusieurs changements de mode est reprise à chaque")
     );
 }
 

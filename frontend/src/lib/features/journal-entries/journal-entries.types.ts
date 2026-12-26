@@ -257,6 +257,32 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	 * serveur antérieur.
 	 */
 	vatSettlementCancelledOf?: VatSettlementPair | null;
+	/**
+	 * Story 87-7a (AC-2) — la date d'une écriture de **transition TVA** : sa contre-passation
+	 * prendra cette date ; `null` pour toute autre écriture, sa contre-passation comprise.
+	 * Facultatif ici pour un serveur antérieur.
+	 */
+	vatTransitionDate?: string | null;
+}
+
+/** Story 87-7a (AC-6) — un geste fait depuis la transition, encore en vigueur. */
+export interface SettledTransitionGesture {
+	kind: 'settlement' | 'write_off' | 'payment' | 'credit_note' | 'transition';
+	journalEntryId: number;
+	entryNumber: number;
+	date: string;
+}
+
+/** Story 87-7a (AC-6) — les `details` de `409 VAT_TRANSITION_ENTRY_SETTLED`. */
+export interface SettledTransitionDetails {
+	pieceKind: 'invoice' | 'supplierInvoice';
+	pieceId: number;
+	pieceLabel: string;
+	direction: 'agreed_to_received' | 'received_to_agreed';
+	entryDate: string;
+	period: { from: string; to: string } | null;
+	vat: { accountNumber: string; accountName: string; amount: string }[];
+	since: SettledTransitionGesture[];
 }
 
 /** Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation annulée. */

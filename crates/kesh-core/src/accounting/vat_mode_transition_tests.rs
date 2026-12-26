@@ -77,7 +77,8 @@ fn piece(
         ventes,
         restes: BTreeMap::new(),
         restes_incoherents: false,
-        sortie_du_differe: None,
+        differees: vec![],
+        passages: Passages::default(),
     }
 }
 
@@ -267,7 +268,10 @@ fn convenu_vers_recu_non_codee_et_deja_differee_ignorees() {
         facture(2),
         dec!(108.10),
         dec!(108.10),
-        vec![base(10, 3200, Cote::Vente, dec!(100))],
+        vec![
+            base(10, 3200, Cote::Vente, dec!(100)),
+            tax(10, 2200, Cote::Vente, dec!(8.10)),
+        ],
     );
     differee.restes.insert(
         Cote::Vente,
@@ -410,7 +414,8 @@ fn differee(p: PieceTransition, du: Decimal, impot: Decimal, b: Decimal) -> Piec
         ventes: vec![],
         restes,
         restes_incoherents: false,
-        sortie_du_differe: None,
+        differees: vec![],
+        passages: Passages::default(),
     }
 }
 
@@ -472,6 +477,10 @@ fn recu_vers_convenu_reste_incoherent_ignore() {
 fn convenu_vers_recu_piece_ecrite_en_differe_a_reste_nul() {
     let mut p = differee(facture(1), dec!(100), dec!(0), dec!(0));
     p.restes.get_mut(&Cote::Vente).unwrap().sans_impot.clear();
+    p.differees = vec![
+        en_differe(base(10, 3200, Cote::Vente, dec!(1000))),
+        en_differe(tax(10, 2201, Cote::Vente, dec!(81))),
+    ];
     let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
     assert!(prop.pieces.is_empty());
     assert_eq!(prop.ignorees[0].motif, MotifIgnore::DejaDifferee);
@@ -615,7 +624,8 @@ fn recu_vers_convenu_seuls_codes_sans_impot_n_exige_aucun_compte() {
         ventes: vec![],
         restes,
         restes_incoherents: false,
-        sortie_du_differe: None,
+        differees: vec![],
+        passages: Passages::default(),
     };
     let prop = proposer(
         SensTransition::RecuVersConvenu,
@@ -632,198 +642,231 @@ fn recu_vers_convenu_seuls_codes_sans_impot_n_exige_aucun_compte() {
 }
 
 // ---------------------------------------------------------------------------
-// Story 87-6a1 (AC-10) — la pièce à re-différer, signalée
+// Story 87-7b1 — la part ordinaire du reste dû
 // ---------------------------------------------------------------------------
 
-fn ligne_differee(
-    code: i64,
-    compte: i64,
-    role: VatLineRole,
-    cote: Cote,
-    m: Decimal,
-) -> LigneDeLaPiece {
-    LigneDeLaPiece {
-        code_id: code,
-        compte_id: compte,
-        role,
-        cote,
-        montant: m,
-    }
+fn en_differe(l: LigneDeLaPiece) -> LigneDeLaPiece {
+    let role = if l.role == VatLineRole::Tax {
+        VatLineRole::TaxDeferred
+    } else {
+        VatLineRole::BaseDeferred
+    };
+    LigneDeLaPiece { role, ..l }
 }
 
-/// Une pièce écrite en reçu, à reste nul, sortie du différé par la transition.
-fn sortie(p: PieceTransition, ttc: Decimal, du: Decimal, s: SortieDuDiffere) -> PieceOuverte {
-    let mut restes = BTreeMap::new();
-    restes.insert(p.genre.cote(), RestesDuCote::default());
-    PieceOuverte {
-        piece: p,
-        label: "P".into(),
-        du,
-        ttc,
-        codee: true,
-        ventes: vec![],
-        restes,
-        restes_incoherents: false,
-        sortie_du_differe: Some(s),
+/// Une facture client de 1081 (1000 + 81, code 10), entièrement due : écrite au
+/// convenu ou en reçu, passée par les transitions `tva` (compte, impôt signé :
+/// positif quand la transition déclare), dont `(impôt, base)` restent au différé.
+fn apres(
+    convenu: bool,
+    tva: &[(i64, Decimal)],
+    reste: (Decimal, Decimal),
+    reglements: u32,
+) -> PieceOuverte {
+    let ventes = vec![
+        base(10, 3200, Cote::Vente, dec!(1000)),
+        tax(10, 2200, Cote::Vente, dec!(81)),
+    ];
+    let mut p = piece(facture(1), dec!(1081), dec!(1081), ventes);
+    if !convenu {
+        p.differees = p.ventes.drain(..).map(en_differe).collect();
     }
-}
-
-fn vente_1081() -> SortieDuDiffere {
-    SortieDuDiffere {
-        lignes: vec![
-            ligne_differee(10, 3200, VatLineRole::BaseDeferred, Cote::Vente, dec!(1000)),
-            ligne_differee(10, 2201, VatLineRole::TaxDeferred, Cote::Vente, dec!(81)),
-        ],
-        comptes_tva: [((Cote::Vente, 10), 2200)].into_iter().collect(),
-        sorties: [((Cote::Vente, 10), (dec!(1000), dec!(81)))]
-            .into_iter()
-            .collect(),
-    }
-}
-
-/// Revue P1 (M-3) — l'encaissement d'avant la transition (540,50) annulé après
-/// elle : le différé porte de nouveau 40,50 / 500 au reste dû entier de 1081 ;
-/// l'écart, borné par ce que la transition a sorti (40,50 / 500), est signalé ;
-/// le différé complet (81 / 1000) n'est plus signalé. Mutations : sans la
-/// soustraction du reste, 81 ; sans la borne, 81 aussi quand la transition n'a
-/// sorti que 40,50.
-#[test]
-fn encaissement_annule_apres_la_transition_l_ecart_seul() {
-    let reste = |impot, base| RestesDuCote {
-        imposes: vec![ResteImpose {
+    if !convenu || !tva.is_empty() {
+        let mut r = RestesDuCote::default();
+        r.imposes.push(ResteImpose {
             code_id: 10,
             compte_differe_id: 2201,
-            impot,
-            base,
-        }],
-        sans_impot: vec![],
-    };
-    let mut s = vente_1081();
-    s.sorties
-        .insert((Cote::Vente, 10), (dec!(500.00), dec!(40.50)));
-    let mut p = sortie(facture(1), dec!(1081.00), dec!(1081.00), s.clone());
-    p.restes
-        .insert(Cote::Vente, reste(dec!(40.50), dec!(500.00)));
-    let prop = proposer(SensTransition::ConvenuVersRecu, &[p.clone()], comptes());
-    assert_eq!(prop.ignorees[0].motif, MotifIgnore::ReDiffererRequis);
-    assert_eq!(
-        prop.ignorees[0].a_reprendre,
-        vec![PartAReprendre {
-            cote: Cote::Vente,
-            code_id: 10,
-            compte_tva: Some(2200),
-            base: dec!(500.00),
-            impot: dec!(40.50),
-        }]
-    );
-    // La borne : un reste nul, la transition n'ayant sorti que 40,50.
-    p.restes.insert(Cote::Vente, RestesDuCote::default());
-    assert_eq!(
-        parts_a_reprendre(&p, &s)
-            .iter()
-            .map(|x| (x.base, x.impot))
-            .collect::<Vec<_>>(),
-        vec![(dec!(500.00), dec!(40.50))]
-    );
-    // Le différé complet : rien à reprendre, `already_deferred`.
-    p.restes.insert(Cote::Vente, reste(dec!(81), dec!(1000)));
-    let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
-    assert_eq!(prop.ignorees[0].motif, MotifIgnore::DejaDifferee);
-    assert!(prop.ignorees[0].a_reprendre.is_empty());
+            impot: reste.0,
+            base: reste.1,
+        });
+        p.restes.insert(Cote::Vente, r);
+    }
+    let net: Decimal = tva.iter().map(|(_, m)| -*m).sum();
+    if !tva.is_empty() {
+        p.passages.apport_impose.insert(
+            (Cote::Vente, 10),
+            (au_centime(net * dec!(1000) / dec!(81)), net),
+        );
+    }
+    p.passages.tva = tva
+        .iter()
+        .map(|(c, m)| tax(10, *c, Cote::Vente, *m))
+        .collect();
+    p.passages.reglements = reglements;
+    p
 }
 
-/// Le motif et le montant au reste dû : 81 / 1000 sans paiement, 40,50 / 500 au
-/// reste de 540,50 ; rien de proposé, et la forme canonique porte le motif.
+/// Les parts ordinaires `(compte, impôt, base)`.
+fn ordinaires(p: &PieceOuverte) -> Vec<(i64, Decimal, Decimal)> {
+    parts_ordinaires(p)
+        .into_iter()
+        .map(|x| (x.compte_id, x.impot, x.base))
+        .collect()
+}
+
+/// T-1 (AC-1) — les onze états de la table : `(nom, écrite au convenu, transitions,
+/// différé, ordinaire)`, la facture encore entièrement due.
 #[test]
-fn piece_a_re_differer_signalee_au_reste_du() {
-    for (du, impot, b) in [
-        (dec!(1081.00), dec!(81.00), dec!(1000.00)),
-        (dec!(540.50), dec!(40.50), dec!(500.00)),
-    ] {
-        let p = sortie(facture(1), dec!(1081.00), du, vente_1081());
+fn les_onze_etats() {
+    let (q, d) = (dec!(81), dec!(40.50));
+    let z = Decimal::ZERO;
+    #[rustfmt::skip]
+    let etats: Vec<(&str, bool, Vec<Decimal>, Decimal, Decimal)> = vec![
+        ("A", true, vec![], z, q),
+        ("B", false, vec![], q, z),
+        ("C", true, vec![-q], q, z),
+        ("D", false, vec![q], z, q),
+        ("E", true, vec![-q, q], z, q),
+        ("F", false, vec![q, -q], q, z),
+        ("G", true, vec![-q, q, -q], q, z),
+        ("H", false, vec![q, -q, q], z, q),
+        ("M1", false, vec![d], d, d),
+        ("M2", true, vec![-q, d], d, d),
+        ("M3", true, vec![-d], d, d),
+    ];
+    assert_eq!(etats.len(), 11);
+    for (nom, convenu, tva, porte, attendu) in etats {
+        let tva: Vec<_> = tva.into_iter().map(|m| (2200, m)).collect();
+        let en_base = |x: Decimal| x * dec!(1000) / dec!(81);
+        let p = apres(convenu, &tva, (porte, en_base(porte)), 0);
+        let voulu = if attendu.is_zero() {
+            vec![]
+        } else {
+            vec![(2200, attendu, en_base(attendu))]
+        };
+        assert_eq!(ordinaires(&p), voulu, "{nom}");
         let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
-        assert!(prop.pieces.is_empty());
-        assert_eq!(prop.ignorees[0].motif, MotifIgnore::ReDiffererRequis);
-        assert_eq!(
-            prop.ignorees[0].a_reprendre,
-            vec![PartAReprendre {
-                cote: Cote::Vente,
-                code_id: 10,
-                compte_tva: Some(2200),
-                base: b,
-                impot,
-            }]
-        );
-        let f = forme_canonique(
-            SensTransition::ConvenuVersRecu,
-            d(2029, 1, 1),
-            &prop,
-            &comptes(),
-        );
-        assert!(f.contains("X|invoice|1|redeferral_required\n"), "{f}");
-        assert!(!f.contains("40.50") && !f.contains("81.00"), "{f}");
+        if attendu.is_zero() {
+            assert_eq!(prop.ignorees[0].motif, MotifIgnore::DejaDifferee, "{nom}");
+            assert!(prop.pieces.is_empty(), "{nom}");
+        } else {
+            let l = &prop.pieces[0].lots;
+            assert_eq!(l.len(), 1, "{nom}");
+            assert_eq!(l[0].compte_tva_origine, Some(2200), "{nom}");
+            assert_eq!(l[0].parts_imposees[0].impot, attendu, "{nom}");
+            assert_eq!(l[0].parts_imposees[0].compte_differe_id, 2201, "{nom}");
+        }
     }
 }
 
-/// Acquisition : deux entrées (vente : TVA due, base 0 ; achat : impôt préalable,
-/// base portée une fois) ; code sans impôt : impôt 0, compte nul.
+/// T-1 — l'attendu se prend sur la TVA du **reste dû** : D, la moitié encaissée.
 #[test]
-fn acquisition_et_code_sans_impot() {
-    let s = SortieDuDiffere {
-        lignes: vec![
-            ligne_differee(20, 4000, VatLineRole::BaseDeferred, Cote::Achat, dec!(1000)),
-            ligne_differee(20, 2201, VatLineRole::TaxDeferred, Cote::Vente, dec!(81)),
-            ligne_differee(20, 1171, VatLineRole::TaxDeferred, Cote::Achat, dec!(81)),
-            ligne_differee(30, 4000, VatLineRole::BaseDeferred, Cote::Achat, dec!(200)),
-        ],
-        comptes_tva: [((Cote::Vente, 20), 2200), ((Cote::Achat, 20), 1170)]
-            .into_iter()
-            .collect(),
-        sorties: [
-            ((Cote::Vente, 20), (dec!(1000), dec!(81))),
-            ((Cote::Achat, 20), (dec!(1000), dec!(81))),
-            ((Cote::Achat, 30), (dec!(200), Decimal::ZERO)),
-        ]
-        .into_iter()
-        .collect(),
-    };
-    let p = sortie(fournisseur(2), dec!(1200), dec!(1200), s);
-    let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
-    let a = &prop.ignorees[0].a_reprendre;
+fn l_attendu_est_la_tva_du_reste_du() {
+    let mut p = apres(false, &[(2200, dec!(81))], (dec!(0), dec!(0)), 1);
+    p.du = dec!(540.50);
+    assert_eq!(ordinaires(&p), vec![(2200, dec!(40.50), dec!(500.00))]);
+}
+
+/// T-1b (AC-1) — le plafond : écrite en reçu, deux encaissements de 200 au différé,
+/// 51,02 déclarés par la transition ; le prorata dirait 51,03.
+#[test]
+fn le_plafond_est_ce_que_kesh_a_declare() {
+    let mut p = apres(false, &[(2200, dec!(51.02))], (dec!(0), dec!(0)), 2);
+    p.passages
+        .apport_impose
+        .insert((Cote::Vente, 10), (dec!(-629.98), dec!(-51.02)));
+    p.du = dec!(681);
+    assert_eq!(ordinaires(&p), vec![(2200, dec!(51.02), dec!(629.97))]);
+
+    // Un code sans impôt n'a pas de pile : le plafond seul tient le centime.
+    let mut p = piece(facture(1), dec!(300), dec!(200), vec![]);
+    p.differees = vec![en_differe(base(30, 3000, Cote::Vente, dec!(100)))];
+    p.passages.apport_base.insert((30, 3000), dec!(-66.66));
+    let parts = parts_ordinaires(&p);
+    assert_eq!(parts.len(), 1);
+    assert_eq!((parts[0].impot, parts[0].base), (dec!(0), dec!(66.66)));
+}
+
+/// T-2 (AC-1) — un écart d'un centime par règlement, quand le différé n'est pas
+/// nul, est un arrondi ; à différé nul il reste dû.
+#[test]
+fn un_centime_par_reglement_est_un_arrondi() {
+    let mut p = apres(
+        true,
+        &[(2200, dec!(-66.01))],
+        (dec!(51.02), dec!(629.96)),
+        2,
+    );
+    p.du = dec!(681);
+    assert_eq!(ordinaires(&p), vec![]);
+    p.passages.reglements = 0;
+    assert_eq!(ordinaires(&p), vec![(2200, dec!(0.01), dec!(0.01))]);
+}
+
+/// T-7, T-7b (AC-1) — la pile : la part sort du compte de la dernière transition
+/// qui a déclaré ; une ligne négative se prend sur son compte ; une part à cheval
+/// sur deux comptes partage la base au prorata de l'impôt.
+#[test]
+fn la_pile_choisit_le_compte() {
+    let z = (dec!(0), dec!(0));
+    // E, le compte désigné changé avant la seconde transition.
+    let p = apres(true, &[(2200, dec!(-81)), (2205, dec!(81))], z, 0);
+    assert_eq!(ordinaires(&p), vec![(2205, dec!(81), dec!(1000))]);
+    // D sur 2200, la moitié encaissée et re-différée, revenue sur 2205.
+    let mut p = apres(
+        false,
+        &[(2200, dec!(81)), (2200, dec!(-40.50)), (2205, dec!(40.50))],
+        z,
+        1,
+    );
+    p.du = dec!(540.50);
+    assert_eq!(ordinaires(&p), vec![(2205, dec!(40.50), dec!(500.00))]);
+    // La part dépasse le sommet : 60,75 prises sur les deux comptes.
+    let mut p = apres(true, &[(2200, dec!(-40.50)), (2205, dec!(40.50))], z, 1);
+    p.du = dec!(810.75);
     assert_eq!(
-        a.iter()
-            .map(|x| (x.code_id, x.cote, x.compte_tva, x.base, x.impot))
-            .collect::<Vec<_>>(),
+        ordinaires(&p),
         vec![
-            (20, Cote::Vente, Some(2200), dec!(0.00), dec!(81.00)),
-            (20, Cote::Achat, Some(1170), dec!(1000.00), dec!(81.00)),
-            (30, Cote::Achat, None, dec!(200.00), dec!(0.00)),
+            (2200, dec!(20.25), dec!(250.00)),
+            (2205, dec!(40.50), dec!(500.00)),
         ]
     );
 }
 
-/// Sans sortie du différé (aucune transition, ou contre-passée), la pièce écrite
-/// en reçu à reste nul reste `already_deferred` ; à reste non nul, aussi.
+/// T-10 (AC-3) — achat en D : acquisition (deux côtés, la même base) et code sans
+/// impôt (base seule, au premier lot du côté naturel).
 #[test]
-fn sans_sortie_ou_a_reste_non_nul_deja_differee() {
-    let mut p = sortie(facture(1), dec!(1081), dec!(1081), vente_1081());
-    p.sortie_du_differe = None;
+fn acquisition_et_code_sans_impot_re_differes() {
+    let mut p = piece(fournisseur(2), dec!(1200), dec!(1200), vec![]);
+    p.codee = true;
+    p.differees = vec![
+        en_differe(base(20, 4000, Cote::Achat, dec!(1000))),
+        en_differe(tax(20, 2201, Cote::Vente, dec!(81))),
+        en_differe(tax(20, 1171, Cote::Achat, dec!(81))),
+        en_differe(base(30, 4000, Cote::Achat, dec!(200))),
+    ];
+    p.restes.insert(Cote::Achat, RestesDuCote::default());
+    for c in [Cote::Vente, Cote::Achat] {
+        p.passages
+            .apport_impose
+            .insert((c, 20), (dec!(-1000), dec!(-81)));
+    }
+    p.passages.apport_base.insert((30, 4000), dec!(-200));
+    p.passages.tva = vec![
+        tax(20, 2200, Cote::Vente, dec!(81)),
+        tax(20, 1170, Cote::Achat, dec!(81)),
+    ];
     let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
-    assert_eq!(prop.ignorees[0].motif, MotifIgnore::DejaDifferee);
-    let mut p = sortie(facture(1), dec!(1081), dec!(1081), vente_1081());
-    p.restes.insert(
-        Cote::Vente,
-        RestesDuCote {
-            imposes: vec![ResteImpose {
-                code_id: 10,
-                compte_differe_id: 2201,
-                impot: dec!(81),
-                base: dec!(1000),
-            }],
-            sans_impot: vec![],
-        },
+    let lots = &prop.pieces[0].lots;
+    assert_eq!(
+        lots.iter()
+            .map(|l| {
+                let i = &l.parts_imposees[0];
+                (l.cote, l.compte_tva_origine, i.impot, i.base)
+            })
+            .collect::<Vec<_>>(),
+        vec![
+            (Cote::Vente, Some(2200), dec!(81), dec!(1000)),
+            (Cote::Achat, Some(1170), dec!(81), dec!(1000)),
+        ]
     );
-    let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
-    assert_eq!(prop.ignorees[0].motif, MotifIgnore::DejaDifferee);
-    assert!(prop.ignorees[0].a_reprendre.is_empty());
+    assert!(lots[0].parts_sans_impot.is_empty());
+    assert_eq!(
+        lots[1].parts_sans_impot,
+        vec![PartSansImpot {
+            code_id: 30,
+            compte_id: 4000,
+            base: dec!(200)
+        }]
+    );
 }

@@ -5,8 +5,6 @@ import type {
 	VatTransitionPiece,
 	VatTransitionPosted,
 	VatTransitionProposal,
-	VatTransitionRedeferral,
-	VatTransitionToReverse,
 } from './vat-mode-transition.types';
 
 export function ligne(over: Partial<VatTransitionLine> = {}): VatTransitionLine {
@@ -44,16 +42,6 @@ export function posted(over: Partial<VatTransitionPosted> = {}): VatTransitionPo
 		],
 		...over,
 	};
-}
-
-/** Story 87-6a2 (AC-3) — une entrée de `toReverse` (87-6a1, AC-10). */
-export function aReprendre(over: Partial<VatTransitionToReverse> = {}): VatTransitionToReverse {
-	return { side: 'sale', vatCodeId: 7, vatAccountId: 30, base: '100.00', tax: '8.10', ...over };
-}
-
-/** Story 87-6a2 (AC-3) — une pièce que Kesh ne re-diffère pas (`redeferral_required`). */
-export function signalee(over: Partial<VatTransitionRedeferral> = {}): VatTransitionRedeferral {
-	return { kind: 'invoice', id: 31, label: 'F-2025-031', reason: 'redeferral_required', toReverse: [aReprendre()], ...over };
 }
 
 export function vue(over: Partial<VatModeTransition> = {}): VatModeTransition {

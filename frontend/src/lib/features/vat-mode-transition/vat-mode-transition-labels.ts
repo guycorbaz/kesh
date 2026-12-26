@@ -108,47 +108,8 @@ export function ignoredReasonLabel(reason: string): string {
 				'vat-mode-transition-ignored-inconsistent-remaining',
 				'reste différé incohérent : voyez la concordance',
 			);
-		case 'redeferral_required':
-			return i18nMsg(
-				'vat-mode-transition-ignored-redeferral-required-label',
-				'écrite en reçu, passée au convenu par une transition, encore ouverte',
-			);
 		default:
 			return inconnu(reason);
-	}
-}
-
-/**
- * Story 87-6a2 (AC-3) — le texte sous une pièce `redeferral_required` (clé écrite par 87-6a1,
- * AC-10 ; lue ici, avec son repli).
- */
-export function redeferralNotice(): string {
-	return i18nMsg(
-		'vat-mode-transition-ignored-redeferral-required',
-		'Kesh ne re-diffère pas la TVA de cette facture : elle reste déclarée comme en convenu. Faites vérifier ce point avant de déposer le décompte.',
-	);
-}
-
-/**
- * Story 87-6a2 (AC-3, validation P6 M-1) — le signal en tête de la liste, propre au panneau de
- * transition (la concordance n'en porte aucun : rien n'y manque).
- */
-export function redeferralSignal(): string {
-	return i18nMsg(
-		'vat-mode-transition-redeferral-signal',
-		'Des factures sont à faire vérifier : Kesh ne re-diffère pas leur TVA (liste ci-dessous).',
-	);
-}
-
-/** Story 87-6a2 (AC-3) — le côté d'une entrée de `toReverse`. */
-export function sideLabel(side: string): string {
-	switch (side) {
-		case 'sale':
-			return i18nMsg('vat-mode-transition-side-sale', 'vente');
-		case 'purchase':
-			return i18nMsg('vat-mode-transition-side-purchase', 'achat');
-		default:
-			return inconnu(side);
 	}
 }
 

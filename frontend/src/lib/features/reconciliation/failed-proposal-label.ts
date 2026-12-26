@@ -131,10 +131,11 @@
  * (Story 15-12b, #543), pour nommer l'exercice postérieur clos (`details.fiscalYearName`, repli
  * sans nom si le champ manque) ; `RECONCILIATION_RULE_MASKED` (Story 30-1b), pour sa raison
  * (`payment_batch`, `invoice_candidate`, `invoice_slightly_overpaid`) ; et
- * `RECONCILIATION_INVOICE_NOT_ELIGIBLE`, pour deux raisons : `payment_date_before_invoice_date`
+ * `RECONCILIATION_INVOICE_NOT_ELIGIBLE`, pour trois raisons : `payment_date_before_invoice_date`
  * (revue de code P1, E1 — choix C-15-5c-3), dont le libellé lit `details.tolerance_days`
- * depuis la Story 30-1b (1 jour client, 7 jours fournisseur ; repli 1), et
- * `supplier_invoice_in_payment_batch` (Story 30-1b). Depuis la
+ * depuis la Story 30-1b (1 jour client, 7 jours fournisseur ; repli 1),
+ * `supplier_invoice_in_payment_batch` (Story 30-1b) et `race_during_update` (Story 87-9), dont le
+ * texte du règlement groupé dit de rajouter la facture. Depuis la
  * Story 28-7 (#548), la proposition et l'acceptation partagent la même fenêtre de dates
  * (`InvoiceDateWindow`, `kesh-db`) : une facture datée de plus d'un jour après le paiement
  * n'est plus proposée, et cette raison ne se rencontre plus que si la facture a été redatée
@@ -153,7 +154,7 @@
  *   (`invoice_not_validated`, `invoice_already_paid`, `invoice_journal_entry_not_set`,
  *   `payment_date_before_invoice_date`, `payment_date_outside_window`,
  *   `race_during_update`, et depuis la Story 30-1b `supplier_invoice_not_open`,
- *   `supplier_invoice_in_payment_batch`) : deux ont leur libellé, les six autres partagent
+ *   `supplier_invoice_in_payment_batch`) : trois ont leur libellé, les cinq autres partagent
  *   « n'est pas éligible » ;
  * - `VALIDATION_ERROR` porte sept raisons sur neuf sites (`splits_count_out_of_range`,
  *   `split_description_too_long`, `split_amount_not_positive`, `split_amount_scale_too_high`,
@@ -620,6 +621,23 @@ export function failedProposalLabel(
 				'Cette date tombe dans une période de TVA déposée : aucune écriture codée ne peut y être datée.'
 			);
 		}
+		// Story 87-7c (AC-2) — une date de valeur d'avant la transition TVA de la facture : le texte du
+		// serveur (`error-settlement-before-vat-transition`), par `details.pieceLabel` et `notBefore`.
+		case 'VAT_TRANSITION_POSTED_FOR_PIECE': {
+			const piece = detailString(details, 'pieceLabel');
+			const date = detailString(details, 'notBefore');
+			if (piece !== null && date !== null) {
+				return i18nMsg(
+					'reconciliation-failed-before-vat-transition',
+					"La facture { $piece } a été reprise par la transition TVA du { $date }, et cette opération est datée d'avant. Contre-passez d'abord l'écriture de transition de cette facture, puis enregistrez l'opération à sa vraie date.",
+					{ piece, date: formatSwissDate(date) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-before-vat-transition-generic',
+				"Une facture a été reprise par une transition TVA, et cette opération est datée d'avant. Contre-passez d'abord l'écriture de transition de cette facture, puis enregistrez l'opération à sa vraie date."
+			);
+		}
 		case 'VAT_RETURN_FROZEN': {
 			const start = detailString(details, 'periodStart');
 			const end = detailString(details, 'periodEnd');
@@ -772,6 +790,21 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-supplier-invoice-in-batch',
 					"Cette facture fournisseur figure dans un lot de paiement en cours : annulez le lot si cette transaction en est le paiement (si son fichier a été téléchargé, un administrateur l'annule en déclarant que son débit figure sur votre relevé), sinon passez la transaction par une écriture manuelle."
+				);
+			}
+			// Story 87-9 — la facture a changé pendant le traitement (une transition TVA, un autre
+			// règlement) : rien n'est écrit, il suffit de refaire le geste. Le règlement groupé retire
+			// la facture de sa liste (`GroupSettlementModal`, `RETIRER_SUR`) : son texte dit de la rajouter.
+			if (reason === 'race_during_update') {
+				if (group) {
+					return i18nMsg(
+						'reconciliation-failed-invoice-changed-group',
+						"La facture a été modifiée pendant le traitement : rien n'a été enregistré, et elle a été retirée de la liste. Ajoutez-la de nouveau, puis recommencez."
+					);
+				}
+				return i18nMsg(
+					'reconciliation-failed-invoice-changed',
+					"La facture a été modifiée pendant le traitement : la transaction n'a pas été rapprochée. Recommencez."
 				);
 			}
 			return i18nMsg(

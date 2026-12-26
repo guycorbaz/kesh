@@ -4,6 +4,7 @@ import {
 	createContactWithAddressViaApi,
 	ensurePrimaryBankAccountViaApi,
 	createAndValidateInvoiceViaApi,
+	createInvoiceWithLinesViaApi,
 } from './helpers/api-fixtures';
 
 /**
@@ -112,7 +113,8 @@ test.describe('Dévalidation — les deux cycles (25-2-b-2, #440)', () => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const contact = await createContactWithAddressViaApi(page, uniq('Cycle Corriger SA'));
-		const invoiceId = await createAndValidateInvoiceViaApi(page, contact);
+		// Sans TVA : la revalidation par l'écran n'a pas d'avis de statut TVA à confirmer (87-8).
+		const invoiceId = await createInvoiceWithLinesViaApi(page, contact, 1);
 
 		const avant = await etatServeur(page, invoiceId);
 		expect(avant.status).toBe('validated');

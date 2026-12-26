@@ -198,6 +198,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
      est due quand elle est encaissée, non à sa date (art. 39 al. 2 LTVA). » ;
    - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA de cet avoir, s'il y en a, se compte
      quand elle est encaissée ou remboursée, non à la date de cet avoir (art. 39 al. 2 LTVA). » ;
+     *(Annoté le 2026-12-26, 87-7b2 : l'aide dit désormais « Cet avoir corrige à sa date la TVA déjà déclarée de la facture, s'il y en a ; la TVA encore
+     en attente n'est plus due. »)*
    - `purchase` (facture fournisseur) : « Contre-prestations reçues : impôt préalable déduit au paiement » ; aide
      « L'impôt préalable de cette facture, s'il y en a, se déduit quand elle est payée, non à sa date (art. 40 al. 1
      LTVA). La TVA d'importation se déduit dans la période de la décision de taxation. » (seconde phrase : décision

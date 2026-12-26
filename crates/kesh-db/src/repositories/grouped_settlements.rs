@@ -349,6 +349,15 @@ pub enum GroupRefusal {
         actual_type: crate::entities::AccountType,
         role: Option<crate::errors::RoleRefuse>,
     },
+    /// Story 87-7c (AC-2) — la date de valeur précède la dernière transition
+    /// vivante d'une facture du groupe (`DbError::VatTransitionPostedForPiece`).
+    /// Route : `VAT_TRANSITION_POSTED_FOR_PIECE`, mêmes `details` que la réponse
+    /// HTTP.
+    VatTransitionPostedForPiece {
+        piece: GroupedPiece,
+        journal_entry_ids: Vec<i64>,
+        avant: super::vat_mode_transitions::AvantTransition,
+    },
 }
 
 /// Story 87-2a (AC-11 S4, AC-12) — la traduction d'un refus du transfert d'un
@@ -357,15 +366,28 @@ pub enum GroupRefusal {
 /// (`GroupRefusal::ClaimAccount`, par [`claim_refusal_on`], au côté et au rôle du
 /// refus : la créance et `vat_payable` pour une facture client ; la dette et
 /// `vat_recoverable` ou `vat_payable` pour une facture fournisseur, Story 87-2b).
-/// Toute autre erreur est rendue telle quelle (`Err`). Partagé par les deux
+/// Story 87-7c : la date d'avant la transition, et l'exercice (à `value_date`)
+/// que la même garde rend. Toute autre erreur est rendue telle quelle (`Err`). Partagé par les deux
 /// familles.
 async fn refus_du_transfert(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     piece: GroupedPiece,
+    value_date: NaiveDate,
     e: DbError,
 ) -> Result<Result<GroupRefusal, DbError>, DbError> {
     Ok(Ok(match e {
+        // Story 87-7c (AC-2) — la date du règlement, jugée avant les restes.
+        DbError::VatTransitionPostedForPiece {
+            geste: super::vat_mode_transitions::GesteSurPiece::Reglement(avant),
+            journal_entry_ids,
+            ..
+        } => GroupRefusal::VatTransitionPostedForPiece {
+            piece,
+            journal_entry_ids,
+            avant,
+        },
+        DbError::FiscalYearInvalid => GroupRefusal::FiscalYearInvalid { value_date },
         DbError::VatDeferredBalanceInconsistent {
             vat_code_id,
             vat_code,
@@ -999,6 +1021,7 @@ async fn settle_client_inner(
             tx,
             company_id,
             super::vat_transfert::PieceRef::Invoice(m.invoice.id),
+            value_date,
             m.raw_due,
             m.raw_due,
             kesh_core::accounting::vat_transfert::Issue::Encaissee,
@@ -1013,7 +1036,7 @@ async fn settle_client_inner(
                 lignes_transfert.extend(t.lignes.iter().cloned());
                 transferts.push(t);
             }
-            Err(e) => match refus_du_transfert(tx, company_id, piece, e).await? {
+            Err(e) => match refus_du_transfert(tx, company_id, piece, value_date, e).await? {
                 Ok(r) => return Ok(Err(r)),
                 Err(e) => return Err(e),
             },
@@ -2867,6 +2890,16 @@ async fn pay_supplier_inner(
             document: GroupedDocument::SupplierInvoice(*id),
             number: number.clone(),
         };
+        // Story 87-9 — la TVA se calcule plus bas sur l'instantané : dépassé, le
+        // groupe est refusé.
+        if !super::supplier_invoices::instantane_a_jour_in_tx(tx, company_id, *id, invoice.version)
+            .await?
+        {
+            return Ok(Err(GroupRefusal::InvoiceNotEligible {
+                piece,
+                reason: IneligibleReason::RaceDuringUpdate,
+            }));
+        }
         // La borne basse seule (C-43-7) : `check` rend `PaymentBeforeInvoice`
         // avant `PaymentTooLate`, borne haute ignorée.
         if let Err(InvoiceDateRefusal::PaymentBeforeInvoice) =
@@ -2989,6 +3022,7 @@ async fn pay_supplier_inner(
             tx,
             company_id,
             super::vat_transfert::PieceRef::SupplierInvoice(m.invoice.id),
+            value_date,
             m.invoice.total_amount,
             m.invoice.total_amount,
             kesh_core::accounting::vat_transfert::Issue::Encaissee,
@@ -3003,7 +3037,7 @@ async fn pay_supplier_inner(
                 lignes_transfert.extend(t.lignes.iter().cloned());
                 transferts.push(t);
             }
-            Err(e) => match refus_du_transfert(tx, company_id, m.piece(), e).await? {
+            Err(e) => match refus_du_transfert(tx, company_id, m.piece(), value_date, e).await? {
                 Ok(r) => return Ok(Err(r)),
                 Err(e) => return Err(e),
             },

@@ -23,7 +23,7 @@ use regex::Regex;
 
 /// Les fonctions qui écrivent une écriture (relues au code de
 /// `journal_entries.rs`, étape 0 de 86-4a).
-const ECRIVAINS: [&str; 12] = [
+const ECRIVAINS: [&str; 13] = [
     "create",
     "create_with_policy",
     "create_in_tx",
@@ -32,6 +32,7 @@ const ECRIVAINS: [&str; 12] = [
     "create_opening_entry",
     "create_copying_projects_in_tx",
     "reverse",
+    "reverse_confirmed",
     "reverse_at_next_fiscal_year_start",
     "reverse_in_tx",
     "reverse_owned_in_tx",
@@ -158,7 +159,13 @@ const INVENTAIRE: &[Site] = &[
         Classe::HorsDocument,
         "saisie manuelle",
     ),
-    (SAISIE, "reverse", 1, Classe::Copie, "contre-passation"),
+    (
+        SAISIE,
+        "reverse_confirmed",
+        1,
+        Classe::Copie,
+        "contre-passation",
+    ),
     (
         SAISIE,
         "reverse_at_next_fiscal_year_start",

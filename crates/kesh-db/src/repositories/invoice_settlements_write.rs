@@ -415,6 +415,7 @@ pub async fn settle_invoice(
         &mut tx,
         company_id,
         vat_transfert::PieceRef::Invoice(invoice_id),
+        settled_on,
         settled_amount,
         due_before,
         kesh_core::accounting::vat_transfert::Issue::Encaissee,
@@ -693,6 +694,16 @@ pub async fn write_off_invoice(
         return Err(DbError::InvalidInput("settledOnBeforeInvoiceDate".into()));
     }
 
+    // (1 bis) Story 87-7c (AC-1) — aucun solde daté d'avant la dernière transition
+    //         vivante de la facture, quelle que soit la nature.
+    super::vat_mode_transitions::refuser_si_date_avant_transition_in(
+        &mut tx,
+        company_id,
+        vat_transfert::PieceRef::Invoice(invoice_id),
+        settled_on,
+    )
+    .await?;
+
     // (2) Le reste exact.
     let amount = invoice_settlements::amount_due(&mut *tx, invoice_id).await?;
     if amount <= Decimal::ZERO {
@@ -744,14 +755,30 @@ pub async fn write_off_invoice(
     // ventilation. Une facture à reste non nul (écrite en contre-prestations
     // reçues) prend le chemin du transfert — sans `VentilationDuSolde`, sans
     // lecture de la TVA de la vente, sans décision de codage, sans bases C-5-21
-    // ni `untaxed_part` ; des restes vides (convenu) laissent 85-5 inchangé. Les
+    // ni `untaxed_part`, sauf une part déjà déclarée d'une facture transitionnée
+    // (87-7b2, AC-2) ; des restes vides (convenu) laissent 85-5 inchangé. Les
     // refus de la lecture (`several_deferred_accounts`, `wrong_side`) sont rendus
     // ici, avant le compte d'arrondi (ordre propre à S2, AC-12). Un reste nul
-    // d'une vente à lignes différées (pièce transitionnée reçu → convenu) relève
-    // de 87-3a (AC-10) ; jusqu'à elle, il suit 85-5.
+    // d'une facture transitionnée suit 85-5, sur les comptes de sa part déjà
+    // déclarée (87-7b2, AC-1).
     let piece = vat_transfert::PieceRef::Invoice(invoice_id);
     let restes = vat_transfert::restes_de_la_piece_in_tx(&mut tx, company_id, piece).await?;
     let differe = restes.a_un_reste();
+    // Story 87-7b2 (AC-1, AC-2) — la part du reste dû déjà déclarée, sur ses comptes
+    // de TVA, quand une transition vivante porte sur la facture (art. 106 OTVA) ;
+    // `None` sinon : rien ne change.
+    let ordinaires = if nature.corrects_vat() {
+        super::vat_mode_transitions::facture_sous_transition_in(
+            &mut tx,
+            company_id,
+            invoice_id,
+            sale_entry_id,
+        )
+        .await?
+        .map(|(p, _)| kesh_core::accounting::vat_mode_transition::parts_ordinaires(&p))
+    } else {
+        None
+    };
     let mut expected_vat = std::collections::BTreeMap::new();
     let mut ventilation: Option<VentilationDuSolde> = None;
     let mut lignes_facture: Vec<InvoiceLine> = Vec::new();
@@ -1000,39 +1027,26 @@ pub async fn write_off_invoice(
                 Err(e) => return Err(e),
             }
         };
-    // Story 87-3a (AC-10) — une vente à lignes différées dont le reste est NUL :
-    // la pièce a été transitionnée reçu → convenu (art. 106 OTVA), sa TVA est
-    // sur le compte de TVA due où la transition l'a portée. Les lignes `tax` de
-    // l'écriture de transition VIVANTE remplacent, code par code, le compte ET le
-    // rôle de chaque ligne rendue (lus sur la transition, jamais écrits en
-    // littéral ; montants, codes et groupes restent ceux de la vente), avant les
-    // deux appariements, qui ne changent pas. Transition absente, ambiguë, ou
-    // sans ligne `tax` d'un code, ou deux comptes pour un code (revue P6, L-3) :
-    // `SALE_VAT_NOT_FOUND`, rien d'écrit.
-    if restes.est_nul()
-        && let Some(lignes) = vat_lines.take()
-    {
-        vat_lines =
-            super::vat_mode_transitions::tva_de_la_transition_in(&mut tx, company_id, piece)
-                .await?
-                .and_then(|tva| {
-                    lignes
-                        .into_iter()
-                        .map(|mut l| {
-                            if l.vat_role.is_some_and(|r| r.is_deferred()) {
-                                let code = l.vat_code_id?;
-                                let mut du_code = tva.iter().filter(|(c, _, _)| *c == code);
-                                let (_, compte, role) = du_code.next()?;
-                                if du_code.any(|(_, autre, _)| autre != compte) {
-                                    return None;
-                                }
-                                l.account_id = *compte;
-                                l.vat_role = Some(*role);
-                            }
-                            Some(l)
-                        })
-                        .collect::<Option<Vec<_>>>()
-                });
+    // Story 87-7b2 (AC-1) — une facture sous transition vivante au différé nul :
+    // chaque ligne de TVA codée va au compte où sa TVA se trouve (rôle `tax`), code
+    // par code ; montants, codes et groupes restent ceux de la vente. Un code sans
+    // part se retire (l'appariement refuse s'il en demande une) ; un code à deux
+    // comptes : `SALE_VAT_NOT_FOUND`, rien d'écrit. Une vente à lignes différées
+    // soldées sans transition vivante n'a pas de compte à corriger : même refus. Une
+    // vente au convenu, elle, garde ses lignes : sa TVA y est, transition
+    // contre-passée comprise (dont les lignes différées s'annulent).
+    if !differe {
+        vat_lines = match (&ordinaires, vat_lines.take()) {
+            (Some(parts), Some(l)) => aux_comptes_ordinaires(l, parts),
+            (None, Some(l))
+                if restes.est_nul()
+                    && l.iter()
+                        .any(|x| x.vat_role.is_some_and(|r| r.is_deferred())) =>
+            {
+                None
+            }
+            (_, l) => l,
+        };
     }
     let not_found = || DbError::SaleVatNotFound {
         sale_entry_id,
@@ -1060,12 +1074,29 @@ pub async fn write_off_invoice(
         Some(v) => v.bases_codees(&groupes)?,
         None => Vec::new(),
     };
+    // Story 87-7b2 (AC-2) — l'état mêlé : la part déjà déclarée, en plus de la part
+    // éteinte.
+    let melees = match (&transfert, &ordinaires) {
+        (Some(_), Some(parts)) => parts_de_solde_ordinaires(
+            &mut tx,
+            company_id,
+            invoice_id,
+            invoice_date,
+            parts,
+            parts_eteintes.len(),
+            nature_account_id,
+        )
+        .await?
+        .ok_or_else(not_found)?,
+        _ => PartsMelees::default(),
+    };
     // Verrou partagé, par identifiant croissant (patron de l'avoir) ; un compte
     // archivé ou absent refuse comme `create_in_tx` une créance archivée.
     let mut ids: Vec<i64> = appariement_repli
         .iter()
         .chain(appariement_code.iter())
         .flatten()
+        .chain(&melees.parts)
         .map(|p| p.account_id)
         .collect();
     ids.sort_unstable();
@@ -1103,15 +1134,18 @@ pub async fn write_off_invoice(
     let (entry_lines, parts_ecrites, mut warnings) = match (&transfert, &ventilation) {
         // Story 87-2a (AC-11 S2) — une facture différée : aucune décision de
         // codage ni avertissement ; extinction par les `PartDeSolde`, naissance
-        // par les lignes de transfert ajoutées à la fin (AC-9).
+        // par les lignes de transfert ajoutées à la fin (AC-9). Story 87-7b2 (AC-2) :
+        // la part déjà déclarée d'une facture transitionnée suit la part éteinte.
         (Some(t), _) => {
-            let mut l = lignes(parts_eteintes.clone(), &[])?;
+            let parts: Vec<PartDeSolde> = parts_eteintes
+                .iter()
+                .chain(&melees.parts)
+                .cloned()
+                .collect();
+            let ecrites = parts.iter().map(|p| p.share.clone()).collect();
+            let mut l = lignes(parts, &melees.bases)?;
             l.extend(t.lignes.iter().cloned());
-            (
-                l,
-                parts_eteintes.iter().map(|p| p.share.clone()).collect(),
-                Vec::new(),
-            )
+            (l, ecrites, melees.avertissements.clone())
         }
         // Hors portée de la décision (reprise de la v0.29.0, règle a du solde) : le
         // repli simple, sans code, jamais recodé — la reprise des codes de la vente
@@ -1442,14 +1476,45 @@ async fn parts_de_solde_eteintes(
     invoice_date: chrono::NaiveDate,
     transfert: &vat_transfert::TransfertEcrit,
 ) -> Result<Vec<PartDeSolde>, DbError> {
-    use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
+    use kesh_core::accounting::vat_lines::VatLineRole;
     use kesh_core::accounting::vat_transfert::Issue;
-    let parts: Vec<_> = transfert
+    let parts: Vec<PartACorriger> = transfert
         .transferts
         .iter()
         .filter(|(_, t)| t.issue == Issue::Eteinte)
         .flat_map(|(_, t)| t.parts_imposees.iter())
+        .map(|p| PartACorriger {
+            code_id: p.code_id,
+            compte_id: p.compte_differe_id,
+            role: VatLineRole::TaxDeferred,
+            impot: p.impot,
+            base: p.base,
+        })
         .collect();
+    parts_de_solde(tx, company_id, invoice_id, invoice_date, &parts, 0).await
+}
+
+/// Une part de TVA qu'un solde corrige : son code, son compte et son rôle.
+struct PartACorriger {
+    code_id: i64,
+    compte_id: i64,
+    role: kesh_core::accounting::vat_lines::VatLineRole,
+    impot: Decimal,
+    base: Decimal,
+}
+
+/// Les [`PartDeSolde`] de `parts`, dans l'ordre : ligne de TVA à base déclarée,
+/// groupe propre à la suite de `groupes_pris`, `VatRateShare` au taux du code (voir
+/// [`parts_de_solde_eteintes`]).
+async fn parts_de_solde(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    invoice_date: chrono::NaiveDate,
+    parts: &[PartACorriger],
+    groupes_pris: usize,
+) -> Result<Vec<PartDeSolde>, DbError> {
+    use kesh_core::accounting::vat_lines::LineVat;
     if parts.is_empty() {
         return Ok(Vec::new());
     }
@@ -1462,11 +1527,8 @@ async fn parts_de_solde_eteintes(
     .await
     .map_err(map_db_error)?;
     let mut sortie = Vec::with_capacity(parts.len());
-    for (i, p) in parts.into_iter().enumerate() {
-        let group = i16::try_from(i + 1)
-            .ok()
-            .filter(|g| *g <= 999)
-            .ok_or_else(|| DbError::Invariant("solde : trop de parts éteintes".into()))?;
+    for (i, p) in parts.iter().enumerate() {
+        let group = groupe_du_solde(groupes_pris + i)?;
         // Story 87-6a1 (AC-3) — le taux ne sert que la ventilation figée du solde
         // (`write_off_vat`, `ratePercent`) ; base et impôt portent les montants.
         // Le code d'une ligne différée existe toujours (clé étrangère `RESTRICT`
@@ -1481,7 +1543,7 @@ async fn parts_de_solde_eteintes(
                     .await?
                     .ok_or_else(|| {
                         DbError::Invariant(format!(
-                            "solde : code TVA {} d'une ligne différée introuvable",
+                            "solde : code TVA {} d'une ligne de TVA introuvable",
                             p.code_id
                         ))
                     })?;
@@ -1509,10 +1571,10 @@ async fn parts_de_solde_eteintes(
                 vat_amount: p.impot,
                 vat_code_id: Some(p.code_id),
             },
-            account_id: p.compte_differe_id,
+            account_id: p.compte_id,
             vat: Some(LineVat {
                 code_id: p.code_id,
-                role: VatLineRole::TaxDeferred,
+                role: p.role,
                 group,
                 base_amount: Some(p.base),
                 activity_id: None,
@@ -1520,6 +1582,128 @@ async fn parts_de_solde_eteintes(
         });
     }
     Ok(sortie)
+}
+
+/// Le numéro du groupe de rang `rang` (0-based) d'une écriture de solde.
+fn groupe_du_solde(rang: usize) -> Result<i16, DbError> {
+    i16::try_from(rang + 1)
+        .ok()
+        .filter(|g| *g <= 999)
+        .ok_or_else(|| DbError::Invariant("solde : trop de parts de TVA".into()))
+}
+
+/// Story 87-7b2 (AC-1) — les lignes de TVA de la vente, chacune portée au compte où
+/// se trouve la TVA de son code (`parts`, rôle `tax`) ; une ligne sans code ne change
+/// pas, une ligne d'un code sans part se retire. `None` : un code sur deux comptes.
+fn aux_comptes_ordinaires(
+    lignes: Vec<invoice_settlements::SaleVatLine>,
+    parts: &[kesh_core::accounting::vat_mode_transition::PartOrdinaire],
+) -> Option<Vec<invoice_settlements::SaleVatLine>> {
+    let mut sortie = Vec::with_capacity(lignes.len());
+    for mut l in lignes {
+        if let Some(code) = l.vat_code_id {
+            let mut comptes = parts
+                .iter()
+                .filter(|p| p.code_id == code && !p.impot.is_zero())
+                .map(|p| p.compte_id);
+            let Some(compte) = comptes.next() else {
+                continue;
+            };
+            if comptes.next().is_some() {
+                return None;
+            }
+            l.account_id = compte;
+            l.vat_role = Some(kesh_core::accounting::vat_lines::VatLineRole::Tax);
+        }
+        sortie.push(l);
+    }
+    Some(sortie)
+}
+
+/// Story 87-7b2 (AC-2) — ce qu'un solde écrit pour la part déjà déclarée d'une
+/// facture dont l'autre part est au compte différé.
+#[derive(Default)]
+struct PartsMelees {
+    parts: Vec<PartDeSolde>,
+    bases: Vec<invoice_settlements::BaseDeSolde>,
+    avertissements: Vec<serde_json::Value>,
+}
+
+/// Story 87-7b2 (AC-2) — les parts ordinaires en lignes de solde, leurs groupes à la
+/// suite des `eteintes` ; un code sans impôt réduit sa base, sauf sur une nature de
+/// type charge, où l'avertissement `untaxed_part` le dit (C-5-21). `None` : un code
+/// sur deux comptes de TVA.
+async fn parts_de_solde_ordinaires(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    invoice_date: chrono::NaiveDate,
+    ordinaires: &[kesh_core::accounting::vat_mode_transition::PartOrdinaire],
+    eteintes: usize,
+    nature_account_id: i64,
+) -> Result<Option<PartsMelees>, DbError> {
+    use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
+    let mut imposees: Vec<PartACorriger> = Vec::new();
+    // La base d'un code sans impôt, tous comptes de produit confondus.
+    let mut sans_tva: std::collections::BTreeMap<i64, Decimal> = std::collections::BTreeMap::new();
+    for p in ordinaires {
+        if p.impot.is_zero() {
+            *sans_tva.entry(p.code_id).or_default() += p.base;
+        } else if imposees.iter().any(|x| x.code_id == p.code_id) {
+            return Ok(None);
+        } else {
+            imposees.push(PartACorriger {
+                code_id: p.code_id,
+                compte_id: p.compte_id,
+                role: VatLineRole::Tax,
+                impot: p.impot,
+                base: p.base,
+            });
+        }
+    }
+    let parts = parts_de_solde(
+        tx,
+        company_id,
+        invoice_id,
+        invoice_date,
+        &imposees,
+        eteintes,
+    )
+    .await?;
+    let mut melees = PartsMelees {
+        parts,
+        ..PartsMelees::default()
+    };
+    if sans_tva.is_empty() {
+        return Ok(Some(melees));
+    }
+    let charge = crate::repositories::accounts::roles_types_by_ids(
+        tx,
+        company_id,
+        &[nature_account_id],
+        crate::repositories::journal_entries::Lecture::Verrouillante,
+    )
+    .await?
+    .first()
+    .is_some_and(|(_, _, typ)| typ == "Expense");
+    if charge {
+        let codes: Vec<i64> = sans_tva.into_keys().collect();
+        melees.avertissements = vec![diminutions_tva::avertissement_part_sans_tva(&codes)];
+        return Ok(Some(melees));
+    }
+    for (i, (code_id, montant)) in sans_tva.into_iter().enumerate() {
+        melees.bases.push(invoice_settlements::BaseDeSolde {
+            montant,
+            vat: LineVat {
+                code_id,
+                role: VatLineRole::Base,
+                group: groupe_du_solde(eteintes + melees.parts.len() + i)?,
+                base_amount: None,
+                activity_id: None,
+            },
+        });
+    }
+    Ok(Some(melees))
 }
 
 /// Story 85-5 — ce que la ventilation d'un solde dans la portée de la décision

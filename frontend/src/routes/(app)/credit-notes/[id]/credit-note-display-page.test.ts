@@ -107,7 +107,7 @@ describe('fiche d’un avoir — mention du mode reçu (87-1b)', () => {
 		const r = render(Page);
 		const m = await r.findByTestId('vat-received-notice');
 		expect(m.dataset.piece).toBe('credit_note');
-		expect(m.textContent).toContain('encaissée ou remboursée');
+		expect(m.textContent).toContain("la TVA encore en attente n'est plus due");
 		expect(getVatStatusMock).toHaveBeenCalledWith('2026-03-02');
 	});
 

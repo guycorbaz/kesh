@@ -733,6 +733,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // (`failed-proposal-label.ts`), `sideLabel` (`vat-mode-transition-labels.ts`), conformes (`i18nMsg`) ;
 // `conforme` **254**, `ecartee` **26**, relevés par la garde (« expected 280 to be 277 »).
 // Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 261 + 8 (Epic 86) + 19 (Epic 87) = **288**, `conforme` **262**, `ecartee` **26**.
+// Story 87-7a : + `kindLabel` (`SettledTransitionNotice.svelte`, conforme) = **289**, `conforme` **263**, relevés par la garde.
+// Story 87-7b1 : − `sideLabel` (`vat-mode-transition-labels.ts`, retiré avec le signalement) = **288**, `conforme` **262**.
 const CANDIDATES_ATTENDUES = 288;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

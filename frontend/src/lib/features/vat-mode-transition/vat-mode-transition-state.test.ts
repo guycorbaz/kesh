@@ -1,7 +1,7 @@
 // Story 87-3b (AC-2, C-3b-10 ; mutation 11) — l'état d'affichage de la transition.
 import { describe, expect, it } from 'vitest';
 import { aCorrigerSansEtrePassee, etatDeLaTransition } from './vat-mode-transition-state';
-import { piece, posted, proposal, signalee, vue } from './vat-mode-transition.test-helper';
+import { piece, posted, proposal, vue } from './vat-mode-transition.test-helper';
 
 describe('etatDeLaTransition', () => {
 	it('`posted` l’emporte sur `reason` (le mode rechangé depuis la transition)', () => {
@@ -22,7 +22,7 @@ describe('etatDeLaTransition', () => {
 		expect(aCorrigerSansEtrePassee(vue({ posted: posted(), proposal: null }))).toBe(false);
 		expect(aCorrigerSansEtrePassee(vue({ proposal: proposal({ pieces: [piece()] }) }))).toBe(true);
 	});
-	it('Story 87-6a2 (AC-3, validation P6 M-1) : année aux seules pièces signalées → faux (rien à passer)', () => {
-		expect(aCorrigerSansEtrePassee(vue({ proposal: proposal({ pieces: [], ignored: [signalee()] }) }))).toBe(false);
+	it('Story 87-6a2, 87-7b1 : année aux seules pièces ignorées → faux (rien à passer)', () => {
+		expect(aCorrigerSansEtrePassee(vue({ proposal: proposal({ pieces: [], ignored: [{ kind: 'invoice', id: 5, label: 'F-5', reason: 'already_deferred' }] }) }))).toBe(false);
 	});
 });

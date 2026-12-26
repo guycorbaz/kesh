@@ -150,6 +150,8 @@ const EXPECTED_KEYS: Record<string, string> = {
 	// `vat_freeze_failed_proposal` ; sans `details`, la forme générique.
 	VAT_PERIOD_FILED: 'reconciliation-failed-vat-period-filed-generic',
 	VAT_RETURN_FROZEN: 'reconciliation-failed-vat-return-frozen-generic',
+	// Story 87-7c (AC-2) — la date d'avant la transition TVA de la facture.
+	VAT_TRANSITION_POSTED_FOR_PIECE: 'reconciliation-failed-before-vat-transition-generic',
 	// Story tva4b-6 (AC-5) — les sept refus d'une proposition `vat_liability` (tva4b-4, C-4-22),
 	// sans `details` : la forme générique ; deux textes serveur réemployés (`error-*`).
 	VAT_RETURN_NOT_FOUND: 'error-vat-return-not-found',
@@ -173,8 +175,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 80 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0) ; `CONFIGURATION_REQUIRED`, 81ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(80);
+	it('couvre les 81 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0, + la date d’avant la transition, Story 87-7c) ; `CONFIGURATION_REQUIRED`, 82ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(81);
 	});
 
 	// Story 87-2a (AC-18) — les refus du transfert d'un règlement en contre-prestations reçues.
@@ -501,6 +503,20 @@ describe('failedProposalLabel', () => {
 			expect(calls).toEqual(['error-vat-settlement-account-missing']);
 			expect(label).toBe(valeurFr('error-vat-settlement-account-missing'));
 		});
+	});
+
+	// Story 87-7c (AC-2) — la facture et la date de la transition, en date suisse.
+	it('VAT_TRANSITION_POSTED_FOR_PIECE + details → la facture nommée et la date de la transition', () => {
+		const label = failedProposalLabel('VAT_TRANSITION_POSTED_FOR_PIECE', {
+			pieceKind: 'invoice',
+			pieceId: 12,
+			pieceLabel: 'F-2026-012',
+			journalEntryIds: [77],
+			notBefore: '2027-01-01',
+		});
+		expect(label).toContain('F-2026-012');
+		expect(label).toContain('01.01.2027');
+		expect(label).not.toContain('VAT_TRANSITION');
 	});
 
 	// Story 84-2 (AC-8, AC-10) — un décompte de TVA déposé : la période en date suisse.
@@ -858,6 +874,24 @@ describe('failedProposalLabel', () => {
 	])('RECONCILIATION_INVOICE_NOT_ELIGIBLE (%s) garde le libellé générique', (_cas, details) => {
 		failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', details);
 		expect(calls).toEqual(['reconciliation-errors-invoice-not-eligible']);
+	});
+
+	it('RECONCILIATION_INVOICE_NOT_ELIGIBLE + race_during_update → modifiée, recommencez (87-9)', () => {
+		const label = failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', { reason: 'race_during_update' });
+		expect(calls).toEqual(['reconciliation-failed-invoice-changed']);
+		expect(label).toBe(valeurFr('reconciliation-failed-invoice-changed'));
+		expect(label).toContain('Recommencez.');
+	});
+
+	it('la même raison, en règlement groupé : la facture est à rajouter (87-9)', () => {
+		const label = failedProposalLabel(
+			'RECONCILIATION_INVOICE_NOT_ELIGIBLE',
+			{ reason: 'race_during_update' },
+			{ group: true, differenceAccountId: null },
+		);
+		expect(calls).toEqual(['reconciliation-failed-invoice-changed-group']);
+		expect(label).toBe(valeurFr('reconciliation-failed-invoice-changed-group'));
+		expect(label).toContain('Ajoutez-la de nouveau');
 	});
 
 	// ---------------------------------------------------------------------------------------

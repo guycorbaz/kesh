@@ -66,7 +66,7 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 			CTX,
 		);
 		expect(t).toBe(
-			"Cette opération porte 40.50 de TVA au compte différé après la transition vers les contre-prestations convenues de 2028 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2028. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+			"Cette opération porte 40.50 de TVA au compte différé après la transition vers les contre-prestations convenues de 2028 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2028. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »). Si le paiement n'avait jamais eu lieu, ou si la facture était déjà ouverte au 1er janvier, sa TVA se déclare à la première période de 2028 : si aucune facture reprise n'est réglée, soldée ou annulée par un avoir, contre-passez toutes les écritures de la transition et confirmez-la de nouveau ; sinon, faites vérifier ce point.",
 		);
 	});
 
@@ -305,6 +305,9 @@ describe('texteDAvertissement (AC-8)', () => {
 				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',
+				// Story 87-8 : le statut TVA de la facture validée, une raison par entrée.
+				'VAT_STATUS_TO_CONFIRM/not_registered',
+				'VAT_STATUS_TO_CONFIRM/year_not_set',
 			].sort(),
 		);
 	});

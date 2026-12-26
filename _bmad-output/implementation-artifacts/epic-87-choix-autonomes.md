@@ -149,7 +149,8 @@ tranchées comme le dirait la conception, et le développement suit la propositi
 Les choix et questions des fiches vivent dans leur section « Choix autonomes et questions produit » et ne sont pas
 recopiés ici (une seule source ; la fiche fait foi) : 87-1a (C-1a-* jusqu'à C-1a-19, Q-1a-*), 87-1b (C-1b-*, Q-1b-*), 87-2a (C-2a-* jusqu'à C-2a-14,
 Q-2a-*), 87-2b (C-2b-1 à C-2b-15, Q-2b-*), 87-3a (C-3a-1 à C-3a-20, Q-3a-*), 87-6a1 (C-6a1-*, Q-6a1-1 close, Q-6a1-2), 87-6a2 (C-6a2-*), 87-6b (C-6b-1 à C-6b-7 ; C-6b-1 dérogation acceptée par le coordinateur), 87-6c (C-6c-*), 87-3b (C-3b-1 à C-3b-14, Q-3b-* ; C-3b-12 aucun identifiant interne affiché comme un numéro, C-3b-13 décompte relu après la transition passée, C-3b-14 panneau du décompte caché sans rien à dire), 87-4 (C-4-1 à
-C-4-26, Q-4-*), 87-5a (C-5a-1 à C-5a-22, Q-5a-*), 87-5b (C-5b-1 à C-5b-17, Q-5b-*), 87-6 (C-6-1 à C-6-9, Q-6-*).
+C-4-26, Q-4-*), 87-5a (C-5a-1 à C-5a-22, Q-5a-*), 87-5b (C-5b-1 à C-5b-17, Q-5b-*), 87-6 (C-6-1 à C-6-9, Q-6-*), 87-7a (C-7a-1 à C-7a-5),
+87-7b1 (C-7b-1 à C-7b-5, Q-7b-1 et Q-7b-2), 87-7b2 (C-7b2-1 à C-7b2-3, Q-7b2-1 et Q-7b2-2).
 *Mis à jour le 2026-12-17, à l'étape 0 du développement (réalignement sur les Epics 104 et 85) : C-1a-16 amendé (la variante
 `Received` de 86-4a est gardée), C-1a-17 à C-1a-19, C-2b-12, C-3a-18 à C-3a-20, C-4-22 à C-4-24 (puis, au développement, C-4-25 : `annee_unique` et `annee_du_chemin` dans
 `services/parametres.rs` ; C-4-26 : `direction: null` pour un rectificatif non confirmé), C-5a-20 à C-5a-22,

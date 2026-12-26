@@ -2030,24 +2030,13 @@ pub async fn unvalidate(
 
         // (2 bis) Story 87-3a (AC-11, C-3a-10) — TRANSITIONNÉE (art. 106 OTVA) :
         // la dévalidation supprimerait la vente et laisserait la correction de
-        // la transition au grand livre. Revue P6 (M-2, D-19) : une transition
-        // contre-passée ne la rend pas possible — la transition (au 1.1.N) et sa
-        // contre-passation (au jour) resteraient dans deux périodes pour une
-        // vente supprimée ; le chemin est un avoir daté au plus tôt du jour de la
-        // contre-passation.
+        // la transition au grand livre. Contre-passée, la transition et sa
+        // contre-passation s'annulent à la même date (Story 87-7a) : admise.
         super::vat_mode_transitions::refuser_si_transition_in(
             &mut tx,
             company_id,
             super::vat_transfert::PieceRef::Invoice(invoice_id),
             super::vat_mode_transitions::GesteSurPiece::DevalidationFacture,
-        )
-        .await?;
-        super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
-            &mut tx,
-            company_id,
-            super::vat_transfert::PieceRef::Invoice(invoice_id),
-            super::vat_mode_transitions::GesteSurPiece::DevalidationFacture,
-            None,
         )
         .await?;
 
@@ -2713,11 +2702,31 @@ pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
 /// CHF porte le rôle `VatPayableDeferred`) ; puis la garde à l'usage sur les seuls
 /// rôles encore écrits — la TVA due, différée, n'y est plus. Un refus après la
 /// numérotation n'en consomme aucune (transaction annulée).
+///
+/// **Statut TVA** (Story 87-8) : une facture qui porte de la TVA hors de toute
+/// inscription, ou dont l'année n'est pas réglée, se valide avec l'avertissement
+/// `VAT_STATUS_TO_CONFIRM` ; pour le demander avant, [`validate_invoice_confirmed`].
 pub async fn validate_invoice(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
     acteur: Acteur,
+) -> Result<ValidatedInvoice, DbError> {
+    validate_invoice_confirmed(pool, company_id, invoice_id, acteur, None).await
+}
+
+/// [`validate_invoice`], avec l'accord de l'appelant sur le statut TVA (Story 87-8,
+/// `acknowledgeVatStatus`), jugé juste après les contrôles de code (2 quinquies),
+/// avant l'exercice et la numérotation : `Some(false)` →
+/// [`DbError::VatStatusToConfirm`] s'il y a lieu, rien n'est écrit ; `Some(true)` →
+/// validée, l'accord à l'audit ; `None` → validée et avertie. Sans effet quand rien
+/// n'est à confirmer.
+pub async fn validate_invoice_confirmed(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    acteur: Acteur,
+    accord_statut_tva: Option<bool>,
 ) -> Result<ValidatedInvoice, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
@@ -3010,6 +3019,15 @@ pub async fn validate_invoice(
             &lines_before,
         )
         .await?;
+        // (2 quinquies bis) Story 87-8 — le statut TVA à confirmer.
+        let avis_statut_tva = super::sale_documents_vat::AvisStatutTva::de(
+            &statut,
+            invoice_before.date,
+            pied_valide.par_taux.iter().map(|t| t.tva).sum(),
+        );
+        if let (Some(avis), Some(false)) = (avis_statut_tva, accord_statut_tva) {
+            return Err(DbError::VatStatusToConfirm(avis));
+        }
         // (2 sexies) Story 85-4a (Q-4a-3, tranchée par le coordinateur) — une
         // année servie écrit ses lignes de TVA sur le compte de TVA due désigné,
         // que le contrôle de l'Epic 81 (rangs 6 et 6 bis) exige au rôle
@@ -3139,7 +3157,8 @@ pub async fn validate_invoice(
         // prédicat partagé, `match` exhaustif sans bras `_` (une variante neuve,
         // 86-4a, rougit ici) : codé pour une année servie, l'ancien sinon, avec
         // `VAT_DOCUMENT_NOT_CODED` pour une année assujettie non servie.
-        let mut warnings: Vec<serde_json::Value> = Vec::new();
+        let mut warnings: Vec<serde_json::Value> =
+            avis_statut_tva.iter().map(|a| a.avertissement()).collect();
         let mut generated = match service {
             kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
                 generate_coded_invoice_journal_lines(
@@ -3381,6 +3400,9 @@ pub async fn validate_invoice(
         });
         // Story 85-4a (AC-6) : les avertissements de la validation à l'audit.
         super::sale_documents_vat::avec_avertissements(&mut audit_details, &warnings);
+        if avis_statut_tva.is_some() && accord_statut_tva == Some(true) {
+            audit_details["vatStatusAcknowledged"] = true.into();
+        }
 
         audit_log::insert_in_tx(
             &mut tx,

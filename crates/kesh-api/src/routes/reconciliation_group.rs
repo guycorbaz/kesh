@@ -31,6 +31,7 @@ use kesh_db::repositories::reconciliation::{InvoiceDateWindow, imputation_order}
 use kesh_db::repositories::reconciliation_group_candidates::{
     CandidateFamily, GroupCandidate, GroupCandidatesQuery, find_group_candidates,
 };
+use kesh_db::repositories::vat_transfert::PieceRef;
 use kesh_reconciliation::MatchScore;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
@@ -583,6 +584,23 @@ pub(super) fn group_refusal_to_failed_proposal(
                 tax_remaining,
                 base_remaining,
                 reason,
+            )),
+        ),
+        // Story 87-7c (AC-2) — la date de valeur précède la transition d'une
+        // facture du groupe : mêmes `details` que la réponse HTTP.
+        GroupRefusal::VatTransitionPostedForPiece {
+            piece,
+            journal_entry_ids,
+            avant,
+        } => fail(
+            "VAT_TRANSITION_POSTED_FOR_PIECE",
+            Some(crate::errors::vat_transition_posted_details(
+                match piece.document {
+                    GroupedDocument::Invoice(id) => PieceRef::Invoice(id),
+                    GroupedDocument::SupplierInvoice(id) => PieceRef::SupplierInvoice(id),
+                },
+                &journal_entry_ids,
+                Some(&avant),
             )),
         ),
         GroupRefusal::VatAccountNotConfigured { role } => vat_transfer_account_failed_proposal(
@@ -1179,7 +1197,8 @@ mod tests {
     // Story 87-2a (AC-12) : 30 → 33, les trois refus du transfert.
     // Story 111-9 : 33 → 34, le refus d'une carte de crédit (rang 33 à la
     // reprise de la v0.29.0, après les trois de l'Epic 87).
-    const RANGS: usize = 34;
+    // Story 87-7c : 34 → 35, la date d'avant la transition.
+    const RANGS: usize = 35;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1228,6 +1247,8 @@ mod tests {
             GroupRefusal::VatAccountWrongType { .. } => 32,
             // Story 111-9 (#1033).
             GroupRefusal::SettlementAccountIsCreditCard => 33,
+            // Story 87-7c (AC-2).
+            GroupRefusal::VatTransitionPostedForPiece { .. } => 34,
         }
     }
 
@@ -1239,6 +1260,7 @@ mod tests {
     fn every_refusal_has_its_code_and_details() {
         use grouped_settlements::IneligibleReason;
         use kesh_db::errors::{ClaimSide, SettlementAccountRole};
+        use kesh_db::repositories::vat_mode_transitions::AvantTransition;
         use serde_json::{Value, json};
         let date = |d: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
         let client = GroupedPiece {
@@ -1556,6 +1578,43 @@ mod tests {
                     "taxRemaining": "0.10",
                     "baseRemaining": "0",
                     "reason": "tax_without_base",
+                })),
+            ),
+            // Story 87-7c (AC-2) — la date d'avant la transition, deux familles.
+            (
+                GroupRefusal::VatTransitionPostedForPiece {
+                    piece: client.clone(),
+                    journal_entry_ids: vec![77],
+                    avant: AvantTransition {
+                        piece_label: "F-12".into(),
+                        not_before: date(5),
+                    },
+                },
+                "VAT_TRANSITION_POSTED_FOR_PIECE",
+                Some(json!({
+                    "pieceKind": "invoice",
+                    "pieceId": 12,
+                    "pieceLabel": "F-12",
+                    "journalEntryIds": [77],
+                    "notBefore": "2026-11-05",
+                })),
+            ),
+            (
+                GroupRefusal::VatTransitionPostedForPiece {
+                    piece: fournisseur.clone(),
+                    journal_entry_ids: vec![78],
+                    avant: AvantTransition {
+                        piece_label: "FF-2026-009".into(),
+                        not_before: date(5),
+                    },
+                },
+                "VAT_TRANSITION_POSTED_FOR_PIECE",
+                Some(json!({
+                    "pieceKind": "supplierInvoice",
+                    "pieceId": 9,
+                    "pieceLabel": "FF-2026-009",
+                    "journalEntryIds": [78],
+                    "notBefore": "2026-11-05",
                 })),
             ),
             (

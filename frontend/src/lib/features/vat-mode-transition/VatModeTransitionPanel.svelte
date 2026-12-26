@@ -48,11 +48,8 @@
 		pieceHref,
 		pieceKindLabel,
 		reasonLabel,
-		redeferralNotice,
-		redeferralSignal,
-		sideLabel,
 	} from './vat-mode-transition-labels';
-	import type { VatModeTransition, VatTransitionToReverse } from './vat-mode-transition.types';
+	import type { VatModeTransition } from './vat-mode-transition.types';
 
 	interface Props {
 		year: number;
@@ -106,22 +103,12 @@
 	const vue = $derived(etat?.status === 'ok' && etat.year === year ? etat.vue : null);
 	const etatVue = $derived(vue ? etatDeLaTransition(vue) : null);
 	const proposition = $derived(vue && etatVue === 'proposed' ? vue.proposal : null);
-	/**
-	 * Story 87-6a2 (AC-3) — les pièces que Kesh ne re-diffère pas (87-6a1, AC-10) : celles de la
-	 * proposition (`ignored[]`, avant la confirmation) ou celles figées par la confirmation
-	 * (`posted.redeferrals[]`, après).
-	 */
-	const nbSignaleesProposees = $derived(
-		proposition?.ignored.filter((g) => g.reason === 'redeferral_required').length ?? 0,
-	);
-	const signaleesPassees = $derived(vue && etatVue === 'posted' ? (vue.posted?.redeferrals ?? []) : []);
 
 	$effect(() => {
 		const p = proposition;
 		const d = vue?.entryDate ?? null;
-		// Les codes servent aux lignes de l'aperçu et aux montants des pièces signalées (AC-3).
-		const utiles = (p !== null && (p.pieces.length > 0 || nbSignaleesProposees > 0)) || signaleesPassees.length > 0;
-		if (!utiles || d === null || d === codesDate) return;
+		// Les codes servent aux lignes de l'aperçu.
+		if (p === null || p.pieces.length === 0 || d === null || d === codesDate) return;
 		codesDate = d;
 		listVatCodes(d).then(
 			(liste) => {
@@ -247,26 +234,6 @@
 	}
 </script>
 
-<!-- Story 87-6a2 (AC-3) — sous une pièce que Kesh ne re-diffère pas : la TVA et la base en cause, par
-     code et par côté (`toReverse`, servi tel quel), puis le texte de 87-6a1. Aucune écriture à passer. -->
-{#snippet aReprendre(parts: VatTransitionToReverse[])}
-	{#if parts.length > 0}
-		<ul class="list-[circle] pl-5" data-testid="vat-mode-transition-to-reverse">
-			{#each parts as t, i (i)}
-				<li data-testid="vat-mode-transition-to-reverse-item" data-side={t.side} data-code-id={t.vatCodeId}>
-					{i18nMsg('vat-mode-transition-to-reverse-line', '{ $code }, { $side } : base { $base }, TVA { $tax }', {
-						code: codeDe(t.vatCodeId),
-						side: sideLabel(t.side),
-						base: montant(t.base),
-						tax: montant(t.tax),
-					})}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<p class="text-sm" data-testid="vat-mode-transition-redeferral-notice">{redeferralNotice()}</p>
-{/snippet}
-
 <section
 	id="vat-mode-transition"
 	class="scroll-mt-20 rounded-lg border p-4"
@@ -362,29 +329,10 @@
 					</li>
 				{/each}
 			</ul>
-			{#if signaleesPassees.length > 0}
-				<!-- Story 87-6a2 (AC-3) — les pièces signalées à la confirmation, montants du jour de la
-				     confirmation (`posted.redeferrals[]`, relu de l'audit). -->
-				<div class="mb-2" data-testid="vat-mode-transition-redeferrals">
-					<div class="mb-1">
-						<Notice tone="attention" data-testid="vat-mode-transition-redeferral-signal">{redeferralSignal()}</Notice>
-					</div>
-					<ul class="list-disc pl-5 text-sm">
-						{#each signaleesPassees as g (`${g.kind}-${g.id}`)}
-							{@const href = pieceHref(g.kind, g.id)}
-							<li data-testid="vat-mode-transition-redeferral-item">
-								{pieceKindLabel(g.kind)}
-								{' '}{#if href}<a class={LINK_CLASS} {href}>{g.label}</a>{:else}{g.label}{/if}{' — '}{ignoredReasonLabel(g.reason)}
-								{@render aReprendre(g.toReverse ?? [])}
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
 			<p class="text-sm" data-testid="vat-mode-transition-cancel-help">
 				{i18nMsg(
 					'vat-mode-transition-cancel-help',
-					'Pour l’annuler, contre-passez chacune de ces écritures. À faire avant tout règlement de ces pièces : contre-passer la transition d’une pièce déjà réglée depuis fausserait sa TVA.',
+					'Pour l’annuler, contre-passez chacune de ces écritures : la contre-passation prend leur date, le 1er janvier. Si une facture a été réglée ou reprise depuis, Kesh vous avertit. Contre-passée en entier, la transition se propose de nouveau ; une facture réglée en entier n’entre pas dans la nouvelle transition.',
 				)}
 			</p>
 		</div>
@@ -477,13 +425,6 @@
 			{#if proposition.ignored.length > 0}
 				<div class="mt-3" data-testid="vat-mode-transition-ignored">
 					<h3 class="font-semibold">{i18nMsg('vat-mode-transition-ignored-title', 'Pièces non corrigées')}</h3>
-					{#if nbSignaleesProposees > 0}
-						<!-- Story 87-6a2 (AC-3, validation P6 M-1) — un signal propre au panneau, en tête de la liste ;
-						     la concordance n'en porte aucun. -->
-						<div class="my-1">
-							<Notice tone="attention" data-testid="vat-mode-transition-redeferral-signal">{redeferralSignal()}</Notice>
-						</div>
-					{/if}
 					<ul class="list-disc pl-5 text-sm">
 						{#each proposition.ignored as g (`${g.kind}-${g.id}`)}
 							{@const href = pieceHref(g.kind, g.id)}
@@ -494,8 +435,6 @@
 									{' '}<a class={LINK_CLASS} href="/journal-entries/vat-recoding" data-testid="vat-mode-transition-recoding-link"
 										>{i18nMsg('vat-mode-transition-recoding-link', 'Recoder la TVA des écritures')}</a
 									>
-								{:else if g.reason === 'redeferral_required'}
-									{@render aReprendre(g.toReverse ?? [])}
 								{/if}
 							</li>
 						{/each}
@@ -576,7 +515,15 @@
 					<p>
 						{i18nMsg(
 							'vat-mode-transition-dialog-once',
-							'La transition ne se passe qu’une fois pour l’année ; elle s’annule par la contre-passation de ses écritures, avant tout règlement des pièces.',
+							'La transition ne se passe qu’une fois pour l’année ; elle s’annule par la contre-passation de ses écritures.',
+						)}
+					</p>
+					<!-- Story 87-7c (AC-3) — Kesh ne peut pas savoir qu'un paiement manque : il le rappelle. -->
+					<p class="font-medium" data-testid="vat-mode-transition-dialog-payments-first">
+						{i18nMsg(
+							'vat-mode-transition-dialog-payments-first',
+							'Enregistrez d’abord tous les paiements de { $previous }, y compris ceux que vous lirez sur les relevés de janvier.',
+							{ previous: String(year - 1) },
 						)}
 					</p>
 				</div>
