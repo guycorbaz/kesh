@@ -5,7 +5,7 @@
  * MockMailer capturant + `GET /api/v1/_test/sent-emails`. Recette : docs/testing.md.
  *
  * Couvre : liste groupée par débiteur, envoi unitaire (aperçu → e-mail capturé),
- * envoi lot, rappel manuel, contact sans e-mail (badge + non-cochable),
+ * envoi lot (liste périmée comprise, Story 118-8), rappel manuel, contact sans e-mail (badge + non-cochable),
  * anti-double-submit (bouton disabled en vol → un seul e-mail), réponse perdue pendant
  * un envoi (Story 118-1 : avis d'issue inconnue), fenêtre retenue pendant l'envoi (118-2).
  */
@@ -195,6 +195,42 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		await expect
 			.poll(async () => (await fetchSentEmails(page)).length, { timeout: 10000 })
 			.toBe(before + 1);
+	});
+
+	/**
+	 * Story 118-8 (#2272) — deux onglets sur la même liste. Le second lot part d'une liste périmée :
+	 * le serveur refuse la facture, dit à partir de quand, et la liste relue ne la montre plus.
+	 */
+	test('lot depuis une liste périmée : « Trop tôt pour ce rappel », un seul e-mail', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Deux Onglets SA');
+		const to = `onglets-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+
+		const second = await page.context().newPage();
+		const cocher = async (p: Page) => {
+			await p.goto('/invoices/reminders');
+			const row = p.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+			await row.first().getByTestId('reminder-batch-checkbox').check();
+			return row;
+		};
+		await cocher(page);
+		const row = await cocher(second);
+
+		await page.getByTestId('reminder-batch-send').click();
+		await expect(page.getByTestId('reminder-batch-report')).toBeVisible({ timeout: 10000 });
+		await expect(page.getByTestId('reminder-batch-failed-row')).toHaveCount(0);
+
+		await second.getByTestId('reminder-batch-send').click();
+		const echec = second.getByTestId('reminder-batch-failed-row');
+		await expect(echec).toHaveText(/Trop tôt pour ce rappel : possible dès le \d{2}\.\d{2}\.\d{4}/);
+		await expect(row).toHaveCount(0);
+		expect((await fetchSentEmails(page)).filter((e) => e.to === to)).toHaveLength(1);
+		await second.close();
 	});
 
 	/**

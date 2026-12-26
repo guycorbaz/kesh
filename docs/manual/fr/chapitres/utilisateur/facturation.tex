@@ -1152,6 +1152,7 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336
     \item L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R337
     \item Un lot compte 20 factures au plus, chacune à son prochain niveau. % R338
+    \item Un lot refuse une facture dont le rappel n'est pas encore dû, et le compte-rendu donne la date à partir de laquelle il le sera. La règle est celle de la liste~: les délais et la période de grâce que règle l'administrateur (manuel d'administration, «~Rappels débiteurs~»). Un rappel manuel compte comme dernier rappel, un rappel annulé non. L'envoi seul et le rappel manuel n'y sont pas soumis~: vous décidez. % R2083
     \item Sans réponse du serveur d'envoi en 45 secondes, un envoi seul est annoncé en échec et rien n'est enregistré. Le message a pu partir~: vérifiez avant de renvoyer. % R1845
     \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes du serveur d'envoi. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % R1846
     \item Si la réponse de Kesh n'arrive pas à votre navigateur (coupure du réseau, attente trop longue), Kesh ne peut pas vous dire si l'e-mail est parti. La fenêtre se ferme, un texte retouché est perdu, la sélection du lot est vidée. Un avis nomme les factures. Il s'affiche aussi quand rien n'est parti, par exemple hors ligne. % R1985

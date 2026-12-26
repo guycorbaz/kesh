@@ -3262,6 +3262,8 @@ reminders-error-database-error = Technischer Fehler
 reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen
 reminders-error-sent-but-gone = E-Mail gesendet, aber die Rechnung ist zwischenzeitlich verschwunden (nicht erfasst)
 reminders-error-sent-not-recorded = E-Mail gesendet, aber nicht erfasst (technischer Fehler)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Zu früh für diese Mahnung: möglich ab { $date }
 reminders-error-unknown = Fehler ({ $code })
 # Story 21-6c — Verlauf & Aussetzung auf der Rechnungsdetailseite
 reminders-history-title = Mahnungsverlauf

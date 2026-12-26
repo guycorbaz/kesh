@@ -1,6 +1,6 @@
 # Story 118-8 : un lot de rappels respecte le délai du niveau (#2272)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Epic 118, story 118-8 ; issue [#2272](https://github.com/guycorbaz/kesh/issues/2272) (`bug`, **P2**, v0.31.0). **Code serveur, sans migration.** L'API gagne un code d'erreur dans `failed[]` ; aucune route, aucun champ. Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui de la 118-1 (`fe1e82382`) pour le manuel. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -156,6 +156,10 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 - **Q1 — L'envoi d'un seul rappel n'impose pas le délai**, et le manuel le dit. Aucune question ouverte.
 
 ## Dev Agent Record / File List / Change Log
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Étape 0**, à `a3d09fdaf` (tête de la 118-7). Les prémisses tiennent ; deux lignes ont bougé. `send_one_batch_reminder` est à `:1296` (citée `:1300`) ; l'instant de l'envoi, cité `Utc::now()` `:725`, est désormais `state.horloge.maintenant().naive_utc()`, lu après le verrou (118-5, #2052) : la prémisse 10 est levée. `aujourd_hui = state.horloge.aujourd_hui()` reste lu une fois avant la boucle. `company_dunning_settings::find_by_company` existe et n'écrit rien. `s671_a_reissue…` est à `:3338` (citée `:3294`). Epic 72 sur `invoice_reminders.rs` : cinq lignes, hors de `current_level_in_tx`.
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/5, remédiée en un lot (Opus 5.6). M1 : une seule horloge, instants et dates attendus écrits ; la story passe après #2052 (118-5), qui supprime la seconde horloge et que le rapport ne citait pas. LOW : délais différents et rappel à 22 h 30 UTC pour M5 et M6 ; texte du guide de l'API écrit et placé (le guide nommait déjà la route à deux codes, contrairement au rapport) ; ⚠️ expliqué ; retouche de R1986 retirée ; lecture de la grâce nommée. Q1 devient une décision. Passe ciblée à lancer.

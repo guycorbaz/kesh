@@ -3267,6 +3267,8 @@ reminders-error-database-error = Technical error
 reminders-error-smtp-failed = E-mail sending failed
 reminders-error-sent-but-gone = E-mail sent, but the invoice vanished in the meantime (not recorded)
 reminders-error-sent-not-recorded = E-mail sent, but not recorded (technical error)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Too early for this reminder: possible from { $date }
 reminders-error-unknown = Failure ({ $code })
 # Story 21-6c — History & pause on the invoice detail page
 reminders-history-title = Reminder history

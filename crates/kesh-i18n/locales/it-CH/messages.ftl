@@ -3260,6 +3260,8 @@ reminders-error-database-error = Errore tecnico
 reminders-error-smtp-failed = Invio e-mail non riuscito
 reminders-error-sent-but-gone = E-mail inviata, ma la fattura è scomparsa nel frattempo (non registrato)
 reminders-error-sent-not-recorded = E-mail inviata, ma non registrata (errore tecnico)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Troppo presto per questo sollecito: possibile dal { $date }
 reminders-error-unknown = Errore ({ $code })
 # Story 21-6c — Cronologia e sospensione nella scheda fattura
 reminders-history-title = Cronologia dei solleciti
