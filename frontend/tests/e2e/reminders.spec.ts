@@ -7,7 +7,7 @@
  * Couvre : liste groupée par débiteur, envoi unitaire (aperçu → e-mail capturé),
  * envoi lot, rappel manuel, contact sans e-mail (badge + non-cochable),
  * anti-double-submit (bouton disabled en vol → un seul e-mail), réponse perdue pendant
- * un envoi (Story 118-1 : avis d'issue inconnue).
+ * un envoi (Story 118-1 : avis d'issue inconnue), fenêtre retenue pendant l'envoi (118-2).
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -204,11 +204,11 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 	 * Portée du test (honnêteté de couverture) : il verrouille l'INVARIANT MÉTIER
 	 * (« un seul e-mail part ») ET la **couche B** (le bouton passe `disabled`
 	 * pendant le vol — c'est la protection porteuse : un `<button disabled>` natif
-	 * ne redispatche aucun `click`). Les couches A (garde `handleConfirm`), C
-	 * (garde de ré-entrance `if (sendingUnit) return`) et D (modale non-fermable)
-	 * sont de la défense en profondeur : elles couvrent la course où B ne serait
-	 * pas encore rendu, non reproductible en E2E séquentiel — vérifiées par revue
-	 * de code, pas par ce test.
+	 * ne redispatche aucun `click`). Les couches A (garde `handleConfirm`) et C
+	 * (garde de ré-entrance `if (sendingUnit) return`) sont de la défense en
+	 * profondeur : elles couvrent la course où B ne serait pas encore rendu, non
+	 * reproductible en E2E séquentiel — vérifiées par revue de code, pas par ce
+	 * test. La couche D (modale non fermable en vol) a son test, plus bas (118-2).
 	 */
 	test('anti-double-submit : le bouton se désactive en vol, un seul e-mail', async ({ page }) => {
 		await login(page);
@@ -320,6 +320,59 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		await expect.poll(recus, { timeout: 10000 }).toBe(1);
 		await expect(row).toHaveCount(0);
 		await expect(notice).toHaveCount(0);
+	});
+
+	/**
+	 * Story 118-2 (#2155) — la fenêtre d'envoi ne se ferme pas tant que la réponse n'est pas là.
+	 * L'envoi est retenu, puis refusé (réponse simulée) : le refus se lit dans la fenêtre restée
+	 * ouverte. Après lui, elle se ferme, et le bouton de la ligne la rouvre.
+	 */
+	test('clic hors de la fenêtre et Échap pendant l’envoi : elle reste ouverte, le refus se lit', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Fenetre SA');
+		const contact = await createContactWithAddressViaApi(page, name, 'fenetre@example.ch');
+		await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+
+		let refuser!: () => void;
+		const retenue = new Promise<void>((r) => (refuser = r));
+		await page.route('**/reminders/send', async (route) => {
+			await retenue;
+			await route.fulfill({
+				status: 409,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					error: { code: 'REMINDER_AMOUNTS_CHANGED', message: 'Refus simulé des montants' },
+				}),
+			});
+		});
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row').first();
+		await row.getByTestId('reminder-send-open').click();
+		const confirm = page.getByTestId('reminder-send-confirm');
+		await confirm.click();
+		await expect(confirm).toBeDisabled();
+
+		// Un clic sur le voile, puis Échap. La bibliothèque traite le clic après 10 ms : laisser à une
+		// fermeture le temps de se produire, avant de rendre la réponse.
+		await page.mouse.click(5, 5);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(500);
+		await expect(confirm).toBeVisible();
+
+		refuser();
+		await expect(page.getByTestId('reminder-send-error')).toContainText('Refus simulé des montants');
+
+		// Après le refus, le clic au dehors ferme de nouveau, et la ligne rouvre sans le message.
+		await expect(confirm).toBeEnabled();
+		await page.mouse.click(5, 5);
+		await expect(confirm).toHaveCount(0);
+		await row.getByTestId('reminder-send-open').click();
+		await expect(confirm).toBeEnabled();
+		await expect(page.getByTestId('reminder-send-error')).toHaveCount(0);
 	});
 
 	/**
