@@ -192,7 +192,7 @@ le même loyer.
   montant exact, mais la ligne le montre restant dû ; Kesh ne connaît ni les poursuites ni une désignation faite hors du
   virement ; les mois restant dus d'une ligne ne tiennent pas compte des autres lignes encore à accepter ; `openRents`
   ignore les factures ordinaires et les frais de rappel du locataire ; la lecture des candidates au montant exact s'arrête à
-  50 factures par paiement, et *Régler des factures…* les trouve toutes ; un client de l'API peut ignorer `review`.
+  50 factures par paiement, et le champ de recherche de *Régler des factures…* atteint les autres ; un client de l'API peut ignorer `review`.
 - **Conséquence de l'AC-4** : le loyer impayé d'un ancien locataire reste candidat des mois durant. Un paiement inconnu du
   même montant demandera donc plus souvent un choix : c'est l'effet voulu.
 - **Sauvegarde, export, audit** : rien ne change ; l'audit du rapprochement nomme la facture réglée.
