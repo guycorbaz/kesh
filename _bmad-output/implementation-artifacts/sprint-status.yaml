@@ -1731,10 +1731,10 @@ development_status:
   epic-116: backlog  # 2026-12-26 fichier d'epic et six fiches rédigés, à valider ; réponses de Guy du même jour reportées ; dépend de l'Epic 80
   116-1-reglement-anticipe-loyer: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (cinq passes) ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a et de la 0.30.0 (TVA) reprise ; refs #223
   116-2a-loyer-paye-en-moins: backlog  # 2026-12-26 fiche rédigée, passes 1 à 3 de validation remédiées, recyclage déclaré, réponse à Q12 attendue ; paiement partiel proposé, jamais la perte ; dépend de 116-1, 116-5 et 116-6 ; refs #223
-  116-2b-loyers-ambigus: backlog  # 2026-12-26 fiche rédigée, passes 1 et 2 de validation remédiées ; reprise après les réponses de Guy : choix obligatoire, mois réglé et mois restant dus ; borne de 30 jours levée pour les loyers (Q9), pas de coupe (Q8) ; dépend de 116-2a et 116-6 ; refs #223
+  116-2b-loyers-ambigus: backlog  # 2026-12-26 fiche rédigée, passes 1 à 3 de validation remédiées, passe ciblée à lancer ; reprise après les réponses de Guy : choix obligatoire, mois réglé et mois restant dus ; borne de 30 jours levée pour les loyers (Q9), pas de coupe (Q8) ; dépend de 116-2a et 116-6 ; refs #223
   116-3-personnes-du-bail: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (trois passes) ; migration ; dépend de 80-4b et 80-4c ; refs #223
-  116-5-numero-dans-la-communication: backlog  # 2026-12-26 fiche rédigée, coupée (Q11) ; numéro complet dans la communication, fin du fragment dans la référence (Q10) ; passes 1 et 2 de validation remédiées ; refs #223
-  116-6-nom-du-payeur: backlog  # 2026-12-26 née de la coupe de la 116-5 ; nom comparé mot à mot, doute à confirmer, ligne en attente d'un geste ; dépend de 116-5 ; passes 1 et 2 de validation remédiées ; refs #223
+  116-5-numero-dans-la-communication: ready-for-dev  # 2026-12-26 fiche rédigée, coupée (Q11) ; numéro complet dans la communication, fin du fragment dans la référence (Q10) ; validation terminée (trois passes) ; refs #223
+  116-6-nom-du-payeur: backlog  # 2026-12-26 née de la coupe de la 116-5 ; nom comparé mot à mot, doute à confirmer, ligne en attente d'un geste ; dépend de 116-5 ; passes 1 à 3 de validation remédiées, passe ciblée à lancer ; refs #223
   116-4-solde: backlog  # dette des stories de l'epic, plafond à fixer au lancement (quatre issues proposées) ; sans fiche
   epic-116-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
