@@ -1,6 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26 : quatre passes, puis une passe ciblée sur l'AC-13 corrigé)
+Status: review (développée le 2026-12-26 ; gate complet et E2E complet à passer ; Q5 ouverte)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -370,16 +370,16 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
+- [x] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
   ouvertes, horodatage, annoncé au lot B de la 80-6 ; code des Epics 86 et 87 relu s'il est dans `main` ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
   comparer le schéma. Le SQL de l'en-tête est celui qui a tourné.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
-- [ ] **T3 — Règles pures** (AC-4, AC-5, fonction du rang 6) ; commit.
-- [ ] **T4 — Dépôt** (AC-6, AC-7, AC-14 à AC-16) ; commit.
-- [ ] **T5 — Préparer** (AC-9 à AC-13) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
-- [ ] **T6 — Réponses, textes, guide de l'API** (AC-17, AC-18) ; commit.
-- [ ] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté) : sous-section
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
+- [x] **T3 — Règles pures** (AC-4, AC-5, fonction du rang 6) ; commit.
+- [x] **T4 — Dépôt** (AC-6, AC-7, AC-14 à AC-16) ; commit.
+- [x] **T5 — Préparer** (AC-9 à AC-13) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
+- [x] **T6 — Réponses, textes, guide de l'API** (AC-17, AC-18) ; commit.
+- [x] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté) : sous-section
   « Préparer les factures du mois », dont la 80-5c écrira les étapes d'écran. **Chaque règle une fois**, renvoi
   ailleurs ; la 80-5a-bis y ajoute les siennes :
   - mois admis ; baux pris (en vigueur ce mois-là, même terminés depuis ; jamais archivés) ; un bail terminé ne s'archive
@@ -425,7 +425,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
-- [ ] **T8 — Mutations** M1 à M23, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
+- [x] **T8 — Mutations** M1 à M23, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
   trimestre ; le message de la QR est à la 80-5a-bis) ; captures sur données inventées, hors du dépôt ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
@@ -573,12 +573,128 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   15 ; 1 et 7 ; 0 et 6 ; 0 et 1 ; passe ciblée, 0 et 5. Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6, Fable 5.2.
   19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
 
+- 2026-12-26 — **Développement** (Opus 5.6), T0 à T8 ; écarts et contrôles au Dev Agent Record. Q5 ouverte : le repli de
+  l'AC-10 est en place. T9 reste à faire : gate complet, contrôles du frontend, E2E complet.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (développement), 2026-12-26.
+
 ### Debug Log References
+
+Journaux des contrôles ciblés et des mutations : hors dépôt. PDF de recette et captures : `kesh-gate-logs/s80-5a/`,
+données inventées.
 
 ### Completion Notes List
 
+**T0.**
+- Migration `20261226000001_invoice_lease_link.sql`, 114e ; aucune autre migration dans l'arbre après
+  `20261224000002`. **Le lot B de la 80-6 prend un horodatage postérieur à `20261226000001`.** Epics 86 et 87 absents de
+  l'arbre : rien à relire. DDL et SQL de retour joués sur `kesh_80_5a`, schéma revenu égal.
+- `compte_de_produit_effectif` exige `&mut Transaction`, non une connexion quelconque. La fiche l'emploie une fois, sans
+  compte de ligne, « par la connexion de l'appelant » : `autres_factures`, `factures_de_loyer` et `leases::list_in_force`
+  prennent donc une transaction, et le lot ouvre une transaction de lecture, annulée avant toute écriture. Aucun
+  comportement n'en change ; la 80-5a-bis passe la sienne.
+- **Q5 reste ouverte** : le repli de l'AC-10 est en place, en une fonction pure (`facture_de_plusieurs_mois_admise`), un
+  appel (`preparer`), une phrase au manuel (R2054).
+
+**Écarts à la fiche, sans effet sur le comportement voulu.**
+- `VAT_RATE_MISSING_AT_DATE` n'existait que comme avertissement, sans réponse d'erreur ni message : le rang 9 est porté
+  par `RefusDuLot::TauxAbsent`, `message` nul. C'est donc un **cinquième** code sans message : la 80-5c l'écrit avec les
+  quatre autres.
+- Rang 8 : le refus passe par `DbError::VatLineRefused`, au rang de ligne 1 ; ses détails reçoivent `vatCodeId` et, hors
+  méthode, `reason`.
+- Rang 6 : la fonction reçoit le code lu, absent s'il est introuvable ; le rang 7 répond alors, comme l'ordre le veut
+  pour un code inconnu.
+- `create_for_lease` rend `Result<Result<_, RefusDePeriode>, DbError>` ; les énumérations du genre et de la nature vivent
+  dans `kesh-db`, à côté de leurs implémentations sqlx.
+- L'audit `invoice.created` porte les avertissements de TVA, non les deux avertissements de bail, qui ne vont qu'à la
+  réponse.
+- Le contrôle de chevauchement verrouille aussi, en partage, les baux archivés de l'objet, pour en lire les factures.
+- Un compte analytique inconnu se refuse avant le verrou des champs ; un compte connu, par le verrou.
+- Les commentaires de colonnes de la migration ne portent aucun `;` : `split_statements`, qui sert aux gardes et au
+  triage P7, coupe à tout point-virgule, littéraux compris.
+- `services_motif.rs` : le détecteur des aides voit aussi `pub(super)` et `pub(crate)`, deux aides de `routes/invoices.rs`
+  étant désormais partagées avec le lot.
+
+**AC-19, phrases du manuel et leur preuve** : R531, `trois_lignes_loyer_change_au_deuxieme_mois` et
+`loyer_du_jour_de_l_entree` ; R532 et R583, `date_d_un_brouillon_lie_verrouillee` (le montant se modifie) ; R545,
+`periode_qui_en_touche_une_autre_refusee` (périodicité actuelle) ; R554, `brouillon_d_un_mois` ; R1946, une facture par
+bail, `deux_lots_en_parallele` ; R1949, `code_pose_sur_une_ligne_sans_code` ; R1953 et R1957, `code_inutilisable_refuse` ;
+R1954 et R1955, `annee_non_reglee_sans_code_refusee` (sauf « le compte rendu demande », qui attend l'écran) ; R1956,
+`categorie_sans_taux_refusee` et `taux_zero_inactif_refuse` ; R1964, `option_en_tdfn_refusee`. Règles neuves : R2030 à
+R2059, dans « Préparer les factures du mois ». R521 et R2012 complétées : une fiche archivée et facturée occupe encore
+son objet.
+
+**Mutations M1 à M23** (M21 en deux : objet, puis immeuble), appliquées une à une par un script, fichier restauré et
+touché : **toutes rouges** sur le test nommé. M3 fait rougir aussi `deux_preparations_simultanees`, contrairement à ce que
+dit la fiche : ce test guette le texte de la requête `FOR UPDATE`, que la mutation retire.
+
+**Recette du PDF** : facture d'un mois et d'un trimestre, désignations relues à l'œil ; `avant-apres.html`. Le manuel
+utilisateur se construit (copie hors du dépôt), sans renvoi cassé.
+
+**Contrôles joués** (gates ciblés seulement) : `cargo fmt --check` et `cargo clippy --workspace --all-targets` verts
+au dernier commit de code (`b70b9b8b6`) ; `kesh-api`, au même commit, 2439 tests verts (factures, baux, services, gardes,
+import, export, réévaluation, rapprochement, tests unitaires) ; `kesh-db`, 1149 verts (factures, baux, migrations, squash,
+tests unitaires), et `kesh-core` avec `kesh-i18n`, 1196 verts, à `6c76ccf02`, ces trois crates n'ayant pas changé depuis.
+Le premier passage de `kesh-api` avait cinq rouges, corrigés : quatre inventaires de colonnes ou de clés, et le journal
+d'un `DATABASE_ERROR`, où l'extraction avait perdu `bank_transaction_id=…`.
+
+**Non joué** : gate complet, contrôles du frontend (aucun fichier du frontend ne change, mais trois clés d'erreur et une
+clé de désignation entrent dans les quatre catalogues), E2E complet, `gate-ci.sh`.
+
 ### File List
+
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/fx_revaluation.rs`
+- `crates/kesh-api/src/routes/invoice_email.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/invoices.rs`
+- `crates/kesh-api/src/routes/lease_invoices.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/src/routes/mod.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/src/services/factures.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/database_error_garde.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/invoice_line_types_e2e.rs`
+- `crates/kesh-api/tests/lease_invoices_e2e.rs`
+- `crates/kesh-api/tests/leases_e2e.rs`
+- `crates/kesh-api/tests/services_motif.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/leases/mod.rs`
+- `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261226000001_invoice_lease_link.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/invoice.rs`
+- `crates/kesh-db/src/entities/lease.rs`
+- `crates/kesh-db/src/entities/mcp_prompt.rs`
+- `crates/kesh-db/src/entities/mod.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/credit_notes.rs`
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/src/repositories/lease_invoices.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/src/repositories/mod.rs`
+- `crates/kesh-db/src/repositories/reconciliation.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/lease_invoices_repository.rs`
+- `crates/kesh-db/tests/migrations_upgrade_path.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `crates/kesh-reconciliation/src/matching.rs`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/administration/securite.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/migrations-idempotence-audit.md`
