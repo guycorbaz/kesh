@@ -1,6 +1,6 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: draft (validation : passe 5 remédiée le 2026-12-26 ; passe 6, ciblée, à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, six passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
@@ -188,7 +188,8 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
    rapprochement n'y renvoie pas, le manuel l'explique.
    **Plusieurs factures, dont un loyer, payées en moins par un seul virement. Seul énoncé de la règle** (Q13).
    - **Dans la limite du plafond** de l'écart, le règlement groupé les solde toutes, et la différence va à un compte. `prefillAccount`,
-     qui apprend qu'un loyer est du lot, rend `null` : le champ du compte reste vide, avec la phrase actuelle
+     qui apprend qu'un loyer est du lot, rend `null` : le champ du compte reste vide (sauf compte déjà choisi à la
+     main : angles morts, Dev Notes), avec la phrase actuelle
      `reconciliation-group-account-none-proposed`, et *Enregistrer* attend (`account-required`) que l'utilisateur en choisisse un.
    - **Au-delà du plafond**, Kesh refuse, comme aujourd'hui (`gap-too-large`), sans champ de compte.
    - Dans les deux cas, aucun reste ne peut être gardé dû (Epic 117).
@@ -353,7 +354,7 @@ guide de l'API, `website/`, `README.md`, les brochures, les fiches techniques et
 | idem, § du règlement groupé | plafond d'une facture seule, `R1220`, `R1222`, le traitement proposé, la perte sur débiteur, l'échec après le paiement | **la règle, une fois** ; les autres y renvoient |
 | `facturation.tex` | « Solder le reste » : la fenêtre « enchaîne aussi ce solde » | sauf pour un loyer |
 | `faq-et-depannage-utilisateur.tex` | aucun match : le montant, et le score nul | un loyer payé en moins est proposé |
-| `conformite-legale-suisse.tex` | `R1700` ; `R251`, `R1230`, `R1231`, `R1232`, et l'introduction du plafond | l'exception, par renvoi ; `R1230` : pour un loyer, le seuil lu est celui du chargement de la liste ; `R1232` : au-delà du plafond, pas de question |
+| `conformite-legale-suisse.tex` | `R1700` ; `R251`, `R1230`, `R1231`, `R1232`, et l'introduction du plafond | l'exception, par renvoi ; `R1230` : pour un loyer, le seuil lu est celui du chargement de la liste ; `R1231` : simple renvoi au § du règlement groupé ; `R1232` : au-delà du plafond, pas de question |
 | `docs/api-external.md` | l'acceptation (champs des candidates) ; « n'accepte que deux montants exacts » ; la recherche de factures ; le plafond et le seuil des réglages | champs neufs, `leaseAbandonedCount` et `rentsTruncated` compris ; ⚠️ `candidates[0]` peut être un loyer supérieur au paiement (`amountScore` nul), même sans `review` : l'accepter enregistre un partiel ; comparer `invoiceAmount` au montant du paiement |
 | catalogue, quatre langues | `settings-invoicing-rounding-threshold-hint`, `reconciliation-group-button-hint`, `reconciliation-group-min-two` | les phrases du § « Textes » |
 
@@ -475,6 +476,18 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   questions, de `R1231`, des notes de version et de l'epic disparaissent ou se réduisent à un renvoi. **LOW** : « réglé seul » aux textes, l'aide du seuil devenant un
   renvoi au manuel (L1) ; `prefillAccount` inchangé pour un loyer seul (L2) ; compte choisi à la main, angle mort (L3) ; `review`
   au guide (L4) ; tolérance du rattachement (L5). Texte seul. Après la passe : 10 critères, 7 tâches (T0 à T6), 24 mutations.
+- 2026-12-26 — **Validation, passe 6** (ciblée sur `fb605eb96..bc7172f21`, contexte frais, Haiku ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-2a-p6-ciblee.md`). CRITICAL 0, HIGH 0, MEDIUM 1 **réfuté**, LOW 2, corrigés, texte seul.
+  **M1, faux positif** : il juge « Un loyer seul, payé en moins, n'a pas cette limite » contre l'`enoughInvoices` d'aujourd'hui
+  (`group-settlement.ts`, lignes 390 à 400), que la story change. L'inventaire de l'AC-8 le dit (« fenêtre : `enoughInvoices`,
+  `submitBlocks` | une seule facture admise ; ni `gap-too-large` […] ») ; `group-settlement.test.ts` l'éprouve à 100 francs d'écart, et
+  la mutation M7 le garde. Un loyer de 1500.00 payé 1400.00, plafond 5.00, est donc admis dans la fenêtre, reste dû. **LOW** :
+  renvoi de l'AC-9 à l'angle mort du compte déjà choisi (L-a) ; `R1231`, simple renvoi (L-b).
+- 2026-12-26 — **Validation terminée, six passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/2/4 (Fable 5.2), 0/0/3/7 (Opus 5.6),
+  0/0/2/7 (Fable 5.2), 0/0/2/9 (Opus 5.6), 0/0/1/5 (Sonnet 5.6, ciblée), 0/0/1/2 (Haiku, ciblée ; le MEDIUM réfuté). Aucun
+  reclassement. Recyclage déclaré aux passes 3 et 5. Contenu décidé par le Project Lead en cours de boucle, déclaré à son entrée :
+  Q12 et le rappel des abandons, après la passe 3, qui ouvrent une boucle neuve ; Q13, après la passe 4. 10 critères, 7 tâches (T0 à T6),
+  24 mutations.
 
 ## Dev Agent Record
 
