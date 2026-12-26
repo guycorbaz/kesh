@@ -183,6 +183,7 @@ Les fiches emploient ces numéros.
 | # | Question | Recommandation |
 |---|---|---|
 | Q6 (116-3) | Le nom d'un cotitulaire ou du conjoint doit-il faire reconnaître le payeur ? | **Oui, à l'Epic 117**, par une issue à part. |
+| Q12 (116-2a) | Pour un loyer, jamais de compte d'écart : tout loyer payé en moins reste ouvert pour la différence, quel que soit le seuil ? | **Oui** (proposition de l'orchestrateur, après recyclage) : une règle en une phrase ; 3 centimes en moins restent dus, à solder depuis la fiche. |
 | Q7 (116-4) | Plafond de la story de solde ? | **Quatre issues.** |
 
 ## Risques
