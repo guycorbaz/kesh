@@ -29,26 +29,28 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 ## Décisions de conception
 
 - **D1 — Le prédicat est `isSettlementOutcomeUnknown`**, la règle large : réponse perdue, tout 5xx, toute exception qui n'est pas une `ApiError`. Raison : prémisse 4. Au panneau, une réponse vide compte aussi (prémisse 5). Un 4xx reste un refus certain, inchangé.
-- **D2 — Le formulaire reste ouvert, saisie intacte.** C'est l'inverse de la 118-1 : la saisie est longue, et rien n'est parti chez un tiers. Voir Q1.
+- **D2 — Le formulaire reste ouvert, saisie intacte.** C'est l'inverse de la 118-1 : la saisie est longue, et rien n'est parti chez un tiers. *(Décision du Project Lead du 2026-12-26.)*
 - **D3 — Kesh relit les vingt derniers contacts créés**, actifs seulement, et cherche celui qui a **le même type et le même nom** que l'envoi. Une seule fonction, `chercherContactCree(type, nom, filtre)`, dans `features/contacts/`, sert aux deux écrans. Le nom comparé est celui qui a été **envoyé**, non celui du champ au retour. **Pour une personne, on compare le prénom et le nom** : le serveur recompose lui-même « Prénom Nom » (`contacts.rs`, `validate_common`), et le champ `name` que la page envoie n'est pas retenu. Le panneau ne demande que des fournisseurs (`isSupplier`).
 - **D4 — Un avis, deux états**, au-dessus des boutons, composant `Notice` :
   - **non trouvé** : « a peut-être été créé », avec le bouton *Relire* ;
-  - **trouvé** : l'avis nomme le contact. Un homonyme plus ancien peut répondre à la recherche ; le texte dit donc « sans doute » et demande de vérifier.
+  - **trouvé** : l'avis nomme le contact et donne **sa date et son heure de création** (`createdAt`, par `formatSwissDateTime`, heure de Zurich). Dans un petit carnet, tout contact est parmi les vingt derniers : un homonyme ancien répond aussi. Le texte ne dit donc pas que c'est le bon ; il demande de voir. Pas de filtre sur la date : l'horloge du poste et celle du serveur peuvent différer, et l'écart cacherait un contact bien créé.
 - **D5 — Au panneau, un contact trouvé peut être retenu** : l'avis porte alors *Retenir*, qui appelle `onCreated(contact)`, comme après une création. C'est le geste de l'utilisateur qui le désigne. Sans lui, il faudrait perdre la facture en cours (prémisse 9). Clé existante : `supplier-invoices-proposed-retain`.
-- **D6 — *Créer* reste actif**, sans confirmation de plus.
+- **D6 — *Créer* reste actif**, sans confirmation de plus. *(Même décision.)*
 - **D7 — L'avis reste** jusqu'à une création réussie ou la fermeture du formulaire. Un refus certain ne l'efface pas : après un 409 « numéro IDE déjà pris », il explique le refus.
 - **D8 — Première relecture automatique**, silencieuse si elle échoue : l'avis « non trouvé » invite alors à *Relire*. Un échec de *Relire*, lui, s'annonce par un toast : se taire laisserait croire que le contact n'existe pas.
 - **D9 — Garde synchrone** : `if (formSubmitting) return;` et `if (saving) return;` en tête des deux fonctions.
 - **D10 — La page relit aussi sa liste**, pour que le contact y paraisse.
+- **D12 — Au panneau, *Annuler* est inactif pendant l'envoi** (`disabled={saving}`), comme *Créer*. Il est la seule sortie du panneau : une réponse perdue y est donc toujours annoncée.
+- **D13 — Les deux textes neufs vont à l'espace `common-`**, partagé par les deux écrans. `lint-i18n-ownership` refuse au panneau toute clé hors de `supplier-invoices-` et des espaces globaux ; *Relire* (`invoice-settle-unknown-reread`) y demande une entrée à `KNOWN_VIOLATIONS`.
 - **D11 — La modification d'un contact n'est pas concernée** : elle porte une version, et un second envoi est refusé (story 99-1).
 
-**Écart déclaré à la charte** : le ton `erreur` est provisoire, comme à la 118-1 ; `attention` arrive avec la v0.30.0.
+**Écarts déclarés à la charte (ME4)** : l'avis porte deux phrases au lieu d'une ; le ton `erreur` est provisoire, comme à la 118-1 ; `attention` arrive avec la v0.30.0.
 
 ## Critères d'acceptation
 
-1. **AC1 — page, issue inconnue.** Pour `TIMEOUT`, `NETWORK_ERROR`, 502, 504, 500 et une exception ordinaire : le formulaire reste ouvert, la saisie intacte ; l'avis `contact-create-unknown` paraît ; `createContact` n'a été appelée qu'une fois ; les vingt derniers contacts et la liste sont relus.
+1. **AC1 — page, issue inconnue.** Pour `TIMEOUT`, `NETWORK_ERROR`, 502, 504, 500 et une exception ordinaire : le formulaire reste ouvert, la saisie intacte ; l'avis (`data-testid="contact-create-unknown"`) paraît ; `createContact` n'a été appelée qu'une fois ; les vingt derniers contacts et la liste sont relus.
 2. **AC2 — panneau, issue inconnue.** Mêmes cas, plus une réponse vide : même avis, `onCreated` n'est pas appelé, la facture en cours est intacte.
-3. **AC3 — contact trouvé.** Même type et même nom parmi les vingt derniers : l'avis le nomme. Au panneau, *Retenir* le sélectionne dans la facture, sans rien créer.
+3. **AC3 — contact trouvé.** Même type et même nom parmi les vingt derniers : l'avis le nomme, avec sa date et son heure de création, qu'il soit récent ou ancien. Au panneau, *Retenir* le sélectionne dans la facture, sans rien créer.
 4. **AC4 — ce qui ne compte pas comme trouvé** : un nom différent, le même nom sous l'autre type, au panneau un contact qui n'est pas fournisseur.
 5. **AC5 — *Relire*** relance la recherche ; l'avis passe à « trouvé » si le contact est apparu. Son échec s'annonce et laisse l'avis.
 6. **AC6 — jamais bloquer.** Avis affiché, *Créer* est actif et crée ; la réussite efface l'avis.
@@ -58,22 +60,25 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 10. **AC10 — textes** : deux clés neuves dans les quatre catalogues, replis identiques au français.
 11. **AC11 — manuel** : les règles y sont écrites.
 12. **AC12 — rien au serveur** : aucun fichier `.rs` dans le `git diff`.
+13. **AC13 — panneau, pendant l'envoi** : *Annuler* est inactif ; il redevient actif à la réponse, quelle qu'elle soit.
 
 ## Textes
 
-**`contact-create-unknown`**
+**`common-contact-create-unknown`**
 
-- **fr-CH** : `Kesh n’a pas répondu : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.`
-- **de-CH** : `Kesh hat nicht geantwortet: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.`
-- **it-CH** : `Kesh non ha risposto: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.`
-- **en-CH** : `Kesh did not answer: this contact may have been created. Wait one minute, then click “Read again” before creating it again.`
+- **fr-CH** : `Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.`
+- **de-CH** : `Kesh hat die Erstellung nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.`
+- **it-CH** : `Kesh non ha confermato la creazione: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.`
+- **en-CH** : `Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.`
 
-**`contact-create-unknown-found`**
+**`common-contact-create-unknown-found`** (`{ $date }` : date et heure, `26.12.2026 14:05`)
 
-- **fr-CH** : `Kesh n’a pas répondu, mais « { $name } » figure parmi les derniers contacts créés. C’est sans doute celui-ci : vérifiez avant de le créer de nouveau.`
-- **de-CH** : `Kesh hat nicht geantwortet, aber «{ $name }» ist unter den zuletzt erstellten Kontakten. Es ist wahrscheinlich dieser: Prüfen Sie dies, bevor Sie ihn erneut erstellen.`
-- **it-CH** : `Kesh non ha risposto, ma «{ $name }» figura tra gli ultimi contatti creati. È probabilmente questo: verificare prima di crearlo di nuovo.`
-- **en-CH** : `Kesh did not answer, but “{ $name }” is among the latest contacts created. It is probably this one: check before creating it again.`
+- **fr-CH** : `Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.`
+- **de-CH** : `Kesh hat die Erstellung nicht bestätigt. Ein Kontakt «{ $name }» ist erfasst (erstellt am { $date }): Prüfen Sie, ob es Ihrer ist, bevor Sie einen weiteren erstellen.`
+- **it-CH** : `Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.`
+- **en-CH** : `Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.`
+
+« N'a pas confirmé » reste vrai quand Kesh a répondu par une erreur 500 ou 503.
 
 *Relire* reprend `invoice-settle-unknown-reread`.
 
@@ -82,8 +87,8 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 - [ ] **T0** — Relire les lignes citées à la tête de la branche. Comparer avec l'Epic 72, qui touche la page.
 - [ ] **T1 — Tests rouges d'abord** (commit séparé) : `contacts-create-unknown-page.test.ts`, à côté de la page ; `SupplierCreatePanel.test.ts`, complété.
 - [ ] **T2 — `chercherContactCree`** dans un fichier neuf de `features/contacts/`, avec ses tests.
-- [ ] **T3 — Page.** La branche passe **avant** la garde « formulaire fermé pendant l'attente » seulement si le formulaire est encore ouvert ; sinon le toast d'aujourd'hui reste, et la liste se relit.
-- [ ] **T4 — Panneau.** Avis, *Relire*, *Retenir*.
+- [ ] **T3 — Page.** Si `seq === editSeq` et que c'est une création (`!sent`) : l'avis. Sinon, le comportement d'aujourd'hui.
+- [ ] **T4 — Panneau.** Avis, *Relire*, *Retenir*, *Annuler* inactif (D12) ; l'entrée de `KNOWN_VIOLATIONS` (D13).
 - [ ] **T5 — Commentaires** : doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, et pourquoi) ; en-tête du panneau.
 - [ ] **T6 — Catalogues**, `sitesTotal` recompté ; `notice-inventory.test.ts` : page 1 → 2, panneau 1 (neuf).
 - [ ] **T7 — E2E** (ci-dessous). **T8 — Manuel. T9 — Recette visuelle.**
@@ -99,12 +104,14 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 | Vitest `une personne se retrouve par son prénom et son nom` | AC3 | M16 : comparaison sur le `name` envoyé |
 | Vitest `nom modifié après l'envoi : c'est le nom envoyé qui est cherché` | AC3 | M9 : nom lu dans le champ |
 | Vitest panneau `Retenir sélectionne sans créer` | AC3 | M10 : *Retenir* appelle `create()` |
+| Vitest `un homonyme ancien : l'avis porte sa date de création` (contact de 2025, `createdAt` à 23 h 30 UTC) | AC3 | M17 : date retirée de l'avis ; M18 : date lue en UTC |
+| Vitest panneau `Annuler est inactif pendant l'envoi, puis actif` | AC13 | M19 : `disabled` retiré |
 | Vitest `Relire : apparition, puis échec annoncé` (deux écrans) | AC5 | M11 : échec silencieux |
 | Vitest `Créer reste actif, la réussite efface l'avis` | AC6 | M12 : avis non effacé ; M13 : bouton grisé sous l'avis |
 | Vitest `refus certain : aucun avis` | AC7 | M14 : toute erreur traitée en issue inconnue |
 | Vitest `deux envois dans le même instant` (deux écrans) | AC9 | M15 : garde retirée, à chacun des deux sites |
 
-Seize mutations.
+Dix-neuf mutations.
 
 | Test (Playwright) | Ce qu'il prouve |
 |---|---|
@@ -115,15 +122,17 @@ Seize mutations.
 
 **1. `carnet-d-adresses.tex`**, à la suite de la note « Pendant que vous tapez… » (`:35-63`), une note neuve, premiers marqueurs `R` libres :
 
-> **Si la réponse de Kesh n'arrive pas** pendant la création d'un contact (coupure du réseau, attente trop longue, erreur du serveur), Kesh ne sait pas si le contact est enregistré. Le formulaire reste ouvert, votre saisie aussi, et un avis le dit.
+> **Si la réponse de Kesh n'arrive pas** pendant la création d'un contact (coupure du réseau, attente trop longue), ou si le serveur rend une erreur interne, Kesh ne sait pas si le contact est enregistré. Le formulaire reste ouvert, votre saisie aussi, et un avis le dit.
 
-> Kesh cherche alors, parmi les vingt derniers contacts créés, un contact du même type et du même nom. S'il en trouve un, l'avis le nomme~: c'est sans doute le vôtre, mais un homonyme récent répond aussi. Vérifiez, puis cliquez sur \emph{Annuler}. Sinon, attendez une minute, puis cliquez sur \emph{Relire}.
+> Kesh cherche alors, parmi les vingt derniers contacts créés, un contact du même type et du même nom. S'il en trouve un, l'avis le nomme et donne la date et l'heure de sa création. Un homonyme, même ancien, répond aussi~: cette date permet d'en juger. Si c'est le vôtre, cliquez sur \emph{Annuler}. Si Kesh n'en trouve pas, attendez une minute, puis cliquez sur \emph{Relire}.
 
 > Kesh n'empêche pas de créer le contact de nouveau. Seuls un numéro IDE ou un numéro de client déjà pris sont refusés.
 
 **2. `factures-fournisseurs-et-paiements.tex`**, fin du paragraphe « Le fournisseur n'existe pas encore » (`:131-138`) :
 
-> Si la réponse de Kesh n'arrive pas, un avis le dit, comme au carnet d'adresses (manuel, chapitre du carnet). Quand il nomme le fournisseur déjà créé, \emph{Retenir} le sélectionne dans la facture, sans en créer un second.
+> Si la réponse de Kesh n'arrive pas, un avis le dit, comme au carnet d'adresses (manuel, chapitre du carnet). Quand il nomme un fournisseur, vérifiez sa date de création~: \emph{Retenir} le sélectionne dans la facture, sans en créer un second. Pendant l'enregistrement, \emph{Annuler} est inactif.
+
+Dans le même paragraphe, « Une erreur (numéro IDE déjà pris, par exemple) » est faux : le panneau n'envoie pas d'IDE (prémisse 3). Écrire « Une erreur (un pays que Kesh ne connaît pas, par exemple) » ; T0 le vérifie en saisissant un pays inventé.
 
 Le renvoi emploie un `\label` posé sur la note neuve. Contrôle : PDF aplatis, « parmi les vingt derniers contacts créés ».
 
@@ -139,15 +148,16 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 
 ## Angles morts assumés
 
-- **Formulaire fermé pendant l'attente** : pas d'avis. À la page, le toast d'erreur d'aujourd'hui paraît et la liste se relit. Au panneau, rien ne le dit.
-- **Plus de vingt contacts créés entre-temps**, par un import ou l'API : la recherche peut manquer le contact.
+- **Page : formulaire fermé pendant l'attente** : pas d'avis, le toast d'erreur d'aujourd'hui.
+- **Plus de vingt contacts créés entre-temps**, par un import ou l'API : la recherche peut manquer le contact. À la même seconde de création, l'ordre des vingt n'est pas fixé.
 - **Un client de l'API** qui rejoue une création crée un second contact. Aucune clé d'idempotence ici.
 - **Un contact déjà créé en double** ne se fusionne pas : on archive l'un des deux.
 
-## Question ouverte au Project Lead
+## Décision du Project Lead (2026-12-26)
 
-- **Q1 — Garder le formulaire ouvert, avec *Créer* actif ?** *Recommandation* : **oui.** La saisie d'un contact est longue, et un doublon se répare. À la 118-1, la fenêtre se ferme parce qu'un second e-mail ne se rattrape pas. L'autre voie, fermer et relire la liste, est plus sûre contre un clic de trop, mais perd la saisie quand rien n'a été enregistré.
+- **Q1 — Garder le formulaire ouvert, avec *Créer* actif : oui.** Aucune question ouverte.
 
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
+- **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/7, remédiée en un lot (Opus 5.6). M1 : date et heure de création dans l'avis, texte neutre, manuel, test de l'homonyme ancien. LOW : clés sous `common-`, « n'a pas confirmé », exemple faux du manuel, écart ME4, tri sans départage, *Annuler* inactif, T3 réécrite. Q1 devient une décision. Mutations : 16 → 19. Passe ciblée à lancer.
