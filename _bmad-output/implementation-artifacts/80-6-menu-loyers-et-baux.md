@@ -167,8 +167,9 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
    l'extracteur partagé (`impl_validation_extractor!`), et non le `422` d'Axum ; version périmée, `409
    OPTIMISTIC_LOCK_CONFLICT`. **Ordre** : forme, version, puis valeur inchangée : une version périmée est refusée même
    si la valeur est la même. Fonction dédiée du dépôt, qui juge la version sous `FOR UPDATE`, comme
-   `update_currency_settings`, et que la route rejoue sur interblocage (`retry_on_deadlock`), comme la sienne ; elle ne passe pas par `CompanyUpdate`, que chaque route sœur devrait recopier. **Aucun
-   contrôle des baux existants** : on peut décocher avec des baux en cours (D5).
+   `update_currency_settings`, et que la route rejoue sur interblocage (`retry_on_deadlock`), comme la sienne ; elle ne
+   passe pas par `CompanyUpdate`, que chaque route sœur devrait recopier. **Aucun contrôle des baux existants** : on
+   peut décocher avec des baux en cours (D5).
 9. **AC-9 — Audit** : action existante `company.updated`, `{ before: { managesLeases }, after: { managesLeases } }`,
    dans la transaction. Une valeur inchangée n'écrit rien, ni version ni audit. Aucun libellé d'action neuf.
 10. **AC-10 — Remise à zéro** : `reset_to_stub_in_tx` remet la colonne à `FALSE`. Les données de démonstration laissent la
@@ -187,9 +188,9 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 13. **AC-13 — Conflit et échec** : au `409`, la société est relue et adoptée, la case **garde le choix de
     l'utilisateur** et un avis invite à réessayer ; si la valeur relue est déjà celle qu'il voulait, il n'y a rien à
     enregistrer, et l'avis de succès des autres blocs le dit (« Ces valeurs étaient déjà enregistrées. »,
-    `settings-company-conflict-already-saved`, réemployé), sans avis de conflit. Si la relecture échoue, l'avis invite à recharger la page. Textes existants
-    `settings-currency-conflict` et `settings-currency-conflict-reload-failed`, réemployés. Tout autre refus : le
-    message du serveur, dans la section.
+    `settings-company-conflict-already-saved`, réemployé), sans avis de conflit. Si la relecture échoue, l'avis invite à
+    recharger la page. Textes existants `settings-currency-conflict` et `settings-currency-conflict-reload-failed`,
+    réemployés. Tout autre refus : le message du serveur, dans la section.
 14. **AC-14 — Effet immédiat.** `companyIdentity` porte aussi `managesLeases` (`false` tant que rien n'est lu, après
     `clear` et après un échec) ; `set` reçoit la société adoptée, et non son seul nom. Enregistrer fait donc paraître ou
     disparaître le groupe **sans recharger la page**. La lecture initiale des Paramètres (`loadCompany`) appelle `set`
@@ -198,8 +199,9 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 15. **AC-15 — Le groupe se montre si `managesLeases` est vrai**, pour tout rôle. Pendant la lecture de la société, il est
     absent, puis paraît. Le filtre s'écrit une fois, sur le groupe (`requires: 'leases'`), non entrée par entrée.
 16. **AC-16 — Case décochée, tout le reste marche** (C3) : `/leases`, `/leases/new` et `/leases/<id>`, ouverts par leur
-    adresse ou par un lien, s'affichent et s'utilisent comme avant ; aucun `+page.ts` ne lit le réglage. Le menu y montre
-    ses groupes fermés, et s'ouvre au clic. Les routes de l'API des baux ne lisent pas le réglage.
+    adresse ou par un lien, s'affichent et s'utilisent comme avant ; aucun `+page.ts` ne lit le réglage. Sur `/leases`,
+    le menu montre tous ses groupes repliés ; sur une fiche, il garde le dernier choix ; un clic l'ouvre. Les routes de
+    l'API des baux ne lisent pas le réglage.
 17. **AC-17 — Changement de société** : après une remise à zéro, un import ou une reconnexion, le menu suit la société lue
     au nouveau montage du cadre, jamais la précédente.
 
@@ -255,9 +257,9 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 - Gardes : `sitesTotal`, recompté (un site de moins) ; `COUPLES_ATTENDUS` 49 → **50** (une entrée ôtée, une posée, un
   groupe), recompté ; `FAMILLES_RESOLUES['nav-']`.
 - `sidebar-navigation.spec.ts` : `GROUP_KEYS` à quatre clés, « Quotidien » à onze entrées, groupe `loyers` à une ; les
-  relevés de l'oracle de #851 se lisent **par clé de groupe**, non plus par position (`[, , r3, r4]`), libellés d'AC-B5 bis
-  compris. AC6 (clavier) : le bouton *Loyers et baux* s'intercale entre *Mensuel* et *Administration*. Boucle AC3 : un cas
-  de plus, `loyers` sur `/leases`.
+  relevés de l'oracle de #851 se lisent **par clé de groupe**, non plus par position (`[, , r3, r4]`), libellés d'AC-B5
+  bis compris. AC6 (clavier) : le bouton *Loyers et baux* s'intercale entre *Mensuel* et *Administration*. Boucle AC3 :
+  un cas de plus, `loyers` sur `/leases`.
 - `leases.spec.ts` : une aide `ouvrirLesBaux(page)` (`tests/e2e/helpers/menu.ts`) ouvre le groupe s'il est fermé, puis
   clique ; elle remplace les dix-huit clics. Aucun autre changement au fichier. Si la 80-4b l'a déjà suspendu, l'aide
   s'écrit quand même, et la 80-4c-bis la prouve.
@@ -273,17 +275,18 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 - Sauvegarde, import, export : `full_import_of_a_backup_without_the_leases_setting_leaves_it_off`,
   `full_import_round_trip_keeps_the_leases_setting` (`admin_full_import_e2e.rs`) ;
   `serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne` (`csv_tables.rs`).
-  `reset_restores_the_stub_columns_in_place` existe : il passe en cochant la case avant la remise à zéro.
-  Le compte des colonnes retirées d'`admin_full_import_e2e.rs` (`assert_eq!(retirees, 32, …)`) monte à 33, recompté, et son
-  message nomme la colonne.
+  `reset_restores_the_stub_columns_in_place` existe : il passe en cochant la case avant la remise à zéro. Le compte des
+  colonnes retirées d'`admin_full_import_e2e.rs` (`assert_eq!(retirees, 32, …)`) monte à 33, recompté, et son message
+  nomme la colonne.
 - Registres : `audit_route_registry.rs` (une route tracée de plus ; 209 → 210 après la 80-4a, recompté),
-  `audit_acteur_garde.rs` (le libellé du rejeu y compte pour une occurrence), `textes_coherents.rs` (chemin de la route, si le manuel le cite).
+  `audit_acteur_garde.rs` (le libellé du rejeu y compte pour une occurrence), `textes_coherents.rs` (chemin de la route,
+  si le manuel le cite).
 - Vitest : `LeasesSettingsSection.test.ts` (`enregistre et rend la société`, `Comptable : case désactivée, sans bouton`,
-  `409 : relue, choix gardé`, `409, valeur relue déjà voulue : avis de succès, pas de
-  conflit`, `une autre section enregistrée : choix non enregistré gardé`, `409 et relecture en échec`) ;
-  `company-identity.svelte.test.ts` (`load, set et clear portent le réglage`, `échec de lecture après une valeur vraie :
-  faux`, `une réponse périmée ne rallume pas le menu`) ; `settings-page.test.ts` (`la société adoptée met le menu à
-  jour`, `la lecture initiale met le menu à jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
+  `409 : relue, choix gardé`, `409, valeur relue déjà voulue : avis de succès, pas de conflit`, `une autre section
+  enregistrée : choix non enregistré gardé`, `409 et relecture en échec`) ; `company-identity.svelte.test.ts` (`load,
+  set et clear portent le réglage`, `échec de lecture après une valeur vraie : faux`, `une réponse périmée ne rallume
+  pas le menu`) ; `settings-page.test.ts` (`la société adoptée met le menu à jour`, `la lecture initiale met le menu à
+  jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
   `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`).
 - E2E, `tests/e2e/leases-menu.spec.ts` : `cocher montre le menu sans recharger, décocher le cache` (un témoin posé sur
   `window` prouve l'absence de rechargement) ; `menu caché : un bail reste lisible et modifiable par son adresse, et sa
@@ -364,8 +367,8 @@ si la release part avant elle.
     facture sans votre demande ; la réinitialisation la décoche ; **si le menu manque alors que la case est cochée,
     rechargez la page**.
   - `premiers-pas.tex` : le quatrième groupe ne paraît que si la société gère des loyers, avec renvoi au
-    chapitre ; et, à la règle des pages hors du menu : sur un écran des baux, menu caché, tous les groupes sont repliés, un
-    clic en ouvre un.
+    chapitre ; et, à la règle des pages hors du menu : quand le groupe est caché, la liste des baux, ou un dernier choix
+    qui portait sur lui, laisse tous les groupes repliés ; un clic en ouvre un.
   - `exports-de-souverainete.tex` : `company.csv` porte en dernière colonne `manages_leases` (`true` ou `false`), la case
     *Gérer des loyers et des baux*. Pas de phrase d'historique ici.
   - *Administration* : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (nombre de migrations, celle-ci en une phrase,
@@ -403,7 +406,8 @@ installation réelle n'a de bail.
   brute, comme `CurrencySettingsSection` et `SessionIdleSection` ; aucun composant de case n'existe.
 - **Angles morts assumés**
   1. Si la lecture de la société échoue au chargement, le groupe reste caché jusqu'au rechargement suivant, comme le nom
-     de la comptabilité (D10), ou jusqu'à l'ouverture des Paramètres, qui relisent la société. Les écrans restent ouverts par leur adresse.
+     de la comptabilité (D10), ou jusqu'à l'ouverture des Paramètres, qui relisent la société. Les écrans restent
+     ouverts par leur adresse.
   2. Un instant après chaque chargement complet, le groupe n'est pas encore là, puis « Administration » descend d'un cran.
   3. Case décochée, un choix mémorisé sur ce groupe laisse tous les groupes fermés hors des pages du menu ; un clic en
      ouvre un. La mémoire n'est pas effacée : recochée, la case rend le groupe ouvert.
@@ -454,10 +458,11 @@ Aucune ouverte.
   *Mietzinse*, release 0.31.0. Après la passe : 20 critères, 14 tâches, 11 mutations, aucune question ouverte. Passe
   suivante à lancer.
 - 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 9 LOW. Huit
-  corrigés ici, prémisses relues au code : L1 à L5, L7 à L9. L6 (fichier d'epic et registre) se porte par l'agent qui tient
-  ces fichiers. L2 : texte existant réemployé ; « aucun avis » n'était pas une décision du Project Lead. Après la passe :
-  20 critères, 14 tâches, 12 mutations (M12 neuve), aucune question ouverte. **Le lot A est prêt pour le développement dès ce
-  commit.** Le lot B attend une courte passe ciblée sur ce lot de corrections, et la fusion de la 80-4b.
+  corrigés ici, prémisses relues au code : L1 à L5, L7 à L9. L6 (fichier d'epic et registre) se porte par l'agent qui
+  tient ces fichiers. L2 : texte existant réemployé ; « aucun avis » n'était pas une décision du Project Lead. Après la
+  passe : 20 critères, 14 tâches, 12 mutations (M12 neuve), aucune question ouverte. **Le lot A est prêt pour le
+  développement dès ce commit.** Le lot B attend une courte passe ciblée sur ce lot de corrections, et la fusion de la
+  80-4b.
 
 ## Dev Agent Record
 
