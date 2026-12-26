@@ -9,7 +9,7 @@ d'interface, les fiches 80-1b et 80-1d, le code du frontend relu à cette tête.
 livré : ses noms sont repris de sa fiche et se recontrôlent au T0. La clé de la story garde son nom d'avant la coupe.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
-Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au tag). Branche :
+Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au tag). Branche :
 `story/80-4c-immeubles-objets-bail-ecrans`, partie de `epic/80-baux-loyers` après la 80-4a et le lot A de la 80-6.
 **Aucune migration, aucun code serveur.** Dépend de : 80-4a, et 80-6 (lot A, le menu). Bloque : 80-4c-bis. Elle peut se
 mener en même temps que la 80-4b, qui n'a pas d'écran.
@@ -336,6 +336,8 @@ Aucune ouverte.
   baux et leur test disparaissent ; le titre de la page suit le menu. La story dépend aussi du lot A de la 80-6 et ne
   touche plus le domaine des baux. Après la passe : deux modules, 12 critères, 8 tâches (T0 à T7), 8 mutations, aucune
   question ouverte.
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Rien d'autre ne
+  change ici.
 
 ## Dev Agent Record
 

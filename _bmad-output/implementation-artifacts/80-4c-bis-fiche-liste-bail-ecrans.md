@@ -10,7 +10,7 @@ frontend relu à cette tête. Le serveur de la 80-4b n'est pas encore livré : s
 recontrôlent au T0.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
-Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au tag). Branche :
+Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au tag). Branche :
 `story/80-4c-bis-fiche-liste-bail-ecrans`, partie de `epic/80-baux-loyers` après les 80-4b et 80-4c. **Aucune migration,
 aucun code serveur.** Dépend de : 80-4b, 80-4c. Bloque : 80-5b, et la publication de l'epic (l'écran des baux ne fonctionne
 pas entre la 80-4b et cette story).
@@ -380,6 +380,8 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   manuel (B-M2), borne de lecture (B-L1), tests (B-L6), textes (B-L7), `standingOrder` au T0 (B-L9), place de la section
   et liens (B-L10, B-L11). Décisions du Project Lead portées : menu, local à TVA mixte. Après la passe : trois modules,
   12 critères, 9 tâches (T0 à T8), 11 mutations, 2 questions ouvertes (Q1, Q2).
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Rien d'autre ne
+  change ici.
 
 ## Dev Agent Record
 
