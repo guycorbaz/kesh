@@ -11,7 +11,7 @@ modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.2, § 5.4), 
 80-4a et 80-4b fusionnées.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
-après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
+après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-5a-lot-par-periode-serveur`, partie de `epic/80-baux-loyers` après la 80-4b. **Une migration
 neuve**, `<horodatage>_invoice_lease_link.sql`, non breaking. Dépend de : 80-4b, et de la réponse du contributeur de la
 TVA sur la facture de plusieurs mois (un repli est écrit : AC-10). Bloque : 80-5a-bis, 116-1, 116-2.
@@ -114,7 +114,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 ### Base
 
 1. **AC-1 — Migration `<horodatage>_invoice_lease_link.sql`**, horodatage fixé au T0, postérieur à `20261224000002` et à
-   toute migration de `main` et des branches ouvertes. Ajouts seuls :
+   toute migration de `main` et des branches ouvertes ; celle du lot B de la 80-6 (`…_company_manages_leases.sql`) prend un
+   horodatage **postérieur** à celui-ci. Ajouts seuls :
    - `invoices` : `lease_id BIGINT NULL` (`fk_invoices_lease`, `RESTRICT`) ; `lease_kind VARCHAR(16) NULL`
      (`chk_invoices_lease_kind` : `rent`, `statement`, comparés en binaire comme `chk_invoice_lines_line_type`) ;
      `lease_period_start DATE NULL`, `lease_period_end DATE NULL` ; `lease_rent_key DATE` engendrée, virtuelle :
@@ -130,8 +131,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    puis colonnes, puis ligne de `_sqlx_migrations`. Ce retour se joue **avant** celui des baux : **ce seul en-tête**
    le dit, avec le manuel d'administration. La story **ne touche pas** `20261224000002_leases.sql`, dont l'empreinte ne
    change plus après la 80-4b.
-2. **AC-2 — Suites** : ligne d'audit (P5, 114 migrations), P6 (`migrations_upgrade_path.rs` : `total` 114, fenêtre
-   `total - 80`, et chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+2. **AC-2 — Suites** : ligne d'audit (P5), P6 (`migrations_upgrade_path.rs` : `total`, fenêtre, frontière 34 inchangée, et
+   chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+   **Le total suit l'ordre de fusion** : 114 si cette story entre avant le lot B de la 80-6 (fenêtre `total - 80`), 115
+   sinon, et davantage si la branche a repris les Epics 86 et 87 ; il se recompte depuis `ls crates/kesh-db/migrations`.
 3. **AC-3 — Sauvegarde, import, export** : cinq `Absence::Colonne` (quatre de `invoices`, une d'`invoice_lines`) ; la
    colonne engendrée n'est ni exportée ni attendue. Une sauvegarde de la dernière version publiée s'importe, colonnes à
    `NULL`. Une facture trimestrielle liée revient à l'identique, nature des lignes comprise. `invoices.csv` et
@@ -352,7 +355,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 ## Tâches
 
 - [ ] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
-  ouvertes, horodatage ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
+  ouvertes, horodatage, annoncé au lot B de la 80-6 ; code des Epics 86 et 87 relu s'il est dans `main` ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
   comparer le schéma. Le SQL de l'en-tête est celui qui a tourné.
 - [ ] **T1 — Tests rouges** ; commit.
 - [ ] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
@@ -403,7 +406,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   d'un tel bail. La validation d'une facture, même préparée par le lot, ne la connaît pas encore. », à recontrôler si
   l'Epic 86 raccorde cette règle à la validation.
 
-  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« une migration » → le compte réel ; colonnes ;
+  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
 - [ ] **T8 — Mutations** M1 à M21, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
@@ -530,6 +533,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Remédiation de la passe 1 de la 80-5a-bis** (Opus 5.6, finding A2), une phrase d'AC-11 et la forme de
   `failed[]` à l'AC-10 : le helper partagé rend aussi le `message`, que `blocker_de` lit déjà, et `failed[]` le porte ; des causes distinctes partagent un code, que
   l'écran ne saurait dire autrement. 19 critères, 10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Conséquences
+  portées : le code des Epics 86 et 87 sera dans `main` avant la fin des baux (T0) ; ordre des migrations avec le lot B de la
+  80-6 et total selon l'ordre de fusion (AC-1, AC-2). Aucune règle ne change. 19 critères, 10 tâches, 21 mutations,
+  1 question ouverte (Q5).
 
 ## Dev Agent Record
 
