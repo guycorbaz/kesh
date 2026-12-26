@@ -1,6 +1,6 @@
 # Story 80-5b : le lot des loyers, écran et PDF
 
-Status: draft (décisions du 2026-12-26 portées ; validation à ouvrir après celle de la 80-5a-bis)
+Status: draft (passe 1 de validation remédiée le 2026-12-26 ; passe suivante à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`. Sources : le
 fichier d'epic (§ 80-5b), les contrats des fiches 80-5a (AC-9 à AC-18) et 80-5a-bis (AC-1 à AC-3), les fiches 80-4c et
@@ -30,6 +30,9 @@ Dépend de : 80-5a-bis, 80-4c-bis (donc 80-4c). Bloque : la publication du lot.
 - **D7 — Une aide au petit bailleur** : une phrase par choix, un rôle ne voit pas ce qu'il ne peut pas faire, 50 lignes
   par page, un seul thème, clair.
 - **D8 — Le lot s'ouvre sur le mois courant** (Project Lead, 2026-12-26).
+- **D9 — Une facture n'appartient qu'à un mois : celui où sa période commence.** C'est ce mois, et lui seul, qui la
+  compte, la valide et l'imprime. Ailleurs, elle se voit pour information. *Motif : une facture trimestrielle imprimée
+  trois fois peut être payée trois fois.*
 
 ## Story
 
@@ -67,7 +70,8 @@ afin de faire mes factures de loyer en quelques clics sans en oublier ni en doub
 
 **Cinq**, la borne : `frontend/…/leases`, `frontend/…/invoices` (avec `lib/components/invoices/`), `kesh-api`,
 `kesh-qrbill`, `kesh-i18n`. L'epic compte les cinq. `kesh-db` ne doit pas s'y ajouter : les champs de lecture des montants
-sont pour cette raison à la 80-5a-bis.
+sont pour cette raison à la 80-5a-bis, et le PDF du lot réemploie la lecture de l'état du mois qu'elle livre, bail
+archivé et ordre permanent compris, sans requête neuve.
 
 ## Critères d'acceptation
 
@@ -83,29 +87,36 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
    mois hors bornes venu de l'adresse affiche le refus du serveur (`LEASE_MONTH_NOT_ALLOWED`) et un lien vers le mois
    courant. Changer de mois efface le compte rendu.
 3. **AC-3 — L'aperçu est l'état du mois** : tableau *Locataire* (lien vers le bail), *Immeuble*, *Objet*, *Période*,
-   *Montant net*, *État*, *Facture* (lien : numéro, ou « Brouillon »). 50 lignes par page, découpées à l'écran. Une
-   fonction pure, `etatDeLigne(bail)`, rend l'état :
+   *Montant net*, *État*, *Facture* (lien : numéro, ou « Brouillon »). 50 lignes par page, découpées à l'écran, la page
+   dans l'adresse (`offset`) ; changer de mois la remet à zéro. Une fonction pure, `etatDeLigne(bail, mois)`, rend
+   l'état :
 
-   | Cas | Libellé |
-   |---|---|
-   | `due`, sans facture | À préparer |
-   | facture `draft` | Brouillon |
-   | facture `validated` | Validée |
-   | facture `cancelled` | Annulée |
-   | non `due`, sans facture, `periodStart` connu | Non facturé depuis le { date } |
+   | Cas | Libellé | Ligne |
+   |---|---|---|
+   | `due`, sans facture | À préparer | du mois |
+   | facture dont `periodStart` est dans le mois : `draft`, `validated`, `cancelled` | Brouillon, Validée, Annulée | du mois |
+   | facture commencée **avant** le mois | le même état, et « Dans les factures de { mois } », lien vers ce mois | pour information |
+   | non `due`, sans facture, `periodStart` connu | Non facturé depuis le { date }, lien vers le mois où la période commence, seul où elle se prépare | pour information |
+
+   L'appartenance au mois (D9) se juge sur `invoice.periodStart`, jamais sur `due` : une facture reste de son mois même si
+   les dates du bail ont changé depuis. Une ligne pour information ne compte dans aucun total, aucun nombre, aucun des
+   trois gestes, et ne porte pas la pastille d'adresse.
 
    Remarques en pastille, sur la même ligne : « Ordre permanent », « Adresse incomplète »
-   (`tenantAddressIncomplete`), « Bail archivé », « Code TVA à revoir » (texte de `vatCodeIssueText`, réemployé). Les baux sans facture due ce mois et déjà en ordre ne
-   disparaissent pas : ils portent l'état de leur facture. Vide : « Aucun loyer pour ce mois. ».
+   (`tenantAddressIncomplete`), « Bail archivé », « Code TVA à revoir » (texte de `vatCodeIssueText`, réemployé). Vide :
+   « Aucun loyer pour ce mois. ».
 
    **Le montant** est celui du serveur, jamais refait à l'écran : `netAmount` pour « À préparer », `invoice.totalNet` pour
-   « Brouillon » et « Validée ». « Annulée », « Non facturé depuis le… » et un montant nul (`null`) affichent « — ».
+   « Brouillon » et « Validée » du mois. « Annulée », toute ligne pour information et un montant nul (`null`) affichent
+   « — ».
 
    **Le total du mois** (`month-total`), au pied du tableau, toutes pages comprises : une ligne par état, *À préparer*,
    *Brouillon*, *Validée*, avec son nombre et sa somme, puis le total. **Tout montant affiché y compte, et lui seul** : on
-   peut le refaire en additionnant la colonne. Une fonction pure, `totauxDuMois(lignes)`, l'établit en `Big` sur les
-   chaînes du serveur, sans passer par un `Number` ; l'écran a toutes les lignes, l'API n'en demande pas plus. Une phrase
-   dit que les montants sont hors TVA et que les factures annulées n'y comptent pas.
+   peut le refaire en additionnant la colonne, et les totaux de mois successifs s'additionnent. Une fonction pure,
+   `totauxDuMois(lignes)`, l'établit en `Big` sur les chaînes du serveur, sans passer par un `Number` ; l'écran a toutes
+   les lignes, l'API n'en demande pas plus. **Sous le total**, une phrase (`month-total-note`) dit ce qu'il compte :
+   montants hors TVA, sans les factures annulées ; « À préparer » compte aussi un loyer que Kesh ne pourra pas préparer,
+   ou que l'on a facturé à la main.
 4. **AC-4 — Année TVA non réglée** (`vatYearNotSet`) : avis en tête, avec un lien vers les paramètres TVA, et *Préparer*
    éteint avec la raison en bulle.
 5. **AC-5 — Rien ne s'écrit avant un clic** : ouvrir l'écran ou changer de mois n'envoie que le `GET` de l'état ; ni le
@@ -114,15 +125,19 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 ### Les trois gestes
 
 6. **AC-6 — Un seul bouton plein**, celui de l'étape où l'on est : *Préparer* tant qu'un loyer est à préparer, sinon
-   *Valider* tant qu'il reste un brouillon, sinon *Télécharger le PDF*. Les autres, s'ils ont un objet, sont en contour. Une
-   phrase sous les boutons dit ce que fait l'étape. Consultation ne voit ni *Préparer* ni *Valider* ; elle voit le PDF,
-   comme elle télécharge déjà celui d'une facture.
+   *Valider* tant qu'il reste un brouillon, sinon *Télécharger le PDF*. Une fois une préparation aboutie pour ce mois sur
+   cette page, un loyer encore « À préparer » a été refusé : il ne retient plus l'étape, et *Valider*, ou le PDF, passe en
+   plein. Les autres boutons, s'ils ont un objet, sont en contour. Une phrase sous les boutons dit ce que fait l'étape.
+   Consultation ne voit ni *Préparer* ni *Valider* ; elle voit le PDF, comme elle télécharge déjà celui d'une facture.
 7. **AC-7 — Préparer** (`month-prepare`, « Préparer { $count } factures ») : sans confirmation, les factures sont des
-   brouillons. Pendant l'envoi, les trois boutons sont éteints et l'action dit « Préparation… ». Ensuite, l'état du mois se
-   relit et le compte rendu s'affiche.
-8. **AC-8 — Valider** (`month-validate`, « Valider { $count } brouillons ») : porte sur les brouillons de loyer affichés
-   pour ce mois, toutes pages comprises, 500 au plus par clic. **Confirmation** en question, avec le nombre, le total net
-   des brouillons **envoyés** (`totauxDuMois`, sur eux seuls) et la conséquence : chaque facture reçoit un numéro et entre dans les comptes.
+   brouillons. Pendant l'envoi, les trois boutons sont éteints et l'action dit « Préparation… ». Ensuite, l'état du mois
+   se relit et le compte rendu s'affiche.
+8. **AC-8 — Valider** (`month-validate`, « Valider { $count } brouillons ») : porte sur les brouillons **du mois** (D9),
+   toutes pages comprises, 500 au plus par clic, chacun avec la **version affichée** (80-5a-bis, AC-2). **Confirmation**
+   en question, avec le nombre, le total net des brouillons **envoyés** (`totauxDuMois`, sur eux seuls) et la
+   conséquence : chaque facture reçoit un numéro et entre dans les comptes. Un brouillon changé depuis l'affichage
+   revient sous
+   *Refusées* ; l'état relu montre son montant neuf, et l'on revalide en l'ayant vu.
 9. **AC-9 — Issue inconnue** (réseau coupé, délai dépassé, 5xx global) : aucun rejeu automatique ; l'écran relit l'état du
    mois et dit que l'opération a pu aboutir en partie et peut se relancer sans doubler une facture. Délai
    `LONG_OPERATION_TIMEOUT_MS`, `retry: false`.
@@ -130,21 +145,25 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 ### Le compte rendu
 
 10. **AC-10 — Bail par bail** (`month-report`, `role="status"`) : le nombre de réussites, puis, seulement s'ils ont un
-    contenu, *Refusées*, *À contrôler* (avertissements), *Déjà facturés* (`LEASE_PERIOD_ALREADY_INVOICED`), *Pas de facture
-    ce mois* (`notDue`, avec la prochaine période). Chaque ligne nomme le locataire et l'objet, pris dans l'état du mois,
-    et mène où l'on corrige : le bail, la facture, le contact ou les paramètres TVA. *Déjà facturés* n'est pas une erreur,
-    ni par le ton ni par la place. Un bail absent de l'état relu se nomme par son numéro. Le compte rendu vit sur la page :
-    un rechargement l'efface, l'état du mois reste.
-11. **AC-11 — Un libellé par code**, par une seule table (`lease-batch-labels.ts`, patron de `reminder-error-label.ts`).
-    Codes de la préparation, avertissements et codes de la validation : § *Textes*. Un code absent de la table s'affiche
-    « Refusée ({ $code }) », jamais une ligne vide. Un test lit la liste des codes **depuis `docs/api-external.md`** et
-    exige que chacun ait son libellé : la table ne se prouve pas par elle-même.
+    contenu, *Refusées*, *À contrôler* (avertissements), *Déjà facturés* (`LEASE_PERIOD_ALREADY_INVOICED`), *Pas de
+    facture ce mois* (`notDue`, avec la prochaine période). Chaque ligne nomme le locataire et l'objet, pris dans l'état
+    du mois, et mène où l'on corrige : le bail, la facture, le contact ou les paramètres TVA. *Déjà facturés* n'est pas
+    une erreur, ni par le ton ni par la place. Un bail absent de l'état relu se nomme par son numéro. Le compte rendu
+    vit sur la page : un rechargement l'efface, l'état du mois reste.
+11. **AC-11 — Dire chaque refus**, par une seule fonction (`lease-batch-labels.ts`, patron de `reminder-error-label.ts`),
+    dans cet ordre : la **table**, pour les codes propres au lot, les avertissements et les codes où une suite aide
+    (§ *Textes*) ; sinon le **`message` du serveur**, déjà traduit dans la langue de l'écran, seul à distinguer des causes
+    qui partagent un code (`INVALID_INPUT`, `CONFIGURATION_REQUIRED`) et à porter bornes et comptes (`PERIOD_LOCKED`,
+    `ACCOUNT_FROZEN`…) ; sinon « Refusée ({ $code }) », jamais une ligne vide. Le guide de l'API liste à part les codes
+    **sans message** : un test lit cette liste **depuis `docs/api-external.md`** et exige que chacun ait son libellé — la
+    table ne se prouve pas par elle-même.
 12. **AC-12 — Client coché** : une réussite de validation dont `contactMarkedClient` est vrai le dit.
 
 ### Le PDF du lot
 
 13. **AC-13 — Deux lectures, une seule fonction.** `documents_du_mois(ctx, mois)` prend les factures de loyer **validées**
-    dont la période couvre le mois, par identifiant croissant, et rend les documents imprimables et les absentes. Deux
+    dont la période **commence** ce mois-là (D9), par identifiant croissant, et sépare les imprimables des absentes. Elle
+    traite un document à la fois : le sommaire **ne garde pas** les octets. Deux
     routes l'appellent, aux mêmes rôles et aux mêmes clés que `GET /api/v1/invoices/{id}/pdf` :
     - `GET /api/v1/leases/invoices/pdf/contents?month=AAAA-MM`, le **sommaire** : `{ month, complete, printable:
       [{ invoiceId, invoiceNumber }], absent: [{ invoiceId, invoiceNumber, leaseId, reason, errorCode, message }] }`.
@@ -157,36 +176,44 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     comme un téléchargement ordinaire, et le second relit les mêmes octets. Le fichier assemblé n'est ni stocké ni figé :
     c'est une copie d'impression.
 14. **AC-14 — Absentes.** La facture d'un bail à ordre permanent, sans la rendre. Et toute facture que `get_or_freeze`
-    refuse pour une cause **qui lui est propre** : adresse incomplète, caractère refusé par la QR-facture, compte bancaire
-    absent, trop de lignes, fichier figé perdu (`410`) ou **altéré** (`INVOICE_PDF_INTEGRITY` ; le module expose cette
-    cause au lot, sans changer la réponse de la route d'une facture). Son code et son **message** viennent du helper de la
-    80-5a (AC-11). Aucune règle d'adresse ne s'ajoute : une facture dont le PDF est déjà figé s'imprime quelle que soit
-    l'adresse d'aujourd'hui. Les 5xx de l'installation restent globaux : ni sommaire ni fichier.
-15. **AC-15 — L'écran dit ce qui manque.** *Avant le clic*, sous le bouton : les absentes déjà connues (ordre permanent,
-    adresse incomplète) et, s'il en reste, le nombre de brouillons qui n'y seront pas. *Au clic* : l'écran lit d'abord le
-    sommaire, remplace cette liste par celle du serveur — facture, locataire, cause, lien vers la facture ou le contact —,
-    **puis** demande le fichier. Si `complete` est faux, un avis (`month-pdf-incomplete`, `role="alert"`) dit « Le fichier
-    est incomplet : { included } factures sur { total }. » ; il reste affiché jusqu'au téléchargement suivant ou au
-    changement de mois. `total` compte les imprimables et les `notPrintable`, sans les ordres permanents, dont l'absence
-    est voulue. **Aucune facture imprimable** : pas de fichier ; l'écran s'arrête au sommaire et le dit, avec la liste ; la
-    route du fichier, appelée seule, répond `409 LEASE_BATCH_PDF_EMPTY`. Le bouton est éteint, avec la raison, quand l'état
-    du mois suffit à le savoir. Plus de 500 factures : `400 LEASE_BATCH_PDF_TOO_LARGE` aux deux routes, avant tout rendu,
-    pour protéger la mémoire. Le sommaire en échec : pas de fichier, l'erreur seule.
-16. **AC-16 — L'assemblage** : `kesh-qrbill`, module `assemblage`, `assembler(&[Vec<u8>]) -> Result<Vec<u8>, QrBillError>`,
-    fonction pure par `printpdf::lopdf`. Toutes les pages, dans l'ordre, format A4 gardé ; le contenu de chaque page est
-    **inchangé**, bulletin compris ; un seul document rend ses propres octets. Un document illisible : erreur, jamais une
-    page de moins. L'appel tourne hors du fil asynchrone (`spawn_blocking`).
-17. **AC-17 — Registre et guide** : les deux routes au registre (`LIB_ROUTES`) ; elles écrivent au premier rendu malgré le
-    `GET`, comme celle d'une facture, et le registre le dit de la même façon. `docs/api-external.md` : les deux routes,
-    leurs refus, les absentes et leurs raisons ; un client **lit le sommaire avant le fichier**, qui ne porte que les
-    factures imprimables et dont le nom dit s'il est incomplet.
+    refuse pour une cause **qui lui est propre**. *Le partage* : toute erreur **4xx** (adresse incomplète, caractère
+    refusé par la QR-facture, compte bancaire absent, trop de lignes, fichier figé perdu, facture annulée, dévalidée ou
+    changée entre-temps…), plus deux erreurs que la route d'une facture rend en 5xx : le fichier figé **altéré**
+    (`INVOICE_PDF_INTEGRITY` ; le module expose cette cause au lot, sans changer la réponse de cette route) et
+    `PDF_GENERATION_FAILED`. Toute **autre 5xx** est globale : ni sommaire ni fichier. Le code et le **message**
+    viennent du helper de la 80-5a (AC-11). Aucune règle d'adresse ne s'ajoute : une facture dont le PDF est déjà figé
+    s'imprime quelle que soit l'adresse d'aujourd'hui.
+15. **AC-15 — L'écran dit ce qui manque.** *Avant le clic*, sous le bouton : les absentes du mois (D9) déjà connues (ordre
+    permanent, adresse incomplète) et, s'il en reste, le nombre de brouillons du mois qui n'y seront pas. *Au clic* :
+    l'écran lit d'abord le sommaire, remplace cette liste par celle du serveur — facture, locataire, cause, lien vers la
+    facture ou le contact —, **puis** demande le fichier. Si `complete` est faux, un avis (`month-pdf-incomplete`,
+    `role="alert"`) dit « Fichier incomplet. Factures imprimées : { included } sur { total }. » ; il s'affiche aussi si
+    le **nom du fichier reçu** porte « incomplet » alors que le sommaire était complet, et reste affiché jusqu'au
+    téléchargement suivant ou au changement de mois. `total` compte les imprimables et les `notPrintable`, sans les
+    ordres permanents, dont l'absence est voulue. **Aucune facture imprimable** : pas de fichier ; l'écran s'arrête au
+    sommaire et le dit, avec la liste ; la route du fichier, appelée seule, répond `409 LEASE_BATCH_PDF_EMPTY`. Le
+    bouton est éteint, avec la raison, quand l'état du mois suffit à le savoir. Plus de 500 factures : `400
+    LEASE_BATCH_PDF_TOO_LARGE` aux deux routes, avant tout rendu, pour protéger la mémoire. Le sommaire en échec : pas
+    de fichier, l'erreur seule.
+16. **AC-16 — L'assemblage** : `kesh-qrbill`, module `assemblage`, `assembler(&[Vec<u8>]) -> Result<Vec<u8>,
+    QrBillError>`, fonction pure par `printpdf::lopdf`. Toutes les pages, dans l'ordre, format A4 gardé ; le contenu de
+    chaque page est **inchangé**, bulletin compris ; un seul document rend ses propres octets. Un document illisible :
+    erreur, jamais une page de moins. L'appel tourne hors du fil asynchrone (`spawn_blocking`).
+17. **AC-17 — Registre et guide** : le registre des routes ne balaie pas les `GET` ; les deux routes, qui écrivent au
+    premier rendu, se nomment donc à côté de `GET /invoices/{id}/pdf` dans ses commentaires d'angle mort
+    (`audit_route_registry.rs`, point (v) et commentaire de `invoice_pdf::get_invoice_pdf`), et le compte du registre ne
+    change pas. `docs/api-external.md` : les deux routes, leurs refus, les absentes et leurs raisons ; un client **lit le
+    sommaire avant le fichier**, qui ne porte que les factures imprimables et dont le nom dit s'il est incomplet.
 
 ### Le brouillon né du lot
 
 18. **AC-18 — Ce qui s'éteint** dans `InvoiceForm` quand `leaseId` n'est pas nul : contact, date, échéance, conditions,
     autoliquidation et projet, quantité, taux et compte de chaque ligne sont désactivés ; *Monter*, *Descendre*,
     *Supprimer* et les trois boutons d'ajout **ne s'affichent pas**. Restent ouverts : la désignation, le prix unitaire,
-    et le code TVA **d'une ligne enregistrée sans code**, qui se propose et se change jusqu'à l'enregistrement. Une fonction
+    et le code TVA **d'une ligne enregistrée sans code**, qui se propose et se change jusqu'à l'enregistrement. Le code
+    TVA d'une ligne **enregistrée avec un code** est désactivé, et « Appliquer » d'un code proposé
+    (`invoice-line-vat-proposal-apply-{i}`) ne s'y affiche pas ; « Revenir à la proposition » de l'autoliquidation
+    (`invoice-reverse-charge-reset`) ne s'affiche pas non plus. Une fonction
     pure (`champsVerrouilles(invoice, ligne)`) le dit ; elle vaut aussi après *Recharger* sur un conflit de version.
 19. **AC-19 — Et l'écran dit pourquoi** (`invoice-lease-note`) : une phrase en tête, avec un lien vers le bail ; elle dit
     aussi que le brouillon ne suit pas la fiche, et qu'un administrateur peut l'effacer pour le refaire. Enregistrer sans
@@ -224,6 +251,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `state-validated` | Validée | Validiert | Convalidata | Validated |
 | `state-cancelled` | Annulée | Storniert | Annullata | Cancelled |
 | `state-missed` | Non facturé depuis le { $date } | Nicht verrechnet seit { $date } | Non fatturato dal { $date } | Not invoiced since { $date } |
+| `state-other-month` | Dans les factures de { $month } | In den Rechnungen von { $month } | Nelle fatture di { $month } | In the invoices for { $month } |
 | `badge-address` | Adresse incomplète | Adresse unvollständig | Indirizzo incompleto | Incomplete address |
 | `badge-archived` | Bail archivé | Mietvertrag archiviert | Contratto archiviato | Archived lease |
 | `vat-year` | L’année TVA de ce mois n’est pas réglée : réglez-la, puis préparez les factures. | Das MWST-Jahr dieses Monats ist nicht eingestellt: Stellen Sie es ein und bereiten Sie dann die Rechnungen vor. | L’anno IVA di questo mese non è impostato: impostatelo, poi preparate le fatture. | The VAT year of this month is not set: set it, then prepare the invoices. |
@@ -239,16 +267,16 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `validating` | Validation… | Wird validiert… | Convalida… | Validating… |
 | `pdf` | Télécharger le PDF du mois | PDF des Monats herunterladen | Scaricare il PDF del mese | Download the PDF of the month |
 | `total` | Total du mois | Total des Monats | Totale del mese | Total for the month |
-| `total-note` | Montants hors TVA. Les factures annulées n’y comptent pas. | Beträge ohne MWST. Stornierte Rechnungen zählen nicht mit. | Importi IVA esclusa. Le fatture annullate non vi sono comprese. | Amounts excluding VAT. Cancelled invoices are not counted. |
+| `total-note` | Montants hors TVA, sans les factures annulées. « À préparer » compte aussi un loyer que Kesh ne pourra pas préparer, ou que vous avez facturé à la main. | Beträge ohne MWST, ohne stornierte Rechnungen. «Vorzubereiten» zählt auch einen Mietzins mit, den Kesh nicht vorbereiten kann oder den Sie von Hand verrechnet haben. | Importi IVA esclusa, senza le fatture annullate. «Da preparare» comprende anche una pigione che Kesh non potrà preparare, o che avete fatturato a mano. | Amounts excluding VAT, without cancelled invoices. "To prepare" also counts a rent that Kesh will not be able to prepare, or that you invoiced by hand. |
 | `pdf-help` | Un seul fichier, à imprimer : une facture après l’autre. | Eine einzige Datei zum Drucken: eine Rechnung nach der anderen. | Un solo file da stampare: una fattura dopo l’altra. | A single file to print: one invoice after another. |
 | `pdf-loading` | Assemblage… | Wird zusammengestellt… | Assemblaggio… | Assembling… |
 | `pdf-none` | Aucune facture validée à imprimer pour ce mois. | Keine validierte Rechnung zum Drucken für diesen Monat. | Nessuna fattura convalidata da stampare per questo mese. | No validated invoice to print for this month. |
 | `pdf-absent` | Absentes du PDF : | Nicht im PDF: | Assenti dal PDF: | Not in the PDF: |
-| `pdf-absent-standing` | { $tenant } : paie par ordre permanent. | { $tenant }: zahlt per Dauerauftrag. | { $tenant }: paga con ordine permanente. | { $tenant }: pays by standing order. |
-| `pdf-absent-address` | { $tenant } : adresse incomplète. Complétez le contact. | { $tenant }: Adresse unvollständig. Ergänzen Sie den Kontakt. | { $tenant }: indirizzo incompleto. Completate il contatto. | { $tenant }: incomplete address. Complete the contact. |
+| `pdf-absent-standing` | { $tenant }, { $unit } : paie par ordre permanent. | { $tenant }, { $unit }: zahlt per Dauerauftrag. | { $tenant }, { $unit }: paga con ordine permanente. | { $tenant }, { $unit }: pays by standing order. |
+| `pdf-absent-address` | { $tenant }, { $unit } : adresse incomplète. Complétez le contact. | { $tenant }, { $unit }: Adresse unvollständig. Ergänzen Sie den Kontakt. | { $tenant }, { $unit }: indirizzo incompleto. Completate il contatto. | { $tenant }, { $unit }: incomplete address. Complete the contact. |
 | `pdf-absent-cause` | Facture { $number }, { $tenant } : { $cause } | Rechnung { $number }, { $tenant }: { $cause } | Fattura { $number }, { $tenant }: { $cause } | Invoice { $number }, { $tenant }: { $cause } |
 | `pdf-drafts-one` / `-other` | { $count } brouillon n’y figure pas : validez-le d’abord. / { $count } brouillons n’y figurent pas : validez-les d’abord. | { $count } Entwurf fehlt darin: Validieren Sie ihn zuerst. / { $count } Entwürfe fehlen darin: Validieren Sie sie zuerst. | { $count } bozza non vi figura: convalidatela prima. / { $count } bozze non vi figurano: convalidatele prima. | { $count } draft is not included: validate it first. / { $count } drafts are not included: validate them first. |
-| `pdf-incomplete` | Le fichier est incomplet : { $included } factures sur { $total }. Corrigez les absentes, puis téléchargez-le de nouveau. | Die Datei ist unvollständig: { $included } von { $total } Rechnungen. Korrigieren Sie die fehlenden und laden Sie sie erneut herunter. | Il file è incompleto: { $included } fatture su { $total }. Correggete quelle assenti, poi scaricatelo di nuovo. | The file is incomplete: { $included } of { $total } invoices. Correct the missing ones, then download it again. |
+| `pdf-incomplete` | Fichier incomplet. Factures imprimées : { $included } sur { $total }. Corrigez les absentes, puis téléchargez-le de nouveau. | Datei unvollständig. Gedruckte Rechnungen: { $included } von { $total }. Korrigieren Sie die fehlenden und laden Sie die Datei erneut herunter. | File incompleto. Fatture stampate: { $included } su { $total }. Correggete quelle assenti, poi scaricatelo di nuovo. | Incomplete file. Invoices printed: { $included } of { $total }. Correct the missing ones, then download it again. |
 | `pdf-nothing` | Aucun fichier : aucune facture de ce mois ne peut s’imprimer. | Keine Datei: Keine Rechnung dieses Monats lässt sich drucken. | Nessun file: nessuna fattura di questo mese può essere stampata. | No file: no invoice for this month can be printed. |
 | `unknown` | L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt. Hier ist der aktuelle Stand des Monats; Sie können ihn wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte. Ecco lo stato attuale del mese; potete rilanciarla, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded. Here is the current state of the month; you can run it again, no invoice will be made twice. |
 
@@ -286,17 +314,17 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `VAT_CODE_REQUIRED` | Une ligne n’a pas de code TVA : ouvrez le brouillon et choisissez-en un. | Einer Zeile fehlt der MWST-Code: Öffnen Sie den Entwurf und wählen Sie einen. | Una riga non ha codice IVA: aprite la bozza e sceglietene uno. | A line has no VAT code: open the draft and choose one. |
 | `INVOICE_NOT_FOUND` | Cette facture n’existe plus. | Diese Rechnung existiert nicht mehr. | Questa fattura non esiste più. | This invoice no longer exists. |
 | `LEASE_INVOICE_NOT_FROM_LEASE` | Cette facture n’est pas une facture de loyer : validez-la depuis sa fiche. | Diese Rechnung ist keine Mietzinsrechnung: Validieren Sie sie auf ihrer Seite. | Questa fattura non è una fattura di pigione: convalidatela dalla sua scheda. | This invoice is not a rent invoice: validate it from its own page. |
-| `OPTIMISTIC_LOCK_CONFLICT` | La fiche ou la facture a changé entre-temps : relancez. | Das Blatt oder die Rechnung wurde inzwischen geändert: Wiederholen Sie den Vorgang. | La scheda o la fattura è cambiata nel frattempo: rilanciate. | The record or the invoice has changed in the meantime: run it again. |
+| `OPTIMISTIC_LOCK_CONFLICT` | La fiche ou la facture a changé entre-temps : contrôlez-la, puis relancez. | Das Blatt oder die Rechnung wurde inzwischen geändert: Prüfen Sie es und wiederholen Sie den Vorgang. | La scheda o la fattura è cambiata nel frattempo: controllatela, poi rilanciate. | The record or the invoice has changed in the meantime: check it, then run it again. |
+| `ILLEGAL_STATE_TRANSITION` | Cette facture n’est plus un brouillon, ou son projet est archivé. | Diese Rechnung ist kein Entwurf mehr, oder ihr Projekt ist archiviert. | Questa fattura non è più una bozza, o il suo progetto è archiviato. | This invoice is no longer a draft, or its project is archived. |
 | `DATABASE_ERROR` | Erreur technique : relancez. | Technischer Fehler: Wiederholen Sie den Vorgang. | Errore tecnico: rilanciate. | Technical error: run it again. |
 | `LEASE_TENANT_ADDRESS_INCOMPLETE` | Adresse incomplète : la facture ne pourra pas s’imprimer. Complétez le contact. | Adresse unvollständig: Die Rechnung kann nicht gedruckt werden. Ergänzen Sie den Kontakt. | Indirizzo incompleto: la fattura non potrà essere stampata. Completate il contatto. | Incomplete address: the invoice cannot be printed. Complete the contact. |
 | `LEASE_OTHER_INVOICE_IN_PERIOD` | Une autre facture du même locataire porte déjà un loyer dans cette période : contrôlez qu’il n’est pas facturé deux fois. | Eine andere Rechnung desselben Mieters enthält bereits einen Mietzins in dieser Periode: Prüfen Sie, dass er nicht doppelt verrechnet wird. | Un’altra fattura dello stesso inquilino porta già una pigione in questo periodo: controllate che non sia fatturata due volte. | Another invoice of the same tenant already includes a rent in this period: check that it is not invoiced twice. |
 | `VAT_DOCUMENT_NOT_CODED` | La facture n’a pas de code TVA. | Die Rechnung hat keinen MWST-Code. | La fattura non ha codice IVA. | The invoice has no VAT code. |
 | (inconnu) | Refusée ({ $code }) | Abgelehnt ({ $code }) | Rifiutata ({ $code }) | Refused ({ $code }) |
 
-Les autres refus d'une validation (exercice absent ou clos, compte de débiteurs non réglé, facture qui n'est plus un
-brouillon, total nul, trop de lignes pour le PDF) se relèvent au T0 dans `validate_invoice_handler` et le guide de l'API,
-et reçoivent chacun leur libellé, sur le même modèle. Où un message du serveur existe dans les catalogues sous une clé
-partagée (`error-*`), il se réemploie.
+Tout autre refus s'affiche avec le message du serveur (AC-11) : exercice absent ou clos, écritures
+verrouillées, compte gelé, réglage de facturation manquant, total nul, trop de lignes pour le PDF. Le T0 relit ces
+messages ; celui qui ne dirait pas quoi faire reçoit une ligne dans la table.
 
 **PDF, serveur** (`error-lease-batch-pdf-*`) :
 
@@ -310,7 +338,7 @@ partagée (`error-*`), il se réemploie.
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `leases-month-link` | Factures du mois | Rechnungen des Monats | Fatture del mese | Invoices of the month |
-| `invoice-lease-note` | Cette facture vient du lot des loyers. Seuls le texte et le prix des lignes se modifient ; le reste vient de la fiche de bail. Elle ne suit pas les changements faits ensuite sur la fiche : pour la refaire, un administrateur l’efface, puis le lot se relance. | Diese Rechnung stammt aus dem Mietzinslauf. Nur Text und Preis der Zeilen lassen sich ändern; der Rest kommt vom Mietvertragsblatt. Spätere Änderungen am Blatt übernimmt sie nicht: Um sie neu zu erstellen, löscht sie ein Administrator, dann wird der Lauf wiederholt. | Questa fattura proviene dal lotto delle pigioni. Si modificano solo il testo e il prezzo delle righe; il resto viene dalla scheda di locazione. Non segue le modifiche fatte in seguito sulla scheda: per rifarla, un amministratore la elimina, poi si rilancia il lotto. | This invoice comes from the rent batch. Only the text and price of the lines can be changed; the rest comes from the lease record. It does not follow later changes to the record: to redo it, an administrator deletes it, then the batch is run again. |
+| `invoice-lease-note` | Cette facture vient du lot des loyers. Seuls le texte et le prix des lignes se modifient ; le reste vient de la fiche de bail. Elle ne suit pas les changements faits ensuite sur la fiche : pour la refaire, un administrateur l’efface, puis le lot se relance. | Diese Rechnung stammt aus den «Rechnungen des Monats». Nur Text und Preis der Zeilen lassen sich ändern; der Rest kommt vom Mietvertragsblatt. Spätere Änderungen am Blatt übernimmt sie nicht: Um sie neu zu erstellen, löscht sie ein Administrator, dann bereiten Sie die Rechnungen des Monats erneut vor. | Questa fattura proviene dal lotto delle pigioni. Si modificano solo il testo e il prezzo delle righe; il resto viene dalla scheda di locazione. Non segue le modifiche fatte in seguito sulla scheda: per rifarla, un amministratore la elimina, poi si rilancia il lotto. | This invoice comes from the rent batch. Only the text and price of the lines can be changed; the rest comes from the lease record. It does not follow later changes to the record: to redo it, an administrator deletes it, then the batch is run again. |
 | `invoice-lease-note-link` | Ouvrir la fiche de bail | Mietvertragsblatt öffnen | Aprire la scheda di locazione | Open the lease record |
 
 ## Tests et mutations
@@ -320,25 +348,35 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
 - **`kesh-qrbill`**, `assemblage` : `assemble_trois_documents_dans_l_ordre` (pages comptées, texte de chacune) ;
   `contenu_de_chaque_page_inchange` (flux de contenu comparé à l'original, polices et images résolues) ;
   `facture_de_plusieurs_pages` ; `un_seul_document_rend_ses_octets` ; `document_illisible_refuse`.
-- **`kesh-api`**, `tests/lease_invoices_pdf_e2e.rs` : `pdf_du_mois_assemble_les_validees` ; `brouillon_et_annulee_absents` ;
-  `ordre_permanent_absent` (et `complete` reste vrai) ; `adresse_incomplete_absente` ;
-  `adresse_effacee_apres_emission_presente` ; `une_facture_non_imprimable_ecartee_et_nommee` (caractère refusé : les autres
-  sont au fichier, l'absente au sommaire avec son message) ; `fichier_fige_perdu_ou_altere_ecarte` ;
-  `sommaire_et_fichier_concordent` (les numéros lus dans le texte du PDF sont exactement ceux de `printable`) ;
-  `le_nom_du_fichier_dit_incomplet` ; `toutes_non_imprimables_aucun_fichier` ; `aucune_facture_a_imprimer` ;
+- **`kesh-api`**, `tests/lease_invoices_pdf_e2e.rs` : `pdf_du_mois_assemble_les_validees` ;
+  `trimestre_imprime_une_seule_fois` (janvier à mars : présent en janvier, absent du sommaire et du fichier de février
+  et de mars) ; `plus_de_500_factures_refusees` (borne jugée par une fonction pure, 500 et 501, appelée avant tout
+  rendu) ; `brouillon_et_annulee_absents` ; `ordre_permanent_absent` (et `complete` reste vrai) ;
+  `adresse_incomplete_absente` ; `adresse_effacee_apres_emission_presente` ;
+  `une_facture_non_imprimable_ecartee_et_nommee` (caractère refusé : les autres sont au fichier, l'absente au sommaire
+  avec son message) ; `fichier_fige_perdu_ou_altere_ecarte` ; `sommaire_et_fichier_concordent` (les numéros lus dans le
+  texte du PDF sont exactement ceux de `printable`) ; `le_nom_du_fichier_dit_incomplet` ;
+  `toutes_non_imprimables_aucun_fichier` ; `aucune_facture_a_imprimer` ; `generation_en_echec_ecarte_la_facture` et
+  `panne_de_lecture_reste_globale` (le partage de l'AC-14, sur sa fonction pure) ;
   `octets_figes_inchanges_apres_le_lot` (empreintes avant et après) ; `autre_societe_absente` ; droits, clé de lecture,
   mois hors bornes.
-- **Vitest** : `lease-month.test.ts` (`etatDeLigne`, bornes du mois, bouton plein selon l'étape, absentes connues
-  du PDF ; `totauxDuMois` : trois états, annulée et montant nul hors du total, « 0.10 » plus « 0.20 » exactement égal
-  à « 0.3 », avant tout arrondi d'affichage ; plus de cinquante lignes),
-  `lease-batch-labels.test.ts` (tous les codes du guide), `leases-month-page.test.ts` (aucun `POST` à l'ouverture, envoi
-  verrouillé, issue inconnue, Consultation, compte rendu, `vatYearNotSet`, total de la confirmation limité aux brouillons
-  envoyés ; PDF : sommaire lu avant le fichier, avis d'incomplet, aucun appel du fichier sans imprimable), `InvoiceForm.lease.test.ts` (chaque contrôle
-  de l'AC-18, ligne sans code, rechargement après conflit, brouillon ordinaire inchangé).
+- **Vitest** : `lease-month.test.ts` (`etatDeLigne`, dont la facture commencée plus tôt et celle dont le bail n'est plus
+  `due` ; bornes du mois ; bouton plein selon l'étape, dont un loyer refusé après une préparation ; absentes connues du
+  PDF ; `totauxDuMois` : nombre et somme des trois états ; un trimestre compte 4500 en janvier et rien en février ni en
+  mars ; annulée et montant nul hors du total ; « 0.10 » plus « 0.20 » exactement égal à « 0.3 », avant tout arrondi
+  d'affichage ; plus de cinquante lignes) ; `lease-batch-labels.test.ts` (tous les codes sans message du guide ; message
+  du serveur pour un code hors table ; repli sans message) ; `leases-month-page.test.ts` (aucun `POST` à l'ouverture,
+  envoi verrouillé, versions affichées envoyées, issue inconnue, Consultation, compte rendu, client coché nommé,
+  `vatYearNotSet` ; 501 brouillons : 500 envoyés, total de la confirmation limité à eux ; PDF : sommaire lu avant le
+  fichier, avis d'incomplet par le sommaire et par le nom du fichier, aucun appel du fichier sans imprimable) ;
+  `InvoiceForm.lease.test.ts` (chaque contrôle de l'AC-18, « Appliquer » et « Revenir à la proposition » compris, ligne
+  sans code, rechargement après conflit, brouillon ordinaire inchangé).
 - **E2E**, `frontend/tests/e2e/leases-month.spec.ts` : `du mois à l'imprimé` (aperçu avec ses montants et son
-  total, préparer, total inchangé, compte rendu, valider avec confirmation, PDF dont le texte porte les deux numéros, par `helpers/pdf.ts`) ; `relancer ne refait rien` ; `trimestre
-  non dû` ; `adresse incomplète et ordre permanent absents du PDF, nommés à l'écran` ; `fichier incomplet : avis et nom du fichier` ; `brouillon du lot : prix modifié,
-  reste éteint` et `enregistrer sans rien changer` ; `Consultation` ; `axe`.
+  total, préparer, total inchangé, compte rendu, valider avec confirmation, PDF dont le texte porte les deux numéros,
+  par `helpers/pdf.ts`) ; `relancer ne refait rien` ; `trimestre non dû` (en février : « Dans les factures de janvier »,
+  lien, total sans lui) ; `brouillon changé dans un autre onglet : refusé, montant neuf affiché` ; `adresse incomplète
+  et ordre permanent absents du PDF, nommés à l'écran` ; `fichier incomplet : avis et nom du fichier` ; `brouillon du
+  lot : prix modifié, reste éteint` et `enregistrer sans rien changer` ; `Consultation` ; `axe`.
 
 **Mutations** (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
@@ -362,14 +400,22 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
 | M16 | avis d'incomplet retiré | `leases-month-page.test.ts` |
 | M17 | total établi en `Number` | `lease-month.test.ts` (« 0.10 » plus « 0.20 ») |
 | M18 | total borné à la page affichée | `lease-month.test.ts` |
+| M19 | « commence » changé en « couvre » dans `documents_du_mois` | `trimestre_imprime_une_seule_fois` |
+| M20 | facture commencée plus tôt comptée au total | `lease-month.test.ts` |
+| M21 | total de la confirmation établi sur tous les brouillons | `leases-month-page.test.ts` |
+| M22 | borne de 500 factures retirée du PDF | `plus_de_500_factures_refusees` |
+| M23 | message du serveur ignoré pour un code hors table | `lease-batch-labels.test.ts` |
+| M24 | `PDF_GENERATION_FAILED` laissé en erreur globale | `generation_en_echec_ecarte_la_facture` |
 
 ## Recette visuelle
 
 Captures sur une base de démonstration, données inventées, hors du dépôt (`kesh-gate-logs/`), thème clair ; jointes au
 Dev Agent Record et au prompt de la revue. États à capturer :
 
-1. écran du mois, avec ses montants et son total : vide ; loyers à préparer ; en cours de préparation ; brouillons ; tout validé ; en erreur ;
-2. chaque état et chaque pastille du tableau ; « Non facturé depuis le… » ; dernier mois, « Mois suivant » éteint ;
+1. écran du mois, avec ses montants et son total : vide ; loyers à préparer ; en cours de préparation ; brouillons ;
+   tout validé ; en erreur ;
+2. chaque état et chaque pastille du tableau ; « Non facturé depuis le… » ; un trimestre vu en février, « Dans les
+   factures de janvier » ; dernier mois, « Mois suivant » éteint ;
 3. année TVA non réglée ;
 4. compte rendu : réussite seule ; les quatre rubriques remplies ; issue inconnue ;
 5. fenêtre de validation, avec son total ;
@@ -381,10 +427,13 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-5a, 80-5a-bis, 80-4c et 80-4c-bis **livrées** ; relever tous les codes
-  qu'une validation peut rendre ; annoncer au contributeur de la TVA la reprise d'`InvoiceForm.svelte` ; mesurer la taille
-  d'un PDF émis et celle d'un lot de cinquante, à consigner.
+- [ ] **T0 — Départ** : relire les 80-5a, 80-5a-bis, 80-4c et 80-4c-bis **livrées** ; relire les
+  messages qu'une validation peut rendre ; annoncer au contributeur de la TVA la reprise d'`InvoiceForm.svelte` ;
+  mesurer la taille d'un PDF émis et celle d'un lot de cinquante, à consigner.
 - [ ] **T1 — Tests rouges** ; commit.
+
+  *Ordre* : le serveur du PDF (T2, T3) ne dépend que de la 80-5a-bis ; il peut avancer avant les écrans, sans attendre la
+  80-4c-bis.
 - [ ] **T2 — Assemblage** dans `kesh-qrbill` (AC-16) ; commit.
 - [ ] **T3 — Sommaire et fichier du PDF** (AC-13, AC-14, refus de l'AC-15, AC-17) ; commit.
 - [ ] **T4 — Écran du mois**, gestes et compte rendu (AC-1 à AC-12), PDF à l'écran (AC-15) ; commit à chaque étape.
@@ -395,18 +444,20 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   **Une règle, une fois** :
   - où trouver l'écran ; mois ouvert d'abord ; ce que l'aperçu montre, et ce qu'il n'annonce pas (renvoi à la règle de
     l'état du mois) ; ouvrir l'écran n'écrit rien ;
-  - le total du mois : ce qui y compte (à préparer, brouillons, validées, hors TVA) et ce qui n'y compte pas (annulées) ;
-    une facture de plusieurs mois y compte entière dans chacun de ses mois, si bien que les totaux de mois successifs ne
-    s'additionnent pas ; un loyer que la préparation refuse y reste, « À préparer » ;
-  - préparer ne demande pas de confirmation, valider en demande une ; la validation prend tous les brouillons de loyer du
-    mois affiché, 500 par clic ;
+  - le total du mois : ce qui y compte (à préparer, brouillons, validées, hors TVA) et ce qui n'y compte pas (annulées)
+    ; un loyer que la préparation refuse, ou facturé à la main, y reste sous « À préparer » ;
+  - **une facture de plusieurs mois n'appartient qu'au mois où sa période commence** : il est seul à la compter, à la
+    valider et à l'imprimer ; les mois suivants la montrent pour information, avec un lien ;
+  - préparer ne demande pas de confirmation, valider en demande une ; la validation prend tous les brouillons du
+    mois affiché, 500 par clic, tels qu'ils sont affichés ; un brouillon changé entre-temps est refusé ;
   - le compte rendu ne se garde pas : l'état du mois, si ; que faire après une coupure ;
   - le PDF : les factures validées du mois, une par une dans un fichier ; **absentes** : ordre permanent, et toute facture
     qui ne peut pas s'imprimer (adresse incomplète, caractère refusé, compte bancaire absent, fichier émis perdu ou
-    altéré) ; l'écran les nomme avec leur cause, et le nom du fichier porte « incomplet » ; corriger, puis télécharger de
-    nouveau ; aucun fichier si rien ne s'imprime ; la facture à ordre permanent se télécharge depuis sa fiche ; le premier
-    téléchargement fige chaque facture (renvoi à la règle de la facturation) ; une facture annulée ou en brouillon n'y est
-    pas ; 500 au plus ;
+    altéré, par exemple) ; l'écran les nomme avec leur cause, et le nom du fichier porte « incomplet » ; corriger, puis
+    télécharger de nouveau ; aucun fichier si rien ne s'imprime ; la facture à ordre permanent se télécharge depuis sa
+    fiche ; le premier téléchargement fige chaque facture (renvoi à la règle de la facturation) ; une facture annulée ou
+    en brouillon n'y est pas ; 500 au plus ; un premier téléchargement long, coupé par le serveur frontal, se relance :
+    il reprend où il en était ;
   - brouillon né du lot : ce qui est éteint et pourquoi (renvoi à la règle de la 80-5a, sans la recopier) ;
   - droits : Comptable et Administrateur préparent et valident ; tout rôle voit l'état et télécharge le PDF ;
   - Kesh n'envoie pas le lot par e-mail et n'écrit aucun courrier ;
@@ -414,7 +465,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
   *Phrases à recontrôler* : R1955, R1957, R531, R554. Capture neuve de l'écran du mois, données inventées. Le PDF du
   manuel ne se commite pas ; brochure et fiche technique se relisent à la release, la fonction y étant neuve.
-- [ ] **T8 — Recette visuelle** et mutations M1 à M18 ; commit.
+- [ ] **T8 — Recette visuelle** et mutations M1 à M24 ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
   Dev Agent Record ; push de la branche `story/…`.
 
@@ -428,10 +479,11 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   fichier de la liste. Cas rare, écrit et non codé ; le nom du fichier, lui, est jugé au moment où il se fait.
 - **Le `GET` écrit** au premier rendu : c'est déjà le cas de la facture seule (arbitrage 8 de la 25-6-b). Un figement
   interrompu à mi-lot est sans conséquence, la relance adopte les documents figés.
-- **Les assertions sur le PDF** se font sur les flux de contenu, non sur l'image : la recette compare les bulletins à l'œil.
+- **Les assertions sur le PDF** se font sur les flux de contenu, non sur l'image : la recette compare les bulletins à
+  l'œil.
 - **Cas rares, écrits et non codés** : deux personnes qui préparent en même temps (le serveur refuse les doublons, le
-  second voit « Déjà facturés ») ; un mois de plus de 500 brouillons (on clique deux fois) ; un trimestre validé apparaît
-  dans le PDF de chacun de ses trois mois.
+  second voit « Déjà facturés ») ; un mois de plus de 500 brouillons (on clique deux fois) ; un prix de
+  ligne à quatre décimales, admis sur une facture, s'affiche à deux, et la colonne ne se refait plus au centime près.
 - **Angles morts assumés** : l'aperçu n'annonce pas un locataire archivé, un taux manquant ou le refus « plusieurs mois et
   code TVA » (80-5a-bis, AC-1) ; le compte rendu les dit. Les noms du compte rendu viennent de l'état relu.
 - **Périmètre exclu** : envoi du lot par e-mail ; courriers ; règlement et rapprochement (Epic 116) ; prorata, forfait,
@@ -439,6 +491,17 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   validée ; filtre « loyers » dans la liste des factures ; tableau de bord.
 - **Recoupements** : `InvoiceForm.svelte` et `VatCodeSelect` avec les Epics 86 et 87 du contributeur ; `kesh-qrbill` avec
   la story de #2218 ; catalogues et `sitesTotal` avec tout epic d'écran.
+- **Mémoire et durée** : 500 documents d'une centaine de kilo-octets au plus tiennent en mémoire ; la mesure du T0 le
+  confirme. Le premier sommaire fige, donc écrit : la configuration de serveur frontal donnée au manuel coupe à 300 s. La
+  relance adopte ce qui est déjà figé.
+
+### Charte
+
+- **Règles exercées** : TA4 à TA7 (cinquante lignes, liste vide, chargement, erreur), TA10 (mois et page dans l'adresse),
+  TA11 (ligne de total), BO2 (un seul bouton plein), BO6 (envoi), BO7 (rôle), ME5 (confirmation).
+- **Écarts laissés** : les deux champs de date d'`InvoiceForm` restent ceux du navigateur (FO6) ; sur un brouillon né du
+  lot, ils sont éteints. L'orchestrateur cherche l'issue qui tient cet écart, et l'ouvre si elle manque. Le code affiché
+  faute de libellé et de message (AC-11) s'écarte de ME6 : il n'arrive que si un code neuf n'a reçu ni l'un ni l'autre.
 
 ### Écarts entre l'epic, les contrats et le code
 
@@ -457,17 +520,13 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   la 80-5a-bis (AC-1).
 - **Q3 — Mois ouvert d'abord** : le mois courant (D8).
 - **PDF du lot** : toutes les factures imprimables, les autres écartées et nommées (D3).
-
-**À confirmer** :
-
-- **Q2 — Faut-il couper le PDF ?** *Recommandation* : **non.** Cinq modules, la borne ; les deux moitiés se tiennent, et la
-  coupe ajouterait une story au chemin critique. Si la validation recycle, le PDF (AC-13 à AC-17) se détache sans dommage.
-  L'epic, à douze stories, compte la 80-5b entière ; la fiche suit la recommandation.
+- **Q2 — Couper le PDF ?** Non : la fiche reste entière. Le serveur du PDF peut avancer avant les écrans (§ *Tâches*).
 
 ## Notes de version
 
 - **Factures de loyer du mois** : un écran montre les loyers d'un mois, prépare les brouillons, les valide ensemble et les
-  réunit en un PDF à imprimer. Il affiche le montant de chaque facture et le total du mois. Un compte rendu dit, bail par
+  réunit en un PDF à imprimer. Il affiche le montant de chaque facture et le total du mois ; une facture de
+  plusieurs mois se compte et s'imprime une seule fois, au mois où sa période commence. Un compte rendu dit, bail par
   bail, ce qui a été fait ou refusé ; les factures qui ne peuvent pas s'imprimer sont nommées avec leur cause.
 - **Brouillon d'une facture de loyer** : seuls le texte et le prix des lignes se modifient ; l'écran dit pourquoi.
 - **Guide de l'API** : routes `GET /api/v1/leases/invoices/pdf` et `GET /api/v1/leases/invoices/pdf/contents` (ajout).
@@ -476,11 +535,22 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
 - 2026-12-26 — Fiche rédigée. Cinq modules, 23 critères, 10 tâches (T0 à T9), 12 mutations, 3 questions ouvertes.
 
-- 2026-12-26 — **Décisions du Project Lead portées**, avant toute validation : montants et total du mois (AC-3, AC-8, D1) ;
-  mois courant (D8) ; le PDF ne refuse plus tout quand une facture ne s'imprime pas, il l'écarte et la nomme (D3, AC-13 à
-  AC-15 récrits, sommaire lu avant le fichier, `LEASE_BATCH_PDF_BLOCKED` retiré). Q1 et Q3 tranchées. Dépendance à la
-  80-4c devenue la 80-4c-bis. M1 change d'objet, M13 à M18 ajoutées. Les numéros des critères ne bougent pas. Cinq modules,
-  23 critères, 10 tâches (T0 à T9), 18 mutations, 1 question à confirmer (Q2).
+- 2026-12-26 — **Décisions du Project Lead portées**, avant toute validation : montants et total du mois (AC-3, AC-8,
+  D1) ; mois courant (D8) ; le PDF ne refuse plus tout quand une facture ne s'imprime pas, il l'écarte et la nomme (D3,
+  AC-13 à AC-15 récrits, sommaire lu avant le fichier, `LEASE_BATCH_PDF_BLOCKED` retiré). Q1 et Q3 tranchées. Dépendance
+  à la 80-4c devenue la 80-4c-bis. M1 change d'objet, M13 à M18 ajoutées. Les numéros des critères ne bougent pas. Cinq
+  modules, 23 critères, 10 tâches (T0 à T9), 18 mutations, 1 question à confirmer (Q2).
+
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 1 (B1), LOW 12 (B2 à B13) ; A1 et A2, de la 80-5a-bis, s'y
+  répercutent. Prémisses relues dans le code et la charte, aucun finding écarté ; B12 l'est pour `marked-client` seul, qui parle du
+  contact et non du bail. **Règle changée (B1, D9)** : un mois compte, valide et imprime les seules factures dont la
+  période commence ce mois-là ; elle remplace « dont la période couvre le mois ». **Changent aussi** : versions
+  affichées envoyées à la validation (A1) ; message du serveur hors de la table, un libellé ajouté (A2) ; bouton plein après un refus durable (B3) ; partage des erreurs du PDF (B5) ; « Appliquer » et « Revenir à la
+  proposition » éteints (B10). **Précisions** : phrase sous le total (B2), registre (B4), tests (B6), lecture réemployée
+  (B7), mémoire et durée (B8), avis par le nom du fichier (B9), charte (B11), textes (B12), quatre décimales (B13, écrit
+  et non codé). Q2 tranchée : la fiche reste entière. Après la passe : cinq modules, 23 critères, 10 tâches, 24
+  mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
