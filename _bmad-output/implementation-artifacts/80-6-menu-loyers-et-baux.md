@@ -478,6 +478,9 @@ Aucune ouverte.
 - 2026-12-26 — **Lot A, revue de code, passe 2** (ciblée, contexte frais, Sonnet 5.6, `e265b530f`) : 0/0/0/1, un fichier
   oublié à la liste des fichiers, ajouté. **Revue du lot A terminée** en deux passes, tendance 0/0/0/6 → 0/0/0/1. Restent
   le gate complet et l'E2E complet.
+- 2026-12-26 — **Lot A : gates complets verts**, sur `edca19d06`, serveur d'exécution. gate-ci : 10077 passés, 0 échec,
+  43 ignorés. E2E complet : 903 passés, 28 ignorés, 8 échecs attendus (sept de la KF-029 ; KF-077,
+  `supplier-invoice-vat-codes.spec.ts:323`, même message). **Lot A terminé** ; la story reste `in-progress` pour le lot B.
 
 ## Dev Agent Record
 
