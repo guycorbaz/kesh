@@ -30,6 +30,7 @@ import {
 	todayInZurich,
 	wiredBankAccountViaApi,
 } from './helpers/api-fixtures';
+import { syntheticCamtStatement } from './helpers/camt-synthetic';
 import { tabJusqua } from './helpers/clavier';
 
 const TEST_IBAN = 'CH4431999123000889012';
@@ -68,7 +69,8 @@ test('la facture citée dans la communication est proposée et réglée ; la com
 	const imports: number[] = [];
 	const unpaid: Array<{ id: number; total: string }> = [];
 	try {
-		const price = ((10000 + (Date.now() % 9000)) / 100).toFixed(2);
+		// Un multiple de 5 centimes : sans cela, la validation demande un compte d'arrondi.
+		const price = ((2000 + (Date.now() % 1800)) / 20).toFixed(2);
 		const first = await clientInvoice(ctx, contactId, price, today);
 		unpaid.push(first);
 		const cited = await clientInvoice(ctx, contactId, price, today);
@@ -81,7 +83,6 @@ test('la facture citée dans la communication est proposée et réglée ; la com
 		for (const [details, amount] of [
 			[long, cited.total],
 			[short, '7001.35'],
-			['', '7002.45'],
 		]) {
 			const { importId, txId } = await creditStatement(ctx, {
 				bankAccountId,
@@ -93,6 +94,29 @@ test('la facture citée dans la communication est proposée et réglée ; la com
 			imports.push(importId);
 			txs.push(txId);
 		}
+		// La saisie manuelle exige une communication : l'absente vient d'un relevé CAMT.
+		const bare = syntheticCamtStatement(1, unique, { tag: 'MSG', name: 'Payeur' })
+			.replace(/<Ustrd>.*?<\/Ustrd>/, '')
+			.replace(/<AddtlNtryInf>.*?<\/AddtlNtryInf>/, '');
+		const imported = await ctx.post('/api/v1/bank-imports', {
+			multipart: {
+				bankAccountId: bankAccountId.toString(),
+				file: {
+					name: `sans-communication-${unique}.xml`,
+					mimeType: 'application/xml',
+					buffer: Buffer.from(bare, 'utf8'),
+				},
+				confirmBalanceMismatch: 'true',
+				confirmDuplicateFile: 'true',
+			},
+		});
+		expect(imported.status(), await imported.text()).toBe(201);
+		const importId = ((await imported.json()) as { id: number }).id;
+		imports.push(importId);
+		const detail = (await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+			transactions: Array<{ id: number }>;
+		};
+		txs.push(detail.transactions[0].id);
 
 		await page.goto('/reconciliation');
 		await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
@@ -108,6 +132,7 @@ test('la facture citée dans la communication est proposée et réglée ; la com
 		const folded = (await details.boundingBox())!.height;
 		await expect(row(txs[1]).getByTestId('transaction-details')).toContainText(short);
 		await expect(row(txs[1]).getByTestId('transaction-details')).not.toHaveAttribute('aria-expanded');
+		await expect(row(txs[2]).getByTestId('transaction-counterparty')).toBeVisible();
 		await expect(row(txs[2]).getByTestId('transaction-details')).toHaveCount(0);
 		await row(txs[0]).scrollIntoViewIfNeeded();
 		await page.screenshot({ path: capturePath(testInfo, 'communication-repliee'), fullPage: true });
