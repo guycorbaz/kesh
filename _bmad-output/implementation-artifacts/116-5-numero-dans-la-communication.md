@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: draft (fiche rédigée ; coupée le 2026-12-26 ; validation à ouvrir)
+Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier
@@ -58,7 +58,8 @@ d'affichage).
 ### Le numéro
 
 1. **AC-1 — Fonction pure `cites_number(text, number)`** dans `matching.rs`. Casse indifférente ; suites de blancs
-   ramenées à une espace, des deux côtés. Vraie si `number` figure en entier dans `text`, et si, **avant comme après** :
+   ramenées à une espace, des deux côtés. Vraie si `text` contient **au moins une**
+   occurrence entière de `number` telle que, **avant comme après** :
    - le caractère voisin n'est ni une lettre ni un chiffre ;
    - si ce voisin est l'un de `- _ / . #`, le caractère suivant dans la même direction n'est ni une lettre ni un chiffre.
 
@@ -75,8 +76,9 @@ d'affichage).
    puis l'ordre d'imputation. Kesh ne somme rien.
 7. **AC-7 — Garde des règles d'affectation** : une facture citée, que le paiement dépasse de 1 à
    5 centimes retient la règle, comme si la référence la désignait, à la proposition et à l'acceptation.
-8. **AC-8 — Le reste ne bouge pas** : poids des notes, montant, fenêtre de dates. Le numéro **classe** des factures
-   déjà candidates ; il n'en ajoute aucune. Les **factures fournisseur** gardent leurs règles.
+8. **AC-8 — Le reste ne bouge pas** : poids des notes, montant, fenêtre de dates. Le numéro
+   n'élargit ni le montant ni les dates admis. Une facture que la recherche lisait déjà, mais qu'une note nulle écartait (1 à
+   5 centimes au-dessus du paiement), apparaît désormais si elle est citée. Les **factures fournisseur** gardent leurs règles.
 9. **AC-9 — Fin du fragment dans la référence.** Pour une facture client, la note `1.0` de la référence retenue exige une QRR
    de la facture, ou le numéro **complet et bordé** (AC-1), sans condition de lettre ni de longueur. Une simple contenance,
    dans un sens ou dans l'autre, et un début commun de quatre caractères valent `0.5`. « F-2026-12 » ne donne plus la note
@@ -99,9 +101,11 @@ d'affichage).
   F-2026-12, dans les deux sens) ; `ponctuation_de_fin_admise` ; `suffixe_apres_barre_refuse` ;
   `numero_sans_lettre_non_cherche` ; `numero_court_non_cherche` ; `casse_et_blancs_indifferents` ;
   `texte_non_ascii_autour_du_numero` ; `reference_sans_rapport_ne_masque_plus` (`NOTPROVIDED`, référence bancaire) ;
-  `qrr_d_une_autre_facture_prime` ; `deux_numeros_cites` ; `fournisseur_inchange` ; `fragment_dans_la_reference_demi_note`
+  `qrr_d_une_autre_facture_prime` ; `deux_numeros_cites` (dont « F-2026-12 F-2026-1 »,
+  qui cite les deux) ; `fournisseur_inchange` ; `fragment_dans_la_reference_demi_note`
   (les deux sens) ; `numero_complet_sans_lettre_dans_la_reference_note_pleine`. Les tests existants qui affirment la note
   pleine sur un fragment se reprennent, listés au Change Log ; les autres gardent leurs attentes.
+- Le test de charge `propose_matches_handles_1000_x_500_under_200ms` reçoit une communication longue.
 - **`kesh-api`**, `tests/reconciliation_e2e.rs` : `facture_citee_passe_devant_un_montant_egal` (proposition puis
   acceptation), `facture_citee_trop_payee_retient_la_regle`, `reference_bancaire_courte_ne_designe_plus`,
   `communication_dans_la_reponse` ; imports CAMT (`Ustrd` simple et multiple) et CSV avec et sans colonne de détails.
@@ -119,6 +123,7 @@ d'affichage).
 | M6 : règles étendues aux fournisseurs | `fournisseur_inchange` |
 | M7 : contenance encore à la note pleine | `fragment_dans_la_reference_demi_note` |
 | M8 : lettre exigée dans la référence | `numero_complet_sans_lettre_dans_la_reference_note_pleine` |
+| M9 : première occurrence seule examinée | `deux_numeros_cites` |
 
 ## Recette visuelle
 
@@ -136,7 +141,9 @@ Données inventées, hors du dépôt : communication courte, longue, absente.
   incomplet ou collé à d'autres caractères n'est pas reconnu, séparer deux numéros par une espace ou une virgule ; un
   numéro sans lettre, ou de moins de six caractères, n'est lu que dans la référence ; la référence QR prime ; plusieurs numéros ; un
   relevé CSV sans colonne de détails n'apporte rien ; un morceau de numéro dans la référence ne vaut que la demi-note ; les
-  factures fournisseur ne sont pas concernées ; le numéro classe, il n'ajoute pas de candidate.
+  factures fournisseur ne sont pas concernées ; le numéro n'élargit ni le montant ni les dates ;
+  une facture citée mais **déjà réglée**, ou d'un autre montant, n'est pas proposée, et une autre du même montant peut l'être
+  (un ordre permanent garde un vieux numéro) : comparez la communication affichée.
 - [ ] **T5** — Mutations, recette visuelle.
 - [ ] **T6** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
 
@@ -168,11 +175,13 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
 
 ## Notes de version
 
+- ⚠️ API : dans une proposition de rapprochement, `referenceScore` d'une facture client change de sens : `1.0` seulement pour
+  la référence QR ou le numéro complet, `0.5` pour un fragment, qui valait `1.0`.
 - Le rapprochement reconnaît le numéro complet d'une facture client dans la communication du virement, et affiche cette
   communication.
 - Un morceau de numéro dans la référence d'un paiement ne suffit plus à désigner une facture client : seul le numéro complet
   compte pleinement. L'ordre des propositions en attente peut changer ; aucun rapprochement passé n'est touché.
-- API : `details` dans la transaction d'une proposition de rapprochement ; `referenceScore` vaut `0.5` pour un fragment.
+- API : `details` dans la transaction d'une proposition de rapprochement.
 
 ## Change Log
 
@@ -184,6 +193,11 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   AC-9. Mutations M7 à M11 → 116-6, M1 à M5. **Précision** : la condition d'une lettre et de six caractères ne vaut que
   pour les champs nouvellement lus ; le numéro complet garde la note pleine dans la référence, pour tout format. Release :
   0.31.0. Après la coupe : 10 critères, 7 tâches (T0 à T6), 8 mutations. Aucune passe de validation encore.
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-5-6-2b-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5,
+  prémisses relues au code, aucun réfuté, tous corrigés : portée exacte du numéro (L1) ; au moins une occurrence, M9 (L2) ;
+  facture citée déjà réglée (L3) ; ⚠️ sur `referenceScore` (L4) ; test de charge (L5). Après la passe : 10 critères, 7 tâches (T0 à T6),
+  9 mutations.
 
 ## Dev Agent Record
 
