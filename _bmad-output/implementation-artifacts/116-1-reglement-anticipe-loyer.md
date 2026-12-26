@@ -1,15 +1,16 @@
 # Story 116-1 : règlement anticipé d'un loyer
 
-Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
+Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : `epic-116-reglement-loyers.md`,
 la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu à cette tête, et la branche des Epics 86
 et 87 lue à `0eb6caf20`. Elle suppose la 80-5a fusionnée.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branche :
+mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche :
 `story/116-1-reglement-anticipe-loyer`, partie de la branche de l'epic. **Une migration**,
-`<horodatage>_rent_early_settlement.sql`, non breaking. Dépend de : 80-5a. Bloque : 116-2a, 116-2b.
+`<horodatage>_rent_early_settlement.sql`, non breaking. Dépend de : 80-5a, et de la reprise de `main` après la 0.30.0
+(Epics 86 et 87, TVA). Bloque : 116-2a, 116-2b.
 
 ## Ce qui est déjà décidé
 
@@ -101,7 +102,8 @@ suffisent à l'usage courant.
    l'anticipation est permise et `F − 1 mois ≤ D`. Le mois est calendaire, ramené au dernier jour du mois court (31 mars
    → 28 février). L'expression part toujours de `F`, en SQL (`i.date - INTERVAL 1 MONTH`) comme en Rust
    (`checked_sub_months`) : `D + 1 mois` donnerait un autre jour aux fins de mois.
-4. **AC-4 — `InvoiceDateWindow`** gagne la date du paiement et `check` reçoit la permission. Ses constructeurs et la
+4. **AC-4 — `InvoiceDateWindow`** gagne la date du paiement et `check` reçoit la permission dans une petite
+   structure, à un champ ici ; la 116-2b y ajoute le second (l'ancienneté levée) sans booléen voisin. Ses constructeurs et la
    fenêtre fournisseur ne changent pas de résultat. Les doc-comments « Pourquoi l'acceptation fait foi » et l'inventaire
    des sites non résolus sont récrits, avec les sites inchangés de l'état des lieux.
 
@@ -150,17 +152,20 @@ Tests rouges d'abord.
   `settle_loyer_imposable_garde_un_jour` ; `perte_sur_loyer_garde_un_jour` ;
   `loyer_anticipe_a_cheval_sur_deux_exercices` (écritures, exercices, lettrage, postes ouverts au 31.12, soldes au 31.12
   et au 01.01) ; `loyer_anticipe_exercice_clos_refuse` ; `loyer_anticipe_periode_verrouillee_refuse` ; `loyer_anticipe_compte_gele_refuse` ;
-  `partiel_anticipe_puis_solde_pose_paid_at` ; `annuler_un_reglement_anticipe`.
+  `partiel_anticipe_puis_solde_pose_paid_at` ;
+  `loyer_exonere_code_anticipe_en_contre_prestations_recues` (transfert de TVA de base, sans impôt, à la date du paiement) ; `annuler_un_reglement_anticipe`.
 - **`kesh-db`**, `tests/reconciliation_repository.rs` : `loyer_a_un_mois_propose`, `loyer_a_un_mois_et_un_jour_ecarte`,
   `facture_ordinaire_a_deux_jours_ecartee`, `borne_mensuelle_sql_et_rust_d_accord` (F et D sur les fins de mois,
-  29 février compris), `decembre_ouvert_passe_avant_janvier`, `loyer_imposable_a_dix_jours_non_propose`.
+  29 février compris), `decembre_ouvert_passe_avant_janvier`, `loyer_imposable_a_dix_jours_non_propose`,
+  `loyer_anticipe_trop_paye_de_trois_centimes_lu`.
 - **`kesh-db`**, `tests/grouped_settlements.rs` et `tests/reconciliation_group_candidates.rs` :
   `groupe_decembre_et_janvier`, `candidats_du_groupe_portent_le_loyer_a_venir`, `groupe_refuse_un_loyer_imposable`,
   `candidats_du_groupe_sans_loyer_imposable`, `fournisseur_inchange`.
 - **Concurrence** : `deux_reglements_anticipes_du_meme_loyer` — fiche et rapprochement ensemble : un seul aboutit.
 - **`kesh-api`**, `tests/reconciliation_e2e.rs`, `reconciliation_group_e2e.rs`, `invoice_echeancier_e2e.rs` :
-  acceptation, `accepter_un_loyer_imposable_a_dix_jours_refuse`, `settlementAllowedFrom` dans le détail et la liste (`null`
-  pour un brouillon et une facture soldée). Les tests existants gardent leurs attentes, hors les deux libellés neutres.
+  acceptation, `accepter_un_loyer_imposable_a_dix_jours_refuse`,
+  `loyer_anticipe_trop_paye_retient_la_regle` (proposition et acceptation de la règle), `settlementAllowedFrom` dans le détail et la liste (`null`
+  pour un brouillon, une facture soldée et **un loyer imposable**). Les tests existants gardent leurs attentes, hors les deux libellés neutres.
 - **Migration**, `tests/migrations_upgrade_path.rs` : une base peuplée d'une facture payée la veille de sa date passe ;
   SQL de retour exécuté, et refusé quand un loyer a été payé plus d'un jour d'avance.
 - **Vitest** : `SettleInvoiceDialog.test.ts` (borne, phrase, facture ordinaire inchangée), `failed-proposal-label.test.ts`.
@@ -174,6 +179,7 @@ Tests rouges d'abord.
 | M2c : idem, acceptation | `accepter_un_loyer_imposable_a_dix_jours_refuse` |
 | M2d : idem, règlement groupé | `groupe_refuse_un_loyer_imposable` |
 | M2e : idem, recherche du groupe | `candidats_du_groupe_sans_loyer_imposable` |
+| M2f : idem, `settlementAllowedFrom` | `settlementAllowedFrom` d'un loyer imposable |
 | M3 : genre de facture ignoré dans la requête | `facture_ordinaire_a_deux_jours_ecartee` |
 | M4 : `D + 1 mois` au lieu de `F − 1 mois` | `borne_mensuelle_sql_et_rust_d_accord` |
 | M5 : garde groupée inchangée | `groupe_decembre_et_janvier` |
@@ -187,7 +193,8 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-5a livrée. Éprouver sur la MariaDB du dépôt que `INTERVAL 1 MONTH` et `<=>` sont
+- [ ] **T0 — Départ** : relire la 80-5a livrée, puis, sur la base qui porte la 0.30.0, les quatre gardes,
+  `accept_one_invoice` et `vat_transfert.rs` : l'état des lieux les a lus avant elle. Éprouver sur la MariaDB du dépôt que `INTERVAL 1 MONTH` et `<=>` sont
   admis dans un `CHECK`, que l'`ALTER TABLE` unique passe avec le même nom de contrainte, et que `chrono` et MariaDB ramènent les fins de mois au même jour. Réponse du contributeur ?
 - [ ] **T1 — Tests rouges** ; commit.
 - [ ] **T2 — Migration** (AC-1) et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, qui
@@ -202,7 +209,8 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
   - **Utilisateur** — `reconciliation-bancaire.tex` : le § « Une facture datée de plus d'un jour après le paiement… », qui
     cite l'ancien libellé, et l'algorithme ; `facturation.tex` : la règle marquée `R421` ;
     `faq-et-depannage-utilisateur.tex` : l'entrée des factures non proposées ; `factures-recurrentes.tex` : une sous-section
-    « Un loyer payé d'avance ». Règles visibles : un mois d'avance, facture validée seulement ; les autres factures, un
+    « Un loyer payé d'avance » ; `rapports-comptables.tex` : la balance âgée, dont la règle « le total général réconcilie avec
+    le compte débiteurs » gagne son exception, un loyer réglé avant la date de sa facture, jusqu'à cette date. Règles visibles : un mois d'avance, facture validée seulement ; les autres factures, un
     jour ; un loyer imposable, un jour ; la facture doit être validée **avant** le rapprochement ; à défaut d'indication du
     locataire, décembre impayé passe avant janvier, et la ligne dit quel mois sera réglé et lesquels resteront dus (renvoi à
     la section de la 116-2b) ; l'écriture porte la date du paiement ; le client et le compte débiteurs sont créditeurs dans
@@ -212,7 +220,7 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
     loyer écrite à la main n'a pas cette tolérance.
   - **Administrateur** — `mise-a-jour-de-kesh.tex` : un paragraphe pour la migration, le total recompté, l'ordre et la
     condition du SQL de retour.
-- [ ] **T7 — Mutations** M1 à M7 (M2 en cinq sites), recette visuelle.
+- [ ] **T7 — Mutations** M1 à M7 (M2 en six sites), recette visuelle.
 - [ ] **T8 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), E2E complet au dernier
   commit de code, Dev Agent Record, push de la branche `story/…`.
 
@@ -223,8 +231,8 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
 - **Angles morts assumés** : une facture de loyer saisie à la main n'a pas de `lease_kind` ; un bail trimestriel garde un
   mois d'avance, non trois ; un rappel annulé entre proposition et acceptation, comme aujourd'hui ; un taux ajouté par
   dévalidation puis revalidation est impossible une fois la facture réglée.
-- **À la fusion avec les Epics 86 et 87** : jouer un loyer exonéré codé, payé d'avance, en contre-prestations reçues.
-  `transfert_du_reglement_in_tx` écrit alors un transfert de base sans impôt à la date du paiement.
+- **TVA** : le code des Epics 86 et 87 est dans `main` avant cette story. `transfert_du_reglement_in_tx` écrit, pour un loyer
+  exonéré codé payé d'avance, un transfert de base sans impôt à la date du paiement : un test ordinaire de la story le joue.
 - **Périmètre exclu** : référence structurée, paiement partiel proposé (116-2a), choix entre loyers (116-2b), écriture
   transitoire, tolérance élargie aux factures ordinaires.
 
@@ -257,6 +265,13 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
   libellés neutres (L2, L3) ; compte gelé (L4) ; renvoi aux transitoires (L5) ; `settlementAllowedFrom` borné (L6) ; sites
   inchangés écrits (L7) ; test du retour refusé (L8) ; accord avec la 116-2b (L9). Après la passe : 11 critères, 9
   tâches (T0 à T8), 11 mutations.
+
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-2a-3-p2.md`).
+  CRITICAL 0, HIGH 0, MEDIUM 1, LOW 3, prémisses relues au code, aucun réfuté, tous corrigés. **MEDIUM** : M1, exception de
+  la balance âgée au manuel. **LOW** : `settlementAllowedFrom` d'un loyer imposable, M2f (L1) ; loyer anticipé trop payé
+  (L2) ; structure passée à `check` (L3). Même jour, décision du Project Lead : release 0.31.0, après la 0.30.0 de TVA, dont
+  le code sera présent. Après la passe : 11 critères, 9 tâches (T0 à T8), 12 mutations.
 
 ## Dev Agent Record
 
