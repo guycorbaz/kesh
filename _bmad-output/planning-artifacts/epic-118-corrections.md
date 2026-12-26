@@ -70,8 +70,8 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 | Story | Issue | Priorité | Objet | État |
 |---|---|---|---|---|
-| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | prête (`ready-for-dev`) |
-| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | prête (`ready-for-dev`) |
+| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | en revue, sur sa branche |
+| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | en revue, sur sa branche |
 | **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | fiche rédigée |
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | prête (`ready-for-dev`) |
 | **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | fiche rédigée |
