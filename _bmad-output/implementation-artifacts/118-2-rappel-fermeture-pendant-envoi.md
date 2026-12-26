@@ -1,6 +1,6 @@
 # Story 118-2 : la fenêtre d'un rappel ne se ferme pas pendant l'envoi (#2155)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-2 ; issue [#2155](https://github.com/guycorbaz/kesh/issues/2155) (`bug`, **P2** : reclassée de P3 par le Project Lead le 2026-12-26 ; v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -79,7 +79,7 @@ Contrôle : PDF aplati, « la fenêtre ne se ferme pas ».
 
 ## Recette visuelle
 
-Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstration jetable. Pour chacune des deux fenêtres : avant l'envoi (croix présente) ; pendant (croix absente, *Annuler* grisé) ; après un refus (message, croix revenue). Puis, au clavier seul : Tab ramène dans la fenêtre, Échap la ferme.
+Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstration jetable. Pour chacune des deux fenêtres : avant l'envoi (croix présente) ; pendant (croix absente, *Annuler* grisé, **un clic hors de la fenêtre ne la ferme pas**) ; après un refus (message, croix revenue). Puis, au clavier seul : Tab ramène dans la fenêtre, Échap la ferme.
 
 ## Modules, version, notes de version
 
@@ -95,16 +95,17 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 
 ## Périmètre : les fenêtres de la facture sont hors de la story
 
-L'envoi par e-mail (`SendEmailDialog`) et la suspension des rappels (`DunningPauseDialog`) ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). **Elles vont à une issue à part** : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead. *Issue : à ouvrir* par l'orchestrateur, numéro à porter ici.
+Deux fenêtres de la fiche d'une facture ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). Elles sont hors de la story : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead.
+
+- **Envoi par e-mail** (`SendEmailDialog`) : [#2271](https://github.com/guycorbaz/kesh/issues/2271), qui couvre la réponse perdue et la fermeture pendant l'envoi.
+- **Suspension des rappels** (`DunningPauseDialog`) : **l'échec n'est pas caché**. `handleToggleError` l'annonce toujours par un toast, fenêtre ouverte ou fermée (`:1090-1123`). Reste un effet moindre : après un échec qui laisse la fenêtre ouverte (réseau, délai, 500), `pauseOpen` est resté vrai ; *Suspendre les rappels* n'ouvre plus rien jusqu'au rechargement, et le motif saisi est perdu. Aucune issue à ce jour.
 
 Aucune question ouverte.
-
-## Défauts voisins, hors périmètre
-
-- Les deux fenêtres ci-dessus. Pour l'envoi d'une facture, le commentaire de la page dit lui aussi que la fenêtre n'est pas fermable, et il se trompe.
 
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Q1 retirée : les fenêtres de la facture vont à une issue à part (choix de l'orchestrateur). Aucun critère ne change.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/0/5, LOW corrigés en un lot.** L1 : attente non bornée, écrite aux angles morts. L2 : focus, AC3 et recette. L3 : D4, refus annoncé. L4 : ancien AC5 et sa mutation retirés, déjà couverts par la 118-1. L5 : écart à la charte déclaré. Aucun finding réfuté. Critères : 7 → 6. Mutations : 10 → 8. À contrôler avec la passe 2 de la 118-1.
+- **2026-12-26 — Passe 2 (Opus 5.6, complète, contexte frais, sur `3816d5c6e`) : 0/0/0/2, corrigés en un lot.** L1 : clic hors de la fenêtre à la recette, pour les deux. L2 : #2271 portée ; la suspension des rappels relue au code. Aucun finding réfuté. Critères (6) et mutations (8) inchangés.
+- **2026-12-26 — Validation terminée, `ready-for-dev`.** Deux passes, Fable 5.2 puis Opus 5.6. Tendance : 0/0/0/5 → 0/0/0/2. Aucun reclassement. Le dernier lot, du texte seul, est contrôlé au `grep`.
