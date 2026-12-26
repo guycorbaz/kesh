@@ -1806,18 +1806,72 @@ mod tests {
         assert_eq!(name_score("Laetitia Rey", "Rey Lætitia"), 1.0);
     }
 
-    /// AC-2.2 — la contenance d'aujourd'hui reste ferme, même à l'intérieur
-    /// d'un mot.
+    /// Les deux sens de [`name_score`].
+    fn both_ways(a: &str, b: &str) -> [f64; 2] {
+        [name_score(a, b), name_score(b, a)]
+    }
+
+    /// AC-2.2 — un nom contenu en mots entiers reste ferme : ni lettre ni
+    /// chiffre ne le prolonge.
     #[test]
-    fn sous_chaine_reste_ferme() {
-        for (payer, contact) in [
+    fn contenance_en_mots_entiers_ferme() {
+        for (a, b) in [
             ("Herr Peter Muster", "Peter Muster"),
-            ("Joanna Rossi", "Anna Rossi"),
             ("Martin", "Martin Dupont"),
+            ("Dupont", "Jean-Pierre Dupont"),
+            ("Jean", "Jean-Pierre Dupont"),
+            ("Anna Rossi", "Anna Rossi-Weber"),
+            ("Brien", "Pat O'Brien"),
+            ("Brien", "Pat O’Brien"),
+            ("Élodie", "Élodie Müller"),
+            ("Müller SA", "Müller SA, Vevey"),
+            ("Müller S.A", "Müller S.A."),
+            // Une occurrence dans un mot n'efface pas l'occurrence entière.
+            ("Anna", "Joanna Anna"),
         ] {
-            assert_eq!(name_score(payer, contact), 1.0, "{payer} / {contact}");
-            assert_eq!(name_score(contact, payer), 1.0, "{contact} / {payer}");
+            assert_eq!(both_ways(a, b), [1.0, 1.0], "{a} / {b}");
         }
+    }
+
+    /// AC-2.5 (D5) — contenu seulement à l'intérieur d'un mot : douteux, jamais
+    /// nul. Les noms collés ou coupés par la banque en sont.
+    #[test]
+    fn contenance_dans_un_mot_douteuse() {
+        for (a, b) in [
+            ("Joanna Rossi", "Anna Rossi"),
+            ("Anna Rossi", "Anna Rossini"),
+            ("Anna", "Joanna"),
+            ("Lodie Rey", "Élodie Rey"),
+            ("Éric", "Frédéric-Éricsson"),
+            ("Rossi SA", "Rossi Sanitaire"),
+            ("Garage 1", "Garage 12"),
+            ("DUPONTMARTIN", "Dupont"),
+            ("DUPONTMARTIN", "Martin"),
+            ("Anna Maria Mül", "Anna Maria Müller"),
+            ("Transports Rossi & Fi", "Transports Rossi & Fils SA"),
+        ] {
+            assert_eq!(both_ways(a, b), [0.5, 0.5], "{a} / {b}");
+        }
+    }
+
+    /// AC-2.4 avant AC-2.5 — les mêmes mots restent fermes, la contenance
+    /// tombât-elle dans un mot.
+    #[test]
+    fn memes_mots_fermes_malgre_la_contenance_dans_un_mot() {
+        assert_eq!(both_ways("Anna Mü", "Anna Müe"), [1.0, 1.0]);
+    }
+
+    /// D5 — un nom douteux ne retire pas la facture des propositions, même
+    /// quand le montant ne compte pas ; le fournisseur garde sa contenance.
+    #[test]
+    fn nom_dans_un_mot_reste_propose() {
+        let tx = make_tx(dec!(100.02), None, Some("Joanna Rossi"));
+        let contact = || Some(make_contact(1, "Anna Rossi"));
+        let client = [cand(make_invoice(1, dec!(100.00), None, 1), contact())];
+        assert_eq!(propose_matches(&tx, &client)[0].score.contact_score, 0.5);
+        let supplier = make_supplier_invoice(1, dec!(100.00), None, None);
+        let score = supplier.contact_score(&PaymentTexts::of(&tx), "Anna Rossi");
+        assert_eq!(score, 1.0);
     }
 
     /// AC-2.6 — un seul mot commun ne suffit pas.
