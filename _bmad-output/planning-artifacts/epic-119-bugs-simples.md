@@ -221,8 +221,8 @@ L'Epic 118 et les loyers visent la v0.31.0 : **ce sont eux qui reprendront la va
 
 ## Avant de rédiger les fiches
 
-1. **Fait le 2026-12-27** : liste soumise à l'agent du contributeur (règle du 2026-12-04). Aucun des 52 bugs n'est traité ailleurs.
-2. Poser le milestone v0.30.0 sur les 55 issues, et v0.31.0 sur celles de la vague 2 à son kickoff.
+1. **Fait le 2026-12-27** : liste soumise à l'agent du contributeur (règle du 2026-12-04). Aucun des 52 bugs d'alors n'est traité ailleurs.
+2. Poser le milestone v0.30.0 sur les 56 issues (la neuve comprise, une fois ouverte), et v0.31.0 sur celles de la vague 2 à son kickoff.
 
 ## Critères de fin
 
