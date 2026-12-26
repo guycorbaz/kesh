@@ -11,7 +11,8 @@
 - **Le but est de baisser sérieusement le stock de bugs ouverts** : 268 ce jour.
 - **Un epic de correction de bugs simples part avec chaque release**, un seul par release. Il remplace l'epic de nettoyage : les vrais bugs d'abord, un peu de nettoyage s'il reste de la place. Les loyers (v0.31.0) gardent leur date et passent avant lui.
 - **On ne touche pas à la TVA pour l'instant.**
-- **La v0.32.0 (février) est entièrement consacrée aux bugs** : les 67 qui demandent un vrai travail (annexe), les plus gênants d'abord, et le reste des simples. Aucune grande nouveauté.
+- **Neuf questions, neuf réponses** (§ *Réponses de Guy*) : six issues de plus en vague 1, cinq en vague 2.
+- **La v0.32.0 (février) est entièrement consacrée aux bugs** : les bugs qui demandent un vrai travail (annexe : 67, moins #1399 avancée à la vague 2), les plus gênants d'abord, et le reste des simples. Aucune grande nouveauté.
 - **Les Epics 72 et 62 et la file d'envoi (#1815) passent à la v0.33.0.**
 
 | Release | Bugs |
@@ -26,15 +27,15 @@ Relevé par `gh issue list` le 2026-12-27 : **803** issues ouvertes (798 au tag 
 
 Le tri du 2026-12-27 a relu au code 253 des 268 bugs, en cinq lots (`kesh-gate-logs/e119/tri-1.md` à `tri-5.md`) : 89 fermes, 39 conditionnelles, 9 déjà corrigées, 66 qui demandent un vrai travail, 49 réservées, 1 doublon (#1399).
 
-**Objectif de la vague 1 : 44 bugs fermés**, comptés sur les seules fermes. Deux conditionnelles levées au code (#2290, P2 ; #1006, P4) s'y ajoutent si elles tiennent : **46 issues listées**.
+**Objectif de la vague 1 : 49 bugs fermés** : les 44 fermes, et cinq conditionnelles que Guy a levées le 2026-12-27 (#1416, #1344, #942, #999, #1714). **52 issues listées**, avec trois autres hors de l'objectif : #2290 (P2) et #1006, levées au code, et #1400, dont une part reste ouverte (voir la 119-1).
 
-**Bilan net attendu : 25 à 35 bugs de moins du fait de l'epic**, non 44. Ce qui le fausse :
+**Bilan net attendu : 30 à 40 bugs de moins du fait de l'epic**, non 49 (estimation). Ce qui le fausse :
 
-- **les bugs que l'epic fera ouvrir** : la préparation de l'Epic 118 en a ouvert huit pour quatorze issues retenues ; à un pour trois, une quinzaine ici ;
+- **les bugs que l'epic fera ouvrir** : la préparation de l'Epic 118 en a ouvert huit pour quatorze issues retenues ; à ce rythme ou un peu moins, dix à vingt ici ;
 - **les bugs neufs venus d'ailleurs** : du 13 au 26 décembre, 95 bugs ouverts et 141 fermés ; 57 des 92 issues `bug` ouvertes dans ces deux semaines le sont encore (seize portent sur la TVA). **À ce rythme, la vague 1 seule ne fait pas baisser le stock** : la baisse vient de la somme des epics ;
 - les stories sorties à la coupure.
 
-Dix sont déjà corrigées et se ferment sur preuve, hors de l'epic et de son compte : #2062 (§ *Vague 2*), et les neuf du tri, #1104, #1367, #1368, #1495, #1764, #1830, #1965, #2094, #2203.
+Les 9 déjà corrigées se ferment sur preuve, hors de l'epic et de son compte : #1104, #1367, #1368, #1495, #1764, #1830, #1965, #2094, #2203.
 
 ## Dérogation : plusieurs défauts de comportement par story
 
@@ -48,29 +49,37 @@ Pas de story de solde, comme à l'Epic 114 : la dette d'une story se règle dans
 
 ## Vague 1 : six stories
 
-Développables en parallèle : **aucun fichier de code n'est nommé par deux stories**. Prémisses relues à `d739ad788` ; les lignes citées sont celles de ce commit. « (l) » : conditionnelle levée au code.
+Développables en parallèle : **aucun fichier de code n'est nommé par deux stories**. Prémisses relues à `d739ad788` ; les lignes citées sont celles de ce commit. « (l) » : conditionnelle levée au code ; « (G) » : levée par Guy.
 
 Chemins : `R` = `frontend/src/routes/(app)`, `F` = `frontend/src/lib/features`, `A` = `crates/kesh-api/src`.
 
-### 119-1-doublons-contacts-pdf-serveur (8 : 7 fermes, 1 levée)
+### 119-1-doublons-contacts-pdf-serveur (11 : 7 fermes, 1 levée, 3 G)
 
 Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-report.
 
 | Issue | Prio | Prémisse relue | Geste |
 |---|---|---|---|
 | **#1415** | P4 | `kesh-core/src/payment_text.rs:44` : `normalize_supplier_invoice_number` ne retire que les sept blancs, ni U+00AD, U+2060, U+200C ni U+200D | Les retirer dans cette seule fonction ; `is_payment_blank` ne change pas (tenu à l'identique de l'écran). Les factures déjà saisies sont couvertes : la comparaison normalise les deux côtés (`supplier_invoices.rs:721-745`). **En tête de l'epic** |
+| #1416 (G) | P4 | même fonction : ni NFC ni NFKC ; « FA‑12 » (U+2011) et « FA-12 » passent pour deux numéros | Comparer en NFKC, puis replier les traits d'union typographiques sur « - » : **NFKC seul rend U+2010, non « - »**. Le numéro enregistré ne change pas. Dans le même commit de fonction que #1415 |
 | #946 | P2 | `A/main.rs:111` : aucune lecture de `VERSION()` dans `crates/` | Avertir au journal sous MariaDB 10.7, sans refuser de démarrer |
 | #2290 (l) | P2 | `company_dunning_settings.rs:342` : `INSERT` des trois niveaux sans regarder ceux qui existent | Voir ci-dessous |
 | #1411 | P4 | `A/routes/contacts.rs:440-460` : nom rogné, jamais mis en NFC (`products.rs:312` et `invoices.rs:690` le font) | NFC au nom et à l'adresse, **pas au numéro de client** (unicité). Étape 0 : reproduire, l'issue ne l'a pas fait |
 | #1407 | P4 | `A/helpers.rs:80` : seul `is_invisible` est jugé | Juger aussi `is_hidden_format` ; un test par famille ; phrase du manuel |
 | #2178 | P4 | `kesh-qrbill/src/pdf.rs:462` : 32 caractères, non une largeur | Couper à la largeur (`largeur_mm`, `META_LARGEUR`) ; le test vers `:5229`, qui épingle le débordement, se réécrit |
 | #1229 | P4 | `pdf.rs:354` et `:804` : 46 caractères ; un texte en capitales larges déborde | Couper à la largeur |
+| #942 (G) | P3 | `kesh-qrbill/src/validation.rs:332` : seuls U+2019 et U+2014 s'ajoutent au § 4.1.1 ; `texte.rs:27`, `texte_code`, ne replie qu'eux | Admettre et replier aussi U+2018, « “ », « ” », U+2013, U+2026 et les traits de #1400 ; composer les formes décomposées à l'émission |
+| #1400 (G) | P3 | `texte.rs:62` : `repli` ignore U+2212, U+2010 et U+2011, retirés à l'encodage | Les imprimer « - », lignes chiffrées et commentaires compris |
 | #1442 | P4 | `kesh-report/src/project_report.rs:438` : `round_dp(2)`, au pair | `MidpointAwayFromZero`, test au demi |
 
 - **#2290, condition levée** : l'issue laisse la fiche dire si les niveaux manquants se complètent. Proposition : **ne pas compléter**. S'il existe déjà un niveau, Kesh n'en ajoute aucun et note le semis comme fait : il n'invente pas de rappels que l'utilisateur n'a pas voulus.
+- **#1416** : le contrôle des doublons **refuse** ; la forme élargie peut donc refuser une facture jusqu'ici admise (« A² » contre « A2 »). Le dire au manuel.
+- **#942** : « … » devient trois points, donc un texte plus long : `texte_code` promet aujourd'hui de ne jamais allonger, et les bornes du code QR se jugent sur le texte replié. Composer à l'émission couvre les contacts comme l'assistant, sans toucher `onboarding.rs` (119-2).
+- **#1400** : le grec et le cyrillique disparaissent toujours. Ouvrir une issue pour cette part avant de fermer #1400 : solde nul, d'où sa place hors de l'objectif.
+- **#942 et #1400** : les empreintes ne doivent pas bouger. Aucun des signes repliés n'y est saisi, relevé sur `main` et sur la TVA ; seul « … » y paraît, celui que Kesh ajoute en coupant un texte trop long (`rendu_avant_apres.rs:966`) : **ne pas replier celui-là**. Le rendu des factures non figées change, ce que Guy accepte.
+- **C'est la plus grosse story.** Si elle tarde, #1400 et #942 sortent les premières.
 - **Contrainte** : les empreintes `rendu_avant_apres.rs` et `rendu_numero_long.rs` sont changées par la TVA. Elles doivent rester vertes **sans être touchées**.
 
-### 119-2-assistant-et-comptes-bancaires (9 : 8 fermes, 1 levée)
+### 119-2-assistant-et-comptes-bancaires (10 : 8 fermes, 1 levée, 1 G)
 
 Modules : kesh-api, assistant (frontend), comptes bancaires (frontend).
 
@@ -80,12 +89,19 @@ Modules : kesh-api, assistant (frontend), comptes bancaires (frontend).
 | #1039 | P3 | même étape : aucun appel à `recheck_ledger_type_in_tx` | L'appeler dans la transaction (`pub(crate)`) |
 | #1703 | P3 | `A/routes/bank_accounts.rs:1087` : `postable` jugé avant la transaction ; `locked_ledger_type` (`:495`) ne le relit pas | Le relire sous verrou à la création. `accounts::fee_account_facts_in_share_mode` le rend déjà : **`accounts.rs` ne se touche pas** (Epic 80) |
 | #1345 | P4 | `onboarding.rs:551` : « prénom nom » jugé comme un nom de société | Message propre à la personne physique, même code, même statut |
+| #1344 (G) | P3 | `routes/onboarding/+page.svelte:196-203` et `onboarding.rs:551` : prénom et nom priment, la raison sociale saisie est perdue sans un mot | Griser l'autre côté, à l'écran seulement : voir ci-dessous |
 | #1004 | P3 | `routes/onboarding/+page.svelte:236-300` : rien n'est repris du compte principal existant | Préremplir banque, description et compte lié |
 | #1006 (l) | P4 | `:480` : envoi ignoré pendant le chargement ; `:862-878` : seul « Enregistrer » se grise | Texte de chargement près du bouton. « Configurer plus tard » reste actif, comme aujourd'hui : rien à décider |
 | #1359 | P3 | `R/bank-accounts/+page.svelte:1033` : le `catch` affiche l'erreur, sans relire ; aucune unicité de l'IBAN en base | Après une issue inconnue, relire la liste et avertir (`isUnknownOutcome`) ; ne rien fusionner |
 | #1361 | P3 | `F/bank-accounts/BankAccountJournalLinkForm.svelte:97-125` : le `catch` garde la version périmée | Sur 409, relire le compte, montrer la valeur relue, adopter sa version |
 | #2183 | P3 | `R/bank-accounts/+page.svelte:663` : pas d'appel à `refreshAfterVersionConflict` | L'appeler avec `closeIfStale` |
 
+- **#1344, dessin de Guy** :
+  1. dès que la raison sociale est remplie, prénom et nom sont grisés ; dès que le prénom **ou** le nom l'est, la raison sociale est grisée ; un champ fait de blancs compte pour vide ;
+  2. vider le champ rouvre l'autre côté ;
+  3. une courte phrase d'aide, liée au champ, dit pourquoi il est grisé (quatre locales, manuel) ;
+  4. **si les trois sont remplis** (données déjà enregistrées, remplissage automatique du navigateur), personne n'est bloqué : prénom et nom priment et restent modifiables, seule la raison sociale est grisée, sa valeur visible ;
+  5. le serveur ne change pas.
 - **#1359, étape 0** : établir si le second envoi, avec un solde d'ouverture, passe une seconde écriture d'ouverture. Si oui, l'issue sort et suit la voie d'un P1.
 - **Contrainte** : `onboarding_audit_e2e.rs` est changé par la TVA et par l'Epic 41 : les tests neufs vont dans un fichier neuf.
 
@@ -106,7 +122,7 @@ Modules : factures client, articles, contacts, avoirs, envois MCP.
 
 - **Contrainte** : `contacts-page.test.ts` est changé par la TVA : test du repli dans un fichier neuf.
 
-### 119-4-lots-imports-rapprochement (9 fermes)
+### 119-4-lots-imports-rapprochement (10 : 9 fermes, 1 G)
 
 Modules : lots de paiement, factures fournisseur (liste et import), rapprochement, champ de compte.
 
@@ -120,13 +136,14 @@ Modules : lots de paiement, factures fournisseur (liste et import), rapprochemen
 | #1412 | P4 | `F/reconciliation/LinkSettlementModal.svelte:183` : `if (!open) onSuccess()` | Fenêtre non fermable pendant l'envoi |
 | #1417 | P4 | `ManualMatchModal.svelte:148` : ni session ni blocage d'Échap | Même geste |
 | #1418 | P4 | `TransactionSplitModal.svelte:342` : de même | Même geste |
+| #999 (G) | P4 | `CounterpartyClaimNotice.svelte` : l'avis suit le rôle du compte, jamais le sens de l'opération | Recevoir le sens des deux fenêtres qui l'emploient ; aucun avis pour une sortie sur les débiteurs ni pour une entrée sur les créanciers |
 | #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte:467-476` : Échap absorbé dès que `open` | L'absorber seulement si la liste est visible |
 
 - **Contrainte** : `ReconciliationProposals.svelte` est changé par la TVA et par l'Epic 116. Le geste reste dans les trois fenêtres ; la « relecture différée » que proposent les issues est écartée. Même motif que la 118-2.
 
-### 119-5-rapports-et-controle-des-milestones (5 fermes, et un outil)
+### 119-5-rapports-et-controle-des-milestones (6 : 5 fermes, 1 G ; et un outil)
 
-Modules : `R/reports/+page.svelte` et ses tests ; `scripts/` et la CI. Deux travaux sans fichier commun, chacun dans ses commits.
+Modules : `R/reports/+page.svelte` et ses tests ; connexion ; `scripts/` et la CI. Trois travaux sans fichier commun, chacun dans ses commits.
 
 | Issue | Prio | Prémisse relue | Geste |
 |---|---|---|---|
@@ -135,8 +152,11 @@ Modules : `R/reports/+page.svelte` et ses tests ; `scripts/` et la CI. Deux trav
 | #1717 | P4 | `exportReport` et `exportAgedCsv` posent `errorMsg` sans regarder l'onglet | Retenir l'onglet de départ |
 | #1719 | P4 | `:655`, `:683`, `:709` : `loading = true` même quand un rapport est affiché | Employer `refreshing` |
 | #1721 | P4 | `ledgerPeriodInvalid` n'est pas recalculé par `selectTab` | Le recalculer à l'entrée sur l'onglet ; invite si la période est incomplète |
+| #1714 (G) | P3 | `R/+layout.ts:11` : renvoi à `/login` sans l'adresse demandée ; `routes/login/+page.svelte:88` : `goto('/')` | Passer l'adresse demandée et y revenir après la connexion |
 
 Page délicate : #1716, #1720 et #1723, qui touchent son historique et ses gestes du pointeur, attendent la vague 2.
+
+**#1714 : une redirection ouverte serait une faille, donc un P1.** L'adresse de retour n'est suivie que si elle mène à une page de Kesh, **jugée après résolution** (même origine), non sur son texte : `//site`, `/\site`, `https:`, `javascript:`, les formes encodées et une adresse qui boucle sur `/login` mènent à l'accueil. Un test par forme. La revue nomme cet axe. Une session expirée en cours de travail (`api-client.ts`, changé par la TVA) garde son comportement.
 
 **L'outil : `scripts/controle-milestones.sh <milestone> <borne>..<tête>`** (décision de Guy du 2026-12-27). Il sert avant chaque release et à la rétrospective. Critères :
 
@@ -179,19 +199,20 @@ Recalculés le 2026-12-27 par `git diff --name-only origin/main...<commit>`.
 | Branche | Fichier commun | Story | Suite |
 |---|---|---|---|
 | 118-3 | `R/contacts/+page.svelte` | 119-3 | blocs distincts : lecture de la liste ici, création là-bas |
-| 118-5 | `A/routes/bank_accounts.rs` | 119-2 | l'ouverture de transaction de `create_once`, à quelques lignes ; garder les deux |
+| 118-5, 118-7 | `A/routes/bank_accounts.rs` | 119-2 | l'ouverture de transaction de `create_once`, à quelques lignes ; garder les deux |
 | 118-8 | `company_dunning_settings.rs` | 119-1 | une constante là-bas, le semis ici |
+| 116-5, 116-6 | `LinkSettlementModal.test.ts`, `ManualMatchModal.test.ts`, `TransactionSplitModal.test.ts` | 119-4 | tests seulement ; écrire les nôtres dans des fichiers neufs |
 | Epic 72 | `contacts.rs`, `pdf.rs`, `R/contacts/+page.svelte` | 119-1, 119-3 | blocs distincts |
 | Epic 70 | `R/products/+page.svelte`, `ProductPicker.svelte` | 119-3 | **#2228 : la même ligne** (`:855`) ; garder `formatExactAmount` dans son `<Amount>` |
 | toutes (relevé du 27.12) | `.github/workflows/ci.yml`, `scripts/controle-milestones.sh` | 119-5 | ni la TVA, ni l'Epic 41, ni nos branches ne les changent |
-| 118-7, 80-4b, 80-5a, 116-5, 116-6, Epic 91 | aucun | — | — |
+| 80-4b, 80-5a, Epic 91 | aucun | — | — |
 
 L'Epic 118 et les loyers visent la v0.31.0 : **ce sont eux qui reprendront la vague 1**, non l'inverse. Dans `R/invoices/reminders`, `ManualReminderDialog` et `ReminderBatchReport`, l'epic ne touche rien.
 
 ## Avant de rédiger les fiches
 
 1. **Soumettre la liste à l'agent du contributeur** (règle du 2026-12-04) : les rapports et les comptes de prestataire sont en partie son code.
-2. Poser le milestone v0.30.0 sur les 46 issues, et v0.31.0 sur celles de la vague 2 à son kickoff.
+2. Poser le milestone v0.30.0 sur les 52 issues, et v0.31.0 sur celles de la vague 2 à son kickoff.
 
 ## Critères de fin
 
@@ -204,7 +225,7 @@ L'Epic 118 et les loyers visent la v0.31.0 : **ce sont eux qui reprendront la va
 
 ## Vague 2 : l'epic de bugs suivant (v0.31.0)
 
-Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de l'Epic 118 dans `main` ; ses prémisses se relisent alors au code. **36 fermes** :
+Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de l'Epic 118 dans `main` ; ses prémisses se relisent alors au code. **36 fermes, et cinq levées par Guy** :
 
 | Lot | Issues | Attend |
 |---|---|---|
@@ -213,13 +234,19 @@ Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de
 | Écritures et avoirs | #1848, #2134, #2224, #2227, #2231 | TVA, Epic 41 |
 | Menu et session | #903, #1881, #1882, #2176, #2205 | TVA, Epic 80 ; Epic 91 (menu) |
 | Rappels et rapprochement | #2279, #2291, #2292, #2293 | 118-1, 118-2, TVA, Epic 116 |
+| Montants du PDF de facture, à aligner à droite (G) | #1423, #1399 | TVA : `pdf.rs` n'y est pas changé, mais l'alignement oblige à réarrêter les empreintes de `rendu_avant_apres.rs`, qui l'est |
+| Écriture manuelle (G) | #1213 | TVA et Epic 41 (`JournalEntryForm.svelte`) |
+| Avoir dans la langue des factures (G) | #859 | TVA et Epic 41 (`credit_notes.rs`) |
+| Facture fournisseur, « Sans TVA » (G) | #1765 | TVA (`SupplierInvoiceLine.svelte`) |
 | PDF de rapports | #1637, #1642 | TVA |
 | Divers | #555 (TVA), #1340 (Epic 41), #1086 (catalogue fr-CH entier, à passer en dernier) | — |
 | Peu visibles, gardées pour la place restante | #860, #937, #992, #1035, #1070 | — |
 
-**Ajoutée par Guy le 2026-12-27 : #2092** (P2, déjà à v0.31.0). Prémisse vraie au code : `rule_mask_for` (`A/routes/reconciliation.rs:515`) ne connaît que trois défenses d'une règle, aucune par la référence QR. Une facture désignée par sa référence mais non candidate (paiement partiel) laisse donc proposer la règle. Elle reste simple **si** le geste se limite à ne pas proposer la règle : un refus à l'acceptation demanderait une raison neuve dans l'API. Hors de l'objectif pour ce motif. Attend la TVA et la 116-6 (même fichier).
+**Objectif prévisible : 40** (36, et #1423, #1399, #1213, #1765). #859 n'y compte pas : le courriel de réinitialisation, son second point, part dans une issue à part.
 
-**#2062 n'entre pas : elle est déjà corrigée.** Chaque ligne de la liste des lots porte un lien « Voir le lot » (`R/payment-batches/+page.svelte:569-577`), livré en v0.27.0 (`7bbe9e61a`) et tenu par `payment-batches-page.test.ts:583` et `payment-batches.spec.ts:593`. À fermer sur preuve.
+**#1213, borne de Guy** : seules les espaces avant et après le montant sont ôtées, comme aux autres champs ; une espace au milieu reste refusée. Le message et le manuel le disent.
+
+**Ajoutée par Guy le 2026-12-27 : #2092** (P2, déjà à v0.31.0). Prémisse vraie au code : `rule_mask_for` (`A/routes/reconciliation.rs:515`) ne connaît que trois défenses d'une règle, aucune par la référence QR. Une facture désignée par sa référence mais non candidate (paiement partiel) laisse donc proposer la règle. Elle reste simple **si** le geste se limite à ne pas proposer la règle : un refus à l'acceptation demanderait une raison neuve dans l'API. Hors de l'objectif pour ce motif. Attend la TVA et la 116-6 (même fichier).
 
 **Conditionnelles de la vague 2, hors de son objectif** :
 
@@ -227,11 +254,23 @@ Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de
 - **levées au code** : #1046 (prémisse en partie fausse : « – » est déjà refusé ; reste la tabulation), #1114 (avertissement à l'écran), #1360 (réduite aux clés d'API : les autres créations sont tenues par une unicité ou un contrôle en base), #1713 (relire l'état au clic), #1935 (retirer `aria-expanded`), #2075 (retour à la ligne, comme #1363), #2274 (après la 118-1) ;
 - **condition technique à vérifier** : #647 (à scinder : la page de connexion reste en français), #989 (preuve par mutation), #1716, #1720, #1723 (essai au navigateur), #2179 (place disponible en page 1).
 
-Total des conditionnelles : 2 levées en vague 1, 2 + 7 + 6 ci-dessus, 10 en attente de Guy, 4 du contributeur, 8 sorties, soit 39.
+Total des conditionnelles : 8 en vague 1 (2 levées au code, 6 par Guy), 2 + 7 + 6 ci-dessus, 4 levées par Guy en vague 2 (#1423, #1213, #859, #1765 ; #1399 était comptée à part, en doublon), 4 au contributeur, 8 sorties, soit 39.
+
+## Réponses de Guy (2026-12-27)
+
+| Issue | Réponse | Où |
+|---|---|---|
+| #1416 | oui | 119-1 |
+| #1344 | griser l'autre côté (son dessin) | 119-2 |
+| #1423, #1399 | oui | vague 2 |
+| #1400, #942 | oui | 119-1 |
+| #859 | oui | vague 2 |
+| #1714 | oui, vers une page de Kesh seulement | 119-5 |
+| #1213 | oui, sauf si cela prête à confusion : bords du montant seulement | vague 2 |
+| #999 | oui | 119-4 |
+| #1765 | oui, après la TVA | vague 2 |
 
 ## En attente
-
-**Dix conditionnelles attendent Guy**, en neuf questions (`kesh-gate-logs/e119/liste-pour-guy.md`) : #1344, #1416, #1423 (avec #1399), #1400 et #942, #859, #1714, #1213, #999, #1765. Un oui sur #1416 entre dans la 119-1, un oui sur #1344 dans la 119-2 ; les autres vont à la vague 2.
 
 **Quatre attendent le contributeur**, son domaine : #1487 (libellé de réévaluation), #1816, #1831 (comptes de prestataire), #1888 (entrées de menu PayPal, Wise, Stripe).
 
@@ -254,9 +293,9 @@ Total des conditionnelles : 2 levées en vague 1, 2 + 7 + 6 ci-dessus, 10 en att
 
 **La TVA** : aucune issue.
 
-## Annexe : les 67 bugs de la v0.32.0
+## Annexe : les 66 bugs de la v0.32.0
 
-Les 66 « pas simples » du tri et #1399. Les plus gênants d'abord. **Ce n'est pas la composition de la release** : elle se fera à son kickoff. #1399 part plus tôt si Guy accepte l'alignement des montants (#1423).
+Les 66 « pas simples » du tri. #1399, soixante-septième à l'origine, passe à la vague 2 avec #1423. Les plus gênants d'abord. **Ce n'est pas la composition de la release** : elle se fera à son kickoff.
 
 **P2** (2)
 
@@ -265,7 +304,7 @@ Les 66 « pas simples » du tri et #1399. Les plus gênants d'abord. **Ce n'est 
 | #957 | P2 | Factures déjà figées : partie paiement sans texte, adresse incomplète | régénérer un PDF figé se décide |
 | #1057 | P2 | Journal d'audit : un appel MCP paraît au nom du créateur de la clé | migration ou décision |
 
-**Ce que l'utilisateur rencontre** (25)
+**Ce que l'utilisateur rencontre** (24)
 
 | Issue | Prio | Défaut | Pourquoi ce n'est pas simple |
 |---|---|---|---|
@@ -288,7 +327,6 @@ Les 66 « pas simples » du tri et #1399. Les plus gênants d'abord. **Ce n'est 
 | #76 | P3 | Rapprochement : un seul candidat montré | fonction d'écran ; choix antérieur de Guy |
 | #1372 | P4 | Réponse perdue puis second clic : doublon de réglage | trois domaines, à scinder |
 | #1373 | P4 | Réponse perdue lors d'une mise à jour | constat à mener écran par écran |
-| #1399 | P4 | PDF de facture : montants au-delà du filet | rendu des factures ; va avec #1423 |
 | #710 | P4 | Refus du serveur en français dans toutes les langues | environ 290 messages |
 | #708 | P4 | Inutilisable sur téléphone | mise en page à concevoir |
 | #2220 | P4 | PDF du journal : « (aucune écriture) » en français | tous les PDF de rapports sont en français |
@@ -362,4 +400,5 @@ Les 66 « pas simples » du tri et #1399. Les plus gênants d'abord. **Ce n'est 
 
 ## Change Log
 
-- **2026-12-27** — Epic composé. Prémisses des 46 issues de la vague 1 relues au code. Aucune prémisse fausse parmi elles ; deux corrections au tri : #1703 se fait sans toucher `accounts.rs`, et #1412 reste dans sa fenêtre. Décisions de Guy du même jour portées : un epic de bugs par release, v0.32.0 consacrée aux bugs, contrôle des milestones (outil à la 119-5), #2092 en vague 2.
+- **2026-12-27** — Epic composé. Prémisses des 46 premières issues de la vague 1 relues au code. Aucune prémisse fausse parmi elles ; deux corrections au tri : #1703 se fait sans toucher `accounts.rs`, et #1412 reste dans sa fenêtre. Décisions de Guy du même jour portées : un epic de bugs par release, v0.32.0 consacrée aux bugs, contrôle des milestones (outil à la 119-5), #2092 en vague 2.
+- **2026-12-27, réponses de Guy** — Six issues entrent en vague 1 (#1416, #1344, #942, #1400, #999, #1714), cinq en vague 2 (#1423, #1399, #859, #1213, #1765). Objectif : 44 → 49. Recoupements corrigés : 116-5 et 116-6 (tests de trois fenêtres) et 118-7 (`bank_accounts.rs`), que la première version disait sans fichier commun.
