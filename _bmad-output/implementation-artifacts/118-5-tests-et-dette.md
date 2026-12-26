@@ -1,6 +1,6 @@
 # Story 118-5 : tests et dette, sans changement pour l'utilisateur (onze issues)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-5 ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code ; rien n'a été compilé ni rejoué.*
 
@@ -35,7 +35,7 @@ afin que les tests prouvent ce qu'ils disent.
 
 | Issue | Constat au code | Geste | Test |
 |---|---|---|---|
-| **#2032** | Vraie. Recompté : 28 `begin tx` et 19 `commit tx`, dans quinze fichiers (l'issue disait 25 et 18) | Passer par `routes::tx`. Huit sites n'ont que le pool (`bank_accounts.rs`, sept ; `invoice_pdf_service.rs`, un) : ajouter `begin_sur(pool)`, que `begin` appelle. **Messages inchangés**. Réécrire l'en-tête de `tx.rs:8-9`, qui parle d'une dette restante | Aucun test neuf : `les_messages_sont_ceux_des_copies` (`tx.rs:46`) garde déjà le texte. **Contrôle joué une fois, à la clôture** : `git grep -nE '"(begin\|commit) tx: \{' -- crates/kesh-api/src/routes` ne rend rien |
+| **#2032** | Vraie. Recompté : 28 `begin tx` et 19 `commit tx`, dans quinze fichiers (l'issue disait 25 et 18) | Passer par `routes::tx`. Huit sites n'ont que le pool (`bank_accounts.rs`, sept ; `invoice_pdf_service.rs`, un) : ajouter `begin_sur(pool)`, que `begin` appelle. **Messages inchangés**. Réécrire l'en-tête de `tx.rs:8-9`, qui parle d'une dette restante | Aucun test neuf : `les_messages_sont_ceux_des_copies` (`tx.rs:46`) garde déjà le texte. **Contrôle joué une fois, à la clôture** : la commande de T6 ne rend rien |
 | **#2052** | Vraie : `invoice_email.rs:725`, `Utc::now()` | `state.horloge.maintenant().naive_utc()`, toujours **après** le verrou. Puis deux textes que le geste rend faux : `docs/testing.md:155`, exception (a), d'où l'on retire `s671_a_reissue_at_lower_fees_replaces_the_level` et son explication (« deux tests » devient « un test ») ; le commentaire de `reminder_at` (`invoice_send_email_e2e.rs:3399-3400`), « qu'un test ne fixe pas » | Test neuf dans `invoice_send_email_e2e.rs` : horloge arrêtée, envoi, `sent_at` égal à l'instant fixé. Il tourne au gate ordinaire. Montage : `spawn_app` (`:85`) n'a pas de paramètre d'horloge ; une variante passe l'état par `common::horloge::avec_horloge`, comme `dunning_reminders_e2e.rs:71-74`. **Avant de toucher `docs/testing.md`** : le test `s671_a_reissue…` rejoué, vert, sous `KESH_TEST_INSTANT=2026-03-10T23:30:00Z` |
 | **#2233** | Vraie : `letterings.rs:2187` | « (facture à l'état `open` : validée, non réglée, elle n'a pas de groupe) » | Aucun : commentaire |
 | **#1283** | Vraie : `bank-import.spec.ts:135` compte avant la fin du chargement | Attendre que `bank-import-list-loading` ait disparu, et vérifier l'absence de `bank-import-list-load-error`, puis compter | La spec, jouée après `backup-restore-new-install.spec.ts` |
@@ -63,7 +63,11 @@ afin que les tests prouvent ce qu'ils disent.
 - [ ] **T2 — #2032**, commit séparé, mécanique, en-tête de `tx.rs` compris.
 - [ ] **T3 — Tests seuls** : #834, #864, #865, #770, #761. **T4 — E2E** : #1283.
 - [ ] **T5 — Commentaires et manuel** : #2233, #806, R022.
-- [ ] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` ; complet et E2E complet au dernier commit de code. Contrôle `git grep` de #2032. Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet.
+- [ ] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` ; complet et E2E complet au dernier commit de code. Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet. Contrôle de #2032, joué une fois, **47 lignes avant le geste, 0 après** :
+
+  ```sh
+  git grep -nE '"(begin|commit) tx: \{' -- crates/kesh-api/src/routes
+  ```
 
 **Rien n'attend la TVA.** La branche de la TVA change `journal_entries.rs` et `invoice_pdf_service.rs`, mais loin des sites de #2032 (`:1545` et `:305`, hors de tout bloc modifié). La story se clôt sans elle. Les autres recoupements, et le site neuf de l'Epic 80, sont au fichier d'epic.
 
@@ -111,3 +115,4 @@ Aucune question ouverte.
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Dix-sept issues relues : douze retenues, trois à fermer, deux écartées. Validation à lancer.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `7f320f6c6`) : 0/0/4/8, remédiée.** M1 : le test de #770 juge la ligne de journal. M2 : test de #2052 à horloge arrêtée ; l'ordre après le verrou, angle mort. M3 : mutation remplacée. M4 : #2006 passe à la 118-6, plus rien n'attend la TVA. L1, L2 : au fichier d'epic, pour la 118-6. L3 à L8 : traités. Aucun finding réfuté. Issues : 12 → 11. Critères : 7 → 4. Mutations : 11 → 8. Passe 2 à lancer.
 - **2026-12-26 — Passe 2 (Opus 5.6, complète, sur `64a863111`) : 0/0/2/7, remédiée.** M1 : `docs/testing.md:155` nomme bien le test de #2052 ; la passe 1 disait le contraire, et la fiche l'avait repris sans contrôle. M2 : `prompts/get` retiré de #761, il est journalisé. L1 : garde de source retirée. L2 à L6 : traités. L7 : le point 5 de #770 part à une issue propre. Aucun finding réfuté. Issues : 11, inchangé. Critères : 4, inchangé. Mutations : 8 → 7. Les autres prémisses reprises de la passe 1 ont été relues au code : exactes. Passe ciblée à lancer.
+- **2026-12-26 — Passe 3 (Sonnet 5.6, ciblée, sur `2578db224`) : 0/0/1/0, remédiée.** M1 : la commande de contrôle de #2032, écrite dans une cellule de tableau avec `\|`, ne rendait rien ; elle passe en bloc de code sous T6, avec sa sonde. **Reclassé LOW par l'orchestrateur** : un contrôle de clôture, sans effet sur le code ni sur une phrase de l'utilisateur. Corrigé et **vérifié en l'exécutant** depuis la fiche : 47 lignes. #2282 porte le point 5 de #770, qui peut se fermer. **Validation terminée**, trois passes (Fable, Opus, Sonnet), tendance 0/0/4/8 → 0/0/2/7 → 0/0/0/1 après reclassement. Issues 11, critères 4, mutations 7.
