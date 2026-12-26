@@ -361,6 +361,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModSansCorps,
         ),
         (
+            "kesh-core/src/buildings/mod.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
             "kesh-core/src/leases/mod.rs",
             "mod tests",
             FormeItem::ModSansCorps,
