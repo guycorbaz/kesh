@@ -10,7 +10,8 @@
  * Couvre (décision #17 epic / AC#6 story 20-4) : round-trip complet
  * (modale pré-remplie langue+civilité, destinataire VERROUILLÉ — jamais
  * d'input, envoi, « Envoyée le », e-mail capturé avec PDF joint), renvoi,
- * contact sans e-mail, gate rôle Consultation (bouton absent).
+ * contact sans e-mail, gate rôle Consultation (bouton absent). Story 118-7 : réponse
+ * perdue pendant l'envoi (avis d'issue inconnue), fenêtre retenue pendant l'envoi.
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -156,5 +157,150 @@ test.describe('Envoi de facture par e-mail — round-trip (Story 20-4)', () => {
 		// bouton — sinon une redirection/erreur ferait passer le test à tort.
 		await expect(page).toHaveURL(new RegExp(`/invoices/${invoiceId}$`));
 		await expect(page.getByTestId('send-email-button')).toHaveCount(0);
+	});
+
+	/**
+	 * Story 118-7 (#2271) — la réponse d'un envoi se perd. La coupure est réelle : `route.fetch()`
+	 * envoie la requête au serveur, puis `route.abort()` jette sa réponse. L'e-mail est parti et la
+	 * facture est marquée ; la relecture le montre, et l'avis cède au message de réussite.
+	 */
+	test('réponse perdue après un envoi réussi : un seul e-mail, la relecture annonce l’envoi', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const to = `perdue-${Date.now()}@example.ch`;
+		const contactId = await createContactWithAddressViaApi(page, uniq('Reponse Perdue SA'), to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+
+		await page.route(`**/invoices/${invoiceId}/send-email`, async (route) => {
+			const response = await route.fetch();
+			expect(response.status(), 'le serveur a bien envoyé et enregistré').toBe(200);
+			await route.abort('connectionreset');
+		});
+
+		await page.goto(`/invoices/${invoiceId}`);
+		await page.getByTestId('send-email-button').click();
+		// La relecture est retenue le temps de voir l'avis, puis rendue.
+		let rendre!: () => void;
+		const retenue = new Promise<void>((r) => (rendre = r));
+		await page.route(
+			`**/api/v1/invoices/${invoiceId}`,
+			async (route) => {
+				await retenue;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await page.getByTestId('send-email-confirm').click();
+
+		const notice = page.getByTestId('send-email-outcome-unknown');
+		await expect(notice).toBeVisible();
+		await expect(page.getByTestId('send-email-confirm')).toHaveCount(0);
+		await expect(page.getByTestId('invoice-emailed-at')).toHaveCount(0);
+
+		rendre();
+		await expect(notice).toHaveCount(0);
+		await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+		await expect(page.getByTestId('invoice-emailed-at')).toBeVisible();
+		expect((await fetchSentEmails(page)).filter((e) => e.to === to)).toHaveLength(1);
+	});
+
+	test('504 avant le serveur : aucun e-mail, l’avis reste ; un nouvel envoi réussit et l’efface', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const to = `passerelle-${Date.now()}@example.ch`;
+		const contactId = await createContactWithAddressViaApi(page, uniq('Passerelle SA'), to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+		const recus = async () => (await fetchSentEmails(page)).filter((e) => e.to === to).length;
+
+		// Une seule fois : le second envoi va au serveur.
+		await page.route(
+			`**/invoices/${invoiceId}/send-email`,
+			(route) => route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
+			{ times: 1 },
+		);
+
+		await page.goto(`/invoices/${invoiceId}`);
+		await page.getByTestId('send-email-button').click();
+		await page.getByTestId('send-email-confirm').click();
+
+		const notice = page.getByTestId('send-email-outcome-unknown');
+		await expect(notice).toBeVisible();
+		const reread = page.getByTestId('send-email-outcome-unknown-reread');
+		await expect(reread).toBeEnabled();
+		await reread.click();
+		await expect(reread).toBeEnabled();
+		await expect(notice).toBeVisible();
+		expect(await recus()).toBe(0);
+
+		await page.getByTestId('send-email-button').click();
+		await page.getByTestId('send-email-confirm').click();
+		await expect.poll(recus, { timeout: 10000 }).toBe(1);
+		await expect(notice).toHaveCount(0);
+		await expect(page.getByTestId('invoice-emailed-at')).toBeVisible();
+	});
+
+	/** L'envoi est retenu, puis refusé (réponse simulée) : le refus se lit dans la fenêtre restée ouverte. */
+	test('clic hors de la fenêtre et Échap pendant l’envoi : elle reste ouverte, le refus se lit', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const contactId = await createContactWithAddressViaApi(
+			page,
+			uniq('Fenetre SA'),
+			'fenetre@example.ch',
+		);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+
+		let refuser!: () => void;
+		const retenue = new Promise<void>((r) => (refuser = r));
+		await page.route(`**/invoices/${invoiceId}/send-email`, async (route) => {
+			await retenue;
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					error: { code: 'SMTP_SEND_FAILED', message: 'Refus simulé du serveur d’envoi' },
+				}),
+			});
+		});
+
+		await page.goto(`/invoices/${invoiceId}`);
+		await page.getByTestId('send-email-button').click();
+		const confirm = page.getByTestId('send-email-confirm');
+		await confirm.click();
+		await expect(confirm).toBeDisabled();
+
+		// Un clic sur le voile, puis Échap. La bibliothèque traite le clic après 10 ms : laisser à une
+		// fermeture le temps de se produire, avant de rendre la réponse.
+		await page.mouse.click(5, 5);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(500);
+		await expect(confirm).toBeVisible();
+
+		refuser();
+		await expect(page.getByTestId('send-email-error')).toContainText('Refus simulé');
+		// La fenêtre tient dans l'écran (1280 × 720), message compris.
+		const dialogue = page.getByRole('dialog');
+		for (const element of [
+			dialogue.locator('[data-slot="dialog-title"]'),
+			dialogue.locator('[data-slot="dialog-close"]'),
+			page.getByTestId('send-email-error'),
+			dialogue.locator('[data-slot="dialog-footer"] button').first(),
+			confirm,
+		])
+			await expect(element).toBeInViewport({ ratio: 1 });
+
+		// Après le refus, le clic au dehors ferme de nouveau, et le bouton rouvre sans le message.
+		await expect(confirm).toBeEnabled();
+		await page.mouse.click(5, 5);
+		await expect(confirm).toHaveCount(0);
+		await page.getByTestId('send-email-button').click();
+		await expect(confirm).toBeEnabled();
+		await expect(page.getByTestId('send-email-error')).toHaveCount(0);
 	});
 });

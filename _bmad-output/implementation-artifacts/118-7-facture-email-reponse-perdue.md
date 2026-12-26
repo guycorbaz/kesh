@@ -1,6 +1,6 @@
 # Story 118-7 : une réponse perdue pendant l'envoi d'une facture par e-mail se dit inconnue (#2271)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Epic 118, story 118-7 ; issue [#2271](https://github.com/guycorbaz/kesh/issues/2271) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui des 118-1 et 118-2 (`fe1e82382`). Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -137,6 +137,10 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 - **Q1 — Fermer la fenêtre aussi sur une erreur 500 ou 503 : oui.** C'est la petite correction. La solution de fond est la file d'envoi des e-mails, [#1815](https://github.com/guycorbaz/kesh/issues/1815), dans son propre epic (v0.32.0). **Cette story ne prépare rien pour elle.** Aucune question ouverte.
 
 ## Dev Agent Record / File List / Change Log
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Étape 0**, à `e28b03f21`. Les neuf prémisses tiennent. Lignes lues : page `:1215-1281` (`default: sendEmailError = err.message`), `:2486` (`if (!o && sendEmailSubmitting) return;`), `:334` (`rereadInvoiceAndReminders`, lève l'erreur de lecture) ; serveur `:904` environ (`Err(e) => return Err(e.into())` après l'envoi) ; `invoices.rs:3494` (`emailed_at = NOW(6)`) ; `api-client.ts`, fin de `request` (`catch { return undefined as T; }`). `SMTP_NOT_CONFIGURED` est un 412 et `EMAIL_SENT_INVOICE_GONE` un 409 : la règle large de D2 ne les capte pas. Branches comparées sur la page : l'Epic 72 (+11 lignes) et la TVA (`integration/tva-86-87`, 145 lignes) la touchent aussi ; pas de branche de l'Epic 115.
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/0/4, remédiée en un lot (Opus 5.6), contrôlée au `grep`. Angle mort élargi à tout envoi depuis l'ouverture de la page ; « n'a pas confirmé l'envoi » ; `data-testid` distingué de la clé ; manuel allégé, renvoi aux rappels. Q1 devient une décision. **Validation terminée, `ready-for-dev`.**
