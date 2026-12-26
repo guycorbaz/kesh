@@ -1,0 +1,139 @@
+# Story 118-7 : une réponse perdue pendant l'envoi d'une facture par e-mail se dit inconnue (#2271)
+
+Status: drafted
+
+*Epic 118, story 118-7 ; issue [#2271](https://github.com/guycorbaz/kesh/issues/2271) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui des 118-1 et 118-2 (`fe1e82382`). Tout est établi par lecture ; rien n'a été rejoué.*
+
+## Story
+
+En tant que Comptable qui envoie une facture par e-mail,
+je veux que Kesh me dise quand il ne sait pas si l'e-mail est parti, et que la fenêtre reste ouverte pendant l'envoi,
+afin de ne pas envoyer deux fois la facture, ni manquer un refus.
+
+## Dépendance et ordre
+
+**Après la fusion des 118-1 et 118-2 dans l'epic** : elle en reprend le motif (avis, *Relire*, trois propriétés de la fenêtre), et le manuel déjà corrigé (R1844, « serveur d'envoi »).
+
+La page `invoices/[id]/+page.svelte` est **partagée** : Epic 115 du contributeur (à venir), notre 80-5b (non développée), branche de la TVA, Epic 72. Cette story n'y touche que l'envoi par e-mail. Comparer les branches à T0.
+
+## Prémisses vérifiées au code
+
+Abréviations : **page** = `frontend/src/routes/(app)/invoices/[id]/+page.svelte` ; **serveur** = `crates/kesh-api/src/routes/invoice_email.rs`.
+
+1. **Le défaut** (`handleSendEmailConfirm`, page `:1215-1281`). `TIMEOUT`, `NETWORK_ERROR`, 502 et 504 tombent dans `default` : le message s'affiche, la fenêtre reste ouverte, *Envoyer* est actif. Exact. Une exception ordinaire donne « Erreur inattendue », fenêtre ouverte.
+2. **La fenêtre se ferme pendant l'envoi.** La garde `if (!o && sendEmailSubmitting) return;` (page `:2486`) ne la retient pas : la bibliothèque a déjà fermé quand elle l'appelle (118-2, prémisse 1). `SendEmailDialog` n'emploie aucune des trois propriétés. Exact. **Effet de plus** : `sendEmailOpen` est resté vrai, et le bouton n'ouvre plus rien jusqu'au rechargement, comme à la 118-2.
+3. **Un 500 peut suivre un envoi réussi ; l'issue ne le dit pas.** Après l'envoi, si l'enregistrement échoue pour une autre cause que « facture disparue », le serveur rend l'erreur de base telle quelle : `Err(e) => return Err(e.into())` (serveur, `send_invoice_email`). Les rappels ont un code pour ce cas (`REMINDER_SENT_BUT_NOT_RECORDED`), la facture non. **La règle étroite de la 118-1 ne suffit donc pas ici** (D2).
+4. **La facture dit elle-même si l'envoi a été enregistré** : `emailedAt`, à la microseconde (`DATETIME(6)`), change à chaque envoi, renvoi compris. L'écran n'en montre que le jour ; la comparaison doit donc se faire au code. **C'est plus sûr que pour les rappels** : Kesh peut conclure seul quand la valeur a changé.
+5. **Une réponse coupée après l'en-tête rend `undefined`** (`api-client.ts`, fin de `request`). La page fait `invoice = await sendInvoiceEmail(…)` : la facture affichée deviendrait `undefined`. Le 200 prouve pourtant l'envoi.
+6. **Délais** : le client attend 90 s (`EMAIL_SEND_TIMEOUT_MS`), le serveur 45 s le serveur d'envoi. Après une coupure rapide, l'e-mail peut donc encore partir pendant près d'une minute.
+7. **Le serveur ne refuse pas un second envoi.** Seule la limite du nombre d'envois l'arrête.
+8. **Le bloc d'erreur de la fenêtre n'a ni `role` ni repère** pour les tests.
+9. *Relire* a son moteur : `rereadInvoiceAndReminders` (page `:334`), qui relit la facture et l'historique, et lève l'erreur de lecture.
+
+## Décisions de conception
+
+- **D1 — Une issue inconnue ferme la fenêtre, affiche un avis, relit la facture.** Même règle que la 118-1 (accord exprès du Project Lead du 2026-12-26 pour les rappels). Le texte retouché est perdu ; le manuel le dit.
+- **D2 — Le prédicat est `isSettlementOutcomeUnknown`, moins deux codes** : `SMTP_SEND_FAILED`, qui a déjà sa phrase et garde la fenêtre, et `PDF_GENERATION_FAILED`, rendu avant tout envoi. La règle large vient de la prémisse 3. Conséquence : un 503 ou un 500 d'avant l'envoi ferme aussi la fenêtre, avec un avis qui dit « peut-être ».
+- **D3 — La relecture tranche.** `emailedAt` est retenu avant l'envoi. S'il a changé après une relecture, l'e-mail est parti : l'avis disparaît et le message habituel « Facture envoyée par e-mail » s'affiche. Sinon, l'avis reste : l'absence de changement ne prouve rien.
+- **D4 — Une seule phrase d'avis**, composant `Notice`, avec *Relire* (clé existante). Placé avec les autres avis, hors de la chaîne « chargement / erreur / fiche ».
+- **D5 — La première relecture est silencieuse si elle échoue. Celle de *Relire* s'annonce** par un toast : se taire laisserait croire que rien n'est parti.
+- **D6 — Kesh ne bloque pas un nouvel envoi.** Un envoi réussi efface l'avis ; un refus certain le laisse.
+- **D7 — Réponse vide sur un 200** : traitée comme une réussite, sans remplacer la facture affichée ; la relecture suit, comme aujourd'hui.
+- **D8 — Trois propriétés sur `Dialog.Content`**, selon `submitting`, comme à la 118-2 (`escapeKeydownBehavior`, `interactOutsideBehavior`, `showCloseButton`). La garde de la page reste en ceinture, commentaire corrigé.
+- **D9 — Le refus s'annonce** : `role="alert"` sur les deux blocs d'erreur, `data-testid="send-email-error"` sur celui du serveur.
+
+**Écart déclaré à la charte (ME4, ton)** : trois phrases, et le ton `erreur` provisoire, comme à la 118-1. Le passage à `attention` se décide pour les trois stories ensemble, après la v0.30.0.
+
+## Critères d'acceptation
+
+1. **AC1 — issue inconnue.** Pour `TIMEOUT`, `NETWORK_ERROR`, 502, 504, 500 `INTERNAL_ERROR`, 503 et une exception ordinaire : la fenêtre se ferme ; l'avis `send-email-outcome-unknown` paraît ; la facture est relue une fois ; ni toast de réussite ni d'erreur ; un seul envoi.
+2. **AC2 — envoi enregistré.** `emailedAt` relu différent de celui d'avant l'envoi, premier envoi ou renvoi du même jour : l'avis disparaît, le toast de réussite paraît, la fiche montre *Envoyée le*.
+3. **AC3 — envoi non enregistré.** `emailedAt` inchangé : l'avis reste.
+4. **AC4 — *Relire*** relit la facture et applique AC2 ou AC3. Son échec s'annonce et laisse l'avis.
+5. **AC5 — refus certain : rien ne change.** `SMTP_SEND_FAILED`, `PDF_GENERATION_FAILED`, 422, 400 et 409 gardent leur comportement, sans avis neuf.
+6. **AC6 — nouvel envoi.** Le bouton reste actif sous l'avis ; une réussite l'efface, un refus certain le laisse.
+7. **AC7 — réponse vide sur un 200** : la fiche reste affichée, toast de réussite.
+8. **AC8 — pendant l'envoi**, ni Échap, ni un clic au dehors ne ferment la fenêtre, et la croix est absente. Après un refus, les trois ferment de nouveau, et le bouton rouvre la fenêtre sans l'ancien message.
+9. **AC9 — le refus est annoncé** (`role="alert"`).
+10. **AC10 — textes** : une clé neuve dans les quatre catalogues, repli identique au français.
+11. **AC11 — manuel** : les règles y sont écrites.
+12. **AC12 — rien au serveur** : aucun fichier `.rs` dans le `git diff`.
+
+## Textes (clé `invoice-send-email-outcome-unknown`)
+
+- **fr-CH** : `Kesh n’a pas répondu : la facture a peut-être été envoyée. Attendez deux minutes, puis cliquez sur « Relire ». Si cet avis reste, l’e-mail a pu partir quand même : demandez au destinataire avant de renvoyer.`
+- **de-CH** : `Kesh hat nicht geantwortet: Die Rechnung wurde möglicherweise versandt. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Bleibt dieser Hinweis stehen, kann die E-Mail trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.`
+- **it-CH** : `Kesh non ha risposto: la fattura potrebbe essere stata inviata. Attendere due minuti, poi fare clic su «Rileggere». Se questo avviso rimane, l’e-mail potrebbe essere partita comunque: chiedere al destinatario prima di inviare di nuovo.`
+- **en-CH** : `Kesh did not answer: the invoice may have been sent. Wait two minutes, then click “Read again”. If this notice stays, the e-mail may still have been sent: ask the recipient before sending again.`
+
+## Tâches
+
+- [ ] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2. Relire les lignes citées. Comparer la page avec les branches de la section *Dépendance*, et avec l'Epic 115 s'il est ouvert.
+- [ ] **T1 — Tests rouges d'abord** (commit séparé) : `invoice-send-email-unknown-page.test.ts`, à côté de la page ; patron `invoice-dialogs-reopen-page.test.ts`.
+- [ ] **T2 — Page** : état de l'avis, `emailedAt` retenu avant l'envoi, fonction commune de relecture.
+- [ ] **T3 — `SendEmailDialog.svelte`** : D8, D9.
+- [ ] **T4 — Commentaires** : garde de la page ; doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, les deux codes retirés).
+- [ ] **T5 — Catalogue**, `sitesTotal` recompté ; `notice-inventory.test.ts` : une entrée pour la page.
+- [ ] **T6 — E2E**, dans `invoice-send-email.spec.ts`. **T7 — Manuel. T8 — Recette visuelle.**
+- [ ] **T9 — Gates** : ciblé (`npm run check`, `lint-i18n-ownership`, vitest de la page, de `features/invoices` et de `shared`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
+
+### Tests et mutations
+
+| Test (Vitest) | Critère | Mutation qui le rougit |
+|---|---|---|
+| `<cas> : la fenêtre se ferme, l'avis paraît` (sept cas) | AC1 | M1 : branche retirée ; M2 : `isUnknownOutcome` seul (500 et 503 rougissent) ; M3 : fenêtre laissée ouverte |
+| `emailedAt a changé, premier envoi et renvoi du même jour` | AC2 | M4 : comparaison au jour, ou à `null` seulement |
+| `emailedAt inchangé : l'avis reste` (facture déjà envoyée une fois) | AC3 | M5 : conclure dès que `emailedAt` existe |
+| `Relire tranche ; son échec s'annonce` | AC4 | M6 : échec silencieux |
+| `refus certain : fenêtre ouverte, aucun avis` (`SMTP_SEND_FAILED`, `PDF_GENERATION_FAILED`, 422) | AC5 | M7 : chacun des deux codes retiré de l'exception |
+| `un nouvel envoi réussi efface l'avis, un refus le laisse` | AC6 | M8 : avis non effacé ; M9 : avis effacé dès le clic |
+| `200 sans corps : la fiche reste` | AC7 | M10 : `invoice = undefined` admis |
+| `Échap pendant l'envoi ne ferme pas ; après le refus il ferme et le bouton rouvre` | AC8 | M11 : `escapeKeydownBehavior` retiré ; M12 : `'ignore'` en permanence |
+| `la croix disparaît puis revient` | AC8 | M13 : `showCloseButton` retiré |
+| `le refus est annoncé` | AC9 | M14 : `role="alert"` retiré |
+
+| Test (Playwright) | Ce qu'il prouve |
+|---|---|
+| réponse coupée après un envoi réussi (`route.fetch()`, puis `route.abort()`) | un seul e-mail capturé ; l'avis cède au message de réussite ; *Envoyée le* paraît |
+| 504 avant le serveur | aucun e-mail ; l'avis reste ; un nouvel envoi réussit et l'efface |
+| clic hors de la fenêtre pendant l'envoi | la fenêtre reste ; M15 : `interactOutsideBehavior` retiré |
+
+Quinze mutations.
+
+## Manuel
+
+`docs/manual/fr/chapitres/utilisateur/facturation.tex`, § `sec:envoi-email`, « Règles et limites », après R1844, avec les premiers marqueurs `R` libres :
+
+> Si la réponse de Kesh n'arrive pas à votre navigateur (coupure du réseau, attente trop longue, erreur du serveur), Kesh ne peut pas vous dire si l'e-mail est parti. La fenêtre se ferme, un texte retouché est perdu, et un avis le dit. Il s'affiche aussi quand rien n'est parti, par exemple hors ligne.
+
+> Kesh relit alors la facture. Si l'envoi y est enregistré, l'avis disparaît. Sinon, attendez deux minutes, puis cliquez sur \emph{Relire}. Si l'avis reste, l'e-mail a pu partir quand même~: demandez au destinataire avant de renvoyer. Kesh n'empêche pas un second envoi.
+
+> Pendant l'envoi, la fenêtre ne se ferme pas~: elle attend la réponse, pour vous montrer un refus. Si elle attend encore après deux minutes, rechargez la page, puis regardez \emph{Envoyée le} et sa date avant de recommencer.
+
+Contrôle : PDF aplati, « Kesh relit alors la facture ».
+
+## Recette visuelle
+
+Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstration jetable : fenêtre avant, pendant (croix absente) et après un refus ; avis sur la fiche ; fiche après *Relire*, envoi enregistré ; avis en allemand, fenêtre étroite. Contrôler que le titre laisse sa place à la croix et que la fenêtre tient à 720 px de haut, comme à la 118-2 (V1, V2).
+
+## Modules, version, notes de version
+
+**Un module** : les factures. Release `c` pour cette story.
+
+*Notes de version* : **Factures** : quand la réponse du serveur se perd pendant un envoi par e-mail, Kesh dit qu'il ne sait pas si l'e-mail est parti, et relit la facture pour le vérifier. La fenêtre ne se ferme plus pendant l'envoi. Auparavant, l'écran annonçait un échec, ce qui invitait à renvoyer.
+
+## Angles morts assumés
+
+- **Un e-mail peut être parti sans trace** (prémisse 3, et traitement abandonné quand le client part, [#2273](https://github.com/guycorbaz/kesh/issues/2273)). L'avis le dit ; il ne le répare pas.
+- **Un collègue envoie la même facture au même moment** : `emailedAt` change aussi, et Kesh conclut que l'envoi est parti. Il est bien parti, mais c'est peut-être le sien.
+- **Quitter ou recharger la page** pendant l'envoi : aucun avis.
+- **Un proxy qui rend un autre statut 4xx** est lu comme un refus certain.
+- La fenêtre *Suspendre les rappels*, de la même page, garde son défaut : [#2276](https://github.com/guycorbaz/kesh/issues/2276).
+
+## Question ouverte au Project Lead
+
+- **Q1 — Fermer la fenêtre aussi sur une erreur du serveur (500, 503) ?** *Recommandation* : **oui.** Kesh rend la même erreur avant et après le départ de l'e-mail ; il ne peut pas distinguer. Le coût : un texte retouché est perdu alors que rien n'est parti. L'autre voie, un code propre à « parti mais non enregistré », comme pour les rappels, est plus juste, mais demande du code serveur : elle pourrait accompagner #2273.
+
+## Dev Agent Record / File List / Change Log
+
+- **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
