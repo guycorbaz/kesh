@@ -112,6 +112,15 @@ export interface ReconciliationCandidate {
 	 * serveur antérieur ne l'envoie pas (zéro).
 	 */
 	unpaidReminderFees?: string | null;
+	/**
+	 * Story 116-6 (#223) — l'échéance, le client, son numéro et sa localité, pour choisir entre des
+	 * factures client ; `null` si la donnée manque et hors facture client. Facultatifs : un serveur
+	 * antérieur ne les envoie pas.
+	 */
+	dueDate?: string | null;
+	contactId?: number | null;
+	clientNumber?: string | null;
+	contactCity?: string | null;
 	// Story 8-5b — Rule candidate fields
 	ruleId: number | null;
 	ruleLabel: string | null;
@@ -167,12 +176,22 @@ export interface AlreadyBooked {
 	providerPostedCount: number;
 }
 
+/**
+ * Story 116-6 (#223, AC-4) — ce que la ligne demande avant d'être acceptée : choisir une facture
+ * (le nom du payeur correspond à plusieurs clients), ou confirmer le client (nom douteux).
+ */
+export type ProposalReview =
+	| { kind: 'choose'; reason: 'several_customers' }
+	| { kind: 'confirm'; reason: 'doubtful_name' };
+
 export interface ReconciliationProposal {
 	bankTransactionId: number;
 	transaction: TransactionSummary;
 	candidates: ReconciliationCandidate[];
 	/** Story 30-1b — posée, elle va de pair avec `candidates` vide. */
 	notice: ProposalNotice | null;
+	/** Story 116-6 — `null` si rien ne fait doute ; facultatif : un serveur antérieur ne l'envoie pas. */
+	review?: ProposalReview | null;
 	/**
 	 * Story 34-4 (#828) — `null` quand la transaction n'a rien à quoi se rattacher (hors CHF,
 	 * montant nul) ou que le compte bancaire n'est relié à aucun compte du grand livre.

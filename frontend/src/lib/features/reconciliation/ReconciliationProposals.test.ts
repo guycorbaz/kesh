@@ -4032,7 +4032,7 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		);
 		await choisir(view, 1, 'proposal-review-choose', 22);
 		for (const t of sans) expect(rangee(view, 1).getByTestId(t), t).toBeTruthy();
-		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('F-22');
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi — F-22');
 		expect(texte(rangee(view, 1).getByTestId('proposal-gap-notice'))).toContain('100.10');
 		// Le choix reste modifiable, et l'écart de la facture choisie attend à son tour.
 		expect(rangee(view, 1).getByTestId('proposal-review-other')).toBeTruthy();

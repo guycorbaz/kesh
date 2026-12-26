@@ -21,7 +21,7 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatAmountString } from '$lib/features/open-items/open-items-labels';
-import type { AcceptProposalInput, ReconciliationProposal } from './reconciliation.types';
+import type { AcceptProposalInput, ReconciliationCandidate, ReconciliationProposal } from './reconciliation.types';
 import {
 	decompose,
 	formatUnits,
@@ -42,12 +42,15 @@ export type ProposalGap =
 	| { kind: 'less' | 'more'; paid: bigint; due: bigint; difference: bigint }
 	| { kind: 'unreadable' };
 
+/** Une facture, client ou fournisseur ? */
+function isInvoice(c: ReconciliationCandidate): boolean {
+	return c.candidateType === 'invoice' || c.candidateType === 'supplier_invoice';
+}
+
 /** La candidate en tête, si c'est une facture (client ou fournisseur). */
 function invoiceCandidate(p: ReconciliationProposal) {
 	const c = p.candidates[0];
-	if (!c) return null;
-	if (c.candidateType !== 'invoice' && c.candidateType !== 'supplier_invoice') return null;
-	return c;
+	return c && isInvoice(c) ? c : null;
 }
 
 /** La valeur absolue d'un `bigint`. */
@@ -168,15 +171,23 @@ export type GapTreatmentChoice =
 	| { kind: 'loss'; gap: bigint };
 
 /**
- * **La clé d'un traitement** : la transaction, la facture, le reste dû et les frais. Un
- * traitement ne vaut que pour cette candidate : qu'elle change (autre facture, autre reste dû,
- * autres frais) et la marque revient. `null` : pas une facture.
+ * La clé d'une facture de la ligne : la transaction, la facture, le reste dû et les frais. Ce que
+ * l'utilisateur a répondu ne vaut que pour cette clé (Story 116-6 : un choix se cherche ainsi parmi
+ * toutes les candidates). `null` : pas une facture.
+ */
+export function candidateKey(bankTransactionId: number, c: ReconciliationCandidate): string | null {
+	if (!isInvoice(c)) return null;
+	const id = c.candidateType === 'invoice' ? c.invoiceId : c.supplierInvoiceId;
+	return [bankTransactionId, c.candidateType, id, c.invoiceAmount, c.unpaidReminderFees ?? ''].join('|');
+}
+
+/**
+ * **La clé d'un traitement** : celle de la candidate en tête (`candidateKey`). Qu'elle change (autre
+ * facture, autre reste dû, autres frais) et la marque revient. `null` : pas une facture.
  */
 export function treatmentKey(p: ReconciliationProposal): string | null {
 	const c = invoiceCandidate(p);
-	if (c === null) return null;
-	const id = c.candidateType === 'invoice' ? c.invoiceId : c.supplierInvoiceId;
-	return [p.bankTransactionId, c.candidateType, id, c.invoiceAmount, c.unpaidReminderFees ?? ''].join('|');
+	return c === null ? null : candidateKey(p.bankTransactionId, c);
 }
 
 /** Le traitement retenu pour la ligne, s'il y en a un pour sa candidate courante. */

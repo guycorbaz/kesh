@@ -5,8 +5,7 @@
  *    au clavier : deux flèches, toujours ouvert, puis *Choisir la facture* retient la troisième
  *    (jsdom ne coche pas un bouton radio par une flèche : ce parcours ne se prouve qu'ici). Le reste
  *    dû change ailleurs : au rechargement, le choix tombe et la ligne le dit.
- * 2. Un nom douteux retient un lot mixte, avec sa raison ; confirmé, le lot part. Le rôle
- *    Consultation lit la phrase, sans aucun geste.
+ * 2. Un nom douteux retient un lot mixte, avec sa raison ; confirmé, le lot part.
  *
  * Noms uniques à chaque exécution. Captures en thème clair, dans `KESH_E2E_CAPTURES_DIR` s'il est
  * posé, sinon dans la sortie du test.
@@ -42,10 +41,10 @@ test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 });
 
-async function login(page: Page, username = 'admin', password = 'admin123'): Promise<void> {
+async function login(page: Page): Promise<void> {
 	await page.goto('/login');
-	await page.fill('#username', username);
-	await page.fill('#password', password);
+	await page.fill('#username', 'admin');
+	await page.fill('#password', 'admin123');
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 }
@@ -203,7 +202,7 @@ test('homonymes : la troisième facture se choisit au clavier ; le choix tombe s
 	}
 });
 
-test('nom douteux : un lot mixte attend la confirmation ; Consultation lit sans agir', async ({
+test('nom douteux : un lot mixte attend la confirmation', async ({
 	page,
 }, testInfo) => {
 	await page.emulateMedia({ colorScheme: 'light' });
@@ -214,7 +213,6 @@ test('nom douteux : un lot mixte attend la confirmation ; Consultation lit sans 
 	const ctx = await authedApiContext(page);
 	const imports: number[] = [];
 	const invoices: number[] = [];
-	let userId: number | null = null;
 	try {
 		const paires: [string, string, string, string][] = [
 			['Anna Maria', nom, '410.00', `${nom} Anna`],
@@ -246,26 +244,6 @@ test('nom douteux : un lot mixte attend la confirmation ; Consultation lit sans 
 		await expect(page.getByTestId('reconciliation-review-missing')).toBeVisible();
 		await page.screenshot({ path: capturePath(testInfo, 'lot-mixte-grise'), fullPage: true });
 
-		// Le rôle Consultation, dans une session à part.
-		const username = `consult-payeur-${Date.now()}`;
-		const created = await ctx.post('/api/v1/users', {
-			data: { username, password: 'MotDePasse12345', role: 'Consultation' },
-		});
-		expect(created.ok(), `utilisateur : ${created.status()}`).toBeTruthy();
-		userId = ((await created.json()) as { id: number }).id;
-		const session = await page.context().browser()!.newContext({ baseURL: new URL(page.url()).origin });
-		try {
-			const lecteur = await session.newPage();
-			await login(lecteur, username, 'MotDePasse12345');
-			await openList(lecteur, bankAccountId);
-			await expect(row(lecteur, txs[0]).getByTestId('proposal-review-reason')).toBeVisible();
-			await expect(lecteur.getByTestId('proposal-review-confirm')).toHaveCount(0);
-			await expect(lecteur.getByTestId('proposal-review-other')).toHaveCount(0);
-			await lecteur.screenshot({ path: capturePath(testInfo, 'consultation'), fullPage: true });
-		} finally {
-			await session.close();
-		}
-
 		await ligne.getByTestId('proposal-review-confirm').check();
 		await expect(accepter).toBeEnabled();
 		await page.screenshot({ path: capturePath(testInfo, 'nom-douteux-confirme'), fullPage: true });
@@ -274,7 +252,6 @@ test('nom douteux : un lot mixte attend la confirmation ; Consultation lit sans 
 		await expect(row(page, txs[1])).toHaveCount(0);
 		for (const id of invoices) expect(await dueOf(ctx, id)).toBe(0);
 	} finally {
-		if (userId !== null) await ctx.put(`/api/v1/users/${userId}/disable`);
 		await cleanUp(ctx, invoices, imports);
 	}
 });

@@ -1835,7 +1835,7 @@ reconciliation-labels-rejected-hint = Eine abgelehnte Transaktion verlässt dies
 reconciliation-load-error = Die Bankkonten konnten nicht geladen werden.
 reconciliation-retry = Erneut versuchen
 # Story 29-3 (#527) — die Rangfolge der Vorschläge, über der Liste angezeigt.
-reconciliation-labels-priority-hint = Pro Transaktion wird ein einziger Vorschlag angezeigt: bei einer Gutschrift die am besten bewertete Kundenrechnung, bei einer Belastung die am besten bewertete Lieferantenrechnung, falls es eine gibt, sonst die passende Zuordnungsregel. Eine vorgeschlagene Rechnung geht einer Regel immer vor.
+reconciliation-labels-priority-hint = Pro Transaktion wird ein einziger Vorschlag angezeigt: bei einer Gutschrift die am besten bewertete Kundenrechnung, bei einer Belastung die am besten bewertete Lieferantenrechnung, falls es eine gibt, sonst die passende Zuordnungsregel. Eine vorgeschlagene Rechnung geht einer Regel immer vor. Im Zweifel bittet Kesh Sie, die Rechnung zu wählen oder den Kunden zu bestätigen.
 reconciliation-labels-supplier-invoice-badge = Lieferantenrechnung
 reconciliation-labels-notice-supplier-invoice-in-batch = Die Lieferantenrechnung { $invoice } über diesen Betrag ist im laufenden Zahlungsstapel Nr. { $batch } dieses Kontos enthalten. Ist diese Transaktion die Zahlung dieses Stapels, stornieren Sie den Stapel (wurde seine Datei heruntergeladen, storniert ihn ein Administrator mit der Erklärung, dass seine Belastung auf Ihrem Kontoauszug steht): Die Rechnung wird Ihnen dann hier vorgeschlagen. Andernfalls erfassen Sie die Transaktion als manuelle Buchung.
 # Story 34-4 (#828, AC-5) — unter einer Zeile, die bereits verbucht scheint. Zwei Schlüssel -one / -other, vom Bildschirm gewählt: kein Selektor (die Meldungen kommen vorab aufgelöst an).
@@ -2062,6 +2062,18 @@ reconciliation-gap-panel-settles = Die Rechnung wird ausgeglichen; die Differenz
 reconciliation-gap-panel-window = Kesh behandelt diese Differenz hier nicht (unlesbare Beträge oder teilweise bezahlte Mahngebühren): Begleichen Sie diese Rechnung über «Rechnungen begleichen…» oder lehnen Sie die Zeile ab.
 reconciliation-gap-panel-too-large = Differenz zu gross: Sie übersteigt die zulässige Differenz der Firma.
 reconciliation-gap-panel-confirm = Bestätigen
+
+# Story 116-6 (#223) — la ligne en attente d'un geste.
+reconciliation-review-doubtful-name = Der Name des Zahlers stimmt nicht genau überein. Bank: { $bank }. Kunde: { $contact }.
+reconciliation-review-confirm = Es ist dieser Kunde
+reconciliation-review-several-customers = Der Name des Zahlers passt zu mehreren Kunden. Wählen Sie die richtige Rechnung.
+reconciliation-review-legend = Wählen Sie die Rechnung, die mit dieser Zahlung beglichen wird.
+reconciliation-review-choose = Rechnung wählen
+reconciliation-review-other = Andere Rechnung wählen
+reconciliation-review-missing = Angekreuzte Zeilen warten auf Ihre Auswahl oder Bestätigung: Antworten Sie oder entfernen Sie das Häkchen, bevor Sie annehmen.
+reconciliation-review-option = { $client }, Rechnung { $number } vom { $date }, { $due } geschuldet, fällig am { $dueDate }
+reconciliation-review-no-name = nicht angegeben
+reconciliation-review-choice-lost = Die für diese Zahlung gewählte Rechnung hat sich geändert: Ihre Antwort gilt nicht mehr. Prüfen Sie die Zeile.
 reconciliation-group-close = Schliessen
 reconciliation-failed-group-too-few = Eine einzelne Rechnung wird so nur beglichen, wenn der Auszug von ihr abweicht; sonst nehmen Sie sie in den Vorschlägen an oder fügen eine weitere Rechnung hinzu.
 reconciliation-failed-group-too-many = Eine Zahlung mehrerer Rechnungen umfasst höchstens { $max } Rechnungen.

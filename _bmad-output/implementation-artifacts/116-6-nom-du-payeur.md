@@ -221,8 +221,8 @@ avec *Accepter* grisé et sa raison.
 - [x] **T1** — Tests rouges ; commit.
 - [x] **T2** — Retrait des accents partagé, `name_words` et la note de contact ; commit.
 - [x] **T3** — `row_review`, champs des candidates, guide de l'API ; commit.
-- [ ] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **la règle du nom, texte ci-dessous,
+- [x] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **la règle du nom, texte ci-dessous,
   écrit une seule fois**, au critère « Contact » ; les autres passages y renvoient ; la confirmation revient à chaque paiement tant que la fiche du client n'écrit pas le nom comme la banque :
   complétez-la (ce nom s'imprime sur la facture), ou demandez au client d'indiquer le numéro de la facture, qui suffit ;
   ce que la ligne demande alors ; un nom qui correspond à plusieurs clients oblige à

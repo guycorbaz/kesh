@@ -75,8 +75,14 @@
   `{ type: 'vat_liability', bankTransactionId, target }`, la cible recopiée de la candidate ; le bilan
   nomme chaque paiement accepté. La colonne *Proposition* est fermée : un genre inconnu se rend
   neutre (jamais comme une facture) et compte comme une ligne sans proposition (*Accepter* grisé).
+
+  Story 116-6 (#223, AC-5 à AC-8) — la ligne en attente d'un geste (`review` du serveur) : confirmer
+  le client d'un nom douteux, ou choisir la facture dans un panneau (`InvoiceChoicePanel`). `proposals`
+  porte la facture choisie en tête (`withChoice`) ; ce que la ligne attend, écart compris, vient du
+  seul `awaitingGesture`. Une ligne qui attend un choix ne montre ni facture, ni score, ni écart.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
@@ -107,13 +113,23 @@
 	import GroupSettlementModal from './GroupSettlementModal.svelte';
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
+	import InvoiceChoicePanel from './InvoiceChoicePanel.svelte';
+	import {
+		answerFor,
+		awaitingGesture,
+		carryAnswers,
+		clientInvoiceCount,
+		currentAnswer,
+		displayedProposals,
+		type AwaitedGesture,
+		type ReviewAnswer,
+	} from './row-review';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
 		acceptItemOf,
 		gapNoticeText,
-		isUntreatedGap,
 		proposalGap,
 		settleLossesAfterBatch,
 		treatedText,
@@ -172,7 +188,13 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	let proposals = $state<ReconciliationProposal[]>([]);
+	// Story 116-6 (AC-8) — la liste telle que le serveur l'a servie, les réponses aux lignes en
+	// attente (par transaction), et les lignes dont la réponse est tombée au rechargement. La liste
+	// affichée, et envoyée, porte la facture choisie en tête.
+	let served = $state<ReconciliationProposal[]>([]);
+	let answers = $state<Map<number, ReviewAnswer>>(new Map());
+	let lostAnswers = $state<Set<number>>(new Set());
+	const proposals = $derived(displayedProposals(served, answers));
 	// Story 8-5a-base FR45 — manual match modal state.
 	let manualOpen = $state(false);
 	let manualProposal = $state<ReconciliationProposal | null>(null);
@@ -232,10 +254,11 @@
 		return c;
 	}
 	// Story 101-9c (#2050) — les traitements retenus des lignes à écart, par clé de candidate
-	// (`treatmentKey`) ; le panneau ouvert (une ligne au plus) ; les soldes de perte qui ont
-	// échoué au dernier lot (bilan, effacé par `clearBatchReport`).
+	// (`treatmentKey`) ; le panneau ouvert, un seul à la fois — sa ligne et son genre : l'écart, ou
+	// le choix d'une facture (Story 116-6) ; les soldes de perte qui ont échoué au dernier lot
+	// (bilan, effacé par `clearBatchReport`).
 	let treatments = $state<Map<string, GapTreatmentChoice>>(new Map());
-	let openPanelTx = $state<number | null>(null);
+	let openPanel = $state<{ tx: number; kind: 'gap' | 'choice' } | null>(null);
 	let lossFailures = $state<LossFailure[]>([]);
 
 	/** Relève, avant l'envoi d'un lot, les transactions qui le composent. */
@@ -333,15 +356,20 @@
 				lastSuccessCount += settled;
 				return; // stale response, drop
 			}
-			proposals = r.proposals;
+			served = r.proposals;
+			// Story 116-6 (AC-8) — les réponses d'abord : les écarts traités se lisent ensuite sur la
+			// facture choisie. Lu après le premier `await` : aucune dépendance de l'`$effect`.
+			const carried = carryAnswers(r.proposals, answers, lostAnswers);
+			answers = carried.answers;
+			lostAnswers = carried.lost;
 			hasMore = r.hasMore;
 			selected = new Set();
 			vatChoices.clear();
 			// Story 101-9c (AC5) — un traitement ne survit qu'à sa candidate inchangée (clé) ; le
 			// panneau se referme. Lu après le premier `await` : aucune dépendance de l'`$effect`.
-			const keys = new Set(r.proposals.map(treatmentKey));
+			const keys = new Set(displayedProposals(r.proposals, carried.answers).map(treatmentKey));
 			treatments = new Map([...treatments].filter(([k]) => keys.has(k)));
-			openPanelTx = null;
+			openPanel = null;
 			lastSuccessCount += settled;
 		} catch (e) {
 			if (myGen !== loadGen) {
@@ -711,12 +739,80 @@
 	);
 
 	/**
-	 * Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées sont marquées et non traitées
-	 * (`isUntreatedGap`, prédicat unique) : *Accepter* reste grisé tant qu'il y en a une.
+	 * Story 116-6 (AC-5) — les lignes cochées en attente d'un geste, et lequel (`awaitingGesture`,
+	 * mécanisme unique) : *Accepter* reste grisé tant qu'il y en a une.
 	 */
-	const selectionUntreatedGaps = $derived(
-		proposals.filter((p) => selected.has(p.bankTransactionId) && isUntreatedGap(p, treatments)).length,
+	const selectionAwaiting = $derived(
+		proposals.flatMap((p) => {
+			const gesture = selected.has(p.bankTransactionId) ? awaitingGesture(p, { answers, treatments }) : null;
+			return gesture === null ? [] : [{ tx: p.bankTransactionId, gesture }];
+		}),
 	);
+	/** Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées attendent le traitement d'un écart. */
+	const selectionUntreatedGaps = $derived(selectionAwaiting.filter((a) => a.gesture === 'gap').length);
+	/** Les lignes cochées qui attendent un choix ou une confirmation. */
+	const selectionReviews = $derived(selectionAwaiting.filter((a) => a.gesture !== 'gap'));
+	const REVIEW_MISSING_ID = 'reconciliation-review-missing';
+
+	/** La phrase d'une ligne en attente d'un choix ou d'une confirmation, que désignent ses contrôles. */
+	function reviewReasonId(tx: number): string {
+		return `reconciliation-review-reason-${tx}`;
+	}
+
+	/** Le texte de cette phrase : les deux noms d'un nom douteux, sinon « plusieurs clients ». */
+	function reviewReasonText(p: ReconciliationProposal, gesture: AwaitedGesture | null): string {
+		if (gesture === 'choose') {
+			return i18nMsg(
+				'reconciliation-review-several-customers',
+				'Le nom du payeur correspond à plusieurs clients. Choisissez la bonne facture.',
+			);
+		}
+		const noName = i18nMsg('reconciliation-review-no-name', 'non indiqué');
+		return i18nMsg(
+			'reconciliation-review-doubtful-name',
+			'Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }.',
+			{
+				bank: p.transaction.counterpartyName?.trim() || noName,
+				contact: p.candidates[0]?.contactName?.trim() || noName,
+			},
+		);
+	}
+
+	/** Retient la réponse d'une ligne (`null` : la retire) ; le dernier geste lève « réponse tombée ». */
+	function setAnswer(tx: number, answer: ReviewAnswer | null): void {
+		const next = new Map(answers);
+		if (answer === null) next.delete(tx);
+		else next.set(tx, answer);
+		answers = next;
+		const lost = new Set(lostAnswers);
+		lost.delete(tx);
+		lostAnswers = lost;
+	}
+
+	/** La case « C'est bien ce client » : confirme la première facture, ou retire la confirmation. */
+	function toggleConfirmation(p: ReconciliationProposal, confirmed: boolean): void {
+		const invoiceId = p.candidates[0]?.invoiceId ?? null;
+		setAnswer(
+			p.bankTransactionId,
+			confirmed && invoiceId !== null ? answerFor(p, invoiceId, 'confirmation') : null,
+		);
+	}
+
+	const rowId = (tx: number) => `reconciliation-row-${tx}`;
+	const choiceButtonId = (tx: number) => `reconciliation-review-open-${tx}`;
+
+	/** Ferme le panneau de choix, puis place le focus : le bouton d'ouverture, ou la ligne traitée. */
+	async function closeChoice(focusId: string): Promise<void> {
+		openPanel = null;
+		await tick();
+		document.getElementById(focusId)?.focus();
+	}
+
+	/** *Choisir la facture* : elle passe en tête de la ligne, et vaut confirmation. */
+	function chooseInvoice(p: ReconciliationProposal, invoiceId: number): void {
+		setAnswer(p.bankTransactionId, answerFor(p, invoiceId, 'choice'));
+		void closeChoice(rowId(p.bankTransactionId));
+	}
 
 	/** *Confirmer* du panneau : le traitement retenu pour la candidate courante ; rien n'est envoyé. */
 	function confirmTreatment(p: ReconciliationProposal, choice: GapTreatmentChoice): void {
@@ -725,7 +821,7 @@
 		const next = new Map(treatments);
 		next.set(key, choice);
 		treatments = next;
-		openPanelTx = null;
+		openPanel = null;
 	}
 
 	function toggle(txId: number) {
@@ -736,7 +832,7 @@
 	}
 
 	async function onAccept() {
-		if (selected.size === 0 || selectionHasUnmatched || selectionUntreatedGaps > 0) return;
+		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0) return;
 		busy = true;
 		errorMsg = null;
 		clearBatchReport();
@@ -748,14 +844,16 @@
 			// ou avant « Écriture manuelle » / « Éclater » ; Story 29-6) :
 			// « Accepter » est alors grisé et la garde de tête l'arrête ; le
 			// `throw` ci-dessous reste le dernier rempart. Story 101-9c : de même
-			// pour une ligne marquée et non traitée (`isUntreatedGap`).
+			// pour une ligne en attente d'un geste, écart compris (`awaitingGesture`, Story 116-6).
 			const lossLines: LossLine[] = [];
 			const items = Array.from(selected).map((txId) => {
 				const p = proposals.find((x) => x.bankTransactionId === txId);
 				if (!p || p.candidates.length === 0) {
 					throw new Error(`No candidate for txId=${txId}`);
 				}
-				if (isUntreatedGap(p, treatments)) throw new Error(`Untreated gap for txId=${txId}`);
+				if (awaitingGesture(p, { answers, treatments }) !== null) {
+					throw new Error(`Awaited gesture for txId=${txId}`);
+				}
 				const t = treatmentOf(p, treatments);
 				// Story 82-5b (AC-3) — pour une règle, ce qui a été montré : le code, ou `null`, passé
 				// par `ruleExtras` (fusion de l'Epic 101 dans release/2026-12-18) ; tva4b-6 (AC-3) : le
@@ -850,6 +948,40 @@
 	}
 </script>
 
+<!-- Story 116-6 (#223) — la phrase d'une ligne en attente d'un choix ou d'une confirmation. -->
+{#snippet reviewReason(p: ReconciliationProposal, gesture: AwaitedGesture)}
+	<p id={reviewReasonId(p.bankTransactionId)} class="mt-1 text-xs" data-testid="proposal-review-reason">
+		<TriangleAlert class="mr-1 inline size-3 text-badge-warning-text" aria-hidden="true" />{reviewReasonText(p, gesture)}
+	</p>
+{/snippet}
+
+{#snippet openChoiceButton(tx: number, testId: string, expanded: boolean)}
+	<button
+		type="button"
+		id={choiceButtonId(tx)}
+		class="mt-1 block text-xs text-primary underline disabled:opacity-50"
+		disabled={busy}
+		aria-expanded={expanded}
+		onclick={() => (openPanel = { tx, kind: 'choice' })}
+		data-testid={testId}
+	>
+		{testId === 'proposal-review-choose'
+			? i18nMsg('reconciliation-review-choose', 'Choisir la facture')
+			: i18nMsg('reconciliation-review-other', 'Choisir une autre facture')}
+	</button>
+{/snippet}
+
+{#snippet lostNotice(tx: number)}
+	{#if lostAnswers.has(tx)}
+		<p class="mt-1 rounded border border-warning bg-warning-soft px-2 py-1 text-xs" data-testid="proposal-review-lost">
+			{i18nMsg(
+				'reconciliation-review-choice-lost',
+				'La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
+			)}
+		</p>
+	{/if}
+{/snippet}
+
 <section data-testid="reconciliation-proposals">
 	<!-- Story 15-5c (AC3, C38) — le compteur du dernier lot, hors des branches
 	     de la liste : il reste visible quand le lot l'a vidée. -->
@@ -886,7 +1018,10 @@
 			<button
 				type="button"
 				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
-				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionUntreatedGaps > 0}
+				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0}
+				aria-describedby={selectionReviews.length > 0
+					? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))].join(' ')
+					: undefined}
 				onclick={requestAccept}
 				data-testid="reconciliation-accept-btn"
 			>
@@ -938,6 +1073,16 @@
 								)}
 					</p>
 				{/if}
+				<!-- Story 116-6 (#223, AC-5, AC-6) — la raison d'*Accepter* grisé, que le bouton désigne avec
+				     la phrase de chaque ligne cochée qui attend. -->
+				{#if selectionReviews.length > 0}
+					<p id={REVIEW_MISSING_ID} class="text-sm text-text-muted" data-testid="reconciliation-review-missing">
+						{i18nMsg(
+							'reconciliation-review-missing',
+							'Des lignes cochées attendent votre choix ou votre confirmation : répondez, ou décochez-les, avant d’accepter.',
+						)}
+					</p>
+				{/if}
 			</div>
 		</div>
 		{/if}
@@ -949,7 +1094,7 @@
 			<p class="mb-2 text-sm text-text-muted" data-testid="reconciliation-priority-hint">
 				{i18nMsg(
 					'reconciliation-labels-priority-hint',
-					'Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle.',
+					'Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle. Dans le doute, Kesh vous demande de choisir la facture ou de confirmer le client.',
 				)}
 			</p>
 		{/if}
@@ -977,7 +1122,12 @@
 					<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
 					{@const gapMark = proposalGap(p)}
 					{@const gapTreatment = treatmentOf(p, treatments)}
-					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
+					<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
+					{@const awaited = awaitingGesture(p, { answers, treatments })}
+					{@const answer = currentAnswer(p, answers)}
+					{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
+					<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
+					<tr id={rowId(p.bankTransactionId)} tabindex="-1" data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
 						<td class="pr-4">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
 							<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
@@ -1044,6 +1194,15 @@
 							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 							</td>
+						{:else if awaited === 'choose'}
+							<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
+							<td colspan="2" class="pr-4">
+								{@render lostNotice(p.bankTransactionId)}
+								{@render reviewReason(p, awaited)}
+								{#if canWrite}
+									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-choose', choicePanelOpen)}
+								{/if}
+							</td>
 						{:else}
 							<td class="pr-4">
 								{#if p.candidates[0].candidateType === 'rule'}
@@ -1100,7 +1259,7 @@
 										data-candidate-type="supplier_invoice"
 										data-supplier-invoice-id={p.candidates[0].supplierInvoiceId}
 									>
-										{#if p.candidates[0].contactName}{p.candidates[0].contactName} — {/if}{supplierInvoiceLongLabel({
+										{#if p.candidates[0].contactName}{`${p.candidates[0].contactName} — `}{/if}{supplierInvoiceLongLabel({
 											id: p.candidates[0].supplierInvoiceId ?? 0,
 											internalNumber: p.candidates[0].internalNumber,
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
@@ -1203,7 +1362,9 @@
 									</span>
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
-										{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
+										<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
+										     vérifier avant d'accepter. -->
+										{#if p.candidates[0].contactName}{`${p.candidates[0].contactName} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
 										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
@@ -1212,6 +1373,28 @@
 											>{/if})
 									</span>
 								{/if}
+								<!-- Story 116-6 (#223, AC-6 à AC-8) — un nom douteux à confirmer, et le choix d'une autre
+								     facture ; un choix vaut confirmation et reste modifiable. -->
+								{#if p.review?.kind === 'confirm' && answer?.kind !== 'choice'}
+									{@render reviewReason(p, 'confirm')}
+									{#if canWrite}
+										<label class="flex items-center gap-1 text-xs">
+											<input
+												type="checkbox"
+												checked={answer !== null}
+												disabled={busy}
+												aria-describedby={reviewReasonId(p.bankTransactionId)}
+												onchange={(e) => toggleConfirmation(p, e.currentTarget.checked)}
+												data-testid="proposal-review-confirm"
+											/>
+											{i18nMsg('reconciliation-review-confirm', 'C’est bien ce client')}
+										</label>
+									{/if}
+								{/if}
+								{#if canWrite && (p.review || answer?.kind === 'choice') && clientInvoiceCount(p) > 1}
+									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-other', choicePanelOpen)}
+								{/if}
+								{@render lostNotice(p.bankTransactionId)}
 								<!-- Story 101-9c (#2050, AC3) — icône ET texte, jamais la couleur seule ; la
 								     mention sous la candidate ; traitée, la ligne dit son traitement. -->
 								{#if gapMark !== null}
@@ -1223,7 +1406,7 @@
 													type="button"
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
-													onclick={() => (openPanelTx = p.bankTransactionId)}
+													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
 													data-testid="proposal-gap-modify"
 												>
 													{i18nMsg('reconciliation-gap-modify', 'Modifier')}
@@ -1245,7 +1428,7 @@
 													type="button"
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
-													onclick={() => (openPanelTx = p.bankTransactionId)}
+													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
 													data-testid="proposal-gap-treat"
 												>
 													{i18nMsg('reconciliation-gap-treat', 'Traiter l’écart')}
@@ -1358,7 +1541,7 @@
 					</tr>
 					<!-- Story 101-9c (#2050, AC5) — le panneau de traitement de l'écart, sous la ligne,
 					     un seul ouvert à la fois. -->
-					{#if openPanelTx === p.bankTransactionId}
+					{#if openPanel?.tx === p.bankTransactionId && openPanel.kind === 'gap'}
 						<tr data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
 							<td></td>
 							<td colspan="6" class="pb-2">
@@ -1368,7 +1551,21 @@
 									{bankLedgerAccountId}
 									initial={gapTreatment ?? null}
 									onConfirm={(c) => confirmTreatment(p, c)}
-									onCancel={() => (openPanelTx = null)}
+									onCancel={() => (openPanel = null)}
+								/>
+							</td>
+						</tr>
+					{/if}
+					<!-- Story 116-6 (#223, AC-7) — le panneau de choix, au même endroit. -->
+					{#if canWrite && choicePanelOpen}
+						<tr data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
+							<td></td>
+							<td colspan="6" class="pb-2">
+								<InvoiceChoicePanel
+									proposal={p}
+									initial={answer?.kind === 'choice' ? answer.invoiceId : null}
+									onChoose={(id) => chooseInvoice(p, id)}
+									onCancel={() => void closeChoice(choiceButtonId(p.bankTransactionId))}
 								/>
 							</td>
 						</tr>

@@ -1924,7 +1924,7 @@ reconciliation-labels-rejected-hint = Une transaction rejetée quitte cette list
 reconciliation-load-error = Les comptes bancaires n'ont pas pu être chargés.
 reconciliation-retry = Réessayer
 # Story 29-3 (#527) — la priorité des candidates, dite au-dessus de la liste.
-reconciliation-labels-priority-hint = Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle.
+reconciliation-labels-priority-hint = Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle. Dans le doute, Kesh vous demande de choisir la facture ou de confirmer le client.
 reconciliation-labels-supplier-invoice-badge = Facture fournisseur
 reconciliation-labels-notice-supplier-invoice-in-batch = La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.
 # Story 34-4 (#828, AC-5) — sous une ligne qui semble déjà comptabilisée. Deux clés -one / -other, choisies par l'écran : pas de sélecteur (les messages arrivent pré-résolus).
@@ -2153,6 +2153,18 @@ reconciliation-gap-panel-settles = La facture sera soldée ; l’écart va au co
 reconciliation-gap-panel-window = Kesh ne traite pas cet écart ici (montants illisibles, ou frais de rappel payés en partie) : réglez cette facture par « Régler des factures… » ou rejetez la ligne.
 reconciliation-gap-panel-too-large = Écart trop grand : il dépasse l’écart admis de la société.
 reconciliation-gap-panel-confirm = Confirmer
+
+# Story 116-6 (#223) — la ligne en attente d'un geste : choisir une facture, confirmer un client.
+reconciliation-review-doubtful-name = Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }.
+reconciliation-review-confirm = C’est bien ce client
+reconciliation-review-several-customers = Le nom du payeur correspond à plusieurs clients. Choisissez la bonne facture.
+reconciliation-review-legend = Choisissez la facture que ce paiement règle.
+reconciliation-review-choose = Choisir la facture
+reconciliation-review-other = Choisir une autre facture
+reconciliation-review-missing = Des lignes cochées attendent votre choix ou votre confirmation : répondez, ou décochez-les, avant d’accepter.
+reconciliation-review-option = { $client }, facture { $number } du { $date }, { $due } dû, échéance { $dueDate }
+reconciliation-review-no-name = non indiqué
+reconciliation-review-choice-lost = La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.
 reconciliation-group-close = Fermer
 reconciliation-failed-group-too-few = Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.
 reconciliation-failed-group-too-many = Un règlement de plusieurs factures en compte au plus { $max }.

@@ -1835,7 +1835,7 @@ reconciliation-labels-rejected-hint = A rejected transaction leaves this list. I
 reconciliation-load-error = The bank accounts could not be loaded.
 reconciliation-retry = Retry
 # Story 29-3 (#527) — the priority of the candidates, stated above the list.
-reconciliation-labels-priority-hint = One proposal is shown per transaction: for a credit, the best-scored customer invoice, for a debit, the best-scored supplier invoice, if there is one, otherwise the matching reconciliation rule. A proposed invoice always comes before a rule.
+reconciliation-labels-priority-hint = One proposal is shown per transaction: for a credit, the best-scored customer invoice, for a debit, the best-scored supplier invoice, if there is one, otherwise the matching reconciliation rule. A proposed invoice always comes before a rule. When in doubt, Kesh asks you to choose the invoice or to confirm the customer.
 reconciliation-labels-supplier-invoice-badge = Supplier invoice
 reconciliation-labels-notice-supplier-invoice-in-batch = Supplier invoice { $invoice } for this amount is in payment batch no. { $batch }, pending on this account. If this transaction is the payment of that batch, cancel the batch (if its file has been downloaded, an administrator cancels it by declaring that its debit is on your statement): the invoice will then be proposed here. Otherwise, post the transaction as a manual entry.
 # Story 34-4 (#828, AC-5) — under a line that seems already booked. Two keys -one / -other, chosen by the screen: no selector (messages arrive pre-resolved).
@@ -2062,6 +2062,18 @@ reconciliation-gap-panel-settles = The invoice will be settled; the difference g
 reconciliation-gap-panel-window = Kesh does not handle this difference here (unreadable amounts, or reminder fees partly paid): settle this invoice with “Settle invoices…” or reject the line.
 reconciliation-gap-panel-too-large = Difference too large: it exceeds the company’s allowed difference.
 reconciliation-gap-panel-confirm = Confirm
+
+# Story 116-6 (#223) — la ligne en attente d'un geste.
+reconciliation-review-doubtful-name = The payer’s name does not match exactly. Bank: { $bank }. Customer: { $contact }.
+reconciliation-review-confirm = This is the right customer
+reconciliation-review-several-customers = The payer’s name matches several customers. Choose the right invoice.
+reconciliation-review-legend = Choose the invoice that this payment settles.
+reconciliation-review-choose = Choose the invoice
+reconciliation-review-other = Choose another invoice
+reconciliation-review-missing = Some checked lines are waiting for your choice or confirmation: answer, or uncheck them, before accepting.
+reconciliation-review-option = { $client }, invoice { $number } of { $date }, { $due } due, payable by { $dueDate }
+reconciliation-review-no-name = not given
+reconciliation-review-choice-lost = The invoice chosen for this payment has changed: your answer is no longer valid. Check the line.
 reconciliation-group-close = Close
 reconciliation-failed-group-too-few = A single invoice is settled this way only if the statement differs from it; otherwise accept it in the proposals or add another invoice.
 reconciliation-failed-group-too-many = A settlement of several invoices covers at most { $max }.
