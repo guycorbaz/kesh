@@ -22,7 +22,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
     \item L'export contient tout le journal d'audit. Ceux qui le téléchargent sont donc ceux qui lisent le journal.
     \item L'export est une archive ZIP. Elle contient un fichier CSV par sorte de données, et le manifeste \texttt{metadata.json} (\S\ref{sec:export-integrite}). % R002
     \item L'export porte toute la comptabilité de votre société. Il n'y a ni exercice ni format à choisir. % R005
-    \item Il reprend aussi ce qui est archivé ou inactif~: comptes, contacts, produits, comptes analytiques, fiches de bail et comptes bancaires clos. % R004
+    \item Il reprend aussi ce qui est archivé ou inactif~: comptes, contacts, produits, comptes analytiques, fiches de bail, immeubles, objets et comptes bancaires clos. % R004
     \item Le journal d'audit est le fichier \texttt{audit\_log.csv}. Il y est en entier, sans limite de date ni de nombre (\S\ref{sec:tracabilite}). % R006
     \item Le fichier \texttt{projects.csv} donne les comptes analytiques, avec leur identifiant. % R007
     \item Une opération cite le sien dans la colonne \texttt{project\_id}. Cette colonne est dans \texttt{journal\_entry\_\allowbreak lines.csv}, \texttt{invoices.csv} et \texttt{supplier\_\allowbreak invoices.csv}.
@@ -38,7 +38,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
     \item \textbf{Ventes}~: \texttt{invoices.csv}, \texttt{invoice\_lines.csv}, \texttt{credit\_notes.csv} et \texttt{credit\_note\_lines.csv} (les avoirs), \texttt{invoice\_settlements.csv} (les règlements), \texttt{invoice\_reminders.csv} (les rappels).
     \item \textbf{Achats}~: \texttt{supplier\_invoices.csv}, \texttt{supplier\_invoice\_lines.csv}, \texttt{imported\_supplier\_invoices.csv} (les pièces reçues), \texttt{payment\_batches.csv} et \texttt{payment\_batch\_items.csv} (les lots de paiement).
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{projects.csv}.
-    \item \textbf{Baux}~: \texttt{leases.csv} (les fiches de bail, archivées comprises), \texttt{lease\_rents.csv} (l'historique daté des loyers).
+    \item \textbf{Baux}~: \texttt{leases.csv} (les fiches de bail, archivées comprises), \texttt{lease\_rents.csv} (l'historique daté des loyers), \texttt{buildings.csv} (les immeubles), \texttt{building\_units.csv} (leurs objets).
     \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv}, \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv} (les règles d'affectation), \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv}, \texttt{exchange\_rates.csv} (les cours de change), \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv} et \texttt{company\_dunning\_settings.csv} (les rappels), \texttt{audit\_log.csv}.
     \item \textbf{TVA}~: \texttt{vat\_codes.csv} (les codes TVA), \texttt{vat\_code\_equivalences.csv} (le code à employer à la place d'un autre selon la méthode), \texttt{vat\_registrations.csv} (les inscriptions au registre de la TVA), \texttt{vat\_years.csv} (le réglage de chaque année civile~: méthode, périodicité, mode de décompte), \texttt{vat\_returns.csv}, \texttt{vat\_return\_lines.csv}, \texttt{vat\_return\_documents.csv} (les décomptes de TVA, leurs lignes comptées et la liste de leurs pièces) et \texttt{vat\_return\_settlement\_cancellations.csv} (les comptabilisations de décompte annulées).
@@ -112,7 +112,7 @@ Décompressez l'archive, puis ouvrez le fichier voulu dans un tableur. Choisisse
     \item Un nombre s'écrit avec un point décimal, sans séparateur des milliers. Kesh ne l'arrondit pas. % R018
     \item Les montants, les prix, les quantités et les totaux ont quatre décimales, comme \texttt{150.2500}.
     \item Les taux de TVA, les frais de rappel, les montants et les soldes des relevés bancaires en ont deux.
-    \item Les loyers, la garantie et le taux de référence des baux en ont deux aussi.
+    \item Les loyers, la garantie et le taux de référence des baux en ont deux aussi, comme la surface et le volume des objets.
     \item Les cours de change en ont dix.
     \item Un texte qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@}, même après une espace, reçoit une apostrophe devant lui. Le téléphone \texttt{+41…} devient \texttt{'+41…}. % R019
     \item Le tableur ne prend donc pas ce texte pour une formule. Kesh ne touche jamais aux nombres.

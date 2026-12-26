@@ -241,6 +241,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Fiches de bail | `GET /leases`, `GET /leases/{id}` | `POST /leases`, `PUT /leases/{id}`, `PUT /leases/{id}/archive`, `PUT /leases/{id}/reactivate` (§ *Fiches de bail*) |
+| Immeubles et objets | `GET /buildings`, `GET /buildings/{id}`, `GET /building-units` | `POST /buildings`, `PUT` et `DELETE /buildings/{id}`, `PUT /buildings/{id}/archive` et `/reactivate`, `POST /buildings/{id}/units`, `PUT` et `DELETE /building-units/{id}`, `PUT /building-units/{id}/archive` et `/reactivate` (§ *Immeubles et objets*) |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `PATCH /journal-entries/{id}/line-attributes` (codes TVA, comptes analytiques et libellé sans réécrire les lignes, *depuis la v0.27.0*, § « Modifier les attributs d'une écriture »), `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la v0.27.0*), … |
 | Lettrages | `GET /letterings/{key}` ⁵ | `POST /letterings` ⁵, `DELETE /letterings/{key}` ⁵ |
@@ -2542,6 +2543,40 @@ Un seul avertissement est rendu, le premier dans l'ordre du tableau. Seul le pro
 **Le compte du loyer est protégé par le plan comptable**, fiche archivée comprise : il ne devient pas compte de regroupement (`409 ACCOUNT_PARENT_DESIGNATED`, `designation: "lease"`), ne reçoit pas de devise (`409 ACCOUNT_CURRENCY_IN_USE`, `site: "lease"`) et n'est désigné ni compte de gains ni compte de pertes de change (`400 FX_ACCOUNT_INVALID`, `revenueAccount`). Pour libérer un compte que retient une fiche archivée : la réactiver, changer son compte, l'archiver de nouveau.
 
 **Export et sauvegarde.** `GET /exports/global.zip` gagne deux fichiers. `leases.csv` : `id`, `company_id`, `contact_id`, `object_label`, `object_address`, `start_date`, `fixed_term`, `end_date`, `due_terms`, `notice_months`, `termination_terms`, `reference_rate`, `cpi_at_signature`, `last_adjustment_date`, `deposit_held`, `deposit_amount`, `deposit_bank`, `deposit_date`, `remark`, `rent_account_id`, `vat_code_id` (entier, vide sans code), `active`, `version`, `created_at`, `updated_at`, fiches archivées comprises ; `lease_rents.csv` : `id`, `lease_id`, `valid_from`, `rent_amount`, `created_at`. Les loyers, la garantie et le taux de référence s'y écrivent à **deux décimales** (colonnes `DECIMAL(19,2)` et `DECIMAL(4,2)`) ; les cellules de texte libre passent par l'échappement des autres exports. Une sauvegarde d'une version antérieure **s'importe**, les baux restant vides ; une sauvegarde qui porte les baux est refusée par une version antérieure en `400 INVALID_BACKUP_STRUCTURE`, message générique (le motif n'est écrit qu'au journal du serveur) — non en `409 IMPORT_VERSION_INCOMPATIBLE` : la version minimale requise ne change pas.
+
+### Immeubles et objets
+
+*Depuis la v0.30.0* (ajout sans rupture). Un **immeuble** réunit des **objets** (logement, local commercial, annexe), loués ou non. Aucune fiche de bail ne cite encore un objet : la fiche garde son `objectLabel` en texte libre.
+
+**Droits.** Les lectures sont ouvertes à tout rôle et à toute clé ; les écritures, effacement compris, au Comptable et à l'Administrateur (Consultation : `403`), et aux clés `read-write`, qui agissent comme un comptable ; une clé `read` reçoit `403 API_KEY_READ_ONLY`. Un immeuble ou un objet d'une autre société est introuvable : `404 NOT_FOUND` sur toutes les routes.
+
+- **`GET /buildings?includeArchived=`** : la liste des immeubles, triée par nom, sans pagination ; les archivés n'y sont qu'avec `includeArchived=true`. Chaque élément : `id`, `name`, `address`, `active`, `unitCount` (**tous** ses objets, archivés compris), `version`, `createdAt`, `updatedAt`.
+- **`GET /buildings/{id}`** : les mêmes champs, et `units`, tous ses objets, archivés compris, triés par libellé.
+- **`GET /building-units?available=`** : tous les objets de la société, triés par immeuble puis par libellé, sans pagination ; `available=true` ne rend que les objets **disponibles**, c'est-à-dire actifs dans un immeuble actif. Un objet : `id`, `building` (`id`, `name`, `active`), `label`, `usage`, `description`, `floorArea`, `volume`, `active`, `version`, `createdAt`, `updatedAt`.
+- **`POST /buildings`** → `201` ; **`PUT /buildings/{id}`** → `200`. Corps : `name` (obligatoire, 1 à 150 caractères), `address` (500 au plus).
+- **`POST /buildings/{id}/units`** → `201` ; **`PUT /building-units/{id}`** → `200`. Corps : `label` (obligatoire, 1 à 150 caractères), `usage` (`dwelling` par défaut, `commercial`, `annex`, `other`), `description` (500 au plus), `floorArea` (m², supérieure à zéro, au plus `9999999.99`), `volume` (m³, supérieur à zéro, au plus `99999999.99`). Les deux mesures sont des **chaînes** à deux décimales au plus. L'immeuble d'un objet ne se change pas.
+- **`PUT …/{id}/archive`** et **`PUT …/{id}/reactivate`** (`{ "version" }`) → `200`. Archiver un immeuble ne touche pas ses objets.
+- **`DELETE /buildings/{id}`** et **`DELETE /building-units/{id}`** (corps `{ "version" }`) → `204`, sans corps.
+
+Un `PUT` remplace **tout** : un champ facultatif absent s'efface, et `usage` absent revient à `dwelling`. Il exige la `version` lue ; un corps identique à ce qui est enregistré n'écrit rien et rend la même version. Les espaces de bord sont retirés ; un texte facultatif vide vaut `null`.
+
+**Refus** (outre `400 VALIDATION_ERROR` pour un corps illisible et `409 OPTIMISTIC_LOCK_CONFLICT` pour une version périmée) :
+
+| Code | Statut | Cas | `details` |
+|---|---|---|---|
+| `BUILDING_FIELD_INVALID` | `400` | champ de l'immeuble hors de ses bornes | `{ field }` : `name`, `address` |
+| `BUILDING_UNIT_FIELD_INVALID` | `400` | champ de l'objet hors de ses bornes | `{ field }` : `label`, `usage`, `description`, `floorArea`, `volume` |
+| `BUILDING_NAME_TAKEN` | `409` | un immeuble de la société porte déjà ce nom | `{ field: "name" }` |
+| `BUILDING_UNIT_LABEL_TAKEN` | `409` | un objet de l'immeuble porte déjà ce libellé | `{ field: "label" }` |
+| `BUILDING_ARCHIVED` | `409` | modifier ou archiver un immeuble archivé ; ajouter, modifier ou réactiver un objet d'un immeuble archivé | `{}` |
+| `BUILDING_NOT_ARCHIVED` | `409` | réactiver un immeuble actif | `{}` |
+| `BUILDING_UNIT_ARCHIVED` | `409` | modifier ou archiver un objet archivé | `{}` |
+| `BUILDING_UNIT_NOT_ARCHIVED` | `409` | réactiver un objet actif | `{}` |
+| `BUILDING_IN_USE` | `409` | effacer un immeuble qui a des objets, même archivés | `{ unitCount }` |
+
+**L'unicité** porte aussi sur les éléments archivés, et ne distingue ni la casse ni les accents : « Rez » et « réz » sont le même libellé.
+
+**Export et sauvegarde.** `GET /exports/global.zip` gagne deux fichiers, éléments archivés compris. `buildings.csv` : `id`, `company_id`, `name`, `address`, `active`, `version`, `created_at`, `updated_at`. `building_units.csv` : `id`, `building_id`, `label`, `unit_usage` (l'`usage` de l'API), `description`, `floor_area`, `volume`, `active`, `version`, `created_at`, `updated_at` ; les deux mesures à deux décimales. La sauvegarde suit la règle des fiches de bail (ci-dessus).
 
 ### Notes du tableau des ressources
 
