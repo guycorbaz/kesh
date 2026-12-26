@@ -1,13 +1,13 @@
 # Story 116-3 : personnes du bail
 
-Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
+Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, `modele-baux-charges.md` (§ 4.2), les fiches 80-4b et 80-4c, le code relu à cette tête.
 Elle suppose la 80-4b et la 80-4c fusionnées.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branche : `story/116-3-personnes-du-bail`.
+mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-3-personnes-du-bail`.
 **Une migration**, `<horodatage>_lease_parties.sql`, non breaking. Dépend de : 80-4b, 80-4c. Bloque : Epic 117.
 
 ## Ce qui est déjà décidé
@@ -50,8 +50,8 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 
 1. **AC-1 — Table `lease_parties`** : `id` ; `lease_id` et `contact_id`, clés étrangères `RESTRICT` ; `role`, `CHECK` sur
    `tenant` (cotitulaire), `spouse`, `guarantor`, `occupant`, comparé **en binaire** (`BINARY`), la collation ignorant la
-   casse ; `created_at` ; unique `(lease_id, contact_id)`. Aucune part,
-   aucun montant.
+   casse ; unique `(lease_id, contact_id)`. Aucune part, aucun montant. Pas de `created_at` : le remplacement en bloc (AC-4)
+   la remettrait à neuf pour tous ; les dates se lisent à l'audit.
 2. **AC-2 — Deux colonnes de `leases`** : `family_home` (booléen, faux par défaut) et `joint_liability` (booléen ou vide,
    vide = « non renseigné »). `previous_lease_id`, que le modèle place aussi ici, attend l'Epic 117.
 
@@ -64,6 +64,8 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 4. **AC-4 — Remplacement en bloc** sous le verrou de la fiche, dans la transaction de la mise à jour, avec le contrôle de
    version existant. Un `PUT` identique n'écrit rien (`is_no_op_change` compare aussi les personnes, sans l'ordre).
 5. **AC-5 — Refus**, avec l'indice de la ligne en cause :
+   - rôle hors de la liste, ou `parties`, `familyHome` ou `jointLiability` absent du `PUT` : `LEASE_FIELD_INVALID`, avec le
+     champ (code de la 80-4b) ;
    - contact introuvable ou d'une autre société : `LEASE_PARTY_INVALID` ;
    - contact archivé **nouvellement ajouté** : `LEASE_PARTY_ARCHIVED` ; une personne déjà liée, archivée depuis, reste
      admise ;
@@ -126,12 +128,13 @@ Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archi
   `put_identique_n_ecrit_rien`, `role_inconnu_refuse_par_la_base` (« Tenant » compris), `doublon_refuse_par_la_base`, `ordre_de_vidage`.
 - **Concurrence** : `deux_modifications_des_personnes` — même version, un seul aboutit, la liste n'est jamais mêlée.
 - **`kesh-api`**, `tests/leases_e2e.rs` : un test par refus de l'AC-5 ; `contact_archive_deja_lie_admis` ;
-  `put_sans_parties_refuse` ; `contact_d_une_autre_societe_refuse` ; `fiche_archivee_figee` ;
+  `put_sans_parties_refuse` et
+  `role_inconnu_refuse` (`LEASE_FIELD_INVALID`, champ nommé) ; `contact_d_une_autre_societe_refuse` ; `fiche_archivee_figee` ;
   `facture_inchangee_apres_ajout_d_un_cotitulaire` ; `audit_porte_les_personnes` ; `liste_sans_parties` ;
   `course_sur_un_doublon_refus_et_non_500`. Les tests existants du `PUT` reçoivent les trois champs.
 - **Sauvegarde et exports** : aller et retour complet avec une fiche à trois personnes, et les trois états de
   `joint_liability` (vide compris) dans la sauvegarde et le CSV ; import d'une sauvegarde sans la
-  table.
+  table ; `export_ignore_les_personnes_d_une_autre_societe`, puisque la table n'a pas de `company_id` et se lit par ses baux.
 - **Migration**, `tests/migrations_upgrade_path.rs` : montée sur une base peuplée de baux ; SQL de retour exécuté.
 - **Vitest** : `LeaseForm.test.ts`, `lease-helpers.test.ts`. **Playwright** : `leases.spec.ts`, ajout, refus, retrait,
   lecture seule.
@@ -143,6 +146,7 @@ Si une clé commune porte déjà « Retirer », « Oui », « Non » ou « archi
 | M3 : `parties` facultatif au `PUT` | `put_sans_parties_refuse` |
 | M4 : `lease_parties` vidée après `leases` | `ordre_de_vidage` |
 | M5 : contact archivé refusé même déjà lié | `contact_archive_deja_lie_admis` |
+| M6 : export sans filtre de société | `export_ignore_les_personnes_d_une_autre_societe` |
 
 ## Recette visuelle
 
@@ -208,6 +212,11 @@ Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effe
   bail). **LOW** : comparaison binaire du rôle (L1) ; libellés manquants (L2) ; `previous_lease_id` (L3) ; liste sans
   `parties`, tests du `PUT` (L4) ; trois états de la solidarité (L5) ; contraintes traduites en refus (L6). Après la passe :
   12 critères, 9 tâches (T0 à T8), 5 mutations.
+
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-2a-3-p2.md`).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, aucun réfuté, tous corrigés : rôle inconnu et champs absents (L1) ; `created_at`
+  retiré (L2) ; isolation à l'export, M6 (L3). Release 0.31.0. Après la passe : 12 critères, 9 tâches (T0 à T8), 6 mutations.
 
 ## Dev Agent Record
 
