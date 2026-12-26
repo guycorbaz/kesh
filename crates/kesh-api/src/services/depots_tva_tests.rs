@@ -46,6 +46,7 @@ fn instantane(impot: Decimal) -> InstantaneDecompte {
             },
         ],
         supplies_per_rate: Vec::new(),
+        supplies_per_activity: Vec::new(),
         acquisitions: Vec::new(),
         totals: TotauxInstantanes {
             tax_due: impot,
@@ -134,8 +135,74 @@ fn une_ligne_par_taux_qui_differe() {
     assert_eq!(e.rates.len(), 1);
     assert_eq!(e.rates[0].list, "suppliesPerRate");
     assert_eq!(e.rates[0].snapshot_base, Decimal::ZERO);
-    assert_eq!(e.rates[0].ledger_tax, dec!(8.1));
+    assert_eq!(e.rates[0].ledger_tax, Some(dec!(8.1)));
     assert!(e.figures.is_empty());
+    // Story 86-5a2 (AC-7) : le JSON et l'audit d'un écart par taux ne changent
+    // pas à l'octet (aucun champ d'activité, `category` et impôts présents).
+    assert_eq!(
+        serde_json::to_string(&e.rates[0]).unwrap(),
+        r#"{"list":"suppliesPerRate","box":303,"category":"normal","rate":"8.1","snapshotBase":"0","ledgerBase":"100","snapshotTax":"0","ledgerTax":"8.1"}"#
+    );
+    assert_eq!(
+        e.pour_audit()["rates"][0].to_string(),
+        r#"{"box":303,"category":"normal","ledger_base":"100","ledger_tax":"8.1","list":"suppliesPerRate","rate":"8.1","snapshot_base":"0","snapshot_tax":"0"}"#
+    );
+}
+
+/// Story 86-5a2 (AC-7) — une vente d'activité ajoutée, puis un taux net
+/// supprimé : les écarts `suppliesPerActivity`, `rate` et impôts `null` sans
+/// taux ; l'audit en snake_case, `category` omise.
+#[test]
+fn les_ecarts_par_activite_d_un_brouillon_tdfn() {
+    use kesh_core::accounting::vat_returns::ParActiviteInstantane;
+    let activite = |rate: Option<Decimal>, base: Decimal| ParActiviteInstantane {
+        chiffre: 323,
+        activity_id: 7,
+        activity_number: "10001".into(),
+        label: "Conseil".into(),
+        rate,
+        own_rate: rate.map(|_| true),
+        base,
+        tax: rate.map(|r| base * r / Decimal::ONE_HUNDRED),
+    };
+    let mut i = instantane(dec!(62));
+    i.method = VatMethod::NetTaxRate;
+    i.supplies_per_activity = vec![activite(Some(dec!(6.2)), dec!(1000))];
+    let mut r = i.clone();
+    r.supplies_per_activity = vec![activite(None, dec!(1000))];
+    let e = ecarts(&i, &[], &r, &[], &actuel_identique(&i));
+    assert_eq!(e.rates.len(), 2, "{e:?}");
+    assert!(e.rates.iter().all(|x| x.list == "suppliesPerActivity"));
+    let avec = &e.rates[0];
+    assert_eq!(avec.rate, Some(dec!(6.2)));
+    assert_eq!(
+        (avec.snapshot_base, avec.ledger_base),
+        (dec!(1000), dec!(0))
+    );
+    assert_eq!(
+        (avec.snapshot_tax, avec.ledger_tax),
+        (Some(dec!(62)), Some(dec!(0)))
+    );
+    let sans = &e.rates[1];
+    assert_eq!(
+        (sans.rate, sans.snapshot_tax, sans.ledger_tax),
+        (None, None, None)
+    );
+    assert_eq!(
+        (sans.snapshot_base, sans.ledger_base),
+        (dec!(0), dec!(1000))
+    );
+    let json = serde_json::to_value(sans).unwrap();
+    assert_eq!(json["activityId"], 7);
+    assert_eq!(json["activityNumber"], "10001");
+    assert_eq!(json["label"], "Conseil");
+    assert!(json.get("category").is_none());
+    assert!(json["rate"].is_null() && json["ledgerTax"].is_null());
+    let audit = &e.pour_audit()["rates"][1];
+    assert_eq!(audit["activity_id"], 7);
+    assert!(audit.get("category").is_none());
+    assert!(audit["rate"].is_null() && audit["snapshot_tax"].is_null());
+    assert!(!e.est_vide());
 }
 
 #[test]

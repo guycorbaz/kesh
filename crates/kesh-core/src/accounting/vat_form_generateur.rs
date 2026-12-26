@@ -25,8 +25,8 @@ use crate::accounting::juridiction::Juridiction;
 use crate::accounting::vat::line_vat_amount;
 use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_form::{
-    CodeDuFormulaire, EntreeFormulaire, LigneCodeeLue, PeriodeCalendaire, TauxHistorique,
-    TauxParDate,
+    ActiviteLue, CodeDuFormulaire, EntreeFormulaire, LigneCodeeLue, PeriodeCalendaire,
+    TauxHistorique, TauxNetDuFormulaire, TauxParDate,
 };
 use crate::accounting::vat_lines::{CodeLu, VatLineRole};
 use crate::accounting::vat_settings::{
@@ -102,6 +102,7 @@ pub fn code_de_fixture(
             form_box,
             reverse_charge: false,
         },
+        activity_id: None,
     }
 }
 
@@ -256,6 +257,8 @@ pub fn ligne_de_fixture(
         credit,
         vat_base_amount: None,
         est_contre_passation: false,
+        est_groupe_de_transfert: false,
+        activity_id: None,
     }
 }
 
@@ -498,8 +501,234 @@ pub fn tirer_entree(graine: u64) -> EntreeFormulaire {
         taux,
         historique_des_taux: historique_suisse(),
         aujourd_hui: d(2024, 3, 15),
+        activites: HashMap::new(),
+        taux_nets: HashMap::new(),
     }
 }
 
 /// Le nombre de jeux des propriétés (au moins 2000, AC-6).
 pub const JEUX_DES_PROPRIETES: u64 = 2_500;
+
+// ---------------------------------------------------------------------------
+// Story 86-5a1 (AC-13) — la méthode simple (TDFN), par des briques neuves : les
+// tirages des propriétés effectives ne changent pas.
+// ---------------------------------------------------------------------------
+
+/// Le réglage d'une année en TDFN, contre-prestations convenues, semestriel.
+pub fn reglage_tdfn(year: i32) -> ReglageAnnee {
+    ReglageAnnee {
+        method: VatMethod::NetTaxRate,
+        periodicity: VatPeriodicity::HalfYearly,
+        ..reglage_effectif(year)
+    }
+}
+
+/// Un code d'activité TDFN de fixture : vente, sans chiffre fixe, à catégorie,
+/// valide pour la TDFN seule (règle de 86-1a), d'activité `activity_id`.
+pub fn code_d_activite(id: i64, activity_id: i64, categorie: &str) -> CodeDuFormulaire {
+    let mut c = code_de_fixture(
+        id,
+        VatCodeKind::Sale,
+        None,
+        Some(categorie),
+        Juridiction::CH,
+    );
+    c.lu.methods = MethodSet {
+        effective: false,
+        net_tax_rate: true,
+        flat_rate: false,
+    };
+    c.activity_id = Some(activity_id);
+    c
+}
+
+/// Les activités de fixture : 1 et 2 ont un taux net TDFN, 3 n'en a pas, 4 a un
+/// taux du taux forfaitaire ; 5 n'est pas lue (invariant de lecture rompu).
+pub const ACTIVITES_DU_GENERATEUR: [i64; 5] = [1, 2, 3, 4, 5];
+
+/// Les activités lues de fixture (toutes celles de [`ACTIVITES_DU_GENERATEUR`]
+/// sauf la cinquième), numéros à cinq chiffres.
+pub fn activites_de_fixture() -> HashMap<i64, ActiviteLue> {
+    ACTIVITES_DU_GENERATEUR[..4]
+        .iter()
+        .map(|&id| {
+            (
+                id,
+                ActiviteLue {
+                    activity_number: format!("{:05}", 10_000 + id),
+                    label: format!("Activité de fixture {id}"),
+                },
+            )
+        })
+        .collect()
+}
+
+/// Les taux nets de fixture d'une année : 6,2 % (activité 1, taux propre), 0,6 %
+/// (activité 2), aucun pour l'activité 3, 4,3 % au taux forfaitaire pour
+/// l'activité 4 (synthétiques).
+pub fn taux_nets_de_fixture(year: i32) -> HashMap<(i64, i32), TauxNetDuFormulaire> {
+    let t = |method, rate, own_rate| TauxNetDuFormulaire {
+        method,
+        rate,
+        own_rate,
+    };
+    HashMap::from([
+        (
+            (1, year),
+            t(VatMethod::NetTaxRate, Decimal::new(62, 1), true),
+        ),
+        (
+            (2, year),
+            t(VatMethod::NetTaxRate, Decimal::new(6, 1), false),
+        ),
+        (
+            (4, year),
+            t(VatMethod::FlatRate, Decimal::new(43, 1), false),
+        ),
+    ])
+}
+
+/// Le catalogue de la TDFN : [`catalogue_de_codes`] (lignes interdites
+/// comprises : vente imposable sans activité, correction 410, achat…), un code
+/// par activité de [`ACTIVITES_DU_GENERATEUR`], et un code d'activité valide pour
+/// la seule méthode effective (non valide en TDFN).
+///
+/// ⚠️ Ce dernier code est un **cas négatif volontaire** : la règle de 86-1a
+/// interdit un code d'activité valide en méthode effective (méthodes ⊆
+/// {`net_tax_rate`, `flat_rate`}), et l'écriture le refuse. Il est tiré ici pour
+/// éprouver la défense du calcul (une ligne de ce code porte
+/// `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant, dans les deux méthodes) : un
+/// état que le produit n'écrit pas, mais qu'une base altérée pourrait porter.
+pub fn catalogue_de_codes_tdfn() -> Vec<CodeDuFormulaire> {
+    let mut v = catalogue_de_codes();
+    let base = v.len() as i64;
+    for (i, &a) in ACTIVITES_DU_GENERATEUR.iter().enumerate() {
+        v.push(code_d_activite(base + 1 + i as i64, a, "normal"));
+    }
+    let mut effectif =
+        code_d_activite(base + 1 + ACTIVITES_DU_GENERATEUR.len() as i64, 1, "normal");
+    effectif.lu.methods = MethodSet::EFFECTIVE;
+    v.push(effectif);
+    v
+}
+
+/// La période du générateur TDFN : le premier semestre 2026.
+pub fn periode_tdfn() -> PeriodeCalendaire {
+    PeriodeCalendaire {
+        numero: 1,
+        du: d(2026, 1, 1),
+        au: d(2026, 6, 30),
+    }
+}
+
+/// Une entrée TDFN tirée par graine : de 1 à 12 lignes du
+/// [`catalogue_de_codes_tdfn`] (rôles `base` en majorité, des lignes de TVA
+/// interdites, parfois [`CODE_ABSENT`]), au premier semestre 2026, activités et
+/// taux nets de fixture, inscriptions tirées, arrondi aux 5 centimes ou non.
+pub fn tirer_entree_tdfn(graine: u64) -> EntreeFormulaire {
+    let mut rng = Lcg::new(graine);
+    let catalogue = catalogue_de_codes_tdfn();
+    let periode = periode_tdfn();
+    let jours = (periode.au - periode.du).num_days() as u64 + 1;
+    let cible = 1 + rng.entre(12) as usize;
+    let mut lignes: Vec<LigneCodeeLue> = Vec::new();
+    let mut prochain_id = 0;
+    let mut entry_id = 0;
+    while lignes.len() < cible {
+        entry_id += 1;
+        let date = periode.du + chrono::Days::new(rng.entre(jours));
+        // Les codes d'activité sont tirés une fois sur deux.
+        let code_id = if rng.chance(3) {
+            CODE_ABSENT
+        } else if rng.chance(50) {
+            let base = catalogue_de_codes().len();
+            rng.choisir(&catalogue[base..]).id
+        } else {
+            tirer_code(&mut rng, &catalogue).id
+        };
+        let groupe = 1 + rng.entre(2) as i16;
+        lignes.extend(tirer_groupe(
+            &mut rng,
+            &mut prochain_id,
+            entry_id,
+            date,
+            code_id,
+            groupe,
+        ));
+    }
+    lignes.truncate(cible);
+    for l in &mut lignes {
+        if rng.chance(10) {
+            l.est_contre_passation = true;
+        }
+    }
+    let codes: HashMap<i64, CodeDuFormulaire> = catalogue.into_iter().map(|c| (c.id, c)).collect();
+    let taux = taux_des_lignes(&lignes, &codes);
+    let mut reglage = reglage_tdfn(2026);
+    reglage.round_payable_to_5ct = rng.chance(50);
+    EntreeFormulaire {
+        reglage,
+        periode,
+        inscriptions: tirer_inscriptions(&mut rng),
+        lignes,
+        codes,
+        taux,
+        historique_des_taux: historique_suisse(),
+        aujourd_hui: d(2026, 9, 15),
+        activites: activites_de_fixture(),
+        taux_nets: taux_nets_de_fixture(2026),
+    }
+}
+
+/// Story 86-5a1 (revue P1, T2-L1 ; passe ciblée P2, L2 b) — l'entrée d'une
+/// période TDFN **à cheval sur deux années** (du 1.7.2025 au 30.6.2026, comme une
+/// concordance d'exercice) : une vente de 1000.00 TVA comprise de l'activité 1 en
+/// 2025 et une en 2026, ses taux nets de 5,9 % (2025) et 6,2 % (2026). Partagée
+/// par le test du XML (`vat_xml_tests.rs`) et la validation XSD
+/// (`vat_xml_xsd.rs`), sans copie.
+pub fn entree_tdfn_a_cheval_sur_deux_annees() -> EntreeFormulaire {
+    let codes: HashMap<i64, CodeDuFormulaire> =
+        [(1, code_d_activite(1, 1, "normal"))].into_iter().collect();
+    let vente = |id, date| {
+        ligne_de_fixture(
+            id,
+            id,
+            date,
+            1,
+            VatLineRole::Base,
+            1,
+            Decimal::ZERO,
+            Decimal::new(1000, 0),
+        )
+    };
+    let lignes = vec![vente(1, d(2025, 9, 1)), vente(2, d(2026, 2, 1))];
+    let taux = taux_des_lignes(&lignes, &codes);
+    let net = |rate| TauxNetDuFormulaire {
+        method: VatMethod::NetTaxRate,
+        rate,
+        own_rate: true,
+    };
+    EntreeFormulaire {
+        reglage: reglage_tdfn(2025),
+        periode: PeriodeCalendaire {
+            numero: 0,
+            du: d(2025, 7, 1),
+            au: d(2026, 6, 30),
+        },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: d(2010, 1, 1),
+            au: None,
+        }],
+        lignes,
+        codes,
+        taux,
+        historique_des_taux: historique_suisse(),
+        aujourd_hui: d(2026, 12, 1),
+        activites: activites_de_fixture(),
+        taux_nets: HashMap::from([
+            ((1, 2025), net(Decimal::new(59, 1))),
+            ((1, 2026), net(Decimal::new(62, 1))),
+        ]),
+    }
+}

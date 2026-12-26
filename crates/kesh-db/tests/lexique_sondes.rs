@@ -447,14 +447,38 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story 87-4 : les tests de l'échéancier, à côté (`vat_calendar_tests.rs`).
+        (
+            "kesh-core/src/accounting/vat_calendar.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 87-3a : les tests du bloc des comptes différés, à côté.
         (
             "kesh-core/src/accounting/vat_concordance.rs",
+            "mod differes_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_concordance.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 87-5a : les tests des acomptes, à côté (`vat_instalments_tests.rs`).
+        (
+            "kesh-core/src/accounting/vat_instalments.rs",
             "mod tests",
             FormeItem::ModSansCorps,
         ),
         (
             "kesh-core/src/accounting/vat_form.rs",
             "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 86-5a1 : les tests de la méthode simple, fichier à part.
+        (
+            "kesh-core/src/accounting/vat_form.rs",
+            "mod tests_simple",
             FormeItem::ModSansCorps,
         ),
         (
@@ -492,6 +516,18 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         // référence RF (`#[path]`).
         (
             "kesh-core/src/accounting/vat_payment.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 87-1a — les tests du mode reçu à la validation (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_received.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 87-2a — les tests du calcul du transfert (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_transfert.rs",
             "mod tests",
             FormeItem::ModSansCorps,
         ),
@@ -533,6 +569,19 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story 86-1a : les tests des règles des activités et des taux nets, dans
+        // `vat_activities_tests.rs`.
+        (
+            "kesh-core/src/accounting/vat_activities.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 86-3 : les tests du calcul des parts, dans `vat_activity_shares_tests.rs`.
+        (
+            "kesh-core/src/accounting/vat_activity_shares.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
         // Story 85-3 : les tests du pied, dans `pied_tests.rs`.
         (
             "kesh-core/src/accounting/pied.rs",
@@ -542,6 +591,17 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         // Story 85-4a : les tests des documents de vente codés, à part.
         (
             "kesh-core/src/accounting/vat_lines_documents.rs",
+            "mod refus_vente_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines_documents.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story 87-3a : les tests de la transition convenu ↔ reçu, à côté.
+        (
+            "kesh-core/src/accounting/vat_mode_transition.rs",
             "mod tests",
             FormeItem::ModSansCorps,
         ),

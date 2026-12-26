@@ -181,4 +181,49 @@ describe('VatFormXmlExport', () => {
 		render(VatFormXmlExport, { year: 2025, period: 2, form: null, onShowUncounted: vi.fn() });
 		expect(desactive(screen.getByTestId('vat-form-export-xml'))).toBe(true);
 	});
+
+	// Story 86-9 (revue Pt2p2, L1) — la confirmation du dépôt, chiffrée, vaut pour le fichier.
+	it('des lignes non comptées : listées et chiffrées, le fichier seulement une fois la case cochée', async () => {
+		m.messages = {
+			// Le formulaire du montage est en méthode effective : le total dit des ventes TVA comprise (revue Pt2p3, L2).
+			'vat-form-line-not-served-total-too-low-gross': 'TOTAL-TROP-BAS',
+		};
+		m.downloadVatXml
+			.mockRejectedValueOnce(
+				erreur(409, 'VAT_RETURN_LINES_NOT_COUNTED', {
+					turnoverTooLow: '1000.00',
+					turnoverNotReduced: '0',
+					lines: [
+						{ entryNumber: 13, amount: '1000.00', expected: 'effective', reason: 'activity_code_in_effective', remedy: 'none', turnoverGap: '1000.00' },
+					],
+				}),
+			)
+			.mockResolvedValueOnce(compteRendu());
+		monter();
+		await fireEvent.click(screen.getByTestId('vat-form-export-xml'));
+		const panneau = await screen.findByTestId('vat-form-xml-lines-not-counted');
+		expect(panneau.querySelectorAll('[data-testid="vat-returns-line-not-counted"]')).toHaveLength(1);
+		expect(screen.getByTestId('vat-returns-lines-not-counted-total').textContent).toBe('TOTAL-TROP-BAS');
+		const accuse = screen.getByTestId('vat-form-xml-lines-not-counted-ack');
+		expect(accuse.closest('label')?.textContent).toContain('TOTAL-TROP-BAS');
+		const bouton = screen.getByTestId('vat-form-xml-lines-not-counted-submit');
+		expect(desactive(bouton)).toBe(true);
+		expect(screen.queryByTestId('vat-form-xml-error')).toBeNull();
+		await fireEvent.click(accuse);
+		await fireEvent.click(bouton);
+		expect(m.downloadVatXml.mock.calls).toEqual([
+			[2025, 2, false],
+			[2025, 2, false, true],
+		]);
+		await waitFor(() => expect(screen.queryByTestId('vat-form-xml-lines-not-counted')).toBeNull());
+	});
+
+	it('changer le type de dépôt retire la confirmation en cours', async () => {
+		m.downloadVatXml.mockRejectedValueOnce(erreur(409, 'VAT_RETURN_LINES_NOT_COUNTED', { lines: [] }));
+		monter();
+		await fireEvent.click(screen.getByTestId('vat-form-export-xml'));
+		await screen.findByTestId('vat-form-xml-lines-not-counted');
+		await fireEvent.click(screen.getByTestId('vat-form-xml-corrective'));
+		await waitFor(() => expect(screen.queryByTestId('vat-form-xml-lines-not-counted')).toBeNull());
+	});
 });

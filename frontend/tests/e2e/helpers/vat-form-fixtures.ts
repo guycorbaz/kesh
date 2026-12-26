@@ -15,6 +15,7 @@ export interface Compte {
 
 export interface CodeTva {
 	id: number;
+	code: string;
 	kind: string;
 	formBox: number | null;
 	rateCategory: string | null;
@@ -107,4 +108,91 @@ export async function settleVatReturnViaApi(ctx: APIRequestContext, id: number, 
 	const r = await ctx.post(`/api/v1/vat-returns/${id}/settlement`, { data });
 	expect(r.status(), `comptabilisation ${id} : ${await r.text()}`).toBe(200);
 	return ((await r.json()) as { entry: { id: number } }).entry.id;
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5b (T14) — les aides d'une année en méthode simple (TDFN, taux forfaitaire), la
+// méthode en paramètre : l'epic de suite des taux forfaitaires (ex-86-6) les réemploie.
+// ---------------------------------------------------------------------------
+
+/** Une méthode simple. */
+export type MethodeSimple = 'net_tax_rate' | 'flat_rate';
+
+/**
+ * Règle une année en méthode simple, contre-prestations convenues ; un contrôle de réglage qui
+ * demande un motif se satisfait par le motif de la recette (`reason`).
+ */
+export async function reglerAnneeSimple(
+	ctx: APIRequestContext,
+	year: number,
+	method: MethodeSimple,
+	periodicity: 'half_yearly' | 'yearly' | 'quarterly' | 'monthly' = 'half_yearly',
+): Promise<void> {
+	const reglages = (await (await ctx.get('/api/v1/vat-settings')).json()) as {
+		years: { year: number; version: number }[];
+	};
+	// Une année déjà réglée (par une autre méthode) se modifie avec sa version.
+	const deja = reglages.years.find((y) => y.year === year);
+	const r = await ctx.put(`/api/v1/vat-settings/years/${year}`, {
+		data: {
+			method,
+			periodicity,
+			consideration: 'agreed',
+			reason: 'Recette E2E',
+			...(deja ? { version: deja.version } : {}),
+		},
+	});
+	expect(r.ok(), `année ${year} ${method} : ${r.status()} ${await r.text()}`).toBeTruthy();
+}
+
+/** Pose (ou remplace) le taux d'une activité pour une année (`rate` en chaîne décimale, `"7.80"`). */
+export async function poserTauxNet(
+	ctx: APIRequestContext,
+	activityId: number,
+	year: number,
+	method: MethodeSimple,
+	rate: string,
+	ownRate: boolean,
+): Promise<void> {
+	const url = `/api/v1/vat-activities/${activityId}/net-rates/${year}`;
+	const existants = (await (await ctx.get(`/api/v1/vat-activities/${activityId}/net-rates`)).json()) as {
+		year: number;
+		version: number;
+	}[];
+	const deja = existants.find((t) => t.year === year);
+	const data: Record<string, unknown> = { method, rate, ownRate, ...(deja ? { version: deja.version } : {}) };
+	const r = await ctx.put(url, { data });
+	expect(r.ok(), `taux ${activityId}/${year} : ${r.status()} ${await r.text()}`).toBeTruthy();
+}
+
+/**
+ * Crée une activité, son code de vente d'activité (genre `sale`, catégorie `normal`, méthode
+ * donnée, `activityId` de l'activité : retrouvé par l'identifiant, jamais par nom) et, si `rate`
+ * n'est pas `null`, son taux de l'année. Rend l'identifiant de l'activité, son numéro et son code.
+ */
+export async function creerActiviteAvecTaux(
+	ctx: APIRequestContext,
+	p: { numero: string; label: string; year: number; method: MethodeSimple; rate: string | null; ownRate?: boolean },
+): Promise<{ id: number; numero: string; code: number }> {
+	const a = await ctx.post('/api/v1/vat-activities', { data: { activityNumber: p.numero, label: p.label } });
+	expect(a.ok(), `activité ${p.numero} : ${a.status()} ${await a.text()}`).toBeTruthy();
+	const id = ((await a.json()) as { activity: { id: number } }).activity.id;
+	const c = await ctx.post('/api/v1/vat-codes', {
+		data: {
+			code: `A${p.numero}`,
+			label: `Ventes ${p.label}`,
+			kind: 'sale',
+			formBox: null,
+			rateCategory: 'normal',
+			methods: [p.method],
+			deductiblePct: '100.00',
+			active: true,
+			equivalences: [],
+			activityId: id,
+		},
+	});
+	expect(c.ok(), `code de l'activité ${p.numero} : ${c.status()} ${await c.text()}`).toBeTruthy();
+	const code = ((await c.json()) as { id: number }).id;
+	if (p.rate !== null) await poserTauxNet(ctx, id, p.year, p.method, p.rate, p.ownRate ?? true);
+	return { id, numero: p.numero, code };
 }

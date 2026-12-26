@@ -35,10 +35,12 @@
 	import VatFormXmlExport from './VatFormXmlExport.svelte';
 	import VatFormFigures from './VatFormFigures.svelte';
 	import VatFilingSection from '$lib/features/vat-returns/VatFilingSection.svelte';
+	import VatModeTransitionPanel from '$lib/features/vat-mode-transition/VatModeTransitionPanel.svelte';
 	import { getVatReturn } from '$lib/features/vat-returns/vat-returns.api';
 	import { downloadVatForm, getVatForm, getVatPeriods } from './vat-form.api';
 	import { buildVatFormSearch, parseVatFormUrl, rateEquals, type VatFormUrlState } from './vat-form-url';
-	import { vatFormPeriodLabel, vatFormUnavailableLabel } from './vat-form-labels';
+	import { vatFormBlockingCauses, vatFormPeriodLabel, vatFormUnavailableLabel } from './vat-form-labels';
+	import VatFormActivityShares from './VatFormActivityShares.svelte';
 	import type { VatForm, VatFormExportFormat, VatPeriodListItem, VatPeriodsResponse } from './vat-form.types';
 
 	interface Props {
@@ -63,10 +65,15 @@
 	let period = $state<number | null>(null);
 	let box = $state<number | null>(null);
 	let rate = $state<string | null>(null);
+	/** Story 86-5b (AC-7) — l'activité du détail ouvert (ligne par activité), ou `null`. */
+	let activity = $state<number | null>(null);
 	/** Story 84-4b (AC-14) — la version de décompte lue (`returnId`), ou `null`. */
 	let returnId = $state<number | null>(null);
 	/** Story 84-4b (AC-14) — `returnId` seul : la version introuvable. */
 	let returnIdError = $state<string | null>(null);
+	/** Story 87-3b (revue P1, L-2) — relectures croisées du panneau de transition et de la section de dépôt. */
+	let transitionLecture = $state(0);
+	let depotLecture = $state(0);
 	/** Recherche de la période par défaut en cours, et son erreur. */
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
@@ -107,7 +114,7 @@
 	const currentKey = $derived(cle(year, period));
 	const shown = $derived(formState !== null && formState.key === currentKey ? formState : null);
 	const form = $derived(shown?.status === 'ok' ? shown.form : null);
-	const target = $derived(form && box !== null ? detailTarget(form, box, rate) : null);
+	const target = $derived(form && box !== null ? detailTarget(form, box, rate, activity) : null);
 	const provisional = $derived(form ? form.period.provisional : (periodInfo?.provisional ?? false));
 	const exportable = $derived(form !== null && (exporting === null || exporting.key !== currentKey));
 
@@ -218,6 +225,7 @@
 		period = null;
 		box = null;
 		rate = null;
+		activity = null;
 		let repli: { year: number; period: number } | null = null;
 		for (const y of annees) {
 			let l: VatPeriodsResponse;
@@ -263,7 +271,7 @@
 	/** Retire de l'adresse un `box`/`rate` qui ne désigne aucun chiffre du formulaire affiché. */
 	function retirerUnDetailInvalide(): void {
 		if (box === null || !form) return;
-		if (!detailTarget(form, box, rate)) write({ year, period, box: null, rate: null }, true);
+		if (!detailTarget(form, box, rate, activity)) write({ year, period, box: null, rate: null }, true);
 	}
 
 	/**
@@ -293,7 +301,7 @@
 
 	/** Écrit `returnId` dans l'adresse courante (la section de 84-3b le décide). */
 	function writeReturnId(id: number | null, replace: boolean): void {
-		write({ year, period, box, rate, returnId: id }, replace);
+		write({ year, period, box, rate, activity, returnId: id }, replace);
 	}
 
 	/** Applique l'adresse (chargement, Retour, lien, ou geste de l'écran). */
@@ -314,6 +322,7 @@
 			period = null;
 			box = null;
 			rate = null;
+			activity = null;
 			requestedKey = null;
 			if (!periodLists[p.year]) void loadList(p.year).catch((e: unknown) => (listErrors[p.year as number] = errorMessageOf(e)));
 			return;
@@ -333,6 +342,7 @@
 		period = p.period;
 		box = p.box;
 		rate = p.rate;
+		activity = p.activity ?? null;
 		const l = periodLists[p.year];
 		if (!l) {
 			const y = p.year;
@@ -402,8 +412,8 @@
 		write({ year, period: n, box: null, rate: null }, false);
 	}
 
-	function openDetail(b: number, r: string | null): void {
-		write({ year, period, box: b, rate: r }, false);
+	function openDetail(b: number, r: string | null, a: number | null = null): void {
+		write({ year, period, box: b, rate: r, activity: a }, false);
 	}
 
 	function closeDetail(): void {
@@ -437,8 +447,8 @@
 		resume?.focus?.();
 	}
 
-	function estOuvert(b: number, r: string | null): boolean {
-		return box === b && rateEquals(rate, r);
+	function estOuvert(b: number, r: string | null, a: number | null = null): boolean {
+		return box === b && rateEquals(rate, r) && activity === a;
 	}
 
 	function bornesInscrites(p: VatPeriodListItem | undefined): string | null {
@@ -466,6 +476,8 @@
 		provisional,
 		unavailableReason: unavailable?.reason ?? null,
 		error: shown?.status === 'error',
+		// Story 86-5b (AC-10) : les causes bloquantes, par la seule fonction qui les juge.
+		blockingCauses: vatFormBlockingCauses(form?.warnings ?? []),
 	});
 </script>
 
@@ -534,16 +546,37 @@
 			<!-- Story 84-4b (AC-14) : la version désignée par l'adresse est introuvable (message du serveur). -->
 			<p class="text-destructive" role="alert" data-testid="vat-form-return-id-error">{returnIdError}</p>
 		{/if}
+		<!-- Story 87-3b (AC-5, sites 3 et 3 bis ; C-3b-2) : la transition du mode de décompte, à la
+		     première période de l'année quelle que soit la périodicité, AVANT la section de dépôt et
+		     hors du bloc de la période — visible même si la période est refusée ou en erreur. -->
+		{#if year !== null && period === 1}
+			<!-- Passée ici, la transition change le formulaire et la concordance de la période : relus. -->
+			{#key transitionLecture}
+				<VatModeTransitionPanel
+					{year}
+					context="return"
+					onPosted={() => {
+						// Revue P1 (L-2) : le formulaire, sa concordance et la section de dépôt (concordance
+						// annuelle comprise) sont relus.
+						if (year !== null) fetchForm(year, 1);
+						depotLecture += 1;
+					}}
+				/>
+			{/key}
+		{/if}
 		<!-- Story 84-3b (C-3b-1, C-3b-3) : le dépôt de l'année et de la période, hors de la branche du formulaire servi. -->
 		{#if year !== null}
-			<VatFilingSection
-				{year}
-				{period}
-				formState={filingFormState}
-				onShowUncounted={showUncounted}
-				{returnId}
-				onReturnIdChange={writeReturnId}
-			/>
+			{#key depotLecture}
+				<VatFilingSection
+					{year}
+					{period}
+					formState={filingFormState}
+					onShowUncounted={showUncounted}
+					{returnId}
+					onReturnIdChange={writeReturnId}
+					onChanged={() => (transitionLecture += 1)}
+				/>
+			{/key}
 		{/if}
 
 		{#if searchError}
@@ -559,6 +592,13 @@
 						'(provisoire)',
 					)}{/if}
 			</h2>
+			<!-- Story 86-5b (passe P2, M2) : la période du formulaire, à distinguer de l'année entière de la concordance annuelle. -->
+			<p class="text-sm text-muted-foreground" data-testid="vat-form-period-dates">
+				{i18nMsg('vat-form-period-dates', 'Période du { $from } au { $till }', {
+					from: formatSwissDate(periodInfo.calendarFrom),
+					till: formatSwissDate(periodInfo.calendarTill),
+				})}
+			</p>
 			<div class="flex flex-wrap gap-x-6 gap-y-1 text-sm" data-testid="vat-form-header">
 				<span
 					><span class="text-muted-foreground">{i18nMsg('vat-form-header-method', 'Méthode :')}</span>
@@ -607,6 +647,8 @@
 						<p>{vatMethodLabel(unavailable.method ?? list.method)}</p>
 						<p>{i18nMsg('vat-form-unavailable-later', 'Ce décompte n’est pas encore produit par Kesh.')}</p>
 					{:else if unavailable.reason === 'consideration_not_served'}
+						<!-- Seule la TDFN en contre-prestations reçues : le mode seul dirait le reçu indisponible. -->
+						<p>{vatMethodLabel(list.method)}</p>
 						<p>{considerationLabel(list.consideration)}</p>
 						<p>{i18nMsg('vat-form-unavailable-later', 'Ce décompte n’est pas encore produit par Kesh.')}</p>
 					{/if}
@@ -621,7 +663,17 @@
 						</p>
 					{/if}
 
-					<VatFormWarnings warnings={form.warnings} lines={form.lines} onShowUncounted={showUncounted} />
+					<VatFormWarnings
+						warnings={form.warnings}
+						lines={form.lines}
+						onShowUncounted={showUncounted}
+						activities={form.suppliesPerActivity ?? []}
+						method={form.method}
+						{isAdmin}
+						year={form.period.year}
+					/>
+					<!-- Story 86-5b (AC-9 (b)) : les parts des activités, hors du formulaire, pour une méthode simple. -->
+					<VatFormActivityShares year={form.period.year} method={form.method} />
 
 					{#if form.lines.length === 0}
 						<p class="mb-4 text-sm" data-testid="vat-form-no-coded-line">
@@ -633,6 +685,8 @@
 					<VatFormFigures
 						figures={form.figures}
 						suppliesPerRate={form.suppliesPerRate}
+						suppliesPerActivity={form.suppliesPerActivity ?? []}
+						method={form.method}
 						acquisitions={form.acquisitions}
 						totals={form.totals}
 						roundPayableTo5ct={form.roundPayableTo5ct}
@@ -646,7 +700,7 @@
 					</VatFormFigures>
 
 					{#if box !== null && target}
-						<VatFormBoxDetail {form} {box} {rate} onClose={closeDetail} />
+						<VatFormBoxDetail {form} {box} {rate} {activity} onClose={closeDetail} />
 					{/if}
 
 					<VatFormUncounted {form} bind:open={uncountedOpen} />

@@ -40,7 +40,9 @@ const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['ENTRY_IS_FX_REVALUATION', 'réévaluation des comptes en devise'],
 	// #908 : le serveur donne la borne en ISO, l'écran la dit en JJ.MM.AAAA.
 	['PERIOD_LOCKED', 'verrouillée jusqu’au 31.03.2026'],
-	['ENTRY_LETTERED', 'est lettrée : délettrez-la d’abord']
+	['ENTRY_LETTERED', 'est lettrée : délettrez-la d’abord'],
+	// Story 87-3b (AC-5, site 11 ; mutation 18) — l'écriture d'une transition TVA (87-3a, D-18).
+	['VAT_TRANSITION_ENTRY', 'appartient à une transition TVA (art. 106 OTVA)']
 ];
 
 describe('modificationBlockerLabel — un message par code', () => {
@@ -56,10 +58,10 @@ describe('modificationBlockerLabel — un message par code', () => {
 		expect(modificationBlockerLabel(code, label)).toContain(fragment);
 	});
 
-	it('couvre exactement quinze codes, tous distincts (tva4b-6 : + OWNED_BY_VAT_RETURN)', () => {
+	it('couvre exactement seize codes, tous distincts (tva4b-6 : + OWNED_BY_VAT_RETURN ; 87-3b : + VAT_TRANSITION_ENTRY)', () => {
 		const messages = ATTENDU.map(([c]) => modificationBlockerLabel(c, 'X'));
-		expect(ATTENDU).toHaveLength(15);
-		expect(new Set(messages).size).toBe(15);
+		expect(ATTENDU).toHaveLength(16);
+		expect(new Set(messages).size).toBe(16);
 	});
 
 	it('les codes communs rendent le message de la contre-passation (une seule source)', () => {

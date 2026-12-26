@@ -10,7 +10,8 @@
 -->
 <script lang="ts">
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { sumAmounts } from './vat-form-sum';
 	import type { VatFormNonDeductible } from './vat-form.types';
 
@@ -77,9 +78,9 @@
 							<td class="px-2 py-1 text-right tabular-nums {e.rate === null ? '' : 'whitespace-nowrap'}"
 								>{e.rate === null
 									? i18nMsg('vat-form-non-deductible-unknown-rate', 'taux inconnu à la date')
-									: `${formatReportAmount(e.rate)} %`}</td
+									: libelleTaux(e.rate, i18nLocale())}</td
 							>
-							<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap">{formatReportAmount(e.deductiblePct)} %</td>
+							<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap">{libelleTaux(e.deductiblePct, i18nLocale())}</td>
 							{#each COLONNES as c (c)}
 								<td class="px-2 py-1 text-right tabular-nums">{e[c] === null ? '' : montant(e[c])}</td>
 							{/each}

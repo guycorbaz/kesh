@@ -8,11 +8,16 @@
  *   d'un code (`details.case`, absence de taux) en entrée `CODE/variante` ; pour
  *   `VAT_DOCUMENT_NOT_CODED`, une table **par raison** (`details.reason`,
  *   `NOT_CODED_REASON_LABELS`) — 86-4b y ajoute `sale_method_differs` et
- *   `expense_nature_account`, 87-1b en retire `received`, sans mécanisme neuf (C-4b-17). Les
+ *   `expense_nature_account`, 87-1b reformule `received` (TDFN et forfait en reçu), sans mécanisme neuf (C-4b-17). Les
  *   raisons écrites ici sont celles que le serveur pose à la date de la story (85-4a AC-9).
  * - **Rien ne se perd** : un code inconnu s'affiche par son code et son `details` ; une raison
  *   inconnue d'un code connu, par son jeton brut et son `details`.
  * - Les taux s'écrivent par `formatSwissRate` (AC-18), le « % » dans le gabarit de chaque locale.
+ * - Story 86-4b (AC-4, règle VO7) — `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` (taux
+ *   net de l'activité, relayés de l'écriture par 86-4a) ne sont **pas** dans ces tables : leur seul
+ *   site de texte est `vatWarningText` / `vatWarningSegments` (`vat-entry-warnings.ts`, 86-3), où
+ *   l'adaptateur les route, `line` recopié **tel quel** (position de document rendue par le
+ *   serveur, C-4b-7) et le rôle passé (`peutAllerAuxActivites`).
  *
  * ⚠️ **Forme imposée par les gardes i18n** (patron de `vat-entry-warnings.ts`) : tables
  * littérales, **une entrée par ligne**, chacune résolue par un **seul** site de gabarit
@@ -24,6 +29,13 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissRate } from '$lib/shared/utils/amount-format';
 import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+import {
+	vatWarningSegments,
+	vatWarningText,
+	type ResolveurDActiviteDAvertissement,
+	type SegmentDAvertissement,
+} from '$lib/features/journal-entries/vat-entry-warnings';
+import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 
 /** Un avertissement d'une réponse d'écriture (`warnings[]`), tel que le serveur le rend. */
 export type DocumentWarning = {
@@ -55,6 +67,14 @@ export type ContexteDAvertissement = {
 	 * leurs identifiants, 85-7a). Sans entrée : « #N ».
 	 */
 	groupes?: Readonly<Record<number, string>>;
+	/**
+	 * Story 86-4b (AC-4, règle VO7) — l'utilisateur est Administrateur
+	 * (`peutAllerAuxActivites(role)`) : le taux net manquant donne le chemin *Paramètres → TVA →
+	 * Activités* ; sinon « demandez à l'administrateur… ». Le bandeau le pose toujours.
+	 */
+	peutAllerAuxActivites?: boolean;
+	/** Story 86-4b (AC-4) — le résolveur des activités (86-3 AC-13) ; absent : « l'activité de ce code ». */
+	parId?: ResolveurDActiviteDAvertissement;
 };
 
 /**
@@ -79,6 +99,13 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/no_vat_number': ['reverse-charge-no-vat-number', 'La case « autoliquidation par le preneur » est cochée, mais le client n’a pas de numéro TVA. Vérifiez le client, ou décochez la case.'],
 	REVERSE_CHARGE_CODE_UNCHECKED: ['reverse-charge-code-unchecked', 'Le code TVA de certaines lignes (lignes : { $lines }) appelle l’autoliquidation par le preneur, mais la case n’est pas cochée. Vérifiez le client ou le code de ces lignes.'],
 	REVERSE_CHARGE_WITH_SWISS_VAT: ['reverse-charge-with-swiss-vat', 'La case « autoliquidation par le preneur » est cochée, mais des lignes portent une TVA suisse (lignes : { $lines }). Vérifiez le code de ces lignes, ou décochez la case.'],
+	// Story 87-6a1 (revues P1 M-3 et P2 M-1) : l'annulation d'un règlement, ou la validation d'une pièce
+	// d'une année en reçu, qui porte de la TVA au différé après la transition vers le convenu.
+	VAT_DEFERRED_RESTORED_AFTER_TRANSITION: ['deferred-restored-after-transition', "Cette opération porte { $tax } de TVA au compte différé après la transition vers les contre-prestations convenues de { $year } : cette TVA sera déclarée à la période de son règlement, et non à la période { $period } de { $year }. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »)."],
+	// Story 87-6c (AC-11) : le côté de cet avertissement (`details.side`), nommé devant son texte pour une
+	// facture fournisseur seulement (`ctx.piece`) — l'impôt préalable, ou l'impôt sur les acquisitions.
+	'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase': ['deferred-restored-side-purchase', 'Impôt préalable — { $texte }'],
+	'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale': ['deferred-restored-side-sale', 'Impôt sur les acquisitions — { $texte }'],
 };
 
 /**
@@ -96,9 +123,7 @@ export const UNCOUNTED_LINE_LABELS: Record<string, [string, string]> = {
  * n'est pas encore comptée par ce décompte, la pièce s'écrit sans code. Jamais un numéro d'epic.
  */
 export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
-	net_tax_rate: ['net-tax-rate', 'Cette année est décomptée au taux de la dette fiscale nette, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
-	flat_rate: ['flat-rate', 'Cette année est décomptée au taux forfaitaire, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
-	received: ['received', 'Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
+	received: ['received', 'Cette année est décomptée au taux de la dette fiscale nette ou au taux forfaitaire selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
 	origin_not_coded: ['origin-not-coded', 'La facture d’origine n’est pas codée : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente et sa diminution ensemble.'],
 	'code_unusable/code': ['code-unusable-code', 'Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.'],
 	'code_unusable/expense': ['code-unusable-expense', 'Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.'],
@@ -106,6 +131,13 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	// Story 85-8a1 (AC-1, AC-5, AC-8) — la vente porte un code d'achat ou d'acquisition : l'avoir ou
 	// le solde ne le recopie pas.
 	purchase_code_on_sale: ['purchase-code-on-sale', 'Une ligne de la vente porte un code d’achat ou d’acquisition : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente avec un code de vente, puis refaites la diminution.'],
+	// Story 86-4b (AC-4 (ii), C-4b-4) — la vente d'origine n'a pas la forme de l'année du document
+	// (`details.saleForm` la nomme ; forme inconnue : la phrase sans la nommer), et le compte de
+	// nature de charge d'un solde en TDFN.
+	sale_method_differs: ['sale-method-differs', 'La vente d’origine n’a pas la forme de l’année de ce document : l’écriture la contre-passe sans code, et cette diminution n’est pas comptée au décompte de sa date.'],
+	'sale_method_differs/tdfn': ['sale-method-differs-tdfn', 'La vente d’origine, comptabilisée TVA comprise, n’a pas la forme de l’année de ce document : l’écriture la contre-passe sans code, et cette diminution n’est pas comptée au décompte de sa date.'],
+	'sale_method_differs/separate_vat': ['sale-method-differs-separate-vat', 'La vente d’origine, à TVA séparée, n’a pas la forme de l’année de ce document : l’écriture la contre-passe sans code, et cette diminution n’est pas comptée au décompte de sa date.'],
+	expense_nature_account: ['expense-nature-account', 'Le compte de nature est un compte de charge : la ligne de nature s’écrit sans code et la diminution n’est pas comptée au décompte.'],
 	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Demandez à un administrateur de désigner un compte de diminution de produit pour cette nature (Administration → Facturation, Solde du reste), puis annulez et refaites le solde ; ou corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de charge.'],
 };
 
@@ -196,13 +228,68 @@ function texteBrut(code: string, details: unknown): string {
 	});
 }
 
+/** Story 86-4b (AC-4) — les deux avertissements de taux net, rendus par `vat-entry-warnings.ts`. */
+const CODES_DE_TAUX_NET: readonly string[] = ['VAT_NET_RATE_MISSING', 'VAT_NET_RATE_METHOD_MISMATCH'];
+
+/**
+ * Story 86-4b (AC-4 (i)) — l'adaptateur d'un avertissement de taux net d'un document vers la forme
+ * de la saisie (`VatEntryWarning`) : les champs lus à plat (forme de 86-3), sinon dans `details` ;
+ * `line` recopié **tel quel** (la position de document que rend le serveur, jamais décalée ni
+ * retraduite, mutation M7). Sans `line` (serveur non aligné) : `null`, l'avertissement s'affiche
+ * brut — aucun texte « Ligne » vide n'est inventé.
+ */
+function enAvertissementDeSaisie(w: DocumentWarning): VatEntryWarning | null {
+	const d = detailsDe(w);
+	const champ = (k: string): unknown => w[k] ?? d[k];
+	const line = champ('line');
+	if (typeof line !== 'number') return null;
+	const activityId = champ('activityId');
+	const year = champ('year');
+	const rateMethod = champ('rateMethod');
+	return {
+		code: w.code,
+		line,
+		group: typeof champ('group') === 'number' ? (champ('group') as number) : 0,
+		...(typeof activityId === 'number' ? { activityId } : {}),
+		...(typeof year === 'number' ? { year } : {}),
+		...(typeof rateMethod === 'string' ? { rateMethod } : {}),
+	};
+}
+
+/**
+ * Story 86-4b (AC-4, règle VO7) — l'avertissement en morceaux pour le bandeau : les deux codes de
+ * taux net par `vatWarningSegments` (les noms du chemin liés pour l'Administrateur), tout autre en
+ * un seul morceau de texte (`texteDAvertissement`).
+ */
+export function segmentsDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissement): SegmentDAvertissement[] {
+	if (CODES_DE_TAUX_NET.includes(w.code)) {
+		const s = enAvertissementDeSaisie(w);
+		if (s !== null) return vatWarningSegments(s, [], ctx.parId, ctx.peutAllerAuxActivites ?? false);
+	}
+	return [{ texte: texteDAvertissement(w, ctx) }];
+}
+
 /** Le texte d'un avertissement ; un code inconnu par son code et son `details`, jamais perdu. */
 export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	const d = detailsDe(w);
+	if (CODES_DE_TAUX_NET.includes(w.code)) {
+		// Story 86-4b (AC-4 (i)) : un seul site de texte, `vatWarningText` (aucun second libellé) ;
+		// le chemin en texte pour l'Administrateur (une notification n'a pas de lien).
+		const s = enAvertissementDeSaisie(w);
+		if (s === null) return texteBrut(w.code, w);
+		return vatWarningText(s, [], ctx.parId, ctx.peutAllerAuxActivites ?? false);
+	}
 	if (w.code === 'VAT_DOCUMENT_NOT_CODED') {
 		// Story 85-5 : `code_unusable` se lit par la famille de son refus (aucune constante dans
-		// la phrase, charte ME6) ; `untaxed_part` nomme les codes des parts sans TVA.
-		const cle = d.reason === 'code_unusable' ? `code_unusable/${familleDuRefus(d.refusal)}` : d.reason;
+		// la phrase, charte ME6) ; `untaxed_part` nomme les codes des parts sans TVA. Story 86-4b :
+		// `sale_method_differs` par la forme de la vente (`details.saleForm`), si elle est connue.
+		const formeConnue = `sale_method_differs/${String(d.saleForm)}`;
+		const cle =
+			d.reason === 'code_unusable'
+				? `code_unusable/${familleDuRefus(d.refusal)}`
+				: d.reason === 'sale_method_differs' && formeConnue in NOT_CODED_REASON_LABELS
+					? formeConnue
+					: d.reason;
 		const raison = typeof cle === 'string' ? NOT_CODED_REASON_LABELS[cle] : undefined;
 		if (!raison) {
 			return i18nMsg('invoices-not-coded-unknown-reason', 'VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }', {
@@ -215,7 +302,7 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 	}
 	const entree = INVOICE_WARNING_LABELS[entreeDe(w, ctx)];
 	if (!entree) return texteBrut(w.code, w.details);
-	return i18nMsg(`invoices-warning-${entree[0]}`, entree[1], {
+	const texte = phrase(entree, {
 		line: w.line ?? '—',
 		sent: taux(d.sent, ctx.locale),
 		applied: taux(d.applied, ctx.locale),
@@ -233,5 +320,31 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		// Story 85-6b2 (AC-1) : les positions des lignes d'un avertissement de la case
 		// d'autoliquidation (`details.lines`), jointes par « , ».
 		lines: Array.isArray(d.lines) ? d.lines.map(String).join(', ') : '',
+		// Story 87-6a1 (revue P1, M-3) : la TVA remise au différé, l'année et la période de la transition.
+		tax: String(d.tax ?? ''),
+		year: String(d.year ?? ''),
+		period: String(d.period ?? ''),
 	});
+	const cote = coteNomme(w, ctx);
+	return cote ? phrase(cote, { texte }) : texte;
+}
+
+/**
+ * La phrase d'une entrée de `INVOICE_WARNING_LABELS` — le **seul** site de gabarit
+ * `invoices-warning-…` (garde de cardinalité i18n), que le texte d'un avertissement et le nom de
+ * son côté (87-6c) empruntent tous deux.
+ */
+function phrase(entree: [string, string], args: Record<string, string | number>): string {
+	return i18nMsg(`invoices-warning-${entree[0]}`, entree[1], args);
+}
+
+/**
+ * Story 87-6c (AC-11) — l'entrée du côté (`details.side`) de `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`,
+ * sur la fiche ou pour une facture fournisseur seulement (`ctx.piece`) ; jamais pour une facture
+ * client, ni pour un côté inconnu (le texte seul, rien de perdu).
+ */
+function coteNomme(w: DocumentWarning, ctx: ContexteDAvertissement): [string, string] | undefined {
+	if (w.code !== 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION' || ctx.piece !== 'supplier-invoice') return undefined;
+	const side = detailsDe(w).side;
+	return side === 'sale' || side === 'purchase' ? INVOICE_WARNING_LABELS[`${w.code}/${side}`] : undefined;
 }

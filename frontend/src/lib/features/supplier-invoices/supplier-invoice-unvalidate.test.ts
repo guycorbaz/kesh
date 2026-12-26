@@ -49,6 +49,7 @@ const DETAILS = {
 	entryId: 90,
 	entryNumber: 12,
 	entryDate: '2026-06-18',
+	reversedOn: '2027-02-03',
 };
 
 describe('supplierInvoiceUnvalidateMessage', () => {
@@ -72,6 +73,9 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 				'SUPPLIER_INVOICE_IN_PAYMENT_BATCH',
 				'SUPPLIER_INVOICE_DETACHED_PAYMENT',
 				'MATCHED_BANK_TRANSACTION',
+				// Story 87-3b (AC-5, sites 8 et 8 bis) — rang (6 ter) du serveur.
+				'VAT_TRANSITION_POSTED_FOR_PIECE',
+				'VAT_TRANSITION_REVERSED_FOR_PIECE',
 				'FISCAL_YEAR_CLOSED',
 				'LATER_FISCAL_YEAR_CLOSED',
 				'ENTRY_IS_REVERSED',
@@ -202,5 +206,24 @@ describe('supplierInvoiceUnvalidateMessage', () => {
 		for (const code of SUPPLIER_INVOICE_UNVALIDATE_CODES) {
 			expect(supplierInvoiceUnvalidateMessage(code, DETAILS)).not.toMatch(/ouvert/i);
 		}
+	});
+});
+
+// Story 87-3b (AC-5, sites 8 et 8 bis) — la transition TVA de la facture (87-3a, D-9, D-19) : refus
+// annoncés au clic seulement ; mêmes clés que le serveur. Mutation 17 : `case` retiré → repli générique.
+describe('supplierInvoiceUnvalidateMessage — transition TVA (Story 87-3b)', () => {
+	it('VAT_TRANSITION_POSTED_FOR_PIECE : mot pour mot le FTL fr-CH de 87-3a', () => {
+		const attendu = valeurFr('error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece');
+		expect(attendu).toBeDefined();
+		expect(supplierInvoiceUnvalidateMessage('VAT_TRANSITION_POSTED_FOR_PIECE', null)).toBe(attendu);
+	});
+
+	it('VAT_TRANSITION_REVERSED_FOR_PIECE : la date de la contre-passation (`reversedOn`), au format suisse', () => {
+		const m = supplierInvoiceUnvalidateMessage('VAT_TRANSITION_REVERSED_FOR_PIECE', DETAILS);
+		expect(m).toBe(
+			rempli('error-supplier-invoice-unvalidate-blocked-vat-transition-reversed', { date: '03.02.2027' }),
+		);
+		expect(m).not.toBe(REPLI);
+		expect(m).toContain('03.02.2027');
 	});
 });

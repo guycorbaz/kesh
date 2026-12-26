@@ -180,6 +180,39 @@ describe("fiche facture — annuler un règlement", () => {
     );
   });
 
+  // Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) — l'annulation qui remet de la TVA au différé
+  // après une transition reçu → convenu : l'avertissement servi au bandeau de la fiche, avec ses
+  // montant, année et période. Mutation : `warnings` de la réponse non retenus.
+  it("l'avertissement de l'annulation (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`) s'affiche au bandeau", async () => {
+    const annulee = invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00", version: 4 });
+    cancelSettlementMock.mockResolvedValue({
+      invoice: annulee,
+      reversalJournalEntryId: 12,
+      warnings: [
+        { code: "VAT_DEFERRED_RESTORED_AFTER_TRANSITION", details: { tax: "8.10", year: 2027, period: 1 } },
+      ],
+    });
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
+    const { findByTestId, getByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(getByTestId("invoice-settlement-cancel-confirm"));
+    const avis = await findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
+    expect(avis.textContent).toBe(
+      "Cette opération porte 8.10 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+    );
+  });
+
+  it("une annulation sans avertissement n'affiche aucun bandeau", async () => {
+    const annulee = invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00", version: 4 });
+    cancelSettlementMock.mockResolvedValue({ invoice: annulee, reversalJournalEntryId: 12, warnings: [] });
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
+    const { findByTestId, getByTestId, queryByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(getByTestId("invoice-settlement-cancel-confirm"));
+    await waitFor(() => expect(listSettlementsMock).toHaveBeenCalledTimes(2));
+    expect(queryByTestId("invoice-warnings")).toBeNull();
+  });
+
   it("un refus s’affiche DANS le dialogue, la fiche reste (mutation : message dans `errorMsg`)", async () => {
     cancelSettlementMock.mockRejectedValue({
       code: "FISCAL_YEAR_CLOSED",

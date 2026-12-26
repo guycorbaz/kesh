@@ -43,6 +43,7 @@ fn champs(code: &str) -> VatCodeFields {
         deductible_pct: dec!(100),
         active: true,
         reverse_charge: false,
+        activity_id: None,
     }
 }
 
@@ -615,4 +616,244 @@ async fn le_retrait_ne_touche_pas_une_autre_societe(pool: MySqlPool) {
         avant_b.0 && avant_b.1.is_none(),
         "l'autre société : actif, sans chiffre"
     );
+}
+
+/// Story 86-1b (AC-7) — `add_equivalences_in_tx` ajoute des équivalences **sans**
+/// réécrire le code ni effacer ses équivalences existantes, incrémente la
+/// version **une fois par appel**, et ne touche pas un code d'une autre société.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ajout_d_equivalences_sans_reecriture(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let b = societe(&pool, "B").await;
+    let mut tx = pool.begin().await.unwrap();
+    let vente = vc::create_in_tx(&mut tx, a, &champs("VENTE"))
+        .await
+        .unwrap();
+    let mut fc = champs("CIBLE");
+    fc.methods = MethodSet::ALL;
+    let cible = vc::create_in_tx(&mut tx, a, &fc).await.unwrap();
+    let mut fx = champs("AUTRE");
+    fx.methods = MethodSet::ALL;
+    let autre = vc::create_in_tx(&mut tx, a, &fx).await.unwrap();
+    vc::replace_equivalences_in_tx(&mut tx, vente.id, &[(VatMethod::FlatRate, autre.id)])
+        .await
+        .unwrap();
+
+    let apres =
+        vc::add_equivalences_in_tx(&mut tx, a, vente.id, &[(VatMethod::NetTaxRate, cible.id)])
+            .await
+            .unwrap();
+    assert_eq!(apres.version, vente.version + 1, "une fois par appel");
+    assert_eq!(apres.code, vente.code);
+    assert_eq!(apres.label, vente.label);
+    assert_eq!(apres.methods(), vente.methods());
+    let eqs = vc::equivalences_of_in_tx(&mut tx, vente.id).await.unwrap();
+    let couples: Vec<(Option<VatMethod>, i64)> = eqs
+        .iter()
+        .map(|e| (e.method(), e.equivalent_code_id))
+        .collect();
+    assert_eq!(couples.len(), 2, "{couples:?}");
+    assert!(couples.contains(&(Some(VatMethod::FlatRate), autre.id)));
+    assert!(couples.contains(&(Some(VatMethod::NetTaxRate), cible.id)));
+
+    // Deux équivalences d'un coup : version + 1 seulement.
+    let vente2 = vc::create_in_tx(&mut tx, a, &champs("VENTE2"))
+        .await
+        .unwrap();
+    let apres2 = vc::add_equivalences_in_tx(
+        &mut tx,
+        a,
+        vente2.id,
+        &[
+            (VatMethod::NetTaxRate, cible.id),
+            (VatMethod::FlatRate, cible.id),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(apres2.version, vente2.version + 1);
+
+    // Un code d'une autre société : `NotFound`, rien d'écrit.
+    let r = vc::add_equivalences_in_tx(&mut tx, b, vente.id, &[(VatMethod::NetTaxRate, cible.id)])
+        .await;
+    assert!(matches!(r, Err(DbError::NotFound)), "{r:?}");
+    assert_eq!(
+        vc::equivalences_of_in_tx(&mut tx, vente.id)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    tx.commit().await.unwrap();
+}
+
+/// Story 86-1b (C-1b-2) — `vat_rates::categories_in_tx` : les catégories
+/// distinctes des taux de la société pour une juridiction, taux échus et inactifs
+/// compris ; une autre juridiction et une autre société sont exclues.
+#[sqlx::test(migrations = "./test-schema")]
+async fn categories_d_une_juridiction(pool: MySqlPool) {
+    use kesh_core::accounting::juridiction::Juridiction;
+    use kesh_db::repositories::vat_rates;
+    let a = societe(&pool, "A").await;
+    let b = societe(&pool, "B").await;
+    taux_2024(&pool, a).await;
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from, \
+         valid_to, active) VALUES \
+         (?, 'CH', 'ancienne', 'Échue', 3.00, '2010-01-01', '2011-01-01', FALSE), \
+         (?, 'DE', 'standard', 'DE', 19.00, '2020-01-01', NULL, TRUE), \
+         (?, 'CH', 'propre_b', 'B', 5.00, '2020-01-01', NULL, TRUE)",
+    )
+    .bind(a)
+    .bind(a)
+    .bind(b)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let mut ch = vat_rates::categories_in_tx(&mut tx, a, Juridiction::CH)
+        .await
+        .unwrap();
+    ch.sort();
+    let mut attendu: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT category FROM vat_rates WHERE company_id = ? AND jurisdiction = 'CH'",
+    )
+    .bind(a)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    attendu.sort();
+    assert_eq!(ch, attendu);
+    assert!(ch.contains(&"normal".to_string()));
+    assert!(
+        ch.contains(&"ancienne".to_string()),
+        "échue et inactive comprise"
+    );
+    assert!(
+        !ch.contains(&"standard".to_string()),
+        "autre juridiction exclue"
+    );
+    assert!(
+        !ch.contains(&"propre_b".to_string()),
+        "autre société exclue"
+    );
+    let de = vat_rates::categories_in_tx(&mut tx, a, "DE".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(de, ["standard"]);
+    tx.commit().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-4c (AC-17, AC-18) — le code à option du jeu suisse
+// ---------------------------------------------------------------------------
+
+/// `(valid_effective, valid_net_tax_rate, valid_flat_rate, active, version)` du
+/// code `OPTION` de la société.
+async fn etat_option(pool: &MySqlPool, company_id: i64) -> (bool, bool, bool, bool, i32) {
+    sqlx::query_as(
+        "SELECT valid_effective, valid_net_tax_rate, valid_flat_rate, active, version \
+         FROM vat_codes WHERE company_id = ? AND code = 'OPTION'",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn installer(pool: &MySqlPool, company_id: i64) -> vc::SwissSetReport {
+    let mut tx = pool.begin().await.unwrap();
+    let r = vc::install_swiss_set_in_tx(&mut tx, company_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    r
+}
+
+/// Story 86-4c (test 10 (i), (iii), (iv) ; mutations M13, M15) — une
+/// installation neuve pose `OPTION` en méthode effective seule ; un `OPTION`
+/// remis dans la forme d'avant (trois méthodes) perd la TDFN et le taux
+/// forfaitaire à la réinstallation, `version` + 1, `active` inchangé, et le
+/// compte rendu le nomme ; une seconde réinstallation ne fait rien.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_reinstallation_restreint_le_code_a_option(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    // (iv) Installation neuve.
+    let r = installer(&pool, a).await;
+    assert!(r.codes_restricted.is_empty(), "{r:?}");
+    let (eff, tdfn, forfait, active, _) = etat_option(&pool, a).await;
+    assert_eq!((eff, tdfn, forfait, active), (true, false, false, true));
+
+    // (i) La forme d'avant : les trois méthodes ; le code désactivé reste
+    // désactivé (`active` n'est pas touché).
+    sqlx::query(
+        "UPDATE vat_codes SET valid_net_tax_rate = TRUE, valid_flat_rate = TRUE, \
+         active = FALSE WHERE company_id = ? AND code = 'OPTION'",
+    )
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, _, _, _, version_avant) = etat_option(&pool, a).await;
+    let r = installer(&pool, a).await;
+    assert_eq!(r.codes_restricted, vec!["OPTION".to_string()]);
+    assert!(r.codes_installed.is_empty() && r.codes_retired.is_empty());
+    assert!(
+        r.installed_anything(),
+        "M15 : la correction seule s'inscrit"
+    );
+    assert_eq!(
+        r.to_json(false)["codes_restricted"],
+        serde_json::json!(["OPTION"])
+    );
+    assert_eq!(
+        r.to_json(true)["codesRestricted"],
+        serde_json::json!(["OPTION"])
+    );
+    assert_eq!(
+        etat_option(&pool, a).await,
+        (true, false, false, false, version_avant + 1)
+    );
+
+    // (iii) Seconde réinstallation : rien.
+    let r = installer(&pool, a).await;
+    assert!(r.codes_restricted.is_empty(), "{r:?}");
+    assert!(!r.installed_anything());
+    assert_eq!(
+        etat_option(&pool, a).await,
+        (true, false, false, false, version_avant + 1)
+    );
+}
+
+/// Story 86-4c (test 10 (ii), mutation M14) — un `OPTION` modifié par
+/// l'utilisateur (catégorie changée, ou taux forfaitaire déjà retiré) n'est pas
+/// touché.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_reinstallation_ne_touche_pas_un_code_a_option_modifie(pool: MySqlPool) {
+    for (i, modification) in [
+        "rate_category = 'reduced', valid_net_tax_rate = TRUE, valid_flat_rate = TRUE",
+        "valid_net_tax_rate = TRUE, valid_flat_rate = FALSE",
+        // Revue de code P2 (L-3) : méthode effective retirée par l'administrateur
+        // (TDFN et forfait seuls) — la restreindre violerait la contrainte « au
+        // moins une méthode » ; et TDFN retirée, forfait coché.
+        "valid_effective = FALSE, valid_net_tax_rate = TRUE, valid_flat_rate = TRUE",
+        "valid_net_tax_rate = FALSE, valid_flat_rate = TRUE",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let a = societe(&pool, &format!("Société {i}")).await;
+        installer(&pool, a).await;
+        sqlx::query(&format!(
+            "UPDATE vat_codes SET {modification} WHERE company_id = ? AND code = 'OPTION'"
+        ))
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let avant = etat_option(&pool, a).await;
+        let r = installer(&pool, a).await;
+        assert!(r.codes_restricted.is_empty(), "{modification} : {r:?}");
+        assert_eq!(etat_option(&pool, a).await, avant, "{modification}");
+    }
 }

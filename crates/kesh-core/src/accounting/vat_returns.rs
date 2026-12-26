@@ -33,12 +33,15 @@ use rust_decimal::Decimal;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::accounting::vat_activities::AvertissementTauxNet;
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_form::{
-    AvertissementFormulaire, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire, CodeDuFormulaire,
-    Contribution, CorrectionDuFormulaire, FormulaireTva, LigneDuFormulaire, LigneParTaux,
-    MontantDuChiffre, PartContribution, PartNonDeductible, PeriodeDuFormulaire, TotauxDuFormulaire,
-    periode, periodes_de_l_annee,
+    AvertissementFormulaire, CodeAvertissementFormulaire, CodeDuFormulaire, Contribution,
+    CorrectionDuFormulaire, EmpechementLigneNonServie, FormulaireTva, LigneDuFormulaire,
+    LigneParActivite, LigneParTaux, MontantDuChiffre, OrigineLigneNonServie, PartContribution,
+    PartNonDeductible, PeriodeDuFormulaire, RaisonLigneNonServie, RemedeLigneNonServie,
+    TotauxDuFormulaire, VarianteVenteNonServie, chiffres_de_la_methode, est_faux, periode,
+    periodes_de_l_annee, variante_simple,
 };
 use crate::accounting::vat_lines::VatLineRole;
 use crate::accounting::vat_settings::{VatConsideration, VatPeriodicity};
@@ -505,7 +508,113 @@ pub struct AvertissementInstantane {
     pub expected: Option<String>,
     #[serde(default)]
     pub found: Option<String>,
+    /// Story 86-5a1 (AC-18, C-5a-9) — l'activité TDFN des avertissements de taux
+    /// net ; additif.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
+    /// Story 86-9 (C-9-19) — raison, variante et origine d'une ligne non
+    /// servie ; additifs (omis, un instantané d'avant se relit et se réécrit à
+    /// l'octet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<RaisonLigneNonServie>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<VarianteVenteNonServie>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<OrigineLigneNonServie>,
+    /// Story 86-9 (revue P1 du point bloquant) — geste, écriture, montant et
+    /// confirmation d'une ligne non servie ; additifs, omis de même.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remedy: Option<RemedeLigneNonServie>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_number: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<Decimal>,
+    /// Story 86-9 (revue Pt2p2, M3) — l'effet d'une vente non comptée sur le chiffre
+    /// d'affaires déclaré, et ce qui empêchait de la corriger ; additifs, omis de même.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turnover_gap: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub obstacles: Vec<EmpechementLigneNonServie>,
+    #[serde(default, skip_serializing_if = "est_faux")]
+    pub confirmation_required: bool,
     pub blocking: bool,
+}
+
+/// L'avertissement gardé, champ par champ : un champ neuf du calcul qui n'est pas
+/// recopié ici ne compile pas.
+impl From<&AvertissementFormulaire> for AvertissementInstantane {
+    fn from(w: &AvertissementFormulaire) -> Self {
+        let AvertissementFormulaire {
+            code,
+            line_id,
+            category,
+            date,
+            chiffre,
+            expected,
+            found,
+            activity_id,
+            reason,
+            variant,
+            origin,
+            remedy,
+            entry_id,
+            entry_number,
+            amount,
+            turnover_gap,
+            obstacles,
+            confirmation_required,
+            blocking,
+        } = w;
+        Self {
+            code: *code,
+            line_id: *line_id,
+            category: category.clone(),
+            date: *date,
+            chiffre: *chiffre,
+            expected: expected.clone(),
+            found: found.clone(),
+            activity_id: *activity_id,
+            reason: *reason,
+            variant: *variant,
+            origin: *origin,
+            remedy: *remedy,
+            entry_id: *entry_id,
+            entry_number: *entry_number,
+            amount: *amount,
+            turnover_gap: *turnover_gap,
+            obstacles: obstacles.clone(),
+            confirmation_required: *confirmation_required,
+            blocking: *blocking,
+        }
+    }
+}
+
+/// Story 86-5a1 (AC-18) — une ligne par activité TDFN de l'instantané, **par
+/// valeur** (identifiant, numéro et libellé de l'activité, taux, `ownRate`) :
+/// `rate`, `ownRate` et `tax` facultatifs (`null` quand aucun taux de l'année
+/// n'est de la méthode, comme au formulaire ; C-5a-27).
+///
+/// **Invariant** (Story 86-5a2) : `tax` est `Some` si et seulement si `rate`
+/// l'est — une ligne qui porte un taux porte toujours son impôt. Le delta et la
+/// somme de la concordance annuelle lisent cet impôt figé ; leur
+/// `unwrap_or_default` ne vaut que pour les lignes sans taux.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParActiviteInstantane {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub activity_id: i64,
+    pub activity_number: String,
+    pub label: String,
+    #[serde(default)]
+    pub rate: Option<Decimal>,
+    #[serde(default)]
+    pub own_rate: Option<bool>,
+    pub base: Decimal,
+    #[serde(default)]
+    pub tax: Option<Decimal>,
 }
 
 /// Une correction de l'impôt préalable (Story 83-4a).
@@ -566,6 +675,11 @@ pub struct InstantaneDecompte {
     pub round_payable_to_5ct: bool,
     pub figures: Vec<ChiffreInstantane>,
     pub supplies_per_rate: Vec<ParTauxInstantane>,
+    /// Story 86-5a1 (AC-18) — les lignes par activité d'un décompte TDFN ;
+    /// additif (absent d'un instantané effectif, qui se relit et se réécrit à
+    /// l'octet). `format` reste `1`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supplies_per_activity: Vec<ParActiviteInstantane>,
     pub acquisitions: Vec<ParTauxInstantane>,
     pub totals: TotauxInstantanes,
     pub warnings: Vec<AvertissementInstantane>,
@@ -586,6 +700,16 @@ impl InstantaneDecompte {
     /// énumération inconnue ou un champ manquant sont des erreurs.
     pub fn depuis_json(json: &str) -> Result<Self, ErreurInstantane> {
         serde_json::from_str(json).map_err(|e| ErreurInstantane::Lecture(e.to_string()))
+    }
+
+    /// Story 86-9 — les lignes que Kesh ne compte pas et qui se **confirment** au
+    /// dépôt (`409 VAT_RETURN_LINES_NOT_COUNTED`). Un décompte déposé qui en
+    /// porte a été confirmé : l'instantané garde la liste, l'audit le geste.
+    pub fn lignes_a_confirmer(&self) -> Vec<&AvertissementInstantane> {
+        self.warnings
+            .iter()
+            .filter(|w| w.confirmation_required)
+            .collect()
     }
 
     /// Le texte JSON de l'instantané.
@@ -763,11 +887,18 @@ fn lignes_de(
     // dernier — `Option<Reverse<Decimal>>` placerait `None` en tête, d'où le
     // drapeau `rate.is_none()`.
     let mut par_cle: BTreeMap<CleDeLigne, SommesDeLigne> = BTreeMap::new();
+    // Story 86-5a1 (AC-19) : une contribution d'activité donne une ligne au
+    // chiffre par activité, `rate` le taux net, sa base, `amount = 0` (aucun
+    // impôt par ligne) ; le 415 de la TDFN, `amount` sa contribution. Ni
+    // l'activité ni « hors comptes » ne se persistent par ligne : l'instantané
+    // les porte (`supplies_per_activity`), le code de la ligne aussi.
     for Contribution {
         chiffre,
         rate,
         part,
         amount,
+        activity_id: _,
+        hors_comptes_de_tva: _,
     } in contributions
     {
         let cle = (
@@ -786,8 +917,11 @@ fn lignes_de(
     let line_amount = montant(*debit - *credit)?;
     let account_number = texte(account_number)?;
     let vat_code = texte(vat_code)?;
+    // Story 86-5a1 (AC-19, C-5a-13) : aucune catégorie pour une ligne d'un code
+    // d'activité — le taux légal affiché ne fait aucun chiffre TDFN.
     let rate_category = codes
         .get(vat_code_id)
+        .filter(|c| c.activity_id.is_none())
         .and_then(|c| c.lu.rate_category.as_deref())
         .map(texte)
         .transpose()?;
@@ -849,6 +983,7 @@ pub fn instantane_du_formulaire(
         round_payable_to_5ct,
         figures,
         supplies_per_rate,
+        supplies_per_activity,
         acquisitions,
         totals,
         lines,
@@ -916,6 +1051,31 @@ pub fn instantane_du_formulaire(
             })
             .collect(),
         supplies_per_rate: par_taux(supplies_per_rate),
+        supplies_per_activity: supplies_per_activity
+            .iter()
+            .flatten()
+            .map(
+                |LigneParActivite {
+                     chiffre,
+                     activity_id,
+                     activity_number,
+                     label,
+                     rate,
+                     own_rate,
+                     base,
+                     tax,
+                 }| ParActiviteInstantane {
+                    chiffre: *chiffre,
+                    activity_id: *activity_id,
+                    activity_number: activity_number.clone(),
+                    label: label.clone(),
+                    rate: *rate,
+                    own_rate: *own_rate,
+                    base: *base,
+                    tax: *tax,
+                },
+            )
+            .collect(),
         acquisitions: par_taux(acquisitions),
         totals: TotauxInstantanes {
             tax_due: *tax_due,
@@ -925,30 +1085,7 @@ pub fn instantane_du_formulaire(
             acquisition_base: *acquisition_base,
             acquisition_tax: *acquisition_tax,
         },
-        warnings: warnings
-            .iter()
-            .map(
-                |AvertissementFormulaire {
-                     code,
-                     line_id,
-                     category,
-                     date,
-                     chiffre,
-                     expected,
-                     found,
-                     blocking,
-                 }| AvertissementInstantane {
-                    code: *code,
-                    line_id: *line_id,
-                    category: category.clone(),
-                    date: *date,
-                    chiffre: *chiffre,
-                    expected: expected.clone(),
-                    found: found.clone(),
-                    blocking: *blocking,
-                },
-            )
-            .collect(),
+        warnings: warnings.iter().map(AvertissementInstantane::from).collect(),
         corrections: corrections
             .iter()
             .map(
@@ -1055,6 +1192,23 @@ pub fn formulaire_de_l_instantane(i: &InstantaneDecompte) -> FormulaireTva {
             })
             .collect(),
         supplies_per_rate: par_taux(&i.supplies_per_rate),
+        // Story 86-5a1 (AC-18) : `Some` en méthode simple (liste éventuellement
+        // vide), `None` en méthode effective, comme le calcul.
+        supplies_per_activity: variante_simple(i.method).map(|_| {
+            i.supplies_per_activity
+                .iter()
+                .map(|a| LigneParActivite {
+                    chiffre: a.chiffre,
+                    activity_id: a.activity_id,
+                    activity_number: a.activity_number.clone(),
+                    label: a.label.clone(),
+                    rate: a.rate,
+                    own_rate: a.own_rate,
+                    base: a.base,
+                    tax: a.tax,
+                })
+                .collect()
+        }),
         acquisitions: par_taux(&i.acquisitions),
         totals: TotauxDuFormulaire {
             tax_due: i.totals.tax_due,
@@ -1076,6 +1230,17 @@ pub fn formulaire_de_l_instantane(i: &InstantaneDecompte) -> FormulaireTva {
                 chiffre: w.chiffre,
                 expected: w.expected.clone(),
                 found: w.found.clone(),
+                activity_id: w.activity_id,
+                reason: w.reason,
+                variant: w.variant,
+                origin: w.origin,
+                remedy: w.remedy,
+                entry_id: w.entry_id,
+                entry_number: w.entry_number,
+                amount: w.amount,
+                turnover_gap: w.turnover_gap,
+                obstacles: w.obstacles.clone(),
+                confirmation_required: w.confirmation_required,
                 blocking: w.blocking,
             })
             .collect(),
@@ -1175,6 +1340,37 @@ pub struct DeltaDesTotaux {
     pub acquisition_tax: DeltaDuTotal,
 }
 
+/// Story 86-5a2 (AC-3, C-5a2-4) — une ligne par activité TDFN des deux
+/// instantanés, clé `(activity_id, rate normalisé)` : un taux net changé donne
+/// deux lignes (l'ancien taux, le nouveau). `rate` et les trois impôts sont
+/// `None` si et seulement si l'activité n'a pas de taux de la méthode ; sinon
+/// l'impôt est celui figé dans chaque instantané (exact, jamais arrondi : seul le
+/// solde l'est). Numéro et libellé de l'instantané courant, à défaut du
+/// précédent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeltaParActivite {
+    #[serde(rename = "box")]
+    pub chiffre: u16,
+    pub activity_id: i64,
+    pub activity_number: String,
+    pub label: String,
+    pub rate: Option<Decimal>,
+    pub previous_base: Decimal,
+    pub current_base: Decimal,
+    pub delta_base: Decimal,
+    pub previous_tax: Option<Decimal>,
+    pub current_tax: Option<Decimal>,
+    pub delta_tax: Option<Decimal>,
+}
+
+impl DeltaParActivite {
+    /// `true` si ni la base ni l'impôt ne changent (un impôt `None` vaut zéro).
+    pub fn est_nulle(&self) -> bool {
+        self.delta_base.is_zero() && self.delta_tax.unwrap_or_default().is_zero()
+    }
+}
+
 /// Le delta entre deux instantanés ([`delta_entre_instantanes`]). Aucun champ
 /// `amountDue` : la colonne reste `NULL` dans l'Epic 84 (C-0-9, C-0-11) ; le
 /// montant calculé se lit dans `totals`.
@@ -1183,12 +1379,17 @@ pub struct DeltaDesTotaux {
 pub struct DeltaDecompte {
     pub figures: Vec<DeltaDuChiffre>,
     pub supplies_per_rate: Vec<DeltaParTaux>,
+    /// Story 86-5a2 (AC-3) — les lignes par activité d'un décompte TDFN ;
+    /// omises quand vides (le JSON d'un delta effectif ne change pas, C-5a2-2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub supplies_per_activity: Vec<DeltaParActivite>,
     pub acquisitions: Vec<DeltaParTaux>,
     pub totals: DeltaDesTotaux,
 }
 
 impl DeltaDecompte {
-    /// `true` si aucun chiffre, aucune ligne par taux et aucun total ne change.
+    /// `true` si aucun chiffre, aucune ligne par taux ou par activité (un impôt
+    /// `None` valant zéro) et aucun total ne change.
     pub fn est_nul(&self) -> bool {
         let t = &self.totals;
         self.figures.iter().all(|c| c.delta.is_zero())
@@ -1197,6 +1398,10 @@ impl DeltaDecompte {
                 .iter()
                 .chain(&self.acquisitions)
                 .all(|p| p.delta_base.is_zero() && p.delta_tax.is_zero())
+            && self
+                .supplies_per_activity
+                .iter()
+                .all(DeltaParActivite::est_nulle)
             && [
                 &t.tax_due,
                 &t.input_tax,
@@ -1247,15 +1452,98 @@ fn delta_par_taux(
         .collect()
 }
 
+/// Story 86-5a2 (AC-3, C-5a2-4) — **le seul** ordre des lignes par activité,
+/// pour le delta et pour la somme de la concordance annuelle : numéro
+/// d'activité à l'octet, puis taux décroissant (sans taux en dernier), puis
+/// identifiant. `cle` rend `(numéro, taux, identifiant)` d'une ligne.
+pub fn ordonner_par_activite<T>(v: &mut [T], cle: impl Fn(&T) -> (&str, Option<Decimal>, i64)) {
+    let rang = |t: &T| {
+        let (numero, rate, id) = cle(t);
+        (
+            numero.as_bytes().to_vec(),
+            rate.is_none(),
+            std::cmp::Reverse(rate.unwrap_or_default()),
+            id,
+        )
+    };
+    v.sort_by_key(|t| rang(t));
+}
+
+/// Clé d'une ligne par activité : `(activity_id, rate normalisé)`.
+type CleParActivite = (i64, Option<Decimal>);
+/// `(chiffre, numéro, libellé, [base précédente, impôt précédent, base
+/// courante, impôt courant])`.
+type ValeurParActivite = (u16, String, String, [Decimal; 4]);
+
+/// Les lignes par activité de l'union des clés `(activity_id, rate normalisé)`,
+/// dans l'ordre de [`ordonner_par_activite`] (Story 86-5a2, AC-3). L'impôt est
+/// celui **figé** dans chaque instantané (patron de `delta_par_taux`), sommé par
+/// clé : la formule `base × taux / 100` n'est écrite qu'au formulaire
+/// (`vat_form.rs`) ; `None` sans taux.
+fn delta_par_activite(
+    precedent: &[ParActiviteInstantane],
+    courant: &[ParActiviteInstantane],
+) -> Vec<DeltaParActivite> {
+    // Numéro et libellé : ceux du courant, à défaut du précédent (le courant
+    // s'écrit en second et remplace).
+    let mut union: BTreeMap<CleParActivite, ValeurParActivite> = BTreeMap::new();
+    for (cote, lignes) in [(0usize, precedent), (1usize, courant)] {
+        for a in lignes {
+            let e = union
+                .entry((a.activity_id, a.rate.map(|r| r.normalize())))
+                .or_insert_with(|| {
+                    (
+                        a.chiffre,
+                        a.activity_number.clone(),
+                        a.label.clone(),
+                        [Decimal::ZERO; 4],
+                    )
+                });
+            if cote == 1 {
+                e.0 = a.chiffre;
+                e.1.clone_from(&a.activity_number);
+                e.2.clone_from(&a.label);
+            }
+            e.3[2 * cote] += a.base;
+            e.3[2 * cote + 1] += a.tax.unwrap_or_default();
+        }
+    }
+    let mut v: Vec<DeltaParActivite> = union
+        .into_iter()
+        .map(
+            |((activity_id, rate), (chiffre, activity_number, label, [pb, pt, cb, ct]))| {
+                let (pt, ct) = (rate.map(|_| pt), rate.map(|_| ct));
+                DeltaParActivite {
+                    chiffre,
+                    activity_id,
+                    activity_number,
+                    label,
+                    rate,
+                    previous_base: pb,
+                    current_base: cb,
+                    delta_base: cb - pb,
+                    previous_tax: pt,
+                    current_tax: ct,
+                    delta_tax: pt.zip(ct).map(|(p, c)| c - p),
+                }
+            },
+        )
+        .collect();
+    ordonner_par_activite(&mut v, |a| (&a.activity_number, a.rate, a.activity_id));
+    v
+}
+
 /// Le delta `courant − precedent` entre deux instantanés : **la seule** fonction
 /// de delta par chiffre de l'Epic 84 (84-4a AC-11, C-4a-13 ; livrée par 84-3a
 /// pour le brouillon périmé, C-3a-23 ; 84-4a et 84-5 la réemploient).
 ///
-/// - `figures` : un élément par chiffre de l'union, dans l'ordre de
-///   [`CHIFFRES_DU_FORMULAIRE`], puis les autres chiffres croissants ; un chiffre
-///   absent d'un côté vaut `0` ;
+/// - `figures` : un élément par chiffre de l'union, dans l'ordre des chiffres
+///   de la méthode du courant ([`chiffres_de_la_methode`] ; `courant` et
+///   `precedent` ont la même méthode, un réglage changé étant refusé avant),
+///   puis les autres chiffres croissants ; un chiffre absent d'un côté vaut `0` ;
 /// - `supplies_per_rate`, `acquisitions` : un élément par clé `(box, category,
-///   rate)` de l'union ;
+///   rate)` de l'union ; `supplies_per_activity` (Story 86-5a2) : un élément par
+///   clé `(activity_id, rate normalisé)` de l'union ;
 /// - `totals` : les six totaux.
 ///
 /// Montants exacts, à l'échelle des instantanés, sans arrondi.
@@ -1269,14 +1557,15 @@ pub fn delta_entre_instantanes(
             montants.entry(c.chiffre).or_insert([Decimal::ZERO; 2])[cote] += c.amount;
         }
     }
-    // Rang : ceux du formulaire dans leur ordre, puis les autres croissants.
+    // Rang : ceux de la méthode dans leur ordre, puis les autres croissants.
+    let de_la_methode = chiffres_de_la_methode(courant.method);
     let rang = |b: u16| {
-        CHIFFRES_DU_FORMULAIRE
+        de_la_methode
             .iter()
             .position(|&x| x == b)
             .map_or((1usize, b), |p| (0usize, p as u16))
     };
-    let mut chiffres: Vec<u16> = CHIFFRES_DU_FORMULAIRE
+    let mut chiffres: Vec<u16> = de_la_methode
         .iter()
         .copied()
         .chain(montants.keys().copied())
@@ -1302,6 +1591,10 @@ pub fn delta_entre_instantanes(
     DeltaDecompte {
         figures,
         supplies_per_rate: delta_par_taux(&precedent.supplies_per_rate, &courant.supplies_per_rate),
+        supplies_per_activity: delta_par_activite(
+            &precedent.supplies_per_activity,
+            &courant.supplies_per_activity,
+        ),
         acquisitions: delta_par_taux(&precedent.acquisitions, &courant.acquisitions),
         totals: DeltaDesTotaux {
             tax_due: DeltaDuTotal::de(p.tax_due, c.tax_due),
@@ -1312,6 +1605,89 @@ pub fn delta_entre_instantanes(
             acquisition_tax: DeltaDuTotal::de(p.acquisition_tax, c.acquisition_tax),
         },
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a2 (AC-8) — le taux net changé après un dépôt : un avertissement
+// ---------------------------------------------------------------------------
+
+/// Le décompte (`(id, début, fin)`) qui compte l'activité `activity_id` parmi
+/// `instantanes` (`(id, début, fin, instantané)`, ceux déposés de l'année, la
+/// concordance annuelle comprise) : le premier par début de période, puis par
+/// identifiant, dont `supplies_per_activity` porte l'activité — lu **par
+/// valeur**, sans relire les codes (C-5a-14). Pure.
+pub fn decompte_qui_compte_l_activite(
+    instantanes: &[(i64, NaiveDate, NaiveDate, InstantaneDecompte)],
+    activity_id: i64,
+) -> Option<(i64, NaiveDate, NaiveDate)> {
+    premier_decompte(instantanes, activity_id, |_, _| true)
+}
+
+/// Story 86-9 (R-16a ; revue P1 de 86-5a2, T1-L5) — le décompte déposé qui
+/// compte l'activité `activity_id` **à un autre taux** que `apres` : parmi
+/// `instantanes` (comme [`decompte_qui_compte_l_activite`]), le premier par
+/// début de période, puis par identifiant, dont une ligne de l'activité porte
+/// un taux déposé — `(méthode de l'instantané, taux de la ligne)`, absent si la
+/// ligne n'avait pas de taux — que [`taux_net_change`] juge différent de
+/// `apres`. Revenir au taux déposé, ou le recréer après une suppression, ne
+/// rend donc rien ; un taux changé par rapport à l'un des décomptes déposés
+/// rend ce décompte. Pure.
+pub fn decompte_depose_a_un_autre_taux(
+    instantanes: &[(i64, NaiveDate, NaiveDate, InstantaneDecompte)],
+    activity_id: i64,
+    apres: Option<(&str, Decimal)>,
+) -> Option<(i64, NaiveDate, NaiveDate)> {
+    premier_decompte(instantanes, activity_id, |i, a| {
+        taux_net_change(a.rate.map(|r| (i.method.as_str(), r)), apres)
+    })
+}
+
+/// Le premier décompte (début de période, puis identifiant) dont une ligne de
+/// l'activité satisfait `retenue` — seule écriture de l'ordre et du filtre par
+/// activité des deux fonctions ci-dessus.
+fn premier_decompte(
+    instantanes: &[(i64, NaiveDate, NaiveDate, InstantaneDecompte)],
+    activity_id: i64,
+    retenue: impl Fn(&InstantaneDecompte, &ParActiviteInstantane) -> bool,
+) -> Option<(i64, NaiveDate, NaiveDate)> {
+    instantanes
+        .iter()
+        .filter(|(.., i)| {
+            i.supplies_per_activity
+                .iter()
+                .any(|a| a.activity_id == activity_id && retenue(i, a))
+        })
+        .map(|(id, du, au, _)| (*id, *du, *au))
+        .min_by_key(|&(id, du, _)| (du, id))
+}
+
+/// `true` si le taux net change : `avant` et `apres` (`(méthode, taux)`)
+/// diffèrent par la méthode ou par la **valeur** du taux (`7.80` = `7.8` :
+/// l'égalité de [`Decimal`] ignore l'échelle), l'un des deux pouvant manquer
+/// (création, suppression). Seule écriture de la règle : la route la lit pour
+/// ne pas lire les dépôts quand rien ne change.
+pub fn taux_net_change(avant: Option<(&str, Decimal)>, apres: Option<(&str, Decimal)>) -> bool {
+    avant != apres
+}
+
+/// L'avertissement `VAT_NET_RATE_CHANGED_AFTER_FILING` (décision du décideur
+/// TVA du 2026-12-17) : rendu si et seulement si un décompte déposé de l'année
+/// compte l'activité **à un autre taux que le nouveau** (`compte`, de
+/// [`decompte_depose_a_un_autre_taux`] depuis la Story 86-9, R-16a) **et** que
+/// le taux change ([`taux_net_change`]). Jamais un refus. Pure.
+pub fn avertissement_taux_net_apres_depot(
+    avant: Option<(&str, Decimal)>,
+    apres: Option<(&str, Decimal)>,
+    compte: Option<(i64, NaiveDate, NaiveDate)>,
+    year: i32,
+) -> Option<AvertissementTauxNet> {
+    let (vat_return_id, period_start, period_end) = compte?;
+    taux_net_change(avant, apres).then_some(AvertissementTauxNet::ChangeApresDepot {
+        year,
+        vat_return_id,
+        period_start,
+        period_end,
+    })
 }
 
 #[cfg(test)]

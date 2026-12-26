@@ -1461,7 +1461,12 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         SettlementCancelBlocker::BankTransactionNotReconciled
         | SettlementCancelBlocker::SupplierInvoiceDraft
         | SettlementCancelBlocker::SupplierInvoiceCancelled
-        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => false,
+        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
+        // Story 87-2b (AC-9) — motif de l'annulation d'une facture fournisseur.
+        | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
+        // Story 87-3a (AC-11) — motif de l'annulation d'une facture fournisseur.
+        | SettlementCancelBlocker::VatTransitionPostedForPiece
+        | SettlementCancelBlocker::VatTransitionReversedForPiece => false,
     }
 }
 

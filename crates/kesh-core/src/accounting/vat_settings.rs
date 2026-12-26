@@ -22,7 +22,10 @@
 //!
 //! Les constantes de droit sont nommées, documentées avec leur source, et celles
 //! qui restent à confirmer sont listées par [`CONSTANTES_A_CONFIRMER`] (note de
-//! droit, § 11) : une confirmation se fait ici, en un seul endroit.
+//! droit, § 11) pour celles de ce module, et par
+//! `kesh_vat::droit::CONSTANTES_A_CONFIRMER` pour celles de la TDFN et du taux
+//! forfaitaire, que ce module lit (Story 86-1a, C-0-6) : une confirmation se
+//! fait au registre de la constante, en un seul endroit.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -223,18 +226,14 @@ pub const PERIODICITES_TDFN: &[VatPeriodicity] =
 /// § 11 ; question Q-3-1) — avertissement `FLAT_RATE_PERIODICITY_UNCONFIRMED`.
 pub const PERIODICITES_TAUX_FORFAITAIRE: &[VatPeriodicity] = &VatPeriodicity::ALL;
 
-/// Périodes complètes en méthode effective avant le passage à la TDFN : 3 (art.
-/// 37 al. 4 LTVA, « trois ans » ; Info TVA 12 ch. 2.2.1, « trois périodes
-/// complètes »). **À confirmer** (note de droit § 11.2 ; question Q-3-2).
-pub const PERIODES_MIN_EFFECTIVE_AVANT_TDFN: u32 = 3;
-
-/// Périodes complètes en TDFN avant le retour à l'effective : 1 (art. 37 al. 4
-/// LTVA ; art. 81 al. 1 OTVA). Confirmée.
-pub const PERIODES_MIN_TDFN_AVANT_EFFECTIVE: u32 = 1;
-
-/// Périodes complètes au taux forfaitaire avant un changement : 1 (art. 98 al. 2
-/// et 4 OTVA). Confirmée.
-pub const PERIODES_MIN_TAUX_FORFAITAIRE: u32 = 1;
+/// Les durées de la TDFN et du taux forfaitaire vivent dans `kesh_vat::droit`
+/// (Story 86-1a, C-0-6 : une seule source par constante de droit) ; leur
+/// documentation, leur source et leur état (dont `PERIODES_MIN_EFFECTIVE_AVANT_TDFN`,
+/// à confirmer, inscrite au registre de `kesh_vat::droit`) s'y lisent.
+pub use kesh_vat::droit::{
+    PERIODES_MIN_EFFECTIVE_AVANT_TDFN, PERIODES_MIN_TAUX_FORFAITAIRE,
+    PERIODES_MIN_TDFN_AVANT_EFFECTIVE,
+};
 
 /// Périodes complètes dans un mode (convenu, reçu) avant d'en changer : 1 (art.
 /// 39 al. 3 LTVA). Confirmée.
@@ -253,13 +252,24 @@ pub const PERIODES_AVANT_RETOUR_ANNUEL: u32 = 3;
 /// OTVA). Confirmée.
 pub const DELAI_ANNONCE_JOURS: u64 = 60;
 
-/// Seuil de chiffre d'affaires de la TDFN : 5 024 000 CHF (art. 37 al. 1 LTVA).
-/// État 2025 ; **à confirmer** pour 2026 (note de droit § 11.1).
-pub const SEUIL_TDFN_CHIFFRE_AFFAIRES: Decimal = Decimal::from_parts(5_024_000, 0, 0, false, 0);
+/// Un montant en centimes rendu en francs (`Decimal` d'échelle 2), en contexte
+/// constant. Un `u64` tient dans les 96 bits de la mantisse : aucun dépassement
+/// possible.
+const fn centimes_en_francs(c: u64) -> Decimal {
+    Decimal::from_parts(c as u32, (c >> 32) as u32, 0, false, 2)
+}
 
-/// Seuil d'impôt de la TDFN : 108 000 CHF (art. 37 al. 1 LTVA). État 2025 ;
-/// **à confirmer** pour 2026.
-pub const SEUIL_TDFN_IMPOT: Decimal = Decimal::from_parts(108_000, 0, 0, false, 0);
+/// Seuil de chiffre d'affaires de la TDFN, en francs (art. 37 al. 1 LTVA),
+/// dérivé de `kesh_vat::droit::SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES` — sa source
+/// et son état se lisent là (Story 86-1a).
+pub const SEUIL_TDFN_CHIFFRE_AFFAIRES: Decimal =
+    centimes_en_francs(kesh_vat::droit::SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES);
+
+/// Seuil d'impôt de la TDFN, en francs (art. 37 al. 1 LTVA), dérivé de
+/// `kesh_vat::droit::SEUIL_TDFN_IMPOT_CENTIMES` — sa source et son état se lisent
+/// là (Story 86-1a).
+pub const SEUIL_TDFN_IMPOT: Decimal =
+    centimes_en_francs(kesh_vat::droit::SEUIL_TDFN_IMPOT_CENTIMES);
 
 /// Seuil du décompte annuel : 5 005 000 CHF, TVA comprise (art. 35a LTVA ; Info
 /// TVA 15 ch. 2.1). État 2025 ; **à confirmer** pour 2026.
@@ -271,26 +281,22 @@ pub const SEUIL_DECOMPTE_ANNUEL: Decimal = Decimal::from_parts(5_005_000, 0, 0, 
 /// note de droit § 11).
 pub const SEUIL_LIBERATION: Decimal = Decimal::from_parts(100_000, 0, 0, false, 0);
 
-/// Les constantes **à confirmer**, par leur nom (conception § 11, risque 3) : la
-/// confirmation d'un point de droit retire son nom d'ici et la mention de sa
-/// documentation, en un seul endroit.
+/// Les constantes **à confirmer** de ce module, par leur nom (conception § 11,
+/// risque 3) : la confirmation d'un point de droit retire son nom d'ici et la
+/// mention de sa documentation, en un seul endroit. Celles de la TDFN et du taux
+/// forfaitaire sont au registre de `kesh_vat::droit::CONSTANTES_A_CONFIRMER`
+/// (Story 86-1a, C-0-6 : une seule liste vivante par constante).
 ///
-/// ⚠️ **Deux valeurs sont aussi écrites en toutes lettres dans des textes**, qui
-/// ne lisent pas la constante (revue de code P1, L5) : une confirmation qui en
+/// ⚠️ **Une valeur est aussi écrite en toutes lettres dans des textes**, qui ne
+/// lisent pas la constante (revue de code P1, L5) : une confirmation qui en
 /// change la valeur reprend aussi ces sites, dans les quatre catalogues
 /// (`crates/kesh-i18n/locales/*/messages.ftl`), les replis de
 /// `frontend/src/lib/features/vat-settings/vat-settings-labels.ts` et le manuel
 /// (`docs/manual/fr/user-manual.tex`, section *Paramètres TVA*) :
-/// - `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` (« trois périodes ») :
-///   `vat-settings-warning-net-tax-rate-too-early`, et la liste des exceptions
-///   du manuel ;
 /// - `SEUIL_LIBERATION` (« 100 000 francs ») :
 ///   `vat-settings-warning-exemption-threshold`.
 pub const CONSTANTES_A_CONFIRMER: &[&str] = &[
     "PERIODICITES_TAUX_FORFAITAIRE",
-    "PERIODES_MIN_EFFECTIVE_AVANT_TDFN",
-    "SEUIL_TDFN_CHIFFRE_AFFAIRES",
-    "SEUIL_TDFN_IMPOT",
     "SEUIL_DECOMPTE_ANNUEL",
     "SEUIL_LIBERATION",
 ];
@@ -641,6 +647,10 @@ pub enum CodeAvertissement {
     ConsiderationTooShort,
     ReceivedNotAuthorized,
     MidYearChange,
+    /// Émis pour un changement de **méthode**, ou de mode entre deux années dont
+    /// l'une n'est pas en méthode effective (Story 87-3a, AC-14 : un changement de
+    /// mode en méthode effective a ses écritures proposées) ; gardé dans la liste
+    /// close pour ne pas changer le contrat.
     TransitionEntriesNotProposed,
     YearNotRegistered,
     YearPartiallyRegistered,
@@ -1054,7 +1064,17 @@ fn avertissements_de_l_annee(
                 n,
             ));
         }
-        if r.method != p.method || r.consideration != p.consideration {
+        // Story 87-3a (AC-14) — émis pour un changement de **méthode**, et pour un
+        // changement de mode entre deux années dont l'une n'est pas en méthode
+        // effective (revue P2, L-2 : la transition n'y est pas proposée,
+        // `method_not_served`). Kesh propose les écritures d'un changement de
+        // mode en méthode effective (`GET /api/v1/vat-transitions/{year}`) ; les
+        // transitions de méthode (art. 79, 81 et 107 OTVA) restent sans
+        // proposition jusqu'à leur epic.
+        let effective = |a: &ReglageAnnee| a.method == VatMethod::Effective;
+        if r.method != p.method
+            || (r.consideration != p.consideration && !(effective(r) && effective(p)))
+        {
             v.push(Avertissement::annee(
                 C::TransitionEntriesNotProposed,
                 Nature::Information,

@@ -17,6 +17,8 @@ vi.mock("$app/state", () => ({
   },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  // Story 87-6c : le bandeau des avertissements (`InvoiceWarnings`) lit la locale.
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -160,6 +162,46 @@ describe("fiche facture fournisseur — annuler le règlement", () => {
     expect(
       queryByTestId("supplier-invoice-settlement-cancel-blocked"),
     ).toBeNull();
+  });
+
+  // Story 87-6c (AC-5, AC-8, AC-11) — l'annulation du paiement après la transition vers le convenu :
+  // le différé remis s'affiche au bandeau, chaque côté nommé. Mutation : `warnings` non retenus.
+  for (const [cas, sides, attendus] of [
+    ["un côté", ["purchase"], ["Impôt préalable — "]],
+    ["deux côtés (acquisition)", ["sale", "purchase"], ["Impôt sur les acquisitions — ", "Impôt préalable — "]],
+  ] as const) {
+    it(`annulation du paiement, ${cas} ⇒ le bandeau, côté nommé (87-6c)`, async () => {
+      getMock.mockResolvedValue(inv());
+      cancelSettlementMock.mockResolvedValue({
+        invoice: inv({ status: "open", settlementJournalEntryId: null, paidAt: null, settlementCancellable: false }),
+        reversalJournalEntryId: 12,
+        warnings: sides.map((side) => ({
+          code: "VAT_DEFERRED_RESTORED_AFTER_TRANSITION",
+          details: { tax: "81.00", year: 2028, period: 1, side },
+        })),
+      });
+      const { findByTestId, findAllByTestId } = render(Page);
+      await fireEvent.click(await findByTestId("supplier-invoice-settlement-cancel"));
+      const avis = await findAllByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
+      expect(avis).toHaveLength(attendus.length);
+      avis.forEach((a, i) => {
+        expect(a.textContent).toMatch(new RegExp(`^${attendus[i]}Cette opération porte 81\\.00 de TVA`));
+      });
+    });
+  }
+
+  it("annulation du paiement sans avertissement ⇒ aucun bandeau (87-6c)", async () => {
+    getMock.mockResolvedValue(inv());
+    cancelSettlementMock.mockResolvedValue({
+      invoice: inv({ status: "open", settlementJournalEntryId: null, paidAt: null, settlementCancellable: false }),
+      reversalJournalEntryId: 12,
+      warnings: [],
+    });
+    const { findByTestId, queryByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("supplier-invoice-settlement-cancel"));
+    await waitFor(() => expect(cancelSettlementMock).toHaveBeenCalledWith(9));
+    await waitFor(() => expect(queryByTestId("supplier-invoice-pay")).not.toBeNull());
+    expect(queryByTestId("invoice-warnings")).toBeNull();
   });
 
   it("non annulable ⇒ le MOTIF à la place du bouton (mutation : bouton sur le seul statut)", async () => {

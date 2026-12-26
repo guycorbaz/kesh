@@ -51,6 +51,11 @@ export interface VatLineResponse {
 	group: number;
 	/** Base déclarée d'une ligne `tax`, chaîne décimale ; omise sans base. */
 	baseAmount?: string;
+	/**
+	 * Story 86-3b (AC-10) — l'activité d'une ligne d'exportation (TDFN, taux forfaitaire) ;
+	 * omise quand elle n'est pas posée (non ventilée).
+	 */
+	activityId?: number;
 }
 
 /** Story 81-5a (AC-7) — `vat` d'une ligne envoyée (`VatLineRequest` du serveur). */
@@ -59,6 +64,8 @@ export interface VatLineRequest {
 	role: VatLineRole;
 	group: number;
 	baseAmount?: string;
+	/** Story 86-3b (AC-10) — l'activité d'une ligne d'exportation ; absente ou `null` = non ventilée. */
+	activityId?: number | null;
 }
 
 /**
@@ -73,6 +80,16 @@ export interface VatEntryWarning {
 	expected?: string;
 	found?: string;
 	category?: string;
+	/** Story 86-3 (AC-7, AC-13) — l'activité (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`). */
+	activityId?: number;
+	/** Story 86-3 — l'année civile de la date (mêmes codes). */
+	year?: number;
+	/** Story 86-3 — la méthode du taux net (`VAT_NET_RATE_METHOD_MISMATCH`). */
+	rateMethod?: string;
+	/** Story 86-9 (R-10) — `VAT_LINE_NOT_SERVED_BY_METHOD` : méthode de l'année, raison et variante. */
+	method?: string;
+	reason?: string;
+	variant?: string;
 }
 
 /** Story 82-1b (AC-3) — genre de l'Assistant TVA. */
@@ -277,7 +294,9 @@ export type ModificationBlocker =
 	| 'ENTRY_IS_FX_REVALUATION'
 	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
-	| 'ENTRY_LETTERED';
+	| 'ENTRY_LETTERED'
+	// Story 87-3b (AC-5, site 11) — une écriture de transition TVA ou sa contre-passation (87-3a, D-18).
+	| 'VAT_TRANSITION_ENTRY';
 
 /**
  * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes

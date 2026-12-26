@@ -82,6 +82,21 @@
  * `paymentEntryId`), `VAT_LIABILITY_NO_LONGER_MATCHES` lit `details.target` ; deux réemploient un
  * texte serveur (`error-vat-return-not-found`, `error-vat-settlement-account-missing`). Le test
  * tient 75 codes à libellé sans `details`.
+ * Story 87-5b (AC-7) — **78 codes** : les 76 ci-dessus, + les deux codes neufs de la cible acompte
+ * (87-5a), posés dans `reconciliation_vat.rs` — le même relevé y rend quatorze littéraux, dont
+ * `VAT_INSTALMENT_NOT_FOUND` (`details: null`) et `VAT_INSTALMENT_PAID` (`details { vatInstalmentId,
+ * paymentEntryId }`, non cités) ; `VAT_LIABILITY_NO_LONGER_MATCHES` d'une cible acompte prend la
+ * phrase du bras `vat_instalment` (`details.target`) : 76 + 2 = 78. Le relevé `grep -ohE
+ * 'error_code: "[A-Z_]+"' crates/kesh-api/src/routes/reconciliation*.rs | sort -u` rend 44 littéraux.
+ * Le test tient 77 codes à libellé sans `details`.
+ * Story 87-2a (AC-12, AC-18) — **80 codes** (reprise de l'epic : 78 de la 87-5b + 2) : les deux
+ * codes que pose le transfert d'un règlement en contre-prestations reçues
+ * (`vat_transfer_failed_proposal` de `reconciliation.rs`, et les refus du groupe) :
+ * `VAT_DEFERRED_BALANCE_INCONSISTENT` (le code lisible `details.vatCode`) et
+ * `DESIGNATED_ACCOUNT_WRONG_TYPE` (le compte de TVA retypé, `details.rejected[0]`, sa clé de rôle si
+ * `expectedRole`) ; `CONFIGURATION_REQUIRED` gagne la branche `details.context === 'vat_transfer'` et
+ * `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` le rôle `vat_payable`. Le test tient 79 codes à libellé
+ * sans `details`.
  *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
@@ -266,6 +281,126 @@ export function detailString(details: unknown, key: string): string | null {
 	if (typeof details !== 'object' || details === null) return null;
 	const v = (details as Record<string, unknown>)[key];
 	return typeof v === 'string' && v.trim() !== '' ? v : null;
+}
+
+/**
+ * Le règlement d'une pièce en attente (écrite en contre-prestations reçues) daté d'une année en TDFN
+ * ou au taux forfaitaire : `details.reason = "deferred_document"` des deux refus que le serveur rend
+ * alors, selon les méthodes du code. Même texte que la réponse HTTP (`error-vat-line-deferred-document`).
+ */
+function pieceEnAttenteEnTdfn(): string {
+	return i18nMsg(
+		'reconciliation-failed-vat-deferred-document',
+		'Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. Datez le règlement au plus tard du dernier jour de la dernière année en méthode effective : pour tout le reste dû, par un compte interne de bilan créé pour cela ; l’argent reçu ou payé ensuite se passe contre ce compte. Un escompte ou une perte se date de même. Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur. Voir le manuel, « Limites connues des contre-prestations reçues ».',
+	);
+}
+
+/**
+ * Story 87-2a (AC-18) — le premier élément de `details.rejected` (refus
+ * `DESIGNATED_ACCOUNT_WRONG_TYPE`), ou `null` pour toute autre forme.
+ */
+function firstRejected(details: unknown): unknown {
+	if (typeof details !== 'object' || details === null) return null;
+	const rejected = (details as { rejected?: unknown }).rejected;
+	return Array.isArray(rejected) && rejected.length > 0 ? rejected[0] : null;
+}
+
+/**
+ * Story 87-6a2 (AC-1) — `VAT_DEFERRED_BALANCE_INCONSISTENT` d'une facture client, par motif
+ * (`details.reason`, `MotifIncoherence::as_str`) ; `code` est le code TVA lisible. Clés écrites en
+ * toutes lettres (garde `i18n-keys.test.ts`).
+ *
+ * Revue de code P1 (M-1) — un seul jeu de textes : chaque libellé reprend **mot pour mot** celui que le
+ * serveur rend pour le même refus (`invoices-settlement-vat-deferred-inconsistent-*`, et
+ * `supplier-invoices-pay-vat-deferred-inconsistent-*` ci-dessous), dans les quatre locales et dans le
+ * repli. `failed-proposal-label-serveur.test.ts` rougit dès qu'ils divergent.
+ */
+function invoiceVatDeferredInconsistentLabel(reason: string | null, code: string): string {
+	switch (reason) {
+		case 'negative_remaining':
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-negative-remaining',
+				"Le différé de TVA de cette facture est négatif (code { $code }) : plus de TVA a été sortie du compte différé que la facture n'en portait, et Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+				{ code }
+			);
+		case 'tax_without_base':
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-tax-without-base',
+				"Il reste de la TVA différée sans base différée sur cette facture (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+				{ code }
+			);
+		case 'base_without_tax':
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-base-without-tax',
+				"Il reste une base différée sans TVA différée sur cette facture (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+				{ code }
+			);
+		case 'several_deferred_accounts':
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-several-deferred-accounts',
+				"La TVA différée de cette facture (code { $code }) est portée par plusieurs comptes qui ont le rôle « TVA due sur créances ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte la TVA différée de vos autres factures et retirez-le aux autres comptes ; puis, si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+				{ code }
+			);
+		case 'wrong_side':
+			// Le rôle se rend au plan comptable (champ Rôle du compte), non aux attributs de ligne.
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-wrong-side',
+				"Le compte de la TVA différée de cette facture (code { $code }) n'a plus le rôle « TVA due sur créances ouvertes » : Kesh ne peut pas écrire la TVA de ce règlement. Rendez ce rôle au compte dans le Plan comptable (champ Rôle du compte), puis réglez la facture.",
+				{ code }
+			);
+		case 'grouped_settlement':
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent-grouped-settlement',
+				'Cette facture est réglée en partie par un règlement de plusieurs factures, dont Kesh ne sait pas attribuer la TVA différée (code { $code }). Défaites ce règlement de plusieurs factures avant de régler la facture.',
+				{ code }
+			);
+		default:
+			return i18nMsg(
+				'reconciliation-failed-vat-deferred-inconsistent',
+				"Le différé de TVA de cette facture ne se solde pas (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+				{ code }
+			);
+	}
+}
+
+/**
+ * Story 87-6a2 (AC-1) — `VAT_DEFERRED_BALANCE_INCONSISTENT` d'une facture fournisseur, par motif ;
+ * quatre motifs (`grouped_settlement` et `wrong_side` ne s'y produisent pas, C-2b-13 : un motif
+ * inattendu rend le texte général).
+ */
+function supplierVatDeferredInconsistentLabel(reason: string | null, code: string): string {
+	switch (reason) {
+		case 'negative_remaining':
+			return i18nMsg(
+				'reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining',
+				"Le différé de TVA de cette facture fournisseur est négatif (code { $code }) : plus d'impôt préalable a été sorti du compte différé que la facture n'en portait, et Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+				{ code }
+			);
+		case 'tax_without_base':
+			return i18nMsg(
+				'reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base',
+				"Il reste de l'impôt préalable différé sans base différée sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+				{ code }
+			);
+		case 'base_without_tax':
+			return i18nMsg(
+				'reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax',
+				"Il reste une base différée sans impôt préalable différé sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+				{ code }
+			);
+		case 'several_deferred_accounts':
+			return i18nMsg(
+				'reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts',
+				"L'impôt préalable différé de cette facture fournisseur (code { $code }) est porté par plusieurs comptes qui ont le rôle « Impôt préalable sur dettes ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte l'impôt préalable différé de vos autres factures fournisseur et retirez-le aux autres comptes ; puis, si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+				{ code }
+			);
+		default:
+			return i18nMsg(
+				'reconciliation-failed-supplier-vat-deferred-inconsistent',
+				"Le différé de TVA de cette facture fournisseur ne se solde pas (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+				{ code }
+			);
+	}
 }
 
 /**
@@ -561,6 +696,13 @@ export function failedProposalLabel(
 						'Le paiement de ce décompte TVA est déjà rapproché : annulez d’abord ce rapprochement.'
 					);
 		}
+		// Story 87-5b (AC-7) — les deux refus propres à un acompte (87-5a, `reconciliation_vat.rs`) :
+		// `details: null` pour l'introuvable, `{ vatInstalmentId, paymentEntryId }` pour le payé, que
+		// la phrase n'a pas besoin de citer.
+		case 'VAT_INSTALMENT_NOT_FOUND':
+			return i18nMsg('reconciliation-failed-vat-instalment-not-found', 'L’acompte de TVA n’existe plus.');
+		case 'VAT_INSTALMENT_PAID':
+			return i18nMsg('reconciliation-failed-vat-instalment-paid', 'Cet acompte de TVA est déjà payé.');
 		case 'VAT_LIABILITY_NO_LONGER_MATCHES':
 			return vatLiabilityPhrases(detailTarget(details)).noLongerMatches();
 		// `details` nul (C-4-22) : le texte serveur de tva4b-1, qui nomme le rôle du compte, non la cible.
@@ -753,13 +895,24 @@ export function failedProposalLabel(
 			);
 		}
 		case 'SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT':
-			// Story 15-6b (#474) : l'écriture serait `D 1100 / C 1100`. Deux remèdes selon le
-			// compte en cause — le seul `rounding` renvoie aux réglages ; tout autre rôle est le
-			// compte de banque (`counterparty`), seul autre rôle que pose l'acceptation.
+			// Story 15-6b (#474) : l'écriture serait `D 1100 / C 1100`. Le remède suit le compte
+			// en cause : un compte désigné (`rounding`, `vat_payable` depuis la Story 87-2a,
+			// `vat_recoverable` et `vat_payable` côté créanciers depuis la Story 87-2b,
+			// `dunning_fee_income`) renvoie à ses réglages ; la contrepartie (`counterparty`), côté
+			// créanciers (`claim: payable`) ou débiteurs, renvoie au compte de banque.
 			if (failureRole(details) === 'rounding') {
 				return i18nMsg(
 					'reconciliation-failed-rounding-account-is-claim-account',
 					'Le compte d’arrondi désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
+				);
+			}
+			// Story 87-2a (AC-18) — le compte de TVA due désigné, qui recevrait le transfert d'une
+			// facture en contre-prestations reçues, est le compte de créance de la facture : remède
+			// aux réglages de facturation (sans « choisissez « Aucune » », aucun code n'est choisi).
+			if (failureRole(details) === 'vat_payable' && failureClaim(details) === 'receivable') {
+				return i18nMsg(
+					'reconciliation-failed-vat-payable-account-is-claim-account',
+					'Le compte de TVA due désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
 				);
 			}
 			// Story 67-1b (#401, AC 3) — le compte de produit des frais de rappel désigné est
@@ -770,8 +923,26 @@ export function failedProposalLabel(
 					'Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Paramètres → Rappels débiteurs.'
 				);
 			}
+			// Story 87-2b (AC-15, C-2b-12) — les comptes de TVA désignés qui recevraient le
+			// transfert du paiement d'une facture fournisseur en contre-prestations reçues (l'impôt
+			// préalable ; la TVA due d'une acquisition) sont le compte créanciers de la facture :
+			// remède aux réglages de facturation, non au compte de banque. Avant le test
+			// `claim === 'payable'`, qui ne vise plus que la contrepartie.
+			if (failureRole(details) === 'vat_recoverable') {
+				return i18nMsg(
+					'reconciliation-failed-vat-recoverable-account-is-payable-account',
+					'Le compte d’impôt préalable désigné est le compte créanciers de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
+				);
+			}
+			if (failureRole(details) === 'vat_payable' && failureClaim(details) === 'payable') {
+				return i18nMsg(
+					'reconciliation-failed-vat-payable-account-is-payable-account',
+					'Le compte de TVA due désigné est le compte créanciers de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
+				);
+			}
 			// Story 30-1b (P1 R6) — pour une facture fournisseur, la dette est au compte
-			// créanciers (`details.claim = "payable"`).
+			// créanciers (`details.claim = "payable"`) ; la contrepartie (`counterparty`) seule
+			// depuis la Story 87-2b.
 			if (failureClaim(details) === 'payable') {
 				return i18nMsg(
 					'reconciliation-failed-counterparty-is-payable-account',
@@ -788,28 +959,80 @@ export function failedProposalLabel(
 			if (failureReason(details) === 'vat_code_on_foreign_counterparty') {
 				return i18nMsg(
 					'reconciliation-failed-vat-code-on-foreign-counterparty',
-					'Ce compte de contrepartie est tenu en devise : Kesh n’y code pas la TVA. Choisissez « Aucune » comme code TVA.'
+					'Ce compte de contrepartie est tenu en devise : Kesh n’y code pas la TVA. Pour une vente, choisissez un compte de contrepartie en francs, qui peut porter son code ; « Aucune » ne convient qu’à une opération sans TVA.'
 				);
 			}
 			return i18nMsg('error-validation', 'Erreur de validation');
 		// Story 82-5b (AC-4, C-82-5-34) — les refus du code TVA d'une acceptation (82-5a AC-6).
 		case 'CONFIGURATION_REQUIRED': {
+			// Story 87-2a (AC-12, AC-18) — le compte de TVA du transfert d'un règlement en
+			// contre-prestations reçues (`details.context === 'vat_transfer'`) : aucun code n'est
+			// choisi par l'utilisateur, le remède « choisissez « Aucune » » de 82-5a serait faux.
+			if (detailString(details, 'context') === 'vat_transfer') {
+				return failureRole(details) === 'VatRecoverable'
+					? i18nMsg(
+							'reconciliation-failed-vat-transfer-account-recoverable',
+							'Le compte d’impôt préalable désigné est absent, archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un dans Administration → Facturation.'
+						)
+					: i18nMsg(
+							'reconciliation-failed-vat-transfer-account-payable',
+							'Le compte de TVA due désigné est absent, archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un dans Administration → Facturation.'
+						);
+			}
 			const label = vatAccountLabel(failureRole(details), failureReason(details));
 			if (label !== null) return label;
 			break;
+		}
+		// Story 87-2a (AC-12, AC-18) — le différé de TVA d'une facture en contre-prestations reçues
+		// ne se solde pas : le code lisible (`details.vatCode`).
+		case 'VAT_DEFERRED_BALANCE_INCONSISTENT':
+			// Story 87-2b (revue d'intégration, M-1) — une facture fournisseur (`details.supplierInvoiceId`) :
+			// le geste est « payer », et le refus `grouped_settlement` n'existe pas de ce côté ; le remède
+			// est celui du texte du serveur (`supplier-invoices-pay-vat-deferred-inconsistent`).
+			// Story 87-6a2 (AC-1) — le remède suit `details.reason`, comme le texte du serveur (87-6a1,
+			// AC-1, `texte_differe_incoherent`) : six motifs côté client, quatre côté fournisseur
+			// (`grouped_settlement` et `wrong_side` ne s'y produisent pas) ; un motif absent ou inconnu
+			// rend le texte général de la pièce.
+			if (detailNumber(details, 'supplierInvoiceId') !== null) {
+				return supplierVatDeferredInconsistentLabel(
+					detailString(details, 'reason'),
+					detailString(details, 'vatCode') ?? '?'
+				);
+			}
+			return invoiceVatDeferredInconsistentLabel(
+				detailString(details, 'reason'),
+				detailString(details, 'vatCode') ?? '?'
+			);
+		// Story 87-2a (AC-18) — un compte désigné retypé (`details.rejected[0]`, la forme de
+		// `WrongTypeDesignatedAccounts::details`) ; un refus de RÔLE porte `expectedRole`.
+		case 'DESIGNATED_ACCOUNT_WRONG_TYPE': {
+			const rejet = firstRejected(details);
+			const account = detailString(rejet, 'accountNumber') ?? '?';
+			if (detailString(rejet, 'expectedRole') !== null) {
+				return i18nMsg(
+					'reconciliation-failed-designated-account-wrong-role',
+					'Le compte { $account } désigné dans les réglages ne porte pas le rôle de compte de TVA qu’exige son réglage : un administrateur doit le corriger dans Administration → Facturation.',
+					{ account }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-designated-account-wrong-type',
+				'Le compte { $account } désigné dans les réglages n’a plus le type que son réglage exige : un administrateur doit le corriger dans Administration → Facturation.',
+				{ account }
+			);
 		}
 		case 'VAT_RATE_MISSING_AT_DATE': {
 			const category = detailString(details, 'category');
 			if (category !== null) {
 				return i18nMsg(
 					'reconciliation-failed-vat-rate-missing',
-					'Aucun taux de TVA de la catégorie { $category } à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA.',
+					'Aucun taux de TVA de la catégorie { $category } à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.',
 					{ category: vatCategoryLabel(category) }
 				);
 			}
 			return i18nMsg(
 				'reconciliation-failed-vat-rate-missing-generic',
-				'Aucun taux de TVA de ce code à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA.'
+				'Aucun taux de TVA de ce code à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 			);
 		}
 		case 'VAT_CODE_KIND_NOT_AUTOMATED': {
@@ -817,13 +1040,13 @@ export function failedProposalLabel(
 			if (kind !== null) {
 				return i18nMsg(
 					'reconciliation-failed-vat-kind-not-automated',
-					'Un code TVA du genre « { $kind } » ne s’écrit pas par une acceptation : choisissez un autre code ou « Aucune », puis recodez l’écriture au besoin.',
+					'Un code TVA du genre « { $kind } » ne s’écrit pas par une acceptation : choisissez un autre code. Une écriture sans code ne compte pas au décompte.',
 					{ kind: kindLabel(kind) }
 				);
 			}
 			return i18nMsg(
 				'reconciliation-failed-vat-kind-not-automated-generic',
-				'Ce code TVA (acquisition ou correction) ne s’écrit pas par une acceptation : choisissez un autre code ou « Aucune », puis recodez l’écriture au besoin.'
+				'Ce code TVA (acquisition ou correction) ne s’écrit pas par une acceptation : choisissez un autre code. Une écriture sans code ne compte pas au décompte.'
 			);
 		}
 		// Les onze refus de fond d'une écriture codée (81-4b, rang 6 bis de 81-1c compris) :
@@ -831,37 +1054,39 @@ export function failedProposalLabel(
 		case 'VAT_CODE_NOT_FOUND':
 			return i18nMsg(
 				'reconciliation-failed-vat-code-not-found',
-				'Le code TVA choisi est inconnu ou a été supprimé : rechargez la page et choisissez un autre code, ou « Aucune ».'
+				'Le code TVA choisi est inconnu ou a été supprimé : rechargez la page et choisissez un autre code, ou « Aucune » pour une opération sans TVA.'
 			);
 		case 'VAT_CODE_INACTIVE':
 			return i18nMsg(
 				'reconciliation-failed-vat-code-inactive',
-				'Le code TVA est désactivé : choisissez un autre code, ou « Aucune », ou corrigez le code TVA par défaut du compte.'
+				'Le code TVA est désactivé : choisissez un autre code, ou « Aucune » pour une opération sans TVA, ou corrigez le code TVA par défaut du compte.'
 			);
 		case 'VAT_CODE_NOT_REGISTERED':
 			return i18nMsg(
 				'reconciliation-failed-vat-code-not-registered',
-				'La société n’est pas assujettie à la TVA à cette date, ou l’année n’est pas réglée dans Paramètres → TVA : choisissez un code hors champ ou de vente non imposable, ou « Aucune ».'
+				'La société n’est pas assujettie à la TVA à cette date, ou l’année n’est pas réglée. Si elle est assujettie, réglez d’abord l’inscription et l’année dans Paramètres → TVA ; sinon, choisissez un code hors champ ou de vente non imposable, ou « Aucune ».'
 			);
 		case 'VAT_CODE_NOT_VALID_FOR_METHOD':
+			if (detailString(details, 'reason') === 'deferred_document') return pieceEnAttenteEnTdfn();
 			return i18nMsg(
 				'reconciliation-failed-vat-code-not-valid-for-method',
-				'Ce code TVA n’est pas valide pour la méthode de décompte de l’année : choisissez « Aucune » ou corrigez le code TVA par défaut du compte.'
+				'Ce code TVA n’est pas valide pour la méthode de décompte de l’année : pour une vente en TDFN ou au taux forfaitaire, choisissez le code de son activité ; sinon, un code valide pour cette méthode, ou corrigez le code TVA par défaut du compte. « Aucune » ne convient qu’à une opération sans TVA.'
 			);
 		case 'VAT_TAX_LINE_NOT_ALLOWED':
+			if (detailString(details, 'reason') === 'deferred_document') return pieceEnAttenteEnTdfn();
 			return i18nMsg(
 				'reconciliation-failed-vat-tax-line-not-allowed',
-				'La méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA : choisissez « Aucune » ou corrigez le code TVA par défaut du compte.'
+				'La méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA : pour une vente, choisissez le code de son activité, qui l’écrit TVA comprise ; pour un achat ordinaire, « Aucune » ; ou corrigez le code TVA par défaut du compte.'
 			);
 		case 'VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT':
 			return i18nMsg(
 				'reconciliation-failed-vat-tax-line-not-on-vat-account',
-				'Le compte de TVA désigné n’est pas un compte de TVA : un administrateur doit le corriger dans Administration → Facturation, ou choisissez « Aucune ».'
+				'Le compte de TVA désigné n’est pas un compte de TVA : un administrateur doit le corriger dans Administration → Facturation, ou choisissez « Aucune » pour une opération sans TVA.'
 			);
 		case 'VAT_TAX_LINE_JURISDICTION_MISMATCH':
 			return i18nMsg(
 				'reconciliation-failed-vat-tax-line-jurisdiction-mismatch',
-				'Le compte de TVA désigné est un compte de TVA étrangère : un administrateur doit désigner un compte de TVA suisse dans Administration → Facturation, ou choisissez « Aucune ».'
+				'Le compte de TVA désigné est un compte de TVA étrangère : un administrateur doit désigner un compte de TVA suisse dans Administration → Facturation, ou choisissez « Aucune » pour une opération sans TVA.'
 			);
 		case 'VAT_BASE_LINE_ON_VAT_ACCOUNT':
 			return i18nMsg(
@@ -876,12 +1101,12 @@ export function failedProposalLabel(
 		case 'VAT_GROUP_MIXED_CODES':
 			return i18nMsg(
 				'reconciliation-failed-vat-group-mixed-codes',
-				'Les lignes codées de l’écriture porteraient des codes différents : choisissez un seul code, ou « Aucune ».'
+				'Les lignes codées de l’écriture porteraient des codes différents : choisissez un seul code, ou « Aucune » pour une opération sans TVA.'
 			);
 		case 'VAT_TAX_LINE_WITHOUT_BASE':
 			return i18nMsg(
 				'reconciliation-failed-vat-tax-line-without-base',
-				'La ligne de TVA de l’écriture n’aurait pas de ligne de base : choisissez « Aucune », puis recodez l’écriture.'
+				'La ligne de TVA de l’écriture n’aurait pas de ligne de base : Kesh ne l’écrit pas ainsi. Une écriture sans code ne compte pas au décompte.'
 			);
 		// Story 43-3 (#823, AC4) — les deux codes neufs du règlement groupé (Story 43-2).
 		case 'RECONCILIATION_GROUP_INVALID': {
@@ -977,22 +1202,22 @@ function vatAccountLabel(role: string | null, reason: string | null): string | n
 			case 'not_configured':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-payable-not-configured',
-					'Aucun compte de TVA due n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Aucun compte de TVA due n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			case 'wrong_role':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-payable-wrong-role',
-					'Le compte de TVA due désigné n’a pas le rôle de compte de TVA due : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte de TVA due désigné n’a pas le rôle de compte de TVA due : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			case 'account_unusable':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-payable-unusable',
-					'Le compte de TVA due désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte de TVA due désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			default:
 				return i18nMsg(
 					'reconciliation-failed-vat-account-payable',
-					'Le compte de TVA due n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte de TVA due n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 		}
 	}
@@ -1001,22 +1226,22 @@ function vatAccountLabel(role: string | null, reason: string | null): string | n
 			case 'not_configured':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-recoverable-not-configured',
-					'Aucun compte d’impôt préalable n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Aucun compte d’impôt préalable n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			case 'wrong_role':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-recoverable-wrong-role',
-					'Le compte d’impôt préalable désigné n’a pas le rôle de compte d’impôt préalable : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte d’impôt préalable désigné n’a pas le rôle de compte d’impôt préalable : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			case 'account_unusable':
 				return i18nMsg(
 					'reconciliation-failed-vat-account-recoverable-unusable',
-					'Le compte d’impôt préalable désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte d’impôt préalable désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 			default:
 				return i18nMsg(
 					'reconciliation-failed-vat-account-recoverable',
-					'Le compte d’impôt préalable n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+					'Le compte d’impôt préalable n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA pour une opération sans TVA.'
 				);
 		}
 	}

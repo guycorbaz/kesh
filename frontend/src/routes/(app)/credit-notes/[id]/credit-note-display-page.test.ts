@@ -26,6 +26,11 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoice: vi.fn(async () => ({ date: '2026-03-01' })),
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn() }));
+// Story 87-1b (site 3) — le statut TVA aux dates de l'avoir et de sa vente ; convenu par défaut.
+const getVatStatusMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: (d?: string) => getVatStatusMock(d),
+}));
 const getMock = vi.fn();
 vi.mock('$lib/features/credit-notes/credit-notes.api', () => ({
 	getCreditNote: (id: number) => getMock(id),
@@ -75,9 +80,53 @@ function avoir(over: Partial<CreditNoteResponse> = {}): CreditNoteResponse {
 	};
 }
 
+function statutTva(date: string, consideration: 'agreed' | 'received') {
+	return {
+		date,
+		subject: true,
+		reason: null,
+		registration: { id: 1, registeredFrom: '2026-01-01', registeredTo: null },
+		setting: { year: Number(date.slice(0, 4)), method: 'effective', periodicity: 'quarterly', consideration, receivedAuthorizedOn: null, afcReference: null, pricesIncludeVat: false, roundPayableTo5ct: false },
+	};
+}
+
+beforeEach(() => {
+	getVatStatusMock.mockImplementation(async (d: string) => statutTva(d, 'agreed'));
+});
+
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+});
+
+// Story 87-1b (AC-6, site 3) — la mention de l'avoir, lue à sa date et à celle de sa vente.
+describe('fiche d’un avoir — mention du mode reçu (87-1b)', () => {
+	it('avoir daté d’une année en reçu : la mention de l’avoir', async () => {
+		getVatStatusMock.mockImplementation(async (d: string) => statutTva(d, d === '2026-03-02' ? 'received' : 'agreed'));
+		getMock.mockResolvedValue(avoir());
+		const r = render(Page);
+		const m = await r.findByTestId('vat-received-notice');
+		expect(m.dataset.piece).toBe('credit_note');
+		expect(m.textContent).toContain('encaissée ou remboursée');
+		expect(getVatStatusMock).toHaveBeenCalledWith('2026-03-02');
+	});
+
+	it('vente en reçu, avoir en convenu : la mention, par la vente (décision C-0-21)', async () => {
+		getVatStatusMock.mockImplementation(async (d: string) => statutTva(d, d === '2026-03-01' ? 'received' : 'agreed'));
+		getMock.mockResolvedValue(avoir());
+		const r = render(Page);
+		await r.findByTestId('vat-received-notice');
+		expect(getVatStatusMock).toHaveBeenCalledWith('2026-03-01');
+	});
+
+	it('les deux dates en convenu : aucune mention', async () => {
+		getMock.mockResolvedValue(avoir());
+		const r = render(Page);
+		await r.findByTestId('credit-note-date');
+		await waitFor(() => expect(getVatStatusMock).toHaveBeenCalledTimes(2));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.queryByTestId('vat-received-notice')).toBeNull();
+	});
 });
 
 describe('fiche d’un avoir — affichage (v0171)', () => {

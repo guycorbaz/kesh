@@ -17,7 +17,10 @@
 //!   TVA-0006, TVA-0007, le chiffre de contrôle de l'UID et les codes d'activité techniques ;
 //! - les remarques du portail : **une seule ligne 383** (agrégée, [`tax::merge_acquisitions`]) et
 //!   le **faux écart sur 500/510** ([`checks::PORTAL_500_510_NOTICE`]) ;
-//! - l'arrondi final de 500/510 au centime, ou, au choix, aux 5 centimes en faveur de l'assujetti.
+//! - l'arrondi final de 500/510 au centime, ou, au choix, aux 5 centimes en faveur de l'assujetti ;
+//! - les **constantes de droit** de la TDFN et du taux forfaitaire, en un seul endroit, avec le
+//!   registre de celles qui restent à confirmer ([`droit`]), et le taux fixé par la norme d'un code
+//!   d'activité technique ([`checks::technical_rate`]).
 //!
 //! # Ce qu'elle ne couvre pas
 //!
@@ -85,13 +88,14 @@
 pub mod amount;
 pub mod checks;
 pub mod date;
+pub mod droit;
 pub mod model;
 pub mod tax;
 pub mod uid;
 pub mod xml;
 
 pub use amount::{Amount, ParseError, TaxRate};
-pub use checks::{Finding, FindingCode};
+pub use checks::{Finding, FindingCode, technical_rate};
 pub use date::{Date, Timestamp};
 pub use model::{
     ActivityId, ActivityTurnover, EffectiveMethod, FormOfReporting, GeneralInformation, GrossOrNet,

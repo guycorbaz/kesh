@@ -28,6 +28,8 @@
 		 * d'écriture de décompte) ; défaut `false`, appels existants inchangés.
 		 */
 		alert?: boolean;
+		/** Story 86-5b (passe P4, M2) — la méthode du décompte, pour les chiffres de `declaredDelta`. */
+		method?: string;
 	}
 
 	let {
@@ -37,6 +39,7 @@
 		statusPerItem = false,
 		label = vatReturnNoticeLabel,
 		alert = false,
+		method = 'effective',
 	}: Props = $props();
 </script>
 
@@ -44,7 +47,7 @@
 	<div class="space-y-2" role={alert ? 'alert' : statusPerItem ? undefined : 'status'} data-testid={testId}>
 		{#each notices as n, i (`${n.code}-${i}`)}
 			{@const lien = vatReturnNoticeAction(n)}
-			{@const declare = vatReturnNoticeDeclaredDelta(n)}
+			{@const declare = vatReturnNoticeDeclaredDelta(n, method)}
 			<div
 				class="rounded border border-warning bg-warning-soft p-3 text-sm"
 				role={statusPerItem ? 'status' : undefined}

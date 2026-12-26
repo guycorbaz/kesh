@@ -9,7 +9,9 @@
  */
 
 import type { VatPeriodicity } from '$lib/features/vat-settings/vat-settings.types';
+import type { VatReturnInstalments } from '$lib/features/vat-instalments/vat-instalments.types';
 import type {
+	VatFormActivityLine,
 	VatFormFigure,
 	VatFormRateLine,
 	VatFormTotals,
@@ -81,6 +83,32 @@ export interface VatReturnsOfYear {
 	returns: VatReturnSummary[];
 }
 
+/** Story 86-9 — une ligne que Kesh ne compte pas (`linesNotCounted`, `VAT_RETURN_LINES_NOT_COUNTED`). */
+export interface VatReturnLineNotCounted {
+	lineId?: number;
+	entryId?: number;
+	entryNumber?: number;
+	amount?: string;
+	expected?: string;
+	reason?: string;
+	variant?: string;
+	origin?: string;
+	remedy?: string;
+	obstacles?: string[];
+	turnoverGap?: string;
+}
+
+/** Ce que les lignes non comptées font au chiffre d'affaires déclaré : deux sommes, jamais compensées. */
+export interface VatReturnLinesNotCountedTotals {
+	turnoverTooLow?: string;
+	turnoverNotReduced?: string;
+}
+
+/** `details` de `409 VAT_RETURN_LINES_NOT_COUNTED` (dépôt et fichier XML d'une période). */
+export interface VatReturnLinesNotCountedDetails extends VatReturnLinesNotCountedTotals {
+	lines?: VatReturnLineNotCounted[];
+}
+
 /** `GET /api/v1/vat-returns/{id}` (`DetailDuDepot`). */
 export interface VatReturnDetail {
 	id: number;
@@ -97,7 +125,16 @@ export interface VatReturnDetail {
 	roundPayableTo5ct: boolean;
 	figures: VatFormFigure[];
 	suppliesPerRate: VatFormRateLine[];
+	/**
+	 * Story 86-5b (AC-11) — les lignes par activité figées (méthode simple) ; omises en effective,
+	 * lues comme `[]`. Numéro, libellé et taux net de l'instantané (C-5b-13).
+	 */
+	suppliesPerActivity?: VatFormActivityLine[];
 	acquisitions: VatFormRateLine[];
+	/** Story 86-9 — les lignes que Kesh ne compte pas, à confirmer au dépôt (confirmées, une fois déposé) ; omises sinon. */
+	linesNotCounted?: VatReturnLineNotCounted[];
+	/** Omis quand aucune de ces lignes n'est une vente. */
+	linesNotCountedTotals?: VatReturnLinesNotCountedTotals;
 	totals: VatFormTotals;
 	computedAmountDue: string;
 	amountDue: string | null;
@@ -136,6 +173,11 @@ export interface VatReturnDetail {
 	paymentStatus?: VatPaymentStatus | string | null;
 	/** Premier jour de retard d'un `overdue`, `null` sinon. */
 	interestFrom?: string | null;
+	/**
+	 * Story 87-5b (AC-9) — les acomptes imputés (87-5a AC-10) : non `null` pour la version initiale
+	 * de la période unique d'une année annuelle, remplacée comprise ; `null` sinon.
+	 */
+	instalments?: VatReturnInstalments | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -298,6 +340,25 @@ export interface VatReturnDeltaRate {
 	deltaTax: string;
 }
 
+/**
+ * Story 86-5b (AC-14) — une ligne par activité du delta (`DeltaParActivite`, 86-5a2 AC-3) : `rate`
+ * et les trois impôts valent `null` quand l'activité n'a pas de taux de la méthode (« — » à
+ * l'écran). Le taux est servi normalisé (`"7.8"`) : la jointure se fait par `activityId`.
+ */
+export interface VatReturnDeltaActivity {
+	box: number;
+	activityId: number;
+	activityNumber: string;
+	label: string;
+	rate: string | null;
+	previousBase: string;
+	currentBase: string;
+	deltaBase: string;
+	previousTax: string | null;
+	currentTax: string | null;
+	deltaTax: string | null;
+}
+
 /** Un total des deux instantanés (`DeltaDuTotal`). */
 export interface VatReturnDeltaTotal {
 	previous: string;
@@ -316,6 +377,8 @@ export interface VatReturnDelta {
 	previousRevision: number;
 	figures: VatReturnDeltaFigure[];
 	suppliesPerRate: VatReturnDeltaRate[];
+	/** Story 86-5b (AC-14) — les lignes par activité (méthode simple) ; omises en effective. */
+	suppliesPerActivity?: VatReturnDeltaActivity[];
 	acquisitions: VatReturnDeltaRate[];
 	totals: {
 		taxDue: VatReturnDeltaTotal;
@@ -367,12 +430,18 @@ export interface VatStaleFigure {
 export interface VatStaleRate {
 	list: string;
 	box: number;
-	category: string;
-	rate: string;
+	/** Omise pour un écart d'activité (`list === 'suppliesPerActivity'`, Story 86-5b AC-16). */
+	category?: string;
+	/** `null` pour une activité sans taux de la méthode (86-5a2 AC-7). */
+	rate: string | null;
 	snapshotBase: string;
 	ledgerBase: string;
-	snapshotTax: string;
-	ledgerTax: string;
+	snapshotTax: string | null;
+	ledgerTax: string | null;
+	/** Story 86-5b (AC-16) — l'activité d'un écart de `suppliesPerActivity`. */
+	activityId?: number;
+	activityNumber?: string;
+	label?: string;
 }
 
 /** `details` de `409 VAT_RETURN_STALE` (`Ecarts` et `acknowledgeable`, C-0-20). */
@@ -452,6 +521,24 @@ export interface VatAnnualRateLine {
 	deltaTax: string;
 }
 
+/**
+ * Story 86-5b (AC-15) — une ligne par activité de la concordance annuelle (86-5a2 AC-1) : `rate`
+ * et les trois impôts `null` quand l'activité n'a pas de taux de la méthode (« — » à l'écran).
+ */
+export interface VatAnnualActivityLine {
+	box: number;
+	activityId: number;
+	activityNumber: string;
+	label: string;
+	rate: string | null;
+	filedBase: string;
+	ledgerBase: string;
+	deltaBase: string;
+	filedTax: string | null;
+	ledgerTax: string | null;
+	deltaTax: string | null;
+}
+
 /** Un total comparé. */
 export interface VatAnnualTotal {
 	filed: string;
@@ -525,6 +612,8 @@ export interface VatAnnualReconciliation {
 	annual: { draftId: number | null; filedId: number | null; filedAt: string | null } | null;
 	figures: VatAnnualFigure[];
 	suppliesPerRate: VatAnnualRateLine[];
+	/** Story 86-5b (AC-15) — les lignes par activité (méthode simple) ; omises en effective. */
+	suppliesPerActivity?: VatAnnualActivityLine[];
 	acquisitions: VatAnnualRateLine[];
 	totals: VatAnnualTotals;
 	periods: VatAnnualPeriod[];
@@ -549,4 +638,9 @@ export interface VatFilingFormState {
 	unavailableReason: string | null;
 	/** Revue de code P1 (L2) — la lecture du formulaire a échoué (erreur réseau ou du serveur). */
 	error?: boolean;
+	/**
+	 * Story 86-5b (AC-10) — les causes des avertissements bloquants (`vatFormBlockingCauses`) :
+	 * la raison et le lien de *Préparer le dépôt* en dépendent. Absent : comportement d'avant.
+	 */
+	blockingCauses?: { uncounted: boolean; netRateMissing: boolean };
 }

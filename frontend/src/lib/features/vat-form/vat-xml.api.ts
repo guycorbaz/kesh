@@ -58,17 +58,22 @@ export function decodeVatXmlReport(raw: string | null): VatXmlReport | null {
 }
 
 /** L'adresse du fichier XML d'une période. */
-export function vatXmlUrl(year: number, period: number, corrective: boolean): string {
-	return `${BASE}/${year}/${period}/xml?submissionType=${corrective ? 2 : 1}`;
+export function vatXmlUrl(year: number, period: number, corrective: boolean, acknowledgeLinesNotCounted = false): string {
+	const accuse = acknowledgeLinesNotCounted ? '&acknowledgeLinesNotCounted=true' : '';
+	return `${BASE}/${year}/${period}/xml?submissionType=${corrective ? 2 : 1}${accuse}`;
 }
 
-/** Télécharge le fichier XML sous le nom du serveur ; rend son compte rendu. */
+/**
+ * Télécharge le fichier XML sous le nom du serveur ; rend son compte rendu. Story 86-9 (revue Pt2p2, L1) :
+ * `acknowledgeLinesNotCounted` confirme les lignes que Kesh ne compte pas (`409 VAT_RETURN_LINES_NOT_COUNTED`).
+ */
 export async function downloadVatXml(
 	year: number,
 	period: number,
 	corrective: boolean,
+	acknowledgeLinesNotCounted = false,
 ): Promise<VatXmlReport | null> {
-	const response = await apiClient.getBlob(vatXmlUrl(year, period, corrective), { retry: false });
+	const response = await apiClient.getBlob(vatXmlUrl(year, period, corrective, acknowledgeLinesNotCounted), { retry: false });
 	const blob = await response.blob();
 	const filename =
 		parseContentDispositionFilename(response.headers.get('Content-Disposition')) ?? VAT_XML_FALLBACK_FILENAME;

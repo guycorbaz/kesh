@@ -375,6 +375,27 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-codes/{id}",
             put(routes::vat_codes::update_vat_code).delete(routes::vat_codes::delete_vat_code),
         )
+        // Story 86-1b (Epic 86) : mutations des activités TVA, de leurs taux nets
+        // et confirmation des codes d'activité (Admin). Les GET restent dans les
+        // routes authentifiées (tous rôles, clés `read` comprises).
+        .route(
+            "/api/v1/vat-activities",
+            post(routes::vat_activities::create_vat_activity),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}",
+            put(routes::vat_activities::update_vat_activity)
+                .delete(routes::vat_activities::delete_vat_activity),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}/codes",
+            post(routes::vat_activities::confirm_activity_codes),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}/net-rates/{year}",
+            put(routes::vat_activities::put_net_rate)
+                .delete(routes::vat_activities::delete_net_rate),
+        )
         // Story tva1-3 : mutations des réglages TVA (Admin). Les deux GET
         // /vat-settings restent dans les routes authentifiées (tous rôles).
         .route(
@@ -820,6 +841,13 @@ pub fn build_router_avec_registre(
             put(routes::journal_entries::update_journal_entry)
                 .delete(routes::journal_entries::delete_journal_entry),
         )
+        // Story 87-3a (AC-7) — la confirmation de la transition convenu ↔ reçu
+        // (Admin + Comptable ; clé `read-write`) ; la lecture est dans
+        // `authenticated_routes`, même chemin, méthode disjointe.
+        .route(
+            "/api/v1/vat-transitions/{year}",
+            post(routes::vat_mode_transitions::post_vat_transition),
+        )
         // Story 84-3a — les décomptes de TVA déposés : le brouillon, le dépôt et
         // la suppression d'un brouillon (Admin + Comptable ; clé `read-write`).
         // Mêmes chemins que les lectures (`authenticated_routes`) : méthodes
@@ -859,6 +887,18 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/payment/proposal",
             get(routes::vat_returns::get_vat_return_payment_proposal),
+        )
+        // Story 87-5a : saisir, modifier, supprimer un acompte du décompte
+        // annuel (Admin + Comptable, clé `read-write`). La lecture est aux
+        // `authenticated_routes`.
+        .route(
+            "/api/v1/vat-instalments",
+            post(routes::vat_instalments::create_vat_instalment),
+        )
+        .route(
+            "/api/v1/vat-instalments/{id}",
+            put(routes::vat_instalments::update_vat_instalment)
+                .delete(routes::vat_instalments::delete_vat_instalment),
         )
         // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
         // Admin + Comptable, clé `read-write`). Limite propre : la pièce
@@ -1573,6 +1613,30 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-codes/proposal",
             get(routes::vat_codes::get_vat_code_proposal),
         )
+        // Story 86-1b (Epic 86) : lecture des activités TVA, de leurs taux nets et
+        // de la proposition des codes d'activité (tout rôle, clés d'API comprises).
+        .route(
+            "/api/v1/vat-activities",
+            get(routes::vat_activities::list_vat_activities),
+        )
+        // Story 86-3 (AC-11) : les parts des activités (tout rôle, clés d'API comprises ;
+        // lecture seule, aucun outil MCP). Segment statique, prioritaire sur `{id}`.
+        .route(
+            "/api/v1/vat-activities/shares",
+            get(routes::vat_activities::get_vat_activity_shares),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}",
+            get(routes::vat_activities::get_vat_activity),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}/net-rates",
+            get(routes::vat_activities::list_net_rates),
+        )
+        .route(
+            "/api/v1/vat-activities/{id}/code-proposal",
+            get(routes::vat_activities::get_code_proposal),
+        )
         // Story tva1-3 : lecture des réglages TVA et du statut à une date (tout
         // rôle, clés d'API comprises).
         .route(
@@ -1592,6 +1656,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-periods/{year}/{period}/form",
             get(routes::vat_periods::get_vat_period_form),
+        )
+        // Story 87-3a (AC-6) : la transition convenu ↔ reçu proposée (tout
+        // rôle, clés d'API comprises ; aucune écriture).
+        .route(
+            "/api/v1/vat-transitions/{year}",
+            get(routes::vat_mode_transitions::get_vat_transition),
         )
         // Story 83-3a : la concordance de la TVA d'une période (tout rôle, clés
         // d'API comprises ; lecture seule, aucun outil MCP).
@@ -1636,6 +1706,18 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/xml",
             get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story 87-4 : l'échéancier de la TVA (lecture, tous rôles, clés d'API
+        // comprises, aucun outil MCP, sans trace).
+        .route(
+            "/api/v1/vat-calendar",
+            get(routes::vat_calendar::get_vat_calendar),
+        )
+        // Story 87-5a : les acomptes du décompte annuel (lecture, tous rôles,
+        // clés d'API comprises, aucun outil MCP, sans trace).
+        .route(
+            "/api/v1/vat-instalments",
+            get(routes::vat_instalments::list_vat_instalments),
         )
         // Story tva4b-1 : la proposition de l'écriture de décompte, ou
         // l'écriture passée (tout rôle, clés d'API comprises ; jamais au MCP).

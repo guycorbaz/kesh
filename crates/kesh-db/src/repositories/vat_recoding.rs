@@ -53,8 +53,8 @@ use kesh_core::accounting::freezes::{Gesture, Verdict};
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_lines::{
-    self as core_vat_lines, AvertissementTva, CodeLu, EntreeProposition, LineVat, RefusTva,
-    SourceProposition, TauxALaDate, VatLineRole,
+    self as core_vat_lines, AvertissementTva, CodeLu, EntreeProposition, LigneACoder, LineVat,
+    RefusTva, SourceProposition, TauxALaDate, VatLineRole,
 };
 use kesh_core::accounting::vat_recoding::{
     self as core_recodage, Appariement, EntreeAppariement, FaitsEcriture, LigneCodee,
@@ -284,11 +284,39 @@ struct CompteLu {
 struct CodesLus {
     codes: HashMap<i64, CodeLu>,
     equivalences: HashMap<i64, Vec<(VatMethod, i64, CodeLu)>>,
+    /// Story 86-3 (AC-3b) — les codes qui portent une activité
+    /// (`vat_codes.activity_id`), tirés de la même lecture.
+    codes_a_activite: Vec<i64>,
+}
+
+impl CodesLus {
+    /// Story 86-9 (R-10, revue P1 M1) — les avertissements à blanc `w`, suivis de
+    /// ceux des lignes que le formulaire ne comptera pas, par la fonction de la
+    /// saisie (`controler_tva_in_tx`) : l'aperçu dit ce que l'écriture dira.
+    fn avec_lignes_non_servies(
+        &self,
+        mut w: Vec<AvertissementTva>,
+        lignes: &[LigneACoder],
+        statut: &StatutTva,
+    ) -> Vec<AvertissementTva> {
+        let a_activite: HashSet<i64> = self.codes_a_activite.iter().copied().collect();
+        w.extend(core_vat_lines::avertissements_lignes_non_servies(
+            lignes,
+            statut,
+            &self.codes,
+            &a_activite,
+        ));
+        w
+    }
 }
 
 async fn lire_codes(tx: &mut Transaction<'_, MySql>, company_id: i64) -> Result<CodesLus, DbError> {
     let mut codes = HashMap::new();
+    let mut codes_a_activite = Vec::new();
     for c in vat_codes::list_by_company_in_tx(tx, company_id, true).await? {
+        if c.activity_id.is_some() {
+            codes_a_activite.push(c.id);
+        }
         codes.insert(c.id, vat_lines::code_lu(&c)?);
     }
     let mut equivalences: HashMap<i64, Vec<(VatMethod, i64, CodeLu)>> = HashMap::new();
@@ -305,6 +333,7 @@ async fn lire_codes(tx: &mut Transaction<'_, MySql>, company_id: i64) -> Result<
     Ok(CodesLus {
         codes,
         equivalences,
+        codes_a_activite,
     })
 }
 
@@ -827,6 +856,7 @@ async fn projeter(
             let codes_avant: HashSet<i64> = lignes.iter().filter_map(|l| l.vat_code_id).collect();
             let taux = taux_a_la_date(&apres, &codes.codes, date, periodes);
             core_vat_lines::controler_lignes(&a_coder, &statut, &codes.codes, &codes_avant, &taux)
+                .map(|w| codes.avec_lignes_non_servies(w, &a_coder, &statut))
         };
 
         let listees = ctx.listees(lignes, |line_id| {
@@ -923,6 +953,7 @@ fn entree_du_compte<'a>(
         statut,
         // Story 85-4a (C-4a-19) : le recodage d'écritures ne filtre pas par genre.
         genre_de_document: None,
+        codes_a_activite: &codes.codes_a_activite,
     }
 }
 
@@ -1157,6 +1188,7 @@ async fn projeter_appariement(
                 &codes_avant,
                 &taux,
             )
+            .map(|w| ctx.codes.avec_lignes_non_servies(w, &a_coder, &statut))
         };
         let lines = ctx.listees(e.lignes, |_| (false, None))?;
         out.push(EcritureAppariee {
@@ -1230,7 +1262,9 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::EntryNotModifiable(ModificationGuard::Owned {
             blocker: ReversalBlocker::OwnedByVatReturn,
             ..
-        }) => true,
+        })
+        // Story 87-3a (D-18) — une écriture de transition : refus de l'élément.
+        | DbError::EntryNotModifiable(ModificationGuard::VatTransitionEntry { .. }) => true,
         // Story 85-4a : un refus de document de vente codé ne naît pas du
         // recodage d'une écriture (aucun chemin ne l'y produit).
         DbError::VatDocumentRefused(_)
@@ -1307,6 +1341,17 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::CreditNoteRevenueAccountsArchived(_)
         | DbError::CreditNoteBlockedBySettlement { .. }
         | DbError::SaleVatNotFound { .. }
+        // Story 87-1a — refus de la validation d'une pièce en reçu, jamais
+        // rendus par le recodage (qui écarte les années en reçu).
+        | DbError::VatDeferredAccountMissing { .. }
+        | DbError::VatDeferredAccountAmbiguous { .. }
+        // Story 87-2a — refus du transfert d'un règlement, jamais rendu par le
+        // recodage.
+        | DbError::VatDeferredBalanceInconsistent { .. }
+        // Story 87-3a — refus des gestes sur une pièce transitionnée, jamais
+        // rendu par le recodage.
+        | DbError::VatTransitionPostedForPiece { .. }
+        | DbError::VatTransitionReversedForPiece { .. }
         | DbError::EntryNotReversable { .. }
         | DbError::ReversalAccountsArchived(_)
         | DbError::CreditNoteAccountsArchived(_)
@@ -1620,6 +1665,7 @@ pub async fn apply_entry_in_tx(
                     role: VatLineRole::Base,
                     group: *group,
                     base_amount: None,
+                    activity_id: None,
                 }),
                 project_id: Change::Unchanged,
             })
@@ -1816,6 +1862,7 @@ pub async fn apply_pairing_in_tx(
             role,
             group,
             base_amount: None,
+            activity_id: None,
         })
     };
     let mut changes = Vec::new();
@@ -1917,6 +1964,9 @@ mod tests {
                 ligne: 1,
                 groupe: None,
                 motif_non_assujetti: None,
+                motif_activite: None,
+                activite: None,
+                piece_en_attente: false,
             }),
             DbError::VatRecodingRefused(RefusRecodage::BeforeFirstYear { year: None }),
             DbError::VatRecodingRefused(RefusRecodage::LineAlreadyCoded { line_id: 1 }),

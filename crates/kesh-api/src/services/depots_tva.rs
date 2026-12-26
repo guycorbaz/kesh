@@ -32,13 +32,13 @@ use std::collections::BTreeMap;
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::vat_annual::{BaseDeLaConcordance, delta_declare_de_la_periode};
 use kesh_core::accounting::vat_form::{
-    FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
+    FormulaireTva, MotifFormulaireIndisponible, OmissionDuChiffreDAffaires, arrondir_solde,
+    est_provisoire,
 };
-use kesh_core::accounting::vat_payment::StatutPaiement;
 use kesh_core::accounting::vat_returns::{
-    DeltaDecompte, DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee,
-    RefusDecompte, VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee,
-    controler_creation, delta_entre_instantanes, formulaire_de_l_instantane,
+    AvertissementInstantane, DeltaDecompte, DemandeCreation, EnteteFige, InstantaneDecompte,
+    LigneInstantanee, RefusDecompte, VatReturnKind, VatReturnStatus, VersionExistante,
+    VersionRemplacee, controler_creation, delta_entre_instantanes, formulaire_de_l_instantane,
     instantane_du_formulaire,
 };
 use kesh_core::horloge::Horloge;
@@ -46,7 +46,7 @@ use kesh_db::entities::Role;
 use kesh_db::entities::vat_return::{VatReturnDocumentRecord, VatReturnRecord};
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{
-    bank_accounts, users, vat_return_documents, vat_returns, vat_settings,
+    bank_accounts, users, vat_instalments, vat_return_documents, vat_returns, vat_settings,
 };
 use kesh_vat::{SubmissionType, Timestamp};
 use rust_decimal::Decimal;
@@ -212,20 +212,69 @@ pub struct EcartDuChiffre {
     pub ledger: Decimal,
 }
 
-/// Une ligne par taux qui diffère (`list` : `suppliesPerRate` ou
-/// `acquisitions`).
+/// Une ligne par taux qui diffère (`list` : `suppliesPerRate`, `acquisitions`
+/// ou, Story 86-5a2 (AC-7), `suppliesPerActivity`). Les champs d'activité sont
+/// omis hors de la liste des activités, `category` dans celle-ci ; `rate` et
+/// les impôts sont `null` quand le taux net d'une activité manque (C-5a-26),
+/// toujours présents pour les deux listes par taux : leur JSON ne change pas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcartParTaux {
     pub list: &'static str,
     #[serde(rename = "box")]
     pub chiffre: u16,
-    pub category: String,
-    pub rate: Decimal,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_number: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    pub rate: Option<Decimal>,
     pub snapshot_base: Decimal,
     pub ledger_base: Decimal,
-    pub snapshot_tax: Decimal,
-    pub ledger_tax: Decimal,
+    pub snapshot_tax: Option<Decimal>,
+    pub ledger_tax: Option<Decimal>,
+}
+
+impl EcartParTaux {
+    /// L'écart en snake_case pour l'audit (AC-15 de 84-3a) : montants en
+    /// chaînes, `rate` et impôts `null` quand ils manquent, champs d'activité et
+    /// `category` omis quand `None` (l'audit d'un écart par taux ne change pas).
+    fn pour_audit(&self) -> serde_json::Value {
+        let texte = |d: Option<Decimal>| serde_json::json!(d.map(|x| x.to_string()));
+        let mut v = serde_json::Map::new();
+        let mut poser = |k: &str, x: serde_json::Value| {
+            v.insert(k.to_string(), x);
+        };
+        poser("list", serde_json::json!(self.list));
+        poser("box", serde_json::json!(self.chiffre));
+        if let Some(id) = self.activity_id {
+            poser("activity_id", serde_json::json!(id));
+        }
+        if let Some(n) = &self.activity_number {
+            poser("activity_number", serde_json::json!(n));
+        }
+        if let Some(l) = &self.label {
+            poser("label", serde_json::json!(l));
+        }
+        if let Some(c) = &self.category {
+            poser("category", serde_json::json!(c));
+        }
+        poser("rate", texte(self.rate));
+        poser(
+            "snapshot_base",
+            serde_json::json!(self.snapshot_base.to_string()),
+        );
+        poser(
+            "ledger_base",
+            serde_json::json!(self.ledger_base.to_string()),
+        );
+        poser("snapshot_tax", texte(self.snapshot_tax));
+        poser("ledger_tax", texte(self.ledger_tax));
+        serde_json::Value::Object(v)
+    }
 }
 
 /// Les identifiants des lignes d'écriture qui diffèrent, au plus
@@ -342,16 +391,7 @@ impl Ecarts {
                 "snapshot": f.snapshot.to_string(),
                 "ledger": f.ledger.to_string(),
             })).collect::<Vec<_>>(),
-            "rates": self.rates.iter().map(|r| serde_json::json!({
-                "list": r.list,
-                "box": r.chiffre,
-                "category": r.category,
-                "rate": r.rate.to_string(),
-                "snapshot_base": r.snapshot_base.to_string(),
-                "ledger_base": r.ledger_base.to_string(),
-                "snapshot_tax": r.snapshot_tax.to_string(),
-                "ledger_tax": r.ledger_tax.to_string(),
-            })).collect::<Vec<_>>(),
+            "rates": self.rates.iter().map(EcartParTaux::pour_audit).collect::<Vec<_>>(),
             "lines_added": self.lines_added,
             "lines_removed": self.lines_removed,
             "lines_changed": self.lines_changed,
@@ -484,15 +524,38 @@ pub fn ecarts(
                 .map(|p| EcartParTaux {
                     list,
                     chiffre: p.chiffre,
-                    category: p.category.clone(),
-                    rate: p.rate,
+                    activity_id: None,
+                    activity_number: None,
+                    label: None,
+                    category: Some(p.category.clone()),
+                    rate: Some(p.rate),
                     snapshot_base: p.previous_base,
                     ledger_base: p.current_base,
-                    snapshot_tax: p.previous_tax,
-                    ledger_tax: p.current_tax,
+                    snapshot_tax: Some(p.previous_tax),
+                    ledger_tax: Some(p.current_tax),
                 }),
         );
     }
+    // Story 86-5a2 (AC-7) : les écarts par activité d'un décompte TDFN.
+    rates.extend(
+        delta
+            .supplies_per_activity
+            .iter()
+            .filter(|a| !a.est_nulle())
+            .map(|a| EcartParTaux {
+                list: "suppliesPerActivity",
+                chiffre: a.chiffre,
+                activity_id: Some(a.activity_id),
+                activity_number: Some(a.activity_number.clone()),
+                label: Some(a.label.clone()),
+                category: None,
+                rate: a.rate,
+                snapshot_base: a.previous_base,
+                ledger_base: a.current_base,
+                snapshot_tax: a.previous_tax,
+                ledger_tax: a.current_tax,
+            }),
+    );
     let (mut added, mut removed, mut changed) =
         apparier(&par_ligne(lignes_figees), &par_ligne(lignes_recalculees));
     let (lines_added, lines_removed, lines_changed) = (added.len(), removed.len(), changed.len());
@@ -621,23 +684,29 @@ fn instantane_de(v: &VatReturnRecord) -> Result<InstantaneDecompte, AppError> {
 }
 
 /// La forme courte d'une version ; `versions` sont celles de l'année (pour
-/// `supersededById`), les libellés d'auteur lus une fois par utilisateur.
+/// `supersededById`), les libellés d'auteur lus une fois par utilisateur ;
+/// `acomptes_payes` : le total des acomptes payés de l'année, lu une fois par
+/// requête (Story 87-5a, `computedAmountDue` de la version initiale retenue).
 async fn resume(
     lecture: &Lecture,
     company_id: i64,
     v: &VatReturnRecord,
     versions: &[VatReturnRecord],
+    acomptes_payes: Decimal,
     libelles: &mut BTreeMap<i64, Option<String>>,
 ) -> Result<ResumeDuDepot, AppError> {
     let filed_by_label = libelle_en_cache(lecture, company_id, v.filed_by, libelles).await?;
     let reopened_by_label = libelle_en_cache(lecture, company_id, v.reopened_by, libelles).await?;
+    let remplacee = v
+        .supersedes_id
+        .and_then(|sid| versions.iter().find(|w| w.id == sid));
     Ok(ResumeDuDepot {
         id: v.id,
         period: v.period,
         kind: v.kind.clone(),
         revision: v.revision,
         status: v.status.clone(),
-        computed_amount_due: montant_calcule(&instantane_de(v)?),
+        computed_amount_due: paiement_tva::montant_calcule_servi(v, remplacee, acomptes_payes)?,
         amount_due: v.amount_due,
         filed_at: v.filed_at,
         created_at: v.created_at,
@@ -682,10 +751,24 @@ pub async fn depots_de_l_annee(
     let versions = vat_returns::list_by_year(lecture.pool(), acces.company_id(), year).await?;
     let de_la_periode =
         |v: &VatReturnRecord| period.is_none_or(|p| u32::try_from(v.period).ok() == Some(p));
+    // Story 87-5a (AC-10) : le total des acomptes payés, lu une fois par
+    // requête, sans verrou.
+    let acomptes_payes =
+        vat_instalments::paid_total_by_year(lecture.pool(), acces.company_id(), year).await?;
     let mut returns = Vec::with_capacity(versions.len());
     let mut libelles = BTreeMap::new();
     for v in versions.iter().filter(|v| de_la_periode(v)) {
-        returns.push(resume(lecture, acces.company_id(), v, &versions, &mut libelles).await?);
+        returns.push(
+            resume(
+                lecture,
+                acces.company_id(),
+                v,
+                &versions,
+                acomptes_payes,
+                &mut libelles,
+            )
+            .await?,
+        );
     }
     let mut periods = Vec::new();
     let mut periodicity = None;
@@ -746,7 +829,19 @@ pub struct DetailDuDepot {
     pub round_payable_to_5ct: bool,
     pub figures: serde_json::Value,
     pub supplies_per_rate: serde_json::Value,
+    /// Story 86-5a2 (AC-6, C-5a2-2) : les lignes par activité, présentes (même
+    /// `[]`) quand la méthode du décompte est simple, omises en effective.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplies_per_activity: Option<serde_json::Value>,
     pub acquisitions: serde_json::Value,
+    /// Story 86-9 — les lignes que Kesh ne compte pas et qui se confirment au dépôt
+    /// (confirmées, sur un décompte déposé) ; omises quand il n'y en a pas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines_not_counted: Vec<AvertissementInstantane>,
+    /// Story 86-9 (revue Pt2p2, M3) — ce que ces lignes font au chiffre d'affaires
+    /// déclaré ; omis quand aucune n'est une vente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines_not_counted_totals: Option<OmissionDuChiffreDAffaires>,
     pub totals: serde_json::Value,
     pub computed_amount_due: Decimal,
     pub amount_due: Option<Decimal>,
@@ -791,6 +886,10 @@ pub struct DetailDuDepot {
     /// `reopenedPeriods`), lu de son instantané ; absent hors concordance.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub annual: Option<BaseDeLaConcordance>,
+    /// Story 87-5a (AC-10) : les acomptes imputés sur la version initiale
+    /// retenue d'une année annuelle ; `null` pour toute autre version,
+    /// brouillon compris.
+    pub instalments: Option<crate::services::acomptes_tva::AcomptesDuDecompte>,
 }
 
 /// Un décompte de la société, ou `404 VAT_RETURN_NOT_FOUND` (autre société
@@ -882,25 +981,26 @@ async fn detail_de(
     // Un rectificatif dont la version remplacée manque (un invariant rompu) :
     // trois `null` aussi, comme `delta_du_depot` le tolère — la lecture du
     // détail n'échoue pas là où elle se rendait avant (revue de code P1, L7).
-    let sans_remplacee = v.kind()? == VatReturnKind::Correction && remplacee.is_none();
-    let paiement = if v.status()? == VatReturnStatus::Draft || sans_remplacee {
-        None
-    } else {
-        let comparaison = paiement_tva::comparaison_de(v, remplacee.as_ref())?;
-        paiement_tva::echeance_et_statut(v, &comparaison, lecture.aujourd_hui())?
-    };
-    let (payment_due_date, payment_status, interest_from) = match paiement {
-        Some((echeance, s)) => (echeance, Some(s.status.as_str()), s.interest_from),
-        // Un paiement rapproché est un fait connu, même sans version remplacée :
-        // `paid`, ni échéance ni intérêts (revue de code P2, L9).
-        None if sans_remplacee
-            && v.status()? != VatReturnStatus::Draft
-            && v.payment_entry_id.is_some() =>
-        {
-            (None, Some(StatutPaiement::Paid.as_str()), None)
-        }
-        None => (None, None, None),
-    };
+    // Story 87-4 (AC-4, C-4-22) : la composition vit dans
+    // `paiement_tva::paiement_de_la_version`, qu'appelle aussi l'échéancier ; un
+    // paiement rapproché sans version remplacée y rend `paid` (revue de code P2,
+    // L9).
+    // Story 87-5a (AC-10) : les totaux des acomptes de l'année, lus une fois,
+    // sans verrou ; le total payé s'impute sur la version initiale retenue.
+    let totaux =
+        vat_instalments::totals_by_year(lecture.pool(), acces.company_id(), i32::from(v.year))
+            .await?;
+    let (payment_due_date, payment_status, interest_from) =
+        match paiement_tva::paiement_de_la_version(
+            v,
+            remplacee.as_ref(),
+            totaux.paid,
+            lecture.aujourd_hui(),
+        )? {
+            Some(p) => (p.echeance, Some(p.statut.as_str()), p.interest_from),
+            None => (None, None, None),
+        };
+    let instalments = crate::services::acomptes_tva::acomptes_du_decompte(v, totaux)?;
     Ok(DetailDuDepot {
         id: v.id,
         year: v.year,
@@ -916,9 +1016,19 @@ async fn detail_de(
         round_payable_to_5ct: v.rounding_5ct,
         figures: f["figures"].clone(),
         supplies_per_rate: f["suppliesPerRate"].clone(),
+        supplies_per_activity: f.get("suppliesPerActivity").cloned(),
         acquisitions: f["acquisitions"].clone(),
+        lines_not_counted_totals: Some(OmissionDuChiffreDAffaires::des_ecarts(
+            i.lignes_a_confirmer().iter().map(|w| w.turnover_gap),
+        ))
+        .filter(|o| !o.est_nulle()),
+        lines_not_counted: i.lignes_a_confirmer().into_iter().cloned().collect(),
         totals: f["totals"].clone(),
-        computed_amount_due: montant_calcule(&i),
+        computed_amount_due: paiement_tva::montant_calcule_servi(
+            v,
+            remplacee.as_ref(),
+            totaux.paid,
+        )?,
         amount_due: v.amount_due,
         xml_sha256: v.xml_sha256.clone(),
         rf_reference: v.rf_reference.clone(),
@@ -942,6 +1052,7 @@ async fn detail_de(
         updated_at: v.updated_at,
         delta,
         annual: i.annual.clone(),
+        instalments,
     })
 }
 

@@ -246,9 +246,13 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Postes ouverts et rapprochements proposés | `GET /accounts/{id}/open-items` ⁶, `GET /accounts/{id}/lettering-proposals` ⁶ | — (accepter une proposition : `POST /letterings`) |
 | Taux de TVA | `GET /vat-rates` ¹ᵇ | — ¹ |
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la v0.27.0*) | — ¹ |
+| Activités TVA ¹ᶜᵇ | `GET /vat-activities`, `GET /vat-activities/{id}`, `GET /vat-activities/{id}/net-rates` (taux nets par année), `GET /vat-activities/{id}/code-proposal` (codes d'activité proposés), `GET /vat-activities/shares?year=` (parts des activités) (*depuis la release de l'Epic 86*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la v0.27.0*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la v0.27.0*) | — |
 | Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/annual-reconciliation?year=` (la concordance annuelle), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la v0.27.0* ; § « Les décomptes déposés »), `GET /vat-returns/{id}/settlement` (l'écriture de décompte proposée ou passée, *depuis la v0.27.0* ; § « Comptabiliser un décompte ») | `POST /vat-returns` (brouillon, `kind: "annual"` pour la concordance annuelle), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression), `POST` et `DELETE /vat-returns/{id}/settlement` (comptabiliser, annuler la comptabilisation ; *depuis la v0.27.0*), `PUT /vat-returns/{id}/payment` (la référence RF et le montant à payer) et `GET /vat-returns/{id}/payment/proposal` (leur proposition d'après le PDF du portail, clés `read` admises ; *depuis la v0.27.0*, § « Référence de paiement et montant ») — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
+| Échéancier de la TVA | `GET /vat-calendar?year=` (les échéances de l'année : remise et paiement de chaque période, corrections de l'exercice, acomptes, seuil de libération ; *depuis la release de l'Epic 87* ; § « L'échéancier de la TVA ») | — |
+| Acomptes de TVA | `GET /vat-instalments?year=` (les acomptes saisis de l'année, les acomptes légaux attendus, le reste à payer du décompte annuel ; *depuis la release de l'Epic 87* ; § « Les acomptes du décompte annuel ») | `POST /vat-instalments`, `PUT /vat-instalments/{id}`, `DELETE /vat-instalments/{id}` — Comptable et Administrateur (*depuis la release de l'Epic 87*) |
+| Transition convenu ↔ reçu | `GET /vat-transitions/{year}` (les corrections de l'art. 106 OTVA proposées ; *depuis la release de l'Epic 87* ; § « Transition convenu ↔ reçu ») | `POST /vat-transitions/{year}` (confirmer) — Comptable et Administrateur (*depuis la release de l'Epic 87*) |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la v0.27.0*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la v0.27.0*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la v0.27.0*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la v0.27.0*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -472,7 +476,7 @@ Corps : celui du `POST`, plus la version lue — `{ "entryDate", "journal", "des
 
 Chaque modification effective est **tracée** au journal d'audit (`journal_entry.updated`), avec l'état **avant et après**, lignes comprises — et **la clé** qui l'a faite, quand c'est une clé.
 
-`GET /journal-entries/{id}` porte de quoi décider avant d'essayer : `modifiable`, et, quand il vaut `false`, `modificationBlockedBy` (le motif) et `modificationBlockedLabel` (numéro de pièce, nom de l'exercice postérieur clos, numéro du compte gelé, borne du verrou ou code de lettrage). `modificationBlockedBy` prend l'une de **quatorze** valeurs ; la quatorzième, `ACCOUNT_FROZEN_FULL` *(depuis la v0.27.0)*, dit qu'une ligne porte un compte **gelé complètement** à la date de l'écriture — son étiquette est le numéro du compte, et elle parle juste avant `PERIOD_LOCKED`. ⚠️ Ce motif ne voit que l'état **présent** : le corps, la nouvelle date et la version ne sont contrôlés qu'au `PUT`.
+`GET /journal-entries/{id}` porte de quoi décider avant d'essayer : `modifiable`, et, quand il vaut `false`, `modificationBlockedBy` (le motif) et `modificationBlockedLabel` (numéro de pièce, nom de l'exercice postérieur clos, numéro du compte gelé, borne du verrou ou code de lettrage). `modificationBlockedBy` prend l'une de **quinze** valeurs ; la quatorzième, `ACCOUNT_FROZEN_FULL` *(depuis la v0.27.0)*, dit qu'une ligne porte un compte **gelé complètement** à la date de l'écriture — son étiquette est le numéro du compte, et elle parle juste avant `PERIOD_LOCKED` ; la quinzième, `VAT_TRANSITION_ENTRY` *(depuis la release de l'Epic 87)*, une écriture de transition convenu ↔ reçu (art. 106 OTVA), sans étiquette. ⚠️ Ce motif ne voit que l'état **présent** : le corps, la nouvelle date et la version ne sont contrôlés qu'au `PUT`.
 
 **`editPermission`** *(champ additif, depuis la v0.27.0)* — sur ce `GET` seul (ni la liste, ni les réponses du `POST` et du `PUT`), ce que les **gels** de l'écriture permettent, geste par geste, et la liste des gels actifs :
 
@@ -503,6 +507,7 @@ Refus, **dans l'ordre où ils parlent** — 21 lignes :
 | Exercice **postérieur** clôturé | `LATER_FISCAL_YEAR_CLOSED` | `400` |
 | Écriture contre-passée | `ENTRY_IS_REVERSED` | `409` |
 | Écriture qui est elle-même une contre-passation | `IS_A_REVERSAL` | `409` |
+| Écriture de transition convenu ↔ reçu (art. 106 OTVA) — elle se contre-passe *(depuis la release de l'Epic 87)* | `VAT_TRANSITION_ENTRY` | `409` |
 | Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde, transaction bancaire rapprochée, écriture de décompte d'un décompte de TVA (*depuis la v0.27.0*) | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT`, `MATCHED_BANK_TRANSACTION`, `OWNED_BY_VAT_RETURN` | `409` |
 | Paiement d'une facture fournisseur **annulée** (règlement détaché) | `DETACHED_SUPPLIER_SETTLEMENT` | `409` |
 | Version périmée | `OPTIMISTIC_LOCK_CONFLICT` | `409` |
@@ -529,7 +534,7 @@ Les refus `409` d'une pièce portent `details.documentId` (l'identifiant de la p
 ⚠️ **Changement de contrat** *(depuis la v0.27.0)* : un **décompte de TVA déposé** garde de même **toutes** les écritures du journal, pour tout acteur (Administrateur et clés compris ; seule la réouverture du décompte les lève) :
 
 - `409 VAT_RETURN_FROZEN`, `details { vatReturnId, periodStart, periodEnd }` (dates `AAAA-MM-JJ`, le `message` au format suisse) — l'écriture est **comptée** par le décompte (une de ses lignes figure à son instantané), **quelle que soit sa date** : refusés le `PUT` qui change ses montants, sa date, ses comptes, ses lignes ou un attribut de TVA, sa suppression (`DELETE`, dévalidation d'une facture, repassage en brouillon d'une facture fournisseur) et le recodage de ses lignes (`PATCH …/line-attributes`, lot de recodage) ; permis le journal, le libellé, les comptes analytiques et le lettrage ;
-- `409 VAT_PERIOD_FILED`, `details { vatReturnId, periodStart, periodEnd, attempted }` (`attempted` : la date de l'état refusé) — une ligne **codée** datée de la période déposée et non rouverte : refusées sa création (saisie, conversion, contre-passation datée de l'origine, validation et règlement des pièces, lots, rapprochements — dans les lots en `failed[]`, jamais en erreur de la requête), sa modification, sa suppression et son recodage. Une écriture **sans** ligne codée reste permise ; une contre-passation datée d'une période ouverte aussi.
+- `409 VAT_PERIOD_FILED`, `details { vatReturnId, periodStart, periodEnd, attempted }` (`attempted` : la date de l'état refusé) — une ligne **codée** datée de la période déposée et non rouverte : refusées sa création (saisie, conversion, contre-passation datée de l'origine, validation et règlement des pièces, lots, rapprochements — dans les lots en `failed[]`, jamais en erreur de la requête ; *depuis la release de l'Epic 87*, le règlement, le solde et le rapprochement d'une facture écrite en contre-prestations reçues, et leurs annulations, dont le transfert de TVA est codé), sa modification, sa suppression et son recodage. Une écriture **sans** ligne codée reste permise ; une contre-passation datée d'une période ouverte aussi.
 
 Dans chaque route, le décompte se place juste **avant** le gel complet d'un compte (création, suppression) ; au `PUT`, juste **avant** les contrôles de TVA (un état figé parle avant un contenu refusé). Un dépôt, une réouverture ou un rectificatif concurrents se sérialisent avec le geste (le geste attend, puis lit le statut posé).
 
@@ -540,11 +545,12 @@ Dans chaque route, le décompte se place juste **avant** le gel complet d'un com
 *Depuis la v0.27.0* ([#396](https://github.com/guycorbaz/kesh/issues/396)). Une ligne de `POST /journal-entries` et de `PUT /journal-entries/{id}` peut porter un **code TVA** : `"vat": { "codeId", "role", "group", "baseAmount"? }`, facultatif (absent ou `null` = ligne sans TVA, qui se comporte exactement comme avant).
 
 - `codeId` (entier) : l'identifiant d'un code de `GET /vat-codes` ;
-- `role` (chaîne) : `base` (la ligne de chiffre d'affaires ou de charge) ou `tax` (la ligne de TVA) ; `base_deferred` et `tax_deferred` (mode « contre-prestations reçues ») sont déclarés mais **refusés** pour l'instant : `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details.line` ;
+- `role` (chaîne) : `base` (la ligne de chiffre d'affaires ou de charge) ou `tax` (la ligne de TVA) ; `base_deferred` et `tax_deferred` (mode « contre-prestations reçues ») sont **refusés** à la saisie et aux attributs de ligne : `400 VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details.line` — *(depuis la release de l'Epic 87)* Kesh seul les écrit, à la validation des pièces d'une année en contre-prestations reçues (§ *Les pièces d'une année en contre-prestations reçues*), puis au règlement, au solde et au rapprochement de ces pièces (le transfert) et à la transition convenu ↔ reçu (§ « Règlements d'une facture en contre-prestations reçues », § « Transition convenu ↔ reçu ») ;
 - `group` (entier, 1 à 999) : propre à l'écriture, il lie une ligne de TVA à **sa** base ;
-- `baseAmount` (chaîne décimale, facultatif) : sur une ligne `tax` seulement, la **base déclarée** quand la base n'est pas dans l'écriture — en CHF, strictement positive (le sens vient du côté de la ligne), quatre décimales au plus, quinze chiffres entiers au plus. Une ligne en devise peut être codée ; `baseAmount` reste en CHF.
+- `baseAmount` (chaîne décimale, facultatif) : sur une ligne `tax` seulement, la **base déclarée** quand la base n'est pas dans l'écriture — en CHF, strictement positive (le sens vient du côté de la ligne), quatre décimales au plus, quinze chiffres entiers au plus. Une ligne en devise peut être codée ; `baseAmount` reste en CHF ;
+- `activityId` (entier, facultatif) — *depuis la release de l'Epic 86* : l'**activité** (`GET /vat-activities`) dont relève une **ligne d'exportation** en TDFN ou au taux forfaitaire ; absent ou `null` = non ventilée. Il ne se pose que sur la ligne `base` d'un code de vente suisse au chiffre 220 (prestations exonérées, exportations comprises), à une date dont l'année est en TDFN (`net_tax_rate`) ou au taux forfaitaire (`flat_rate`) ; ailleurs, `400 VAT_LINE_ACTIVITY_NOT_ALLOWED` (ci-dessous). Une activité **inactive** est admise (une écriture ancienne se modifie sans perdre son rattachement). Une exportation rattachée compte au chiffre d'affaires de son activité dans les parts des activités (`GET /vat-activities/shares`) ; elle ne change **rien** au formulaire de décompte ni au XML (elle reste au chiffre 220). Les écritures qu'écrit Kesh (factures, avoirs, règlements, recodage, assistant) n'en posent jamais : une exportation facturée se rattache après coup par `PATCH …/line-attributes`. ⚠️ Le `PUT` remplace les lignes : un client qui n'envoie pas `activityId` le **retire**, comme `baseAmount`.
 
-**La réponse** porte `vat` sur chaque ligne codée (`baseAmount` en chaîne à la forme de `debit`, omis sans base déclarée) et **omet** la clé sur une ligne sans TVA : le JSON d'une écriture sans TVA ne change pas. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte `vat` sur les lignes codées seulement. **Une contre-passation recopie les codes** de l'écriture d'origine (même code, rôle, groupe et base, débit et crédit permutés), sans les contrôler.
+**La réponse** porte `vat` sur chaque ligne codée (`baseAmount` en chaîne à la forme de `debit`, omis sans base déclarée ; `activityId` omis sans activité) et **omet** la clé sur une ligne sans TVA : le JSON d'une écriture sans TVA ne change pas. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte `vat` sur les lignes codées seulement (`activityId` quand il est posé). **Une contre-passation recopie les codes** de l'écriture d'origine (même code, rôle, groupe, base et activité, débit et crédit permutés), sans les contrôler.
 
 **Refus de forme** (`400 VALIDATION_ERROR`, `details.line` — le rang de la ligne, à partir de 1 —, message qui nomme le champ, p. ex. `lines[1].vat.group`) : `codeId`, `role` ou `group` absent ou `null` ; `role` hors des quatre valeurs (la casse compte) ; `group` hors de 1 à 999 ; `baseAmount` non décimal, nul, négatif, de plus de quatre décimales, de plus de quinze chiffres entiers, ou sur un rôle autre que `tax`. Un seul refus, la première ligne fautive, dans l'ordre des champs ci-dessus. Un `codeId` ou un `group` qui n'est **pas un entier JSON** (chaîne, décimal), un `role` ou un `baseAmount` qui n'est **pas une chaîne** (un nombre JSON, `"baseAmount": 100`), ou un `vat` qui n'est pas un objet est un défaut de type : `422` au `POST` et au `PUT`, comme `accountId`.
 
@@ -555,22 +561,27 @@ Dans chaque route, le décompte se place juste **avant** le gel complet d'un com
 | 1 | `VAT_CODE_NOT_FOUND` | `codeId` inconnu ou d'une autre société |
 | 2 | `VAT_CODE_INACTIVE` | code désactivé — **sauf**, au `PUT`, s'il était déjà porté par une ligne de l'écriture avant la modification |
 | 3 | `VAT_CODE_NOT_REGISTERED` | date non assujettie et code imposable ou d'impôt préalable (genre `sale` avec catégorie de taux, `purchase`, `acquisition`, `correction`) ; `details.reason` : `not_registered` (aucune inscription ne couvre la date) ou `year_not_set` (inscrite, mais l'année n'est pas réglée) — deux messages distincts |
-| 4 | `VAT_CODE_NOT_VALID_FOR_METHOD` | date assujettie et code non valide pour la méthode de l'année |
-| 5 | `VAT_TAX_LINE_NOT_ALLOWED` | ligne `tax` d'un code **suisse** (`jurisdiction` `CH`) alors que la méthode de l'année est la TDFN (`net_tax_rate`) ou le taux forfaitaire (`flat_rate`) |
-| 6 | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code : pour un code `CH`, ni `VatPayable` ni `VatRecoverable` ; pour un code d'une autre juridiction, ni `ForeignVatPayable` ni `ForeignVatRecoverable` — et, dans les deux cas, pas non plus un compte de TVA de l'autre juridiction (rang 6 bis) |
+| 4 | `VAT_CODE_NOT_VALID_FOR_METHOD` | date assujettie et code non valide pour la méthode de l'année ; au règlement ou au solde d'une facture en attente, `details.reason = "deferred_document"` (rang 5) |
+| 5 | `VAT_TAX_LINE_NOT_ALLOWED` | ligne `tax` ou `tax_deferred` d'un code **suisse** (`jurisdiction` `CH`) alors que la méthode de l'année est la TDFN (`net_tax_rate`) ou le taux forfaitaire (`flat_rate`). *(Depuis la release de l'Epic 87)* `tax_deferred` ne s'écrit que par Kesh, au règlement, au solde ou au paiement d'une facture en attente : `details { line, reason: "deferred_document" }`, et un message qui dit la marche à suivre (§ « Règlements d'une facture en contre-prestations reçues ») |
+| 6 | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code : pour un code `CH`, ni `VatPayable` ni `VatRecoverable` — *(depuis la release de l'Epic 87)* et, pour une ligne `tax_deferred`, ni `VatPayableDeferred` ni `VatRecoverableDeferred` (une ligne `tax` sur un compte différé, ou `tax_deferred` sur un compte de TVA ordinaire, est refusée ; une ligne `tax_deferred` d'un code d'une autre juridiction l'est toujours, au rang 6 bis sur un compte de TVA suisse) ; pour un code d'une autre juridiction, ni `ForeignVatPayable` ni `ForeignVatRecoverable` — et, dans les deux cas, pas non plus un compte de TVA de l'autre juridiction (rang 6 bis) |
 | 6 bis | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | ligne `tax` sur un compte de TVA **de l'autre juridiction** : code `CH` sur un compte `ForeignVatPayable` ou `ForeignVatRecoverable`, code d'une autre juridiction sur un compte de TVA suisse ou différé (*depuis la v0.27.0*) |
 | 7 | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | ligne `base` sur un compte de rôle `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable` ou `ForeignVatRecoverable` |
 | 8 | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | code de genre `sale` sur une ligne au débit d'un compte de charges (`Expense`) |
 | 9 | `VAT_GROUP_MIXED_CODES` | deux codes différents dans un même groupe ; `details.group` |
 | 10 | `VAT_TAX_LINE_WITHOUT_BASE` | ligne `tax` sans `baseAmount` dans un groupe qui n'a aucune ligne `base` ; `details.group` |
 
+**L'activité d'une ligne d'exportation** (`activityId`, *depuis la release de l'Epic 86*) se juge **après** les dix rangs, ligne par ligne dans l'ordre de la requête, sur les seules lignes qui la portent : `400 VAT_LINE_ACTIVITY_NOT_ALLOWED`, `details: { line, reason }`, `reason` : `role` (la ligne n'est pas `base`), `code` (le code n'est pas une vente suisse au chiffre 220 — un code d'activité en est exclu : il a déjà son activité), `method` (l'année de la date n'est ni en TDFN ni au taux forfaitaire, date non assujettie comprise) — dans cet ordre ; puis l'appartenance de l'activité à la société : `404 VAT_ACTIVITY_NOT_FOUND`, `details: { line, id }` (activité absente ou d'une autre société). Ces deux refus ne visent que des corps qui portent ce champ neuf.
+
 Les rangs 4 et 5 ne s'appliquent qu'à une date assujettie ; les autres, dans les deux cas. Un code hors champ (`outside`) ou une vente sans catégorie de taux (exonérée, exclue…) s'emploie aussi à une date non assujettie. **La juridiction du code** (`jurisdiction` de `GET /vat-codes`) : l'assujettissement **suisse** (rang 3) et le rang 5 ne jugent qu'un code `CH` ; un code d'une autre juridiction — qui n'existe pas encore hors des données de test : aucun code étranger ne se crée par l'API — s'emploie à une date non assujettie en Suisse et porte sa ligne de TVA en TDFN comme en taux forfaitaire ; son avertissement base × taux se lit au taux de **sa** juridiction. « Compte de TVA » se lit au **rôle** du compte, jamais à son numéro. Au `PUT`, un code devenu non valide pour la méthode, ou porté à une date devenue non assujettie, est refusé même si seule la description change : l'écriture se corrige alors par contre-passation. Un code supprimé entre ce contrôle et l'enregistrement rend `400 VALIDATION_ERROR` dont le message nomme `lines[].vat.codeId` (sans `details.line`).
 
-**Avertissements — `warnings`.** Kesh ne recalcule pas la TVA (la TVA déductible est celle qui a été facturée) ; il **avertit** quand elle s'écarte de base × taux, sans refuser. La réponse du `POST` et du `PUT` porte `warnings: [ … ]`, **omis** quand il est vide (le JSON d'une écriture sans avertissement ne change pas) ; un `PUT` qui ne change rien rend aussi les avertissements calculés. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte la même liste sous `vatWarnings`, à la **racine** de ses détails, et seulement quand il y en a. Pour chaque groupe dont le code a une catégorie de taux : le taux est celui de la catégorie **à la date de l'écriture** (`GET /vat-rates?date=`) ; la base est le `baseAmount` de la ligne `tax` s'il est posé — la ligne se compare alors seule, avec une tolérance de 0,01 —, sinon la somme des lignes `base` du groupe (en valeur absolue), à laquelle se comparent les lignes `tax` sans `baseAmount` **côté par côté** — celles d'un compte d'impôt préalable (`VatRecoverable`, ou `ForeignVatRecoverable` pour un code étranger) ensemble, celles d'un compte de TVA due (`VatPayable`, ou `ForeignVatPayable` pour un code étranger ; un rôle différé est refusé au rang 6 avant toute comparaison) ensemble, chaque côté séparément, l'avertissement portant la première ligne du côté —, avec une tolérance de 0,01 par ligne `base` ; l'attendu est la TVA de la base au taux, arrondie au centime, et, du côté de l'impôt préalable, si le code a une part déductible inférieure à 100 %, sa part déductible. Une acquisition (TVA due et impôt préalable dans le même groupe) se compare ainsi des deux côtés : juste, elle n'est pas avertie. En méthode effective, un groupe imposable **sans** ligne `tax` est averti lui aussi (la TVA oubliée, `found` = `"0.00"`) ; son `expected` est celui du seul côté de l'impôt préalable, donc avec la part déductible du code si elle est inférieure à 100 %, même pour une acquisition dont la TVA due, elle, serait entière. Les avertissements se rangent groupe par groupe, puis dans l'ordre des lignes. Deux codes (tableau au § 10) :
+**Avertissements — `warnings`.** Kesh ne recalcule pas la TVA (la TVA déductible est celle qui a été facturée) ; il **avertit** quand elle s'écarte de base × taux, sans refuser. La réponse du `POST` et du `PUT` porte `warnings: [ … ]`, **omis** quand il est vide (le JSON d'une écriture sans avertissement ne change pas) ; un `PUT` qui ne change rien rend aussi les avertissements calculés. Le journal d'audit (`journal_entry.created`, `journal_entry.updated`) porte la même liste sous `vatWarnings`, à la **racine** de ses détails, et seulement quand il y en a. Pour chaque groupe dont le code a une catégorie de taux : le taux est celui de la catégorie **à la date de l'écriture** (`GET /vat-rates?date=`) ; la base est le `baseAmount` de la ligne `tax` s'il est posé — la ligne se compare alors seule, avec une tolérance de 0,01 —, sinon la somme des lignes `base` du groupe (en valeur absolue), à laquelle se comparent les lignes `tax` sans `baseAmount` **côté par côté** — celles d'un compte d'impôt préalable (`VatRecoverable`, ou `ForeignVatRecoverable` pour un code étranger) ensemble, celles d'un compte de TVA due (`VatPayable`, ou `ForeignVatPayable` pour un code étranger ; *(depuis la release de l'Epic 87)* un compte différé se compare comme son compte ordinaire, `VatRecoverableDeferred` du côté de l'impôt préalable) ensemble, chaque côté séparément, l'avertissement portant la première ligne du côté —, avec une tolérance de 0,01 par ligne `base` ; l'attendu est la TVA de la base au taux, arrondie au centime, et, du côté de l'impôt préalable, si le code a une part déductible inférieure à 100 %, sa part déductible. Une acquisition (TVA due et impôt préalable dans le même groupe) se compare ainsi des deux côtés : juste, elle n'est pas avertie. En méthode effective, un groupe imposable **sans** ligne `tax` est averti lui aussi (la TVA oubliée, `found` = `"0.00"`) ; son `expected` est celui du seul côté de l'impôt préalable, donc avec la part déductible du code si elle est inférieure à 100 %, même pour une acquisition dont la TVA due, elle, serait entière. Les avertissements se rangent groupe par groupe, puis dans l'ordre des lignes. Cinq codes (tableau au § 10) :
 
 - `{ "code": "VAT_AMOUNT_DEVIATION", "line", "group", "expected", "found" }` — montants en chaînes à deux décimales ;
 - `{ "code": "VAT_RATE_MISSING_AT_DATE", "line", "group", "category" }` — aucun taux de la catégorie à la date ;
 - `{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line", "group" }` — ⚠️ *avertissement neuf, depuis la v0.29.0* : une ligne `base` (ou base différée) d'un compte de produit (`Revenue`), au débit comme au crédit, porte un code de genre `purchase` ou `acquisition` (lu par le genre, jamais par le nom) ; ce montant n'est pas pris en compte au chiffre 200 du décompte, et un code d'acquisition modifie en outre la base des acquisitions (chiffres 382/383). Jamais un refus ; un code `correction` n'est pas averti. Rendu par toutes les routes qui contrôlent une écriture codée (`POST`/`PUT /journal-entries`, assistant TVA, `PATCH /journal-entries/{id}/line-attributes`, vérification à blanc et application du recodage et de l'appariement, acceptation d'un rapprochement ou d'un prestataire de paiement) et retenu à l'audit (`vatWarnings`).
+- `{ "code": "VAT_NET_RATE_MISSING", "line", "group", "activityId", "year" }` — ⚠️ *avertissement neuf, depuis la release de l'Epic 86* : en TDFN ou au taux forfaitaire, un groupe dont le code est un **code d'activité** et qui porte une ligne `base` n'a **aucun taux net** de son activité pour l'année civile de la date (`year`) ; `line` est la première ligne `base` du groupe, un avertissement par groupe. L'écriture est enregistrée ; le formulaire de la période ne se calculera pas tant que le taux manque. Rendu par `POST`/`PUT /journal-entries`, l'assistant TVA, `PATCH /journal-entries/{id}/line-attributes` et les acceptations qui créent l'écriture (rapprochement, prestataires de paiement, documents) ; **pas** par le recodage ni l'appariement. Retenu à l'audit (`vatWarnings`).
+- `{ "code": "VAT_NET_RATE_METHOD_MISMATCH", "line", "group", "activityId", "year", "rateMethod" }` — ⚠️ *avertissement neuf, depuis la release de l'Epic 86* : même cas, le taux net de l'année est d'une autre méthode (`rateMethod` : `net_tax_rate` ou `flat_rate`) que celle de l'année. Mêmes routes. (La route des taux nets rend le même code sous sa propre forme, `{ code, params }`.)
+- `{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line", "group", "year", "method", "reason", "variant" }` — ⚠️ *avertissement neuf, depuis la release de l'Epic 86* : en TDFN ou au taux forfaitaire (`method`), une ligne `base` d'un code suisse que le formulaire de la période ne comptera pas : une **vente sans activité**, sans chiffre, à l'option (205) ou aux diminutions (235) — `reason` vaut toujours `"sale_without_activity"`, `variant` `"taxable"`, `"option"` ou `"reduction"` (même jeu que le formulaire, dont la saisie ne rend que cette raison). Une ligne de TVA (refusée au rang 5) et une contre-passation (non contrôlée) n'en reçoivent pas. L'écriture est enregistrée, jamais refusée ; le formulaire la bloque (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`). Rendu par `POST`/`PUT /journal-entries`, l'assistant TVA, `PATCH /journal-entries/{id}/line-attributes`, la vérification à blanc (`check`) et l'application du recodage et de l'appariement, et les acceptations qui créent l'écriture (rapprochement, prestataires de paiement) ; retenu à l'audit (`vatWarnings`).
 
 **La part non déductible** d'un achat (code d'achat dont la part déductible est inférieure à 100 %) se passe au compte de la charge par une **ligne ordinaire, sans `vat`** ; la ligne `tax` sur le compte d'impôt préalable porte la part déductible, que l'avertissement contrôle.
 
@@ -604,20 +615,20 @@ Corps :
 
 - `version` (entier) **exigé** : celle de l'écriture ; périmée → `409 OPTIMISTIC_LOCK_CONFLICT`.
 - `description` : **absent = inchangé** ; une chaîne = le libellé (mêmes règles que la saisie : espaces de tête et de fin retirés, non vide, 500 caractères au plus) ; `null` → `400`.
-- `lines` (facultatif ; `null` → `400`) : chaque élément désigne une ligne **de cette écriture** par `lineId` (l'`id` de la ligne dans la réponse d'une écriture). Pour `vat` et `projectId` : **absent = inchangé, `null` = retiré, valeur = posée**. Un `vat` posé **remplace l'objet entier** (même forme et mêmes refus de forme que la saisie, ci-dessus : `{ "role": "tax" }` seul est refusé sur `codeId`). Une ligne non citée ne change pas.
+- `lines` (facultatif ; `null` → `400`) : chaque élément désigne une ligne **de cette écriture** par `lineId` (l'`id` de la ligne dans la réponse d'une écriture). Pour `vat` et `projectId` : **absent = inchangé, `null` = retiré, valeur = posée**. Un `vat` posé **remplace l'objet entier** (même forme et mêmes refus de forme que la saisie, ci-dessus : `{ "role": "tax" }` seul est refusé sur `codeId`) — `activityId` compris (*depuis la release de l'Epic 86*) : un `vat` envoyé sans `activityId` retire l'activité d'une ligne d'exportation, et changer la seule activité est un changement d'attribut de TVA (gels et contrôles ci-dessous, « rien à faire » comparé aussi sur l'activité). C'est le chemin pour rattacher après coup une exportation **facturée** à son activité (une facture écrit ses exportations non ventilées). Une ligne non citée ne change pas.
 - `acknowledgeClosedPeriods` (booléen, défaut `false`) : l'accusé de l'avertissement de période close, sans effet hors Administrateur en session.
 
 Tout autre champ — `debit`, `credit`, `accountId`, `foreign`, `lineOrder`, `entryDate`… — est refusé (`400 VALIDATION_ERROR`, message qui nomme le champ) : **les montants, les comptes et la date se modifient par `PUT`**. Sont aussi refusés en forme, avant toute lecture : ni `description` ni élément dans `lines` ; un `lineId` absent ou en double ; plus de 500 éléments ; un élément qui ne porte ni `vat` ni `projectId` ; un rôle différé (`400 VAT_ROLE_DEFERRED_NOT_SUPPORTED`). Un `lineId` qui n'est pas une ligne de l'écriture → `400 VALIDATION_ERROR` (message qui nomme `lines[i].lineId`). Écriture absente ou d'une autre société → `404`.
 
 Réponse : `200` et l'écriture, même forme que le `PUT` (lue dans la transaction, `version` à jour, **mêmes `id` de lignes**), `warnings` omis quand vide. **Rien à faire** — chaque attribut demandé égale déjà l'état présent (en valeur : `"1.0"` égale `"1.00"` ; le libellé comparé après retrait des espaces) — : `200`, rien d'écrit, ni version, ni audit, ni contrôle. Sinon la `version` augmente d'une unité (le libellé seul aussi). Audit : `journal_entry.line_attributes_changed`, `details { before, after, closedPeriodsAcknowledged, vatWarnings? }` (l'instantané du `PUT`, avant et après), au nom de la clé quand une clé agit.
 
-**Les deux sens de `details.line`.** Sur cette route, `details.line` désigne, selon la famille du refus : (1) pour les **refus de forme** (`VALIDATION_ERROR` d'un élément, `lineId` étranger compris, et `VAT_ROLE_DEFERRED_NOT_SUPPORTED`), le **rang de l'élément dans `lines` de la requête** (à partir de 1), celui que nomme le message (`lines[i]`) ; (2) pour les **dix refus de fond** de la TVA (`VAT_CODE_NOT_FOUND` … `VAT_TAX_LINE_WITHOUT_BASE`, ci-dessus), le **rang de la ligne dans l'écriture** (`lineOrder`), car ils jugent l'écriture entière, lignes non citées comprises. Les avertissements (`warnings[].line`) suivent le sens (2). Le code dit lequel s'applique : aucun code n'appartient aux deux familles. Un code supprimé entre la lecture et l'enregistrement rend `400 VALIDATION_ERROR` sans `details.line`.
+**Les deux sens de `details.line`.** Sur cette route, `details.line` désigne, selon la famille du refus : (1) pour les **refus de forme** (`VALIDATION_ERROR` d'un élément, `lineId` étranger compris, et `VAT_ROLE_DEFERRED_NOT_SUPPORTED`), le **rang de l'élément dans `lines` de la requête** (à partir de 1), celui que nomme le message (`lines[i]`) ; (2) pour les **dix refus de fond** de la TVA (`VAT_CODE_NOT_FOUND` … `VAT_TAX_LINE_WITHOUT_BASE`, ci-dessus) et ceux de l'activité d'une ligne d'exportation (`VAT_LINE_ACTIVITY_NOT_ALLOWED`, `VAT_ACTIVITY_NOT_FOUND`, *depuis la release de l'Epic 86*), le **rang de la ligne dans l'écriture** (`lineOrder`), car ils jugent l'écriture entière, lignes non citées comprises. Les avertissements (`warnings[].line`) suivent le sens (2). Le code dit lequel s'applique : aucun code n'appartient aux deux familles. Un code supprimé entre la lecture et l'enregistrement rend `400 VALIDATION_ERROR` sans `details.line`.
 
 **Les contrôles de TVA** (rangs 1 à 10, ci-dessus) s'appliquent à l'écriture **après** modification, à sa date, **seulement quand le geste change un attribut de TVA** et qu'il reste au moins une ligne codée : une requête de libellé ou de compte analytique seule ne juge pas la TVA de l'écriture, et retirer tous les codes ne contrôle rien. L'exception du rang 2 vaut ici aussi (un code inactif déjà porté par l'écriture reste admis). Une **contre-passation** que l'on recode est contrôlée comme une autre. Le geste ne juge pas la validité des comptes (un compte archivé depuis se recode).
 
 **Gels et périodes closes.** Le geste est jugé contre les gels de l'écriture, après la garde des pièces et des comptes analytiques, avant les contrôles de TVA :
 
-| Gel | Code TVA, rôle, groupe, base | Libellé, compte analytique |
+| Gel | Code TVA, rôle, groupe, base, activité | Libellé, compte analytique |
 |---|---|---|
 | aucun | permis | permis |
 | exercice clos, exercice postérieur clos | `400 FISCAL_YEAR_CLOSED` / `LATER_FISCAL_YEAR_CLOSED` | accusé |
@@ -633,7 +644,7 @@ Sous période verrouillée, le code TVA d'une ligne est **figé** : `acknowledge
 
 « Accusé » : réservé à l'**Administrateur en session** (interface web), qui confirme par `acknowledgeClosedPeriods: true` — `403 LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY` pour tout autre auteur (Comptable, ou clé d'API quel que soit le rôle de son créateur), accusé ou non ; `409 LINE_ATTRIBUTES_CLOSED_PERIOD` pour l'Administrateur qui n'a pas accusé. `details { entryCount, fiscalYears, lockedThrough }`, comme le changement de compte analytique d'une facture : sous exercice clos et période verrouillée à la fois, les deux sont remplis. Un refus que l'accusé ne lève pas parle avant celui qu'il lève (gel complet et période verrouillée → `ACCOUNT_FROZEN`) ; une requête qui change la TVA et le libellé sous exercice clos est refusée entière.
 
-**Les pièces.** Le libellé et le compte analytique d'une écriture qu'une pièce possède (facture, avoir, facture fournisseur, règlement, transaction rapprochée), d'une écriture contre-passée ou d'une contre-passation sont refusés comme au `PUT` (`409 ENTRY_NOT_MODIFIABLE`, `ENTRY_IS_REVERSED`) ; **leurs attributs de TVA, eux, se recodent** — sauf ceux de l'**écriture de décompte d'un décompte de TVA** (*depuis la v0.27.0*) : un code posé en ferait une ligne comptée par un décompte suivant, refus `409 OWNED_BY_VAT_RETURN` (par élément dans le lot du recodage : `failed[].errorCode`, `details { documentId, documentNumber }` ; le lot de l'appariement, qui ne propose aucune paire sur ces lignes, refuse l'élément `VAT_PAIRING_NO_LONGER_MATCHES`), et la lecture du recodage ne la propose pas ; de même pour les deux écritures d'une comptabilisation **annulée** (l'écriture de décompte contre-passée et sa contre-passation). Ce refus, définitif, est rendu **avant les gels** : datée d'une période verrouillée, une telle écriture rend `409 OWNED_BY_VAT_RETURN`, non `400 PERIOD_LOCKED` (lever le verrou ne la rendrait pas recodable). Une écriture de réévaluation de fin d'exercice → `409 ENTRY_IS_FX_REVALUATION`. La marque de lettrage n'empêche rien. Un compte analytique **nouveau** sur l'écriture se contrôle (inconnu → `404`, archivé → `409 ILLEGAL_STATE_TRANSITION`, avant les gels) ; un compte analytique déjà présent, même archivé, n'est pas revalidé.
+**Les pièces.** Le libellé et le compte analytique d'une écriture qu'une pièce possède (facture, avoir, facture fournisseur, règlement, transaction rapprochée), d'une écriture contre-passée ou d'une contre-passation sont refusés comme au `PUT` (`409 ENTRY_NOT_MODIFIABLE`, `ENTRY_IS_REVERSED`) ; **leurs attributs de TVA, eux, se recodent** — sauf ceux d'une **écriture de transition convenu ↔ reçu** et de sa contre-passation (*depuis la release de l'Epic 87* : `409 VAT_TRANSITION_ENTRY`, par élément dans le lot du recodage), et ceux de l'**écriture de décompte d'un décompte de TVA** (*depuis la v0.27.0*) : un code posé en ferait une ligne comptée par un décompte suivant, refus `409 OWNED_BY_VAT_RETURN` (par élément dans le lot du recodage : `failed[].errorCode`, `details { documentId, documentNumber }` ; le lot de l'appariement, qui ne propose aucune paire sur ces lignes, refuse l'élément `VAT_PAIRING_NO_LONGER_MATCHES`), et la lecture du recodage ne la propose pas ; de même pour les deux écritures d'une comptabilisation **annulée** (l'écriture de décompte contre-passée et sa contre-passation). Ce refus, définitif, est rendu **avant les gels** : datée d'une période verrouillée, une telle écriture rend `409 OWNED_BY_VAT_RETURN`, non `400 PERIOD_LOCKED` (lever le verrou ne la rendrait pas recodable). Une écriture de réévaluation de fin d'exercice → `409 ENTRY_IS_FX_REVALUATION`. La marque de lettrage n'empêche rien. Un compte analytique **nouveau** sur l'écriture se contrôle (inconnu → `404`, archivé → `409 ILLEGAL_STATE_TRANSITION`, avant les gels) ; un compte analytique déjà présent, même archivé, n'est pas revalidé.
 
 ### Assistant de TVA — `POST /api/v1/journal-entries/vat-assistant`
 
@@ -720,6 +731,7 @@ Refus, **dans l'ordre où ils parlent** — 12 lignes :
 | Exercice **postérieur** clôturé | `LATER_FISCAL_YEAR_CLOSED` | `400` |
 | Écriture contre-passée | `ENTRY_IS_REVERSED` | `409` |
 | Écriture qui est elle-même une contre-passation | `IS_A_REVERSAL` | `409` |
+| Écriture de transition convenu ↔ reçu (art. 106 OTVA) — elle se contre-passe *(depuis la release de l'Epic 87)* | `VAT_TRANSITION_ENTRY` | `409` |
 | Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde, écriture de décompte d'un décompte de TVA (*depuis la v0.27.0*) | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT`, `OWNED_BY_VAT_RETURN` | `409` |
 | Écriture rapprochée d'une transaction bancaire | `MATCHED_BANK_TRANSACTION` | `409` |
 | Paiement d'une facture fournisseur **annulée** (règlement détaché) | `DETACHED_SUPPLIER_SETTLEMENT` | `409` |
@@ -903,6 +915,293 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
      "https://kesh.example.ch/api/v1/accounts/export?format=csv&includeArchived=true"
 ```
 
+### Les factures client codées — code TVA des lignes, articles, contacts
+
+*(Depuis la v0.29.0, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
+
+> ⚠️ **Changements de contrat** : (1) la **validation** d'une facture datée d'une année assujettie en méthode
+> effective et en contre-prestations convenues refuse une ligne chiffrée sans code TVA (`400 VAT_CODE_REQUIRED`) —
+> étendu par l'Epic 86 aux années en TDFN et au taux forfaitaire (« TDFN et taux forfaitaire », plus bas) ;
+> (2) le **taux** d'une ligne codée (et d'un article codé) est **recalculé depuis le code** (avertissement
+> `VAT_RATE_FROM_CODE`) ; (3) l'**écriture de vente** d'une telle facture porte des lignes codées : une base par
+> (compte de produit, code), **une ligne de TVA par code** (et non plus par taux), liées par `vat_group` ;
+> (4) `PUT /products/{id}` **sans `vatCodeId` efface le code** de l'article (remplacement complet) ; (5) un `PUT`
+> de brouillon qui ne change que le code ou le type de prix d'une ligne est désormais **enregistré** (il était rendu
+> `200` sans rien écrire).
+
+- **Lignes de facture** (`POST /invoices`, `PUT /invoices/{id}`) : chaque ligne accepte `vatCodeId` (le code
+  **saisi**, facultatif), `priceType` (`net` ; `gross` → `400 PRICE_TYPE_NOT_SERVED` jusqu'à la prise en charge des
+  prix TTC) et `productId` (l'article dont vient la ligne, **transitoire : jamais enregistré**). `productId` sert au
+  rang « article » de la proposition et au type de prix (absent : celui de l'article, sinon `net`) ; il **ne fournit
+  pas de compte**. Un `productId` inconnu ou d'une autre société → `400 INVOICE_LINE_PRODUCT_NOT_FOUND`,
+  `details { line, productId }` (position 1-based de la première ligne refusée), même réponse dans les deux cas ; un
+  article archivé est accepté. Une ligne `comment` ou `heading` ne porte ni `vatCodeId` ni `productId` (`400
+  VALIDATION_ERROR`, `details { line, field }`). Un code saisi est contrôlé : existe dans la société
+  (`VAT_CODE_NOT_FOUND`), code de vente ou hors champ, suisse, **jamais une diminution** (`VAT_SALE_CODE_EXPECTED`),
+  `details { line, vatCodeId }` ; son activité, la méthode et l'assujettissement se jugent à la validation. Comme le
+  contrôle du taux à la date, ces refus de codage passent **avant le statut** : un `PUT` sur une facture validée dont
+  une ligne porte un code refusé rend ce `400`, non `409`.
+- **Proposition** (ligne chiffrée sans `vatCodeId`) : le code de l'article (`productId`), filtré comme le défaut du
+  compte et remplacé par son équivalent pour la méthode de la date (source `article`) ; sinon le code par défaut du
+  **compte de produit effectif** (celui de la ligne, sinon celui des réglages ; source `account`) ou son équivalent
+  (`equivalence`). Un code d'achat, de correction, d'acquisition, de diminution ou étranger n'est jamais proposé. La
+  proposition n'est **posée que si son taux à la date de la facture égale le `vatRate` envoyé** (ou si sa catégorie
+  n'a pas de taux à cette date) ; sinon la ligne reste sans code, taux et montant inchangés, avec l'avertissement
+  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Un champ vidé est
+  re-proposé à l'enregistrement suivant. La réponse de `POST` et `PUT` rend, par ligne, `vatCodeId`, `priceType` et
+  `vatCodeSource` (`entered`, `article`, `account`, `equivalence`, absent sans code) ; `GET` rend `vatCodeId` et
+  `priceType`, jamais `vatCodeSource`.
+- **Taux depuis le code** : une ligne codée prend le taux de la catégorie de son code à la date de la facture (0 pour
+  un code sans catégorie : exportation, hors champ) ; un `vatRate` envoyé qui diffère est remplacé, avertissement
+  `VAT_RATE_FROM_CODE` (`details { sent, applied, vatCodeId }`, taux en nombres). Catégorie sans taux à la date : le
+  taux envoyé reste, contrôlé comme avant, avertissement `VAT_RATE_MISSING_AT_DATE` (`{ code, line, category }`). La
+  validation ne recalcule pas le taux.
+- **`warnings`** : les réponses d'écriture d'une facture (`POST`, `PUT`, `validate`) portent `warnings: [ { code,
+  line?, details? } ]` (tableau vide si rien) ; absent de `GET`. `line` est la position 1-based de la ligne de
+  facture (absente pour un avertissement de document). Codes : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`,
+  `VAT_CODE_COUNTRY_MISMATCH` (`details.case` : `domestic_customer` — exportation ou prestation à l'étranger, chiffres
+  220 ou 221, pour un client suisse ou liechtensteinois ; une prestation exonérée partage le chiffre 220 et avertit
+  aussi — ou `foreign_customer_with_vat_number` — ligne imposable pour un client étranger qui a un numéro TVA ; rien
+  sans pays connu), `VAT_DOCUMENT_NOT_CODED` (`details.reason` : `received`, pour une année en TDFN ou au taux
+  forfaitaire selon les contre-prestations reçues ; ⚠️ `net_tax_rate` et `flat_rate` ne sont plus rendus depuis la
+  release de l'Epic 86 — voir « TDFN et taux forfaitaire » ci-dessous —, ni `received` pour une année en
+  contre-prestations reçues en méthode effective depuis la release de l'Epic 87 : codée, puis différée), et ceux de
+  l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line` = la plus
+  petite position des lignes du code du groupe). L'audit de l'enregistrement et de la validation les porte en
+  `vatWarnings`.
+- **Validation** (`POST /invoices/{id}/validate`) : après les refus existants, les codes des lignes se contrôlent à la
+  date de la facture, **sur les positions des lignes** (`details.line`) : `VAT_SALE_CODE_EXPECTED`, puis
+  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`,
+  `VAT_BASE_LINE_ON_VAT_ACCOUNT` — en toute année ; puis, en TDFN ou au taux forfaitaire,
+  `VAT_CODE_NOT_VALID_FOR_METHOD` avec `details.reason = "activity_missing"` (vente imposable sans activité ;
+  contre-prestations convenues seulement) ou `"option_not_allowed"` (code de vente à option ; convenues ou reçues), le premier dans l'ordre des positions (voir « TDFN et taux
+  forfaitaire » ci-dessous) ; puis, année servie seulement, **`400 VAT_CODE_REQUIRED`**,
+  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée par
+  le serveur). Rien n'est écrit, aucun numéro consommé. Une ligne à total nul n'est pas exigée. Année servie,
+  l'écriture porte : la créance (première ligne, total arrondi compris), une base par (compte, code) — une par ligne
+  pour une facture créée avant cette release (`vatRounding = per_line`) —, une ligne de TVA par code au taux non nul
+  sur le compte de TVA due, puis l'arrondi (dernière ligne) ; `vat_group` numérote les codes dans l'ordre de leurs
+  identifiants. *(Depuis la release de l'Epic 87)* une année en contre-prestations reçues en méthode
+  effective est servie : codée, puis écrite en rôles différés sur le compte de TVA due différée (§ *Les pièces d'une
+  année en contre-prestations reçues* ; refus `VAT_DEFERRED_ACCOUNT_MISSING`, `…_AMBIGUOUS`). Les années en TDFN ou au
+  taux forfaitaire selon les contre-prestations convenues : voir le paragraphe suivant ; selon les contre-prestations
+  reçues, elles gardent l'écriture d'avant (lignes sans code), avec `VAT_DOCUMENT_NOT_CODED` (`received`) ; une date
+  non assujettie aussi, sans avertissement. Le gel des
+  décomptes déposés tient (`409 VAT_PERIOD_FILED`, et `409 VAT_RETURN_FROZEN` à la dévalidation). Année servie, une
+  facture qui porte de la TVA exige un compte de TVA due désigné **au rôle `VatPayable`** : sinon `400
+  DESIGNATED_ACCOUNT_WRONG_TYPE` qui nomme le compte (`expectedRole`, `actualRole`), avant l'exercice et la
+  numérotation.
+- **TDFN et taux forfaitaire** *(depuis la release de l'Epic 86)*. ⚠️ **Changement de contrat** : une
+  facture datée d'une année au taux de la dette fiscale nette (`net_tax_rate`) ou au taux forfaitaire (`flat_rate`), en
+  contre-prestations **convenues**, est servie en documents codés : la validation refuse une ligne chiffrée sans code
+  (`400 VAT_CODE_REQUIRED`, même forme qu'en méthode effective) ; l'écriture porte la créance, **une base par
+  (compte, code) TVA comprise** (le montant hors taxe et la TVA légale de la part, telle que le pied la répartit ; une
+  par ligne pour une facture `per_line`), **aucune ligne de TVA** et aucun compte de TVA due exigé, puis l'arrondi. Le
+  total, le reste dû, la QR-facture et le PDF sont **identiques** à ceux de la même facture en méthode effective ; le
+  PDF imprime le **taux légal** de la catégorie du code (jamais le taux net de l'activité, qui ne sert qu'au décompte).
+  Les codes sont contrôlés comme toute ligne codée (un code de la seule méthode effective : `400
+  VAT_CODE_NOT_VALID_FOR_METHOD`). ⚠️ **Changement de contrat** *(depuis la release de l'Epic 86)* : après les contrôles des codes et avant
+  `VAT_CODE_REQUIRED`, une ligne chiffrée dont le code est une **vente imposable** (genre `sale`, sans chiffre du
+  formulaire) **sans activité** est refusée — `400 VAT_CODE_NOT_VALID_FOR_METHOD`, `details { line, vatCodeId, vatCode,
+  reason: "activity_missing" }` (`vatCode` : le code court ; la première ligne dans l'ordre des positions), message qui
+  nomme le code et dit où lui donner une activité ; rien n'est écrit. Une validation qui réussissait (écriture TVA
+  comprise sans code d'activité, code créé avant cette release, importé ou restauré) est désormais refusée. Une
+  exportation ou une prestation exonérée (un chiffre posé, sans activité) reste admise. ⚠️ **Changement de contrat**
+  *(art. 77 al. 3 OTVA pour la TDFN, art. 97 al. 3 OTVA pour le taux forfaitaire)* : au même contrôle, en
+  contre-prestations **convenues ou reçues**, une ligne
+  chiffrée au code de vente **à option** (genre `sale`, chiffre 205) est refusée — même code, `details { line,
+  vatCodeId, vatCode, reason: "option_not_allowed" }` ; le premier refus des deux raisons, dans l'ordre des positions.
+  Un code à option qui n'est plus valide pour la méthode de l'année (installation neuve, ou jeu suisse réinstallé) est
+  refusé avant, par le contrôle de la méthode, sans `reason`.
+  En contre-prestations reçues, la raison de `VAT_DOCUMENT_NOT_CODED` est `received`,
+  quelle que soit la méthode. **Fiche d'une facture validée** (`GET /invoices/{id}`) : `saleForm` — `"tdfn"` (l'écriture
+  de vente porte au moins une base codée et aucune ligne de TVA) ou `"separate_vat"` (écriture codée avec TVA, ou non
+  codée) — et `saleHasActivityCode` (une base de l'écriture porte un code d'activité) et `saleVatIncluded` (l'écriture
+  de vente est TVA comprise — en TDFN, une base porte un code à catégorie de taux) ; absents d'un
+  brouillon et des autres réponses.
+- **Pays et numéro TVA figés** : la validation fige `supplyCountry` (le pays de l'adresse du contact, `null` s'il n'en
+  a pas — jamais un `CH` supposé) et `customerVatNumber` (le numéro TVA du contact) ; une modification du contact ne
+  les change plus ; la dévalidation les efface. Lecture : `GET /invoices/{id}` et toute réponse qui rend la facture.
+- **Articles** (`POST /products`, `PUT /products/{id}`) : `vatCodeId` (facultatif ; mêmes contrôles qu'une ligne, et
+  actif — au `PUT`, contrôlé seulement s'il change) et `priceType` (`net` ; absent : `defaultProductPriceType` des
+  réglages à la création, le type de l'article au `PUT`). ⚠️ `PUT` en remplacement complet : **omettre `vatCodeId`
+  efface le code**, comme `defaultRevenueAccountId`. Un code posé recalcule le taux de l'article au jour de Zurich
+  (`VAT_RATE_FROM_CODE`, ou `VAT_RATE_MISSING_AT_DATE` sans taux) ; le taux enregistré reste contrôlé
+  (`VAT_RATE_NOT_VALID_AT_DATE`, un taux désactivé renvoyé reste refusé). `warnings` sur les réponses de `POST` et
+  `PUT`. Changer le code d'un article ne touche aucune facture.
+- **Contacts** (`POST /contacts`, `PUT /contacts/{id}`) : `vatNumber` (facultatif, remplacement complet au `PUT`) ;
+  un numéro qui commence par `CHE` est contrôlé (forme, chiffre de contrôle, suffixe `TVA`/`MWST`/`IVA`/`VAT` accepté)
+  et rendu `CHE` + 9 chiffres ; tout autre numéro : 2 à 20 lettres ou chiffres (espaces, points et tirets retirés).
+  Refus `400 CONTACT_VAT_NUMBER_INVALID`, `details { field: "vatNumber", reason }` (`swiss_format`,
+  `foreign_format`).
+- **Réglages** (`GET`/`PUT /company/invoice-settings`) : `defaultProductPriceType` (`net`), absent du corps :
+  préservé ; `gross` → `400 PRICE_TYPE_NOT_SERVED`.
+- **Proposition par la route** : `GET /vat-codes/proposal?context=sale_document&date=…[&accountId=…][&productId=…]`
+  rend la proposition d'une ligne de facture (même calcul que l'enregistrement) : `accountId` facultatif (absent : le
+  compte de produit des réglages), `source = "article"` quand l'article l'emporte. `productId` sans `context`, ou un
+  `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
+  route rend ce qu'elle rendait.
+- **La case « autoliquidation par le preneur »** *(depuis la v0.29.0)* — requêtes `POST /invoices` et `PUT
+  /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` (« suivre la proposition »). Au `POST`,
+  absent = `null`. **Au `PUT`, absent = la valeur enregistrée gardée** (comme l'attribut d'un code TVA : un client qui
+  ignore le champ n'efface pas un choix) ; seul un `null` explicite remet la case à la proposition.
+  *(L'écran de Kesh envoie toujours le champ, au `POST` comme à chaque `PUT` — `null` tant que la case
+  n'est pas touchée ; un client tiers qui l'omet au `PUT` garde le choix enregistré. Aucun changement de contrat.)*
+  Toute réponse qui rend une facture porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`) ; les
+  réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la proposition
+  calculée sur les codes des lignes et le contact du moment (son pays d'adresse `addressCountry` et `vatNumber`) : vraie **si et seulement
+  si** une ligne porte un code à l'attribut `reverseCharge` (§ des codes TVA), le pays est dans le territoire TVA de
+  l'Union (les vingt-sept États et Monaco, `MC`) et le numéro TVA est présent et non blanc. **Ailleurs le champ est
+  absent** (facture validée, dévalidation, autres routes) : non calculé, jamais un `false` supposé. La validation
+  **fige** la case (le choix, sinon la proposition sur le pays et le numéro qu'elle fige) : une facture validée porte
+  toujours `true` ou `false` — `null` seulement pour une facture validée avant cette story, lue décochée. La
+  dévalidation la garde (elle devient le choix du brouillon) ; un avoir lit la case de sa facture. Avertissements
+  (`warnings` de `POST`, `PUT` et `validate`, et `vatWarnings` à l'audit ; jamais un refus) : 
+  `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` — case effective cochée, `details.case` : `country_unknown` (pays absent),
+  `country_not_eu` (pays hors du territoire, Suisse comprise) ou `no_vat_number` (pays du territoire, numéro absent ou
+  blanc), un seul cas, dans cet ordre ; `REVERSE_CHARGE_CODE_UNCHECKED` — des lignes portent un code à l'attribut et
+  la case effective n'est pas cochée (proposée ou non), `details.lines` (positions 1-based) ;
+  `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et des lignes chiffrées portent un taux de TVA non nul,
+  `details.lines`. Ces avertissements n'ont pas de `line`.
+- **La mention du PDF** : la mention d'autoliquidation (« Autoliquidation », « Steuerschuldnerschaft
+  des Leistungsempfängers », « inversione contabile », « Reverse charge », dans la langue du document) s'imprime sur
+  la facture, le rappel et l'avoir **si et seulement si** la case figée est cochée, quels que soient les codes et
+  l'assujettissement suisse à la date ; jamais sur un PDF figé avant, ni sur le spécimen de l'e-mail d'essai. Le
+  contrôle de place de la validation réserve sa ligne quand la case est cochée, ou à suivre la proposition avec un
+  code à l'attribut, quel que soit le client du moment.
+
+### Les factures fournisseur codées — code TVA et TVA facturée des lignes
+
+*(Depuis la v0.29.0, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
+
+> ⚠️ **Changements de contrat** : (1) le **taux de TVA** d'une ligne de facture fournisseur est **contrôlé à la date
+> de la pièce** — `400 VAT_RATE_NOT_VALID_AT_DATE` (`details { date, rates, basis: "documentDate" }`, contrat de la
+> facture client) — à l'enregistrement (`POST`, `PUT`), à la **complétion** d'une pièce importée **et à la
+> validation**, y compris d'un brouillon enregistré avant cette release (ou dont la liste des taux a changé depuis) ;
+> (2) la **validation** d'une pièce datée d'une année assujettie en méthode effective, en contre-prestations
+> convenues (et, *depuis la release de l'Epic 87*, reçues), refuse une ligne sans code TVA (`400 VAT_CODE_REQUIRED`) ; (3) `lineTotal` est le **montant saisi** :
+> net quand `pricesIncludeVat` vaut `false` (comme avant), **brut** quand il vaut `true` ; (4) l'**écriture d'achat**
+> d'une telle pièce porte des lignes codées ; (5) `AMOUNT_MISMATCH` de la complétion se juge sur le total des lignes
+> **résolues** (code, taux, forme, convention), après les refus de code et de taux.
+
+- **Pièce** : `pricesIncludeVat` (facultatif) — absent à la création, la convention de l'**année** de la date de la
+  pièce (`vatYears.pricesIncludeVat`, `false` hors assujettissement), recopiée ; absent au `PUT`, la valeur du
+  brouillon est **gardée** (jamais recopiée de l'année, même si la date change d'année). Toute réponse rend
+  `pricesIncludeVat`.
+- **Lignes** (`POST`, `PUT`, complétion) : `vatCodeId` (facultatif), `vatAmount` (la TVA **facturée**, ≥ 0, au
+  centime ; absente : la TVA attendue — net × taux en HT, extraite du brut en TTC ; **`0` est une TVA facturée
+  nulle**, non une absence), `declaredBaseAmount` (> 0, au centime). Hors forme : `400 VALIDATION_ERROR`,
+  `details { line, field }`. `vatRate` reste requis. **Trois formes de ligne** : *ordinaire* ; *de TVA seule* (TVA
+  d'importation facturée par la douane ou le transporteur) — reconnue à la seule présence de `declaredBaseAmount` :
+  `quantity` = 1, `vatRate` = 0, sans `vatAmount` (sinon `VALIDATION_ERROR` ou `SUPPLIER_LINE_VAT_NOT_ALLOWED`), le
+  `lineTotal` est le montant de la TVA ; *d'acquisition* — code de genre `acquisition` : le fournisseur ne facture
+  aucune TVA, le taux de la ligne devient 0 (`VAT_RATE_FROM_CODE`, `applied: 0`), un `vatAmount` > 0 est refusé
+  (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`), la dette envers le fournisseur est le montant facturé. En TTC, une TVA
+  saisie égale ou supérieure au brut de la ligne → `400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `details.line`.
+- **Le code se lit dans la société dès l'enregistrement** : inconnu ou d'une autre société → `400
+  VAT_CODE_NOT_FOUND`, `details { line, vatCodeId }`, rien d'écrit (les deux cas sont indistinguables). Les autres
+  contrôles du code se jugent à la validation.
+- **Taux** : ligne codée (genre `purchase`) → le taux de la catégorie du code à la date de la pièce (0 sans
+  catégorie) ; un `vatRate` contraire est remplacé (`VAT_RATE_FROM_CODE`, `details { sent, applied, vatCodeId }`,
+  taux en nombres). Ligne sans code, ou code dont la catégorie n'a pas de taux à la date
+  (`VAT_RATE_MISSING_AT_DATE`, `{ code, line, category }`) : le `vatRate` envoyé reste et se **contrôle contre la
+  liste datée** (0 % compris). **La validation ne remplace jamais un taux** : elle rejoue seulement ce contrôle sur
+  les taux enregistrés ; une ligne codée dont le taux enregistré n'est plus celui du code reste telle quelle (le total
+  validé est celui du brouillon) et l'écart s'avertit au niveau du groupe.
+- **Proposition** (ligne sans `vatCodeId`, à l'enregistrement seulement) : le code par défaut du **compte de charge**
+  de la ligne, ou son équivalent pour la méthode de la date ; un code de vente, hors champ, de correction,
+  **d'acquisition** ou étranger n'est jamais proposé. Elle n'est posée que si son taux à la date égale le `vatRate`
+  envoyé (ou si sa catégorie n'a pas de taux) ; sinon la ligne reste sans code et la réponse porte
+  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Une ligne de TVA seule
+  n'est jamais proposée. Les réponses de `POST`, `PUT` et de la complétion rendent par ligne `vatCodeSource`
+  (`entered`, `account`, `equivalence`, absent sans code) et, s'il y en a un, `acquisitionCodeId` : le code
+  d'acquisition de la famille du code proposé, **rendu seulement**, jamais posé. `GET` ne rend ni l'un ni l'autre.
+- **Écart de TVA** : une TVA saisie qui s'écarte de plus d'un centime de l'attendue **avertit** (`VAT_AMOUNT_DEVIATION`,
+  `line`, `details { expected, found }`, montants en chaînes), ne refuse jamais.
+- **Achat sans impôt préalable** : une ligne d'achat sans TVA à déduire (assurance, frais bancaires, fournisseur non
+  assujetti) se code, en année servie, d'un code de genre `purchase` **sans chiffre ni catégorie** (`SANSIP` du jeu
+  suisse) : taux 0, aucune ligne de TVA, aucune base déclarée, aucun chiffre du décompte ; il se propose comme tout
+  autre code (défaut du compte de charge), jamais sur une ligne qui porte une TVA saisie, ni à une date au taux de la
+  dette fiscale nette ou au taux forfaitaire (aucun impôt préalable : ni proposé, ni rendu par
+  `GET /vat-codes/proposal?context=purchase_document`, qui rend alors `vatCodeId: null`). ⚠️ **Comportement**
+  *(depuis la v0.29.0)* : à une date au taux de la dette fiscale nette ou au taux
+  forfaitaire, ce code n'est **proposé par aucun chemin** — `GET /vat-codes/proposal` avec ou sans contexte
+  (`vatCodeId: null`, `source: null`), `POST /journal-entries/vat-assistant` (`vatCodeId` et `codeSource` nuls,
+  lignes sans code), l'acceptation d'un rapprochement et des frais d'un prestataire (PayPal, Wise, Stripe : la
+  ligne de contrepartie s'écrit sans code, la revue n'affiche plus de `vat`, et un `vatCodeId: null` n'écarte plus
+  de proposition dans la trace), le recodage (`proposal.reason` = `DEFAULT_NOT_VALID`) ; un code choisi
+  explicitement n'est pas refusé pour autant. Hors assujettissement, il reste proposé (il n'exige pas
+  l'assujettissement). Jusqu'ici, ces chemins le proposaient en TDFN et au forfait. Une telle ligne ne porte
+  **jamais** de TVA : une TVA saisie supérieure à zéro, ou une ligne de TVA seule sous ce code, rend
+  `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `details { line, field }` (`vatAmount`, ou `vatCodeId` pour la TVA seule), au
+  brouillon comme à la validation d'un brouillon enregistré avant. Le pays de l'adresse du fournisseur connu et hors de Suisse et du
+  Liechtenstein, une telle ligne **avertit** — l'impôt sur les acquisitions est peut-être dû —
+  (`VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `line`, sans `details`), au brouillon comme à la validation ; jamais un refus.
+- **`warnings`** : `POST`, `PUT`, la complétion et `validate` portent `warnings: [ { code, line?, details? } ]`
+  (tableau vide si rien) ; absent de `GET`. Ceux de la validation — `VAT_DOCUMENT_NOT_CODED`,
+  `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` et les avertissements de groupe de l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line`
+  = rang de la ligne d'écriture) — sont aussi dans l'audit `supplier_invoice.validated` (`vatWarnings`).
+- **Validation** (`POST /supplier-invoices/{id}/validate`) : après les refus existants (forme, compte analytique, fournisseur,
+  comptes de charge), dans cet ordre, **sur les positions des lignes de la pièce** (`details.line`) : taux contre la
+  liste datée ; genre et juridiction — un code de genre `purchase` ou `acquisition`, suisse ; une ligne de TVA seule,
+  `purchase` seulement — sinon `400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, vatCodeId, kind, jurisdiction }` ;
+  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` (impôt préalable à une date non assujettie),
+  `VAT_CODE_NOT_VALID_FOR_METHOD` — en toute année ; puis, **année servie** seulement, `400 VAT_CODE_REQUIRED`,
+  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée ;
+  jamais un code sans impôt préalable sur une ligne qui porte une TVA saisie : `null`).
+  Viennent ensuite, **avant l'exercice** (comme le rôle du compte de TVA due d'une facture client) : code
+  d'acquisition sans taux à la date → `400 VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }` ;
+  compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle
+  attendu → `400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting:
+  "vatRecoverable" | "vatPayable", reason: "wrong_role" }` (le message nomme le compte et renvoie à un administrateur,
+  Administration → Facturation) ; l'impôt préalable se juge avant la TVA due, et un compte d'impôt préalable
+  écrit mais **absent** suspend le jugement du rôle de la TVA due : c'est son absence qui se dit, plus loin. Puis
+  l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un compte de TVA écrit
+  (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
+  consommé. Le gel des décomptes déposés tient (`409 VAT_PERIOD_FILED` ; `409 VAT_RETURN_FROZEN` à la dévalidation
+  et à l'annulation).
+- **Écriture codée** (année servie) : par ligne, la charge au débit pour sa **base nette** (code, rôle `base`) ; la
+  **part non déductible** de sa TVA (selon le code) au débit du même compte, ligne sans code ; par code, une ligne
+  `tax` au débit du compte d'impôt préalable pour la somme des parts déductibles ; une ligne de TVA seule écrit une
+  ligne `tax` à base déclarée (`vatBaseAmount`), sans ligne de base ; une acquisition écrit sa base, la déduction au
+  débit de l'impôt préalable et l'**impôt sur les acquisitions dû au crédit du compte de TVA due** (taux du code à la
+  date) ; les créanciers au crédit pour le total, **première ligne au crédit**. `vat_group` numérote les codes dans
+  l'ordre de leurs identifiants ; une part nulle n'est jamais écrite. La dette (règlement, lot, règlement groupé,
+  lettrage) se lit sur la première ligne au crédit **sans code TVA**.
+- **TDFN et taux forfaitaire** *(depuis la release de l'Epic 86)*. ⚠️ **Changement de contrat** : une
+  pièce datée d'une année au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues,
+  n'écrit **aucun impôt préalable** (ni ligne de TVA ni part déductible ; aucun compte d'impôt préalable exigé) :
+  chaque ligne est une charge au débit pour son **brut** (`lineGross` : base + TVA facturée saisie, sinon attendue ;
+  `lineTotal` d'une pièce `pricesIncludeVat`), codée en rôle `base` si elle porte un code (un code d'acquisition s'y
+  écrit sans ligne de TVA : l'impôt sur les acquisitions se calcule au formulaire), sans code sinon ; une ligne de TVA
+  seule s'écrit en charge ; les créanciers au crédit pour le total, **identique** à celui de la méthode effective.
+  Une ligne peut rester sans code (`VAT_CODE_REQUIRED` ne s'y applique pas) ; un code d'impôt préalable non valide
+  pour la méthode est refusé (`400 VAT_CODE_NOT_VALID_FOR_METHOD`). Aucun avertissement de document. Les parts des
+  réponses suivent l'écriture : `deductibleVat = 0`, `nonDeductibleVat = lineVat`, `acquisitionTax = 0`, avec ou sans
+  code.
+- **Contre-prestations reçues en méthode effective** *(depuis la release de l'Epic 87)* : servies — codées, puis
+  différées (§ *Les pièces d'une année en contre-prestations reçues*).
+- **Années non servies** (TDFN ou taux forfaitaire selon les contre-prestations reçues) : l'écriture d'avant cette
+  release (charges, impôt préalable agrégé sans code, créanciers), avec `VAT_DOCUMENT_NOT_CODED` (`details.reason` :
+  `received` ; ⚠️ depuis la release de l'Epic 86, `net_tax_rate` et `flat_rate` ne sont plus rendus), et
+  `details.uncountedLines: [ { position, form: "acquisition" | "vat_only" } ]` quand la pièce porte des lignes
+  d'acquisition ou de TVA seule (écrites en charges ordinaires, sans impôt sur les acquisitions). Date non assujettie :
+  même écriture, sans avertissement. Les codes saisis restent sur les lignes.
+- **Réponses** : chaque ligne rend `vatCodeId`, `vatAmount`, `declaredBaseAmount` et, calculés à la date de la pièce,
+  `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` (`null` s'ils ne se
+  calculent pas). ⚠️ Ces parts sont **recalculées à chaque lecture** (codes, part déductible, réglage de l'année et
+  taux à la date de la pièce tels qu'ils sont au moment du `GET`), **non lues dans l'écriture** : si la part
+  déductible d'un code ou le réglage de l'année change après la validation, elles ne disent plus ce que l'écriture
+  d'une pièce validée porte — l'écriture fait foi. La pièce rend `supplierVatNumber` — le numéro TVA du contact, **lu à la lecture** (rien n'est figé)
+  —, absent si le contact n'en a pas. Le serveur MCP (`kesh_facture_fournisseur`) rend le **net** de chaque ligne.
+- **Complétion** (`POST /imported-supplier-invoices/{id}/complete`) et `PUT` d'un brouillon né de la complétion :
+  `AMOUNT_MISMATCH` (`details { expected, actual }`) compare le montant du QR au **brut** des lignes résolues ; une
+  acquisition envoyée avec un `vatRate` non nul compte au montant facturé.
+- **Proposition par la route** : `GET /vat-codes/proposal?context=purchase_document&accountId=…&date=…` rend la
+  proposition de l'enregistrement **sans connaître la TVA de la ligne** : elle peut rendre le code sans impôt
+  préalable, que l'enregistrement ne pose pas sur une ligne qui porte une TVA (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED` si
+  le client l'y applique) ; `accountId` requis, `productId` refusé (`400 VALIDATION_ERROR`).
+
 ### Modifier un contact — `PUT /api/v1/contacts/{id}`
 
 > ⚠️ **Un client qui a des factures émises le reste** *(depuis la v0.28.0)* : `PUT /contacts/{id}` rend **`409 CONTACT_CLIENT_HAS_INVOICES`** (`details.invoiceCount`) quand il décoche `isClient` d'un contact qui a des factures émises (validées, ou annulées par un avoir ; les brouillons ne comptent pas). Rien n'est écrit. Le refus ne porte que sur la décoche : un contact déjà non client se modifie, et se coche, comme avant.
@@ -993,240 +1292,6 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      "https://kesh.example.ch/api/v1/contacts/42/account?order=asc&limit=100"
 ```
 
-### Les factures client codées — code TVA des lignes, articles, contacts
-
-*(Depuis la v0.29.0, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
-
-> ⚠️ **Changements de contrat** : (1) la **validation** d'une facture datée d'une année assujettie en méthode
-> effective et en contre-prestations convenues refuse une ligne chiffrée sans code TVA (`400 VAT_CODE_REQUIRED`) ;
-> (2) le **taux** d'une ligne codée (et d'un article codé) est **recalculé depuis le code** (avertissement
-> `VAT_RATE_FROM_CODE`) ; (3) l'**écriture de vente** d'une telle facture porte des lignes codées : une base par
-> (compte de produit, code), **une ligne de TVA par code** (et non plus par taux), liées par `vat_group` ;
-> (4) `PUT /products/{id}` **sans `vatCodeId` efface le code** de l'article (remplacement complet) ; (5) un `PUT`
-> de brouillon qui ne change que le code ou le type de prix d'une ligne est désormais **enregistré** (il était rendu
-> `200` sans rien écrire).
-
-- **Lignes de facture** (`POST /invoices`, `PUT /invoices/{id}`) : chaque ligne accepte `vatCodeId` (le code
-  **saisi**, facultatif), `priceType` (`net` ; `gross` → `400 PRICE_TYPE_NOT_SERVED` jusqu'à la prise en charge des
-  prix TTC) et `productId` (l'article dont vient la ligne, **transitoire : jamais enregistré**). `productId` sert au
-  rang « article » de la proposition et au type de prix (absent : celui de l'article, sinon `net`) ; il **ne fournit
-  pas de compte**. Un `productId` inconnu ou d'une autre société → `400 INVOICE_LINE_PRODUCT_NOT_FOUND`,
-  `details { line, productId }` (position 1-based de la première ligne refusée), même réponse dans les deux cas ; un
-  article archivé est accepté. Une ligne `comment` ou `heading` ne porte ni `vatCodeId` ni `productId` (`400
-  VALIDATION_ERROR`, `details { line, field }`). Un code saisi est contrôlé : existe dans la société
-  (`VAT_CODE_NOT_FOUND`), code de vente ou hors champ, suisse, **jamais une diminution** (`VAT_SALE_CODE_EXPECTED`),
-  `details { line, vatCodeId }` ; son activité, la méthode et l'assujettissement se jugent à la validation. Comme le
-  contrôle du taux à la date, ces refus de codage passent **avant le statut** : un `PUT` sur une facture validée dont
-  une ligne porte un code refusé rend ce `400`, non `409`.
-- **Proposition** (ligne chiffrée sans `vatCodeId`) : le code de l'article (`productId`), filtré comme le défaut du
-  compte et remplacé par son équivalent pour la méthode de la date (source `article`) ; sinon le code par défaut du
-  **compte de produit effectif** (celui de la ligne, sinon celui des réglages ; source `account`) ou son équivalent
-  (`equivalence`). Un code d'achat, de correction, d'acquisition, de diminution ou étranger n'est jamais proposé. La
-  proposition n'est **posée que si son taux à la date de la facture égale le `vatRate` envoyé** (ou si sa catégorie
-  n'a pas de taux à cette date) ; sinon la ligne reste sans code, taux et montant inchangés, avec l'avertissement
-  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Un champ vidé est
-  re-proposé à l'enregistrement suivant. La réponse de `POST` et `PUT` rend, par ligne, `vatCodeId`, `priceType` et
-  `vatCodeSource` (`entered`, `article`, `account`, `equivalence`, absent sans code) ; `GET` rend `vatCodeId` et
-  `priceType`, jamais `vatCodeSource`.
-- **Taux depuis le code** : une ligne codée prend le taux de la catégorie de son code à la date de la facture (0 pour
-  un code sans catégorie : exportation, hors champ) ; un `vatRate` envoyé qui diffère est remplacé, avertissement
-  `VAT_RATE_FROM_CODE` (`details { sent, applied, vatCodeId }`, taux en nombres). Catégorie sans taux à la date : le
-  taux envoyé reste, contrôlé comme avant, avertissement `VAT_RATE_MISSING_AT_DATE` (`{ code, line, category }`). La
-  validation ne recalcule pas le taux.
-- **`warnings`** : les réponses d'écriture d'une facture (`POST`, `PUT`, `validate`) portent `warnings: [ { code,
-  line?, details? } ]` (tableau vide si rien) ; absent de `GET`. `line` est la position 1-based de la ligne de
-  facture (absente pour un avertissement de document). Codes : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`,
-  `VAT_CODE_COUNTRY_MISMATCH` (`details.case` : `domestic_customer` — exportation ou prestation à l'étranger, chiffres
-  220 ou 221, pour un client suisse ou liechtensteinois ; une prestation exonérée partage le chiffre 220 et avertit
-  aussi — ou `foreign_customer_with_vat_number` — ligne imposable pour un client étranger qui a un numéro TVA ; rien
-  sans pays connu), `VAT_DOCUMENT_NOT_CODED` (`details.reason` : `net_tax_rate`, `flat_rate`, `received`), et ceux de
-  l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line` = la plus
-  petite position des lignes du code du groupe). L'audit de l'enregistrement et de la validation les porte en
-  `vatWarnings`.
-- **Validation** (`POST /invoices/{id}/validate`) : après les refus existants, les codes des lignes se contrôlent à la
-  date de la facture, **sur les positions des lignes** (`details.line`) : `VAT_SALE_CODE_EXPECTED`, puis
-  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`,
-  `VAT_BASE_LINE_ON_VAT_ACCOUNT` — en toute année ; puis, année servie seulement, **`400 VAT_CODE_REQUIRED`**,
-  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée par
-  le serveur). Rien n'est écrit, aucun numéro consommé. Une ligne à total nul n'est pas exigée. Année servie,
-  l'écriture porte : la créance (première ligne, total arrondi compris), une base par (compte, code) — une par ligne
-  pour une facture créée avant cette release (`vatRounding = per_line`) —, une ligne de TVA par code au taux non nul
-  sur le compte de TVA due, puis l'arrondi (dernière ligne) ; `vat_group` numérote les codes dans l'ordre de leurs
-  identifiants. Les années en TDFN, en taux forfaitaire ou en contre-prestations reçues gardent l'écriture d'avant
-  (lignes sans code), avec `VAT_DOCUMENT_NOT_CODED` ; une date non assujettie aussi, sans avertissement. Le gel des
-  décomptes déposés tient (`409 VAT_PERIOD_FILED`, et `409 VAT_RETURN_FROZEN` à la dévalidation). Année servie, une
-  facture qui porte de la TVA exige un compte de TVA due désigné **au rôle `VatPayable`** : sinon `400
-  DESIGNATED_ACCOUNT_WRONG_TYPE` qui nomme le compte (`expectedRole`, `actualRole`), avant l'exercice et la
-  numérotation.
-- **Pays et numéro TVA figés** : la validation fige `supplyCountry` (le pays de l'adresse du contact, `null` s'il n'en
-  a pas — jamais un `CH` supposé) et `customerVatNumber` (le numéro TVA du contact) ; une modification du contact ne
-  les change plus ; la dévalidation les efface. Lecture : `GET /invoices/{id}` et toute réponse qui rend la facture.
-- **Articles** (`POST /products`, `PUT /products/{id}`) : `vatCodeId` (facultatif ; mêmes contrôles qu'une ligne, et
-  actif — au `PUT`, contrôlé seulement s'il change) et `priceType` (`net` ; absent : `defaultProductPriceType` des
-  réglages à la création, le type de l'article au `PUT`). ⚠️ `PUT` en remplacement complet : **omettre `vatCodeId`
-  efface le code**, comme `defaultRevenueAccountId`. Un code posé recalcule le taux de l'article au jour de Zurich
-  (`VAT_RATE_FROM_CODE`, ou `VAT_RATE_MISSING_AT_DATE` sans taux) ; le taux enregistré reste contrôlé
-  (`VAT_RATE_NOT_VALID_AT_DATE`, un taux désactivé renvoyé reste refusé). `warnings` sur les réponses de `POST` et
-  `PUT`. Changer le code d'un article ne touche aucune facture.
-- **Contacts** (`POST /contacts`, `PUT /contacts/{id}`) : `vatNumber` (facultatif, remplacement complet au `PUT`) ;
-  un numéro qui commence par `CHE` est contrôlé (forme, chiffre de contrôle, suffixe `TVA`/`MWST`/`IVA`/`VAT` accepté)
-  et rendu `CHE` + 9 chiffres ; tout autre numéro : 2 à 20 lettres ou chiffres (espaces, points et tirets retirés).
-  Refus `400 CONTACT_VAT_NUMBER_INVALID`, `details { field: "vatNumber", reason }` (`swiss_format`,
-  `foreign_format`).
-- **Réglages** (`GET`/`PUT /company/invoice-settings`) : `defaultProductPriceType` (`net`), absent du corps :
-  préservé ; `gross` → `400 PRICE_TYPE_NOT_SERVED`.
-- **Proposition par la route** : `GET /vat-codes/proposal?context=sale_document&date=…[&accountId=…][&productId=…]`
-  rend la proposition d'une ligne de facture (même calcul que l'enregistrement) : `accountId` facultatif (absent : le
-  compte de produit des réglages), `source = "article"` quand l'article l'emporte. `productId` sans `context`, ou un
-  `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
-  route rend ce qu'elle rendait.
-- **La case « autoliquidation par le preneur »** *(depuis la v0.29.0)* — requêtes `POST /invoices` et `PUT
-  /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` (« suivre la proposition »). Au `POST`,
-  absent = `null`. **Au `PUT`, absent = la valeur enregistrée gardée** (comme l'attribut d'un code TVA : un client qui
-  ignore le champ n'efface pas un choix) ; seul un `null` explicite remet la case à la proposition.
-  *(L'écran de Kesh envoie toujours le champ, au `POST` comme à chaque `PUT` — `null` tant que la case
-  n'est pas touchée ; un client tiers qui l'omet au `PUT` garde le choix enregistré. Aucun changement de contrat.)*
-  Toute réponse qui rend une facture porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`) ; les
-  réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la proposition
-  calculée sur les codes des lignes et le contact du moment (son pays d'adresse `addressCountry` et `vatNumber`) : vraie **si et seulement
-  si** une ligne porte un code à l'attribut `reverseCharge` (§ des codes TVA), le pays est dans le territoire TVA de
-  l'Union (les vingt-sept États et Monaco, `MC`) et le numéro TVA est présent et non blanc. **Ailleurs le champ est
-  absent** (facture validée, dévalidation, autres routes) : non calculé, jamais un `false` supposé. La validation
-  **fige** la case (le choix, sinon la proposition sur le pays et le numéro qu'elle fige) : une facture validée porte
-  toujours `true` ou `false` — `null` seulement pour une facture validée avant cette story, lue décochée. La
-  dévalidation la garde (elle devient le choix du brouillon) ; un avoir lit la case de sa facture. Avertissements
-  (`warnings` de `POST`, `PUT` et `validate`, et `vatWarnings` à l'audit ; jamais un refus) : 
-  `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` — case effective cochée, `details.case` : `country_unknown` (pays absent),
-  `country_not_eu` (pays hors du territoire, Suisse comprise) ou `no_vat_number` (pays du territoire, numéro absent ou
-  blanc), un seul cas, dans cet ordre ; `REVERSE_CHARGE_CODE_UNCHECKED` — des lignes portent un code à l'attribut et
-  la case effective n'est pas cochée (proposée ou non), `details.lines` (positions 1-based) ;
-  `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et des lignes chiffrées portent un taux de TVA non nul,
-  `details.lines`. Ces avertissements n'ont pas de `line`.
-- **La mention du PDF** : la mention d'autoliquidation (« Autoliquidation », « Steuerschuldnerschaft
-  des Leistungsempfängers », « inversione contabile », « Reverse charge », dans la langue du document) s'imprime sur
-  la facture, le rappel et l'avoir **si et seulement si** la case figée est cochée, quels que soient les codes et
-  l'assujettissement suisse à la date ; jamais sur un PDF figé avant, ni sur le spécimen de l'e-mail d'essai. Le
-  contrôle de place de la validation réserve sa ligne quand la case est cochée, ou à suivre la proposition avec un
-  code à l'attribut, quel que soit le client du moment.
-
-### Les factures fournisseur codées — code TVA et TVA facturée des lignes
-
-*(Depuis la v0.29.0, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
-
-> ⚠️ **Changements de contrat** : (1) le **taux de TVA** d'une ligne de facture fournisseur est **contrôlé à la date
-> de la pièce** — `400 VAT_RATE_NOT_VALID_AT_DATE` (`details { date, rates, basis: "documentDate" }`, contrat de la
-> facture client) — à l'enregistrement (`POST`, `PUT`), à la **complétion** d'une pièce importée **et à la
-> validation**, y compris d'un brouillon enregistré avant cette release (ou dont la liste des taux a changé depuis) ;
-> (2) la **validation** d'une pièce datée d'une année assujettie en méthode effective et en contre-prestations
-> convenues refuse une ligne sans code TVA (`400 VAT_CODE_REQUIRED`) ; (3) `lineTotal` est le **montant saisi** :
-> net quand `pricesIncludeVat` vaut `false` (comme avant), **brut** quand il vaut `true` ; (4) l'**écriture d'achat**
-> d'une telle pièce porte des lignes codées ; (5) `AMOUNT_MISMATCH` de la complétion se juge sur le total des lignes
-> **résolues** (code, taux, forme, convention), après les refus de code et de taux.
-
-- **Pièce** : `pricesIncludeVat` (facultatif) — absent à la création, la convention de l'**année** de la date de la
-  pièce (`vatYears.pricesIncludeVat`, `false` hors assujettissement), recopiée ; absent au `PUT`, la valeur du
-  brouillon est **gardée** (jamais recopiée de l'année, même si la date change d'année). Toute réponse rend
-  `pricesIncludeVat`.
-- **Lignes** (`POST`, `PUT`, complétion) : `vatCodeId` (facultatif), `vatAmount` (la TVA **facturée**, ≥ 0, au
-  centime ; absente : la TVA attendue — net × taux en HT, extraite du brut en TTC ; **`0` est une TVA facturée
-  nulle**, non une absence), `declaredBaseAmount` (> 0, au centime). Hors forme : `400 VALIDATION_ERROR`,
-  `details { line, field }`. `vatRate` reste requis. **Trois formes de ligne** : *ordinaire* ; *de TVA seule* (TVA
-  d'importation facturée par la douane ou le transporteur) — reconnue à la seule présence de `declaredBaseAmount` :
-  `quantity` = 1, `vatRate` = 0, sans `vatAmount` (sinon `VALIDATION_ERROR` ou `SUPPLIER_LINE_VAT_NOT_ALLOWED`), le
-  `lineTotal` est le montant de la TVA ; *d'acquisition* — code de genre `acquisition` : le fournisseur ne facture
-  aucune TVA, le taux de la ligne devient 0 (`VAT_RATE_FROM_CODE`, `applied: 0`), un `vatAmount` > 0 est refusé
-  (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`), la dette envers le fournisseur est le montant facturé. En TTC, une TVA
-  saisie égale ou supérieure au brut de la ligne → `400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `details.line`.
-- **Le code se lit dans la société dès l'enregistrement** : inconnu ou d'une autre société → `400
-  VAT_CODE_NOT_FOUND`, `details { line, vatCodeId }`, rien d'écrit (les deux cas sont indistinguables). Les autres
-  contrôles du code se jugent à la validation.
-- **Taux** : ligne codée (genre `purchase`) → le taux de la catégorie du code à la date de la pièce (0 sans
-  catégorie) ; un `vatRate` contraire est remplacé (`VAT_RATE_FROM_CODE`, `details { sent, applied, vatCodeId }`,
-  taux en nombres). Ligne sans code, ou code dont la catégorie n'a pas de taux à la date
-  (`VAT_RATE_MISSING_AT_DATE`, `{ code, line, category }`) : le `vatRate` envoyé reste et se **contrôle contre la
-  liste datée** (0 % compris). **La validation ne remplace jamais un taux** : elle rejoue seulement ce contrôle sur
-  les taux enregistrés ; une ligne codée dont le taux enregistré n'est plus celui du code reste telle quelle (le total
-  validé est celui du brouillon) et l'écart s'avertit au niveau du groupe.
-- **Proposition** (ligne sans `vatCodeId`, à l'enregistrement seulement) : le code par défaut du **compte de charge**
-  de la ligne, ou son équivalent pour la méthode de la date ; un code de vente, hors champ, de correction,
-  **d'acquisition** ou étranger n'est jamais proposé. Elle n'est posée que si son taux à la date égale le `vatRate`
-  envoyé (ou si sa catégorie n'a pas de taux) ; sinon la ligne reste sans code et la réponse porte
-  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Une ligne de TVA seule
-  n'est jamais proposée. Les réponses de `POST`, `PUT` et de la complétion rendent par ligne `vatCodeSource`
-  (`entered`, `account`, `equivalence`, absent sans code) et, s'il y en a un, `acquisitionCodeId` : le code
-  d'acquisition de la famille du code proposé, **rendu seulement**, jamais posé. `GET` ne rend ni l'un ni l'autre.
-- **Écart de TVA** : une TVA saisie qui s'écarte de plus d'un centime de l'attendue **avertit** (`VAT_AMOUNT_DEVIATION`,
-  `line`, `details { expected, found }`, montants en chaînes), ne refuse jamais.
-- **Achat sans impôt préalable** : une ligne d'achat sans TVA à déduire (assurance, frais bancaires, fournisseur non
-  assujetti) se code, en année servie, d'un code de genre `purchase` **sans chiffre ni catégorie** (`SANSIP` du jeu
-  suisse) : taux 0, aucune ligne de TVA, aucune base déclarée, aucun chiffre du décompte ; il se propose comme tout
-  autre code (défaut du compte de charge), jamais sur une ligne qui porte une TVA saisie, ni à une date au taux de la
-  dette fiscale nette ou au taux forfaitaire (aucun impôt préalable : ni proposé, ni rendu par
-  `GET /vat-codes/proposal?context=purchase_document`, qui rend alors `vatCodeId: null`). ⚠️ **Comportement**
-  *(depuis la v0.29.0)* : à une date au taux de la dette fiscale nette ou au taux
-  forfaitaire, ce code n'est **proposé par aucun chemin** — `GET /vat-codes/proposal` avec ou sans contexte
-  (`vatCodeId: null`, `source: null`), `POST /journal-entries/vat-assistant` (`vatCodeId` et `codeSource` nuls,
-  lignes sans code), l'acceptation d'un rapprochement et des frais d'un prestataire (PayPal, Wise, Stripe : la
-  ligne de contrepartie s'écrit sans code, la revue n'affiche plus de `vat`, et un `vatCodeId: null` n'écarte plus
-  de proposition dans la trace), le recodage (`proposal.reason` = `DEFAULT_NOT_VALID`) ; un code choisi
-  explicitement n'est pas refusé pour autant. Hors assujettissement, il reste proposé (il n'exige pas
-  l'assujettissement). Jusqu'ici, ces chemins le proposaient en TDFN et au forfait. Une telle ligne ne porte
-  **jamais** de TVA : une TVA saisie supérieure à zéro, ou une ligne de TVA seule sous ce code, rend
-  `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `details { line, field }` (`vatAmount`, ou `vatCodeId` pour la TVA seule), au
-  brouillon comme à la validation d'un brouillon enregistré avant. Le pays de l'adresse du fournisseur connu et hors de Suisse et du
-  Liechtenstein, une telle ligne **avertit** — l'impôt sur les acquisitions est peut-être dû —
-  (`VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `line`, sans `details`), au brouillon comme à la validation ; jamais un refus.
-- **`warnings`** : `POST`, `PUT`, la complétion et `validate` portent `warnings: [ { code, line?, details? } ]`
-  (tableau vide si rien) ; absent de `GET`. Ceux de la validation — `VAT_DOCUMENT_NOT_CODED`,
-  `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` et les avertissements de groupe de l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line`
-  = rang de la ligne d'écriture) — sont aussi dans l'audit `supplier_invoice.validated` (`vatWarnings`).
-- **Validation** (`POST /supplier-invoices/{id}/validate`) : après les refus existants (forme, compte analytique, fournisseur,
-  comptes de charge), dans cet ordre, **sur les positions des lignes de la pièce** (`details.line`) : taux contre la
-  liste datée ; genre et juridiction — un code de genre `purchase` ou `acquisition`, suisse ; une ligne de TVA seule,
-  `purchase` seulement — sinon `400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, vatCodeId, kind, jurisdiction }` ;
-  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` (impôt préalable à une date non assujettie),
-  `VAT_CODE_NOT_VALID_FOR_METHOD` — en toute année ; puis, **année servie** seulement, `400 VAT_CODE_REQUIRED`,
-  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée ;
-  jamais un code sans impôt préalable sur une ligne qui porte une TVA saisie : `null`).
-  Viennent ensuite, **avant l'exercice** (comme le rôle du compte de TVA due d'une facture client) : code
-  d'acquisition sans taux à la date → `400 VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }` ;
-  compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle
-  attendu → `400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting:
-  "vatRecoverable" | "vatPayable", reason: "wrong_role" }` (le message nomme le compte et renvoie à un administrateur,
-  Administration → Facturation) ; l'impôt préalable se juge avant la TVA due, et un compte d'impôt préalable
-  écrit mais **absent** suspend le jugement du rôle de la TVA due : c'est son absence qui se dit, plus loin. Puis
-  l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un compte de TVA écrit
-  (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
-  consommé. Le gel des décomptes déposés tient (`409 VAT_PERIOD_FILED` ; `409 VAT_RETURN_FROZEN` à la dévalidation
-  et à l'annulation).
-- **Écriture codée** (année servie) : par ligne, la charge au débit pour sa **base nette** (code, rôle `base`) ; la
-  **part non déductible** de sa TVA (selon le code) au débit du même compte, ligne sans code ; par code, une ligne
-  `tax` au débit du compte d'impôt préalable pour la somme des parts déductibles ; une ligne de TVA seule écrit une
-  ligne `tax` à base déclarée (`vatBaseAmount`), sans ligne de base ; une acquisition écrit sa base, la déduction au
-  débit de l'impôt préalable et l'**impôt sur les acquisitions dû au crédit du compte de TVA due** (taux du code à la
-  date) ; les créanciers au crédit pour le total, **première ligne au crédit**. `vat_group` numérote les codes dans
-  l'ordre de leurs identifiants ; une part nulle n'est jamais écrite. La dette (règlement, lot, règlement groupé,
-  lettrage) se lit sur la première ligne au crédit **sans code TVA**.
-- **Années non servies** (TDFN, taux forfaitaire, contre-prestations reçues) : l'écriture d'avant cette release
-  (charges, impôt préalable agrégé sans code, créanciers), avec `VAT_DOCUMENT_NOT_CODED` (`details.reason`), et
-  `details.uncountedLines: [ { position, form: "acquisition" | "vat_only" } ]` quand la pièce porte des lignes
-  d'acquisition ou de TVA seule (écrites en charges ordinaires, sans impôt sur les acquisitions). Date non assujettie :
-  même écriture, sans avertissement. Les codes saisis restent sur les lignes.
-- **Réponses** : chaque ligne rend `vatCodeId`, `vatAmount`, `declaredBaseAmount` et, calculés à la date de la pièce,
-  `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` (`null` s'ils ne se
-  calculent pas). ⚠️ Ces parts sont **recalculées à chaque lecture** (codes, part déductible, réglage de l'année et
-  taux à la date de la pièce tels qu'ils sont au moment du `GET`), **non lues dans l'écriture** : si la part
-  déductible d'un code ou le réglage de l'année change après la validation, elles ne disent plus ce que l'écriture
-  d'une pièce validée porte — l'écriture fait foi. La pièce rend `supplierVatNumber` — le numéro TVA du contact, **lu à la lecture** (rien n'est figé)
-  —, absent si le contact n'en a pas. Le serveur MCP (`kesh_facture_fournisseur`) rend le **net** de chaque ligne.
-- **Complétion** (`POST /imported-supplier-invoices/{id}/complete`) et `PUT` d'un brouillon né de la complétion :
-  `AMOUNT_MISMATCH` (`details { expected, actual }`) compare le montant du QR au **brut** des lignes résolues ; une
-  acquisition envoyée avec un `vatRate` non nul compte au montant facturé.
-- **Proposition par la route** : `GET /vat-codes/proposal?context=purchase_document&accountId=…&date=…` rend la
-  proposition de l'enregistrement **sans connaître la TVA de la ligne** : elle peut rendre le code sans impôt
-  préalable, que l'enregistrement ne pose pas sur une ligne qui porte une TVA (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED` si
-  le client l'y applique) ; `accountId` requis, `productId` refusé (`400 VALIDATION_ERROR`).
-
 ### Les lignes d'une facture client — le type de ligne (`lineType`)
 
 *(Depuis la v0.20.0, [#1242](https://github.com/guycorbaz/kesh/issues/1242).)* Les lignes d'une facture client portent un type depuis la v0.20.0 : `priced` (ligne chiffrée — la seule forme d'avant, article du catalogue comme saisie libre), `comment` (texte seul) ou `heading` (titre de section). **Toutes les lignes existantes sont `priced`** ; aucune facture ni aucun avoir existant ne change.
@@ -1237,6 +1302,56 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 - **Réponses** : chaque ligne de facture (`POST`, `PUT`, `GET /invoices/{id}`, `validate`, `unvalidate`, règlements) et chaque ligne d'avoir porte `lineType` ; c'est le seul ajout. Un avoir reprend le type et la position de chaque ligne de sa facture.
 - **Exports** : les CSV `invoice_lines.csv` et `credit_note_lines.csv` de l'export global gagnent la colonne `line_type`, **en dernière position** — aucune colonne existante ne se décale.
 - **Serveur MCP** : la sortie de l'outil `kesh_facture` gagne, sur **chaque** ligne, la clé `typeLigne` (`priced`, `comment` ou `heading`), facture existante comprise — un ajout de clé, sans effet sur un consommateur qui ignore les clés inconnues. ⚠️ **Une exception** : la clé alourdit chaque ligne d'environ 29 octets, et la sortie d'un outil reste plafonnée à 24 576 octets ; une très longue facture qui passait de justesse en v0.19.1 peut être refusée « trop volumineuse ». Sur des lignes minimales, le plafond passe d'environ 94 à 84 lignes ; des descriptions plus longues l'abaissent encore. Les factures courantes (quelques lignes) ne sont pas touchées ; la pagination des lignes est suivie par [#1347](https://github.com/guycorbaz/kesh/issues/1347).
+
+### Les pièces d'une année en contre-prestations reçues — rôles différés
+
+*(Depuis la release de l'Epic 87 ; changement du contrat pour les années réglées en contre-prestations reçues
+seulement.)* Une pièce datée d'une année réglée en **contre-prestations reçues** (`consideration: "received"`) en
+**méthode effective** est codée comme en convenu (mêmes contrôles, `VAT_CODE_REQUIRED` compris), puis sa validation
+écrit la **base** en `base_deferred` et la **TVA** en `tax_deferred` sur le **compte différé** : rôle
+`VatPayableDeferred` (*TVA due sur créances ouvertes*) pour `POST /invoices/{id}/validate` et la dette d'une
+acquisition, `VatRecoverableDeferred` (*Impôt préalable sur dettes ouvertes*) pour
+`POST /supplier-invoices/{id}/validate`. La **TVA d'importation** n'est jamais
+différée : toute ligne de TVA seule à base déclarée (sa forme, admise sous tout code `purchase`) reste en `tax` sur le
+compte d'impôt préalable, déductible dans la période de la décision de taxation — une TVA seule saisie pour un autre
+motif aussi. Le mode se lit **à la date de la pièce**. Montants, comptes de produit et de
+charge, codes, groupes, bases déclarées et ordre des lignes sont ceux du convenu ; la créance reste la première ligne,
+l'arrondi la dernière. Le formulaire et la concordance ne comptent jamais une ligne différée : c'est le règlement qui
+fera naître la TVA dans la période du paiement. Une année en TDFN ou au taux forfaitaire n'est pas concernée :
+réglée en reçu, ses pièces s'écrivent sans code (`VAT_DOCUMENT_NOT_CODED`, raison `received`) ; réglée en convenu,
+elles s'écrivent TVA comprise (« TDFN et taux forfaitaire », plus haut).
+
+- **Le compte différé** : celui, **unique**, de la société qui porte le rôle, actif, imputable, en CHF. Aucun →
+  `400 VAT_DEFERRED_ACCOUNT_MISSING`, `details { accountRole }` ; plusieurs → `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS`,
+  `details { accountRole, accountIds }` (triés). Rien n'est écrit, aucun numéro consommé. Une pièce sans TVA
+  (exonérée, exportation) n'en demande aucun. Les comptes de TVA due et d'impôt préalable des réglages restent
+  exigés et leur **rôle** reste jugé (`CONFIGURATION_REQUIRED`, `DESIGNATED_ACCOUNT_WRONG_TYPE`,
+  `SUPPLIER_VAT_ACCOUNT_INVALID`) : le règlement y transférera la TVA. **Ordre des refus** : contrôles des codes,
+  rôle du compte de TVA des réglages, exercice, compte de TVA des réglages absent, **puis** le compte différé, puis la
+  garde des comptes des réglages écrits.
+- **L'avoir** (`POST /credit-notes`). Une vente écrite **en reçu** se contre-passe en rôles différés, sur ses comptes —
+  la TVA sur le compte différé **de la vente**, même si le rôle a changé de compte depuis —, **quelle que soit la date
+  de l'avoir**, tant que la vente n'a pas été reportée par une transition de mode : sa TVA n'a jamais été déclarée,
+  l'avoir la solde là et le formulaire ne compte ni l'une ni l'autre. Une vente codée écrite **en convenu** se contre-passe sur
+  ses comptes (TVA due), quelle que soit la date de l'avoir. Une facture dont une transition convenu ↔ reçu est vivante refuse
+  l'avoir (`409 VAT_TRANSITION_POSTED_FOR_PIECE`, § « Transition convenu ↔ reçu »). Le repli
+  (`VAT_DOCUMENT_NOT_CODED`) s'écrit sans code sur les comptes de la vente tels que lus.
+- **Le gel** : une ligne différée est une ligne codée — une pièce datée d'une période de TVA déposée suit la règle
+  commune des écritures codées (aujourd'hui `409 VAT_PERIOD_FILED`), sans règle propre au reçu ; les gels de compte
+  et d'exercice s'appliquent tels quels. L'annulation d'une facture
+  fournisseur recopie les rôles et comptes différés ; la dévalidation supprime les écritures.
+- **La saisie** (`POST`/`PUT /journal-entries`, attributs de ligne) refuse toujours les rôles différés
+  (`VAT_ROLE_DEFERRED_NOT_SUPPORTED`).
+- **Le journal d'audit** *(ajout, toutes années)* : `invoice.validated`, `credit_note.created` et
+  `supplier_invoice.validated` portent l'objet **`journalEntry`**, même forme que les détails de
+  `journal_entry.created` — `{ id, entryNumber, entryDate, journal, description, version, lines: [{ lineOrder,
+  accountId, debit, credit, projectId, foreign?, vat? }] }`, `vat` (`{ codeId, role, group, baseAmount? }`) sur les
+  lignes codées seulement. `credit_note.created` et `supplier_invoice.validated` l'**ajoutent** (`journalEntryId`
+  reste) ; celui d'`invoice.validated` gagne `version`, `projectId`, `foreign` et `vat`, aucune clé retirée ni
+  renommée.
+- **`GET /vat-settings`** porte `deferredAccounts` : `{ payable: { status, accountIds }, recoverable: { … } }`,
+  `status` = `ok` (un compte, `accountIds: [id]`), `missing` (`[]`) ou `ambiguous` (tous, triés) — le compte que
+  retiendrait la validation, quel que soit le réglage des années.
 
 ### Le total TVA comprise — tri des factures et TTC d'un avoir
 
@@ -1345,9 +1460,273 @@ Corps : `{ "version": n }` — le verrou optimiste. Réponse : la facture, même
 
 ⚠️ **Un brouillon qui porte déjà un numéro ne change pas d'exercice** : `PUT /invoices/{id}` refuse une date hors de l'exercice qui a émis le numéro (`INVOICE_NUMBER_FISCAL_YEAR_MISMATCH`, `409`).
 
+### Règlements d'une facture en contre-prestations reçues
+
+*(Depuis la release de l'Epic 87 ; ⚠️ changement du contrat pour une facture écrite en rôles différés **seulement** —
+rien ne change pour une facture en convenu.)* Le règlement d'une facture dont l'écriture de vente porte des lignes
+différées (validée dans une année réglée en contre-prestations reçues) fait **naître** sa TVA : l'écriture du
+règlement (`POST /invoices/{id}/settlements`), du solde (`POST /invoices/{id}/write-off`), du rapprochement
+(`POST /reconciliation/accept`, propositions `invoice` et `invoice_group`) porte, **à la fin** de ses lignes, un
+**transfert** par code TVA :
+
+- code imposé : `D compte différé` (`tax_deferred`) / `C compte de TVA due des réglages` (`tax`), même code, un groupe
+  par code, **base déclarée** (`vatBaseAmount`) = la base réglée sur les deux lignes, montant = l'impôt réglé ;
+- code sans impôt (exonéré, exportation, hors champ) : `D compte de produit` (`base_deferred`) / `C même compte`
+  (`base`), même code, même groupe — la base réglée se reclasse.
+
+Les parts se calculent **au prorata du montant réglé sur le reste dû**, appliqué au **reste** différé de la facture
+lu au grand livre (vente, avoir, règlements en cours), arrondies au centime ; un règlement qui n'est pas le dernier
+laisse au moins un centime de chaque reste ; le **dernier** règlement (celui qui solde la facture) écrit le reste
+exact : le différé de la facture revient à zéro. C'est le grand livre de la pièce qui décide, non le mode de l'année
+du règlement : une facture en convenu réglée dans une année en reçu n'a pas de transfert ; une facture différée réglée
+dans une année en convenu en a un. Un règlement groupé transfère le reste exact de chaque facture différée (groupes
+numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
+
+- **Le solde** : escompte et perte **éteignent** le différé sans déclarer de TVA (la part n'est jamais reçue) —
+  `D nature (montant − impôt éteint)`, `D compte différé` (`tax_deferred`, base déclarée), `C débiteurs`, aucune
+  ligne sur la TVA due, aucun avertissement `vatWarnings` ; `writeOffVat` porte, par code, l'impôt et la base
+  éteints (`vatCodeId`, `ratePercent` = taux de la ligne de facture du code). Frais bancaires et reste d'arrondi font
+  naître le reste (transfert), `writeOffVat` vide. *(Ajout de la même release)* Quand l'historique des taux ne rend pas
+  le taux du code à la date de la facture (taux désactivé depuis, par exemple), `ratePercent` se **déduit de la part**
+  (impôt / base), **sans être arrondi** au taux légal le plus proche : une petite part peut donner un taux à plusieurs
+  décimales ; l'impôt et la base restent exacts (de même dans `vatShares` de `GET /invoices/{id}/settlements`).
+- **Solde d'une pièce à deux transitions vivantes** (convenu → reçu → convenu) : l'escompte et la perte sont refusés
+  `409 SALE_VAT_NOT_FOUND`, rien d'écrit — limite connue, aucun contournement dans Kesh.
+- **Les annulations** (règlement, solde, dé-rapprochement d'une facture ou d'un groupe) contre-passent l'écriture,
+  transfert compris (transfert inversé) ; datées de l'origine, elles suivent le gel ci-dessous. *(Ajout additif de
+  la même release)* : la réponse de `POST /invoices/{id}/settlements/{settlementId}/cancel` porte `warnings` (tableau
+  vide si rien) ; `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`, `details { tax, year, period, side }`, quand l'annulation
+  remet au différé une TVA (`tax`, la part de cette annulation, non le reste différé de la facture) alors qu'une
+  transition reçu → convenu d'une année postérieure au règlement est passée (`year`, `period` = 1, la période de la transition) : cette TVA n'est pas
+  comptée à cette période ; elle l'est à celle du règlement suivant de la pièce, que Kesh transfère. Une correction
+  écrite à la main la ferait compter deux fois.
+  L'annulation n'est jamais refusée pour lui ; la concordance de l'année le montre (`remaining_after_transition`)
+  tant que la pièce reste ouverte : l'écart s'efface au règlement suivant, qui compte la TVA à sa propre période, et
+  rien ne dit alors que la période de la transition la manquait. Limites connues : aucun avertissement quand la
+  transition de l'année a été confirmée **sans écriture** (proposition vide) — la concordance signale alors la
+  transition comme à passer ; et une pièce dont l'écriture d'origine est **au convenu** (convenu → reçu → convenu),
+  dont un encaissement de l'année en reçu est annulé ensuite, se voit à la concordance mais n'est pas signalée
+  `redeferral_required`.
+  La réponse du **dé-rapprochement** (`POST /reconciliation/transactions/{id}/cancel`, champ `warnings`) et celle de
+  l'**annulation du paiement d'une facture fournisseur** (`POST /supplier-invoices/{id}/settlement/cancel`, champ
+  `warnings`) le portent de même, tableau vide si rien ; pour un règlement groupé dé-rapproché, `tax` est le total
+  de l'écriture du groupe, sans répartition par pièce (`cancelledInvoices` nomme les pièces). `side` dit le côté :
+  `sale` (TVA due ; pour une facture fournisseur, l'impôt sur les acquisitions), `purchase` (impôt préalable) ; une
+  entrée par côté qui remet de la TVA (montant strictement positif), si bien qu'une facture fournisseur
+  d'**acquisition** en rend **deux**, `sale` puis `purchase` — `sale` seul quand l'impôt préalable déductible est
+  nul (part déductible à 0 %). Les réponses de **validation** d'une facture client et d'une facture fournisseur le portent
+  aussi dans leurs `warnings` (et à l'audit), quand la pièce, datée d'une année en contre-prestations reçues, est
+  validée (ou revalidée) après une telle transition : `tax` est la TVA que son écriture porte au compte différé ;
+  la validation d'une facture fournisseur d'acquisition rend de même deux entrées, `sale` puis `purchase`, ou `sale`
+  seul sans impôt préalable déductible. Une
+  lecture impossible ne fait échouer ni l'annulation, ni le dé-rapprochement, ni la validation : l'avertissement
+  manque alors.
+- **Refus neuf** : `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { invoiceId, vatCodeId, vatCode, taxRemaining,
+  baseRemaining, reason }` — le différé de la facture ne permet pas d'écrire un transfert juste (`reason` :
+  `negative_remaining`, `tax_without_base`, `base_without_tax`, `several_deferred_accounts`, `wrong_side`,
+  `grouped_settlement`) ; il naît d'un compte différé dont le rôle a été retiré ou changé (`wrong_side`), de lignes
+  différées que Kesh n'a pas écrites ainsi (les attributs de ligne ne les recodent pas), ou (`grouped_settlement`) d'une facture
+  encore due qui porte un règlement groupé, un règlement antérieur au groupe ayant été annulé — défaire le
+  rapprochement du groupe ; pour ce motif, `vatCodeId` est le premier code de la facture (son code imposé de plus
+  petit identifiant, sinon son code sans impôt de plus petit identifiant) et `taxRemaining` /
+  `baseRemaining` ses restes **hors règlement groupé** (vente, avoir, règlements unitaires en cours) — le reste réel,
+  groupe compris, n'est justement pas calculable. Une facture en convenu dans cet état se règle comme avant. Dans un rapprochement, en
+  `failed[]` (`200`), mêmes `details` ; au groupe, refus du groupe de même forme. *(Ajout de la même release)* Le
+  message (`error.message`, et le libellé d'un `failed[]` à l'écran) dit la cause et le geste **par motif** :
+  `wrong_side`, rendre au compte différé le rôle *TVA due sur créances ouvertes* dans le *Plan comptable* (champ *Rôle*
+  du compte), puis régler ; `several_deferred_accounts`, ne laisser ce rôle qu'au compte qui porte le différé des
+  autres factures ; `grouped_settlement`, défaire ce règlement de plusieurs factures ; les autres, dévalider puis revalider la
+  facture si rien ne l'empêche (les empêchements sont nommés), sinon faire vérifier ce point. `details` ne change pas.
+- **Refus existants désormais possibles** pour une telle facture : `409 VAT_PERIOD_FILED` (un règlement ou son
+  annulation datés d'une période de TVA déposée — un règlement en convenu, sans ligne codée, passe) ; le compte de
+  TVA due des réglages absent, archivé ou non imputable (`400 CONFIGURATION_REQUIRED`), d'un autre type ou sans le rôle
+  `VatPayable` (`400 DESIGNATED_ACCOUNT_WRONG_TYPE`, `expectedRole` / `actualRole` pour le rôle), égal à la créance
+  (`400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, `details.role = "vat_payable"`) ; dans le `failed[]` d'un
+  rapprochement et d'un groupe : `CONFIGURATION_REQUIRED` à `details { role: "VatPayable", context: "vat_transfer" }`,
+  `DESIGNATED_ACCOUNT_WRONG_TYPE` à `details { rejected: [ … ] }` ; `400 VAT_CODE_NOT_REGISTERED` (un règlement daté
+  d'un jour non assujetti) et, dans une année en TDFN ou au taux forfaitaire, `400 VAT_CODE_NOT_VALID_FOR_METHOD` ou
+  `400 VAT_TAX_LINE_NOT_ALLOWED` à `details { line, reason: "deferred_document" }` (voir plus bas), angles morts
+  écrits au manuel ; `ACCOUNT_FROZEN` sur le compte différé ou de TVA ; `INACTIVE_OR_INVALID_ACCOUNTS` si le compte
+  différé de la vente a été archivé.
+- **Fin de l'assujettissement avec des factures ouvertes** (limite connue) : un encaissement — ou, côté fournisseur, un
+  paiement (`POST /supplier-invoices/{id}/pay`) — daté après la fin de l'assujettissement est refusé `400
+  VAT_CODE_NOT_REGISTERED`. Le chemin éprouvé : **avant le dépôt du dernier décompte**, régler chaque facture ouverte
+  **pour tout son reste dû**, `settlementType: "internal_account"`, daté au plus tard du dernier jour assujetti, sur un
+  compte de bilan créé pour cela (une créance pour les factures clients, une dette pour les factures fournisseur) : la
+  TVA différée passe dans le dernier décompte, la facture est payée et quitte la balance âgée ; puis, quand l'argent
+  arrive ou part, une écriture banque contre ce compte, hors facture, à laquelle se rattache la transaction bancaire.
+  Le chemin se ferme par `400 PERIOD_LOCKED` (écritures verrouillées à cette date) et `409 VAT_PERIOD_FILED` (dernier
+  décompte déposé : le rectifier). Une créance ainsi réglée et jamais encaissée : Kesh n'écrit aucune perte, et après
+  la fin de l'assujettissement aucune période ne porte la correction — à faire vérifier.
+- **TDFN et taux forfaitaire** (limite connue) : pour une facture en attente **qui porte de la TVA**, client ou
+  fournisseur, le règlement, le solde du reste (`write-off`) et le paiement datés d'une année en TDFN ou au taux forfaitaire sont refusés, rien n'est écrit : `400 VAT_CODE_NOT_VALID_FOR_METHOD` quand le code n'est pas valable pour
+  la méthode (les codes imposables du jeu suisse, valables en méthode effective seulement), `400
+  VAT_TAX_LINE_NOT_ALLOWED` sinon ; dans les deux cas `details { line, reason: "deferred_document" }` et le même
+  message. Au rapprochement, seul ou en groupe, le même code et les mêmes `details` dans `failed[]`. La confirmation d'un lot
+  (`POST /payment-batches/{id}/confirm`) qui contient une telle facture est refusée **en entier**, avec les mêmes
+  `details`, sans nommer la facture. Passent : l'avoir
+  de la facture (sans code, `sale_method_differs`), et le règlement ou le solde d'une facture en attente sans TVA
+  (exportation, vente exclue). Le chemin éprouvé est celui de la fin de l'assujettissement : régler pour tout le reste
+  dû, `settlementType: "internal_account"`, au plus tard le 31 décembre de la dernière année en méthode effective, sur
+  un compte de bilan créé pour cela, puis passer l'argent reçu ou payé contre ce compte ; il se ferme de même
+  (`PERIOD_LOCKED`, `VAT_PERIOD_FILED`). Une facture prise dans un lot de paiement en sort d'abord : `cancel` si le
+  fichier n'a jamais été téléchargé, sinon `release` ou `cancel-declared`, par un administrateur en session.
+- **L'audit** : `invoice.paid`, `invoice.partially_settled`, `invoice.written_off`, `reconciliation.accepted` (dans
+  l'entrée de chaque facture pour un groupe) portent, **seulement quand un transfert est écrit**, la clé
+  `vat_transfer` : `[{ vat_code_id, kind: "transfer" | "reclass" | "extinguished", deferred_account_id?,
+  vat_account_id?, account_id?, tax?, base }]`.
+
+**Factures fournisseur** *(depuis la release de l'Epic 87)* — ⚠️ changement de contrat **pour une facture fournisseur
+écrite en rôles différés seulement** (validée dans une année en contre-prestations reçues) ; rien ne change en
+convenu. Le paiement — fiche (`POST /api/v1/supplier-invoices/{id}/pay`), confirmation d'un lot
+(`POST /api/v1/payment-batches/{id}/confirm`), rapprochement (`proposalType: "supplier_invoice"`), paiement groupé —
+transfère dans son écriture, par code, l'impôt préalable **déductible** du compte différé
+(`VatRecoverableDeferred`) vers le compte d'impôt préalable des réglages : `D impôt préalable` (`tax`) / `C compte
+différé` (`tax_deferred`), même code, même groupe, base déclarée ; la part non déductible, écrite à la charge à la
+validation, n'est pas touchée. Un code sans impôt reclasse sa base (`D charge` `base` / `C charge` `base_deferred`).
+Une **acquisition** différée transfère aussi sa dette, `D compte différé` (`VatPayableDeferred`, `tax_deferred`) /
+`C TVA due` (`tax`), même base déclarée. Un paiement fournisseur solde toujours la facture : le transfert est le reste
+exact, le différé de la facture revient à zéro ; les lignes de transfert sont ajoutées en fin d'écriture (après
+l'arrondi et l'écart d'un groupe). La TVA d'importation (base déclarée) n'est jamais différée : son paiement ne
+transfère rien. L'annulation du paiement et le dé-rapprochement contre-passent le transfert.
+- **Refus neuf** : `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` à l'annulation d'une facture **payée** dont le
+  paiement a transféré l'impôt préalable (`POST /api/v1/supplier-invoices/{id}/cancel`), annoncé par
+  `cancelBlockedBy` ; il se lève en annulant d'abord le paiement (son annulation, ou le dé-rapprochement — du groupe
+  entier pour un membre d'un paiement groupé), puis la facture. Une facture payée en convenu s'annule comme avant
+  (paiement détaché).
+- **Refus désormais possibles** au paiement et à son annulation : `409 VAT_PERIOD_FILED` (période de TVA déposée) ;
+  `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { supplierInvoiceId, vatCodeId, vatCode, taxRemaining,
+  baseRemaining, reason }` (`grouped_settlement` et `wrong_side` ne s'y produisent pas) ; le compte d'impôt préalable
+  — ou, pour une acquisition, le compte de TVA due — des réglages absent, archivé ou non imputable
+  (`400 CONFIGURATION_REQUIRED`), d'un autre type ou sans son rôle
+  (`400 DESIGNATED_ACCOUNT_WRONG_TYPE`), égal au compte créanciers de la facture
+  (`400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, `claim: "payable"`, `role: "vat_recoverable"` ou
+  `"vat_payable"`) ; `ACCOUNT_FROZEN`. Un compte de TVA n'est lu que si une part imposée existe : une facture dont
+  tous les codes sont sans impôt se paie sans compte d'impôt préalable désigné. La confirmation d'un lot est refusée
+  **en entier** si une facture l'est. Dans le `failed[]` d'un rapprochement et d'un groupe : `CONFIGURATION_REQUIRED`
+  à `details { role: "VatRecoverable" | "VatPayable", context: "vat_transfer" }` (et non
+  `BANK_ACCOUNT_NOT_CONFIGURED`), `DESIGNATED_ACCOUNT_WRONG_TYPE` à `details { rejected: [ … ] }`,
+  `VAT_DEFERRED_BALANCE_INCONSISTENT` aux `details` ci-dessus, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` sans
+  `bankAccountId` ; au groupe, le groupe entier est refusé, `details.supplierInvoiceId` nommant la facture.
+- **L'audit** : `supplier_invoice.paid` porte, **seulement quand un transfert est écrit**, `vatTransfer` (camelCase :
+  `[{ vatCodeId, kind: "transfer" | "reclass", deferredAccountId?, vatAccountId?, accountId?, tax?, base }]`), chaque
+  membre d'un groupe le sien ; `reconciliation.accepted` d'un groupe porte `vat_transfer`, le total du groupe par code.
+
+### Transition convenu ↔ reçu — `GET|POST /api/v1/vat-transitions/{year}`
+
+*(Depuis la release de l'Epic 87.)* Quand le mode de décompte change d'une année à la suivante (contre-prestations
+convenues ↔ reçues, méthode effective les deux années), Kesh **propose** les corrections de l'art. 106 OTVA sur les
+créances et les dettes ouvertes au 31 décembre de l'ancienne année, et les **écrit une fois** quand l'utilisateur les
+confirme. `year` est la première année du nouveau mode (`N`).
+
+| Changement | Factures client ouvertes | Factures fournisseur ouvertes | Suite |
+|---|---|---|---|
+| convenu → reçu | la TVA de la part encore due est retirée du compte de TVA de la vente et portée au compte différé (`D` TVA due `tax` / `C` différé `tax_deferred`, base déclarée) ; un code sans impôt reclasse sa base `base → base_deferred` ; au formulaire de la première période de `N` : chiffre 235 | l'impôt préalable déduit est repris et porté au différé (`D` différé / `C` impôt préalable) | le règlement en `N` transfère la TVA, déclarée alors une seule fois au total |
+| reçu → convenu | le reste différé **entier** est transféré (`D` différé / `C` TVA due désignée), forme d'un transfert de règlement ; chiffres 200 et 3xx | l'impôt préalable différé est déduit | le règlement en `N` n'écrit aucun transfert |
+
+- **`GET`** — tout rôle, clés d'API comprises ; aucune écriture, aucune trace. Réponse `200` : `{ year, direction,
+  reason, entryDate, posted, proposal, blockers }`. `direction` : `agreed_to_received`, `received_to_agreed` ou
+  `null` ; `reason` (non nul quand aucune proposition n'est faite) : `year_not_set`, `previous_year_not_set`,
+  `same_consideration` (même mode — et, quelle que soit la méthode, même méthode et même mode : rien ne change),
+  `method_not_served` (TDFN ou taux forfaitaire dont la méthode ou le mode change, ou changement de méthode : non
+  servis). `entryDate`
+  vaut le 1er janvier de `N`. `posted` (`{ postedAt, postedBy, entries: [{ journalEntryId, entryNumber, pieceKind,
+  pieceId, pieceLabel? }], redeferrals }`, `pieceLabel` le numéro de la pièce, absent si elle n'en a pas — *ajout additif de la
+  même release* ; `redeferrals`, liste éventuellement vide, *ajout additif de la même release*, ci-dessous) est servi dès qu'une transition est active pour l'année, quel que soit `reason` ; `proposal` est
+  alors `null`. `proposal` : `{ fingerprint, pieces: [{ kind, id, label, due, lines: [{ accountId, accountNumber,
+  debit, credit, vat: { codeId, role, group, baseAmount } }] }], ignored: [{ kind, id, label, reason, toReverse? }], totals: {
+  taxDue, inputTax } }` — `kind` `invoice` ou `supplierInvoice` ; `ignored[].reason` : `not_coded` (pièce sans code,
+  à recoder d'abord), `already_deferred` (reste différé déjà présent), `inconsistent_remaining` (différé incohérent),
+  `redeferral_required` (*ajout additif de la même release* : pièce à re-différer, ci-dessous ; l'entrée porte alors
+  `toReverse`) ;
+  `totals` signés, à deux décimales : négatifs pour `agreed_to_received`, positifs pour `received_to_agreed`. Une ligne
+  dont le compte cible n'est pas résolu porte `accountId` et `accountNumber` à `null`. `blockers` (liste close, ordre
+  fixe ; chacun est un refus que la `POST` rendrait) : `year_not_started`, `vat_payable_account_missing`,
+  `vat_recoverable_account_missing`, `deferred_account_missing`, `deferred_account_ambiguous`,
+  `fiscal_year_unavailable`, `period_filed`, `not_registered_at_date`.
+- **`POST`** — Administrateur et Comptable, clé `read-write` ; corps `{ "proposalFingerprint": "…" }` (l'empreinte
+  lue). Dans une transaction, sous les verrous de la société, du réglage de l'année et des pièces : refus `400
+  VAT_TRANSITION_NOT_APPLICABLE` (`details { reason }`, les valeurs ci-dessus et `not_registered_at_date`), `409
+  VAT_TRANSITION_NOT_YET_DUE` avant le 1er janvier de `N`, au jour de Zurich (`details { year, entryDate }`), `409
+  VAT_TRANSITION_ALREADY_POSTED` (`details { year, entries }`), `409 VAT_TRANSITION_PROPOSAL_CHANGED` (`details {
+  year }` : la proposition recalculée sous les verrous n'a plus la même empreinte — relire) ; puis les refus des
+  comptes (`VAT_DEFERRED_ACCOUNT_MISSING`, `VAT_DEFERRED_ACCOUNT_AMBIGUOUS`, `CONFIGURATION_REQUIRED`,
+  `DESIGNATED_ACCOUNT_WRONG_TYPE`) et ceux de la création d'écriture (`400 FISCAL_YEAR_INVALID`, `409
+  VAT_PERIOD_FILED`, `ACCOUNT_FROZEN`…). Le premier refus annule tout. Sinon : **une écriture par pièce**, datée du
+  1er janvier de `N`, journal OD, libellé « Transition TVA {N} (art. 106 OTVA) — {pièce} » dans la langue comptable ;
+  la `version` de chaque pièce corrigée est incrémentée (un geste préparé sur la version d'avant rend `409
+  OPTIMISTIC_LOCK_CONFLICT`) ; et une entrée d'audit `vat_transition.posted` (`entity_type = vat_year`, `entity_id = N`, acteur clé comprise ;
+  `details { year, direction, fingerprint, entries, totals, ignored }`). Réponse `201` : la vue relue (`posted`
+  rempli) ; une proposition vide rend `200`, rien d'écrit. Rejouée sur interblocage.
+- **Pièces à re-différer** *(ajout additif de la même release)* — une pièce écrite en contre-prestations reçues, passée
+  au convenu par une transition reçu → convenu encore vivante, et toujours ouverte à la transition convenu → reçu
+  suivante : sa TVA a été déclarée comme en convenu et elle devrait revenir au différé. **Kesh ne la re-diffère pas** et
+  n'écrit rien pour elle : il la signale dans `ignored[]`, `reason: "redeferral_required"`, avec `toReverse: [{ side,
+  vatCodeId, vatAccountId, base, tax }]` — par côté (`sale`, `purchase`) et par code, la TVA et la base en cause, au
+  prorata du reste dû actuel, chaînes à deux décimales ; `vatAccountId` est le compte ordinaire où la transition
+  vivante a passé la TVA de ce code (`null` pour un code sans impôt, `tax` à zéro) ; une acquisition porte deux
+  entrées, la base sur une seule ; une TVA d'importation n'y figure pas. La pièce ne bloque rien : la confirmation
+  passe les autres pièces. Tant que rien n'est confirmé, `toReverse` se recalcule à chaque lecture, et la pièce quitte
+  la liste une fois soldée ; `toReverse` n'entre pas dans `fingerprint` : un paiement entre la lecture et la
+  confirmation change le montant figé sans `VAT_TRANSITION_PROPOSAL_CHANGED`. À l'arrondi près, `toReverse` peut
+  différer d'un centime de ce que la transition a écrit ; un écart de sens contraire n'est pas signalé. À la
+  confirmation, le signalement se **fige** dans l'audit `vat_transition.posted` (les entrées `redeferral_required` de
+  `details.ignored[]` portent `label` et `toReverse`) et la vue de la transition passée le relit dans
+  `posted.redeferrals[]` (même forme qu'une entrée d'`ignored[]`) : les montants restent ceux du jour de la
+  confirmation, même après un paiement. Une année dont les seules pièces sont signalées n'a rien à confirmer : la
+  proposition reste servie avec le signalement, `posted` absent. Limite connue : une correction faite à la main après
+  le signalement n'est vue d'aucune transition reçu → convenu ultérieure (la pièce, au reste nul, n'y est pas
+  proposée).
+- **Annulation** : par la contre-passation ordinaire de chaque écriture (`POST /journal-entries/{id}/reverse`). Une
+  écriture de transition ne se modifie ni ne se supprime, et ses attributs de TVA ne se recodent pas (`PUT`, `DELETE`,
+  `PATCH …/line-attributes`, lots du recodage et de l'appariement : `409 VAT_TRANSITION_ENTRY`, par élément dans
+  `failed[]` pour un lot ; annoncé par `modificationBlockedBy`) ; sa contre-passation est gelée comme toute
+  contre-passation (`IS_A_REVERSAL`), et ses attributs de TVA ne se recodent pas non plus (`VAT_TRANSITION_ENTRY`).
+  Une transition dont toutes les écritures sont contre-passées n'est plus active : elle se propose de nouveau. ⚠️
+  Contre-passer la transition d'une pièce que des règlements ont suivie fausse la TVA : l'annuler avant tout
+  règlement des pièces.
+- ⚠️ **Gestes refusés sur une pièce transitionnée** : l'avoir (`POST /credit-notes`), la dévalidation (`POST /invoices/{id}/unvalidate`),
+  l'annulation (`POST /supplier-invoices/{id}/cancel`) et le repassage en brouillon
+  (`POST /supplier-invoices/{id}/unvalidate`) rendent `409 VAT_TRANSITION_POSTED_FOR_PIECE`, `details { pieceKind,
+  pieceId, journalEntryIds }`, dès qu'une écriture de transition de la pièce est vivante — deux transitions qui
+  s'annulent en somme (convenu → reçu → convenu) comprises — ou qu'une transition retouchée contribue encore à son
+  différé ; la fiche d'une facture fournisseur l'annonce (`cancelBlockedBy`). Contre-passer d'abord les écritures
+  de transition de la pièce.
+- ⚠️ **Après la contre-passation** (datée du jour), pour une pièce **écrite en contre-prestations convenues**
+  (transition convenu → reçu) : l'avoir daté **avant** la dernière contre-passation d'une écriture de transition de
+  la facture, la dévalidation de cette facture (elle supprimerait la vente à sa date), l'annulation d'une facture
+  fournisseur (datée de l'achat) et son repassage en brouillon (il supprime l'achat) rendent `409
+  VAT_TRANSITION_REVERSED_FOR_PIECE`, `details { pieceKind, pieceId, reversedOn, journalEntryIds }` — ils
+  corrigeraient la TVA dans une autre période que celle où la contre-passation l'a rendue ; la fiche d'une facture
+  fournisseur l'annonce (`cancelBlockedBy`). Le chemin : un avoir daté au plus tôt de `reversedOn` ; pour une facture
+  fournisseur, deux gestes, dans l'ordre et avant de reconfirmer la transition : le règlement par compte interne sur son
+  compte de charge (`POST /supplier-invoices/{id}/pay`, `settlementType: internal_account`), qui la clôt, puis une
+  écriture codée qui corrige l'impôt préalable au code TVA de chaque ligne (charge au débit, impôt préalable au
+  crédit, base sur la charge), tous deux datés au plus tôt de `reversedOn` ; pour un achat réparti sur plusieurs
+  comptes de charge, ou qui porte de l'impôt sur les acquisitions, ce chemin n'est pas éprouvé (le message le dit).
+  Le message de chacun de ces refus fournisseur dit le motif, les deux gestes et leur ordre *(ajout de la même
+  release)*. Une pièce **écrite en reçu** (transition
+  reçu → convenu contre-passée) n'est pas concernée : ses gestes ne touchent pas la TVA que la transition a
+  déplacée — des lignes différées, que le formulaire ne compte pas, et au besoin une TVA d'importation, jamais
+  différée, que la transition n'a pas touchée. Une pièce revalidée après la contre-passation (écriture d'origine
+  postérieure aux écritures de transition) non plus.
+- **L'avoir** (`POST /credit-notes`) d'une facture sans transition vivante (aucune, ou contre-passée) contre-passe la
+  vente sur ses comptes, quelle que soit la date de l'avoir : TVA due pour une vente en convenu, compte différé pour
+  une vente en reçu. Sous une transition vivante, dans les deux sens, il est refusé (ci-dessus) : contre-passer
+  d'abord l'écriture de transition de la facture, qui rend la TVA à son compte d'origine, puis dater l'avoir au plus
+  tôt du jour de la contre-passation.
+- Le **solde** (`POST /invoices/{id}/write-off`) d'une pièce transitionnée reçu → convenu corrige la TVA sur le compte
+  de TVA due de la ligne `tax` de son écriture de transition (non sur le compte désigné) ; transition absente ou retouchée,
+  ou plusieurs transitions vivantes sur la pièce (convenu → reçu → convenu) → `409 SALE_VAT_NOT_FOUND`, rien d'écrit.
+- Une pièce de l'ancienne année **validée après la confirmation** reste hors de la transition (valider les pièces de
+  l'ancienne année avant de confirmer).
+- L'avertissement des réglages TVA `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de **mode**
+  entre deux années en méthode effective (Kesh en propose les écritures) ; il l'est toujours pour un changement de
+  méthode, et pour un changement de mode dont l'une des deux années n'est pas en méthode effective.
+
 ### Enregistrer un règlement
 
-**`POST /api/v1/invoices/{id}/settlements`** — écriture (`read-write`), ouverte aux clés. Corps : `{ "settlementType", "bankAccountId"?, "accountId"?, "amount", "settledOn", "version" }` — `settlementType` vaut `bank_transfer` (avec `bankAccountId`, un compte bancaire lié à un compte du grand livre) ou `internal_account` (avec `accountId`, un compte du plan actif et imputable : caisse, poste, compensation) ; `amount` est positif et au centime ; `settledOn` est la date du règlement (`AAAA-MM-JJ`). Le règlement passe son écriture (`D contrepartie / C débiteurs`, journal *Banque* ou *OD*) et réduit le reste dû ; un paiement égal au reste arrondi au centime solde la facture, l'écart passant au compte de différences d'arrondi. Réponse : `{ invoice, journalEntryId, amountDueAfter, fullySettled }`, où `invoice` est la facture **à jour**, `version` comprise.
+**`POST /api/v1/invoices/{id}/settlements`** — écriture (`read-write`), ouverte aux clés. Corps : `{ "settlementType", "bankAccountId"?, "accountId"?, "amount", "settledOn", "version" }` — `settlementType` vaut `bank_transfer` (avec `bankAccountId`, un compte bancaire lié à un compte du grand livre) ou `internal_account` (avec `accountId`, un compte du plan actif et imputable : caisse, poste, compensation) ; `amount` est positif et au centime ; `settledOn` est la date du règlement (`AAAA-MM-JJ`). Le règlement passe son écriture (`D contrepartie / C débiteurs`, journal *Banque* ou *OD*) et réduit le reste dû ; un paiement égal au reste arrondi au centime solde la facture, l'écart passant au compte de différences d'arrondi. Réponse : `{ invoice, journalEntryId, amountDueAfter, fullySettled }`, où `invoice` est la facture **à jour**, `version` comprise. Pour une facture écrite en contre-prestations reçues, l'écriture porte aussi le transfert de la TVA, et des refus de plus sont possibles : § « Règlements d'une facture en contre-prestations reçues », ci-dessus *(depuis la release de l'Epic 87)*.
 
 ⚠️ **`version` est exigée** *(depuis la v0.17.6, [#951](https://github.com/guycorbaz/kesh/issues/951) — changement de contrat)* : la version de la facture lue par le client, par `GET /invoices/{id}` ou dans la réponse du geste précédent. Un corps sans elle est refusé par l'extracteur (`422`), sans rien écrire. Tout règlement incrémente la version, partiel compris : un **second envoi du même règlement sans relecture** — corps renvoyé après une réponse perdue, relance automatique, second onglet ouvert avant le premier règlement, deux envois simultanés — porte l'ancienne et est refusé en `409 OPTIMISTIC_LOCK_CONFLICT`, sans rien écrire. **Relisez la facture par `GET` avant de relancer**, et vérifiez ses règlements (`GET /invoices/{id}/settlements`) : le premier envoi a pu être écrit. Un règlement envoyé avec la version relue est un nouveau règlement, et il est accepté : la version protège du renvoi aveugle, non d'une décision prise après relecture. Deux acomptes successifs restent possibles, le second avec la `version` rendue par le premier ; le refus du trop-perçu borne toujours leur somme. Jusqu'à la v0.17.5, le champ était ignoré, et un second envoi écrivait un second règlement.
 
@@ -1368,7 +1747,7 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 
 ### Lister et annuler les règlements d'une facture
 
-**`GET /api/v1/invoices/{id}/settlements`** — lecture (`read` suffit). Les règlements de la facture, du plus ancien au plus récent : `id`, `journalEntryId`, `amount`, `settledOn`, `settlementType` (`bank_transfer` / `internal_account` / `write_off` — un solde, ci-dessous), `writeOffNature` (la nature d'un solde, `null` pour un règlement), **`feeAmount`** *(depuis la v0.29.0 ; ajout)* — la part de frais de rappel que ce règlement a encaissée, en chaîne décimale au centime (`"0.00"` sans frais, et pour un solde) ; elle n'entre pas dans `amount` et un règlement qui en porte une fait refuser l'annulation d'un rappel (`REMINDER_FEE_COLLECTED`) —, et **`cancellable`** — calculé par la fonction même qui refuserait l'annulation. Quand il vaut `false`, `cancelBlockedBy` porte le code du motif, `cancelBlockedLabel` le numéro du compte archivé — ou, *depuis la v0.21.0*, la borne du verrou (`AAAA-MM-JJ`) pour `PERIOD_LOCKED`, le règlement étant dans la période verrouillée, ou, *depuis la 85-5*, la période de TVA déposée (`AAAA-MM-JJ/AAAA-MM-JJ`) pour `VAT_PERIOD_FILED` — et `cancelBlockedDocumentId` l'identifiant de la transaction bancaire rapprochée. *Depuis la v0.21.0*, `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) n'y est plus produit. ⚠️ `cancellable` ne dit rien des **droits** de la clé : une clé `read` lit `true` et reçoit `403` à l'annulation. ⚠️ **Angle mort assumé** *(v0.13.0)* : `cancellable` ne voit pas qu'un exercice **postérieur** à l'exercice du règlement est clôturé (données antérieures à la v0.13.0 : un exercice ouvert n'est jamais suivi d'un exercice clos depuis) — il vaut alors `true` et l'annulation rend `400 LATER_FISCAL_YEAR_CLOSED` (issue [#568](https://github.com/guycorbaz/kesh/issues/568)).
+**`GET /api/v1/invoices/{id}/settlements`** — lecture (`read` suffit). Les règlements de la facture, du plus ancien au plus récent : `id`, `journalEntryId`, `amount`, `settledOn`, `settlementType` (`bank_transfer` / `internal_account` / `write_off` — un solde, ci-dessous), `writeOffNature` (la nature d'un solde, `null` pour un règlement), **`feeAmount`** *(depuis la v0.29.0 ; ajout)* — la part de frais de rappel que ce règlement a encaissée, en chaîne décimale au centime (`"0.00"` sans frais, et pour un solde) ; elle n'entre pas dans `amount` et un règlement qui en porte une fait refuser l'annulation d'un rappel (`REMINDER_FEE_COLLECTED`) —, et **`cancellable`** — calculé par la fonction même qui refuserait l'annulation. Quand il vaut `false`, `cancelBlockedBy` porte le code du motif, `cancelBlockedLabel` le numéro du compte archivé — ou, *depuis la v0.21.0*, la borne du verrou (`AAAA-MM-JJ`) pour `PERIOD_LOCKED`, le règlement étant dans la période verrouillée, ou, *depuis la v0.29.0*, la période de TVA déposée (`AAAA-MM-JJ/AAAA-MM-JJ`) pour `VAT_PERIOD_FILED` — et `cancelBlockedDocumentId` l'identifiant de la transaction bancaire rapprochée. *Depuis la v0.21.0*, `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) n'y est plus produit. ⚠️ `cancellable` ne dit rien des **droits** de la clé : une clé `read` lit `true` et reçoit `403` à l'annulation. ⚠️ **Angle mort assumé** *(v0.13.0)* : `cancellable` ne voit pas qu'un exercice **postérieur** à l'exercice du règlement est clôturé (données antérieures à la v0.13.0 : un exercice ouvert n'est jamais suivi d'un exercice clos depuis) — il vaut alors `true` et l'annulation rend `400 LATER_FISCAL_YEAR_CLOSED` (issue [#568](https://github.com/guycorbaz/kesh/issues/568)).
 
 *Depuis la v0.29.0* (additif) : chaque élément porte **`vatShares`** — la ventilation figée d'un solde, `[{ ratePercent, baseHt, vatAmount, vatCodeId }]` (montants en chaînes décimales ; `vatCodeId` : le code de la vente dont la part hérite, `null` pour une part ventilée par taux — soldes d'avant cette release, repli, facture non codée dont l'écriture de vente n'a pas été recodée ; une facture non codée dont la vente a été recodée et dont l'année du solde est servie porte, elle, le code de la vente quand ce codage réussit ; sinon `null`, avec `origin_not_coded`) ; `[]` pour un règlement, et pour un solde sans TVA corrigée (frais bancaires, reste d'arrondi, part minuscule). Une ventilation illisible rend `[]` et se journalise côté serveur ; elle ne casse pas la liste. La colonne `write_off_vat` de l'export CSV des règlements porte la même clé facultative `vatCodeId` pour les parts neuves.
 
@@ -1384,7 +1763,7 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 | Règlement rapproché d'une transaction bancaire | `MATCHED_BANK_TRANSACTION` | `409`, `details.documentId` = la transaction |
 | Compte du règlement archivé | `ACCOUNT_ARCHIVED` | `400`, `details.rejected[]` nomme les comptes |
 | L'exercice du règlement est suivi d'un exercice clôturé — la contre-passation y changerait son bilan ; état hérité de données antérieures à la v0.13.0 *(depuis la v0.13.0)* | `LATER_FISCAL_YEAR_CLOSED` | `400`, `details.fiscalYearId` / `fiscalYearName` |
-| Règlement (ou solde) dont l'écriture porte une ligne **codée** et dont la date tombe dans une **période de TVA déposée** et non rouverte — la contre-passation, qui recopie les attributs de TVA, serait refusée ; annoncé par `cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, `cancelBlockedLabel = "AAAA-MM-JJ/AAAA-MM-JJ"` (la période déposée) ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte *(depuis la 85-5)* | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` |
+| Règlement (ou solde) dont l'écriture porte une ligne **codée** et dont la date tombe dans une **période de TVA déposée** et non rouverte — la contre-passation, qui recopie les attributs de TVA, serait refusée ; annoncé par `cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, `cancelBlockedLabel = "AAAA-MM-JJ/AAAA-MM-JJ"` (la période déposée) ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte *(depuis la v0.29.0)* | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` |
 | Règlement (ou solde) dans une période verrouillée — sa date est au plus tard la borne du verrou ; un administrateur recule le verrou avant sa date *(depuis la v0.21.0 ; avant, la contre-passation était datée du jour)* | `PERIOD_LOCKED` | `400`, `details.lockedThrough` / `attempted` |
 | Solde **codé** (escompte ou perte d'une facture dont l'écriture de vente a été recodée, ou solde recodé à la main) dont la date est dans une période de TVA **déposée** et non rouverte — la contre-passation, datée du solde, recopie les codes et est refusée à sa création, après les motifs qui précèdent ; rien n'est écrit ; rouvrir le décompte d'abord *(depuis la v0.28.0 ; non annoncé par `cancellable` ni `cancelBlockedBy`)*. ⚠️ Changement de contrat : depuis la v0.28.0, l'escompte et la perte d'une facture recodée sont codés d'eux-mêmes, si bien que « solde, dépôt de la période, annulation », qui rendait `200`, rend ce refus | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` |
 | Règlement (ou solde) dont l'écriture touche un compte **gelé** à sa date, l'un ou l'autre niveau — la contre-passation, datée du règlement, est refusée à sa création, après les motifs qui précèdent ; un administrateur lève le gel d'abord *(depuis la v0.27.0 ; non annoncé par `cancellable`)* | `ACCOUNT_FROZEN` | `409`, `details` du `PUT` d'une écriture |
@@ -1400,7 +1779,9 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 
 **`POST /api/v1/invoices/{id}/write-off`** — écriture (`read-write`), ouverte aux clés comme `POST /invoices/{id}/settlements`. Corps : `{ nature, settledOn, version }`, `nature` parmi `discount` (escompte accordé), `bank_fees` (frais bancaires retenus par la banque du client), `bad_debt` (perte sur débiteur), `rounding` (reste d'arrondi, moins de 5 centimes). **Sans montant** : le serveur solde **tout** le reste dû, au reste exact, si bien que la facture est payée. La `version` de la facture est exigée — un écran périmé, ou un reste qui a changé depuis la lecture, est refusé en `409 OPTIMISTIC_LOCK_CONFLICT`. L'écriture, au journal OD, débite le compte de la nature (réglé dans *Administration → Facturation*), crédite la créance ; pour `discount` et `bad_debt`, elle débite aussi la **TVA due au prorata des taux** de la facture, **sur le compte de TVA que la vente a crédité** (lu sur l'écriture de vente, non sur le réglage du moment ; *depuis la v0.29.0*). Le solde apparaît dans la liste des règlements (`settlementType = write_off`) et s'annule comme eux. Réponse : `{ invoice, journalEntryId, amount, warnings }`.
 
-**Le solde codé** *(depuis la v0.29.0, additif)*. Pour `discount` et `bad_debt`, quand l'écriture de vente **et** la facture sont codées (chaque ligne chiffrée porte un code), la TVA corrigée est ventilée **par code** de la vente (au prorata du total de la facture, la TVA de chaque code selon la règle d'arrondi de la facture) : une ligne de TVA par code, au débit du compte de TVA de la ligne de vente de ce code (deux comptes de TVA de la vente sont donc servis chacun), avec le code de la vente, le rôle lu sur la ligne de vente, un groupe par couple (code, rôle) propre à l'écriture du solde et une **base déclarée** égale à la base de la part ; le débit du compte de la nature reste sans code pour la part taxée (il peut être une charge), et porte en plus, pour une part sans TVA, la ligne de base codée décrite plus bas. Le décompte compte la part au chiffre 235 et réduit le chiffre de vente de son taux, dans la période du solde ; une vente d'une période ancienne garde son chiffre et son taux anciens. **Repli** : quand ce codage n'est pas possible, le solde s'écrit comme avant (sans code) et **`warnings`** le dit — `VAT_DOCUMENT_NOT_CODED`, `details.reason` : `origin_not_coded` (la vente ou la facture n'est pas codée ; seulement si la société est assujettie en méthode effective à la date du solde ; *depuis la v0.29.0*, quand la facture n'est pas codée mais que son écriture de vente a été **recodée** entièrement, et **seulement si** l'année du solde est servie (méthode effective à contre-prestations convenues), le solde reprend les codes de la vente, taux par taux, sans cet avertissement), `net_tax_rate` / `flat_rate` / `received` (année du solde non servie ; facture codée seulement : une facture non codée se replie avant, avec `origin_not_coded`), `code_unusable` (un code de la vente n'est plus utilisable à la date du solde ; `details.refusal` = le code du refus, p. ex. `VAT_CODE_INACTIVE`), `purchase_code_on_sale` (⚠️ *raison neuve* : la version codée du solde porterait un code de genre `purchase` ou `acquisition` ; le solde ne recopie jamais un tel code). Une date non assujettie se replie sans avertissement. La part d'un code **sans TVA** (exportation, prestation à l'étranger, opération exclue) s'écrit en **ligne de base codée au débit du compte de la nature** (code de la vente, rôle `base`, un groupe par couple (code, rôle)), pour le montant de sa base au prorata, prélevée sur le débit de la nature : le décompte réduit le chiffre de la vente (200 et 220 pour une exportation) dans la période du solde. **Limite** : quand le compte de la nature est une **charge**, un code de vente n'y est pas admis au débit ; la part n'est alors pas reportée — **le chiffre 200 et le chiffre du code de la vente restent trop élevés de son montant** —, et le solde le dit par `VAT_DOCUMENT_NOT_CODED`, `details.reason = "untaxed_part"`, `details.codeIds` — jamais ajouté à un repli. Correction : un administrateur désigne pour la nature un compte de diminution de produit (*Administration → Facturation*, Solde du reste ; les plans livrés en proposent), puis le solde s'annule et se refait ; ou passer une écriture manuelle codée — débit d'un compte de produit, rôle `base` avec le code de la vente, crédit du compte de charge. Les bases de plusieurs parts sans TVA se répartissent au plus fort reste (règle du pied) : leur somme égale la part sans TVA du solde au centime. Une part taxée dont la TVA s'arrondit à zéro n'écrit pas de ligne et n'est pas signalée. Frais bancaires et reste d'arrondi ne sont jamais codés ni signalés. `warnings` est un tableau (vide si rien), forme `{ code, details }` ; l'audit `invoice.written_off` porte les mêmes sous `vatWarnings` (absent si vide), et `write_off_vat` y prend la clé `vatCodeId` des parts codées. Les avertissements base × taux de l'écriture (`VAT_AMOUNT_DEVIATION`…) ne sont pas repris. **Le gel des périodes de TVA déposées** juge la version codée quand la décision y arrive (vente et facture codées, année du solde servie) et qu'elle porte une ligne codée (une part de TVA, ou la base d'une part sans TVA) — **même si un code devenu inutilisable ou un code d'achat la replie ensuite** : le solde daté d'une période déposée est alors refusé (`409 VAT_PERIOD_FILED`). Un repli décidé avant (vente ou facture non codée, année non servie, date non assujettie), comme un solde codé sans aucune ligne codée, s'écrit sans code et n'est pas refusé par le gel. Le solde recodé d'une facture non codée (vente recodée, année servie) n'est pas refusé non plus : daté d'une période déposée, il se replie, avec `origin_not_coded`. **L'annulation** d'un solde codé dont la date tombe dans une période déposée est refusée de même (`409 VAT_PERIOD_FILED`), et la liste des règlements l'annonce (`cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel` ; table de l'annulation ci-dessus).
+**Le solde codé** *(depuis la v0.29.0, additif)*. Pour `discount` et `bad_debt`, quand l'écriture de vente **et** la facture sont codées (chaque ligne chiffrée porte un code), la TVA corrigée est ventilée **par code** de la vente (au prorata du total de la facture, la TVA de chaque code selon la règle d'arrondi de la facture) : une ligne de TVA par code, au débit du compte de TVA de la ligne de vente de ce code (deux comptes de TVA de la vente sont donc servis chacun), avec le code de la vente, le rôle lu sur la ligne de vente, un groupe par couple (code, rôle) propre à l'écriture du solde et une **base déclarée** égale à la base de la part ; le débit du compte de la nature reste sans code pour la part taxée (il peut être une charge), et porte en plus, pour une part sans TVA, la ligne de base codée décrite plus bas. Le décompte compte la part au chiffre 235 et réduit le chiffre de vente de son taux, dans la période du solde ; une vente d'une période ancienne garde son chiffre et son taux anciens. **Repli** : quand ce codage n'est pas possible, le solde s'écrit comme avant (sans code) et **`warnings`** le dit — `VAT_DOCUMENT_NOT_CODED`, `details.reason` : `origin_not_coded` (la vente ou la facture n'est pas codée ; seulement si la société est assujettie en méthode effective à la date du solde ; *depuis la v0.29.0*, quand la facture n'est pas codée mais que son écriture de vente a été **recodée** entièrement, et **seulement si** l'année du solde est servie (méthode effective, à contre-prestations convenues ou, *depuis la release de l'Epic 87*, reçues), le solde reprend les codes de la vente, taux par taux, sans cet avertissement), `received` (année du solde en TDFN ou au taux forfaitaire selon les contre-prestations reçues, non servie ; *depuis la release de l'Epic 87*, plus rendue pour une année en reçu en méthode effective ; une facture non codée se replie avant, sans cet avertissement ; ⚠️ `net_tax_rate` et `flat_rate` ne sont plus rendus depuis la release de l'Epic 86), `sale_method_differs` et `expense_nature_account` (⚠️ *raisons neuves, release de l'Epic 86* : paragraphe « Le solde en TDFN et au taux forfaitaire » ci-dessous), `code_unusable` (un code de la vente n'est plus utilisable à la date du solde ; `details.refusal` = le code du refus, p. ex. `VAT_CODE_INACTIVE`), `purchase_code_on_sale` (⚠️ *raison neuve* : la version codée du solde porterait un code de genre `purchase` ou `acquisition` ; le solde ne recopie jamais un tel code). Une date non assujettie se replie sans avertissement. **La vente recodée** *(depuis la v0.28.0, [#2167](https://github.com/guycorbaz/kesh/issues/2167))* : quand la facture n'est pas codée mais que son écriture de vente a été recodée taux par taux, le repli reprend les codes de la vente — chaque ligne de TVA due d'une part prend le code et le rôle de la ligne de TVA de la vente de son taux, un groupe par part, base déclarée = base de la part —, sans avertissement ; il reste sans code (avec `origin_not_coded`, comme ci-dessus) quand un code n'est plus utilisable à la date du solde, que cette date tombe dans une période de TVA déposée, ou que l'année du solde n'est pas servie (TDFN ou taux forfaitaire), sans jamais être refusé. *Depuis la v0.29.0*, ce codage n'a lieu que si l'année du solde est servie (méthode effective à contre-prestations convenues), et son `write_off_vat` porte, pour chaque part, la clé `vatCodeId` du code de la vente de son taux ; un repli recodé n'est jamais refusé par le gel : daté d'une période déposée, il reste sans code, avec `origin_not_coded`. La part d'un code **sans TVA** (exportation, prestation à l'étranger, opération exclue) s'écrit en **ligne de base codée au débit du compte de la nature** (code de la vente, rôle `base`, un groupe par couple (code, rôle)), pour le montant de sa base au prorata, prélevée sur le débit de la nature : le décompte réduit le chiffre de la vente (200 et 220 pour une exportation) dans la période du solde. **Limite** : quand le compte de la nature est une **charge**, un code de vente n'y est pas admis au débit ; la part n'est alors pas reportée — **le chiffre 200 et le chiffre du code de la vente restent trop élevés de son montant** —, et le solde le dit par `VAT_DOCUMENT_NOT_CODED`, `details.reason = "untaxed_part"`, `details.codeIds` — jamais ajouté à un repli. Correction : un administrateur désigne pour la nature un compte de diminution de produit (*Administration → Facturation*, Solde du reste ; les plans livrés en proposent), puis le solde s'annule et se refait ; ou passer une écriture manuelle codée — débit d'un compte de produit, rôle `base` avec le code de la vente, crédit du compte de charge. Les bases de plusieurs parts sans TVA se répartissent au plus fort reste (règle du pied) : leur somme égale la part sans TVA du solde au centime. Une part taxée dont la TVA s'arrondit à zéro n'écrit pas de ligne et n'est pas signalée. Frais bancaires et reste d'arrondi ne sont jamais codés ni signalés. `warnings` est un tableau (vide si rien), forme `{ code, details }` ; l'audit `invoice.written_off` porte les mêmes sous `vatWarnings` (absent si vide), et `write_off_vat` y prend la clé `vatCodeId` des parts codées (facture codée, ou vente recodée d'une facture non codée, ci-dessus). Les avertissements base × taux de l'écriture (`VAT_AMOUNT_DEVIATION`…) ne sont pas repris. **Le gel des périodes de TVA déposées** juge la version codée quand la décision y arrive (vente et facture codées, année du solde servie) et qu'elle porte une ligne codée (une part de TVA, ou la base d'une part sans TVA) — **même si un code devenu inutilisable ou un code d'achat la replie ensuite** : le solde daté d'une période déposée est alors refusé (`409 VAT_PERIOD_FILED`). Un repli décidé avant (vente ou facture non codée, année non servie, date non assujettie), comme un solde codé sans aucune ligne codée, s'écrit sans code et n'est pas refusé par le gel. **L'annulation** d'un solde codé dont la date tombe dans une période déposée est refusée de même (`409 VAT_PERIOD_FILED`), et la liste des règlements l'annonce (`cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel` ; table de l'annulation ci-dessus).
+
+**Le solde en TDFN et au taux forfaitaire** *(depuis la release de l'Epic 86)*. ⚠️ **Changement de contrat.** La forme de la vente se lit sur son écriture : **TDFN** (au moins une base codée, aucune ligne de TVA) ou **à TVA séparée**. (a) Solde (`discount`, `bad_debt`) daté d'une année en TDFN ou au taux forfaitaire (convenu) d'une vente en TDFN : le montant soldé est réparti entre les **codes** de la vente au prorata de leur montant TVA comprise lu sur l'écriture de la vente (plus fort reste, au centime) ; une ligne de débit par code sur le compte de la nature, rôle `base` avec le code de la vente ; **aucune ligne de TVA** ; `write_off_vat` reste `[]`. Compte de la nature de type **charge** : la ligne s'écrit sans code, le solde n'est pas refusé, `VAT_DOCUMENT_NOT_CODED` `details.reason = "expense_nature_account"`. (b) Date en TDFN, vente à TVA séparée : l'écriture d'avant (sans code, TVA de la vente corrigée), `VAT_DOCUMENT_NOT_CODED` `details.reason = "sale_method_differs"`, `details { documentMethod, saleForm, invoiceId }` — **sauf une facture en attente** (écrite en contre-prestations reçues, TVA non encore transférée) : le solde est refusé, rien n'est écrit (tableau ci-dessous). (c) Vente en TDFN **à TVA comprise** (une base porte un code de vente à catégorie de taux, code d'activité ou non), date hors de la TDFN : **aucune correction de TVA** — la nature au montant entier, sans code, `write_off_vat` = `[]` — avec `sale_method_differs` en méthode effective, en contre-prestations convenues comme reçues (`documentMethod = "effective"`, `saleForm = "tdfn"`), `received` en TDFN ou au taux forfaitaire selon les contre-prestations reçues, rien à une date non assujettie. La diminution ainsi écrite sans code n'est pas comptée au décompte de sa date (recodage). Une vente en TDFN sans TVA comprise (bases à codes sans catégorie : exportations, prestations exonérées) suit les règles de l'Epic 85 (HT = TTC) *(une vente TDFN taxée dont le code n'a pas d'activité — code repris d'une version antérieure, importé ou restauré — prend le cas (c) ; son solde hors de la TDFN n'est plus refusé en `409 SALE_VAT_NOT_FOUND`)*.
 
 | Refus | Code | Statut |
 |---|---|---|
@@ -1413,7 +1794,8 @@ Viennent ensuite, dans cet ordre, les refus de la contrepartie (compte bancaire 
 | La TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée : nombre de lignes, montants ou sens ne recoupent pas ; ligne de TVA sur le compte débiteurs ; au repli, vente codée sur plusieurs comptes ; au codage, un code sans ligne de TVA ou dont la TVA ne recoupe pas celle du pied, au centime) — lu seulement quand le solde corrige de la TVA ; rien n'est écrit, corriger par une écriture manuelle *(depuis la v0.29.0)* | `SALE_VAT_NOT_FOUND` | `409`, `details { saleEntryId, expected: [{rate, amount}] }` |
 | Escompte ou perte d'une facture et d'une vente codées, dans une année servie, dont la version codée porte une ligne codée, daté d'une période de TVA déposée et non rouverte — y compris quand un code devenu inutilisable le replierait ; non opposé à un repli des autres causes *(depuis la v0.29.0)* | `VAT_PERIOD_FILED` | `409` |
 | ~~Compte de TVA due retypé depuis sa désignation~~ : **levé** — le solde ne contrôle plus le type du compte de TVA, qui est celui de la vente ; il ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE` *(depuis la v0.29.0 ; l'entrée « depuis la v0.18.0 » reste de l'historique)* | — | — |
-| Un compte désigné pour la nature ou le reste d'arrondi est le compte débiteurs de la facture (compte débiteurs changé de type depuis, puis désigné) — l'écriture serait `D 1100 / C 1100` *(depuis la v0.13.0)* ; la TVA de la vente sur la créance n'est plus ce refus : elle rend `SALE_VAT_NOT_FOUND`, ligne précédente *(depuis la v0.29.0)* | `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` | `400`, `details.role` (`write_off_nature`, `rounding`) ; refusés dans cet ordre, le premier nommé |
+| Un compte désigné pour la nature ou le reste d'arrondi est le compte débiteurs de la facture (compte débiteurs changé de type depuis, puis désigné) — l'écriture serait `D 1100 / C 1100` *(depuis la v0.13.0)* ; la TVA de la vente sur la créance n'est plus ce refus : elle rend `SALE_VAT_NOT_FOUND`, ligne précédente *(depuis la v0.29.0)* | `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` | `400`, `details.role` (`write_off_nature`, `rounding` ; *depuis la release de l'Epic 87*, `vat_payable` : le compte de TVA due qui recevrait le transfert d'une facture en contre-prestations reçues, frais bancaires et reste d'arrondi) ; refusés dans cet ordre, le premier nommé |
+| Facture **en attente** qui porte de la TVA (écrite en contre-prestations reçues), date d'une année en TDFN ou au taux forfaitaire *(depuis la release de l'Epic 87)* | `VAT_CODE_NOT_VALID_FOR_METHOD` ou `VAT_TAX_LINE_NOT_ALLOWED`, selon les méthodes du code | `400`, `details { line, reason: "deferred_document" }` |
 | Aucun exercice ouvert ne couvre la date | `FISCAL_YEAR_INVALID` | `400` |
 | L'exercice de la date est suivi d'un exercice clôturé *(depuis la v0.13.0)* | `LATER_FISCAL_YEAR_CLOSED` | `400`, `details.fiscalYearId` / `fiscalYearName` |
 | Un compte de l'écriture **gelé complètement** à la date *(depuis la v0.27.0)* | `ACCOUNT_FROZEN` | `409` |
@@ -1447,7 +1829,9 @@ Refus, **dans cet ordre** :
 
 **`POST /api/v1/credit-notes`** — l'avoir contre-passe l'écriture de la facture sur **les comptes que la vente a mouvementés** : il crédite le compte débiteurs que la facture a **débité** et contre-passe l'arrondi sur le compte d'arrondi que la facture a mouvementé, non sur ceux des réglages du moment ; un réglage débiteurs vide ne l'empêche donc plus *(depuis la v0.13.0)*. Le compte de TVA due est celui que la facture a **crédité** (lu sur son écriture de vente), même si le réglage a changé depuis ; l'avoir n'exige plus de réglage de TVA due *(depuis la v0.29.0)*.
 
-**L'avoir codé** *(depuis la v0.29.0, additif)*. Quand l'écriture de vente porte des lignes codées, l'écriture de l'avoir, **datée de l'avoir**, en est le **miroir ligne par ligne** : chaque ligne de la vente, débit et crédit inversés, même compte, même code, même rôle, même groupe, même base déclarée — les taux sont ceux de la vente (un avoir de 2026 d'une vente de 2023 garde 7,7 %). Le décompte compte l'avoir dans sa période : 235 et le chiffre de vente réduit pour une vente imposable, 200 et 220 réduits pour une exportation ; une vente d'une période ancienne garde son chiffre et son taux anciens. Avant d'écrire, le miroir est recoupé avec la vente (TVA de la vente, créance, arrondi, bases par compte égales aux lignes de la facture) : sinon `409 SALE_VAT_NOT_FOUND`. **Repli** : l'avoir s'écrit comme avant (sans code) et la réponse le dit dans **`warnings`** (tableau, vide si rien ; forme `{ code, details }`, absent du `GET`) — `VAT_DOCUMENT_NOT_CODED`, `details.reason` : `origin_not_coded` (vente non codée ; seulement si la société est assujettie en méthode effective à la date de l'avoir), `net_tax_rate` / `flat_rate` / `received` (année de l'avoir non servie), `code_unusable` (un code de la vente n'est plus utilisable à la date de l'avoir — désactivé, non valide pour la méthode, compte de produit devenu une charge… ; `details.refusal` = le code du refus, destiné aux programmes : l'écran n'en montre que la cause), `purchase_code_on_sale` (⚠️ *raison neuve* : une ligne de l'écriture de vente porte un code de genre `purchase` ou `acquisition` — vente retouchée, p. ex. par `PATCH /journal-entries/{id}/line-attributes` ; l'avoir ne recopie jamais un tel code, sans autre champ dans `details`). Une date non assujettie se replie sans avertissement. L'audit `credit_note.created` porte les mêmes sous `vatWarnings` (absent si vide) ; les avertissements base × taux de l'écriture ne sont pas repris. **Le gel des périodes de TVA déposées** juge le miroir quand la décision y arrive (vente codée, année de l'avoir servie) — **même si un code devenu inutilisable ou un code d'achat le replie ensuite** : l'avoir daté d'une période déposée est alors refusé (`409 VAT_PERIOD_FILED`). Un repli décidé avant (vente non codée, année non servie, date non assujettie) s'écrit sans code et n'est pas refusé par le gel. Daté d'une période ouverte, l'avoir est admis même si la facture est d'une période déposée. Les lignes de l'avoir (`GET /api/v1/credit-notes/{id}`, `lines[]`) portent en lecture seule `vatCodeId` et `priceType`, recopiés des lignes de la facture.
+**L'avoir codé** *(depuis la v0.29.0, additif)*. Quand l'écriture de vente porte des lignes codées, l'écriture de l'avoir, **datée de l'avoir**, en est le **miroir ligne par ligne** : chaque ligne de la vente, débit et crédit inversés, même compte, même code, même rôle, même groupe, même base déclarée — les taux sont ceux de la vente (un avoir de 2026 d'une vente de 2023 garde 7,7 %). Le décompte compte l'avoir dans sa période : 235 et le chiffre de vente réduit pour une vente imposable, 200 et 220 réduits pour une exportation ; une vente d'une période ancienne garde son chiffre et son taux anciens. Avant d'écrire, le miroir est recoupé avec la vente (TVA de la vente, créance, arrondi, bases par compte égales aux lignes de la facture) : sinon `409 SALE_VAT_NOT_FOUND`. **Repli** : l'avoir s'écrit comme avant (sans code) et la réponse le dit dans **`warnings`** (tableau, vide si rien ; forme `{ code, details }`, absent du `GET`) — `VAT_DOCUMENT_NOT_CODED`, `details.reason` : `origin_not_coded` (vente non codée ; seulement si la société est assujettie en méthode effective à la date de l'avoir), `received` (année de l'avoir en TDFN ou au taux forfaitaire selon les contre-prestations reçues, non servie ; *depuis la release de l'Epic 87*, plus rendue pour une année en reçu en méthode effective ; ⚠️ `net_tax_rate` et `flat_rate` ne sont plus rendus depuis la release de l'Epic 86), `sale_method_differs` (⚠️ *raison neuve, release de l'Epic 86* : paragraphe « L'avoir en TDFN et au taux forfaitaire » ci-dessous), `code_unusable` (un code de la vente n'est plus utilisable à la date de l'avoir — désactivé, non valide pour la méthode, compte de produit devenu une charge… ; `details.refusal` = le code du refus, destiné aux programmes : l'écran n'en montre que la cause), `purchase_code_on_sale` (⚠️ *raison neuve* : une ligne de l'écriture de vente porte un code de genre `purchase` ou `acquisition` — vente retouchée, p. ex. par `PATCH /journal-entries/{id}/line-attributes` ; l'avoir ne recopie jamais un tel code, sans autre champ dans `details`). Une date non assujettie se replie sans avertissement. L'audit `credit_note.created` porte les mêmes sous `vatWarnings` (absent si vide) ; les avertissements base × taux de l'écriture ne sont pas repris. **Le gel des périodes de TVA déposées** juge le miroir quand la décision y arrive (vente codée, année de l'avoir servie) — **même si un code devenu inutilisable ou un code d'achat le replie ensuite** : l'avoir daté d'une période déposée est alors refusé (`409 VAT_PERIOD_FILED`). Un repli décidé avant (vente non codée, année non servie, date non assujettie) s'écrit sans code et n'est pas refusé par le gel. Daté d'une période ouverte, l'avoir est admis même si la facture est d'une période déposée. *(Depuis la release de l'Epic 87.)* Une vente écrite en rôles différés se contre-passe sur son compte différé, avec ses rôles, quelle que soit la date de l'avoir ; une vente codée en convenu se contre-passe de même sur la TVA due, même par un avoir daté d'une année en reçu (§ *Les pièces d'une année en contre-prestations reçues*) ; le repli, sans code, s'écrit sur les comptes de la vente tels que lus ; une facture dont une transition convenu ↔ reçu est vivante refuse l'avoir (`409 VAT_TRANSITION_POSTED_FOR_PIECE`). Les lignes de l'avoir (`GET /api/v1/credit-notes/{id}`, `lines[]`) portent en lecture seule `vatCodeId` et `priceType`, recopiés des lignes de la facture.
+
+**L'avoir en TDFN et au taux forfaitaire** *(depuis la release de l'Epic 86)*. ⚠️ **Changement de contrat.** La forme de la vente (TDFN : au moins une base codée et aucune ligne de TVA ; sinon à TVA séparée) décide avec la date de l'avoir. (a) Date en TDFN ou au taux forfaitaire (convenu), vente en TDFN : **miroir ligne par ligne** de la vente — codes, groupes et montants **TVA comprise relus** —, aucune ligne de TVA ; le recoupement devient « somme des bases = créance − arrondi de la vente » (sinon `409 SALE_VAT_NOT_FOUND`). (b) Date en TDFN, vente à TVA séparée (validée en méthode effective, ou avant cette release) : l'écriture d'avant (sans code, TVA de la vente contre-passée), avec `VAT_DOCUMENT_NOT_CODED` `details.reason = "sale_method_differs"`, `details { documentMethod, saleForm, invoiceId }` — `documentMethod` : la méthode à la date de l'avoir (`net_tax_rate` ou `flat_rate` ici, `effective` au cas (c)), `saleForm` : `separate_vat` ici, `tdfn` au cas (c). Un repli de l'étape 4 (code devenu inutilisable, code d'achat) d'une vente en TDFN à TVA comprise écrit lui aussi le miroir de ses bases **sans code**, TVA comprise, jamais l'écriture hors taxe d'avant. (c) Vente en TDFN **à TVA comprise** (une base porte un code de vente à catégorie de taux, code d'activité ou non), date hors de la TDFN en convenu (méthode effective, TDFN ou taux forfaitaire selon les contre-prestations reçues, non assujettie) : le miroir des bases de la vente **sans code** (montants TVA comprise), aucune ligne de TVA, jamais `409` ; `sale_method_differs` en méthode effective, en contre-prestations convenues comme reçues, `received` en TDFN ou au taux forfaitaire selon les contre-prestations reçues, aucun avertissement à une date non assujettie. Le repli de l'étape 4 d'une telle vente écrit ce même miroir sans code *(la règle lit « à TVA comprise », et non plus « à code d'activité »)*. Une vente en TDFN sans TVA comprise (bases à codes sans catégorie : exportations, prestations exonérées) suit le miroir codé ordinaire. Les avertissements du taux net de l'écriture (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`) sont relayés dans `warnings` et `vatWarnings` de l'avoir et du solde, `line` = la position de la première ligne chiffrée du code (pour le solde : de la facture soldée).
 
 | Refus | Code | Statut |
 |---|---|---|
@@ -1473,7 +1857,7 @@ Refus, **dans cet ordre** :
 | `POST /api/v1/imported-supplier-invoices/{id}/complete` | inchangé | inchangé, plus `confirmNotDuplicate` facultatif *(depuis la v0.20.0)* | `200`, la facture telle qu'écrite, `status: "draft"` | Aucune écriture ; document `completed`, lié (`linkOrigin: "completion"`) |
 | `PUT /api/v1/supplier-invoices/{id}` | Comptable+, `read-write` | celui de la création (`confirmNotDuplicate` compris) + `version` | `200`, la facture telle qu'écrite | Brouillon seulement ; remplace l'en-tête et **toutes** les lignes ; refus des doublons si le fournisseur, le numéro, la date ou le total change |
 | `DELETE /api/v1/supplier-invoices/{id}` | **Administrateur**, fermé aux clés | — | `204` | Brouillon seulement ; son document redevient « à traiter » |
-| `POST /api/v1/supplier-invoices/{id}/validate` | Comptable+, `read-write` | `{ "version": n }` | `200`, la facture telle qu'écrite, `status: "open"` | L'écriture d'achat est passée |
+| `POST /api/v1/supplier-invoices/{id}/validate` | Comptable+, `read-write` | `{ "version": n }` | `200`, la facture telle qu'écrite, `status: "open"` | L'écriture d'achat est passée ; *(depuis la release de l'Epic 87)* datée d'une année en contre-prestations reçues, en rôles différés sur le compte d'impôt préalable différé (§ *Les pièces d'une année en contre-prestations reçues* ; refus `VAT_DEFERRED_ACCOUNT_MISSING`, `…_AMBIGUOUS`) |
 | `POST /api/v1/supplier-invoices/{id}/unvalidate` | Comptable+, `read-write` | `{ "version": n, "confirmNotDuplicate"?: bool }` (`confirmNotDuplicate` *depuis la v0.20.0*) | `200`, la facture telle qu'écrite, `status: "draft"` | L'écriture d'achat est **supprimée** — et, pour une annulée, sa contre-passation *(depuis la v0.17.2)* |
 | `GET /api/v1/supplier-invoices?status=…` | inchangé | — | la liste filtrée ; chaque élément porte `openPaymentBatchId` *(depuis la v0.26.0)* | Filtre optionnel. `openPaymentBatchId` : le numéro du lot de paiement `generated` (« Créé » à l'écran) qui porte la facture, `null` sinon ; **toujours présent**. Un lot confirmé ou annulé ne le pose pas : une facture que ces lots retiennent reste refusée à la création d'un lot (`SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`, dans `failed[]`) |
 
@@ -1499,11 +1883,11 @@ Refus, **dans cet ordre** :
 
 ### Annuler le règlement d'une facture fournisseur
 
-**`POST /api/v1/supplier-invoices/{id}/settlement/cancel`** — écriture (`read-write`), ouverte aux clés comme `POST /supplier-invoices/{id}/pay`. Sans corps. Contre-passe l'écriture de règlement — ⚠️ *depuis la v0.21.0* ([#1753](https://github.com/guycorbaz/kesh/issues/1753)) **à la date du paiement, dans son exercice**, et non plus à la date du jour (audit `journal_entry.reversed` : `"dating": "originDate"`) — et ramène la facture à `open` : `settlementType`, `settlementJournalEntryId`, `paidAt`… reviennent à `null`. Le lot de paiement confirmé qui l'a éventuellement réglée **n'est pas modifié**. *(Depuis la v0.13.0)* L'annulation défait le lettrage `document` de la facture — la dette redevient ouverte — et la contre-passation lettre le règlement avec son inverse. Réponse : `{ invoice, reversalJournalEntryId }`. *Depuis la v0.17.8*, les traces du geste — `supplier_invoice.settlement_cancelled`, la contre-passation et le lettrage — nomment la clé qui l'a fait, quand c'est une clé. Distinct de `POST /supplier-invoices/{id}/cancel`, qui annule la **facture** elle-même (ci-dessous).
+**`POST /api/v1/supplier-invoices/{id}/settlement/cancel`** — écriture (`read-write`), ouverte aux clés comme `POST /supplier-invoices/{id}/pay`. Sans corps. Contre-passe l'écriture de règlement — ⚠️ *depuis la v0.21.0* ([#1753](https://github.com/guycorbaz/kesh/issues/1753)) **à la date du paiement, dans son exercice**, et non plus à la date du jour (audit `journal_entry.reversed` : `"dating": "originDate"`) — et ramène la facture à `open` : `settlementType`, `settlementJournalEntryId`, `paidAt`… reviennent à `null`. Le lot de paiement confirmé qui l'a éventuellement réglée **n'est pas modifié**. *(Depuis la v0.13.0)* L'annulation défait le lettrage `document` de la facture — la dette redevient ouverte — et la contre-passation lettre le règlement avec son inverse. Réponse : `{ invoice, reversalJournalEntryId }` ; *depuis la release de l'Epic 87*, `warnings` (champ additif, tableau vide si rien : l'avertissement `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` des contre-prestations reçues, une entrée par côté, § *Les annulations*). *Depuis la v0.17.8*, les traces du geste — `supplier_invoice.settlement_cancelled`, la contre-passation et le lettrage — nomment la clé qui l'a fait, quand c'est une clé. Distinct de `POST /supplier-invoices/{id}/cancel`, qui annule la **facture** elle-même (ci-dessous).
 
 `GET /supplier-invoices/{id}` et la réponse de **chacun des neuf gestes qui écrivent** une facture fournisseur (`PUT`, `validate`, `unvalidate`, `pay`, `cancel`, `settlement/cancel` — dans `invoice` —, la complétion d'un document, le rattachement et le détachement d'un document) portent `settlementCancellable`, `settlementCancelBlockedBy` (code du motif ; *depuis la v0.21.0*, `PERIOD_LOCKED` quand le paiement est dans la période verrouillée, et plus jamais `FISCAL_YEAR_INVALID`), `settlementCancelBlockedLabel` (numéro du compte archivé, ou borne du verrou `AAAA-MM-JJ` pour `PERIOD_LOCKED`) et `lastConfirmedBatch` (`{ id, confirmedAt }` du lot confirmé **le plus récent** qui contient la facture — un fait **historique**, qui ne dit pas d'où vient le règlement courant), ainsi que, *depuis la v0.26.0*, `openPaymentBatch` (champ additif) : `{ id, requestedExecutionDate }` du lot **`generated`** (« Créé ») dont une ligne non libérée engage la facture — celui que refuse `POST /supplier-invoices/{id}/pay` (`409 ILLEGAL_STATE_TRANSITION`, inchangé) —, `null` pour un lot confirmé ou annulé, une ligne libérée ou une facture hors lot, ainsi que `heldByConfirmedBatchId` (champ additif) : l'identifiant du lot **confirmé** dont une ligne non libérée **retient** la facture (le plus récent), `null` sinon — dès la libération de cette ligne, pour une facture payée sans lot, ou d'un lot `generated` ou annulé (§ *Lots de paiement : fichier figé, factures retenues*). Ailleurs, ces champs valent `null` : *non calculés*. `settlement/cancel` est **inchangé** (rôles, clés `read-write`, corps facultatif, refus) : une facture d'un lot confirmé dont le règlement est annulé redevient `open` mais **reste retenue** par ce lot — `POST /payment-batches` la refuse (`SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`) jusqu'à sa libération par un administrateur. Un client de l'API ne reçoit pas la mise en garde de l'écran. *Depuis la v0.17.6* (#938), la réponse d'un geste décrit **la facture telle que ce geste l'a écrite** : elle est lue dans la transaction du geste, avant sa validation, et non plus relue après — une erreur de cette seconde lecture rendait un `404` ou un `500` pour un geste réussi. La facture, ses lignes, son statut, sa version et son document sont exacts ; les champs qui dépendent d'autres données (`settlementCancellable`, `cancellable`, leurs motifs, `lastConfirmedBatch`, `openPaymentBatch`) sont **indicatifs** : ils peuvent dater du début du geste, et le geste suivant les recalcule et refuse au besoin. Ils ne se contredisent pas entre eux. Seul `GET` décrit l'état courant, écritures concurrentes comprises.
 
-**Refus de `POST /api/v1/supplier-invoices/{id}/pay` (régler une facture fournisseur)** — distinct de l'annulation : une contrepartie qui est **le compte créanciers de la facture** (celui que son écriture d'achat a crédité) — compte interne, ou compte comptable lié au compte bancaire du virement — est refusée en `400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, sans rien écrire (`D 2000 / C 2000` passerait la facture « payée » sans paiement) ; `details` : `{ accountId, accountNumber, claim: "payable", role: "counterparty" }`. Les lots de paiement font le même contrôle : `POST /api/v1/payment-batches` place la facture dans `failed[]` (`200`) avec ce code et `details.bankAccountId` en plus — ou avec `SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED` (`details.reason = "no_credit_line_on_purchase_entry"`, `details.purchaseEntryId`) si son écriture d'achat n'a pas de ligne de crédit ; `POST /api/v1/payment-batches/{id}/confirm` refuse la confirmation entière en `400` du même code, `details.paymentBatchId` et `details.supplierInvoiceId` en plus, si le compte bancaire a été relié au compte créanciers depuis la création du lot (le lot reste `generated` : relier le compte bancaire à son propre compte de banque puis confirmer, ou annuler le lot s'il n'a pas été téléchargé — sinon, un administrateur libère la facture du lot). *(Depuis la v0.13.0.)*
+**Refus de `POST /api/v1/supplier-invoices/{id}/pay` (régler une facture fournisseur)** — distinct de l'annulation : une contrepartie qui est **le compte créanciers de la facture** (celui que son écriture d'achat a crédité) — compte interne, ou compte comptable lié au compte bancaire du virement — est refusée en `400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`, sans rien écrire (`D 2000 / C 2000` passerait la facture « payée » sans paiement) ; `details` : `{ accountId, accountNumber, claim: "payable", role: "counterparty" }`. Les lots de paiement font le même contrôle : `POST /api/v1/payment-batches` place la facture dans `failed[]` (`200`) avec ce code et `details.bankAccountId` en plus — ou avec `SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED` (`details.reason = "no_credit_line_on_purchase_entry"`, `details.purchaseEntryId`) si son écriture d'achat n'a pas de ligne de crédit ; `POST /api/v1/payment-batches/{id}/confirm` refuse la confirmation entière en `400` du même code, `details.paymentBatchId` et `details.supplierInvoiceId` en plus, si le compte bancaire a été relié au compte créanciers depuis la création du lot (le lot reste `generated` : relier le compte bancaire à son propre compte de banque puis confirmer, ou annuler le lot s'il n'a pas été téléchargé — sinon, un administrateur libère la facture du lot). *(Depuis la v0.13.0.)* *Depuis la release de l'Epic 87*, pour une facture écrite en contre-prestations reçues, `role` vaut aussi `vat_recoverable` (le compte d'impôt préalable des réglages, qui recevrait le transfert de l'impôt préalable différé, est le compte créanciers de la facture — un compte créanciers retypé en actif depuis la validation, puis désigné) ou `vat_payable` (le compte de TVA due des réglages, qui recevrait la dette d'une acquisition différée, est le compte créanciers), toujours avec `claim: "payable"` et sans `bankAccountId` — la confirmation d'un lot portant en plus `paymentBatchId` et `supplierInvoiceId` ; remède : désigner un autre compte dans *Administration → Facturation* (voir « Factures fournisseur » sous les contre-prestations reçues).
 
 *Depuis la v0.17.5* : les réponses d'un lot (création, détail, confirmation, annulation) portent à chaque ligne `internalNumber` et `supplierInvoiceNumber`, ceux de la facture. *Depuis la v0.14.0* : `POST /api/v1/payment-batches` refuse plus de **500** identifiants dans `supplierInvoiceIds` — comptés sur la longueur **brute** de la liste, doublons compris — en `400 VALIDATION_ERROR`, sans rien lire ; une liste **vide** rend `200` `{ batch: null, failed: [] }`, sans lot, comme auparavant. Deux créations **simultanées** qui demandent la même facture ne la mettent plus dans deux lots `generated` (deux fichiers pain.001 pour une facture : un double paiement) : la seconde attend la première, puis place la facture dans `failed[]` (`ALREADY_IN_GENERATED_BATCH`). `failed[]` garde l'ordre de la requête.
 
@@ -1533,9 +1917,9 @@ Refus de l'annulation : `SUPPLIER_INVOICE_NOT_PAID` (`409`, la facture n'est pas
 
 **`POST /api/v1/supplier-invoices/{id}/cancel`** — écriture (`read-write`), ouverte aux clés comme `pay`. Sans corps. Annule la facture, **validée ou payée** : contre-passe l'écriture d'**achat** (liée par `reversesEntryId` — ⚠️ *depuis la v0.21.0*, [#1754](https://github.com/guycorbaz/kesh/issues/1754), **datée de l'achat, dans son exercice**, et non plus du jour : charge et impôt préalable reviennent à zéro dans la période de l'achat ; audit `journal_entry.reversed` : `"dating": "originDate"`) et passe la facture à `cancelled`. Payée, son **règlement reste au grand livre, détaché** : `settlementType`, `settlementJournalEntryId`, `paidAt`… reviennent à `null`, et l'écriture de règlement, qui n'appartient plus à aucune pièce, devient un paiement sans facture — contre-passable depuis sa fiche d'écriture. *(Depuis la v0.13.0)* L'annulation défait le lettrage `document` de la facture payée et lettre l'achat avec sa contre-passation ; le règlement détaché reste **ouvert**, lettrable à la main (`POST /letterings`), et sa contre-passation, une fois passée, le lettre avec son inverse (`reversal`). L'audit `supplier_invoice.cancelled` garde le lien (`settlementJournalEntryId`). Réponse : la facture telle que l'annulation l'a écrite, avec ses champs de lecture (lue avant la validation du geste depuis la v0.17.6).
 
-`GET /supplier-invoices/{id}` et les réponses des neuf gestes qui écrivent (ci-dessus) portent aussi `cancellable`, `cancelBlockedBy` (code du motif ; *depuis la v0.21.0*, `PERIOD_LOCKED` quand l'achat est dans la période verrouillée, et plus jamais `FISCAL_YEAR_INVALID`) et `cancelBlockedLabel` (numéro du compte archivé, borne du verrou `AAAA-MM-JJ` pour `PERIOD_LOCKED`, ou période de TVA déposée `AAAA-MM-JJ/AAAA-MM-JJ` pour `VAT_PERIOD_FILED`, *depuis la 85-5*) — même discipline : `null` = *non calculé*.
+`GET /supplier-invoices/{id}` et les réponses des neuf gestes qui écrivent (ci-dessus) portent aussi `cancellable`, `cancelBlockedBy` (code du motif ; *depuis la v0.21.0*, `PERIOD_LOCKED` quand l'achat est dans la période verrouillée, et plus jamais `FISCAL_YEAR_INVALID`) et `cancelBlockedLabel` (numéro du compte archivé, borne du verrou `AAAA-MM-JJ` pour `PERIOD_LOCKED`, ou période de TVA déposée `AAAA-MM-JJ/AAAA-MM-JJ` pour `VAT_PERIOD_FILED`, *depuis la v0.29.0*) — même discipline : `null` = *non calculé*.
 
-Refus, dans l'ordre de précédence : `SUPPLIER_INVOICE_DRAFT` (`409`, *depuis la v0.17.0* : la facture est un **brouillon** — rien n'a été passé au journal, il n'y a rien à contre-passer ; un brouillon se corrige ou se supprime), `SUPPLIER_INVOICE_CANCELLED` (`409`, déjà annulée), `BANK_ACCOUNT_CLOSED` (`409`, `details.bankAccountId` : facture **payée** par virement depuis un compte bancaire **clos** — l'annulation détacherait ce paiement du compte ; rouvrir d'abord le compte ; *depuis la v0.13.3*), `FISCAL_YEAR_CLOSED` (`409`, exercice de l'**achat** clôturé), `LETTERING_ALL_LINES_IN_CLOSED_PERIODS` (`409`, la facture est lettrée avec son paiement dans une période close — un administrateur fait reculer le verrou avant la date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ; *depuis la v0.13.0*), `MATCHED_BANK_TRANSACTION` (`409`, `details.documentId` = la transaction ; l'écriture d'**achat** est rapprochée — refus défensif, au même titre), `ACCOUNT_ARCHIVED` (`400`, `details.rejected[]`), `VAT_PERIOD_FILED` (`409`, `details { vatReturnId, periodStart, periodEnd, attempted }` : *depuis la 85-5*, l'écriture d'achat porte une ligne **codée** et sa date tombe dans une période de TVA déposée et non rouverte — annoncé par `cancelBlockedBy`, la période en `cancelBlockedLabel` `AAAA-MM-JJ/AAAA-MM-JJ` ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte), `PERIOD_LOCKED` (`400`, `details.lockedThrough` / `attempted` : *depuis la v0.21.0*, l'achat est dans la période verrouillée — annoncé par `cancelBlockedBy`, **avant** le lot : une facture sous la borne **et** dans un lot en cours se voit refuser pour la période d'abord, le lot ne s'annonçant qu'une fois le verrou reculé ; un administrateur recule le verrou avant la date de l'achat), `SUPPLIER_INVOICE_IN_PAYMENT_BATCH` (`409`, facture dans un lot de paiement en cours — dernier des motifs que la lecture annonce), `LATER_FISCAL_YEAR_CLOSED` (`400`, l'exercice de l'achat est suivi d'un exercice clôturé — état hérité de données antérieures à la v0.13.0 ; *depuis la v0.13.0* ; non prédit par `cancelBlockedBy`, angle mort assumé, [#568](https://github.com/guycorbaz/kesh/issues/568)), `NOT_FOUND` (`404`). *Depuis la v0.21.0*, `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) ne se produit plus pour ce geste. *Depuis la v0.27.0*, `409 ACCOUNT_FROZEN` (`details` du `PUT` d'une écriture) : l'écriture d'achat touche un compte **gelé** à sa date — sa contre-passation, datée de l'achat, est refusée à sa création, après les motifs qui précèdent ; lever le gel d'abord ; `cancelBlockedBy` ne l'annonce pas. ⚠️ **Changement** : une facture **payée** était refusée (`409 ILLEGAL_STATE_TRANSITION`) ; une facture validée dont l'achat est dans un exercice clôturé était annulée, elle est désormais refusée.
+Refus, dans l'ordre de précédence : `SUPPLIER_INVOICE_DRAFT` (`409`, *depuis la v0.17.0* : la facture est un **brouillon** — rien n'a été passé au journal, il n'y a rien à contre-passer ; un brouillon se corrige ou se supprime), `SUPPLIER_INVOICE_CANCELLED` (`409`, déjà annulée), `BANK_ACCOUNT_CLOSED` (`409`, `details.bankAccountId` : facture **payée** par virement depuis un compte bancaire **clos** — l'annulation détacherait ce paiement du compte ; rouvrir d'abord le compte ; *depuis la v0.13.3*), `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (`409`, *depuis la release de l'Epic 87* : la facture est **payée** et son paiement a transféré l'impôt préalable différé — contre-prestations reçues ; annoncé par `cancelBlockedBy` — qui, lui, n'annonce pas `BANK_ACCOUNT_CLOSED` : pour une telle facture payée par un compte bancaire clos depuis, la fiche montre ce motif et le geste rend d'abord `BANK_ACCOUNT_CLOSED` ; annuler d'abord le paiement, ou le dé-rapprocher — le groupe entier pour un membre d'un paiement groupé —, puis la facture ; une facture payée en convenu s'annule comme avant), `VAT_TRANSITION_POSTED_FOR_PIECE` (`409`, *depuis la release de l'Epic 87* : une écriture de transition convenu ↔ reçu de la facture est vivante — annoncé par `cancelBlockedBy` ; § « Transition convenu ↔ reçu »), `VAT_TRANSITION_REVERSED_FOR_PIECE` (`409`, *depuis la release de l'Epic 87* : facture écrite en contre-prestations convenues dont la transition a été contre-passée — annoncé par `cancelBlockedBy` ; même section), `FISCAL_YEAR_CLOSED` (`409`, exercice de l'**achat** clôturé), `LETTERING_ALL_LINES_IN_CLOSED_PERIODS` (`409`, la facture est lettrée avec son paiement dans une période close — un administrateur fait reculer le verrou avant la date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ; *depuis la v0.13.0*), `MATCHED_BANK_TRANSACTION` (`409`, `details.documentId` = la transaction ; l'écriture d'**achat** est rapprochée — refus défensif, au même titre), `ACCOUNT_ARCHIVED` (`400`, `details.rejected[]`), `VAT_PERIOD_FILED` (`409`, `details { vatReturnId, periodStart, periodEnd, attempted }` : *depuis la v0.29.0*, l'écriture d'achat porte une ligne **codée** et sa date tombe dans une période de TVA déposée et non rouverte — annoncé par `cancelBlockedBy`, la période en `cancelBlockedLabel` `AAAA-MM-JJ/AAAA-MM-JJ` ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte), `PERIOD_LOCKED` (`400`, `details.lockedThrough` / `attempted` : *depuis la v0.21.0*, l'achat est dans la période verrouillée — annoncé par `cancelBlockedBy`, **avant** le lot : une facture sous la borne **et** dans un lot en cours se voit refuser pour la période d'abord, le lot ne s'annonçant qu'une fois le verrou reculé ; un administrateur recule le verrou avant la date de l'achat), `SUPPLIER_INVOICE_IN_PAYMENT_BATCH` (`409`, facture dans un lot de paiement en cours — dernier des motifs que la lecture annonce), `LATER_FISCAL_YEAR_CLOSED` (`400`, l'exercice de l'achat est suivi d'un exercice clôturé — état hérité de données antérieures à la v0.13.0 ; *depuis la v0.13.0* ; non prédit par `cancelBlockedBy`, angle mort assumé, [#568](https://github.com/guycorbaz/kesh/issues/568)), `NOT_FOUND` (`404`). *Depuis la v0.21.0*, `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) ne se produit plus pour ce geste. *Depuis la v0.27.0*, `409 ACCOUNT_FROZEN` (`details` du `PUT` d'une écriture) : l'écriture d'achat touche un compte **gelé** à sa date — sa contre-passation, datée de l'achat, est refusée à sa création, après les motifs qui précèdent ; lever le gel d'abord ; `cancelBlockedBy` ne l'annonce pas. ⚠️ **Changement** : une facture **payée** était refusée (`409 ILLEGAL_STATE_TRANSITION`) ; une facture validée dont l'achat est dans un exercice clôturé était annulée, elle est désormais refusée.
 
 ⚠️ **`FISCAL_YEAR_CLOSED` rend ici `409`**, alors que le repassage en brouillon (`POST …/unvalidate`) le rend en `400` : c'est un refus du **geste** d'annulation, qui porte sur l'exercice de l'écriture annulée (achat ou règlement) ; depuis la v0.21.0, la contre-passation est datée dans ce même exercice, que le geste refuse donc avant elle.
 
@@ -1623,7 +2007,9 @@ Le débit qui paie l'administration fiscale — ou le crédit qui rembourse un d
 
 **L'annulation** (`POST /api/v1/reconciliation/transactions/{id}/cancel`) : le genre est `kind: "vat_liability"` ; l'écriture de paiement est contre-passée comme une écriture rapprochée seule, et le paiement est retiré du décompte (`paymentEntryId` revient à `null`, `version` augmente). La vue (`GET …/transactions/{id}`) et la réponse portent un objet additif `vatLiability: { target, direction, vatReturn: { year, period, periodicity, kind, revision } }` (`null` hors de ce genre) ; l'audit écrit `vat_return.payment_cancelled` (`bank_transaction_id`, `payment_entry_id`, `reversal_journal_entry_id`) et `reconciliation.cancelled` porte la clé additive `vatLiabilityTarget { kind, id }` (`null` pour les autres genres). Les refus de l'annulation sont ceux d'une écriture rapprochée seule ; refusée, elle n'écrit rien et le paiement reste posé.
 
-**Générique** : la cible porte un `kind` qui s'étendra (acomptes de TVA, `vat_instalment`) sans route ni type neuf. ⚠️ **Valeurs neuves** de listes jusque-là fermées : `candidateType`, `type` d'acceptation et `kind` d'annulation — un client qui les énumérait exhaustivement rencontrera `vat_liability`.
+**Les acomptes** *(depuis la release de l'Epic 87)* : un acompte non payé de la société (§ « Les acomptes du décompte annuel ») est une cible payable de même forme, `target: { "kind": "vat_instalment", "id" }` — montant toujours positif, donc proposé contre un **débit** seulement, référence RF facultative (la note ne se fait alors que par le montant). Décomptes et acomptes payables se lisent ensemble, au plus 200 par sorte, fusionnés par date décroissante (fin de période d'un décompte, échéance d'un acompte) et bornés à 200 ; à score égal, l'acompte se départage à son échéance (révision 0). L'objet `vatLiability` d'une candidate, de la vue et de la réponse de l'annulation gagne le champ frère `vatInstalment: { year, sequence, dueDate }`, `null` pour un décompte ; `vatReturn` y est `null` pour un acompte. Le libellé de l'écriture est « Acompte TVA 2027 n° 1 » dans la langue comptable ; l'écriture va de la banque au compte de rôle *Décompte TVA*, comme pour un décompte. Refus propres, dans `failed[]` : `VAT_INSTALMENT_NOT_FOUND` (introuvable ou d'une autre société, `details: null`) et `VAT_INSTALMENT_PAID` (déjà payé, `details { vatInstalmentId, paymentEntryId }`). Audit : `vat_instalment.paid` et `vat_instalment.payment_cancelled`, `details` de la forme de `vat_return.paid` et `.payment_cancelled`. Un acompte payé ne se supprime plus et seule sa note se modifie, jusqu'à l'annulation du rapprochement.
+
+**Générique** : la cible porte un `kind` (`vat_return`, `vat_instalment` depuis la release de l'Epic 87) sans route ni type neuf ; ⚠️ un client qui énumérait `vatLiability.target.kind` rencontre la valeur neuve `vat_instalment`. ⚠️ **Valeurs neuves** de listes jusque-là fermées : `candidateType`, `type` d'acceptation et `kind` d'annulation — un client qui les énumérait exhaustivement rencontrera `vat_liability`.
 
 ### Rapprocher un compte PayPal — revue et acceptation
 
@@ -1688,7 +2074,10 @@ curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
 | `RECONCILIATION_SUPPLIER_PAYMENT_HOLD` *(neuf)* | une **autre** facture validée du même montant est dans un lot `generated` de ce compte — un appel direct, ou une page chargée avant la création du lot | `reason = "other_invoice_in_payment_batch"`, `supplierInvoiceId` (celle du lot), `paymentBatchId` |
 | `RECONCILIATION_AMOUNT_MISMATCH` *(neuf)* | valeur absolue du débit ≠ total | `amountDue` (le total tel que stocké, **à quatre décimales** — `"10.0000"` —, à comparer en décimal et non en chaîne à `invoiceAmount`), `transactionAmount` (tel quel, au centime) |
 | `BANK_ACCOUNT_NOT_CONFIGURED` | compte bancaire sans compte au grand livre | `bankAccountId` |
-| `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` | le compte bancaire est lié au compte **créanciers** de la facture | `claim = "payable"`, `role = "counterparty"`, `bankAccountId` |
+| `CONFIGURATION_REQUIRED` *(depuis la release de l'Epic 87)* | facture en contre-prestations reçues : le compte d'impôt préalable (ou la TVA due d'une acquisition) des réglages est absent, archivé ou non imputable | `role` (`VatRecoverable`, `VatPayable`), `context = "vat_transfer"` |
+| `DESIGNATED_ACCOUNT_WRONG_TYPE` *(depuis la release de l'Epic 87)* | ce compte de TVA n'a plus le type ou le rôle de son réglage | `rejected[]` |
+| `VAT_DEFERRED_BALANCE_INCONSISTENT` *(depuis la release de l'Epic 87)* | le différé de TVA de la facture ne se solde pas | `supplierInvoiceId`, `vatCodeId`, `vatCode`, `taxRemaining`, `baseRemaining`, `reason` |
+| `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` | le compte bancaire est lié au compte **créanciers** de la facture ; *depuis la release de l'Epic 87*, pour une facture en contre-prestations reçues, le compte de TVA désigné qui recevrait le transfert (impôt préalable ; TVA due d'une acquisition) est le compte créanciers | `claim = "payable"`, `role = "counterparty"`, `bankAccountId` ; `role = "vat_recoverable"` ou `"vat_payable"`, **sans** `bankAccountId` |
 | `INACTIVE_OR_INVALID_ACCOUNTS` | le compte créanciers de l'achat, ou le compte de la banque, désactivé depuis | — |
 | `FISCAL_YEAR_INVALID`, `PERIOD_LOCKED`, `LATER_FISCAL_YEAR_CLOSED` | comme pour une facture client | comme pour une facture client |
 | `ACCOUNT_FROZEN` *(depuis la v0.27.0)* | un compte de l'écriture de paiement est gelé à la date de valeur, comme pour une facture client | `accountId`, `accountNumber`, `level`, `frozenThrough`, `attempted` |
@@ -1799,9 +2188,9 @@ Un compte analytique archivé après coup ne refuse rien. Il n'y a ni score ni b
 
 ### Annuler un rapprochement bancaire
 
-**`GET /api/v1/reconciliation/transactions/{id}`** — lecture, rôle Comptable (comme les propositions). La transaction bancaire (mêmes champs que dans le détail d'un import, dont `matchedEntryId`), `kind` (`invoice_settlement` : le rapprochement a réglé une facture client — ou, *depuis la v0.13.4*, la transaction a été rattachée au règlement saisi depuis la fiche, § « Rattacher une transaction à un règlement déjà enregistré » ; *depuis la v0.14.0*, `supplier_settlement` : le rapprochement porte le paiement d'une facture **fournisseur** ; `entry` : une écriture qu'aucune pièce ne possède — éclatement, règle, rapprochement manuel, écriture saisie au journal, ou le paiement d'une facture fournisseur **annulée** après paiement, détaché d'elle ; *depuis la v0.17.6*, l'écriture d'un virement peut être rapprochée de **deux** transactions, une de chaque côté ; *depuis la v0.27.0*, `vat_liability` : l'écriture propre qui **paie un décompte de TVA** — même contre-passation et mêmes motifs qu'`entry`, l'annulation retire en plus le paiement du décompte ; objet additif `vatLiability`, `null` hors de ce genre, § « Payer un décompte de TVA par le rapprochement » ; `null` : la transaction n'est pas rapprochée), `invoiceId` et `invoiceNumber` (la facture **client** — `null` pour un paiement fournisseur), *depuis la v0.14.0* `supplierInvoiceId` et `supplierInvoiceNumber` (la facture fournisseur et le numéro donné par le fournisseur, `null` hors de `supplier_settlement`), et **`cancellable`** — calculé par la fonction même qui refuserait l'annulation, lu **dans un seul instantané**. Quand il vaut `false`, `cancelBlockedBy` porte le code du motif, `cancelBlockedLabel` le numéro du compte archivé — ou, *depuis la v0.21.0*, pour `PERIOD_LOCKED`, la borne du verrou de période (`AAAA-MM-JJ`), et, *depuis la 85-5*, pour `VAT_PERIOD_FILED`, la période de TVA déposée (`AAAA-MM-JJ/AAAA-MM-JJ`) — et `cancelBlockedDocumentId` l'**autre** transaction qui pointe la même écriture. *Depuis la v0.21.0* ([#1674](https://github.com/guycorbaz/kesh/issues/1674)), deux champs **additifs** : **`reversalDate`**, la date dont la contre-passation serait datée — celle de l'écriture du rapprochement —, et **`reversalFiscalYearName`**, le nom de l'exercice de cette écriture, où elle serait passée ; `null` tous deux pour une transaction non rapprochée ou un retrait seul ; et la valeur **`PERIOD_LOCKED`** de `cancelBlockedBy` : l'écriture du rapprochement est datée au plus tard de la borne du verrou de période (seuil inclusif) — sa contre-passation, datée d'elle, serait refusée ; un administrateur recule le verrou avant sa date. *Depuis la v0.17.6* ([#972](https://github.com/guycorbaz/kesh/issues/972)), **`unlinkOnly`** (booléen) : `true` quand l'écriture est aussi rapprochée de l'**autre côté** d'un virement — une transaction d'un **autre** compte bancaire, de montant **opposé** ; l'annulation ne retirera alors que le lien de cette transaction, sans contre-passation, et `cancellable` vaut `true` (aucun motif d'exercice, de lettrage, de période verrouillée ni de compte archivé ne s'applique : rien n'est écrit au journal ; un compte bancaire **clos** reste refusé au clic, `409 BANK_ACCOUNT_CLOSED`). ⚠️ Calculé pour **une** transaction : le détail d'un import ne le porte pas. ⚠️ **Angle mort assumé** : `cancellable` ne voit pas qu'un exercice postérieur à l'exercice **de l'écriture** est clôturé (état hérité, [#568](https://github.com/guycorbaz/kesh/issues/568)) — le clic rend alors `400 LATER_FISCAL_YEAR_CLOSED`.
+**`GET /api/v1/reconciliation/transactions/{id}`** — lecture, rôle Comptable (comme les propositions). La transaction bancaire (mêmes champs que dans le détail d'un import, dont `matchedEntryId`), `kind` (`invoice_settlement` : le rapprochement a réglé une facture client — ou, *depuis la v0.13.4*, la transaction a été rattachée au règlement saisi depuis la fiche, § « Rattacher une transaction à un règlement déjà enregistré » ; *depuis la v0.14.0*, `supplier_settlement` : le rapprochement porte le paiement d'une facture **fournisseur** ; `entry` : une écriture qu'aucune pièce ne possède — éclatement, règle, rapprochement manuel, écriture saisie au journal, ou le paiement d'une facture fournisseur **annulée** après paiement, détaché d'elle ; *depuis la v0.17.6*, l'écriture d'un virement peut être rapprochée de **deux** transactions, une de chaque côté ; *depuis la v0.27.0*, `vat_liability` : l'écriture propre qui **paie un décompte de TVA** — même contre-passation et mêmes motifs qu'`entry`, l'annulation retire en plus le paiement du décompte ; objet additif `vatLiability`, `null` hors de ce genre, § « Payer un décompte de TVA par le rapprochement » ; `null` : la transaction n'est pas rapprochée), `invoiceId` et `invoiceNumber` (la facture **client** — `null` pour un paiement fournisseur), *depuis la v0.14.0* `supplierInvoiceId` et `supplierInvoiceNumber` (la facture fournisseur et le numéro donné par le fournisseur, `null` hors de `supplier_settlement`), et **`cancellable`** — calculé par la fonction même qui refuserait l'annulation, lu **dans un seul instantané**. Quand il vaut `false`, `cancelBlockedBy` porte le code du motif, `cancelBlockedLabel` le numéro du compte archivé — ou, *depuis la v0.21.0*, pour `PERIOD_LOCKED`, la borne du verrou de période (`AAAA-MM-JJ`), et, *depuis la v0.29.0*, pour `VAT_PERIOD_FILED`, la période de TVA déposée (`AAAA-MM-JJ/AAAA-MM-JJ`) — et `cancelBlockedDocumentId` l'**autre** transaction qui pointe la même écriture. *Depuis la v0.21.0* ([#1674](https://github.com/guycorbaz/kesh/issues/1674)), deux champs **additifs** : **`reversalDate`**, la date dont la contre-passation serait datée — celle de l'écriture du rapprochement —, et **`reversalFiscalYearName`**, le nom de l'exercice de cette écriture, où elle serait passée ; `null` tous deux pour une transaction non rapprochée ou un retrait seul ; et la valeur **`PERIOD_LOCKED`** de `cancelBlockedBy` : l'écriture du rapprochement est datée au plus tard de la borne du verrou de période (seuil inclusif) — sa contre-passation, datée d'elle, serait refusée ; un administrateur recule le verrou avant sa date. *Depuis la v0.17.6* ([#972](https://github.com/guycorbaz/kesh/issues/972)), **`unlinkOnly`** (booléen) : `true` quand l'écriture est aussi rapprochée de l'**autre côté** d'un virement — une transaction d'un **autre** compte bancaire, de montant **opposé** ; l'annulation ne retirera alors que le lien de cette transaction, sans contre-passation, et `cancellable` vaut `true` (aucun motif d'exercice, de lettrage, de période verrouillée ni de compte archivé ne s'applique : rien n'est écrit au journal ; un compte bancaire **clos** reste refusé au clic, `409 BANK_ACCOUNT_CLOSED`). ⚠️ Calculé pour **une** transaction : le détail d'un import ne le porte pas. ⚠️ **Angle mort assumé** : `cancellable` ne voit pas qu'un exercice postérieur à l'exercice **de l'écriture** est clôturé (état hérité, [#568](https://github.com/guycorbaz/kesh/issues/568)) — le clic rend alors `400 LATER_FISCAL_YEAR_CLOSED`.
 
-**`POST /api/v1/reconciliation/transactions/{id}/cancel`** — écriture (`read-write`), ouverte aux clés comme les autres routes de réconciliation ; la clé est nommée au journal d'audit (`reconciliation.cancelled` et, *depuis la v0.17.7*, pour une écriture rapprochée seule — `kind = entry` —, `journal_entry.reversed` et le `journal_entry.created` de la contre-passation ; *depuis la v0.17.8*, l'annulation d'un règlement de facture, client ou fournisseur, porte aussi la clé — le geste appelé, sa contre-passation et le lettrage). Corps facultatif (ci-dessous) ; un corps de plus de 2 Mio (2 097 152 octets) est refusé en `413` par le serveur HTTP, au corps **texte**, hors de l'enveloppe d'erreur JSON. Défait le lien, contre-passe l'écriture du rapprochement — ⚠️ *depuis la v0.21.0* ([#1674](https://github.com/guycorbaz/kesh/issues/1674)), **à la date de cette écriture, dans son exercice** (ouvert, rouvert compris), et non plus à la date du jour : une annulation faite après la fin de l'exercice de l'écriture ne passe plus rien dans l'exercice courant ; l'audit `journal_entry.reversed` de ce geste porte `"dating": "originDate"` ; le refus `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) ne se produit plus pour ce geste, et une écriture dans une période verrouillée est refusée (`PERIOD_LOCKED`, ci-dessous) — et, pour une facture client, retire son règlement — *depuis la v0.14.0*, pour une facture fournisseur, retire son paiement : la facture revient `open`, à payer, comme par `POST /supplier-invoices/{id}/settlement/cancel` ; la transaction revient `pending` et réapparaît dans `GET /reconciliation/proposals`. Réponse : `{ bankTransaction, reversalJournalEntryId, invoiceId, supplierInvoiceId }` (`supplierInvoiceId` *depuis la v0.14.0*, `null` hors d'un paiement fournisseur). L'entrée d'audit `reconciliation.cancelled` porte `kind` et, pour un paiement fournisseur, `supplierInvoiceId` (`invoiceId` et `settlementId` y sont alors `null`). **Un seul côté d'un virement** *(depuis la v0.17.6, [#972](https://github.com/guycorbaz/kesh/issues/972))* : quand l'écriture est aussi rapprochée d'une transaction d'un **autre** compte bancaire, de montant **opposé** (`unlinkOnly: true` dans la lecture ci-dessus), l'annulation ne fait que **retirer le lien** de cette transaction — aucune contre-passation, aucun règlement retiré ; l'écriture reste rapprochée de l'autre côté. **`reversalJournalEntryId` vaut alors `null`** (il est toujours un nombre sinon) ; la trace porte `unlinkOnly: true` et `reversalJournalEntryId: null` (`unlinkOnly: false` pour une annulation ordinaire). Ce retrait n'écrit rien au journal : ni un exercice clôturé, ni un lettrage figé, ni une période verrouillée ne le refusent ; un compte bancaire clos, si. L'annulation de l'autre côté, devenu le seul, contre-passe ensuite l'écriture. Deux annulations simultanées des deux côtés se sérialisent sur l'écriture : l'une retire son lien, l'autre contre-passe. Une écriture de **règlement** (facture client ou fournisseur payée) n'a jamais d'autre côté. **Corps facultatif** *(depuis la v0.17.6)* : `{ "expectUnlinkOnly": true | false }`, la décision que le client a montrée (`unlinkOnly` de la lecture) ; si elle ne vaut plus au geste — l'autre côté a été rattaché ou annulé entre-temps —, **`409 RECONCILIATION_CANCEL_CHANGED`**, rien n'est écrit : relire la transaction et redemander. Sans corps, corps vide (quel que soit le `Content-Type`), `null`, `{}`, champ absent ou `null`, ou corps qui n'est pas du JSON : aucun contrôle, comportement d'avant la v0.17.6 ; `expectUnlinkOnly` d'un autre type que booléen : `400 VALIDATION_ERROR`. Un interblocage transitoire avec une autre opération est **rejoué** par le serveur, sans être montré.
+**`POST /api/v1/reconciliation/transactions/{id}/cancel`** — écriture (`read-write`), ouverte aux clés comme les autres routes de réconciliation ; la clé est nommée au journal d'audit (`reconciliation.cancelled` et, *depuis la v0.17.7*, pour une écriture rapprochée seule — `kind = entry` —, `journal_entry.reversed` et le `journal_entry.created` de la contre-passation ; *depuis la v0.17.8*, l'annulation d'un règlement de facture, client ou fournisseur, porte aussi la clé — le geste appelé, sa contre-passation et le lettrage). Corps facultatif (ci-dessous) ; un corps de plus de 2 Mio (2 097 152 octets) est refusé en `413` par le serveur HTTP, au corps **texte**, hors de l'enveloppe d'erreur JSON. Défait le lien, contre-passe l'écriture du rapprochement — ⚠️ *depuis la v0.21.0* ([#1674](https://github.com/guycorbaz/kesh/issues/1674)), **à la date de cette écriture, dans son exercice** (ouvert, rouvert compris), et non plus à la date du jour : une annulation faite après la fin de l'exercice de l'écriture ne passe plus rien dans l'exercice courant ; l'audit `journal_entry.reversed` de ce geste porte `"dating": "originDate"` ; le refus `FISCAL_YEAR_INVALID` (aucun exercice ouvert au jour) ne se produit plus pour ce geste, et une écriture dans une période verrouillée est refusée (`PERIOD_LOCKED`, ci-dessous) — et, pour une facture client, retire son règlement — *depuis la v0.14.0*, pour une facture fournisseur, retire son paiement : la facture revient `open`, à payer, comme par `POST /supplier-invoices/{id}/settlement/cancel` ; la transaction revient `pending` et réapparaît dans `GET /reconciliation/proposals`. Réponse : `{ bankTransaction, reversalJournalEntryId, invoiceId, supplierInvoiceId }` (`supplierInvoiceId` *depuis la v0.14.0*, `null` hors d'un paiement fournisseur) ; *depuis la release de l'Epic 87*, `warnings` (champ additif, tableau vide si rien : l'avertissement `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` des contre-prestations reçues, § *Les annulations*). L'entrée d'audit `reconciliation.cancelled` porte `kind` et, pour un paiement fournisseur, `supplierInvoiceId` (`invoiceId` et `settlementId` y sont alors `null`). **Un seul côté d'un virement** *(depuis la v0.17.6, [#972](https://github.com/guycorbaz/kesh/issues/972))* : quand l'écriture est aussi rapprochée d'une transaction d'un **autre** compte bancaire, de montant **opposé** (`unlinkOnly: true` dans la lecture ci-dessus), l'annulation ne fait que **retirer le lien** de cette transaction — aucune contre-passation, aucun règlement retiré ; l'écriture reste rapprochée de l'autre côté. **`reversalJournalEntryId` vaut alors `null`** (il est toujours un nombre sinon) ; la trace porte `unlinkOnly: true` et `reversalJournalEntryId: null` (`unlinkOnly: false` pour une annulation ordinaire). Ce retrait n'écrit rien au journal : ni un exercice clôturé, ni un lettrage figé, ni une période verrouillée ne le refusent ; un compte bancaire clos, si. L'annulation de l'autre côté, devenu le seul, contre-passe ensuite l'écriture. Deux annulations simultanées des deux côtés se sérialisent sur l'écriture : l'une retire son lien, l'autre contre-passe. Une écriture de **règlement** (facture client ou fournisseur payée) n'a jamais d'autre côté. **Corps facultatif** *(depuis la v0.17.6)* : `{ "expectUnlinkOnly": true | false }`, la décision que le client a montrée (`unlinkOnly` de la lecture) ; si elle ne vaut plus au geste — l'autre côté a été rattaché ou annulé entre-temps —, **`409 RECONCILIATION_CANCEL_CHANGED`**, rien n'est écrit : relire la transaction et redemander. Sans corps, corps vide (quel que soit le `Content-Type`), `null`, `{}`, champ absent ou `null`, ou corps qui n'est pas du JSON : aucun contrôle, comportement d'avant la v0.17.6 ; `expectUnlinkOnly` d'un autre type que booléen : `400 VALIDATION_ERROR`. Un interblocage transitoire avec une autre opération est **rejoué** par le serveur, sans être montré.
 
 | Refus | Code | Statut |
 |---|---|---|
@@ -1814,7 +2203,7 @@ Un compte analytique archivé après coup ne refuse rien. Il n'y a ni score ni b
 | Une autre transaction pointe la même écriture | `MATCHED_BANK_TRANSACTION` | `409` |
 | `expectUnlinkOnly` ne vaut plus : l'autre côté du virement a été rattaché ou annulé depuis la lecture — relire et redemander ; vient après le compte clos, avant les motifs d'exercice et de lettrage *(depuis la v0.17.6)* | `RECONCILIATION_CANCEL_CHANGED` | `409` |
 | Compte de l'écriture archivé | `ACCOUNT_ARCHIVED` | `400`, `details.rejected[]` nomme les comptes ; `409` sans `details` pour un règlement groupé |
-| Écriture du rapprochement portant une ligne **codée**, datée d'une **période de TVA déposée** et non rouverte — la contre-passation, qui recopie les attributs de TVA, serait refusée ; annoncé par `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel` (`AAAA-MM-JJ/AAAA-MM-JJ`) ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte *(depuis la 85-5)* | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` ; `409` sans `details` pour un règlement groupé |
+| Écriture du rapprochement portant une ligne **codée**, datée d'une **période de TVA déposée** et non rouverte — la contre-passation, qui recopie les attributs de TVA, serait refusée ; annoncé par `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel` (`AAAA-MM-JJ/AAAA-MM-JJ`) ; corriger par une écriture datée d'une période ouverte, ou rouvrir le décompte *(depuis la v0.29.0)* | `VAT_PERIOD_FILED` | `409`, `details { vatReturnId, periodStart, periodEnd, attempted }` ; `409` sans `details` pour un règlement groupé |
 | Écriture du rapprochement dans une période verrouillée — sa date est au plus tard la borne du verrou ; un administrateur recule le verrou avant sa date *(depuis la v0.21.0 ; avant, la contre-passation était datée du jour)* | `PERIOD_LOCKED` | `400`, `details.lockedThrough` / `attempted` ; **`409` sans `details`** pour un règlement groupé (le geste groupé refuse lui-même tous les motifs) |
 | Écriture du rapprochement sur un compte **gelé** à sa date, l'un ou l'autre niveau — la contre-passation, datée de l'écriture, est refusée à sa création, après les motifs qui précèdent ; lever le gel d'abord ; `cancelBlockedBy` ne l'annonce pas *(depuis la v0.27.0)* | `ACCOUNT_FROZEN` | `409`, `details` du `PUT` d'une écriture (règlement groupé compris) |
 | L'exercice **de l'écriture** est suivi d'un exercice clôturé — état hérité, la contre-passation y changerait son bilan *(depuis la v0.13.0)* | `LATER_FISCAL_YEAR_CLOSED` | `400`, `details.fiscalYearId` / `fiscalYearName` |
@@ -2272,7 +2661,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 - **Refus**, dans cet ordre, seulement quand le corps pose un code : code inconnu ou d'une autre société → `400 VALIDATION_ERROR` dont le message nomme `defaultVatCodeId` ; code **désactivé** → `400 VALIDATION_ERROR` nommant `defaultVatCodeId`, **sauf** si ce code est déjà le défaut du compte ; puis, que le code soit posé ou gardé, un défaut sur un **compte de TVA** (rôles `VatPayable`, `VatRecoverable`, `VatPayableDeferred`, `VatRecoverableDeferred`, `ForeignVatPayable`, `ForeignVatRecoverable`), y compris quand c'est le **rôle** qui change sur un compte qui porte un défaut → `400 VAT_DEFAULT_ON_VAT_ACCOUNT`, `details.accountId` à la modification (à la création, le compte n'a pas encore d'identifiant : pas de `details`). Un rôle de TVA avec un code inconnu rend donc le premier refus.
 - Archiver ou réactiver un compte ne touche pas son défaut ; changer le défaut ne touche **aucune** ligne d'écriture.
 - **Trace** : `account.created`, `account.updated` (et `account.retyped`), l'archivage et la réactivation portent `defaultVatCodeId` dans l'instantané, `null` compris.
-- **Deux rôles de compte neufs**, `VatPayableDeferred` (TVA due sur créances ouvertes) et `VatRecoverableDeferred` (impôt préalable sur dettes ouvertes), préparent le mode « contre-prestations reçues » ; ils ne sont pas uniques par société, et se posent sur un compte d'actif ou de passif.
+- **Deux rôles de compte neufs**, `VatPayableDeferred` (TVA due sur créances ouvertes) et `VatRecoverableDeferred` (impôt préalable sur dettes ouvertes), préparent le mode « contre-prestations reçues » ; ils ne sont pas uniques par société, et se posent sur un compte d'actif ou de passif. *(Depuis la release de l'Epic 87.)* La validation des pièces d'une année en reçu écrit sur l'**unique** compte actif, imputable, en CHF de chaque rôle (§ *Les pièces d'une année en contre-prestations reçues*).
 - **Deux rôles de TVA étrangère** (*depuis la v0.27.0*), `ForeignVatPayable` (TVA étrangère due) et `ForeignVatRecoverable` (TVA étrangère récupérable), préparent la TVA due à l'étranger : non uniques par société, sur un compte d'actif ou de passif ; ce sont des comptes de TVA (jamais de code par défaut, `VAT_DEFAULT_ON_VAT_ACCOUNT`), et la ligne de TVA d'un code étranger s'y passe (rangs 6 et 6 bis du § « Lignes codées TVA »).
 
 ### Les codes TVA par défaut proposés — `GET /api/v1/accounts/vat-defaults/proposals`, `POST /api/v1/accounts/vat-defaults`
@@ -2322,6 +2711,8 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 ### Recoder les écritures sans code TVA — `GET /api/v1/vat-recoding/lines`, `POST /api/v1/vat-recoding/apply`
 
 *Depuis la v0.27.0.* Les écritures passées avant le codage — factures, avoirs et factures fournisseur validées comprises, **par leurs écritures** — reçoivent leur code TVA **par lots** : Kesh liste les lignes sans code et le code qu'il propose, l'utilisateur confirme. Aucun code n'est posé sans l'envoi du lot, et aucun gel n'est contourné.
+
+En TDFN et au taux forfaitaire, le code proposé est l'équivalent du défaut du compte pour la méthode — pour une vente, le **code d'activité** ; une vente imposable sans activité et une vente à option (chiffre 205) ne sont jamais proposées (*depuis la release de l'Epic 86*). Le recodage ne rend pas `VAT_NET_RATE_MISSING` ni `VAT_NET_RATE_METHOD_MISMATCH` ; sa vérification à blanc (`check`) et son application rendent `VAT_LINE_NOT_SERVED_BY_METHOD` (§ « Lignes codées TVA »).
 
 **`GET /vat-recoding/lines?from=AAAA-MM-JJ&to=AAAA-MM-JJ[&accountIds=…][&cursor=…][&limit=…]`** — Administrateur et Comptable (Consultation → `403`) ; ouverte aux clés d'un Administrateur ou d'un Comptable, `read` comprise. N'écrit rien.
 
@@ -2633,7 +3024,10 @@ toute clé. Il en va de même des mutations de codes TVA (`POST /vat-codes`,
 `PUT /vat-codes/{id}`, `DELETE /vat-codes/{id}`, `POST /vat-codes/swiss-set`) et
 des mutations des réglages TVA (`POST /vat-settings/registrations`,
 `PUT` et `DELETE /vat-settings/registrations/{id}`, `PUT` et
-`DELETE /vat-settings/years/{year}`).
+`DELETE /vat-settings/years/{year}`) et, *depuis la release de l'Epic 86*, des
+mutations des activités TVA (`POST /vat-activities`, `PUT` et
+`DELETE /vat-activities/{id}`, `POST /vat-activities/{id}/codes`, `PUT` et
+`DELETE /vat-activities/{id}/net-rates/{year}`).
 
 ¹ᵇ **`GET /vat-rates` sans taux échu, à une date sur demande** *(depuis la v0.27.0 ; ⚠️ changement de contrat)*. Sans paramètre, la liste
 rend les taux **actifs non échus** (un taux dont `validTo` est passée — horloge
@@ -2743,10 +3137,19 @@ les anciens codes d'acquisition `APSETR` et `APSETRRED` des versions de
 développement (*depuis la v0.27.0*) : présents tels que l'installation les posait (genre
 `acquisition`, aucun chiffre), ils reçoivent le chiffre de déduction 400 (l'effet
 qu'ils avaient déjà) et sont **désactivés**, leurs lignes intactes ; un code de
-même nom d'une autre forme n'est pas touché. La route rend `{ codesInstalled,
-codesSkipped, codesRetired, ratesInstalled, ratesSkipped }` (`codesRetired` : les
-anciens codes ainsi retirés, vide d'ordinaire ; un taux ignoré porte `reason` :
-`exists` ou `overlap`).
+même nom d'une autre forme n'est pas touché ; **et** (*depuis la release de l'Epic 86* ; art. 77 al. 3
+OTVA pour la TDFN, art. 97 al. 3 OTVA pour le taux forfaitaire) le code à option `OPTION` (chiffre 205) : le jeu l'installe désormais pour la
+seule méthode effective, et un code `OPTION` resté dans la forme que le jeu posait
+jusqu'ici (genre `sale`, `CH`, chiffre 205, catégorie `normal`, les trois méthodes)
+perd `net_tax_rate` et `flat_rate` (`version` incrémentée ; ni désactivé ni
+renommé, libellé, équivalences et lignes intacts) ; modifié par ailleurs, il n'est
+pas touché. Aucune migration : une société existante réinstalle le jeu. La route
+rend `{ codesInstalled, codesSkipped, codesRetired, codesRestricted,
+ratesInstalled, ratesSkipped }` (`codesRetired` : les anciens codes ainsi retirés ;
+`codesRestricted` : le code à option ainsi restreint ; vides d'ordinaire ; un taux
+ignoré porte `reason` : `exists` ou `overlap`). L'entrée d'audit
+`vat_code.swiss_set_installed` porte `codes_restricted`, et s'écrit aussi quand
+seule cette correction a eu lieu.
 **Ordre du `PUT /vat-codes/{id}`** (*depuis la v0.27.0*) : la **forme** du corps se
 contrôle d'abord (`400`), puis l'existence (`404`) et la `version` (`409`) du
 code, puis ses règles — un `PUT` dont le corps viole une règle de fond sur un code
@@ -2765,8 +3168,27 @@ inconnue rend donc `400 rateCategory`, non `409 VAT_CODE_DUPLICATE`. La catégor
 se compare sans casse ni accent, comme en base, et s'enregistre dans la graphie
 des taux (`"NORMAL"` devient `normal`) ; la catégorie `exempt` est refusée sous
 toutes ses graphies. Une équivalence vers un code inactif est refusée si elle est
-neuve, gardée si le code la portait déjà. `?includeInactive=` n'admet que `true`
+neuve, gardée si le code la portait déjà ; de même, *depuis la release de l'Epic 86*,
+une équivalence neuve vers un code d'un autre genre ou d'une autre juridiction
+(`400 VALIDATION_ERROR` nommant l'équivalence), à la création et à la modification
+d'un code comme à la confirmation des codes d'activité ; une équivalence déjà portée
+est rejugée de même quand le `PUT` change le genre du code. `?includeInactive=` n'admet que `true`
 ou `false` (autre valeur : `400 VALIDATION_ERROR`).
+**Code d'activité** (*depuis la release de l'Epic 86*) : chaque code porte
+`activityId` (nombre, ou `null` sans activité ; toujours rendu). Au `POST`, absent
+vaut `null` ; au `PUT`, **absent garde l'activité enregistrée**, `null` la retire,
+un nombre la pose (comme `reverseCharge`). L'activité se lit dans la société
+(absente, d'une autre société, ou inactive sur un code qui ne la portait pas :
+`400 VALIDATION_ERROR` nommant `activityId`) et ne se pose que sur un code suisse
+(`CH`). Règles : un code d'activité est une vente sans chiffre (`kind` `sale`,
+`formBox` `null` ; sinon `400 activityId`), valide en `net_tax_rate` ou
+`flat_rate` seulement (`effective` : `400 methods`). ⚠️ **Changement de contrat** :
+une vente sans chiffre d'un code suisse valide en `net_tax_rate` ou `flat_rate`
+**sans** activité est refusée (`400 VALIDATION_ERROR` nommant `activityId`) — elle
+ne se calcule au décompte qu'au taux net de son activité. Un code **déjà** dans ce
+cas reste modifiable tant que le `PUT` ne le rend valide pour aucune de ces deux
+méthodes de plus ; la règle ne vise pas un code d'une autre juridiction. Un code
+employé ne change pas d'activité (`409 VAT_CODE_IN_USE`).
 *Depuis la v0.27.0*, un code est **employé** (`inUse` vrai) s'il est
 l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture (`vat.codeId`)
 ou s'il est le code par défaut d'un compte (`defaultVatCodeId`) ; *depuis la v0.29.0*,
@@ -2781,8 +3203,8 @@ structurants d'un code employé sont gelés **sans verrou** — un `PUT /vat-cod
 qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant
 qu'une écriture le pose pour la première fois peut passer (son décompte ne voit
 pas la ligne pas encore enregistrée) ; la fenêtre est celle de la transaction
-d'écriture, sur un geste d'administration. Défaut tracé : issue à ouvrir (numéro à
-reporter).
+d'écriture, sur un geste d'administration. Défaut tracé :
+[#2021](https://github.com/guycorbaz/kesh/issues/2021).
 **Le code proposé** *(depuis la v0.27.0, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
 comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du
@@ -2809,6 +3231,121 @@ compte (charges ou investissements) ; le plus petit par code s'il y en a plusieu
 `null` sinon, et toujours à une date non assujettie. Il n'est jamais le code proposé
 lui-même : l'écran le met en tête des acquisitions, sans le choisir.
 
+¹ᶜᵇ **Activités et taux nets — `/api/v1/vat-activities`** *(depuis la release de
+l'Epic 86)*. Une **activité** porte le numéro de l'élément `activityID` d'eCH-0217
+(cinq chiffres, ou un code technique `T` suivi de quatre chiffres, connu de la
+norme) et un libellé ; son **taux net** est le taux que l'AFC applique à
+l'activité pour une **année civile**, en méthode des taux de la dette fiscale nette
+(`net_tax_rate`) ou des taux forfaitaires (`flat_rate`). Lectures : tout rôle,
+clés `read` comprises ; mutations : **Administrateur**, fermées aux clés (¹).
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `GET /vat-activities?includeInactive=` | — | `200`, activités triées par numéro (à l'octet) ; sans le paramètre, les actives seules ; `true` ou `false`, toute autre valeur `400 VALIDATION_ERROR` |
+| `GET /vat-activities/{id}` | — | `200`, `activity` |
+| `POST /vat-activities` | `{ activityNumber, label, active? }` (`active` vrai par défaut) | `201`, `{ activity, codeProposal }` |
+| `PUT /vat-activities/{id}` | `{ activityNumber, label, active, version }` | `200`, `activity` |
+| `DELETE /vat-activities/{id}` | `{ version }` | `204` ; l'activité et ses taux nets |
+| `GET /vat-activities/{id}/net-rates` | — | `200`, `[netRate + { warnings }]`, année décroissante |
+| `PUT /vat-activities/{id}/net-rates/{year}` | `{ method, rate, ownRate?, grantedOn?, afcReference?, version? }` | `201` (création, `version` omise) ou `200` (remplacement, `version` exigée), `{ netRate, warnings }` |
+| `DELETE /vat-activities/{id}/net-rates/{year}` | `{ version }` | `204` |
+| `GET /vat-activities/{id}/code-proposal` | — | `200`, `codeProposal` |
+| `GET /vat-activities/shares?year=AAAA` | — | `200`, les parts des activités (ci-dessous) ; *depuis la release de l'Epic 86* |
+| `POST /vat-activities/{id}/codes` | `{ codes: [{ code, label, rateCategory, equivalences, reverseEquivalences }] }` (de 1 à autant d'entrées que de catégories proposées) | `201`, `{ codes, updatedCodes }` |
+
+`activity` = `{ id, activityNumber, label, active, inUse, version, createdAt,
+updatedAt }` (`inUse` : un code TVA porte l'activité). `netRate` = `{ id,
+activityId, year, method, rate, ownRate, grantedOn, afcReference, version,
+createdAt, updatedAt }` : `rate` est une **chaîne décimale en pour-cent** à deux
+décimales (`"7.80"`), comme `deductiblePct` ; `ownRate` vrai par défaut ;
+`grantedOn` en `AAAA-MM-JJ` ou `null` ; `afcReference` de 64 caractères au plus ou
+`null` (vide refusé). `activityNumber` et `label` sont rognés (numéro de 5,
+libellé de 128 caractères au plus). `warnings` est une **liste ouverte** de `{ code,
+params }`, jamais bloquante : `VAT_NET_RATE_METHOD_MISMATCH` (`params { year,
+method, yearMethod }`) quand le taux est d'une autre méthode que celle que règle
+l'année (aucun sans réglage de l'année) ; d'autres codes pourront s'y ajouter, le
+client n'en suppose pas un seul.
+
+⚠️ **Le taux net changé après un dépôt** *(ajout au contrat, depuis la release de
+l'Epic 86)* : quand un `PUT …/net-rates/{year}` change le `rate` (comparé
+normalisé : `"7.8"` et `"7.80"` sont le même taux) ou la `method` du taux, ou le crée,
+alors qu'un décompte **déposé** (`filed`) de la société pour cette année — la
+concordance annuelle comprise — compte une ligne de l'activité **à un autre taux que le
+nouveau** (le taux **déposé** : la méthode du décompte et le taux de sa ligne de
+l'activité, comparés normalisés), la réponse porte
+`VAT_NET_RATE_CHANGED_AFTER_FILING` (`params { year, vatReturnId, periodStart,
+periodEnd }`, le premier tel décompte par début de période, dates `AAAA-MM-JJ`),
+après `VAT_NET_RATE_METHOD_MISMATCH` quand les deux sont rendus. Revenir au taux
+déposé, ou le recréer après une suppression, n'avertit pas. Le taux s'écrit quand même
+(`200` ou `201`) : **le taux net n'est jamais refusé pour ce motif**. Le décompte
+déposé reste tel que déposé (ni son statut, ni son instantané, ni sa `version`) ;
+l'écart se reprend par un rectificatif ou à la concordance annuelle. `ownRate`,
+`grantedOn` et `afcReference` seuls n'avertissent pas, ni un décompte `reopened`,
+`superseded` ou `draft`. L'audit `vat_net_rate.set` retient l'avertissement dans
+`warnings` ; un `DELETE …/net-rates/{year}` dans le même cas répond toujours `204` sans
+corps et écrit l'avertissement à l'audit `vat_net_rate.deleted`, sous une clé
+`warnings` (absente quand il n'y a rien).
+
+**Parts des activités — `GET /vat-activities/shares?year=AAAA`** *(ajout au contrat, depuis la release de l'Epic 86)*. Tout rôle, clés `read` comprises ; lecture seule, aucune entrée d'audit ; jamais servi au serveur MCP. `year` est **exigé** : absent, vide ou hors de 1000 à 9999 → `400 VALIDATION_ERROR` nommant `year`. `200` pour **toute** année. **La route informe ; aucun taux n'est ajouté, retiré ni modifié.**
+
+```json
+{ "year": 2026, "method": "net_tax_rate", "provisional": true, "thresholdPct": "10.00", "periodsBeforeLapse": 3,
+  "years": [ { "year": 2023, "method": "net_tax_rate", "provisional": false, "counted": true,
+               "activitiesTurnover": "120000.00", "exemptTurnover": "5000.00", "unallocatedExemptTurnover": "5000.00",
+               "notificationProcedureTurnover": "0.00", "total": "125000.00" }, … ],
+  "activities": [ { "activityId": 7, "activityNumber": "12345", "label": "…", "active": true,
+                    "netRate": { "rate": "6.20", "method": "net_tax_rate", "ownRate": true },
+                    "shares": [ { "year": 2023, "turnover": "112500.00", "sharePct": "90.00" }, … ] } ],
+  "warnings": [ { "code": "VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD", "activityId": 8, "firstYear": 2023, "lastYear": 2025, "rateRequiredFrom": 2026 },
+                { "code": "VAT_NET_RATE_LAPSED", "activityId": 9, "firstYear": 2023, "lastYear": 2025, "lapsedFrom": 2026 } ] }
+```
+
+- **Base** (chiffre d'affaires TVA comprise, codes de juridiction `CH`, lignes `base`) : les lignes des **codes d'activité**, des codes de vente au chiffre **220** (exportations, prestations exonérées dont le lieu est en Suisse) et au chiffre **225** (transferts en procédure de déclaration) ; jamais les chiffres 221, 230 (prestations exclues), 205, 235, 280, 900, 910. Crédit moins débit : une diminution au débit réduit le chiffre, une contre-passation l'annule. `total` = `activitiesTurnover` + `exemptTurnover` + `notificationProcedureTurnover`. `turnover` d'une activité = ses lignes de code d'activité **et** ses exportations rattachées (`vat.activityId` de la ligne `base` d'une exportation, cf. « Lignes codées TVA ») ; une exportation non rattachée compte à `unallocatedExemptTurnover`. Σ `turnover` + `unallocatedExemptTurnover` + `notificationProcedureTurnover` = `total`.
+- **Années** (`years[]`, ordre croissant) : les trois années civiles qui finissent à l'année demandée si elle est **close** (31 décembre passé au jour de Zurich), sinon à l'année précédente — l'année en cours s'ajoute alors en quatrième, `counted: false`, `provisional: true`. `counted` : l'année compte dans la chaîne (close, réglée en `net_tax_rate`, total positif). `shares[]` d'une activité : une entrée par élément de `years`, même ordre ; `sharePct` `null` quand le total de l'année n'est pas positif ; `netRate` `null` sans taux de l'année demandée. Montants et parts en chaînes à deux décimales, au point (l'API ne formate pas).
+- **Avertissements** (`warnings[]`), en **TDFN seulement** (jamais au taux forfaitaire ni en effective), sur une chaîne de **trois années civiles closes consécutives** — jamais pour une ou deux années, l'année en cours jamais comptée : `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD` — une activité **sans taux propre** (taux absent, d'une autre méthode, ou `ownRate: false`) au-delà de `thresholdPct` chacune des trois années ; le taux est à demander dans le décompte dès le 1.1. de `rateRequiredFrom` (Info TVA 12, ch. 15.4) ; `VAT_NET_RATE_LAPSED` — une activité au **taux propre** sous le seuil chacune des trois années, les activités au même taux additionnées, et seulement si la caducité est **certaine** (le chiffre exonéré non ventilé, le chiffre 225 et les activités de taux inconnu, ajoutés, ne la font pas dépasser) ; caduc dès le 1.1. de `lapsedFrom` (art. 86 al. 4 OTVA). Comparaison stricte sur les valeurs exactes (exactement le seuil ne « dépasse » pas).
+
+**Ordre des contrôles** : la forme du corps (`400 VALIDATION_ERROR`), l'onboarding,
+puis l'activité (`404 VAT_ACTIVITY_NOT_FOUND`, absente ou d'une autre société), la
+`version` (`409 OPTIMISTIC_LOCK_CONFLICT`), les règles (`400 VAT_ACTIVITY_INVALID`,
+`400 VAT_NET_RATE_INVALID`, `400 VAT_NET_RATE_TECHNICAL_MISMATCH`), enfin le doublon
+et l'emploi (`409 VAT_ACTIVITY_DUPLICATE`, `409 VAT_ACTIVITY_IN_USE`). L'année du
+chemin hors de 1000 à 9999 rend `400 VALIDATION_ERROR` nommant `year` ; un
+`DELETE …/net-rates/{year}` sans taux pour l'année rend `404 NOT_FOUND`. Une
+activité **inactive** reste lisible, ses taux modifiables, mais elle ne se pose sur
+aucun code qui ne la portait pas. Une activité **employée** — par un code TVA, ou par une ligne d'écriture d'exportation de la société (`vat.activityId`) — se
+désactive, mais ne se supprime pas et ne change pas de numéro (`409 VAT_ACTIVITY_IN_USE`). Le `DELETE`
+d'une activité vérifie d'abord qu'elle appartient à la société courante, puis la
+version, puis ses emplois dans la société.
+
+**Kesh propose, vous confirmez.** La réponse du `POST /vat-activities` et le `GET
+…/code-proposal` rendent la même **proposition** de codes TVA d'activité, sans rien
+créer : un code par catégorie de taux suisse présente parmi `normal`, `reduced`,
+`special` (`ACT<numéro>`, `ACT<numéro>RED`, `ACT<numéro>HEB`), vente sans chiffre
+valide en `net_tax_rate` et `flat_rate`, libellé « Ventes — <libellé> » dans la
+langue comptable de la société, seul `normal` présélectionné (`selected`) ;
+`codeTaken` dit si le code court existe déjà. Quand **un seul** code de vente
+suisse de la catégorie, sans activité, valide en `effective` et non en TDFN, s'y
+prête (`equivalenceCandidates`), la proposition porte l'équivalence `effective →
+<ce code>` (`equivalences`) et les équivalences `net_tax_rate` — et `flat_rate`
+pour une association seulement — à ajouter à ce code (`reverseEquivalences`) ; une
+équivalence que ce code porte déjà n'est jamais remplacée (`existingEquivalences`).
+Aucun ou plusieurs candidats : aucune équivalence proposée. Une activité inactive
+n'a pas de proposition (`codes: []`). La **confirmation** `POST …/{id}/codes` crée,
+dans **une** transaction (tout ou rien), les codes confirmés — éventuellement
+renommés ou réduits — avec leurs équivalences, et ajoute les équivalences inverses
+confirmées : chaque code de vente touché voit sa `version` incrémentée une fois
+(`updatedCodes` la rend : reprenez-la avant un `PUT`). Refus : `codes` vide ou de
+plus d'entrées que de catégories proposées (`normal`, `reduced`, `special`), activité inactive (`activityId`) ; le refus d'une entrée
+nomme son champ préfixé (`codes[1].label`, `codes[0].reverseEquivalences[0]`) ;
+`409 VAT_CODE_DUPLICATE` garde `details.code`. ⚠️ Une équivalence fait de sa cible
+un code **employé** : le code d'activité créé et le code de vente rattaché le sont
+aussitôt (ni supprimables, ni changeables de genre, chiffre, catégorie, méthodes ou
+activité tant que l'équivalence existe).
+
+**Limite** : le taux net est **annuel** ; un changement de taux décidé par l'AFC en
+cours de période (art. 81 al. 2 OTVA) n'est pas modélisé
+([#2264](https://github.com/guycorbaz/kesh/issues/2264)).
+
 ¹ᵈ **Paramètres TVA** *(depuis la v0.27.0)*. L'assujettissement
 se date **au jour** par des **inscriptions** au registre (`registeredFrom`, premier
 jour assujetti ; `registeredTo`, **dernier jour, inclus**, `null` = en cours ;
@@ -2821,8 +3358,11 @@ jour assujetti ; `registeredTo`, **dernier jour, inclus**, `null` = en cours ;
 `registration`, la couverture de l'année par la réunion des inscriptions :
 `full`, `partial` ou `none`). Une date est **assujettie** si une inscription la
 couvre et que son année est réglée. `GET /vat-settings` rend `{ registrations,
-years, rules }`, où `rules` donne les périodicités admises par méthode et
-`flatRateAllowed` (une société de type `Association` seulement, cf. `VAT_FLAT_RATE_NOT_ALLOWED`) ; `GET /vat-settings/status?date=`
+years, rules, deferredAccounts }`, où `rules` donne les périodicités admises par méthode et
+`flatRateAllowed` (une société de type `Association` seulement, cf. `VAT_FLAT_RATE_NOT_ALLOWED`), et
+`deferredAccounts` *(depuis la release de l'Epic 87, ajout)* le compte différé de chaque rôle que retiendrait la
+validation d'une pièce d'une année en contre-prestations reçues (`{ payable, recoverable }`, chacun
+`{ status: "ok" | "missing" | "ambiguous", accountIds }`) ; `GET /vat-settings/status?date=`
 rend `{ date, subject, reason, registration, setting }` (sans `date` : le jour de
 Zurich ; `reason` : `not_registered` ou `year_not_set`). Les mutations,
 réservées à l'Administrateur : `POST /vat-settings/registrations` (`201`),
@@ -2902,6 +3442,20 @@ sinon `true` ou `false`) et `vat_codes.csv` gagne `reverse_charge` après
 `jurisdiction` (l'attribut du code, `true` ou `false`) — toujours **en fin de
 ligne**.
 
+⚠️ **Changement de contrat — l'export global et les activités TVA** *(depuis la release de l'Epic 86)* : `vat_codes.csv` gagne `activity_id` après `reverse_charge`, **en fin de
+ligne** (l'activité TVA d'un code d'activité en TDFN ou au taux forfaitaire ; vide =
+aucune). Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` :
+`vat_activities.csv` (`id`, `company_id`, `activity_number` — l'`activityID`
+d'eCH-0217, cinq chiffres ou `T` suivi de quatre chiffres —, `label`, `active`,
+`version`, `created_at`, `updated_at`), toutes les activités, actives ou non ; et
+`vat_net_rates.csv` (`id`, `company_id`, `activity_id`, `year` — année civile —,
+`method` — `net_tax_rate` ou `flat_rate` —, `rate` — taux en pour-cent, **deux
+décimales**, point décimal —, `own_rate` — `true` ou `false` —, `granted_on` — vide
+= non saisie —, `afc_reference` — vide = aucune —, `version`, `created_at`,
+`updated_at`), le taux net de chaque activité par année. Une société sans activité
+rend les deux fichiers avec leur seul en-tête. Les activités
+et leurs taux se lisent et s'écrivent par les routes `/vat-activities`.
+
 **Inscriptions au registre suisse** (*depuis la v0.27.0*). `GET /vat-settings`, le statut
 à une date et les mutations des inscriptions ne voient que les **inscriptions au
 registre suisse des assujettis** (`jurisdiction` `CH`, régime `domestic`) ; leur
@@ -2914,7 +3468,8 @@ réglage par année (`vat_years`) est celui du **décompte suisse**.
 [#390](https://github.com/guycorbaz/kesh/issues/390),
 [#391](https://github.com/guycorbaz/kesh/issues/391),
 [#1605](https://github.com/guycorbaz/kesh/issues/1605))*. Le formulaire de décompte
-de l'AFC (méthode effective) se calcule depuis les **lignes codées du grand livre**
+de l'AFC (méthode effective et, ⚠️ *depuis la release de l'Epic 86*, méthode des
+taux de la dette fiscale nette — TDFN) se calcule depuis les **lignes codées du grand livre**
 (§ « Lignes codées TVA ») : chaque chiffre est une somme de lignes d'écriture datées
 de la période, quelle que soit leur provenance (document, journal, saisie) ; le
 statut et le type des documents ne sont pas lus. Seules les lignes **codées** et de
@@ -2933,7 +3488,13 @@ que le dernier jour de la période (`till`, ou `calendarTill` sans inscription)
 n'est pas passé — au jour de Zurich ; `available` dit si le formulaire de la
 période est servi, et, s'il ne l'est pas, `unavailableReason` en donne la raison,
 celle que rendrait la route du formulaire (`not_registered`, `method_not_served`,
-`consideration_not_served`). Aucune entrée au journal d'audit.
+`consideration_not_served`). Aucune entrée au journal d'audit. ⚠️ *Depuis la release
+de l'Epic 86*, une année en TDFN selon les contre-prestations convenues porte des
+périodes `available: true` (`unavailableReason: null`) : `method_not_served` ne vaut
+plus que pour une année au taux forfaitaire. *Depuis la release de l'Epic 87*, une
+année en contre-prestations reçues en méthode effective est servie :
+`consideration_not_served` ne vaut plus que pour une année en TDFN selon les
+contre-prestations reçues.
 
 `GET /vat-periods/{year}/{period}/form` rend le formulaire d'une période : `{
 period: { year, number, periodicity, calendarFrom, calendarTill, from, till,
@@ -2943,9 +3504,14 @@ category, rate, base, tax }], totals: { taxDue, inputTax, payable,
 payableRounded, acquisitionBase, acquisitionTax }, lines: [{ lineId, entryId,
 entryNumber, entryDate, journal, description, accountId, accountNumber,
 accountName, vatCodeId, vatCode, vatRole, vatGroup, debit, credit,
-declaredBase, contributions: [{ box, rate, part, amount }] }], warnings: [{ code,
-lineId?, category?, date?, box?, expected?, found?, blocking }] }`. `figures` porte
-les chiffres 200 à 910 du formulaire, dans son ordre ; les ventes imposables et
+declaredBase, contributions: [{ box, rate, part, amount, activityId?,
+outsideVatAccounts? }] }], warnings: [{ code, lineId?, category?, date?, box?,
+expected?, found?, activityId?, blocking }], suppliesPerActivity? }` (les champs
+marqués `?` sont omis quand ils sont vides ; `activityId`, `outsideVatAccounts` et
+`suppliesPerActivity` n'apparaissent qu'en TDFN, si bien que le JSON d'un
+formulaire en méthode effective n'a pas changé). `figures` porte
+les chiffres 200 à 910 du formulaire, dans son ordre (en TDFN, ceux du formulaire
+TDFN, ci-dessous) ; les ventes imposables et
 les acquisitions se détaillent par chiffre et par taux (le chiffre d'une vente ou
 d'une acquisition suit la version du formulaire à la date de l'écriture) ;
 `lines` liste chaque ligne codée suisse de la période avec ce qu'elle apporte à
@@ -2958,7 +3524,12 @@ jamais sous zéro : une somme négative est portée à `0` et son excédent ajou
 200 (le 299 et la TVA due n'en changent pas) — les `contributions` de `lines`
 restent celles de chaque ligne, si bien que leur somme au 200 et au 235 diffère
 alors du chiffre de cet excédent. Les
-montants sont des chaînes décimales en CHF. Un avertissement `blocking` signale
+montants sont des chaînes décimales en CHF. Les chiffres **500** et **510** de
+`figures` portent le solde **exact** (`totals.payable`, positif au 500, son opposé au
+510), dans les deux méthodes ; le solde arrondi (au centime, ou aux 5 centimes en
+faveur de l'assujetti) est `totals.payableRounded` — en TDFN, l'impôt d'une activité
+(base × taux net) a souvent plus de deux décimales, si bien que les deux diffèrent
+presque toujours. Un avertissement `blocking` signale
 une ligne (ou le solde) que le formulaire ne compte pas. Le côté impôt préalable
 d'une acquisition va au **chiffre de déduction de son code** (`formBox` 400 ou 405 ;
 400 pour un code de développement antérieur sans chiffre, ou à un chiffre hors
@@ -3008,15 +3579,103 @@ refusé pour lui. Chaque consultation écrit
 une entrée `report.generated` au journal d'audit (`report_type` `vat-form`, `year`,
 `period`, `period_start` et `period_end` : les bornes calendaires).
 
+⚠️ **Le formulaire en TDFN** *(depuis la release de l'Epic 86)*. Pour une année
+réglée en méthode des taux de la dette fiscale nette (`method: "net_tax_rate"`),
+le formulaire suit celui de l'AFC en ligne : `figures` porte, dans cet ordre, les
+chiffres 200 (chiffre d'affaires **TVA comprise**), 205, 220, 221, 225, 230, 235,
+280, 289, 299, 415, 500, 510, 900 et 910 — aucun impôt préalable (ni 400, ni 405,
+ni 410, ni 420) ; le chiffre **323** (« Prestations ») se détaille par activité dans
+`suppliesPerActivity: [{ box, activityId, activityNumber, label, rate, ownRate,
+base, tax }]` — une ligne par activité qui a au moins une ligne dans la période (base
+nulle comprise), chacune `box: 323`, triées par numéro d'activité, `base` la somme
+TVA comprise de ses ventes (diminutions déduites), `rate` le taux net de l'année
+(`ownRate` : taux propre), `tax = base × rate / 100` exact ; `rate`, `ownRate` et
+`tax` valent `null` (jamais omis) quand aucun taux net de l'année n'est de la
+méthode ; la ligne 323 du formulaire est leur somme. Les acquisitions (chiffre 383)
+restent dans `acquisitions`, base nette et impôt **au taux légal à la date**, sans
+déduction (art. 37 et 45 LTVA ; décision du décideur TVA) ; `suppliesPerRate` est
+vide. `totals.taxDue` est le chiffre **399** (impôt des activités et des
+acquisitions) et `totals.inputTax` le chiffre **479** (total du « Crédit d'impôt »,
+qui ne porte que le 415 : `inputTax = −415`) ; ni 399 ni 479 ne figurent dans
+`figures`, comme en méthode effective ; `payable = taxDue − inputTax`. Le **415**
+(« Corrections en cas de prise en charge dans le cadre de la procédure de
+déclaration (art. 38) ») est un **montant d'impôt** : la ligne de base d'un code de
+correction au chiffre 415 y porte son montant (débit − crédit), sans taux, et une
+correction positive **augmente** le montant à payer ; sa contribution porte
+`outsideVatAccounts: true` (elle ne passe par aucun compte de TVA). Le **205** vaut
+toujours 0 en TDFN (une vente imposable sans activité n'est pas comptée) et n'est
+jamais écrit dans le XML. La vente d'une activité compte au 200 et, au crédit, à sa
+ligne par activité (`contributions[].activityId`) ; une diminution (au débit) compte
+au 235 et se déduit de l'activité. Trois avertissements neufs : 
+`VAT_FORM_LINE_NOT_SERVED_BY_METHOD` (**bloquant**, sauf `remedy: "none"`, `lineId`, `expected` : la
+méthode de l'année) pour une ligne que la méthode ne sait pas compter — en TDFN une
+ligne de TVA, une vente sans activité (sans chiffre, à l'option 205 ou aux
+diminutions 235), une correction d'un autre chiffre que 415, un code d'activité non
+valide pour la méthode ; en méthode effective, une ligne d'un code d'activité (qui
+n'est plus comptée comme une vente au taux légal). ⚠️ *Ajout au contrat, depuis la
+release de l'Epic 86* : l'avertissement porte sa **raison**, liste close, dans
+`reason` — `sale_without_activity` (avec `variant` : `taxable`, `option`,
+`reduction`), `activity_code_not_valid_for_method`, `activity_code_in_effective`,
+`sale_tax_line`, `input_tax_line`, `correction_not_counted` — et, pour les deux
+lignes de TVA, `origin` : `entry` (saisie) ou `reversal` (recopiée par une
+contre-passation) ; les trois champs sont omis d'un autre avertissement et d'un
+décompte déposé avant cette release (l'instantané se relit tel quel). Le même
+avertissement nomme l'**écriture** (`entryId`, `entryNumber`), le montant de la ligne
+sans signe (`amount`) et le **geste** que Kesh permet sur elle, liste close, dans
+`remedy` : `edit_entry` (écriture saisie : `PUT /journal-entries/{id}`, avec les codes
+de la méthode et sans ligne de TVA — une vente au montant TVA comprise, au code de son
+activité), `unvalidate_invoice` (`POST /invoices/{id}/unvalidate`, corriger, revalider),
+`unvalidate_supplier_invoice` (`POST /supplier-invoices/{id}/unvalidate`, de même), ou
+`none` : contre-passation ou écriture contre-passée, avoir, règlement, facture qui ne
+repasse pas en brouillon, exercice clos, décompte déposé, et **toute** correction de
+l'impôt préalable (`correction_not_counted`). Kesh ne prescrit aucun chiffre pour une
+telle correction : si elle vient du passage de la méthode effective à la TDFN, elle se
+déclare dans la dernière période en méthode effective (art. 79 al. 3 OTVA) ; sinon, son
+traitement est à faire vérifier, au besoin par l'AFC. Ce qui empêche ou retient la
+correction de l'écriture est dans `obstacles` (tableau, omis s'il est vide), liste
+close : `entry_fixed`, `fiscal_year_closed`, `vat_return_filed`, `invoice_emailed`,
+`invoice_credited`, `invoice_reminded`, `invoice_settled` (un seul règlement, unitaire,
+qui ne règle que cette facture), `invoice_settled_jointly` (plusieurs règlements, ou un
+règlement groupé : avec d'autres factures, ou seule avec un écart ou des frais de rappel),
+`invoice_paid`,
+`supplier_invoice_paid`, `supplier_invoice_in_batch`, `supplier_invoice_cancelled`
+(l'achat d'une facture fournisseur annulée et sa contre-passation, de même date et encore
+en miroir, ligne pour ligne, mêmes codes et rôles de TVA : les deux lignes se compensent ;
+porté par l'une et l'autre ; un recodage d'un seul côté le retire), `bank_matched`, `other_document`,
+`period_locked`, `account_frozen`. Pour une ligne de **vente**, `turnoverGap` dit ce que
+son absence fait au chiffre d'affaires déclaré : positif, il sera trop bas de ce montant ;
+négatif (une diminution, une contre-passation), il n'en sera pas réduit ; le montant est
+celui de la ligne (la base et la ligne de TVA d'une vente sont deux lignes, dont la somme
+est TVA comprise). Avec un geste, il est
+**bloquant** ; avec `none`, il ne l'est pas (`blocking: false`) et porte
+`confirmationRequired: true` (omis sinon) : la ligne se confirme au dépôt
+et avant le fichier XML de la période (`acknowledgeLinesNotCounted`). Le verrou de période
+et le gel d'un compte ne changent pas le geste rendu : `obstacles` les nomme
+(`period_locked`, `account_frozen`), et le geste peut être refusé tant qu'ils tiennent
+(un gel des seuls montants admet un recodage à montants égaux).
+⚠️ Retirer le code d'une vente ou d'une correction la ferait sortir du décompte sans
+avertissement ;
+`VAT_NET_RATE_MISSING` (**bloquant**, `lineId`, `date`, `expected`, `activityId`) :
+aucun taux net de l'année de la méthode pour l'activité — la ligne compte au 200 et
+à son activité, sans impôt ; `VAT_NET_RATE_METHOD_MISMATCH` (non bloquant, `found` :
+la méthode du taux) quand le taux de l'année est d'une autre méthode, accompagné de
+`VAT_NET_RATE_MISSING`. `VAT_FORM_CORRECTION_NEGATIVE` vaut aussi pour un 415
+négatif. Les avertissements des parts des activités et de la caducité ne sont pas
+au formulaire : `GET /vat-activities/shares`. **Limite** : le numéro des lignes
+« anciens taux (jusqu'au 31.12.2023) » du formulaire TDFN n'est pas établi ; Kesh
+compte les codes techniques `T0011` à `T0020` au chiffre 323 avec les autres
+activités (le XML porte l'activité et le taux, il n'en dépend pas).
+
 `year` : de 1000 à 9999, sinon `400 VALIDATION_ERROR` qui nomme `year`. Le
 formulaire n'est servi que pour une période d'une année réglée en méthode
-effective et en contre-prestations convenues, dont au moins un jour est couvert
+effective ou, ⚠️ *depuis la release de l'Epic 86*, en TDFN, et en contre-prestations convenues, dont au moins un jour est couvert
 par une inscription : sinon `409 VAT_FORM_UNAVAILABLE`, `details: { reason, year,
 period }` (`period` tel qu'écrit dans le chemin, `null` pour la liste), `reason`
 valant `year_not_set` (année non réglée), `not_registered` (aucun jour couvert),
-`method_not_served` (méthode des taux de la dette fiscale nette ou des taux
-forfaitaires, `details.method` en plus) ou `consideration_not_served`
-(contre-prestations reçues) ; jamais de formulaire vide, qui se lirait comme
+`method_not_served` (méthode des taux forfaitaires, `details.method` en plus ; la
+TDFN n'en est plus un motif depuis la release de l'Epic 86) ou `consideration_not_served`
+(TDFN selon les contre-prestations reçues ; ⚠️ *depuis la release de l'Epic 87*, une année en reçu en méthode
+effective est servie — formulaire, liste, concordance, XML `formOfReporting = 2` et dépôt) ; jamais de formulaire vide, qui se lirait comme
 « rien à déclarer ». `period` qui n'est pas une suite de chiffres (signe et blanc
 compris ; `01` vaut 1) ou hors de 1 au nombre de périodes : `404
 VAT_PERIOD_NOT_FOUND`, `details: { year, period, periodicity, count }`. Les
@@ -3050,9 +3709,13 @@ pas terminée ; `Content-Disposition` porte la langue (`filename*=UTF-8'fr-CH'�
 Le CSV (UTF-8 avec BOM, `;`, fins de ligne CRLF, en-têtes français) a pour
 colonnes `Chiffre;Taux;Partie;Montant;Date;Écriture;Journal;Compte;Intitulé;Code
 TVA;Rôle;Groupe;Débit;Crédit;Base déclarée;Libellé;Avertissement;ID ligne;ID
-écriture` : **un enregistrement par contribution** d'une ligne à un chiffre (une
+écriture;Activité` (⚠️ *depuis la release de l'Epic 86*, la vingtième colonne
+`Activité`, **ajoutée en dernière position** : un lecteur qui lit les colonnes par
+rang ne change pas) : **un enregistrement par contribution** d'une ligne à un chiffre (une
 ligne qui contribue au 200 et à un chiffre de vente en donne deux ; `Partie` vaut
-`base` ou `tax`, `Taux` est vide hors des chiffres par taux), dans l'ordre du
+`base` ou `tax`, `Taux` porte le taux de la ligne par taux, ou le taux net de
+l'activité d'une contribution d'activité — vide sans taux net —, et il est vide pour
+les autres chiffres), dans l'ordre du
 formulaire, puis un enregistrement par ligne **sans contribution** (`Chiffre` à
 `Montant` vides). Les montants sont **exacts** (deux à quatre décimales, sans
 arrondi), si bien que la somme des `Montant` par chiffre, taux et partie redonne
@@ -3062,10 +3725,40 @@ enregistrement d'une ligne, les codes des avertissements qui la nomment, sépar�
 par `, `. Chaque export réussi écrit une entrée `report.exported` au journal
 d'audit (mêmes clés que la consultation, plus `format`) ; aucun refus n'en écrit.
 
+*Depuis la release de l'Epic 86*, une période d'une année en **méthode simple**
+(TDFN) s'exporte à sa forme : le **PDF** porte le titre de la méthode (« Décompte
+TVA — méthode des taux de la dette fiscale nette »), les en-têtes « Taux net » et
+« Chiffre d'affaires TVA comprise », une ligne par élément de
+`suppliesPerActivity` au chiffre **323** (activité, taux net, chiffre d'affaires TVA
+comprise, impôt ; « — » pour un taux net manquant et son impôt), le total 399, le
+chiffre 415 sous son libellé du formulaire TDFN (« Corrections en cas de prise en
+charge dans le cadre de la procédure de déclaration (art. 38) ») et le total 479
+sous « Total du crédit d'impôt » (jamais « impôt préalable »). Au **CSV**,
+`Activité` porte le numéro de l'activité (`activityNumber`) d'une contribution
+d'activité (celle qui porte `activityId`), vide pour toute autre contribution, pour
+une activité absente de `suppliesPerActivity` et pour un enregistrement sans
+contribution — si bien qu'**en méthode effective, la colonne existe et reste vide
+partout** (l'en-tête a vingt colonnes dans les deux méthodes) ; le `Chiffre` d'un enregistrement d'activité est **323**, la ligne
+« Prestations » du formulaire TDFN de l'AFC, dont l'activité donne le détail. Les
+enregistrements d'un même chiffre se rangent par activité (dans l'ordre de
+`suppliesPerActivity`), puis par taux décroissant ; la somme des `Montant` par
+chiffre, activité et partie redonne la base de chaque ligne par activité. L'ordre
+d'un formulaire en méthode effective ne change pas. Les taux du PDF s'écrivent dans
+la forme de la langue (« 8,1 % » en français, « 8.1 % » ailleurs), le CSV garde le
+point.
+
 **Fichier XML pour le portail de l'AFC** (*depuis la v0.27.0*).
 `GET /vat-periods/{year}/{period}/xml` télécharge le décompte de la période au
 format **eCH-0217 2.0.0** que le portail de l'AFC importe, rempli depuis le
-formulaire de la période (aucun chiffre recalculé ; méthode effective seule).
+formulaire de la période (aucun chiffre recalculé). ⚠️ *Depuis la release de
+l'Epic 86*, une période en TDFN donne la méthode simple `simpleTaxRateMethod` :
+un `suppliesPerTaxRate` par ligne de `suppliesPerActivity` (`activityID` : le numéro
+de l'activité, `taxRate` : le taux net, `turnover` : la base TVA comprise ; 100
+activités au plus, au-delà `422 VAT_XML_REJECTED`), `acquisitionTax` comme en
+méthode effective, `inputTaxCorrections` le chiffre 415 (positif quand il augmente
+le montant dû) ; ni `opted` (205), ni 399, ni 479 ; une période antérieure au
+1er janvier 2025 est refusée (`422`, `SIMPLE_METHOD_BEFORE_2025` : la norme ne sert
+la méthode simple qu'à partir de 2025).
 Paramètres, facultatifs : `submissionType` — `1` (premier dépôt, défaut) ou `2`
 (décompte **rectificatif** : la période entière, qui remplace le dépôt précédent ;
 Kesh ne contrôle pas qu'un premier dépôt a eu lieu) ; `3` (concordance annuelle,
@@ -3077,13 +3770,20 @@ chemin se lit) donne la route de la concordance annuelle, qui produit le type 3
 (§ « La concordance annuelle ») ; toute autre valeur → `400
 VALIDATION_ERROR` qui nomme `submissionType`. `rounding` — `cent` ou `fiveCents`
 (arrondi de 500/510 aux 5 centimes en faveur de l'assujetti) ; absent, l'arrondi
-réglé pour l'année ; autre valeur → `400` qui nomme `rounding`. **Ordre des
+réglé pour l'année ; autre valeur → `400` qui nomme `rounding`.
+`acknowledgeLinesNotCounted` (*depuis la release de l'Epic 86*) — `true` confirme que le
+fichier laisse de côté les lignes que Kesh ne compte pas ; `false` ou absent, non ; autre
+valeur → `400` qui nomme le paramètre. **Ordre des
 contrôles** : forme des paramètres (`400`, un paramètre répété compris), type 3 (`409`), puis exactement les
 refus de la route du formulaire (`400` sur `year`, `409 VAT_FORM_UNAVAILABLE`, `404
 VAT_PERIOD_NOT_FOUND`), puis un formulaire qui porte un avertissement **bloquant**
 → `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{ code, title, lineId,
 count }] }` (une entrée par code ; `lineId` est la première ligne nommée, `null` si
-aucune) ; puis les refus du fichier, **tous réunis** → `422 VAT_XML_REJECTED`,
+aucune) ; puis, ⚠️ *depuis la release de l'Epic 86*, des lignes à confirmer
+(`confirmationRequired: true`) sans `acknowledgeLinesNotCounted=true` → `409
+VAT_RETURN_LINES_NOT_COUNTED`, mêmes `details` qu'au dépôt ; avec la confirmation, le
+fichier est produit sans elles et `report.exported` porte `lines_not_counted_acknowledged`,
+`turnover_too_low`, `turnover_not_reduced` et `lines_not_counted` ; puis les refus du fichier, **tous réunis** → `422 VAT_XML_REJECTED`,
 `details: { errors: [{ code, message, params }], warnings: [...] }`. Les refus de
 Kesh (`KESH_AMOUNT_NOT_IN_CENTS` : un chiffre porte des fractions de centime, jamais
 arrondi — `params.box` (le numéro du chiffre, `"none"` pour une ligne par taux),
@@ -3137,9 +3837,26 @@ ses `reason`, `404 VAT_PERIOD_NOT_FOUND`) ; aucun refus n'écrit au journal d'au
 La concordance lit tout le mouvement des comptes de rôle `VatPayable` et
 `VatRecoverable`, et les lignes codées d'un code suisse posées sur tout autre
 compte ; les comptes différés (mode reçu) et de TVA étrangère n'entrent pas dans
-ses totaux ; elle ne lit aucun document. Elle lit la période **calendaire**
-entière, jours non inscrits compris. Réponse : `{ period, status, form: { taxDue,
-inputTax }, ledger: { taxDue, inputTax, accounts: [{ side, accountId,
+ses totaux ; pour eux, elle ne lit aucun document (seul le bloc `deferredAccounts` ci-après lit les factures, avoirs, règlements et factures fournisseur, pour rattacher chaque écriture d'un compte différé à sa pièce et en connaître l'état). *(Ajout, depuis la release de l'Epic 87)* : le bloc **`deferredAccounts`**,
+présent seulement quand l'année est en contre-prestations reçues ou qu'un compte de rôle `VatPayableDeferred` ou
+`VatRecoverableDeferred` a un solde non nul à la fin de la période (sinon la réponse est inchangée), rapproche le solde
+des comptes différés des pièces ouvertes : `{ asOf, status, accounts: [{ accountId, number, name, balance,
+openPieces, difference }], discrepancies: [{ kind, accountId, amount, entryId?, entryNumber?, fiscalYearName?, lineId?, pieces?: [{ kind, id,
+label? }] }] }` — `entryNumber` et `fiscalYearName` : le numéro de l'écriture `entryId` et le nom de son exercice (le
+numéro repart à 1 à chaque exercice) ; `pieces[].label` : le numéro de la pièce, absent si elle n'en a pas (*ajouts
+additifs de la même release*) ; `status`
+propre au bloc (`balanced`, `discrepancies`) ; `openPieces` : somme des restes positifs des pièces (ou groupes de
+pièces qui partagent un règlement) ouvertes à `asOf` ; `kind` (liste fermée) : `unattributed_line` (ligne d'une
+écriture d'aucune pièce ni transition), `closed_piece_remaining` (pièce soldée dont le reste n'est pas nul),
+`negative_remaining` (reste de sens contraire, la partie négative), `reversed_after_date` (écriture contre-passée
+après `asOf`), *(ajout de la même release)* `remaining_after_transition` (reste positif d'une pièce ouverte dans une
+année au convenu dont la transition reçu → convenu est passée, ou n'est pas due — année précédente déjà au convenu ou
+non réglée : TVA portée au différé après la transition, ou restée au différé parce que celle d'une année antérieure
+n'a jamais été passée ; le décompte ne la compte pas avant le règlement de la pièce, et ce reste n'entre pas dans `openPieces`) ; `amount` signé comme le solde du compte. **Invariant** : `difference = balance − openPieces = Σ
+amount` des écarts du compte. Le rapprochement est structurel : il ne recalcule pas la TVA attendue d'une pièce depuis
+son reste dû. La concordance annuelle ne porte pas ce bloc (celle de la dernière période de l'année le porte). Elle lit la période **calendaire**
+entière, jours non inscrits compris. Réponse : `{ period, method, status, form: { taxDue,
+inputTax }, computedTotals?, ledger: { taxDue, inputTax, accounts: [{ side, accountId,
 accountNumber, accountName, debit, credit }] }, difference: { taxDue, inputTax },
 discrepancies: [{ kind, reason?, formWarning?, lineId, entryId, entryNumber,
 entryDate, journal, description, accountId, accountNumber, accountName,
@@ -3151,7 +3868,19 @@ effectTaxDue, effectInputTax }] }`
 (montants en chaînes décimales, CHF ; les champs marqués `?` sont absents quand ils
 ne s'appliquent pas, `accountRole` vaut `null` pour un compte sans rôle). `period`
 est celle du formulaire. `form` porte les totaux du formulaire (`taxDue`, l'impôt
-dû ; `inputTax`, l'impôt préalable), `ledger` ceux du grand livre (`taxDue` : la
+dû ; `inputTax`, l'impôt préalable), `ledger` ceux du grand livre
+(⚠️ *depuis la release de l'Epic 86* : `method`, la méthode du formulaire, en plus,
+**dans les deux méthodes** (`"effective"` ou `"net_tax_rate"`) ;
+**en TDFN**, `form` porte ce que le formulaire attend des comptes de TVA — **rien**,
+`{ taxDue: "0", inputTax: "0" }` : l'impôt TDFN se calcule au décompte et n'est passé
+à aucun compte de TVA avant l'écriture de décompte —, et `computedTotals: { taxDue,
+inputTax }` donne, pour information, les totaux calculés du formulaire (chiffre 399 et
+chiffre 479 = −415) ; `computedTotals` est omis en méthode effective. En TDFN, toute
+ligne d'un compte de TVA due ou d'impôt préalable de la période est donc un écart
+— `UNCODED_LINE_ON_VAT_ACCOUNT` sans code, `CODED_LINE_NOT_COUNTED` avec
+`formWarning: "VAT_FORM_LINE_NOT_SERVED_BY_METHOD"` pour une ligne de TVA codée —,
+les ventes d'activité, les acquisitions et le 415 n'en donnent aucun, ni aucun écart
+base × taux) ; `ledger` ceux du grand livre (`taxDue` : la
 somme crédit − débit des lignes sur un compte `VatPayable` ; `inputTax` : la somme
 débit − crédit des lignes sur un compte `VatRecoverable`), et `ledger.accounts`
 une entrée par compte de rôle `VatPayable` (`side` `taxDue`) ou `VatRecoverable`
@@ -3167,8 +3896,9 @@ TVA ; effet : son mouvement entier), `CODED_LINE_NOT_COUNTED` (ligne codée sur 
 compte de TVA que le formulaire ne compte pas en impôt ; effet : son mouvement
 entier ; `reason`, liste fermée : `foreign_code` — code d'une autre juridiction,
 `deferred_role` — rôle `base_deferred` ou `tax_deferred`, `base_role` — rôle `base`
-sur un compte de TVA, `form_warning` — ligne nommée par un avertissement bloquant
-du formulaire, dont le code est dans `formWarning`), `TAX_LINE_OFF_VAT_ACCOUNT`
+sur un compte de TVA, `form_warning` — ligne nommée par un avertissement du
+formulaire qui la laisse hors du compte, bloquant ou à confirmer au dépôt, dont le code
+est dans `formWarning`), `TAX_LINE_OFF_VAT_ACCOUNT`
 (ligne comptée en impôt au formulaire, sur un compte qui n'est ni `VatPayable` ni
 `VatRecoverable` — rôle retiré ou changé après coup ; effet : l'opposé de son
 effet au formulaire), `TAX_LINE_ON_OTHER_SIDE` (ligne comptée en impôt sur le
@@ -3296,7 +4026,12 @@ par période puis révision. Lecture sans trace.
 de version du décompte de la période), `status` (`draft`, `filed`, `reopened`,
 `superseded`), `method, periodicity, consideration, roundPayableTo5ct`, puis
 `figures`, `suppliesPerRate`, `acquisitions` et `totals` **à la forme de `GET
-/vat-periods/{year}/{period}/form`**, `computedAmountDue` (le solde calculé par Kesh :
+/vat-periods/{year}/{period}/form`** — ⚠️ *depuis la release de l'Epic 86*, et `suppliesPerActivity` (même forme) pour un décompte de méthode simple
+(présente, éventuellement `[]`, omise en méthode effective) —, `linesNotCounted` (⚠️ *depuis la
+release de l'Epic 86* : les lignes que Kesh ne compte pas et qui se confirment au dépôt, forme des avertissements
+du formulaire ; omise s'il n'y en a pas), `linesNotCountedTotals` (`{ turnoverTooLow,
+turnoverNotReduced }`, les sommes des `turnoverGap` positifs et négatifs, sans signe et
+sans compensation ; omise si aucune de ces lignes n'est une vente), `computedAmountDue` (le solde calculé par Kesh :
 `totals.payableRounded` de l'instantané, positif pour le 500, négatif pour le 510),
 `amountDue` (le montant confirmé par `PUT …/payment`, `null` avant ; positif dû,
 négatif remboursé), `xmlSha256`, `rfReference` (la référence RF confirmée, normalisée,
@@ -3322,8 +4057,9 @@ contribution donne une ligne `formBox: null`, montants nuls. Lectures sans trace
 roundPayableTo5ct? }`). Refus, **dans cet ordre** : forme du corps → `400
 VALIDATION_ERROR` (`kind` autre qu'`initial` : un rectificatif se crée depuis la
 version rouverte ; `period` hors de 1 à 12) ; puis exactement les refus du formulaire
-(`409 VAT_FORM_UNAVAILABLE`, dont `method_not_served` pour une année en taux de la
-dette fiscale nette ou en taux forfaitaires ; `404 VAT_PERIOD_NOT_FOUND`) ; période non
+(`409 VAT_FORM_UNAVAILABLE`, dont `method_not_served` pour une année en taux
+forfaitaires — ⚠️ *depuis la release de l'Epic 86*, plus pour une année en TDFN ;
+`404 VAT_PERIOD_NOT_FOUND`) ; période non
 terminée → `409 VAT_RETURN_PERIOD_NOT_ENDED`, `details { year, period, till }` (la
 période se dépose dès le lendemain de son dernier jour inscrit) ; une version déjà
 déposée de la période → `409 VAT_RETURN_ALREADY_FILED`, `details { existingId, status,
@@ -3351,7 +4087,8 @@ dépôt reste la preuve). Chaque téléchargement réussi écrit `report.exporte
 (`report_type` `vat-return`, `format` `xml`, `vat_return_id`, `year`, `period`,
 `kind`, `revision`, `status`, `submission_type`) ; aucun refus n'en écrit.
 
-**Déposer** (`POST /vat-returns/{id}/file`, corps `{ version, acknowledgeStale? }`).
+**Déposer** (`POST /vat-returns/{id}/file`, corps `{ version, acknowledgeStale?,
+acknowledgeLinesNotCounted? }`).
 Refus, dans cet ordre : identifiant inconnu → `404 VAT_RETURN_NOT_FOUND` ; décompte qui
 n'est plus un brouillon → `409 VAT_RETURN_ALREADY_FILED` (`existingId` = l'id visé) ;
 `version` périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; une autre version déposée de la
@@ -3359,7 +4096,11 @@ période → `409 VAT_RETURN_ALREADY_FILED` ; période non terminée → `409
 VAT_RETURN_PERIOD_NOT_ENDED` ; **brouillon périmé** → `409 VAT_RETURN_STALE`. Kesh
 recalcule la période et la compare au brouillon : `details { figures: [{ box, snapshot,
 ledger }], rates: [{ list, box, category, rate, snapshotBase, ledgerBase, snapshotTax,
-ledgerTax }], linesAdded, linesRemoved, linesChanged, lineIds: { added, removed, changed
+ledgerTax }] (⚠️ *depuis la release de l'Epic 86* : `list` vaut aussi
+`suppliesPerActivity` pour un décompte TDFN, un élément par activité et par taux, avec
+`activityId`, `activityNumber`, `label` et sans `category` ; `rate`, `snapshotTax` et
+`ledgerTax` y sont `null` quand l'activité n'a pas de taux net de la méthode ; les
+éléments des deux autres listes ne changent pas), linesAdded, linesRemoved, linesChanged, lineIds: { added, removed, changed
 } (vingt identifiants de ligne d'écriture au plus chacun), header: { uid,
 organisationName } (booléens), settingsChanged, reason?, acknowledgeable }`. Un
 recalcul refusé (inscription retirée…) donne `reason: { code, reason? }`. **Un réglage de
@@ -3372,7 +4113,17 @@ le brouillon et recréez-le selon le réglage actuel. Sinon, **le dépôt enregi
 fait** : avec `acknowledgeStale: true`, un brouillon périmé (`acknowledgeable: true`) se
 dépose **sur ce qui a été figé** (`staleAcknowledged: true` ; l'audit porte l'accusé et les
 écarts) ; une écriture ajoutée depuis le brouillon est alors gelée par la période mais
-absente du décompte, qui se corrige par un rectificatif. Réponse `200` : `{ vatReturn,
+absente du décompte, qui se corrige par un rectificatif. ⚠️ *Depuis la release de
+l'Epic 86* : un brouillon dont des lignes ne sont pas comptées et ne se corrigent pas en
+l'état dans Kesh (`confirmationRequired: true`, ci-dessus) → `409 VAT_RETURN_LINES_NOT_COUNTED`,
+contrôlé après le brouillon périmé, `details: { lines: [avertissement…], turnoverTooLow,
+turnoverNotReduced }` (les avertissements du brouillon : `lineId`, `entryId`,
+`entryNumber`, `amount`, `turnoverGap`, `reason`, `origin`, `variant`, `obstacles` ; puis
+les deux sommes, `"0"` sans vente) ; rien d'écrit. Montrez ces montants avant de confirmer. Avec `acknowledgeLinesNotCounted: true`, le dépôt se
+fait sans ces lignes : l'audit porte `lines_not_counted_acknowledged`,
+`turnover_too_low`, `turnover_not_reduced` et `lines_not_counted`, le décompte déposé garde les avertissements. L'accusé est sans effet
+quand rien n'est à confirmer, et vaut aussi pour un rectificatif et une concordance
+annuelle. Réponse `200` : `{ vatReturn,
 staleAcknowledged, booksLock: { current, proposedThrough, canAdvance }, notices }` —
 `xmlSha256` est le SHA-256 (hexadécimal minuscule) du fichier de l'instantané ; `notices`
 est vide pour un décompte initial. `booksLock` **propose** d'avancer le verrou de période
@@ -3480,11 +4231,27 @@ acquisition_base, acquisition_tax`, chacun `{ previous, current, delta }`).
 **Le delta** : `GET /vat-returns/{id}` d'un rectificatif (brouillon, déposé ou remplacé)
 porte `delta: { supersededId, revision, previousRevision, figures: [{ box, previous,
 current, delta }], suppliesPerRate, acquisitions: [{ box, category, rate, previousBase,
-currentBase, deltaBase, previousTax, currentTax, deltaTax }], totals: { taxDue,
+currentBase, deltaBase, previousTax, currentTax, deltaTax }], suppliesPerActivity?: [{
+box, activityId, activityNumber, label, rate, previousBase, currentBase, deltaBase,
+previousTax, currentTax, deltaTax }], totals: { taxDue,
 inputTax, payable, payableRounded, acquisitionBase, acquisitionTax } }` — chacun des
 totaux `{ previous, current, delta }`, `delta = courant − précédent`, montants exacts en
 chaînes ; `delta: null` pour un initial ou une concordance. Calculé à la lecture, jamais
-comptabilisé ici.
+comptabilisé ici. ⚠️ *Depuis la release de l'Epic 86* : en TDFN, les
+`figures` sont celles du formulaire TDFN (jamais 400, 405, 410, 420 ; le 205 y figure,
+à zéro, et n'est jamais écrit dans le XML) et `suppliesPerActivity` liste un élément
+par activité et par taux (un taux net changé donne deux éléments, l'ancien et le
+nouveau ; `rate` et les trois impôts `null` sans taux) ; la clé est omise quand elle
+est vide (le JSON d'un delta effectif ne change pas). **L'impôt par activité** —
+`tax` d'une ligne, `previousTax`, `currentTax`, `deltaTax` du delta, `filedTax`,
+`ledgerTax`, `deltaTax` de la concordance annuelle, `snapshotTax`, `ledgerTax` d'un
+écart du brouillon périmé — est **exact** (`base × taux / 100`, tel que figé dans
+l'instantané) et peut compter plus de deux décimales (`"4.0579"`) : seul le solde
+s'arrondit (500 et 510, `payableRounded` ; eCH-0217 § 6.2, contrôle TVA-0006) ; un
+client l'arrondit à l'affichage seulement. **Le `rate` des lignes comparées** (delta d'un
+rectificatif, concordance annuelle) est rendu **sans zéro final** (`"7.8"`), quand le
+formulaire et `net-rates` le rendent à deux décimales (`"7.80"`) : c'est le même taux ;
+rapprochez les lignes par `activityId` et comparez les taux comme des nombres.
 
 **L'historique d'une période** : `GET /vat-returns?year=&period=` (`period` de 0 à 12,
 `400 VALIDATION_ERROR` sinon) ne rend que les versions de la période (et `periods` que
@@ -3517,7 +4284,15 @@ formulaire : `409 VAT_FORM_UNAVAILABLE` (mêmes `reason` que `…/form` : `year_
 `not_registered`, `method_not_served`, `consideration_not_served`). Réponse `200` :
 `{ year, from, till, method, periodicity, consideration, roundPayableTo5ct, ready,
 provisional, blocking, notices, deadlines, annual, figures, suppliesPerRate,
-acquisitions, totals, periods, lines }` :
+suppliesPerActivity?, acquisitions, totals, periods, lines }` (⚠️ *depuis la release de
+l'Epic 86* : une année en TDFN est servie — `method_not_served` ne vaut
+plus que pour le taux forfaitaire —, ses `figures` sont celles du formulaire TDFN, et
+`suppliesPerActivity` `[{ box, activityId, activityNumber, label, rate, filedBase,
+ledgerBase, deltaBase, filedTax, ledgerTax, deltaTax }]` y est présente, même `[]`,
+omise en méthode effective ; `rate` et les trois impôts sont `null` quand l'activité n'a
+pas de taux net, sans `500` ni code de blocage neuf : le brouillon d'une telle période
+est refusé à sa création, `409 VAT_XML_FORM_NOT_FILEABLE` ; `totals.inputTax` d'une
+année TDFN vaut `−415`) :
 - `blocking` `[{ code, params }]` : `period_not_filed` (`periods`), `period_draft_pending`
   (`periods: [{ period, returnId }]`), `annual_draft_exists`, `annual_filed`
   (`returnId`), `year_not_ended` (`till`) ; `ready` = aucun blocage et une différence ;
@@ -3579,7 +4354,7 @@ création) et `delta: null` ; `GET /{id}/lines`, les lignes du delta. Audit
 `vat_return.created` + `basis`, `notices`.
 
 **Déposer : `POST /vat-returns/{id}/file`** — `{ version, acknowledgeIrreversible: true,
-acknowledgeStale? }`. Sans `acknowledgeIrreversible: true` → `409
+acknowledgeStale?, acknowledgeLinesNotCounted? }`. Sans `acknowledgeIrreversible: true` → `409
 VAT_ANNUAL_IRREVERSIBLE` (`details { year }`), contrôlé après le statut et la version,
 avant le recalcul ; rien d'écrit. Le recalcul (sur la transaction, à l'arrondi du
 brouillon) qui diffère rend `409 VAT_RETURN_STALE`, **accusable** (`acknowledgeable:
@@ -3827,6 +4602,33 @@ rapproché), `nothing_due` (montant nul), `overdue` (le jour est après l'éché
 `open` sinon (le jour de l'échéance compris). `interestFrom` : le premier jour de retard
 d'un `overdue`, `null` sinon. **Kesh ne calcule aucun intérêt** : l'AFC l'applique.
 
+**Le décompte annuel avec acomptes** *(depuis la release de l'Epic 87)*. La **version
+initiale retenue** d'une année au décompte annuel — `kind: "initial"`, `revision` 1,
+période 1, `periodicity: "yearly"` lue à son enregistrement, hors brouillon, quel que soit
+son statut (une initiale rouverte ou remplacée reste celle sur laquelle les acomptes
+s'imputent) — reçoit les acomptes **payés** de l'année (§ « Les acomptes du décompte
+annuel ») : pour elle seule, `computedAmountDue` (détail et liste `GET /vat-returns`)
+devient le **reste à payer** — l'impôt de l'instantané moins les montants **payés** des
+acomptes payés (le montant de leur écriture de paiement, celui que le grand livre débite
+au compte de décompte), signé (négatif : l'AFC rembourse le trop-versé) —, et le montant de
+comparaison du `PUT …/payment` et de la proposition (`comparison.computedAmountDue`,
+notice `VAT_AMOUNT_DUE_DIFFERS`) aussi, `basis` restant `return`. Tant que le montant
+n'est pas confirmé, `paymentDueDate`, `paymentStatus` et `interestFrom` se jugent sur ce
+reste (reste nul : `nothing_due` ; négatif : remboursement, échéance 60 jours après le
+dépôt) ; une fois confirmé, sur le montant confirmé. Le reste est **calculé à la
+lecture**, jamais stocké : un acompte payé ou annulé après la confirmation ne change pas
+le montant confirmé, et la notice `VAT_AMOUNT_DUE_DIFFERS` signale l'écart. **Un
+rectificatif garde le total de sa période** dans `computedAmountDue`, une concordance le
+sien. Le détail de la version retenue porte un champ additif `instalments` : `{
+invoicedTotal, paidTotal, annualTax, remainingToPay, count, notices }` (`annualTax` :
+l'impôt de l'instantané avant imputation ; `notices` : l'avertissement de révocation
+`VAT_INSTALMENTS_TOO_LOW`) ; `null` pour toute autre version, brouillon compris. La trace
+`vat_return.payment_set` de cette version porte la clé `instalments_paid` (le total des
+acomptes payés, `"0.00"` sans acompte payé) ; elle est absente pour toute autre version. ⚠️ **Changement de valeur
+de champs existants** pour cette version, avec acomptes payés : `computedAmountDue`,
+`paymentDueDate`, `paymentStatus`, `interestFrom`, `comparison.computedAmountDue` et la
+notice d'écart se jugent sur le reste (ils valaient l'impôt entier).
+
 #### Les pièces du dépôt — `/api/v1/vat-returns/{id}/documents`
 
 *(depuis la v0.27.0.)* Chaque dépôt garde ses pièces : le **XML réellement
@@ -3910,6 +4712,214 @@ décompte ou d'une autre société → `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `det
 vatReturnId, documentId }` ; fichier absent du dossier des documents, ou dont l'empreinte
 n'est plus celle conservée → `410 VAT_RETURN_DOCUMENT_GONE`, `details { documentId }` (la
 sauvegarde complète le restaure).
+
+### L'échéancier de la TVA — `GET /api/v1/vat-calendar`
+
+*(depuis la release de l'Epic 87.)* Les échéances d'une année de TVA, **calculées à la lecture**
+au jour de Zurich, jamais stockées : lecture **sans trace**, tous rôles, clés `read` comprises ;
+aucun outil MCP. La route **signale** : elle ne calcule aucun intérêt (l'AFC le facture), ne
+refuse rien et n'écrit rien.
+
+**Paramètres** : `year`, requis, une seule fois, de 1000 à 9999 ; sinon `400 VALIDATION_ERROR`
+avec les messages de `GET /vat-returns` (« year : paramètre requis », « year : le paramètre ne
+peut être donné qu'une fois », « year : « abc » n'est pas une année de 1000 à 9999 »). Un
+paramètre inconnu est ignoré.
+
+**Réponse** (`200`, montants en chaînes au centime, dates `AAAA-MM-JJ`) :
+
+```json
+{
+  "year": 2027,
+  "today": "2028-03-02",
+  "setting": { "method": "effective", "periodicity": "quarterly", "consideration": "agreed" },
+  "registered": true,
+  "periods": [
+    { "number": 1, "calendarFrom": "2027-01-01", "calendarTill": "2027-03-31",
+      "from": "2027-01-01", "till": "2027-03-31", "provisional": false, "available": true,
+      "unavailableReason": null,
+      "filing": { "status": "filed", "currentReturnId": 41, "revision": 1, "filedAt": "…", "draftId": null },
+      "filingDue": "2027-05-30", "paymentDueDate": "2027-05-30",
+      "deadlineStatus": "filed", "filingInterestFrom": null,
+      "payment": { "status": "paid", "direction": "payment", "amountDue": "1234.55",
+                   "comparison": { "basis": "return", "computedAmountDue": "1234.55", "periodTotal": null },
+                   "interestFrom": null } }
+  ],
+  "correctionDeadlines": [ "…" ],
+  "instalments": null,
+  "turnover": { "amount": "84500.00", "basis": "vat_codes", "threshold": "100000.00" },
+  "notices": [ { "code": "VAT_CALENDAR_DUE_DATE_UNCONFIRMED", "params": {}, "message": "…" } ]
+}
+```
+
+- `today` : le jour de Zurich de la lecture ; tous les statuts se jugent à ce jour.
+- `setting` : `null` pour une année non réglée ; `periods` est alors `[]`, mais
+  `correctionDeadlines`, `turnover` et `notices` restent servis (pas de `409`).
+- `registered` : `true` si au moins un jour de l'année civile est couvert par une inscription.
+- `periods` : les périodes de `GET /vat-returns?year=` (même ordre, mêmes champs, `filing` tel
+  quel), augmentées de :
+  - `filingDue` — l'échéance de remise (art. 71 LTVA) : **60 jours après la fin de la période**,
+    le dernier jour de février de l'année suivante en périodicité annuelle. L'usage par l'AFC
+    d'une date arrondie (le 30.11 plutôt que le 29.11) reste à confirmer : la notice
+    `VAT_CALENDAR_DUE_DATE_UNCONFIRMED` l'écrit dès qu'au moins une période listée est inscrite et
+    que la périodicité est infra-annuelle. L'écran affiche « — » pour les dates d'une période non
+    inscrite (`deadlineStatus: "not_registered"`), aucune échéance n'y courant ;
+  - `paymentDueDate` — sans version déposée, `filingDue` (art. 86 al. 1 LTVA) ; avec une version
+    courante, **l'échéance du détail de cette version** (§ « Échéance et statut du paiement » :
+    un remboursement court 60 jours depuis le dépôt ; `null` pour un montant nul) ;
+  - `deadlineStatus` — liste close : `not_registered` (aucun jour de la période n'est inscrit,
+    `from: null`, quel que soit `unavailableReason`), `filed`, `reopened`, `overdue` (rien de
+    déposé et le jour est **après** l'échéance de remise ; un brouillon n'y change rien,
+    `draftId` reste servi), `draft`, `to_file` (période terminée, rien de commencé), `upcoming`
+    (période en cours ou à venir). Une période inscrite indisponible pour la méthode ou le mode
+    garde ses échéances ;
+  - `filingInterestFrom` — pour `overdue` seulement, le lendemain de l'échéance de remise : la
+    date dès laquelle l'intérêt moratoire court si un impôt est dû (art. 87 LTVA) ; `null` sinon ;
+  - `payment` — le paiement de la **version courante** (`currentReturnId`), `null` sans version
+    courante : `status` (`open`, `paid`, `overdue`, `nothing_due`), `direction` (`payment`,
+    `refund`, ou `null` pour un montant nul ou inconnu et pour un rectificatif dont le montant
+    n'est pas confirmé), `amountDue` (le montant confirmé, `null` tant qu'il ne l'est pas),
+    `comparison` (le montant de comparaison : `basis` `return` ou `delta`, `computedAmountDue`
+    signé — **le delta** pour un rectificatif —, `periodTotal` le total de la période d'un
+    rectificatif ; `null` sans version remplacée) et `interestFrom` (le premier jour de retard
+    d'un `overdue` : intérêt moratoire pour un paiement, rémunératoire pour un remboursement).
+    **Correspondance des noms** avec le détail de la version : `paymentDueDate` ↔
+    `paymentDueDate`, `payment.status` ↔ `paymentStatus`, `payment.interestFrom` ↔
+    `interestFrom`, `payment.comparison` ↔ `comparison` de `GET …/payment/proposal` ; pour une
+    même version et un même jour, les valeurs sont identiques.
+- La concordance annuelle (`kind: "annual"`) n'est pas une échéance de remise : ses délais sont
+  `correctionDeadlines`.
+- `correctionDeadlines` : les délais de correction de l'exercice (art. 72 LTVA), à la forme de la
+  concordance annuelle (`fiscalYearId`, `fiscalYearName`, `fiscalYearEnd`,
+  `assumedFiscalYearEnd`, `correctionDay` — le 180e jour —, `deadlinePeriod`, `filingDue`,
+  `finalizedOn` — le 240e jour —, `finalized`, `deadlinePassed`, `status` : `open`, `finalized`,
+  `deadline_passed`). Pour une année non réglée, la périodicité trimestrielle est supposée et
+  `deadlinePeriod.periodicityAssumed` vaut `true` quand la période de dépôt tombe dans l'année.
+  Une année sans aucun jour inscrit n'a **aucun** délai (`[]`) : aucune échéance de TVA n'y court.
+- `instalments` : `null` hors périodicité annuelle (sans acompte saisi) ; pour une année annuelle,
+  `source: "legal"` et les acomptes de l'art. 86a LTVA — trois (30 mai, 30 août, 30 novembre,
+  `share` `0.25`) en méthode effective et au taux forfaitaire, un (30 août, `share` `0.50`) en
+  TDFN —, seulement ceux dont l'échéance tombe dans une inscription, `amount` et `instalmentId` à
+  `null`, `status: "expected"` (un acompte légal n'est
+  jamais en retard : Kesh ne sait pas si l'AFC l'a facturé). *Depuis la release de l'Epic
+  87*, dès qu'un acompte est saisi pour l'année — quelle que soit sa périodicité —, `source:
+  "recorded"` et les **seuls** acomptes saisis (`instalmentId`, `amount`, `share: null`,
+  `status` `open`, `paid` ou `overdue` et `interestFrom` jugés sur leur échéance) ; le paiement
+  de la version initiale retenue d'une année annuelle suit le reste à payer (§ « Le décompte
+  annuel avec acomptes »).
+- `turnover` : le **chiffre d'affaires approché** de l'année et le seuil de libération
+  (100 000 CHF, art. 10 al. 2 let. a LTVA) ; `null` sans vente codée ni mouvement des produits.
+  `basis: "vat_codes"` dès qu'une vente codée existe dans l'année : somme (crédit − débit) des
+  bases de vente (rôles `base` et `base_deferred`, codes de genre `sale`), hors chiffre 230
+  (prestations exclues), hors TVA ; y comptent les ventes au chiffre 221 (prestations à
+  l'étranger, autoliquidation comprise) et un code de vente au chiffre 280. Sinon
+  `basis: "revenue_accounts"` quand ce mouvement est positif : le mouvement net des comptes de
+  produits de l'année (y entrent les produits financiers et exceptionnels, et la TVA si les produits
+  sont saisis TVA comprise ; une écriture manuelle qui virerait les produits à un autre compte au
+  31.12 le diminuerait — Kesh n'en passe aucune d'office). Approximations assumées : le seuil des
+  organisations sans but lucratif n'est pas servi ; la prévision à douze mois n'est pas calculée ;
+  une vente codée **par sa seule ligne de TVA** (base déclarée, sans ligne de base) n'est pas
+  comptée, car le règlement d'une vente en mode reçu écrit une telle ligne pour une base déjà comptée
+  à la validation ; les deux ne se distinguent pas ligne à ligne, mais par groupe (un groupe
+  `tax_deferred` + `tax` sans base au règlement, un groupe `tax` seul pour la vente), lecture que Kesh
+  ne fait pas encore. Il ne remplace pas votre propre
+  calcul.
+- `notices` : liste close, dans cet ordre, `{ code, params, message }`, `message` dans la langue
+  de l'installation : `VAT_CALENDAR_THRESHOLD_REACHED` (société non inscrite, chiffre approché
+  ≥ seuil : l'assujettissement s'annonce dans les 30 jours, art. 14 al. 3 et 66 LTVA ;
+  `params { year, turnover, threshold, basis }`), `VAT_CALENDAR_BELOW_THRESHOLD` (société
+  inscrite, année terminée, chiffre approché **et** mouvement des produits sous le seuil : une
+  baisse s'annonce, art. 14 al. 5 ; mêmes `params`), `VAT_CALENDAR_YEAR_NOT_SET` (société inscrite,
+  année non réglée ; `{ year }`), `VAT_CALENDAR_PERIODICITY_ASSUMED` (société inscrite, un délai de
+  correction dont la périodicité est supposée ; `{ year, fiscalYearName, periodicity }` : `year` est
+  l'année de la **période de dépôt**, non l'année demandée ; `fiscalYearName` vaut `null` pour une
+  fin d'exercice supposée au 31.12 ; `periodicity` est la périodicité supposée — celle de l'année
+  demandée, trimestrielle si elle n'est pas réglée), `VAT_CALENDAR_DUE_DATE_UNCONFIRMED` (`{}`).
+- **Angle mort** : les périodes et leur statut de dépôt d'une part, les versions d'autre part, se
+  lisent sans instantané commun ; un décompte déposé pendant la lecture peut rendre, une fois, une
+  période dont `filing` et `payment` ne visent pas la même version. La lecture suivante est juste.
+
+### Les acomptes du décompte annuel — `/api/v1/vat-instalments`
+
+*(depuis la release de l'Epic 87.)* L'AFC facture au décompte annuel des acomptes (art. 86a
+LTVA) ; Kesh les **saisit** tels que facturés, les propose au rapprochement bancaire (§ « Payer
+un décompte de TVA par le rapprochement ») et impute les acomptes payés sur le décompte annuel.
+Jamais servi au MCP.
+
+**La lecture** (`GET /vat-instalments?year=`) — tous rôles, clés `read` comprises, sans trace ;
+`year` requis, unique, de 1000 à 9999 (`400 VALIDATION_ERROR`). `200 { year, today, setting,
+expected, instalments, summary, notices }` : `today` est la date (de Zurich) qui juge les
+statuts ; `setting` `{ method, periodicity }` du réglage de l'année, `null` sans réglage ;
+`expected` les acomptes légaux attendus `{ sequence, dueDate, share }` (vide hors
+périodicité annuelle) ; `instalments` les acomptes saisis, par séquence, chacun `{ id, year,
+sequence, dueDate, amount, rfReference, note, paymentEntryId, paidAmount, status, interestFrom,
+version, createdAt, updatedAt, notices }` — `paidAmount` : le montant de l'écriture de paiement,
+`null` tant que l'acompte n'est pas payé ; `status` `open`, `paid` (paiement rapproché) ou
+`overdue` (non payé après l'échéance, `interestFrom` le lendemain) ; `summary { invoicedTotal,
+paidTotal, annualReturnId, annualTax, remainingToPay }` — `paidTotal` : la somme des montants
+payés (écritures de paiement) ; `annualReturnId`, `annualTax` et
+`remainingToPay` à `null` tant que l'année n'a pas de version initiale retenue déposée
+(§ « Le décompte annuel avec acomptes ») ; `notices` : l'avertissement de révocation. Montants
+en chaînes au centime.
+
+**La saisie** (`POST /vat-instalments`, corps `{ year, sequence, dueDate, amount,
+rfReference?, note? }`, champ inconnu refusé) — Comptable et Administrateur, clés `read-write`
+du même rang. `year` de 1000 à 9999 (l'année de TVA, civile) ; `sequence` de 1 à 3 ; `amount`
+chaîne décimale **strictement positive**, au centime au plus, le point seul séparateur ;
+`rfReference` vide ou blanche : aucune, sinon contrôlée (ISO 11649) et normalisée, refus `400
+VAT_RF_REFERENCE_INVALID` ; `note` rognée, 500 caractères au plus. Refus dans cet ordre : rôle
+(`403`), corps (`400 VALIDATION_ERROR` ou `VAT_RF_REFERENCE_INVALID`), séquence déjà saisie pour
+l'année (`409 VAT_INSTALMENT_SEQUENCE_TAKEN`, `details { year, sequence, existingId }`). `201` :
+l'acompte et ses `notices`, qui **signalent sans refuser** (l'AFC peut facturer ce que Kesh ne
+prévoit pas) : `VAT_INSTALMENT_YEAR_NOT_YEARLY` (`{ year, periodicity }` : l'année n'est pas au
+décompte annuel, ou n'est pas réglée — alors seule cette notice s'émet),
+`VAT_INSTALMENT_SEQUENCE_UNEXPECTED` (`{ sequence, expectedCount, method }` : trois acomptes en
+méthode effective et au taux forfaitaire, un en TDFN), `VAT_INSTALMENT_DUE_DATE_UNEXPECTED` (`{
+dueDate, expectedDueDate }`) et `VAT_INSTALMENT_BELOW_MINIMUM` (`{ amount, minimum, method }` :
+500 CHF, 1 000 en TDFN). Trace `vat_instalment.created`.
+
+**La modification** (`PUT /vat-instalments/{id}`, corps `{ version, dueDate, amount,
+rfReference?, note? }`) — mêmes rôles. `year` et `sequence` ne changent pas (supprimer et
+recréer) ; `rfReference` ou `note` **absents** gardent leur valeur, **présents** à `null`, vides
+ou blancs l'effacent. Refus dans cet ordre : corps ; acompte inconnu ou d'une autre société
+(`404 VAT_INSTALMENT_NOT_FOUND`, `details { vatInstalmentId }`) ; `409 OPTIMISTIC_LOCK_CONFLICT` ;
+acompte **payé** (`409 VAT_INSTALMENT_PAID`, `details { vatInstalmentId, paymentEntryId }`) pour
+tout changement de l'échéance, du montant ou de la référence — la note seule reste modifiable.
+Des valeurs identiques n'écrivent rien (ni trace, ni `version` + 1). `200` : l'acompte et ses
+notices ; trace `vat_instalment.updated` (`previous`, `new`, `notices`).
+
+**La suppression** (`DELETE /vat-instalments/{id}`, corps `{ version }`) — mêmes rôles, mêmes
+refus ; un acompte payé ne se supprime pas (`409 VAT_INSTALMENT_PAID`) : annulez d'abord le
+rapprochement de son paiement. `204` ; trace `vat_instalment.deleted`.
+
+**L'avertissement de révocation** (`VAT_INSTALMENTS_TOO_LOW`, `params { invoicedTotal,
+annualTax, ratio, thresholdPercent }`) : quand la somme des acomptes **saisis** de l'année,
+payés ou non, est inférieure à 50 % de l'impôt de la version initiale retenue (35 % en TDFN) —
+l'AFC peut alors révoquer le décompte annuel dès la période suivante (Info TVA 15, ch.
+2.1.5). Jamais avant le dépôt, jamais pour un impôt nul ou négatif, jamais sans acompte saisi
+(Kesh ne sait pas si l'AFC n'a rien facturé). `ratio` et `thresholdPercent` sont des chaînes à
+point, sans zéro final, le rapport tronqué vers le bas à deux décimales (`"49.99"`, `"40"`,
+`"50"`) ; le message les écrit dans la langue de l'installation (« 49,99 % ») ; un rapport
+tronqué à zéro (`"0"`, des acomptes minuscules au regard de l'impôt) s'y écrit « < 0,01 % »,
+jamais « 0 % ».
+
+**Un acompte payé pour un autre montant** que son montant saisi est accepté sans refus et
+compte **pour le montant payé** : `paidTotal` et le reste à payer suivent l'écriture de
+paiement (`paidAmount`), comme le solde du compte de décompte. La notice
+`VAT_INSTALMENT_PAID_AMOUNT_DIFFERS` (`params { amount, paidAmount, gap }`, `gap` signé : payé
+moins saisi), **purement informative**, accompagne la candidate (`vatLiability.notices`),
+l'élément d'`accepted[]` (`vatLiability.notices`) et l'acompte payé (`notices` de la lecture et
+des réponses d'écriture). Le champ `vatLiability.notices` est omis quand il est vide.
+`invoicedTotal` et l'avertissement de révocation restent jugés sur les montants **saisis**.
+
+**Angles morts** — l'acompte ne se paie que par le rapprochement d'une transaction bancaire
+importée (`POST /reconciliation/accept`, cible `vat_instalment`), à cible unique. Restent
+**sans chemin** : un acompte réglé par une écriture saisie à la main, par un compte bancaire
+non importé, par une transaction déjà rattachée à une écriture existante, ou par un seul
+virement qui règle deux acomptes (une écriture paie un acompte au plus). L'acompte reste
+alors `open` puis `overdue`, `paidTotal` l'omet et le reste à payer est surévalué ; aucun
+geste ne le marque payé. Contournement : rapprocher le virement à l'acompte quand il est
+importé ; sinon, le montant confirmé du décompte annuel (`PUT …/payment`) se pose à la
+valeur facturée par l'AFC, et la notice `VAT_AMOUNT_DUE_DIFFERS` signale l'écart.
 
 ---
 
@@ -3995,7 +5005,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `DESIGNATED_ACCOUNT_WRONG_TYPE` | `POST /invoices/{id}/validate` (créance, ou TVA due si la facture en porte) et `POST /supplier-invoices/{id}/validate` (compte créanciers, ou TVA récupérable si la facture en porte) : un compte **désigné dans les réglages de facturation**, de la company et actif, n'a plus le type que son réglage exige — retypé dans le plan comptable après sa désignation (créance et TVA récupérable : `Asset` ; TVA due et créanciers : `Liability`). Rien n'est écrit, aucun numéro n'est attribué. `details.rejected[{accountId, accountNumber, setting, expectedType, actualType}]`, `setting` parmi `receivable`, `vatPayable`, `payable`, `vatRecoverable`, les types en valeurs de l'API (`Asset`, `Liability`, `Revenue`, `Expense`), classés selon l'ordre de chaîne de leur numéro (`"10000"` avant `"2000"`), puis par identifiant, puis par réglage dans l'ordre de la liste ci-dessus (`receivable`, `vatPayable`, `payable`, `vatRecoverable`, qui n'est pas l'ordre alphabétique) ; un même compte faux pour deux réglages y figure deux fois. Le `message` nomme chaque compte, son réglage et les deux types, puis dit qu'un administrateur doit corriger le réglage dans *Administration → Facturation*. **Ordre** des refus des comptes désignés : absent ou archivé (`INACTIVE_OR_INVALID_ACCOUNTS`) → type (`DESIGNATED_ACCOUNT_WRONG_TYPE`, tous les comptes de mauvais type) → imputabilité (`ACCOUNT_NOT_POSTABLE`) ; un compte à la fois retypé et non imputable n'est nommé que par ce refus-ci. *(Depuis la v0.17.7 : changement de contrat — une validation qui réussissait sur un tel compte rend désormais ce refus.)* **`POST /invoices/{id}/write-off`** ne rend **plus** ce refus *(depuis la v0.29.0 : changement de contrat, levé ; il avait été ajouté à la v0.18.0)* : la TVA d'un escompte ou d'une perte se corrige sur le compte de TVA de la vente, contre-passé tel qu'il est. Le `message` dit toujours qu'un administrateur doit corriger le réglage ; sa dernière phrase dit « l'opération pourra être relancée telle quelle » *(depuis la v0.18.0 ; « la validation » jusqu'à la v0.17.8)*, sur les trois routes. ⚠️ **Rôle de la TVA due** *(depuis la v0.29.0)* : à la validation d'une facture **codée** (année assujettie en méthode effective et en contre-prestations convenues) qui porte de la TVA, le compte de TVA due désigné doit aussi porter le **rôle** `VatPayable` au plan comptable ; sinon (aucun rôle, ou le rôle d'une TVA étrangère) ce même refus. `details.rejected[{accountId, accountNumber, setting, expectedType, actualType, expectedRole?, actualRole?}]` : les deux derniers champs, **facultatifs**, n'apparaissent que pour ce refus de rôle — `expectedRole` (`"VatPayable"`) et `actualRole` (le rôle porté, `null` sans rôle) ; un refus de type ne les porte pas. **Ordre** : le refus de rôle vient après les contrôles de code de la validation et avant l'exercice, la numérotation et les refus des comptes désignés de l'écriture, `INACTIVE_OR_INVALID_ACCOUNTS` excepté (un compte absent ou archivé n'est pas jugé ici et garde ce refus) ; un compte sans rôle et non imputable est nommé par le refus de rôle, non par `ACCOUNT_NOT_POSTABLE`. Le `message` nomme le compte et dit qu'il ne porte pas le rôle de TVA due ; sa dernière phrase, quand tous les comptes refusés le sont pour leur rôle, conseille de désigner un compte de passif qui porte le rôle de TVA due ou de rendre ce rôle au compte ; un refus de type, ou une liste qui mêle les deux, garde la phrase du type. |
 | `400` | `NUMBER_FORMAT_UNRENDERABLE` | `POST /invoices/{id}/validate` et `POST /credit-notes` : le numéro de la pièce ne peut pas être produit par le format des réglages de facturation. Rien n'est écrit, aucun numéro n'est consommé. `details` : `document` (`invoice` \| `credit_note`) et `cause` — `too_long` (rendu de plus de 64 **octets** — une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre : un nom d'exercice long sous `{FY}`), `brace_in_fiscal_year_name` (le nom de l'exercice porte une accolade et le format le reprend), `duplicate` (numéro déjà attribué dans la société : format sans compteur, sans exercice sur deux exercices, `{YEAR}` pour deux exercices commençant la même année, ou numéro attribué sous un format précédent), `invalid_format` (format enregistré illisible, posé hors de l'application). Le `message` nomme le format et l'exercice et dit qu'un administrateur doit corriger, et où. Réessayer tel quel rend le même refus. *(Depuis la v0.17.7 ; jusqu'à la v0.17.6, ces cas rendaient `500 INTERNAL_ERROR`, ou `409 RESOURCE_CONFLICT` pour un numéro déjà attribué.)* Le refus d'un format **sans compteur** à l'enregistrement (`PUT /company/invoice-settings`, `400 VALIDATION_ERROR`) n'est pas décrit ici : route d'administration, fermée aux clés. |
 | `400` | `VAT_RATE_NOT_VALID_AT_DATE` | `POST /invoices`, `PUT /invoices/{id}`, `POST /invoices/{id}/validate` (date de la facture), `POST /credit-notes` (date de la facture créditée, un taux désactivé depuis la validation compris), `POST /products`, `PUT /products/{id}` (non échu au jour de Zurich) : un taux de TVA n'est pas en vigueur à la date qui le juge — échu, futur, désactivé ou inconnu de la société. Rien n'est écrit. `details { date, rates, basis }` : `date` en ISO, `rates` les taux refusés en chaînes d'au moins deux décimales, `basis` parmi `documentDate`, `invoiceDate`, `today`. Le `message` dit la date au format suisse et le remède. ⚠️ *(Depuis la v0.27.0, [#395](https://github.com/guycorbaz/kesh/issues/395) : changement de contrat — un taux actif à une autre date était accepté, un taux inconnu rendait `400 VALIDATION_ERROR`.)* Détail : § *Le taux de TVA à la date du document*. |
-| `400` | `VAT_CODE_REQUIRED` | *Depuis la v0.29.0.* `POST /invoices/{id}/validate` d'une facture datée d'une année assujettie en méthode effective et en contre-prestations convenues : une ligne chiffrée n'a pas de code TVA. `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, que le serveur n'applique pas). Rien n'est écrit, aucun numéro consommé. Détail : § *Les factures client codées*. |
+| `400` | `VAT_CODE_REQUIRED` | *Depuis la v0.29.0.* `POST /invoices/{id}/validate` d'une facture datée d'une année assujettie en méthode effective, en contre-prestations convenues (et, ⚠️ depuis la release de l'Epic 87, reçues), ou, ⚠️ depuis la release de l'Epic 86, en TDFN ou au taux forfaitaire en contre-prestations convenues : une ligne chiffrée n'a pas de code TVA. `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, que le serveur n'applique pas). Rien n'est écrit, aucun numéro consommé. Détail : § *Les factures client codées*. |
 | `400` | `VAT_SALE_CODE_EXPECTED` | *Depuis la v0.29.0.* `POST`/`PUT /invoices` (ligne), `POST /invoices/{id}/validate`, `POST`/`PUT /products` : le code n'est pas un code de vente ou hors champ suisse (achat, correction, acquisition, diminution, autre juridiction). `details { line?, vatCodeId }`. |
 | `400` | `INVOICE_LINE_PRODUCT_NOT_FOUND` | *Depuis la v0.29.0.* `POST`/`PUT /invoices` : `productId` d'une ligne inconnu ou d'une autre société (même réponse). `details { line, productId }`, première ligne refusée. |
 | `400` | `PRICE_TYPE_NOT_SERVED` | *Depuis la v0.29.0.* `priceType` (ligne de facture, article) ou `defaultProductPriceType` (réglages) à `gross` : les prix saisis TVA comprise ne sont pas encore pris en charge. `details { line?, priceType: "gross" }`. |
@@ -4013,8 +5023,21 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_CURRENCY_DUPLICATE` | `POST /bank-accounts`, `PUT /bank-accounts/{id}`, `POST /paypal-imports`, `POST /wise-imports`, `POST /stripe-imports` : le compte du prestataire (même prestataire, même libellé) a déjà un compte bancaire dans cette devise. `details: { account, currency, bankAccountId }`. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la v0.27.0.)* |
-| `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la v0.27.0.)* Employé : équivalent d'un autre code, ou, *depuis la v0.27.0*, posé sur une ligne d'écriture ou code par défaut d'un compte, et, *depuis la v0.29.0*, posé sur un article ou sur une ligne de facture, d'avoir ou de facture fournisseur — y compris un emploi posé pendant le `DELETE`. |
-| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, la concordance `…/concordance` et le fichier XML `…/xml`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la v0.27.0.)* |
+| `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie, les méthodes ou, *depuis la release de l'Epic 86*, l'activité (`activityId`) d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la v0.27.0.)* Employé : équivalent d'un autre code, ou, *depuis la v0.27.0*, posé sur une ligne d'écriture ou code par défaut d'un compte, et, *depuis la v0.29.0*, posé sur un article ou sur une ligne de facture, d'avoir ou de facture fournisseur — y compris un emploi posé pendant le `DELETE`. |
+| `400` | `VAT_ACTIVITY_INVALID` | `POST`/`PUT /vat-activities…` : numéro qui n'a pas la forme d'un `activityID`, code technique inconnu de la norme, libellé vide ou de plus de 128 caractères. `details { field, reason }` (`invalid_format`, `unknown_technical_id`, `label_required`, `label_too_long`). *(depuis la release de l'Epic 86.)* |
+| `409` | `VAT_ACTIVITY_DUPLICATE` | `POST`/`PUT /vat-activities…` : numéro déjà pris dans la société. `details.activityNumber`. *(depuis la release de l'Epic 86.)* |
+| `404` | `VAT_ACTIVITY_NOT_FOUND` | Routes `/vat-activities/{id}…` : activité absente ou d'une autre société. `POST`/`PUT /journal-entries`, `PATCH …/line-attributes` : `vat.activityId` d'une ligne absent ou d'une autre société, `details: { line, id }`. *(depuis la release de l'Epic 86.)* |
+| `409` | `VAT_ACTIVITY_IN_USE` | `DELETE /vat-activities/{id}` d'une activité employée par un code TVA ou, depuis la release de l'Epic 86, par une ligne d'écriture de la société (y compris un emploi posé pendant le `DELETE`), ou `PUT` qui change son numéro. `details.id`. *(depuis la release de l'Epic 86.)* |
+| `400` | `VAT_NET_RATE_INVALID` | `PUT /vat-activities/{id}/net-rates/{year}` : méthode autre que `net_tax_rate` ou `flat_rate`, taux nul, négatif ou supérieur à 100, ou de plus de deux décimales. `details { field, reason }` (`method_invalid`, `rate_out_of_range`, `rate_too_precise`). *(depuis la release de l'Epic 86.)* |
+| `400` | `VAT_NET_RATE_TECHNICAL_MISMATCH` | `PUT /vat-activities/{id}/net-rates/{year}` d'un code technique dont le taux n'est pas celui de la norme, ou `PUT /vat-activities/{id}` qui passe à un code technique alors qu'un taux existant en diffère. `details { activityNumber, expectedRate, rate }` (chaînes décimales en pour-cent, `"3.00"`). *(depuis la release de l'Epic 86.)* |
+| `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, la concordance `…/concordance` et le fichier XML `…/xml`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method` ; ⚠️ *depuis la release de l'Epic 86*, pour le seul taux forfaitaire : une année en TDFN est servie) ou `consideration_not_served` (*depuis la release de l'Epic 87*, pour la seule TDFN selon les contre-prestations reçues) ; § 7, note ¹ᵉ. *(depuis la v0.27.0.)* |
+| `400` | `VAT_TRANSITION_NOT_APPLICABLE` | `POST /vat-transitions/{year}` : aucune transition convenu ↔ reçu ne se confirme pour l'année. `details { reason }` (`year_not_set`, `previous_year_not_set`, `same_consideration`, `method_not_served`, `not_registered_at_date`). *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_NOT_YET_DUE` | `POST /vat-transitions/{year}` avant le 1er janvier de l'année. `details { year, entryDate }`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_ALREADY_POSTED` | `POST /vat-transitions/{year}` : une transition est déjà active pour l'année ; la contre-passer d'abord. `details { year, entries }`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_PROPOSAL_CHANGED` | `POST /vat-transitions/{year}` : la proposition a changé depuis sa lecture (empreinte différente). `details { year }`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_POSTED_FOR_PIECE` | Avoir, dévalidation, annulation ou repassage en brouillon d'une pièce dont une écriture de transition convenu ↔ reçu est vivante (ou, retouchée, contribue encore au différé). `details { pieceKind, pieceId, journalEntryIds }`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_REVERSED_FOR_PIECE` | Pièce écrite en contre-prestations convenues dont une écriture de transition a été contre-passée : `POST /credit-notes` daté avant la dernière contre-passation, `POST /invoices/{id}/unvalidate`, `POST /supplier-invoices/{id}/cancel` (annoncé par `cancelBlockedBy`), `POST /supplier-invoices/{id}/unvalidate` : la TVA serait corrigée dans une autre période que celle de la contre-passation. Émettre un avoir daté au plus tôt de `reversedOn` ; pour une facture fournisseur, la régler par compte interne sur son compte de charge, puis corriger l'impôt préalable par une écriture codée, tous deux datés au plus tôt de `reversedOn`. `details { pieceKind, pieceId, reversedOn, journalEntryIds }`. Rien n'est écrit. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_TRANSITION_ENTRY` | `PUT` et `DELETE /journal-entries/{id}`, `PATCH /journal-entries/{id}/line-attributes` (attributs de TVA compris), les lots du recodage et de l'appariement (par élément, `failed[]`) d'une écriture de transition convenu ↔ reçu : elle ne se modifie ni ne se supprime, elle se contre-passe ; les attributs de TVA de sa contre-passation ne se recodent pas non plus. *(depuis la release de l'Epic 87.)* |
 | `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`, et `…/xml`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la v0.27.0.)* |
 | `409` | `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` | `GET /vat-periods/{year}/{period}/xml?submissionType=3` : la concordance annuelle (un delta contre les décomptes déposés) ne se tire pas du grand livre d'une période ; elle se produit depuis la concordance annuelle (§ « La concordance annuelle »). Contrôlé avant l'année. `details: { submissionType: 3, reason: "needs_filed_returns", annualReconciliation? }` (`annualReconciliation`, la route de la concordance de l'année du chemin, *depuis la v0.27.0*). *(depuis la v0.27.0.)* |
 | `409` | `VAT_XML_FORM_NOT_FILEABLE` | `GET /vat-periods/{year}/{period}/xml` : le formulaire porte au moins un avertissement bloquant (ligne non comptée). `details: { warnings: [{ code, title, lineId, count }] }`, une entrée par code. *(depuis la v0.27.0.)* |
@@ -4038,7 +5061,10 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_SETTLEMENT_NOTHING_TO_POST` | `POST /vat-returns/{id}/settlement` : le delta est nul. `details {}`. *(depuis la v0.27.0.)* |
 | `409` | `VAT_SETTLEMENT_PROPOSAL_CHANGED` | `POST /vat-returns/{id}/settlement` : la proposition recalculée au moment d'écrire n'est plus celle qui a été vue (`fingerprint`, ou date proposée changée entre-temps). `details { proposal }` (la nouvelle proposition). *(depuis la v0.27.0.)* |
 | `409` | `OWNED_BY_VAT_RETURN` | `PUT`, `DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/reverse`, et un attribut de TVA de `PATCH …/line-attributes` (et du lot du recodage) sur l'écriture de décompte d'un décompte de TVA : elle se corrige par l'annulation de la comptabilisation. Aussi un attribut de TVA sur l'une des deux écritures d'une comptabilisation annulée (l'écriture contre-passée, sa contre-passation). `details { documentId, documentNumber }` (`documentId` = le décompte), aussi dans `failed[]` du lot du recodage (le lot de l'appariement refuse ces écritures `VAT_PAIRING_NO_LONGER_MATCHES`). *(depuis la v0.27.0.)* |
-| `400` | `VAT_RF_REFERENCE_INVALID` | `PUT /vat-returns/{id}/payment` : la référence RF n'est pas une référence ISO 11649. `details { reason }`, `reason` : `format`, `length`, `check_digits`, `checksum`. *(depuis la v0.27.0.)* |
+| `400` | `VAT_RF_REFERENCE_INVALID` | `PUT /vat-returns/{id}/payment`, `POST /vat-instalments` et `PUT /vat-instalments/{id}` (depuis la release de l'Epic 87) : la référence RF n'est pas une référence ISO 11649. `details { reason }`, `reason` : `format`, `length`, `check_digits`, `checksum`. *(depuis la v0.27.0.)* |
+| `404` | `VAT_INSTALMENT_NOT_FOUND` | `PUT` et `DELETE /vat-instalments/{id}` : l'acompte n'existe pas ou appartient à une autre société. `details { vatInstalmentId }`. Aussi en `200`, élément de `failed[]` de `POST /reconciliation/accept`, cible `vat_instalment`, `details: null`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_INSTALMENT_PAID` | `PUT /vat-instalments/{id}` (échéance, montant ou référence) et `DELETE /vat-instalments/{id}` : le paiement de l'acompte est rapproché ; seule sa note se modifie, il ne se supprime pas. `details { vatInstalmentId, paymentEntryId }`. Aussi en `200`, élément de `failed[]` de `POST /reconciliation/accept`, cible `vat_instalment` : l'acompte a déjà un paiement accepté, mêmes `details`. *(depuis la release de l'Epic 87.)* |
+| `409` | `VAT_INSTALMENT_SEQUENCE_TAKEN` | `POST /vat-instalments` : l'année porte déjà un acompte de cette séquence. `details { year, sequence, existingId }`. *(depuis la release de l'Epic 87.)* |
 | `409` | `VAT_RETURN_PAID` | `PUT /vat-returns/{id}/payment` : le paiement du décompte est rapproché ; sa référence et son montant ne se changent plus. `details { paymentEntryId }`. *(depuis la v0.27.0.)* Aussi en `200`, élément de `failed[]` de `POST /reconciliation/accept`, proposition `vat_liability` : le décompte a déjà un paiement accepté (un seul par décompte), `details { vatReturnId, paymentEntryId }`. |
 | `200` (`failed[]`) | `VAT_PAYMENT_NOT_CONFIRMED` | `POST /reconciliation/accept`, proposition `vat_liability` : le montant à payer du décompte n'est pas confirmé (`PUT /vat-returns/{id}/payment`). `details { vatReturnId }`. *(depuis la v0.27.0.)* |
 | `200` (`failed[]`) | `VAT_RETURN_NOTHING_DUE` | `POST /reconciliation/accept`, proposition `vat_liability` : le montant confirmé du décompte est nul, il n'y a rien à payer. `details { vatReturnId }`. *(depuis la v0.27.0.)* |
@@ -4051,19 +5077,23 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`, plus `annualReturnId` au dépôt d'un rectificatif dont la version remplacée a été regelée par la concordance annuelle déposée (message qui la nomme). *(depuis la v0.27.0.)* |
 | `409` | `VAT_RETURN_NOT_REOPENABLE` | `POST /vat-returns/{id}/reopen` d'une version qui ne se rouvre pas. `details { reason, year, period, revision }`, `reason` : `not_filed`, `already_reopened`, `superseded`, `annual_not_correctable`. *(depuis la v0.27.0.)* |
 | `409` | `VAT_ANNUAL_RECONCILIATION_NOT_READY` | `POST /vat-returns` avec `kind: "annual"` : la concordance annuelle ne se prépare pas encore. `details { reason, periods: [{ period, reason, returnId? }] }`, `reason` : `period_not_filed`, `period_draft_pending`, `no_difference`. *(depuis la v0.27.0.)* |
+| `409` | `VAT_RETURN_LINES_NOT_COUNTED` | `POST /vat-returns/{id}/file` et `GET /vat-periods/{year}/{period}/xml` : le décompte porte des lignes que la méthode ne compte pas et que Kesh ne permet pas de corriger en l'état ; levé par `acknowledgeLinesNotCounted: true` (paramètre `acknowledgeLinesNotCounted=true` pour le fichier). `details: { lines, turnoverTooLow, turnoverNotReduced }`. *(depuis la release de l'Epic 86.)* |
 | `409` | `VAT_ANNUAL_IRREVERSIBLE` | `POST /vat-returns/{id}/file` d'une concordance annuelle sans `acknowledgeIrreversible: true` : une concordance ne se corrige plus. `details { year }`. *(depuis la v0.27.0.)* |
-| `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la v0.27.0.)* |
+| `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` et attributs de ligne : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, que Kesh seul écrit (à la validation des pièces d'une année en contre-prestations reçues, puis à leur règlement, à leur solde, à leur rapprochement et à la transition convenu ↔ reçu, *depuis la release de l'Epic 87*). `details.line` (rang 1-based). *(depuis la v0.27.0.)* |
+| `400` | `VAT_DEFERRED_ACCOUNT_MISSING` | *Depuis la release de l'Epic 87.* `POST /invoices/{id}/validate`, `POST /supplier-invoices/{id}/validate` : la pièce est d'une année en contre-prestations reçues et aucun compte actif, imputable, en CHF ne porte le rôle différé. `details { accountRole: "VatPayableDeferred" \| "VatRecoverableDeferred" }`. Rien n'est écrit. |
+| `400` | `VAT_DEFERRED_ACCOUNT_AMBIGUOUS` | *Depuis la release de l'Epic 87.* Mêmes routes : plusieurs comptes portent le rôle différé. `details { accountRole, accountIds }` (triés). Rien n'est écrit. |
 | `400` | `VAT_CODE_NOT_FOUND` | `POST` / `PUT /journal-entries` : le `vat.codeId` d'une ligne est inconnu ou d'une autre société. `details.line`. Refus de fond d'une ligne codée, jugés à la date de l'écriture, dans l'ordre des rangs : § « Lignes codées TVA ». *(depuis la v0.27.0.)* *Depuis la v0.27.0*, aussi `POST /journal-entries/vat-assistant` pour un `vatCodeId` inconnu ou d'une autre société, avec `details.field = "vatCodeId"` et sans `details.line` (§ « Assistant de TVA ») ; les refus de ligne qui suivent y sont rendus avec `details.part` en plus. *Depuis la v0.29.0*, aussi `POST`/`PUT /invoices` (code saisi d'une ligne), `POST /invoices/{id}/validate` et `POST`/`PUT /products` : `details { line, vatCodeId }` pour une ligne de facture (`line` = sa **position**, 1-based), `details { vatCodeId }` pour un article (§ « Les factures client codées »). |
 | `400` | `VAT_CODE_INACTIVE` | Idem : code désactivé — sauf, au `PUT`, s'il était déjà porté par l'écriture. `details.line`. *(depuis la v0.27.0.)* *Depuis la v0.29.0*, aussi `POST /invoices/{id}/validate` (`details { line }`, position de la ligne de facture) et `POST`/`PUT /products` quand le code change (`details { vatCodeId }`) ; le brouillon d'une facture ne juge pas l'activité. |
 | `400` | `VAT_CODE_NOT_REGISTERED` | Idem : date non assujettie et code imposable ou d'impôt préalable. `details: { line, reason }`, `reason` : `not_registered` ou `year_not_set`. *(depuis la v0.27.0.)* |
-| `400` | `VAT_CODE_NOT_VALID_FOR_METHOD` | Idem : code non valide pour la méthode de l'année. `details.line`. *(depuis la v0.27.0.)* |
-| `400` | `VAT_TAX_LINE_NOT_ALLOWED` | Idem : ligne `tax` d'un code suisse en TDFN ou en taux forfaitaire. `details.line`. *(depuis la v0.27.0.)* |
+| `400` | `VAT_CODE_NOT_VALID_FOR_METHOD` | Idem : code non valide pour la méthode de l'année. `details.line`. *(depuis la v0.27.0.)* À la validation d'une facture d'une année en TDFN ou au taux forfaitaire, aussi, `details { line, vatCodeId, vatCode, reason }` : `"activity_missing"` pour une ligne de vente imposable sans activité (contre-prestations convenues seulement) ; `"option_not_allowed"` pour une ligne au code de vente à option, chiffre 205 (convenues ou reçues) *(depuis la release de l'Epic 86)*. Au règlement, au solde ou au paiement d'une facture en attente dans une telle année, `details { line, reason: "deferred_document" }` *(depuis la release de l'Epic 87)*. |
+| `400` | `VAT_TAX_LINE_NOT_ALLOWED` | Idem : ligne `tax` ou `tax_deferred` d'un code suisse en TDFN ou en taux forfaitaire. `details.line`. *(depuis la v0.27.0.)* *Depuis la release de l'Epic 87*, aussi `POST /invoices/{id}/settlements`, `POST /invoices/{id}/write-off`, `POST /supplier-invoices/{id}/pay`, `POST /payment-batches/{id}/confirm` (le lot entier) et `failed[]` du rapprochement, pour une facture en attente : `details { line, reason: "deferred_document" }`. |
 | `400` | `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` | Idem : ligne `tax` sur un compte qui n'est pas un compte de TVA de la juridiction du code (`VatPayable` ou `VatRecoverable` pour un code suisse, `ForeignVatPayable` ou `ForeignVatRecoverable` pour un code étranger) ni un compte de TVA de l'autre juridiction. `details.line`. *(depuis la v0.27.0.)* |
 | `400` | `VAT_TAX_LINE_JURISDICTION_MISMATCH` | Idem : ligne `tax` sur un compte de TVA de l'autre juridiction (code suisse sur un compte de TVA étrangère, code étranger sur un compte de TVA suisse ou différé). `details.line`. *(depuis la v0.27.0.)* |
 | `400` | `VAT_BASE_LINE_ON_VAT_ACCOUNT` | Idem : ligne `base` sur un compte de TVA (six rôles, différés et étrangers compris). `details.line`. *(depuis la v0.27.0.)* |
 | `400` | `VAT_SALE_CODE_ON_EXPENSE_DEBIT` | Idem : code de vente au débit d'un compte de charges. `details.line`. *(depuis la v0.27.0.)* |
 | `400` | `VAT_GROUP_MIXED_CODES` | Idem : deux codes dans un même groupe. `details: { line, group }`, `line` étant la première ligne du groupe. *(depuis la v0.27.0.)* |
 | `400` | `VAT_TAX_LINE_WITHOUT_BASE` | Idem : ligne `tax` sans `baseAmount` dans un groupe sans ligne `base`. `details: { line, group }`. *(depuis la v0.27.0.)* |
+| `400` | `VAT_LINE_ACTIVITY_NOT_ALLOWED` | Idem, après les dix rangs : `vat.activityId` posé sur une ligne qui n'est pas la ligne `base` d'une vente suisse au chiffre 220 d'une année en TDFN ou au taux forfaitaire. `details: { line, reason }`, `reason` ∈ `role`, `code`, `method`. *(depuis la release de l'Epic 86 ; ne vise que des corps qui portent ce champ neuf.)* |
 | `400` | `VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE` | `POST /journal-entries/vat-assistant` : l'un des deux comptes est le compte de TVA désigné pour le genre. `details.field` (`accountId` ou `counterpartyAccountId`). § « Assistant de TVA ». *(depuis la v0.27.0.)* |
 | `400` | `VAT_ASSISTANT_CODE_REQUIRED` | Idem : méthode effective, aucun code saisi ni proposé. *(depuis la v0.27.0.)* |
 | `400` | `VAT_ASSISTANT_CODE_KIND_MISMATCH` | Idem : genre du code incompatible avec la pièce. `details.expected` (`purchase` ou `sale`). *(depuis la v0.27.0.)* |
@@ -4124,11 +5154,12 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `SUPPLIER_INVOICE_PROBABLE_DUPLICATE` | Mêmes routes : une facture non annulée du même fournisseur porte la même date et le même total TTC, l'une au moins des deux sans numéro. `confirmNotDuplicate: true` le lève (inscrit au journal d'audit, `supplier_invoice.duplicate_confirmed`). `details` : ceux de `SUPPLIER_INVOICE_DUPLICATE`, `confirmable: true`. *(Depuis la v0.20.0.)* |
 | `409` | `JOURNAL_ENTRY_PROBABLE_DUPLICATE` | `POST /journal-entries` et `POST /journal-entries/conversions` (par écriture, `details.entry` en plus, § « Écritures en devise ») : une écriture de la société, ni contre-passée ni contre-passation, porte la même date, le même journal, le même libellé et les mêmes lignes (§ « Saisir une écriture »). `confirmNotDuplicate: true` le lève (inscrit au journal d'audit, `journal_entry.duplicate_confirmed`). `details` : `journalEntryId`, `entryNumber`, `entryDate`, `confirmable: true`. *(Depuis la v0.21.0.)* |
 | `409` | `SUPPLIER_INVOICE_DRAFT` | `POST /supplier-invoices/{id}/cancel` : la facture est un brouillon, rien n'a été passé au journal ; aussi la valeur de `cancelBlockedBy` d'un brouillon. *(Depuis la v0.17.0.)* |
+| `409` | `VAT_DEFERRED_BALANCE_INCONSISTENT` | *Depuis la release de l'Epic 87.* `POST /invoices/{id}/settlements`, `POST /invoices/{id}/write-off`, `POST /reconciliation/accept` (en `failed[]`, propositions `invoice` et `invoice_group`) : le différé de TVA d'une facture écrite en contre-prestations reçues ne permet pas d'écrire le transfert de son règlement (`reason` : `negative_remaining`, `tax_without_base`, `base_without_tax`, `several_deferred_accounts`, `wrong_side`, `grouped_settlement`). `details { invoiceId, vatCodeId, vatCode, taxRemaining, baseRemaining, reason }`. Rien n'est écrit. Le message dit le geste : `wrong_side`, rendre le rôle au compte ; `grouped_settlement`, défaire le règlement de plusieurs factures ; sinon, dévalider puis revalider la facture si rien ne l'empêche (`several_deferred_accounts` : après avoir laissé le rôle à un seul compte), ou faire vérifier ce point. Les attributs de ligne ne corrigent pas une ligne différée. |
 | `409` | `SALE_VAT_NOT_FOUND` | *Depuis la v0.29.0.* `POST /credit-notes` et `POST /invoices/{id}/write-off` (quand le solde corrige de la TVA) : la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs, vente codée sur plusieurs comptes). `details { saleEntryId, expected: [{rate, amount}] }`. Rien n'est écrit ; corriger par une écriture manuelle. |
 | `400` | `LATER_FISCAL_YEAR_CLOSED` | `PUT` et `DELETE /journal-entries/{id}` : un exercice **postérieur** à celui de l'écriture est clôturé ; son bilan, cumulatif, reprend l'écriture. `POST /fiscal-years` : un exercice postérieur à la date de début demandée est clôturé — un exercice ne se crée pas avant un exercice clôturé (message propre à la création). `details.fiscalYearId` / `details.fiscalYearName` nomment le plus proche. Depuis le correctif #543, aussi **toute création** d'écriture dans un tel exercice — `POST /journal-entries`, contre-passation, validation, règlement et dévalidation d'une facture, factures fournisseur, soldes de départ, rapprochements et leurs annulations — et, dans `failed[]` de `POST /reconciliation/accept`, la proposition concernée (`200`). ⚠️ Angles morts assumés : les champs qui annoncent un geste possible ne le prédisent pas — `cancellable` / `cancelBlockedBy` / `settlementCancelBlockedBy` des annulations ([#568](https://github.com/guycorbaz/kesh/issues/568)) et `canComplete` / `completeReason` de `GET /opening-balances/status` ; le refus vient alors au `POST`. *(Depuis la v0.13.0.)* |
 | `400` | `PERIOD_LOCKED` | La date d'une écriture (ou, au `PUT`, son ancienne date) est dans la période verrouillée — seuil inclusif. *Depuis la v0.27.0*, aussi le changement du code TVA d'une ligne par `PATCH /journal-entries/{id}/line-attributes`, même accusé, et l'élément `failed[]` du lot de recodage et d'appariement (`POST /vat-recoding/apply`, `…/pairings/apply`), avec les mêmes `details`. `details.lockedThrough` (la borne du verrou) et `details.attempted` (la date refusée), en `AAAA-MM-JJ` *(depuis la v0.17.4)*. Dans `failed[]` de `POST /reconciliation/accept`, la proposition concernée porte déjà ces deux noms, et `projectId`. *Depuis la v0.21.0*, `POST /reconciliation/transactions/{id}/cancel` rend aussi ce code quand l'écriture du rapprochement est dans la période verrouillée — en **`409`, sans `details`**, pour un règlement groupé (§ « Annuler un rapprochement bancaire »). |
 | `409` | `VAT_RETURN_FROZEN` | *Depuis la v0.27.0.* L'écriture est **comptée** par un décompte de TVA déposé, quelle que soit sa date : ni ses montants, ni sa date, ni ses comptes, ni ses lignes, ni ses attributs de TVA ne changent (`PUT`, `PATCH …/line-attributes`, lot de recodage), et elle ne se supprime pas (`DELETE`, dévalidation d'une facture, repassage en brouillon d'une facture fournisseur) ; journal, libellé, comptes analytiques et lettrage restent modifiables. `details { vatReturnId, periodStart, periodEnd }` en `AAAA-MM-JJ`. Pour tout acteur ; seule la réouverture du décompte le lève. Dans `failed[]` des lots, la proposition ou l'écriture porte les mêmes `details`, en `200`. ⚠️ Changement de contrat. |
-| `409` | `VAT_PERIOD_FILED` | *Depuis la v0.27.0.* Une ligne **codée** datée de la période d'un décompte de TVA déposé et non rouvert serait créée, modifiée, supprimée ou recodée ; une écriture sans ligne codée reste permise. `details { vatReturnId, periodStart, periodEnd, attempted }` en `AAAA-MM-JJ` (`attempted` : la date de l'état refusé). Il parle juste avant `ACCOUNT_FROZEN` (gel complet) ; au `PUT`, juste avant les contrôles de TVA. Dans `failed[]` de `POST /reconciliation/accept`, des acceptations des prestataires et du lot de recodage, en `200`. ⚠️ Changement de contrat. *Depuis la 85-5*, les annulations par contre-passation (règlement ou solde client, paiement et facture fournisseur, dé-rapprochement) l'annoncent : `cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, `cancelBlockedLabel` = la période déposée `AAAA-MM-JJ/AAAA-MM-JJ`, pour une écriture codée datée de cette période. `blockers[]` de la réévaluation ne l'annonce pas encore. |
+| `409` | `VAT_PERIOD_FILED` | *Depuis la v0.27.0.* Une ligne **codée** datée de la période d'un décompte de TVA déposé et non rouvert serait créée, modifiée, supprimée ou recodée ; une écriture sans ligne codée reste permise. `details { vatReturnId, periodStart, periodEnd, attempted }` en `AAAA-MM-JJ` (`attempted` : la date de l'état refusé). Il parle juste avant `ACCOUNT_FROZEN` (gel complet) ; au `PUT`, juste avant les contrôles de TVA. Dans `failed[]` de `POST /reconciliation/accept`, des acceptations des prestataires et du lot de recodage, en `200`. ⚠️ Changement de contrat. *Depuis la v0.29.0*, les annulations par contre-passation (règlement ou solde client, paiement et facture fournisseur, dé-rapprochement) l'annoncent : `cancellable = false`, `cancelBlockedBy = "VAT_PERIOD_FILED"`, `cancelBlockedLabel` = la période déposée `AAAA-MM-JJ/AAAA-MM-JJ`, pour une écriture codée datée de cette période. `blockers[]` de la réévaluation ne l'annonce pas encore. |
 | `409` | `VAT_RATE_FROZEN` | *Depuis la v0.27.0.* `POST /vat-rates`, `PUT` et `DELETE /vat-rates/{id}` : le changement modifierait le taux résolu à la date d'une ligne comptée par un décompte de TVA déposé. `details { vatRateId, vatReturnId, periodStart, periodEnd, entryDate }`. ⚠️ Changement de contrat. |
 | `409` | `ACCOUNT_FROZEN` | *Depuis la v0.27.0.* Une ligne de l'écriture porte un compte **gelé** à sa date (borne incluse) : `level: "full"` — l'écriture est en lecture seule (création, modification même identique, suppression, lettrage manuel, réaffectation analytique) — ou `level: "amounts"` — création, suppression et modification de la date, d'un compte ou d'un | `409` | `ACCOUNT_FROZEN` | *Depuis la v0.27.0.* Une ligne de l'écriture porte un compte **gelé** à sa date (borne incluse) : `level: "full"` — l'écriture est en lecture seule (création, modification même identique, suppression, lettrage manuel, réaffectation analytique) — ou `level: "amounts"` — création, suppression et modification de la date, d'un compte ou d'un montant refusées, journal, libellé, codes TVA et comptes analytiques modifiables. `details { accountId, accountNumber, level, frozenThrough, attempted }` en `AAAA-MM-JJ` (`attempted` : la date de l'état gelé — au `PUT`, l'ancienne date si l'écriture d'avant est gelée, la nouvelle sinon). Le gel complet parle juste avant `PERIOD_LOCKED`, le gel des montants juste après. Dans `failed[]` de `POST /reconciliation/accept` (règlement groupé compris) et des acceptations des prestataires, la proposition porte les mêmes `details`, en `200`. ⚠️ Changement de contrat : un geste qui réussissait est refusé, sur un compte gelé seulement. Les lectures qui annoncent un refus (`cancellable`, `cancelBlockedBy`, `blockers[]` de la réévaluation, `manuallyLetterable` des postes ouverts) ne l'annoncent pas encore, sauf `manualDissolutionBlockedBy`. |
 | `409` | `EARLIER_FISCAL_YEAR_OPEN` | `POST /fiscal-years/{id}/close` : un exercice **antérieur** est encore ouvert — les exercices se clôturent dans l'ordre, le bilan étant cumulatif. `details.fiscalYearId` / `details.fiscalYearName` nomment le **plus ancien** antérieur ouvert, à clôturer d'abord. ⚠️ **Changement de contrat** : une intégration qui clôturait hors d'ordre reçoit désormais ce refus. Un exercice déjà clos rend `409 ILLEGAL_STATE_TRANSITION`, qui parle d'abord. *(Depuis la v0.13.0.)* |
@@ -4202,6 +5233,9 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `VAT_AMOUNT_DEVIATION` | `line`, `group`, `expected`, `found` (chaînes à deux décimales) | La TVA d'un groupe — côté TVA due et côté impôt préalable comparés séparément — s'écarte de base × taux au-delà de la tolérance (0,01 par ligne de base) ; ou, en méthode effective, un groupe imposable n'a pas de ligne de TVA (`found` = `"0.00"`). |
 | `VAT_RATE_MISSING_AT_DATE` | `line`, `group`, `category` | Aucun taux de la catégorie du code à la date de l'écriture : rien n'est comparé. |
 | `VAT_PURCHASE_CODE_ON_REVENUE` | `line`, `group` | *Depuis la v0.29.0.* Une ligne de base d'un compte de produit porte un code d'achat ou d'acquisition, au débit comme au crédit : ce montant n'est pas pris en compte au chiffre 200 du décompte, et un code d'acquisition modifie en outre la base des acquisitions (chiffres 382/383). Le décompte le signale aussi (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`). |
+| `VAT_NET_RATE_MISSING` | `line`, `group`, `activityId`, `year` | *Depuis la release de l'Epic 86.* En TDFN ou au taux forfaitaire, l'activité du code d'une ligne `base` n'a pas de taux net pour l'année de la date. |
+| `VAT_NET_RATE_METHOD_MISMATCH` | `line`, `group`, `activityId`, `year`, `rateMethod` | *Depuis la release de l'Epic 86.* Le taux net de l'activité pour l'année est d'une autre méthode que celle de l'année. |
+| `VAT_LINE_NOT_SERVED_BY_METHOD` | `line`, `group`, `year`, `method`, `reason`, `variant` | *Depuis la release de l'Epic 86.* En TDFN ou au taux forfaitaire, une vente sans activité (sans chiffre, 205, 235) que le formulaire ne comptera pas (`reason` : `sale_without_activity`). |
 
 **Interblocages : les écritures au journal sont rejouées.** Toute route qui écrit au journal comptable rejoue d'elle-même un interblocage transitoire avec une autre opération, sans le montrer. Ouvertes aux clés `read-write`, ce sont : `POST /journal-entries`, `POST /journal-entries/conversions`, `PUT` et `DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/reverse`, `POST /journal-entries/{id}/reverse-at-next-fiscal-year-start` (depuis la v0.14.0), `POST /opening-balances`, `POST /opening-balances/complete`, `POST /invoices/{id}/validate`, `POST /invoices/{id}/unvalidate`, `POST /invoices/{id}/settlements`, `POST /invoices/{id}/settlements/{settlementId}/cancel`, `POST /invoices/{id}/write-off`, `POST /invoices/{id}/reassign-project` (depuis la v0.19.0), `PATCH /journal-entries/{id}/line-attributes`, le lot du recodage `POST /vat-recoding/apply` et celui de l'appariement `POST /vat-recoding/pairings/apply` (depuis la v0.27.0 ; le lot entier est rejoué, jamais un interblocage dans `failed[]`), `POST /credit-notes`, `POST /supplier-invoices/{id}/validate` et `POST /supplier-invoices/{id}/unvalidate` (depuis la v0.17.0), `POST /supplier-invoices/{id}/pay`, `POST /supplier-invoices/{id}/cancel`, `POST /supplier-invoices/{id}/settlement/cancel`, `POST /payment-batches/{id}/confirm`, `POST /reconciliation/accept`, `POST /reconciliation/manual`, `POST /reconciliation/split`, `POST /reconciliation/transactions/{id}/cancel`, `POST /letterings` et `DELETE /letterings/{key}` — ainsi que la création et la clôture d'un exercice, `POST /fiscal-years` et `POST /fiscal-years/{id}/close`, qui n'écrivent pas au journal mais forment des interblocages avec la contre-passation (depuis la v0.13.0), et son renommage, `PUT /fiscal-years/{id}`, qui peut former un interblocage avec une clôture ou la validation d'une facture fournisseur et rend alors son vrai refus, `400` pour un nom déjà pris, au lieu d'un `500` (depuis la v0.17.6), et le rattachement d'une transaction à un règlement, `POST /reconciliation/transactions/{id}/link`, qui n'écrit pas au journal mais verrouille le règlement et son écriture comme leur annulation (depuis la v0.13.4), et le rattachement d'une transaction à une écriture, `POST /reconciliation/transactions/{id}/link-entry`, qui n'écrit pas au journal mais verrouille l'écriture comme sa contre-passation (depuis la v0.17.0), et — *depuis la v0.17.0*, où elles n'écrivent plus au journal — la création d'une facture fournisseur, `POST /supplier-invoices`, la complétion d'un document, `POST /imported-supplier-invoices/{id}/complete`, et la modification d'un brouillon, `PUT /supplier-invoices/{id}`, dont l'insertion des lignes peut former un interblocage avec une validation aux comptes croisés — et, *depuis la v0.20.0*, le verrou de leur fournisseur (refus des doublons), avec la création ou la modification d'une facture client à ce même contact — (la restauration d'une sauvegarde, réservée à l'interface d'administration, ne rejoue pas ; l'effacement des données de démonstration, réservé lui aussi à l'interface d'administration, rejoue depuis la v0.13.0). *(Depuis la v0.13.4.)* *Depuis la v0.20.0*, rejouent aussi la création et la modification d'une facture client, `POST /invoices` et `PUT /invoices/{id}` : elles n'écrivent pas au journal, mais, avec un compte analytique, tiennent la société et ce compte analytique avant de demander le contact, quand une facture fournisseur au même contact tient ce contact avant de demander la société ou le compte analytique. Rejouent aussi les routes du compte bancaire, qui n'écrivent pas au journal mais peuvent former un interblocage avec un import, un lot de paiement ou une annulation en cours sur le même compte : `POST /bank-accounts`, `PUT`, `PATCH` et `DELETE /bank-accounts/{id}`, `POST /bank-accounts/{id}/close` et `POST /bank-accounts/{id}/reopen` (*depuis la v0.17.6*, `POST /bank-accounts` écrit au journal quand il porte un solde d'ouverture, et `POST /bank-accounts/{id}/opening-balance`, qui y écrit, rejoue de même) — ainsi que la suppression d'un import, `DELETE /bank-imports/{id}` (depuis la v0.13.2), réservée à l'interface web. Rejoue de même, *depuis la v0.17.6*, la modification d'un compte du plan, `PUT /accounts/{id}` : elle n'écrit pas au journal, mais, en changeant le type d'un compte, prend sa ligne puis lit les comptes bancaires qui lui sont liés, contre une création ou une modification de compte bancaire qui relit ce type (note ¹²). Rejoue aussi, *depuis la v0.20.0*, la création de groupes du plan, `POST /accounts/groups`, réservée à l'interface web : elle n'écrit pas au journal, mais verrouille tous les comptes de la demande et les numéros des groupes à créer, la transaction entière à chaque tentative. Rejoue de même, *depuis la v0.27.0*, la pose en lot des codes TVA par défaut, `POST /accounts/vat-defaults`, réservée à l'interface web : elle n'écrit pas au journal comptable, mais verrouille les comptes du lot un à un ; le lot entier est rejoué, jamais un interblocage dans `failed[]`. *Depuis la v0.14.0*, la création d'un lot de paiement, `POST /payment-batches`, rejoue elle aussi : elle n'écrit pas au journal, mais peut former un interblocage avec une autre opération sur les mêmes factures ou le même compte. Rejouent de même le rattachement et le détachement du document d'une facture fournisseur, `POST` et `DELETE /supplier-invoices/{id}/source-document` *(depuis la v0.14.0)* : ils n'écrivent pas au journal, mais le rattachement verrouille le document, la facture puis la société, et peut former un interblocage avec toute opération qui règle plusieurs factures fournisseur dans une même transaction — l'acceptation d'un lot de rapprochement, la confirmation d'un lot de paiement. L'import d'un relevé (`POST /bank-imports`) et la saisie d'un relevé à la main (`POST /bank-imports/manual`) ne sont pas rejoués (voir le paragraphe suivant). Si l'interblocage persiste après trois tentatives, la requête finit en `500 INTERNAL_ERROR` ; rien n'a été écrit, et elle peut être renvoyée telle quelle.
 

@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 112 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 115 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1013,6 +1013,7 @@ CREATE TABLE `journal_entry_lines` (
   `vat_role` varchar(16) DEFAULT NULL COMMENT 'Rôle TVA : base, tax, base_deferred, tax_deferred ; NULL = ligne sans TVA',
   `vat_group` smallint(6) DEFAULT NULL COMMENT 'Groupe propre à l''écriture qui lie une ligne de TVA à sa base (1-999)',
   `vat_base_amount` decimal(19,4) DEFAULT NULL COMMENT 'Base déclarée (CHF, positive) d''une ligne de TVA sans base dans l''écriture',
+  `vat_activity_id` bigint(20) DEFAULT NULL COMMENT 'Activité d''une ligne d''exportation (TDFN, taux forfaitaire), NULL = non ventilée',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_jel_entry_order` (`entry_id`,`line_order`),
   KEY `idx_jel_entry` (`entry_id`),
@@ -1021,9 +1022,11 @@ CREATE TABLE `journal_entry_lines` (
   KEY `idx_jel_account_lettering` (`account_id`,`lettering_key`),
   KEY `idx_jel_lettering` (`lettering_key`),
   KEY `idx_jel_vat_code` (`vat_code_id`,`entry_id`),
+  KEY `idx_jel_vat_activity` (`vat_activity_id`),
   CONSTRAINT `fk_jel_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `fk_jel_entry` FOREIGN KEY (`entry_id`) REFERENCES `journal_entries` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jel_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`),
+  CONSTRAINT `fk_jel_vat_activity` FOREIGN KEY (`vat_activity_id`) REFERENCES `vat_activities` (`id`),
   CONSTRAINT `fk_jel_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_jel_debit_credit_exclusive` CHECK (`debit` = 0 and `credit` > 0 or `debit` > 0 and `credit` = 0),
   CONSTRAINT `chk_jel_debit_nonneg` CHECK (`debit` >= 0),
@@ -1038,7 +1041,8 @@ CREATE TABLE `journal_entry_lines` (
   CONSTRAINT `chk_jel_vat_role` CHECK (`vat_role` is null or cast(`vat_role` as char charset binary) in (cast('base' as char charset binary),cast('tax' as char charset binary),cast('base_deferred' as char charset binary),cast('tax_deferred' as char charset binary))),
   CONSTRAINT `chk_jel_vat_all_or_none` CHECK (`vat_code_id` is null and `vat_role` is null and `vat_group` is null and `vat_base_amount` is null or `vat_code_id` is not null and `vat_role` is not null and `vat_group` is not null),
   CONSTRAINT `chk_jel_vat_group` CHECK (`vat_group` is null or `vat_group` between 1 and 999),
-  CONSTRAINT `chk_jel_vat_base_amount` CHECK (`vat_base_amount` is null or `vat_base_amount` > 0 and cast(`vat_role` as char charset binary) in (cast('tax' as char charset binary),cast('tax_deferred' as char charset binary)))
+  CONSTRAINT `chk_jel_vat_base_amount` CHECK (`vat_base_amount` is null or `vat_base_amount` > 0 and cast(`vat_role` as char charset binary) in (cast('tax' as char charset binary),cast('tax_deferred' as char charset binary))),
+  CONSTRAINT `chk_jel_vat_activity_on_base` CHECK (`vat_activity_id` is null or `vat_code_id` is not null and cast(`vat_role` as char charset binary) = cast('base' as char charset binary))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_number_sequences`;
@@ -1515,6 +1519,26 @@ CREATE TABLE `users` (
   CONSTRAINT `chk_users_password_hash_len` CHECK (octet_length(`password_hash`) >= 20)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_activities`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_activities` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `activity_number` varchar(5) NOT NULL COMMENT 'activityID eCH-0217 : cinq chiffres, ou T + quatre chiffres',
+  `label` varchar(128) NOT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_activities_company_number` (`company_id`,`activity_number`),
+  KEY `idx_vat_activities_company_active` (`company_id`,`active`),
+  CONSTRAINT `fk_vat_activities_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_activities_number` CHECK (cast(`activity_number` as char charset binary) regexp '^([0-9]{5}|T[0-9]{4})$'),
+  CONSTRAINT `chk_vat_activities_label_not_empty` CHECK (char_length(trim(`label`)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_code_equivalences`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1553,9 +1577,12 @@ CREATE TABLE `vat_codes` (
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du code (ISO 3166-1 alpha-2) : CH = décompte suisse',
   `reverse_charge` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Autoliquidation par le preneur : propose la case de la facture',
+  `activity_id` bigint(20) DEFAULT NULL COMMENT 'Activité dont le taux net de l''année sert au décompte ; le taux de la ligne reste le taux légal de rate_category (code d''activité) ; NULL hors TDFN et taux forfaitaire',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_vat_codes_company_code` (`company_id`,`code`),
   KEY `idx_vat_codes_company_active` (`company_id`,`active`),
+  KEY `idx_vat_codes_activity` (`activity_id`),
+  CONSTRAINT `fk_vat_codes_activity` FOREIGN KEY (`activity_id`) REFERENCES `vat_activities` (`id`),
   CONSTRAINT `fk_vat_codes_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_vat_codes_code_not_empty` CHECK (char_length(trim(`code`)) > 0),
   CONSTRAINT `chk_vat_codes_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
@@ -1565,6 +1592,65 @@ CREATE TABLE `vat_codes` (
   CONSTRAINT `chk_vat_codes_methods` CHECK (`valid_effective` <> 0 or `valid_net_tax_rate` <> 0 or `valid_flat_rate` <> 0),
   CONSTRAINT `chk_vat_codes_deductible_pct` CHECK (`deductible_pct` >= 0 and `deductible_pct` <= 100),
   CONSTRAINT `chk_vat_codes_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_instalments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_instalments` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année de TVA (civile) que l''acompte concerne',
+  `sequence` tinyint(4) NOT NULL COMMENT 'Numéro de l''acompte dans l''année (1 à 3)',
+  `due_date` date NOT NULL COMMENT 'Échéance facturée par l''administration fiscale',
+  `amount` decimal(19,4) NOT NULL COMMENT 'Montant facturé, toujours positif',
+  `rf_reference` varchar(25) DEFAULT NULL COMMENT 'Référence de paiement RF normalisée',
+  `payment_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de paiement posée par le rapprochement bancaire',
+  `note` varchar(500) DEFAULT NULL COMMENT 'Note libre',
+  `version` int(11) NOT NULL DEFAULT 0 COMMENT 'Verrou optimiste',
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `created_by` bigint(20) NOT NULL,
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_instalments_slot` (`company_id`,`year`,`sequence`),
+  UNIQUE KEY `uq_vat_instalments_payment_entry` (`payment_entry_id`),
+  KEY `fk_vat_instalments_created_by` (`created_by`),
+  KEY `idx_vat_instalments_company_due` (`company_id`,`due_date`),
+  CONSTRAINT `fk_vat_instalments_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_instalments_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_instalments_payment_entry` FOREIGN KEY (`payment_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `chk_vat_instalments_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_instalments_sequence` CHECK (`sequence` between 1 and 3),
+  CONSTRAINT `chk_vat_instalments_amount` CHECK (`amount` > 0),
+  CONSTRAINT `chk_vat_instalments_rf_reference` CHECK (`rf_reference` is null or cast(`rf_reference` as char charset binary) regexp '^RF[0-9]{2}[0-9A-Z]{1,21}$'),
+  CONSTRAINT `chk_vat_instalments_note` CHECK (`note` is null or char_length(trim(`note`)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_net_rates`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_net_rates` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `activity_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année civile, comme vat_years',
+  `method` varchar(16) NOT NULL COMMENT 'net_tax_rate, flat_rate',
+  `rate` decimal(5,2) NOT NULL COMMENT 'Taux en pour-cent, tel que l''AFC l''applique',
+  `own_rate` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Taux propre de l''activité (C-0-8)',
+  `granted_on` date DEFAULT NULL,
+  `afc_reference` varchar(64) DEFAULT NULL,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_net_rates_activity_year` (`activity_id`,`year`),
+  KEY `idx_vat_net_rates_company_year` (`company_id`,`year`),
+  CONSTRAINT `fk_vat_net_rates_activity` FOREIGN KEY (`activity_id`) REFERENCES `vat_activities` (`id`),
+  CONSTRAINT `fk_vat_net_rates_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_net_rates_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_net_rates_method` CHECK (cast(`method` as char charset binary) in (cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_net_rates_rate` CHECK (`rate` > 0 and `rate` <= 100),
+  CONSTRAINT `chk_vat_net_rates_afc_reference` CHECK (`afc_reference` is null or char_length(trim(`afc_reference`)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_rates`;

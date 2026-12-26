@@ -49,6 +49,18 @@
 		submitting?: boolean;
 		errorMsg?: string;
 		onConfirm: (payload: WriteOffPayload) => void;
+		/**
+		 * Story 86-4b (AC-3, AC-10, C-4-13) — la forme de la vente, lue de la facture validée (86-4a
+		 * AC-22, 86-4c AC-20 ; absentes d'un brouillon ou d'un serveur plus ancien) : jamais déduite de
+		 * la date de la facture ni de celle du solde. **Une seule condition** décide de la phrase
+		 * `write-off-vat-note` et de l'aide de l'escompte et de la perte : `saleForm === 'tdfn'` et
+		 * `saleVatIncluded === true` (revue de code P1, temps B, MEDIUM-1). `saleHasActivityCode` est
+		 * reçu (champ de la fiche) mais ne décide de rien : une vente taxée sans activité est elle aussi
+		 * écrite TVA comprise (cas (c) du solde, `docs/api-external.md`).
+		 */
+		saleForm?: 'tdfn' | 'separate_vat' | null;
+		saleHasActivityCode?: boolean | null;
+		saleVatIncluded?: boolean | null;
 	};
 
 	let {
@@ -60,7 +72,15 @@
 		submitting = false,
 		errorMsg = '',
 		onConfirm,
+		saleForm = null,
+		saleVatIncluded = null,
 	}: Props = $props();
+
+	/**
+	 * Story 86-4b (AC-3, AC-10) : la vente en TDFN comptabilisée TVA comprise, sans ligne de TVA — la
+	 * condition unique de la phrase et de l'aide.
+	 */
+	const venteSansLigneDeTva = $derived(saleForm === 'tdfn' && saleVatIncluded === true);
 
 	let nature = $state<WriteOffNature | null>(null);
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
@@ -171,7 +191,7 @@
 					/>
 					<span>
 						<span class="font-medium">{writeOffNatureLabel(n)}</span>
-						<span class="block text-xs text-text-muted">{writeOffNatureHelp(n)}</span>
+						<span class="block text-xs text-text-muted">{writeOffNatureHelp(n, venteSansLigneDeTva)}</span>
 					</span>
 				</label>
 			{/each}
@@ -181,10 +201,18 @@
 			<!-- Story 85-5 (AC-11 b, C-5-5) : une phrase, aucun calcul ; la TVA corrigée se lit au
 			     détail du solde. Escompte et perte seulement (86-4b la remplace ici, à l'identique). -->
 			<p class="text-xs text-text-muted" data-testid="write-off-vat-note">
-				{i18nMsg(
-					'invoices-write-off-vat-note',
-					'La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.',
-				)}
+				{#if venteSansLigneDeTva}
+					<!-- Story 86-4b (AC-3, C-4b-8) : la vente et le solde TVA comprise, sans ligne de TVA. -->
+					{i18nMsg(
+						'invoices-write-off-vat-note-tdfn',
+						'Aucune ligne de TVA : la vente a été comptabilisée TVA comprise, le solde l’est de même.',
+					)}
+				{:else}
+					{i18nMsg(
+						'invoices-write-off-vat-note',
+						'La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.',
+					)}
+				{/if}
 			</p>
 		{/if}
 

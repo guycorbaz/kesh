@@ -69,16 +69,22 @@ pub mod solde_tva;
 pub mod supplier_documents_vat;
 pub mod supplier_invoices;
 pub mod users;
+pub mod vat_activities;
 pub mod vat_codes;
 pub mod vat_concordance;
 pub mod vat_form;
+pub mod vat_instalments;
 pub mod vat_liabilities;
 pub mod vat_lines;
+pub mod vat_mode_transitions;
+pub mod vat_net_rates;
 pub mod vat_rates;
+pub mod vat_received;
 pub mod vat_recoding;
 pub mod vat_return_documents;
 pub mod vat_returns;
 pub mod vat_settings;
+pub mod vat_transfert;
 
 /// Limite haute pour les appels `list()` : évite les OOM par `fetch_all`
 /// sur de gros résultats. S'applique à toutes les entités.

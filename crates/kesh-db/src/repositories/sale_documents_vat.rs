@@ -27,9 +27,10 @@ use kesh_core::accounting::mentions_tva::{
     avertissements_autoliquidation, proposer_autoliquidation,
 };
 use kesh_core::accounting::vat_lines::{
-    self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, RaisonNonServi,
-    ServiceDocumentsCodes, SourceProposition,
+    self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, RaisonHorsMethode,
+    RaisonNonServi, RefusDeCodeDeVente, ServiceDocumentsCodes, SourceProposition,
 };
+use kesh_core::accounting::vat_settings::StatutTva;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
@@ -152,6 +153,43 @@ pub fn avertissement_proposition_non_posee(
 /// `VAT_CODE_COUNTRY_MISMATCH` (AC-12).
 pub fn avertissement_pays(line: usize, cas: core_vat_lines::CasPays) -> Value {
     json!({ "code": "VAT_CODE_COUNTRY_MISMATCH", "line": line, "details": { "case": cas.as_str() } })
+}
+
+/// Story 86-4a (C-4-1, AC-3) — la méthode d'écriture d'un document codé, passée
+/// aux générateurs codés de l'Epic 85 (facture, miroir de l'avoir) : un
+/// paramètre, jamais un générateur de plus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EcritureTva {
+    /// Méthode effective : bases hors taxe et lignes de TVA (Epic 85).
+    Effective,
+    /// TDFN ou taux forfaitaire : bases TVA comprise, aucune ligne de TVA, aucun
+    /// compte de TVA désigné.
+    Tdfn,
+}
+
+/// Story 86-4a (AC-11, C-4a-5) — les seuls avertissements de l'écriture qu'un
+/// avoir ou un solde relaie (85-5 ne relaie pas les avertissements base × taux,
+/// C-5-8) : ceux du **taux net** (86-3), `line` converti par
+/// [`avertissements_de_l_ecriture`] sur les lignes du document donné.
+pub fn avertissements_de_taux_net(
+    avertissements: &[AvertissementTva],
+    code_du_groupe: &HashMap<i16, i64>,
+    lignes: &[InvoiceLine],
+) -> Vec<Value> {
+    let de_taux_net: Vec<AvertissementTva> = avertissements
+        .iter()
+        .filter(|a| a.code.est_de_taux_net())
+        .cloned()
+        .collect();
+    avertissements_de_l_ecriture(&de_taux_net, code_du_groupe, lignes)
+}
+
+/// Le groupe → code des lignes codées d'une écriture (conversion de `line`).
+pub fn code_du_groupe(lignes: &[crate::entities::NewJournalEntryLine]) -> HashMap<i16, i64> {
+    lignes
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| (v.group, v.code_id)))
+        .collect()
 }
 
 /// `VAT_DOCUMENT_NOT_CODED` (AC-9), sans `line`.
@@ -607,24 +645,38 @@ pub fn groupes_par_code(lignes: &[InvoiceLine]) -> HashMap<i64, i16> {
 /// 3. rangs 1 à 7 de `controler_lignes` sur une `LigneACoder` « base » par ligne
 ///    chiffrée codée (rang = position 1-based) — **avertissements jetés** (ils ne
 ///    portent que des bases : la « TVA oubliée » y serait signalée à tort) ;
+///    puis (Story 86-4c, AC-2, « 3 bis », jugé par
+///    [`core_vat_lines::premier_refus_de_fond`]) en TDFN ou au taux forfaitaire,
+///    une ligne chiffrée à code de vente imposable sans activité, en convenu
+///    ([`RefusDocumentTva::CodeWithoutActivity`]), ou à code de vente à option,
+///    en convenu comme en reçu ([`RefusDocumentTva::OptionNotAllowed`], AC-16),
+///    premier refus des deux ;
 /// 4. `VAT_CODE_REQUIRED` si le verdict l'exige et qu'une ligne chiffrée n'a pas
 ///    de code, avec la proposition du moment (jamais appliquée, C-4a-7).
 ///
-/// Rend le verdict, que le générateur et l'avertissement d'AC-9 lisent.
+/// Rend le verdict, que le générateur et l'avertissement d'AC-9 lisent, **et le
+/// statut lu** à la date (Story 87-1a, C-1a-17 : lu une fois par geste, passé à
+/// `vat_received::appliquer_mode_recu`, qui distingue le reçu du convenu par
+/// `est_recu(statut)`).
 pub async fn controler_validation(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     date: NaiveDate,
     lignes: &[InvoiceLine],
-) -> Result<ServiceDocumentsCodes, DbError> {
+) -> Result<(ServiceDocumentsCodes, StatutTva), DbError> {
     let statut = vat_settings::status_at_on(tx, company_id, date).await?;
     let service = core_vat_lines::service_documents_codes(&statut);
-    // (2) Genre, dans l'ordre des positions.
+    // (2) Genre, dans l'ordre des positions. Story 86-4c (AC-4) : chaque code
+    // lu est retenu (le code lu, son activité, son code court) pour le contrôle
+    // (3 bis), sans seconde lecture.
+    let mut lus: HashMap<i64, (CodeLu, bool, String)> = HashMap::new();
     for l in lignes {
         let Some(code) = l.vat_code_id else { continue };
-        if let Some(lu) = vat_lines::code_lu_de_la_societe(tx, company_id, code).await?
-            && !core_vat_lines::code_de_vente_admis(&lu)
-        {
+        let Some(lu) = vat_lines::code_lu_avec_activite_de_la_societe(tx, company_id, code).await?
+        else {
+            continue;
+        };
+        if !core_vat_lines::code_de_vente_admis(&lu.0) {
             return Err(DbError::VatDocumentRefused(
                 RefusDocumentTva::SaleCodeExpected {
                     line: Some(l.position as usize + 1),
@@ -632,6 +684,7 @@ pub async fn controler_validation(
                 },
             ));
         }
+        lus.insert(code, lu);
     }
     // (3) Rangs 1 à 7 sur les positions — la pré-passe commune (Story 85-7a,
     // L3) ; M9 : ses avertissements sont jetés.
@@ -650,9 +703,51 @@ pub async fn controler_validation(
         });
     }
     vat_lines::pre_passe_par_positions(tx, company_id, date, &a_coder).await?;
-    // (4) `VAT_CODE_REQUIRED`.
+    // (3 bis) Story 86-4c (AC-2, C-4c-3) — après les rangs 1 à 7, avant
+    // `VAT_CODE_REQUIRED` : en TDFN ou au taux forfaitaire (convenu), une ligne
+    // chiffrée à code de vente imposable sans activité, ou à option (AC-16), est
+    // refusée, première ligne dans l'ordre des positions. Tout code d'une ligne chiffrée codée a
+    // passé le rang 1 : il figure dans `lus`.
+    for l in lignes.iter().filter(|l| est_chiffree(l)) {
+        let Some(code) = l.vat_code_id else { continue };
+        let Some((lu, activite, court)) = lus.get(&code) else {
+            continue;
+        };
+        let line = l.position as usize + 1;
+        let refus = match core_vat_lines::premier_refus_de_fond(lu, *activite, &statut) {
+            None => continue,
+            Some(RefusDeCodeDeVente::HorsMethode(RaisonHorsMethode::ActiviteManquante)) => {
+                RefusDocumentTva::CodeWithoutActivity {
+                    line,
+                    vat_code_id: code,
+                    vat_code: court.clone(),
+                }
+            }
+            Some(RefusDeCodeDeVente::HorsMethode(RaisonHorsMethode::OptionNonAdmise)) => {
+                RefusDocumentTva::OptionNotAllowed {
+                    line,
+                    vat_code_id: code,
+                    vat_code: court.clone(),
+                }
+            }
+            // Rangs 2 à 4 : la pré-passe (3) les a déjà jugés, par la même
+            // écriture de l'ordre, au même statut.
+            Some(
+                autre @ (RefusDeCodeDeVente::Inactif
+                | RefusDeCodeDeVente::NonAssujetti(_)
+                | RefusDeCodeDeVente::HorsMethode(RaisonHorsMethode::MethodesDuCode)),
+            ) => {
+                return Err(DbError::Invariant(format!(
+                    "ligne {line} : refus {autre:?} du code {code} manqué par la pré-passe"
+                )));
+            }
+        };
+        return Err(DbError::VatDocumentRefused(refus));
+    }
+    // (4) `VAT_CODE_REQUIRED` — Story 86-4a (AC-8, C-4-4) : exigé aussi en TDFN
+    // (une ligne de vente sans code ne compterait à aucune activité).
     let exige = match service {
-        ServiceDocumentsCodes::Servi => true,
+        ServiceDocumentsCodes::Servi | ServiceDocumentsCodes::ServiParTdfn => true,
         ServiceDocumentsCodes::NonAssujetti | ServiceDocumentsCodes::NonServi(_) => false,
     };
     if exige {
@@ -676,7 +771,7 @@ pub async fn controler_validation(
             ));
         }
     }
-    Ok(service)
+    Ok((service, statut))
 }
 
 /// Story 85-4a (Q-4a-3, tranchée par le coordinateur) — le compte de TVA due

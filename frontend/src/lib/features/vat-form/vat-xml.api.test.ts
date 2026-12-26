@@ -43,6 +43,7 @@ describe('vatXmlUrl', () => {
 	it('type 1 sans la case, type 2 avec', () => {
 		expect(vatXmlUrl(2025, 2, false)).toBe('/api/v1/vat-periods/2025/2/xml?submissionType=1');
 		expect(vatXmlUrl(2025, 2, true)).toBe('/api/v1/vat-periods/2025/2/xml?submissionType=2');
+		expect(vatXmlUrl(2025, 2, false, true)).toBe('/api/v1/vat-periods/2025/2/xml?submissionType=1&acknowledgeLinesNotCounted=true');
 	});
 });
 

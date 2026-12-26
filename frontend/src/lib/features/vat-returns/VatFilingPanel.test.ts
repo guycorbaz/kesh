@@ -108,6 +108,46 @@ describe('Story tva4b-5 (AC-1, AC-8, C-5-2) — comptabiliser et payer', () => {
 	});
 });
 
+// Story 87-5b (AC-8, T-11, M-6) — le panneau des acomptes, après ceux de 104-5, seulement quand le
+// détail porte `instalments`.
+describe('Story 87-5b (AC-8) — le panneau des acomptes', () => {
+	const ACOMPTES = {
+		invoicedTotal: '4500.00',
+		paidTotal: '3000.00',
+		annualTax: '10500.00',
+		remainingToPay: '7500.00',
+		count: 3,
+		notices: [],
+	};
+	const deposee = () =>
+		periodeDeDepot(2, { status: 'filed', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' });
+
+	it('détail portant `instalments` : le panneau, après le panneau Paiement', async () => {
+		rendre({ filingPeriod: deposee(), current: depose({ instalments: ACOMPTES }) });
+		const acomptes = screen.getByTestId('vat-return-instalments');
+		const paiement = screen.getByTestId('vat-return-payment');
+		expect(paiement.compareDocumentPosition(acomptes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.getByTestId('vat-return-instalments-remaining').textContent).toContain('7’500.00 à payer à l’AFC');
+		expect(screen.getByTestId('vat-return-instalments-link').getAttribute('href')).toBe('/vat/instalments?year=2025');
+		// Story 87-6a2 (AC-6) — la version courante ne reçoit pas le statut : jamais la mention du
+		// rectificatif, même si le détail se disait remplacé.
+		expect(screen.queryByTestId('vat-return-instalments-superseded-note')).toBeNull();
+	});
+
+	it('Story 87-6a2 (AC-6) — version courante au statut `superseded` : aucune mention (le statut n’est pas passé)', () => {
+		rendre({ filingPeriod: deposee(), current: depose({ instalments: ACOMPTES, status: 'superseded' }) });
+		expect(screen.getByTestId('vat-return-instalments')).toBeTruthy();
+		expect(screen.queryByTestId('vat-return-instalments-superseded-note')).toBeNull();
+	});
+
+	it('sans `instalments` (null ou absent) : aucun panneau des acomptes, ceux de 104-5 inchangés', () => {
+		rendre({ filingPeriod: deposee(), current: depose() });
+		expect(screen.queryByTestId('vat-return-instalments')).toBeNull();
+		expect(screen.getByTestId('vat-return-payment')).toBeTruthy();
+		expect(screen.getByTestId('vat-return-settlement')).toBeTruthy();
+	});
+});
+
 const prep = () => screen.getByTestId('vat-returns-prepare') as HTMLButtonElement;
 const BOUTONS_D_ECRITURE = ['vat-returns-prepare', 'vat-returns-file', 'vat-returns-delete'];
 
@@ -364,5 +404,40 @@ describe('AC-12 — de-CH', () => {
 		rendre();
 		expect(prep().textContent).toContain(m.messages['vat-returns-prepare']);
 		expect(screen.getByTestId('vat-returns-prepare-block').textContent).toContain(m.messages['vat-returns-prepare-help']);
+	});
+});
+
+describe('Story 86-5b (AC-10, AC-11, M4) — causes bloquantes et instantané par activité', () => {
+	it('taux net manquant seul : la raison du taux net, sans lien vers les lignes non comptées', () => {
+		rendre({ formState: formServi({ blocking: true, blockingCauses: { uncounted: false, netRateMissing: true } }) });
+		const r = screen.getByTestId('vat-returns-prepare-reason');
+		expect(r.textContent).toContain('Le taux net d’une activité manque pour l’année');
+		expect(screen.queryByTestId('vat-returns-prepare-show-uncounted')).toBeNull();
+	});
+
+	it('une autre cause : la raison d’avant, avec le lien ; champ absent : comme avant', () => {
+		const { unmount } = rendre({ formState: formServi({ blocking: true, blockingCauses: { uncounted: true, netRateMissing: true } }) });
+		expect(screen.getByTestId('vat-returns-prepare-reason').textContent).toContain('avertissement à corriger');
+		expect(screen.getByTestId('vat-returns-prepare-show-uncounted')).toBeTruthy();
+		unmount();
+		rendre({ formState: formServi({ blocking: true }) });
+		expect(screen.getByTestId('vat-returns-prepare-show-uncounted')).toBeTruthy();
+	});
+
+	it('brouillon TDFN : les lignes par activité figées, sans bouton', () => {
+		rendre({
+			filingPeriod: periodeDeDepot(2, { status: 'draft', draftId: 7 }),
+			draft: decompte({
+				method: 'net_tax_rate',
+				suppliesPerRate: [],
+				suppliesPerActivity: [
+					{ box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil', rate: '6.20', ownRate: true, base: '1200.00', tax: '74.40' },
+				],
+			}),
+		});
+		const l = screen.getByTestId('vat-returns-draft-figures-row-activity-7');
+		expect(l.textContent).toContain('Activité 12345 — Conseil');
+		expect(l.querySelector('button')).toBeNull();
+		expect(screen.getByTestId('vat-returns-draft-figures-column-rate').textContent).toBe('Taux net');
 	});
 });

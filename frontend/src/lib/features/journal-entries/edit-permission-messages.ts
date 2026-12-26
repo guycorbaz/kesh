@@ -202,7 +202,7 @@ export function editPermissionNotice(
 	} else if (buttonOffered) {
 		remaining = i18nMsg(
 			'journal-entries-line-attributes-remaining',
-			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, activité d’une exportation, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
 		);
 	} else if (amountsFrozen) {
 		remaining = null;

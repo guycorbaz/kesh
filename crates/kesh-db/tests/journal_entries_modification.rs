@@ -89,6 +89,12 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "payment_entry_id",
         "MatchedBankTransaction — l'écriture de paiement reste possédée par sa transaction bancaire ; la colonne la désigne (tva4b-4)",
     ),
+    // Story 87-5a — l'écriture de paiement d'un acompte, même tri.
+    (
+        "vat_instalments",
+        "payment_entry_id",
+        "MatchedBankTransaction — l'écriture de paiement d'un acompte reste possédée par sa transaction bancaire ; posée seulement avec le rapprochement (104-4)",
+    ),
     // Story tva4b-1 — l'historique des comptabilisations annulées : traces, non
     // propriétaires ; les deux écritures sont gelées par les motifs de
     // contre-passation existants pour le `PUT`, le `DELETE` et la
@@ -167,6 +173,11 @@ const COLONNES_DES_LIGNES: &[&str] = &[
     "vat_role",
     "vat_group",
     "vat_base_amount",
+    // Story 86-3b (AC-2, AC-4) — l'activité d'une ligne d'exportation. Elle
+    // voyage dans `LineVat` : le corps du `PUT` la porte (un client qui ne la
+    // renvoie pas la retire, contrat écrit), `insert_lines` l'écrit et
+    // `vat_columns_match` la compare.
+    "vat_activity_id",
 ];
 
 /// Colonnes dont le nom évoque une écriture, sans clé étrangère, déclarées avec

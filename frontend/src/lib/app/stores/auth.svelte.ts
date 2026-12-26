@@ -16,11 +16,27 @@
  */
 
 import { resetVatRatesCache } from '$lib/features/vat-rates';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // Story v0172-session (C-v0172s-26) — import statique : le cycle
 // `auth.svelte.ts` → `vat-rates` → `api-client.ts` → `auth.svelte.ts` existait
-// déjà ; aucun des modules n'emploie l'autre au niveau supérieur.
+// déjà ; aucun des modules n'emploie l'autre au niveau supérieur. Story 86-2 : le
+// magasin des activités (`vat-activities.api` → `api-client.ts`) entre dans le même cycle,
+// sans emploi au niveau supérieur non plus.
 import { tryRefresh } from '$lib/shared/utils/api-client';
+
+/**
+ * Story 86-2 (C-2-4, #2166) — vide les caches tenus par société : les taux de TVA et le magasin
+ * des activités. La société est celle de l'utilisateur (portée par son jeton) : une autre société
+ * n'entre dans un onglet que par un changement d'identité — `clearSession()`, `logout()`,
+ * `login()` d'un **autre** utilisateur, ou la diffusion `auth-change` d'un autre onglet (suivie
+ * d'un `hydrate()` qui lit `/me` sans passer par les deux premiers). Le `login()` du même
+ * utilisateur (renouvellement silencieux de la session) ne vide rien.
+ */
+function viderCachesDeSociete(): void {
+	resetVatRatesCache();
+	reinitialiserActivites();
+}
 
 /**
  * CR Pass 3 ECH3-M4 — `BroadcastChannel` singleton pour la synchronisation
@@ -203,6 +219,9 @@ export const authState = {
 	 * autres tabs resync via `hydrate()`.
 	 */
 	login(payload: LoginPayload, options?: { broadcast?: boolean }) {
+		// Story 86-2 (C-2-4, #2166) : une autre identité (ou aucune avant) vide les caches de
+		// société ; le renouvellement silencieux (même utilisateur) les garde.
+		if (_currentUser?.userId !== payload.userId) viderCachesDeSociete();
 		_hydrated = false;
 		_currentUser = {
 			userId: payload.userId,
@@ -258,7 +277,8 @@ export const authState = {
 			window.localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN);
 			window.localStorage.removeItem(STORAGE_KEY_EXPIRES_IN);
 		}
-		resetVatRatesCache();
+		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
+		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
 		if (options?.broadcast !== false) {
 			authBroadcast?.postMessage({ type: 'auth-change' });
@@ -289,7 +309,8 @@ export const authState = {
 			window.localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN);
 			window.localStorage.removeItem(STORAGE_KEY_EXPIRES_IN);
 		}
-		resetVatRatesCache();
+		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
+		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
 		authBroadcast?.postMessage({ type: 'auth-change' });
 	},
@@ -483,6 +504,9 @@ export const authState = {
  */
 authBroadcast?.addEventListener('message', (event) => {
 	if (event.data?.type === 'auth-change') {
+		// Story 86-2 (C-2-4, #2166) : l'identité a pu changer dans l'autre onglet — `hydrate()` lit
+		// `/me` sans passer par `clearSession()` ni `login()`, d'où la remise à zéro ici.
+		viderCachesDeSociete();
 		_hydrated = false;
 		// Re-déclenche hydrate asynchroniquement — pas besoin d'await ici,
 		// l'API reactive Svelte propagera la mise à jour du state aux callers.

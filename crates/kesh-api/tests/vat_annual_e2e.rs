@@ -417,7 +417,7 @@ async fn la_lecture_et_ses_refus(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn la_lecture_d_une_annee_en_taux_forfaitaire_est_refusee(pool: MySqlPool) {
+async fn la_lecture_d_une_annee_tdfn_est_servie(pool: MySqlPool) {
     let c = setup_a(&pool, Some(instant(INSTANT))).await;
     let cid = c.seeded.company_id;
     inscrire(
@@ -432,15 +432,14 @@ async fn la_lecture_d_une_annee_en_taux_forfaitaire_est_refusee(pool: MySqlPool)
         )],
     )
     .await;
+    // Story 86-5a1 (AC-26) : la TDFN n'est plus un motif — la concordance
+    // annuelle et le formulaire d'une période sont servis (le contenu par
+    // activité de la concordance annuelle est à 86-5a2).
     let (s, e) = get(&c, CONCORDANCE).await;
-    assert_eq!((s, code_erreur(&e)), (409, "VAT_FORM_UNAVAILABLE"), "{e}");
-    assert_eq!(e["error"]["details"]["reason"], "method_not_served");
+    assert_eq!(s, 200, "{e}");
     let (s2, e2) = get(&c, "/api/v1/vat-periods/2025/1/form").await;
-    assert_eq!(s2, 409);
-    assert_eq!(
-        e2["error"]["details"]["method"],
-        e["error"]["details"]["method"]
-    );
+    assert_eq!(s2, 200, "{e2}");
+    assert_eq!(e2["method"], "net_tax_rate");
 }
 
 // ---------------------------------------------------------------------------

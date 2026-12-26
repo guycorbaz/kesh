@@ -896,10 +896,14 @@ pub async fn sale_rounding_account(
 /// TVA d'une vente **codée** : **une seule constante** (Story 85-1, C-1-10). La
 /// requête du lecteur la reçoit comme liste de valeurs (chacune liée par
 /// `as_str()`) ; aucun rôle n'est écrit en dur dans la requête ni dans une
-/// comparaison. L'Epic 87 (87-1a) y ajoute le rôle de la TVA différée en une
-/// ligne ; le lecteur rend alors le rôle de chaque ligne, sans autre changement.
-pub const SALE_VAT_LINE_ROLES: [kesh_core::accounting::vat_lines::VatLineRole; 1] =
-    [kesh_core::accounting::vat_lines::VatLineRole::Tax];
+/// comparaison. Elle porte la TVA ordinaire et la TVA **différée** d'une vente
+/// d'une année en contre-prestations reçues (Story 87-1a, AC-7 (a)) ; le lecteur
+/// rend le rôle de chaque ligne, et l'avoir, son miroir et son recoupement
+/// reconnaissent ainsi la TVA d'une vente différée.
+pub const SALE_VAT_LINE_ROLES: [kesh_core::accounting::vat_lines::VatLineRole; 2] = [
+    kesh_core::accounting::vat_lines::VatLineRole::Tax,
+    kesh_core::accounting::vat_lines::VatLineRole::TaxDeferred,
+];
 
 /// Une ligne de TVA de l'écriture de vente, telle que l'avoir et le solde la
 /// contre-passent (Story 85-1, AC-1).
@@ -1131,8 +1135,20 @@ pub async fn sale_entry_lines(
     company_id: i64,
     sale_entry_id: i64,
 ) -> Result<Vec<SaleEntryLine>, DbError> {
-    use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
     SALE_ENTRY_LINES_READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    lire_sale_entry_lines(conn, company_id, sale_entry_id).await
+}
+
+/// Story 86-4a (AC-22) — le corps de [`sale_entry_lines`], **sans la sonde** :
+/// la fiche d'une facture (lecture hors de toute diminution) lit la forme de la
+/// vente par ce même lecteur, sans fausser le comptage de la lecture unique
+/// d'une diminution (M10 de 85-5).
+pub(crate) async fn lire_sale_entry_lines(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    sale_entry_id: i64,
+) -> Result<Vec<SaleEntryLine>, DbError> {
+    use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
     #[allow(clippy::type_complexity)]
     let rows: Vec<(
         i64,
@@ -1173,6 +1189,7 @@ pub async fn sale_entry_lines(
                         role,
                         group: group.ok_or_else(|| invariant("groupe"))?,
                         base_amount: base,
+                        activity_id: None,
                     })
                 }
             };
@@ -1198,10 +1215,13 @@ pub struct ClaimAccountClash {
     pub account_id: i64,
 }
 
-/// Le **compte d'écart** désigné dans les réglages qu'un geste écrit en face de
-/// la créance (Story 15-6b, AC3 bis). Sous-ensemble de
-/// [`SettlementAccountRole`] : un compte désigné est toujours comparé à une
-/// **créance** client.
+/// Le **compte désigné** dans les réglages qu'un geste écrit en face du compte
+/// soldé (Story 15-6b, AC3 bis). Sous-ensemble de [`SettlementAccountRole`].
+/// Le côté soldé suit le rôle ([`ClaimSubject::claim`]) : les comptes d'écart,
+/// de frais et de TVA due d'un règlement client sont comparés à la **créance**
+/// client ; depuis la Story 87-2b (C-2b-8, C-2b-11), les comptes de TVA du
+/// transfert d'un paiement **fournisseur** (impôt préalable, TVA due d'une
+/// acquisition) sont comparés à la **dette** fournisseur.
 ///
 /// ⚠️ Nommé `GapAccountRole`, et non `DesignatedRole` comme l'écrivait la fiche
 /// (signature indicative ; choix C-15-6b-2) : un `DesignatedRole` existe déjà
@@ -1216,11 +1236,26 @@ pub enum GapAccountRole {
     /// `company_dunning_settings.fee_income_account_id` : le compte de produit
     /// des frais de rappel encaissés (Story 67-1a, D2, M4).
     DunningFeeIncome,
+    /// Story 87-2a (AC-10) — `default_vat_payable_account_id` : le compte de TVA
+    /// due qui reçoit le **transfert** d'un règlement d'une facture client en
+    /// contre-prestations reçues (retiré par la Story 85-1, recréé ici).
+    VatPayable,
+    /// Story 87-2b (AC-7, C-2b-8) — `default_vat_recoverable_account_id` : le
+    /// compte d'impôt préalable qui reçoit le **transfert** du paiement d'une
+    /// facture fournisseur en contre-prestations reçues ; comparé à la dette.
+    VatRecoverable,
+    /// Story 87-2b (AC-7, C-2b-11) — `default_vat_payable_account_id` lu pour la
+    /// part « TVA due » d'une **acquisition** différée, transférée au paiement
+    /// d'une facture fournisseur ; comparé à la dette (rôle exposé
+    /// `vat_payable`, comme [`Self::VatPayable`], côté `payable`).
+    AcquisitionVatPayable,
 }
 
 /// Le **sujet** d'une comparaison au compte soldé (Story 15-6b, AC1 ; finding
-/// F5 de la P5) : la combinaison « dette fournisseur + compte désigné » est
-/// **irreprésentable** — le règlement fournisseur n'écrit aucun compte d'écart.
+/// F5 de la P5) : la contrepartie (son côté porté par la variante), ou un
+/// compte désigné, dont le côté suit le rôle (Story 87-2b, C-2b-8 : la
+/// combinaison « dette fournisseur + compte désigné », irreprésentable avant
+/// elle, l'est désormais pour les comptes de TVA du transfert).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimSubject {
     /// La contrepartie choisie, ou celle que porte le compte bancaire du geste.
@@ -1230,12 +1265,21 @@ pub enum ClaimSubject {
 }
 
 impl ClaimSubject {
-    /// Le côté soldé : celui de la contrepartie, ou la créance pour un compte
-    /// désigné.
+    /// Le côté soldé : celui de la contrepartie ; pour un compte désigné, celui
+    /// de son rôle — la dette pour les comptes de TVA du paiement fournisseur
+    /// (Story 87-2b), la créance pour les autres.
     pub fn claim(self) -> ClaimSide {
         match self {
             Self::Counterparty(side) => side,
-            Self::Designated(_) => ClaimSide::Receivable,
+            Self::Designated(
+                GapAccountRole::VatRecoverable | GapAccountRole::AcquisitionVatPayable,
+            ) => ClaimSide::Payable,
+            Self::Designated(
+                GapAccountRole::Rounding
+                | GapAccountRole::WriteOffNature
+                | GapAccountRole::DunningFeeIncome
+                | GapAccountRole::VatPayable,
+            ) => ClaimSide::Receivable,
         }
     }
 
@@ -1249,6 +1293,12 @@ impl ClaimSubject {
             }
             Self::Designated(GapAccountRole::DunningFeeIncome) => {
                 SettlementAccountRole::DunningFeeIncome
+            }
+            Self::Designated(
+                GapAccountRole::VatPayable | GapAccountRole::AcquisitionVatPayable,
+            ) => SettlementAccountRole::VatPayable,
+            Self::Designated(GapAccountRole::VatRecoverable) => {
+                SettlementAccountRole::VatRecoverable
             }
         }
     }
@@ -1783,7 +1833,7 @@ mod tests {
     }
 
     /// Story 15-6b — le sujet rend le côté et le rôle ; un compte désigné est
-    /// toujours comparé à la créance.
+    /// comparé au côté de son rôle (Story 87-2b).
     #[test]
     fn le_sujet_rend_le_cote_et_le_role() {
         let cases = [
@@ -1806,6 +1856,24 @@ mod tests {
                 ClaimSubject::Designated(GapAccountRole::WriteOffNature),
                 ClaimSide::Receivable,
                 SettlementAccountRole::WriteOffNature,
+            ),
+            // Story 87-2a (AC-10) — la TVA due du transfert, côté client.
+            (
+                ClaimSubject::Designated(GapAccountRole::VatPayable),
+                ClaimSide::Receivable,
+                SettlementAccountRole::VatPayable,
+            ),
+            // Story 87-2b (AC-7, C-2b-8, C-2b-11) — les comptes de TVA du
+            // transfert d'un paiement fournisseur, comparés à la dette.
+            (
+                ClaimSubject::Designated(GapAccountRole::VatRecoverable),
+                ClaimSide::Payable,
+                SettlementAccountRole::VatRecoverable,
+            ),
+            (
+                ClaimSubject::Designated(GapAccountRole::AcquisitionVatPayable),
+                ClaimSide::Payable,
+                SettlementAccountRole::VatPayable,
             ),
         ];
         for (subject, claim, role) in cases {

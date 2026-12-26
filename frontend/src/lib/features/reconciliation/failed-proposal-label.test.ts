@@ -159,6 +159,13 @@ const EXPECTED_KEYS: Record<string, string> = {
 	VAT_RETURN_PAID: 'reconciliation-failed-vat-return-paid-generic',
 	VAT_LIABILITY_NO_LONGER_MATCHES: 'reconciliation-failed-vat-liability-no-longer-matches-neutral',
 	VAT_SETTLEMENT_ACCOUNT_MISSING: 'error-vat-settlement-account-missing',
+	// Story 87-5b (AC-7) — les deux refus propres à la cible acompte (87-5a).
+	VAT_INSTALMENT_NOT_FOUND: 'reconciliation-failed-vat-instalment-not-found',
+	VAT_INSTALMENT_PAID: 'reconciliation-failed-vat-instalment-paid',
+	// Story 87-2a (AC-18) — le différé de TVA incohérent et le compte désigné retypé ; sans
+	// `details`, le code et le compte sont remplacés par « ? ».
+	VAT_DEFERRED_BALANCE_INCONSISTENT: 'reconciliation-failed-vat-deferred-inconsistent',
+	DESIGNATED_ACCOUNT_WRONG_TYPE: 'reconciliation-failed-designated-account-wrong-type',
 };
 
 describe('failedProposalLabel', () => {
@@ -166,8 +173,243 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 76 codes à libellé sans `details` (41 littéraux `error_code: "…"` de `reconciliation.rs`, recomptés le 2026-12-21 depuis la source, tous présents ici ; les 35 autres viennent d’ailleurs : les huit de `fx_failed_proposal`, Story 37-3b, le gel de compte, Story 88-1b, les treize de la TVA, Story 82-5b, les sept de `reconciliation_vat.rs`, Story tva4b-6, et le reste du règlement groupé et des codes sans littéral) ; `CONFIGURATION_REQUIRED`, 77ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(76);
+	it('couvre les 80 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0) ; `CONFIGURATION_REQUIRED`, 81ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(80);
+	});
+
+	// Story 87-2a (AC-18) — les refus du transfert d'un règlement en contre-prestations reçues.
+	describe('refus du transfert de la TVA différée (Story 87-2a)', () => {
+		it('VAT_DEFERRED_BALANCE_INCONSISTENT nomme le code (`details.vatCode`), repli = fr-CH ; motif inconnu → texte général', () => {
+			const label = failedProposalLabel('VAT_DEFERRED_BALANCE_INCONSISTENT', {
+				invoiceId: 12,
+				vatCodeId: 4,
+				vatCode: 'VN',
+				taxRemaining: '0.10',
+				baseRemaining: '0',
+				reason: 'motif_futur',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-deferred-inconsistent']);
+			expect(label).toBe(
+				valeurFr('reconciliation-failed-vat-deferred-inconsistent')?.replace('{ $code }', 'VN')
+			);
+			expect(label).toContain('(code VN)');
+		});
+
+		// Le règlement d'une pièce en attente dans une année en TDFN : même phrase pour les deux codes que
+		// le serveur rend alors ; sans la raison, chacun garde son texte. Mutation : l'une des deux
+		// conditions retirée.
+		it.each([
+			['VAT_CODE_NOT_VALID_FOR_METHOD', 'reconciliation-failed-vat-code-not-valid-for-method'],
+			['VAT_TAX_LINE_NOT_ALLOWED', 'reconciliation-failed-vat-tax-line-not-allowed'],
+		])('%s d’une pièce en attente : la marche à suivre, non le choix d’un code', (code, ordinaire) => {
+			calls.length = 0;
+			const label = failedProposalLabel(code, { line: 3, reason: 'deferred_document' });
+			expect(calls).toEqual(['reconciliation-failed-vat-deferred-document']);
+			expect(label).toBe(valeurFr('reconciliation-failed-vat-deferred-document'));
+			expect(label).toContain('dernier jour de la dernière année en méthode effective');
+			calls.length = 0;
+			failedProposalLabel(code, { line: 3 });
+			expect(calls).toEqual([ordinaire]);
+		});
+
+		// Story 87-2b (revue d'intégration, M-1) — une facture fournisseur (`details.supplierInvoiceId`) :
+		// le remède « payer », sans le rapprochement groupé, propre au client. Mutation : branche retirée
+		// (le texte client rendu) ou clé fournisseur rendue pour une facture client.
+		it('VAT_DEFERRED_BALANCE_INCONSISTENT d’une facture fournisseur : le remède « payer », sans le rapprochement groupé ; la facture client garde le sien', () => {
+			const label = failedProposalLabel('VAT_DEFERRED_BALANCE_INCONSISTENT', {
+				supplierInvoiceId: 9,
+				vatCodeId: 4,
+				vatCode: 'AN',
+				taxRemaining: '8.10',
+				baseRemaining: '0',
+				reason: 'grouped_settlement',
+			});
+			expect(calls).toEqual(['reconciliation-failed-supplier-vat-deferred-inconsistent']);
+			expect(label).toBe(
+				valeurFr('reconciliation-failed-supplier-vat-deferred-inconsistent')?.replace('{ $code }', 'AN')
+			);
+			expect(label).toContain('avant de la payer');
+			expect(label).not.toContain('rapprochement groupé');
+			calls.length = 0;
+			failedProposalLabel('VAT_DEFERRED_BALANCE_INCONSISTENT', { invoiceId: 12, vatCode: 'VN' });
+			expect(calls).toEqual(['reconciliation-failed-vat-deferred-inconsistent']);
+		});
+
+		// Story 87-6a2 (AC-1) — le remède par pièce et par motif (`details.reason`), comme le serveur
+		// (87-6a1, AC-1). Mutation : un `case` retiré (texte général rendu), ou deux motifs permutés.
+		const PAR_MOTIF: [string, 'invoiceId' | 'supplierInvoiceId', string, string][] = [
+			['negative_remaining', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-negative-remaining', 'est négatif'],
+			['tax_without_base', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-tax-without-base', 'sans base différée'],
+			['base_without_tax', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-base-without-tax', 'sans TVA différée'],
+			['several_deferred_accounts', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-several-deferred-accounts', 'plusieurs comptes qui ont le rôle'],
+			['wrong_side', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-wrong-side', 'dans le Plan comptable'],
+			['grouped_settlement', 'invoiceId', 'reconciliation-failed-vat-deferred-inconsistent-grouped-settlement', 'plusieurs factures'],
+			['negative_remaining', 'supplierInvoiceId', 'reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining', 'est négatif'],
+			['tax_without_base', 'supplierInvoiceId', 'reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base', 'sans base différée'],
+			['base_without_tax', 'supplierInvoiceId', 'reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax', 'sans impôt préalable différé'],
+			['several_deferred_accounts', 'supplierInvoiceId', 'reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts', 'plusieurs comptes qui ont le rôle'],
+		];
+		it.each(PAR_MOTIF)('VAT_DEFERRED_BALANCE_INCONSISTENT, motif %s, pièce %s → sa clé, repli = fr-CH', (reason, piece, cle, extrait) => {
+			calls.length = 0;
+			const label = failedProposalLabel('VAT_DEFERRED_BALANCE_INCONSISTENT', { [piece]: 12, vatCodeId: 4, vatCode: 'VN', reason });
+			expect(calls).toEqual([cle]);
+			expect(label).toBe(valeurFr(cle)?.replace('{ $code }', 'VN'));
+			expect(label).toContain('(code VN)');
+			expect(label).toContain(extrait);
+			expect(label).not.toContain('rapprochement groupé');
+			// Revue de code P1 (M-1) : aucun motif ne renvoie plus aux attributs de ligne, geste impossible
+			// sur une ligne différée.
+			expect(label).not.toContain('attributs de ligne');
+			if (piece === 'supplierInvoiceId') expect(label).toContain('avant de la payer');
+		});
+
+		it('`wrong_side` et `grouped_settlement` d’une facture fournisseur → le texte général fournisseur (C-2b-13)', () => {
+			for (const reason of ['wrong_side', 'grouped_settlement']) {
+				calls.length = 0;
+				failedProposalLabel('VAT_DEFERRED_BALANCE_INCONSISTENT', { supplierInvoiceId: 9, vatCode: 'AN', reason });
+				expect(calls).toEqual(['reconciliation-failed-supplier-vat-deferred-inconsistent']);
+			}
+		});
+
+		it('le texte général client ne parle plus de « rapprochement groupé » ni des attributs de ligne (fr-CH)', () => {
+			expect(valeurFr('reconciliation-failed-vat-deferred-inconsistent')).toContain('dévalidez-la puis revalidez-la');
+			expect(valeurFr('reconciliation-failed-vat-deferred-inconsistent')).not.toContain('rapprochement groupé');
+			expect(valeurFr('reconciliation-failed-vat-deferred-inconsistent')).not.toContain('attributs de ligne');
+		});
+
+		it('CONFIGURATION_REQUIRED à `context: vat_transfer` : sans « choisissez « Aucune » », par rôle ; sans `context`, le texte de 82-5a', () => {
+			const payable = failedProposalLabel('CONFIGURATION_REQUIRED', {
+				role: 'VatPayable',
+				context: 'vat_transfer',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-transfer-account-payable']);
+			expect(payable).toBe(valeurFr('reconciliation-failed-vat-transfer-account-payable'));
+			expect(payable).not.toContain('Aucune');
+			calls.length = 0;
+			const recoverable = failedProposalLabel('CONFIGURATION_REQUIRED', {
+				role: 'VatRecoverable',
+				context: 'vat_transfer',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-transfer-account-recoverable']);
+			expect(recoverable).toBe(valeurFr('reconciliation-failed-vat-transfer-account-recoverable'));
+			calls.length = 0;
+			// Non-régression : la forme de 82-5a, sans `context`.
+			const sans = failedProposalLabel('CONFIGURATION_REQUIRED', { role: 'VatPayable' });
+			expect(calls).not.toContain('reconciliation-failed-vat-transfer-account-payable');
+			expect(sans).toContain('Aucune');
+		});
+
+		it('DESIGNATED_ACCOUNT_WRONG_TYPE nomme le compte ; un refus de rôle a sa clé ; plus de repli', () => {
+			const rejet = {
+				accountId: 5,
+				accountNumber: '2200',
+				setting: 'vatPayable',
+				expectedType: 'Liability',
+				actualType: 'Asset',
+			};
+			const type = failedProposalLabel('DESIGNATED_ACCOUNT_WRONG_TYPE', { rejected: [rejet] });
+			expect(calls).toEqual(['reconciliation-failed-designated-account-wrong-type']);
+			expect(type).toBe(
+				valeurFr('reconciliation-failed-designated-account-wrong-type')?.replace(
+					'{ $account }',
+					'2200'
+				)
+			);
+			calls.length = 0;
+			const role = failedProposalLabel('DESIGNATED_ACCOUNT_WRONG_TYPE', {
+				rejected: [{ ...rejet, actualType: 'Liability', expectedRole: 'VatPayable', actualRole: null }],
+			});
+			expect(calls).toEqual(['reconciliation-failed-designated-account-wrong-role']);
+			expect(role).toContain('2200');
+			expect(role).not.toBe(failedProposalLabel('__CODE_INCONNU__'));
+		});
+
+		it('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT `{ claim: receivable, role: vat_payable }` → la TVA due désignée ; `counterparty` garde son libellé', () => {
+			const label = failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				accountId: 7,
+				accountNumber: '1100',
+				claim: 'receivable',
+				role: 'vat_payable',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-payable-account-is-claim-account']);
+			expect(label).toBe(valeurFr('reconciliation-failed-vat-payable-account-is-claim-account'));
+			expect(label).not.toContain('Aucune');
+			calls.length = 0;
+			failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				claim: 'receivable',
+				role: 'counterparty',
+			});
+			expect(calls).toEqual(['reconciliation-failed-counterparty-is-claim-account']);
+		});
+
+		it('au groupe, `vat_payable` n’est pas un refus du compte de l’écart : le libellé général', () => {
+			const details = { accountId: 6940, claim: 'receivable', role: 'vat_payable' };
+			expect(isDifferenceAccountRefusal('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', details, 6940)).toBe(
+				false
+			);
+			failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', details, {
+				group: true,
+				differenceAccountId: 6940,
+			});
+			expect(calls).toContain('reconciliation-failed-vat-payable-account-is-claim-account');
+		});
+
+		// Story 87-2b (AC-15, C-2b-12) — les comptes de TVA du transfert d'un paiement fournisseur,
+		// égaux au compte créanciers. Mutations : M11 (branche `vat_recoverable` retirée → « reliez le
+		// compte bancaire »), M11-bis (`claim === 'payable'` retiré de la branche `vat_payable` → le cas
+		// client de 87-2a capté).
+		it('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT `{ claim: payable, role: vat_recoverable }` → l’impôt préalable désigné, mot pour mot le FTL fr-CH', () => {
+			const label = failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				accountId: 7,
+				accountNumber: '2000',
+				claim: 'payable',
+				role: 'vat_recoverable',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-recoverable-account-is-payable-account']);
+			expect(label).toBe(valeurFr('reconciliation-failed-vat-recoverable-account-is-payable-account'));
+			expect(label).not.toContain('compte de banque');
+		});
+
+		it('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT `{ claim: payable, role: vat_payable }` → la TVA due désignée côté créanciers ; `counterparty` garde son libellé ; `receivable` reste celui de 87-2a', () => {
+			const label = failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				accountId: 7,
+				accountNumber: '2000',
+				claim: 'payable',
+				role: 'vat_payable',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-payable-account-is-payable-account']);
+			expect(label).toBe(valeurFr('reconciliation-failed-vat-payable-account-is-payable-account'));
+			calls.length = 0;
+			failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				claim: 'payable',
+				role: 'counterparty',
+			});
+			expect(calls).toEqual(['reconciliation-failed-counterparty-is-payable-account']);
+			calls.length = 0;
+			failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+				claim: 'receivable',
+				role: 'vat_payable',
+			});
+			expect(calls).toEqual(['reconciliation-failed-vat-payable-account-is-claim-account']);
+		});
+
+		it('au groupe, `vat_recoverable` et `vat_payable` côté créanciers ne sont pas des refus du compte de l’écart : le libellé général', () => {
+			for (const [role, cle] of [
+				['vat_recoverable', 'reconciliation-failed-vat-recoverable-account-is-payable-account'],
+				['vat_payable', 'reconciliation-failed-vat-payable-account-is-payable-account'],
+			] as const) {
+				calls.length = 0;
+				const details = { accountId: 2000, claim: 'payable', role };
+				expect(
+					isDifferenceAccountRefusal('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', details, 2000)
+				).toBe(false);
+				failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', details, {
+					group: true,
+					differenceAccountId: 2000,
+				});
+				expect(calls).toContain(cle);
+			}
+		});
 	});
 
 	// Story tva4b-6 (AC-5) — les refus d'une proposition `vat_liability`, lus sur leurs `details`.
@@ -201,13 +443,35 @@ describe('failedProposalLabel', () => {
 			expect(label).toContain('du décompte TVA n° 12');
 		});
 
+		// Story 87-5b (T-9) — `vat_instalment` est désormais connu : le genre inconnu passe à `vat_future`.
 		it('VAT_LIABILITY_NO_LONGER_MATCHES, cible inconnue : aucun « décompte »', () => {
 			const label = failedProposalLabel('VAT_LIABILITY_NO_LONGER_MATCHES', {
-				target: { kind: 'vat_instalment', id: 7 },
+				target: { kind: 'vat_future', id: 7 },
 			});
 			expect(calls).toEqual(['reconciliation-failed-vat-liability-no-longer-matches-neutral']);
 			expect(label).not.toMatch(/décompte/i);
 			expect(label).toContain('la dette de TVA');
+		});
+
+		// Story 87-5b (AC-7, T-9) — la cible acompte : la phrase de l'acompte, « n° id » (`details`
+		// ne porte ni `vatReturn` ni `vatInstalment`), jamais « décompte ».
+		it('VAT_LIABILITY_NO_LONGER_MATCHES, cible vat_instalment : « de l’acompte TVA n° id »', () => {
+			const label = failedProposalLabel('VAT_LIABILITY_NO_LONGER_MATCHES', {
+				target: { kind: 'vat_instalment', id: 7 },
+				rfReference: null,
+				amountDue: '1500.00',
+			});
+			expect(calls).toContain('reconciliation-vat-liability-instalment-no-longer-matches');
+			expect(label).toContain('de l’acompte TVA n° 7');
+			expect(label).not.toMatch(/décompte/i);
+		});
+
+		it('VAT_INSTALMENT_NOT_FOUND (details null) et VAT_INSTALMENT_PAID (details { vatInstalmentId, paymentEntryId })', () => {
+			expect(failedProposalLabel('VAT_INSTALMENT_NOT_FOUND', null)).toBe('L’acompte de TVA n’existe plus.');
+			expect(failedProposalLabel('VAT_INSTALMENT_PAID', { vatInstalmentId: 7, paymentEntryId: 340 })).toBe(
+				'Cet acompte de TVA est déjà payé.',
+			);
+			expect(calls).toEqual(['reconciliation-failed-vat-instalment-not-found', 'reconciliation-failed-vat-instalment-paid']);
 		});
 
 		// Revue de code P1 (L4 b) — une cible mal formée (`id` non entier, `kind` non chaîne) prend
@@ -294,7 +558,9 @@ describe('failedProposalLabel', () => {
 			calls.length = 0;
 			const genre = failedProposalLabel('VAT_CODE_KIND_NOT_AUTOMATED', { vatCodeId: 3, kind: 'acquisition' });
 			expect(calls[calls.length - 1]).toBe('reconciliation-failed-vat-kind-not-automated');
-			expect(genre).toContain('« Aucune »');
+			// Revue Pt2p3 (M1) : une acquisition ou une correction sans code sort du décompte ; le texte le dit.
+			expect(genre).not.toContain('« Aucune »');
+			expect(genre).toContain('Une écriture sans code ne compte pas au décompte.');
 		});
 
 		it('VALIDATION_ERROR de raison `vat_code_on_foreign_counterparty` : le remède ; toute autre raison : « Erreur de validation »', () => {
@@ -302,10 +568,53 @@ describe('failedProposalLabel', () => {
 			expect(calls).toEqual(['reconciliation-failed-vat-code-on-foreign-counterparty']);
 			expect(label).toBe(valeurFr('reconciliation-failed-vat-code-on-foreign-counterparty'));
 			expect(label).toContain('tenu en devise');
-			expect(label).toContain('Choisissez « Aucune » comme code TVA');
+			expect(label).toContain('« Aucune » ne convient qu’à une opération sans TVA');
 			calls.length = 0;
 			failedProposalLabel('VALIDATION_ERROR', { reason: 'counterparty_equals_bank_ledger' });
 			expect(calls).toEqual(['error-validation']);
+		});
+
+		// Story 86-9 (revue P1 du point bloquant, M2) — sans code, une vente sort du décompte sans que rien le
+		// signale : « Aucune » ne se conseille que pour une opération sans TVA. Inventaire, dans les quatre
+		// catalogues, des messages qui la nomment sans le dire : chacun est hors du cas d'une vente au compte de
+		// produits, ou dirige d'abord la vente vers le code de son activité.
+		it('M2 — « Aucune » jamais conseillée pour une vente, dans les quatre langues', () => {
+			const AUCUNE = { 'fr-CH': '« Aucune »', 'de-CH': '«Keine»', 'it-CH': '«Nessuna»', 'en-CH': '“None”' };
+			const SANS_TVA = {
+				'fr-CH': 'opération sans TVA',
+				'de-CH': 'Vorgang ohne MWST',
+				'it-CH': 'operazione senza IVA',
+				'en-CH': 'transaction without VAT',
+			};
+			const ACTIVITE = {
+				'fr-CH': /pour une vente( en TDFN ou au taux forfaitaire)?, choisissez le code de son activité/i,
+				'de-CH': /für einen Verkauf( mit Saldo- oder Pauschalsteuersatz)? wählen Sie den Code seiner Tätigkeit/i,
+				'it-CH': /per una vendita( con aliquota saldo o forfettaria)? scegliete il codice della sua attività/i,
+				'en-CH': /for a sale( under the net tax rate or flat rate method)?, choose the code of its activity/i,
+			};
+			for (const l of ['fr-CH', 'de-CH', 'it-CH', 'en-CH'] as const) {
+				const texte = readFileSync(join('../crates/kesh-i18n/locales', l, 'messages.ftl'), 'utf-8');
+				const sansReserve = [...texte.matchAll(/^((?:reconciliation-failed-vat|provider-vat)-[a-z-]+) = (.*)$/gm)]
+					.filter(([, , v]) => v.includes(AUCUNE[l]) && !v.includes(SANS_TVA[l]) && !ACTIVITE[l].test(v))
+					.map(([, cle]) => cle)
+					.sort();
+				// Revue Pt2p3 (M1) : l'acquisition, la correction et la ligne de TVA sans base ne nomment plus « Aucune » ;
+				// L5 : l'achat sans compte d'impôt préalable la borne à un achat dont l'impôt préalable ne se déduit pas.
+				expect(sansReserve, l).toEqual([
+					'provider-vat-account-missing-recoverable', // achat, réserve propre
+					'reconciliation-failed-vat-base-line-on-vat-account', // compte de TVA
+					'reconciliation-failed-vat-code-not-registered', // date sans assujettissement
+					'reconciliation-failed-vat-sale-code-on-expense-debit', // charge
+				]);
+				for (const cle of ['kind-not-automated', 'kind-not-automated-generic', 'tax-line-without-base']) {
+					const v = texte.match(new RegExp(`^reconciliation-failed-vat-${cle} = (.*)$`, 'm'))?.[1] ?? '';
+					expect(v, `${l} ${cle}`).not.toContain(AUCUNE[l]);
+				}
+				for (const cle of ['code-not-valid-for-method', 'tax-line-not-allowed']) {
+					const v = texte.match(new RegExp(`^reconciliation-failed-vat-${cle} = (.*)$`, 'm'))?.[1] ?? '';
+					expect(v, `${l} ${cle}`).toMatch(ACTIVITE[l]);
+				}
+			}
 		});
 
 		it('« Aucune », jamais « Sans code », dans les phrases de refus de la TVA', () => {

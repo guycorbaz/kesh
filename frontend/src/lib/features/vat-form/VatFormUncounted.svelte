@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import VatFormLinesTable from './VatFormLinesTable.svelte';
 	import { vatFormWarningTitle } from './vat-form-labels';
 	import type { VatForm, VatFormLine } from './vat-form.types';
@@ -26,6 +27,13 @@
 			...new Set(form.warnings.filter((w) => w.lineId === l.lineId).map((w) => vatFormWarningTitle(w.code))),
 		];
 		if (titres.length > 0) return titres.join(' ; ');
+		// Story 86-5b (passe P3, L2) : en méthode simple, ni impôt préalable ni ligne de TVA d'achat.
+		if (isSimpleVatMethod(form.method)) {
+			return i18nMsg(
+				'vat-form-uncounted-not-declared-simple',
+				'Ne se déclare pas : base d’un achat — aucun impôt préalable ne se déduit dans cette méthode —, ou ligne datée hors des jours d’inscription.',
+			);
+		}
 		return i18nMsg(
 			'vat-form-uncounted-not-declared',
 			'Ne se déclare pas : base d’un achat ou d’une correction — l’impôt préalable se lit sur sa ligne de TVA —, ou ligne datée hors des jours d’inscription.',

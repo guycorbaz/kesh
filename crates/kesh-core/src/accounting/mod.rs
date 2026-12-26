@@ -27,8 +27,11 @@ pub mod pied;
 pub mod pied_generateur;
 pub mod purchase;
 pub mod vat;
+pub mod vat_activities;
+pub mod vat_activity_shares;
 pub mod vat_annual;
 pub mod vat_assistant;
+pub mod vat_calendar;
 pub mod vat_chiffres;
 pub mod vat_codes;
 pub mod vat_concordance;
@@ -37,12 +40,16 @@ pub mod vat_documents;
 pub mod vat_form;
 #[cfg(any(test, feature = "test-support"))]
 pub mod vat_form_generateur;
+pub mod vat_instalments;
 pub mod vat_lines;
+pub mod vat_mode_transition;
 pub mod vat_payment;
+pub mod vat_received;
 pub mod vat_recoding;
 pub mod vat_returns;
 pub mod vat_settings;
 pub mod vat_settlement;
+pub mod vat_transfert;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,

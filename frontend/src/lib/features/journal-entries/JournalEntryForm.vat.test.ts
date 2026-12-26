@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/svelte';
 
-const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, proposeMock } = vi.hoisted(() => ({
+const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, proposeMock, activitiesMock } = vi.hoisted(() => ({
 	createMock: vi.fn(),
 	updateMock: vi.fn(),
 	toastError: vi.fn(),
@@ -16,6 +16,7 @@ const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, 
 	statusMock: vi.fn(),
 	listMock: vi.fn(),
 	proposeMock: vi.fn(),
+	activitiesMock: vi.fn(),
 }));
 
 const NOMS: Record<string, string> = {
@@ -37,11 +38,15 @@ vi.mock('$lib/shared/utils/notify', () => ({ notifyMissingFiscalYearOrFallback: 
 vi.mock('$lib/shared/utils/local-date', () => ({ todayLocal: () => '2026-03-15', todayInZurich: () => '2026-03-15' }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatStatus: statusMock }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: listMock, proposeVatCode: proposeMock }));
+// Story 86-3b : le magasin des activités (champ « Activité » d'une exportation).
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({ listVatActivities: activitiesMock }));
 vi.mock('./VatAssistant.svelte', async () => ({
 	default: (await import('./test-stubs/VatAssistantStub.svelte')).default,
 }));
 
 import JournalEntryForm from './JournalEntryForm.svelte';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
+import type { VatActivity } from '$lib/features/vat-activities/vat-activities.types';
 import type { AccountResponse, AccountRole } from '$lib/features/accounts/accounts.types';
 import type { JournalEntryResponse } from './journal-entries.types';
 import { aLaDate, codeDeFixture, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
@@ -98,7 +103,7 @@ const ACCOUNTS = [
 	account(DESIGNE, '1171', 'Asset'),
 ];
 
-function statut(over: Partial<VatStatusResponse> = {}, method: 'effective' | 'net_tax_rate' = 'effective'): VatStatusResponse {
+function statut(over: Partial<VatStatusResponse> = {}, method: 'effective' | 'net_tax_rate' | 'flat_rate' = 'effective'): VatStatusResponse {
 	return {
 		date: DATE,
 		subject: true,
@@ -620,14 +625,14 @@ describe('Assistant TVA (82-1b) : lignes insérées', () => {
 				debit: '100.00',
 				credit: '',
 				projectId: null,
-				vat: { codeId: ACHAT.id, role: 'base', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null },
+				vat: { codeId: ACHAT.id, role: 'base', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null, activityId: null },
 			},
 			{
 				accountId: IMPOT_PREALABLE,
 				debit: '8.10',
 				credit: '',
 				projectId: null,
-				vat: { codeId: ACHAT.id, role: 'tax', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null },
+				vat: { codeId: ACHAT.id, role: 'tax', group: 1, baseAmount: '', source: 'chosen', provenance: 'account', storedCodeId: null, activityId: null },
 			},
 			{ accountId: BANQUE, debit: '', credit: '108.10', projectId: null },
 		];
@@ -1052,5 +1057,181 @@ describe('revue de code P1', () => {
 		await settle();
 		expect(screen.queryByTestId('journal-entry-line-refusal-1')).toBeNull();
 		expect(screen.getByTestId('journal-entry-line-refusal-2').textContent).toContain('refus de la ligne de banque');
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 86-3b (AC-10) — l’activité d’une ligne d’exportation
+// ---------------------------------------------------------------------------
+
+function activite(id: number, numero: string, active = true): VatActivity {
+	return {
+		id,
+		activityNumber: numero,
+		label: `Activité ${numero}`,
+		active,
+		inUse: false,
+		version: 0,
+		createdAt: '',
+		updatedAt: '',
+	};
+}
+
+const champActivite = (i: number) =>
+	screen.queryByTestId(`journal-entries-vat-line-${i}-activity`) as HTMLSelectElement | null;
+
+
+async function exportation() {
+	mount();
+	await settle();
+	await pick(0, '3200');
+	await choisirCode(0, 'EXPORT');
+	await saisir(credit(0), '100.00');
+	await pick(1, '1020');
+	await saisir(debit(1), '100.00');
+	await settle();
+}
+
+describe('champ « Activité » d’une ligne d’exportation (86-3b)', () => {
+	beforeEach(() => {
+		activitiesMock.mockReset();
+		reinitialiserActivites();
+		statusMock.mockResolvedValue(statut({}, 'net_tax_rate'));
+		proposeMock.mockResolvedValue({ vatCodeId: null, source: null, method: 'net_tax_rate' });
+		activitiesMock.mockResolvedValue([activite(11, '11111'), activite(22, '22222'), activite(33, '33333', false)]);
+	});
+
+	it('TDFN, vente au chiffre 220 : le champ paraît, « Non ventilée » et les activités actives', async () => {
+		await exportation();
+		const champ = champActivite(0);
+		expect(champ).not.toBeNull();
+		const options = [...champ!.options].map((o) => o.textContent?.trim());
+		expect(options).toEqual(['Non ventilée', '11111 — Activité 11111', '22222 — Activité 22222']);
+		expect(champ!.value).toBe('');
+		expect(champActivite(1)).toBeNull();
+	});
+
+	it('au taux forfaitaire aussi ; en méthode effective, jamais', async () => {
+		statusMock.mockResolvedValue(statut({}, 'flat_rate'));
+		await exportation();
+		expect(champActivite(0)).not.toBeNull();
+		cleanup();
+		statusMock.mockResolvedValue(statut({}, 'effective'));
+		await exportation();
+		expect(champActivite(0)).toBeNull();
+	});
+
+	it('revue P1, M1 — la date passe en méthode effective : l’activité posée reste visible, signalée, et se retire', async () => {
+		await exportation();
+		await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+		statusMock.mockResolvedValue(statut({}, 'effective'));
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-04-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(champActivite(0)).not.toBeNull();
+		expect(champActivite(0)!.value).toBe('22');
+		expect(screen.getByTestId('journal-entries-vat-line-0-activity-not-allowed').textContent).toContain('Non ventilée');
+		await fireEvent.change(champActivite(0)!, { target: { value: '' } });
+		// Retirée : le champ disparaît (plus rien à lever), et rien n'est envoyé.
+		expect(champActivite(0)).toBeNull();
+		await libelle('Exportation');
+		await valider();
+		expect(createMock.mock.calls[0][0].lines[0].vat).toEqual({ codeId: id('EXPORT'), role: 'base', group: 1 });
+	});
+
+	it('revue P2, M1 — statut de la nouvelle date en chargement ou en échec : aucune phrase « non admise »', async () => {
+		for (const prep of [
+			() => statusMock.mockReturnValue(new Promise<VatStatusResponse>(() => {})),
+			() => statusMock.mockRejectedValue(new Error('réseau')),
+		]) {
+			await exportation();
+			await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+			prep();
+			await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-04-01');
+			await new Promise((r) => setTimeout(r, 350));
+			await settle();
+			expect(champActivite(0)!.value).toBe('22');
+			expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).toBeNull();
+			cleanup();
+			statusMock.mockResolvedValue(statut({}, 'net_tax_rate'));
+		}
+	});
+
+	it('revue P3, L2 — liste des codes de la nouvelle date en échec (liste d’une autre date gardée) : aucune phrase', async () => {
+		await exportation();
+		await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+		statusMock.mockResolvedValue(statut({ date: '2026-04-01' }, 'effective'));
+		listMock.mockImplementation(async (date?: string) => {
+			if (date === '2026-04-01') throw new Error('réseau');
+			return date ? aLaDate(JEU, date) : JEU;
+		});
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-04-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(statusMock).toHaveBeenCalledWith('2026-04-01');
+		expect(champActivite(0)!.value).toBe('22');
+		expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).toBeNull();
+	});
+
+	it('revue P4, L-1 — retour à la date de la liste affichée après une lecture échouée : le signal juste reparaît', async () => {
+		await exportation();
+		await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+		statusMock.mockImplementation(async (date: string) => statut({ date }, 'effective'));
+		listMock.mockImplementation(async (date?: string) => {
+			if (date === '2026-05-01') throw new Error('réseau');
+			return date ? aLaDate(JEU, date) : JEU;
+		});
+		const changerDate = async (d: string) => {
+			await saisir(document.getElementById('entry-date') as HTMLInputElement, d);
+			await new Promise((r) => setTimeout(r, 350));
+			await settle();
+		};
+		await changerDate('2026-04-01');
+		expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).not.toBeNull();
+		await changerDate('2026-05-01');
+		expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).toBeNull();
+		await changerDate('2026-04-01');
+		expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).not.toBeNull();
+	});
+
+	it('un code qui n’est pas au chiffre 220 : pas de champ', async () => {
+		mount();
+		await settle();
+		await pick(0, '3200');
+		for (const code of ['PSETR', 'TRANSF', 'EXCLU']) {
+			await choisirCode(0, code);
+			expect(champActivite(0)).toBeNull();
+		}
+	});
+
+	it('l’activité choisie part dans `vat.activityId` ; « Non ventilée » ne l’envoie pas', async () => {
+		await exportation();
+		await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+		await libelle('Exportation');
+		await valider();
+		expect(createMock.mock.calls[0][0].lines[0].vat).toEqual({
+			codeId: id('EXPORT'),
+			role: 'base',
+			group: 1,
+			activityId: 22,
+		});
+		cleanup();
+		createMock.mockClear();
+		await exportation();
+		await libelle('Exportation');
+		await valider();
+		expect(createMock.mock.calls[0][0].lines[0].vat).toEqual({ codeId: id('EXPORT'), role: 'base', group: 1 });
+	});
+
+	it('le code change : l’activité se retire et n’est pas envoyée', async () => {
+		await exportation();
+		await fireEvent.change(champActivite(0)!, { target: { value: '11' } });
+		await choisirCode(0, 'PSETR');
+		expect(champActivite(0)).toBeNull();
+		await choisirCode(0, 'EXPORT');
+		expect(champActivite(0)!.value).toBe('');
+		await libelle('Exportation');
+		await valider();
+		expect(createMock.mock.calls[0][0].lines[0].vat).not.toHaveProperty('activityId');
 	});
 });

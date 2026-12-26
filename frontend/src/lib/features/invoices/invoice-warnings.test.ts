@@ -60,6 +60,43 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		expect(t).toContain('TVA suisse');
 	});
 
+	it('VAT_DEFERRED_RESTORED_AFTER_TRANSITION : montant, année et période (87-6a1, revue P1, M-3)', () => {
+		const t = texteDAvertissement(
+			{ code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION', details: { tax: '40.50', year: 2028, period: 1 } },
+			CTX,
+		);
+		expect(t).toBe(
+			"Cette opération porte 40.50 de TVA au compte différé après la transition vers les contre-prestations convenues de 2028 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2028. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »).",
+		);
+	});
+
+	// Story 87-6c (AC-11) — le côté se nomme pour une facture fournisseur, jamais pour une facture client.
+	const remis = (side?: string): DocumentWarning => ({
+		code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
+		details: { tax: '81.00', year: 2028, period: 1, ...(side ? { side } : {}) },
+	});
+	const texteNeutre = texteDAvertissement(remis(), CTX);
+	const FOURNISSEUR = { ...CTX, piece: 'supplier-invoice' as const };
+
+	it('facture fournisseur, un côté : « Impôt préalable — » devant le texte (87-6c, AC-11)', () => {
+		expect(texteDAvertissement(remis('purchase'), FOURNISSEUR)).toBe(`Impôt préalable — ${texteNeutre}`);
+	});
+
+	it('facture fournisseur, deux côtés : chacun son nom, même texte (87-6c, AC-11)', () => {
+		expect(texteDAvertissement(remis('sale'), FOURNISSEUR)).toBe(`Impôt sur les acquisitions — ${texteNeutre}`);
+		expect(texteDAvertissement(remis('purchase'), FOURNISSEUR)).toBe(`Impôt préalable — ${texteNeutre}`);
+	});
+
+	it('facture client : aucun nom de côté, même avec `side` (mutation : nom posé pour une facture client)', () => {
+		expect(texteDAvertissement(remis('sale'), CTX)).toBe(texteNeutre);
+		expect(texteDAvertissement(remis('purchase'), CTX)).toBe(texteNeutre);
+	});
+
+	it('facture fournisseur sans `side` ou d’un côté inconnu : le texte seul, rien de perdu (87-6c, AC-11)', () => {
+		expect(texteDAvertissement(remis(), FOURNISSEUR)).toBe(texteNeutre);
+		expect(texteDAvertissement(remis('other'), FOURNISSEUR)).toBe(texteNeutre);
+	});
+
 	it('les cinq entrées sont à la table', () => {
 		for (const k of [
 			'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_unknown',
@@ -130,7 +167,9 @@ describe('texteDAvertissement (AC-8)', () => {
 	});
 
 	it('VAT_DOCUMENT_NOT_CODED : une phrase par raison, sans numéro d’epic', () => {
-		for (const reason of ['net_tax_rate', 'flat_rate', 'received']) {
+		// Story 86-4b (AC-4) : `net_tax_rate` et `flat_rate` retirées (TDFN et forfait convenus sont
+		// servis) ; `received` reste.
+		for (const reason of ['received']) {
 			const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason } }, CTX);
 			expect(t).toContain('la facture s’écrit sans code TVA');
 		}
@@ -143,13 +182,29 @@ describe('texteDAvertissement (AC-8)', () => {
 			'code_unusable/account',
 			'code_unusable/code',
 			'code_unusable/expense',
-			'flat_rate',
-			'net_tax_rate',
+			'expense_nature_account',
 			'origin_not_coded',
 			'purchase_code_on_sale',
 			'received',
+			'sale_method_differs',
+			'sale_method_differs/separate_vat',
+			'sale_method_differs/tdfn',
 			'untaxed_part',
 		]);
+	});
+
+	it('Story 87-1b (AC-7) — `received` gardée, reformulée pour la TDFN et le forfait en reçu (mutation 11)', () => {
+		expect(NOT_CODED_REASON_LABELS.received).toBeDefined();
+		const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'received' } }, CTX);
+		expect(t).toContain('dette fiscale nette');
+		expect(t).toContain('taux forfaitaire');
+		expect(t).toContain('contre-prestations reçues');
+		// La méthode effective en reçu est servie (87-1a) : le texte n'en parle pas.
+		expect(t).not.toMatch(/effective/i);
+		// Une raison inconnue d'un code connu : son jeton brut, sans planter.
+		expect(
+			texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'raison_inconnue' } }, CTX),
+		).toContain('raison_inconnue');
 	});
 
 	it('Story 85-8a1 — la raison du repli d’un code d’achat sur la vente', () => {
@@ -206,7 +261,9 @@ describe('texteDAvertissement (AC-8)', () => {
 	});
 
 	it('une raison inconnue d’un code connu : son jeton brut et son `details`, sans planter (C-4b-17)', () => {
-		for (const reason of ['sale_method_differs', 'expense_nature_account']) {
+		// Story 86-4b : `sale_method_differs` et `expense_nature_account` sont connues depuis ;
+		// une raison encore inconnue (et une raison retirée) garde le repli brut.
+		for (const reason of ['raison_future', 'net_tax_rate']) {
 			const w = { code: 'VAT_DOCUMENT_NOT_CODED', details: { reason, saleForm: 'x' } };
 			const t = texteDAvertissement(w, CTX);
 			expect(t).toContain(reason);
@@ -243,6 +300,11 @@ describe('texteDAvertissement (AC-8)', () => {
 				'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/no_vat_number',
 				'REVERSE_CHARGE_CODE_UNCHECKED',
 				'REVERSE_CHARGE_WITH_SWISS_VAT',
+				// Story 87-6a1 (revue P1, M-3).
+				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
+				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
+				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
+				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',
 			].sort(),
 		);
 	});
@@ -291,7 +353,7 @@ describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
 		const w: DocumentWarning = {
 			code: 'VAT_DOCUMENT_NOT_CODED',
 			details: {
-				reason: 'net_tax_rate',
+				reason: 'received',
 				uncountedLines: [
 					{ position: 2, form: 'acquisition' },
 					{ position: 4, form: 'vat_only' },
@@ -299,7 +361,7 @@ describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
 			},
 		};
 		const t = texteDAvertissement(w, CTX);
-		expect(t).toContain('taux de la dette fiscale nette');
+		expect(t).toContain('contre-prestations reçues');
 		expect(t).toContain('Ligne 2 (acquisition) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.');
 		expect(t).toContain('Ligne 4 (TVA d’importation) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.');
 	});
@@ -307,7 +369,7 @@ describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
 	it('`uncountedLines` d’une forme inconnue : rien ne se perd (jeton brut)', () => {
 		const w: DocumentWarning = {
 			code: 'VAT_DOCUMENT_NOT_CODED',
-			details: { reason: 'flat_rate', uncountedLines: [{ position: 1, form: 'autre' }] },
+			details: { reason: 'received', uncountedLines: [{ position: 1, form: 'autre' }] },
 		};
 		expect(texteDAvertissement(w, CTX)).toContain('autre');
 	});

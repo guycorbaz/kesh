@@ -72,7 +72,8 @@ code » ou « Vente --- code ».
 
 Un avoir se saisit à la main, dans le tableau. Même en année « contre-prestations reçues »,
 une écriture saisie à la main, assistant compris, porte des lignes ordinaires~: seules les
-factures et leurs règlements passent par les comptes de TVA différée.
+pièces --- factures, avoirs, factures fournisseur --- et leurs règlements passent par les comptes
+de TVA différée (\S\ref{sec:recu-tva}).
 
 \textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
 écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
@@ -193,7 +194,45 @@ serveur s'affichent de même, une ligne par avertissement.
 \textbf{Méthode des taux de la dette fiscale nette ou des taux forfaitaires.} La base se saisit
 \textbf{TVA comprise}, avec le code d'activité, et \textbf{aucune ligne de TVA}~: un avis sous le
 tableau le rappelle, et le bouton n'est pas offert. Une ligne de TVA d'un code suisse est refusée
-dans ces méthodes.
+dans ces méthodes. Le code proposé pour une vente est le \textbf{code d'activité} équivalent au
+code par défaut du compte («~Selon compte, équivalent pour la méthode~»)~; un code de vente
+imposable sans activité n'est ni proposé ni offert, et le code de vente à option (chiffre~205)
+non plus --- on ne peut pas opter en TDFN (art.~77 al.~3 OTVA) ni au taux forfaitaire (art.~97
+al.~3 OTVA)~; un code déjà porté reste affiché. Une ligne d'activité dont l'activité n'a
+\textbf{pas de taux net} pour l'année de la date est \textbf{avertie} après l'enregistrement
+(«~pas de taux net pour l'année~», ou taux d'une autre méthode que l'année)~: l'écriture est
+enregistrée, l'avertissement va au journal d'audit, mais le décompte de la période ne se calculera
+pas tant que le taux manque. De même, une \textbf{vente sans activité} --- sans chiffre, à l'option
+(chiffre~205) ou aux diminutions (chiffre~235), d'un code créé à la main --- est \textbf{avertie} dès
+l'enregistrement, à l'aperçu de l'assistant et à celui du recodage~: «~Cette vente n'a pas d'activité~:
+la méthode \ldots{} ne la compte pas. Donnez-lui le code de son activité\ldots~»~; l'écriture est
+enregistrée, et le formulaire de la période la bloquera tant qu'elle n'a pas son code d'activité
+(\S\ref{sec:decompte-tva}). L'administrateur lit où saisir le taux (\emph{Paramètres} →
+\emph{TVA} → \emph{Activités}, \S\ref{sec:activites-tva})~; les autres rôles lisent «~demandez à
+l'administrateur de saisir le taux net de l'activité~». Les \textbf{acquisitions} et les
+\textbf{corrections} se saisissent aussi en ligne de base, sans ligne de TVA~; la ligne d'une
+correction (chiffre~415) porte \textbf{le montant de la correction}. La correction due au \textbf{passage} de la
+méthode effective à celle-ci ne se saisit pas ici~: elle se déclare dans la dernière période en méthode effective
+(\S\ref{sec:decompte-tva-tdfn}).
+
+\textbf{L'activité d'une exportation.} En TDFN ou au taux forfaitaire, la ligne de base d'une
+\textbf{exportation} --- une vente au code du chiffre~220, prestations exonérées --- montre un champ
+facultatif \emph{Activité}~: les activités actives de la société (numéro et libellé), et
+«~Non ventilée~», par défaut. L'activité choisie fait compter l'exportation à la \textbf{part de
+cette activité} dans le chiffre d'affaires (art.~86 OTVA~; Info TVA~12, ch.~15.1 et~15.3~: la part
+se mesure prestations exonérées comprises, \S\ref{sec:activites-tva})~; une exportation non
+rattachée reste au total et à la ligne «~Exportations et prestations exonérées non ventilées par
+activité~» des parts. Le champ ne paraît sur aucune autre ligne~: ni sur une ligne de TVA, ni sur
+un code d'activité (qui a déjà la sienne), ni en méthode effective~; changer le code de la ligne
+retire l'activité. Si la date passe dans une année en méthode effective (ou si la méthode de
+l'année a changé depuis), l'activité déjà choisie reste affichée, signalée en rouge~: choisissez
+«~Non ventilée~», sinon l'écriture est refusée quand sa TVA s'enregistre (à la saisie, ou par
+\emph{Modifier les attributs} quand un attribut de TVA y change). Tant que Kesh n'a pas lu la
+méthode de l'année ou les codes de la date, aucun signal ne paraît. Une activité désactivée depuis reste affichée sur la ligne qui la porte, marquée
+«~inactive~». Une \textbf{facture} écrit ses exportations \textbf{non ventilées}~: rattachez-les
+après coup par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). L'activité ne
+change \textbf{rien} au formulaire de décompte ni au fichier XML~: l'exportation reste au
+chiffre~220.
 
 \textbf{La base déclarée.} Une ligne de TVA codée qui n'est liée à aucune base montre un champ
 \emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera refusée~; le
@@ -461,7 +500,9 @@ dans leur ordre, avec leur compte, leur débit et leur crédit en \textbf{lectur
 
 \paragraph{Ce qui change.} Pour chaque ligne~: le \textbf{code TVA}, choisi par le sélecteur de
 code TVA (\S\ref{sec:selecteur-code-tva}), sur la liste des codes à la \textbf{date de
-l'écriture}~; la \textbf{base déclarée} d'une ligne de TVA~; le \textbf{compte analytique}. Pour
+l'écriture}~; la \textbf{base déclarée} d'une ligne de TVA~; l'\textbf{activité} d'une ligne
+d'exportation en TDFN ou au taux forfaitaire (\S\ref{sec:code-tva-lignes})~; le \textbf{compte
+analytique}. Pour
 l'écriture~: le \textbf{libellé}. Le \textbf{rôle} et le \textbf{groupe} de la ligne ne se
 saisissent pas~: ils se déduisent, comme à la saisie, du compte (une ligne sur un compte de TVA
 est la ligne de TVA de son groupe) et du code choisi (les lignes de même code forment un
@@ -473,7 +514,9 @@ lignes~: les lignes sont mises à jour \textbf{en place}, aucune ne s'ajoute ni 
 Recoder la base d'un groupe qui a une ligne de TVA laisse cette ligne sans sa base~: Kesh refuse
 l'enregistrement sous la ligne concernée~; recodez les deux lignes dans le même envoi. Sous la
 méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de TVA n'est
-admise~: retirez son code.
+admise~: une écriture qui en porte une ne se corrige pas ici, mais par \emph{Modifier}, montants
+compris, ou par sa facture (\S\ref{sec:decompte-tva}). N'y retirez jamais le code d'une vente~: elle
+sortirait du chiffre d'affaires déclaré.
 
 \paragraph{Quand le bouton apparaît.} Quand l'écriture ne se modifie plus par le formulaire, ou
 que ses montants sont gelés --- sous gel des montants, il s'offre \textbf{à côté de}
@@ -575,11 +618,17 @@ choisi.
           rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
           s'applique~;
     \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas recodable ici, sans
-          sélecteur ni case~; ce mode n'est pas encore pris en charge par Kesh~;
+          sélecteur ni case~; non offert ici~: en contre-prestations reçues, les rôles différés
+          sont écrits par Kesh seul, à la validation et au règlement des pièces, et à la transition entre les deux modes~;
     \item en \textbf{TDFN ou au taux forfaitaire}, \textbf{écriture qui porte une ligne de
           TVA}~: l'écriture n'est pas recodable ici, sans sélecteur ni case~; ses lignes de TVA
           sont à revoir dans l'écriture.
 \end{itemize}
+
+En TDFN et au taux forfaitaire, le code proposé est l'\textbf{équivalent} du défaut du compte
+pour la méthode --- pour une vente, le code d'activité. Le recodage \textbf{n'avertit pas} d'un
+taux net manquant~: vérifiez les taux nets des activités sous \emph{Paramètres} → \emph{TVA}
+(\S\ref{sec:activites-tva})~; le décompte de la période le signalera.
 
 \paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
 sur une écriture qui ne porte pas de ligne de TVA fait dire à l'aperçu, en note~: «~l'écriture
@@ -650,12 +699,14 @@ Les lignes que Kesh laisse \textbf{à rattacher} portent leur raison et son rem�
           corrige pour scinder la ligne~; celle d'une pièce (facture, facture fournisseur) ne se
           corrige pas~: rattachez sa TVA à la main à l'une des bases, l'écart sera signalé~;
     \item \textbf{aucun taux de TVA à cette date}~: complétez les taux~;
-    \item \textbf{compte de TVA différée}~: pas encore pris en charge par Kesh~;
+    \item \textbf{compte de TVA différée}~: non offert ici~: en contre-prestations reçues, les
+          rôles différés sont écrits par Kesh seul, à la validation et au règlement des pièces, et à la transition entre les deux modes~;
     \item \textbf{date hors de l'assujettissement, ou année de TVA non réglée}~: vérifiez la date
           de l'écriture, ou réglez l'année dans \emph{Paramètres → TVA}~; si c'est l'année qui
           n'était pas réglée, l'écriture redevient appariable une fois l'année réglée~;
-    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas appariable ici~; ce
-          mode n'est pas encore pris en charge par Kesh~;
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas appariable ici~;
+          non offert ici~: en contre-prestations reçues, les rôles différés sont écrits par Kesh
+          seul, à la validation et au règlement des pièces, et à la transition entre les deux modes~;
     \item en \textbf{TDFN ou au taux forfaitaire}, une écriture qui porte une ligne de TVA~:
           l'écriture n'est pas appariable ici~; ses lignes de TVA sont à revoir dans l'écriture
           --- l'écriture d'une pièce ne se corrige pas dans cette version.

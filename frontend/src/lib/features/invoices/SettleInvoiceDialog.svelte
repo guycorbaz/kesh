@@ -455,6 +455,7 @@
 			</div>
 		{:else if errorMsg}
 			<div
+				data-testid="settle-error"
 				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
 			>
 				{errorMsg}

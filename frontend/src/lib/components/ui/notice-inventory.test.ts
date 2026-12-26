@@ -40,6 +40,13 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
+	// Story 87-3b : le panneau de transition TVA — refus du geste (gardé jusqu'à fermeture), lecture en
+	// erreur, réponse illisible ; ton `attention` (revue P1, L-3) : transition qui ne correspond plus aux
+	// réglages, blocages ; le signal de la concordance des différés.
+	// Story 87-6a2 (AC-3) : + 2, le signal des factures à faire vérifier (ton `attention`), avant la
+	// confirmation et après.
+	'lib/features/vat-mode-transition/VatModeTransitionPanel.svelte': 7,
+	'lib/features/vat-form/VatDeferredConcordance.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

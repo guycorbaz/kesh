@@ -1225,6 +1225,8 @@ async fn une_annee_deposee_refuse_le_changement_de_methode(pool: MySqlPool) {
         taux: Default::default(),
         historique_des_taux: Vec::new(),
         aujourd_hui: au,
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),

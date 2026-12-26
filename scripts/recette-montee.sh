@@ -426,7 +426,24 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations"
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations vat_years vat_registrations vat_codes vat_rates vat_return_lines invoice_number_sequences credit_note_number_sequences journal_entry_number_sequences"
+# Story 87-6a1 (AC-6) — les tables du schéma (CREATE TABLE du squash `crates/kesh-db/test-schema/`)
+# absentes de `TABLES`, chacune avec sa raison. Une table de `TABLES` doit être peuplée à l'empreinte
+# d'avant (sinon elle se comparerait à vide, code 11) : n'y entre qu'une table que le peuplement
+# ci-dessous écrit à coup sûr (inscription, année, jeu de codes, vente codée et décompte déposé,
+# numérotations des factures, de l'avoir et des écritures).
+#   comparées à part : users (sans condensat ni dates), audit_log (entrées d'avant), _kesh_version
+#     (min_required) ;
+#   état de l'installation, réécrit au démarrage, au login ou par une tâche : _kesh_backup_schedule,
+#     _kesh_exchange_rate_fetch, _kesh_fetched_exchange_rates, _kesh_installation_settings,
+#     refresh_tokens, password_reset_tokens, onboarding_state ;
+#   non peuplées par la recette (comparées à vide) : api_keys, mcp_keys, mcp_prompts,
+#     mcp_prompt_versions, mcp_sends, mcp_server_settings, bank_profiles, contact_persons,
+#     exchange_rates, imported_supplier_invoices, invoice_reminders, payment_batches,
+#     payment_batch_items, products, projects, reconciliation_rules, vat_return_documents,
+#     vat_instalments (acomptes de TVA, Epic 87 : aucun acompte au peuplement) ;
+#   peuplement non garanti (valeurs par défaut selon la version de départ) : company_dunning_settings,
+#     dunning_levels, email_templates, vat_code_equivalences.
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom

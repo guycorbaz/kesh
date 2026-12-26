@@ -298,6 +298,7 @@ mod tests {
             role: VatLineRole::Tax,
             group: 3,
             base_amount: Some(dec!(100)),
+            activity_id: None,
         };
         let mut l1 = line(1, Money::new(dec!(8.10)), Money::zero());
         l1.vat = Some(tva.clone());

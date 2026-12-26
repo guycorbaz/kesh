@@ -61,12 +61,16 @@ use crate::exports::csv_tables::serialize_exchange_rates_csv;
 use crate::exports::csv_tables::{serialize_vat_code_equivalences_csv, serialize_vat_codes_csv};
 // Story tva1-3 — les réglages TVA par année.
 use crate::exports::csv_tables::{serialize_vat_registrations_csv, serialize_vat_years_csv};
+// Story 86-1a — les activités TVA et leurs taux nets.
+use crate::exports::csv_tables::{serialize_vat_activities_csv, serialize_vat_net_rates_csv};
 // Story 84-1 — les décomptes de TVA, leurs lignes comptées et leurs pièces.
 use crate::exports::csv_tables::{
     serialize_vat_return_documents_csv, serialize_vat_return_lines_csv, serialize_vat_returns_csv,
 };
 // Story tva4b-1 — l'historique des comptabilisations annulées.
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
+// Story 87-5a — les acomptes du décompte annuel.
+use crate::exports::csv_tables::serialize_vat_instalments_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::audit_log::AuditLogEntry;
@@ -195,6 +199,10 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // civile — un autre logiciel en a besoin pour relire les décomptes.
     "vat_registrations",
     "vat_years",
+    // Story 86-1a : les activités TVA et leurs taux nets par année — un autre
+    // logiciel relit l'activité d'un code TVA d'activité et son taux.
+    "vat_activities",
+    "vat_net_rates",
     // Story 84-1 (C-1-15) : les décomptes de TVA (tous statuts), leurs lignes comptées
     // et la liste de leurs pièces — conservation (art. 70 LTVA) ; les fichiers
     // des pièces restent dans la seule sauvegarde.
@@ -204,6 +212,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story tva4b-1 (C-1-15) : l'historique des comptabilisations annulées,
     // exporté comme les tables de 84-1 (conservation, art. 70 LTVA).
     "vat_return_settlement_cancellations",
+    // Story 87-5a : les acomptes du décompte annuel — un autre logiciel en a
+    // besoin pour relire le reste à payer d'un décompte annuel.
+    "vat_instalments",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -217,14 +228,15 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 53 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 56 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
 /// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
-/// exportée aussi).
+/// exportée aussi ; Story 86-1a : + `vat_activities`, `vat_net_rates`,
+/// exportées aussi ; Story 87-5a : + `vat_instalments`, exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -420,10 +432,13 @@ struct LignesLues {
     vat_code_equivalences_rows: Vec<VatCodeEquivalence>,
     vat_registrations_rows: Vec<VatRegistration>,
     vat_years_rows: Vec<VatYear>,
+    vat_activities_rows: Vec<kesh_db::entities::VatActivity>,
+    vat_net_rates_rows: Vec<kesh_db::entities::VatNetRate>,
     vat_returns_rows: Vec<VatReturnRecord>,
     vat_return_lines_rows: Vec<VatReturnLineRecord>,
     vat_return_documents_rows: Vec<VatReturnDocumentRecord>,
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
+    vat_instalments_rows: Vec<kesh_db::entities::vat_instalment::VatInstalmentRecord>,
 }
 
 /// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
@@ -625,6 +640,16 @@ async fn build_global_export_in(
         "vat_years.csv",
         kesh_db::repositories::vat_settings::load_for_company_on(snap.conn(), company_id)
     );
+    // Story 86-1a — toutes les activités (actives ou non) et tous leurs taux
+    // nets, scopés par la société (lus dans l'instantané, 110-5).
+    let vat_activities_rows = lire!(
+        "vat_activities.csv",
+        kesh_db::repositories::vat_activities::list_by_company(snap.conn(), company_id, true)
+    );
+    let vat_net_rates_rows = lire!(
+        "vat_net_rates.csv",
+        kesh_db::repositories::vat_net_rates::list_by_company(snap.conn(), company_id)
+    );
     // Story 84-1 — les décomptes de TVA, leurs lignes et leurs pièces.
     let vat_returns_rows = lire!(
         "vat_returns.csv",
@@ -648,6 +673,11 @@ async fn build_global_export_in(
             snap.conn(),
             company_id
         )
+    );
+    // Story 87-5a — les acomptes du décompte annuel.
+    let vat_instalments_rows = lire!(
+        "vat_instalments.csv",
+        kesh_db::repositories::vat_instalments::list_all_by_company(snap.conn(), company_id)
     );
 
     Ok(LignesLues {
@@ -686,10 +716,13 @@ async fn build_global_export_in(
         vat_code_equivalences_rows,
         vat_registrations_rows,
         vat_years_rows,
+        vat_activities_rows,
+        vat_net_rates_rows,
         vat_returns_rows,
         vat_return_lines_rows,
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
+        vat_instalments_rows,
     })
 }
 
@@ -737,10 +770,13 @@ fn assembler_le_zip(
         vat_code_equivalences_rows,
         vat_registrations_rows,
         vat_years_rows,
+        vat_activities_rows,
+        vat_net_rates_rows,
         vat_returns_rows,
         vat_return_lines_rows,
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
+        vat_instalments_rows,
     } = lu;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
@@ -903,6 +939,16 @@ fn assembler_le_zip(
     );
     push_csv!("vat_years.csv", vat_years_rows, serialize_vat_years_csv);
     push_csv!(
+        "vat_activities.csv",
+        vat_activities_rows,
+        serialize_vat_activities_csv
+    );
+    push_csv!(
+        "vat_net_rates.csv",
+        vat_net_rates_rows,
+        serialize_vat_net_rates_csv
+    );
+    push_csv!(
         "vat_returns.csv",
         vat_returns_rows,
         serialize_vat_returns_csv
@@ -921,6 +967,11 @@ fn assembler_le_zip(
         "vat_return_settlement_cancellations.csv",
         vat_return_settlement_cancellations_rows,
         serialize_vat_return_settlement_cancellations_csv
+    );
+    push_csv!(
+        "vat_instalments.csv",
+        vat_instalments_rows,
+        serialize_vat_instalments_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

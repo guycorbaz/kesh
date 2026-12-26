@@ -29,7 +29,7 @@ export const CONCORDANCE_REASON_LABELS: Record<string, [string, string]> = {
 	foreign_code: ['foreign-code', 'code d’une autre juridiction'],
 	deferred_role: ['deferred-role', 'TVA différée (contre-prestations reçues)'],
 	base_role: ['base-role', 'ligne de base sur un compte de TVA'],
-	form_warning: ['form-warning', 'ligne nommée par un avertissement bloquant du formulaire'],
+	form_warning: ['form-warning', 'ligne nommée par un avertissement du formulaire'],
 };
 
 /** Statut → `[suffixe, repli français]` (`StatutConcordance::ALL`) ; `discrepancies` porte `{ $count }`. */

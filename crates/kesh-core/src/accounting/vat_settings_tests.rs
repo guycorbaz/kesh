@@ -159,9 +159,6 @@ fn les_constantes_a_confirmer_sont_listees_par_leur_nom() {
         CONSTANTES_A_CONFIRMER,
         &[
             "PERIODICITES_TAUX_FORFAITAIRE",
-            "PERIODES_MIN_EFFECTIVE_AVANT_TDFN",
-            "SEUIL_TDFN_CHIFFRE_AFFAIRES",
-            "SEUIL_TDFN_IMPOT",
             "SEUIL_DECOMPTE_ANNUEL",
             "SEUIL_LIBERATION",
         ]
@@ -180,6 +177,50 @@ fn les_constantes_a_confirmer_sont_listees_par_leur_nom() {
                 .contains("à confirmer"),
             "{nom} : la documentation ne dit pas « à confirmer »"
         );
+    }
+}
+
+/// Story 86-1a (AC-7) : les constantes TDFN de `kesh-core` sont celles de
+/// `kesh_vat::droit` — les seuils en francs × 100 = la source en centimes, les
+/// périodes égales —, sans second littéral.
+#[test]
+fn les_seuils_tdfn_sont_ceux_de_kesh_vat() {
+    use kesh_vat::droit;
+    assert_eq!(
+        SEUIL_TDFN_CHIFFRE_AFFAIRES * Decimal::from(100),
+        Decimal::from(droit::SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES)
+    );
+    assert_eq!(
+        SEUIL_TDFN_IMPOT * Decimal::from(100),
+        Decimal::from(droit::SEUIL_TDFN_IMPOT_CENTIMES)
+    );
+    assert_eq!(
+        PERIODES_MIN_EFFECTIVE_AVANT_TDFN,
+        droit::PERIODES_MIN_EFFECTIVE_AVANT_TDFN
+    );
+    assert_eq!(
+        PERIODES_MIN_TDFN_AVANT_EFFECTIVE,
+        droit::PERIODES_MIN_TDFN_AVANT_EFFECTIVE
+    );
+    assert_eq!(
+        PERIODES_MIN_TAUX_FORFAITAIRE,
+        droit::PERIODES_MIN_TAUX_FORFAITAIRE
+    );
+    // Les seuils dérivés gardent l'échelle du franc (aucune décimale parasite).
+    assert_eq!(SEUIL_TDFN_CHIFFRE_AFFAIRES.to_string(), "5024000.00");
+    assert_eq!(SEUIL_TDFN_IMPOT.to_string(), "108000.00");
+}
+
+/// Story 86-1a (AC-7) : aucun nom passé à `kesh_vat::droit` ne reste au
+/// registre de `kesh-core` (une seule liste vivante par constante, C-0-6).
+#[test]
+fn les_noms_passes_a_kesh_vat_ne_sont_plus_au_registre_de_kesh_core() {
+    for nom in [
+        "PERIODES_MIN_EFFECTIVE_AVANT_TDFN",
+        "SEUIL_TDFN_CHIFFRE_AFFAIRES",
+        "SEUIL_TDFN_IMPOT",
+    ] {
+        assert!(!CONSTANTES_A_CONFIRMER.contains(&nom), "{nom}");
     }
 }
 
@@ -912,6 +953,41 @@ fn transition_entries_not_proposed() {
             C::TransitionEntriesNotProposed
         )
         .is_none()
+    );
+    // Story 87-3a (AC-14) — un changement de **mode** seul n'émet plus
+    // l'avertissement : Kesh propose les corrections de l'art. 106 OTVA.
+    let recu = ReglageAnnee {
+        consideration: Received,
+        received_authorized_on: Some(d(2031, 12, 1)),
+        ..an(2032, E, Q)
+    };
+    assert!(a_le(&creer(&annees, &i, &recu), C::TransitionEntriesNotProposed).is_none());
+    // Mode et méthode changés ensemble : émis (pour la méthode).
+    let recu_tdfn = ReglageAnnee {
+        method: T,
+        periodicity: S,
+        ..recu
+    };
+    assert!(
+        a_le(
+            &creer(&annees, &i, &recu_tdfn),
+            C::TransitionEntriesNotProposed
+        )
+        .is_some()
+    ); // Revue P2 (L-2) — changement de mode entre deux années TDFN : émis (aucune
+    // transition proposée hors méthode effective).
+    let tdfn = [an(2031, T, S)];
+    let tdfn_recu = ReglageAnnee {
+        consideration: Received,
+        received_authorized_on: Some(d(2031, 12, 1)),
+        ..an(2032, T, S)
+    };
+    assert!(
+        a_le(
+            &creer(&tdfn, &i, &tdfn_recu),
+            C::TransitionEntriesNotProposed
+        )
+        .is_some()
     );
 }
 

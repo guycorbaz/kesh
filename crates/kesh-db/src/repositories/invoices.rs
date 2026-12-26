@@ -2028,6 +2028,29 @@ pub async fn unvalidate(
             });
         }
 
+        // (2 bis) Story 87-3a (AC-11, C-3a-10) — TRANSITIONNÉE (art. 106 OTVA) :
+        // la dévalidation supprimerait la vente et laisserait la correction de
+        // la transition au grand livre. Revue P6 (M-2, D-19) : une transition
+        // contre-passée ne la rend pas possible — la transition (au 1.1.N) et sa
+        // contre-passation (au jour) resteraient dans deux périodes pour une
+        // vente supprimée ; le chemin est un avoir daté au plus tôt du jour de la
+        // contre-passation.
+        super::vat_mode_transitions::refuser_si_transition_in(
+            &mut tx,
+            company_id,
+            super::vat_transfert::PieceRef::Invoice(invoice_id),
+            super::vat_mode_transitions::GesteSurPiece::DevalidationFacture,
+        )
+        .await?;
+        super::vat_mode_transitions::refuser_si_contre_passee_apres_in(
+            &mut tx,
+            company_id,
+            super::vat_transfert::PieceRef::Invoice(invoice_id),
+            super::vat_mode_transitions::GesteSurPiece::DevalidationFacture,
+            None,
+        )
+        .await?;
+
         // (3) HISTORIQUE DE RAPPELS : le dévalider effacerait la preuve du
         // recouvrement (#260) — `invoice_reminders` est en CASCADE.
         let reminded: Option<(i64,)> =
@@ -2197,13 +2220,13 @@ pub struct ValidatedInvoice {
     pub invoice: Invoice,
     pub lines: Vec<InvoiceLine>,
     pub journal_entry: crate::entities::JournalEntryWithLines,
-    /// Story 72-6b (#2083) : `true` si la validation a **posé** le rôle « client »
-    /// sur le contact de la facture (il ne l'avait pas) ; `false` s'il l'avait déjà.
-    pub client_role_added: bool,
     /// Story 85-4a (AC-6) — les avertissements de la validation (`warnings` de
     /// la réponse, `vatWarnings` de l'audit) : ceux de l'écriture, `line`
     /// converti en position de ligne de facture, l'année non servie, le pays.
     pub warnings: Vec<serde_json::Value>,
+    /// Story 72-6b (#2083) : `true` si la validation a **posé** le rôle « client »
+    /// sur le contact de la facture (il ne l'avait pas) ; `false` s'il l'avait déjà.
+    pub client_role_added: bool,
 }
 
 /// Génère les lignes d'écriture comptable de la validation d'une facture de
@@ -2459,22 +2482,33 @@ fn poser_l_arrondi(generated: &mut GeneratedLines, rounding: Option<(i64, Decima
 /// le compte de TVA due, puis l'arrondi (**dernière**). Le pied est calculé sur
 /// les lignes **matérialisées** (compte effectif posé, 85-3 P2-L4) ; les crédits
 /// viennent de `kesh_core::accounting::vat_lines::assembler_vente_codee`.
+///
+/// Story 86-4a (AC-3, AC-5, AC-7, C-4-1) — `ecriture` : en
+/// [`EcritureTva::Tdfn`](super::sale_documents_vat::EcritureTva), les bases
+/// sont TVA comprise (`assembler_vente_tdfn`), aucune ligne de TVA n'est écrite
+/// et le rôle `VatPayable` n'est pas réclamé (aucun compte de TVA due exigé).
 pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
     lines: &[InvoiceLine],
     regle: VatRounding,
     receivable_account_id: i64,
     vat_payable_account_id: Option<i64>,
     rounding: Option<(i64, Decimal)>,
+    ecriture: super::sale_documents_vat::EcritureTva,
 ) -> Result<GeneratedLines, DbError> {
+    use super::sale_documents_vat::EcritureTva;
     use crate::entities::NewJournalEntryLine;
-    use kesh_core::accounting::vat_lines::{LigneDeVenteCodee, assembler_vente_codee};
+    use kesh_core::accounting::vat::line_vat_amount;
+    use kesh_core::accounting::vat_lines::{
+        LigneDeVenteCodee, assembler_vente_codee, assembler_vente_tdfn,
+    };
     use std::collections::BTreeSet;
 
     let mut roles: BTreeSet<DesignatedRole> = BTreeSet::new();
     roles.insert(DesignatedRole::Receivable);
     let lignes_pied: Vec<LignePied> = lines.iter().map(ligne_pied_de_facture).collect();
     let pied = pied_des_lignes(&lignes_pied, regle, ArrondiPied::Fige(Decimal::ZERO))?;
-    let avec_tva = pied.par_taux.iter().any(|t| t.tva > Decimal::ZERO);
+    let avec_tva =
+        ecriture == EcritureTva::Effective && pied.par_taux.iter().any(|t| t.tva > Decimal::ZERO);
     let compte_tva = if avec_tva {
         roles.insert(DesignatedRole::VatPayable);
         vat_payable_account_id.ok_or_else(|| {
@@ -2497,16 +2531,18 @@ pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
                         DbError::Invariant(format!("ligne {} sans code TVA", l.id))
                     })?,
                     montant: l.line_total,
+                    // La fonction même que le pied somme en `per_line` (AC-5).
+                    tva: line_vat_amount(l.line_total, l.vat_rate),
                 })
             })
             .collect::<Result<_, DbError>>()?,
         VatRounding::PerRate => Vec::new(),
     };
-    let credits = assembler_vente_codee(
-        &pied,
-        matches!(regle, VatRounding::PerLine).then_some(par_ligne.as_slice()),
-        compte_tva,
-    )
+    let par_ligne = matches!(regle, VatRounding::PerLine).then_some(par_ligne.as_slice());
+    let credits = match ecriture {
+        EcritureTva::Effective => assembler_vente_codee(&pied, par_ligne, compte_tva),
+        EcritureTva::Tdfn => assembler_vente_tdfn(&pied, par_ligne),
+    }
     .map_err(|e| DbError::Invariant(format!("écriture codée : {e}")))?;
     let mut entry_lines = Vec::with_capacity(1 + credits.len() + 1);
     entry_lines.push(NewJournalEntryLine {
@@ -2562,6 +2598,10 @@ pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
 ///                                      SEULEMENT si une ligne n'a pas encore de compte
 ///                                      de produit (UPDATE invoice_lines de
 ///                                      matérialisation)
+/// (2 différé) accounts                 comptes de TVA due DIFFÉRÉE candidats
+///                                      (Story 87-1a), LOCK IN SHARE MODE, ORDER BY id,
+///                                      SEULEMENT pour une année en contre-prestations
+///                                      reçues (méthode effective) ; après (2 sexies)
 /// (3)        fiscal_years              find_open_covering_date
 /// (4)-(5)    invoice_number_sequences  le compteur, FOR UPDATE, SEULEMENT si la
 ///                                      facture n'a pas encore de numéro (une
@@ -2661,6 +2701,18 @@ pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
 ///   `DESIGNATED_ACCOUNT_WRONG_TYPE`, Story 35-3) ;
 /// - [`DbError::DesignatedAccountsNotPostable`] : sinon, les comptes désignés
 ///   écrits non imputables, tous nommés (400 `ACCOUNT_NOT_POSTABLE`).
+///
+/// **Ordre des refus en contre-prestations reçues** (Story 87-1a, AC-5) : la pièce
+/// est codée comme en convenu, puis différée. (2 quinquies) `VAT_SALE_CODE_EXPECTED`,
+/// rangs 1 à 7, `VAT_CODE_REQUIRED` ; (2 sexies) `DESIGNATED_ACCOUNT_WRONG_TYPE` par
+/// le **rôle** du compte de TVA due ordinaire (le règlement y transférera la TVA) ;
+/// (3) exercice ; numérotation ; `ConfigurationRequired` du générateur codé (le
+/// compte de TVA due reste exigé, C-1a-6) ; **puis**
+/// [`DbError::VatDeferredAccountMissing`] et
+/// [`DbError::VatDeferredAccountAmbiguous`] (un seul compte actif, imputable, en
+/// CHF porte le rôle `VatPayableDeferred`) ; puis la garde à l'usage sur les seuls
+/// rôles encore écrits — la TVA due, différée, n'y est plus. Un refus après la
+/// numérotation n'en consomme aucune (transaction annulée).
 pub async fn validate_invoice(
     pool: &MySqlPool,
     company_id: i64,
@@ -2951,7 +3003,7 @@ pub async fn validate_invoice(
         // de l'Epic 81 (avertissements jetés), puis `VAT_CODE_REQUIRED`. Avant
         // l'exercice et la numérotation : un refus annule tout, matérialisation
         // comprise, sans consommer de numéro. Lectures non verrouillantes.
-        let service = super::sale_documents_vat::controler_validation(
+        let (service, statut) = super::sale_documents_vat::controler_validation(
             &mut tx,
             company_id,
             invoice_before.date,
@@ -2969,7 +3021,9 @@ pub async fn validate_invoice(
             kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
                 pied_valide.par_taux.iter().any(|t| t.tva > Decimal::ZERO)
             }
-            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti
+            // Story 86-4a (AC-7, test 9) : en TDFN, aucune ligne de TVA due.
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::ServiParTdfn
+            | kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti
             | kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(_) => false,
         };
         if ecrit_une_tva_codee {
@@ -2980,6 +3034,16 @@ pub async fn validate_invoice(
             )
             .await?;
         }
+        // (2 différé) Story 87-1a (AC-5) — année en contre-prestations reçues
+        // (méthode effective et reçu, `est_recu`, statut de (2 quinquies), lu à
+        // `invoice.date` : C-0-6, C-1a-17) : les comptes de TVA due DIFFÉRÉE
+        // candidats, verrouillés EN PARTAGÉ, après (2 sexies) et avant l'exercice.
+        // Rien n'est refusé ici : le choix et ses refus viennent après la
+        // génération (`vat_received::appliquer_mode_recu`). Hors reçu, rien n'est lu.
+        let candidats_differes = super::vat_received::CandidatsDifferes::lire_in_tx(
+            &mut tx, company_id, &statut, true, false,
+        )
+        .await?;
 
         // (3) Fiscal year ouvert couvrant invoice.date.
         let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, invoice_before.date)
@@ -3076,7 +3140,7 @@ pub async fn validate_invoice(
         // 86-4a, rougit ici) : codé pour une année servie, l'ancien sinon, avec
         // `VAT_DOCUMENT_NOT_CODED` pour une année assujettie non servie.
         let mut warnings: Vec<serde_json::Value> = Vec::new();
-        let generated = match service {
+        let mut generated = match service {
             kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
                 generate_coded_invoice_journal_lines(
                     &lines_before,
@@ -3084,6 +3148,18 @@ pub async fn validate_invoice(
                     receivable_account_id,
                     settings.default_vat_payable_account_id,
                     rounding,
+                    super::sale_documents_vat::EcritureTva::Effective,
+                )?
+            }
+            // Story 86-4a (AC-7) : TDFN ou forfait convenus, TVA comprise.
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::ServiParTdfn => {
+                generate_coded_invoice_journal_lines(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                    super::sale_documents_vat::EcritureTva::Tdfn,
                 )?
             }
             kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(raison) => {
@@ -3110,6 +3186,20 @@ pub async fn validate_invoice(
                 )?
             }
         };
+        // Story 87-1a (AC-4, AC-5) — en reçu, base et TVA en rôles différés, la
+        // TVA sur le compte différé ; le rôle désigné `VatPayable`, plus écrit, est
+        // retiré des rôles que juge `check_written` (C-1a-6). Ses refus
+        // (`VatDeferredAccountMissing`, `…Ambiguous`) suivent ceux du générateur
+        // (`ConfigurationRequired`) et précèdent ceux de `check_written`. Hors
+        // reçu : rien.
+        super::vat_received::appliquer_mode_recu(
+            &mut tx,
+            company_id,
+            &statut,
+            &mut generated,
+            &candidats_differes,
+        )
+        .await?;
         // Le groupe → code des lignes codées, pour convertir `line` des
         // avertissements de l'écriture réelle (AC-6).
         let code_du_groupe: std::collections::HashMap<i16, i64> = generated
@@ -3199,6 +3289,20 @@ pub async fn validate_invoice(
         )
         .await?;
         warnings.extend(case.avertissements);
+        // Story 87-6a1 (revue P2, M-1) : la TVA que cette écriture porte au différé
+        // alors que la transition vers le convenu est passée — jamais un refus.
+        warnings.extend(
+            super::vat_mode_transitions::signaler_differe_remis_in(
+                &mut tx,
+                company_id,
+                super::vat_mode_transitions::COTES_CLIENT,
+                je.entry.id,
+                invoice_before.date,
+            )
+            .await
+            .iter()
+            .map(|r| r.avertissement()),
+        );
 
         // (8) UPDATE invoices → validated.
         // Review Q5 (pass 2) : le check `status = 'draft'` dans le WHERE est
@@ -3270,19 +3374,10 @@ pub async fn validate_invoice(
         let mut audit_details = serde_json::json!({
             "before": invoice_snapshot_json(&invoice_before, &lines_pre_materialization),
             "after": invoice_snapshot_json(&invoice_after, &lines_before),
-            "journalEntry": {
-                "id": je.entry.id,
-                "entryNumber": je.entry.entry_number,
-                "journal": je.entry.journal.as_str(),
-                "entryDate": je.entry.entry_date.to_string(),
-                "description": je.entry.description,
-                "lines": je.lines.iter().map(|l| serde_json::json!({
-                    "accountId": l.account_id,
-                    "lineOrder": l.line_order,
-                    "debit": l.debit.to_string(),
-                    "credit": l.credit.to_string(),
-                })).collect::<Vec<_>>(),
-            },
+            // Story 87-1a (AC-10, C-1a-19) : l'instantané de l'écriture, par la
+            // sérialisation de `journal_entry.created` (attributs TVA imbriqués sur
+            // les lignes codées, rôles différés compris) — aucune forme neuve.
+            "journalEntry": super::journal_entries::entry_snapshot_json(&je.entry, &je.lines),
         });
         // Story 85-4a (AC-6) : les avertissements de la validation à l'audit.
         super::sale_documents_vat::avec_avertissements(&mut audit_details, &warnings);
@@ -3303,8 +3398,8 @@ pub async fn validate_invoice(
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
-            client_role_added,
             warnings,
+            client_role_added,
         })
     }
     .await;

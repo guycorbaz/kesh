@@ -22,7 +22,8 @@ use kesh_core::accounting::vat_settings::{
 use kesh_db::entities::NewJournalEntryLine;
 use kesh_db::errors::DbError;
 use kesh_db::repositories::diminutions_tva::{
-    ContexteDecision, DecisionDiminution, ETAPES, Etape, Suite, decider_codage_diminution,
+    ContexteDecision, DecisionDiminution, ETAPES, Etape, FormeVente, Suite,
+    decider_codage_diminution,
 };
 use kesh_db::repositories::invoice_settlements::SaleEntryLine;
 use kesh_db::test_fixtures::seed_accounting_company;
@@ -64,6 +65,7 @@ fn vente() -> Vec<SaleEntryLine> {
             role: VatLineRole::Base,
             group: 1,
             base_amount: None,
+            activity_id: None,
         }),
     }]
 }
@@ -82,6 +84,7 @@ fn version_au_code_inconnu(compte: i64) -> Vec<NewJournalEntryLine> {
             role: VatLineRole::Base,
             group: 1,
             base_amount: None,
+            activity_id: None,
         }),
     }]
 }
@@ -116,6 +119,9 @@ async fn une_issue_anticipee_court_circuite_les_etapes_et_les_controles(pool: My
         lignes_vente: &lignes,
         document_code: true,
         statut: &statut,
+        // Story 86-4a : une vente effective (l'étape 0 continue).
+        forme_vente: FormeVente::TvaSeparee,
+        invoice_id: 1,
     };
     let compte = seeded.accounts["3000"];
     let construites = AtomicUsize::new(0);
@@ -192,6 +198,9 @@ async fn l_etape_4_juge_la_liste_finale(pool: MySqlPool) {
         lignes_vente: &lignes,
         document_code: true,
         statut: &statut,
+        // Story 86-4a : une vente effective (l'étape 0 continue).
+        forme_vente: FormeVente::TvaSeparee,
+        invoice_id: 1,
     };
     let compte = seeded.accounts["3000"];
     let version_valide = || {
@@ -245,6 +254,9 @@ async fn une_vente_non_codee_ne_construit_rien(pool: MySqlPool) {
         lignes_vente: &lignes,
         document_code: true,
         statut: &statut,
+        // Story 86-4a : une vente effective (l'étape 0 continue).
+        forme_vente: FormeVente::TvaSeparee,
+        invoice_id: 1,
     };
     let mut tx = pool.begin().await.unwrap();
     let dec = decider_codage_diminution(
@@ -325,6 +337,7 @@ fn version_codee(compte: i64, contrepartie: i64, code: i64) -> Vec<NewJournalEnt
                 role: VatLineRole::Base,
                 group: 1,
                 base_amount: None,
+                activity_id: None,
             }),
         },
         NewJournalEntryLine {
@@ -356,6 +369,9 @@ async fn decider(
         lignes_vente: &vente,
         document_code: true,
         statut: &statut,
+        // Story 86-4a : une vente effective (l'étape 0 continue).
+        forme_vente: FormeVente::TvaSeparee,
+        invoice_id: 1,
     };
     let mut tx = pool.begin().await.unwrap();
     decider_codage_diminution(&mut tx, company_id, date, &ctx, &ETAPES, || Ok(lignes)).await

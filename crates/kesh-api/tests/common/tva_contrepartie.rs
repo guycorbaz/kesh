@@ -191,6 +191,35 @@ pub async fn code_propre(
     .unwrap()
 }
 
+/// Story 86-4c (AC-17) — une vente au taux normal, sans chiffre, valide en TDFN.
+/// Story 86-3 (AC-3b) : un **code d'activité** (TDFN et taux forfaitaire), seule
+/// vente imposable que la proposition offre en TDFN. Le jeu suisse n'en porte pas
+/// (son code à option ne vaut qu'en méthode effective). Le nom est d'avant 86-3.
+#[allow(dead_code)]
+pub async fn code_vente_trois_methodes(pool: &MySqlPool, company_id: i64) -> i64 {
+    // Story 86-3 (AC-3b) : en TDFN, une vente imposable n'est proposée que si elle porte
+    // une activité ; le code porte donc une activité (et, code d'activité, exclut
+    // l'effective : TDFN et taux forfaitaire seulement).
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Conseil') RETURNING id",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, activity_id) \
+         VALUES (?, 'VTDFN', 'Libellé', 'sale', 'normal', FALSE, TRUE, TRUE, ?) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(activite)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 /// Pose (ou retire) le code TVA par défaut d'un compte.
 pub async fn defaut_du_compte(pool: &MySqlPool, compte: i64, code: Option<i64>) {
     sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")

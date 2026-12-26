@@ -323,7 +323,8 @@ describe('conversion de la réponse (AC-3, AC-5)', () => {
 			baseAmount: '',
 			source: 'chosen',
 			provenance: 'account',
-			storedCodeId: null
+			storedCodeId: null,
+			activityId: null
 		});
 		expect(r.lines[2].vat).toBeUndefined();
 		expect(r.lines.every((l) => l.uid === undefined)).toBe(true);

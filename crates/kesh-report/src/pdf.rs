@@ -47,7 +47,8 @@ use crate::trial_balance::TrialBalance;
 mod vat_form;
 pub use vat_form::{
     CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE, LigneFusionnee, VatFormPdfEntete,
-    VatFormPdfLabels, acquisition_fusionnee, ligne_fusionnee_en_decimal, render_vat_form_pdf,
+    VatFormPdfLabels, acquisition_fusionnee, ligne_fusionnee_en_decimal, lignes_non_comptees,
+    render_vat_form_pdf,
 };
 
 /// Les caractères que sait écrire la police intégrée (Helvetica, WinAnsi) :

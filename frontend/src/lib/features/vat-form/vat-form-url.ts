@@ -4,7 +4,7 @@
  * `lib/features/reports/reports-url.ts` (Epic 55). Aucun état, aucun `goto` : l'écran appelle ces
  * fonctions.
  *
- * **Ordre canonique** : `year`, `period`, `box`, `rate`, puis `returnId` (84-4b). Chaque paramètre est jugé seul ; une
+ * **Ordre canonique** : `year`, `period`, `box`, `rate` ou `activity` (86-5b, exclusifs), puis `returnId` (84-4b). Chaque paramètre est jugé seul ; une
  * valeur invalide est traitée comme absente, et un paramètre dont le précédent manque est ignoré
  * (`rate` sans `box`, `box` sans `period`, `period` sans `year`). `rate` se garde **en chaîne**
  * (`8.10` ne devient pas `8.1`, sans quoi l'aller-retour casserait) et se compare **par valeur**
@@ -29,6 +29,12 @@ export interface VatFormUrlState {
 	 * l'adresse du lien de la fiche d'écriture. Absent quand l'adresse n'en porte pas de valide.
 	 */
 	returnId?: number | null;
+	/**
+	 * Story 86-5b (AC-7, C-5b-4) — l'activité dont le détail est ouvert (ligne par activité d'une
+	 * méthode simple) : lue seulement avec `box` et sans `rate` (les deux sont exclusifs : avec
+	 * `rate`, `activity` est ignoré), écrite après `box`, à la place de `rate`.
+	 */
+	activity?: number | null;
 }
 
 const RATE = /^\d+(?:\.\d+)?$/;
@@ -51,8 +57,13 @@ export function parseVatFormUrl(search: URLSearchParams): VatFormUrlState {
 	const period = year === null ? null : parsePositiveSafeInt(search.get('period'));
 	const box = period === null ? null : entierDans(search.get('box'), 100, 999);
 	const rate = box === null ? null : taux(search.get('rate'));
+	// Story 86-5b (AC-7, C-5b-4) : `activity` exclusif de `rate`, lu seulement avec `box`.
+	const activity = box === null || rate !== null ? null : parsePositiveSafeInt(search.get('activity'));
 	const returnId = parsePositiveSafeInt(search.get('returnId'));
-	return returnId === null ? { year, period, box, rate } : { year, period, box, rate, returnId };
+	const etat: VatFormUrlState = { year, period, box, rate };
+	if (activity !== null) etat.activity = activity;
+	if (returnId !== null) etat.returnId = returnId;
+	return etat;
 }
 
 /**
@@ -68,6 +79,7 @@ export function buildVatFormSearch(state: VatFormUrlState): string {
 			if (state.box !== null) {
 				sp.set('box', String(state.box));
 				if (state.rate !== null) sp.set('rate', state.rate);
+				else if (state.activity != null) sp.set('activity', String(state.activity));
 			}
 		}
 	}

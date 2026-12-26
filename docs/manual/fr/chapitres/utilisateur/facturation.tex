@@ -268,7 +268,7 @@ La colonne \emph{Code TVA} du formulaire se remplit pendant la saisie. Dès qu'u
     \item Limite~: un code proposé puis enregistré se relit sans sa provenance, comme un code choisi, et ne se propose plus au changement de date.
     \item Limite~: une ligne relue d'un brouillon n'a plus d'article~; seules les lignes ajoutées pendant la saisie se proposent depuis leur article.
     \item Une société qui n'est pas inscrite à la TVA à la date de la facture ne voit pas la colonne \emph{Code TVA}, sauf si une ligne porte déjà un code~: rien ne change pour elle, sauf le pied.
-    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues. Le dialogue de validation liste alors les lignes sans code, avec leur description et le code proposé~; \emph{Modifier la facture} ouvre l'édition, qui les propose de nouveau. Kesh ne les pose pas à votre place.
+    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie dont Kesh compte les pièces au décompte~: méthode effective, ou taux de la dette fiscale nette et taux forfaitaire en contre-prestations convenues. Le dialogue de validation liste alors les lignes sans code, avec leur description et le code proposé~; \emph{Modifier la facture} ouvre l'édition, qui les propose de nouveau. Kesh ne les pose pas à votre place.
     \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne~; un code imposable l'est aussi à une date où la société n'est pas assujettie.
     \item Une facture codée qui porte de la TVA l'écrit sur le compte de TVA due désigné (\emph{Administration} → \emph{Facturation})~: ce compte doit porter le rôle de TVA due au plan comptable, sinon la validation est refusée en nommant le compte.
     \item Une ligne de commentaire ou de titre ne porte pas de code.
@@ -313,7 +313,8 @@ Le pied d'une facture dit, avant de valider, ce qu'elle déclarera~: le \emph{Ne
     \item Le taux d'une ligne a été remplacé par celui de son code~; la catégorie du code n'a aucun taux à la date (le taux saisi est gardé).
     \item Un code proposé n'a pas été posé, parce que son taux diffère de celui de la ligne~: la ligne est restée sans code, à coder avant la validation.
     \item Un code et le pays du client ne vont pas ensemble~: un code d'exportation ou de prestation à l'étranger pour un client en Suisse ou au Liechtenstein, ou une ligne imposable en Suisse pour un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation, et Kesh avertit aussi pour elle~; vérifiez, puis laissez le code s'il est juste. Sans pays dans l'adresse du client, aucun avertissement.
-    \item L'année de la facture n'est pas encore comptée par ce décompte (taux de la dette fiscale nette, taux forfaitaire, contre-prestations reçues)~: la facture s'écrit sans code TVA.
+    \item L'année de la facture n'est pas encore comptée par ce décompte (taux de la dette fiscale nette ou taux forfaitaire, selon les contre-prestations reçues)~: la facture s'écrit sans code TVA.
+    \item Au taux de la dette fiscale nette ou au taux forfaitaire, l'activité d'un code n'a pas de taux net pour l'année, ou son taux net est d'une autre méthode que celle de l'année~: l'avertissement nomme la ligne et l'activité. L'\emph{Administrateur} y lit le chemin \emph{Paramètres} → \emph{TVA} → \emph{Activités}, chaque nom menant à l'écran~; les autres rôles lisent «~demandez à l'administrateur de saisir le taux net de l'activité~» (\S\ref{sec:facturer-tdfn}).
     \item La case «~autoliquidation par le preneur~» est cochée pour un client dont le pays est inconnu, qui n'est pas établi dans le territoire TVA de l'Union européenne (Monaco compris), ou qui n'a pas de numéro TVA~: vérifiez le client, ou décochez la case (\S\ref{sec:pied-mentions-pdf}).
     \item Des lignes portent un code qui appelle l'autoliquidation par le preneur, mais la case n'est pas cochée --- que vous l'ayez décochée ou que Kesh ne l'ait pas proposée faute d'un client de l'Union avec numéro TVA~: vérifiez le client ou le code de ces lignes, que l'avertissement nomme.
     \item La case «~autoliquidation par le preneur~» est cochée, mais des lignes portent une TVA suisse~: vérifiez le code de ces lignes, que l'avertissement nomme, ou décochez la case.
@@ -385,11 +386,12 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
     \item L'avoir échappe à ces contrôles~: une facture émise doit rester annulable. Un compte archivé peut toutefois le bloquer (\S\ref{sec:avoir-compte-archive}). % R073
     \item Une validation qui croise une autre opération est rejouée. Après trois échecs, elle échoue sans rien enregistrer. % R075
-    \item Valider une facture coche la case \emph{Client} de son contact si elle ne l'était pas, et le dit à l'écran (\S\ref{sec:client-reste-client}). % R1601
     \item Dans une année assujettie en méthode effective et en contre-prestations convenues, l'écriture porte des lignes codées~: une ligne de base par compte de produit et par code, une ligne de TVA due par code, liées entre elles~; le décompte de TVA les compte sans recodage. Une facture créée avant cette version écrit une ligne de base par ligne de facture.
-    \item Dans une année en méthode des taux de la dette fiscale nette, en taux forfaitaire ou en contre-prestations reçues, l'écriture reste celle d'avant, sans code, et un avertissement le dit~; les codes restent posés sur les lignes de la facture. Hors assujettissement, aucun code n'est exigé.
+    \item Dans une année en méthode effective et en \textbf{contre-prestations reçues}, l'écriture est codée de même, mais sa TVA et ses bases passent par le compte de TVA différée~: elle n'est due qu'à l'encaissement. La fiche et le formulaire le disent d'une mention, et la validation est refusée sans un seul compte de ce rôle (\S\ref{sec:recu-tva}).
+    \item Dans une année au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, l'écriture est TVA comprise, sans ligne de TVA (\S\ref{sec:facturer-tdfn}). À ces mêmes taux en contre-prestations reçues, l'écriture reste celle d'avant, sans code, et un avertissement le dit~; les codes restent posés sur les lignes de la facture. Hors assujettissement, aucun code n'est exigé.
     \item La validation fige le \textbf{pays} du client (celui de son adresse, rien s'il n'en a pas~: Kesh ne suppose jamais la Suisse) et son \textbf{numéro TVA} (\emph{Carnet d'adresses}). Une modification ultérieure du contact ne les change pas~; une dévalidation les efface.
     \item Kesh avertit, sans bloquer, d'une exportation ou d'une prestation à l'étranger facturée à un client suisse ou liechtensteinois, et d'une vente imposable facturée à un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation et déclenche aussi le premier avertissement.
+    \item Valider une facture coche la case \emph{Client} de son contact si elle ne l'était pas, et le dit à l'écran (\S\ref{sec:client-reste-client}). % R1601
 \end{itemize}
 
 \begin{keshrefus}
@@ -398,6 +400,69 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     un compte désigné devenu non imputable & un compte non imputable ne reçoit aucune écriture & la facture reste brouillon~: désignez un compte imputable à la place de celui que nomme le message \\ % R065
     un compte désigné qui a changé de type & l'écriture tomberait sur un compte de la mauvaise nature & rien n'est écrit ni numéroté~: désignez un compte du bon type \\ % R068
 \end{keshrefus}
+
+\subsection{Facturer en TDFN ou au taux forfaitaire}\label{sec:facturer-tdfn}
+
+\keshconcept
+
+Dans une année réglée au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire, en
+contre-prestations convenues (\S\ref{sec:parametres-tva}), l'impôt dû se calcule au décompte,
+sur le chiffre d'affaires TVA comprise, au taux net de chaque activité (\S\ref{sec:activites-tva}).
+La facture remise au client ne change pas~: elle affiche le \textbf{taux légal} de chaque ligne
+(«~8,1~\%~»), le même total, la même QR-facture et le même PDF qu'en méthode effective. Le taux
+net ne paraît jamais sur une facture~: il ne sert qu'au décompte. C'est l'écriture qui change~:
+la vente se comptabilise \textbf{TVA comprise, sans ligne de TVA}.
+
+\keshmiseenoeuvre
+Le formulaire de la facture le rappelle par un avis, «~Méthode de l'année~: Taux de la dette
+fiscale nette (TDFN). La facture affiche le taux légal~; elle se comptabilise TVA comprise, sans
+ligne de TVA dans l'écriture.~», qui suit la date de la facture~: il disparaît pour une date d'une
+année en méthode effective, en contre-prestations reçues, ou hors assujettissement. La colonne
+\emph{Code TVA} propose pour chaque ligne le \textbf{code d'activité} équivalent au code de
+l'article ou du compte (\S\ref{sec:selecteur-code-tva})~: «~Selon l'article~:~…~» le nomme avec son
+activité. La case «~autoliquidation par le preneur~» reste affichée et se coche à la main.
+
+\keshregles
+
+\begin{itemize}
+    \item L'écriture de la facture porte la créance, une ligne de base par compte de produit et par
+    code, \textbf{TVA comprise}, et l'arrondi~; aucune ligne de TVA due, aucun compte de TVA due exigé.
+    \item Une ligne chiffrée sans code est refusée à la validation, comme en méthode effective~; le
+    dialogue de validation nomme la ligne et le code proposé.
+    \item Une ligne dont le code de vente n'a pas d'activité est refusée à la validation~;
+    l'administrateur donne une activité au code dans \emph{Paramètres} → \emph{Codes TVA}, ou la ligne
+    prend un code d'activité. Le dialogue de validation le dit à l'\emph{Administrateur}, les deux noms
+    du chemin menant à l'écran~; les autres rôles lisent «~Demandez à l'administrateur de donner une
+    activité au code~…~». Une exportation ou une prestation exonérée reste admise sans activité.
+    \item Une ligne au code de vente imposée par option est refusée à la validation~: l'option n'est
+    pas possible sous cette méthode~; la ligne prend un code sans option. Le dialogue nomme le code,
+    pour tous les rôles. La règle, et le geste qui retire la méthode au code d'une installation plus
+    ancienne, sont au chapitre de la TVA (\S\ref{sec:codes-tva}).
+    \item Une activité sans taux net pour l'année, ou dont le taux net est d'une autre méthode, ne
+    bloque pas la validation~: un avertissement le dit (\S\ref{sec:avertissements-facture}), et le
+    décompte de la période ne se calculera pas tant que le taux manque.
+    \item L'avoir d'une vente comptabilisée TVA comprise, daté d'une telle année, en est le miroir~:
+    les mêmes codes et les mêmes montants TVA comprise, au débit, sans ligne de TVA. La fenêtre
+    «~Créer un avoir~» le dit par un avis sous sa phrase habituelle.
+    \item Le solde d'un escompte ou d'une perte d'une telle vente se répartit entre les codes de la
+    vente, au débit du compte de la nature, sans ligne de TVA~: c'est une diminution de la
+    contre-prestation, que le décompte compte à l'activité de la vente. Le dialogue «~Solder le
+    reste~» le dit~: «~Aucune ligne de TVA~: la vente a été comptabilisée TVA comprise, le solde l'est
+    de même.~», et l'aide de l'escompte et de la perte devient «~L'écart diminue la
+    contre-prestation~; aucune ligne de TVA.~» --- y compris pour une vente taxée dont le code n'a pas
+    d'activité (code repris d'une version antérieure, importé ou restauré), elle aussi comptabilisée TVA
+    comprise~; une vente aux seules exportations ou prestations exonérées garde les textes ordinaires.
+    Si le compte de la nature est un compte de charge, la
+    ligne s'écrit sans code et la diminution n'est pas comptée au décompte~: un avertissement le dit.
+    \item Un avoir ou un solde dont la vente n'a pas la forme de l'année de sa date --- une vente à TVA
+    séparée, validée en méthode effective, dans une année devenue TDFN, ou l'inverse --- s'écrit sans
+    code, et un avertissement le dit~: cette diminution n'est pas comptée au décompte
+    de sa date (règle à confirmer avec votre fiduciaire). Exception~: le solde d'une facture écrite en
+    contre-prestations reçues, dont la TVA est encore en attente, est \textbf{refusé} dans une année au
+    taux de la dette fiscale nette ou au taux forfaitaire~; la marche à suivre est au
+    \S\ref{sec:recu-limites}.
+    \item Les factures validées avant cette version gardent leur écriture~: rien n'est réécrit.
+\end{itemize}
 
 %%── 9 ──
 \subsection{Le total arrondi à 5 centimes}
@@ -1039,10 +1104,10 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} soldent le reste. % R291
     \item Le montant n'est pas saisi~: c'est le reste dû exact, aux quatre décimales s'il porte une fraction de centime. Cette fraction va au compte de différences d'arrondi. % R292 % R298
     \item Une facture payée ou non validée ne se solde pas. % R293
-    \item L'escompte et la perte corrigent la TVA due au prorata de la facture. Les frais bancaires et le reste d'arrondi, non. % R294 % R295
+    \item L'escompte et la perte corrigent la TVA due au prorata de la facture --- sauf pour une vente comptabilisée TVA comprise, au taux de la dette fiscale nette ou au taux forfaitaire, dont le solde s'écrit sans ligne de TVA (\S\ref{sec:facturer-tdfn}). Les frais bancaires et le reste d'arrondi, non. % R294 % R295
     \item Pour une facture codée, la TVA corrigée hérite du code de chaque ligne de la vente~: une ligne de TVA par code, sur le compte de TVA que la vente a crédité pour ce code, avec la base de la part. Le débit du compte de la nature reste sans code pour la part taxée (voir ci-dessous pour une part sans TVA). Le décompte (\S\ref{sec:decompte-tva}) la compte dans la période du solde~: au chiffre 235, en réduisant le chiffre de vente de son taux~; une vente d'une période ancienne garde son chiffre et son taux anciens.
-    \item Pour une facture écrite sans code, d'une année servie, dont l'écriture de vente a été recodée entièrement (\S\ref{sec:recodage-tva}), l'écriture du solde reprend les codes de la vente, taux par taux, et entre d'elle-même au décompte de la période du solde~: au chiffre 235, et en diminution du chiffre de chaque taux. Elle n'est pas codée si l'écriture de la vente ne l'est qu'en partie, ou si l'un de ses codes n'est plus utilisable à la date du solde~; datée d'une période de TVA déposée, elle n'est pas codée non plus, et ne peut être recodée que si ce décompte est rouvert (\S\ref{sec:gel-decompte-depose}).
-    \item Quand ce codage n'est pas possible, le solde s'écrit comme avant, sans code~: facture ou vente non codée, année du solde au taux de la dette fiscale nette, au taux forfaitaire ou selon les contre-prestations reçues, code de la vente devenu inutilisable. Kesh le signale par un avis «~À vérifier~» sur la fiche après l'enregistrement~; une date où la société n'est pas assujettie ne le signale pas. Un tel solde n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code.
+    \item Pour une facture non codée dont l'écriture a été recodée entièrement (\S\ref{sec:recodage-tva}), l'écriture du solde reprend ses codes, taux par taux, et entre d'elle-même au décompte de la période du solde (\S\ref{sec:decompte-tva})~: au chiffre 235, et en diminution du chiffre de chaque taux. Elle n'est pas codée si l'écriture de la facture ne l'est pas, ou ne l'est qu'en partie, si l'année du solde est au taux de la dette fiscale nette ou au taux forfaitaire, ou si l'un de ses codes n'est plus utilisable à la date du solde (code désactivé, société non assujettie, méthode qui ne l'admet pas)~: elle n'entre alors au décompte qu'une fois recodée. Datée d'une période de TVA déposée, elle n'est pas codée non plus, et ne peut être recodée que si ce décompte est rouvert (\S\ref{sec:gel-decompte-depose}). La part d'une ligne à 0~\% ne diminue ni le 235 ni le chiffre de la vente, ni celle d'un taux dont la TVA, pour le montant soldé, s'arrondit à zéro (petit escompte)~: elles restent au compte de la nature, sans code.
+    \item Quand ce codage n'est pas possible, le solde s'écrit comme avant, sans code~: facture non codée (hors l'écriture recodée du point précédent) ou vente non codée, année du solde au taux de la dette fiscale nette ou au taux forfaitaire selon les contre-prestations reçues, code de la vente devenu inutilisable~; aux mêmes taux selon les contre-prestations convenues, voir \S\ref{sec:facturer-tdfn}. Kesh le signale par un avis «~À vérifier~» sur la fiche après l'enregistrement~; une date où la société n'est pas assujettie ne le signale pas. Un tel solde n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code. Une facture dont la TVA est encore en attente (écrite en contre-prestations reçues) ne se solde pas à ces taux~: Kesh refuse, et rien n'est écrit (\S\ref{sec:recu-limites}).
     \item Kesh ne recopie jamais un code d'achat sur une diminution~: si le solde devait porter un code d'achat ou d'acquisition, il s'écrit sans code, et le repli est signalé par le même avis.
     \item La part d'une exportation, d'une prestation à l'étranger ou d'une vente exclue n'a pas de TVA~: sa base s'écrit au débit du compte de la nature, avec le code de la vente, et le décompte réduit le chiffre de la vente (200 et 220 pour une exportation) dans la période du solde. Exemple~: une exportation de 1000.--, réglée de 980.--, soldée en escompte de 20.--~: 200 et 220 valent 980 dans la période.
     \item Limite~: si le compte de la nature est un compte de charge, un code de vente n'y est pas admis~; la part sans TVA n'est pas reportée au décompte~: le chiffre 200 et le chiffre du code de la vente restent trop élevés de son montant, et l'avis le dit. Un administrateur désigne alors un compte de diminution de produit pour l'escompte et la perte (\emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}~; les plans livrés en proposent), puis le solde s'annule et se refait~; ou corrigez par une écriture manuelle codée~: débit d'un compte de produit, en base avec le code de la vente, et crédit du compte de charge. Une part taxée dont la TVA s'arrondit à zéro (un escompte minuscule) reste entière au compte de la nature, sans avis.
@@ -1078,9 +1143,9 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} annulent un règlement. % R305
     \item Le journal d'audit nomme le geste. % R307
     \item La facture n'est plus payée si plus rien ne la solde~; elle reste validée. % R306
-    \item Les soldes de la période du règlement changent (contrepartie, débiteurs), pas la TVA~: un règlement n'en porte pas. % R308
+    \item Les soldes de la période du règlement changent (contrepartie, débiteurs), pas la TVA~: un règlement n'en porte pas --- sauf celui d'une facture en contre-prestations reçues, dont le transfert est repris (\S\ref{sec:reglement-recu}). % R308
     \item Après la fin de l'exercice du règlement, l'annulation ne passe rien dans l'exercice courant. % R309
-    \item Annuler un escompte ou une perte contre-passe la correction de TVA à la date du solde, avec les codes de l'écriture du solde~: les chiffres du décompte de la période du solde reviennent à leurs montants d'avant le solde. Si l'écriture du solde est codée et que cette période a été déposée depuis le solde, l'annulation est refusée (\S\ref{sec:gel-decompte-depose})~: le bouton reste affiché, et le refus vient au clic. Les frais bancaires et le reste d'arrondi ne changent aucun décompte. % R310 % R311
+    \item Pour une facture en contre-prestations convenues, annuler un escompte ou une perte contre-passe la correction de TVA à la date du solde, avec les codes de l'écriture du solde~: les chiffres du décompte de la période du solde reviennent à leurs montants d'avant le solde. Si l'écriture du solde est codée et que cette période a été déposée depuis le solde, l'annulation est refusée (\S\ref{sec:gel-decompte-depose})~: le bouton reste affiché, et le refus vient au clic. Les frais bancaires et le reste d'arrondi ne changent aucun décompte. Pour une facture en contre-prestations reçues, c'est l'inverse~: l'escompte et la perte n'avaient rien déclaré, leur annulation remet seulement la TVA en attente~; les frais bancaires et le reste d'arrondi avaient transféré la TVA, leur annulation la reprend (\S\ref{sec:reglement-recu}). % R310 % R311
 \end{itemize}
 
 \begin{keshrefus}
@@ -1096,6 +1161,48 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
 \end{keshrefus}
 
 Lettrage figé~: prenez sa date la plus récente, en général celle du dernier règlement. Un administrateur recule le verrou avant elle, et rouvre de même son exercice s'il est clôturé ou suivi d'un exercice clôturé. % R320
+
+\subsection{Régler une facture en contre-prestations reçues}\label{sec:reglement-recu}
+
+\keshconcept
+
+Dans une année réglée selon les \emph{contre-prestations reçues}, une facture validée écrit sa base et sa TVA en attente, sur le compte \emph{TVA due sur créances ouvertes}~: la TVA ne naît qu'au paiement (art.~39 al.~2 LTVA). C'est donc le règlement qui la fait naître. L'écriture de chaque règlement, solde ou rapprochement d'une telle facture porte, à la fin, un \textbf{transfert}~: pour chaque code TVA, la part de la TVA en attente passe du compte \emph{TVA due sur créances ouvertes} au compte de \emph{TVA due} des réglages de facturation, avec la base correspondante. Pour un code sans impôt (exportation, exonération), la base réglée passe de la base en attente à la base ordinaire, sur le même compte de produit. Le décompte de la période du paiement compte ces lignes, et lui seul.
+
+\keshmiseenoeuvre
+Rien à faire~: vous enregistrez le règlement, le solde ou le rapprochement comme d'habitude (\S\ref{sec:reglement-client}). Le détail de l'écriture du règlement montre les lignes du transfert.
+
+\keshregles
+
+\begin{itemize}
+    \item La part transférée suit le montant réglé~: pour chaque code, le reste en attente de la facture multiplié par le montant réglé, divisé par le reste dû, arrondi au centime. Un règlement qui n'est pas le dernier laisse toujours au moins un centime en attente~; le \textbf{dernier} règlement transfère le reste exact, si bien que la facture ne laisse rien sur le compte \emph{TVA due sur créances ouvertes}.
+    \item Le taux est celui de la facture, même si le taux légal a changé depuis~: une facture émise avant un changement de taux et réglée après se décompte au taux et au chiffre anciens.
+    \item C'est la facture qui décide, non l'année du règlement~: une facture validée en contre-prestations convenues n'a pas de transfert, même réglée dans une année en reçu~; une facture en attente en a un, même réglée dans une année en convenu.
+    \item Un \textbf{escompte} ou une \textbf{perte sur débiteur} éteint la TVA en attente sans la déclarer~: la part n'a jamais été reçue. Le compte de la nature reçoit le montant moins la TVA éteinte. Des \textbf{frais bancaires} ou un \textbf{reste d'arrondi} font au contraire naître la TVA restante~: la créance est réputée reçue.
+    \item Un règlement de plusieurs factures transfère le reste de chaque facture en attente~; l'écart du groupe ne corrige pas la TVA.
+    \item L'annulation d'un règlement, d'un solde ou d'un rapprochement reprend aussi le transfert~: la TVA retourne en attente.
+    \item \textbf{Une facture ouverte au changement de mode} (des contre-prestations convenues aux reçues, ou l'inverse) reçoit une écriture de transition datée du 1er janvier, quand vous confirmez les corrections de l'art.~106 OTVA (\S\ref{sec:recu-transition})~: son règlement suit ensuite le grand livre --- transfert de la TVA retirée au changement vers le reçu, aucun transfert après le retour au convenu. Tant que cette écriture porte sur la facture, la \textbf{dévalidation} et l'\textbf{avoir} sont refusés~: contre-passez d'abord l'écriture de transition de la facture, puis émettez l'avoir~; une facture écrite en contre-prestations convenues le date au plus tôt du jour de la contre-passation, et ne se dévalide plus (\S\ref{sec:recu-transition}).
+    \item Annuler un règlement partiel d'une facture qu'un règlement de plusieurs factures a ensuite soldée rend à la facture un reste dû, mais Kesh refuse alors tout nouveau règlement de cette facture tant que le règlement de plusieurs factures existe~: défaites d'abord son rapprochement, puis réglez à nouveau chacune de ses factures.
+\end{itemize}
+
+\begin{keshrefus}
+    le différé de TVA de la facture ne se solde pas, le message nomme le code & les lignes en attente de la facture ne sont pas celles que Kesh a écrites (reste négatif, impôt sans base, base sans impôt) & si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi, ni rapprochement, ni transition, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée, dévalidez-la puis revalidez-la~: Kesh réécrit ses lignes en attente~; sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler \\
+    le même refus~: le compte de la TVA en attente n'a plus le rôle \emph{TVA due sur créances ouvertes} & le rôle a été retiré ou changé & rendez ce rôle au compte dans le \emph{Plan comptable} (champ \emph{Rôle} du compte), puis réglez \\
+    le même refus~: plusieurs comptes portent ce rôle & Kesh ne sait pas lequel solder & dans le \emph{Plan comptable}, gardez le rôle au compte qui porte la TVA en attente de vos autres factures et retirez-le aux autres, puis dévalidez et revalidez la facture aux mêmes conditions que ci-dessus \\
+    le même refus, pour une facture réglée en partie dans un règlement de plusieurs factures dont un règlement antérieur a été annulé & le transfert du groupe ne s'attribue pas à une facture & défaites ce règlement de plusieurs factures, puis réglez la facture \\
+    aucun compte de TVA due utilisable, ou un compte sans le rôle \emph{TVA due} & le transfert n'a pas où s'écrire & un administrateur désigne le compte dans \emph{Administration} → \emph{Facturation} \\
+    le compte de TVA due est le compte débiteurs de la facture & l'écriture solderait la créance contre elle-même & un administrateur désigne un autre compte \\
+    un règlement ou son annulation daté d'une période de TVA déposée & le transfert changerait un décompte déposé & datez le règlement d'une période ouverte, ou un administrateur rouvre le décompte \\
+    le compte \emph{TVA due sur créances ouvertes} de la vente a été archivé & il ne reçoit plus d'écriture & réactivez-le \\
+\end{keshrefus}
+
+\paragraph{Ce que Kesh ne fait pas encore.}
+\begin{itemize}
+    \item \textbf{Fin de l'assujettissement}~: la TVA des créances encore ouvertes devrait être décomptée à la fin de l'assujettissement. Kesh ne le propose pas~: un règlement daté d'un jour où la société n'est plus assujettie est refusé, rien n'est écrit faux. Le chemin par compte interne, à suivre avant le dernier décompte~: \S\ref{sec:recu-limites}.
+    \item \textbf{Changement de méthode}~: une facture en attente qui porte de la TVA ne se règle pas et son reste ne se solde pas (escompte, perte, frais bancaires) à une date d'une année au taux de la dette fiscale nette ou au taux forfaitaire~: Kesh refuse, rien n'est écrit. Le chemin par compte interne, à suivre avant le dernier décompte en méthode effective~: \S\ref{sec:recu-limites}.
+    \item \textbf{Après une transition vers le convenu}~: annuler un encaissement d'avant la transition, depuis la fiche ou en annulant son rapprochement, remet sa TVA en attente~; le décompte de la période de la transition ne la compte pas, celui du règlement suivant la compte. Kesh affiche alors un avertissement sur la fiche de la facture, ou dans le détail de l'import bancaire quand le rapprochement y est annulé, qui renvoie au \S\ref{sec:recu-limites}~; n'écrivez aucune correction à la main.
+    \item \textbf{Écriture saisie à la main sur le compte débiteurs}~: une écriture manuelle, un rapprochement par ventilation ou par règle qui crédite le compte débiteurs sans régler la facture ne transfère rien~; la facture reste ouverte, comme en convenu.
+    \item \textbf{Arrondis cumulés}~: après plusieurs règlements partiels, le dernier écrit le reste exact, où s'accumulent les arrondis des précédents~; le décompte peut alors classer ce transfert au taux du jour plutôt qu'au taux ancien de la facture, à quelques centimes près. Une facture d'un ancien taux dont le chiffre n'existe plus sur le formulaire du règlement se décompte au chiffre du jour.
+\end{itemize}
 
 %%── 29 ──
 \subsection{Le lettrage d'une facture soldée}\label{sec:lettrage-facture}
@@ -1300,7 +1407,7 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Le PDF porte «~Avoir~» et la référence de la facture, sans section de paiement. % R376
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
     \item L'avoir d'une facture codée compte au décompte TVA (\S\ref{sec:decompte-tva}) dans la période de l'avoir~: au chiffre 235 et en réduction du chiffre de vente pour une vente imposable, en réduction des chiffres 200 et 220 pour une exportation~; une vente d'une période ancienne garde son chiffre et son taux anciens. % R378
-    \item Quand l'avoir ne peut pas reprendre les codes --- facture non codée, année de l'avoir au taux de la dette fiscale nette, au taux forfaitaire ou selon les contre-prestations reçues, code de la vente désactivé ou devenu invalide, compte de produit devenu une charge ---, il s'écrit sans code, et Kesh le signale par un avis «~À vérifier~» sur la fiche de l'avoir, juste après l'émission (un rechargement l'efface). Une date où la société n'est pas assujettie ne le signale pas. Un tel avoir n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code. La fenêtre «~Créer un avoir~» le rappelle d'une phrase.
+    \item Quand l'avoir ne peut pas reprendre les codes --- facture non codée, année de l'avoir au taux de la dette fiscale nette ou au taux forfaitaire selon les contre-prestations reçues, vente d'une autre forme que l'année de l'avoir (\S\ref{sec:facturer-tdfn}), code de la vente désactivé ou devenu invalide, compte de produit devenu une charge ---, il s'écrit sans code, et Kesh le signale par un avis «~À vérifier~» sur la fiche de l'avoir, juste après l'émission (un rechargement l'efface). Une date où la société n'est pas assujettie ne le signale pas. Un tel avoir n'entre au décompte qu'une fois recodé, et la concordance le montre d'ici là comme TVA sans code. La fenêtre «~Créer un avoir~» le rappelle d'une phrase.
     \item Kesh ne recopie jamais un code d'achat sur une diminution~: si une ligne de la vente porte un code d'achat ou d'acquisition (vente recodée après coup, sur la fiche de l'écriture), l'avoir s'écrit sans code, et le repli est signalé par le même avis «~À vérifier~», qui invite à recoder la vente avec un code de vente, puis à refaire la diminution.
     \item Une période de TVA déposée ferme l'avoir d'une facture codée, dans une année que le décompte compte, comme toute écriture codée~: daté d'une période déposée, il est refusé, même si un code devenu inutilisable devait l'écrire sans code~; daté d'une période ouverte, il est admis même si la facture est d'une période déposée. L'avoir d'une facture non codée, ou daté d'une année que le décompte ne compte pas, s'écrit sans code et n'est pas refusé.
     \item Le détail de l'avoir montre le \emph{Code TVA} de chaque ligne, recopié de la facture, et le taux à la forme suisse («~8,1~\%~»).

@@ -104,6 +104,7 @@ fn base(group: i16) -> Option<LineVat> {
         role: VatLineRole::Base,
         group,
         base_amount: None,
+        activity_id: None,
     })
 }
 
@@ -113,6 +114,7 @@ fn tax(group: i16) -> Option<LineVat> {
         role: VatLineRole::Tax,
         group,
         base_amount: None,
+        activity_id: None,
     })
 }
 

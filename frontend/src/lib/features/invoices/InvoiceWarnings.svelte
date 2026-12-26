@@ -4,11 +4,21 @@
   l'en-tête de la fiche. Non bloquants : l'écriture a eu lieu. Ils viennent du mécanisme
   `invoice-warnings.svelte.ts` (retenus par le geste, pris par la fiche) et disparaissent quand on
   quitte la page. Rien n'est rendu sans avertissement.
+
+  Story 86-4b (AC-4, règle VO7) — chaque avertissement est rendu **par morceaux**
+  (`segmentsDAvertissement`) : le taux net manquant d'une activité donne à l'Administrateur le chemin
+  *Paramètres → TVA → Activités*, ses trois noms liés, et « demandez à l'administrateur… » aux autres
+  rôles (le rôle est lu ici, `peutAllerAuxActivites`, comme `VatAcceptWarnings.svelte`) ; l'activité
+  est nommée par le magasin de 86-2 s'il est chargé, sinon « l'activité de ce code » (aucun
+  chargement ici).
 -->
 <script lang="ts">
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
-	import { texteDAvertissement, type DocumentWarning } from './invoice-warnings';
+	import { authState } from '$lib/app/stores/auth.svelte';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
+	import { peutAllerAuxActivites } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { segmentsDAvertissement, type DocumentWarning } from './invoice-warnings';
 
 	interface Props {
 		warnings: readonly DocumentWarning[];
@@ -23,6 +33,17 @@
 	}
 
 	let { warnings, codes = [], country = null, piece = undefined, groupes = undefined }: Props = $props();
+
+	const versLesActivites = $derived(peutAllerAuxActivites(authState.currentUser?.role));
+	const contexte = $derived({
+		locale: i18nLocale(),
+		codes,
+		country,
+		piece,
+		groupes,
+		peutAllerAuxActivites: versLesActivites,
+		parId: (id: number) => ActivitesDeLaSociete.parId(id),
+	});
 </script>
 
 {#if warnings.length > 0}
@@ -35,7 +56,11 @@
 		<ul class="mt-1 list-disc pl-5">
 			{#each warnings as w, i (i)}
 				<li data-testid="invoice-warning-{w.code}">
-					{texteDAvertissement(w, { locale: i18nLocale(), codes, country, piece, groupes })}
+					{#each segmentsDAvertissement(w, contexte) as segment, j (j)}{#if segment.href}<a
+								href={segment.href}
+								class="underline"
+								data-testid="invoice-warning-path-link">{segment.texte}</a
+							>{:else}{segment.texte}{/if}{/each}
 				</li>
 			{/each}
 		</ul>

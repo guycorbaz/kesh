@@ -217,6 +217,7 @@ async fn ac2_le_code_de_la_ligne_au_journal_et_au_grand_livre(pool: MySqlPool) {
             role: VatLineRole::Base,
             group: 1,
             base_amount: None,
+            activity_id: None,
         }),
     )
     .await;

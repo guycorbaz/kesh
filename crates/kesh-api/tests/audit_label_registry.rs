@@ -170,8 +170,13 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
         "crates/kesh-db/src/repositories/vat_liabilities.rs",
         "les constructeurs de trace de la cible relaient paid_action() / \
          payment_cancelled_action(), match exhaustif sur VatLiabilityTarget (tva4b-4) ; \
-         l'Epic 87 y ajoute ses deux codes",
-        &["vat_return.paid", "vat_return.payment_cancelled"],
+         la Story 87-5a y ajoute les deux codes de l'acompte",
+        &[
+            "vat_return.paid",
+            "vat_return.payment_cancelled",
+            "vat_instalment.paid",
+            "vat_instalment.payment_cancelled",
+        ],
     ),
 ];
 

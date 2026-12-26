@@ -68,6 +68,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "vat_return_lines", // Story 84-1 — enfant de vat_returns + companies (RESTRICT) → avant eux.
     "vat_return_settlement_cancellations", // Story tva4b-1 — enfant de vat_returns + journal_entries (deux) + companies + users (RESTRICT) → avant eux.
     "vat_returns", // Story 84-1 — enfant de companies/users/journal_entries + self-ref supersedes_id (RESTRICT) → avant journal_entries et companies.
+    "vat_instalments", // Story 87-5a — enfant de companies + users + journal_entries (payment_entry_id, RESTRICT) → avant journal_entries et companies.
     "journal_entry_lines",
     "projects", // Story 19-1 (Epic 19) — enfant de companies + self-ref parent_id (RESTRICT) ; référencé par journal_entry_lines.project_id → APRÈS journal_entry_lines, AVANT companies.
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
@@ -131,6 +132,8 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "fiscal_years",
     "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
     "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_net_rates", // Story 86-1a — enfant de vat_activities et companies (RESTRICT), aucune table ne la référence ; avant `vat_activities`.
+    "vat_activities", // Story 86-1a — enfant de companies (RESTRICT), référencée par vat_codes (code d'activité), vat_net_rates et journal_entry_lines (Story 86-3b, activité d'une exportation) : après elles.
     "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
@@ -394,6 +397,34 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("invoices", "reverse_charge"),
         migration: 20261217000001,
+    },
+    // Story 86-1a — les activités TVA et leurs taux nets (`20261218000001_vat_activities`) :
+    // une sauvegarde antérieure se réimporte sans activité ni taux, ses codes sans
+    // activité (`activity_id` à `NULL`).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_activities"),
+        migration: 20261218000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_net_rates"),
+        migration: 20261218000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "activity_id"),
+        migration: 20261218000001,
+    },
+    // Story 86-3b — l'activité d'une ligne d'exportation
+    // (`20261218000002_journal_line_vat_activity`) : une sauvegarde antérieure se
+    // réimporte, ses lignes non ventilées (`vat_activity_id` à `NULL`).
+    AbsenceAdmise {
+        absence: Absence::Colonne("journal_entry_lines", "vat_activity_id"),
+        migration: 20261218000002,
+    },
+    // Story 87-5a — une sauvegarde antérieure se réimporte sans acompte
+    // (`20261219000001_vat_instalments` : table vide).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_instalments"),
+        migration: 20261219000001,
     },
 ];
 

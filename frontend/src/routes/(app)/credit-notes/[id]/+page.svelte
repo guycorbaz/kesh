@@ -34,6 +34,8 @@
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 	import { clePiece, prendre } from '$lib/features/invoices/invoice-warnings.svelte';
+	// Story 87-1b (AC-6, site 3) — la mention du mode reçu de l'avoir.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
 
 	/**
 	 * Colonnes du tableau des lignes : les `<th>` du `<thead>`, *Code TVA* comprise (85-5). Un
@@ -50,6 +52,8 @@
 	let warnings = $state<DocumentWarning[]>([]);
 	/** Les codes de la société, à la date de la facture créditée (libellés de la colonne *Code TVA*). */
 	let codes = $state<VatCodeResponse[]>([]);
+	/** La date de la facture créditée, `null` tant qu'elle n'est pas lue ou si la lecture échoue. */
+	let saleDate = $state<string | null>(null);
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
 
@@ -67,17 +71,21 @@
 		} finally {
 			loading = false;
 		}
-		// Les libellés des codes, au taux de la date de la vente (celle de la facture créditée) ;
-		// échec toléré : la colonne retombe sur « #id ».
+		// La date de la vente (celle de la facture créditée), lue une fois : libellés des codes et,
+		// Story 87-1b (site 3, décision C-0-21), mention du mode reçu de la vente. Échec toléré.
+		if (creditNote) {
+			try {
+				saleDate = (await getInvoice(creditNote.invoiceId)).date;
+			} catch {
+				// Ni mention par la vente ni date de vente pour les codes.
+			}
+		}
+		// Les libellés des codes, au taux de la date de la vente ; échec toléré : la colonne
+		// retombe sur « #id ».
 		if (creditNote && creditNote.lines.some((l) => (l.vatCodeId ?? null) !== null)) {
 			try {
-				let date = creditNote.date;
-				try {
-					date = (await getInvoice(creditNote.invoiceId)).date;
-				} catch {
-					// La date de l'avoir à défaut.
-				}
-				codes = await listVatCodes(date);
+				// La date de l'avoir à défaut de celle de la vente.
+				codes = await listVatCodes(saleDate ?? creditNote.date);
 			} catch {
 				// Repli « #id ».
 			}
@@ -194,6 +202,9 @@
 			<InvoiceWarnings {warnings} {codes} />
 		</div>
 	{/if}
+	<!-- Story 87-1b (AC-6, site 3) : la mention du mode reçu, lue à la date de l'avoir et à celle
+	     de sa vente (décision C-0-21 : l'avoir d'une vente écrite en reçu la suit). -->
+	<VatReceivedNotice piece="credit_note" date={creditNote.date} {saleDate} class="mb-4" />
 
 	<table class="w-full border-collapse text-sm">
 		<thead>

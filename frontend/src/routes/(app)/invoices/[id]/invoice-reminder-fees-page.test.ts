@@ -119,6 +119,8 @@ import Page from "./+page.svelte";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
 import { fetchAccounts } from "$lib/features/accounts/accounts.api";
 import { listBankAccounts } from "$lib/features/bank-accounts/bank-accounts.api";
+import { poserResultatDuStub } from "$lib/features/reconciliation/cancel-reconciliation-stub.test-helper";
+import { clePiece, prendre } from "$lib/features/invoices/invoice-warnings.svelte";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -826,5 +828,85 @@ describe("fiche facture — compte des frais archivé au règlement (#2203)", ()
       ).map((o) => o.value);
       expect(options).toContain("3");
     });
+  });
+});
+
+// Story 87-6c (AC-4, AC-8) — le dé-rapprochement fait depuis la fiche client : l'avertissement du différé
+// remis s'affiche au bandeau de la fiche ; un groupe y pose son total et liste ses pièces dessous.
+describe("fiche facture — l'avertissement d'un dé-rapprochement (Story 87-6c)", () => {
+  const remis = (tax: string) => ({
+    code: "VAT_DEFERRED_RESTORED_AFTER_TRANSITION",
+    details: { tax, year: 2028, period: 1, side: "sale" },
+  });
+  const rapproche = {
+    id: 7, journalEntryId: 11, amount: "10.00", settledOn: "2026-03-05", settlementType: "bank_transfer",
+    writeOffNature: null, cancellable: false, cancelBlockedBy: "MATCHED_BANK_TRANSACTION",
+    cancelBlockedLabel: null, cancelBlockedDocumentId: 33,
+  };
+  const resultat = (extra: Record<string, unknown>) => ({
+    bankTransaction: { id: 33, status: "pending", matchedEntryId: null },
+    reversalJournalEntryId: 12, invoiceId: null, supplierInvoiceId: null, cancelledInvoices: [], ...extra,
+  });
+  afterEach(() => poserResultatDuStub(undefined));
+
+  async function derapprocher(r: { findByTestId: (id: string) => Promise<HTMLElement> }) {
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel-reconciliation"));
+    await fireEvent.click(await r.findByTestId("stub-reconciliation-success"));
+  }
+
+  it("unitaire : l'avertissement au bandeau (mutation : `afterReconciliationCancelled` ignore le résultat)", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([rapproche]);
+    poserResultatDuStub(resultat({ kind: "invoice_settlement", invoiceId: 5, warnings: [remis("40.50")] }));
+    const r = render(Page);
+    await derapprocher(r);
+    const avis = await r.findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
+    expect(avis.textContent).toMatch(/^Cette opération porte 40\.50 de TVA/);
+    expect(r.queryByTestId("reconciliation-cancel-warning-pieces")).toBeNull();
+  });
+
+  it("groupe : le total au bandeau, les pièces dessous ; rien de retenu pour une autre fiche", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([rapproche]);
+    const pieces = [
+      { kind: "invoice", id: 5, number: "F-2026-005" },
+      { kind: "invoice", id: 9, number: "F-2026-009" },
+    ];
+    poserResultatDuStub(
+      resultat({ kind: "grouped_settlement", cancelledInvoices: pieces, warnings: [remis("121.50")] }),
+    );
+    const r = render(Page);
+    await derapprocher(r);
+    expect(
+      (await r.findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION")).textContent,
+    ).toMatch(/^Cette opération porte 121\.50/);
+    expect(r.getAllByTestId("reconciliation-cancel-warning-piece").map((a) => a.getAttribute("href"))).toEqual([
+      "/invoices/5",
+      "/invoices/9",
+    ]);
+    expect(prendre(clePiece("invoice", 9))).toEqual([]);
+  });
+
+  it("groupe de factures fournisseur : le côté nommé, même règle qu'à l'import (mutation : `piece` non transmis)", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([rapproche]);
+    poserResultatDuStub(
+      resultat({
+        kind: "grouped_settlement",
+        cancelledInvoices: [{ kind: "supplier_invoice", id: 3, number: "FF-2026-003" }],
+        warnings: [remis("81.00")],
+      }),
+    );
+    const r = render(Page);
+    await derapprocher(r);
+    expect(
+      (await r.findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION")).textContent,
+    ).toMatch(/^Impôt sur les acquisitions — Cette opération porte 81\.00/);
+  });
+
+  it("sans avertissement : aucun bandeau", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([rapproche]);
+    poserResultatDuStub(resultat({ kind: "invoice_settlement", invoiceId: 5, warnings: [] }));
+    const r = render(Page);
+    await derapprocher(r);
+    await waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalledTimes(2));
+    expect(r.queryByTestId("invoice-warnings")).toBeNull();
   });
 });

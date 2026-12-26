@@ -281,14 +281,20 @@ pub enum FormeEcritureAchat {
     /// raison est transmise **sans être ouverte**, AC-10 (ii)), `None` pour une
     /// date non assujettie.
     Actuelle(Option<RaisonNonServi>),
+    /// Story 86-4a (AC-16 à AC-18) — date en TDFN ou au taux forfaitaire,
+    /// contre-prestations convenues : **aucun impôt préalable** (« die
+    /// Ermittlung der Vorsteuer entfällt ») ; chaque ligne est une charge au
+    /// brut, codée en rôle `base` si elle porte un code, sans ligne de TVA.
+    Tdfn,
 }
 
 /// La forme d'écriture d'un verdict (AC-10, AC-15, C-7a-21) : un `match`
 /// exhaustif, **sans bras `_`** — une variante neuve du verdict (86-4a :
-/// `ServiAuTauxNet`) rougit ici à la compilation et y reçoit sa forme.
+/// `ServiParTdfn`) rougit ici à la compilation et y reçoit sa forme.
 pub fn forme_ecriture_achat(service: ServiceDocumentsCodes) -> FormeEcritureAchat {
     match service {
         ServiceDocumentsCodes::Servi => FormeEcritureAchat::Codee,
+        ServiceDocumentsCodes::ServiParTdfn => FormeEcritureAchat::Tdfn,
         ServiceDocumentsCodes::NonServi(raison) => FormeEcritureAchat::Actuelle(Some(raison)),
         ServiceDocumentsCodes::NonAssujetti => FormeEcritureAchat::Actuelle(None),
     }
@@ -452,6 +458,12 @@ pub fn parts_de_ligne(
                 p.deductible = m.tva;
             }
         }
+        // Story 86-4a (AC-16) : rien ne se déduit ; la TVA facturée entre dans la
+        // charge (`net + non_deductible` = le brut), aucune dette d'acquisition
+        // n'est écrite (elle se calcule au formulaire, Q-4-5).
+        FormeEcritureAchat::Tdfn => {
+            p.non_deductible = m.tva;
+        }
         FormeEcritureAchat::Codee => {
             let code = l.code.ok_or(RefusAchat::LigneSansCode {
                 position: l.position,
@@ -487,6 +499,7 @@ pub fn comptes_de_tva_ecrits(forme: FormeEcritureAchat, parts: &[PartsLigneAchat
     let prealable = parts.iter().any(|p| p.deductible > Decimal::ZERO);
     match forme {
         FormeEcritureAchat::Actuelle(_) => (prealable, false),
+        FormeEcritureAchat::Tdfn => (false, false),
         FormeEcritureAchat::Codee => (
             prealable,
             parts.iter().any(|p| p.impot_acquisition > Decimal::ZERO),
@@ -607,6 +620,27 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
             }
             sortie.push(credit(e.comptes.creanciers, totaux.brut, None));
         }
+        FormeEcritureAchat::Tdfn => {
+            // Story 86-4a (AC-16 à AC-18) : une charge au brut par ligne, codée
+            // en rôle `base` si la ligne porte un code (contrôlée ensuite par
+            // `create_in_tx`, rang 4 compris), aucune ligne de TVA ; puis les
+            // créanciers. Aucun compte de TVA n'est requis.
+            let groupes = groupes_des_codes(e.lignes.iter().filter_map(|l| l.code.map(|c| c.id)));
+            for (l, p) in e.lignes.iter().zip(&parts) {
+                let charge = p.net + p.non_deductible;
+                if charge > Decimal::ZERO {
+                    let vat = l.code.map(|c| LineVat {
+                        code_id: c.id,
+                        role: VatLineRole::Base,
+                        group: groupes.get(&c.id).copied().unwrap_or(0),
+                        base_amount: None,
+                        activity_id: None,
+                    });
+                    sortie.push(debit(l.compte_charge, charge, vat));
+                }
+            }
+            sortie.push(credit(e.comptes.creanciers, totaux.brut, None));
+        }
         FormeEcritureAchat::Codee => {
             let groupes = groupes_des_codes(e.lignes.iter().filter_map(|l| l.code.map(|c| c.id)));
             let codes: BTreeSet<i64> = groupes.keys().copied().collect();
@@ -617,6 +651,7 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
                     role,
                     group: groupe_de(id),
                     base_amount,
+                    activity_id: None,
                 })
             };
             let mut deductibles: BTreeMap<i64, Decimal> = BTreeMap::new();

@@ -663,6 +663,14 @@ async fn a_paid_invoice_moves_with_all_its_entries(pool: MySqlPool) {
             .remove("unpaidReminderFees")
             .is_some()
     );
+    // Story 86-4a (AC-22) : la forme de la vente, rendue par le détail seul ;
+    // Story 86-4c (AC-20) : `saleVatIncluded`, même présence.
+    for champ in ["saleForm", "saleHasActivityCode", "saleVatIncluded"] {
+        assert!(
+            lu.as_object_mut().unwrap().remove(champ).is_some(),
+            "{champ}"
+        );
+    }
     assert_eq!(body["invoice"], lu, "la réponse égale le GET qui la suit");
 }
 

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::accounting::juridiction::Juridiction;
-use crate::accounting::vat_codes::{MethodSet, VatCodeKind};
+use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{CodeLu, SourceProposition, proposer_code};
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatPeriodicity,
@@ -239,6 +239,7 @@ fn classer(defaut: Option<(i64, &CodeLu)>, statut: &StatutTva) -> Option<RaisonS
         acquisitions: &[],
         statut,
         genre_de_document: None,
+        codes_a_activite: &[],
     };
     let p = proposer_code(entree);
     classer_candidate(&entree, &p)
@@ -257,6 +258,7 @@ fn candidate_proposee() {
         acquisitions: &[],
         statut: &effective(),
         genre_de_document: None,
+        codes_a_activite: &[],
     };
     assert_eq!(
         proposer_code(entree).source,

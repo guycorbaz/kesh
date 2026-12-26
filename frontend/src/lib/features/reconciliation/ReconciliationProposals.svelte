@@ -149,9 +149,16 @@
 	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 	// Story tva4b-6 (AC-1 à AC-4, AC-7) — le paiement d'une dette de TVA proposé : la référence et
 	// les phrases de sa cible (un seul `switch`, `vat-liability-label.ts`), le montant sans signe, la
-	// référence RF, le lien vers le décompte, la pastille de ton neutre (charte CO1, C-6-17).
+	// référence RF, le lien vers la référence de la cible (`href` : décompte ou acompte, 87-5b), la
+	// pastille de ton neutre (charte CO1, C-6-17).
 	import type { ReconciliationCandidate, VatLiabilityCandidate } from './reconciliation.types';
-	import { vatLiabilityGapOf, vatLiabilityPhrases, vatLiabilityTargetLabel } from './vat-liability-label';
+	import type { VatReturnNotice } from '$lib/features/vat-returns/vat-returns.types';
+	import {
+		sameVatLiabilityTarget,
+		vatLiabilityGapOf,
+		vatLiabilityPhrases,
+		vatLiabilityTargetLabel,
+	} from './vat-liability-label';
 	import {
 		formatRfReference,
 		unsignedAmountString,
@@ -213,7 +220,7 @@
 	 * phrase par paiement, et l'écart laissé au compte de décompte. Comme `acceptedWarnings`, il
 	 * survit à la relecture qui suit le lot et se remet à zéro avec `clearBatchReport()`.
 	 */
-	let acceptedVatLiabilities = $state<{ id: number; text: string; gap: string | null }[]>([]);
+	let acceptedVatLiabilities = $state<{ id: number; text: string; gap: string | null; notices: VatReturnNotice[] }[]>([]);
 
 	/** Les genres de candidate que l'écran sait rendre et accepter (AC-7, C-6-15). */
 	const KNOWN_CANDIDATE_TYPES: ReadonlySet<string> = new Set(['invoice', 'rule', 'supplier_invoice', 'vat_liability']);
@@ -792,18 +799,21 @@
 				const v = a.vatLiability;
 				if (!v) return [];
 				const relevee = vatCandidates.get(a.bankTransactionId);
-				// La période de la candidate relevée, si c'est bien la même cible ; sinon « n° id ».
-				const vatReturn =
-					relevee && relevee.target.kind === v.target.kind && relevee.target.id === v.target.id
-						? relevee.vatReturn
-						: null;
+				// Les références de la candidate relevée (décompte ou acompte, 87-5b AC-6), si c'est bien
+				// la même cible ; sinon « n° id ».
+				const meme = relevee !== undefined && sameVatLiabilityTarget(relevee.target, v.target);
 				const gap = vatLiabilityGapOf(v.amountGap);
-				const phrases = vatLiabilityPhrases({ target: v.target, vatReturn });
+				const phrases = vatLiabilityPhrases({
+					target: v.target,
+					vatReturn: meme ? relevee.vatReturn : null,
+					vatInstalment: meme ? (relevee.vatInstalment ?? null) : null,
+				});
 				return [
 					{
 						id: a.bankTransactionId,
 						text: phrases.accepted(v.direction),
 						gap: gap === null ? null : phrases.acceptedGap(formatAmountString(gap.gap)),
+						notices: v.notices ?? [],
 					},
 				];
 			});
@@ -863,6 +873,12 @@
 		<p class="mb-1 text-sm" data-testid="reconciliation-vat-liability-accepted" data-tx-id={v.id}>
 			{v.text}{#if v.gap}{' '}{v.gap}{/if}
 		</p>
+		<!-- Story 87-6a2 (AC-7) — la notice servie d'un acompte payé pour un autre montant, au bilan. -->
+		{#each v.notices as n, i (i)}
+			<p class="mb-1 text-sm text-text-muted" data-testid="reconciliation-vat-liability-accepted-notice" data-tx-id={v.id} data-code={n.code}>
+				{n.message ?? n.code}
+			</p>
+		{/each}
 	{/each}
 	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
 	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
@@ -1110,7 +1126,7 @@
 									{@const ph = vatLiabilityPhrases(vl)}
 									{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
 									{@const ecart = vatLiabilityGapOf(vl.amountGap)}
-									{@const parts = ph.linksToVatReturn ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
+									{@const parts = ph.href ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
 									<StatusBadge
 										tone="neutral"
 										label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
@@ -1122,14 +1138,11 @@
 										data-target-kind={vl.target.kind}
 										data-target-id={vl.target.id}
 									>
-										{#if parts}{parts.before}<a
+										{#if parts && ph.href}{parts.before}<a
 												class={LINK_CLASS}
-												href={vatReturnHref(vl.target.id)}
+												href={ph.href}
 												data-testid="candidate-vat-liability-link">{vatLiabilityTargetLabel(vl)}</a
-											>{parts.after}{:else if ph.linksToVatReturn}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{:else}{ph.proposal(
-												vl.direction,
-												'',
-											)}{/if}
+											>{parts.after}{:else}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{/if}
 										({due}){#if vl.rfReference},
 											<span data-testid="candidate-vat-liability-rf"
 												>{i18nMsg('reconciliation-vat-liability-reference', 'référence { $reference }', {
@@ -1142,6 +1155,13 @@
 											{ph.gap({ over: ecart.over, gap: formatAmountString(ecart.gap) }, due)}
 										</p>
 									{/if}
+									<!-- Story 87-6a2 (AC-7) — les notices servies (écart d'un acompte, 87-5a) : la phrase du
+									     serveur, en plus de la phrase d'écart ci-dessus. -->
+									{#each vl.notices ?? [] as n, i (i)}
+										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-notice" data-code={n.code}>
+											{n.message ?? n.code}
+										</p>
+									{/each}
 									{#if !vl.referenceMatched}
 										<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
 										     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->

@@ -108,6 +108,51 @@ export interface ConcordanceDesignatedMismatch {
 	roleAccountId: number | null;
 }
 
+/**
+ * Story 87-3b (AC-9) — le bloc **des comptes différés** de la concordance (87-3a, AC-13 :
+ * `ConcordanceDifferes` de `kesh-core::accounting::vat_concordance_differes`), champs recopiés tels
+ * quels. Le rapprochement est structurel : il ne recalcule pas la TVA différée d'une pièce.
+ */
+export type DeferredDiscrepancyKind =
+	| 'unattributed_line'
+	| 'closed_piece_remaining'
+	| 'negative_remaining'
+	| 'reversed_after_date'
+	// Story 87-6a1 (revue P1, M-3).
+	| 'remaining_after_transition';
+
+/** Un compte différé rapproché : solde, pièces ouvertes et différence servis. */
+export interface DeferredConcordanceAccount {
+	accountId: number;
+	number: string;
+	name: string;
+	balance: string;
+	openPieces: string;
+	difference: string;
+}
+
+/** Un écart du bloc ; `amount` signé comme le solde du compte. */
+export interface DeferredConcordanceDiscrepancy {
+	kind: DeferredDiscrepancyKind | string;
+	accountId: number;
+	amount: string;
+	entryId?: number;
+	/** Story 87-3b (revue P1, M-1) — le numéro de l'écriture et le nom de son exercice. */
+	entryNumber?: number;
+	fiscalYearName?: string;
+	lineId?: number;
+	/** `label` : le numéro de la pièce (revue P1, M-1), absent si elle n'en a pas. */
+	pieces?: { kind: string; id: number; label?: string }[];
+}
+
+/** Le bloc `deferredAccounts`. */
+export interface DeferredConcordance {
+	asOf: string;
+	status: 'balanced' | 'discrepancies' | string;
+	accounts: DeferredConcordanceAccount[];
+	discrepancies: DeferredConcordanceDiscrepancy[];
+}
+
 /** La concordance d'une période (`GET …/{period}/concordance`). */
 export interface VatConcordance {
 	period: VatFormPeriod;
@@ -119,4 +164,16 @@ export interface VatConcordance {
 	designatedAccountMismatches: ConcordanceDesignatedMismatch[];
 	/** Story tva4b-6 (AC-20) — les écritures de décompte écartées ; absent d'un serveur antérieur. */
 	settlementEntries?: ConcordanceSettlementEntry[];
+	/** Story 86-5b (AC-25) — la méthode de la période (86-5a1 AC-15). */
+	method?: string;
+	/**
+	 * Story 86-5b (AC-25) — en méthode simple, l'impôt **calculé** par le formulaire (`taxDue` = 399,
+	 * `inputTax` = 479) : il ne passe aux comptes qu'à l'écriture du décompte ; absent en effective.
+	 */
+	computedTotals?: { taxDue: string; inputTax: string };
+	/**
+	 * Story 87-3b (AC-9) — le bloc des comptes différés (87-3a, AC-13) : présent quand l'année est en
+	 * reçu ou qu'un compte différé a un solde ; absent sinon, ou d'un serveur antérieur.
+	 */
+	deferredAccounts?: DeferredConcordance;
 }

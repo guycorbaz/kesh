@@ -45,7 +45,8 @@ pub use documents::*;
 
 /// Rôle TVA d'une ligne d'écriture. Les quatre valeurs sont déclarées dès
 /// TVA-1 (principe 7 de la conception) ; les deux différées servent le mode
-/// « contre-prestations reçues » (TVA-7) et sont refusées par l'API d'ici là.
+/// « contre-prestations reçues » (TVA-7) : Kesh seul les écrit, à la validation
+/// des pièces d'une année en reçu (Story 87-1a) ; la saisie les refuse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VatLineRole {
     /// Ligne de base (chiffre d'affaires ou charge soumis à la TVA).
@@ -113,6 +114,16 @@ pub struct LineVat {
     /// Base déclarée d'une ligne de TVA sans base dans l'écriture (CHF,
     /// positive) ; `None` sinon.
     pub base_amount: Option<Decimal>,
+    /// Story 86-3b (AC-2) — l'activité d'une ligne d'exportation (TDFN, taux
+    /// forfaitaire : ligne `base` d'une vente au chiffre 220) ; `None` = non
+    /// ventilée, et toujours `None` hors de ce cas
+    /// ([`controler_activites_d_exportation`]). Les chemins automatiques
+    /// (documents, règlements, avoirs, recodage, assistant, diminutions) posent
+    /// `None` ; la contre-passation recopie la ligne, activité comprise. **Sans
+    /// `Default`** : chaque construction dit ce qu'elle pose. Absente du JSON
+    /// quand elle n'est pas posée.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
 }
 
 // ---------------------------------------------------------------------------
@@ -257,6 +268,12 @@ pub struct EntreeProposition<'a> {
     /// ([`offert_a_la_methode`]) ne dépend pas de ce champ : elle vaut pour toute
     /// proposition à une date assujettie (Story 85-8a2, AC-6).
     pub genre_de_document: Option<GenreDeDocument>,
+    /// Story 86-3 (AC-3b, C-3-33) — les identifiants, parmi les codes lus
+    /// (article, défaut, équivalences), de ceux qui portent une **activité**
+    /// (`vat_codes.activity_id` posé ; `CodeLu` ne la porte pas, C-3-1). Lu par
+    /// [`vente_offerte_a_la_methode`] : en TDFN ou au taux forfaitaire, une vente
+    /// imposable sans activité n'est pas proposée.
+    pub codes_a_activite: &'a [i64],
 }
 
 /// Le code proposé pour une ligne (AC-2, conception § 1.3) : le saisi l'emporte ;
@@ -293,6 +310,13 @@ pub struct EntreeProposition<'a> {
 /// ([`offert_a_la_methode`]) à toute proposition, avec ou sans genre de
 /// document : le code « sans impôt préalable » n'est proposé qu'en méthode
 /// effective. Hors assujettissement, rien ne change (il y reste proposé).
+///
+/// Story 86-3 (AC-3b, C-3-33) — à une date assujettie, les rangs « article »
+/// (l'article et ses équivalents), « compte » et « équivalence » appliquent
+/// aussi [`vente_offerte_a_la_methode`] : en TDFN ou au taux forfaitaire, ni une
+/// vente imposable sans activité, ni une vente à option (chiffre 205) ne sont
+/// proposées ; l'article ou le défaut écarté cède à son équivalent pour la
+/// méthode. Le code saisi reste rendu tel quel.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
@@ -314,11 +338,17 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
             }
             StatutTva::Assujetti { reglage, .. } => {
                 let methode = reglage.method;
-                if article.active && article.methods.contains(methode) {
+                let vente_offerte = |cid: i64, c: &CodeLu| {
+                    vente_offerte_a_la_methode(c, entree.codes_a_activite.contains(&cid), methode)
+                };
+                if article.active && article.methods.contains(methode) && vente_offerte(id, article)
+                {
                     return propose(id, SourceProposition::Article);
                 }
                 if let Some((eid, _)) =
-                    equivalent_pour_la_methode(entree.equivalences_article, methode, admis)
+                    equivalent_pour_la_methode(entree.equivalences_article, methode, |cid, c| {
+                        admis(c) && vente_offerte(cid, c)
+                    })
                 {
                     return propose(eid, SourceProposition::Article);
                 }
@@ -342,15 +372,22 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
             // une date assujettie, **toute** proposition suit la règle de méthode
             // (`offert_a_la_methode`), quel que soit le genre du document — avec ou sans
             // genre ; le contrôle de genre s'y ajoute quand le document en a un.
-            let admis = |c: &CodeLu| {
+            // Story 86-3 (AC-3b) : et la règle de la vente imposable sans activité et
+            // de l'option (`vente_offerte_a_la_methode`).
+            let admis = |cid: i64, c: &CodeLu| {
                 entree.genre_de_document.is_none_or(|g| g.admet(c))
                     && offert_a_la_methode(c, methode)
+                    && vente_offerte_a_la_methode(
+                        c,
+                        entree.codes_a_activite.contains(&cid),
+                        methode,
+                    )
             };
             let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
                 acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
                 ..propose(id, source)
             };
-            if defaut.active && defaut.methods.contains(methode) && admis(defaut) {
+            if defaut.active && defaut.methods.contains(methode) && admis(defaut_id, defaut) {
                 return avec_famille(defaut_id, SourceProposition::Compte, defaut);
             }
             equivalent_pour_la_methode(entree.equivalences, methode, admis)
@@ -414,6 +451,16 @@ pub enum CodeRefusTva {
     GroupMixedCodes,
     /// Rang 10 — ligne de TVA sans base dans un groupe sans ligne de base.
     TaxLineWithoutBase,
+    /// Story 86-3b (AC-3) — après les rangs 1 à 10 : une activité posée sur une
+    /// ligne qui n'est pas la ligne `base` d'une vente au chiffre des
+    /// prestations exonérées d'une année en TDFN ou au taux forfaitaire
+    /// ([`controler_activites_d_exportation`]) ; raison dans
+    /// [`RefusTva::motif_activite`].
+    LineActivityNotAllowed,
+    /// Story 86-3b (AC-3) — l'activité d'une ligne n'est pas une activité de la
+    /// société (lecture du dépôt, `404 VAT_ACTIVITY_NOT_FOUND`, code de 86-1b) ;
+    /// l'activité dans [`RefusTva::activite`].
+    ActivityNotFound,
 }
 
 impl CodeRefusTva {
@@ -431,6 +478,8 @@ impl CodeRefusTva {
             Self::SaleCodeOnExpenseDebit => "VAT_SALE_CODE_ON_EXPENSE_DEBIT",
             Self::GroupMixedCodes => "VAT_GROUP_MIXED_CODES",
             Self::TaxLineWithoutBase => "VAT_TAX_LINE_WITHOUT_BASE",
+            Self::LineActivityNotAllowed => "VAT_LINE_ACTIVITY_NOT_ALLOWED",
+            Self::ActivityNotFound => "VAT_ACTIVITY_NOT_FOUND",
         }
     }
 
@@ -451,6 +500,41 @@ pub struct RefusTva {
     pub groupe: Option<i16>,
     /// Le motif du non-assujettissement (rang 3).
     pub motif_non_assujetti: Option<MotifNonAssujetti>,
+    /// Story 86-3b — la raison d'un refus
+    /// [`CodeRefusTva::LineActivityNotAllowed`].
+    pub motif_activite: Option<MotifActivite>,
+    /// Story 86-3b — l'activité d'un refus [`CodeRefusTva::ActivityNotFound`].
+    pub activite: Option<i64>,
+    /// L'écriture refusée règle ou solde une **pièce en attente** (écrite en
+    /// contre-prestations reçues) à une date d'une année en TDFN ou au taux
+    /// forfaitaire : refus de rang 4 ou 5 d'une écriture qui porte une ligne en
+    /// rôle différé, que Kesh seul écrit. Le code du refus ne change pas ; le
+    /// serveur rend alors un message propre et sa marche à suivre.
+    pub piece_en_attente: bool,
+}
+
+/// Story 86-3b (AC-3) — la raison du refus d'une activité sur une ligne
+/// (`details.reason` de `400 VAT_LINE_ACTIVITY_NOT_ALLOWED`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotifActivite {
+    /// La ligne n'est pas une ligne `base`.
+    Role,
+    /// Le code n'est pas une vente suisse au chiffre des prestations exonérées.
+    Code,
+    /// L'année de la date n'est ni en TDFN ni au taux forfaitaire (non
+    /// assujettie comprise).
+    Methode,
+}
+
+impl MotifActivite {
+    /// Représentation JSON.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Role => "role",
+            Self::Code => "code",
+            Self::Methode => "method",
+        }
+    }
 }
 
 /// Une ligne d'écriture telle que les contrôles la lisent.
@@ -480,6 +564,22 @@ pub enum CodeAvertissementTva {
     /// le montant n'est pas pris en compte au chiffre 200, au débit comme au
     /// crédit (revue de code P1, L1). Jamais un refus (Q-8a1-1).
     PurchaseCodeOnRevenue,
+    /// Story 86-3 (AC-4) — une ligne de base d'un code d'activité, en TDFN ou au
+    /// taux forfaitaire, dont l'activité n'a pas de taux net pour l'année de la
+    /// date ([`avertissements_taux_net_des_lignes`]). Avertissement à la saisie,
+    /// bloquant au formulaire de la période (86-5a1).
+    NetRateMissing,
+    /// Story 86-3 (AC-4) — le taux net de l'année de l'activité est d'une autre
+    /// méthode que celle de l'année (jugé par
+    /// [`crate::accounting::vat_activities::avertissements_taux_net`]).
+    NetRateMethodMismatch,
+    /// Story 86-9 (R-10) — en TDFN ou au taux forfaitaire, une ligne `base`
+    /// d'un code suisse que le formulaire de la période ne comptera pas
+    /// ([`avertissements_lignes_non_servies`]) : une vente sans activité, sans
+    /// chiffre, à l'option ou aux diminutions. Avertissement à la saisie,
+    /// bloquant au formulaire (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`) ; jamais un
+    /// refus.
+    LineNotServedByMethod,
 }
 
 impl CodeAvertissementTva {
@@ -489,6 +589,24 @@ impl CodeAvertissementTva {
             Self::AmountDeviation => "VAT_AMOUNT_DEVIATION",
             Self::RateMissingAtDate => "VAT_RATE_MISSING_AT_DATE",
             Self::PurchaseCodeOnRevenue => "VAT_PURCHASE_CODE_ON_REVENUE",
+            Self::NetRateMissing => "VAT_NET_RATE_MISSING",
+            Self::NetRateMethodMismatch => "VAT_NET_RATE_METHOD_MISMATCH",
+            Self::LineNotServedByMethod => "VAT_LINE_NOT_SERVED_BY_METHOD",
+        }
+    }
+
+    /// Story 86-4a (AC-11, C-4a-5) — `true` pour un avertissement du **taux
+    /// net** (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`), le seul
+    /// qu'un avoir ou un solde relaie depuis son écriture. `match` exhaustif :
+    /// la story 86-3, qui ajoute ces deux codes à la création d'écriture, y
+    /// rend `true` (C-4a-14).
+    pub fn est_de_taux_net(&self) -> bool {
+        match self {
+            Self::AmountDeviation
+            | Self::RateMissingAtDate
+            | Self::PurchaseCodeOnRevenue
+            | Self::LineNotServedByMethod => false,
+            Self::NetRateMissing | Self::NetRateMethodMismatch => true,
         }
     }
 }
@@ -506,6 +624,19 @@ pub struct AvertissementTva {
     pub trouve: Option<Decimal>,
     /// La catégorie sans taux (`VAT_RATE_MISSING_AT_DATE`).
     pub categorie: Option<String>,
+    /// Story 86-3 (AC-4) — l'activité du code (`VAT_NET_RATE_MISSING`,
+    /// `VAT_NET_RATE_METHOD_MISMATCH`).
+    pub activite: Option<i64>,
+    /// Story 86-3 (AC-4) — l'année civile de la date (mêmes codes).
+    pub annee: Option<i32>,
+    /// Story 86-3 (AC-4) — la méthode du taux net (`VAT_NET_RATE_METHOD_MISMATCH`).
+    pub methode_du_taux: Option<VatMethod>,
+    /// Story 86-9 (C-9-19) — la variante de la vente non comptée
+    /// (`VAT_LINE_NOT_SERVED_BY_METHOD`, raison `sale_without_activity`).
+    pub variante: Option<crate::accounting::vat_form::VarianteVenteNonServie>,
+    /// Story 86-9 (C-9-19) — la méthode de l'année qui ne compte pas la ligne
+    /// (`VAT_LINE_NOT_SERVED_BY_METHOD`, champ `method`).
+    pub methode_de_l_annee: Option<VatMethod>,
 }
 
 /// La condition d'entrée des contrôles de fond (AC-4) : au moins une ligne
@@ -570,11 +701,11 @@ fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
 /// compte — la TVA due, différée ou étrangère comprise — est du côté de la TVA
 /// due (AC-5 : chaque côté se compare séparément).
 ///
-/// Les bras différés sont **inatteignables à l'avertissement** tant que le rang
-/// 6 n'admet, sur une ligne `tax`, que `VatPayable` et `VatRecoverable` (pour
-/// un code suisse) ou `ForeignVatPayable` et `ForeignVatRecoverable` (pour un
-/// code étranger) : une ligne sur un rôle différé est refusée avant d'être
-/// comparée. Ils ne sont là que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
+/// Les bras différés sont **atteignables** depuis la Story 87-1a (AC-2) : le
+/// rang 6 admet une ligne `tax_deferred` d'un code suisse sur
+/// `VatPayableDeferred` ou `VatRecoverableDeferred`, et l'avertissement base ×
+/// taux compare un groupe différé comme un groupe ordinaire —
+/// `VatRecoverableDeferred` du côté de l'impôt préalable.
 ///
 /// Publique depuis la Story 83-1a (AC-7) : le formulaire classe par elle le côté
 /// d'une ligne de TVA d'une acquisition. Réemployée aussi par l'appariement
@@ -591,6 +722,28 @@ pub fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {
     )
 }
 
+/// `true` pour un refus de méthode (rang 4) ou de ligne de TVA (rang 5) d'une
+/// écriture qui porte une ligne en rôle différé, dans une année en TDFN ou au
+/// taux forfaitaire : le règlement ou le solde d'une pièce en attente. Un code du
+/// jeu suisse, valable en méthode effective seulement, y rend le rang 4 ; un code
+/// valable aussi en TDFN, le rang 5.
+fn piece_en_attente_refusee(
+    code: CodeRefusTva,
+    codees: &[(&LigneACoder, &LineVat)],
+    statut: &StatutTva,
+) -> bool {
+    let impot_au_decompte = match statut {
+        StatutTva::NonAssujetti { .. } => false,
+        StatutTva::Assujetti { reglage, .. } => reglage.method.impot_au_decompte(),
+    };
+    impot_au_decompte
+        && matches!(
+            code,
+            CodeRefusTva::NotValidForMethod | CodeRefusTva::TaxLineNotAllowed
+        )
+        && codees.iter().any(|(_, v)| v.role.is_deferred())
+}
+
 /// Les rangs 1 à 8 d'une ligne codée (6 bis compris, Story 81-1c).
 fn refus_de_ligne(
     l: &LigneACoder,
@@ -605,54 +758,61 @@ fn refus_de_ligne(
             ligne: l.rang,
             groupe: None,
             motif_non_assujetti: motif,
+            motif_activite: None,
+            activite: None,
+            piece_en_attente: false,
         })
     };
     let Some(c) = codes.get(&v.code_id) else {
         return refus(CodeRefusTva::CodeNotFound, None);
     };
-    if !c.active && !codes_avant.contains(&v.code_id) {
-        return refus(CodeRefusTva::CodeInactive, None);
+    // Rangs 2 à 4 : la même écriture de l'ordre que `premier_refus_de_fond`,
+    // avec l'exception du code déjà porté (C-4-15) et sans « 3 bis ».
+    let portee = documents::PorteeDuControle::Ligne {
+        code_deja_porte: codes_avant.contains(&v.code_id),
+    };
+    if let Some(r) = documents::refus_de_fond_du_code(c, statut, portee) {
+        return refus(r.code(), r.motif_non_assujetti());
     }
     let methode = match statut {
-        StatutTva::NonAssujetti { motif } => {
-            if c.exige_l_assujettissement() {
-                return refus(CodeRefusTva::NotRegistered, Some(*motif));
-            }
-            None
-        }
+        StatutTva::NonAssujetti { .. } => None,
         StatutTva::Assujetti { reglage, .. } => Some(reglage.method),
     };
     if let Some(m) = methode {
-        if !c.methods.contains(m) {
-            return refus(CodeRefusTva::NotValidForMethod, None);
-        }
         // Rang 5 pour un code `CH` seulement (Story 81-1c, AC-7.4) : en TDFN ou
         // en taux forfaitaire, la ligne de TVA d'un code étranger est admise
         // (note sur la TVA étrangère, § 5.3).
-        if v.role.is_tax()
-            && c.jurisdiction.est_suisse()
-            && matches!(m, VatMethod::NetTaxRate | VatMethod::FlatRate)
-        {
+        if v.role.is_tax() && c.jurisdiction.est_suisse() && m.impot_au_decompte() {
             return refus(CodeRefusTva::TaxLineNotAllowed, None);
         }
     }
     if v.role.is_tax() {
         // Rangs 6 et 6 bis, par juridiction (Story 81-1c, AC-7.5, AC-7.6) : une
-        // ligne de TVA d'un code `CH` va sur `VatPayable` ou `VatRecoverable`
-        // (les comptes différés restant à TVA-7 : rang 6), celle d'un code
-        // étranger sur un compte de TVA étrangère ; un compte de TVA de l'autre
+        // ligne `tax` d'un code `CH` va sur `VatPayable` ou `VatRecoverable`, une
+        // ligne `tax_deferred` d'un code `CH` sur `VatPayableDeferred` ou
+        // `VatRecoverableDeferred` (Story 87-1a, AC-2) ; celle d'un code étranger
+        // sur un compte de TVA étrangère, jamais en rôle différé (C-1a-4 : le reçu
+        // est un réglage du décompte suisse). Un compte de TVA de l'autre
         // juridiction rend le rang 6 bis, tout autre compte le rang 6.
+        let differee = v.role == VatLineRole::TaxDeferred;
         let (admis, autre_juridiction) = if c.jurisdiction.est_suisse() {
             (
-                matches!(
-                    l.role,
-                    Some(AccountRole::VatPayable | AccountRole::VatRecoverable)
-                ),
+                if differee {
+                    matches!(
+                        l.role,
+                        Some(AccountRole::VatPayableDeferred | AccountRole::VatRecoverableDeferred)
+                    )
+                } else {
+                    matches!(
+                        l.role,
+                        Some(AccountRole::VatPayable | AccountRole::VatRecoverable)
+                    )
+                },
                 est_compte_de_tva_etrangere(l.role),
             )
         } else {
             (
-                est_compte_de_tva_etrangere(l.role),
+                !differee && est_compte_de_tva_etrangere(l.role),
                 est_compte_de_tva_suisse(l.role),
             )
         };
@@ -676,6 +836,21 @@ fn refus_de_ligne(
     None
 }
 
+/// Story 87-2a (AC-14, C-2a-8) — `true` pour un **groupe de transfert** : un
+/// groupe qui porte une ligne `tax_deferred` **à base déclarée** (transfert
+/// `D tax_deferred / C tax` d'un règlement en contre-prestations reçues, groupe
+/// d'extinction d'un escompte ou d'une perte, transition de 87-3a). Un tel groupe
+/// reprend le taux de la facture (la naissance de la TVA au paiement ne change
+/// pas le taux de la prestation) : il est traité comme une contre-passation par
+/// les avertissements de taux ([`avertissements_du_groupe`] et le classement des
+/// ventes anciennes du formulaire). Le groupe d'une **vente** différée, dont la
+/// ligne `tax_deferred` n'a pas de base déclarée (sa base est dans le groupe),
+/// n'en est pas.
+pub fn est_groupe_de_transfert<'a>(vats: impl IntoIterator<Item = &'a LineVat>) -> bool {
+    vats.into_iter()
+        .any(|v| v.role == VatLineRole::TaxDeferred && v.base_amount.is_some())
+}
+
 /// Les avertissements d'un groupe (AC-5), dans l'ordre des lignes.
 ///
 /// Publique depuis la Story 83-3a (AC-6, C-3-9) : la concordance de la TVA
@@ -690,6 +865,11 @@ pub fn avertissements_du_groupe(
     statut: &StatutTva,
     taux: &TauxALaDate,
 ) -> Vec<AvertissementTva> {
+    // Story 87-2a (AC-14, C-2a-8) — un groupe de transfert reprend le taux de la
+    // facture, comme une contre-passation : aucun écart base × taux à signaler.
+    if est_groupe_de_transfert(lignes.iter().map(|(_, v)| *v)) {
+        return Vec::new();
+    }
     let Some(categorie) = c.rate_category.as_deref() else {
         return Vec::new();
     };
@@ -705,7 +885,7 @@ pub fn avertissements_du_groupe(
         .collect();
     let effective = matches!(
         statut,
-        StatutTva::Assujetti { reglage, .. } if reglage.method == VatMethod::Effective
+        StatutTva::Assujetti { reglage, .. } if !reglage.method.impot_au_decompte()
     );
     // Rien à comparer : pas de ligne de TVA, et hors méthode effective (en TDFN
     // et en taux forfaitaire, la ligne de TVA n'existe pas, § 1.4).
@@ -728,6 +908,11 @@ pub fn avertissements_du_groupe(
             attendu: None,
             trouve: None,
             categorie: Some(categorie.to_string()),
+            activite: None,
+            annee: None,
+            methode_du_taux: None,
+            variante: None,
+            methode_de_l_annee: None,
         }];
     };
     // La part déductible ne vaut que du côté de l'impôt préalable.
@@ -744,6 +929,11 @@ pub fn avertissements_du_groupe(
                 attendu: Some(attendu),
                 trouve: Some(trouve),
                 categorie: None,
+                activite: None,
+                annee: None,
+                methode_du_taux: None,
+                variante: None,
+                methode_de_l_annee: None,
             });
         }
     };
@@ -893,7 +1083,8 @@ pub fn controler_lignes(
         .filter_map(|l| l.vat.as_ref().map(|v| (l, v)))
         .collect();
     for (l, v) in &codees {
-        if let Some(r) = refus_de_ligne(l, v, statut, codes, codes_avant) {
+        if let Some(mut r) = refus_de_ligne(l, v, statut, codes, codes_avant) {
+            r.piece_en_attente = piece_en_attente_refusee(r.code, &codees, statut);
             return Err(r);
         }
     }
@@ -909,6 +1100,9 @@ pub fn controler_lignes(
             ligne: premiere,
             groupe: Some(*g),
             motif_non_assujetti: None,
+            motif_activite: None,
+            activite: None,
+            piece_en_attente: false,
         };
         let code0 = membres[0].1.code_id;
         if membres.iter().any(|(_, v)| v.code_id != code0) {
@@ -944,6 +1138,11 @@ pub fn controler_lignes(
                             attendu: None,
                             trouve: None,
                             categorie: None,
+                            activite: None,
+                            annee: None,
+                            methode_du_taux: None,
+                            variante: None,
+                            methode_de_l_annee: None,
                         }),
                 );
                 du_groupe.sort_by_key(|a| a.ligne);
@@ -952,6 +1151,210 @@ pub fn controler_lignes(
         }
     }
     Ok(sortie)
+}
+
+/// Story 86-3 (AC-4) — le taux net d'une activité pour une année, tel que la
+/// saisie le lit (`vat_net_rates`, Story 86-1a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TauxNetLu {
+    pub method: VatMethod,
+    pub own_rate: bool,
+}
+
+/// Story 86-3 (AC-4, C-3-1, C-3-3, C-3-21) — les avertissements de taux net
+/// d'une écriture codée : rien hors assujettissement ni hors TDFN ou taux
+/// forfaitaire ([`VatMethod::impot_au_decompte`]) ; sinon, par groupe (numéro
+/// croissant) dont le code porte une activité (`activite_du_code`, construit
+/// depuis `VatCode.activity_id` : `CodeLu` ne la porte pas) et qui a au moins
+/// une ligne `base` :
+///
+/// - aucun taux net de l'activité pour l'année (`taux_nets`) →
+///   [`CodeAvertissementTva::NetRateMissing`] ;
+/// - un taux d'une autre méthode que l'année, jugé par **la** fonction de 86-1a
+///   ([`crate::accounting::vat_activities::avertissements_taux_net`]) →
+///   [`CodeAvertissementTva::NetRateMethodMismatch`].
+///
+/// Un avertissement par groupe, au rang de sa **première ligne `base`**.
+/// L'année est celle du réglage de la date (`ReglageAnnee.year`). Aucun nom de
+/// code n'y est lu. Distincte de `vat_activities::avertissements_taux_net` (même
+/// crate, autre signature).
+pub fn avertissements_taux_net_des_lignes(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    activite_du_code: &HashMap<i64, i64>,
+    taux_nets: &HashMap<i64, TauxNetLu>,
+) -> Vec<AvertissementTva> {
+    use crate::accounting::vat_activities::{AvertissementTauxNet, avertissements_taux_net};
+    let StatutTva::Assujetti { reglage, .. } = statut else {
+        return Vec::new();
+    };
+    if !reglage.method.impot_au_decompte() {
+        return Vec::new();
+    }
+    // Première ligne `base` de chaque groupe, et son code.
+    let mut premieres: BTreeMap<i16, (usize, i64)> = BTreeMap::new();
+    for l in lignes {
+        let Some(v) = &l.vat else { continue };
+        if v.role != VatLineRole::Base {
+            continue;
+        }
+        let entree = premieres.entry(v.group).or_insert((l.rang, v.code_id));
+        if l.rang < entree.0 {
+            *entree = (l.rang, v.code_id);
+        }
+    }
+    let mut sortie = Vec::new();
+    for (groupe, (rang, code_id)) in premieres {
+        let Some(&activite) = activite_du_code.get(&code_id) else {
+            continue;
+        };
+        let (code, methode_du_taux) = match taux_nets.get(&activite) {
+            None => (CodeAvertissementTva::NetRateMissing, None),
+            Some(t) => match avertissements_taux_net(t.method, Some(reglage.method))
+                .into_iter()
+                .next()
+            {
+                Some(AvertissementTauxNet::MethodeDifferente { method, .. }) => {
+                    (CodeAvertissementTva::NetRateMethodMismatch, Some(method))
+                }
+                // Jamais rendu par `avertissements_taux_net` (Story 86-5a2).
+                Some(AvertissementTauxNet::ChangeApresDepot { .. }) | None => continue,
+            },
+        };
+        sortie.push(AvertissementTva {
+            ligne: rang,
+            groupe,
+            code,
+            attendu: None,
+            trouve: None,
+            categorie: None,
+            activite: Some(activite),
+            annee: Some(reglage.year),
+            methode_du_taux,
+            variante: None,
+            methode_de_l_annee: None,
+        });
+    }
+    sortie
+}
+
+/// Story 86-9 (R-10 ; revue d'intégration de 86-5a1, LOW-5) — en TDFN ou au
+/// taux forfaitaire ([`VatMethod::impot_au_decompte`]), les lignes `base` d'un
+/// code **suisse** que le formulaire de la période ne comptera pas :
+/// [`crate::accounting::vat_form::vente_non_servie_en_methode_simple`] (vente
+/// sans activité, sans chiffre, à l'option ou aux diminutions ; `codes_a_activite`
+/// : les codes qui portent une activité, depuis `VatCode.activity_id`). Une
+/// [`CodeAvertissementTva::LineNotServedByMethod`] par ligne, à son rang, avec
+/// l'année du réglage : la saisie avertit, le formulaire bloque
+/// (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`) — **jamais un refus** (conception § 0 :
+/// signaler, jamais bloquer ; un refus neuf sur une route existante changerait
+/// son contrat). Un code absent de `codes` (refusé au rang 1) et une ligne de
+/// TVA (refusée au rang 5) ne s'avertissent pas ici. Aucun nom de code n'y est
+/// lu.
+pub fn avertissements_lignes_non_servies(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    codes: &HashMap<i64, CodeLu>,
+    codes_a_activite: &HashSet<i64>,
+) -> Vec<AvertissementTva> {
+    use crate::accounting::vat_form::variante_de_vente_non_servie;
+    let StatutTva::Assujetti { reglage, .. } = statut else {
+        return Vec::new();
+    };
+    if !reglage.method.impot_au_decompte() {
+        return Vec::new();
+    }
+    lignes
+        .iter()
+        .filter_map(|l| {
+            let v = l.vat.as_ref()?;
+            if v.role != VatLineRole::Base {
+                return None;
+            }
+            let c = codes.get(&v.code_id)?;
+            if c.jurisdiction != Juridiction::CH {
+                return None;
+            }
+            let variante = variante_de_vente_non_servie(
+                c.kind,
+                codes_a_activite.contains(&v.code_id),
+                c.form_box,
+            )?;
+            Some(AvertissementTva {
+                code: CodeAvertissementTva::LineNotServedByMethod,
+                ligne: l.rang,
+                groupe: v.group,
+                attendu: None,
+                trouve: None,
+                categorie: None,
+                activite: None,
+                annee: Some(reglage.year),
+                methode_du_taux: None,
+                variante: Some(variante),
+                methode_de_l_annee: Some(reglage.method),
+            })
+        })
+        .collect()
+}
+
+/// Story 86-3b (AC-3) — **la** règle de l'activité d'une ligne d'exportation,
+/// après [`controler_lignes`] (dont les refus ne changent pas) : une ligne qui
+/// porte `activity_id` est refusée [`CodeRefusTva::LineActivityNotAllowed`] (rang
+/// = la ligne, première dans l'ordre de la requête) si
+///
+/// - (a) son rôle n'est pas `base` → [`MotifActivite::Role`] ;
+/// - (b) son code n'est pas une vente suisse au chiffre des prestations exonérées
+///   ([`crate::accounting::vat_form::CHIFFRE_EXONEREES`]), lu par **la**
+///   classification des parts ([`nature_de_la_ligne`] : genre et chiffre, jamais le
+///   nom ; un code d'activité a déjà son activité) → [`MotifActivite::Code`] ;
+/// - (c) l'année de la date n'est ni en TDFN ni au taux forfaitaire
+///   ([`VatMethod::impot_au_decompte`]), non assujettie comprise →
+///   [`MotifActivite::Methode`].
+///
+/// Un code absent de `codes` (rang 1, déjà refusé par [`controler_lignes`]) se
+/// juge comme (b). L'appartenance de l'activité à la société se lit au dépôt
+/// (`kesh-db`, `vat_lines::controler_tva_in_tx`).
+///
+/// [`nature_de_la_ligne`]: crate::accounting::vat_activity_shares::nature_de_la_ligne
+pub fn controler_activites_d_exportation(
+    lignes: &[LigneACoder],
+    statut: &StatutTva,
+    codes: &HashMap<i64, CodeLu>,
+) -> Result<(), RefusTva> {
+    use crate::accounting::vat_activity_shares::{NatureDeLigne, nature_de_la_ligne};
+    for l in lignes {
+        let Some(v) = &l.vat else { continue };
+        if v.activity_id.is_none() {
+            continue;
+        }
+        let exportation = codes.get(&v.code_id).is_some_and(|c| {
+            c.jurisdiction.est_suisse()
+                && nature_de_la_ligne(c.kind, c.form_box, false) == Some(NatureDeLigne::Exoneree)
+        });
+        let methode_admise = matches!(
+            statut,
+            StatutTva::Assujetti { reglage, .. } if reglage.method.impot_au_decompte()
+        );
+        let motif = if v.role != VatLineRole::Base {
+            MotifActivite::Role
+        } else if !exportation {
+            MotifActivite::Code
+        } else if !methode_admise {
+            MotifActivite::Methode
+        } else {
+            continue;
+        };
+        return Err(RefusTva {
+            code: CodeRefusTva::LineActivityNotAllowed,
+            ligne: l.rang,
+            groupe: None,
+            motif_non_assujetti: None,
+            motif_activite: Some(motif),
+            activite: None,
+            piece_en_attente: false,
+        });
+    }
+    Ok(())
 }
 
 /// Scinde une TVA d'achat en part déductible et part non déductible (conception
@@ -1094,7 +1497,7 @@ pub fn planifier_codage(entree: EntreePlan<'_>) -> Result<PlanCodage, RefusPlan>
     };
     match entree.statut {
         StatutTva::NonAssujetti { .. } => return base_seule,
-        StatutTva::Assujetti { reglage, .. } if reglage.method != VatMethod::Effective => {
+        StatutTva::Assujetti { reglage, .. } if reglage.method.impot_au_decompte() => {
             return base_seule;
         }
         StatutTva::Assujetti { .. } => {}

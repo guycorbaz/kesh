@@ -51,16 +51,20 @@ export function createVatReturn(year: number, period: number): Promise<VatReturn
 /**
  * « J'ai déposé ce décompte » ; `acknowledgeStale` seulement après l'accusé explicite (C-3b-6).
  * Story 84-5 (AC-22) : `acknowledgeIrreversible` (facultatif) n'entre dans le corps que vrai —
- * l'accusé d'irréversibilité d'une concordance annuelle.
+ * l'accusé d'irréversibilité d'une concordance annuelle. Story 86-9 : `acknowledgeLinesNotCounted`
+ * (facultatif, seulement vrai) — la confirmation des lignes que Kesh ne compte pas.
  */
 export function fileVatReturn(
 	id: number,
 	version: number,
 	acknowledgeStale: boolean,
 	acknowledgeIrreversible = false,
+	acknowledgeLinesNotCounted = false,
 ): Promise<VatReturnFiled> {
 	const body: Record<string, unknown> = acknowledgeStale ? { version, acknowledgeStale: true } : { version };
 	if (acknowledgeIrreversible) body.acknowledgeIrreversible = true;
+	// Story 86-9 — la confirmation des lignes que Kesh ne compte pas, seulement vraie.
+	if (acknowledgeLinesNotCounted) body.acknowledgeLinesNotCounted = true;
 	return apiClient.post<VatReturnFiled>(`${BASE}/${id}/file`, body, { retry: false });
 }
 

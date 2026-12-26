@@ -9,7 +9,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string) => fallback,
 }));
 
-import { isNatureOffered, missingAccount, writeOffNatureLabel } from './write-off';
+import { isNatureOffered, missingAccount, writeOffNatureHelp, writeOffNatureLabel } from './write-off';
 import { formatExactAmount, hasSubCentime } from './invoice-helpers';
 import type { InvoiceSettingsResponse } from './invoices.types';
 
@@ -70,5 +70,28 @@ describe('writeOffNatureLabel', () => {
 		expect(writeOffNatureLabel('bank_fees')).toBe('Frais bancaires');
 		expect(writeOffNatureLabel('bad_debt')).toBe('Perte sur débiteur');
 		expect(writeOffNatureLabel('rounding')).toBe("Reste d'arrondi");
+	});
+});
+
+// Story 86-4b (AC-3, AC-10, C-4b-10) — l'aide d'une nature quand la vente est TVA comprise
+// (`venteSansLigneDeTva`, lu de `saleVatIncluded`) : l'escompte et la perte diminuent la
+// contre-prestation, sans ligne de TVA ; frais bancaires et reste d'arrondi inchangés.
+describe('writeOffNatureHelp (86-4b, AC-10)', () => {
+	it('vente TVA comprise : escompte et perte « L’écart diminue la contre-prestation… »', () => {
+		for (const n of ['discount', 'bad_debt'] as const) {
+			const t = writeOffNatureHelp(n, true);
+			expect(t).toBe('L’écart diminue la contre-prestation ; aucune ligne de TVA.');
+			expect(t).not.toContain('aucune correction');
+		}
+	});
+	it('frais bancaires et reste d’arrondi : « Sans correction de TVA. », quelle que soit la vente', () => {
+		for (const n of ['bank_fees', 'rounding'] as const) {
+			expect(writeOffNatureHelp(n, true)).toBe('Sans correction de TVA.');
+			expect(writeOffNatureHelp(n, false)).toBe('Sans correction de TVA.');
+		}
+	});
+	it('vente à TVA séparée, ou paramètre absent : l’aide de 85-5', () => {
+		expect(writeOffNatureHelp('discount', false)).toBe('La TVA due est corrigée au prorata des taux de la facture.');
+		expect(writeOffNatureHelp('discount')).toBe('La TVA due est corrigée au prorata des taux de la facture.');
 	});
 });

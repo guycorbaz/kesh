@@ -29,14 +29,15 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::accounting::vat_form::{
-    CHIFFRE_AVOIR, CHIFFRE_IMPOT_DU, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire,
-    EntreeFormulaire, PeriodeCalendaire, arrondir_solde, bornes_assujetties, periode,
+    CHIFFRE_AVOIR, CHIFFRE_IMPOT_DU, CodeAvertissementFormulaire, EntreeFormulaire,
+    PeriodeCalendaire, arrondir_solde, bornes_assujetties, chiffres_de_la_methode, periode,
     periodes_de_l_annee,
 };
 use crate::accounting::vat_returns::{
     AvertissementInstantane, ChiffreInstantane, DeltaDecompte, InstantaneDecompte,
-    LigneInstantanee, ParTauxInstantane, PeriodeInstantanee, TotauxInstantanes, VatReturnKind,
-    VatReturnStatus, delta_entre_instantanes,
+    LigneInstantanee, ParActiviteInstantane, ParTauxInstantane, PeriodeInstantanee,
+    TotauxInstantanes, VatReturnKind, VatReturnStatus, delta_entre_instantanes,
+    ordonner_par_activite,
 };
 use crate::accounting::vat_settings::{Inscription, ReglageAnnee, VatPeriodicity};
 
@@ -399,8 +400,42 @@ fn poser_le_solde(figures: &mut [ChiffreInstantane], payable: Decimal) {
     }
 }
 
-/// La somme de plusieurs instantanés : chiffres par chiffre, lignes par taux par
-/// clé `(chiffre, catégorie, taux)`, totaux `taxDue`, `inputTax`, `payable`,
+/// Story 86-5a2 (AC-1, C-5a2-4) — les lignes par activité de plusieurs
+/// instantanés, sommées par clé `(activity_id, taux normalisé)` (patron de
+/// [`sommer_par_taux`]) : une activité sans taux se somme à part (`rate` et
+/// `tax` `None`, base seule) ; numéro, libellé et `own_rate` de la **première**
+/// partie qui porte la clé ; ordre de [`ordonner_par_activite`]. L'impôt est la
+/// somme des impôts figés : une ligne à taux porte toujours le sien (invariant de
+/// [`ParActiviteInstantane`]), si bien que seule une ligne sans taux, dont la
+/// clé n'a pas d'impôt, n'en ajoute aucun.
+fn sommer_par_activite(parties: &[&InstantaneDecompte]) -> Vec<ParActiviteInstantane> {
+    let mut union: BTreeMap<(i64, Option<Decimal>), ParActiviteInstantane> = BTreeMap::new();
+    for i in parties {
+        for a in &i.supplies_per_activity {
+            let rate = a.rate.map(|r| r.normalize());
+            let e = union
+                .entry((a.activity_id, rate))
+                .or_insert_with(|| ParActiviteInstantane {
+                    rate,
+                    base: Decimal::ZERO,
+                    tax: rate.map(|_| Decimal::ZERO),
+                    ..a.clone()
+                });
+            e.base += a.base;
+            if let (Some(t), Some(x)) = (e.tax.as_mut(), a.tax) {
+                *t += x;
+            }
+        }
+    }
+    let mut v: Vec<ParActiviteInstantane> = union.into_values().collect();
+    ordonner_par_activite(&mut v, |a| (&a.activity_number, a.rate, a.activity_id));
+    v
+}
+
+/// La somme de plusieurs instantanés : chiffres par chiffre (ceux de la méthode
+/// de `modele`, [`chiffres_de_la_methode`], puis les autres croissants), lignes
+/// par taux par clé `(chiffre, catégorie, taux)`, lignes par activité par clé
+/// `(activité, taux)` (Story 86-5a2), totaux `taxDue`, `inputTax`, `payable`,
 /// `acquisitionBase`, `acquisitionTax` ; montants exacts. Les chiffres 500 et 510
 /// de la somme sont posés par [`chiffres_de_solde`] du solde sommé ;
 /// `payableRounded` vaut le solde sommé (jamais la somme des arrondis).
@@ -419,7 +454,7 @@ pub fn somme_des_instantanes(
             *montants.entry(c.chiffre).or_default() += c.amount;
         }
     }
-    let mut figures: Vec<ChiffreInstantane> = CHIFFRES_DU_FORMULAIRE
+    let mut figures: Vec<ChiffreInstantane> = chiffres_de_la_methode(modele.method)
         .iter()
         .map(|&chiffre| ChiffreInstantane {
             chiffre,
@@ -441,6 +476,9 @@ pub fn somme_des_instantanes(
     InstantaneDecompte {
         figures,
         supplies_per_rate: sommer_par_taux(parties, false),
+        // Posées explicitement : le `..modele.clone()` y laisserait celles de
+        // `modele` (l'instantané recalculé de l'année), masquant tout écart.
+        supplies_per_activity: sommer_par_activite(parties),
         acquisitions: sommer_par_taux(parties, true),
         totals: TotauxInstantanes {
             tax_due,
@@ -513,7 +551,8 @@ pub struct MontantDeclare {
 }
 
 /// Les chiffres comparés de deux instantanés (`filed` = `depose`, `ledger` =
-/// `grand_livre`) : tous les chiffres du formulaire, dans son ordre ; 500 et
+/// `grand_livre`) : les chiffres de la méthode, dans l'ordre et la liste de
+/// [`delta_entre_instantanes`] ; 500 et
 /// 510 par [`chiffres_de_solde`] de chaque côté et du delta du solde (le delta
 /// n'y est pas `ledger − filed`).
 pub fn chiffres_compares(
@@ -586,6 +625,27 @@ fn par_taux_du_delta(v: &[crate::accounting::vat_returns::DeltaParTaux]) -> Vec<
     )
 }
 
+/// Story 86-5a2 (AC-1) — les lignes par activité non nulles d'un delta, en
+/// instantané (patron de [`par_taux_du_delta`]) : `own_rate = None` (le delta
+/// ne le porte pas, le XML ne le lit pas), l'impôt du delta.
+fn par_activite_du_delta(
+    v: &[crate::accounting::vat_returns::DeltaParActivite],
+) -> Vec<ParActiviteInstantane> {
+    v.iter()
+        .filter(|a| !a.est_nulle())
+        .map(|a| ParActiviteInstantane {
+            chiffre: a.chiffre,
+            activity_id: a.activity_id,
+            activity_number: a.activity_number.clone(),
+            label: a.label.clone(),
+            rate: a.rate,
+            own_rate: None,
+            base: a.delta_base,
+            tax: a.delta_tax,
+        })
+        .collect()
+}
+
 /// L'instantané de la concordance : le delta D = `f_annee − Σ bases`.
 ///
 /// Période `{ year, number: 0, periodicity, 1.1–31.12, bornes assujetties de
@@ -641,6 +701,17 @@ pub fn instantane_de_la_concordance(
                 chiffre: None,
                 expected: None,
                 found: None,
+                activity_id: None,
+                reason: None,
+                variant: None,
+                origin: None,
+                remedy: None,
+                entry_id: None,
+                entry_number: None,
+                amount: None,
+                turnover_gap: None,
+                obstacles: Vec::new(),
+                confirmation_required: false,
                 blocking: true,
             });
             payable
@@ -660,6 +731,7 @@ pub fn instantane_de_la_concordance(
         round_payable_to_5ct: round_5ct,
         figures,
         supplies_per_rate: par_taux_du_delta(&d.supplies_per_rate),
+        supplies_per_activity: par_activite_du_delta(&d.supplies_per_activity),
         acquisitions: par_taux_du_delta(&d.acquisitions),
         totals: TotauxInstantanes {
             tax_due,
@@ -1088,6 +1160,7 @@ pub struct FaitsDesNotices<'a> {
 }
 
 /// `true` si le delta est nul : tous les chiffres, toutes les lignes par taux et
+/// par activité (Story 86-5a2 : base et impôt, un impôt `None` valant zéro) et
 /// tous les totaux à zéro (les lignes du delta peuvent se compenser : un
 /// recodage de même chiffre et de même taux ne change rien à déclarer).
 pub fn est_sans_difference(d: &InstantaneDecompte) -> bool {
@@ -1097,6 +1170,9 @@ pub fn est_sans_difference(d: &InstantaneDecompte) -> bool {
             .iter()
             .chain(&d.acquisitions)
             .all(|p| p.base.is_zero() && p.tax.is_zero())
+        && d.supplies_per_activity
+            .iter()
+            .all(|a| a.base.is_zero() && a.tax.unwrap_or_default().is_zero())
         && [
             t.tax_due,
             t.input_tax,

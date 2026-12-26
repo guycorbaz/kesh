@@ -30,7 +30,8 @@
 		lineAttributesNeedsVatStatus,
 		lineAttributesOffered
 	} from '$lib/features/journal-entries/line-attributes-offer';
-	import { vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { peutAllerAuxActivites, vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import { registrationOfStatus } from '$lib/features/vat-codes/vat-code-visibility';
 	import { getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
 	import {
@@ -61,6 +62,8 @@
 	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
 	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
+	// Story 87-6a2 (AC-5) — les libellés des rôles TVA d'une ligne, une seule définition.
+	import { lineRoleLabel } from '$lib/features/vat-mode-transition/vat-mode-transition-labels';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { foreignLineLabel } from '$lib/features/journal-entries/fx-display';
 	import { canDeleteEntry } from '$lib/features/journal-entries/form-helpers';
@@ -521,7 +524,17 @@
 		);
 		// « Ligne n » est le rang dans l'écriture : le dialogue montre toutes les lignes.
 		const ranks = saved.lines.map((_, i) => i);
-		for (const w of saved.warnings ?? []) toast.warning(vatWarningText(w, ranks));
+		// Story 86-3 (AC-13, règle VO7) : activité résolue par le magasin de 86-2 ; chemin en
+		// texte pour l'Administrateur, « demandez à l'administrateur… » pour les autres rôles.
+		for (const w of saved.warnings ?? [])
+			toast.warning(
+				vatWarningText(
+					w,
+					ranks,
+					(id) => ActivitesDeLaSociete.parId(id),
+					peutAllerAuxActivites(authState.currentUser?.role)
+				)
+			);
 		await loadEntry(id);
 		await focusAfterLineAttributes();
 	}
@@ -1036,11 +1049,11 @@
 							{#if line.vat}
 								{@const code = vatCodesById.get(line.vat.codeId)}
 								<span title={code ? codeLabel(code) : undefined}>{code ? code.code : `#${line.vat.codeId}`}</span>
-								{#if line.vat.role === 'tax' || line.vat.role === 'tax_deferred'}
-									<span class="text-text-muted">
-										· {i18nMsg('journal-entries-vat-role-tax', 'TVA')}
-									</span>
-								{/if}
+								<!-- Story 87-6a2 (AC-5) — le rôle de toute ligne codée (base comprise), par
+								     `lineRoleLabel` : « TVA », « TVA différée », « Base », « Base différée ». -->
+								<span class="text-text-muted" data-testid="entry-line-vat-role-{line.id}">
+									· {lineRoleLabel(line.vat.role)}
+								</span>
 								{#if line.vat.baseAmount !== undefined}
 									<span class="block text-xs text-text-muted">
 										{i18nMsg('journal-entries-vat-entry-base', 'Base déclarée { $amount }', {

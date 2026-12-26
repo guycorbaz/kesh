@@ -21,6 +21,12 @@
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
 	import CancelReconciliationDialog from '$lib/features/reconciliation/CancelReconciliationDialog.svelte';
 	import { reconciliationCancelDoneMessage } from '$lib/features/reconciliation/reconciliation-cancel';
+	import {
+		avertissementsDuDerapprochement,
+		type AvertissementsDuDerapprochement,
+	} from '$lib/features/reconciliation/reconciliation-cancel-warnings';
+	import ReconciliationCancelPieces from '$lib/features/reconciliation/ReconciliationCancelPieces.svelte';
+	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
 	import DeleteBankImportAction from '$lib/features/bank-import/DeleteBankImportAction.svelte';
 	import UnrejectTransactionAction from '$lib/features/reconciliation/UnrejectTransactionAction.svelte';
 	import { notifySuccess } from '$lib/shared/utils/notify';
@@ -39,6 +45,11 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 	let cancelTxId = $state<number | null>(null);
+	/**
+	 * Story 87-6c (AC-4) — les avertissements du dernier dé-rapprochement (`warnings`), en notice de la
+	 * page, persistants jusqu'au geste suivant (non un toast) ; `null` avant tout geste.
+	 */
+	let avisDuDerapprochement = $state<AvertissementsDuDerapprochement | null>(null);
 
 	// Story 27-1 (#632) — après une suppression, retour à la liste, qui se
 	// recharge à son montage.
@@ -130,6 +141,13 @@
 		<p class="text-error">{errorMessage}</p>
 	</div>
 {:else if detail}
+	{#if avisDuDerapprochement && avisDuDerapprochement.warnings.length > 0}
+		<!-- Story 87-6c (AC-4) : la notice du dernier dé-rapprochement ; un groupe liste ses pièces dessous. -->
+		<div class="mt-4" data-testid="reconciliation-cancel-warnings">
+			<InvoiceWarnings warnings={avisDuDerapprochement.warnings} piece={avisDuDerapprochement.piece} />
+			<ReconciliationCancelPieces pieces={avisDuDerapprochement.pieces} />
+		</div>
+	{/if}
 	<section class="mt-6" data-testid="bank-import-detail">
 		<h2 class="text-lg font-semibold">
 			{i18nMsg('bank-import-detail-heading', 'Relevé #{ $id }', { id: detail.id })}
@@ -200,12 +218,22 @@
 									type="button"
 									class="ml-2 text-destructive underline"
 									data-testid="detail-tx-cancel-reconciliation"
-									onclick={() => (cancelTxId = tx.id)}
+									onclick={() => {
+										avisDuDerapprochement = null;
+										cancelTxId = tx.id;
+									}}
 								>
 									{i18nMsg('reconciliation-cancel-button', 'Annuler le rapprochement')}
 								</button>
 							{/if}
-							<UnrejectTransactionAction {tx} {canManage} onUnrejected={() => void load()} />
+							<UnrejectTransactionAction
+								{tx}
+								{canManage}
+								onUnrejected={() => {
+									avisDuDerapprochement = null;
+									void load();
+								}}
+							/>
 						</td>
 					</tr>
 				{/each}
@@ -224,6 +252,8 @@
 			// Story 34-11b (#972, AC-4b) : le retrait seul d'un côté d'un virement se dit autrement
 			// qu'une annulation par contre-passation.
 			notifySuccess(reconciliationCancelDoneMessage(result));
+			// Story 87-6c (AC-4) : les avertissements, en notice (et retenus pour la fiche d'une pièce seule).
+			avisDuDerapprochement = avertissementsDuDerapprochement(result);
 			void load();
 		}}
 	/>
