@@ -110,7 +110,7 @@ données. Non breaking. La release fait monter `b` ; sauvegarde complète d'avan
 ### Dépendances
 
 - **Dépend de** : l'Epic 80 (immeubles, objets, baux) dans `main` ; l'**Epic 70** (prix datés des articles) dans
-  `main`, pour le prix de référence. A2 n'est pas une dépendance.
+  `main`, pour le prix de référence. L'Epic 117 (acomptes, numéro provisoire) n'est pas une dépendance.
 - **Bloque** : le chantier C.
 - **Voisins** : les epics de la TVA du contributeur (question de l'électricité revendue au compteur) ; l'epic des
   pièces justificatives, réservé au contributeur : un coût pointe une ligne d'écriture, la pièce suivra sans

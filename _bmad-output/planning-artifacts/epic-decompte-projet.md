@@ -92,8 +92,8 @@ Une : les quatre tables du décompte calculé. Ajouts seuls, aucune donnée écr
 
 ### Dépendances
 
-- **Dépend de** : l'epic des charges dans `main` ; la suite de l'Epic 80 (A2) dans `main`, pour le régime de l'acompte
-  et les comptes de la société. Sans A2, le décompte ne vaut que pour le régime « au décompte, sans acompte ».
+- **Dépend de** : l'epic des charges dans `main` ; l'Epic 117 (acomptes, numéro provisoire) dans `main`, pour le régime de l'acompte
+  et les comptes de la société. Sans lui, le décompte ne vaut que pour le régime « au décompte, sans acompte ».
 - **Bloque** : rien.
 - **Voisins** : les epics de la TVA du contributeur ; l'epic des pièces justificatives.
 

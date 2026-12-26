@@ -7,13 +7,12 @@ charges » se fait en trois chantiers — **A** baux et loyers (cet epic et sa s
 charges hors de la fiche), dont l'histoire se lit dans `git log`. Branche `epic/80-baux-loyers`. Issue principale :
 **#223** (P2), pour son versant « loyers ».*
 
-**Le découpage décrit ici est une proposition.** Tant que le Project Lead ne l'a pas approuvé, aucune fiche ne
-s'écrit, et ni `sprint-status.yaml` ni les fiches existantes ne changent.
+**Le découpage est approuvé** par le Project Lead le 2026-12-26, avec deux changements : les baux se livrent **d'un seul
+coup**, et dans **une seule release**, commune avec les Epics 86 et 87 de la TVA. Les fiches peuvent s'écrire.
 
-**Échéance.** La release visée part vers le **7 janvier 2027** (numéro provisoire 0.30.0). Les loyers de **février
-2027** se préparent vers le 20 janvier : c'est la date qui compte pour l'usage. **Repli** : si l'epic n'est pas prêt à
-la coupure, la release part sans lui, il entre dans la release suivante, et les factures de février se préparent encore
-dans Kesh si celle-ci sort avant le 20 janvier ; sinon elles se font à la main.
+**Échéance.** Release 0.30.0 (numéro provisoire), estimée entre le **15 et le 18 janvier 2027**. **La coupure se repousse
+si les baux ne sont pas prêts** : la release ne part pas sans eux. Le lot sait préparer un mois passé : les loyers de
+janvier se facturent après la mise à jour.
 
 ## Objet
 
@@ -22,41 +21,24 @@ brouillons des **factures de loyer** de tous les baux dont une période commence
 lot. Le module est une **aide au petit bailleur** : un parcours guidé, une phrase d'explication par choix, des valeurs
 par défaut, un aperçu avant toute écriture. Il vaut pour toute la Suisse : rien de cantonal dans le code.
 
-## Le découpage proposé : A1, puis A2
+## Le découpage : deux epics, une release, puis la suite
 
-Le chantier A compte neuf stories neuves, en plus des quatre déjà closes. Il dépasse la borne de huit à dix stories et
-ne tient pas dans une semaine. Il se coupe donc en deux epics.
+| | **Epic 80** (ce fichier) | **Epic 116** (numéro provisoire) | **Epic 117** (numéro provisoire) |
+|---|---|---|---|
+| Release | 0.30.0 | 0.30.0, la même | la release `b` suivante, sans tarder |
+| Contenu | immeubles et objets ; fiche de bail reprise (un bail = un objet, périodicité, ordre permanent, régime daté) ; lot par période ; écran et PDF du lot | règlement admis dès le 25 du mois précédent ; paiement partiel par défaut ; personnes du bail (plusieurs locataires) | acompte et forfait d'abord ; puis prorata et changement de locataire assisté |
+| Stories | quatre closes, six neuves, solde comprise : **dix** | **quatre**, solde comprise | **cinq**, solde comprise |
 
-| | **A1 — Epic 80** (ce fichier) | **A2 — suite des baux** (numéro à attribuer) |
-|---|---|---|
-| Release | 0.30.0 provisoire, vers le 7.1.2027 | la release `b` suivante, visée fin janvier 2027 |
-| Contenu | immeubles et objets ; fiche de bail reprise (un bail = un objet, périodicité, ordre permanent, régime daté) ; lot par période ; écran et PDF du lot | fenêtre de règlement du 25 au 5 ; paiement partiel par défaut ; prorata à trente jours ; régimes forfait et acompte avec leurs comptes ; changement de locataire assisté ; personnes du bail |
-| Stories | quatre closes, six neuves, solde comprise : **dix** | **huit**, solde comprise |
-| Migrations | deux : la migration des baux, récrite sur place ; le lien entre facture et bail | une par story qui en demande, toutes des ajouts |
+Les deux premiers epics ne se livrent pas l'un sans l'autre. Ils restent séparés pour que chacun garde sa taille et sa
+boucle de revue.
 
-**Le critère de la coupe.** A1 porte ce qu'il faut pour facturer les loyers de février 2027, et ce qui coûterait une
-reprise de données s'il manquait à la première publication : l'objet comme donnée propre, le régime des charges daté
-avec le loyer, la période de la facture avec ses bornes, le genre de facture et la nature de chaque ligne. A2 porte ce
-qui n'est qu'une **addition** : des tables et des colonnes neuves, que rien n'oblige à publier avant le code qui les
-éprouve.
+**D'ici à l'Epic 117.**
 
-**Ce qui est indispensable pour les loyers de février 2027.**
-
-1. Un bail lié à un objet, avec son loyer daté, sa périodicité et son régime.
-2. Le lot du mois, pour le mois courant et le mois suivant : un brouillon par bail, validé en lot.
-3. La période sur la facture et dans le message de la QR-facture.
-4. Le PDF du lot à imprimer, sans les factures des locataires à ordre permanent.
-
-**Ce qui peut attendre A2, et ce qu'on fait d'ici là.**
-
-| En A2 | D'ici là |
+| En Epic 117 | D'ici là |
 |---|---|
-| Règlement daté jusqu'à un mois avant une facture de loyer | Les paiements reçus dès le 25 du mois précédent se rapprochent une fois A2 installé, ou passent par un compte « loyers reçus d'avance ». **C'est le manque qui se sentira le premier**, dès la fin de janvier : A2 commence par lui. |
-| Paiement partiel proposé par défaut pour un loyer payé en moins | L'utilisateur choisit lui-même le paiement partiel ; il ne solde pas l'écart en perte. |
+| Régimes « forfait » et « acompte » | La fiche n'offre que « charges comprises » et « au décompte, sans acompte ». |
 | Prorata du mois d'entrée et du mois de sortie | Le lot facture le mois entier ; le brouillon se corrige à la main avant la validation. |
-| Régimes « forfait » et « acompte » | La fiche n'offre que « charges comprises » et « au décompte, sans acompte », qui suffisent pour commencer. |
 | Changement de locataire assisté | Une date de fin sur l'ancien bail, puis un bail neuf, saisis à la main. |
-| Personnes du bail (cotitulaires, conjoint, garant) | Le bail a son seul destinataire ; les autres personnes se notent dans la remarque. |
 
 ## Décisions en vigueur
 
@@ -86,7 +68,7 @@ Décisions du Project Lead des 5, 24, 25 et 26 décembre 2026 qui commandent cet
 - **Kesh n'écrit aucun courrier** et ne juge pas de la validité d'un acte.
 - **Adaptable sans recompiler** : valeurs, listes et textes qui dépendent d'une règle sont datés et modifiables.
 
-## Stories de l'Epic 80 (A1)
+## Stories de l'Epic 80
 
 ### Closes
 
@@ -133,7 +115,7 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
 - **Migration.** Seconde récriture de `20261224000002_leases.sql`.
 - **Règles visibles à écrire au manuel.** Un bail porte un seul objet ; deux baux d'un même objet ne se chevauchent pas
   (**refus**), et le cas d'un accord entre ancien et nouveau locataire n'est pas traité ; l'objet d'un bail doit être
-  actif ; périodicités admises et mois d'ancrage ; régimes offerts (voir la question Q2) ; le régime et le loyer
+  actif ; périodicités admises et mois d'ancrage ; régimes offerts (« comprises » et « au décompte, sans acompte ») ; le régime et le loyer
   changent par une ligne datée, jamais en récrivant le passé ; on ne change pas le locataire d'un bail.
 - **Reprend.** De la 80-1a : tout le serveur de la fiche, la garde du compte du loyer, l'audit. De la 80-1c : le code
   TVA et son contrôle, inchangés.
@@ -175,8 +157,8 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   Lead sur ses questions Q1 à Q11. **Tombent** : une seule ligne par facture, la période d'un mois, l'unicité
   `(lease_id, lease_period_start)` seule, les trois colonnes sans genre de facture. Les deux passes de validation de
   la fiche 80-2a ne valent plus : fiche neuve, boucle neuve.
-- **À trancher par la fiche.** Ce qu'on peut modifier sur un brouillon né du lot sans qu'il perde la nature de ses
-  lignes. Recommandation : montant et désignation modifiables, lignes ni ajoutées ni retirées.
+- **Tranché** (Project Lead, 2026-12-26). Sur un brouillon né du lot, le montant et la désignation se modifient ; aucune
+  ligne ne s'ajoute ni ne se retire.
 - **Dépend de.** 80-4b. Question au contributeur de la TVA avant le développement (voir plus bas).
 
 #### 80-5b — Le lot, écran et PDF
@@ -242,7 +224,7 @@ facture née d'un bail y ajoute la période, en caractères ASCII :
 ### Périmètre
 
 Immeubles et objets ; fiche de bail reprise ; lot des factures de loyer par période ; validation en lot ; PDF du lot.
-Hors périmètre : tout ce que porte A2 ; la grille des charges, les rubriques convenues au bail et les jeux de
+Hors périmètre : ce que portent les Epics 116 et 117 ; la grille des charges, les rubriques convenues au bail et les jeux de
 paramètres (chantier B) ; le décompte (chantier C) ; abonnements et cotisations, qui restent à #223 ; l'envoi du lot
 par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
@@ -280,13 +262,13 @@ par e-mail ; le calcul des adaptations de loyer ; tout courrier.
 
 ### Release visée
 
-**0.30.0**, numéro provisoire jusqu'au tag, vers le 7 janvier 2027, commune avec l'Epic 70 et les Epics 86 et 87 de la
-TVA. Coupure proposée : le 5 janvier.
+**0.30.0**, numéro provisoire jusqu'au tag, estimée entre le 15 et le 18 janvier 2027, commune avec l'Epic 116, l'Epic 70 et les Epics 86 et 87 de la TVA
+(décision du Project Lead du 2026-12-26 : une seule release). La coupure se fixe quand les Epics 80 et 116 sont prêts.
 
 ### Dépendances
 
-- **Dépend de** : rien pour le code. L'Epic 70 n'est pas une dépendance de A1 : le loyer n'est pas un article.
-- **Bloque** : A2, puis les chantiers B et C, qui partent des tables de cet epic.
+- **Dépend de** : rien pour le code. L'Epic 70 n'est pas une dépendance de cet epic : le loyer n'est pas un article.
+- **Bloque** : les Epics 116 et 117, puis les chantiers B et C, qui partent des tables de cet epic.
 - **Voisins** :
   - **Epic 70** (prix datés des articles) : même release ; ses prix datés serviront au prix de référence de
     l'électricité, dans le chantier B ; sa migration précède celle des baux.
@@ -299,53 +281,64 @@ TVA. Coupure proposée : le 5 janvier.
 
 - **#223** (P2) : versant loyers. Elle reste ouverte après l'epic (abonnements et cotisations) ; les commits la citent
   en `refs #223`.
-- **#877** : acomptes et décompte des charges. Elle appartient aux chantiers B et C ; A1 n'y touche pas.
+- **#877** : acomptes et décompte des charges. Elle appartient aux chantiers B et C ; cet epic n'y touche pas.
 - Les issues peu coûteuses des modules touchés se relèvent au lancement, par le Project Lead ; aucune commande `gh` en
   écriture n'a été lancée pour ce fichier.
 
-## Epic A2 — suite des baux (numéro à attribuer) : proposition
+## Epic 116 — règlement des loyers et personnes du bail (numéro provisoire)
 
-Même branche de départ que tout epic : `main`, après l'entrée de l'Epic 80. Release `b`, visée fin janvier 2027.
+Même release que l'Epic 80. Le fichier d'epic s'écrit à son lancement, sur cette base.
 
 | Story | Objet | Modules | Migration |
 |---|---|---|---|
-| A2-1 fenêtre de règlement | une facture de loyer validée admet un règlement daté jusqu'à un mois avant elle ; le rapprochement propose ces factures | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` si un texte d'écran change | **oui** : `CHECK` du règlement remplacé |
-| A2-2 paiement partiel par défaut | un loyer payé en moins est proposé en paiement partiel, le reste demeure dû ; la perte n'est jamais la proposition par défaut pour une facture de loyer | `kesh-reconciliation`, `kesh-api`, `frontend/…/reconciliation`, `kesh-i18n` | non |
-| A2-3 prorata | mois d'entrée et mois de sortie au prorata, sur un mois de trente jours ; arrondi du réglage existant ; les baux terminés signalés au compte rendu du lot | `kesh-core`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | non |
-| A2-4a forfait et acompte, serveur | réglages de la société (compte de passif des acomptes, compte de produit des frais refacturés, base du prorata) ; régimes `flat` et `advance` admis ; ligne d'acompte sur un compte de passif, par une exception bornée à la nature `advance` | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | **oui** : `company_lease_settings` |
-| A2-4b forfait et acompte, écrans | réglages, régimes offerts sur la fiche, lignes du lot | `frontend/…/leases`, `frontend/…/settings`, `kesh-i18n` | non |
-| A2-5 changement de locataire | un geste : date de fin sur l'ancien bail, bail neuf du même objet relié au précédent, sans reprendre le loyer comme acquis | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `leases.previous_lease_id` |
-| A2-6 personnes du bail | cotitulaires, conjoint, garant ; deux aide-mémoire (logement de la famille, solidarité) | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
-| A2-7 solde | dette de l'epic, plafond à fixer au lancement | selon la dette | non |
+| 116-1 fenêtre de règlement | une facture de loyer validée admet un règlement daté jusqu'à un mois avant elle ; le rapprochement propose ces factures | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` si un texte d'écran change | **oui** : `CHECK` du règlement remplacé |
+| 116-2 paiement partiel par défaut | un loyer payé en moins est proposé en paiement partiel, le reste demeure dû ; la perte n'est jamais la proposition par défaut pour une facture de loyer | `kesh-reconciliation`, `kesh-api`, `frontend/…/reconciliation`, `kesh-i18n` | non |
+| 116-3 personnes du bail | cotitulaires, conjoint, garant ; deux aide-mémoire (logement de la famille, solidarité) | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
+| 116-4 solde | dette de l'epic, plafond à fixer au lancement | selon la dette | non |
 
-- **Ordre.** A2-1 d'abord : c'est le manque qui se sent dès la fin de janvier. Puis A2-2 et A2-3, indépendantes.
-  A2-4a attend la réponse du contributeur de la TVA sur l'acompte.
-- **Risque.** A2-4a lève un refus qui protège toutes les factures : un compte qui n'est pas de produit sur une ligne.
-  L'exception est bornée à une nature que seul le serveur pose ; un test de mutation la tient sur une facture
-  ordinaire.
+- **Ordre.** 116-1 et 116-2 demandent le genre de facture posé par la 80-5a ; 116-3 demande la fiche reprise par la 80-4b.
+  Les fiches s'écrivent sans attendre ; le développement part d'une branche issue de `epic/80-baux-loyers`.
 - Les règles visibles de chaque story s'écrivent au manuel, dans sa propre tâche.
 
-## Questions au Project Lead
+## Epic 117 — acomptes, puis suite des baux (numéro provisoire) : proposition
 
-| N° | Question | Recommandation |
-|---|---|---|
-| Q1 | Le découpage en A1 (Epic 80, dix stories dont quatre closes) et A2 est-il approuvé ? | Oui. A1 est le plus petit ensemble qui facture février sans schéma à reprendre. |
-| Q2 | A1 n'offre-t-il que les régimes « comprises » et « au décompte », le forfait et l'acompte arrivant avec A2 ? | Oui. Les deux autres demandent les comptes de la société, la levée d'un refus qui protège toutes les factures, et une réponse du contributeur de la TVA. Les quatre valeurs sont dans le schéma dès A1. *Variante* : les quatre régimes en A1, soit deux stories de plus et la borne dépassée. |
-| Q3 | Le prorata attend-il A2 ? | Oui, sauf si un bail commence ou finit en cours de mois avant la fin de février 2027 ; d'ici là, le brouillon se corrige à la main. |
-| Q4 | La fenêtre de règlement « du 25 au 5 » attend-elle A2 ? | Oui, en première story de A2. *Variante* : la remonter en A1, soit onze stories et un risque de plus sur la date. |
-| Q5 | Les personnes du bail attendent-elles A2 ? | Oui : c'est une addition, et le destinataire de la facture suffit au lot. |
-| Q6 | Un brouillon né du lot se modifie-t-il ? | Montant et désignation seulement ; aucune ligne ajoutée ni retirée, pour que la nature des lignes tienne. |
-| Q7 | Si l'Epic 80 n'est pas prêt à la coupure de la 0.30.0, la release part-elle sans lui ? | Oui : il entre dans la release suivante, qui doit alors sortir avant le 20 janvier pour le lot de février. |
-| Q8 | Quels numéros pour A2 et pour les epics des chantiers B et C ? | L'attribution revient au Project Lead. |
+Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut sans tarder.
+
+| Story | Objet | Modules | Migration |
+|---|---|---|---|
+| 117-1a forfait et acompte, serveur | réglages de la société (compte de passif des acomptes, compte de produit des frais refacturés, base du prorata) ; régimes `flat` et `advance` admis ; ligne d'acompte sur un compte de passif, par une exception bornée à la nature `advance` | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | **oui** : `company_lease_settings` |
+| 117-1b forfait et acompte, écrans | réglages, régimes offerts sur la fiche, lignes du lot | `frontend/…/leases`, `frontend/…/settings`, `kesh-i18n` | non |
+| 117-2 prorata | mois d'entrée et mois de sortie au prorata, sur un mois de trente jours ; arrondi du réglage existant ; les baux terminés signalés au compte rendu du lot | `kesh-core`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | non |
+| 117-3 changement de locataire | un geste : date de fin sur l'ancien bail, bail neuf du même objet relié au précédent, sans reprendre le loyer comme acquis | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `leases.previous_lease_id` |
+| 117-4 solde | dette de l'epic, plafond à fixer au lancement | selon la dette | non |
+
+- **À étudier avant la 117-1a** : ce que les acomptes partagent avec l'Epic 72 (comptes clients) ; le remboursement d'un
+  solde au locataire comme facture fournisseur à son nom, qui demande d'y admettre un compte de passif.
+- 117-1a attend la réponse du contributeur de la TVA sur l'acompte.
+- **Risque.** 117-1a lève un refus qui protège toutes les factures : un compte qui n'est pas de produit sur une ligne.
+  L'exception est bornée à une nature que seul le serveur pose ; un test de mutation la tient sur une facture
+  ordinaire.
+
+## Réponses du Project Lead (2026-12-26)
+
+| Question | Réponse |
+|---|---|
+| Livrer les baux en deux temps ? | **Non** : d'un seul coup. Deux epics, une release. |
+| Deux régimes de charges d'abord ? | Oui ; les acomptes sans tarder ensuite. |
+| Prorata plus tard ? | Oui. |
+| Fenêtre de règlement, paiement partiel, plusieurs locataires par bail | Dans la livraison unique. |
+| Modifier un brouillon né du lot ? | Montant et désignation seulement. |
+| Epic pas prêt à la coupure ? | La coupure se repousse. |
+| Release commune avec la TVA (Epics 86 et 87) ? | **Oui, une seule release.** |
 
 ## Questions au contributeur de la TVA
 
 Les passages de TVA lui appartiennent ; cet epic ne les redessine pas.
 
-1. **Facture de plusieurs mois** (A1, 80-5a). Une facture datée du premier jour d'un trimestre porte une ligne par
+1. **Facture de plusieurs mois** (80-5a). Une facture datée du premier jour d'un trimestre porte une ligne par
    mois. Le taux d'une ligne se juge-t-il à la date de la facture, ou au mois de la ligne ? Que se passe-t-il si un
    taux change en cours de trimestre ?
-2. **Acompte sur un compte de passif** (A2-4a). Une ligne de facture codée qui crédite un compte de passif
+2. **Acompte sur un compte de passif** (117-1a). Une ligne de facture codée qui crédite un compte de passif
    entre-t-elle dans la base du décompte de TVA tiré du grand livre ? La TVA de l'acompte se déclare-t-elle bien avec
    sa facture, et l'écriture d'imputation du décompte reste-t-elle sans TVA ?
 3. **Solde en faveur du locataire d'un bail optionné** (chantier C). Quelle correction de TVA, et par quel document,
@@ -357,14 +350,14 @@ Les passages de TVA lui appartiennent ; cet epic ne les redessine pas.
 
 | Risque | Portée | Parade |
 |---|---|---|
-| Quatre stories se suivent sur le chemin critique, en une dizaine de jours, validations et revues comprises. | La 0.30.0 part sans l'Epic 80. | Fiches écrites et validées ensemble avant le premier développement ; 80-4c en parallèle ; repli de la question Q7. |
+| Quatre stories se suivent sur le chemin critique, puis l'Epic 116. | La 0.30.0 entière se repousse, TVA comprise. | Fiches écrites et validées ensemble avant le premier développement ; 80-4c en parallèle ; fiches de l'Epic 116 écrites pendant ce temps. |
 | La migration des baux se récrit deux fois. | Bases persistantes à recréer deux fois ; un oubli donne un refus de démarrage. | Les deux récritures se suivent de près ; la liste des bases à recréer est dans ce fichier. |
 | La 80-4b est à cinq modules ; la 80-1a, à cinq modules, avait recyclé. | Boucle de validation longue. | Sortir les données de démonstration au premier recyclage. |
 | La fiche du lot se récrit, et ses deux passes de validation ne valent plus. | Une boucle neuve sur la story la plus délicate. | Reprendre telles quelles les décisions déjà prises sur ses onze questions. |
 | La réponse du contributeur sur la facture de plusieurs mois tarde. | La 80-5a. | Sans réponse, une facture de plusieurs mois n'est préparée que pour un bail sans code TVA ; à écrire au manuel. |
 | Les tables neuves oubliées dans la sauvegarde, l'import ou l'export. | Perte de données : P1. | Chaque story de migration porte ces sites dans ses critères, comme la 80-1a. |
 | Deux lots lancés ensemble. | Deux factures pour une période. | Verrou du bail et unicité en base ; test de concurrence. |
-| La release porte aussi l'Epic 70 et deux epics de la TVA. | Intégration plus longue ; ordre des migrations. | L'ordre se contrôle sur une base peuplée par la dernière version publiée. |
+| La release porte aussi les Epics 70 et 116 et deux epics de la TVA. | Intégration plus longue ; ordre des migrations. | L'ordre se contrôle sur une base peuplée par la dernière version publiée. |
 
 ## À l'intégration
 
