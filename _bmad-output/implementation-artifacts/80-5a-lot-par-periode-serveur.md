@@ -1,7 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: draft (validée en quatre passes le 2026-12-26, puis AC-13 corrigé le même jour ;
-une passe ciblée à lancer, sur ce seul commit)
+Status: ready-for-dev (validation terminée le 2026-12-26 : quatre passes, puis une passe ciblée sur l'AC-13 corrigé)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -232,11 +231,16 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     `{ invoiceIds }` (D16), sur ces seules **égalités**, sans texte ni montant comparés : facture de la même société, sans
     bail (`lease_id` nul), brouillon ou validée, au **même contact** que le bail, dont la **date ou l'échéance tombe dans
     la période**, et dont une ligne chiffrée a pour **compte effectif** le compte du loyer. *Compte effectif* : celui de la
-    ligne ; à défaut, le compte de produit par défaut de la société, que la validation y écrirait
-    (`read_default_revenue_account_id`). Sans l'un ni l'autre, la facture n'est pas reconnue. Le brouillon est préparé
-    quand même. Une lecture groupée pour tout le lot, dans **une seule fonction**, que la 80-5a-bis réemploie : elle
-    reçoit pour chaque période le contact, les deux dates et le ou les comptes du loyer. *Pourquoi l'échéance* : un loyer
-    se facture souvent avant son mois, et le but est qu'il ne soit pas compté deux fois. Non vus : une facture faite à la
+    ligne ; à défaut, le compte de produit par défaut de la société, que la validation y écrirait. C'est la règle de
+    `compte_de_produit_effectif` (`sale_documents_vat.rs:52`), réemployée : appelée **une fois** sans compte de ligne, elle
+    rend le défaut de la société, qui complète les lignes chiffrées sans compte. Une ligne de texte, au compte toujours nul,
+    ne compte pas. Sans l'un ni l'autre, la facture n'est pas reconnue. Le brouillon est préparé quand même. Une lecture
+    groupée pour tout le lot, dans **une seule fonction**, que la 80-5a-bis réemploie : elle lit par la connexion de
+    l'appelant, transaction comprise, **jamais par le pool**, et reçoit pour chaque période le contact, ses deux bornes et
+    le ou les comptes du loyer. *Pourquoi l'échéance* : un loyer
+    se facture souvent avant son mois, et le but est qu'il ne soit pas compté deux fois. *Son prix* : une facture à la main
+    datée d'un mois et payable le suivant touche les deux, sans rien bloquer ; l'orchestrateur en a informé le Project Lead.
+    Non vus : une facture datée **et** payable avant la période qu'elle paie ; une facture faite à la
     main pour plusieurs mois, hors des mois de sa date et de son échéance ; une facture faite après la validation du loyer.
 
 ### Garder la cohérence ensuite
@@ -324,8 +328,10 @@ Tests rouges d'abord. Noms proposés :
   d'un trimestre ; mois hors bornes ; relance ; désignation relue en base dans les quatre langues, sans marque
   d'isolation ; `adresse_corrigee_apres_la_preparation` (facture validée ; le PDF, refusé d'abord, porte ensuite la
   nouvelle adresse) ;
-  `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` et ses
-  trois négatifs (autre compte, autre contact, date et échéance hors de la période) ;
+  `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` (datée du
+  dernier jour de la période, **sans échéance**) et ses trois négatifs (autre compte ; autre contact ; date et échéance hors
+  de la période, à la veille du début puis au lendemain de la fin) ; `ligne_de_texte_sans_compte_ignoree` (une ligne
+  chiffrée sur un autre compte, un commentaire, et le compte du loyer pour défaut : non reconnue) ;
   `echeance_dans_la_periode_avertit` (datée du 20 du mois précédent, payable le 1er) ;
   `brouillon_sans_compte_suit_le_defaut` (ligne sans compte : reconnue si le compte par défaut est celui du loyer ; non si
   c'est un autre, ni s'il n'y en a pas) ; chaque champ verrouillé d'AC-14, dont
@@ -384,7 +390,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   - date et échéance au premier jour ; conditions de paiement vides ; loyer pris (complète R531) ; mois d'entrée et de
     sortie entiers (renvoi à R583) ;
   - déjà facturé : rien ne se refait, ce n'est pas une erreur ; un loyer facturé à la main n'empêche pas le
-    brouillon : le compte rendu avertit quand il le reconnaît, et à quoi (AC-13) ; une facture refaite à la main n'est pas
+    brouillon : le compte rendu avertit quand il le reconnaît (renvoi : la règle s'écrit à la 80-5a-bis, T5) ; une facture refaite à la main n'est pas
     une facture de loyer pour Kesh ;
   - période annulée par un avoir : reste facturée, à refaire à la main ; brouillon effacé par un administrateur : période
     libérée ; facture dévalidée : non ;
@@ -445,7 +451,8 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   `preparer_brouillon` pose le code par défaut du compte même sans taux à la date, comme pour toute facture ; un code
   imposable posé **à la main** sur les lignes d'un brouillon de plusieurs mois (D15) contourne le rang 6, et son taux est
   celui de la date de la facture : faux seulement si un taux change dans la période, comme pour toute facture ordinaire de
-  plusieurs mois ; joint à Q5.
+  plusieurs mois ; joint à Q5 ; une facture validée ancienne peut garder une ligne chiffrée sans compte (`invoices.rs`,
+  étape 2 quater) : l'AC-13 la juge sur le défaut d'aujourd'hui, un avertissement au plus.
 - **Périmètre exclu** : état du mois, validation en lot, changement de périodicité, message de la QR-facture
   (80-5a-bis) ; écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
   changement de locataire (Epic 117) ; facture de décompte, dont seul le genre est posé ; envoi par e-mail.
@@ -555,6 +562,15 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   validation). **Aussi** : une échéance dans la période suffit, comme une date. C'est un choix de l'orchestrateur, pour
   éviter un loyer compté deux fois, conforme à la décision du Project Lead (D16) : un avertissement de plus, jamais un
   refus. Deux tests, M22 et M23. **La fiche repasse une passe ciblée, sur ce seul commit**, avant son développement.
+  19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Passe ciblée sur `97a782269`** (AC-13, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6. CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 (A1 à A5), aucun réfuté. Texte et
+  tests nommés, contrôlés au `grep` : ligne de texte ignorée, un test (A1) ; bornes et facture sans échéance (A2) ;
+  `compte_de_produit_effectif` réemployée, connexion de l'appelant (A3) ; ligne ancienne sans compte, angle mort (A4) ;
+  l'échéance est gardée, et l'orchestrateur a informé le Project Lead qu'une facture à la main peut toucher deux mois, sans
+  blocage (A5). La règle s'écrit au manuel par la seule 80-5a-bis. **Validation terminée.** Tendance (MEDIUM, LOW) : 4 et
+  15 ; 1 et 7 ; 0 et 6 ; 0 et 1 ; passe ciblée, 0 et 5. Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6, Fable 5.2.
   19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
 
 ## Dev Agent Record
